@@ -2,20 +2,24 @@ import AppKit
 
 /// Each space uses a profile or tab containers, never both (Discussion #1749, Toni's way 3, Victor 16 Dec 2026). A space on
 /// a profile that still holds tabs in containers (from 1.0, or from before it got the profile) asks once, when a window
-/// shows it, what to do with them: move them to a space on Default, where they keep their containers and sign-ins, or keep
-/// them here, out of their containers, with the space's sign-ins. Answered, none are left, so it never asks again.
+/// shows it, what to do with them; one a container tab is dragged or moved into asks at once. Move them to a space on
+/// Default, where they keep their containers and sign-ins, or keep them here, out of their containers, with the space's
+/// sign-ins. Answered, none are left, so it never asks again.
 extension MainWindowController {
-    /// After the refresh that showed the space, so the question comes over the space it is about.
+    /// After the refresh that showed the space, so the question comes over the space it is about; or at once from the
+    /// window in use when a container tab was just dragged or moved into a profile space, whichever space it shows.
     func askAboutContainerTabsSoon() {
-        guard !isStandalone, store.asksAboutContainerTabs(inSpace: focusedSpaceID) else { return }
+        guard !isStandalone, store.spaceToAskAboutContainers(window: windowID) != nil else { return }
         DispatchQueue.main.async { [weak self] in self?.askAboutContainerTabs() }
     }
 
     private func askAboutContainerTabs() {
-        let sid = focusedSpaceID
         guard !isTornDown, !isPutAway, let window, window.isVisible, DialogPanel.host(for: window).attachedSheet == nil,
-              store.asksAboutContainerTabs(inSpace: sid), let space = store.space(sid) else { return }
+              let sid = store.spaceToAskAboutContainers(window: windowID), let space = store.space(sid) else { return }
+        // Another space's question (a drag) comes from the window in use only.
+        guard sid == focusedSpaceID || store.activeWindowID == windowID else { return }
         store.containerQuestionAsked.insert(sid)
+        store.containerQuestionDue.remove(sid)
         let tabs = store.containerTabs(inSpace: sid).count
         let target = store.spaceForContainerTab(window: windowID, make: false).flatMap { store.space($0)?.title }
         let profile = store.profileName(space.profileID)

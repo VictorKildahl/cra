@@ -648,7 +648,10 @@ extension AppDelegate {
             // input=<text>: typed into its field first, in place of what it held (Rename Space…).
             if let text = dict["input"] { dialog.input = text }
             let copied = MainWindowController.probeClipboard { dialog.select(index) }
-            CraLog.note("dialog \(dialog.title) answered \(button): \(copied)")
+            // A button that ends in "Default" (#1749's "Move to a space on Default") is quoted: "Default:" would read as a
+            // fault to every scenario's reject-log fault: (cra.log's "fault:" lines).
+            let shown = button.lowercased().hasSuffix("fault") ? "“\(button)”" : button
+            CraLog.note("dialog \(dialog.title) answered \(shown): \(copied)")
             return true
         }
         // permissionCard[=<button>]: the permission card up, where it sits on its page and

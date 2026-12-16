@@ -1,0 +1,42 @@
+# A container tab the person drags or moves into a space on a profile asks at once what to do with it, as a 1.0 setup is
+# asked (Discussion #1749, Victor 16 Dec 2026): it keeps Work until answered. Keep in Acme takes it out of Work, into
+# Acme's profile, without Work's cookie; Move to a space on Default takes the next one back to Home, still in Work.
+budget rss=900 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Acme","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z","profileID":"B0000000-0000-0000-0000-000000000001"}],"profiles":[{"id":"B0000000-0000-0000-0000-000000000001","name":"Acme"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://open?url=${PAGE}?n=kept
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?rowContainer=moved&row=n=kept&move=Work
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.cookie='who=work; path=/';'work cookie: ['+document.cookie+']'"}
+expect-log work cookie: \[who=work\]
+# Move to ▸ Acme on its menu: the window goes along, and Acme asks at once, naming Home.
+cra://debug?tabMenu=1&label=kept&run=Acme
+expect-log container question Acme: asked tabs=1 target=Home$
+cra://debug?containerSpaces=dragged
+expect-log container spaces dragged: Home profile=Default offers=1 containerTabs=0 \| Acme profile=Acme offers=0 containerTabs=1$
+cra://debug?answerDialog=Keep in Acme
+expect-log container question Acme: kept 1, left=0$
+wait 3
+cra://debug?rowContainer=kept&row=n=kept
+expect-log row container kept: none bar=none folder=Profile [0-9A-F-]+$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'kept cookie: ['+document.cookie+']'"}
+expect-log kept cookie: \[\]
+# Back in Home, another Work tab moved to Acme; this time Move to a space on Default brings it back, in Work.
+cra://action/previousSpace
+wait 1
+cra://open?url=${PAGE}?n=back
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?rowContainer=moved2&row=n=back&move=Work
+wait 3
+cra://debug?tabMenu=1&label=back&run=Acme
+until-log cra://debug?containerSpaces=again container spaces again: Home profile=Default offers=1 containerTabs=0 \| Acme profile=Acme offers=0 containerTabs=1$
+expect-log container question Acme: asked tabs=1 target=Home$
+cra://debug?answerDialog=Move to a space on Default
+expect-log dialog Containers Work in Spaces on Default answered “Move to a space on Default”: -$
+expect-log container question Acme: moved 1 to Home profile=Default$
+cra://debug?containerSpaces=back
+expect-log container spaces back: Home profile=Default offers=1 containerTabs=1 \| Acme profile=Acme offers=0 containerTabs=0$
+reject-log fault:

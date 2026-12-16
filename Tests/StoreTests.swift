@@ -204,6 +204,7 @@ enum StoreTests {
             { tabContainersFollowTheirTabs() },
             { tabContainersShareTheirLoginsAcrossSpaces() },
             { aSpaceUsesAProfileOrContainers() },
+            { aContainerTabMovedIntoAProfileSpaceAsks() },
             { aSplitPaneALinkOpensStaysInItsContainer() },
             { optionDragCopiesTab() },
             { windowsShareTheSidebar() },
@@ -6921,6 +6922,39 @@ enum StoreTests {
         expect(store.containerTabs(inSpace: target).isEmpty && store.container(ofItem: old.id) == nil
                && !store.asksAboutContainerTabs(inSpace: target), "Keep takes them out of their containers, so it never asks again")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// A container tab the person drags or moves into a space on a profile keeps its container until they answer the same
+    /// question a 1.0 setup gets, at once and whichever space the window shows (Victor 16 Dec 2026, Discussion #1749): move
+    /// it to a space on Default, or keep it here out of its container. Air Traffic Control asks nothing: its link takes the
+    /// space's profile, as Toni asked.
+    @MainActor
+    private static func aContainerTabMovedIntoAProfileSpaceAsks() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let home = store.createSpace(title: "Home", emoji: "🏠").id
+        let acme = store.createProfile(name: "Acme")
+        let side = store.createSpace(title: "Side", emoji: "🎲", focus: false).id
+        store.setProfile(acme.id, forSpace: side)
+        guard let work = store.containersForMenu.first(where: { $0.name == "Work" }) else { return expect(false, "Work is offered") }
+        let mail = store.createTab(url: "https://mail.example.com/", in: home)
+        store.setContainer(work.id, forTabs: [mail.id])
+        store.containerQuestionAsked.insert(side)
+        store.moveTabs([mail.id], toSpace: side)
+        expect(store.spaceID(ofItem: mail.id) == side && store.container(ofItem: mail.id)?.id == work.id,
+               "dragged into the profile space, the tab keeps Work until the person answers")
+        expect(store.asksAboutContainerTabs(inSpace: side), "and the space asks, even if it was asked about before this session")
+        expect(store.focusedSpaceID(window: nil) == home && store.spaceToAskAboutContainers(window: nil) == side,
+               "at once, from the window that stays on Home")
+        store.containerQuestionAsked.insert(side)
+        store.containerQuestionDue.remove(side)
+        expect(store.spaceToAskAboutContainers(window: nil) == nil, "asked, it isn't due any more")
+        guard let back = store.moveContainerTabs(ofSpace: side, window: nil) else { return expect(false, "Move finds a space") }
+        expect(back == home && store.container(ofItem: mail.id)?.id == work.id, "Move to a space on Default takes it back to Home, in Work")
+        // Air Traffic Control: no question, the link takes the profile.
+        let link = store.createTab(url: "https://mail.example.com/routed", in: home, select: false, referrer: mail.id)
+        store.rerouteTab(link.id, toSpace: side, window: nil)
+        expect(store.spaceID(ofItem: link.id) == side && store.container(ofItem: link.id) == nil
+               && store.spaceToAskAboutContainers(window: nil) == nil, "a routed link takes Side's profile, unasked")
     }
 
     // promise: #600

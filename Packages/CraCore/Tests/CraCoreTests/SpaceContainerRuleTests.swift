@@ -26,6 +26,18 @@ struct SpaceContainerRuleTests {
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1749"))
+    func aTabMovedIntoAProfileSpaceAsksUnlessRouted() {
+        // A drag or Move to into a profile space asks (Victor 16 Dec 2026); the tab keeps Work until it is answered.
+        #expect(SpaceContainerRule.arrival(container: work, spaceProfile: profile, routed: false) == .asks)
+        // Air Traffic Control's link takes the space's profile, unasked, as Toni asked.
+        #expect(SpaceContainerRule.arrival(container: work, spaceProfile: profile, routed: true) == .takesProfile)
+        // A space on Default keeps it, and a tab in no container has nothing to ask about.
+        #expect(SpaceContainerRule.arrival(container: work, spaceProfile: nil, routed: false) == .keeps)
+        #expect(SpaceContainerRule.arrival(container: work, spaceProfile: nil, routed: true) == .keeps)
+        #expect(SpaceContainerRule.arrival(container: nil, spaceProfile: profile, routed: false) == .keeps)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1749"))
     func containerLinksLandInASpaceOnDefault() {
         let a = UUID(), b = UUID(), c = UUID()
         let spaces: [(id: UUID, profile: UUID?)] = [(a, profile), (b, nil), (c, nil)]
@@ -54,7 +66,7 @@ struct SpaceContainerRuleTests {
     func theQuestionNamesBothWays() {
         let q = SpaceContainerRule.question(space: "Work", profile: "Acme", tabs: 2, target: "Home")
         #expect(q.title == "Containers Work in Spaces on Default")
-        #expect(q.move == "Move to a Default Space")
+        #expect(q.move == "Move to a space on Default")
         #expect(q.keep == "Keep in Work")
         #expect(q.message == "2 tabs in “Work” are in containers, but “Work” uses the Acme profile. Move them to “Home”, a space "
             + "on Default, to keep their containers and sign-ins, or keep them here: they leave their containers and load again with Acme’s sign-ins.")

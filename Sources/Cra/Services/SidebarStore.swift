@@ -28,6 +28,9 @@ final class SidebarStore {
     /// Profile spaces already asked this session what to do with their container tabs (Discussion #1749): a question closed
     /// unanswered comes back at the next launch, not at every refresh. Not saved.
     @ObservationIgnored var containerQuestionAsked: Set<UUID> = []
+    /// Profile spaces a container tab was just dragged or moved into: their question comes at once, from the window in use,
+    /// whichever space it shows (Discussion #1749, Victor 16 Dec 2026). Not saved.
+    @ObservationIgnored var containerQuestionDue: Set<UUID> = []
 
     /// The Default profile's name once renamed (#666); nil shows "Default".
     private(set) var defaultProfileName: String?
@@ -2320,10 +2323,12 @@ extension SidebarStore {
         moveItems(favorites, to: space.favoritesContainerID, index: nil)
         moveItems(pinned, to: space.pinnedContainerID, index: nil)
         moveItems(ids.filter { !isFavorite($0) && !pinned.contains($0) }, to: space.todayContainerID, index: 0)
-        // A tab moved into a space on a profile (a drag, Move to, Air Traffic Control) takes its profile: such a space has
-        // no containers (Discussion #1749).
-        if !offersContainers(space: sid) {
-            setContainer(nil, forTabs: moved.filter { items[$0]?.tab?.containerID != nil && spaceID(ofItem: $0) == sid })
+        // A container tab dragged or moved into a space on a profile keeps its container until the person answers that
+        // space's question, which comes at once (SpaceContainerRule.arrival; Discussion #1749, Victor 16 Dec 2026).
+        if moved.contains(where: { spaceID(ofItem: $0) == sid && SpaceContainerRule.arrival(
+            container: container(ofItem: $0)?.id, spaceProfile: space.profileID, routed: false) == .asks }) {
+            containerQuestionAsked.remove(sid)
+            containerQuestionDue.insert(sid)
         }
         // The window that goes along leaves nothing selected in the old space (Arc 1.171, Move to
         // Today in <space>); another window that had it open there picks the next tab, as on close.
@@ -2381,7 +2386,14 @@ extension SidebarStore {
         guard items[id]?.isTab == true, !isPinned(id), spaces[sid] != nil, !isStandalone(space: sid) else { return }
         let from = spaceID(ofItem: id)
         let previous = items[id]?.tab?.activeTabBeforeCreationID
+        let (due, asked) = (containerQuestionDue.contains(sid), containerQuestionAsked.contains(sid))
         moveTab(id, toSpace: sid, window: window)
+        // Its link takes the space's profile, unasked, as Toni asked (Discussion #1749): no question for it.
+        if SpaceContainerRule.arrival(container: container(ofItem: id)?.id, spaceProfile: spaces[sid]?.profileID, routed: true) == .takesProfile {
+            setContainer(nil, forTabs: [id])
+            if !due { containerQuestionDue.remove(sid) }
+            if asked { containerQuestionAsked.insert(sid) }
+        }
         guard let from, from != sid, let previous, items[previous]?.isTab == true, isInSpace(previous, from) else { return }
         let w = self.window(window).id
         if prefs.windows.first(where: { $0.id == w })?.selectedTabPerSpace[from] == nil {
@@ -4491,6 +4503,13 @@ extension SidebarStore {
         guard let s = spaces[sid], s.profileID != nil, !containerQuestionAsked.contains(sid) else { return false }
         return SpaceContainerRule.asks(spaceProfile: s.profileID, incognito: isIncognito(space: sid),
                                        containerTabs: containerTabs(inSpace: sid).count, asked: containerQuestionAsked.contains(sid))
+    }
+
+    /// The space a window asks about now: the one it shows, else one a container tab was just dragged or moved into.
+    func spaceToAskAboutContainers(window: UUID?) -> UUID? {
+        let shown = focusedSpaceID(window: window)
+        if asksAboutContainerTabs(inSpace: shown) { return shown }
+        return orderedSpaces.lazy.map(\.id).first { self.containerQuestionDue.contains($0) && self.asksAboutContainerTabs(inSpace: $0) }
     }
 
     /// The space on Default a tab opened straight into a container goes to (SpaceContainerRule.spaceForContainerTab),

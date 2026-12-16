@@ -8,10 +8,28 @@ public enum SpaceContainerRule {
     /// Whether a space offers containers (Move to Container ▸ and what a tab opens in): on Default only, never incognito.
     public static func offers(spaceProfile: UUID?, incognito: Bool) -> Bool { spaceProfile == nil && !incognito }
 
-    /// The container a tab keeps where it is now: its own in a space on Default, none in a space on a profile, where its
-    /// pages load in the space's profile. A link or pop-up opened from a container's tab into a profile space (Air Traffic
-    /// Control, a Little Window sent there) and a tab moved or dragged there go by this.
+    /// The container a new tab keeps where it opens: its own in a space on Default, none in a space on a profile, where its
+    /// pages load in the space's profile (a link or pop-up opened from a container's tab into a profile space, a Little
+    /// Window sent there). A tab that moves there goes by `arrival`.
     public static func kept(_ container: UUID?, spaceProfile: UUID?) -> UUID? { spaceProfile == nil ? container : nil }
+
+    /// What happens to a tab's container when it arrives in another space.
+    public enum Arrival: Equatable, Sendable {
+        /// It stays in its container: a space on Default, or a tab in none.
+        case keeps
+        /// It leaves its container and loads in the space's profile.
+        case takesProfile
+        /// It keeps its container until the person answers the question (`question`), at once.
+        case asks
+    }
+
+    /// A tab arriving in a space on a profile with a container: one the person dragged or moved there asks, as a 1.0 setup
+    /// does (Victor 16 Dec 2026), so a sign-in is never dropped unseen; a link Air Traffic Control routed there (`routed`)
+    /// takes the space's profile, unasked, as Toni asked ("must take that space's profile").
+    public static func arrival(container: UUID?, spaceProfile: UUID?, routed: Bool) -> Arrival {
+        guard container != nil, spaceProfile != nil else { return .keeps }
+        return routed ? .takesProfile : .asks
+    }
 
     /// The space a tab opened straight into a container goes to (an `ext+container:` link, #1716, or Settings ▸ Containers ▸
     /// Clear Data…): the window's own space when it is on Default, else the first space on Default in the sidebar's order;
@@ -26,7 +44,8 @@ public enum SpaceContainerRule {
     public static let newSpaceTitle = "Containers"
 
     /// Whether a space asks what to do with its container tabs: a space on a profile that still holds tabs in containers,
-    /// from 1.0 or from before it got the profile, and that has not been asked yet this session (`asked`). Answering empties
+    /// from 1.0, from before it got the profile or dragged there, and that has not been asked yet this session (`asked`; a
+    /// tab dragged there clears it). Answering empties
     /// it of container tabs, so the question doesn't come back, and nothing new is saved in sidebar.json.
     public static func asks(spaceProfile: UUID?, incognito: Bool, containerTabs: Int, asked: Bool) -> Bool {
         spaceProfile != nil && !incognito && containerTabs > 0 && !asked
@@ -54,6 +73,6 @@ public enum SpaceContainerRule {
             message: "\(these), but “\(space)” uses the \(profile) profile. Move \(them) \(destination) to keep "
                 + (one ? "its container" : "their containers") + " and sign-ins, or keep \(them) here: "
                 + (one ? "it leaves its container and loads" : "they leave their containers and load") + " again with \(profile)’s sign-ins.",
-            move: "Move to a Default Space", keep: "Keep in \(space)")
+            move: "Move to a space on Default", keep: "Keep in \(space)")
     }
 }
