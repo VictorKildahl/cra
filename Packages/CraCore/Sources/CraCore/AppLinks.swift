@@ -89,9 +89,13 @@ public enum AppLinks {
     /// committed (a page, an error page), `navigationStarts` how many main-frame navigations it started; only
     /// its very first, still uncommitted, is one that never showed a page. An engine that counts none (0) keeps
     /// the address rule.
-    public static func closesRequester(currentURL: String, canGoBack: Bool, committedLoad: Bool, navigationStarts: Int) -> Bool {
+    /// That tab only closes once an app took the address (`appOpens`): with none, Chrome leaves it (no app, nothing
+    /// happens), and Cra closing it made a click on Slack's "Open <workspace>" do nothing on a Mac without Slack's app.
+    /// A tab that never showed a page at all (the address rule) closes either way: it has nothing to show.
+    public static func closesRequester(currentURL: String, canGoBack: Bool, committedLoad: Bool, navigationStarts: Int,
+                                       appOpens: Bool = true) -> Bool {
         closesRequester(currentURL: currentURL, canGoBack: canGoBack)
-            || (!canGoBack && !committedLoad && navigationStarts == 1)
+            || (appOpens && !canGoBack && !committedLoad && navigationStarts == 1)
     }
 
     /// Whether `url` is no page at all: empty, or about:blank with or without a fragment or query.

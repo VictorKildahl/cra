@@ -2733,7 +2733,7 @@
 #1220  Tests/Scenarios/theme-editor-glyph-motion.scenario  1c5c4b3441ef
 #1220  Tests/Scenarios/theme-editor-hover.scenario  d081161d9a63
 #1221  Packages/CraCore/Tests/CraCoreTests/AppLinksTests.swift::aNewTabWhoseFirstLoadWentToAnAppCloses  4450a045d312
-#1221  Tests/Scenarios/app-link-first-load-redirect.scenario  359e29171c2f
+#1221  Tests/Scenarios/app-link-first-load-redirect.scenario  6c54500b1b41
 #1226  Packages/CraCore/Tests/CraCoreTests/EmptyPaneBarTests.swift::aBarNotOpenedForAnEmptyPaneClosesNothing  6b023e4a0b3b
 #1226  Packages/CraCore/Tests/CraCoreTests/EmptyPaneBarTests.swift::aPaneThatHasAPageStays  eca1e2c6b6b5
 #1226  Packages/CraCore/Tests/CraCoreTests/EmptyPaneBarTests.swift::aPickLeavesThePaneToBeFilled  7c697eafc693
