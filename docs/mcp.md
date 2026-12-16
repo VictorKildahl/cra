@@ -733,6 +733,36 @@ return await state.p.read({selector:'main'})
 await state.p.close()
 ```
 
+### Controlling output and measuring tokens
+
+Use `tab.find('delivery', {selector:'main', limit:3, radius:50})` for a literal phrase.
+It returns the URL, pairs of UTF-16 offsets and short excerpts, and a continuation offset.
+It searches up to three text pages by default. Use `pages` (1–10) or continue with `offset`.
+Two simultaneous searches of the same slice share one pending read. Later calls read it
+afresh. As with page_read, changing page content can shift offsets.
+
+For optional local token counts, install the vocabulary once. The runner only loads it
+when asked. Token counting does not send text to a model.
+
+```sh
+npm install --prefix ~/.local/share/cra-run --ignore-scripts gpt-tokenizer@3.4.0
+scripts/cra-run.mjs --repl --max-tokens 800 --stats
+```
+
+`--max-tokens` replaces the 8 KiB interactive threshold with a limit on the serialized JSON
+value. Larger results stay in memory and return a short handle. Use `return out(1).slice(0,3)`
+for an array, for example. The envelope and the handle have their own token overhead.
+
+`--stats` works in either mode. On exit it writes one summary to stderr using `o200k_base`.
+`setupTokens` and `toolReplyTokens` measure the local MCP initialization and tool result objects.
+`scriptTokens` measures the supplied programs. `stdoutTokens` counts framed answers, including
+nonces and line endings. These are separate measurements. The model typically only sees the
+script and printed answers. Provider formatting, caching, reasoning and billing are outside
+the runner. `calls` counts tool replies and `sharedReads` counts redundant calls avoided.
+
+Run `node Tests/CraRunTokens.mjs` with a running Cra to check a full-page read against a
+targeted excerpt. The fixture uses a clean loopback page and a fixed-length example nonce.
+
 The client detects older Cra builds and runs parallel reads and batch filtering locally.
 `CRA_EXECUTABLE` and `CRA_SOCKET` select a development copy. Run `node --test Tests/CraRunTests.mjs`
 offline. `node Tests/CraRunBench.mjs` measures four delayed loopback pages in clean temporary

@@ -5,9 +5,34 @@ import {createInterface} from 'node:readline'
 import {homedir} from 'node:os'
 import {readFileSync, realpathSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
-import {randomUUID} from 'node:crypto'
+import {randomBytes} from 'node:crypto'
+import {createRequire} from 'node:module'
 
-function connect() {
+// Only load the vocabulary when metering is requested. Page text can contain special-token
+// spellings. Count them as ordinary text, never instructions to the tokenizer.
+export function tokenCounter() {
+  const require = createRequire(import.meta.url)
+  const path = 'gpt-tokenizer/encoding/o200k_base'
+  const local = homedir() + '/.local/share/cra-run'
+  let tokenizer
+  try { tokenizer = require(path) }
+  catch {
+    try { tokenizer = createRequire(local + '/package.json')(path) }
+    catch { throw Error('Install token counting with npm install --prefix ~/.local/share/cra-run --ignore-scripts gpt-tokenizer@3.4.0') }
+  }
+  const options = {disallowedSpecial:new Set()}
+  return text => tokenizer.countTokens(text, options)
+}
+
+export function meter(count = tokenCounter()) {
+  const totals = {encoding:'o200k_base', calls:0, sharedReads:0, setupTokens:0, toolReplyTokens:0, scriptTokens:0, stdoutTokens:0}
+  return {
+    count, totals,
+    record(key, text) { totals[key] += count(text) }
+  }
+}
+
+function connect(usage) {
   const child = spawn(process.env.CRA_EXECUTABLE || '/Applications/Cra.app/Contents/MacOS/Cra',
     ['--mcp', process.env.CRA_SOCKET || homedir() + '/Library/Application Support/Cra/mcp.sock'],
     {stdio: ['pipe', 'pipe', 'inherit']})
@@ -49,12 +74,18 @@ function connect() {
   }
   return {
     async start() {
-      await rpc('initialize', {protocolVersion:'2025-11-25', capabilities:{}, clientInfo:{name:'Cra Run', version:'1'}})
+      const hello = await rpc('initialize', {protocolVersion:'2025-11-25',
+        capabilities:{experimental:{'cra.run':{}}}, clientInfo:{name:'Cra Run', version:'1'}})
+      usage?.record('setupTokens', JSON.stringify(hello))
       send('notifications/initialized', {})
-      return (await rpc('tools/list', {})).tools
+      return hello.capabilities?.experimental?.['cra.run']?.features ?? []
     },
     async tool(name, args) {
       const reply = await rpc('tools/call', {name, arguments:args})
+      if (usage) {
+        usage.totals.calls++
+        usage.record('toolReplyTokens', JSON.stringify(reply))
+      }
       const parts = reply.content.map(item => {
         if (item.type !== 'text') return item
         try { return JSON.parse(item.text) } catch { return item.text }
@@ -81,7 +112,8 @@ async function all(tasks) {
   return results.map(r => r.value)
 }
 
-export async function withCra(work, client = connect()) {
+export async function withCra(work, client, usage) {
+  client ??= connect(usage)
   const owned = new Set(), handles = new Map()
   const call = (name, args = {}) => client.tool(name, args)
   async function close(id) {
@@ -91,22 +123,69 @@ export async function withCra(work, client = connect()) {
     handles.delete(id)
   }
   try {
-    const tools = await client.start()
-    const supports = (name, key) => tools.some(t => t.name === name && (!key || t.inputSchema.properties[key]))
+    const features = new Set(await client.start())
     function attach(id) {
       if (typeof id !== 'string' || !id) throw new Error('Expected a tab ID')
       if (handles.has(id)) return handles.get(id)
-      let previous
+      let previous, reading
       const page = (name, args = {}) => {
         if (!name.startsWith('page_') || 'tabId' in args) throw new Error('Use this handle only for its own page')
-        return call(name, {...args, tabId:id})
+        // Several simultaneous find() calls can inspect the same slice. Share only
+        // the pending request, never a completed value or a request across an action.
+        if (name !== 'page_read') {
+          reading = undefined
+          return call(name, {...args, tabId:id})
+        }
+        const key = JSON.stringify(args)
+        if (reading?.key === key) {
+          if (usage) usage.totals.sharedReads++
+          return reading.pending.then(value => structuredClone(value))
+        }
+        const pending = call(name, {...args, tabId:id}).finally(() => {
+          if (reading?.pending === pending) reading = undefined
+        })
+        reading = {key, pending}
+        return pending.then(value => structuredClone(value))
       }
       const handle = Object.freeze({
         id, page, close: () => close(id),
         read: (options = {}) => page('page_read', options),
         wait: (options = {}) => page('page_wait', options),
+        // Search locally, with bounded pagination. Never emit unrelated navigation or link lists.
+        async find(query, {selector, offset = 0, pages = 3, limit = 5, radius = 80} = {}) {
+          if (typeof query !== 'string' || !query.trim() || query.length > 256) throw Error('Use a literal phrase of 1–256 characters')
+          for (const [name, n, min, max] of [['pages',pages,1,10], ['limit',limit,1,50], ['radius',radius,0,500], ['offset',offset,0,10000000]]) {
+            if (!Number.isInteger(n) || n < min || n > max) throw Error(name + ' must be an integer from ' + min + ' to ' + max)
+          }
+          const args = selector === undefined ? {} : {selector}
+          if (features.has('page_read.links')) args.links = false
+          const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')
+          const matches = []
+          let url, tail = ''
+          for (let i = 0; i < pages; i++) {
+            const row = await page('page_read', {...args, offset})
+            if (i && row.url !== url) throw Error('Page changed during search. Read again from the start.')
+            url = row.url
+            const text = tail + row.text
+            const start = offset - tail.length
+            for (const match of text.matchAll(pattern)) {
+              const end = match.index + match[0].length
+              if (end <= tail.length) continue
+              let left = Math.max(0, match.index-radius), right = Math.min(text.length, end+radius)
+              if (left && /[\uDC00-\uDFFF]/.test(text[left])) left--
+              if (right < text.length && /[\uD800-\uDBFF]/.test(text[right-1])) right++
+              matches.push([start + match.index, text.slice(left, right).trim()])
+              if (matches.length === limit) return {url, matches, nextOffset:end < text.length ? start + end : row.nextOffset}
+            }
+            if (row.nextOffset == null) return {url, matches, nextOffset:null}
+            if (row.nextOffset <= offset) throw Error('Page read made no progress')
+            tail = text.slice(-Math.max(query.length, radius))
+            offset = row.nextOffset
+          }
+          return {url, matches, nextOffset:offset}
+        },
         async batch(steps) {
-          if (supports('page_batch','compact')) return page('page_batch', {steps, compact:true})
+          if (features.has('page_batch.compact')) return page('page_batch', {steps, compact:true})
           // Old servers also understand changes=false. Preserve failures, blockers and step outcomes.
           const plan = steps.map(({tool, arguments:args = {}}, i) =>
             i === steps.length-1 || !['page_click','page_type','page_fill','page_press','page_select','page_drag','page_upload'].includes(tool)
@@ -177,7 +256,7 @@ export async function withCra(work, client = connect()) {
     async function readUrls(urls, options = {}) {
       if (!Array.isArray(urls) || !urls.length || urls.length > 8) throw new Error('Expected 1–8 URLs')
       if (Object.keys(options).some(k => !['maxChars','selector','offset'].includes(k))) throw new Error('Expected maxChars, selector or offset')
-      if (supports('tabs_read')) {
+      if (features.has('tabs_read')) {
         const rows = await call('tabs_read', {...options, urls})
         return Array.isArray(rows) ? rows : [rows]
       }
@@ -214,50 +293,82 @@ export async function withCra(work, client = connect()) {
 
 // State is private to this process. Large interactive results can be filtered on the next
 // line without sending them all to the model or reading the page again.
-export function session(api, interactive) {
+export function session(api, interactive, {usage, maxTokens} = {}) {
   const state = Object.create(null), saved = new Map()
   const AsyncFunction = (async () => {}).constructor
   let index = 0
   return async source => {
+    usage?.record('scriptTokens', source)
     const run = new AsyncFunction('api', 'state', 'out',
       '"use strict"; const {open, attach, withTabs, readUrls, listTabs, all} = api;\n' + source)
     const value = await run(api, state, id => saved.get(id))
     if (interactive) {
-      const bytes = Buffer.byteLength(JSON.stringify(value ?? null))
-      if (bytes > 8192) {
+      const json = serialized(value)
+      const bytes = Buffer.byteLength(json)
+      const tokens = maxTokens ? usage.count(json) : undefined
+      if (maxTokens ? tokens > maxTokens : bytes > 8192) {
         if (saved.size === 4) saved.delete(saved.keys().next().value)
         saved.set(++index, value)
-        return {bytes, savedAs:'out(' + index + ')', preview:'Filter this result locally and return only the fields needed.'}
+        return {bytes, tokens, savedAs:'out(' + index + ')'}
       }
     }
     return value
   }
 }
 
-function print(value) {
-  const json = JSON.stringify(value ?? null).replace(/[\x7f-\x9f]/g, c => '\\u00' + c.charCodeAt(0).toString(16))
-  console.log('<page-data nonce="' + randomUUID() + '">' + json + '</page-data>')
+function serialized(value) {
+  return JSON.stringify(value ?? null)
+    .replace(/[\x7f-\x9f]/g, c => '\\u00' + c.charCodeAt(0).toString(16))
+    .replace(/<(?=\/?page-data\b)/gi, '\\u003c')
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const arg = process.argv[2]
-  if (arg === '--help') {
-    console.log('cra-run [file.js | --repl]  Run trusted local JS from a file or stdin. Globals: open, attach, withTabs, readUrls, listTabs, all. Return only the answer. --repl reads one program per line and retains state and the last four large results until EOF.')
+export function frame(value) {
+  const json = serialized(value)
+  const nonce = randomBytes(12).toString('base64url')
+  return '<page-data nonce="' + nonce + '">' + json + '</page-data>'
+}
+
+if (process.argv[1] && process.argv[1] !== "-" && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2)
+  const stats = args.includes('--stats')
+  const interactive = args.includes('--repl')
+  let usage
+  function print(value) {
+    const line = frame(value)
+    usage?.record('stdoutTokens', line + '\n')
+    console.log(line)
+  }
+  if (args.includes('--help')) {
+    console.log(`cra-run [--stats] [file.js | --repl [--max-tokens N]]
+Run trusted local JS from a file or stdin. Return only the answer.
+Globals: open, attach, withTabs, readUrls, listTabs, all.
+--repl reads one program per line and retains state and four large results until EOF.
+--max-tokens stores oversized JSON values for out(n). --stats prints local o200k_base counts to stderr.`)
   } else {
     try {
+      const files = args.filter(arg => !['--stats','--repl'].includes(arg))
+      let maxTokens
+      if (files.includes('--max-tokens')) {
+        maxTokens = Number(files.splice(files.indexOf('--max-tokens'),2)[1])
+        if (!interactive || !Number.isSafeInteger(maxTokens) || maxTokens < 1) throw Error('Use --repl --max-tokens N with a positive integer')
+      }
+      if (files.length > (interactive ? 0 : 1) || files[0]?.startsWith('--')) throw Error('See cra-run --help')
+      if (stats || maxTokens) usage = meter()
       await withCra(async api => {
-        const run = session(api, arg === '--repl')
-        if (arg !== '--repl') return print(await run(readFileSync(arg ?? 0, 'utf8')))
+        const run = session(api, interactive, {usage, maxTokens})
+        if (!interactive) return print(await run(readFileSync(files[0] ?? 0, 'utf8')))
         const lines = createInterface({input:process.stdin, terminal:false})
         for await (const line of lines) {
           if (!line.trim()) continue
           try { print(await run(line)) }
           catch (error) { print({error:error.message, outcome:error.outcome}) }
         }
-      })
+      }, undefined, usage)
     } catch (error) {
       print({error:error.message, outcome:error.outcome})
       process.exitCode = 1
+    } finally {
+      if (stats && usage) console.error(JSON.stringify(usage.totals))
     }
   }
 }
