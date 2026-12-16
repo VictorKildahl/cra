@@ -1,0 +1,25 @@
+# promise: #1777
+# A site search added on chrome://settings/searchEngines that takes the words in its path ("https://github.com/%s"):
+# a slash in the words stays a slash, so "VictorKildahl/cra" goes to the repository, as in Arc and Chromium. Cra sent
+# VictorKildahl%2Fcra and GitHub answered 404 (XQ-Gang). The escaping is CraCore's ChromiumSearchEngine.expand
+# (SiteSearchPathTests); this is the wiring: Tab on the shortcut, then the search the bar would open.
+budget rss=650 stalls50=12
+cra://open?url=chrome%3A%2F%2Fsettings%2FsearchEngines
+expect-log loaded settings \(HTTP 200\)
+wait 2
+cra://debug?cdp=Runtime.evaluate&params=%7B%22expression%22%3A%22chrome.send%28%27searchEngineEditStarted%27%2C%5Bnull%5D%29%3Bchrome.send%28%27searchEngineEditCompleted%27%2C%5B%27GitHub%20path%27%2C%27sdghp%27%2C%27https%3A%2F%2Fgithub.com%2F%25s%27%5D%29%3B%20%27saved-1777%27%22%2C%22returnByValue%22%3Atrue%7D
+expect-log Cra cdp Runtime.evaluate.*saved-1777
+# Chromium batches keyword database writes for five seconds.
+wait 6
+cra://commandbar?query=sdghp
+wait 1
+cra://debug?commandBarScope=enter
+wait 1
+expect-log command bar scope enter: GitHub path
+cra://commandbar?query=VictorKildahl%2Fcra
+wait 1
+cra://debug?commandBarRows=path
+expect-log Cra command bar rows path: open=1 .*https://github\.com/VictorKildahl/cra( |$)
+reject-log Cra command bar rows path: .*VictorKildahl%2Fcra
+cra://dismiss
+reject-log fault:

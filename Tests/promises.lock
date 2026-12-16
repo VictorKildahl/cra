@@ -2381,6 +2381,7 @@
 #1049  Packages/CraCore/Tests/CraCoreTests/CommandBarShadowTests.swift::matchesArcBesideBelowAndAbove  ef2bdf970261
 #1049  Packages/CraCore/Tests/CraCoreTests/CommandBarShadowTests.swift::theRoomAroundTheBarHoldsTheWholeShadow  fcd52f53685d
 #1049  Tests/Scenarios/command-bar-shadow.scenario  0fa3dd06a158
+#1051  Tests/Scenarios/pip-cmd-grave-settings.scenario  93a6e9d960ba
 #1052  Packages/CraCore/Tests/CraCoreTests/AutoPictureInPictureMomentTests.swift::aSpaceSwitchFollowsTheSettingAndATabSwitchAlwaysOpensIt  06a960b6e7c3
 #1054  Packages/CraCore/Tests/CraCoreTests/NowPlayingIslandTests.swift::callButtonsTakeTheTransportsPlace  9569b932ae5d
 #1054  Packages/CraCore/Tests/CraCoreTests/NowPlayingIslandTests.swift::restingCallButtonsTakeTheEndsPlace  a28c43d7c12f
@@ -3676,10 +3677,15 @@
 #1752  Tests/StoreTests.swift::aSplitPaneALinkOpensStaysInItsContainer  3e0792f04970
 #1753  Packages/CraCore/Tests/CraCoreTests/BrowsingDataClearTests.swift::webKitClearFollowsTheDialog  53642b5ca8ee
 #1753  Tests/Scenarios/tab-container-clear-data-webkit.scenario  2c6cd83395ba
+#1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewTests.swift::aSitesRootReadsWithoutItsSlash  0d5656d01fd1
+#1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewTests.swift::commandShiftSaysTheNewTabComesToTheFront  fd0d3c0a42b1
+#1771  Tests/Scenarios/link-preview-command-shift.scenario  bd04679f8acb
 #1774  Packages/CraCore/Tests/CraCoreTests/ChildWindowRaiseTests.swift::aWindowOnAnotherSpaceWaitsUntilItIsBack  9c8e1d490354
 #1774  Tests/Scenarios/fullscreen-shared-tab-stays-on-space.scenario  be04fb3b6fdd
 #1775  Packages/CraCore/Tests/CraCoreTests/CommandBarRankingTests.swift::aCommandTheTextStartsGoesAboveThePages  0b593e9f3fcd
 #1775  Tests/Scenarios/command-bar-extension-over-history.scenario  ea545b5301ea
+#1777  Packages/CraCore/Tests/CraCoreTests/SiteSearchTests.swift::wordsInThePathKeepTheirSlashes  08587c99d36c
+#1777  Tests/Scenarios/site-search-path-slash.scenario  df6302b91d04
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

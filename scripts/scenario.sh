@@ -80,6 +80,8 @@
 #                               full-screen Space to the desktop beside it; needs a screen (requires screen) (#1275)
 #   app previous                a real ⌘⇥ the same way, back to the app before the one in front: the copy, after `cover`
 #                               took the front from it (requires screen) (#1280)
+#   window next                 a real ⌘` the same way, with the copy in front: AppKit moves the keyboard to its next
+#                               window in the cycle (requires screen) (#1051)
 #   app front                   the copy comes forward from outside (scripts/front-app/front.m), as a click on its Dock icon
 #                               brings it: AppKit gives the keyboard back to the window that had it (requires screen) (#1698)
 #   click toolbar-empty double  a real double click the same way on the focused page's toolbar where no button is (#685)
@@ -871,6 +873,14 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       helper key key-build.log "$ROOT/scripts/hid-key/key.m" clang -fobjc-arc -framework AppKit -framework ApplicationServices
       [ -x "$OUT/key" ] || { problem "the key helper did not build (key-build.log)"; continue; }
       out=$("$OUT/key" previous-app "$PID") || problem "app previous: $out"
+      echo "  $out" ;;
+    window)
+      # window next (#1051): a real ⌘` through the window server, with the copy in front: AppKit's own window cycle.
+      [ "${2:-}" = next ] || { problem "window: unknown move ${2:-}"; continue; }
+      grep -q '^requires screen' "$FILE" || { problem "window: needs a scenario that requires the screen"; continue; }
+      helper key key-build.log "$ROOT/scripts/hid-key/key.m" clang -fobjc-arc -framework AppKit -framework ApplicationServices
+      [ -x "$OUT/key" ] || { problem "the key helper did not build (key-build.log)"; continue; }
+      out=$("$OUT/key" next-window "$PID") || problem "window next: $out"
       echo "  $out" ;;
     space)
       [ "${2:-}" = previous ] || { problem "$1: unknown move ${2:-}"; continue; }

@@ -184,3 +184,22 @@ struct SiteSearchTests {
         #expect(ChromiumSearchEngine(.google).searchURL("x") == "https://www.google.com/search?q=x&ie=UTF-8")
     }
 }
+
+/// A site search whose address takes the words in its path (XQ-Gang, #1777): Chromium escapes the terms there as a path,
+/// so a slash stays a slash and "github.com/%s" with "VictorKildahl/cra" opens the repository, as in Arc. Cra escaped them
+/// as a query value everywhere, and GitHub answered VictorKildahl%2Fcra with a 404.
+struct SiteSearchPathTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1777"))
+    func wordsInThePathKeepTheirSlashes() {
+        let github = ChromiumSearchEngine(name: "GitHub path", keyword: "ghp", url: "https://github.com/{searchTerms}")
+        #expect(github.searchURL("VictorKildahl/cra") == "https://github.com/VictorKildahl/cra")
+        // What Chromium's path escaping still escapes: spaces, ?, #, %, : and the rest of its set.
+        #expect(github.searchURL("a b?c#d%e:f") == "https://github.com/a%20b%3Fc%23d%25e%3Af")
+        #expect(github.searchURL("æ") == "https://github.com/%C3%A6")
+        // In the query, a slash is escaped as before.
+        let search = ChromiumSearchEngine(name: "GitHub", keyword: "gh", url: "https://github.com/search?q={searchTerms}")
+        #expect(search.searchURL("VictorKildahl/cra") == "https://github.com/search?q=VictorKildahl%2Fcra")
+        let fragment = ChromiumSearchEngine(name: "Docs", keyword: "d", url: "https://docs.example/#{searchTerms}")
+        #expect(fragment.searchURL("a/b") == "https://docs.example/#a%2Fb")
+    }
+}

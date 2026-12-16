@@ -3,8 +3,8 @@ import Foundation
 /// What the link preview at the page's bottom left says about the link under the pointer, as in
 /// Arc 1.17x (GitHub #689, the reporter's screenshots and recording of Arc): the address without
 /// its scheme or a trailing slash ("adblock-tester.com/ad-blockers"), and while a key is held, what
-/// a click will do: "Open <the whole address> in Peek" (⇧), "in Split View" (⌥) or "in a new tab"
-/// (⌘), the address bright and the rest dim.
+/// a click will do: "Open <the whole address> in Peek" (⇧), "in Split View" (⌥), "in a new tab" (⌘) or
+/// "in a new tab and focus it" (⇧⌘, #1771), the address bright and the rest dim.
 public enum LinkPreview {
     public enum Click: Equatable, Sendable {
         case peek, splitView, newTab
@@ -36,12 +36,22 @@ public enum LinkPreview {
                                 optionShiftOpensTab: optionShiftOpensTab) else {
             return Text(lead: "", emphasis: "", trail: shortAddress(status))
         }
+        // ⇧⌘-click opens the tab in front, and Arc says so (#1771); ⌘ alone and ⌥⇧'s group tab open it behind.
+        let inFront = KeyChord.Modifiers(rawValue: modifiers).intersection(relevant).isSuperset(of: [.command, .shift])
         let trail = switch click {
         case .peek: " in Peek"
         case .splitView: " in Split View"
-        case .newTab: " in a new tab"
+        case .newTab: inFront ? " in a new tab and focus it" : " in a new tab"
         }
-        return Text(lead: "Open ", emphasis: status, trail: trail)
+        return Text(lead: "Open ", emphasis: fullAddress(status), trail: trail)
+    }
+
+    /// The whole address a held key names: as the page gave it, but a site's root without the slash Chromium adds
+    /// ("https://fast.com", as Arc writes it, #1771).
+    public static func fullAddress(_ status: String) -> String {
+        guard isWebAddress(status), status.hasSuffix("/"), let url = URL(string: status), url.path == "/",
+              url.query == nil, url.fragment == nil else { return status }
+        return String(status.dropLast())
     }
 
     /// What a click on a link to `status` with these keys does in Cra, when it is one the preview

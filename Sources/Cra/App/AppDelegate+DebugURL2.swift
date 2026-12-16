@@ -433,6 +433,15 @@ extension AppDelegate {
         if let label = dict["memberCardName"] { CraLog.note("member card name \(label): \(MemberCardHover.shared.name)"); return true }
         // settingsTitle=<label>: the Settings window's title as macOS has it (Window menu, Mission Control), which
         // names the tab in front: "settings title <label>: <title>" (Discussion #1585).
+        // keyWindow=<label>: which of Cra's windows has the keyboard: settings, main, pip (Chromium's Picture in Picture
+        // window) or its class (#1051).
+        if let label = dict["keyWindow"] {
+            let key = NSApp.keyWindow
+            let name = key == nil ? "none" : key === settingsWindow ? "settings" : mainWindows.contains { $0.window === key } ? "main"
+                : key?.title == "Picture in Picture" ? "pip" : NSStringFromClass(type(of: key!))
+            CraLog.note("key window \(label): \(name) active=\(NSApp.isActive ? 1 : 0)")
+            return true
+        }
         if let label = dict["settingsTitle"] { CraLog.note("settings title \(label): \(settingsWindow?.title ?? "none")"); return true }
         if let v = dict["memberCardPoint"] {
             CraLog.note(MemberCardHover.screenPoint(v, in: debugSettingsPane == SettingsTab.sync.rawValue ? settingsWindow : nil))
