@@ -1484,7 +1484,7 @@ final class MCPPage {
     }
 
     /// Role and name each ref had when last shown, so a stale ref can point at its redrawn self.
-    private var refInfo: [String: (role: String, name: String)] = [:]
+    private var refInfo = MCPReferenceLabels()
 
     /// The accessible name a ref had when last shown (Cra's toast quotes it), nil if it had none.
     func name(of ref: String) -> String? { refInfo[ref].flatMap { $0.name.isEmpty ? nil : $0.name } }
@@ -1565,19 +1565,24 @@ final class MCPPage {
         // shows as a row to point at with page_screenshot and x/y.
         var frameTrees: [Int: Int] = [:]  // iframe element (backend node) → index in trees
         var crossSite: Set<Int> = []
-        var queue = trees[0]
-        while let node = queue.first, trees.count <= 10 {
-            queue.removeFirst()
-            guard (node["role"] as? [String: Any])?["value"] as? String == "Iframe", let backend = node["backendDOMNodeId"] as? Int,
-                  let described = try? await cdp.call("DOM.describeNode", ["backendNodeId": backend]),
-                  let frameID = (described["node"] as? [String: Any])?["frameId"] as? String else { continue }
-            if let inner = try? await cdp.call("Accessibility.getFullAXTree", ["frameId": frameID], timeout: 5),
-               let nodes = inner["nodes"] as? [[String: Any]], !nodes.isEmpty {
-                frameTrees[backend] = trees.count
-                trees.append(nodes)
-                treeFrameIDs.append(frameID)
-                queue += nodes
-            } else { crossSite.insert(backend) }
+        // The tree list is already in breadth-first order. Walk it directly instead of
+        // copying and shifting every remaining AX node each time one is consumed.
+        var treeIndex = 0
+        while treeIndex < trees.count && trees.count <= 10 {
+            let nodes = trees[treeIndex]
+            treeIndex += 1
+            for node in nodes {
+                if trees.count > 10 { break }
+                guard (node["role"] as? [String: Any])?["value"] as? String == "Iframe", let backend = node["backendDOMNodeId"] as? Int,
+                      let described = try? await cdp.call("DOM.describeNode", ["backendNodeId": backend]),
+                      let frameID = (described["node"] as? [String: Any])?["frameId"] as? String else { continue }
+                if let inner = try? await cdp.call("Accessibility.getFullAXTree", ["frameId": frameID], timeout: 5),
+                   let children = inner["nodes"] as? [[String: Any]], !children.isEmpty {
+                    frameTrees[backend] = trees.count
+                    trees.append(children)
+                    treeFrameIDs.append(frameID)
+                } else { crossSite.insert(backend) }
+            }
         }
         let viewportFilter: MCPSnapshotViewport?
         if viewport {
@@ -1590,7 +1595,9 @@ final class MCPPage {
         } else {
             viewportFilter = nil
         }
-        references.retain(nodes: Set(trees.flatMap { $0.compactMap { $0["backendDOMNodeId"] as? Int } }), document: document)
+        let liveNodes = Set(trees.joined().lazy.compactMap { $0["backendDOMNodeId"] as? Int })
+        references.retain(nodes: liveNodes, document: document)
+        refInfo.refresh(document: document, references: references)
         let suppressedByTree = trees.map(MCPSnapshotSubtree.suppressedNodeIDs(in:))
         let subtreeScope: MCPSnapshotSubtree.Scope?
         if let rootBackend {
@@ -1638,7 +1645,8 @@ final class MCPPage {
                     && (!interactive || Self.interactiveRoles.contains(role))
                     && (needle.map { $0.isEmpty || name.lowercased().contains($0) || role.lowercased() == $0 } ?? true)
                 if keep, !budget.skip() {
-                    var row: [String: Any] = ["role": role, "name": String(name.prefix(500))]
+                    let label = String(name.prefix(500))
+                    var row: [String: Any] = ["role": role, "name": label]
                     if depth > 0 { row["frame"] = depth }
                     for property in node["properties"] as? [[String: Any]] ?? [] {
                         if let key = property["name"] as? String, ["checked", "selected", "expanded", "disabled", "focused", "required", "level"].contains(key),
@@ -1646,7 +1654,7 @@ final class MCPPage {
                     }
                     if !["StaticText", "LineBreak"].contains(role), let backend, let ref = references.reference(node: backend, document: document) {
                         row["ref"] = ref
-                        refInfo[ref] = (role, String(name.prefix(500)))
+                        refInfo.record(ref, role: role, name: label)
                     }
                     if let backend, crossSite.contains(backend) { row["crossSite"] = "Content of another site: use page_screenshot and x/y." }
                     let rowBytes = try JSONSerialization.data(withJSONObject: row).count
@@ -1683,7 +1691,9 @@ final class MCPPage {
     /// For a ref whose node is gone: the one element now on the page with the same role and name.
     func redrawn(_ ref: String, cdp: MCPCDP) async -> String? {
         guard let info = refInfo[ref], !info.name.isEmpty,
-              let rows = try? await collect(cdp, interactive: false)["elements"] as? [[String: Any]] else { return nil }
+              let snapshot = try? await collect(cdp, interactive: false),
+              snapshot["document"] as? String == info.document,
+              let rows = snapshot["elements"] as? [[String: Any]] else { return nil }
         let same = rows.filter { $0["role"] as? String == info.role && $0["name"] as? String == info.name && $0["ref"] as? String != ref }
         return same.count == 1 ? same[0]["ref"] as? String : nil
     }

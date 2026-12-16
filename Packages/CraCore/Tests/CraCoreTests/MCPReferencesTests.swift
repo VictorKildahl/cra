@@ -3,6 +3,32 @@ import Foundation
 import Testing
 
 struct MCPReferencesTests {
+    @Test func redrawHistoryKeepsLiveLabelsAndExpiresOnNavigation() {
+        var refs = MCPReferences()
+        var labels = MCPReferenceLabels()
+        labels.refresh(document: "a", references: refs)
+        let live = refs.reference(node: 1, document: "a")!
+        labels.record(live, role: "button", name: "Live")
+        var retired: [String] = []
+        for _ in 0...2000 {
+            let ref = refs.reference(node: 2, document: "a")!
+            retired.append(ref)
+            labels.record(ref, role: "link", name: "Old")
+            refs.retain(nodes: [1], document: "a")
+            labels.refresh(document: "a", references: refs)
+        }
+        #expect(labels[live]?.name == "Live")
+        #expect(labels[retired[0]] == nil)
+        #expect(labels[retired[1]]?.name == "Old")
+        #expect(refs.resolve(retired[1], document: "a") == nil)
+        refs.retain(nodes: [], document: "b")
+        labels.refresh(document: "b", references: refs)
+        #expect(labels[retired[2000]] == nil)
+        #expect(labels[live] == nil)
+        #expect(refs.resolve(live, document: "a") == nil)
+        #expect(refs.reference(node: 1, document: "a") != live)
+    }
+
     @Test func identityNeverMoves() throws {
         var refs = MCPReferences()
         let firstValue = refs.reference(node: 7, document: "doc1")
