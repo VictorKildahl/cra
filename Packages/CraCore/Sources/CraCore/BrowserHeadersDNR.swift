@@ -48,15 +48,18 @@ extension BrowserHeaders {
         }
 
         public struct Condition: Codable, Equatable, Sendable {
+            public let tabIds: [Int]
             public let requestDomains: [String]?
             public let urlFilter: String?
             public let resourceTypes: [String]
 
             public init(
+                tabIds: [Int],
                 requestDomains: [String]?,
                 urlFilter: String? = nil,
                 resourceTypes: [String] = BrowserHeaders.defaultResourceTypes
             ) {
+                self.tabIds = tabIds
                 self.requestDomains = requestDomains
                 self.urlFilter = urlFilter
                 self.resourceTypes = resourceTypes
@@ -78,10 +81,26 @@ extension BrowserHeaders {
 
     // MARK: - DNR Compilation
 
-    /// Compiles active runtime rules into Chromium DNR `modifyHeaders` dynamic rules.
-    public static func compileDNR(rules: [Rule]) -> [DNRModifyHeadersRule] {
-        var compiled: [DNRModifyHeadersRule] = []
+    public struct CompiledDNRRule: Equatable, Sendable {
+        public let dnrRule: DNRModifyHeadersRule
+        public let ownerID: UUID
+        public let ruleID: String
+
+        public init(dnrRule: DNRModifyHeadersRule, ownerID: UUID, ruleID: String) {
+            self.dnrRule = dnrRule
+            self.ownerID = ownerID
+            self.ruleID = ruleID
+        }
+    }
+
+    /// Compiles active runtime rules into tab-scoped Chromium DNR `modifyHeaders` session rules,
+    /// retaining the owning session and rule ID for targeted rollback if Chromium rejects one rule.
+    public static func compileDNRWithMapping(rules: [Rule], tabIDsByOwner: [UUID: [Int]]) -> [CompiledDNRRule] {
+        var compiled: [CompiledDNRRule] = []
         for (index, rule) in rules.enumerated() {
+            guard let ownerID = rule.ownerID else { continue }
+            let tabIds = Array(Set((tabIDsByOwner[ownerID] ?? []).filter { $0 > 0 })).sorted()
+            guard !tabIds.isEmpty else { continue }
             let reqOps = rule.requestHeaders.map { entry -> DNRModifyHeadersRule.HeaderOp in
                 switch entry.value {
                 case .set(let val): return DNRModifyHeadersRule.HeaderOp(header: entry.name, operation: "set", value: val)
@@ -96,6 +115,7 @@ extension BrowserHeaders {
             }
             guard !reqOps.isEmpty || !respOps.isEmpty else { continue }
             let condition = DNRModifyHeadersRule.Condition(
+                tabIds: tabIds,
                 requestDomains: rule.domains.isEmpty ? nil : rule.domains,
                 urlFilter: rule.urlFilter,
                 resourceTypes: defaultResourceTypes
@@ -104,14 +124,30 @@ extension BrowserHeaders {
                 requestHeaders: reqOps.isEmpty ? nil : reqOps,
                 responseHeaders: respOps.isEmpty ? nil : respOps
             )
-            compiled.append(DNRModifyHeadersRule(
+            let dnr = DNRModifyHeadersRule(
                 id: dnrRuleIDStart + compiled.count,
                 priority: 100 + min(index, 900),
                 action: action,
                 condition: condition
-            ))
+            )
+            compiled.append(CompiledDNRRule(dnrRule: dnr, ownerID: ownerID, ruleID: rule.id))
         }
         return compiled
+    }
+
+    /// Compiles active runtime rules into tab-scoped Chromium DNR `modifyHeaders` session rules.
+    /// Rules whose owner has no attached Chromium tab IDs are omitted so no rule can ever apply globally.
+    public static func compileDNR(rules: [Rule], tabIDsByOwner: [UUID: [Int]]) -> [DNRModifyHeadersRule] {
+        compileDNRWithMapping(rules: rules, tabIDsByOwner: tabIDsByOwner).map(\.dnrRule)
+    }
+
+    /// Extracts Chromium's numeric DNR rule ID from errors like `"Rule with id 100001 specifies..."`.
+    public static func failingDNRRuleID(from errorMessage: String?) -> Int? {
+        guard let errorMessage, !errorMessage.isEmpty else { return nil }
+        let prefix = "Rule with id "
+        guard let range = errorMessage.range(of: prefix) else { return nil }
+        let digits = errorMessage[range.upperBound...].prefix { $0.isNumber }
+        return Int(digits)
     }
 
     // MARK: - URL Matching & Wire Conflict Detection
@@ -171,19 +207,6 @@ extension BrowserHeaders {
         let matched = rules.filter { rule($0, matchesURL: url) }
         guard !matched.isEmpty else { return [] }
 
-        var expected: [String: (entry: HeaderEntry, ruleID: String)] = [:]
-        var orderedKeys: [String] = []
-        for rule in matched {
-            let entries = target == .request ? rule.requestHeaders : rule.responseHeaders
-            for entry in entries {
-                if expected[entry.lowerName] == nil {
-                    orderedKeys.append(entry.lowerName)
-                }
-                expected[entry.lowerName] = (entry, rule.id)
-            }
-        }
-        guard !orderedKeys.isEmpty else { return [] }
-
         var actualByLower: [String: String] = [:]
         for (rawKey, rawVal) in rawWire {
             let trimmedKey = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -200,37 +223,64 @@ extension BrowserHeaders {
             }
         }
 
+        var rulesByOwner: [(ownerID: UUID?, rules: [Rule])] = []
+        var ownerIndex: [String: Int] = [:]
+        for rule in matched {
+            let key = rule.ownerID?.uuidString ?? ""
+            if let idx = ownerIndex[key] {
+                rulesByOwner[idx].rules.append(rule)
+            } else {
+                ownerIndex[key] = rulesByOwner.count
+                rulesByOwner.append((rule.ownerID, [rule]))
+            }
+        }
+
         let scrubbedURL = redactURL(url)
         var conflicts: [Conflict] = []
-        for lower in orderedKeys {
-            guard let (entry, ruleID) = expected[lower] else { continue }
-            let actual = actualByLower[lower]
-            switch entry.value {
-            case .set(let expectedValue):
-                let actualTrimmed = actual?.trimmingCharacters(in: httpOWS)
-                let expectedTrimmed = expectedValue.trimmingCharacters(in: httpOWS)
-                if actualTrimmed != expectedTrimmed {
-                    let safeActual = actual.map { alwaysRedactedHeaders.contains(lower) ? "…" : $0 }
-                    conflicts.append(Conflict(
-                        target: target,
-                        headerName: entry.name,
-                        expected: .set(expectedValue),
-                        actual: safeActual,
-                        url: scrubbedURL,
-                        ruleID: ruleID
-                    ))
+        for group in rulesByOwner {
+            var expected: [String: (entry: HeaderEntry, ruleID: String)] = [:]
+            var orderedKeys: [String] = []
+            for rule in group.rules {
+                let entries = target == .request ? rule.requestHeaders : rule.responseHeaders
+                for entry in entries {
+                    if expected[entry.lowerName] == nil {
+                        orderedKeys.append(entry.lowerName)
+                    }
+                    expected[entry.lowerName] = (entry, rule.id)
                 }
-            case .remove:
-                if let actual {
-                    let safeActual = alwaysRedactedHeaders.contains(lower) ? "…" : actual
-                    conflicts.append(Conflict(
-                        target: target,
-                        headerName: entry.name,
-                        expected: .remove,
-                        actual: safeActual,
-                        url: scrubbedURL,
-                        ruleID: ruleID
-                    ))
+            }
+            for lower in orderedKeys {
+                guard let (entry, ruleID) = expected[lower] else { continue }
+                let actual = actualByLower[lower]
+                switch entry.value {
+                case .set(let expectedValue):
+                    let actualTrimmed = actual?.trimmingCharacters(in: httpOWS)
+                    let expectedTrimmed = expectedValue.trimmingCharacters(in: httpOWS)
+                    if actualTrimmed != expectedTrimmed {
+                        let safeActual = actual.map { alwaysRedactedHeaders.contains(lower) ? "…" : $0 }
+                        conflicts.append(Conflict(
+                            target: target,
+                            headerName: entry.name,
+                            expected: .set(expectedValue),
+                            actual: safeActual,
+                            url: scrubbedURL,
+                            ruleID: ruleID,
+                            ownerID: group.ownerID
+                        ))
+                    }
+                case .remove:
+                    if let actual {
+                        let safeActual = alwaysRedactedHeaders.contains(lower) ? "…" : actual
+                        conflicts.append(Conflict(
+                            target: target,
+                            headerName: entry.name,
+                            expected: .remove,
+                            actual: safeActual,
+                            url: scrubbedURL,
+                            ruleID: ruleID,
+                            ownerID: group.ownerID
+                        ))
+                    }
                 }
             }
         }

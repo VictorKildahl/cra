@@ -2,6 +2,7 @@
 // the selected rule snapshot and never receives browsing URLs.
 let port;
 let updates = Promise.resolve();
+let sentinelNeeded = false;
 
 // Install the recovery handler only for selections that block this SDK across sites.
 // Exact host exclusions mirror the top-level pause for the network filters.
@@ -66,13 +67,23 @@ async function setLoader(previous, next) {
     }
 }
 
+const HEADER_RULE_ID_START = 100000;
+// Bridge's profileIsStartingFilters waits on kDynamicRulesetID when the bundled filter is active;
+// keep one inert .invalid sentinel while session header rules are active without ad-block dynamic rules.
+const SESSION_SENTINEL_ID = 99999;
+const SESSION_SENTINEL_RULE = {
+    id: SESSION_SENTINEL_ID,
+    priority: 1,
+    action: { type: 'allow' },
+    condition: { requestDomains: ['cra-session-sentinel.invalid'], resourceTypes: ['other'] },
+};
+
 function replacement(old, next) {
     return { removeRuleIds: old.map(rule => rule.id), addRules: next };
 }
 
 async function applySnapshot(snapshot) {
-    const { revision, rules = [], siteExceptions = [], headerRules = [] } = snapshot;
-    const nextDynamic = rules.concat(headerRules);
+    const { revision, rules = [], siteExceptions = [] } = snapshot;
     const storage = chrome.storage.session;
     if ((await storage.get('appliedFilterRevision')).appliedFilterRevision === revision) return;
     const dnr = chrome.declarativeNetRequest;
@@ -80,6 +91,10 @@ async function applySnapshot(snapshot) {
         dnr.getDynamicRules(), dnr.getSessionRules(),
         chrome.scripting.getRegisteredContentScripts({ ids: [loaderID] }),
     ]);
+    // Keep runtime browser_headers session rules (id >= HEADER_RULE_ID_START) untouched.
+    const existingExceptions = session.filter(rule => rule.id < HEADER_RULE_ID_START);
+    const needSentinel = sentinelNeeded || session.some(rule => rule.id >= HEADER_RULE_ID_START);
+    const nextDynamic = rules.length || !needSentinel ? rules : [SESSION_SENTINEL_RULE];
     const loader = loaderSettings(snapshot);
     // Invalidate before changing anything. After an interrupted service worker
     // the next connection reconciles all three parts against Chromium itself.
@@ -87,15 +102,15 @@ async function applySnapshot(snapshot) {
     await setLoader(registered[0], loader);
     let changedSession = false;
     try {
-        if (session.length || siteExceptions.length) {
-            await dnr.updateSessionRules(replacement(session, siteExceptions));
+        if (existingExceptions.length || siteExceptions.length) {
+            await dnr.updateSessionRules(replacement(existingExceptions, siteExceptions));
             changedSession = true;
         }
         // Chromium applies each DNR update atomically. Commit persistent rules last.
         await dnr.updateDynamicRules(replacement(dynamic, nextDynamic));
     } catch (error) {
         try {
-            if (changedSession) await dnr.updateSessionRules(replacement(siteExceptions, session));
+            if (changedSession) await dnr.updateSessionRules(replacement(siteExceptions, existingExceptions));
         } finally {
             await setLoader(loader, registered[0]);
         }
@@ -106,6 +121,23 @@ async function applySnapshot(snapshot) {
     catch (error) { console.warn('Cra filter revision cache:', error.message); }
 }
 
+async function applyHeaderRules(headerRules, keepSentinel = false) {
+    const dnr = chrome.declarativeNetRequest;
+    const [session, dynamic] = await Promise.all([dnr.getSessionRules(), dnr.getDynamicRules()]);
+    const existingHeaders = session.filter(rule => rule.id >= HEADER_RULE_ID_START);
+    if (existingHeaders.length || headerRules.length) {
+        await dnr.updateSessionRules(replacement(existingHeaders, headerRules));
+    }
+    sentinelNeeded = Boolean(keepSentinel || headerRules.length);
+    const hasSentinel = dynamic.some(rule => rule.id === SESSION_SENTINEL_ID);
+    const hasBlockRules = dynamic.some(rule => rule.id !== SESSION_SENTINEL_ID);
+    if (sentinelNeeded && !hasBlockRules && !hasSentinel) {
+        await dnr.updateDynamicRules({ removeRuleIds: [], addRules: [SESSION_SENTINEL_RULE] });
+    } else if (!sentinelNeeded && hasSentinel) {
+        await dnr.updateDynamicRules({ removeRuleIds: [SESSION_SENTINEL_ID], addRules: [] });
+    }
+}
+
 function connect() {
     if (port) return;
     const connection = chrome.runtime.connectNative('dk.kildahl.cra.filters');
@@ -113,6 +145,9 @@ function connect() {
     let revision;
     let decoder;
     let parts;
+    let headerRevision;
+    let headerDecoder;
+    let headerParts;
 
     function enqueue(id, task) {
         const current = () => port === connection && revision === id;
@@ -121,6 +156,16 @@ function connect() {
         }).catch(error => {
             console.error('Cra network filters:', error.message);
             if (current()) connection.postMessage({ failed: id });
+        });
+    }
+
+    function enqueueHeaders(id, task) {
+        const current = () => port === connection && headerRevision === id;
+        updates = updates.then(async () => {
+            if (current()) await task(current);
+        }).catch(error => {
+            console.error('Cra header rules:', error.message);
+            if (current()) connection.postMessage({ headerFailed: id, error: String(error && error.message || error).slice(0, 200) });
         });
     }
 
@@ -148,12 +193,45 @@ function connect() {
                 parts = undefined;
                 connection.postMessage({ failed: revision });
             }
+        } else if (message.headerRevision) {
+            headerRevision = message.headerRevision;
+            headerDecoder = new TextDecoder();
+            headerParts = [];
+        } else if (message.headerId === headerRevision && headerParts) {
+            if (message.chunk) {
+                const bytes = Uint8Array.from(atob(message.chunk), ch => ch.charCodeAt(0));
+                headerParts.push(headerDecoder.decode(bytes, { stream: true }));
+            } else if (message.done) {
+                headerParts.push(headerDecoder.decode());
+                const json = headerParts.join('');
+                const id = headerRevision;
+                headerParts = undefined;
+                enqueueHeaders(id, async current => {
+                    const payload = JSON.parse(json);
+                    if (payload.headerRevision !== id) throw new Error('Unexpected header revision');
+                    await applyHeaderRules(payload.headerRules || [], Boolean(payload.keepSentinel));
+                    if (current()) connection.postMessage({ headerApplied: id });
+                });
+            } else if (message.error) {
+                headerParts = undefined;
+                connection.postMessage({ headerFailed: headerRevision, error: 'Header stream error' });
+            }
         }
     });
     connection.onDisconnect.addListener(() => {
         void chrome.runtime.lastError;
         if (port === connection) port = undefined;
         chrome.alarms.create('reconnect', { delayInMinutes: 0.5 });
+    });
+}
+if (chrome.commands && chrome.commands.onCommand) {
+    chrome.commands.onCommand.addListener((command, tab) => {
+        if (typeof command !== 'string' || !command.startsWith('cra-tab-probe:')) return;
+        const tabId = tab && typeof tab.id === 'number' ? tab.id : -1;
+        connect();
+        if (port) {
+            try { port.postMessage({ tabProbe: command, tabId }); } catch (_) {}
+        }
     });
 }
 chrome.runtime.onStartup.addListener(connect);

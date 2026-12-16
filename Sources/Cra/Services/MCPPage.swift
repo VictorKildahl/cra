@@ -142,6 +142,7 @@ final class MCPPage {
     private var networkRequestURLs: [String: String] = [:]
     private var mockLifecycle = MCPMockLifecycle()
     var allowsScriptsProvider: () -> Bool = { false }
+    var headerOwnersProvider: () -> Set<UUID> = { [] }
     /// Image pixels per CSS pixel of the last inline viewport page_screenshot; x/y arguments use the same pixels.
     var screenshotScale = 1.0
     /// The size a windowless page lays out at (tab_open width/height, page_viewport), nil for its 1280x800.
@@ -254,7 +255,7 @@ final class MCPPage {
             MainActor.assumeIsolated { self?.event(method, params, id: id) }
         }
         _ = try? await cdp.call("Page.enable", cleanup: true)
-        if BrowserHeadersService.shared.hasActiveRules && !(browser is WebKitBrowser) {
+        if BrowserHeadersService.shared.hasRules(forAny: headerOwnersProvider()) && !(browser is WebKitBrowser) {
             let first = networkUsers.isEmpty
             networkUsers.insert("headers")
             if first && !networkLog.isCapturing {
@@ -1809,7 +1810,7 @@ final class MCPPage {
 
     func syncHeaderNetworkWatch() {
         guard attached, !(browser is WebKitBrowser), !browser.isClosed else { return }
-        if BrowserHeadersService.shared.hasActiveRules {
+        if BrowserHeadersService.shared.hasRules(forAny: headerOwnersProvider()) {
             let first = networkUsers.isEmpty
             networkUsers.insert("headers")
             if first && !networkLog.isCapturing {
@@ -1831,18 +1832,27 @@ final class MCPPage {
         let url = (object["request"] as? [String: Any])?["url"] as? String
             ?? (object["response"] as? [String: Any])?["url"] as? String
             ?? networkRequestURLs[requestID]
-        let extraVisible = url.map { BrowserHeadersService.shared.visibleHeaderNames(forURL: $0) } ?? []
+        let owners = headerOwnersProvider()
+        let visible = (!owners.isEmpty && url != nil)
+            ? BrowserHeadersService.shared.visibleHeaders(forURL: url!, owners: owners)
+            : .empty
         if networkLog.isCapturing {
-            networkLog.recordEvent(method: method, params: object, extraVisibleHeaders: extraVisible)
+            networkLog.recordEvent(
+                method: method,
+                params: object,
+                extraVisibleRequestHeaders: visible.request,
+                extraVisibleResponseHeaders: visible.response
+            )
         }
-        if BrowserHeadersService.shared.hasActiveRules, let url {
+        if !owners.isEmpty, BrowserHeadersService.shared.hasRules(forAny: owners), let url {
             if method == "Network.requestWillBeSentExtraInfo",
                let headers = object["headers"] as? [String: Any] {
                 BrowserHeadersService.shared.recordWireHeaders(
                     target: .request,
                     headers: headers,
                     url: url,
-                    profilePath: browser.profilePath
+                    profilePath: browser.profilePath,
+                    tabOwners: owners
                 )
             } else if method == "Network.responseReceived",
                       let response = object["response"] as? [String: Any],
@@ -1857,7 +1867,8 @@ final class MCPPage {
                         target: .response,
                         headers: headers,
                         url: url,
-                        profilePath: browser.profilePath
+                        profilePath: browser.profilePath,
+                        tabOwners: owners
                     )
                 }
             }

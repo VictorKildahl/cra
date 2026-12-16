@@ -12,6 +12,11 @@
     "scripting"
   ],
   "host_permissions": ["http://*/*", "https://*/*"],
+  "commands": {
+    "cra-tab-probe": {
+      "description": "Identify tab for session rules"
+    }
+  },
   "background": {
     "service_worker": "filters.js"
   }

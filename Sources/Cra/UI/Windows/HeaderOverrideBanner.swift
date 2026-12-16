@@ -55,7 +55,7 @@ final class HeaderOverrideBannerView: NSView {
             label.stringValue = "Header conflict (\(detail)) — \(summary.agentName) · \(summary.ruleCount) \(ruleWord)"
         } else {
             let headersPart = headerList.isEmpty ? "" : ": \(headerList)\(extraHeaders)"
-            label.stringValue = "Headers modified by \(summary.agentName) (\(summary.ruleCount) \(ruleWord)\(headersPart)) — clears when Cra quits"
+            label.stringValue = "Headers modified on agent tabs by \(summary.agentName) (\(summary.ruleCount) \(ruleWord)\(headersPart)) — clears on session end"
         }
         toolTip = summary.detailLines.joined(separator: "\n")
         applyColors()

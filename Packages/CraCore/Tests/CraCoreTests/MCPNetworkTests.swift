@@ -783,16 +783,16 @@ struct MCPNetworkTests {
 
         var log = MCPNetworkLog()
         _ = log.beginCapture()
-        log.recordEvent(method: "Network.requestWillBeSent", params: req(id: "canary-1", headers: ["Accept": "application/json"]), extraVisibleHeaders: ["x-canary-env"])
+        log.recordEvent(method: "Network.requestWillBeSent", params: req(id: "canary-1", headers: ["Accept": "application/json"]), extraVisibleRequestHeaders: ["x-canary-env", "x-server-secret"])
         log.recordEvent(method: "Network.requestWillBeSentExtraInfo", params: [
             "requestId": "canary-1",
-            "headers": [":method": "GET", "X-Canary-Env": "canary-wire", "Authorization": "Bearer topsecret"],
-        ], extraVisibleHeaders: ["x-canary-env", "authorization"])
-        log.recordEvent(method: "Network.responseReceived", params: resp(id: "canary-1", headers: ["Content-Type": "application/json", "x-post-dnr": "overridden"]), extraVisibleHeaders: ["x-cra-resp", "x-post-dnr"])
+            "headers": [":method": "GET", "X-Canary-Env": "canary-wire", "X-Server-Secret": "dummy-req", "Authorization": "Bearer topsecret"],
+        ], extraVisibleRequestHeaders: ["x-canary-env", "x-server-secret", "authorization"])
+        log.recordEvent(method: "Network.responseReceived", params: resp(id: "canary-1", headers: ["Content-Type": "application/json", "x-post-dnr": "overridden", "x-server-secret": "real_server_token"]), extraVisibleRequestHeaders: ["x-canary-env", "x-server-secret"], extraVisibleResponseHeaders: ["x-cra-resp", "x-post-dnr"])
         log.recordEvent(method: "Network.responseReceivedExtraInfo", params: [
             "requestId": "canary-1",
-            "headers": ["x-cra-resp": "injected_resp", "x-post-dnr": "raw_pre_dnr", "set-cookie": "a=b"],
-        ], extraVisibleHeaders: ["x-cra-resp", "x-post-dnr", "set-cookie"])
+            "headers": ["x-cra-resp": "injected_resp", "x-post-dnr": "raw_pre_dnr", "x-server-secret": "real_server_token", "set-cookie": "a=b"],
+        ], extraVisibleRequestHeaders: ["x-canary-env", "x-server-secret"], extraVisibleResponseHeaders: ["x-cra-resp", "x-post-dnr", "set-cookie"])
         guard case .found(let plan) = log.detailPlan(id: 1) else {
             Issue.record("Expected entry 1"); return
         }
@@ -800,10 +800,12 @@ struct MCPNetworkTests {
         let reqH = try #require(detail["requestHeaders"] as? [String: String])
         let respH = try #require(detail["responseHeaders"] as? [String: String])
         #expect(reqH["x-canary-env"] == "canary-wire")
+        #expect(reqH["x-server-secret"] == "dummy-req")
         #expect(reqH[":method"] == nil)
         #expect(reqH["authorization"] == "…")
         #expect(respH["x-post-dnr"] == "overridden")
         #expect(respH["x-cra-resp"] == "injected_resp")
+        #expect(respH["x-server-secret"] == "…")
         #expect(respH["set-cookie"] == "…")
     }
 }

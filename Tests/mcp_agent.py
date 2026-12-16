@@ -1564,18 +1564,23 @@ try:
     check("sidebar tab with active mock closes cleanly", value(client.tool("tab_close", tabId=mock_tab)).get("status") == "closed")
     check("closed mocked tab is no longer reachable", "No tab with that tabId" in failure(client.tool("page_mock", tabId=mock_tab, action="list")))
 
-    # browser_headers: explicit domains required, guardrails enforced, synchronous DNR apply confirmation, request/response overrides + clear.
+    # browser_headers: explicit domains, security guardrails, per-tab session isolation, rollback, side-scoped unredaction, no disk storage, clear.
     check("browser_headers set requires explicit domains",
           "domains is required" in failure(client.tool("browser_headers", action="set", requestHeaders={"X-Canary-Env": "canary-missing"})))
-    check("browser_headers blocks forbidden transport and credential headers",
-          "blocked" in failure(client.tool("browser_headers", action="set", domains=["*"], requestHeaders={"Cookie": "bad"}))
-          and "blocked" in failure(client.tool("browser_headers", action="set", domains=["*"], requestHeaders={"Host": "evil.example"})))
+    check("browser_headers blocks forbidden transport, credential, and security headers on both sides",
+          all("blocked" in failure(client.tool("browser_headers", action="set", domains=["*"], requestHeaders={h: "bad"}))
+              for h in ("Cookie", "Host", "Origin", "Referer", "Sec-Fetch-Site", "sec-ch-ua"))
+          and all("blocked" in failure(client.tool("browser_headers", action="set", domains=["*"], responseHeaders={h: "bad"}))
+                  for h in ("Set-Cookie", "Content-Security-Policy", "Content-Security-Policy-Report-Only",
+                            "Access-Control-Allow-Origin", "Access-Control-Allow-Credentials", "X-Frame-Options",
+                            "Strict-Transport-Security", "Cross-Origin-Opener-Policy", "Cross-Origin-Embedder-Policy",
+                            "Cross-Origin-Resource-Policy", "Clear-Site-Data", "Location", "Refresh")))
     hdr_set = value(client.tool(
         "browser_headers",
         action="set",
         id="e2e",
         domains=["*"],
-        requestHeaders={"X-Canary-Env": "canary-e2e"},
+        requestHeaders={"X-Canary-Env": "canary-e2e", "X-Custom-Secret": "dummy-req-secret"},
         responseHeaders={"X-Origin-Resp": "overridden"},
     ))
     check("browser_headers set confirms DNR apply synchronously",
@@ -1588,15 +1593,33 @@ try:
           isinstance(hdr_echo, dict) and hdr_echo.get("headers", {}).get("x-canary-env") == "canary-e2e", hdr_echo)
     hdr_reqs = eventually(lambda: [r for r in value(client.tool("page_network", tabId=hdr_tab))["requests"] if "/api/headers-echo?step=1" in r["url"]])
     hdr_detail = value(client.tool("page_network", tabId=hdr_tab, id=hdr_reqs[-1]["id"]))
-    check("browser_headers overrides response header and keeps custom headers unredacted while secrets stay masked",
+    check("browser_headers overrides response header and unredacts only the side the agent set",
           hdr_detail.get("requestHeaders", {}).get("x-canary-env") == "canary-e2e"
+          and hdr_detail.get("requestHeaders", {}).get("x-custom-secret") == "dummy-req-secret"
           and hdr_detail.get("responseHeaders", {}).get("x-origin-resp") == "overridden"
           and hdr_detail.get("responseHeaders", {}).get("x-custom-secret") == "…"
           and "hdr_test_secret" not in json.dumps(hdr_detail),
           hdr_detail)
+    other_client = Client("preapproved-agent")
+    try:
+        other_tab = value(other_client.tool("tab_open", url=url + "/index.html?hdr=other", windowless=True))["tabId"]
+        value(other_client.tool("page_wait", tabId=other_tab, url=url + "/index.html?hdr=other"))
+        other_echo = value(other_client.tool("page_evaluate", tabId=other_tab, expression="fetch('/api/headers-echo?step=other').then(r => r.json())"))["result"]["value"]
+        other_resp = value(other_client.tool("page_evaluate", tabId=other_tab, expression="fetch('/api/headers-echo?step=other2').then(r => r.headers.get('x-origin-resp'))"))["result"]["value"]
+        check("browser_headers rules stay scoped to the owning session's tabs",
+              "x-canary-env" not in other_echo.get("headers", {}) and other_resp == "original",
+              (other_echo, other_resp))
+        value(other_client.tool("tab_close", tabId=other_tab))
+    finally:
+        other_client.close()
+    rules_file = profile / "NetworkFilters/rules.json"
+    check("browser_headers rules are never written to NetworkFilters/rules.json",
+          not rules_file.exists() or ("x-canary-env" not in rules_file.read_text() and "headerRules" not in rules_file.read_text()))
+    bad_err = failure(client.tool("browser_headers", action="set", id="bad-filter", domains=["*"], urlFilter="||*", requestHeaders={"X-Bad": "1"}))
     hdr_list = value(client.tool("browser_headers", action="list"))
-    check("browser_headers list reports zero false conflicts when DNR rules succeed",
-          not hdr_list.get("conflicts"), hdr_list)
+    check("browser_headers rolls back a rejected DNR rule and preserves existing rules",
+          bool(bad_err) and [r["id"] for r in hdr_list.get("rules", [])] == ["e2e"] and not hdr_list.get("conflicts"),
+          (bad_err, hdr_list))
     hdr_clear = value(client.tool("browser_headers", action="clear"))
     check("browser_headers clear confirms removal",
           hdr_clear.get("applied") is True and hdr_clear.get("ruleCount") == 0, hdr_clear)
