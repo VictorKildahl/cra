@@ -196,6 +196,8 @@ extension LittleWindowController {
         guard let window, let parent = peekParent, let pw = parent.window else { finish(); return }
         let neverShown = openingPeek && transition == nil
         closingPeek = true
+        // The card's picture takes over and fades, and the preview's panel above it would stay.
+        madeLinkPreview?.show("")
         closeCapture()
         let swiped: PeekTransition?
         if case .following(let t) = swipeLook {
@@ -340,6 +342,8 @@ extension LittleWindowController {
         let request = UUID()
         swipeLook = .picturing(request)
         swipeCloseAnswer = nil
+        // The card's picture follows the fingers, and the preview's panel would stay where the card was.
+        madeLinkPreview?.show("")
         if let source = peekSource, source.fromLink {
             parent.peekSourceAgain(source) { [weak self] answer in
                 guard let self, !self.closingPeek else { return }

@@ -2,7 +2,8 @@
 # A link under the pointer in a Peek shows the link preview at the Peek's page's bottom left, as Arc's does, in a panel
 # that hangs on the Peek above its page. A held key says what that click does in a Peek: ⌘ a tab behind in the window,
 # ⇧⌘ a tab in front, which the Peek leaves for; ⇧ loads in the Peek and ⌥ is Chromium's download, so they name nothing.
-# The browser window's own preview stays empty. Before #1771 the Peek dropped the page's link status: no preview.
+# The browser window's own preview stays empty, and the Peek's goes as two fingers take the card. Before #1771 the Peek
+# dropped the page's link status: no preview.
 budget rss=900 stalls50=40
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
@@ -55,4 +56,15 @@ cra://debug?cdp=Input.dispatchMouseEvent&target=little&params={"type":"mouseMove
 wait 1
 cra://debug?linkPreview=peek-off&target=little
 expect-log Cra link preview peek-off: shown=no
+
+# Two fingers take the card, its picture follows them and the real card goes see-through: the preview goes too, where
+# it stayed over the card's place.
+cra://debug?cdp=Input.dispatchMouseEvent&target=little&params={"type":"mouseMoved","x":120,"y":70}
+wait 1
+cra://debug?linkPreview=peek-again&target=little
+expect-log Cra link preview peek-again: shown=yes text=example\.com/hovered bright=-
+cra://debug?peekSwipe=swiped&fingers=right&points=100&lift=0
+expect-log peek swipe swiped: state=tracking .* open=1
+cra://debug?linkPreview=peek-swiped&target=little
+expect-log Cra link preview peek-swiped: shown=no
 reject-log fault:
