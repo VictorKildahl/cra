@@ -818,6 +818,12 @@ extension AppDelegate {
             CraLog.note("favorites grid \(label): \(FavoritesGridView.debugGrid(ui: main.sidebarUI) ?? "none")")
             return true
         }
+        // favoritesIcons=<label>: "favorites icons <label>: pixels=<on>/<n> off=<px>", whether the shown favorites' icons sit
+        // on whole device pixels at their cells' middles (#1763).
+        if let label = dict["favoritesIcons"] {
+            CraLog.note("favorites icons \(label): \(FavoritesGridView.debugIcons(ui: main.sidebarUI) ?? "none")")
+            return true
+        }
         // stretchLastFavoritesRowOn=1|0: Settings ▸ Tabs ▸ "Stretch the last row of favorites" switched (Discussions #1456).
         if let v = dict["stretchLastFavoritesRowOn"] { store.settings.stretchLastFavoritesRow = v == "1"; return true }
         // favoritesLastRow=<label>: "favorites last row <label>: tiles=<n> tile=<w>x<h>", the shown favorites' last row.

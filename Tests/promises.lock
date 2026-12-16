@@ -3753,6 +3753,8 @@
 #1756  Tests/Scenarios/peek-download-closes.scenario  2bb7a2479923
 #1758  Packages/CraCore/Tests/CraCoreTests/CopyURLTests.swift::theCommandBarsSelectedPageIsWhatCopies  912cf81152c5
 #1758  Tests/Scenarios/copy-url-command-bar.scenario  f0ddbefea61b
+#1763  Packages/CraCore/Tests/CraCoreTests/PixelGridTests.swift::aCentredIconGoesToTheNearestPixelNotDown  42ab3b3952b9
+#1763  Tests/Scenarios/favorite-icons-on-pixels.scenario  3329fa89f23b
 #1764  Tests/Scenarios/space-dock-drag.scenario  90a428d7be63
 #1765  Tests/FloatingSidebarTests.swift::scenarioPointerStandsForAnActiveUser  13741515c3d1
 #1765  Tests/Scenarios/home-page-row-hover.scenario  955866fae17b
