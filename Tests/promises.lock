@@ -3578,6 +3578,7 @@
 #1700  Packages/CraCore/Tests/CraCoreTests/PageDetentHapticsTests.swift::aQuickFlickLeavesTheSlideToTheSettle  f420f67e1349
 #1700  Packages/CraCore/Tests/CraCoreTests/PageDetentHapticsTests.swift::aSlowDragGoesHalfAPointAPoint  7100a77f71e2
 #1700  Tests/Scenarios/space-swipe-flick-slides.scenario  dbcd69755001
+#1702  Tests/Scenarios/incognito-window-fullscreen-straight-in.scenario  6b7542db128c
 #1702  Tests/Scenarios/incognito-window-no-blank-tab.scenario  bd562a5a6950
 #1703  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupCornerTests.swift::aDropIsKeptFromWherePopupWouldHaveOpened  71edf42e9a37
 #1703  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupCornerTests.swift::aShortcutsPopupOpensAtTheWindowsTopLeft  e730975c7ce1

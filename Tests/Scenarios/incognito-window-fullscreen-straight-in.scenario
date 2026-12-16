@@ -1,0 +1,32 @@
+# New Incognito Window (⇧⌘N) as the first new window, from a window in full screen with its sidebar shown, opens
+# straight into full screen with its command bar up. On macOS 26.5.1, 0.1.69 showed it windowed first: the screen went
+# black for seconds while macOS took it into a Space of its own, and a black window-sized Space stayed in Mission
+# Control (#1702, the same entry as #1318, which new-window-fullscreen-straight-in covers after ⌘N).
+# It takes over Spaces, so it runs only with CRA_SCENARIO_SCREEN=1 (CI).
+# promise: #1702
+requires screen
+budget rss=700 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=first
+wait 3
+cra://debug?activate=1
+cra://debug?fullscreen=1
+wait 3
+expect-log full screen: in, window .*fills it
+cra://action/newIncognitoWindow
+wait 4
+expect-log full screen ask: entering before the window shows
+expect-log full screen: window shown in full screen
+reject-log full screen ask: entering \(
+reject-log full screen: window shown windowed
+cra://debug?windowState=incognito
+expect-log window state incognito: main0 fullscreen=1 visible=1
+expect-log window state incognito: main1 fullscreen=1 visible=1 onSpace=1
+reject-log full screen: in, .*doesn't fill it
+cra://debug?commandBarRows=incognito
+expect-log command bar rows incognito: open=1 mode=newTab
+cra://dismiss
+cra://action/closeWindow
+wait 3
+cra://debug?fullscreen=0
+wait 3
