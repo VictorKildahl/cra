@@ -1995,8 +1995,8 @@
 #868   Tests/Scenarios/link-redirect-route.scenario  64c57b4ee1b1
 #868   Tests/Scenarios/link-route.scenario  0c95be0b1574
 #868   Tests/StoreTests.swift::rerouteTabKeepsOriginSelection  fa1c7975a398
-#869   Tests/BrowserManagerLifecycleTests.swift::boostAfterLateAddressCase  5bebee9b1ade
-#869   Tests/BrowserManagerLifecycleTests.swift::boostAfterRedirectCase  ab4f48434aa9
+#869   Tests/BrowserManagerLifecycleTests.swift::boostAfterLateAddressCase  7446f232ec63
+#869   Tests/BrowserManagerLifecycleTests.swift::boostAfterRedirectCase  b232cabbc33d
 #869   Tests/Scenarios/boost-linked-pages.scenario  97187a77dc15
 #870   Packages/CraCore/Tests/CraCoreTests/CloseSuccessorTests.swift::aFavoriteClosedWithCmdWIsNotSomewhereToGoBackTo  f8ee7d9ffebe
 #870   Packages/CraCore/Tests/CraCoreTests/CloseSuccessorTests.swift::repeatedCmdWOnFavoritesWalksBackThroughTheOnesVisitedBefore  066a8833c6ab
@@ -3661,10 +3661,14 @@
 #1737  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::anHttpPageOffThisMacReadsBehindARedLock  4234326ed37b
 #1737  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::theLockAndTheMagnifierTradePlacesWithoutASlide  401e57c0dd61
 #1737  Tests/Scenarios/sidebar-address-insecure-lock.scenario  616999ef6b71
-#1739  Tests/BrowserManagerLifecycleTests.swift::adoptedStyleCase  24033ef50187
+#1739  Tests/BrowserManagerLifecycleTests.swift::adoptedStyleCase  7ae947660da7
 #1739  Tests/BrowserManagerLifecycleTests.swift::pageStyleRefreshCase  a502e37411c8
 #1739  Tests/Scenarios/little-window-page-style.scenario  b98d99b34e2b
 #1739  Tests/StoreTests.swift::pageThemeAndCookieCSS  13ed964d00f1
+#1740  Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::theScriptKeepsItsTopLevel  9230a80d3e89
+#1740  Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::theScriptRunsOnItsSite  344000da6520
+#1740  Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::theScriptStaysOffAnotherSite  4c331af05b48
+#1740  Tests/Scenarios/boost-script-next-site.scenario  1d543876b333
 #1742  Packages/CraCore/Tests/CraCoreTests/SiteControlsGlyphTests.swift::itScales  64c251e11dcb
 #1742  Packages/CraCore/Tests/CraCoreTests/SiteControlsGlyphTests.swift::theGlyphIsASixteenPointSquare  98e67e1f7a43
 #1742  Packages/CraCore/Tests/CraCoreTests/SiteControlsGlyphTests.swift::theOutlineIsASquircle  f3348332e426

@@ -100,6 +100,19 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
         onSite(of: url, from: boosts).filter(\.enabled)
     }
 
+    /// A boost's JavaScript as Cra hands it to a page it takes to be at `url` (GitHub #1740): it runs only when the
+    /// page's own address is on that site. Chromium can report a page reached through a redirect committing before
+    /// its address (#869), while Cra still holds the address the link had, on the linking site; that site's script
+    /// then ran on the next site, and a script that ran can't be taken back. The check throws before the boost's
+    /// first line, which keeps the script's own top-level declarations as they were (a block or a function around it
+    /// would not). The right site's boost comes once its address arrives (PageStyle.addressChanged).
+    public static func script(_ js: String, forPageAt url: String) -> String {
+        let host = URL(string: url)?.host.map(siteHost) ?? ""
+        let quoted = (try? JSONEncoder().encode(host)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
+        return "if ((h => h.startsWith(\"www.\") ? h.slice(4) : h)(location.hostname.toLowerCase().replace(/^\\[|\\]$/g, \"\")) !== \(quoted))"
+            + " throw new Error(\"Cra: this page's boost is for \" + \(quoted) + \", and this page is elsewhere\");\n" + js
+    }
+
     /// Every boost on a page's site, on or off: the Site Control Center's Boosts section (#478).
     public static func onSite(of url: String, from boosts: [Boost]) -> [Boost] {
         guard let host = URL(string: url)?.host.map(siteHost) else { return [] }

@@ -1888,14 +1888,14 @@ enum BrowserManagerLifecycleTests {
         let redirected = manager.ensureRuntime(for: store.createTab(url: "https://www.google.com/url?q=https://example.test/linked").id)!.browser
         manager.browser(redirected, didChangeCommittedLoad: true)
         redirected.navigate(to: "https://example.test/linked")
-        expect(boostSheet(redirected)?.contains("h1 { color: red }") == true && redirected.scripts == ["window.boosted = 1"],
+        expect(boostSheet(redirected)?.contains("h1 { color: red }") == true && redirected.scripts.map(boostBody) == ["window.boosted = 1"],
                "a page reached through a redirect gets its own site's boost once its address arrives")
         expect(redirected.boostTint == "0.7,0.125,0.27,0.5,0.108,0.838", "and the engine the boosted site's colours")
 
         // Within the page, an address of its own (pushState) styles nothing again: the boost's script runs once.
         let sheets = redirected.isolatedParams.filter { $0.contains("adoptedStyleSheets") }.count
         redirected.navigate(to: "https://example.test/linked#more")
-        expect(redirected.scripts == ["window.boosted = 1"] && redirected.isolatedParams.filter { $0.contains("adoptedStyleSheets") }.count == sheets,
+        expect(redirected.scripts.map(boostBody) == ["window.boosted = 1"] && redirected.isolatedParams.filter { $0.contains("adoptedStyleSheets") }.count == sheets,
                "the page's own address change on its site doesn't run the boost again")
 
         // A new load's address before it commits (a typed address) waits for that load's commit.
@@ -1909,7 +1909,7 @@ enum BrowserManagerLifecycleTests {
         popup.currentURL = ""
         manager.browser(popup, didChangeCommittedLoad: true)
         popup.navigate(to: "https://example.test/popup")
-        expect(boostSheet(popup)?.contains("h1 { color: red }") == true && popup.scripts == ["window.boosted = 1"],
+        expect(boostSheet(popup)?.contains("h1 { color: red }") == true && popup.scripts.map(boostBody) == ["window.boosted = 1"],
                "a link's popup on a boosted site gets the boost")
     }
 
@@ -1966,6 +1966,11 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
+    /// A boost's script as the page got it, without the line in front that keeps it to its own site (Boost.script, #1740).
+    private static func boostBody(_ script: String) -> String {
+        script.hasPrefix("if ((h => h.startsWith(") ? String(script.drop { $0 != "\n" }.dropFirst()) : script
+    }
+
     /// Arc's "Allow websites to get your theme data" (on by default): each page that commits gets the
     /// space's palette as `--arc-palette-*` variables from Cra's world; off, pages get none.
     @MainActor
@@ -1999,8 +2004,8 @@ enum BrowserManagerLifecycleTests {
         expect(rt.browser.replies.contains { $0.method == isolatedProbe }
                && rt.browser.isolatedParams.contains { $0.contains("__craBoost") && $0.contains("h1 { color: red }") }
                && !rt.browser.isolatedParams.contains { $0.contains("__craBoostCanvas") }
-               && rt.browser.scripts.last == "window.boosted = 1",
-               "a boosted site's page gets its CSS and script, with no Canvas fallback for a boost without a filter")
+               && rt.browser.scripts.last.map(boostBody) == "window.boosted = 1",
+               "a boosted site's page gets its CSS and script (run only on its own site, #1740), with no Canvas fallback for a boost without a filter")
         expect(rt.browser.boostTint == "0.7,0.125,0.27,0.5,0.108,0.838", "and the engine its colours, drawn around images (#602)")
         BrowserManager.boostFor = nil
         manager.closeAll()
@@ -2056,11 +2061,11 @@ enum BrowserManagerLifecycleTests {
         let style = PageStyle()
         style.committed(browser, settings: PageStyle.Settings(blockCookieBanners: false, removesAdblockWarnings: false, keptLightCSS: { _ in "" },
                                                               cookieBannerCSS: { nil }, themeCSS: { ":root { --arc-palette-title: #0A0D4BFF; }" }))
-        expect(browser.scripts.filter { $0 == "window.boosted = 1" }.count == 1, "the Little Window's page ran its boost's script")
+        expect(browser.scripts.map(boostBody).filter { $0 == "window.boosted = 1" }.count == 1, "the Little Window's page ran its boost's script")
         store.settings.shareThemeWithWebsites = false
         let rt = manager.adopt(browser, for: id, style: style)
         expect(rt.style === style, "the tab keeps the page's PageStyle")
-        expect(browser.scripts.filter { $0 == "window.boosted = 1" }.count == 1, "and doesn't run the boost's script again")
+        expect(browser.scripts.map(boostBody).filter { $0 == "window.boosted = 1" }.count == 1, "and doesn't run the boost's script again")
         expect(browser.lastIsolatedParams.contains("__craArcTheme") && !browser.lastIsolatedParams.contains("--arc-palette-title"),
                "the tab's space gives no theme data here, so what the Little Window's gave is taken back")
     }
@@ -2084,10 +2089,10 @@ enum BrowserManagerLifecycleTests {
         expect(boostSheet() == nil, "the redirector's page gets no boost")
         rt.browser.navigate(to: "https://www.scaler.test/problems/151")
         expect(boostSheet()?.contains(".day { display: none") == true
-               && rt.browser.scripts.filter { $0 == "window.boosted = 1" }.count == 1,
+               && rt.browser.scripts.map(boostBody).filter { $0 == "window.boosted = 1" }.count == 1,
                "the boosted site's page gets its zaps once its address comes")
         rt.browser.navigate(to: "https://www.scaler.test/problems/49")
-        expect(rt.browser.scripts.filter { $0 == "window.boosted = 1" }.count == 1, "a later address on the same site doesn't run the script again")
+        expect(rt.browser.scripts.map(boostBody).filter { $0 == "window.boosted = 1" }.count == 1, "a later address on the same site doesn't run the script again")
         BrowserManager.boostFor = nil
         manager.closeAll()
     }

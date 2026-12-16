@@ -147,7 +147,9 @@ final class PageStyle {
         }
         applyCanvasFallback(css.contains("filter:"), in: browser)
         if engineTints { browser.setBoostTint(boost?.tint) }
-        if let js = boost?.js, !js.isEmpty { browser.executeJavaScript(js) }
+        // Only on the site it is for, by the page's own address: at a redirect's commit Cra can still hold the linking
+        // site's (#1740).
+        if let js = boost?.js, !js.isEmpty { browser.executeJavaScript(Boost.script(js, forPageAt: browser.currentURL)) }
     }
 
     /// The page gets its boost again when it is on `host` (the editor's changes, live).
