@@ -3370,6 +3370,7 @@
 #1535  Packages/CraCore/Tests/CraCoreTests/ContainerExtensionsTests.swift::anUnpackedExtensionOfSomeProfilesLoadsInTheContainers  34bb336e7486
 #1535  Packages/CraCore/Tests/CraCoreTests/ContainerExtensionsTests.swift::chromeKeepsAContainersExtensionsInstalledThere  d7449e5e9611
 #1535  Packages/CraCore/Tests/CraCoreTests/ContainerExtensionsTests.swift::theRecordReadsWhatItWrites  35d45c6caa67
+#1535  Packages/CraCore/Tests/CraCoreTests/ExtensionPagePlacementTests.swift::aContainersTabIsNeverReused  859fb69e4b2f
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::aColourFromANewerCraReadsAsBlue  fc30136c1c21
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::aContainersDataClearsWithoutRemovingIt  ccd19f891b6a
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::aTabAnExtensionOpensFromAContainerStaysInIt  f13d6599d736
