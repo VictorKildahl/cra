@@ -246,8 +246,9 @@ final class SidebarGlassSetting: @unchecked Sendable {
     var isOn = false
 }
 
-/// Settings ▸ Tabs ▸ Tab height and Text size (Discussions #637, TabSize): the windows' refresh copies them from
-/// the store, and the tab lists make their rows again when they change.
+/// Settings ▸ Tabs ▸ Tab height and Text size (Discussions #637, TabSize), and the interface size they're drawn at
+/// (Ideas #1754, `TabSize.interfaceSize`): the windows' refresh copies them from the store, and the tab lists make
+/// their rows again when they change.
 enum SidebarDensitySetting {
     /// Written on the main thread only.
     nonisolated(unsafe) static var current: TabSize = .arc
@@ -992,14 +993,19 @@ enum CraMetrics {
     static var tileCorner: CGFloat { SidebarDensitySetting.current.tileCorner }
     /// A tab, folder, split or New Tab row's title: Arc's 14 pt, Settings ▸ Tabs ▸ Text size makes it smaller.
     static var titleSize: CGFloat { SidebarDensitySetting.current.textSize }
-    static let favicon: CGFloat = 16
+    /// Interface size (Ideas #1754; Cra's own, not in Arc): the sidebar's lengths below are Arc's times it, in whole
+    /// points. The traffic lights' centre line, the title row, the toolbar and the command bar stay Arc's for now.
+    static var interfaceSize: InterfaceSize { SidebarDensitySetting.current.interfaceSize }
+    /// `arcPoints`, a length or font size Arc's sidebar draws, at the interface size (InterfaceSize.scaled).
+    static func scaled(_ arcPoints: CGFloat) -> CGFloat { interfaceSize.scaled(arcPoints) }
+    static var favicon: CGFloat { scaled(16) }
     /// A nested row's step in (Arc 1.171, measured at 1x: favicon 26 → 42, text 45 → 61; GitHub #139).
-    static let indent: CGFloat = 16
+    static var indent: CGFloat { scaled(16) }
     /// Arc 1.171 at 1x (GitHub #139): a row's fill starts 8 pt in from the sidebar's edge and its
     /// favicon 10 pt into the fill (18 pt in), the same on the right (fill ends 8 pt short).
-    static let rowInset: CGFloat = 8
-    static let rowLeading: CGFloat = 10
-    static let contentInset: CGFloat = 10
+    static var rowInset: CGFloat { scaled(8) }
+    static var rowLeading: CGFloat { scaled(10) }
+    static var contentInset: CGFloat { scaled(10) }
     static let contentCornerRadius: CGFloat = 6
     static let toolbarHeight: CGFloat = 32
     /// Arc's developer-mode bar is taller (Arc 1.170 at 2x: 80 px against 64).

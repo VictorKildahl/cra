@@ -36,8 +36,9 @@ public struct CornerRoundness: Equatable, Sendable {
     /// A corner Arc draws `arc` points round, on a shape whose shorter side is `side`: in whole points, so it lands on
     /// whole pixels at 1x, and never more than half the side, where the shape is already a capsule. At Arc's
     /// roundness an Arc corner comes back as it was, rounded as before.
-    public func radius(arc: CGFloat, side: CGFloat = .greatestFiniteMagnitude) -> CGFloat {
-        min((arc * factor).rounded(), (max(0, side) / 2).rounded(.down))
+    /// `size` (Interface size, Ideas #1754) multiplies it in the same step, so a corner is rounded once, not twice.
+    public func radius(arc: CGFloat, side: CGFloat = .greatestFiniteMagnitude, size: InterfaceSize = .arc) -> CGFloat {
+        min((arc * factor * CGFloat(size.percent) / 100).rounded(), (max(0, side) / 2).rounded(.down))
     }
 
     /// The corner of a shape `inset` points inside one whose corner is `outer`, so their curves stay parallel (a

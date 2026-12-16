@@ -375,10 +375,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         wireActions()
         // Arc's drag of the sidebar's edge (#287, SidebarResize): the edge stays under the pointer,
         // a slow drag snaps to 228 pt with a haptic tick, and the sidebar hides under 82 pt and
-        // comes back at 164 if the drag returns before letting go.
+        // comes back at 164 if the drag returns before letting go. The narrowest and the snap follow the interface
+        // size (Ideas #1754).
         shell.resizeHandle.onBegin = { [weak self] in
             guard let self else { return }
-            sidebarResize = SidebarResize(startWidth: Double(shell.sidebarWidth))
+            sidebarResize = SidebarResize(startWidth: Double(shell.sidebarWidth), size: CraMetrics.interfaceSize)
             hiddenByResize = false
         }
         shell.resizeHandle.onResize = { [weak self] translation, speed in
@@ -396,7 +397,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                     hiddenByResize = true
                 }
             case .hidden:
-                shell.sidebarWidth = CGFloat(SidebarWidth.minimum)
+                shell.sidebarWidth = CGFloat(SidebarWidth.minimum(for: resize.size))
             case .width(let w):
                 shell.sidebarWidth = CGFloat(w)
                 if hiddenByResize {
@@ -426,7 +427,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // Arc: a double click on the edge gives the sidebar its default width, 228 pt (#819).
         shell.resizeHandle.onDoubleClick = { [weak self] in
             guard let self, sidebarResize == nil else { return }
-            let width = CGFloat(SidebarResize.doubleClickWidth)
+            let width = CGFloat(SidebarResize.doubleClickWidth(for: CraMetrics.interfaceSize))
             shell.sidebarWidth = width
             shell.layoutSubtreeIfNeeded()
             store.prefs.sidebarWidth = Double(width)

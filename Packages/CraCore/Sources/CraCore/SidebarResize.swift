@@ -14,11 +14,24 @@ import Foundation
 ///   A fast drag (50 pt/s or more) goes by without snapping. Measured: slowly down from 260 it
 ///   reads 228 from 241 to 215 and 214 at 214; slowly up from 200 it follows to 228, reads 228
 ///   up to 241 and 242 at 242; a quick drag to 220 stays 220.
+///
+/// Interface size (Ideas #1754; Cra's own, not in Arc): the narrowest width and the snap follow the size, the snap
+/// still where four of its favorites fit (`snapWidth(for:)`). How far a drag reaches and how fast it goes stay Arc's.
 public struct SidebarResize: Equatable {
     public static let hideBelow: Double = 82
+    /// Arc's, at 100 %.
     public static let snapWidth: Double = 8 + 4 * 47 + 3 * 8 + 8
     public static let snapReach: Double = 14
     public static let snapMaxSpeed: Double = 50
+
+    /// The width where four favorites fit at `size`, added up from the scaled parts the grid uses: the 8 pt each side
+    /// of the tiles, four tiles as wide as Arc's are tall, and three gaps (`FavoritesLayout`).
+    public static func snapWidth(for size: InterfaceSize) -> Double {
+        Double(2 * size.scaled(8) + 4 * size.scaled(FavoritesLayout.tileHeight) + 3 * size.scaled(FavoritesLayout.gap))
+    }
+
+    /// The double click's width at `size` (`doubleClickWidth`).
+    public static func doubleClickWidth(for size: InterfaceSize) -> Double { snapWidth(for: size) }
 
     public enum Outcome: Equatable {
         case width(Double)
@@ -26,13 +39,19 @@ public struct SidebarResize: Equatable {
     }
 
     public let startWidth: Double
+    /// The interface size the drag runs at.
+    public let size: InterfaceSize
+    /// `snapWidth(for: size)`.
+    private let snapsAt: Double
     private var canSnap: Bool
     private var snapped = false
     private var lastProposed: Double
 
-    public init(startWidth: Double) {
+    public init(startWidth: Double, size: InterfaceSize = .arc) {
         self.startWidth = startWidth
-        canSnap = startWidth >= Self.snapWidth
+        self.size = size
+        snapsAt = Self.snapWidth(for: size)
+        canSnap = startWidth >= snapsAt
         lastProposed = startWidth
     }
 
@@ -46,15 +65,15 @@ public struct SidebarResize: Equatable {
             return .hidden
         }
         // Reaching the snap width from the narrow side arms the snap.
-        if (lastProposed < Self.snapWidth) != (proposed < Self.snapWidth) || proposed == Self.snapWidth { canSnap = true }
-        let near = abs(proposed - Self.snapWidth) < Self.snapReach
-        if snapped, near { return .width(Self.snapWidth) }
+        if (lastProposed < snapsAt) != (proposed < snapsAt) || proposed == snapsAt { canSnap = true }
+        let near = abs(proposed - snapsAt) < Self.snapReach
+        if snapped, near { return .width(snapsAt) }
         snapped = false
         if canSnap, near, abs(speed) < Self.snapMaxSpeed {
             snapped = true
-            return .width(Self.snapWidth)
+            return .width(snapsAt)
         }
-        return .width(SidebarWidth.clamped(proposed))
+        return .width(SidebarWidth.clamped(proposed, size: size))
     }
 
     /// The width a double click on the sidebar's edge gives it: Arc's default width, the one its drag

@@ -86,7 +86,7 @@ final class SpaceColumnView: NSView {
         favoritesShift = shift
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        favorites.setFrameOrigin(NSPoint(x: 8 + shift, y: favorites.frame.minY))
+        favorites.setFrameOrigin(NSPoint(x: CraMetrics.rowInset + shift, y: favorites.frame.minY))
         favorites.alphaValue = alpha
         CATransaction.commit()
     }
@@ -124,11 +124,12 @@ final class SpaceColumnView: NSView {
     /// sides like the tiles (measured 1 Nov), the divider line 54.5 pt below. With the header
     /// hidden the line is 18.5 pt under the tiles, 15.5 pt under the URL field.
     private func place(animated: Bool) {
-        let w = bounds.width
-        let fh = favorites.height(forWidth: w - 16)
+        // The tiles sit Arc's 8 pt in from both sides, at the interface size (Ideas #1754), as the rows' fills do.
+        let w = bounds.width, inset = CraMetrics.rowInset
+        let fh = favorites.height(forWidth: w - 2 * inset)
         let set = { (v: NSView, f: NSRect) in if v.frame != f { animated ? (v.animator().frame = f) : (v.frame = f) } }
-        set(favorites, NSRect(x: 8 + favoritesShift, y: 0, width: w - 16, height: fh))
-        let tiles = favorites.tilesBottom(forWidth: w - 16)
+        set(favorites, NSRect(x: inset + favoritesShift, y: 0, width: w - 2 * inset, height: fh))
+        let tiles = favorites.tilesBottom(forWidth: w - 2 * inset)
         // Keep empty columns clipped at their own top; only favorite notes use the pager's overhang.
         layer?.masksToBounds = tiles == nil
         // A Blank Window (Arc 1.172 captures, 6 Nov): its header sits 5 pt higher than a space's
@@ -914,7 +915,8 @@ final class FavoritesGridView: NSView {
         for g in all.allObjects {
             if g.window != nil, g.window?.isVisible != true { g.stale = true } else if !g.syncQueued { g.syncQueued = true; g.sync() }
             g.needsLayout = true
-            // Corners (CornerRoundness) can change with no tile changing size, so every tile lays out again.
+            // A tile the same size as before still lays out again: its corner follows Corners (CornerRoundness) and its
+            // favicon and corner the interface size.
             for t in g.tiles.values { t.needsLayout = true }
             g.onHeightChange(false)
         }
@@ -1511,8 +1513,8 @@ final class FavoritesGridView: NSView {
         let top = extensionGrid(forWidth: w).favoritesOffset
         let p = convert(info.draggingLocation, from: nil)
         // The pinned extensions over the tiles take nothing.
-        guard p.y >= top - FavoritesLayout.gap / 2 else { return nil }
         let grid = FavoritesLayout(count: order.filter { $0 != id }.count + 1, width: w, size: SidebarDensitySetting.current)
+        guard p.y >= top - grid.spacing / 2 else { return nil }
         return Drop(id: id, slot: grid.slot(at: CGPoint(x: p.x, y: p.y - top)))
     }
 
@@ -2073,7 +2075,7 @@ final class FavoritePeekBadge: NSView {
 
 enum FavoriteTileMetrics {
     /// Arc 1.177 uses the same continuous corner on every tile, including the last row: 12 pt, times Settings ▸
-    /// Design ▸ Sidebar ▸ Corners (TabSize.tileCorner). The grid remakes its tiles when it changes (densityChanged).
+    /// Design ▸ Sidebar ▸ Corners and the interface size (TabSize.tileCorner).
     static var corner: CGFloat { CraMetrics.tileCorner }
 
     static func outline(in rect: CGRect, inset: CGFloat = 0) -> CGPath {
@@ -2081,8 +2083,9 @@ enum FavoriteTileMetrics {
     }
 
     /// A site's icon on a tile (Arc 1.172.1 at 1x, 9 Nov 2026, GitHub #293): 16 pt, centred with the
-    /// half point dropped, so 15 pt under the top of a 47 pt tile. Cra drew 20 pt, which looked heavy.
-    static let favicon: CGFloat = 16
+    /// half point dropped, so 15 pt under the top of a 47 pt tile. Cra drew 20 pt, which looked heavy. Scaled with the
+    /// interface size (Ideas #1754), as the rows' favicons are.
+    static var favicon: CGFloat { CraMetrics.favicon }
     /// The cut between a split's cells (AppTrayItemMaskShape.lineWidth).
     static let cut: CGFloat = FavoriteTileCells.cut
 

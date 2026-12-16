@@ -1133,10 +1133,14 @@ public struct AppSettings: Codable, Equatable {
     /// default: the hidden sidebar comes out the moment the pointer reaches the edge strip
     /// (`FloatingSidebarGeometry.revealWait`). Off is Arc's 0.1 s wait, so an edge brushed in passing shows nothing (#293).
     public var revealHiddenSidebarAtOnce: Bool = false
+    /// Interface size (Ideas #1754; Cra's own, not in Arc): Cra's own chrome at 85 % to 125 % of Arc's, 1 (Arc's) by default
+    /// (InterfaceSize). Hidden until the sidebar, toolbar and command bar all follow it; `cra://debug?interfaceSize=` sets it.
+    public var interfaceSize: Double = 1
     /// The sidebar's sizes as it draws them.
     public var tabSize: TabSize { TabSize(height: tabHeight, text: tabTextSize, narrow: narrowSidebar,
                                           favoritesPerRow: favoritesPerRow, stretchLastFavoritesRow: stretchLastFavoritesRow,
-                                          roundness: CornerRoundness(percent: cornerRoundness)) }
+                                          roundness: CornerRoundness(percent: cornerRoundness),
+                                          interfaceSize: InterfaceSize(interfaceSize)) }
     /// Settings ▸ Tabs ▸ "Click beside the Library closes it" (not in Arc), off by default: a left click on the page
     /// beside the open Library leaves it, as its back arrow does, and goes no further (LibraryClickBeside).
     public var libraryClickBesideCloses: Bool = false
@@ -1611,6 +1615,7 @@ extension AppSettings {
         tabHeight = (try? c.decodeIfPresent(Double.self, forKey: .tabHeight)) ?? sidebarDensity.tabHeight
         tabTextSize = (try? c.decodeIfPresent(Double.self, forKey: .tabTextSize)) ?? TabSize.arcText
         cornerRoundness = (try? c.decodeIfPresent(Double.self, forKey: .cornerRoundness)) ?? CornerRoundness.arcPercent
+        interfaceSize = InterfaceSize.clamped((try? c.decodeIfPresent(Double.self, forKey: .interfaceSize)) ?? 1)
         narrowSidebar = try c.decodeIfPresent(Bool.self, forKey: .narrowSidebar) ?? false
         favoritesPerRow = FavoritesLayout.clampedPerRow((try? c.decodeIfPresent(Int.self, forKey: .favoritesPerRow)) ?? FavoritesLayout.arcPerRow)
         stretchLastFavoritesRow = (try? c.decodeIfPresent(Bool.self, forKey: .stretchLastFavoritesRow)) ?? false

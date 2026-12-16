@@ -20,7 +20,12 @@ import CoreGraphics
 /// Settings ▸ Tabs ▸ "Stretch the last row of favorites" (Discussions #1456, as in Zen; not in Arc, off by default,
 /// `TabSize.stretchLastFavoritesRow`): a short last row's tiles share the whole width, with the grid's gap and row
 /// height, so 4 + 4 + 2 ends in two half-width tiles. The full rows and the grid's height stay as they are.
+///
+/// Interface size (Ideas #1754; Cra's own, not in Arc, `TabSize.interfaceSize`): the gaps and the narrowest tile are
+/// Arc's scaled to whole points, and a row is counted from them, n tiles and n − 1 gaps, so a row that fits stays one
+/// row. Scaling the row apart from its tiles and gaps rounds differently, and the last tile wraps.
 public struct FavoritesLayout: Equatable {
+    /// Arc's, at 100 %; `spacing` and `leastTileWidth` are what the grid uses at the interface size.
     public static let tileHeight: CGFloat = 47
     public static let gap: CGFloat = 8
     /// A narrow sidebar's tiles (Discussions #988).
@@ -53,14 +58,18 @@ public struct FavoritesLayout: Equatable {
     public var dense: Bool { size.narrow || size.favoritesPerRow > Self.arcPerRow }
 
     /// The space between two tiles, across and down.
-    public var spacing: CGFloat { dense ? Self.narrowGap : Self.gap }
+    public var spacing: CGFloat { size.interfaceSize.scaled(dense ? Self.narrowGap : Self.gap) }
+
+    /// The narrowest a tile gets before the grid drops a column: as wide as Arc's tile is tall, or the narrow
+    /// sidebar's 32 pt.
+    public var leastTileWidth: CGFloat { size.interfaceSize.scaled(dense ? Self.narrowMinTileWidth : Self.tileHeight) }
 
     /// A tile's height: Arc's 47 at Arc's tab height, 36 at 32 (`TabSize.tileHeight`). In a narrow sidebar's
     /// grid, its width when that is less, so the tiles stay square.
     public var rowHeight: CGFloat { dense ? min(size.tileHeight, tileWidth.rounded(.down)) : size.tileHeight }
 
     public var columns: Int {
-        let dense = dense, gap = spacing, least = dense ? Self.narrowMinTileWidth : Self.tileHeight
+        let dense = dense, gap = spacing, least = leastTileWidth
         let widest = (1...size.favoritesPerRow).last { (width - CGFloat($0 - 1) * gap) / CGFloat($0) >= least } ?? 1
         guard count > 0, !dense else { return widest }
         let rows = (count + widest - 1) / widest

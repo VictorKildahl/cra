@@ -689,6 +689,9 @@ extension AppDelegate {
         if let v = dict["tabTextSize"].flatMap(Double.init) { store.settings.tabTextSize = v; return true }
         // cornerRoundness=<percent>: Settings ▸ Design ▸ Sidebar ▸ Corners (CornerRoundness), as the slider sets it.
         if let v = dict["cornerRoundness"].flatMap(Double.init) { store.settings.cornerRoundness = CornerRoundness.clampedPercent(v); return true }
+        // interfaceSize=<share>: Interface size (Ideas #1754; Cra's own, not in Arc), 0.85–1.25, the nearest 5 % step. No
+        // Settings row yet: the sidebar follows it, the toolbar and command bar don't.
+        if let v = dict["interfaceSize"].flatMap(Double.init) { store.settings.interfaceSize = InterfaceSize.clamped(v); return true }
         // showSpaceHeader=on|off: Settings ▸ Tabs ▸ "Space header" switched. spaceHeader=<label>: "space header <label>:
         // header=shown|hidden icons=<n>", the shown list's header and the dock's space icons.
         if let v = dict["showSpaceHeader"] { store.settings.showSpaceHeader = v == "on"; return true }

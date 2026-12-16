@@ -1419,7 +1419,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     private(set) var model: TabRowModel?
     private let favicon = SidebarFaviconView()
     private let titleLabel = NSTextField.sidebarLabel(size: CraMetrics.titleSize)
-    private let subtitleLabel = NSTextField.sidebarLabel(size: 11)
+    private let subtitleLabel = NSTextField.sidebarLabel(size: CraMetrics.scaled(11))
     private var renameField: NSTextField?
     private var accessories: [NSView] = []
     private var focusRing: FocusRingLayer?
@@ -1689,9 +1689,9 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     private var iconRegion: NSRect {
         NSRect(x: fillLeading, y: 0, width: Self.iconRegionWidth, height: bounds.height)
     }
-    private static let iconRegionWidth: CGFloat = 36
+    private static var iconRegionWidth: CGFloat { CraMetrics.scaled(36) }
     /// The body region starts this far into the fill (it overlaps the icon's square by 6 pt).
-    private static let bodyRegionInset: CGFloat = 30
+    private static var bodyRegionInset: CGFloat { CraMetrics.scaled(30) }
 
     private func setOverIcon(_ on: Bool) {
         guard on != overIcon else { return }
@@ -1905,7 +1905,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     /// Arc 1.171: a playing or muted tab shows a speaker between the favicon and the title (17.5 pt
     /// wide, 8 pt before the title, in the glyph tone); clicking it mutes or unmutes the tab
     /// (31 Oct 2026, issue #28).
-    private lazy var soundButton = SidebarGlyphButton(symbol: Self.soundSymbol, size: 20, iconSize: 13, weight: .regular,
+    private lazy var soundButton = SidebarGlyphButton(symbol: Self.soundSymbol, size: CraMetrics.scaled(20), iconSize: CraMetrics.scaled(13), weight: .regular,
                                                      help: "Mute Tab", colors: colors) { [weak self] in
         guard let self, let m = self.model, let list = self.list else { return }
         list.store.setMuted(m.id, !m.muted)
@@ -1963,15 +1963,15 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         return dot
     }()
     private lazy var closeButton: SidebarGlyphButton = {
-        let b = SidebarGlyphButton(symbol: "xmark", size: Self.closeSize, iconSize: 13, help: "", colors: colors) {}
+        let b = SidebarGlyphButton(symbol: "xmark", size: Self.closeSize, iconSize: CraMetrics.scaled(13), help: "", colors: colors) {}
         b.setCloseMark(minus: false, help: "")
         return b
     }()
     /// Arc's close button: a 24 pt square (TabCellView, GitHub #139).
-    private static let closeSize: CGFloat = 24
+    private static var closeSize: CGFloat { CraMetrics.scaled(24) }
     /// Arc's "Share this tab instead", against the close button while a call can switch to the tab (TabSharing).
     private lazy var shareInsteadButton: SidebarGlyphButton = {
-        SidebarGlyphButton(symbol: TabSharing.shareInsteadSymbol, size: Self.closeSize, iconSize: 13,
+        SidebarGlyphButton(symbol: TabSharing.shareInsteadSymbol, size: Self.closeSize, iconSize: CraMetrics.scaled(13),
                            help: TabSharing.shareInsteadHelp, colors: colors) { [weak self] in
             guard let self, let m = self.model, let list = self.list else { return }
             list.actions.shareTabInstead(m.id)
@@ -2002,7 +2002,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         if sound {
             if soundButton.superview == nil { addSubview(soundButton) }
             soundButton.colors = colors
-            soundButton.setSymbol(m.muted ? "speaker.slash" : Self.soundSymbol, iconSize: 13, weight: .regular,
+            soundButton.setSymbol(m.muted ? "speaker.slash" : Self.soundSymbol, iconSize: CraMetrics.scaled(13), weight: .regular,
                                   help: m.muted ? "Unmute Tab" : "Mute Tab")
         }
         soundButton.isHidden = !sound
@@ -2074,12 +2074,12 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         if let tint = agentTint, !tint.isHidden { tint.place(over: fillRect, radius: fillCorner) }
         if m.navigatedAway {
             // Arc: 4 pt, the slash, then the name 5 pt on (2 pt later than without it).
-            x += CraMetrics.favicon + 4
+            x += CraMetrics.favicon + CraMetrics.scaled(4)
             let s = SidebarSlashView.size
             slash.frame = NSRect(x: x, y: ((h - s.height) / 2).rounded(), width: s.width, height: s.height)
-            x += s.width + 5
+            x += s.width + CraMetrics.scaled(5)
         } else {
-            x += CraMetrics.favicon + 11
+            x += CraMetrics.favicon + CraMetrics.scaled(11)
         }
         if showsSound {
             let s = soundButton.size
@@ -2439,12 +2439,12 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
                 // Arc keeps the warning on hover too ("Sign back in to GitHub.", or a key for "Login with
                 // SSO to unlock this folder"): a click signs in, or tries again.
                 let signIn = warning.signInURL
-                accessory = SidebarGlyphButton(symbol: warning.symbol, size: 26, iconSize: 13, weight: .regular,
+                accessory = SidebarGlyphButton(symbol: warning.symbol, size: CraMetrics.scaled(26), iconSize: CraMetrics.scaled(13), weight: .regular,
                                                help: warning.help, colors: colors) { [weak list] in
                     if let signIn { list?.actions.openURL(signIn) } else { LiveFolderManager.shared.refresh(id) }
                 }
             } else if hover {
-                accessory = SidebarGlyphButton(symbol: "arrow.clockwise", size: 26, iconSize: 12, help: m.liveHelp, colors: colors) {
+                accessory = SidebarGlyphButton(symbol: "arrow.clockwise", size: CraMetrics.scaled(26), iconSize: CraMetrics.scaled(12), help: m.liveHelp, colors: colors) {
                     LiveFolderManager.shared.refresh(id)
                 }
             }
@@ -2454,7 +2454,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
             accessory = closeInSightButton(id, list: list)
             closesInSight = true
         } else if hover && !m.expanded && header.countOnHover {
-            let l = NSTextField.sidebarLabel(size: 11, weight: .medium)
+            let l = NSTextField.sidebarLabel(size: CraMetrics.scaled(11), weight: .medium)
             l.stringValue = "\(m.tabCount)"
             l.textColor = colors.textTertiary
             l.sizeToFit()
@@ -2472,7 +2472,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     /// removes it, as Close in its menu does, its pages asked first as for ⌘W (#944), and one ⇧⌘T brings it back whole
     /// (deleteFolder, TabGroupEdits.closesWhole).
     private func closeButton(_ id: UUID, removes: Bool, list: SpaceListView) -> SidebarGlyphButton {
-        let close = SidebarGlyphButton(symbol: "xmark", size: 26, iconSize: 13, help: "", colors: colors) { [weak list] in
+        let close = SidebarGlyphButton(symbol: "xmark", size: CraMetrics.scaled(26), iconSize: CraMetrics.scaled(13), help: "", colors: colors) { [weak list] in
             guard let list else { return }
             if removes { list.actions.closeGroup(id, true) } else { list.closeTabGroup(id) }
         }
@@ -2483,7 +2483,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     /// Arc's − on a closed folder, "Close This Folder" (#1493): a tab's 24 pt close button with its − mark, in the place a
     /// tab's − takes; the tabs the folder keeps in sight close as each one's − would (SpaceListView.closeTabsInSight).
     private func closeInSightButton(_ id: UUID, list: SpaceListView) -> SidebarGlyphButton {
-        let close = SidebarGlyphButton(symbol: "minus", size: 24, iconSize: 13, help: "", colors: colors) { [weak list] in
+        let close = SidebarGlyphButton(symbol: "minus", size: CraMetrics.scaled(24), iconSize: CraMetrics.scaled(13), help: "", colors: colors) { [weak list] in
             list?.closeTabsInSight(of: id)
         }
         close.setCloseMark(minus: true, help: "Close This Folder")
@@ -2510,7 +2510,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         glyph.frame = NSRect(x: x, y: (h - 20) / 2, width: CraMetrics.favicon, height: 20)
         // Where a tab's favicon sits in its row.
         favicon?.frame = NSRect(x: x, y: (h - CraMetrics.favicon) / 2, width: CraMetrics.favicon, height: CraMetrics.favicon)
-        x += CraMetrics.favicon + 11
+        x += CraMetrics.favicon + CraMetrics.scaled(11)
         var right = bounds.width
         if let a = accessory {
             let s = a.frame.size
@@ -2719,7 +2719,7 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
     private let titleLabel = NSTextField.sidebarLabel(size: CraMetrics.titleSize)
     private var renameField: NSTextField?
     private lazy var closeButton: SidebarGlyphButton = {
-        let b = SidebarGlyphButton(symbol: "xmark", size: SplitRowMetrics.button, iconSize: 13, help: "", colors: colors) {}
+        let b = SidebarGlyphButton(symbol: "xmark", size: SplitRowMetrics.button, iconSize: CraMetrics.scaled(13), help: "", colors: colors) {}
         b.setCloseMark(minus: false, help: "")
         b.isHidden = true
         addSubview(b)
@@ -2871,7 +2871,7 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
             var x = CraMetrics.rowLeading + CGFloat(m.depth) * CraMetrics.indent
             countBadge.frame = NSRect(x: x, y: (h - CraMetrics.favicon) / 2, width: CraMetrics.favicon, height: CraMetrics.favicon)
             iconView.frame = countBadge.frame
-            x += CraMetrics.favicon + 11
+            x += CraMetrics.favicon + CraMetrics.scaled(11)
             let right = button?.minX ?? bounds.width - 6
             let th = titleLabel.intrinsicContentSize.height
             titleLabel.frame = NSRect(x: x - SidebarText.inset, y: (h - th) / 2, width: max(0, right - 4 - x) + 2 * SidebarText.inset, height: th)
@@ -3085,7 +3085,7 @@ final class SplitCellView: NSView, ArcTooltipTarget {
         close = nil
         closeButton = nil
         guard let button, let row else { stopWatchingOption(); needsLayout = true; return }
-        let b = SidebarGlyphButton(symbol: "xmark", size: SplitRowMetrics.button, iconSize: 13, help: button.help,
+        let b = SidebarGlyphButton(symbol: "xmark", size: SplitRowMetrics.button, iconSize: CraMetrics.scaled(13), help: button.help,
                                    optionHelp: SidebarClose.PaneButton.separate.help, colors: row.colors) { [weak self] in
             // The keys held through the click, as the row's own clicks read them.
             self?.pressButton(option: (NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags).contains(.option))
@@ -3161,7 +3161,7 @@ final class SplitCellView: NSView, ArcTooltipTarget {
             right = close.frame.minX
         }
         let th = titleLabel.intrinsicContentSize.height
-        let x = fx + CraMetrics.favicon + 11
+        let x = fx + CraMetrics.favicon + CraMetrics.scaled(11)
         titleLabel.frame = NSRect(x: x - SidebarText.inset, y: (h - th) / 2, width: max(0, right - 4 - x) + 2 * SidebarText.inset, height: th)
     }
 
@@ -3204,7 +3204,7 @@ final class LiveStatusRowView: SidebarRowView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    static func leading(depth: Int) -> CGFloat { CraMetrics.rowLeading + CGFloat(depth) * CraMetrics.indent + CraMetrics.favicon + 11 }
+    static func leading(depth: Int) -> CGFloat { CraMetrics.rowLeading + CGFloat(depth) * CraMetrics.indent + CraMetrics.favicon + CraMetrics.scaled(11) }
 
     static func height(_ m: LiveStatusModel, width: CGFloat) -> CGFloat {
         let w = max(1, width - leading(depth: m.depth) - 10)
@@ -3268,7 +3268,7 @@ final class InstantLinksRowView: SidebarRowView {
     private let flower = CAShapeLayer()
     private let titleLabel = NSTextField.sidebarLabel(size: CraMetrics.titleSize)
     private lazy var closeButton: SidebarGlyphButton = {
-        let b = SidebarGlyphButton(symbol: "xmark", size: 24, iconSize: 13, help: "", colors: colors) { [weak self] in
+        let b = SidebarGlyphButton(symbol: "xmark", size: CraMetrics.scaled(24), iconSize: CraMetrics.scaled(13), help: "", colors: colors) { [weak self] in
             guard let id = self?.model?.id else { return }
             InstantLinksService.shared.dismiss(id)
         }
@@ -3388,7 +3388,7 @@ final class InstantLinksRowView: SidebarRowView {
         CATransaction.setDisableActions(true)
         spinner.position = CGPoint(x: x + CraMetrics.favicon / 2, y: h / 2)
         CATransaction.commit()
-        let textX = x + CraMetrics.favicon + 11
+        let textX = x + CraMetrics.favicon + CraMetrics.scaled(11)
         var right = bounds.width - TabRowTrailing.endInset
         if showsClose {
             let s = closeButton.size
@@ -3406,7 +3406,7 @@ final class NewTabRowView: SidebarRowView {
     private let plus = NSImageView()
     private let label = NSTextField.sidebarLabel(size: CraMetrics.titleSize)
     /// Zen's ⌘ + New Tab: the clipboard's text under "Paste and Search", in Arc's 11 pt second line.
-    private let preview = NSTextField.sidebarLabel(size: 11)
+    private let preview = NSTextField.sidebarLabel(size: CraMetrics.scaled(11))
     private var flagsMonitor: Any?
     /// What a click opens while ⌘ is held over the row with text on the clipboard; nil reads New Tab.
     private var paste: ClipboardPaste?
@@ -3541,7 +3541,7 @@ final class NewTabRowView: SidebarRowView {
         let h = bounds.height
         plus.frame = NSRect(x: CraMetrics.rowLeading, y: 0, width: CraMetrics.favicon, height: h)
         let th = label.intrinsicContentSize.height
-        let x = CraMetrics.rowLeading + CraMetrics.favicon + 9
+        let x = CraMetrics.rowLeading + CraMetrics.favicon + CraMetrics.scaled(9)
         let w = max(0, bounds.width - 10 - x) + 2 * SidebarText.inset
         guard !preview.isHidden else {
             label.frame = NSRect(x: x - SidebarText.inset, y: (h - th) / 2, width: w, height: th)
@@ -4189,7 +4189,7 @@ struct GroupHeaderRowModel: Equatable {
 /// semibold at the tabs' text size where a folder's name sits and in its tone, and the chevron after it.
 final class GroupHeaderRowView: SidebarRowView {
     private(set) var model: GroupHeaderRowModel?
-    private let titleLabel = NSTextField.sidebarLabel(size: 13, weight: .semibold)
+    private let titleLabel = NSTextField.sidebarLabel(size: CraMetrics.scaled(13), weight: .semibold)
     private var buttons: [SidebarGlyphButton] = []
     private var header = TabGroupCards.header(.tidyTabs, expanded: true, cards: false)
     private var glyph: FolderGlyphView?
@@ -4216,7 +4216,7 @@ final class GroupHeaderRowView: SidebarRowView {
         let tone = m.color.titleColor(dark: colors.isDark)
         titleLabel.textColor = m.cards ? tone ?? colors.textPrimary : colors.sectionTitle
         if cardsChanged {
-            titleLabel.font = .systemFont(ofSize: m.cards ? CraMetrics.titleSize : 13, weight: .semibold)
+            titleLabel.font = .systemFont(ofSize: m.cards ? CraMetrics.titleSize : CraMetrics.scaled(13), weight: .semibold)
             // The header's buttons follow it: the ones showing go, and a pointer resting on the row gets them again.
             buttons.forEach { $0.removeFromSuperview() }
             buttons = []
@@ -4285,12 +4285,12 @@ final class GroupHeaderRowView: SidebarRowView {
         if isHovered, buttons.isEmpty, let m = model, let list {
             let id = m.id
             // On cards Create Group, as cards draw the folder it makes as a group (TabGroupEdits.createFolderHelp).
-            let folder = SidebarGlyphButton(symbol: "folder.badge.plus", size: 26, iconSize: 13, weight: .regular,
+            let folder = SidebarGlyphButton(symbol: "folder.badge.plus", size: CraMetrics.scaled(26), iconSize: CraMetrics.scaled(13), weight: .regular,
                                             help: TabGroupEdits.createFolderHelp(cards: m.cards), colors: colors) { [weak list] in
                 guard let list, let f = list.store.folderFromGroup(id) else { return }
                 list.store.setExpanded(f.id, true, window: list.ui.windowID)
             }
-            let close = SidebarGlyphButton(symbol: "xmark", size: 26, iconSize: 13, help: "", colors: colors) { [weak list] in
+            let close = SidebarGlyphButton(symbol: "xmark", size: CraMetrics.scaled(26), iconSize: CraMetrics.scaled(13), help: "", colors: colors) { [weak list] in
                 list?.closeTabGroup(id)
             }
             close.setCloseMark(minus: false, help: "Close tab group")
@@ -4319,7 +4319,7 @@ final class GroupHeaderRowView: SidebarRowView {
         if let g = glyph {
             // Where a folder's glyph and name sit (FolderRowView).
             g.frame = NSRect(x: x, y: (h - 20) / 2, width: CraMetrics.favicon, height: 20)
-            x += CraMetrics.favicon + 11
+            x += CraMetrics.favicon + CraMetrics.scaled(11)
         }
         let th = titleLabel.intrinsicContentSize.height
         titleLabel.frame = NSRect(x: x - SidebarText.inset, y: (h - th) / 2, width: max(0, right - 8 - x) + 2 * SidebarText.inset, height: th)
@@ -4558,7 +4558,7 @@ enum GroupIconReadout {
 final class PinPlaceholderRowView: SidebarRowView {
     private let border = CAShapeLayer()
     private let icon = NSImageView()
-    private let label = NSTextField.sidebarLabel(size: 12, weight: .medium)
+    private let label = NSTextField.sidebarLabel(size: CraMetrics.scaled(12), weight: .medium)
     private var active = false
 
     override init(key: SpaceListView.RowKey, list: SpaceListView, colors: SidebarColors) {

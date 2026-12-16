@@ -29,6 +29,10 @@ public enum SidebarDensity: String, Codable, Sendable, CaseIterable {
 ///
 /// Every pair fits: the largest title, 16 pt, takes about 19 pt of line and the favicon 16, so even a 28 pt row
 /// keeps 4 pt of air round both. The row's corner and the favorite tiles follow the height.
+///
+/// Interface size (Ideas #1754; Cra's own, not in Arc) draws the whole sidebar larger or smaller. Tab height and Text
+/// size keep their meaning in Arc's points, as stored, and every length here is that Arc length times the size, rounded
+/// once (`InterfaceSize.scaled`): 36 pt rows at 125 % are 45 pt, where Arc's 40 are 50.
 public struct TabSize: Equatable, Sendable {
     /// Arc's row and title.
     public static let arcHeight: Double = 40
@@ -38,9 +42,14 @@ public struct TabSize: Equatable, Sendable {
     public static let heightRange: ClosedRange<Double> = 28...44
     public static let textRange: ClosedRange<Double> = 11...16
 
-    /// A tab, folder or New Tab row's height.
+    /// Tab height and Text size as stored, in Arc's points: what Arc's own sidebar would draw at 100 %.
+    public let arcRowHeight: CGFloat
+    public let arcTextSize: CGFloat
+    /// Interface size (Ideas #1754; Cra's own, not in Arc): what every length below is multiplied by.
+    public let interfaceSize: InterfaceSize
+    /// A tab, folder or New Tab row's height, at the interface size.
     public let rowHeight: CGFloat
-    /// Those rows' titles, in points.
+    /// Those rows' titles, in points, at the interface size.
     public let textSize: CGFloat
     /// Settings ▸ Tabs ▸ "Fit more in a narrow sidebar" (Discussions #988, not in Arc, off by default): four
     /// favorites per row, pinned extensions closer together and every space's icon in the dock
@@ -58,9 +67,12 @@ public struct TabSize: Equatable, Sendable {
 
     public init(height: Double = TabSize.arcHeight, text: Double = TabSize.arcText, narrow: Bool = false,
                 favoritesPerRow: Int = FavoritesLayout.arcPerRow, stretchLastFavoritesRow: Bool = false,
-                roundness: CornerRoundness = .arc) {
-        rowHeight = CGFloat(Self.clampedHeight(height))
-        textSize = CGFloat(Self.clampedText(text))
+                roundness: CornerRoundness = .arc, interfaceSize: InterfaceSize = .arc) {
+        arcRowHeight = CGFloat(Self.clampedHeight(height))
+        arcTextSize = CGFloat(Self.clampedText(text))
+        self.interfaceSize = interfaceSize
+        rowHeight = interfaceSize.scaled(arcRowHeight)
+        textSize = interfaceSize.scaled(arcTextSize)
         self.narrow = narrow
         self.favoritesPerRow = FavoritesLayout.clampedPerRow(favoritesPerRow)
         self.stretchLastFavoritesRow = stretchLastFavoritesRow
@@ -79,23 +91,29 @@ public struct TabSize: Equatable, Sendable {
         return min(textRange.upperBound, max(textRange.lowerBound, size.rounded()))
     }
 
-    /// The gap between two rows: Arc's 1 pt at every height.
+    /// The gap between two rows: Arc's 1 pt at every height. A hairline-like gap, so it doesn't follow the interface
+    /// size (scaled, 1 pt would round back to 1 at every size from 85 % to 125 % anyway).
     public var rowSpacing: CGFloat { 1 }
     /// A row's fill's corner, the same share of every height: Arc's 10 at 40, 8 at 32, 7 at 28, times the roundness.
-    public var rowCorner: CGFloat { roundness.radius(arc: rowHeight / 4, side: rowHeight) }
+    public var rowCorner: CGFloat { corner(arc: arcRowHeight / 4, side: rowHeight) }
     /// A tab's fill's continuous corner: Arc 1.177's 12 pt on its 36 pt fill (`CellSelectionStateView`, PR #1690), a
     /// third of the fill at every height, so 9 at 32 and 8 at 28, times the roundness: a capsule at twice Arc's.
-    public var tabFillCorner: CGFloat { roundness.radius(arc: (rowHeight - 2 * Self.fillInset) / 3, side: rowHeight - 2 * Self.fillInset) }
+    public var tabFillCorner: CGFloat { corner(arc: (arcRowHeight - 2 * Self.fillInset) / 3, side: rowHeight - 2 * Self.fillInset) }
     /// A favorite tile's continuous corner: Arc 1.177's 12 pt on every tile (FavoriteTileMetrics), times the roundness,
     /// never past half the tile.
-    public var tileCorner: CGFloat { roundness.radius(arc: Self.arcTileCorner, side: tileHeight) }
+    public var tileCorner: CGFloat { corner(arc: Self.arcTileCorner, side: tileHeight) }
     /// Arc 1.177's favorite tile corner.
     public static let arcTileCorner: CGFloat = 12
     /// A favorite tile's height: Arc's 47 at 40, 36 at 32 (Yab's Compact takes its pins from 45 to 34), on the
     /// line through both, so 31 at 28. Shorter, never narrower: the grid keeps Arc's columns.
-    public var tileHeight: CGFloat { (47 - (40 - rowHeight) * 11 / 8).rounded() }
+    public var tileHeight: CGFloat { interfaceSize.scaled(47 - (40 - arcRowHeight) * 11 / 8) }
+
+    /// A corner Arc draws `arc` points round, on a shape `side` points across, at the roundness and the interface size:
+    /// both shares multiply Arc's corner and it is rounded once (CornerRoundness.radius).
+    private func corner(arc: CGFloat, side: CGFloat) -> CGFloat { roundness.radius(arc: arc, side: side, size: interfaceSize) }
 
     /// How far a tab row's fill stays in from the row's top and bottom edges; developer mode's ring runs on its edge.
+    /// It stays 2 pt at every interface size, as the rows' 1 pt gap does: the ring and the fill keep Arc's edge.
     public static let fillInset: CGFloat = 2
 
     /// Whether a tab row `rowHeight` tall has room for a second line under its title (a site in developer mode's

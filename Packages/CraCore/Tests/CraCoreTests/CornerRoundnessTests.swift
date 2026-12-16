@@ -123,6 +123,26 @@ import Testing
         #expect(PageMargin.cardRadius(margin: 10, windowRadius: 16, base: 6, roundness: CornerRoundness(percent: 200)) == 12)
     }
 
+    /// With Interface size (Ideas #1754), a corner is Arc's times both shares, rounded once: whole points, within its
+    /// shape, and at Arc's roundness exactly what the size alone draws.
+    @Test func withInterfaceSize() {
+        for size in stride(from: 0.85, through: 1.25, by: 0.05) {
+            let s = InterfaceSize(size)
+            for h in Self.heights {
+                let sizeOnly = TabSize(height: h, interfaceSize: s)
+                #expect(sizeOnly.rowCorner == s.scaled(CGFloat(h) / 4) && sizeOnly.tileCorner == s.scaled(12), "\(size) at \(h)")
+                for p in Self.percents {
+                    let t = TabSize(height: h, roundness: CornerRoundness(percent: p), interfaceSize: s)
+                    for c in [t.rowCorner, t.tabFillCorner, t.tileCorner] { #expect(c == c.rounded() && c >= 0) }
+                    #expect(t.rowCorner <= t.rowHeight / 2 && t.tileCorner <= t.tileHeight / 2)
+                    #expect(t.tabFillCorner <= (t.rowHeight - 2 * TabSize.fillInset) / 2)
+                }
+            }
+        }
+        // One rounding, not two: 12 × 0.7 × 1.15 = 9.66 → 10, where rounding each share apart would give 8 × 1.15 → 9.
+        #expect(CornerRoundness(percent: 70).radius(arc: 12, size: InterfaceSize(1.15)) == 10)
+    }
+
     /// Inner shapes keep parallel curves and never go negative.
     @Test func concentric() {
         #expect(CornerRoundness.concentric(outer: 12, inset: 2) == 10)
