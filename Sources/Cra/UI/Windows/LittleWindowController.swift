@@ -279,8 +279,9 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
                                                      return theme.accent ?? theme.colors.first ?? "#DDDDDD"
                                                  })
     /// The link under the pointer, over this window's page's bottom left as in a browser window, in the colour of the
-    /// space it opens into (a Peek: its window's), naming what a click does here (#1771).
-    private(set) lazy var linkPreview: LittleLinkPreview = {
+    /// space it opens into (a Peek: its window's), naming what a click does here (#1771). Made for the first link.
+    var linkPreview: LittleLinkPreview {
+        if let madeLinkPreview { return madeLinkPreview }
         let preview = LittleLinkPreview(window: { [weak self] in self?.window }, pageWindows: { [weak self] in self?.pageWindows ?? [] },
                                         page: { [weak self] in self?.findPage?.rect })
         let surface: LinkPreview.Surface = isPeek ? .peek : .littleWindow
@@ -290,8 +291,12 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             return self.store.space(self.peekParent?.focusedSpaceID ?? self.state.targetSpaceID)?
                 .theme.resolved(systemDark: SystemAppearance.shared.isDark).paletteSource
         }
+        madeLinkPreview = preview
         return preview
-    }()
+    }
+    /// The link preview once a link made it: what hides, moves or closes one, which a window that never showed a link has
+    /// no need to make.
+    private(set) var madeLinkPreview: LittleLinkPreview?
     /// The page's wait for its first response (GitHub #256), whether the toast shows it, and the
     /// check when it falls due.
     var target: LittleWindowTarget
@@ -544,7 +549,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         shell.onPageFrame = { [weak self] rect in
             self?.positionHostWindow(rect)
             self?.finder.refit()
-            self?.linkPreview.refit()
+            self?.madeLinkPreview?.refit()
         }
         finder.pageChanged()
         if let w = b.hostWindow { attachHostWindow(w) }

@@ -118,7 +118,7 @@ extension LittleWindowController {
         commandBar.close()
         finder.close()
         // The card goes see-through, and the preview's panel with it would not.
-        linkPreview.show("")
+        madeLinkPreview?.show("")
         for w in [dim, controls].compactMap({ $0 }) {
             w.parent?.removeChildWindow(w)
             w.orderOut(nil)

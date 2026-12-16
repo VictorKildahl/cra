@@ -38,7 +38,7 @@ extension LittleWindowController {
         closeCapture()
         stopBarLook()
         NotificationCenter.default.removeObserver(self, name: BrowserHeadersService.didChangeNotification, object: nil)
-        linkPreview.close()
+        madeLinkPreview?.close()
         endPeek()
         if browser == nil { app.removeLittleWindow(self) }
     }
@@ -357,6 +357,7 @@ extension LittleWindowController {
     /// of sight or closes.
     func browser(_ browser: CraBrowser, didChangeStatusMessage message: String) {
         guard browser === self.browser else { return }
-        linkPreview.show(isParked || closingPeek ? "" : message)
+        let link = isParked || closingPeek ? "" : message
+        if link.isEmpty { madeLinkPreview?.show("") } else { linkPreview.show(link) }
     }
 }
