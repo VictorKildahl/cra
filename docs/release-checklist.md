@@ -671,6 +671,11 @@ built release app with a test profile. Note anything that fails in the release's
   held upright, a swipe up and a little to the side scrolls a Wikipedia page without sliding it sideways, and the
   scroll indicator runs down the screen's edge. XCUIDevice can't turn the closed Duo's simulator, and the Duo layout
   readout `DuoLayoutTests` needs isn't on main (Discussion #1233).
+- **#1734, the open iPhone Duo's pages stay put:** on a TestFlight build on a real iPhone Duo, opened and held with its
+  status column standing down the side, open apple.com and swipe lightly to the left: the page doesn't slide over by the
+  column's width. The decision is locked by `MobilePageSideScrollTests` (a page beside the rail has no side scroll room,
+  #1682); in the Duo simulator an XCUITest drag left the page in place even with that room given back, so no UI test
+  can tell the two apart.
 - **#1242, the widget's mic button:** on a TestFlight build on a real iPhone with Cra's small and medium widgets on the
   home screen, tap the mic, with Cra running in the background and again after quitting it: Cra opens listening. The
   mic runs the app's Voice Search intent (`openAppWhenRun`, performed in the app), not a `cra://voice` link, which iOS

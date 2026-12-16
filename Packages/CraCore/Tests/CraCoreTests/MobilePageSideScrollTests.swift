@@ -22,4 +22,13 @@ struct MobilePageSideScrollTests {
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1232")) func anUprightIPhoneHasNone() {
         #expect(MobileSideInsets.pageScroll(size: CGSize(width: 402, height: 874), safeLeft: 0, safeRight: 0) == (0, 0))
     }
+
+    /// The open iPhone Duo as it is held, its inner screen wider than tall with the status column standing down
+    /// one side (69 points). Kept as scroll room, the column let a light swipe slide every page over by its width
+    /// and leave it there; the page is laid out beside the column's rail (#1682), so it has none.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1734")) func theOpenDuoGivesPagesNoRoomToSlideSideways() {
+        let open = CGSize(width: 951, height: 669)
+        #expect(MobileSideInsets.pageScroll(size: open, safeLeft: 0, safeRight: 69) == (0, 0))
+        #expect(MobileSideInsets.pageScroll(size: open, safeLeft: 69, safeRight: 0) == (0, 0))
+    }
 }
