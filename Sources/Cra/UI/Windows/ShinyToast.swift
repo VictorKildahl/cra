@@ -50,8 +50,8 @@ final class ShinyToast {
     /// Room around the pill in its panel, so the spring's overshoot isn't clipped.
     static let margin: CGFloat = 8
     static let font = NSFont.systemFont(ofSize: 14, weight: .semibold)
-    /// How long the toast stays up after the last message.
-    static let visibleFor: TimeInterval = 4.85
+    /// Cra keeps confirmations brief. A second key press is offered for the same interval.
+    static let visibleFor: TimeInterval = 2
     static let buttonFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
     static let buttonHeight: CGFloat = 26
     static let buttonPadding: CGFloat = 10

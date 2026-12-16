@@ -14,10 +14,23 @@ enum ShinyToastTests {
         NSApp.setActivationPolicy(.prohibited)
         aCutToastsTextEndsInAnEllipsisBeforeItsButtons()
         theWordsAfterAKeyCapEndInAnEllipsisFirst()
+        aConfirmationClearsAfterTwoSeconds()
         aTimedToastGoesAtOnceAsTheWindowLeavesFullScreen()
         theHintsAccessoryHangsUnderItAndRunsItsAction()
         aDarkGreyThemesToastIsArcs()
         print("Shiny toast: \(checks) checks passed")
+    }
+
+    @MainActor
+    private static func aConfirmationClearsAfterTwoSeconds() {
+        let window = offscreenWindow(width: 1280)
+        let toast = ShinyToast()
+        toast.show("Copied Current URL", page: page(window), in: window, colors: colors)
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        expect(toast.isShown, "the confirmation stays long enough to read")
+        RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+        expect(!toast.isShown, "the confirmation has faded away after two seconds")
+        window.close()
     }
 
     /// The slow-response notice with Stop Loading and its ✕ (about 400 pt) in a 300 pt window, then 1280 pt, then 300 pt
