@@ -299,3 +299,23 @@ struct PeekBackdropCardTests {
         #expect(PeekLayout.backdrop(veiled: true, edgeToEdge: false).scale(of: CGSize(width: 30, height: 30)) == CGSize(width: 1, height: 1))
     }
 }
+
+/// Expanding a Peek into a tab: the page lands in its card, which bounces a little as Arc's does (#1827).
+struct PeekExpandPopTests {
+    /// Out to 101.4 % at 0.11 s and back to the card's own size by 0.24 s, rising all the way to the peak and
+    /// falling all the way after it (giladgd's Arc 1.177 recording).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1827"))
+    func theCardSwellsAndSettlesInArcsTime() {
+        #expect(PeekLayout.expandPop(at: 0) == 1)
+        #expect(abs(PeekLayout.expandPop(at: 0.11) - 1.014) < 1e-9)
+        #expect(PeekLayout.expandPop(at: 0.24) == 1)
+        #expect(PeekLayout.expandPop(at: 0.5) == 1)
+        let rise = stride(from: 0.0, through: 0.11, by: 0.01).map(PeekLayout.expandPop(at:))
+        let fall = stride(from: 0.11, through: 0.24, by: 0.01).map(PeekLayout.expandPop(at:))
+        #expect(zip(rise, rise.dropFirst()).allSatisfy { $0 <= $1 })
+        #expect(zip(fall, fall.dropFirst()).allSatisfy { $0 >= $1 })
+        #expect(rise.allSatisfy { $0 >= 1 && $0 <= 1.014 + 1e-9 })
+        // A slight bounce: never more than 1.4 % past the card.
+        #expect(PeekLayout.expandPopScale < 1.02)
+    }
+}

@@ -3945,6 +3945,8 @@
 #1826  Packages/CraCore/Tests/CraCoreTests/PeekLayoutTests.swift::theCardGoesNinePointsInOnEverySide  f53563a4ca49
 #1826  Packages/CraCore/Tests/CraCoreTests/PeekLayoutTests.swift::theWholeCardDrawsBackAndTurnsSeeThrough  627cb5c8f691
 #1826  Tests/Scenarios/peek-card-draws-back.scenario  ff2a41d17a70
+#1827  Packages/CraCore/Tests/CraCoreTests/PeekLayoutTests.swift::theCardSwellsAndSettlesInArcsTime  da8170ca8110
+#1827  Tests/Scenarios/peek-expand-bounce.scenario  685694a800d0
 #1828  Packages/CraCore/Tests/CraCoreTests/SplitPaneLayoutTests.swift::theRoomSlidesOverArcs200Milliseconds  1add4452c566
 #1828  Tests/Scenarios/split-drop-room-slides.scenario  6bdae25d9865
 #1829  Packages/CraCore/Tests/CraCoreTests/PaneBarTests.swift::eachPaneBarIsArcs32Points  2148f3b815cb

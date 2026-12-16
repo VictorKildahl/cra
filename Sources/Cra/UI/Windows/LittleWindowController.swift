@@ -180,6 +180,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     var permissionCards: [PermissionPopover] = []
     var favicon: NSImage?
     var promoted = false
+    /// The Peek goes because it expands into a tab: the page bounces in its card as it lands (#1827).
+    var expandsIntoTab = false
     /// The app the window was opened over (a link from it, the shortcut pressed in it), which gets
     /// the keyboard back as the window closes (#430). AppDelegate keeps it up to date.
     var focusReturn = LittleWindowReturn(app: nil)
