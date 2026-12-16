@@ -2108,7 +2108,7 @@
 #925   Packages/CraCore/Tests/CraCoreTests/WheelSpaceSwitchTests.swift::shiftWheelPagesWhetherOrNotMacOSTurnedItSideways  78b79f471ae9
 #925   Tests/PolicyTests.swift::sidebarShiftWheel  6da9bcabfa26
 #926   Packages/CraCore/Tests/CraCoreTests/SidebarLinkDropTests.swift::droppedTextSearchesForIt  6435defc3b6d
-#926   Tests/Scenarios/drop-text-search.scenario  562d6e4cfee8
+#926   Tests/Scenarios/drop-text-search.scenario  32a2cf64dbab
 #928   Tests/Scenarios/bookmarks-file-import.scenario  b3096122c882
 #928   Tests/StoreTests.swift::bookmarksFileImport  e647abcb2717
 #928   Tests/StoreTests.swift::bookmarksFileIsAlwaysOfferedAndTakesAFile  4eb530973746
@@ -3772,6 +3772,8 @@
 #1785  Tests/Scenarios/site-search-keyword-shortcut.scenario  44d917fd0ab8
 #1788  Tests/Scenarios/settings-native-switches.scenario  8c985c0ae6bb
 #1788  Tests/SettingsSwitchesTests.swift::settingsSwitchesAreMacOSSwitches  6f81b2feb353
+#1800  Packages/CraCore/Tests/CraCoreTests/SidebarLinkDropTests.swift::droppedTextSearchIsTitledBeforeItLoads  02b4b2e29292
+#1800  Tests/Scenarios/drop-text-search.scenario  32a2cf64dbab
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
