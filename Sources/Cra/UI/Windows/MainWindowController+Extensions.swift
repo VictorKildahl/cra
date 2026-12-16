@@ -479,6 +479,7 @@ extension MainWindowController {
             self.holdFloatingSidebarForPopup()
             self.runExtensionAction(id, buttonRightX: anchor.x, buttonBottomY: anchor.y)
         }
+        actions.openURL = { [weak self] in self?.openTab($0) }
         actions.addExtension = { [weak self] in self?.openTab("https://chromewebstore.google.com/category/extensions") }
         actions.manageExtensions = { [weak self] in self?.openTab("chrome://extensions") }
         actions.clearCache = { [weak self] in self?.currentBrowser?.clearSiteDataAndReload(.cache) }
@@ -699,6 +700,11 @@ extension MainWindowController {
         if step == "sitecontrols" {
             // #1742: the site controls button's glyph and size, "cra.siteControls 18x18".
             CraLog.note("url field site controls: " + (sidebar?.debugURLFieldSiteControls ?? "none"))
+            return
+        }
+        if step == "sitecontrolstip" {
+            // #1769: the site controls button's tooltip, Arc's "Site Control Center".
+            CraLog.note("url field site controls tip: " + (sidebar?.debugURLFieldSiteControlsTip ?? "none"))
             return
         }
         if step == "lock" {

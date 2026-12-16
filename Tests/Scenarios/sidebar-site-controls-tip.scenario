@@ -1,0 +1,25 @@
+# promise: #1769
+# The site controls button over the sidebar's address field is "Site Control Center" when the pointer rests on it, as in
+# Arc (giladgd's capture in #1769). Cra's said "Extensions". And while the Site Control Center is open the field keeps
+# its buttons with the pointer gone, so the popover hangs from the sliders, not from an empty field; it let them go.
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed windows.json {"sidebarWidth": 240}
+cra://debug?windowSize=1200x760
+cra://open?url=${PAGE}?n=tip
+expect-log GET /page.html\?n=tip
+wait 2
+cra://debug?urlFieldHover=1
+expect-log url field: .*siteControls
+cra://debug?urlFieldEdit=sitecontrolstip
+expect-log url field site controls tip: Site Control Center$
+cra://debug?urlFieldPress=siteControls
+wait 1
+expect-log url field press siteControls: pressed true, site control center shown
+cra://debug?urlFieldHover=0
+expect-log url field: copyURL siteControls$
+cra://debug?siteControls=1
+wait 1
+cra://debug?urlFieldHover=0
+expect-log url field: $
+reject-log fault:

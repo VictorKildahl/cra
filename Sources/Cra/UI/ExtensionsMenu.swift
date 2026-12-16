@@ -75,10 +75,11 @@ final class ExtensionsMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
     /// A pinned extension's right-click menu in the toolbar: Arc's rows (CraCore ExtensionActionMenu,
     /// #695), Cra's icon choices under Icon. `profile`: the Chromium profile folder the bar lists its pins
     /// for; `open` opens a page in a new tab of the window.
-    static func actionMenu(for e: ExtensionStore.Entry, profile: String, open: @escaping (String) -> Void) -> NSMenu {
+    /// `pinned` false: the Site Control Center's tile of an extension not in the toolbar, which offers Pin (#1769).
+    static func actionMenu(for e: ExtensionStore.Entry, profile: String, pinned: Bool = true, open: @escaping (String) -> Void) -> NSMenu {
         let id = e.extensionID
         let menu = NSMenu(title: e.name)
-        let rows = ExtensionActionMenu.rows(name: e.name, hasOptions: e.optionsPath != nil, fromWebStore: e.managedByChrome)
+        let rows = ExtensionActionMenu.rows(name: e.name, hasOptions: e.optionsPath != nil, fromWebStore: e.managedByChrome, pinned: pinned)
         for row in rows {
             switch row {
             case .separator: menu.addItem(.separator())
@@ -106,6 +107,8 @@ final class ExtensionsMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
                 if let path = e.optionsPath { menu.addItem(BlockMenuItem(title: row.title) { open(ExtensionActionMenu.optionsPage(id: id, path: path)) }) }
             case .unpin:
                 menu.addItem(BlockMenuItem(title: row.title) { ExtensionStore.shared.setPinned(id, false, inProfile: profile) })
+            case .pin:
+                menu.addItem(BlockMenuItem(title: row.title) { ExtensionStore.shared.setPinned(id, true, inProfile: profile) })
             case .manage:
                 menu.addItem(BlockMenuItem(title: row.title) { open(ExtensionActionMenu.managePage(id: id)) })
             case .webPermissions:

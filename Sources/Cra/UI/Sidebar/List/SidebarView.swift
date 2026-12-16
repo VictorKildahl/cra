@@ -42,6 +42,8 @@ final class SidebarView: NSView {
     func debugURLFieldHover(_ on: Bool) -> [ToolbarComposition.Item]? { topBar.debugURLFieldHover(on) }
     /// Keeps the URL field's buttons out while a permission prompt hangs from its sliders (#943).
     func holdURLFieldAccessories(_ on: Bool) { topBar.accessoriesHeld = on }
+    /// Keeps them out while the Site Control Center hangs from its sliders, as Arc does (#1769).
+    func holdURLFieldAccessoriesForSiteControls(_ on: Bool) { topBar.accessoriesHeldBySiteControls = on }
     /// For scenarios: the header's ↻ glyph, "double-headed" for a site that refreshes ignoring the cache (#942).
     var debugReloadGlyph: String { topBar.debugReloadGlyph }
     /// Whether Developer Mode's ⌄ stands after ↻ (#942, #1544).
@@ -114,6 +116,7 @@ final class SidebarView: NSView {
     var debugURLFieldFade: String { topBar.debugURLFieldFade }
     var debugURLFieldLock: String { topBar.debugURLFieldLock }
     var debugURLFieldSiteControls: String { topBar.debugURLFieldSiteControls }
+    var debugURLFieldSiteControlsTip: String { topBar.debugURLFieldSiteControlsTip }
     /// The URL field edited in place puts the address back (#344).
     func endAddressEditing() { topBar.endAddressEditing() }
     /// The URL field is being edited in place (#344).
@@ -766,9 +769,10 @@ final class SidebarTopBarView: NSView {
     private var hoverHeader = false { didSet { if hoverHeader != oldValue { refreshAccessoriesShown() } } }
     /// The field's buttons stay out while a permission prompt hangs from its sliders (#943), as Arc's do.
     var accessoriesHeld = false { didSet { if accessoriesHeld != oldValue { refreshAccessoriesShown() } } }
+    var accessoriesHeldBySiteControls = false { didSet { if accessoriesHeldBySiteControls != oldValue { refreshAccessoriesShown() } } }
     /// The pointer anywhere over the sidebar: Arc shows the field's buttons then, not only over the field (#942).
     var sidebarHovered = false { didSet { if sidebarHovered != oldValue { refreshAccessoriesShown() } } }
-    private func refreshAccessoriesShown() { pill.showAccessories = hoverHeader || accessoriesHeld || sidebarHovered }
+    private func refreshAccessoriesShown() { pill.showAccessories = hoverHeader || accessoriesHeld || accessoriesHeldBySiteControls || sidebarHovered }
 
     var debugShownItems: [ToolbarComposition.Item]? { pill.isHidden ? nil : pill.shownItems }
     var debugReloadGlyph: String { lastReloadSymbol == SidebarSymbols.ignoreCacheReload ? "double-headed" : lastReloadSymbol }
@@ -837,6 +841,8 @@ final class SidebarTopBarView: NSView {
     /// Scenarios (#1737): the red lock before an http address off this Mac.
     var debugURLFieldLock: String { pill.isHidden ? "hidden" : pill.debugLock() }
     var debugURLFieldSiteControls: String { pill.isHidden ? "hidden" : pill.debugSiteControlsGlyph }
+    /// Scenarios (#1769): the site controls button's tooltip.
+    var debugURLFieldSiteControlsTip: String { pill.isHidden ? "hidden" : pill.debugSiteControlsTip }
 
     /// Scenarios (#1400): the field as drawn, "text=Search... glass=17.5 textX=34 fits=1 weight=medium ink=white 0.30".
     var debugURLFieldLook: String {
@@ -1654,7 +1660,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
                 r.active = m.active
                 accessories.append(r)
             case .extensions:
-                let e = SidebarGlyphButton(symbol: SidebarSymbols.siteControls, size: 28, height: 28, iconSize: CGFloat(SiteControlsGlyph.box), weight: accessoryWeight, help: "Extensions", colors: colors) { actions.showExtensionsMenu() }
+                let e = SidebarGlyphButton(symbol: SidebarSymbols.siteControls, size: 28, height: 28, iconSize: CGFloat(SiteControlsGlyph.box), weight: accessoryWeight, help: "Site Control Center", colors: colors) { actions.showExtensionsMenu() }
                 e.active = m.active
                 accessories.append(e)
             default:
@@ -1792,6 +1798,12 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
               let b = accessories[i] as? SidebarGlyphButton else { return "-" }
         let size = b.subviews.compactMap { ($0 as? NSImageView)?.image?.size }.first ?? .zero
         return "\(b.debugSymbol) \(Int(size.width))x\(Int(size.height))"
+    }
+
+    var debugSiteControlsTip: String {
+        guard let i = shownItems.firstIndex(of: .extensions), i < accessories.count,
+              let b = accessories[i] as? SidebarGlyphButton else { return "-" }
+        return b.debugTip
     }
 
     /// A click before the address with the lock shown does nothing, as in Arc (#1737).
