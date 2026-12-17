@@ -117,3 +117,4 @@ cra-tabs-shown-index.patch
 cra-secure-input-field-blur.patch
 cra-accessibility-selection-no-node.patch
 cra-helper-framework-gone.patch
+cra-feature-observer-after-performance-manager.patch
