@@ -4131,3 +4131,18 @@ final class CookieBannerScrollTests: BrowserTestCase {
         XCTAssertFalse(heading.isHittable, "scrolled past the heading")
     }
 }
+
+/// The page menu's type as Arc Search's (#1744): the address 14 pt medium and the rows 16 pt medium (they were 18 pt
+/// regular, bigger and lighter than Arc's), and the tile labels in Arc's grey. `-CraMenuTypeReadout YES` reads the
+/// fonts and colour off the drawn labels into the hidden `menu-type` element.
+final class MenuTypeTests: BrowserTestCase {
+    // promise: #1744
+    func testTheMenusTypeIsArcSearchs() {
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraMenuTypeReadout", "YES"])
+        waitForPage("First")
+        app.buttons["bar-menu"].tap()
+        let type = app.descendants(matching: .any)["menu-type"]
+        XCTAssertTrue(type.waitForExistence(timeout: 5))
+        XCTAssertEqual(type.value as? String, "host 14 medium; row 16 medium; tile 11 medium grey")
+    }
+}
