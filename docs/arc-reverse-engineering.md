@@ -6326,6 +6326,15 @@ the sample stays below the animated glyph so its glow doesn't enter the fill mea
   The address buttons give up their hit area on exit and finish fading in the old position.
   Reduce Motion applies the new state immediately.
 
+### Tab-row button hover (17 Dec 2026)
+
+- [O] Arc 1.177 draws 24 × 24 pt hover fills for the tab audio and close buttons. At 1x and 2x the entry and exit
+  tracked ease-out over about 100 ms. The speaker's 17.5 pt glyph slot and the title's position stay fixed.
+- [O] A local tab share exposes "Share this tab instead" on the other tab. At 2x and 120 Hz its hover fill and both
+  close buttons in an open split also draw 24 × 24 pt and ease out over about 100 ms each way. The pointer stayed
+  within the already-hovered row during the samples.
+- Cra shares the 150 ms timing of the URL field, favorites and header buttons from #1694. The tab-row fade uses ease-out.
+
 ## Sidebar corner curves (Arc 1.177.0, 15 Dec 2026)
 
 - [O code] The arm64 slice sets a 12 pt continuous corner on the address field

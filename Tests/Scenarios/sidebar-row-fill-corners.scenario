@@ -10,6 +10,11 @@ expect-log row look folder: fill=hover lifted=0 panel=docked corner=12\.0$
 cra://debug?hover=SplitRowView
 cra://debug?rowLook=D0000000-0000-0000-0000-000000000201&label=split&corner=1
 expect-log row look split: fill=hover lifted=0 panel=docked corner=12\.0$
+cra://debug?reduceMotion=off
+cra://debug?hover=SidebarGlyphButton&within=SplitRowView&hoverFade=split-in
+expect-log sidebar hover fade split-in: fill=150$
+cra://debug?hover=SidebarGlyphButton&within=SplitRowView&hoverOff=1&hoverFade=split-out
+expect-log sidebar hover fade split-out: fill=150$
 cra://debug?tabHeight=32
 cra://debug?hover=FolderRowView
 cra://debug?rowLook=F0000000-0000-0000-0000-000000000001&label=compact-folder&corner=1

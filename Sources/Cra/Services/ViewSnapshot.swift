@@ -8,7 +8,7 @@ enum ViewSnapshot {
     /// "PaneToolbarView" or "PaneToolbarView,1": the first (or nth) view of that class on screen
     /// in the window (else in the first other window that has one), left to right and top to bottom (the pager keeps other spaces' columns
     /// laid out beside the visible one).
-    static func find(_ spec: String, in window: NSWindow?) -> NSView? {
+    static func find(_ spec: String, in window: NSWindow?, within parent: NSView? = nil) -> NSView? {
         let parts = spec.split(separator: ",").map(String.init)
         guard let name = parts.first, let root = window?.contentView?.superview ?? window?.contentView else { return nil }
         var found: [NSView] = []
@@ -17,7 +17,7 @@ enum ViewSnapshot {
                v.convert(v.bounds, to: nil).intersects(root.bounds) { found.append(v) }
             v.subviews.forEach(walk)
         }
-        walk(root)
+        walk(parent ?? root)
         found.sort {
             let a = $0.convert($0.bounds, to: nil), b = $1.convert($1.bounds, to: nil)
             return (a.minX, -a.maxY) < (b.minX, -b.maxY)

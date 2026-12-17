@@ -3,7 +3,7 @@ import AppKit
 /// Sidebar hover curves fitted to Arc 1.177 at 120 Hz (see arc-reverse-engineering.md).
 @MainActor
 enum SidebarHoverFade {
-    case field, button, space
+    case field, button, tabRowButton, space
 
     static let key = "sidebarHover"
 
@@ -13,7 +13,7 @@ enum SidebarHoverFade {
         fade.toValue = to
         fade.duration = SidebarHoverTiming.control
         switch self {
-        case .field:
+        case .field, .tabRowButton:
             fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
         case .button:
             fade.timingFunction = CAMediaTimingFunction(controlPoints: 0.62, 0, 0.82, 1)

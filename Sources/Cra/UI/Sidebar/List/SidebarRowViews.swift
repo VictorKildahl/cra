@@ -333,8 +333,7 @@ final class SidebarGlyphButton: NSView {
     private var separateMark: CAShapeLayer?
     private var tip: ArcTooltipAnchorView?
     private var hovering = false { didSet { if hovering != oldValue { refresh(hoverChanged: true) } } }
-    /// Header, address and dock controls fade their hover fill. Rows share this button for their accessories.
-    var fadesOnHover = false
+    var hoverFade: SidebarHoverFade?
     var colors: SidebarColors { didSet { if colors != oldValue { refresh() } } }
 
     /// Header buttons follow the app's active state (nil: the plain sidebar tone).
@@ -356,9 +355,10 @@ final class SidebarGlyphButton: NSView {
     var pressKind = SidebarButtonPress.Kind.other
 
     init(symbol: String, size: CGFloat, height: CGFloat? = nil, iconSize: CGFloat, weight: NSFont.Weight = .medium, help: String,
-         optionHelp: String? = nil, colors: SidebarColors, action: @escaping () -> Void) {
+         optionHelp: String? = nil, colors: SidebarColors, hoverFade: SidebarHoverFade? = nil, action: @escaping () -> Void) {
         self.size = NSSize(width: size, height: height ?? min(size, 28))
         self.colors = colors
+        self.hoverFade = hoverFade
         self.action = action
         super.init(frame: NSRect(origin: .zero, size: self.size))
         wantsLayer = true
@@ -545,9 +545,9 @@ final class SidebarGlyphButton: NSView {
         mark?.strokeColor = (self.tint ?? tint).cgColor
         separateMark?.fillColor = (self.tint ?? tint).cgColor
         let fill = ((hovering || highlighted) && enabled ? colors.hoverFill : .clear).cgColor
-        if fadesOnHover {
+        if let hoverFade {
             let animate = hoverChanged && enabled && window != nil && !isHiddenOrHasHiddenAncestor
-            SidebarHoverFade.fill(fill, on: pressFill.layer, fade: animate ? .button : nil)
+            SidebarHoverFade.fill(fill, on: pressFill.layer, fade: animate ? hoverFade : nil)
         } else {
             pressFill.layer.backgroundColor = fill
         }
@@ -1986,8 +1986,8 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     /// Arc 1.171: a playing or muted tab shows a speaker between the favicon and the title (17.5 pt
     /// wide, 8 pt before the title, in the glyph tone); clicking it mutes or unmutes the tab
     /// (31 Oct 2026, issue #28).
-    private lazy var soundButton = SidebarGlyphButton(symbol: Self.soundSymbol, size: 20, iconSize: 13, weight: .regular,
-                                                     help: "Mute Tab", colors: colors) { [weak self] in
+    private lazy var soundButton = SidebarGlyphButton(symbol: Self.soundSymbol, size: Self.closeSize, iconSize: 13, weight: .regular,
+                                                     help: "Mute Tab", colors: colors, hoverFade: .tabRowButton) { [weak self] in
         guard let self, let m = self.model, let list = self.list else { return }
         list.store.setMuted(m.id, !m.muted)
         list.actions.performAction("muteTab:\(m.id)")
@@ -2044,16 +2044,17 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         return dot
     }()
     private lazy var closeButton: SidebarGlyphButton = {
-        let b = SidebarGlyphButton(symbol: "xmark", size: Self.closeSize, iconSize: 13, help: "", colors: colors) {}
+        let b = SidebarGlyphButton(symbol: "xmark", size: Self.closeSize, iconSize: 13, help: "", colors: colors,
+                                   hoverFade: .tabRowButton) {}
         b.setCloseMark(minus: false, help: "")
         return b
     }()
-    /// Arc's close button: a 24 pt square (TabCellView, GitHub #139).
+    /// Arc's tab-row audio and close buttons draw 24 pt square fills (GitHub #139).
     private static let closeSize: CGFloat = 24
     /// Arc's "Share this tab instead", against the close button while a call can switch to the tab (TabSharing).
     private lazy var shareInsteadButton: SidebarGlyphButton = {
         SidebarGlyphButton(symbol: TabSharing.shareInsteadSymbol, size: Self.closeSize, iconSize: 13,
-                           help: TabSharing.shareInsteadHelp, colors: colors) { [weak self] in
+                           help: TabSharing.shareInsteadHelp, colors: colors, hoverFade: .tabRowButton) { [weak self] in
             guard let self, let m = self.model, let list = self.list else { return }
             list.actions.shareTabInstead(m.id)
         }
@@ -2811,7 +2812,8 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
     private let titleLabel = NSTextField.sidebarLabel(size: CraMetrics.titleSize)
     private var renameField: NSTextField?
     private lazy var closeButton: SidebarGlyphButton = {
-        let b = SidebarGlyphButton(symbol: "xmark", size: SplitRowMetrics.button, iconSize: 13, help: "", colors: colors) {}
+        let b = SidebarGlyphButton(symbol: "xmark", size: SplitRowMetrics.button, iconSize: 13, help: "", colors: colors,
+                                   hoverFade: .tabRowButton) {}
         b.setCloseMark(minus: false, help: "")
         b.isHidden = true
         addSubview(b)
@@ -3180,7 +3182,8 @@ final class SplitCellView: NSView, ArcTooltipTarget {
         closeButton = nil
         guard let button, let row else { stopWatchingOption(); needsLayout = true; return }
         let b = SidebarGlyphButton(symbol: "xmark", size: SplitRowMetrics.button, iconSize: 13, help: button.help,
-                                   optionHelp: SidebarClose.PaneButton.separate.help, colors: row.colors) { [weak self] in
+                                   optionHelp: SidebarClose.PaneButton.separate.help, colors: row.colors,
+                                   hoverFade: .tabRowButton) { [weak self] in
             // The keys held through the click, as the row's own clicks read them.
             self?.pressButton(option: (NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags).contains(.option))
         }
