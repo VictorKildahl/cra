@@ -31,25 +31,26 @@ struct LinkPreviewSurfaceTests {
         }
     }
 
-    /// A tab: what the browser window's preview said before, now one line of the table each.
+    /// A tab: what the browser window's preview said before, now one line of the table each. ⌥⇧⌘ is Split View, as ⌥ is
+    /// (LinkSplitClick, as in Arc 1.178); it said "in a new tab and focus it".
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
     func aTabSaysWhatEachKeySetDoesThere() {
         Self.expectTable(.tab, ["⇧": "in Peek", "⌥": "in Split View", "⌘": "in a new tab", "⌥⇧": "in Peek",
-                           "⇧⌘": "in a new tab and focus it", "⌥⌘": "in Split View", "⌥⇧⌘": "in a new tab and focus it"])
+                           "⇧⌘": "in a new tab and focus it", "⌥⌘": "in Split View", "⌥⇧⌘": "in Split View"])
         Self.expectTable(.tab, ["⇧": "in Peek", "⌥": "in Split View", "⌘": "in a new tab", "⌥⇧": "in a new tab",
-                           "⇧⌘": "in a new tab and focus it", "⌥⌘": "in a Little Window", "⌥⇧⌘": "in a new tab and focus it"],
+                           "⇧⌘": "in a new tab and focus it", "⌥⌘": "in a Little Window", "⌥⇧⌘": "in Split View"],
                     littleWindowSwitch: true, groupSwitch: true)
     }
 
     /// A tab whose links peek (a pinned tab or a favorite, or every tab with "Peek in every tab"): a new tab asked for in
-    /// front is a Peek there (PeekTrigger.popUpPeeks), so ⇧⌘ and ⌥⇧⌘ say "in Peek", where they said "in a new tab and
-    /// focus it".
+    /// front is a Peek there (PeekTrigger.popUpPeeks), so ⇧⌘ says "in Peek", where it said "in a new tab and focus it".
+    /// ⌥⇧⌘ is Split View, as on any tab.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
     func aTabWhoseLinksPeekSaysPeekForATabInFront() {
         Self.expectTable(.peekingTab, ["⇧": "in Peek", "⌥": "in Split View", "⌘": "in a new tab", "⌥⇧": "in Peek",
-                                  "⇧⌘": "in Peek", "⌥⌘": "in Split View", "⌥⇧⌘": "in Peek"])
+                                  "⇧⌘": "in Peek", "⌥⌘": "in Split View", "⌥⇧⌘": "in Split View"])
         Self.expectTable(.peekingTab, ["⇧": "in Peek", "⌥": "in Split View", "⌘": "in a new tab", "⌥⇧": "in a new tab",
-                                  "⇧⌘": "in Peek", "⌥⌘": "in a Little Window", "⌥⇧⌘": "in Peek"],
+                                  "⇧⌘": "in Peek", "⌥⌘": "in a Little Window", "⌥⇧⌘": "in Split View"],
                     littleWindowSwitch: true, groupSwitch: true)
     }
 
@@ -72,13 +73,13 @@ struct LinkPreviewSurfaceTests {
 
     /// A link in a frame of a page on Safari's engine: WebKitBrowser loads a click there in the frame unless it asks for a
     /// Little Window, a split or a tab, so ⇧ and ⌥⇧ name nothing, the group switch on or not. They said "in Peek" or "in
-    /// a new tab", a tab's words, which the click didn't do.
+    /// a new tab", a tab's words, which the click didn't do. ⌥⇧⌘ is Split View, as ⌥ is.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
     func aLinkInAFrameOnWebKitSaysOnlyWhatLeavesTheFrame() {
         Self.expectTable(.webKitFrame, ["⌥": "in Split View", "⌘": "in a new tab", "⇧⌘": "in a new tab and focus it",
-                                   "⌥⌘": "in Split View", "⌥⇧⌘": "in a new tab and focus it"])
+                                   "⌥⌘": "in Split View", "⌥⇧⌘": "in Split View"])
         Self.expectTable(.webKitFrame, ["⌥": "in Split View", "⌘": "in a new tab", "⇧⌘": "in a new tab and focus it",
-                                   "⌥⌘": "in a Little Window", "⌥⇧⌘": "in a new tab and focus it"],
+                                   "⌥⌘": "in a Little Window", "⌥⇧⌘": "in Split View"],
                     littleWindowSwitch: true, groupSwitch: true)
     }
 

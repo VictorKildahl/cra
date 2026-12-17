@@ -3234,11 +3234,25 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     func browser(_ browser: CraBrowser, opensPeekForURL url: String, shiftClick: Bool, newTab: Bool) -> Bool {
         // Incognito pages peek too, as in Arc; the Peek is on their off-the-record profile (#907).
         guard let id = tabID(of: browser) else { return false }
+        if newTab || shiftClick, opensSplitForClick(url, in: browser, tab: id) { return true }
         if shiftClick, opensTabInGroup(url, in: browser, tab: id) { return true }
         // A target=_blank link's page is Chromium's, asked for with its referrer; popupHostForURL then puts it in the
         // Peek, if the link peeks (PeekPage.engineMakes, #1545).
         if PeekPage.engineMakes(newTab: newTab, shiftClick: shiftClick, webKit: browser is WebKitBrowser) { return false }
         return delegate?.browserManagerOpensPeek(url: url, fromTab: id, pageURL: browser.currentURL, shiftClick: shiftClick, newTab: newTab) ?? false
+    }
+
+    /// A ⌥⇧⌘-clicked link opens in Split View, as an Option-clicked one, as in Arc 1.178 (LinkSplitClick, #1771). When
+    /// Chromium asks for that click as a tab or a window rather than its split view, the click's own keys tell
+    /// (PageLastClick); its split view click comes to requestsSplitPaneWithURL.
+    private func opensSplitForClick(_ url: String, in browser: CraBrowser, tab id: UUID) -> Bool {
+        let click = PageLastClick.last(in: browser.containerView)
+        guard LinkSplitClick.opensSplit(clickOf: url, clickModifiers: click.modifiers, clickAge: click.age) else { return false }
+        PageLastClick.taken()
+        log(id, "link clicked for Split View (click keys \(click.modifiers))")
+        // After Chromium's call returns: the pane makes a page of its own.
+        DispatchQueue.main.async { [weak self] in self?.delegate?.browserManagerOpenLinkInSplit(url, fromTab: id) }
+        return true
     }
 
     /// Settings ▸ Links ▸ "⌥⇧-click opens tab in group" (GroupLinkClick, after Dia): a link ⌥⇧-clicked in a tab of a group,

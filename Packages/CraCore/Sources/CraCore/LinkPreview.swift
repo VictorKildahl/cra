@@ -100,8 +100,9 @@ public enum LinkPreview {
         case (.tab, .shift), (.peekingTab, .shift): return shiftPeeks                       // PeekTrigger.opens
         case (.tab, .option), (.peekingTab, .option): return .splitView                     // LinkSplitClick, #298
         case (.tab, .command), (.peekingTab, .command): return .newTab                      // behind
-        case (.tab, .shiftCommand), (.tab, .optionShiftCommand): return .newTab             // in front
-        case (.peekingTab, .shiftCommand), (.peekingTab, .optionShiftCommand): return .peek // PeekTrigger.popUpPeeks
+        case (.tab, .shiftCommand): return .newTab                                          // in front
+        case (.peekingTab, .shiftCommand): return .peek                                     // PeekTrigger.popUpPeeks
+        case (.tab, .optionShiftCommand), (.peekingTab, .optionShiftCommand): return .splitView // LinkSplitClick, as ⌥
         case (.tab, .optionCommand), (.peekingTab, .optionCommand):                         // LittleWindowTrigger
             return optionCommandOpensLittleWindow ? .littleWindow : .splitView
         case (.tab, .optionShift), (.peekingTab, .optionShift):                             // GroupLinkClick, else ⇧
@@ -112,7 +113,8 @@ public enum LinkPreview {
         case (.webKitFrame, .optionCommand):                                                // opensLittleWindow, opensSplit
             return optionCommandOpensLittleWindow ? .littleWindow : .splitView
         case (.webKitFrame, .command): return .newTab                                       // behind, openLinkTab
-        case (.webKitFrame, .shiftCommand), (.webKitFrame, .optionShiftCommand): return .newTab // in front, openLinkTab
+        case (.webKitFrame, .shiftCommand): return .newTab                                  // in front, openLinkTab
+        case (.webKitFrame, .optionShiftCommand): return .splitView                         // opensSplit, as ⌥
         // A Peek: ⇧ (Chromium's new window) loads in the Peek (LittleWindowController's opensPeekForURL).
         case (.peek, .none), (.peek, .shift), (.peek, .optionShift): return nil
         case (.peek, .option): return nil                                                  // Chromium's download: no split

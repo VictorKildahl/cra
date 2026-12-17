@@ -50,9 +50,28 @@ struct LinkSplitClickTests {
         #expect(!LinkSplitClick.opensSplit(Self.link, modifiers: 0))
         #expect(!LinkSplitClick.opensSplit(Self.link, modifiers: Self.command))
         #expect(!LinkSplitClick.opensSplit(Self.link, modifiers: Self.option | Self.shift))
-        #expect(!LinkSplitClick.opensSplit(Self.link, modifiers: Self.option | Self.command | Self.shift))
         #expect(!LinkSplitClick.opensSplit(Self.link, modifiers: Self.option | Self.control))
         #expect(!LinkSplitClick.opensSplit("file:///Users/me/page.html", modifiers: Self.option))
         #expect(!LinkSplitClick.opensSplit("zoommtg://zoom.us/join", modifiers: Self.option))
+    }
+
+    /// Arc 1.178 opens a ⌥⇧⌘-clicked link in Split View, as an Option-clicked one, on a Today tab, in a split, in a frame
+    /// and on a pinned tab (measured 16 Dec 2026). Cra opened a tab in front, or from a pinned tab on Chromium a Peek.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    func optionShiftCommandSplitsAsOptionDoes() {
+        #expect(LinkSplitClick.opensSplit(Self.link, modifiers: Self.option | Self.shift | Self.command))
+        #expect(LinkSplitClick.opensSplit(Self.link, modifiers: Self.option | Self.shift | Self.command | Self.capsLock))
+        #expect(!LinkSplitClick.opensSplit(Self.link, modifiers: Self.shift | Self.command))
+        #expect(!LinkSplitClick.opensSplit(Self.link, modifiers: Self.option | Self.shift | Self.command | Self.control))
+        // The tab Chromium asks for after such a click is the click's split, while the click is fresh.
+        let keys = Self.option | Self.shift | Self.command
+        #expect(LinkSplitClick.opensSplit(clickOf: Self.link, clickModifiers: keys, clickAge: 0.3))
+        #expect(LinkSplitClick.opensSplit(clickOf: Self.link, clickModifiers: Self.option, clickAge: 0.3))
+        #expect(!LinkSplitClick.opensSplit(clickOf: Self.link, clickModifiers: keys, clickAge: LinkSplitClick.freshness + 0.01))
+        #expect(!LinkSplitClick.opensSplit(clickOf: Self.link, clickModifiers: keys, clickAge: -1))
+        // ⇧⌘ is a tab in front, and a plain click a target=_blank link's tab.
+        #expect(!LinkSplitClick.opensSplit(clickOf: Self.link, clickModifiers: Self.shift | Self.command, clickAge: 0.3))
+        #expect(!LinkSplitClick.opensSplit(clickOf: Self.link, clickModifiers: 0, clickAge: 0.3))
+        #expect(!LinkSplitClick.opensSplit(clickOf: "mailto:a@b.c", clickModifiers: keys, clickAge: 0.3))
     }
 }
