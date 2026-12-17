@@ -1329,7 +1329,10 @@ final class FloatingSidebarController {
     }
 
     /// Whether the ground's opaque base is under its capture now, and whether the panel has settled (#1689).
-    var groundBaseReadout: String { "base=\(ground.baseReadout) settled=\(ground.baseSettled ? 1 : 0)" }
+    var groundBaseReadout: String { "base=\(ground.baseReadout) settled=\(ground.baseSettled ? 1 : 0) suppressed=\(ground.suppressesBase ? 1 : 0)" }
+
+    /// Experiment for #1689: turn the reveal base off to see whether staging has the capture ready.
+    func setSuppressGroundBase(_ value: Bool) { ground.setSuppressesBase(value) }
 
     var spaceGroundReadout: String {
         groundSwipe != nil || shadeSwipe != nil || groundSettle != nil ? "mixing" : "resting"

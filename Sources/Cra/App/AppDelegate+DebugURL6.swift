@@ -147,6 +147,13 @@ extension AppDelegate {
             CraLog.note("floating sidebar base \(label): \(main.floatingSidebar?.groundBaseReadout ?? "no controller")")
             return true
         }
+        // floatingSidebarBaseSuppress=1|0: experiment for #1689, hides the reveal base to check whether the
+        // staged capture is already drawn on this Mac.
+        if let v = dict["floatingSidebarBaseSuppress"] {
+            main.floatingSidebar?.setSuppressGroundBase(v == "1")
+            CraLog.note("floating sidebar base suppress \(v): \(main.floatingSidebar?.groundBaseReadout ?? "no controller")")
+            return true
+        }
         if let label = dict["floatingSidebarGround"] {
             CraLog.note("floating sidebar ground \(label): \(main.floatingSidebar?.spaceGroundReadout ?? "none")")
             return true

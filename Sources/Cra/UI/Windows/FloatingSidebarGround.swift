@@ -46,7 +46,7 @@ final class FloatingSidebarGround: NSView {
         if let backdrop {
             let live = backdrop.source == .blur
             layer?.removeAnimation(forKey: Self.baseKey)
-            layer?.backgroundColor = SidebarBackdrop.floatingGroundBase(live: live, settled: baseSettled) > 0 ? Self.base : nil
+            layer?.backgroundColor = baseColor(live: live)
             if let capture, live != (capture.superlayer != nil) {
                 if live { layer?.insertSublayer(capture, at: 0) } else { capture.removeFromSuperlayer() }
             }
@@ -64,6 +64,11 @@ final class FloatingSidebarGround: NSView {
     /// panel comes out. Once it is out the base goes (#1689): left on, it hid the capture's blurred page, and the panel
     /// was flat grey where Arc's is tinted by the page behind it. This calibrated ground isn't the Translucent sidebar's.
     private static let base = NSColor(white: 0.05, alpha: 1).cgColor
+
+    private func baseColor(live: Bool) -> CGColor? {
+        guard !suppressesBase, SidebarBackdrop.floatingGroundBase(live: live, settled: baseSettled) > 0 else { return nil }
+        return Self.base
+    }
     private static let baseKey = "resolvingBase"
     /// Whether the panel is out and the base has gone (SidebarBackdrop.floatingGroundBase).
     private(set) var baseSettled = false
@@ -80,7 +85,22 @@ final class FloatingSidebarGround: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer?.removeAnimation(forKey: Self.baseKey)
-        layer?.backgroundColor = SidebarBackdrop.floatingGroundBase(live: drawn.source == .blur, settled: false) > 0 ? Self.base : nil
+        layer?.backgroundColor = baseColor(live: drawn.source == .blur)
+        CATransaction.commit()
+    }
+
+    /// Experiment for #1689: suppress the reveal base to see whether the staged capture is already drawn
+    /// when the panel slides in on this Mac. Off by default, so nothing changes until a debug command sets it.
+    var suppressesBase = false
+
+    /// Applies a change to the experiment flag to the ground already on screen.
+    func setSuppressesBase(_ value: Bool) {
+        suppressesBase = value
+        guard let drawn else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer?.removeAnimation(forKey: Self.baseKey)
+        layer?.backgroundColor = baseColor(live: drawn.source == .blur)
         CATransaction.commit()
     }
 
