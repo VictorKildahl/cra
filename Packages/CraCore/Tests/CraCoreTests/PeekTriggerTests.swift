@@ -45,6 +45,34 @@ struct PeekTriggerTests {
         #expect(!Self.opens("cra://settings", shift: true))
     }
 
+    /// A ⇧- or ⌥⇧-clicked link in a frame of a page on Safari's engine asks for a Peek, as the same click in the top frame
+    /// does and as Arc 1.178's peeks (measured 16 Dec 2026, #1771); WebKit loaded it in the frame. A plain click in a frame
+    /// still loads there, and every click in the top frame still asks. The delegate's
+    /// `browser(_:opensPeekForURL:shiftClick:newTab:)` then decides, as for the top frame. A frame's ⇧-click on a data:,
+    /// blob: or about: link still loads in the frame: asked, a Peek or a Little Window loaded it in the whole window.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    func aShiftClickInAFrameOnWebKitAsksForAPeekAsInTheTopFrame() {
+        #expect(PeekTrigger.webKitAsks(Self.other, mainFrame: false, shiftClick: true), "a ⇧-click in a frame loaded there, with no Peek")
+        #expect(!PeekTrigger.webKitAsks(Self.other, mainFrame: false, shiftClick: false))
+        #expect(PeekTrigger.webKitAsks(Self.other, mainFrame: true, shiftClick: true))
+        #expect(PeekTrigger.webKitAsks(Self.other, mainFrame: true, shiftClick: false))
+        for link in ["data:text/html,frame", "blob:https://example.com/6e1a3b2c-0f4d-4c1e-9a7b-2d5e8f0a1b3c", "about:blank"] {
+            #expect(!PeekTrigger.webKitAsks(link, mainFrame: false, shiftClick: true), "\(link) in a frame went to the window")
+            #expect(PeekTrigger.webKitAsks(link, mainFrame: true, shiftClick: true), "\(link) in the top frame")
+        }
+    }
+
+    /// A ⇧-click on Safari's engine that no Peek takes (Shift-click Peek off) opens a tab in front from the top frame, as
+    /// Chrome's new window, and loads in the frame from a frame below it, as before #1771; any other click loads where it
+    /// is (peek-shift-click-frame-webkit-off).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    func aShiftClickNoPeekTakesOpensATabInFrontOnlyFromTheTopFrame() {
+        for (mainFrame, shiftClick, tab) in [(true, true, true), (false, true, false), (true, false, false), (false, false, false)] {
+            #expect(PeekTrigger.webKitOpensTabInFront(mainFrame: mainFrame, shiftClick: shiftClick) == tab,
+                    "main frame \(mainFrame), ⇧ \(shiftClick)")
+        }
+    }
+
     /// A pinned tab's or favorite's pop-up, a sign-in window window.open made with features (Colab's Mount Drive asks
     /// Google so, GitHub #1371), peeks as the tab's new-tab links do. Not one behind the page (a middle click) or one
     /// the blocked pop-ups button opens (Open All goes to tabs, #357), and not an about:blank a script fills in later.

@@ -253,7 +253,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self else { return nil }
             return self.app.store.space(self.focusedSpaceID)?.theme.resolved(systemDark: SystemAppearance.shared.isDark).paletteSource
         }
-        // A ⇧-click in a frame of a WebKit page loads in the frame (LinkPreview.surface, #1771).
+        // A plain click in a frame of a WebKit page loads in the frame (LinkPreview.surface, #1771).
         statusBubble.surface = { [weak self] in
             guard let self, let id = self.linkPreviewTabID ?? self.browsers.visibleTabID else { return .tab }
             let webKit = self.browsers.runtime(for: id)?.browser as? WebKitBrowser

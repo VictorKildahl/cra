@@ -19,6 +19,24 @@ public enum PeekTrigger {
             && (newTab || PinnedNavigation.linkLeavesHost(url, from: page))
     }
 
+    /// Whether a link clicked on a page on Safari's engine is put to the delegate's
+    /// `browser(_:opensPeekForURL:shiftClick:newTab:)` before it loads, which decides: any link in the top frame
+    /// (`mainFrame`), and a ⇧- or ⌥⇧-clicked web address (`shiftClick`, LinkPreview.isWebAddress) in a frame below it, as
+    /// Arc 1.178 peeks that click in a frame as in its tab (measured 16 Dec 2026, #1771). WebKit loaded it in the frame.
+    /// A frame's plain click loads there, as in Arc, and so does its ⇧-click on a data:, blob: or about: link, which no
+    /// Peek takes: a Peek or a Little Window would load it in the whole window. So Chromium's pages ask: a plain click
+    /// from the top frame only (CraNavigationThrottle), a ⇧-click, Chrome's new window, from any frame.
+    public static func webKitAsks(_ url: String, mainFrame: Bool, shiftClick: Bool) -> Bool {
+        mainFrame || shiftClick && LinkPreview.isWebAddress(url)
+    }
+
+    /// Whether a ⇧-click on a page on Safari's engine that no Peek took (Shift-click Peek off) opens its link in a tab in
+    /// front, Chrome's new window, rather than loading it where it is: only from the top frame. A frame's loads in the
+    /// frame, as before #1771 (peek-shift-click-frame-webkit-off).
+    public static func webKitOpensTabInFront(mainFrame: Bool, shiftClick: Bool) -> Bool {
+        mainFrame && shiftClick
+    }
+
     /// A page's pop-up from its tab: a sign-in window window.open made with features (Colab's Mount Drive asks Google
     /// so, GitHub #1371), which comes to Cra as a new page that keeps its opener. From a pinned tab or favorite it
     /// peeks as the tab's new-tab links do, the Peek's page being that pop-up, so the sign-in still answers the page

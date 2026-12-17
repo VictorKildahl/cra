@@ -17,7 +17,7 @@ public enum LinkPreview {
         /// is a tab there as well (PeekPage.clickAsksForTab), and a plain click's Peek the preview doesn't name.
         case tab
         /// A frame below the top one of a tab's page on Safari's engine: WebKitBrowser loads a click there that asks for no
-        /// tab, split or Little Window in that frame, a ⇧-click's too.
+        /// tab, split, Little Window or Peek in that frame. A ⇧-click asks for a Peek as in the top frame (#1771).
         case webKitFrame
         case peek
         case littleWindow
@@ -101,8 +101,12 @@ public enum LinkPreview {
             return optionCommandOpensLittleWindow ? .littleWindow : .splitView
         case (.tab, .optionShift):                                                          // GroupLinkClick, else ⇧
             return optionShiftOpensTab ? .newTab : shiftPeeks
-        // A frame of a WebKit page, in WebKitBrowser's order: a Little Window, a split, a tab, else the frame loads it.
-        case (.webKitFrame, .none), (.webKitFrame, .shift), (.webKitFrame, .optionShift): return nil // main-frame check
+        // A frame of a WebKit page, in WebKitBrowser's order: a Little Window, a split, a tab, a Peek or the group's tab as
+        // from the top frame, else the frame loads it.
+        case (.webKitFrame, .none): return nil                                              // PeekTrigger.webKitAsks
+        case (.webKitFrame, .shift): return shiftPeeks                                      // PeekTrigger.webKitAsks, opens
+        case (.webKitFrame, .optionShift):                                                  // GroupLinkClick, else ⇧
+            return optionShiftOpensTab ? .newTab : shiftPeeks
         case (.webKitFrame, .option): return .splitView                                     // opensSplit
         case (.webKitFrame, .optionCommand):                                                // opensLittleWindow, opensSplit
             return optionCommandOpensLittleWindow ? .littleWindow : .splitView
@@ -169,7 +173,9 @@ public enum LinkPreview {
         return RGB(m + o.0 * chroma, m + o.1 * chroma, m + o.2 * chroma)
     }
 
-    private static func isWebAddress(_ status: String) -> Bool {
+    /// A site's address, http or https with a host: what the preview names, and the only link a frame's ⇧-click on Safari's
+    /// engine asks a Peek for (PeekTrigger.webKitAsks).
+    static func isWebAddress(_ status: String) -> Bool {
         guard let url = URL(string: status), let scheme = url.scheme?.lowercased(), url.host?.isEmpty == false else { return false }
         return scheme == "http" || scheme == "https"
     }
