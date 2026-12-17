@@ -12,7 +12,11 @@ expect-log Cra cdp Runtime.evaluate .*"value":"boost-rgb\(1, 2, 3\)-uppercase-no
 # (after the seeded #zapme). The pointer on a cell dims the page; a click on it unzaps.
 cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{const s=document.createElement('section');s.innerHTML='<p id=zz>x</p><span>y</span>';document.body.append(s);return 'ready'})()"}
 expect-log Cra cdp Runtime.evaluate .*"value":"ready"
-cra://action/newBoost
+# The site's Boost opened from its row's chevron in the site controls (New Boost now adds another, #1857).
+cra://debug?urlFieldHover=1
+cra://debug?urlFieldPress=siteControls
+expect-log url field press siteControls: pressed true, site control center shown
+cra://debug?siteControlsPress=Test Boost, Enabled&accessory=1
 wait 1
 cra://debug?boostZap=1
 expect-log zap on: shelf under the page

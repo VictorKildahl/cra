@@ -966,7 +966,7 @@
 #478   Packages/CraCore/Tests/CraCoreTests/BoostWheelTests.swift::untintedHandlesRestAtThreeOClock  1372e31c2305
 #478   Packages/CraCore/Tests/CraCoreTests/BoostZapTests.swift::thePointerStepsThroughCandidatesInEqualSlices  82616c3903f1
 #478   Packages/CraCore/Tests/CraCoreTests/BoostZapTests.swift::theScriptIsASlider  48f22c8e433f
-#478   Tests/Scenarios/boost-editor.scenario  33ca79a5a208
+#478   Tests/Scenarios/boost-editor.scenario  649531746768
 #478   Tests/Scenarios/zap-related.scenario  50571144aa8b
 #480   Tests/Scenarios/native-window-hide.scenario  a18926843adf
 #480   Tests/Scenarios/native-window-shortcuts.scenario  574dd03566ae
@@ -2341,7 +2341,6 @@
 #1040  Packages/CraCore/Tests/CraCoreTests/FolderMoveTargetTests.swift::rowsReadAsArcsPinTo  63ac35c66a26
 #1040  Tests/Scenarios/command-bar-pin-to-folder.scenario  e0d44ef2948e
 #1040  Tests/StoreTests.swift::moveTabToFolder  65f64c460d50
-#1041  Tests/Scenarios/boost-editor.scenario  33ca79a5a208
 #1042  Packages/CraCore/Tests/CraCoreTests/EaselTonesTests.swift::darkKeepsTheEaselAsItWas  3b249661a99a
 #1042  Packages/CraCore/Tests/CraCoreTests/EaselTonesTests.swift::lightIsArcsWhiteEasel  f750c09caa45
 #1042  Tests/Scenarios/easel-appearance.scenario  75072ee97bbc
@@ -2370,7 +2369,7 @@
 #1045  Packages/CraCore/Tests/CraCoreTests/BoostEditorLookTests.swift::aFontCellShowsADiscPickedOrUnderThePointer  701041e594ae
 #1045  Packages/CraCore/Tests/CraCoreTests/BoostEditorLookTests.swift::buttonsDarkenUnderThePointerAsArcs  a88054496de8
 #1045  Packages/CraCore/Tests/CraCoreTests/BoostEditorLookTests.swift::thePanelMovesByItsBackgroundAndOpensInItsPlace  a98205e2ee65
-#1045  Tests/Scenarios/boost-editor.scenario  33ca79a5a208
+#1045  Tests/Scenarios/boost-editor.scenario  649531746768
 #1046  Tests/Scenarios/webrtc-candidates-without-stun.scenario  bdc7947409cb
 #1048  Packages/CraCore/Tests/CraCoreTests/FavoriteRimTests.swift::aDotOfColourOnAGlyphIsNotTheIconsColour  a611629386d1
 #1048  Packages/CraCore/Tests/CraCoreTests/FavoriteRimTests.swift::emptyOrBrokenPixelsHaveNoColour  00836382b038
@@ -3956,7 +3955,9 @@
 #1853  Tests/Scenarios/zen-import-workspaces.scenario  49422edd9c26
 #1853  Tests/StoreTests.swift::zenWorkspacesComeAsTheirOwnSpaces  26812dda52df
 #1854  Tests/Scenarios/extension-tab-index.scenario  51017f363cb3
+#1857  Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::aSiteHasOneBoostOnAtATime  473108c116ed
 #1857  Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::theFilterAsOneMatrixMatchesTheStylesheet  195421e8d00b
+#1857  Tests/Scenarios/boost-editor.scenario  649531746768
 #1857  Tests/Scenarios/boost-webkit-capture.scenario  03a6f2fbd88e
 #1865  Tests/Scenarios/secure-input-field-blur.scenario  9ed35edd3f24
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
