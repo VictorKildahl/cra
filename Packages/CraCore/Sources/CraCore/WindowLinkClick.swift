@@ -14,16 +14,21 @@ public enum WindowLinkClick {
     public enum Outcome: Equatable, Sendable {
         /// A new browser window in front, with the link.
         case newWindow
+        /// The Peek closes, and the tab under it and the link open in Split View, the link focused. A split at its pane
+        /// limit takes no pane (SplitPaneLimit).
+        case splitWithTab
     }
 
     private static let relevant: KeyChord.Modifiers = [.shift, .control, .option, .command]
 
-    /// What the click's keys open: ⇧ and ⌥⇧ a new window from a Peek, where the link loaded in the Peek. Nil: what the
-    /// engine asked for.
+    /// What the click's keys open from a Peek: ⇧ and ⌥⇧ a new window, where the link loaded in the Peek; ⌥ and ⌥⇧⌘ Split
+    /// View with the tab under the Peek, where ⌥ was Chromium's download (WebKit loaded it in the Peek) and ⌥⇧⌘ a tab in
+    /// front. Nil: what the engine asked for.
     public static func outcome(of url: String, clickModifiers: UInt, clickAge: TimeInterval, in place: Place) -> Outcome? {
         guard clickAge >= 0, clickAge <= LinkSplitClick.freshness, isPage(url) else { return nil }
         switch (place, KeyChord.Modifiers(rawValue: clickModifiers).intersection(relevant)) {
         case (.peek, .shift), (.peek, [.option, .shift]): return .newWindow
+        case (.peek, .option), (.peek, [.option, .shift, .command]): return isWeb(url) ? .splitWithTab : nil
         default: return nil
         }
     }
@@ -44,5 +49,11 @@ public enum WindowLinkClick {
     private static func isPage(_ url: String) -> Bool {
         guard let scheme = URL(string: url)?.scheme?.lowercased() else { return false }
         return ["http", "https", "file"].contains(scheme)
+    }
+
+    /// A site's address, which a split pane opens (a page never opens a local file there, LinkSplitClick).
+    private static func isWeb(_ url: String) -> Bool {
+        guard let scheme = URL(string: url)?.scheme?.lowercased() else { return false }
+        return scheme == "http" || scheme == "https"
     }
 }

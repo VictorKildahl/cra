@@ -1196,6 +1196,25 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         captureImage(at: point)
     }
 
+    /// A click the engine may make a Little Window or a split view of (Chromium's split view click and ⌘-click, every link
+    /// click on WebKit, before its own way): where its keys ask in a Peek or a Little Window (WindowLinkClick, #1771).
+    func browser(_ browser: CraBrowser, opensLittleWindowForURL url: String, clickModifiers: UInt, clickAge: TimeInterval) -> Bool {
+        guard let outcome = WindowLinkClick.outcome(of: url, clickModifiers: clickModifiers, clickAge: clickAge, in: linkPlace)
+        else { return false }
+        follow(outcome, to: url, from: browser)
+        return true
+    }
+
+    /// An Option-clicked link, which Chromium downloads: where its keys ask in a Peek or a Little Window
+    /// (WindowLinkClick, #1771). A page's own download stays one (LinkSplitClick.opensSplit(downloadOf:)).
+    func browser(_ browser: CraBrowser, opensSplitForDownloadURL url: String, clickModifiers: UInt, clickAge: TimeInterval) -> Bool {
+        guard LinkSplitClick.opensSplit(downloadOf: url, clickModifiers: clickModifiers, clickAge: clickAge),
+              let outcome = WindowLinkClick.outcome(of: url, clickModifiers: clickModifiers, clickAge: clickAge, in: linkPlace)
+        else { return false }
+        follow(outcome, to: url, from: browser)
+        return true
+    }
+
     /// Where this window's links are, for WindowLinkClick.
     private var linkPlace: WindowLinkClick.Place { isPeek ? .peek : .littleWindow }
 
@@ -1209,6 +1228,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             guard let self else { return }
             switch outcome {
             case .newWindow: self.app.openLink(url, in: .new, space: space, fromIncognito: incognito)
+            case .splitWithTab: self.closeIntoSplit(url)
             }
         }
     }
