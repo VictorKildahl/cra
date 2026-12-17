@@ -33,6 +33,14 @@ public enum SidebarTones {
         Tone(white: dark, alpha: dark ? 0.145 : 0.09)
     }
 
+    /// A tab row's ✕ and its speaker. Dark themes: Arc's row ✕ measured at white 0.6, its other glyphs 0.55 (29 Oct,
+    /// with Arc in front). Light themes: Cra drew them at black 0.26, the tone Arc's header glyphs take only while Arc is
+    /// in the background, which read faint on a selected row (#1790). Proposed: black 0.59, the tone the same glyphs
+    /// take with Arc in front. Not measured on a light Arc row.
+    public static func rowGlyph(dark: Bool, close: Bool) -> Tone {
+        dark ? Tone(white: true, alpha: close ? 0.6 : 0.55) : Tone(white: false, alpha: 0.59)
+    }
+
     /// ↓ Clear on the line above Today at rest, its arrow and its word. Arc 1.176.0: about white 0.29 over a dark space's
     /// sidebar (a screen recording, 30 Nov 2026); white 0.31 over a dark Library ▸ Spaces card and about black 0.38
     /// over a light one (a capture, 1 Dec 2026). Cra had the palette's tertiary text, white 0.38 over a dark space.

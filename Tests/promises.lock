@@ -3871,6 +3871,8 @@
 #1788  Tests/SettingsSwitchesTests.swift::settingsSwitchesAreMacOSSwitches  6f81b2feb353
 #1789  Packages/CraCore/Tests/CraCoreTests/ReopenWindowTests.swift::withNoWindowHoldingTheKeyboardTheFrontOneComesForward  64aa81ea858d
 #1789  Tests/Scenarios/reopen-brings-window-forward.scenario  5776d9df5927
+#1790  Packages/CraCore/Tests/CraCoreTests/SidebarRowGlyphToneTests.swift::darkRowsKeepArcsMeasuredTones  ebc24649fdd9
+#1790  Packages/CraCore/Tests/CraCoreTests/SidebarRowGlyphToneTests.swift::lightRowsAreNoLongerTheBackgroundTone  e4f9f4b39f54
 #1792  Packages/CraCore/Tests/CraCoreTests/ExtensionPageForwardTests.swift::anUnaskedPageForAnotherSpaceStaysBehind  16e1f8f0702b
 #1792  Packages/CraCore/Tests/CraCoreTests/ExtensionPageForwardTests.swift::anUnaskedPageForThisSpaceComesForward  f187e2a5709a
 #1792  Packages/CraCore/Tests/CraCoreTests/ExtensionPageForwardTests.swift::whatCraOpensAlwaysComesForward  3c980374a652
