@@ -285,6 +285,17 @@ extension AppDelegate {
             CraLog.note("sidebar empty point: \(Int(onScreen.x)) \(Int(top - onScreen.y))")
             return true
         }
+        // newTabRowPoint=1: where scenario.sh's `click new-tab-row` presses, the middle of the sidebar's New Tab row, in the
+        // floating sidebar's panel too: "new tab row point: <x> <y>", top-left screen points.
+        if dict["newTabRowPoint"] != nil {
+            guard let row = ViewSnapshot.find("NewTabRowView", in: main.shell.sidebarHost.window), let w = row.window,
+                  let top = NSScreen.screens.first?.frame.maxY else {
+                CraLog.note("new tab row point: none"); return true
+            }
+            let p = w.convertPoint(toScreen: row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil))
+            CraLog.note("new tab row point: \(Int(p.x)) \(Int(top - p.y))")
+            return true
+        }
         // sidebarSliders=point (#1514): where scenario.sh's `click sidebar-sliders` presses, the middle of the sidebar's address
         // field's Site Control Center button: "sidebar sliders point: <x> <y>", top-left screen points.
         if dict["sidebarSliders"] == "point" {

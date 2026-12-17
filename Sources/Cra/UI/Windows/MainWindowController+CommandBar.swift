@@ -92,6 +92,7 @@ extension MainWindowController {
             if !HitchMonitor.background { NSApp.activate(ignoringOtherApps: true) }
             // ⌘T on the home page is a new tab's page: it plays in again, as one opened fresh does.
             if mode == .newTab, !homeSearchFromPage, group == nil { homePage.appear(first: true) }
+            takeKeysFromFloatingSidebar()
             homePage.beginSearch(commandBar)
             return
         }
