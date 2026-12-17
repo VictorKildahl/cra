@@ -4018,6 +4018,9 @@
 #1891  Tests/Scenarios/peek-site-controls.scenario  b1fd74d0fc0c
 #1909  Packages/CraCore/Tests/CraCoreTests/LittleWindowRaiseTests.swift::sidebarPanelsGoToTheFrontOnlyFromAWindowInFront  e200c2932e7a
 #1909  Tests/Scenarios/pip-press-floating-sidebar-stays-behind.scenario  891f15ae1583
+#1910  Packages/CraCore/Tests/CraCoreTests/RecentTabOrderTests.swift::eachWindowKeepsItsOwnRecentTabs  fe380fa180c1
+#1910  Tests/Scenarios/tab-switcher-per-window.scenario  ee7224acfa11
+#1910  Tests/StoreTests.swift::recentTabsPerWindow  39e10820d366
 #1911  Packages/CraCore/Tests/CraCoreTests/BoostPickerTests.swift::outlinesUndoBoostSize  2dda1b4c7735
 #1911  Tests/Scenarios/zap-boost-size-outline.scenario  1ae44a0cc81f
 #1913  Tests/StoreTests.swift::diaProfiles  65e36fb21675

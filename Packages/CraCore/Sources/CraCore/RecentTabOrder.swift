@@ -78,6 +78,16 @@ public enum RecentTabOrder {
         }.map(\.card)
     }
 
+    /// When a tab counts as last shown in one window's ⌃Tab (#1910). Arc keeps each window's own last-active dates
+    /// (`itemLastActiveDates` per window in StorableWindows.json), so a tab shown in another window since this one last
+    /// showed it counts from this window's own time, or not at all if this window never showed it. A tab no other window
+    /// showed later keeps its own time (`tab`), so one window lists what it always did, and so does a tab stamped since
+    /// outside any window (back from the Archive unselected).
+    public static func lastActive(_ tab: Date?, inWindow own: Date?, elsewhere: Date?) -> Date? {
+        guard let elsewhere, elsewhere > (own ?? .distantPast), elsewhere.isAtOrAfter(tab ?? .distantPast) else { return tab }
+        return own
+    }
+
     /// The tabs the cards open, one per card.
     public static func ordered(_ entries: [Entry], current: UUID?, since: Date? = nil) -> [UUID] {
         cards(entries, current: current, since: since).map(\.opens)
