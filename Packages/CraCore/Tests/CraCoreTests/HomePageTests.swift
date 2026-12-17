@@ -239,7 +239,7 @@ struct FrequentSitesTests {
         #expect(RiseLayout.barTop(cardHeight: 800) == 281)
         #expect(RiseLayout.barTop(cardHeight: 300) == 139)
         let f = RiseLayout.barFrame(cardWidth: 1000, cardHeight: 800)
-        #expect(f == CGRect(x: 175, y: 281, width: 652, height: 112))
+        #expect(f == CGRect(x: 175, y: 281, width: 652, height: 118))
     }
 
     @Test func riseSitesSitInOneCentredRowUnderTheBar() {
