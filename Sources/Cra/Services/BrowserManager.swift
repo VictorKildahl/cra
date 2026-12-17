@@ -309,6 +309,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     var askOnPageDocumentRead: (id: UUID, context: AskOnPageContext)?
     /// Every tab on screen, in pane order (one entry outside split view).
     private(set) var visibleTabIDs: [UUID] = []
+    private var statusOwner: UUID?
     private var toolbarAppearanceRevision = 0
     // Allow the engine to paint first, then give sites that animate their theme one more look.
     private static let toolbarAppearancePaintDelay: TimeInterval = 0.20
@@ -575,6 +576,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// Gives up a tab's live page so another window can show it. Its DevTools close:
     /// their window belongs to this one.
     func release(_ tabID: UUID) -> TabRuntime? {
+        if statusOwner == tabID { clearLinkStatus() }
         invalidateAskOnPageDocument(for: tabID)
         if findOwner?.tabID == tabID { stopFinding(false) }
         let wasPlayingVideo = isShowingPlayingVideo
@@ -742,6 +744,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
         if let np = nowPlaying, np.onScreen != Set(shown) { np.onScreen = Set(shown) }
         visibleTabID = focused.flatMap { newSet.contains($0) ? $0 : nil } ?? shown.first
+        if visibleTabID != previousFocus || wasVisible != Set(shown) { clearLinkStatus() }
         if visibleTabID != previousFocus {
             askOnPageFocusRevision &+= 1
             invalidateAskOnPageDocument()
@@ -2228,6 +2231,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func browser(_ browser: CraBrowser, didChangeURL url: String) {
         guard let id = tabID(of: browser) else { return }
+        if statusOwner == id { clearLinkStatus() }
         if findOwner?.tabID == id { stopFinding(false); findAfterLoad.loadStopped(id) }
         runtimes[id]?.navigationRevision &+= 1
         invalidateAskOnPageDocument(for: id)
@@ -2330,6 +2334,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         guard let id = tabID(of: browser) else { return }
         // Another page starts (not the page's own address moving): its titles wait for its own visit.
         if !committed {
+            if statusOwner == id { clearLinkStatus() }
             browser.mainDocumentStarted()
             runtimes[id]?.titleSinceDocumentStarted = false
             runtimes[id]?.historyTitle.leaves()
@@ -2579,7 +2584,21 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     func browser(_ browser: CraBrowser, didChangeStatusMessage message: String) {
-        delegate?.browserManager(statusMessage: message, tabID: tabID(of: browser))
+        // A hidden or detached page may deliver a late hover callback. It must not
+        // restore a link from the previous page or clear a different split pane's link.
+        guard let id = tabID(of: browser), visibleTabIDs.contains(id) else { return }
+        if message.isEmpty {
+            if statusOwner == id { clearLinkStatus() }
+        } else {
+            statusOwner = id
+            delegate?.browserManager(statusMessage: message, tabID: id)
+        }
+    }
+
+    func clearLinkStatus() {
+        guard let owner = statusOwner else { return }
+        statusOwner = nil
+        delegate?.browserManager(statusMessage: "", tabID: owner)
     }
 
     /// Runs synchronously at field/programmatic edits, before any deferred UI observation.

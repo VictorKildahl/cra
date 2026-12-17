@@ -1,0 +1,30 @@
+# A link preview belongs to the page under the pointer. Neither a navigation
+# nor closing the page should leave it on screen without a new mouse move.
+budget rss=900 stalls50=40
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://open?url=${ORIGIN}/link-hover.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseMoved","x":120,"y":70}
+wait 0.5
+cra://debug?linkPreview=before-navigation
+expect-log Cra link preview before-navigation: shown=yes text=example\.com/hovered
+cra://debug?cdp=Page.navigate&params={"url":"${ORIGIN}/app-title.html"}
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?linkPreview=after-navigation
+expect-log Cra link preview after-navigation: shown=no
+cra://action/closeTab
+wait 0.5
+
+# Close the last tab and return to Home, without leaving the link first.
+cra://open?url=${ORIGIN}/link-hover.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseMoved","x":120,"y":70}
+wait 0.5
+cra://debug?linkPreview=before-close
+expect-log Cra link preview before-close: shown=yes text=example\.com/hovered
+cra://action/closeTab
+wait 0.5
+cra://debug?linkPreview=on-home
+expect-log Cra link preview on-home: shown=no
