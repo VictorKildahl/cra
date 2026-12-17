@@ -7,7 +7,7 @@ import Foundation
 /// Cra's (#306).
 public enum SpaceMenuLayout {
     public enum Item: Equatable, Sendable {
-        case changeIcon, rename, editTheme, setProfile, searchEngine
+        case changeIcon, rename, editTheme, setProfile, defaultContainer, searchEngine
         case newFolder, liveFolders
         case export
         case manageSpaces, hideSpaceHeader, showSpaceHeader
@@ -32,10 +32,12 @@ public enum SpaceMenuLayout {
     /// Space Header, Delete Space. A card's menu in the Spaces manager (`.library`) leaves out Manage
     /// Spaces…, the page it is already on, and with more than one space the separator that only that
     /// row needs, as Arc 1.176.0's does (30 Nov 2026).
+    /// Default Container ▸ (Discussion #1749, not in Arc) follows Set Profile in a space that offers containers (`containers`:
+    /// on Default, with at least one container).
     public static func sections(spaceCount: Int, incognito: Bool = false, headerHidden: Bool = false,
-                                from origin: Origin = .header) -> [[Item]] {
+                                from origin: Origin = .header, containers: Bool = false) -> [[Item]] {
         if incognito { return [[.changeIcon, .rename, .editTheme, .searchEngine], [.newFolder]] }
-        let look: [Item] = [.changeIcon, .rename, .editTheme, .setProfile, .searchEngine]
+        let look: [Item] = [.changeIcon, .rename, .editTheme, .setProfile] + (containers ? [.defaultContainer] : []) + [.searchEngine]
         var spaces: [Item] = origin == .library ? [] : [.manageSpaces]
         if headerHidden { spaces.append(.showSpaceHeader) } else if spaceCount == 1 { spaces.append(.hideSpaceHeader) }
         return [

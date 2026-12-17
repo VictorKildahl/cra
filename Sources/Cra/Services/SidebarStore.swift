@@ -953,7 +953,7 @@ extension SidebarStore {
     @discardableResult
     func createTab(url: String, title: String = "", in spaceID: UUID? = nil, pinned: Bool = false,
                    select: Bool = true, parent: UUID? = nil, index: Int? = nil, window: UUID? = nil,
-                   referrer: UUID? = nil, container: UUID? = nil) -> SidebarItem {
+                   referrer: UUID? = nil, container: UUID? = nil, fresh: Bool = false) -> SidebarItem {
         var sid = spaceID ?? focusedSpaceID(window: window), window = window, parent = parent, index = index
         // Chrome's Settings, Extensions, History and password pages never load in incognito: as in
         // Chrome they open in the normal window in use last, which comes to the front (#412).
@@ -975,9 +975,14 @@ extension SidebarStore {
             // A link, pop-up or Peek's page stays in its opener's container, sign-ins and all (#1535).
             // `container`: a page that comes with its live browser (a Peek's) stays in the container it loaded in.
             // A space on a profile has none (Discussion #1749): there the tab takes the space's profile.
+            // `fresh`: a tab from nothing (⌘T, the command bar, a link from another app) opens in the space's default
+            // container, if it picked one (Discussion #1749).
             if !leavesIncognito {
+                let inherited = TabContainerRule.inherited(from: container ?? referrer.flatMap { items[$0]?.tab?.containerID }, in: tabContainers)
+                let spaceDefault = SpaceContainerRule.defaultContainer(space.defaultContainerID, spaceProfile: space.profileID,
+                                                                      incognito: isIncognito(space: space.id), in: tabContainers)
                 t.containerID = SpaceContainerRule.kept(
-                    TabContainerRule.inherited(from: container ?? referrer.flatMap { items[$0]?.tab?.containerID }, in: tabContainers),
+                    SpaceContainerRule.newTab(inherited: inherited, fresh: fresh, spaceDefault: spaceDefault),
                     spaceProfile: space.profileID)
                 // A starter in use has a folder now, as Move to Container keeps it: a tab opened straight into one
                 // (an `ext+container:` link, #1716, or Clear Data…) lists its folder with the others.
@@ -4250,6 +4255,18 @@ extension SidebarStore {
         touch()
     }
 
+    /// The container new tabs in the space open in (Discussion #1749); nil: none. Only a space on Default takes one, and
+    /// tabs already open stay where they are.
+    func setDefaultContainer(_ containerID: UUID?, forSpace id: UUID) {
+        let cid = container(containerID)?.id
+        guard var s = spaces[id], s.defaultContainerID != cid,
+              cid == nil || SpaceContainerRule.offers(spaceProfile: s.profileID, incognito: isIncognito(space: id)) else { return }
+        s.defaultContainerID = cid
+        spaces[id] = s
+        if cid != nil { tabContainersChanged = true }  // a starter in use has a folder now: keep the list
+        touch()
+    }
+
     /// The space's own search engine by Chromium keyword (GitHub #306); nil searches the default.
     func setSearchEngine(_ keyword: String?, forSpace id: UUID) {
         let keyword = keyword?.isEmpty == true ? nil : keyword
@@ -4578,6 +4595,11 @@ extension SidebarStore {
             t.containerID = nil
             it.data = .tab(t)
             items[tid] = it
+        }
+        // A space whose default it was opens new tabs in none again (Discussion #1749).
+        for (sid, var s) in spaces where s.defaultContainerID == id {
+            s.defaultContainerID = nil
+            spaces[sid] = s
         }
         tabContainers = TabContainerRule.removing(id, from: tabContainers)
         tabContainersChanged = true
