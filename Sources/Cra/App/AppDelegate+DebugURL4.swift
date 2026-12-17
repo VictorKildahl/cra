@@ -284,6 +284,18 @@ extension AppDelegate {
             CraLog.note("command bar edit: query=\(main.commandBar.query.debugDescription) field=\(editor.string.debugDescription) suffix=\(editor.selectedRange().length)")
             return true
         }
+        // commandBarCommands=<commands>: editing commands through the live field editor, as the keys send them, comma
+        // separated: selectAll (⌘A, Edit ▸ Select All) or a key binding's selector without its colon
+        // (moveToBeginningOfLineAndModifySelection for ⇧⌘←, deleteBackward for Delete), which goes past the bar's own
+        // handling first, as a key's does. &label=<label>. Logs "command bar commands <label>: query=… field=… selected=<start>+<length>" (#1846).
+        if let list = dict["commandBarCommands"], let editor = main.commandPanel.firstResponder as? NSTextView {
+            for command in list.split(separator: ",") {
+                if command == "selectAll" { editor.selectAll(nil) } else { editor.doCommand(by: NSSelectorFromString(command + ":")) }
+            }
+            let r = editor.selectedRange()
+            CraLog.note("command bar commands \(dict["label"] ?? "-"): query=\(main.commandBar.query.debugDescription) field=\(editor.string.debugDescription) selected=\(r.location)+\(r.length)")
+            return true
+        }
         // commandBarMark=<text>: an input method's text not yet confirmed (marked, underlined), as Japanese typing sets it,
         // at the caret; commandBarMark=commit&text=<text> confirms it as the input method does on Return (#1803).
         if let input = dict["commandBarMark"], let editor = main.commandPanel.firstResponder as? NSTextView {

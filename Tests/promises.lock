@@ -3978,6 +3978,9 @@
 #1844  Tests/BrowserManagerLifecycleTests.swift::webKitPictureInPictureReturnLiftCase  7f8eb4fe3597
 #1844  Tests/FloatingSidebarTests.swift::liftsOverPictureInPicture  28e38609f26c
 #1844  Tests/Scenarios/webkit-pip-return-under-floating-sidebar.scenario  fb9a8bf7b98e
+#1846  Packages/CraCore/Tests/CraCoreTests/InlineCompletionDeleteTests.swift::deleteOnTheCompletionRemovesOnlyIt  17267168cce7
+#1846  Packages/CraCore/Tests/CraCoreTests/InlineCompletionDeleteTests.swift::selectAllOrToTheStartDeletesEverythingSelected  6c416191f20a
+#1846  Tests/Scenarios/command-bar-select-all-delete.scenario  3422359fdc71
 #1850  Packages/CraCore/Tests/CraCoreTests/PageTintTests.swift::everyPagedSpaceTakesItsFrontPagesColour  8866ef85f37c
 #1850  Tests/Scenarios/sidebar-follows-page-space-swipe.scenario  ff80b2e067a5
 #1853  Tests/Scenarios/zen-import-workspaces.scenario  49422edd9c26
