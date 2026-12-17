@@ -84,10 +84,12 @@ struct LinkPreviewSurfaceTests {
         }
     }
 
-    /// A pinned tab or a favorite says a tab's words: a ⇧⌘-click's tab in front is a tab there too, as in Arc 1.178
-    /// (PeekPage.clickAsksForTab), where the preview said "in Peek", a pinned target=_blank link's way on a Chromium page.
+    /// A Chromium page's surface is a tab's whatever its tab is: `surface` takes no pin, so a pinned tab or a favorite says
+    /// a tab's words, and ⇧⌘ there says a tab in front, as in Arc 1.178 (PeekPage.clickAsksForTab). The preview had a
+    /// surface of its own for a tab whose links peek, which said "in Peek". Scenario link-preview-pinned-tab reads a pinned
+    /// tab's preview.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
-    func aPinnedTabSaysATabInFrontForShiftCommand() {
+    func aChromiumPageIsATabSurfaceAndSaysATabInFrontForShiftCommand() {
         #expect(LinkPreview.surface(webKit: false) == .tab)
         #expect(Self.shown(LinkPreview.surface(webKit: false), Self.shift | Self.command)
                 == "Open \(Self.link) in a new tab and focus it")
