@@ -1,0 +1,25 @@
+# Settings ▸ Design ▸ Sidebar ▸ Glass style ▸ Clear (not in Arc, ClearGlass): the Favorites and the address field wear clear
+# Liquid Glass at half strength with a faint resting fill (white at 10 % on a dark space, black at 5 % on a light
+# one), the open one a ring (its blurred icon for a colourful icon, soft white otherwise) and a sheen, and the open tab's row
+# wears no glass, where Tinted moves the glass onto it. Back to Tinted, the glass is the one that shipped. Reduce transparency takes it all away.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"editAddressInPlace":true,"liquidGlassSidebarControls":true,"glassStyle":"clear"}
+
+cra://debug?reduceTransparency=off
+cra://open?url=${PAGE}
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/favoriteTab
+until-log cra://debug?sidebarControlMaterials=clear clear: (favorite=glass@50 address=glass@50 supported=true|favorite=flat address=flat supported=false)
+cra://debug?favoriteFills=clear
+expect-log Cra favorite fills clear: tile1 #(FFFFFF 0\.10|000000 0\.05)$
+cra://debug?favoriteClear=clear
+expect-log Cra favorite clear clear: tile1 ring=(soft|icon) wash=
+cra://open?url=${PAGE}?n=first
+until-log cra://debug?sidebarControlMaterials=row&row=n=first row: tab=flat fill=selected
+cra://debug?glassStyle=tinted
+until-log cra://debug?sidebarControlMaterials=tinted&row=n=first tinted: (tab=glass@65 fill=selected .*supported=true|tab=flat fill=selected .*supported=false)
+cra://debug?glassStyle=clear
+until-log cra://debug?sidebarControlMaterials=clear-again&row=n=first clear-again: tab=flat fill=selected
+cra://debug?reduceTransparency=on
+until-log cra://debug?sidebarControlMaterials=reduced reduced: favorite=flat address=flat
+cra://debug?reduceTransparency=off

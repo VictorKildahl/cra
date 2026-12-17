@@ -7,7 +7,7 @@ enum StagedUpdateFiles {
     /// For a staged copy run with CRA_PREWARM=1, at the top of main.swift: 0 when this copy's Cra
     /// Framework loaded, `UpdatePrewarm.frameworkRefusedStatus` (and dyld's reason on stderr) when it
     /// didn't. The main program links the framework weakly, so dyld goes on without it. A bundle
-    /// without Cra Framework (CEF builds, which load theirs later) has nothing to check.
+    /// without Cra Framework has nothing to check.
     static func prewarmStatus() -> Int32 {
         guard let frameworks = Bundle.main.privateFrameworksURL else { return 0 }
         let framework = frameworks.appendingPathComponent("Cra Framework.framework/Cra Framework")

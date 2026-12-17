@@ -547,7 +547,7 @@ in the data folder's `Chromium` folder) are removed at the next launch, before C
 
 A `windowless=true` tab opened with `handoffCapable=true` (and without `clean=true`) can be handed to the user and returned to the same background document without reloading (`tab_handoff`):
 
-- `tab_handoff` requires a persistent MCP connection and refuses short-lived `_meta.craSession` CLI sessions. It needs Cra's Chromium engine: a `CRA_ENGINE=cef` build draws a windowless page off screen for good and refuses `start`.
+- `tab_handoff` requires a persistent MCP connection and refuses short-lived `_meta.craSession` CLI sessions.
 - `start` adopts the live background browser into a prepared Little Window without auto-popping or stealing focus (`shownToUser: false`, `needsUserOpen: true`), pins a card in the sidebar bottom tray (**Open Handoff Window** / **Take Over (`⌘.`)**), clears active mocks, pauses and wipes network and console buffers, and blocks all page tools until the page returns to `.background`.
 - Opening the window shows a non-dismissible risk banner (**Controlled by … earlier — not isolated for sensitive passwords**) with **Return to Agent** (`returned_by_user`, consumed once by the original connection via `resume`), `⌘O` (**Open in Personal**, promoting the live tab to Today where it survives disconnect: from then on it is an ordinary tab, not muted, its downloads, permission prompts and app links the user's, as any tab's), and terminal close (`×`/`Esc`/`⌘W`, destroying the page without archiving to Library).
 - `cancel`, `⌘.`, profile revocation, and caller disconnect immediately tear down unpromoted handoff windows and pages.
@@ -818,4 +818,4 @@ the screen. `mcp_integration.py --hold` keeps a clean playground running and pri
 configuration for trying a real client against it; `Tests/mcp_sdk_smoke.py` (official MCP Python
 SDK, no model) and `Tests/mcp_claude_smoke.py` (an authenticated Claude Code, sending only the
 fixture's synthetic content) take that configuration. Run them after changing MCP input,
-transfers, the CEF integration or browser lifecycle.
+transfers, the engine integration or browser lifecycle.

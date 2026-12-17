@@ -41,7 +41,9 @@ make_copy() {  # make_copy <Cra.app> <out dir> [idle seconds]
     mv "$h/Contents/MacOS/$name" "$h/Contents/MacOS/$new"
     $pb -c "Set :CFBundleExecutable $new" -c "Set :CFBundleName $new" "$h/Contents/Info.plist"
     mv "$h" "$app/Contents/Frameworks/$new.app"
-    codesign --force --sign - --entitlements resources/CraHelper.entitlements "$app/Contents/Frameworks/$new.app" 2>/dev/null
+    local ent
+    ent="$(scripts/helper-entitlements.sh "$app/Contents/Frameworks/$new.app")"
+    codesign --force --sign - ${ent:+--entitlements "$ent"} "$app/Contents/Frameworks/$new.app" 2>/dev/null
   done
   codesign --force --sign - --entitlements resources/Cra.entitlements "$app" 2>/dev/null
 }

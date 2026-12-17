@@ -52,7 +52,7 @@ public enum PerfCounter: String, Codable, CaseIterable, Sendable {
 }
 
 public extension PerfCounter {
-    /// How a renderer ended, as the engine (bridge.mm) and CEF (CraCEF.mm) name the statuses that
+    /// How a renderer ended, as the engine (bridge.mm) names the statuses that
     /// end a page in "Aw, Snap!". A clean end arrives as "normal exit" (Chromium's NORMAL_TERMINATION:
     /// tab sleep's discard ends a page's renderer that way, FastShutdown, and so does an extension's
     /// chrome.tabs.discard, #811) and anything else as "unknown"; Chrome shows nothing for either.

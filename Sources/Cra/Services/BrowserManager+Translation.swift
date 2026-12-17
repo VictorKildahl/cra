@@ -3,7 +3,7 @@ import CraCEF
 
 /// Page translation (#310): Chromium detects the language and Cra keeps its state per page for Arc's
 /// translate button and popover, and runs their actions through Cra.* methods
-/// (scripts/cef-patches/translate-ui.patch, freezing-vote.patch). On macOS 15 and later the words are
+/// (engine/chromium/patches/translate-ui.patch, freezing-vote.patch). On macOS 15 and later the words are
 /// translated on the Mac by Apple's Translation framework (#1201, OnDeviceTranslation); Chromium (Google)
 /// translates on macOS 14 and for a pair of languages Apple can't.
 extension BrowserManager {

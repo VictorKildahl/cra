@@ -31,19 +31,17 @@ rebuilt from Chrome's own copy, so it runs again on a tree it already patched);
 says when the engine lacks a security fix Chrome stable has shipped (each CVE in Chrome's release posts, traced
 through Chromium's commits) or stable is newer; a release needs every fix.
 
-`CRA_ENGINE=cef scripts/build.sh` still builds on CEF: `scripts/fetch-cef.sh` downloads Cra's CEF build
-(`scripts/build-cef.sh`, `scripts/cef-patches`, published by `scripts/publish-cef.sh`) into `vendor/cef`, and
-`Sources/CraCEF/CraCEF.mm` is the bridge.
+Cra ran on CEF until 0.1.43; CEF builds, the CEF helper and the CEF scripts were removed in #1793. The bridge's
+module and header keep the name `CraCEF`.
 
 ## Layout
 
 - `Sources/Cra` — the app: `App` (delegate, key bindings), `Services` (sidebar store,
   persistence, import, updates, extensions, live folders), `UI` (sidebar, command bar, split
   view, windows, settings, onboarding)
-- `Sources/CraCEF` — the bridge's header (`include/CraCEF.h`), which Swift sees; on the engine it is
-  implemented inside Chrome's framework (`engine/chromium/cra`), on CEF by `CraCEF.mm`
+- `Sources/CraCEF` — the bridge's header (`include/CraCEF.h`), which Swift sees; it is implemented inside
+  Chrome's framework (`engine/chromium/cra`)
 - `engine/chromium` — the engine's layer, Chrome hooks, patches and branding
-- `Sources/CraHelper` — CEF's Chromium subprocess (the engine has Chrome's own helpers)
 - `Sources/Cra/Services/WebKit` — the WebKit page that DRM services open in
   ([protected-media.md](protected-media.md))
 - `iOS/` — the iPhone app (UIKit on WebKit, matching Arc Search), its widgets, share
@@ -54,10 +52,10 @@ through Chromium's commits) or stable is newer; a release needs every fix.
   The layer rules are in [CLAUDE.md](../CLAUDE.md)
 - `Tests/` — the harnesses that compile production files against fakes, and the smoke test
 - `resources/` — app icon, brand PNGs, the ad and tracker blocklist with its licence notices
-- `scripts/` — build, release, CEF and test tooling; `scripts/clips` records release clips
+- `scripts/` — build, release, engine and test tooling; `scripts/clips` records release clips
 - `docs/arc-reverse-engineering.md` — what was learned from Arc and how
 - `docs/release.md` — signing, notarization and the release workflow
-- `vendor/engine` — the engine (fetched, not committed); `vendor/cef` for CEF builds
+- `vendor/engine` — the engine (fetched, not committed)
 
 Data lives in `~/Library/Application Support/Cra`: the sidebar and archive as JSON,
 `keybindings.json`, `page-watches.json` (Max ▸ Notify Me's watched pages and their last snapshots, not synced), each tab's
@@ -140,7 +138,7 @@ the save panel.
 
 [testing.md](testing.md) has the rules, the layers, the gates and how to write a scenario.
 
-CI runs the same tests on every pull request and push to main (no CEF download), once, through
+CI runs the same tests on every pull request and push to main (no engine download), once, through
 `scripts/coverage.py` plus `scripts/lint.py`, and the smoke test on the app it builds. A change
 to Markdown or `docs/` alone runs nothing.
 
@@ -207,7 +205,7 @@ rather than slept past, and a manual clock runs days in a second. Sync's look ru
 what one look costs (one claim on the file coordinator, about a millisecond) is multiplied by thousands.
 
 - `Packages/CraCore` (`swift test --package-path Packages/CraCore`): a package of its own, so
-  its tests build without `vendor/cef`. Code that decides something without a window or a
+  its tests build without `vendor/engine`. Code that decides something without a window or a
   page belongs here, with a test: a layout rule, a mapping from Arc's or Chromium's files,
   a policy. Expected values for anything copied from Arc come from Arc's measurements in
   `docs/arc-reverse-engineering.md`; fixtures hold Arc's own JSON, trimmed to what is read.
@@ -275,7 +273,7 @@ what one look costs (one claim on the file coordinator, about a millisecond) is 
   yet, as at launch: a deleted profile's WebKit data goes without crashing.
 - `scripts/test-folder-glyph.sh`: the standalone folder component's real AppKit layers and image
   pixels: emblems follow the front panel's perspective, keep their colors and proportions, and
-  update at 1x/Retina. No CEF or visible window; coverage uses the same harness as `scripts/test.sh`.
+  update at 1x/Retina. No engine or visible window; coverage uses the same harness as `scripts/test.sh`.
 - `scripts/test-layered-app-icons.sh`: the composed icons Settings ▸ Design ▸ App icon offers (#1399), compiled for real by
   `scripts/compile-layered-app-icons.sh`: each is a `.prefPane` whose catalog has the light, dark and tinted looks, with
   no executable, and each gets the 512 px picture its tile shows.
@@ -301,7 +299,7 @@ what one look costs (one claim on the file coordinator, about a millisecond) is 
   as turns, an echoed request asked again, overflow and failures); `scripts/test-ask-on-page-lifecycle.sh` the
   same service on the real `SidebarStore` (Max switches, profiles, availability); `scripts/test-ask-on-page-content.sh`
   the page-text and quote scripts in a real WKWebView on `Tests/Fixtures/AskOnPage`; `scripts/test-ask-on-page-quotes.sh`
-  the quote script on a scripted DOM in Node, and the CEF bridge's isolated-world evaluation.
+  the quote script on a scripted DOM in Node, and the bridge's isolated-world evaluation.
 - `scripts/test-link-summary-service.sh`: 5-Second Previews' fetch and model lifecycle (`LinkSummaryFetch`,
   `LinkSummaryService`) on a manual clock: every redirect hop checked before it's requested (no hosts on the Mac
   or the local network), the byte and time limits, cancellation dropping late answers, the context-overflow retry,
@@ -326,7 +324,7 @@ what one look costs (one claim on the file coordinator, about a millisecond) is 
 - `scripts/test-theme-noise.sh`: the theme's grain over the main window (`ThemeNoiseView`) is a pattern
   Core Animation tiles, with no window-sized backing store, and shows the grain the drawn view did at 1x and 2x.
 - `scripts/test-music-notes.sh`: the production note sprites over fixed white and black backgrounds
-  at 1x and 2x, checking light-theme contrast and the dark-theme tint without CEF or a visible window.
+  at 1x and 2x, checking light-theme contrast and the dark-theme tint without the engine or a visible window.
 - `scripts/test-live-folder-plugins.sh`: the real `CraPluginHost` (sandboxed JavaScriptCore) and
   the bundled GitHub, GitLab and Jira providers in `resources/live-folder-plugins`, through
   `LiveFolderPluginProcess` with made-up session responses: permissions, timeouts, and each
@@ -361,7 +359,8 @@ what one look costs (one claim on the file coordinator, about a millisecond) is 
 - `scripts/perf/rounds.sh` + `scripts/perf/report.py`: memory, idle CPU and wakeups, new tab and
   tab switch timings of builds side by side, interleaved, in background copies; not part of
   `scripts/test.sh` (about 7 minutes a build a round). How to read them: [speed.md](speed.md).
-- `python3 Tests/test_cef_download.py`: offline checks for direct downloads, API fallback,
+- `python3 Tests/test_release_download.py`: `scripts/download-release.py`, which `scripts/fetch-engine.sh` downloads
+  the engine with: offline checks for direct downloads, API fallback,
   checksum and metadata failures, and custom URLs; included in `scripts/test.sh`.
 - `scripts/lint.py`: Cra's own rules (testing.md), checked by `scripts/test.sh`.
 - `Tests/smoke-launch.sh [app]`: starts the app on a throwaway data folder with no pages,
@@ -401,7 +400,7 @@ on stdout; `&label=` tells checks apart).
 ## Running a test instance
 
 `scripts/dev.sh` builds a separate `CraDev.app` on the same engine as `scripts/build.sh` (Chrome's
-framework from `vendor/engine`, or CEF with `CRA_ENGINE=cef`), including Sparkle, without a production
+framework from `vendor/engine`), including Sparkle, without a production
 update feed or URL registrations. `scripts/dev.sh --bundle` builds it without launching it;
 `scripts/test-dev-app.sh` checks how it is put together. The script runs it on `build/dev-data` (set `CRA_DATA_DIR`
 for another profile); opened directly from Finder, CraDev uses `~/Library/Application
@@ -409,8 +408,8 @@ Support/CraDev`, never the installed Cra's profile. Ad-hoc development builds us
 encryption key for fresh profiles; use test data and do not copy a daily browser profile
 or real credentials into them.
 
-The dev bundle records the CEF download source and Sparkle version. Changing either
-pin refreshes the bundled frameworks, including an engine rebuild with the same CEF
+The dev bundle records the engine download source and Sparkle version. Changing either
+pin refreshes the bundled frameworks, including an engine rebuild with the same Chrome
 version but a new release suffix. The watcher notices changes to both fetch scripts.
 Compilation happens before the running dev instance stops; bundle replacement happens
 only after it has quit. Quit any separately launched CraDev before starting another dev

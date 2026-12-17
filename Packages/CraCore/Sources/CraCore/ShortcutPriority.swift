@@ -4,8 +4,8 @@ import Foundation
 /// per shortcut in Settings ▸ Shortcuts (GitHub #374). The raw values are Arc's own
 /// (`overrideWebView`, `promptAfterConsumedByWebView`, `low`), as keybindings.json stores them.
 ///
-/// Cra hears a key twice around the page (Sources/CraCEF/CraCEF.mm): before the page sees it
-/// (CEF's OnPreKeyEvent), and again if the page left it alone (OnKeyEvent). Prefer Cra takes it
+/// Cra hears a key twice around the page (engine/chromium/cra/bridge.mm, patches/cra-keys.patch): before the
+/// page sees it (as CEF's OnPreKeyEvent gave it), and again if the page left it alone (OnKeyEvent). Prefer Cra takes it
 /// at the first point; Prefer Websites only at the second; Use Both gives the page the first press
 /// and takes the next one when the page kept the first (UseBothPresses).
 public enum ShortcutPriority: String, CaseIterable, Codable, Hashable, Sendable {

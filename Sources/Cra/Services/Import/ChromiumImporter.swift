@@ -219,17 +219,20 @@ enum ChromiumImporter {
         return Array(visits.values.sorted { $0.visits > $1.visits }.prefix(limit))
     }
 
-    /// The addresses typed in a profile, most typed first, from its History (#809); none when it has
-    /// no History or the History can't be read.
-    static func typedHistory(profile dir: URL) -> [ImportedTypedHistory.Row] {
+    /// The addresses typed in a profile, most typed first (#809), and the pages visited in it, visited last first
+    /// (#1761), from one copy of its History; none when it has no History or the History can't be read.
+    static func history(profile dir: URL) -> (typed: [ImportedTypedHistory.Row], visited: [ImportedTypedHistory.Row]) {
         guard let db = SQLiteSnapshot(copying: dir.appendingPathComponent("History")),
-              db.columns(of: "urls").isSuperset(of: ["url", "title", "typed_count", "visit_count", "last_visit_time", "hidden"]) else { return [] }
-        return db.rows(ImportedTypedHistory.query).compactMap { r in
-            guard let url = r["url"] as? String, let typed = r["typed_count"] as? Int64 else { return nil }
-            return ImportedTypedHistory.Row(url: url, title: r["title"] as? String ?? "", typedCount: Int(typed),
-                                            visitCount: Int(r["visit_count"] as? Int64 ?? 0),
-                                            lastVisit: ImportedTypedHistory.chromiumDate(r["last_visit_time"] as? Int64 ?? 0))
+              db.columns(of: "urls").isSuperset(of: ["url", "title", "typed_count", "visit_count", "last_visit_time", "hidden"]) else { return ([], []) }
+        func rows(_ query: String) -> [ImportedTypedHistory.Row] {
+            db.rows(query).compactMap { r in
+                guard let url = r["url"] as? String, let typed = r["typed_count"] as? Int64 else { return nil }
+                return ImportedTypedHistory.Row(url: url, title: r["title"] as? String ?? "", typedCount: Int(typed),
+                                                visitCount: Int(r["visit_count"] as? Int64 ?? 0),
+                                                lastVisit: ImportedTypedHistory.chromiumDate(r["last_visit_time"] as? Int64 ?? 0))
+            }
         }
+        return (rows(ImportedTypedHistory.query), rows(ImportedVisitHistory.query))
     }
 
     /// The largest cached icon for each host, from the profiles' Favicons databases.

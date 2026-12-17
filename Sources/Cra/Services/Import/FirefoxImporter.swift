@@ -157,14 +157,15 @@ enum FirefoxImporter {
         return best.compactMapValues { images[$0.icon] }
     }
 
-    /// The addresses typed in the default profile's address bar, most typed first (#1341); none when it has
-    /// no places.sqlite or one Cra can't read.
-    static func typedHistory(root: URL) -> [ImportedTypedHistory.Row] {
+    /// The addresses typed in the default profile's address bar, most typed first (#1341), and the pages visited in
+    /// it, visited last first (#1761); none when it has no places.sqlite or one Cra can't read.
+    static func history(root: URL) -> (typed: [ImportedTypedHistory.Row], visited: [ImportedTypedHistory.Row]) {
         guard let profile = defaultProfile(root: root),
               let db = SQLiteSnapshot(copying: profile.appendingPathComponent("places.sqlite")),
               db.columns(of: "moz_places").isSuperset(of: ["id", "url", "title", "visit_count", "hidden", "typed", "last_visit_date"]),
-              db.columns(of: "moz_historyvisits").isSuperset(of: ["place_id", "visit_type"]) else { return [] }
-        return db.rows(ImportedTypedHistory.firefoxQuery).compactMap(ImportedTypedHistory.firefoxRow)
+              db.columns(of: "moz_historyvisits").isSuperset(of: ["place_id", "visit_type"]) else { return ([], []) }
+        return (db.rows(ImportedTypedHistory.firefoxQuery).compactMap(ImportedTypedHistory.firefoxRow),
+                db.rows(ImportedVisitHistory.firefoxQuery).compactMap(ImportedTypedHistory.firefoxRow))
     }
 
     static func topSites(root: URL, limit: Int) -> [TopSite] {
