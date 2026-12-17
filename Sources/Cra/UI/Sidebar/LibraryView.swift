@@ -533,9 +533,9 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         menuButton.layer?.cornerRadius = 12
         menuButton.layer?.cornerCurve = .continuous
         // Arc's Filter button: a line.3 circle and "Filter", 73 × 36 pt.
-        menuGlyph.image = SidebarSymbols.image("line.3.horizontal.decrease.circle", size: 15, weight: .medium)
+        menuGlyph.image = SidebarSymbols.image("line.3.horizontal.decrease.circle", size: 15)
         menuGlyph.imageScaling = .scaleNone
-        menuGlyph.frame = NSRect(x: 8, y: 0, width: 19, height: 36)
+        menuGlyph.frame = NSRect(x: 8.5, y: 0, width: 18, height: 36)
         menuButton.addSubview(menuGlyph)
         filterLabel.stringValue = "Filter"
         menuButton.addSubview(filterLabel)
