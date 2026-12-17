@@ -1,0 +1,42 @@
+# Discussion #1807: three links from A. The row's ✕ on B shows C, and ⌘W on D also shows C,
+# even though A opened both links and was the last tab shown. A background close leaves A selected.
+budget rss=1200 stalls50=40
+pace 0.5
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "followSidebarOrderOnClose": true}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=extra
+cra://open?url=${PAGE}?n=a
+expect-log n=a HTTP
+cra://debug?closeRow=n=extra
+cra://debug?selectedTab=background
+expect-log selected tab background: \S+n=a$
+
+# Place three links down the page and ⌘-click each one.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"['b','c','d'].forEach((n,i)=>{const a=document.createElement('a');a.href='${PAGE}?n='+n;a.textContent=n;a.style.cssText='position:fixed;left:0;right:0;top:'+i*200+'px;height:200px;z-index:10';document.body.append(a)});'links ready'"}
+expect-log Cra cdp Runtime.evaluate .*"value":"links ready"
+cra://debug?clickAt=760,120&mods=1048576
+expect-log n=b HTTP
+cra://debug?clickAt=760,320&mods=1048576
+expect-log n=c HTTP
+cra://debug?clickAt=760,520&mods=1048576
+expect-log n=d HTTP
+cra://debug?todayOrder=links
+expect-log today order links: \S+n=a \| \S+n=b \| \S+n=c \| \S+n=d$
+
+cra://debug?selectTab=n=b
+cra://debug?closeRow=n=b
+cra://debug?selectedTab=below
+expect-log selected tab below: \S+n=c$
+cra://debug?selectTab=n=a
+cra://debug?selectTab=n=d
+cra://debug?key=w,13,1048576&page=1
+cra://debug?selectedTab=above
+expect-log selected tab above: \S+n=c$
+cra://debug?key=w,13,1048576&page=1
+cra://debug?selectedTab=first
+expect-log selected tab first: \S+n=a$
+
+cra://debug?settingsSearch=follow sidebar order&pick=1
+expect-log settings search: showed tabs/behavior, lit Follow sidebar order when closing tabs$

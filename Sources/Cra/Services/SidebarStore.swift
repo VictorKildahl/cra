@@ -3207,7 +3207,9 @@ extension SidebarStore {
     func archiveTab(_ id: UUID, reason: ArchiveReason) {
         let going = ReopenClosedGroup.goingWith(id, item: { self.items[$0] },
                                                 isOpen: { self.folders().isRecordedExpanded($0, tabGroup: false) })
-        archiveTabs([id], reason: reason)
+        if archiveOne(id, reason: reason, followSidebarOrder: reason == .manual && settings.followSidebarOrderOnClose) {
+            touch()
+        }
         if let going, archive.first?.id == id { closedGroups.keep(going) }
     }
 
@@ -3233,7 +3235,7 @@ extension SidebarStore {
     }
 
     /// One tab out to the archive, without the touch() that saves: archiveTabs does that once.
-    private func archiveOne(_ id: UUID, reason: ArchiveReason, clearBatchID: UUID? = nil) -> Bool {
+    private func archiveOne(_ id: UUID, reason: ArchiveReason, clearBatchID: UUID? = nil, followSidebarOrder: Bool = false) -> Bool {
         guard let it = items[id], it.isTab else { return false }
         // ⌘Z now brings this tab back, not the tidy or the new group before it (Arc's undo stack).
         lastTidy = nil
@@ -3282,8 +3284,11 @@ extension SidebarStore {
             for (w, sid) in selectedIn {
                 // Closing a pane keeps the split on screen: focus a neighbour pane. The split
                 // still goes back to the tab shown before it (Arc): the closed pane is skipped.
+                let list = lists[w] ?? []
+                let follow = followSidebarOrder && split == nil && focusedSpaceID(window: w) == sid
                 let next = split.flatMap { s in items[s.id]?.children.first { items[$0]?.isTab == true } }
-                    ?? closeSuccessor(of: id, openedFrom: it.tab?.referrerID, in: sid, window: w, list: lists[w] ?? [])
+                    ?? (follow ? CloseSuccessor.inSidebarOrder(closing: id, list: list) : nil)
+                    ?? closeSuccessor(of: id, openedFrom: it.tab?.referrerID, in: sid, window: w, list: list)
                 updateWindow(w) { $0.selectedTabPerSpace[sid] = next }
                 guard focusedSpaceID(window: w) == sid else { continue }
                 if let next { noteShown(next, window: w) }
