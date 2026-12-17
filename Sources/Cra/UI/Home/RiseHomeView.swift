@@ -18,7 +18,8 @@ final class RiseHomeView: HomeDesignView {
     private let glyph = NSImageView()
     private let placeholderLabel = NSTextField(labelWithString: "")
     private let target = HomeSearchTarget()
-    private let chip = RiseCapsule()
+    /// The bar's buttons are Cra's own (DialogButton, HomeDialogButton) in the bar's colours.
+    private let chip = HomeDialogButton(.chip)
     /// The ⌘T bar's scoped search, in the page's look: the scope's pill before the field after Tab, and "Search YouTube"
     /// with a tab key cap at the field's end while Tab offers it; the (i) of the search-suggestions notice (#314).
     private let scopePill = NSView()
@@ -27,7 +28,7 @@ final class RiseHomeView: HomeDesignView {
     private let scopeKey = HomeKeycap()
     private let infoBadge = CommandBarBadge()
     private let mic = RiseCapsule()
-    private let go = RiseCapsule()
+    private let go = HomeDialogButton(.go)
     private var listView: HomeSuggestionList?
     private var rows = 0
     private var tiles: [RiseSiteTile] = []
@@ -126,9 +127,7 @@ final class RiseHomeView: HomeDesignView {
             v.isHidden = true
             bar.addSubview(v)
         }
-        chip.kind = .chip
         chip.title = "Open a tab or file"
-        chip.symbol = "arrow.up.right"
         chip.onPress = { [weak self] in self?.chipMenu() }
         bar.addSubview(chip)
         mic.kind = .mic
@@ -136,11 +135,9 @@ final class RiseHomeView: HomeDesignView {
         mic.toolTip = "Dictate"
         mic.onPress = { [weak self] in self?.dictate() }
         bar.addSubview(mic)
-        go.kind = .go
         go.title = "Go"
-        go.symbol = "return"
         go.onPress = { [weak self] in self?.goPressed() }
-        for b in [chip, mic, go] { b.squared = true }
+        mic.squared = true
         bar.addSubview(go)
         border.wantsLayer = true
         border.layer?.cornerRadius = RiseLayout.barRadius
@@ -213,17 +210,21 @@ final class RiseHomeView: HomeDesignView {
         let px = 1 / (window?.backingScaleFactor ?? 2)
         divider.frame = NSRect(x: 16, y: 0.5 + 60 - px, width: max(0, bw - 32), height: px)
         listView?.frame = NSRect(x: 0.5, y: 0.5 + 60 + RiseLayout.dividerGap, width: bw - 1, height: listView?.fullHeight ?? 0)
-        let bottomTop = f.height - 0.5 - 8 - 43
-        // 6 into their 43 pt row: at rest the buttons sit RiseLayout.dividerGap under the divider, as the rows do.
-        let cy = bottomTop + 6
-        // What fits this bar (CraCore RiseLayout.buttonRow): on a narrow one Go narrows, the chip keeps its arrow and the
-        // mic goes, in that order; a button that doesn't fit has no frame.
-        let fit = RiseLayout.buttonRow(barWidth: bw, chip: chip.fittingWidth, scopes: [], mic: 30, go: go.fittingWidth)
+        // The buttons' row: RiseLayout.dividerGap above it (at rest, under the divider; else under the rows), as much under it.
+        let bh = HomeDialogButton.height
+        let cy = f.height - 0.5 - RiseLayout.dividerGap - bh
+        // What fits this bar (CraCore RiseLayout.buttonRow): on a narrow one the chip keeps its arrow and the mic goes, in
+        // that order; a button that doesn't fit has no frame. Go keeps its own width, as a DialogButton does.
+        chip.compact = false
+        let full = chip.fittingWidth
+        let fit = RiseLayout.buttonRow(barWidth: bw, chip: full, scopes: [], mic: 30, go: go.fittingWidth,
+                                       goMinimum: 0, compactChip: HomeDialogButton.compactWidth)
         chip.compact = fit.chipCompact
-        chip.frame = NSRect(x: RiseLayout.buttonInsets.left, y: cy, width: fit.chipCompact ? RiseLayout.compactChip : chip.fittingWidth,
-                            height: 32)
-        go.frame = NSRect(x: bw - RiseLayout.buttonInsets.right - fit.goWidth, y: cy, width: fit.goWidth, height: 32)
-        mic.frame = fit.mic ? NSRect(x: go.frame.minX - 8 - 30, y: cy + 1, width: 30, height: 30) : .zero
+        // On whole pixels, so their 1 pt edges are sharp on a 1x screen too (the insets are half points).
+        func onPixels(_ r: NSRect) -> NSRect { bar.backingAlignedRect(r, options: .alignAllEdgesNearest) }
+        chip.frame = onPixels(NSRect(x: RiseLayout.buttonInsets.left, y: cy, width: fit.chipCompact ? HomeDialogButton.compactWidth : full, height: bh))
+        go.frame = onPixels(NSRect(x: bw - RiseLayout.buttonInsets.right - fit.goWidth, y: cy, width: fit.goWidth, height: bh))
+        mic.frame = fit.mic ? onPixels(NSRect(x: go.frame.minX - 8 - 30, y: cy + (bh - 30) / 2, width: 30, height: 30)) : .zero
         // The sites: one row under the bar's resting bottom (CraCore RiseLayout), as many as fit.
         let sitesAt = RiseLayout.siteFrames(cardWidth: w, cardHeight: h, count: tiles.count)
         for (i, t) in tiles.enumerated() where drag == nil {
@@ -246,7 +247,9 @@ final class RiseHomeView: HomeDesignView {
         glyph.contentTintColor = light ? NSColor(white: 0, alpha: 0.5) : NSColor(white: 1, alpha: 0.5)
         placeholderLabel.textColor = light ? NSColor(white: 0, alpha: 0.4) : NSColor(white: 1, alpha: 0.53)
         if let text = search?.text.placeholderOverride?.string { setPlaceholder(text, force: true) }
-        for c in [chip, mic, go] { c.light = light }
+        chip.light = light
+        mic.light = light
+        go.light = light
         listView?.selection = rowSelection
         mark.tint = power
         for t in tiles { t.light = light }

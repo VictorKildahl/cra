@@ -38,11 +38,26 @@ struct DialogButton: View {
         /// badge too), 10 % black over Quit (#3339F1 → #2D33D9).
         var hoverTint: Color { self == .secondary ? .white : .black }
     }
+    /// Colours of its own in place of the dialog palette's, for a button off a dialog (the home page's search bar,
+    /// HomeDialogButton): fill, 1 pt edge, title, key and its badge, and what a hover lays over it. No lip.
+    struct Colors: Equatable {
+        var fill: Color
+        var edge: Color
+        var label: Color
+        var key: Color
+        var badge: Color
+        var hover: Color
+    }
     let title: String
     let key: String
     let enabled: Bool
     let style: Style
     var badge: CGSize?
+    var colors: Colors?
+    /// An SF Symbol before the title, in the title's ink (the home bar's "Open a tab or file" arrow).
+    var symbol: String?
+    /// Arc's sheet buttons are 37 pt tall; the home bar's are lower.
+    var height: CGFloat = 37
     let action: () -> Void
     @State private var hovered = false
     @Environment(\.displayScale) private var displayScale
@@ -52,12 +67,16 @@ struct DialogButton: View {
         self.init(title: title, key: key, enabled: enabled, style: primary ? .primary : .secondary, action: action)
     }
 
-    init(title: String, key: String, enabled: Bool, style: Style, badge: CGSize? = nil, action: @escaping () -> Void) {
+    init(title: String, key: String, enabled: Bool, style: Style, badge: CGSize? = nil, colors: Colors? = nil, symbol: String? = nil,
+         height: CGFloat = 37, action: @escaping () -> Void) {
         self.title = title
         self.key = key
         self.enabled = enabled
         self.style = style
         self.badge = badge
+        self.colors = colors
+        self.symbol = symbol
+        self.height = height
         self.action = action
     }
 
@@ -70,12 +89,54 @@ struct DialogButton: View {
     /// A secondary button brightens on Arc's dark sheet and darkens on its light one (#990); the others darken.
     private var hoverTint: Color { style == .secondary ? Color(palette.secondaryHover) : style.hoverTint }
 
+    /// Own colours with no badge to show: the key's glyph stands bare after the title, as on the home bar's Go, so the
+    /// title and glyph sit in the button's middle rather than the glyph in an unseen key's.
+    private var bareKey: Bool { colors?.badge == .clear }
+
+    private var labelColor: Color {
+        colors?.label ?? (accent || destructive ? .white : primary ? (enabled ? Color(hex: "#EBEBEF") : Color(hex: "#5B5C7F"))
+                          : Color(enabled ? palette.label : palette.labelDisabled))
+    }
+    private var keyColor: Color {
+        colors?.key ?? (destructive ? .white : accent ? Color(hex: "#EDEDFF")
+                        : primary ? (enabled ? Color(hex: "#B7B7DD") : Color(hex: "#5F6193"))
+                        : Color(enabled ? palette.secondaryKey : palette.secondaryKeyDisabled))
+    }
+    private var badgeFill: Color {
+        colors?.badge ?? (destructive ? Color(hex: "#F74C31") : accent ? Color(palette.accentBadge)
+                          : primary ? Color(hex: enabled ? "#4E4C9A" : "#222469") : Color(palette.secondaryBadge))
+    }
+    private var badgeEdge: Color {
+        colors != nil ? .clear : destructive ? Color(hex: "#FA624C") : accent ? Color(hex: "#6B71FE") : .clear
+    }
+    private var fillColor: Color {
+        colors?.fill ?? (destructive ? Color(palette.destructiveFill) : accent ? Color(palette.accentFill)
+                         : primary ? Color(hex: enabled ? "#3B3C8F" : "#1C1D4C") : Color(palette.secondaryFill))
+    }
+    private var edgeColor: Color {
+        colors?.edge ?? (destructive ? Color(palette.destructiveFill) : accent ? Color(palette.accentEdge)
+                         : primary ? (enabled ? Color(hex: "#6362A9") : .clear) : Color(palette.secondaryEdge))
+    }
+    // Arc's default buttons sit on a darker lip, ~1.5 pt below: blue for Quit and Save, a dark red for Delete (#41232A in
+    // Arc 1.172.1's Delete Space sheet). In Light mode the white ones have a grey lip too (#E2E2E2, #990).
+    private var lipColor: Color {
+        colors != nil ? .clear
+            : style == .accent ? (accent ? Color(palette.accentLip) : Color(hex: "#1D2259"))
+            : destructive ? Color(palette.destructiveLip)
+            : style == .secondary ? palette.secondaryLip.map { Color($0) } ?? .clear : .clear
+    }
+    private var hoverColor: Color {
+        colors?.hover ?? hoverTint.opacity(style == .secondary ? palette.secondaryHoverAlpha : 0.1)
+    }
+
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 9) {
-                Text(title).font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(accent || destructive ? .white : primary ? (enabled ? Color(hex: "#EBEBEF") : Color(hex: "#5B5C7F"))
-                                     : Color(enabled ? palette.label : palette.labelDisabled))
+            HStack(spacing: bareKey ? 6 : 9) {
+                HStack(spacing: 6) {
+                    if let symbol { Image(systemName: symbol).font(.system(size: 10, weight: .medium)) }
+                    if !title.isEmpty { Text(title).font(.system(size: 13, weight: .medium)) }
+                }
+                .foregroundStyle(labelColor)
                 if !key.isEmpty {
                     // Arc's Quit sheet (#876): ESC 35 × 20 pt, ↩ 28 × 20 pt with the return glyph in its middle. The
                     // text arrow sat 1.25 pt high, on its font's line rather than in the badge.
@@ -86,45 +147,25 @@ struct DialogButton: View {
                         // A point of lead on 1x puts it back; Retina draws the half point as it is.
                         if key == "↩" { Image(systemName: "return").padding(.leading, displayScale < 2 ? 1 : 0) } else { Text(key) }
                     }
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(destructive ? .white : accent ? Color(hex: "#EDEDFF")
-                                         : primary ? (enabled ? Color(hex: "#B7B7DD") : Color(hex: "#5F6193"))
-                                         : Color(enabled ? palette.secondaryKey : palette.secondaryKeyDisabled))
-                        .frame(minWidth: size.width, maxWidth: badge?.width, minHeight: size.height, maxHeight: size.height)
-                        .background(RoundedRectangle(cornerRadius: badge == nil ? 5 : 3, style: .continuous)
-                            .fill(destructive ? Color(hex: "#F74C31") : accent ? Color(palette.accentBadge) : primary ? Color(hex: enabled ? "#4E4C9A" : "#222469") : Color(palette.secondaryBadge)))
-                        .overlay(RoundedRectangle(cornerRadius: badge == nil ? 5 : 3, style: .continuous)
-                            .strokeBorder(destructive ? Color(hex: "#FA624C") : accent ? Color(hex: "#6B71FE") : .clear, lineWidth: 1))
+                        .font(.system(size: 11, weight: bareKey ? .medium : .bold))
+                        .foregroundStyle(keyColor)
+                        .frame(minWidth: bareKey ? nil : size.width, maxWidth: bareKey ? nil : badge?.width,
+                               minHeight: bareKey ? nil : size.height, maxHeight: bareKey ? nil : size.height)
+                        .background(RoundedRectangle(cornerRadius: badge == nil ? 5 : 3, style: .continuous).fill(badgeFill))
+                        .overlay(RoundedRectangle(cornerRadius: badge == nil ? 5 : 3, style: .continuous).strokeBorder(badgeEdge, lineWidth: 1))
                 }
             }
-            .padding(.leading, 12.5)
-            .padding(.trailing, 12)
-            .frame(height: 37)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(destructive ? Color(palette.destructiveFill) : accent ? Color(palette.accentFill)
-                          : primary ? Color(hex: enabled ? "#3B3C8F" : "#1C1D4C") : Color(palette.secondaryFill))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(destructive ? Color(palette.destructiveFill) : accent ? Color(palette.accentEdge)
-                                  : primary ? (enabled ? Color(hex: "#6362A9") : .clear) : Color(palette.secondaryEdge), lineWidth: 1)
-            )
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    // Arc's default buttons sit on a darker lip, ~1.5 pt below: blue for Quit and Save, a dark
-                    // red for Delete (#41232A in Arc 1.172.1's Delete Space sheet). In Light mode the white ones
-                    // have a grey lip too (#E2E2E2, #990).
-                    .fill(style == .accent ? (accent ? Color(palette.accentLip) : Color(hex: "#1D2259"))
-                          : destructive ? Color(palette.destructiveLip)
-                          : style == .secondary ? palette.secondaryLip.map { Color($0) } ?? .clear : .clear)
-                    .offset(y: 1.5)
-            )
+            .padding(.leading, colors == nil ? 12.5 : 14)
+            .padding(.trailing, colors == nil ? 12 : 14)
+            .frame(height: height)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(fillColor))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(edgeColor, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(lipColor).offset(y: 1.5))
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(hoverTint.opacity(hovered && enabled ? (style == .secondary ? palette.secondaryHoverAlpha : 0.1) : 0))
+                .fill(hovered && enabled ? hoverColor : .clear)
                 .allowsHitTesting(false))
         }
-        .opacity(!enabled && !palette.isDark && style != .secondary ? 0.4 : 1)
+        .opacity(colors == nil && !enabled && !palette.isDark && style != .secondary ? 0.4 : 1)
         .buttonStyle(.plain)
         .disabled(!enabled)
         .onHover { hovered = $0 }
