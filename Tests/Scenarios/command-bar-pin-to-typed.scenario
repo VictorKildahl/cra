@@ -1,0 +1,29 @@
+# promise: #1832
+# The command bar's "Pin to <space> / <folder>" rows are found by their own words too (ericljiang on #1040): "pin to rel"
+# lists Release's row, "pin to" lists every folder, and "pin to bl" lists Blandet but not the folders inside it.
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-01T03:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-12-01T03:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":["F0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Local","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"folder":{}}},{"id":"F0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000022","title":"Blandet","children":["F0000000-0000-0000-0000-000000000003"],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"folder":{}}},{"id":"F0000000-0000-0000-0000-000000000003","parentID":"F0000000-0000-0000-0000-000000000002","title":"Release","children":[],"isUnread":false,"createdAt":"2026-12-01T03:00:00Z","data":{"folder":{}}}]}
+cra://open?url=${PAGE}?n=typed
+wait 2
+cra://commandbar?mode=edit&query=pin%20to%20rel
+wait 1
+cra://debug?commandBarRows=pinrel
+expect-log Cra command bar rows pinrel: open=1 .*other:Pin to Work / Blandet / Release
+reject-log Cra command bar rows pinrel: .*other:Pin to Work / Blandet( \| | completion=)
+cra://commandbar?mode=edit&query=pin%20to
+wait 1
+cra://debug?commandBarRows=pinall
+expect-log Cra command bar rows pinall: open=1 .*other:Pin to Home / Local
+expect-log Cra command bar rows pinall: open=1 .*other:Pin to Work / Blandet / Release
+cra://commandbar?mode=edit&query=pin%20to%20bl
+wait 1
+cra://debug?commandBarRows=pinbl
+expect-log Cra command bar rows pinbl: open=1 .*other:Pin to Work / Blandet
+reject-log Cra command bar rows pinbl: .*Blandet / Release
+cra://commandbar?mode=edit&query=pin%20to%20rel
+wait 1
+cra://debug?commandBarPick=Pin%20to%20Work%20/%20Blandet%20/%20Release
+wait 1
+cra://debug?itemParent=n=typed
+expect-log Cra: item parent n=typed: Work / Blandet / Release$

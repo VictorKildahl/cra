@@ -3829,6 +3829,8 @@
 #1803  Tests/Scenarios/command-bar-ime-suggestions.scenario  eac189d9db1d
 #1821  Packages/CraCore/Tests/CraCoreTests/FavoritesSharingTests.swift::copiesInEverySpaceBecomeOneTabWhenShared  755ff14e4fab
 #1821  Tests/Scenarios/favorites-shared-one-page.scenario  82ade8e543e4
+#1832  Packages/CraCore/Tests/CraCoreTests/FolderMoveTargetTests.swift::typingTheRowsPinToWordsFindsIt  1f8dcf012acb
+#1832  Tests/Scenarios/command-bar-pin-to-typed.scenario  c88ed7bb3c55
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
