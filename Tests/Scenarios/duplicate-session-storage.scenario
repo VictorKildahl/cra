@@ -1,0 +1,21 @@
+# promise: #1893
+# Duplicate snapshots the source at command time, even when the copy opens behind it.
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=original
+expect-log loaded 127\.0\.0\.1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(sessionStorage.setItem('X-Auth-Token','before'),'seeded')"}
+expect-log "value":"seeded"
+cra://action/duplicateTab
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(sessionStorage.setItem('X-Auth-Token','after'),'changed')"}
+expect-log "value":"changed"
+cra://action/nextTab
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'copy '+sessionStorage.getItem('X-Auth-Token')"}
+expect-log "value":"copy before"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(sessionStorage.removeItem('X-Auth-Token'),'removed')"}
+expect-log "value":"removed"
+cra://action/previousTab
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'source '+sessionStorage.getItem('X-Auth-Token')"}
+expect-log "value":"source after"
