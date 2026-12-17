@@ -882,23 +882,31 @@ extension SidebarStore {
 
     /// After an import (#809): what was typed in the source browser's profiles (Chromium History's typed
     /// counts, Firefox's and Zen's typed visits, #1341) goes into history.json on the Cra profiles their
-    /// spaces landed on, so ⌘T completes a site's name as it did there. The Histories are read off the main thread; `done` hears how many entries changed.
+    /// spaces landed on, so ⌘T completes a site's name as it did there; the pages visited there last go with them,
+    /// without a typed count, so ⌘T's history rows know them as the other browser's did (ImportedVisitHistory, #1761).
+    /// The Histories are read off the main thread; `done` hears how many entries changed.
     func importTypedHistory(userData: URL, sources: [ImportHistorySource], kind: ImportSource.Kind = .chromium,
                             done: (@MainActor (Int) -> Void)? = nil) {
         // A folder name read from the other browser's files is only ever one folder under `userData`.
         let sources = sources.filter { !$0.folder.isEmpty && !$0.folder.contains("/") && $0.folder != "." && $0.folder != ".." }
         guard !sources.isEmpty else { done?(0); return }
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let rows = sources.map { (source: $0, rows: kind.typedHistory(dataDir: userData, folder: $0.folder)) }
+            let rows = sources.map { (source: $0, rows: kind.history(dataDir: userData, folder: $0.folder)) }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
-                var changed = 0
+                var changed = 0, visited = 0
                 for (source, rows) in rows {
-                    let entries = ImportedTypedHistory.merging(rows, into: self.history, profile: source.profile)
+                    let entries = ImportedTypedHistory.merging(rows.typed, into: self.history, profile: source.profile)
                     self.adoptHistory(entries)
                     changed += entries.count
+                    // After the typed ones, so a page both typed and visited keeps its typed count.
+                    let pages = ImportedVisitHistory.merging(rows.visited, into: self.history, profile: source.profile)
+                    self.adoptHistory(pages)
+                    visited += pages.count
                 }
                 if changed > 0 { CraLog.note("import: \(changed) typed addresses into history") }
+                if visited > 0 { CraLog.note("import: \(visited) visited pages into history") }
+                changed += visited
                 done?(changed)
             }
         }

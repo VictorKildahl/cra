@@ -1872,7 +1872,7 @@
 #809   Tests/FieldTypingUndoTests.swift::textTheBarPutInIsNotUndone  ffe6b9fe1f07
 #809   Tests/FieldTypingUndoTests.swift::undoTakesBackWhatWasTypedPastTheCompletion  33ce7cf22b1c
 #809   Tests/Scenarios/arc-import-typed-addresses.scenario  88f5ba4dbf02
-#809   Tests/StoreTests.swift::importBringsTypedAddresses  120888e6989c
+#809   Tests/StoreTests.swift::importBringsTypedAddresses  038172e0db30
 #811   Tests/Scenarios/extension-discard-shown-page.scenario  9ba05797327c
 #816   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aLoneCardSitsInTheMiddle  b7c3dcd36125
 #816   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::onlyTheCardInFocusShowsItsTitle  5eacdc53a690
@@ -2935,7 +2935,7 @@
 #1339  Tests/TidyGroupNamesServiceTests.swift::aSplitsPanesCountForTheName  bfd14fc5c89f
 #1340  iOS/CraUITests/ClearDataTests.swift::testTheClearDataSheetIsReadableInDarkMode  f665ebfe5e14
 #1341  Packages/CraCore/Tests/CraCoreTests/ImportedTypedHistoryTests.swift::zenAndFirefoxBringWhatWasTypedInTheirAddressBar  1b202c4b9434
-#1341  Tests/StoreTests.swift::zenAndFirefoxBringTypedAddresses  fe2e39dedde0
+#1341  Tests/StoreTests.swift::zenAndFirefoxBringTypedAddresses  93c62be7572a
 #1343  Packages/CraCore/Tests/CraCoreTests/PageHostMoveTests.swift::aHostLeftOnScreenByAnotherWindowGoesOutBeforeJoining  2f234d6cff79
 #1343  Tests/Scenarios/new-window-search-stays.scenario  ecf8146382ac
 #1344  Packages/CraCore/Tests/CraCoreTests/ChromeSyncPromosTests.swift::theHistorySyncCardIsCountedAsShownEnough  6e39c7ddb18b
@@ -3801,6 +3801,13 @@
 #1760  Packages/CraCore/Tests/CraCoreTests/SidebarDragStillTests.swift::noRowTakesTheHoverUnderADrag  1647314ef094
 #1760  Packages/CraCore/Tests/CraCoreTests/SidebarDragStillTests.swift::theRowsBesideArcsLineStayInPlace  5732a9742c15
 #1760  Tests/Scenarios/sidebar-drag-rows-still.scenario  f96e4ee7bd19
+#1761  Packages/CraCore/Tests/CraCoreTests/ImportedVisitHistoryTests.swift::aBareHostAndItsSlashAddUp  fea439c5ac8c
+#1761  Packages/CraCore/Tests/CraCoreTests/ImportedVisitHistoryTests.swift::aPageOnlyVisitedComesOverWithoutATypedCount  c4c8566e4a2c
+#1761  Packages/CraCore/Tests/CraCoreTests/ImportedVisitHistoryTests.swift::importingTwiceChangesNothingAndCraKeepsItsOwnCounts  3c8fa2498dee
+#1761  Packages/CraCore/Tests/CraCoreTests/ImportedVisitHistoryTests.swift::onlyWebPagesAndTheLastVisitedComeOver  2354f54fb4d7
+#1761  Packages/CraCore/Tests/CraCoreTests/ImportedVisitHistoryTests.swift::typedCompletionStillLeadsOnlyToTypedAddresses  6787b67874f5
+#1761  Tests/StoreTests.swift::importBringsTypedAddresses  038172e0db30
+#1761  Tests/StoreTests.swift::zenAndFirefoxBringTypedAddresses  93c62be7572a
 #1762  Packages/CraCore/Tests/CraCoreTests/DevToolsHandleTests.swift::dockedRightTheStripSitsBetweenPageAndDevTools  11585848eda0
 #1762  Packages/CraCore/Tests/CraCoreTests/DevToolsHandleTests.swift::theStripFollowsTheDockSide  b7ba820a6aab
 #1762  Packages/CraCore/Tests/CraCoreTests/DevToolsHandleTests.swift::theStripHasArcsGreys  0c9acda85713
