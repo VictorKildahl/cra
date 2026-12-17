@@ -848,6 +848,15 @@ extension AppDelegate {
         }
         // spaceHeaderLook=<label>: "space header look <label>: name=<x> box= chevron= fill= more= field=", the shown
         // space's header as drawn (SpaceHeaderView.debugLook).
+        // favoritesScale=<label> (#1919): "favorites scale <label>: tile=<height> icon=<side> name=<points>", the shown
+        // space's first favorite tile, its icon and the space's name, which a Text size past Arc's grows.
+        if let label = dict["favoritesScale"] {
+            let tile = ViewSnapshot.find("FavoriteTileView", in: main.window) as? FavoriteTileView
+            let header = ViewSnapshot.find("SpaceHeaderView", in: main.window) as? SpaceHeaderView
+            CraLog.note(String(format: "favorites scale %@: tile=%g icon=%g name=%g", label, tile?.frame.height ?? 0,
+                               tile?.debugIconSide ?? 0, header?.debugNameSize ?? 0))
+            return true
+        }
         if let label = dict["spaceHeaderLook"] {
             let look = (ViewSnapshot.find("SpaceHeaderView", in: main.window) as? SpaceHeaderView)?.debugLook ?? "none"
             CraLog.note("space header look \(label): \(look)")

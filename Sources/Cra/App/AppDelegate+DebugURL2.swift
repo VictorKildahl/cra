@@ -840,6 +840,10 @@ extension AppDelegate {
             CraLog.note(String(format: "media tile %@: scale=%.2f", label, scale))
             return true
         }
+        // windowPicture=<png path>: the front window as the window server shows it, sidebar and page included, for
+        // before and after pictures (snapshot= draws layers alone and leaves out text, icons and glass). A process may
+        // read its own windows without Screen Recording access.
+        if let out = dict["windowPicture"] { CraLog.note("window picture: \(WindowPicture.write(main.window, to: out))"); return true }
         // newTabRow=<label> (#788): "new tab row <label>: fill=… ink=… lifted=… hovered=…", how the sidebar's New Tab
         // row draws now (NewTabRowView.debugLook).
         if let label = dict["newTabRow"] {
@@ -1013,5 +1017,23 @@ extension AppDelegate {
         if let root = main.window?.contentView { collect(root) }
         tiles.sort { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }
         return tiles
+    }
+}
+
+/// cra://debug?windowPicture= (#1919): a window as the window server shows it, written as a PNG.
+@MainActor
+private enum WindowPicture {
+    private typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+
+    /// "<width>x<height>" in pixels, or "failed".
+    static func write(_ window: NSWindow?, to path: String) -> String {
+        // The Swift name is marked unavailable; the window server still serves a process its own windows.
+        guard let window, let cg = dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", RTLD_NOW),
+              let fn = dlsym(cg, "CGWindowListCreateImage"),
+              // Just this window (kCGWindowListOptionIncludingWindow), at its best resolution without its shadow.
+              let image = unsafeBitCast(fn, to: Capture.self)(.null, 8, UInt32(window.windowNumber), 1 | 8)?.takeRetainedValue(),
+              let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]),
+              (try? png.write(to: URL(fileURLWithPath: path))) != nil else { return "failed" }
+        return "\(image.width)x\(image.height)"
     }
 }

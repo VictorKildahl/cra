@@ -237,6 +237,7 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
         clipsToBounds = false
         layer?.masksToBounds = false
         registerForDraggedTypes([.craSidebarItem])
+        Self.all.add(self)
         sync()
     }
 
@@ -342,6 +343,12 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
     /// `cra://debug?hover=SpaceHeaderView`: hovered as if the pointer were on it, until it moves.
     func debugHover() { hovering = true }
 
+    private static let all = NSHashTable<SpaceHeaderView>.weakObjects()
+    /// Settings ▸ Tabs ▸ Text size changed: the names take their size (#1919).
+    static func densityChanged() { for h in all.allObjects { h.needsLayout = true } }
+    /// `cra://debug?favoritesScale=` (#1919): the name's size in points.
+    var debugNameSize: CGFloat { title.font?.pointSize ?? 0 }
+
     /// `cra://debug?spaceHeaderLook=`: where the name's glyphs start, whether the icon's box, the chevron, a
     /// row fill, the ••• and the name field show.
     var debugLook: String {
@@ -358,6 +365,9 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
     /// nothing in the icon's box (no icon and no chevron) the name starts where a Blank Window's does.
     override func layout() {
         super.layout()
+        // Text size past Arc's grows the name with the titles (TabSize.spaceNameSize, #1919).
+        let nameSize = SidebarDensitySetting.current.spaceNameSize
+        if title.font?.pointSize != nameSize { title.font = .systemFont(ofSize: nameSize, weight: .semibold) }
         let h = bounds.height, w = bounds.width
         let es = emoji.intrinsicContentSize
         let ew = emoji.attributedStringValue.size().width
@@ -2191,8 +2201,9 @@ enum FavoriteTileMetrics {
     }
 
     /// A site's icon on a tile (Arc 1.172.1 at 1x, 9 Nov 2026, GitHub #293): 16 pt, centred with the
-    /// half point dropped, so 15 pt under the top of a 47 pt tile. Cra drew 20 pt, which looked heavy.
-    static let favicon: CGFloat = 16
+    /// half point dropped, so 15 pt under the top of a 47 pt tile. Cra drew 20 pt, which looked heavy. A Text size past
+    /// Arc's grows it with the tile (TabSize.tileFavicon, #1919).
+    static var favicon: CGFloat { SidebarDensitySetting.current.tileFavicon }
     /// The cut between a split's cells (AppTrayItemMaskShape.lineWidth).
     static let cut: CGFloat = FavoriteTileCells.cut
 
@@ -2221,6 +2232,8 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     private let rimMask = CAShapeLayer()
     private var innerRim: CAGradientLayer?
     private var favicons: [SidebarFaviconView] = []
+    /// `cra://debug?favoritesScale=` (#1919): the first icon's side as laid out.
+    var debugIconSide: CGFloat { favicons.first?.frame.width ?? 0 }
     /// Cuts a split's tile into its cells.
     private let cutMask = CAShapeLayer()
     /// The tile's mask while it is cut: the cut shape, and room for the Peek badge and its
