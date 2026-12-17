@@ -166,6 +166,7 @@ enum FloatingSidebarTests {
         sidebar.keyWindow = { nil }
         sidebar.install()
         expect(!sidebar.isPolling, "an inactive app installs no pointer timer")
+        aSheetSendsTheSidebarAway(window: window, sidebar: sidebar)
         anExposedEdgeRevealsWithoutFocus(sidebar: sidebar)
         theDocksBarDoesNotCoverTheEdge(window: window, sidebar: sidebar)
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
@@ -352,6 +353,56 @@ enum FloatingSidebarTests {
         expect(sidebar.isShown, "once the capture is done the edge brings it out again")
         sidebar.hide(animated: false)
         sidebar.capturing = { false }
+        sidebar.now = { ProcessInfo.processInfo.systemUptime }
+    }
+
+    // promise: #1841
+    /// The reporter's steps: the floating sidebar out, then ⌘Q. Arc's slides away under Quit's sheet, the scrim covers
+    /// the window, and the edge brings nothing out until the sheet is answered. A question asked from the sidebar itself
+    /// (Delete Live Folder) keeps it out under the dim, as #1519 locked.
+    @MainActor
+    private static func aSheetSendsTheSidebarAway(window: NSWindow, sidebar: FloatingSidebarController) {
+        final class Sheet: NSPanel, SidebarAskedSheet { var askedFromSidebar = false }
+        func spin() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+        func makeSheet(fromSidebar: Bool) -> Sheet {
+            let sheet = Sheet(contentRect: NSRect(x: 0, y: 0, width: 260, height: 180), styleMask: [.titled], backing: .buffered, defer: false)
+            sheet.isReleasedWhenClosed = false
+            sheet.askedFromSidebar = fromSidebar
+            return sheet
+        }
+        var clock: TimeInterval = 2900
+        sidebar.now = { clock }
+        sidebar.keyWindow = { window }
+        let edge = CGPoint(x: 3, y: sidebar.shell.bounds.midY)
+        func sample(_ p: CGPoint, at t: TimeInterval) {
+            clock = t
+            sidebar.pointerSample(at: p)
+        }
+        sidebar.show()
+        drainAnimations()
+        let quit = makeSheet(fromSidebar: false)
+        window.beginSheet(quit)
+        spin()
+        drainAnimations()
+        expect(sidebar.sheetUp && !sidebar.isShown, "Quit's sheet sends the floating sidebar away")
+        sample(CGPoint(x: 400, y: edge.y), at: 2900)
+        for (i, y) in [edge.y, edge.y + 5, edge.y + 10, edge.y + 15].enumerated() { sample(CGPoint(x: edge.x, y: y), at: 2901 + Double(i) * 0.3) }
+        sidebar.edgeHovered()
+        expect(!sidebar.isShown && !sidebar.staged, "the edge brings nothing out while the sheet is up")
+        window.endSheet(quit)
+        spin()
+        expect(!sidebar.sheetUp, "answered")
+        sample(CGPoint(x: edge.x, y: edge.y + 20), at: 2903)
+        sample(CGPoint(x: edge.x, y: edge.y + 20), at: 2903.3)
+        expect(sidebar.isShown, "once the sheet is answered the edge brings it out again")
+        let delete = makeSheet(fromSidebar: true)
+        window.beginSheet(delete)
+        spin()
+        expect(sidebar.sheetUp && sidebar.isShown, "a question asked from the sidebar keeps it out under the dim (#1519)")
+        window.endSheet(delete)
+        spin()
+        sidebar.hide(animated: false)
+        sidebar.keyWindow = { nil }
         sidebar.now = { ProcessInfo.processInfo.systemUptime }
     }
 
