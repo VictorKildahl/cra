@@ -390,10 +390,48 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// The list got taller or shorter without a new width (the window resized, the list laid out before the sidebar
     /// had its height): the document follows, or a short list kept a taller sidebar's height, overflowed, and showed
     /// a legacy knob nearly as tall as the sidebar (#1319).
+    ///
+    /// The resize can scroll the list, and a scroll fits again (scrolled()). A fit inside a fit leaves the document to the
+    /// outer one: in a 1.0.1 crash report each resize scrolled the list, each scroll resized it again inside the last
+    /// one, and Cra ran out of stack as the sidebar docked back (crash-sidebar-list-fit-recursion).
     private func fitDocumentHeight() {
+        guard fitting == 0 else { return }
+        fitting += 1
+        defer { fitting -= 1 }
+        Self.deepestFit = max(Self.deepestFit, fitting)
         let height = documentHeight
         if document.frame.height != height { document.setFrameSize(NSSize(width: document.frame.width, height: height)) }
         showScrollerIfOverflowing()
+    }
+
+    /// How many fitDocumentHeight calls are running in this list, the outer one included, and the most cra://debug?listChase
+    /// has seen at once.
+    private var fitting = 0
+    private static var deepestFit = 0
+
+    /// For cra://debug?listChase=<step>: the shown space's list as it was in a 1.0.1 crash report
+    /// (crash-sidebar-list-fit-recursion). It keeps room below its rows, as after a group near its end closed, and it is
+    /// scrolled to its end. Each resize of its document scrolls it up by `step`, as AppKit's clip view did on every
+    /// resize in the report. Then it is scrolled up by `step` once, and the readout says how many fits ran inside each
+    /// other: "list chase: depth=<n> doc=<pt> fit=<pt>".
+    static func debugChase(step: CGFloat, ui: SidebarUIState) -> String {
+        guard let list = shownList(ui: ui) else { return "no list" }
+        let clip = list.scrollView.contentView
+        let visible = clip.bounds.height
+        let fit = SidebarListHeight.document(contentBottom: list.contentBottom, visible: visible)
+        // Rows still show at the end (contentBottom below the top of what shows), so the room is kept, not dropped.
+        let room = min(visible * 0.8, list.contentBottom + visible - fit - 1)
+        guard room > step else { return "list too short (fit=\(Int(fit)) visible=\(Int(visible)))" }
+        list.document.setFrameSize(NSSize(width: list.document.frame.width, height: fit + room))
+        _ = debugScroll(toEnd: true, ui: ui)
+        let chase = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: list.document, queue: nil) { _ in
+            MainActor.assumeIsolated { clip.scroll(to: NSPoint(x: 0, y: clip.bounds.minY - step)) }
+        }
+        deepestFit = 0
+        clip.scroll(to: NSPoint(x: 0, y: clip.bounds.minY - step))
+        NotificationCenter.default.removeObserver(chase)
+        list.scrollView.reflectScrolledClipView(clip)
+        return "depth=\(deepestFit) doc=\(Int(list.document.frame.height)) fit=\(Int(fit))"
     }
 
     /// The document's height for the rows as laid out, never shorter than the bottom of what the list shows: a group or

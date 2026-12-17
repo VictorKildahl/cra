@@ -789,6 +789,12 @@ extension AppDelegate {
             if !SpaceListView.debugScroll(toEnd: to == "end", ui: main.sidebarUI) { CraLog.note("list scroll: no list") }
             return true
         }
+        // listChase=<step>: the list resized and scrolled inside its own fit, as in a 1.0.1 crash report
+        // (crash-sidebar-list-fit-recursion): "list chase: depth=<n> doc=<pt> fit=<pt>".
+        if let step = dict["listChase"].flatMap(Double.init) {
+            CraLog.note("list chase: \(SpaceListView.debugChase(step: CGFloat(step), ui: main.sidebarUI))")
+            return true
+        }
         if let r = dict["listRow"],
            let id = UUID(uuidString: r) ?? store.allTabs().first(where: { $0.tab?.url.contains(r) == true })?.id {
             CraLog.note("list row \(dict["label"] ?? r): \(SpaceListView.debugRowReadout(id, ui: main.sidebarUI))")
