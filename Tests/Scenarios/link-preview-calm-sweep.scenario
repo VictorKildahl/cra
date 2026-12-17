@@ -1,0 +1,29 @@
+# promise: #1811
+# The link preview keeps calm as the pointer crosses a list of links, as Chrome's status bubble (and Arc's) does: it
+# comes on screen only once the pointer stays on a link for 80 ms, so a quick sweep across six links shows it once,
+# for the link the pointer stops on; and once shown, a gap of less than 250 ms between two links keeps it up instead
+# of blinking it out and back. Cra showed and hid it on every link and every gap. The rule is CraCore LinkPreviewFade
+# (LinkPreviewFadeTests); this is the wiring: the preview over a page, the links coming as the page reports them.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://open?url=${ORIGIN}/link-hover.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+
+# Six links 40 ms apart, off each for 20 ms: the preview comes up once, for the last one.
+cra://debug?statusSweep=fast&links=6&step=40
+wait 1.5
+expect-log Cra link preview sweep fast: appeared=1 hid=0 shown=yes$
+
+# Shown, then two links 200 ms apart with 100 ms of nothing between: it stays up.
+cra://debug?statusSweep=gap&links=2&step=200
+wait 1.5
+expect-log Cra link preview sweep gap: appeared=0 hid=0 shown=yes$
+
+# Off the links for good: it goes.
+cra://debug?status=
+wait 1
+cra://debug?linkPreview=off
+expect-log Cra link preview off: shown=no
+reject-log fault:

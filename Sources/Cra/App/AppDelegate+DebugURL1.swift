@@ -564,6 +564,27 @@ extension AppDelegate {
             return true
         }
         if let st = dict["status"] { main.browserManager(statusMessage: st, tabID: nil); return true }
+        // statusSweep=<label>&links=<n>&step=<ms> (#1811): the pointer crossing n links one step apart, off each half a step
+        // before the next, the last one left under it; 600 ms after, "Cra link preview sweep <label>: appeared=<n> hid=<n>
+        // shown=yes|no", how often the preview came on screen and went during the sweep and whether it shows now.
+        if let label = dict["statusSweep"] {
+            let links = dict["links"].flatMap(Int.init) ?? 6, step = Double(dict["step"].flatMap(Int.init) ?? 40) / 1000
+            let target = main!
+            target.statusBubble?.resetCounts()
+            for i in 0..<links {
+                DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * step) {
+                    target.browserManager(statusMessage: "https://example.com/sweep/\(i + 1)", tabID: nil)
+                }
+                guard i < links - 1 else { continue }
+                DispatchQueue.main.asyncAfter(deadline: .now() + (Double(i) + 0.5) * step) {
+                    target.browserManager(statusMessage: "", tabID: nil)
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(links) * step + 0.6) {
+                CraLog.note(target.statusBubble?.sweepReadout(label) ?? "Cra link preview sweep \(label): none")
+            }
+            return true
+        }
         // linkPreview=<label>: what the link preview over the page shows (#689). linkPreviewKeys=<modifier
         // bits>: keys pressed or let go, as a flagsChanged event through the app's event queue. With target=little, the
         // newest Little Window's or Peek's preview and window (#1771). linkPreviewPlace=<label>: which pane's page the
