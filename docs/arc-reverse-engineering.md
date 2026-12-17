@@ -913,7 +913,8 @@ event's own screen location; `cra.log` gets `pip: move`, `pip: resize <edge> fro
 <edge> W×H → W×H` (with "asked" when Chromium kept another size) and `pip: overlay has no parent window`.
 Swiping (4 Nov, reported on X): Arc's PiP follows two fingers on the trackpad and is thrown into a screen corner;
 its placement enum is `screen(corner) | offscreen | absolute(rect)` with corners topLeft/topRight/bottomLeft/
-bottomRight next to spring presets firm/firmSlow/springy… (strings, Arc 1.171). [U] Its spring and how far a
+bottomRight next to spring presets firm/firmSlow/springy… (strings, Arc 1.171; their values are under "Arc's spring
+presets" in the Peek's springs section). [U] Which one it uses and how far a
 throw carries were not measured. Cra (`PictureInPictureThrow`, `PictureInPictureFlight` in CraCore): the window
 follows the scroll deltas (direction from `isDirectionInvertedFromDevice`), the speed of the last 80 ms projects
 the resting point with UIKit's 0.998/ms deceleration, the nearest corner of that screen's visible frame (10 pt
@@ -4631,6 +4632,81 @@ links, A near the top left and B near the bottom right, real HID Shift-clicks (`
   scrolled) and goes back there; out to the whole area when it's gone. Recorded the same way in a test copy: the card's left edge went .65,
   .77, .84, .91, .93, .98 of the way a frame apart (Arc .60, .77, .85, .91, .95, .97), its bottom edge .34,
   .59, .71, .80, .87, .91 (Arc .31, .54, .73, .82, .89, .94), and it closed back into the link.
+
+### Peek's springs, the page behind it, and Arc's spring presets (Arc 1.177.0, 17 Dec 2026, GitHub #1757 and #1826, static)
+Static only, on the arm64 slice of Arc 1.177.0: Swift field metadata (`__swift5_fieldmd`), `otool -oV` for the ivar
+offset variables, `objdump`, then Ghidra 12.2 headless (imported without analysis) on the functions named here.
+Nothing was run. Only names and numbers are taken from the binary, no code.
+
+Peek's card (#1757):
+- [S] The card is `ModalContent.ModalV2HostView`: `transitionView`, `transitionSourceImageView`, `cardView`,
+  `cardBorderView`, `transitionConfiguration` (`ModalV2TransitionConfiguration`: `sourceSnapshot: NSImage?`,
+  `sourceRectInWindow`, `sourceCornerRadius`, `shouldCrossfadeModalContent`), `layoutMode` (`ModalV2LayoutMode`:
+  `popover`, `fullbleed`), `expanded`, `isAnimating`, and `contentTugAmount` with a `Motion.SpringAnimation<CGPoint>`.
+- [S] One function plays both ways (0x10174776c). It stores its Bool in `expanded` and adds spring animations for
+  `transform`, `shadowPath`, `shadowOpacity`, `cornerRadius` and `opacity`. Its helper (0x100a1c4d0) takes a damping
+  ratio and a response: stiffness (2π / response)² · mass, damping 4π · ratio · mass / response, as the favorite
+  badge's above.
+- [S] The card's springs, picked by `expanded` and `layoutMode`:
+
+  | layoutMode | way | response | damping ratio | 95 % of the way | overshoot |
+  |---|---|---|---|---|---|
+  | popover | open | 0.245 | 0.865 | 147 ms | 0.44 % |
+  | popover | close | 0.225 | 0.895 | 143 ms | 0.18 % |
+  | fullbleed | open | 0.18 | 0.885 | 112 ms | 0.26 % |
+  | fullbleed | close | 0.18 | 0.9 | 115 ms | 0.15 % |
+
+- [S] The link's picture (`transitionSourceImageView`, `opacity`) has its own spring, damping ratio 0.95, with R the
+  card's response: opening 1 → 0 on response 0.5 · R with no delay; closing 0 → 1 on response 0.65 · R, beginning
+  0.35 · R after the card (0.079 s in a popover; "from ~0.07 s" in the recordings above).
+- [S] `shadowOpacity` goes to 0.3 open (0.475 fullbleed) and 0 closed, on the card's spring. The card's corner radius
+  is 8 (10 fullbleed).
+- [S] Closing (0x10174ef64) goes one of three ways: at once, with no animation; a fade of the whole card (0x101750d40:
+  `opacity` on a CABasicAnimation, 0.3 s, ease-out, key `fade_animation`); or back into the link on the springs above.
+- [S] `layoutMode` is written once, when the view is made (0x10174abb4), and both direct callers of
+  `ModalV2HostViewController`'s initializer pass `popover`. [I] So 1.177.0 shows no fullbleed Peek through a direct
+  call, and the 0.18 pair is unused or reached some other way.
+- [I] The recordings of 1.171 above fit these springs: sampled a frame apart at the best phase, the popover's close
+  gives .16, .34, .52, .66, .77, .85 against the measured .13, .31, .49, .64, .80, .88, and its open .62, .74, .83, .89,
+  .94, .97 against the left edge's .60, .77, .85, .91, .95, .97.
+- [I] `PeekLayout`'s fitted timings agree with these springs: within 0.07 of the way of the popover's open at every
+  60 Hz frame (0.01 from 117 ms on) and within 0.05 of its close (Cra all the way at 160 ms, Arc's spring at 0.98 at
+  167 ms). This compares the curves only, not which path a close takes in the app.
+- Not found: Peek's expand into a tab (#1827). The card itself never grows (the three ways above), and none of the 30
+  functions that make a CASpringAnimation in the executable animates it. Its motion is drawn somewhere not traced yet.
+
+The page behind a Peek (#1826), from `Arc.WindowContentViewController` (0x10042704c):
+- [S] The page card (`viewWithScrimInset`, anchor 0.5, 0.5) is scaled by 1 − 18 / its width across and
+  1 − 18 / its height down, a `transform` on its layer: 9 pt in on every side, whatever the window's size.
+- [S] Its opacity goes to 0.3. Other presentations leave the scale at 1 and use 0.3, 0.7 or 0.6 (a table at
+  0x1037035d8); which presentation takes which is not established.
+- [S] It draws back on the spring the card closes on (response 0.225, damping ratio 0.895) and comes back on the one
+  the card opens on (0.245, 0.865), read through two small getters (0x1017473cc, 0x1017473c0). The opacity runs on
+  the same spring, except one case where its response is 0.12; which case is not established.
+- [I] Cra (`PeekLayout`): `pageScale` 0.985 both ways, so 10.4 pt in at the sides of a 1381 pt wide page and 5.5 pt at
+  the top and bottom of a 736 pt tall one, where Arc's is 9 and 9 (0.987 × 0.976 at that size). `pageAlpha` 0.28
+  against 0.3, and ease-out cubic over 0.18 s in and 0.2 s out against the two springs (95 % at 143 ms and 147 ms).
+
+Arc's spring presets:
+- [S] `ARCUI.SpringAnimationStyle` has seven cases, `firm`, `firmSlow`, `firmExtraSlow`, `firmFast`, `springy`,
+  `springyFast`, `springyExtraFast`, and `Properties { dampingRatio, frequencyResponse }`. Their values are two tables
+  of seven Doubles read by case number: responses at 0x1036f69f0, damping ratios right after at 0x1036f6a28 (the
+  same pair is copied at 0x103743640, 0x1037436b8, 0x103746a08 and 0x10389baa0). 0x100a1c5bc reads entry N of both
+  and hands them to the spring helper 0x100a1c4d0.
+- [I] Swift numbers a payload-free enum's cases in the order they are written, so entry N is the Nth case:
+
+  | preset | response | damping ratio | 95 % of the way | overshoot |
+  |---|---|---|---|---|
+  | firm | 0.25 | 0.9 | 160 ms | 0.15 % |
+  | firmSlow | 0.35 | 0.9 | 224 ms | 0.15 % |
+  | firmExtraSlow | 1.25 | 0.9 | 799 ms | 0.15 % |
+  | firmFast | 0.15 | 0.95 | 104 ms | 0.01 % |
+  | springy | 0.28 | 0.63 | 118 ms | 7.8 % |
+  | springyFast | 0.18 | 0.8 | 97 ms | 1.5 % |
+  | springyExtraFast | 0.08 | 0.8 | 43 ms | 1.5 % |
+
+- Not established: which animations use which preset. Their helpers are reached indirectly, so a direct-call search
+  finds few callers (one passes `firm` to a layout constraint's `constant`, 0x1025293fc).
 
 ### Peek, the window's shadow and its edges (Arc 1.172.1, 6 Nov 2026, PR #222, offline Arc)
 Offline Arc (fake home, network blocked) in a 1100 × 760 pt window at 100,80, a Peek opened by a HID
