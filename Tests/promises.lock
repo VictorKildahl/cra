@@ -3765,6 +3765,11 @@
 #1748  Packages/CraCore/Tests/CraCoreTests/SidebarHoverRevealTests.swift::coverStaysOnUntilTheButtonsHaveFadedOut  27d8bfa9126a
 #1748  Packages/CraCore/Tests/CraCoreTests/SidebarHoverRevealTests.swift::hidingWhenNothingIsOutChangesNothing  30835a80e7f3
 #1748  Tests/Scenarios/sidebar-hover-reveal-arc.scenario  738edbe7f6c7
+#1750  Packages/CraCore/Tests/CraCoreTests/SidebarButtonPressTests.swift::backAndForwardPushTheirArrowTheWayItPoints  6953dde86618
+#1750  Packages/CraCore/Tests/CraCoreTests/SidebarButtonPressTests.swift::draggedOffTheButtonTheFillGrowsBack  76ceb1a62db8
+#1750  Packages/CraCore/Tests/CraCoreTests/SidebarButtonPressTests.swift::itTakesTheReportersHundredFiftyMilliseconds  d609d5c11bec
+#1750  Packages/CraCore/Tests/CraCoreTests/SidebarButtonPressTests.swift::theFillShrinksWhileHeldAndGrowsBack  2539f4ac76ea
+#1750  Tests/Scenarios/sidebar-button-press-arc.scenario  9d9dcb37cd41
 #1751  Tests/Scenarios/tab-container-split-little.scenario  4e55a1052288
 #1751  Tests/StoreTests.swift::aSplitPaneALinkOpensStaysInItsContainer  3e0792f04970
 #1752  Tests/Scenarios/tab-container-split-little.scenario  4e55a1052288

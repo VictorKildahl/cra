@@ -929,6 +929,32 @@ extension AppDelegate {
             CraLog.note("hover reveal \(label): \(field) " + SpaceListView.debugHoverReveal(ui: main.sidebarUI))
             return true
         }
+        // buttonPress=<name>: a press on the sidebar's button, handed to it as the pointer's would be (#1750): back, forward,
+        // reload, toggle, plus, library or space (the dock's first Space; its press goes to the dock, which tracks it).
+        // Logs "button press <name> held: fill=<scale> nudge=<pt>" while it is held, then lets go and logs "button press
+        // <name> let go: …", well before Back's history menu would open on the hold (ButtonHold.delay). The events go to
+        // the view itself: a scenario's window isn't key, and AppKit spends a click on bringing it forward.
+        if let name = dict["buttonPress"] {
+            guard let w = main.window, let t = (main.shell.sidebarHost as? SidebarView)?.debugPressTarget(name) else {
+                CraLog.note("button press \(name): missing")
+                return true
+            }
+            let r = t.view.convert(t.view.bounds, to: nil)
+            let at = NSPoint(x: r.midX, y: r.midY)
+            let receiver = name == "space" ? (t.view.superview ?? t.view) : t.view
+            func event(_ type: NSEvent.EventType) -> NSEvent? {
+                NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                   windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                                   pressure: type == .leftMouseDown ? 1 : 0)
+            }
+            if let down = event(.leftMouseDown) { receiver.mouseDown(with: down) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                CraLog.note("button press \(name) held: " + t.readout())
+                if let up = event(.leftMouseUp) { receiver.mouseUp(with: up) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { CraLog.note("button press \(name) let go: " + t.readout()) }
+            }
+            return true
+        }
         if let name = dict["urlFieldPress"] { main.debugURLFieldPress(name); return true }
         // The URL field edited in place (#344): a click on it, then typing and Return or Escape.
         if let step = dict["urlFieldEdit"] { main.debugURLFieldEdit(step); return true }

@@ -350,6 +350,10 @@ final class SidebarGlyphButton: NSView {
     /// card's are (TabHoverCardController).
     var takesFirstClick = false
     private let hold = ButtonHold()
+    /// The hover fill, on a layer of its own so a press shrinks it (#1750).
+    private var pressFill: SidebarPressFill!
+    /// Back and Forward push their arrow the way it points while held (#1750).
+    var pressKind = SidebarButtonPress.Kind.other
 
     init(symbol: String, size: CGFloat, height: CGFloat? = nil, iconSize: CGFloat, weight: NSFont.Weight = .medium, help: String,
          optionHelp: String? = nil, colors: SidebarColors, action: @escaping () -> Void) {
@@ -360,6 +364,7 @@ final class SidebarGlyphButton: NSView {
         wantsLayer = true
         layer?.cornerRadius = 7
         layer?.cornerCurve = .continuous
+        pressFill = SidebarPressFill(in: self)
         glyph.image = SidebarSymbols.image(symbol, size: iconSize, weight: weight)
         shownSymbol = symbol
         glyph.imageScaling = .scaleNone
@@ -542,11 +547,26 @@ final class SidebarGlyphButton: NSView {
         let fill = ((hovering || highlighted) && enabled ? colors.hoverFill : .clear).cgColor
         if fadesOnHover {
             let animate = hoverChanged && enabled && window != nil && !isHiddenOrHasHiddenAncestor
-            SidebarHoverFade.fill(fill, on: layer, fade: animate ? .button : nil)
+            SidebarHoverFade.fill(fill, on: pressFill.layer, fade: animate ? .button : nil)
         } else {
-            layer?.backgroundColor = fill
+            pressFill.layer.backgroundColor = fill
         }
     }
+
+    /// Held or let go (#1750): the fill shrinks about its middle and Back's and Forward's arrow moves the way it points.
+    private func setPressed(_ on: Bool, animated: Bool = true) {
+        let on = on && enabled
+        guard on != pressFill.pressed else { return }
+        pressFill.press(on, animated: animated && window != nil)
+        guard pressKind != .other, let g = glyph.layer else { return }
+        nudged = on ? SidebarButtonPress.nudge(pressKind) : 0
+        SidebarPressFill.move(g, keyPath: "transform.translation.x", to: nudged, animated: animated && window != nil)
+    }
+    /// How far the press moved the glyph (Refresh's turn moves its layer too, about the ring's centre).
+    private var nudged = 0.0
+
+    /// Scenarios (cra://debug?buttonPress=, #1750): "fill=<scale> nudge=<pt>", where the fill and the glyph are heading.
+    var debugPressReadout: String { "fill=\(pressFill.debugScale) nudge=\(String(format: "%+.1f", nudged))" }
 
     /// How far the glyph sits below the box's centre: Arc's title-row boxes stand 1 pt above the traffic lights, their
     /// glyphs on them (#1730).
@@ -563,6 +583,8 @@ final class SidebarGlyphButton: NSView {
 
     override func layout() {
         super.layout()
+        // The fill takes the corners the button is given (7 pt, or the dock's 6).
+        pressFill.place(in: bounds, corner: layer?.cornerRadius ?? 7)
         glyph.frame = bounds.offsetBy(dx: 0, dy: isFlipped ? glyphDrop : -glyphDrop)
         // The centre on a whole point of the window: a dragged sidebar width is fractional.
         let mid = convert(CGPoint(x: bounds.midX, y: bounds.midY - (isFlipped ? -glyphDrop : glyphDrop)), to: nil)
@@ -631,7 +653,7 @@ final class SidebarGlyphButton: NSView {
     }
 
     // Rows hide their buttons rather than remove them; a button shown again under the pointer is hovered.
-    override func viewDidHide() { hovering = false }
+    override func viewDidHide() { hovering = false; setPressed(false, animated: false) }
     override func viewDidUnhide() {
         viewDidMoveToWindow()
         if mark != nil { needsLayout = true }   // the row may have scrolled while hidden
@@ -649,15 +671,25 @@ final class SidebarGlyphButton: NSView {
 
     override func mouseDown(with event: NSEvent) {
         if repeatPress.down(event, owner: self) { return }
-        if hold.down(event, enabled: enabled, secondary: secondaryAction.map { f in { [weak self] in if let self { f(self) } } }) { return }
+        setPressed(true)
+        // A held press opens the history menu, which takes the release: the fill grows back as it opens.
+        if hold.down(event, enabled: enabled, secondary: secondaryAction.map { f in { [weak self] in
+            guard let self else { return }
+            self.setPressed(false)
+            f(self)
+        } }) { return }
         if turnsOnPress, enabled { glyph.pressTurn(true) }
     }
     override func mouseDragged(with event: NSEvent) {
         if repeatPress.dragged(event) { return }
-        if turnsOnPress, enabled { glyph.pressTurn(hitArea.contains(convert(event.locationInWindow, from: nil))) }
+        let inside = hitArea.contains(convert(event.locationInWindow, from: nil))
+        // Dragged off, the fill grows back, as a release there does nothing (SidebarButtonPress.scale).
+        setPressed(SidebarButtonPress.scale(pressed: true, inside: inside) != 1)
+        if turnsOnPress, enabled { glyph.pressTurn(inside) }
     }
     override func mouseUp(with event: NSEvent) {
         if repeatPress.up(event) { return }
+        setPressed(false)
         if turnsOnPress { glyph.pressTurn(false) }
         if hold.up() { return }
         if enabled, hitArea.contains(convert(event.locationInWindow, from: nil)) { action() }
