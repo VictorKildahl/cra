@@ -234,6 +234,16 @@ public struct MCPSessionKeeper {
         lastActivity.removeValue(forKey: owner)
     }
 
+    /// Ends all kept idle sessions matching `predicate` and returns their owner UUIDs.
+    public mutating func endAll(matching predicate: (SessionKey) -> Bool) -> [UUID] {
+        let targets = kept.keys.filter { owner in
+            guard connected[owner] == nil, let key = keys[owner] else { return false }
+            return predicate(key)
+        }
+        for owner in targets { end(owner) }
+        return targets
+    }
+
     public mutating func removeAll() {
         owners.removeAll(); keys.removeAll(); connected.removeAll(); lastActivity.removeAll(); kept.removeAll()
     }

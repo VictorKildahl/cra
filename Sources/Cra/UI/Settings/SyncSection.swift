@@ -2,16 +2,20 @@ import AppKit
 import SwiftUI
 
 /// Settings' first tab ▸ Sync: iCloud keeps the sidebar, the settings, the shortcuts and the easels the
-/// same on the user's Macs (SettingsSyncService); a folder a provider syncs is the other way.
+/// same on the user's Macs (SettingsSyncService), through the iCloud Documents container, or through CloudKit records
+/// (with iCloud Drive on or off) on a Mac whose "Sync through CloudKit" is on (#1670); a folder a provider syncs is the
+/// other way.
 /// Off, the card is one switch and "Use a folder instead…"; on, the state and Stop Syncing.
 /// The same bundle backs Export… and Import… for people with one Mac.
 struct SyncSection: View {
     @Environment(SettingsSyncService.self) private var sync
     @State private var importing: (URL, SyncBundleSummary)?
     @State private var notice: String?
+    @State private var showsDetails = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) { content }
+            .sheet(isPresented: $showsDetails) { CloudSyncDetailsSheet { showsDetails = false }.environment(sync) }
             .alert("Use the sidebar from your other Mac?", isPresented: Binding(get: { sync.pendingChoice != nil }, set: { _ in })) {
                 Button("Use That Sidebar") { sync.useRemote() }
                 Button("Replace It with This Mac’s") { sync.useLocal() }
@@ -34,8 +38,8 @@ struct SyncSection: View {
         SettingsFeatureCard {
             SettingsPlainRow(SettingsTab.syncSwitch,
                                detail: sync.iCloudAvailable
-                                   ? "Your spaces, pinned tabs, favorites, easels, settings and shortcuts stay the same on every Mac signed in to this iCloud account."
-                                   : iCloudUnavailableReason,
+                                   ? (sync.cloudAvailability ?? .documents).switchDetail
+                                   : sync.cloudAvailability?.reason ?? iCloudUnavailableReason,
                                trailing: {
                 Toggle(SettingsTab.syncSwitch, isOn: Binding(get: { sync.location == .iCloud }, set: { on in on ? enableICloud() : sync.disable() }))
                     .settingsSwitch().labelsHidden()
@@ -43,6 +47,20 @@ struct SyncSection: View {
             }) {
                 // macOS doesn't tell apps which Apple Account is signed in; System Settings shows it.
                 Button("iCloud Settings…") { NSWorkspace.shared.open(Self.appleAccountSettings) }
+            }
+            // Per Mac, off by default until CloudKit is the only way (#1670, CloudKitSwitch). Takes effect at once.
+            SettingsCardDivider()
+            SettingsPlainRow("Sync through CloudKit",
+                             detail: "Syncs even with iCloud Drive off. While iCloud Drive is on, your other Macs and iPhone keep syncing with this Mac either way.",
+                             trailing: {
+                Toggle("Sync through CloudKit", isOn: Binding(get: { sync.cloudKitSwitch.usesCloudKit }, set: { sync.setThroughCloudKit($0) }))
+                    .settingsSwitch().labelsHidden()
+                    .disabled(!sync.cloudKitSwitch.canChange)
+            }) {
+                // Wraps like the detail above it: one line cut "The signed rele…" at the window's width.
+                if let note = sync.cloudKitSwitch.note {
+                    Text(note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             }
             if case .folder(let path)? = sync.location {
                 SettingsCardDivider()
@@ -71,6 +89,10 @@ struct SyncSection: View {
                     if !sync.otherDevices.isEmpty {
                         Text("Also on " + sync.otherDevices.joined(separator: ", ")).font(.system(size: 13)).foregroundStyle(.secondary)
                     }
+                    // CloudKit: what the rounds did, Copy Report and Fetch Everything Again (#1670).
+                    if sync.cloud != nil, sync.location == .iCloud {
+                        Button("Details…") { showsDetails = true }
+                    }
                 }
             }
             SettingsCardDivider()
@@ -88,14 +110,17 @@ struct SyncSection: View {
 
     static let appleAccountSettings = URL(string: "x-apple.systempreferences:com.apple.systempreferences.AppleIDSettings")!
 
+    /// With iCloud Drive off, it points at Sync through CloudKit when that could turn on.
     private var iCloudUnavailableReason: String {
-        ICloudSyncUnavailable.reason(hasIdentity: FileManager.default.ubiquityIdentityToken != nil)
+        sync.cloudKitSwitch.unavailableLine(hasIdentity: FileManager.default.ubiquityIdentityToken != nil)
     }
 
     private var status: String {
         if let error = sync.error { return error }
         if sync.awaitingDownload { return "Waiting for iCloud to download your other Mac’s sidebar…" }
         if sync.pendingChoice != nil { return "Waiting for your choice" }
+        // CloudKit: "Synced" only once every change here is in iCloud (CloudSyncProgress).
+        if sync.location == .iCloud, let line = sync.cloudProgress?.line { return line }
         guard let date = sync.lastSync else { return "Not synced yet" }
         return "Synced " + Self.relative.localizedString(for: date, relativeTo: Date())
     }

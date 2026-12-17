@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import select
 import socket
 import struct
@@ -523,6 +524,7 @@ try:
     name_ref = next(e["ref"] for e in snapshot["elements"] if e["role"] == "textbox" and e["name"].casefold() == "your name")
     again = value(client.tool("page_snapshot", {"tabId": tab}))
     check("snapshot keeps stable refs", name_ref in [e.get("ref") for e in again["elements"]])
+    check("snapshot refs use compact e-<8hex>-<seq> format", bool(re.fullmatch(r"e-[0-9a-f]{8}-[1-9][0-9]*", name_ref)), name_ref)
     check("snapshot omits value properties", all("value" not in e for e in snapshot["elements"]))
     value(input_tool("page_fill", "#name", text="snapshot-private-marker"))
     masked = value(client.tool("page_snapshot", {"tabId": tab}))
@@ -922,18 +924,6 @@ try:
     read_tab = value(client.tool("tab_open", {"url": url + "/read-selector"}))["tabId"]
     eventually(lambda: any(t["id"] == read_tab and t["loaded"] for t in tabs(client)))
     value(client.tool("page_wait", {"tabId": read_tab, "url": url + "/read-selector"}))
-    excerpt = value(client.tool("page_read", {"tabId": read_tab, "selector": "#root-link", "maxChars": 4, "links": False}))
-    check("short text read omits links and preserves pagination", excerpt["text"] == "Root" and excerpt["nextOffset"] == 4 and "links" not in excerpt)
-    borrowed = client.tool("tabs_read", {"tabIds": [read_tab, tab], "selector": "#root-link"})["result"]
-    rows = [json.loads(item["text"]) for item in borrowed["content"]]
-    check("parallel reads preserve order, partial errors and borrowed tabs",
-          not borrowed["isError"] and rows[0]["text"] == "Root Link Label" and "error" in rows[1]
-          and {read_tab, tab} <= {item["id"] for item in tabs(client)}, rows)
-    before_read = {item["id"] for item in tabs(client)}
-    temporary = client.tool("tabs_read", {"urls": [url + "/read-selector", url], "selector": "#root-link"})["result"]
-    rows = [json.loads(item["text"]) for item in temporary["content"]]
-    check("temporary reads close their own pages on success and error",
-          rows[0]["text"] == "Root Link Label" and "error" in rows[1] and before_read == {item["id"] for item in tabs(client)}, rows)
     default_read = value(client.tool("page_read", {"tabId": read_tab}))
     check("default page_read without selector keeps whole-document behavior",
           "Scoped Article" in default_read["text"] and "SIBLING_ONLY_TEXT" in default_read["text"]

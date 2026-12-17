@@ -4131,3 +4131,36 @@ final class CookieBannerScrollTests: BrowserTestCase {
         XCTAssertFalse(heading.isHittable, "scrolled past the heading")
     }
 }
+
+/// The page menu's type as Arc Search's (#1744): the address 14 pt medium and the rows 16 pt medium (they were 18 pt
+/// regular, bigger and lighter than Arc's), and the tile labels in Arc's grey. `-CraMenuTypeReadout YES` reads the
+/// fonts and colour off the drawn labels into the hidden `menu-type` element.
+final class MenuTypeTests: BrowserTestCase {
+    // promise: #1744
+    func testTheMenusTypeIsArcSearchs() {
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraMenuTypeReadout", "YES"])
+        waitForPage("First")
+        app.buttons["bar-menu"].tap()
+        let type = app.descendants(matching: .any)["menu-type"]
+        XCTAssertTrue(type.waitForExistence(timeout: 5))
+        XCTAssertEqual(type.value as? String, "host 14 medium; row 16 medium; tile 11 medium grey")
+    }
+}
+
+/// The synced Spaces' rows as Arc Search's (#1744): the reporter thought them bigger and heavier, then found an Arc Search
+/// screenshot of them, and measured they are the same. The readout says what the rows are drawn with.
+final class SyncedRowTypeTests: BrowserTestCase {
+    // promise: #1744
+    func testTheSyncedRowsTypeIsArcSearchs() {
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraSyncDir", "demo", "-CraSyncedRowTypeReadout", "YES"])
+        waitForPage("First")
+        app.buttons["bar-tabs"].tap()
+        XCTAssertTrue(app.buttons["bar-spaces"].waitForExistence(timeout: 5))
+        app.buttons["bar-spaces"].tap()
+        let noThanks = app.buttons["share-prompt-no-thanks"]
+        if noThanks.waitForExistence(timeout: 8) { noThanks.tap() }
+        let type = app.descendants(matching: .any)["synced-row-type"]
+        XCTAssertTrue(type.waitForExistence(timeout: 5))
+        XCTAssertEqual(type.value as? String, "title 18 regular; icon 21 at x 29; title at x 61; rows 56 apart")
+    }
+}

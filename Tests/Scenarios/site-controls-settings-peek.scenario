@@ -1,0 +1,32 @@
+# promise: #1815
+# The Site Control Center's way to Chromium's settings for the site opens them in a Peek over the page, as Arc
+# 1.177 does (giladgd's recording, 16 Dec 2026), from the "…" menu's All Site Settings and from the "More" that
+# hovering the Settings header shows. That "More", like the other headers' "Manage", fades in over 0.1 s.
+# Cra opened the settings as a tab of their own, and its Settings header showed nothing.
+budget rss=800 stalls50=20
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=site
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?siteControls=1
+wait 1
+cra://debug?siteControlsPress=More:All%20Site%20Settings
+expect-log site controls more menu picked All Site Settings
+wait 2
+cra://debug?peeks=menu
+expect-log Cra peeks menu: shown .*chrome://settings/content/siteDetails\?site=http%3A%2F%2F127%2E0%2E0%2E1
+cra://action/closeTab
+wait 1
+cra://debug?peeks=closed
+expect-log Cra peeks closed: none$
+
+cra://debug?siteControls=1
+wait 1
+cra://debug?siteControlsPress=Section:Settings
+expect-log site controls section Settings: More halfway=0\.[1-9][0-9] shown=1\.00$
+wait 2
+cra://debug?peeks=header
+expect-log Cra peeks header: shown .*chrome://settings/content/siteDetails\?site=http%3A%2F%2F127%2E0%2E0%2E1

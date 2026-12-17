@@ -13,6 +13,7 @@ page-live-connections.patch
 safe-browsing-update-interval.patch
 safe-browsing-launch-update.patch
 settings-no-on-startup.patch
+settings-like-arc.patch
 speech-on-device.patch
 webauthn-keychain-access-group.patch
 extension-install-ui-null-tab.patch
@@ -94,9 +95,7 @@ extension-shared-remove-hint.patch
 cra-page-host-tab-strip.patch
 cra-allocator-zone-fallback.patch
 cra-service-worker-bfcache-evict.patch
-blink-webxr-swap-chain-uaf.patch
 blink-xr-camera-update-uaf.patch
-blink-replaced-selection-resource-subtree.patch
 cra-dialog-dismissal-detached-contents.patch
 cra-extension-install-prompt.patch
 cra-page-enable-detached-host.patch
@@ -113,3 +112,5 @@ cra-dialog-closed-frame-gone.patch
 cra-notifications-modern-client.patch
 cra-returning-page-loads-fresh.patch
 cra-adaptive-dark-mode.patch
+cra-tabs-shown-index.patch
+cra-secure-input-field-blur.patch

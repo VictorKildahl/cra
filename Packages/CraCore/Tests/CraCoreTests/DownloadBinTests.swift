@@ -92,3 +92,11 @@ struct DownloadBinTests {
         #expect(!DownloadBin.flies(windowVisible: true, onActiveSpace: true, libraryShown: false))
     }
 }
+
+@Suite struct DownloadBinNoCheckTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1747"))
+    func theBadgeGoesWithNoCheck() {
+        #expect(!DownloadBin.marksFinish(finished: true))
+        #expect(!DownloadBin.marksFinish(finished: false))
+    }
+}

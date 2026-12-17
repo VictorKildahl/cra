@@ -47,9 +47,8 @@ extension DownloadHistory {
 
     typealias Listed = DownloadList.Listed
 
-    /// Arc 1.170 listed every recent download it still had on disk (four, oldest at the
-    /// top); how many it shows at most was not observed.
-    static let listLimit = 5
+    /// Arc lists the four newest downloads, oldest at the top (#1747).
+    static let listLimit = DownloadsTrayPlacement.rows
 
     /// The hover list: newest downloads, oldest first: files still on disk, and running, failed
     /// or cancelled ones. An incognito window's lists only its own, a normal window's none of them (#899).
@@ -73,7 +72,8 @@ extension DownloadHistory {
     /// Chromium's report on a download: running ones update their row, a finished one leaves for
     /// `add(path:)`, a failed or cancelled one stays listed for this session.
     func report(id: UInt32, name: String, path: String, received: Int64, total: Int64, percent: Int,
-                complete: Bool, cancelled: Bool, failed: Bool, paused: Bool = false, incognito: Bool = false, now: Date = Date()) {
+                complete: Bool, cancelled: Bool, failed: Bool, paused: Bool = false, incognito: Bool = false, url: String = "",
+                now: Date = Date()) {
         if complete {
             if live.contains(where: { $0.id == id }) { lastEnded = now }
             live.removeAll { $0.id == id }
@@ -83,6 +83,7 @@ extension DownloadHistory {
         var l = live.first { $0.id == id } ?? Live(id: id, name: name, path: path, started: now, received: received, total: total,
                                                     percent: percent, updated: now)
         l.incognito = incognito
+        if let host = URL(string: url)?.host, !host.isEmpty { l.host = host }
         if l.sampleAt == .distantPast {
             (l.sampleBytes, l.sampleAt) = (received, now)
         } else if let speed = DownloadRow.speed(fromBytes: l.sampleBytes, at: l.sampleAt, toBytes: received, at: now) {

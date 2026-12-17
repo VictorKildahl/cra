@@ -76,6 +76,8 @@
 #                               Little Window's close button, only if that window is in front there; needs a screen
 #                               (requires screen), as Cra comes forward for it as for a mouse (#659)
 #   click little-puzzle         a real click the same way on the newest Little Window's puzzle piece (#1157)
+#   click little-bar|little-page [n]  a real click the same way on the empty strip of a Little Window's bar or the
+#                               middle of its page: the nth (oldest first), else the newest (#1698)
 #   space previous              a real ⌃← through the window server (scripts/hid-key/key.m), as a swipe does: from the copy's
 #                               full-screen Space to the desktop beside it; needs a screen (requires screen) (#1275)
 #   app previous                a real ⌘⇥ the same way, back to the app before the one in front: the copy, after `cover`
@@ -893,6 +895,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       case "${2:-}" in
         little-close) ask="littleClose=point"; mark="little close point:" ;;
         little-puzzle) ask="littlePuzzle=point"; mark="little puzzle point:" ;;
+        little-bar|little-page) ask="littleSpot=${2#little-}${3:+&window=$3}"; mark="little spot point:" ;;
         toolbar-empty) ask="toolbarDoubleClick=point"; mark="toolbar empty point:" ;;
         page-top) ask="pageTop=point"; mark="page top point:" ;;
         screen-top) ask="screenTop=point"; mark="screen top point:" ;;

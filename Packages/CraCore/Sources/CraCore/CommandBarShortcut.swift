@@ -29,4 +29,15 @@ public enum CommandBarShortcut {
         !openedBar && closesBar(openBefore: openBefore, openAfter: openAfter, tabBefore: tabBefore, tabAfter: tabAfter,
                                 spaceChanged: spaceChanged)
     }
+
+    /// The tab switcher's shortcuts: ⌃Tab, ⌃⇧Tab and their every-space forms.
+    public static let switcherActions: Set<String> = ["recentTab", "recentTabBackward", "recentTabAllSpaces",
+                                                      "recentTabAllSpacesBackward"]
+
+    /// Whether a shortcut closes the open bar as soon as it is pressed, before it runs (#1759, giladgd: in Arc ⌃Tab
+    /// closes the ⌘T bar). The tab switcher's do: while ⌃ is held the switcher is up and the tab changes only when ⌃ is
+    /// let go, after `closesBar` has looked, so the bar stayed open under the switcher and then over the tab it chose.
+    public static func closesBarAtOnce(action: String, openBefore: Bool) -> Bool {
+        openBefore && switcherActions.contains(action)
+    }
 }

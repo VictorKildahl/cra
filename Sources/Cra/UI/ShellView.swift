@@ -55,26 +55,46 @@ final class ShellView: NSView {
     let headerStripView = HeaderOverrideStripView()
     private var headerBannerSummary: BrowserHeaders.BannerSummary?
     private var headerBannerDismissed = false
-    /// A Peek fades the page above this fill, even where the material skips blur under an opaque card.
+    /// A Peek fades the page above this fill, even where the material skips blur under an opaque card. The fill
+    /// is the card's own ground: it draws back with the card (#1826: it stayed the content area's full size, so
+    /// the card looked as large as ever and only the page inside it shrank).
     private let peekGround = NSView()
+    private let peekGroundFill = CALayer()
     private var peekGroundRelease: DispatchWorkItem?
     var hasPeekGround: Bool { !peekGround.isHidden }
 
-    func setPeekGround(_ color: NSColor?, after duration: TimeInterval) {
+    func setPeekGround(_ color: NSColor?, scale: CGSize = CGSize(width: 1, height: 1), spring: PeekControlLook.Spring?) {
         peekGroundRelease?.cancel()
         peekGroundRelease = nil
         if let color {
             peekGround.frame = contentContainer.frame
-            peekGround.layer?.cornerRadius = paneCornerRadius
-            peekGround.layer?.backgroundColor = color.withAlphaComponent(1).cgColor
+            syncPeekGroundFill()
+            peekGroundFill.backgroundColor = color.withAlphaComponent(1).cgColor
             peekGround.isHidden = false
-        } else if duration > 0 {
+        } else if let spring {
             let release = DispatchWorkItem { [weak self] in self?.peekGround.isHidden = true }
             peekGroundRelease = release
-            DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: release)
+            DispatchQueue.main.asyncAfter(deadline: .now() + PeekTransition.settles(spring), execute: release)
         } else {
             peekGround.isHidden = true
         }
+        PeekTransition.scaleBackdrop(peekGround, around: CGPoint(x: peekGround.bounds.midX, y: peekGround.bounds.midY),
+                                     to: scale, spring: spring)
+    }
+
+    private func syncPeekGroundFill(radius: CGFloat? = nil) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        peekGroundFill.frame = peekGround.bounds
+        peekGroundFill.cornerRadius = radius ?? paneCornerRadius
+        CATransaction.commit()
+    }
+
+    /// `cra://debug?peekShown`: how far the card's ground behind a Peek draws in at its sides and at its top and bottom,
+    /// e.g. "9.0,9.0" (#1826); nil without one.
+    var peekGroundInset: CGSize? {
+        guard hasPeekGround, let layer = peekGround.layer else { return nil }
+        return PeekTransition.inset(of: layer)
     }
     /// Pane cards in pane order (one card, `noTabID`, when nothing is selected).
     private(set) var paneCards: [PaneCardView] = []
@@ -640,6 +660,8 @@ final class ShellView: NSView {
         vibrancy.appearance = NSAppearance(named: t.darkBlur ? .darkAqua : .aqua)
     }
     var statusVisible = false
+    /// The pane whose page has the link under the pointer: the link preview sits over it, not over the focused one (#1771).
+    var statusPaneID: UUID?
     var findVisible = false
     private var trackingArea: NSTrackingArea?
 
@@ -696,6 +718,7 @@ final class ShellView: NSView {
         addSubview(backgroundHost)
         peekGround.wantsLayer = true
         peekGround.isHidden = true
+        peekGround.layer?.addSublayer(peekGroundFill)
         addSubview(peekGround)
         contentContainer.wantsLayer = true
         contentContainer.layer?.backgroundColor = NSColor.clear.cgColor
@@ -1003,6 +1026,9 @@ final class ShellView: NSView {
 
     /// Shows the empty pane a dropped tab or link would become (nil takes it away), with the
     /// others making room as in Arc: the same move a pane being added makes.
+    /// `cra://debug?dropSlot`: how long the last change of the drop room slid for (0: it jumped), #1828.
+    private(set) var lastDropSlotMotion: TimeInterval = 0
+
     func setDropPreview(_ preview: SplitDropProposal.Target?, animated: Bool = true) {
         let preview = preview?.opensRegion == true ? preview : nil
         guard preview != dropPreview else { return }
@@ -1021,20 +1047,23 @@ final class ShellView: NSView {
                                           : NSRect(x: f.minX, y: f.midY, width: f.width, height: 0)
             dropRegion.alphaValue = 0
         }
-        guard animated, SplitPaneLayout.Constants.transitionDuration > 0, window != nil else {
+        let duration = SplitPaneLayout.Constants.dropSlotDuration, timing = SplitPaneLayout.Constants.dropSlotTiming
+        guard animated, duration > 0, window != nil else {
+            lastDropSlotMotion = 0
             if preview == nil { dropRegion.removeFromSuperview() }
             needsLayout = true
             return
         }
+        lastDropSlotMotion = duration
         for c in paneCards {
             guard let f = target.frames[c.tabID] else { continue }
             c.frozenWebBounds = NSRect(x: 0, y: 0, width: f.width, height: max(0, f.height - barInset(c, panes: paneCards.count, fullscreen: contentFullscreen)))
         }
         animatingPanes = true
-        onAnimatePaneFrames?(paneWebFrames(target), SplitPaneLayout.Constants.transitionDuration, SplitPaneLayout.Constants.transitionTiming)
+        onAnimatePaneFrames?(paneWebFrames(target), duration, timing)
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = SplitPaneLayout.Constants.transitionDuration
-            ctx.timingFunction = SplitPaneLayout.Constants.transitionTiming
+            ctx.duration = duration
+            ctx.timingFunction = timing
             ctx.allowsImplicitAnimation = true
             for c in paneCards { if let f = target.frames[c.tabID] { c.animator().frame = f } }
             if let f = target.frames[Self.dropRegionID] {
@@ -1644,7 +1673,7 @@ final class ShellView: NSView {
             headerStripView.isHidden = true
         }
         contentContainer.frame = contentFrame
-        if hasPeekGround { peekGround.frame = contentFrame; peekGround.layer?.cornerRadius = f.cornerRadius }
+        if hasPeekGround { peekGround.frame = contentFrame; syncPeekGroundFill(radius: f.cornerRadius) }
         if sidebarSide == .right { (window as? CraWindow)?.positionTrafficLights() }
         placeLoadingIndicator(over: contentFrame)
         cardCornerRadius = f.cornerRadius
@@ -1780,8 +1809,12 @@ final class ShellView: NSView {
             }
         }
         statusHost.isHidden = !statusVisible
+        // Over the page of the link, which in a split need not be the focused one (#1771).
+        let statusCard = statusPaneID.flatMap(card(for:)).flatMap { $0 === focus ? nil : $0 }
+        let statusInContainer = statusCard.map { contentContainer.convert($0.webArea.frame, from: $0) } ?? webInContainer
+        let sb = overlayParent === contentContainer ? statusInContainer : NSRect(origin: .zero, size: statusInContainer.size)
         // In the overlay panel this fills it: the panel is just this strip of the page (#346).
-        statusHost.frame = StatusBubbleStrip.frame(inPage: wb)
+        statusHost.frame = StatusBubbleStrip.frame(inPage: sb)
         if findHost.superview === overlayParent {
             let size = CraMetrics.findBarSize, inset = CraMetrics.findBarInset
             findHost.isHidden = !findVisible
@@ -1934,7 +1967,7 @@ final class ShellView: NSView {
         let content = SidebarSlidePage.frame(from: s.fromContent, to: s.toContent, progress: p)
         if !sidebarDetached { sidebarHost.frame = SidebarSlidePage.frame(from: s.fromSidebar, to: s.toSidebar, progress: p) }
         contentContainer.frame = content
-        if hasPeekGround { peekGround.frame = content }
+        if hasPeekGround { peekGround.frame = content; syncPeekGroundFill() }
         loadingIndicator.frame = loadingIndicatorFrame(over: content)
         layoutContentChildren()
         slideAlongside?(p)

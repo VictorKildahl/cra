@@ -630,14 +630,7 @@ public enum MCPCommandLine {
 
         ## A task
 
-        For several pages, request only the text you need. Temporary pages close automatically.
-
-        ```sh
-        \(c) tabs_read '{"urls":["https://example.com/a","https://example.com/b"],"selector":"main","maxChars":1200}'
-        ```
-
-        For interactive work, use a background tab of your own. Combine known steps with page_batch and finish
-        with a wait or read. compact=true skips intermediate change reports and returns the last result or failure.
+        Work in a background tab of your own; it never takes the user's screen.
 
         ```sh
         \(c) tab_open url=https://example.com
@@ -658,7 +651,7 @@ public enum MCPCommandLine {
         - Several steps in one command:
 
         ```sh
-        \(c) page_batch '{"tabId": "<id>", "compact": true, "steps": [{"tool": "page_fill", "arguments": {"ref": "e7", "text": "ana@example.com"}}, {"tool": "page_press", "arguments": {"key": "Enter"}}]}'
+        \(c) page_batch '{"tabId": "<id>", "steps": [{"tool": "page_fill", "arguments": {"ref": "e7", "text": "ana@example.com"}}, {"tool": "page_press", "arguments": {"key": "Enter"}}]}'
         ```
 
         - A page's JavaScript dialog (alert, confirm, prompt) stops the page tools on that tab until answered:

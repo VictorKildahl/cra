@@ -240,7 +240,10 @@ struct DesignSidebarPage: View {
     /// One of Tab size's three sliders (Height, Text, Corners), named in front of it.
     private func sliderLine<Slider: View>(_ name: String, @ViewBuilder slider: () -> Slider) -> some View {
         HStack(spacing: 6) {
+            // The name keeps its own width, so the slider beside it gives way, not the word ("Corner" over "s").
             Text(name).font(.system(size: 11)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: true, vertical: false)
+                .settingsLabelLines(name, fontSize: 11)
             slider()
         }
     }

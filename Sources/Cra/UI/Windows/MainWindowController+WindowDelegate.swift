@@ -36,7 +36,7 @@ extension MainWindowController {
         // The hop from windowDidResize does not wait for AppKit's layout, and the page's frame is set only when its card
         // is laid out (PaneCardView.layout): a toast placed on the frame from before the resize stayed there.
         shell.layoutSubtreeIfNeeded()
-        if peekVeil.isOn { applyPeekVeil(duration: 0) }
+        if peekVeil.isOn { applyPeekVeil(animated: false) }
         toast.follow(page: shell.webContainer.convert(shell.webContainer.bounds, to: nil), in: window)
     }
 

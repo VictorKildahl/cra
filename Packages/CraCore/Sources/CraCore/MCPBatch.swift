@@ -3,14 +3,13 @@ import Foundation
 /// Each step runs against the same tab with its own permission checks and lease.
 @MainActor
 public enum MCPBatch {
-    public static func run(_ steps: [[String: Any]], on id: UUID, compact: Bool = false, disabledTools: () -> Set<String>,
+    public static func run(_ steps: [[String: Any]], on id: UUID, disabledTools: () -> Set<String>,
                            canContinue: () -> Bool, perform: (String, [String: Any]) async -> [String: Any]) async -> [String: Any] {
         var content: [[String: Any]] = []
         var rows: [[String: Any]] = []
         var failed = false
         for (index, step) in steps.enumerated() {
             let tool = step["tool"] as? String ?? ""
-            let intermediate = compact && index < steps.count - 1
             let start = content.count
             var row: [String: Any] = ["step": index + 1, "tool": tool, "contentStart": start]
             defer {
@@ -19,11 +18,7 @@ public enum MCPBatch {
             }
             guard !failed, canContinue() else {
                 row["status"] = "not_run"
-                if compact && !failed {
-                    failed = true
-                    content.append(["type": "text", "text": "Stopped before step \(index + 1). Inspect the preceding outcomes before continuing."])
-                }
-                if !compact { content.append(["type": "text", "text": "\(index + 1). \(tool): not run"]) }
+                content.append(["type": "text", "text": "\(index + 1). \(tool): not run"])
                 continue
             }
             var stepArguments = step["arguments"] as? [String: Any] ?? [:]
@@ -41,9 +36,6 @@ public enum MCPBatch {
             } else if let problem = MCPProtocol.problem(name: tool, arguments: stepArguments) {
                 result = MCPProtocol.content(problem, failed: true)
             } else {
-                if intermediate, MCPProtocol.changeTools.contains(tool), stepArguments["changes"] == nil {
-                    stepArguments["changes"] = false
-                }
                 ran = true
                 result = await perform(tool, stepArguments)
             }
@@ -57,9 +49,6 @@ public enum MCPBatch {
                 row["status"] = unknown ? "unknown" : "failed"
             } else {
                 row["status"] = "succeeded"
-            }
-            if intermediate && !failed && stepArguments["changes"] as? Bool != true && structured?["blocker"] == nil {
-                continue
             }
             for item in result["content"] as? [[String: Any]] ?? [] {
                 if item["type"] as? String == "text" { content.append(["type": "text", "text": "\(index + 1). \(tool)\(failed ? " failed" : ""): " + (item["text"] as? String ?? "")]) }

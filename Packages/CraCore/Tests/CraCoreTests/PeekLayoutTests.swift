@@ -240,4 +240,62 @@ struct PeekLayoutTests {
         #expect(abs(back.width - f.width) < 1e-9 && abs(back.height - f.height) < 1e-9)
         #expect(PeekLayout.fraction(of: r, in: .zero) == nil)
     }
+
+    /// A Peek closed with its button, a key or a click behind it closes as Arc's does, in 0.16 s, already a good way
+    /// home a third of the way in; only a close that carries on from a swipe takes the slower, eased path (#1757: every
+    /// close into a link took 0.27 s with a slow start, and Cra's Peek closed visibly later than Arc's).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1757"))
+    func aPeekClosesAsFastAsArcsUnlessItCarriesOnFromASwipe() {
+        let link = PeekLayout.CloseTarget.link(Self.link), area = PeekLayout.CloseTarget.area(Self.card.insetBy(dx: -40, dy: -40))
+        #expect(PeekLayout.closeDuration(to: link, swiped: false) == 0.16)
+        #expect(PeekLayout.closeDuration(to: area, swiped: false) == 0.16)
+        #expect(PeekLayout.closeDuration(to: link, swiped: true) == PeekLayout.originCloseDuration)
+        let start = PeekLayout.Moment(frame: Self.card, sourceOpacity: 0, buttonsOpacity: 1)
+        let end = PeekLayout.closing(from: start, to: link, swiped: false, at: 0.16)
+        #expect(end.frame == Self.link && end.sourceOpacity == 1 && end.buttonsOpacity == 0)
+        // A third of the way in, more than a third of the way home (the eased swipe path is barely moving then).
+        let third = PeekLayout.closing(from: start, to: link, swiped: false, at: 0.16 / 3)
+        let shrunk = (Self.card.width - third.frame.width) / (Self.card.width - Self.link.width)
+        #expect(shrunk > 0.33, "\(shrunk)")
+        let eased = PeekLayout.closing(from: start, to: link, swiped: true, at: 0.16 / 3)
+        #expect((Self.card.width - eased.frame.width) / (Self.card.width - Self.link.width) < shrunk)
+        // Out to the area, the buttons keep their column.
+        let column = CGRect(x: 10, y: 10, width: 40, height: 100)
+        var held = start
+        held.column = column
+        #expect(PeekLayout.closing(from: held, to: area, swiped: false, at: 0.05).column == column)
+    }
+}
+
+/// The card behind a Peek, as Arc 1.177 draws it (#1826): the whole card draws back, and it turns see-through
+/// rather than darker, so a dark theme is what makes it look dark.
+struct PeekBackdropCardTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1826"))
+    func theWholeCardDrawsBackAndTurnsSeeThrough() {
+        let veiled = PeekLayout.backdrop(veiled: true, edgeToEdge: false)
+        let size = CGSize(width: 1381, height: 736)
+        #expect(veiled.inset == PeekLayout.pageInset && veiled.scale(of: size).width < 1)
+        #expect(veiled.alpha == PeekLayout.pageAlpha && veiled.alpha < 1)
+        // Edge to edge there is no card to draw back, only the fade.
+        #expect(PeekLayout.backdrop(veiled: true, edgeToEdge: true).scale(of: size) == CGSize(width: 1, height: 1))
+        #expect(PeekLayout.backdrop(veiled: false, edgeToEdge: false) == .init(alpha: 1, inset: 0))
+    }
+
+    /// Arc 1.177's binary (Aawegg, 17 Dec 2026): the page card goes 9 pt in on every side at any size, by
+    /// 1 − 18 / width across and 1 − 18 / height down, to 0.3, on the card's close spring and back on its open one.
+    /// Cra's 0.985 both ways put a 1381 × 736 pt page 10.4 pt in at the sides and 5.5 pt at the top and bottom.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1826"), arguments: [CGSize(width: 1381, height: 736), CGSize(width: 700, height: 500), CGSize(width: 2400, height: 1300)])
+    func theCardGoesNinePointsInOnEverySide(size: CGSize) {
+        let scale = PeekLayout.backdrop(veiled: true, edgeToEdge: false).scale(of: size)
+        let bounds = CGRect(origin: .zero, size: size)
+        let center = CGPoint(x: bounds.midX, y: bounds.midY)
+        let t = PeekLayout.backdropTransform(scale: scale, around: center, anchor: center)
+        let corner = CGPoint(x: -center.x, y: -center.y).applying(t)
+        #expect(abs(corner.x + center.x - 9) < 1e-9 && abs(corner.y + center.y - 9) < 1e-9)
+        #expect(PeekLayout.pageAlpha == 0.3)
+        #expect(PeekLayout.backdropSpring(veiled: true) == .init(response: 0.225, dampingFraction: 0.895))
+        #expect(PeekLayout.backdropSpring(veiled: false) == .init(response: 0.245, dampingFraction: 0.865))
+        // A card too small to draw back stays whole rather than turning inside out.
+        #expect(PeekLayout.backdrop(veiled: true, edgeToEdge: false).scale(of: CGSize(width: 30, height: 30)) == CGSize(width: 1, height: 1))
+    }
 }

@@ -208,6 +208,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         weak var over: SpaceListView?
     }
     private let jumpPill = SidebarJumpPill()
+    /// The jump button's click is scrolling the open tab in (#1747).
+    private var jumpScrolling = false
     private var syncQueued = false
     private var synced = false
     private var laidOutWidth: CGFloat = -1
@@ -263,6 +265,11 @@ final class SpaceListView: NSView, NSDraggingSource {
     static func debugTodayClearLook(ui: SidebarUIState, hover: Bool?) -> String {
         guard let line = shownList(ui: ui)?.views[.divider] as? DividerRowView else { return "no line" }
         return line.debugClearLook(hover: hover)
+    }
+
+    /// Scenarios (cra://debug?hoverReveal=, #1748): the shown space's Clear as it comes and goes (DividerRowView.debugReveal).
+    static func debugHoverReveal(ui: SidebarUIState) -> String {
+        (shownList(ui: ui)?.views[.divider] as? DividerRowView)?.debugReveal ?? "no line"
     }
 
     static func debugClickTodayClear(ui: SidebarUIState) -> Bool {
@@ -383,10 +390,48 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// The list got taller or shorter without a new width (the window resized, the list laid out before the sidebar
     /// had its height): the document follows, or a short list kept a taller sidebar's height, overflowed, and showed
     /// a legacy knob nearly as tall as the sidebar (#1319).
+    ///
+    /// The resize can scroll the list, and a scroll fits again (scrolled()). A fit inside a fit leaves the document to the
+    /// outer one: in a 1.0.1 crash report each resize scrolled the list, each scroll resized it again inside the last
+    /// one, and Cra ran out of stack as the sidebar docked back (crash-sidebar-list-fit-recursion).
     private func fitDocumentHeight() {
+        guard fitting == 0 else { return }
+        fitting += 1
+        defer { fitting -= 1 }
+        Self.deepestFit = max(Self.deepestFit, fitting)
         let height = documentHeight
         if document.frame.height != height { document.setFrameSize(NSSize(width: document.frame.width, height: height)) }
         showScrollerIfOverflowing()
+    }
+
+    /// How many fitDocumentHeight calls are running in this list, the outer one included, and the most cra://debug?listChase
+    /// has seen at once.
+    private var fitting = 0
+    private static var deepestFit = 0
+
+    /// For cra://debug?listChase=<step>: the shown space's list as it was in a 1.0.1 crash report
+    /// (crash-sidebar-list-fit-recursion). It keeps room below its rows, as after a group near its end closed, and it is
+    /// scrolled to its end. Each resize of its document scrolls it up by `step`, as AppKit's clip view did on every
+    /// resize in the report. Then it is scrolled up by `step` once, and the readout says how many fits ran inside each
+    /// other: "list chase: depth=<n> doc=<pt> fit=<pt>".
+    static func debugChase(step: CGFloat, ui: SidebarUIState) -> String {
+        guard let list = shownList(ui: ui) else { return "no list" }
+        let clip = list.scrollView.contentView
+        let visible = clip.bounds.height
+        let fit = SidebarListHeight.document(contentBottom: list.contentBottom, visible: visible)
+        // Rows still show at the end (contentBottom below the top of what shows), so the room is kept, not dropped.
+        let room = min(visible * 0.8, list.contentBottom + visible - fit - 1)
+        guard room > step else { return "list too short (fit=\(Int(fit)) visible=\(Int(visible)))" }
+        list.document.setFrameSize(NSSize(width: list.document.frame.width, height: fit + room))
+        _ = debugScroll(toEnd: true, ui: ui)
+        let chase = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: list.document, queue: nil) { _ in
+            MainActor.assumeIsolated { clip.scroll(to: NSPoint(x: 0, y: clip.bounds.minY - step)) }
+        }
+        deepestFit = 0
+        clip.scroll(to: NSPoint(x: 0, y: clip.bounds.minY - step))
+        NotificationCenter.default.removeObserver(chase)
+        list.scrollView.reflectScrolledClipView(clip)
+        return "depth=\(deepestFit) doc=\(Int(list.document.frame.height)) fit=\(Int(fit))"
     }
 
     /// The document's height for the rows as laid out, never shorter than the bottom of what the list shows: a group or
@@ -1597,7 +1642,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         refreshHover()
     }
 
-    // MARK: Jump to the open tab (Dia)
+    // MARK: Jump to the open tab (Arc's disc, #1747)
 
     /// The selected tab's row (a split row when the tab is in one) and the item IDs whose
     /// favicons stand for it. A tab in a closed folder has no row: the folder stands in for it.
@@ -1616,24 +1661,22 @@ final class SpaceListView: NSView, NSDraggingSource {
         return nil
     }
 
-    /// Dia's TabOverflowGeometryTracker: the pill shows while the selected row is wholly
-    /// past an edge of the visible list, at that edge.
+    /// The button shows while the selected row is wholly past an edge of the visible list, at that edge, and not
+    /// while its own click scrolls the tab in (Arc's disc goes at once).
     private func updateJumpPill(animated: Bool) {
         let visible = scrollView.contentView.bounds
         var edge: SidebarJumpPill.Edge?
         var tabs: [UUID] = []
-        if let (row, ids) = selectedRow(), visible.height > 0 {
+        if !jumpScrolling, let (row, ids) = selectedRow(), visible.height > 0 {
             let f = placed(row)
             if f.maxY <= visible.minY { edge = .top } else if f.minY >= visible.maxY { edge = .bottom }
             tabs = ids
         }
-        let icons = tabs.map { id -> (image: NSImage?, flip: Bool, key: String?) in
-            let key = store.item(id)?.tab?.iconKey
-            return (favicons.image(forKey: key), favicons.glyphIsDark(forKey: key) == true, key)
-        }
-        jumpPill.show(edge: edge, icons: icons, animated: animated && window != nil)
+        // Its tip is the open tab's title (a split's first tab's).
+        let title = tabs.first.flatMap { store.item($0).map(\.displayTitle) }
+        jumpPill.show(edge: edge, title: title, animated: animated && window != nil)
         guard let edge else { return }
-        let size = SidebarJumpPill.size(icons: min(3, icons.count))
+        let size = SidebarJumpPill.size
         let y = edge == .top ? SidebarJumpPill.inset : bounds.height - SidebarJumpPill.inset - size.height
         let frame = NSRect(x: ((bounds.width - size.width) / 2).rounded(), y: y, width: size.width, height: size.height)
         if jumpPill.frame != frame { jumpPill.frame = frame }
@@ -1678,6 +1721,17 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     static func jumpToSelected(for ui: SidebarUIState, space: UUID) {
         for l in all.allObjects where l.ui === ui && l.spaceID == space { l.scrollToSelected() }
+    }
+
+    /// Scenarios (cra://debug?jumpButton=…, #1747): the jump button under the pointer's states, or clicked.
+    static func debugJumpButton(for ui: SidebarUIState, space: UUID, hover: Bool, press: Bool, click: Bool) -> String {
+        guard let l = all.allObjects.first(where: { $0.ui === ui && $0.spaceID == space }) else { return "no list" }
+        if click {
+            guard !l.jumpPill.isHidden else { return "nothing to click" }
+            l.jumpPill.click()
+            return "clicked " + l.jumpPill.debugReadout(hover: false, press: false)
+        }
+        return l.jumpPill.debugReadout(hover: hover, press: press)
     }
 
     /// Scenarios (cra://debug?rowPoint=<id>, #743): where a real pointer goes to rest on the middle of the
@@ -1801,6 +1855,18 @@ final class SpaceListView: NSView, NSDraggingSource {
         for l in all.allObjects where l.ui === ui {
             guard let row = l.views[.item(itemID)], let w = row.window, w.isVisible, !row.isHiddenOrHasHiddenAncestor else { continue }
             return row.debugShadow
+        }
+        return nil
+    }
+
+    /// Scenarios (cra://debug?splitLine=<id>, #1817): that split's row, "row=<h> line=<y>+<h> icon=<y>+<h>": its first
+    /// line between panes and its first pane's site icon, in the row's points from its bottom.
+    static func debugSplitLine(_ itemID: UUID, ui: SidebarUIState) -> String? {
+        for l in all.allObjects where l.ui === ui {
+            guard let row = l.views[.item(itemID)] as? SplitRowView, let w = row.window, w.isVisible,
+                  !row.isHiddenOrHasHiddenAncestor else { continue }
+            w.contentView?.layoutSubtreeIfNeeded()
+            return row.debugSplitLine
         }
         return nil
     }
@@ -1966,6 +2032,19 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// level (debugFloatingKey). An open folder's whole card adds how many of the card's rows, its folder's row too, it
     /// drew of all of them, and how many views drawing them left in the list (0: a row with no view near the screen got
     /// one for the picture alone). "none line=shown|none" with no gap.
+    /// Scenarios (cra://debug?dragRest=, #1760): under a kept drag, the rows drawn off their place either side of Arc's
+    /// line ("A-3,B+3", or none) and the row that has the hover (its title, or none).
+    static func debugDragRest(ui: SidebarUIState) -> String? {
+        guard let l = shownList(ui: ui)
+                ?? all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
+        else { return nil }
+        func title(_ r: Row) -> String { r.itemID.flatMap { l.store.item($0) }.map { $0.title ?? $0.tab?.savedTitle ?? "?" } ?? "?" }
+        let nudged = l.rows.filter { $0.itemID != nil && $0.decor.nudge != 0 }
+            .map { title($0) + String(format: "%+g", Double($0.decor.nudge)) }
+        let hover = l.hovered.flatMap { h in l.rows.first { l.views[$0.key] === h } }.map(title) ?? "none"
+        return "nudged=\(nudged.isEmpty ? "none" : nudged.joined(separator: ",")) hover=\(hover)"
+    }
+
     static func debugDragGap(ui: SidebarUIState) -> String? {
         guard let l = shownList(ui: ui)
                 ?? all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
@@ -2189,20 +2268,28 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// Scrolls the selected tab to the middle of the list (as far as the list allows).
     private func scrollToSelected() {
         guard let (row, _) = selectedRow() else { return }
-        scrollTo(row)
+        // Arc's jump scrolls in 0.2 s (#1747), with the button gone until the scroll ends.
+        jumpScrolling = true
+        scrollTo(row, duration: SidebarJumpButton.scrollDuration) { [weak self] in
+            self?.jumpScrolling = false
+            self?.updateJumpPill(animated: true)
+        }
     }
 
-    private func scrollTo(_ row: Row) {
+    private func scrollTo(_ row: Row, duration: TimeInterval = 0.45, done: (() -> Void)? = nil) {
         let clip = scrollView.contentView
         let visible = clip.bounds
         let f = placed(row)
         let y = min(max(0, f.midY - visible.height / 2), max(0, document.frame.height - visible.height))
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.45
+            ctx.duration = duration
             ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.3, 0, 0.2, 1)
             clip.animator().setBoundsOrigin(NSPoint(x: 0, y: y))
         } completionHandler: { [weak self] in
-            MainActor.assumeIsolated { self?.scrollView.reflectScrolledClipView(clip) }
+            MainActor.assumeIsolated {
+                self?.scrollView.reflectScrolledClipView(clip)
+                done?()
+            }
         }
     }
 
@@ -2361,7 +2448,9 @@ final class SpaceListView: NSView, NSDraggingSource {
         var local = NSPoint.zero
         // A swipe slides the strip under the pointer: no hover until it settles. Nor under a list hung over the
         // tabs (Library's downloads): its rows, not the tabs under them, are what the pointer is on (#770).
+        // Nor under a drag: the rows hold still, as Arc's do, and none shows its ✕ (SidebarDragStill, #1760).
         if let wp = windowPoint, ui.spaceSwipe == 0, !ui.spaceSwipeTracking, ui.libraryReveal == nil, ui.libraryPage == nil,
+           SidebarDragStill.hovers(dragging: ui.draggingID != nil || ui.listDrop != nil),
            let window, isUncovered(atScreenPoint: window.convertPoint(toScreen: wp)) {
             let p = document.convert(wp, from: nil)
             if document.shownRect.contains(p), let row = rows.first(where: { placed($0).contains(p) }), let v = views[row.key] {
@@ -2940,7 +3029,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         return SidebarLinkDrop.tab(from: (pb.pasteboardItems ?? []).map {
             SidebarLinkDrop.Item(url: $0.string(forType: .URL), name: $0.string(forType: .urlName), text: $0.string(forType: .string),
                                  file: $0.string(forType: .fileURL))
-        }, search: engine.map { e in { e.searchURL($0) } })
+        }, search: engine.map { e in { e.searchURL($0) } }, searchName: engine?.searchEngine.name)
     }
 
     /// `cra://debug?dropLink`: where a link is let go, in the list's coordinates: on the upper
@@ -3201,8 +3290,8 @@ final class SpaceListView: NSView, NSDraggingSource {
 }
 
 enum SidebarListMetrics {
-    /// Rows either side of the insertion line ease this far apart.
-    static let nudge: CGFloat = 3
+    /// Rows either side of the insertion line ease this far apart: not at all, as in Arc (SidebarDragStill, #1760).
+    static let nudge: CGFloat = SidebarDragStill.lineNudge
     /// The insertion line's ring (outer size) and stroke, and its ink over the sidebar: Arc 1.172.1
     /// draws #EFEFEC over a #383830 fill, 92 % of the way to white (2x capture, 13 Nov 2026, #422).
     static let dropRing: CGFloat = 8

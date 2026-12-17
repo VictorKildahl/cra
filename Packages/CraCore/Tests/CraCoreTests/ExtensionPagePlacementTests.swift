@@ -59,6 +59,21 @@ struct ExtensionPagePlacementTests {
         #expect(P.target(focused: a, spaces: [a, b], profile: "Profile 9", openTabs: [], singleton: true) == .create(inSpace: a.id))
     }
 
+    /// Settings ▸ Profiles ▸ Clear Browsing Data with the tab of Settings ▸ Containers ▸ Clear Data… open (#1535): that
+    /// tab loads in the container's own folder, so selecting it made Delete empty the container and keep the profile's data.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1535"))
+    func aContainersTabIsNeverReused() {
+        let inWork = UUID()
+        #expect(P.target(focused: a, spaces: [a, b], profile: "Default", openTabs: [(inWork, a.id)], containerTabs: [inWork],
+                         singleton: true) == .create(inSpace: a.id))
+        // Not from another space on the profile either.
+        #expect(P.target(focused: b, spaces: [a, b], profile: "Default", openTabs: [(inWork, a.id)], containerTabs: [inWork],
+                         singleton: true) == .create(inSpace: b.id))
+        // The profile's own tab beside it still is.
+        #expect(P.target(focused: a, spaces: [a, b], profile: "Default", openTabs: [(inWork, a.id), (tabInA, a.id)],
+                         containerTabs: [inWork], singleton: true) == .select(tab: tabInA))
+    }
+
     /// An incognito window never selects a normal tab (it can't show one).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/107"))
     func incognitoKeepsToItsOwnSpace() {

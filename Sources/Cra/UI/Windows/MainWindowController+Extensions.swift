@@ -285,6 +285,8 @@ extension MainWindowController {
     /// cra://debug?commandBarIcon (#755): the open bar's n-th row's favicon.
     func debugCommandBarIcon(_ i: Int) -> String { commandHost?.debugRowIcon(i) ?? "none" }
     func debugCommandBarPill(_ i: Int) -> String { commandHost?.debugRowPill(i) ?? "none" }
+    /// cra://debug?commandBarType (#1759): the open bar's field and n-th row as drawn.
+    func debugCommandBarType(_ i: Int) -> String { commandHost?.debugType(i) ?? "none" }
     /// cra://debug?commandBarShown (#805): which of the open bar's rows are in view.
     var debugCommandBarShown: String { commandHost?.debugShown ?? "none" }
     /// cra://debug?commandBarMove=<n>&commandBarShown (#1236): the same, laid out on the turn of the step.
@@ -491,8 +493,9 @@ extension MainWindowController {
         })
         if ssl?.certificates.isEmpty == false { actions.showCertificate = { [weak self] in self?.showCertificate() } }
         actions.siteSettings = { [weak self] in
-            guard let origin = URL(string: url).flatMap({ u in u.host.map { "\(u.scheme ?? "https")://\($0)" } }) else { return }
-            self?.openTab("chrome://settings/content/siteDetails?site=" + (origin.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? origin))
+            guard let self, let page = SiteSettingsPage.url(for: url) else { return }
+            // In a Peek over the page, as Arc does (#1815), not a tab of its own.
+            if SiteSettingsPage.opensInPeek { self.app.openPeek(url: page, over: self, fromTab: self.selectedTabID) } else { self.openTab(page) }
         }
         actions.learnAboutProtectedMedia = { [weak self] in self?.openTab(Self.protectedMediaHelp) }
         actions.pressSafariEngine = { [weak self] row in self?.pressSafariEngine(row, for: url) }
@@ -589,6 +592,7 @@ extension MainWindowController {
         guard let tip = w.popoverTip else { return CraLog.note("extension page window \(label): window") }
         CraLog.note("extension page window \(label): popover, tip \(debugButton(under: tip)), "
                     + "top=\(Int((w.frame.maxY - tip.y).rounded())) movable=\(w.isMovable ? 1 : 0)")
+        CraLog.note("extension page window \(label) page: \(w.debugPageLayering)")
     }
 
     /// Scenario hook (#531): "floating sidebar <step>: out" or "in".
@@ -708,7 +712,7 @@ extension MainWindowController {
             return
         }
         if step == "lock" {
-            // #1737: "lock=<middle x> mid=<from the address's middle> box=<w>x<h> red=1 textX=34 click=nothing", or "lock=- textX=12".
+            // #1737: "lock=<middle x> mid=<from the address's middle> box=<w>x<h> red=1 textX=34 click=nothing", or "lock=- textX=13".
             CraLog.note("url field lock: " + (sidebar?.debugURLFieldLock ?? "none"))
             return
         }

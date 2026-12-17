@@ -96,6 +96,31 @@ extension AppDelegate {
             CraLog.note("page click \(label): sent at \(Int(x)),\(Int(y)) hit=\(type(of: page))")
             return true
         }
+        // pagePointer=<label>&x=<pt>&y=<pt>: the pointer moved to that point of the front tab's page on Safari's engine (top
+        // left origin), handed to its web view as AppKit hands it the mouse's moves, so the page's events are the pointer's
+        // own (isTrusted), as no page script's are; Input.dispatchMouseEvent is Chromium's (#1771). WebKit takes a move only
+        // in the key window: "key=0" says the scenario left Cra behind. AppKit hands a move to the owner of the web view's
+        // tracking area (WKMouseTrackingObserver), not to the web view: WKWebView's mouseMoved(with:) is NSResponder's, which
+        // passes the move up the responder chain, so the page never saw it. "to=" names who took it, "first=" whether the
+        // web view had the keyboard.
+        if let label = dict["pagePointer"] {
+            guard let page = (main.currentBrowser as? WebKitBrowser)?.webView, let window = page.window else {
+                CraLog.note("page pointer \(label): no page on Safari's engine")
+                return true
+            }
+            let x = Double(dict["x"] ?? "") ?? Double(page.bounds.midX)
+            let y = Double(dict["y"] ?? "") ?? Double(page.bounds.midY)
+            let at = page.convert(NSPoint(x: x, y: page.isFlipped ? y : Double(page.bounds.height) - y), to: nil)
+            let moved = #selector(NSResponder.mouseMoved(with:))
+            let tracker = (page.trackingAreas.first { $0.options.contains(.mouseMoved) }?.owner as? NSObject).flatMap { $0.responds(to: moved) ? $0 : nil }
+            if let tracker, let e = NSEvent.mouseEvent(with: .mouseMoved, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                       windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0) {
+                _ = tracker.perform(moved, with: e)
+            }
+            CraLog.note("page pointer \(label): moved to \(Int(x)),\(Int(y)) key=\(window.isKeyWindow ? 1 : 0)"
+                        + " first=\(window.firstResponder === page ? 1 : 0) to=\(tracker.map { NSStringFromClass(type(of: $0)) } ?? "none")")
+            return true
+        }
         // actionState=<extension id>: what the extension set on its toolbar action, as Cra's buttons show it
         // (chrome.action.setTitle, setBadgeText; GitHub #106).
         if let id = dict["actionState"] {
@@ -289,12 +314,21 @@ extension AppDelegate {
             return true
         }
         if let name = dict["findBarHover"] { debugWindow(dict).debugFindBarHover(name); return true }
+        // findBarParts=<label>: what the bar shows after its field (nothing, notFound, count=1/27), its arrows' centres,
+        // the ✕'s, the empty field's text, border, shadow and the field's caret (location+length).
+        if let label = dict["findBarParts"] { CraLog.note(debugWindow(dict).debugFindBarParts(label)); return true }
         // chromiumDialogs=1: the Chromium dialogs showing and where (#349); chromiumDialogs=<button>: that
         // read, then the button with that title pressed (#484).
         // chromiumDialogMove=x,y: the dialog showing moved there, as Chromium moved one off every screen on
         // Nightly's runner (its main display at the top left, Cra's window on the display below).
         if let p = dict["chromiumDialogMove"]?.split(separator: ",").compactMap({ Double($0) }), p.count == 2 {
             CraLog.note(ChromiumDialogs.move(to: NSPoint(x: p[0], y: p[1])))
+            return true
+        }
+        // chromiumDialogBubble=1: one of Chromium's windows shown as a dialog, then as a toolbar bubble, then moved
+        // (crash-chromium-dialog-bubble-ping-pong): "Chromium dialog bubble: depth=<n> framed=<0|1> bubble=<0|1>".
+        if dict["chromiumDialogBubble"] == "1" {
+            ChromiumDialogs.debugDialogTurnsBubble { CraLog.note($0) }
             return true
         }
         if let button = dict["chromiumDialogs"] {
@@ -371,6 +405,14 @@ extension AppDelegate {
             guard let c = store.tabContainers.first(where: { $0.name == name }) else { CraLog.note("clear container data: no \(name)"); return true }
             openContainerClearData(c.id)
             CraLog.note("clear container data: \(name)")
+            return true
+        }
+        // clearProfileData=<profile name>|Default: Settings ▸ Profiles ▸ Clear Browsing Data for it.
+        if let name = dict["clearProfileData"] {
+            let profile = store.profiles.first { $0.name == name }
+            guard profile != nil || name == "Default" else { CraLog.note("clear profile data: no \(name)"); return true }
+            openProfilePage(BrowsingDataClear.pageURL, profileID: profile?.id).showWindow(nil)
+            CraLog.note("clear profile data: \(name)")
             return true
         }
         // rowContainer=<label>&row=<text in its address>[&move=<container name>|none]: its tab container (#1535).
@@ -512,9 +554,21 @@ extension AppDelegate {
         }
         if let st = dict["status"] { main.browserManager(statusMessage: st, tabID: nil); return true }
         // linkPreview=<label>: what the link preview over the page shows (#689). linkPreviewKeys=<modifier
-        // bits>: keys pressed or let go, as a flagsChanged event through the app's event queue.
-        if let label = dict["linkPreview"] { CraLog.note(main.statusBubble?.readout(label) ?? "Cra link preview \(label): none"); return true }
-        if let bits = dict["linkPreviewKeys"].flatMap(UInt.init), let w = main.window {
+        // bits>: keys pressed or let go, as a flagsChanged event through the app's event queue. With target=little, the
+        // newest Little Window's or Peek's preview and window (#1771). linkPreviewPlace=<label>: which pane's page the
+        // preview sits on (#1771); with target=little, whether it sits at that window's page's bottom left.
+        let little = dict["target"] == "little"
+        if let label = dict["linkPreview"] {
+            let preview = little ? littleWindows.last?.linkPreview.view : main.statusBubble
+            CraLog.note(preview?.readout(label) ?? "Cra link preview \(label): none")
+            return true
+        }
+        if let label = dict["linkPreviewPlace"] {
+            CraLog.note(little ? littleWindows.last?.linkPreview.placeReadout(label) ?? "Cra link preview place \(label): none"
+                               : main.linkPreviewPlaceReadout(label))
+            return true
+        }
+        if let bits = dict["linkPreviewKeys"].flatMap(UInt.init), let w = little ? littleWindows.last?.window : main.window {
             TestGesture.flags(NSEvent.ModifierFlags(rawValue: bits), in: w)
             return true
         }
@@ -548,7 +602,7 @@ extension AppDelegate {
                     ? [EmbeddedDevTools.holder(of: devTools).flatMap { $0.superview != nil ? $0 : nil } ?? devTools?.contentView].compactMap { $0 }
                     : [page.hostWindow?.contentView, page.containerView].compactMap { $0 }
                 TestGesture.pageKey(String(k[0]), keyCode: code, modifiers: flags, in: roots, window: w, fromKeyboard: dict["source"] == "keyboard",
-                                    throughApp: dict["app"] == "1")
+                                    throughApp: dict["app"] == "1", label: dict["heard"])
             } else {
                 // The ⌘T bar, while it is open, has the keyboard; target=find sends it to the find bar's panel.
                 // target=popup: an extension's popup has the keyboard, as after a click in it (#727).
@@ -595,8 +649,16 @@ extension AppDelegate {
             return true
         }
         // reopen=1: the reopen event a Dock click or a launcher (Raycast, `open -a`) sends Cra while it runs, once it has
-        // brought Cra forward (a scenario's `cover link`). Windows on screen stay as macOS put them.
-        if dict["reopen"] == "1" { _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: true); return true }
+        // brought Cra forward (a scenario's `cover link`). The window with the keyboard comes in front. &behind=1 first
+        // sends that window behind the others, as a Raycast hotkey left it behind the other app's (#1789).
+        if dict["reopen"] == "1" {
+            if dict["behind"] == "1", let key = NSApp.keyWindow {
+                key.orderBack(nil)
+                CraLog.note("reopen: the window with the keyboard sent behind")
+            }
+            _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: true)
+            return true
+        }
         // secureInput=<label>: whether macOS Secure Input is on (it is for one app at a time, and it stops
         // every other app's global shortcuts), whether Chromium holds it for a page's password field, and
         // whether Cra is the app in front (#511).
@@ -802,6 +864,12 @@ extension AppDelegate {
             CraLog.note("favorites grid \(label): \(FavoritesGridView.debugGrid(ui: main.sidebarUI) ?? "none")")
             return true
         }
+        // favoritesIcons=<label>: "favorites icons <label>: pixels=<on>/<n> off=<px>", whether the shown favorites' icons sit
+        // on whole device pixels at their cells' middles (#1763).
+        if let label = dict["favoritesIcons"] {
+            CraLog.note("favorites icons \(label): \(FavoritesGridView.debugIcons(ui: main.sidebarUI) ?? "none")")
+            return true
+        }
         // stretchLastFavoritesRowOn=1|0: Settings ▸ Tabs ▸ "Stretch the last row of favorites" switched (Discussions #1456).
         if let v = dict["stretchLastFavoritesRowOn"] { store.settings.stretchLastFavoritesRow = v == "1"; return true }
         // favoritesLastRow=<label>: "favorites last row <label>: tiles=<n> tile=<w>x<h>", the shown favorites' last row.
@@ -816,6 +884,11 @@ extension AppDelegate {
                 main.sidebarUI.spaceSwipe = CGFloat(progress)
             }
             CraLog.note("space dock ink \(label): \(SpaceDockView.debugInk(ui: main.sidebarUI) ?? "none")")
+            return true
+        }
+        // spaceDockDrag=<cell>,<dx> | release: a held, dragged space in the dock, then layout passes (#1764).
+        if let arg = dict["spaceDockDrag"] {
+            CraLog.note("space dock drag: \(SpaceDockView.debugDrag(ui: main.sidebarUI, arg) ?? "none")")
             return true
         }
         if let label = dict["spaceDock"] {

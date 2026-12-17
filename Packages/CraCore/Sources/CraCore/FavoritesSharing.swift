@@ -66,6 +66,9 @@ public enum FavoritesSharing {
         /// Favorites of the same page as one the list already has: they go, and a window
         /// that had one open shows the kept one.
         public var duplicates: [UUID: UUID] = [:]
+        /// `duplicates`' keys in sidebar order (spaces in order, each space's favorites in order), so the
+        /// look a dropped copy hands on is the first space's (`merged`).
+        public var duplicateOrder: [UUID] = []
         /// Space containers emptied into a list.
         public var dropped: [UUID] = []
 
@@ -103,6 +106,7 @@ public enum FavoritesSharing {
             for e in s.items {
                 if let k = e.key, let kept = before[k] {
                     plan.duplicates[e.id] = kept
+                    plan.duplicateOrder.append(e.id)
                 } else {
                     plan.moves.append(Move(item: e.id, container: t))
                 }
@@ -111,6 +115,20 @@ public enum FavoritesSharing {
             plan.dropped.append(s.containerID)
         }
         return plan
+    }
+
+    /// The favorite a merge keeps, with what the person gave a dropped copy of it where the kept one has none of
+    /// its own: a name, a picked icon, a tile colour (#1830: a custom icon on one Space's copy was lost when the
+    /// copies became one, and Arc's one list shows it in every Space of the profile).
+    public static func merged(kept: SidebarItem, dropped: SidebarItem) -> SidebarItem {
+        var item = kept
+        if item.title == nil { item.title = dropped.title }
+        if case .tab(var tab) = item.data, case .tab(let other) = dropped.data {
+            if tab.customIconKey == nil { tab.customIconKey = other.customIconKey }
+            if tab.tileColor == nil { tab.tileColor = other.tileColor }
+            item.data = .tab(tab)
+        }
+        return item
     }
 
     /// Sharing off: the spaces showing a list each get a list of their own. The first in sidebar

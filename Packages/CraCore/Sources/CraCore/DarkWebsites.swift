@@ -18,6 +18,16 @@ public enum DarkWebsites {
     }
 
     public static func json(_ on: Bool) -> String { on ? "true" : "false" }
+
+    /// What Cra does to the profile's force-dark pref: sets it while it darkens, and otherwise puts it back to
+    /// Chromium's default instead of writing false. That default is chrome://flags' "Auto Dark Mode for Web Contents"
+    /// (#enable-force-dark); a false Cra saved over it overruled the flag, so pages stayed white (#1831).
+    public enum PrefChange: Equatable, Sendable {
+        case set(String)
+        case reset
+    }
+
+    public static func prefChange(_ on: Bool) -> PrefChange { on ? .set(json(true)) : .reset }
 }
 
 /// Engine-level Adaptive Dark Mode policy (per-WebContents hook in `chrome_content_browser_client.cc`).

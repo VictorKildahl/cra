@@ -10,4 +10,11 @@ public enum PinTabToast {
         let space = spaceTitle.isEmpty ? "Space" : spaceTitle
         return pinned ? "Pinned Tab to \(space)" : "Un-Pinned Tab from \(space)"
     }
+
+    /// The toast after the command bar's "Pin to <space> / <folder>" puts the tab in the folder named `folderTitle`:
+    /// Arc 1.177's "Pinned to " ("Letting user know the current tab has been added to a list", Arc's word for a
+    /// folder), with the folder's own name. A folder with no name is "Folder".
+    public static func text(folderTitle: String) -> String {
+        "Pinned to \(folderTitle.isEmpty ? "Folder" : folderTitle)"
+    }
 }

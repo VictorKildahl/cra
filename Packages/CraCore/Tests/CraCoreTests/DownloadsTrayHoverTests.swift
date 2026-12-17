@@ -1,5 +1,6 @@
 import CoreGraphics
 import CraCore
+import Foundation
 import Testing
 
 struct DownloadsTrayHoverTests {
@@ -87,5 +88,41 @@ struct DownloadsTrayRowTests {
     func theCardIsTheRowsClickArea() {
         #expect(DownloadsTrayRow.height(thumbnail: 40) == 48)
         #expect(56 - DownloadsTrayRow.height(thumbnail: 40) == 8)
+    }
+}
+
+@Suite struct DownloadsTrayPlacementTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1747"))
+    func theListIsArcsFourAtTheListAreasBottomOverTheCardsAndBanner() {
+        #expect(DownloadsTrayPlacement.rows == 4)
+        // Six downloads on disk: the tray shows the newest four, oldest first.
+        let entries = (0..<6).map { i in
+            DownloadList.Entry(id: UUID(), path: "/d/f\(i)", date: Date(timeIntervalSince1970: Double(i)))
+        }
+        let shown = DownloadList.tray(entries: entries, live: [], limit: DownloadsTrayPlacement.rows) { _ in true }
+        #expect(shown.map(\.name) == ["f2", "f3", "f4", "f5"])
+        // The same bottom with or without the player and the banner, 8 pt above the dock.
+        let bare = DownloadsTrayPlacement.listBottom(dockTop: 600, playerHeight: 0, bannerHeight: 0)
+        #expect(bare == 592)
+        #expect(DownloadsTrayPlacement.listBottom(dockTop: 600, playerHeight: 44, bannerHeight: 90) == bare)
+        // Open, the list covers them; closed, they show.
+        #expect(!DownloadsTrayPlacement.showsBelowList(listOpen: true))
+        #expect(DownloadsTrayPlacement.showsBelowList(listOpen: false))
+    }
+}
+
+@Suite struct DownloadsTrayRunningRowTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1747"))
+    func aRunningRowShowsArcsBadgeAndCancelCross() {
+        // Running: the progress badge and the ✕. Cancelled or failed: neither, and no picture. Finished: the file.
+        #expect(DownloadsTrayRow.picture(finished: false, running: true) == .badge)
+        #expect(DownloadsTrayRow.picture(finished: false, running: false) == .none)
+        #expect(DownloadsTrayRow.picture(finished: true, running: false) == .file)
+        #expect(DownloadsTrayRow.showsCancel(running: true))
+        #expect(!DownloadsTrayRow.showsCancel(running: false))
+        // Arc's measures: a 24 pt box 5 pt inside the card, a 10 pt cross.
+        #expect(DownloadsTrayRow.cancelBox == 24)
+        #expect(DownloadsTrayRow.cancelInset == 5)
+        #expect(DownloadsTrayRow.cancelGlyph == 10)
     }
 }

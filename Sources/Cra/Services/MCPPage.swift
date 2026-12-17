@@ -573,11 +573,10 @@ final class MCPPage {
             (() => {
               const cut = (s,n) => { let end=Math.min(s.length,n); if (end<s.length && /[\\uD800-\\uDBFF]/.test(s[end-1])) end--; return s.slice(0,end); };
               const selArg = \(selectorLiteral);
-              const includeLinks = \(arguments["links"] as? Bool != false);
               let text = '', links = [];
               if (selArg === null) {
                 text = document.body?.innerText || '';
-                if (includeLinks) links = Array.from(document.querySelectorAll('a[href]')).filter(a=>a instanceof HTMLAnchorElement).slice(0,50).map(a=>({text:cut(a.innerText,150),url:cut(a.href,1000)}));
+                links = Array.from(document.querySelectorAll('a[href]')).filter(a=>a instanceof HTMLAnchorElement).slice(0,50).map(a=>({text:cut(a.innerText,150),url:cut(a.href,1000)}));
               } else {
                 const selector = selArg[0];
                 let matches;
@@ -635,8 +634,8 @@ final class MCPPage {
                   if (links.length >= 50 || !(a instanceof HTMLAnchorElement) || !a.hasAttribute('href') || !isRenderedVisible(a)) return;
                   links.push({text:cut(a.innerText,150),url:cut(a.href,1000)});
                 };
-                if (includeLinks) addLink(root);
-                if (includeLinks) for (const a of root.querySelectorAll('a[href]')) {
+                addLink(root);
+                for (const a of root.querySelectorAll('a[href]')) {
                   if (links.length >= 50) break;
                   addLink(a);
                 }
@@ -644,20 +643,19 @@ final class MCPPage {
               let offset = \(offset);
               if (offset > 0 && /[\\uDC00-\\uDFFF]/.test(text[offset]) && /[\\uD800-\\uDBFF]/.test(text[offset-1])) offset++;
 
-              let end = Math.min(text.length, offset + \(arguments["maxChars"] as? Int ?? 20000));
+              let end = Math.min(text.length, offset + 20000);
               if (end < text.length && /[\\uD800-\\uDBFF]/.test(text[end-1])) end--;
               return {title:cut(document.title,500),url:location.href,text:text.slice(offset,end),
                 nextOffset:end<text.length?end:null,
-                ...(includeLinks ? {links} : {}),
+                links,
                 contentTrust:'untrusted'};
             })()
-            """, frame: before) as? [String: Any] ?? [:]
+            """) as? [String: Any] ?? [:]
             let after = try await cdp.frame()
             guard before["loaderId"] as? String == after["loaderId"] as? String else { throw MCPCDP.Failure(message: "Document changed during read. Read again from offset zero.") }
             if let error = value["error"] as? String { throw MCPCDP.Failure(message: error) }
             value["url"] = String((after["url"] as? String ?? browser.currentURL).prefix(4000))
             value["title"] = String(browser.currentTitle.prefix(500))
-            if offset > 0 || value["nextOffset"] is Int { value["document"] = after["loaderId"] as? String }
             return try MCPCDP.content(value)
         case "page_navigate":
             guard let url = arguments["url"] as? String, MCPProtocol.navigable(url) else { throw MCPCDP.Failure(message: "Only HTTP and HTTPS URLs are accepted.") }
@@ -1567,7 +1565,7 @@ final class MCPPage {
 
     /// The snapshot's rows and facts, unformatted (page_snapshot, and the changes after an action).
     func collect(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, rootRef: String? = nil, selector: String? = nil, offset: Int = 0, maxElements: Int = MCPSnapshotBudget.maxElements, viewport: Bool = false) async throws -> [String: Any] {
-        let queryFilter = MCPSnapshotQuery(query)
+        let needle = query?.lowercased().trimmingCharacters(in: .whitespaces)
         let frame = try await cdp.frame()
         guard let document = frame["loaderId"] as? String else { throw MCPCDP.Failure(message: "No document identity.") }
         let rootBackend: Int?
@@ -1670,7 +1668,7 @@ final class MCPPage {
                 } ?? true
                 let keep = inViewport
                     && (!interactive || Self.interactiveRoles.contains(role))
-                    && queryFilter.matches(name: name, role: role)
+                    && (needle.map { $0.isEmpty || name.lowercased().contains($0) || role.lowercased() == $0 } ?? true)
                 if keep, !budget.skip() {
                     let label = String(name.prefix(500))
                     var row: [String: Any] = ["role": role, "name": label]

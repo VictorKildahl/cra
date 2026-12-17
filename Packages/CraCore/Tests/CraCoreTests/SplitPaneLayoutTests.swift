@@ -140,3 +140,14 @@ struct SplitPaneLayoutTests {
         }
     }
 }
+
+/// A tab dragged over the page opens room for itself by sliding the panes aside, and gives it back the same way,
+/// as Arc 1.177 does (#1828).
+struct SplitDropSlotMotionTests {
+    /// giladgd's 44 fps recording: nine frames, 0.2 s, each time the room opened or closed, easing out.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1828"))
+    func theRoomSlidesOverArcs200Milliseconds() {
+        #expect(SplitPaneLayout.Constants.dropSlotDuration == 0.2)
+        #expect(SplitPaneLayout.Constants.dropSlotCurve == [0, 0, 0.58, 1])
+    }
+}

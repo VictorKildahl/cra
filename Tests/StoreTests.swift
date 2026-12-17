@@ -41,6 +41,8 @@ enum StoreTests {
         // beside the parts in `apart` (each test sets up its own store and clock; one process ran them all in ~10 s).
         let rest: [@MainActor () throws -> Void] = [
             { try arcImport() },
+            { try arcImportBringsArcsSwitches() },
+            { try arcSwitchesNeedTheSettingsTick() },
             { try arcKeepsAnyAddress() },
             { try importedTabsKeepTheirOwnIcons() },
             { try arcIconsBeyondTheSidebarCache() },
@@ -68,6 +70,7 @@ enum StoreTests {
             { chromiumImportReport() },
             { firefoxImportReport() },
             { zenImportReport() },
+            { zenWorkspacesComeAsTheirOwnSpaces() },
             { try safariImportReport() },
             { try yabImport() },
             { try yabOwnIcons() },
@@ -119,6 +122,7 @@ enum StoreTests {
             { aLateTitleRetitlesTheVisit() },
             { historyFromBeforeProfilesTakesThemFromChromium() },
             { persistenceFaults() },
+            { try sharedEaselNeedsItsDocument() },
             { incognitoStaysOffDisk() },
             { incognitoReopensItsClosedTabs() },
             { chromePagesLeaveIncognito() },
@@ -139,9 +143,11 @@ enum StoreTests {
             { foldersArePerWindow() },
             { closeSuccessor() },
             { closeSuccessorWalksFurtherBack() },
+            { closeInSidebarOrder() },
             { closedFolderLoadedTabsOnClose() },
             { favoritesEmptyState() },
             { sharedFavorites() },
+            { sharedFavoritesKeepACopysIcon() },
             { selectSharedFavoriteInSpace() },
             { removedFavoriteComesBackOnUndo() },
             { profileTabsSpaceBySpace() },
@@ -297,6 +303,55 @@ enum StoreTests {
         arcLinkRoutes(store: composition.store)
         arcProfiles(plan: plan, store: composition.store)
         arcSiteProfiles(plan: plan, store: composition.store)
+    }
+
+    // promise: #1726
+    /// Arc's switches come over with Settings ticked (#1726): Peek, Little Window and Max, from the fixture's
+    /// preferences rather than this Mac's Arc, and only the ones Arc stored as a Bool.
+    @MainActor
+    private static func arcImportBringsArcsSwitches() throws {
+        let plan = try ArcImporter.plan()
+        expect(plan.settings.habits.map { "\($0.name) \($0.isOn)" }
+               == ["peekLinksToOtherSites false", "peekOnShiftClick false", "littleWindowOnOptionCommandClick true", "tidyTabs true"],
+               "the switches Arc stored come from the fixture's preferences: disableShiftClickToOpenLinksInModal turned round, a number left out")
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings = arcSwitchesBeforeImport(store.settings)
+        let result = store.apply(plan, includeArchive: false, includeSettings: true)
+        let imported = store.settings
+        expect(!imported.peekLinksToOtherSites && !imported.peekOnShiftClick && imported.littleWindowOnOptionCommandClick && imported.tidyTabs,
+               "with Settings ticked, Cra's switches take Arc's values")
+        expect(result.habits == 3, "Tidy Tabs was on already, so three switches changed")
+        expect(imported.instantLinks && !imported.tidyDownloads, "a switch Arc never stored, or stored as a number, keeps Cra's value")
+        store.flushSaves()
+        let reloaded = AppComposition(clock: ManualScheduler()).store.settings
+        expect(ArcHabitsImport.all.allSatisfy { reloaded[keyPath: $0.setting] == imported[keyPath: $0.setting] }, "the switches are saved in settings.json")
+        let again = store.apply(plan, includeArchive: false, includeSettings: true)
+        expect(again.habits == 0 && ArcHabitsImport.all.allSatisfy { store.settings[keyPath: $0.setting] == imported[keyPath: $0.setting] },
+               "importing again changes no switch")
+    }
+
+    // promise: #1726
+    /// Without Settings ticked, the import leaves every switch as it was.
+    @MainActor
+    private static func arcSwitchesNeedTheSettingsTick() throws {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings = arcSwitchesBeforeImport(store.settings)
+        let before = store.settings
+        let result = store.apply(try ArcImporter.plan(), includeArchive: false, includeSettings: false)
+        expect(result.habits == 0 && store.settings == before, "without Settings ticked no switch changes")
+    }
+
+    /// Switches set the other way from the fixture's Arc (Tidy Tabs as it has it, Instant Links on, which it never
+    /// stored), so the import tests don't lean on Cra's defaults or on what an earlier test saved.
+    private static func arcSwitchesBeforeImport(_ settings: AppSettings) -> AppSettings {
+        var s = settings
+        s.peekLinksToOtherSites = true
+        s.peekOnShiftClick = true
+        s.littleWindowOnOptionCommandClick = false
+        s.tidyTabs = true
+        s.tidyDownloads = false
+        s.instantLinks = true
+        return s
     }
 
     // promise: #742
@@ -1264,6 +1319,44 @@ enum StoreTests {
         expect(work.spaces.map(\.title) == ["Work"] && work.report(includeArchive: false)[.favorites].skipped == [settings],
                "the Essentials come with every space, and so does the row of the one left out")
         expect(plan.report(includeArchive: false)[.favorites].skipped == [settings], "listed once with both spaces picked")
+    }
+
+    // promise: #1853
+    /// Zen 1.25's session file (Tests/Fixtures/Zen: spaces with braced uuids and a default container, tabs pointing at
+    /// them by zenWorkspace, Essentials by userContextId and no workspace): each workspace comes as its own space with
+    /// its pinned tabs. With "separate Essentials" on (zen.workspaces.separate-essentials in prefs.js) a workspace's
+    /// Essentials are its container's, as Zen shows them (ZenSpaceManager: those matching its containerTabId, or,
+    /// without one, those in no workspace's container); they were all put on every space. With it off, Zen shows
+    /// every Essential everywhere, and so does Cra.
+    private static func zenWorkspacesComeAsTheirOwnSpaces() {
+        let fm = FileManager.default
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/Zen")
+        for separate in [true, false] {
+            let root = fm.temporaryDirectory.appendingPathComponent("cra-zen-\(UUID().uuidString)", isDirectory: true)
+            defer { try? fm.removeItem(at: root) }
+            try? fm.copyItem(at: fixture, to: root)
+            if !separate {
+                let prefs = root.appendingPathComponent("abc.default-release/prefs.js")
+                let text = (try? String(contentsOf: prefs, encoding: .utf8)) ?? ""
+                try? text.replacingOccurrences(of: "separate-essentials\", true", with: "separate-essentials\", false")
+                    .write(to: prefs, atomically: true, encoding: .utf8)
+            }
+            let plan = (try? ZenImporter.plan(root: root)) ?? ImportPlan(source: "Zen")
+            expect(plan.spaces.map(\.title) == ["Personal", "Reconstruct", "Gilles"], "a space per workspace: \(plan.spaces.map(\.title))")
+            guard plan.spaces.count == 3 else { continue }
+            expect(plan.spaces.map { $0.pinned.compactMap(\.url) } == [["https://notes.example.com/"], ["https://repo.example.com/"],
+                                                                     ["https://board.example.com/"]],
+                   "each workspace's pinned tabs pinned in its space: \(plan.spaces.map { $0.pinned.compactMap(\.url) })")
+            expect(plan.spaces[1].today.compactMap(\.url) == ["https://news.example.com/"], "and its open tabs in its Today")
+            let favorites = plan.spaces.map { $0.favorites.compactMap(\.url) }
+            if separate {
+                expect(favorites == [["https://mail.example.com/"], ["https://build.example.com/"], ["https://gilles.example.com/"]],
+                       "separate Essentials: each workspace's own as its favorites: \(favorites)")
+            } else {
+                let all = ["https://mail.example.com/", "https://build.example.com/", "https://gilles.example.com/"]
+                expect(favorites == [all, all, all], "shared Essentials: every one on every space, as Zen shows them: \(favorites)")
+            }
+        }
     }
 
     /// Safari's exported cra: bookmark is listed. The Reading List isn't bookmarks: nothing in it is.
@@ -2902,10 +2995,25 @@ enum StoreTests {
         expect(loaded == ["fallback"] && FileManager.default.fileExists(atPath: AppPaths.file("broken.json.corrupt").path),
                "a corrupt file is set aside and the fallback used")
         expect(CraLog.faultCount == before + 1, "and the log has a fault for it")
-        JSONStore<[Double]>("nan.json").saveNow([.nan])
+        expect(!JSONStore<[Double]>("nan.json").saveNow([.nan]), "saveNow reports an encoding failure")
         expect(CraLog.faultCount == before + 2, "a value JSON can't hold is a fault, not a silent skip")
-        JSONStore<[String]>("missing-folder/x.json").saveNow(["x"])
+        expect(!JSONStore<[String]>("missing-folder/x.json").saveNow(["x"]), "saveNow reports a write failure")
         expect(CraLog.faultCount == before + 3, "a write that fails is a fault")
+    }
+
+    /// Open in Cra has written the pictures, but a directory at the document's path blocks the final write.
+    private static func sharedEaselNeedsItsDocument() throws {
+        let (easel, images) = pictured("Shared board")
+        let store = JSONStore<Easel>("Easels/\(easel.id.uuidString).json")
+        let pictures = store.url.deletingPathExtension()
+        let fm = FileManager.default
+        try fm.createDirectory(at: pictures, withIntermediateDirectories: true)
+        for (name, data) in images { try data.write(to: pictures.appendingPathComponent(name)) }
+        try fm.createDirectory(at: store.url, withIntermediateDirectories: false)
+
+        expect(!EaselFolder.saveShared(easel, to: store, pictures: pictures), "a failed save must not report Easel Added")
+        expect(!fm.fileExists(atPath: pictures.path), "the failed import leaves no orphan pictures")
+        expect(fm.fileExists(atPath: store.url.path), "the existing directory is left alone")
     }
 
     @MainActor
@@ -3858,6 +3966,34 @@ enum StoreTests {
         store.deleteSpace(sid)
     }
 
+    // promise: #1830
+    /// Two Spaces on one profile with the same favorite, a custom icon and name on the second Space's copy: sharing
+    /// makes them one, and the one kept shows the icon and name in both Spaces (#1830).
+    @MainActor
+    private static func sharedFavoritesKeepACopysIcon() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let home = store.focusedSpaceID
+        for s in store.orderedSpaces where s.id != home { store.deleteSpace(s.id) }
+        let music = store.createSpace(title: "Music 1830", emoji: "🎵", focus: false).id
+        func favorite(_ url: String, in sid: UUID) -> UUID {
+            let t = store.createTab(url: url, in: sid, select: false)
+            store.addToFavorites(t.id, in: sid)
+            return t.id
+        }
+        let mail = favorite("https://example.com/mail-1830", in: home)
+        let copy = favorite("https://example.com/mail-1830", in: music)
+        store.setCustomIcon("custom:envelope-1830", for: copy)
+        store.rename(copy, to: "Mail")
+        store.setFavoritesShared(true)
+        let kept = store.item(mail)
+        expect(store.item(copy) == nil && kept?.tab?.customIconKey == "custom:envelope-1830" && kept?.title == "Mail",
+               "the kept favorite has the copy's icon and name")
+        expect(store.space(home)!.favoritesContainerID == store.space(music)!.favoritesContainerID && store.integrityProblems().isEmpty,
+               "one list in both Spaces, the sidebar sound")
+        store.setFavoritesShared(false)
+        store.deleteSpace(music)
+    }
+
     // promise: #154
     /// Settings ▸ Tabs ▸ Share Favorites (#154): Arc's one favorites list per profile.
     @MainActor
@@ -4399,6 +4535,48 @@ enum StoreTests {
         expect(store.selectedTabID == y.id, "closing X goes back to Y, shown before it, not the neighbour above")
         store.archiveTab(y.id, reason: .manual)
         expect(store.selectedTabID == v.id, "and closing Y goes back to V, the first tab shown")
+    }
+
+    /// Discussion #1807: closing links from the same page follows visible Today rows, even unloaded ones.
+    @MainActor
+    private static func closeInSidebarOrder() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let space = store.createSpace(title: "Reading", emoji: "📚")
+        let pin = store.createTab(url: "https://example.com/pin", pinned: true)
+        let a = store.createTab(url: "https://example.com/a")
+        let b = store.createTab(url: "https://example.com/b", select: false, index: 1, referrer: a.id)
+        let folder = store.createFolder(named: "Later", in: space.todayContainerID, index: 2)
+        _ = store.createTab(url: "https://example.com/hidden", select: false, parent: folder.id)
+        store.setExpanded(folder.id, false)
+        let c = store.createTab(url: "https://example.com/c", select: false, index: 3, referrer: a.id)
+        let d = store.createTab(url: "https://example.com/d", select: false, index: 4, referrer: a.id)
+        store.hasPage = { $0 == pin.id || $0 == a.id || $0 == b.id || $0 == d.id }
+        store.settings.followSidebarOrderOnClose = true
+        defer { store.settings.followSidebarOrderOnClose = false }
+
+        let other = store.createSpace(title: "Work", emoji: "💼", focus: false)
+        let moving = store.createTab(url: "https://example.com/moving", index: 1, referrer: a.id)
+        store.moveTab(moving.id, toSpace: other.id)
+        expect(store.selectedTabID == a.id, "moving a tab to another Space still returns to its opener, not the row below")
+
+        store.selectTab(b.id)
+        store.archiveTab(b.id, reason: .manual)
+        expect(store.selectedTabID == c.id, "the row’s ✕ skips the closed folder and shows C, even with its opener A loaded")
+        store.selectTab(d.id)
+        store.archiveTabClosedWithCommandW(d.id)
+        expect(store.selectedTabID == c.id, "⌘W at the bottom goes up to C instead of returning to A")
+        store.archiveTabClosedWithCommandW(c.id)
+        expect(store.selectedTabID == a.id, "another ⌘W continues up the visible list")
+        store.archiveTab(a.id, reason: .manual)
+        expect(store.selectedTabID == pin.id, "without another visible Today tab the usual return to a pin still works")
+
+        let left = store.createTab(url: "https://example.com/left")
+        let right = store.createTab(url: "https://example.com/right")
+        _ = store.createSplit(with: [left.id, right.id])
+        _ = store.createTab(url: "https://example.com/next", select: false)
+        store.selectTab(left.id)
+        store.archiveTabClosedWithCommandW(left.id)
+        expect(store.selectedTabID == right.id, "closing one pane stays in the split")
     }
 
     /// Settings ▸ General ▸ "Show loaded tabs in closed folders" (Discussion #1031): ⌘W hands over among the rows in

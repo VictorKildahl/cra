@@ -1,0 +1,24 @@
+# The switch-sharing button uses the same fade as the other tab-row buttons.
+budget rss=1000 stalls50=30
+pace 0.5
+cra://debug?windowSize=1200x800
+cra://debug?reduceMotion=off
+cra://open?url=${ORIGIN}/features.html?n=other
+expect-log GET /features.html\?n=other
+cra://open?url=${ORIGIN}/features.html?n=present
+expect-log GET /features.html\?n=present
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"navigator.mediaDevices.getDisplayMedia({preferCurrentTab:true,video:true}).then(s=>window.__shared=s);'display asked'","userGesture":true}
+expect-log "value":"display asked"
+wait 2
+cra://debug?pageDialogs=share-tab-allow&press=Allow
+expect-log page dialogs share-tab-allow: pressed Allow
+wait 2
+cra://debug?tabSharing=hover-other&hover=n=other
+expect-log tab sharing hover-other: shared=\S+n=present instead=\S+n=other rows=\S+n=present buttons=\S+n=other cards=
+cra://debug?glyphs=TabRowView,1
+expect-log Cra glyphs TabRowView,1: rectangle\.inset\.filled\.and\.person\.filled "Share this tab instead"
+cra://debug?hover=SidebarGlyphButton&within=TabRowView,1&hoverFade=share-in
+expect-log sidebar hover fade share-in: fill=100$
+cra://debug?hover=SidebarGlyphButton&within=TabRowView,1&hoverOff=1&hoverFade=share-out
+expect-log sidebar hover fade share-out: fill=100$

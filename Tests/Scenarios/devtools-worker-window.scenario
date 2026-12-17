@@ -1,0 +1,22 @@
+# promise: #1823
+# chrome://extensions ▸ an extension's Details ▸ Inspect views ▸ service worker opens Chrome's own DevTools window, as
+# in Arc: a worker has no page of Cra's for its DevTools to dock beside. Cra keeps Chrome's DevTools windows out of
+# sight until it knows whose they are, and showed this one again by its window's alpha. Chrome had already shown it,
+# before its first frame, and put back the alpha 0 it was shown at once that frame came, so the window took the keys
+# and was never seen (GitHub #1823, giladgd: Dark Reader's service worker). It comes on screen, opaque, and stays.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+extension ${FIXTURES}/CommandsExtension
+cra://open?url=${PAGE}?n=before
+wait 3
+cra://debug?chromeWindows=before
+expect-log chrome windows before: seen=0
+cra://open?url=chrome://extensions/?id=${COMMANDS_EXTENSION_ID}
+wait 4
+# What the Inspect views link calls.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"chrome.developerPrivate.openDevTools({extensionId:'${COMMANDS_EXTENSION_ID}',renderProcessId:-1,renderViewId:-1,isServiceWorker:true,incognito:false}).then(()=>'opened worker devtools',e=>'open failed '+e.message)","awaitPromise":true,"userGesture":true}
+expect-log opened worker devtools
+wait 5
+cra://debug?chromeWindows=worker
+expect-log chrome window worker: \S+ '[^']*' alpha=1\.0 frame=\{\{[-0-9.]+, [-0-9.]+\}, \{640, 640\}\}
+expect-log chrome windows worker: seen=1

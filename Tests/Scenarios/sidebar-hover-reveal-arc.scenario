@@ -1,0 +1,32 @@
+# promise: #1748
+# Arc 1.177 brings its sidebar's hover buttons out in two steps and takes them back in reverse (#1748, the reporter's
+# recordings): the URL field's address is masked at once and its buttons fade in over it, the line above Today is cut
+# short at once and Clear fades in over it; on the way out the buttons and the word fade first, and only then do the
+# address and the line come back whole. Cra cut the URL field's buttons and mask away in the same frame (the header's
+# update, which runs on any change it watches, cut the fade short), and grew the line back under Clear while the word
+# still faded. Arc 1.177's Clear has no ↓ before it, and Tidy rests as dim as Clear.
+budget rss=900 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=reveal-one
+expect-log loaded 127\.0\.0\.1
+cra://open?url=${PAGE}?n=reveal-two
+wait 1
+cra://debug?sidebarHover=0
+wait 1
+cra://debug?hoverReveal=away
+expect-log hover reveal away: field=hidden masked=0 clear=hidden line=whole lineEnd=
+cra://debug?sidebarHover=1
+cra://debug?hoverReveal=in
+expect-log hover reveal in: field=shown masked=1 clear=shown line=cut lineEnd=
+wait 1
+# The pointer leaves: the buttons and the word fade, the address and the line stay cut short while they do.
+cra://debug?hoverReveal=leaving&leave=1&refresh=1
+expect-log hover reveal leaving: field=leaving masked=1 clear=leaving line=cut lineEnd=
+wait 1
+cra://debug?hoverReveal=gone&refresh=1
+expect-log hover reveal gone: field=hidden masked=0 clear=hidden line=whole lineEnd=
+# Clear without the ↓, dim until the pointer is on it.
+cra://debug?sidebarHover=1
+wait 1
+cra://debug?todayClearLook=rest&hover=0
+expect-log today clear look rest: arrow=0 ink=rest tip=Clear Today tabs keys=⇧⌘K tidy=(none|rest)$

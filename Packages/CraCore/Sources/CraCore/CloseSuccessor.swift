@@ -13,6 +13,14 @@
 ///   above first, loaded or not: an open folder's tabs count, a closed folder's don't. A pinned
 ///   tab or favorite hands over to nothing, and so does the last tab.
 public enum CloseSuccessor {
+    /// Discussion #1807: the next visible Today row, even if it hasn't loaded yet. At the bottom,
+    /// work back up. With no neighbour, keep the usual handover (including a return to a pin).
+    public static func inSidebarOrder<ID: Equatable>(closing: ID, list: [ID]) -> ID? {
+        guard let i = list.firstIndex(of: closing) else { return nil }
+        if i + 1 < list.count { return list[i + 1] }
+        return i > 0 ? list[i - 1] : nil
+    }
+
     /// Before the walk back, a Today tab hands over by its links, as Arc 1.177 and Dia 1.60 do (10 Dec 2026): to the first
     /// tab a link in it opened (a ⌘-click), else to the tab whose link opened it, also after other tabs were shown. Each
     /// counts only as a row of `list` that `counts`, so a pinned tab or Favorite, which has no `list`, walks back as before,

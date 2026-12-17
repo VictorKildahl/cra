@@ -316,20 +316,15 @@ extension MainWindowController {
         switch s.kind {
         case .switchToTab(let id):
             store.recordQuerySelection(query: query, url: s.url ?? "")
-            // Filling Add Split View's new pane, an open tab comes into the split, as in Arc (#645).
-            let empty = selectedTab?.isEmptyTab == true ? selectedTabID : nil
-            let sameProfile = empty.map { store.profileDirectoryName(item: $0) == store.profileDirectoryName(item: id) } ?? false
-            switch SplitPanePick.of(picked: id, emptyPane: empty, panes: empty.map { store.paneTabIDs(for: $0) } ?? [], sameProfile: sameProfile) {
-            case .switchTo:
-                store.selectTab(id, window: windowID)
-            case .selectPane(let empty):
-                store.selectTab(id, window: windowID)
-                closeSplitPane(empty)
-            case .join(let empty):
-                fillEmptyPane(empty, with: id)
-            }
+            showPickedTab(id)
         case .archived(let id):
-            store.restoreArchived(id)
+            // Filling a split's empty pane, the closed tab comes back into the split: restored behind, then picked as an
+            // open tab is. Selected by the restore, it left the split and its empty pane behind.
+            if selectedTab?.isEmptyTab == true, selectedTabID.flatMap({ store.splitContaining($0) }) != nil {
+                if store.restoreArchived(id, select: false) != nil { showPickedTab(id) }
+            } else {
+                store.restoreArchived(id)
+            }
         case .navigate:
             let address = TypedURL.navigation(typed: typed, rowURL: s.url, rowIsForTyped: typed == commandBar.query)
             open(address ?? commandBar.engine.searchURL(typed), address: address != nil)
@@ -360,7 +355,26 @@ extension MainWindowController {
             let ui = sidebarUI, space = focusedSpaceID
             DispatchQueue.main.async { SpaceListView.jumpToFolder(id, for: ui, space: space) }
         case .moveToFolder(let id):
-            if let t = selectedTabID { store.moveTabToFolder(t, folder: id, window: windowID) }
+            // Arc's toast says which folder took it, as ⌘D's says which space (#1503).
+            if let t = selectedTabID, store.moveTabToFolder(t, folder: id, window: windowID) {
+                showToast(PinTabToast.text(folderTitle: store.item(id)?.title ?? ""))
+            }
+        }
+    }
+
+    /// An open tab picked in the bar: filling Add Split View's new pane it comes into the split, as in Arc (#645);
+    /// otherwise the window switches to it.
+    private func showPickedTab(_ id: UUID) {
+        let empty = selectedTab?.isEmptyTab == true ? selectedTabID : nil
+        let sameProfile = empty.map { store.profileDirectoryName(item: $0) == store.profileDirectoryName(item: id) } ?? false
+        switch SplitPanePick.of(picked: id, emptyPane: empty, panes: empty.map { store.paneTabIDs(for: $0) } ?? [], sameProfile: sameProfile) {
+        case .switchTo:
+            store.selectTab(id, window: windowID)
+        case .selectPane(let empty):
+            store.selectTab(id, window: windowID)
+            closeSplitPane(empty)
+        case .join(let empty):
+            fillEmptyPane(empty, with: id)
         }
     }
 

@@ -4,7 +4,8 @@ import Foundation
 public struct MCPReferences {
     private var document = ""
     private var sequence = 0
-    private let prefix = UUID().uuidString.lowercased()
+    /// Short 32-bit random prefix per instance prevents cross-tab, sleep, and restart collisions without full-UUID bloat.
+    private let prefix = String(UUID().uuidString.prefix(8)).lowercased()
     private var nodes: [String: Int] = [:]
     private var refs: [Int: String] = [:]
     public init() {}

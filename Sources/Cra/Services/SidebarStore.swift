@@ -2217,6 +2217,11 @@ extension SidebarStore {
         for m in plan.moves { reparent(m.item, to: m.container) }
         // A window that had a dropped duplicate open shows the kept one (a split's panes in order).
         var replaced: [UUID: UUID] = [:]
+        // A copy's own name, icon or tile colour stays with the kept favorite (#1830), the first Space's first.
+        for dup in plan.duplicateOrder {
+            guard let kept = plan.duplicates[dup], let k = items[kept], let d = items[dup] else { continue }
+            items[kept] = FavoritesSharing.merged(kept: k, dropped: d)
+        }
         for (dup, kept) in plan.duplicates {
             replaced[dup] = kept
             let keptPanes = items[kept]?.children ?? []
@@ -2806,6 +2811,9 @@ extension SidebarStore {
         return inside.filter { listed.contains($0.id) }
     }
 
+    /// The tabs a window showed before the one it shows now, newest first.
+    func recentlyShownTabs(window: UUID) -> [UUID] { shownTabs[window]?.newestFirst ?? [] }
+
     /// The tabs a container shows as rows, top to bottom: an open folder's, a closed folder's
     /// peeked ones, one pane per split (its focused one). Arc hands a close over to the row
     /// above or below among these, never to a tab hidden in a closed folder (#105). With "Show
@@ -3202,7 +3210,9 @@ extension SidebarStore {
     func archiveTab(_ id: UUID, reason: ArchiveReason) {
         let going = ReopenClosedGroup.goingWith(id, item: { self.items[$0] },
                                                 isOpen: { self.folders().isRecordedExpanded($0, tabGroup: false) })
-        archiveTabs([id], reason: reason)
+        if archiveOne(id, reason: reason, followSidebarOrder: reason == .manual && settings.followSidebarOrderOnClose) {
+            touch()
+        }
         if let going, archive.first?.id == id { closedGroups.keep(going) }
     }
 
@@ -3228,7 +3238,7 @@ extension SidebarStore {
     }
 
     /// One tab out to the archive, without the touch() that saves: archiveTabs does that once.
-    private func archiveOne(_ id: UUID, reason: ArchiveReason, clearBatchID: UUID? = nil) -> Bool {
+    private func archiveOne(_ id: UUID, reason: ArchiveReason, clearBatchID: UUID? = nil, followSidebarOrder: Bool = false) -> Bool {
         guard let it = items[id], it.isTab else { return false }
         // ⌘Z now brings this tab back, not the tidy or the new group before it (Arc's undo stack).
         lastTidy = nil
@@ -3277,8 +3287,11 @@ extension SidebarStore {
             for (w, sid) in selectedIn {
                 // Closing a pane keeps the split on screen: focus a neighbour pane. The split
                 // still goes back to the tab shown before it (Arc): the closed pane is skipped.
+                let list = lists[w] ?? []
+                let follow = followSidebarOrder && split == nil && focusedSpaceID(window: w) == sid
                 let next = split.flatMap { s in items[s.id]?.children.first { items[$0]?.isTab == true } }
-                    ?? closeSuccessor(of: id, openedFrom: it.tab?.referrerID, in: sid, window: w, list: lists[w] ?? [])
+                    ?? (follow ? CloseSuccessor.inSidebarOrder(closing: id, list: list) : nil)
+                    ?? closeSuccessor(of: id, openedFrom: it.tab?.referrerID, in: sid, window: w, list: list)
                 updateWindow(w) { $0.selectedTabPerSpace[sid] = next }
                 guard focusedSpaceID(window: w) == sid else { continue }
                 if let next { noteShown(next, window: w) }
@@ -3997,8 +4010,10 @@ extension SidebarStore {
     // MARK: Spaces
 
     @discardableResult
-    func createSpace(title: String, emoji: String, symbol: String? = nil, iconImage: Data? = nil, theme: SpaceTheme? = nil,
-                     focus: Bool = true) -> Space {
+    /// `tintsIconImage`: the picture takes the theme's ink, as a symbol does (Space.iconImageTinted); the app says so
+    /// for a picture of one colour (SpaceIconImage.tintsByDefault), which the store, without AppKit, can't read.
+    func createSpace(title: String, emoji: String, symbol: String? = nil, iconImage: Data? = nil, tintsIconImage: Bool = false,
+                     theme: SpaceTheme? = nil, focus: Bool = true) -> Space {
         let id = UUID()
         let favorites = SidebarItem.container(.favorites(spaceID: id))
         let pinned = SidebarItem.container(.pinned(spaceID: id))
@@ -4007,8 +4022,9 @@ extension SidebarStore {
         items[pinned.id] = pinned
         items[today.id] = today
         let t = theme ?? SpaceTheme.presets[spaceOrder.count % SpaceTheme.presets.count]
-        let space = Space(id: id, title: title, emoji: emoji, theme: t, favoritesContainerID: favorites.id,
+        var space = Space(id: id, title: title, emoji: emoji, theme: t, favoritesContainerID: favorites.id,
                           pinnedContainerID: pinned.id, todayContainerID: today.id, createdAt: clock.now, symbol: symbol, iconImage: iconImage)
+        if iconImage != nil, tintsIconImage { space.iconImageTinted = true }
         spaces[id] = space
         spaceOrder.append(id)
         if settings.sharedFavorites { shareFavorites() }

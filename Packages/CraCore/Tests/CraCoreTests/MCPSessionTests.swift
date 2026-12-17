@@ -24,22 +24,6 @@ struct MCPSessionTests {
         }
     }
 
-    @Test func runNegotiatesOnlyAvailableFeaturesWithoutAListing() throws {
-        let plain = try #require(try initialize(MCPSession())["result"] as? [String: Any])
-        #expect((plain["capabilities"] as? [String: Any])?["experimental"] == nil)
-        let session = MCPSession()
-        session.disabledTools = { ["tabs_read"] }
-        let reply = try request(session, "initialize", params: [
-            "protocolVersion": MCPProtocol.version,
-            "capabilities": ["experimental": ["cra.run": [:] as [String: Any]]],
-            "clientInfo": ["name": "test", "version": "1"]
-        ])
-        let result = try #require(reply["result"] as? [String: Any])
-        let capabilities = try #require(result["capabilities"] as? [String: Any])
-        let extensions = try #require(capabilities["experimental"] as? [String: [String: [String]]])
-        #expect(extensions["cra.run"]?["features"] == ["page_read.links", "page_batch.compact"])
-    }
-
     @Test func disabledInputReportsNoDispatch() throws {
         let session = MCPSession()
         session.disabledTools = { ["page_fill", "page_read"] }

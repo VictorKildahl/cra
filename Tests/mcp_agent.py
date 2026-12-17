@@ -2138,6 +2138,87 @@ try:
     again = Client()
     check("the stopped agent can connect again", isinstance(value(again.tool("tabs_list")), list))
     again.close(); bystander.close()
+
+    # Issue #1833: an agent that opens a fresh MCP connection for each tool call must keep its face,
+    # sidebar card and space face steady across connections for `linger`, without blinking on and off;
+    # Take Over still clears them at once.
+    c_open = Client()
+    ephemeral_tab = value(c_open.tool("tab_open", url=url + "/agent.html?ephemeral"))["tabId"]
+    c_open.close()
+    command("cra://debug?mcpSidebarMark=spaceFace")
+    command("cra://debug?mcpAgentCard=on")
+    eventually(lambda: "mcp agent card: on" in (folder / "browser.log").read_text(errors="replace"))
+    log_before_ephemeral = len((folder / "browser.log").read_text(errors="replace"))
+    c_wait = Client()
+    value(c_wait.tool("page_wait", tabId=ephemeral_tab))
+    c_wait.close()
+    eventually(lambda: "mcp faces: 1 tab" in (folder / "browser.log").read_text(errors="replace")[log_before_ephemeral:])
+    c_click = Client()
+    value(c_click.tool("page_click", tabId=ephemeral_tab, selector="#bottom"))
+    c_click.close()
+    for step in (
+        lambda c: c.tool("page_screenshot", tabId=ephemeral_tab),
+        lambda c: c.tool("page_history", tabId=ephemeral_tab, action="reload"),
+        lambda c: c.tool("page_screenshot", tabId=ephemeral_tab),
+    ):
+        time.sleep(0.25)
+        conn = Client()
+        res = step(conn)
+        assert "result" in res and not res["result"]["isError"], res
+        conn.close()
+    time.sleep(0.4)
+    ephemeral_log = (folder / "browser.log").read_text(errors="replace")[log_before_ephemeral:]
+    check("ephemeral per-call connections keep the tab face without blinking off",
+          "mcp faces: 1 tab" in ephemeral_log and "mcp faces: 0 tabs" not in ephemeral_log,
+          [l for l in ephemeral_log.splitlines() if "mcp faces:" in l])
+    command("cra://debug?spaceDock=ephemeral")
+    check("ephemeral per-call connections keep the space dock face",
+          eventually(lambda: any("space dock ephemeral:" in l and "+agent@" in l
+                                 for l in (folder / "browser.log").read_text(errors="replace")[log_before_ephemeral:].splitlines())))
+    command("cra://debug?agentCards=ephemeral")
+    check("ephemeral per-call connections keep the sidebar card",
+          eventually(lambda: "agent cards ephemeral: 'cra-agent is" in (folder / "browser.log").read_text(errors="replace")[log_before_ephemeral:]))
+    log_before_takeover = len((folder / "browser.log").read_text(errors="replace"))
+    command("cra://debug?mcpPill=takeover")
+    check("Take Over clears lingering ephemeral faces immediately",
+          eventually(lambda: "mcp faces: 0 tabs" in (folder / "browser.log").read_text(errors="replace")[log_before_takeover:], 3))
+    command("cra://debug?agentCards=ephemeral-takeover")
+    check("Take Over clears lingering ephemeral cards immediately",
+          eventually(lambda: "agent cards ephemeral-takeover: none" in (folder / "browser.log").read_text(errors="replace")[log_before_takeover:], 3))
+
+    # Forget while an ephemeral session is lingering must clear face, pill, and card immediately.
+    log_before_forget = len((folder / "browser.log").read_text(errors="replace"))
+    c_forget = Client("preapproved-agent")
+    value(c_forget.tool("page_click", tabId=ephemeral_tab, selector="#bottom"))
+    c_forget.close()
+    eventually(lambda: "mcp faces: 1 tab" in (folder / "browser.log").read_text(errors="replace")[log_before_forget:])
+    command("cra://debug?mcpForget=preapproved-agent")
+    check("Forget clears lingering ephemeral faces immediately",
+          eventually(lambda: "mcp faces: 0 tabs" in (folder / "browser.log").read_text(errors="replace")[log_before_forget:], 3))
+    command("cra://debug?agentCards=ephemeral-forget")
+    check("Forget clears lingering ephemeral cards immediately",
+          eventually(lambda: "agent cards ephemeral-forget: none" in (folder / "browser.log").read_text(errors="replace")[log_before_forget:], 3))
+    command("cra://debug?mcpPillLook=ephemeral-forget")
+    check("Forget clears lingering pill immediately",
+          eventually(lambda: "mcp pill look ephemeral-forget: none" in (folder / "browser.log").read_text(errors="replace")[log_before_forget:], 3))
+    check("Forget removes the agent from saved approvals", eventually(lambda: saved_agent("preapproved-agent") is None))
+
+    # Natural disconnect of a windowless tab never leaves orphan faces or cards.
+    log_before_wl = len((folder / "browser.log").read_text(errors="replace"))
+    c_wl = Client()
+    wl_tab = value(c_wl.tool("tab_open", url=url + "/agent.html?wl-ephemeral", windowless=True))["tabId"]
+    value(c_wl.tool("page_wait", tabId=wl_tab))
+    value(c_wl.tool("page_click", tabId=wl_tab, selector="#bottom"))
+    c_wl.close()
+    check("windowless ephemeral disconnect clears its card, pill, and leaves no orphan tab face",
+          eventually(lambda: (
+              command("cra://debug?agentCards=wl-ephemeral") is None
+              and command("cra://debug?mcpPillLook=wl-ephemeral") is None
+              and "agent cards wl-ephemeral: none" in (folder / "browser.log").read_text(errors="replace")[log_before_wl:]
+              and "mcp pill look wl-ephemeral: none" in (folder / "browser.log").read_text(errors="replace")[log_before_wl:]
+          ), 5)
+          and "mcp faces: 1 tab" not in (folder / "browser.log").read_text(errors="replace")[log_before_wl:])
+
     command("cra://debug?mcpApprovesAgents=on")
     command("cra://debug?quit=1")
     check("Cra quits cleanly after saving MCP settings", process.wait(timeout=20) == 0)

@@ -316,6 +316,9 @@ final class HomeSuggestionList: NSView {
         for (i, r) in rows.enumerated() where !r.isHidden {
             r.frame = NSRect(x: inset, y: CGFloat(i) * pitch - offset, width: max(0, bounds.width - 2 * inset), height: rowHeight)
         }
+        // The rows may have moved under a resting pointer (a scroll, ↓ past the rows in view, a new list): each row's
+        // shade follows the pointer where it is now (#1765).
+        PointerHover.sweep(self)
         let nh = CGFloat(SearchSuggestionsNotice.bannerHeight)
         notice.frame = NSRect(x: 0, y: height(rows: shownRows), width: bounds.width, height: nh)
     }
@@ -798,8 +801,8 @@ final class HomeRowView: NSView, HomeRow {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        for a in trackingAreas { removeTrackingArea(a) }
-        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self))
+        // From the pointer, also when it is already inside (#1546, #1765).
+        trackPointer(options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect])
     }
 
     override func mouseEntered(with event: NSEvent) { hovered = true; needsLayout = true }
@@ -807,6 +810,18 @@ final class HomeRowView: NSView, HomeRow {
     override func mouseDown(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) {
         if bounds.contains(convert(event.locationInWindow, from: nil)) { onClick() }
+    }
+}
+
+/// Rows scroll, or ↓ moves the list, under a resting pointer: AppKit sends them no mouseEntered or mouseExited then, so
+/// each takes the pointer's word where it is now, as the sidebar's and the Library's rows do (#1546, #1765).
+extension HomeRowView: PointerHovering {
+    var pointerHovered: Bool { hovered }
+    var pointerHoverNeedsActiveApp: Bool { true }
+    func pointerHoverChecked(_ inside: Bool) {
+        guard hovered != inside else { return }
+        hovered = inside
+        needsLayout = true
     }
 }
 
