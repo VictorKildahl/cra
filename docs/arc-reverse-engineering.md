@@ -6336,6 +6336,12 @@ the sample stays below the animated glyph so its glow doesn't enter the fill mea
 - [O code] The folder header (`ListHeaderCellView`) owns a `CellSelectionStateView`, and the split row inherits
   one from `SelectableCellView`. In 2x captures, the folder's outer hover outline matches the 36 pt tab fill.
   Cra uses `TabSize.tabFillCorner` on all three outer fills. The inner pane highlights use a separate corner rule.
+- [O code, 17 Dec] `SplitViewCellChildItemView.updateLayer()` sets the background layer's radius to the lesser of
+  half the pane's width and 8 pt. The pane fills in an open split match Core Animation's circular curve in 1x and
+  2x captures. Cra uses that radius and aligns each pane fill to backing pixels so its edges stay sharp at 1x.
+- [O capture, 17 Dec] Isolating the close-button hover fill in Arc 1.177 gives a 24 pt square with about 6 pt
+  continuous corners at 1x and 2x, inset 2 pt from the pane's trailing edge and its top and bottom at the standard
+  height. Cra uses the same corner and keeps the fill inside that margin at its compact heights too. The target stays 24 pt.
 - [O code] The Space dock hover layer (`SidebarDockItemView`) uses a 6 pt continuous corner.
 - [O capture] The Sidebar toggle, Library and plus have 6 pt continuous hover corners.
   Their 2x outlines were compared with Core Animation's circular and continuous curves
