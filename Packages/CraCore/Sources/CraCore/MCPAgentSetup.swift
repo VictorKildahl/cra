@@ -235,17 +235,28 @@ public enum MCPAgentSetup {
         Data((lines.joined(separator: "\n") + (lines.isEmpty ? "" : "\n")).utf8)
     }
 
-    /// Every table header with its line and dotted name, quotes and spaces taken out
-    /// (`[ mcp_servers."cra" ]` is `mcp_servers.cra`).
+    /// Every table header with its line and dotted name, quotes, spaces and a trailing comment
+    /// taken out (`[ mcp_servers."cra" ] # mine` is `mcp_servers.cra`).
     private static func tomlHeaders(_ lines: [String]) -> [(line: Int, name: String)] {
         lines.enumerated().compactMap { index, raw in
             var line = raw.trimmingCharacters(in: .whitespaces)
             guard line.hasPrefix("[") else { return nil }
-            if let hash = line.firstIndex(of: "#"), !line[..<hash].contains("\"") { line = String(line[..<hash]).trimmingCharacters(in: .whitespaces) }
+            line = tomlUncommented(line).trimmingCharacters(in: .whitespaces)
             let inner = line.trimmingCharacters(in: CharacterSet(charactersIn: "[] "))
             let name = inner.split(separator: ".").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " \"'")) }.joined(separator: ".")
             return (index, name)
         }
+    }
+
+    /// The line up to its comment. A `#` inside a quoted key (`[mcp_servers."c#ra"]`) isn't one.
+    private static func tomlUncommented(_ line: String) -> String {
+        var scanner = Substring(line)
+        while let c = scanner.first {
+            if c == "\"" || c == "'" { guard tomlTakeString(&scanner) != nil else { return line }; continue }
+            if c == "#" { return String(line[..<scanner.startIndex]) }
+            scanner.removeFirst()
+        }
+        return line
     }
 
     /// The lines of `[mcp_servers.<name>]`: its header up to the next header.
