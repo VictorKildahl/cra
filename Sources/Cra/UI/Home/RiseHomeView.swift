@@ -214,7 +214,7 @@ final class RiseHomeView: HomeDesignView {
         divider.frame = NSRect(x: 16, y: 0.5 + 60 - px, width: max(0, bw - 32), height: px)
         listView?.frame = NSRect(x: 0.5, y: 0.5 + 60 + RiseLayout.dividerGap, width: bw - 1, height: listView?.fullHeight ?? 0)
         let bottomTop = f.height - 0.5 - 8 - 43
-        // The row sits below the divider's 12 pt of breathing room, not the old half-point centring.
+        // 6 into their 43 pt row: at rest the buttons sit RiseLayout.dividerGap under the divider, as the rows do.
         let cy = bottomTop + 6
         // What fits this bar (CraCore RiseLayout.buttonRow): on a narrow one Go narrows, the chip keeps its arrow and the
         // mic goes, in that order; a button that doesn't fit has no frame.

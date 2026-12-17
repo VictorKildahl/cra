@@ -9,8 +9,6 @@ import SwiftUI
 final class CommandBarView: NSView {
     static let rowHeight: CGFloat = 46
     static let fieldHeight: CGFloat = 64
-    /// The breathing room between the field's divider and the rows, shared with the home page's search.
-    static let fieldToListGap: CGFloat = 6
     static func height(forRows n: Int) -> CGFloat { fieldHeight + (n == 0 ? 0 : CGFloat(n) * rowHeight + CGFloat(n - 1) * 4 + 18) }
 
     private let controller: CommandBarController
@@ -532,7 +530,7 @@ final class CommandBarView: NSView {
         // The rows' clip spans the rows in view; each row sits at its place in the whole list, offset by the
         // first one in view. A step that scrolls moves them a whole row at once, as Arc's list does (#1236): a
         // slide left the selected row below the clip while it ran, and ↓ held kept it there.
-        list.frame = NSRect(x: 0, y: fh + Self.fieldToListGap, width: b.width, height: CGFloat(shownRows) * Self.pitch)
+        list.frame = NSRect(x: 0, y: fh + 6, width: b.width, height: CGFloat(shownRows) * Self.pitch)
         layoutRows()
         // Arc: 60 pt at the bottom, edge to edge under the outline, in the last row's place.
         let nh = CGFloat(SearchSuggestionsNotice.bannerHeight)
