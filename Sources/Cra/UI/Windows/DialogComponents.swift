@@ -299,7 +299,8 @@ final class DialogPanel: NSPanel, SidebarAskedSheet {
 
     func show() {
         if let owner {
-            owner.beginSheet(self) { [weak self] _ in self?.finishClose() }
+            // The floating sidebar reads at willBeginSheet which sheet is coming (#1841).
+            SheetBeginning.hanging(self) { owner.beginSheet(self) { [weak self] _ in self?.finishClose() } }
         } else {
             makeKeyAndOrderFront(nil)
         }

@@ -44,3 +44,23 @@ public enum FloatingSidebarUnderSheet {
 @MainActor public protocol SidebarAskedSheet: AnyObject {
     var askedFromSidebar: Bool { get }
 }
+
+/// The sheet a dialog is hanging on its window at this moment. AppKit posts willBeginSheet before it sets the window's
+/// attachedSheet, and the run loop's next turn came only once the sheet had slid in, so the floating sidebar waited out
+/// that whole slide before it went; Arc's goes as the sheet starts (GitHub #1841, ikoshura's captures). With this the
+/// sidebar knows at willBeginSheet which of Cra's dialogs is coming.
+@MainActor public enum SheetBeginning {
+    public private(set) static weak var current: (any SidebarAskedSheet)?
+
+    /// Runs `begin` (the dialog's beginSheet) with `sheet` as the one coming.
+    public static func hanging(_ sheet: any SidebarAskedSheet, _ begin: () -> Void) {
+        current = sheet
+        defer { current = nil }
+        begin()
+    }
+
+    /// Whether the sheet coming up was asked from the sidebar, as far as willBeginSheet can tell: the dialog being hung
+    /// says so; nil for a sheet hung some other way (an NSAlert, a save panel), which the window's attachedSheet answers a
+    /// turn later, as before.
+    public static var askedFromSidebar: Bool? { current?.askedFromSidebar }
+}

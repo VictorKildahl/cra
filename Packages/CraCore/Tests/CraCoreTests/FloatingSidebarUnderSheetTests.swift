@@ -49,4 +49,22 @@ import Testing
         #expect(!FloatingSidebarGeometry.pointerMayReveal(capturing: false, sheetOpen: true))
         #expect(FloatingSidebarGeometry.pointerMayReveal(capturing: false, sheetOpen: false))
     }
+
+    @MainActor final class Sheet: SidebarAskedSheet {
+        let askedFromSidebar: Bool
+        init(_ asked: Bool) { askedFromSidebar = asked }
+    }
+
+    /// willBeginSheet comes before the window's attachedSheet is set: the dialog being hung answers then, so the
+    /// sidebar goes as the sheet starts and not once it has slid in (#1841 follow-up, ikoshura).
+    @MainActor
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1841")) func theSheetBeingHungAnswersBeforeItIsAttached() {
+        let fromSidebar = Sheet(true), quit = Sheet(false)
+        var during: [Bool?] = []
+        SheetBeginning.hanging(fromSidebar) { during.append(SheetBeginning.askedFromSidebar) }
+        SheetBeginning.hanging(quit) { during.append(SheetBeginning.askedFromSidebar) }
+        #expect(during == [true, false])
+        #expect(SheetBeginning.current == nil, "only while it is being hung")
+        #expect(SheetBeginning.askedFromSidebar == nil, "a sheet hung some other way is answered later by attachedSheet")
+    }
 }
