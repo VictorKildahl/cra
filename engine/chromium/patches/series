@@ -13,6 +13,7 @@ page-live-connections.patch
 safe-browsing-update-interval.patch
 safe-browsing-launch-update.patch
 settings-no-on-startup.patch
+settings-like-arc.patch
 speech-on-device.patch
 webauthn-keychain-access-group.patch
 extension-install-ui-null-tab.patch

@@ -1,0 +1,17 @@
+# promise: #1768
+# Chromium's settings pages leave out what Arc's leave out. Appearance keeps Mode (Cra's View > Appearance, #630),
+# Font size, Customize fonts, Page zoom and what follows, and hides the theme, toolbar, bookmarks bar, tab strip, side
+# panel and hover card rows, which set Chrome's own window that Cra never shows. Downloads drops "Show downloads when
+# they're done" (Chrome's download bubble, which Cra turns off). Checked by which rows take room on the page.
+budget rss=900 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://open?url=chrome://settings/appearance
+wait 4
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(r=>setTimeout(()=>{const f=(x,id)=>{if(x.id===id)return x;for(const c of [...(x.shadowRoot?x.shadowRoot.children:[]),...x.children]){const m=f(c,id);if(m)return m}return null};const v=id=>{const e=f(document.documentElement,id);return e?(e.getClientRects().length>0?1:0):'none'};r('appearance theme='+v('themeRow')+' toolbar='+v('toolbarRow')+' mode='+v('colorSchemeModeRow')+' tabs='+v('tabStripPosition')+' tabSearch='+v('showTabSearchButton')+' side='+v('sidePanelPosition')+' font='+v('defaultFontSize')+' zoom='+v('zoomLevel'))},1000))","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"appearance theme=0 toolbar=0 mode=1 tabs=0 tabSearch=0 side=0 font=1 zoom=1"
+
+cra://open?url=chrome://settings/downloads
+wait 4
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(r=>setTimeout(()=>{const f=(x,id)=>{if(x.id===id)return x;for(const c of [...(x.shadowRoot?x.shadowRoot.children:[]),...x.children]){const m=f(c,id);if(m)return m}return null};const v=id=>{const e=f(document.documentElement,id);return e?(e.getClientRects().length>0?1:0):'none'};r('downloads location='+v('changeDownloadsPath')+' whenDone='+v('showDownloadsToggle'))},1000))","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"downloads location=1 whenDone=(0|none)"
