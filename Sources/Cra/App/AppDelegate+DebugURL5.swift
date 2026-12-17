@@ -339,6 +339,8 @@ extension AppDelegate {
         }
         // switcher=held: open as from ⌃Tab with ⌃ held, so keys go to it and letting go switches (#696);
         // switcher=state logs the selected card.
+        // switcherKeysHeld=control: the next ⌃Tab finds ⌃ held, as a hand on it does, until the switcher closes (#1759).
+        if let held = dict["switcherKeysHeld"] { TabSwitcher.debugKeysHeld = held == "control" ? .control : nil; return true }
         if dict["switcher"] == "state" { main.debugTabSwitcherState(); return true }
         if let mode = dict["switcher"] { main.debugTabSwitcher(action: mode == "all" ? "recentTabAllSpaces" : "recentTab", held: mode == "held" ? .control : []); return true }
         // modifierFlags=<bits>: keys held or let go, a flagsChanged event through the app's queue.
@@ -787,6 +789,13 @@ extension AppDelegate {
             CraLog.note("row look \(dict["label"] ?? r): \(look ?? "none")")
             return true
         }
+        // splitLine=<id>&label=<label> (#1817): "split line <label>: row=<h> line=<y>+<h> icon=<y>+<h>", the line between that
+        // split row's panes and its first pane's site icon, or "none" where no row shows it.
+        if let r = dict["splitLine"] {
+            let line = UUID(uuidString: r).flatMap { SpaceListView.debugSplitLine($0, ui: main.sidebarUI) }
+            CraLog.note("split line \(dict["label"] ?? r): \(line ?? "none")")
+            return true
+        }
         // rowShadow=<id>&label=<label> (#831): "row shadow <label>: opacity=<o> radius=<r> drop=<points below the row>"
         // or "none", the shadow that item's sidebar row casts now; "absent" where no row shows it.
         if let r = dict["rowShadow"] {
@@ -920,6 +929,32 @@ extension AppDelegate {
             if dict["leave"] == "1" { _ = (main.shell.sidebarHost as? SidebarView)?.debugSidebarHover(false) }
             let field = (main.shell.sidebarHost as? SidebarView)?.debugURLFieldReveal(refresh: dict["refresh"] == "1") ?? "no field"
             CraLog.note("hover reveal \(label): \(field) " + SpaceListView.debugHoverReveal(ui: main.sidebarUI))
+            return true
+        }
+        // buttonPress=<name>: a press on the sidebar's button, handed to it as the pointer's would be (#1750): back, forward,
+        // reload, toggle, plus, library or space (the dock's first Space; its press goes to the dock, which tracks it).
+        // Logs "button press <name> held: fill=<scale> nudge=<pt>" while it is held, then lets go and logs "button press
+        // <name> let go: …", well before Back's history menu would open on the hold (ButtonHold.delay). The events go to
+        // the view itself: a scenario's window isn't key, and AppKit spends a click on bringing it forward.
+        if let name = dict["buttonPress"] {
+            guard let w = main.window, let t = (main.shell.sidebarHost as? SidebarView)?.debugPressTarget(name) else {
+                CraLog.note("button press \(name): missing")
+                return true
+            }
+            let r = t.view.convert(t.view.bounds, to: nil)
+            let at = NSPoint(x: r.midX, y: r.midY)
+            let receiver = name == "space" ? (t.view.superview ?? t.view) : t.view
+            func event(_ type: NSEvent.EventType) -> NSEvent? {
+                NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                   windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                                   pressure: type == .leftMouseDown ? 1 : 0)
+            }
+            if let down = event(.leftMouseDown) { receiver.mouseDown(with: down) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                CraLog.note("button press \(name) held: " + t.readout())
+                if let up = event(.leftMouseUp) { receiver.mouseUp(with: up) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { CraLog.note("button press \(name) let go: " + t.readout()) }
+            }
             return true
         }
         if let name = dict["urlFieldPress"] { main.debugURLFieldPress(name); return true }

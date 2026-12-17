@@ -44,6 +44,8 @@
 #include "base/no_destructor.h"
 #include "base/command_line.h"
 #include "base/functional/bind.h"
+#include "base/feature_list.h"
+#include "third_party/blink/public/common/features.h"
 #include "third_party/blink/public/common/web_preferences/web_preferences.h"
 #include "base/functional/callback_helpers.h"
 #include "base/json/json_reader.h"
@@ -401,6 +403,12 @@ bool AdaptsWebContents(content::WebContents* contents) {
   }
   const GURL& url = AdaptiveDarkPageUrl(contents);
   return cra::adaptive_dark::Adapts(CurrentAdaptiveDarkPolicy(), url.scheme(), url.host());
+}
+
+// What the page's force-dark preference holds (cra-adaptive-dark-mode.patch): Cra's plan, or chrome://flags'
+// "Auto Dark Mode for Web Contents" (#enable-force-dark), which darkens every page as in Chrome (#1831).
+bool ForcesDarkWebContents(content::WebContents* contents) {
+  return AdaptsWebContents(contents) || base::FeatureList::IsEnabled(blink::features::kForceWebContentsDarkMode);
 }
 
 // A page Cra is closing (-[CraBrowser close]): its "Leave site?" is answered Leave without showing (#705).
@@ -1911,6 +1919,14 @@ class StrayWindows : public BrowserCollectionObserver, public TabStripModelObser
       [g_host_windows removeObject:window];
       window.excludedFromWindowsMenu = NO;
       window.sharingType = NSWindowSharingReadOnly;
+      // Through the widget, not the window: a worker's DevTools (chrome://extensions ▸ Inspect views ▸ service worker)
+      // can't dock, so Chrome showed it while it was still made (DevToolsWindow::ScheduleShow), before this, at the
+      // alpha 0 MakeHostWindow gave it. Showing before its first frame, Chrome kept that 0 to put back when the frame
+      // came (kAlphaInsteadOfCATransaction), over the 1 set on the window here: the window took the keys and was
+      // never seen (GitHub #1823). The widget's opacity is the one Chrome puts back.
+      if (views::Widget* widget = views::Widget::GetWidgetForNativeWindow(gfx::NativeWindow(window))) {
+        widget->SetOpacity(1.f);
+      }
       window.alphaValue = 1;
       window.ignoresMouseEvents = NO;
       return;
@@ -5299,7 +5315,7 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
     }
   }
   for (content::WebContents* contents : open) {
-    const bool adapts = AdaptsWebContents(contents);
+    const bool adapts = ForcesDarkWebContents(contents);
     if (contents->GetOrCreateWebPreferences().force_dark_mode_enabled != adapts) {
       contents->OnWebPreferencesChanged();
     }

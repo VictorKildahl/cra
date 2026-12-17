@@ -2556,6 +2556,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // focus moves (#1428): ⌘Y, ⌘1, ⌃Tab. One that works in the bar keeps it, and so does a space switch, which
         // the bar follows (#721; CommandBarShortcut).
         let barWindow = main
+        // ⌃Tab closes it before the switcher comes up, since the tab it picks comes only when ⌃ is let go (#1759).
+        if let barWindow, CommandBarShortcut.closesBarAtOnce(action: id, openBefore: barWindow.commandBar.isOpen) {
+            CraLog.note("command bar: \(id) brings up the tab switcher, the bar closes")
+            barWindow.commandBar.close()
+        }
         let barOpen = barWindow?.commandBar.isOpen == true, tabBefore = barWindow?.selectedTab?.id
         let spaceBefore = barWindow?.focusedSpaceID, openingsBefore = barWindow?.commandBar.openings
         defer {

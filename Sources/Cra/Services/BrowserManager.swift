@@ -1694,6 +1694,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             } else {
                 np.entries.append(.init(id: id, playing: rt.browser.isPictureInPicturePlaying, hasVideo: true))
             }
+            np.earnCard(id)
         }
         rt.browser.exitPictureInPicture()
     }

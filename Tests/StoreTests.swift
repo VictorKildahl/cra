@@ -144,6 +144,7 @@ enum StoreTests {
             { closedFolderLoadedTabsOnClose() },
             { favoritesEmptyState() },
             { sharedFavorites() },
+            { sharedFavoritesKeepACopysIcon() },
             { selectSharedFavoriteInSpace() },
             { removedFavoriteComesBackOnUndo() },
             { profileTabsSpaceBySpace() },
@@ -3907,6 +3908,34 @@ enum StoreTests {
         }
         store.setFavoritesShared(false)
         store.deleteSpace(sid)
+    }
+
+    // promise: #1830
+    /// Two Spaces on one profile with the same favorite, a custom icon and name on the second Space's copy: sharing
+    /// makes them one, and the one kept shows the icon and name in both Spaces (#1830).
+    @MainActor
+    private static func sharedFavoritesKeepACopysIcon() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let home = store.focusedSpaceID
+        for s in store.orderedSpaces where s.id != home { store.deleteSpace(s.id) }
+        let music = store.createSpace(title: "Music 1830", emoji: "🎵", focus: false).id
+        func favorite(_ url: String, in sid: UUID) -> UUID {
+            let t = store.createTab(url: url, in: sid, select: false)
+            store.addToFavorites(t.id, in: sid)
+            return t.id
+        }
+        let mail = favorite("https://example.com/mail-1830", in: home)
+        let copy = favorite("https://example.com/mail-1830", in: music)
+        store.setCustomIcon("custom:envelope-1830", for: copy)
+        store.rename(copy, to: "Mail")
+        store.setFavoritesShared(true)
+        let kept = store.item(mail)
+        expect(store.item(copy) == nil && kept?.tab?.customIconKey == "custom:envelope-1830" && kept?.title == "Mail",
+               "the kept favorite has the copy's icon and name")
+        expect(store.space(home)!.favoritesContainerID == store.space(music)!.favoritesContainerID && store.integrityProblems().isEmpty,
+               "one list in both Spaces, the sidebar sound")
+        store.setFavoritesShared(false)
+        store.deleteSpace(music)
     }
 
     // promise: #154

@@ -137,16 +137,19 @@ final class StatusBubbleView: NSView {
     }
 }
 
-/// Find in page, top trailing over the page: glyph, field, "2/7", previous, next, close.
+/// Find in page, top trailing over the page, as Arc's (FindBarLayout, #1812): glyph, field, then "2/7" with ↑ ↓ while
+/// the page has matches or red "NOT FOUND" while it has none, and the ✕. No border; a shadow under the card.
 final class FindBarView: NSView, NSTextFieldDelegate {
     private let overlay: OverlayState
     private let onFind: (String, Bool) -> Void   // query, forward
     private let onClose: () -> Void
-    private let card = MaterialCardView(radius: 10)
+    private let card = MaterialCardView(radius: 10, border: false)
     private let glyph = NSImageView()
     private let field = NSTextField()
-    private let count = NSTextField.sidebarLabel(size: 11)
-    /// ▲, ▼, ✕.
+    private let count = NSTextField.sidebarLabel(size: 12)
+    private let notFound = NSTextField.sidebarLabel(size: 10)
+    private var trailing = FindBarLayout.Trailing.nothing
+    /// ↑, ↓, ✕.
     private var buttons: [FindBarButton] = []
     private var lastFocusToken = 0
     private var wasVisible = false
@@ -156,6 +159,12 @@ final class FindBarView: NSView, NSTextFieldDelegate {
         self.onFind = onFind
         self.onClose = onClose
         super.init(frame: .zero)
+        // Arc's card has no border and casts a soft shadow onto the page (the panel's own shadow where it has one).
+        wantsLayer = true
+        layer?.shadowColor = NSColor.black.cgColor
+        layer?.shadowOpacity = 0.25
+        layer?.shadowRadius = 6
+        layer?.shadowOffset = CGSize(width: 0, height: -2)
         addSubview(card)
         glyph.image = SidebarSymbols.addressImage("magnifyingglass", size: 13)
         glyph.contentTintColor = .secondaryLabelColor
@@ -165,17 +174,21 @@ final class FindBarView: NSView, NSTextFieldDelegate {
         field.drawsBackground = false
         field.focusRingType = .none
         field.font = .systemFont(ofSize: 13)
-        field.placeholderString = "Find in page"
+        field.placeholderString = FindBarLayout.placeholder
         field.usesSingleLineMode = true
         field.cell?.isScrollable = true
         field.delegate = self
         addSubview(field)
-        count.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-        count.textColor = .secondaryLabelColor
+        // Arc's "1/27": bright, semibold, 12 pt; its "NOT FOUND": red capitals, 10 pt, spaced a little.
+        count.font = .systemFont(ofSize: 12, weight: .semibold)
+        count.textColor = .labelColor
         addSubview(count)
-        // Arc's ✕ is a 10 pt cross with a semibold stroke (Arc 1.176.1); its arrows weren't measured.
-        for (symbol, label, weight, run) in [("chevron.up", "Previous", NSFont.Weight.regular, { [weak self] in self.map { $0.onFind($0.overlay.findQuery, false) } }),
-                                             ("chevron.down", "Next", .regular, { [weak self] in self.map { $0.onFind($0.overlay.findQuery, true) } }),
+        notFound.attributedStringValue = NSAttributedString(string: FindBarLayout.notFound, attributes: [
+            .font: NSFont.systemFont(ofSize: 10, weight: .medium), .kern: 0.6, .foregroundColor: Self.notFoundColor])
+        addSubview(notFound)
+        // Arc's ✕ is a 10 pt cross with a semibold stroke (Arc 1.176.1); its ↑ ↓ arrows are 12 pt tall, medium.
+        for (symbol, label, weight, run) in [("arrow.up", "Previous", NSFont.Weight.medium, { [weak self] in self.map { $0.onFind($0.overlay.findQuery, false) } }),
+                                             ("arrow.down", "Next", .medium, { [weak self] in self.map { $0.onFind($0.overlay.findQuery, true) } }),
                                              ("xmark", "Close", .semibold, { [weak self] in self?.onClose() })] as [(String, String, NSFont.Weight, () -> Void)] {
             let b = FindBarButton(symbol: symbol, label: label, weight: weight, onPress: run)
             buttons.append(b)
@@ -194,13 +207,11 @@ final class FindBarView: NSView, NSTextFieldDelegate {
         }
         for v in subviews { v.isHidden = !visible }
         if field.stringValue != query { field.stringValue = query }
-        if let matches, !query.isEmpty {
-            count.stringValue = "\(matches == 0 ? 0 : active)/\(matches)"
-            count.isHidden = !visible
-        } else {
-            count.stringValue = ""
-            count.isHidden = true
-        }
+        trailing = FindBarLayout.trailing(query: query, matches: matches, active: active)
+        if case .matches(let text) = trailing { count.stringValue = text } else { count.stringValue = "" }
+        count.isHidden = !visible || count.stringValue.isEmpty
+        notFound.isHidden = !visible || trailing != .notFound
+        for b in buttons.dropLast() { b.isHidden = !visible || !trailing.showsArrows }
         // Ask on Page's card stands in for the bar while its setting is on: its field takes the keys.
         if visible, !isHidden, !wasVisible || token != lastFocusToken { window?.makeFirstResponder(field) }
         wasVisible = visible
@@ -225,6 +236,11 @@ final class FindBarView: NSView, NSTextFieldDelegate {
         case #selector(NSResponder.cancelOperation(_:)):
             onClose()
             return true
+        // ↑ and ↓ step through the matches as the arrows do; the caret stays where it is (Arc, #1812).
+        case #selector(NSResponder.moveUp(_:)), #selector(NSResponder.moveDown(_:)):
+            guard let forward = FindBarLayout.step(for: selector == #selector(NSResponder.moveUp(_:)) ? .up : .down) else { return false }
+            if trailing.showsArrows { onFind(overlay.findQuery, forward) }
+            return true
         default:
             return false
         }
@@ -233,14 +249,20 @@ final class FindBarView: NSView, NSTextFieldDelegate {
     override func layout() {
         super.layout()
         card.frame = bounds
+        layer?.shadowPath = CGPath(roundedRect: bounds, cornerWidth: 10, cornerHeight: 10, transform: nil)
+        if window is FindBarPanel { window?.invalidateShadow() }
         let h = bounds.height
-        // padding 10, glyph, 6, field (flexible), 6, count, then ▲ ▼ ✕ in Arc's 26 pt squares, 3 pt in from the edge.
-        for (b, frame) in zip(buttons.reversed(), FindBarButtons.frames(in: bounds.size, count: buttons.count)) { b.frame = frame }
-        var x = FindBarButtons.leadingEdge(in: bounds.size, count: buttons.count)
-        if !count.isHidden {
-            let w = ceil(count.attributedStringValue.size().width)
-            count.frame = NSRect(x: x - w - SidebarText.inset, y: (h - 14) / 2, width: w + 2 * SidebarText.inset, height: 14)
-            x -= w + 6
+        // padding 10, glyph, 6, field (flexible), then "1/27" ↑ ↓ or "NOT FOUND", then the ✕ in Arc's 26 pt squares
+        // (FindBarLayout).
+        let squares = FindBarLayout.buttonFrames(in: bounds.size, arrows: trailing.showsArrows)
+        buttons[2].frame = squares.close
+        if let down = squares.down, let up = squares.up { buttons[1].frame = down; buttons[0].frame = up }
+        var x = (squares.up ?? squares.close).minX
+        let textEnd = FindBarLayout.textTrailingEdge(in: bounds.size, arrows: trailing.showsArrows)
+        for label in [count, notFound] where !label.isHidden {
+            let w = ceil(label.attributedStringValue.size().width), lh = ceil(label.intrinsicContentSize.height)
+            label.frame = NSRect(x: textEnd - w - SidebarText.inset, y: ((h - lh) / 2).rounded(), width: w + 2 * SidebarText.inset, height: lh)
+            x = textEnd - w - 8
         }
         let gw = glyph.image?.size.width ?? 14
         glyph.frame = NSRect(x: 10, y: 0, width: gw, height: h)
@@ -251,6 +273,31 @@ final class FindBarView: NSView, NSTextFieldDelegate {
 }
 
 extension FindBarView {
+    static var notFoundColor: NSColor {
+        NSColor(name: nil) { appearance in
+            guard appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua else { return .systemRed }
+            let c = FindBarLayout.notFoundRed
+            return NSColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: 1)
+        }
+    }
+
+    /// For `cra://debug?findBarParts=`: what the bar shows after its field, its arrows' squares, the empty field's
+    /// text, the card's border and shadow, and where the field's caret is.
+    var partsReadout: String {
+        let shown: String
+        switch trailing {
+        case .nothing: shown = "nothing"
+        case .notFound: shown = notFound.isHidden ? "hidden" : "notFound"
+        case .matches(let text): shown = count.isHidden ? "hidden" : "count=\(text)"
+        }
+        let arrows = buttons.dropLast().allSatisfy { !$0.isHidden }
+            ? "arrows=" + buttons.dropLast().map { "\(Int($0.frame.midX))" }.joined(separator: ",") : "arrows=none"
+        let editor = window?.firstResponder as? NSTextView
+        let caret = editor.map { "\($0.selectedRange().location)+\($0.selectedRange().length)" } ?? "-"
+        return "\(shown) \(arrows) close=\(Int(buttons[2].frame.midX)) placeholder=\(field.placeholderString ?? "") "
+            + "border=\(Int(card.layer?.borderWidth ?? 0)) shadow=\(layer?.shadowOpacity ?? 0 > 0 ? 1 : 0) caret=\(caret)"
+    }
+
     /// For `cra://debug?findBar=`: the ✕'s square and whether its hover fill shows.
     var closeReadout: String {
         guard let close = buttons.last else { return "close=none" }
@@ -356,7 +403,8 @@ final class FindBarPanel: NSPanel {
                    styleMask: [.borderless], backing: .buffered, defer: false)
         isOpaque = false
         backgroundColor = .clear
-        hasShadow = false
+        // The bar's shadow (#1812): the window server's, from the card's rounded shape.
+        hasShadow = true
         isMovable = false
         hidesOnDeactivate = false
     }

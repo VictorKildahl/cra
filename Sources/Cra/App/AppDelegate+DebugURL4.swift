@@ -38,6 +38,12 @@ extension AppDelegate {
             }
             return true
         }
+        // commandBarType=<n>: "command bar type <n>: field=18 medium selection=row title=13 medium trailing=13 medium
+        // arrow=arc 12.1x12.4", the open bar's field and n-th row as drawn (CommandBarType, #1759).
+        if let n = dict["commandBarType"].flatMap(Int.init) {
+            CraLog.note("command bar type \(n): \(main.debugCommandBarType(n))")
+            return true
+        }
         // commandBarPill=<n>: "command bar pill <n>: lead=… tile=… pill=<emoji> <name> gap=… height=…", the open bar's
         // n-th row as drawn: a space's row is Arc's "Focus on" with the space in a pill (CommandBarSpaceRow).
         if let n = dict["commandBarPill"].flatMap(Int.init) {
@@ -865,6 +871,12 @@ extension AppDelegate {
             for h in shell.dividerHandles { h.showHover(dict["pillHover"] == "1") }
             let pills = shell.dividerHandles.map(\.pillReadout).joined(separator: " | ")
             CraLog.note(String(format: "split look \(label): gap=%.0f ", gap) + "\(pills.isEmpty ? "pill=none" : pills) glow=\(cards.map { $0.glows ? "1" : "0" }.joined(separator: ","))")
+            return true
+        }
+        // paneBars=<label>: each pane card's bar and where its page starts below the card's top edge, in pane order:
+        // "pane bars <label>: bar=32 page=32 | bar=32 page=32" (Arc 1.177's split, #1829).
+        if let label = dict["paneBars"] {
+            CraLog.note("pane bars \(label): \(main.shell.paneCards.map(\.debugBarReadout).joined(separator: " | "))")
             return true
         }
         // paneCards=<label>: each pane card in pane order, its size and whether it shows: "pane cards <label>:

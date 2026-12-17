@@ -314,6 +314,9 @@ extension AppDelegate {
             return true
         }
         if let name = dict["findBarHover"] { debugWindow(dict).debugFindBarHover(name); return true }
+        // findBarParts=<label>: what the bar shows after its field (nothing, notFound, count=1/27), its arrows' centres,
+        // the ✕'s, the empty field's text, border, shadow and the field's caret (location+length).
+        if let label = dict["findBarParts"] { CraLog.note(debugWindow(dict).debugFindBarParts(label)); return true }
         // chromiumDialogs=1: the Chromium dialogs showing and where (#349); chromiumDialogs=<button>: that
         // read, then the button with that title pressed (#484).
         // chromiumDialogMove=x,y: the dialog showing moved there, as Chromium moved one off every screen on

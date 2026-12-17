@@ -74,6 +74,10 @@ extension TabSwitcher {
         var icon: NSImage?
     }
 
+    /// Testing (#1759): the modifier keys a posted ⌃Tab finds held, as a person's hand on ⌃ keeps them, until the
+    /// switcher closes. A scenario's posted key leaves the keyboard's own state alone.
+    static var debugKeysHeld: NSEvent.ModifierFlags?
+
     /// The switcher's shortcut (⌃Tab forward, ⌃⇧Tab back). The first press opens it on the
     /// next (or last) card; the shortcut's modifiers are what holds it open.
     func cycle(_ delta: Int, current: UUID?, event: NSEvent?, items make: () -> [Item]) {
@@ -87,7 +91,7 @@ extension TabSwitcher {
         // From a menu or the command bar nothing is held: switch straight away.
         let pressed = event.flatMap { $0.type == .keyDown ? $0.modifierFlags : nil } ?? []
         hold = pressed.intersection([.control, .option, .command])
-        guard !hold.isEmpty, NSEvent.modifierFlags.isSuperset(of: hold) else { commit(); return }
+        guard !hold.isEmpty, (Self.debugKeysHeld ?? NSEvent.modifierFlags).isSuperset(of: hold) else { commit(); return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged, .leftMouseDown, .rightMouseDown]) { [weak self] event in
             guard let self else { return event }
             return self.handle(event)
@@ -166,6 +170,7 @@ extension TabSwitcher {
 
     private func close() {
         isOpen = false
+        Self.debugKeysHeld = nil
         showWork?.cancel()
         showWork = nil
         if let monitor { NSEvent.removeMonitor(monitor) }

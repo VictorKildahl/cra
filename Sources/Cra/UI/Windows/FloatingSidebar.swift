@@ -184,12 +184,23 @@ final class FloatingSidebarController {
                 MainActor.assumeIsolated {
                     self?.sheetUp = up
                     self?.refreshSheetCover(animated: true)
+                    if up { DispatchQueue.main.async { self?.sheetCameUp() } }
                 }
             }
         }
     }
 
     private var sheetObservers: [NSObjectProtocol] = []
+
+    /// A sheet came up on the window (AppKit has hung it by the next turn of the run loop): one not asked from the
+    /// sidebar, such as ⌘Q's, sends the floating sidebar away as Arc's goes, and the scrim covers the window (#1841).
+    private func sheetCameUp() {
+        guard sheetUp, isShown else { return }
+        let askedFromSidebar = (window.attachedSheet as? SidebarAskedSheet)?.askedFromSidebar ?? false
+        guard FloatingSidebarUnderSheet.hidesSidebar(askedFromSidebar: askedFromSidebar) else { return }
+        CraLog.note("floating sidebar sheet: away")
+        hide(animated: true)
+    }
     /// A sheet hangs on the browser window: from its willBegin to its didEnd (#1519).
     private(set) var sheetUp = false
     /// Over the sidebar while a sheet is up: macOS's dim, and it takes the clicks (#1519).
@@ -403,7 +414,7 @@ final class FloatingSidebarController {
 
     /// Whether the pointer may bring the sidebar out now; while it may not, a wait at the edge starts over (#1583).
     private func pointerMayReveal() -> Bool {
-        if FloatingSidebarGeometry.pointerMayReveal(capturing: capturing()) { return true }
+        if FloatingSidebarGeometry.pointerMayReveal(capturing: capturing(), sheetOpen: sheetUp) { return true }
         dwell.reset()
         offEdge.reset()
         if staged { unstage() }
@@ -1331,6 +1342,12 @@ final class FloatingSidebarController {
     /// Whether the ground's opaque base is under its capture now, and whether the panel has settled (#1689).
     var groundBaseReadout: String { "base=\(ground.baseReadout) settled=\(ground.baseSettled ? 1 : 0)" }
 
+    /// How long into the last reveal the base under the ground's capture was gone, its fade included (#1689).
+    var groundBaseTimingReadout: String {
+        guard let after = ground.baseGoneAfter else { return "still on" }
+        return String(format: "gone %.2f s into the reveal", after)
+    }
+
     var spaceGroundReadout: String {
         groundSwipe != nil || shadeSwipe != nil || groundSettle != nil ? "mixing" : "resting"
     }
@@ -1394,15 +1411,16 @@ final class FloatingSidebarController {
         offEdge.reset()
         transitionGeneration &+= 1
         panel?.ignoresMouseEvents = false
-        // The ground's capture may not have drawn yet: its base covers the page until the panel is out (#1608, #1689).
+        // The ground's capture may not have drawn yet: its base covers the page for the reveal's first frames (#1608), and
+        // goes while the panel still slides, which comes in tinted by the page as Arc's does (#1689).
         ground.holdBase()
+        ground.releaseBase()
         // Staged with it already; back from a hide in flight it is set here.
         setRevealRoom(ceil(FloatingSidebarGeometry.revealOvershoot(sidebarWidth: shell.sidebarWidth)) + 2)
         let generation = transitionGeneration
         slide(shown: true, entering: tucked) { [weak self] in
             guard let self, self.transitionGeneration == generation, self.isShown else { return }
             self.setRevealRoom(0)
-            self.ground.releaseBase()
             // Its buttons slid in under a resting pointer (#1546).
             PointerHover.sweep(window: self.window)
             then?()

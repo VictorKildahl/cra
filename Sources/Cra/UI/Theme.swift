@@ -1001,14 +1001,13 @@ enum CraMetrics {
     static let rowLeading: CGFloat = 10
     static let contentInset: CGFloat = 10
     static let contentCornerRadius: CGFloat = 6
-    static let toolbarHeight: CGFloat = 32
-    /// Arc's developer-mode bar is taller (Arc 1.170 at 2x: 80 px against 64).
-    static let developerToolbarHeight: CGFloat = 40
+    static let toolbarHeight = CGFloat(PaneBar.height)
+    static let developerToolbarHeight = CGFloat(PaneBar.developerHeight)
     /// Traffic lights, sidebar toggle and nav buttons share this centre line.
     static let titleRowCenter: CGFloat = 24
     static let titleAreaHeight: CGFloat = 44
     static let commandBarWidth: CGFloat = 766
-    static let findBarSize = NSSize(width: 300, height: 38)
+    static let findBarSize = NSSize(width: FindBarLayout.size.width, height: FindBarLayout.size.height)
     /// Gap between the find bar and the page's top and trailing edges.
     static let findBarInset: CGFloat = 10
 }

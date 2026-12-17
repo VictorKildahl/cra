@@ -147,6 +147,11 @@ extension AppDelegate {
             CraLog.note("floating sidebar base \(label): \(main.floatingSidebar?.groundBaseReadout ?? "no controller")")
             return true
         }
+        // floatingSidebarBaseTiming=<label> (#1689): how far into the last reveal the base was gone, its fade included.
+        if let label = dict["floatingSidebarBaseTiming"] {
+            CraLog.note("floating sidebar base timing \(label): \(main.floatingSidebar?.groundBaseTimingReadout ?? "no controller")")
+            return true
+        }
         if let label = dict["floatingSidebarGround"] {
             CraLog.note("floating sidebar ground \(label): \(main.floatingSidebar?.spaceGroundReadout ?? "none")")
             return true
@@ -842,10 +847,11 @@ extension AppDelegate {
             return true
         }
         // dropSplit=<text>[&link=1][&name=<link text>]&x=<0…1>&y=<0…1>: the tab whose URL holds the
-        // text (or a page's link to it) let go over the panes, at that fraction from their top left (#419).
+        // text (or a page's link to it) let go over the panes, at that fraction from their top left (#419). With
+        // held=1 it's only held there and taken away again: how the room for it slides open and shut (#1828).
         if let text = dict["dropSplit"] {
             main.splitDrop.test(text, link: dict["link"] != nil, name: dict["name"],
-                                x: Double(dict["x"] ?? "") ?? 0.5, y: Double(dict["y"] ?? "") ?? 0.5)
+                                x: Double(dict["x"] ?? "") ?? 0.5, y: Double(dict["y"] ?? "") ?? 0.5, hover: dict["held"] == "1")
             return true
         }
         // agentDownloadCancelEarly=<label>&url=<page>&file=<address>: an agent page (MCP's windowless tab) starts a

@@ -252,7 +252,8 @@ final class SiteControlCenterView: NSView {
             y += CGFloat(h) + 15
         }
         // Settings: three switch rows.
-        let settings = SiteSectionView(title: "Settings", hoverText: nil, colors: colors, onHeaderClick: {})
+        // Arc: "More" opens Chromium's settings for the site, in a Peek (#1815).
+        let settings = SiteSectionView(title: "Settings", hoverText: "More", colors: colors, onHeaderClick: actions.siteSettings)
         let developer = store.settings.isDeveloperMode(url: url)
         // Per site like Arc (#326); Settings ▸ Tabs keeps the default for the others.
         let autoPiP = store.settings.allowsAutoPictureInPicture(url: url)
@@ -412,12 +413,17 @@ private class SiteHoverView: NSView {
     }
 }
 
-/// A titled section; hovering it shows `hoverText` at the header's right end (Arc: "Manage").
+/// A titled section; hovering it shows `hoverText` at the header's right end (Arc: "Manage", "More"), fading in and
+/// out over Arc's 0.1 s (#1815: it popped in and out).
 private final class SiteSectionView: SiteHoverView {
+    /// The fade of the header's text (giladgd's recording of Arc 1.177, 16 Dec 2026: four to five frames at 42 fps).
+    static let fadeDuration: TimeInterval = 0.1
+    let title: String
     private let manage: NSTextField?
     private let onHeaderClick: () -> Void
 
     init(title: String, hoverText: String?, colors: SiteControlCenterColors, onHeaderClick: @escaping () -> Void) {
+        self.title = title
         self.onHeaderClick = onHeaderClick
         manage = hoverText.map { t in
             let l = NSTextField.sidebarLabel(size: 12, weight: .semibold)
@@ -433,14 +439,20 @@ private final class SiteSectionView: SiteHoverView {
         label.frame = NSRect(x: -SidebarText.inset, y: 0, width: 200, height: 17)
         addSubview(label)
         if let manage {
-            manage.isHidden = true
+            manage.alphaValue = 0
             addSubview(manage)
         }
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override func refresh() { manage?.isHidden = !hovered }
+    override func refresh() {
+        guard let manage else { return }
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = Self.fadeDuration
+            manage.animator().alphaValue = hovered ? 1 : 0
+        }
+    }
 
     override func layout() {
         super.layout()
@@ -448,8 +460,23 @@ private final class SiteSectionView: SiteHoverView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        guard let manage, !manage.isHidden, manage.frame.contains(convert(event.locationInWindow, from: nil)) else { return }
+        guard let manage, hovered, manage.frame.contains(convert(event.locationInWindow, from: nil)) else { return }
         onHeaderClick()
+    }
+
+    /// `cra://debug?siteControlsPress=Section:<title>`: the pointer onto the header, the text's opacity halfway
+    /// through its fade and once in, then its click (#1815).
+    func debugHoverAndClick(report: @escaping (String) -> Void) {
+        guard let manage else { return report("section \(title): no hover text") }
+        hovered = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.fadeDuration / 2) { [weak self] in
+            let mid = manage.layer?.presentation()?.opacity ?? Float(manage.alphaValue)
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.fadeDuration * 2) {
+                guard let self else { return }
+                report(String(format: "section \(self.title): \(manage.stringValue) halfway=%.2f shown=%.2f", mid, manage.alphaValue))
+                self.onHeaderClick()
+            }
+        }
     }
 }
 
@@ -1272,6 +1299,16 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
             }
             let rows = menu.items.map { $0.isSeparatorItem ? "-" : $0.title }.joined(separator: "|")
             return CraLog.note("site controls menu \(name): \(rows)")
+        }
+        // "Section:<title>": a section header's hover text fading in, then clicked (#1815).
+        if label.hasPrefix("Section:") {
+            let title = String(label.dropFirst(8))
+            func section(_ v: NSView) -> SiteSectionView? {
+                if let s = v as? SiteSectionView, s.title == title { return s }
+                return v.subviews.lazy.compactMap(section).first
+            }
+            guard let s = section(root) else { return CraLog.note("site controls section \(title): none") }
+            return s.debugHoverAndClick { CraLog.note("site controls \($0)") }
         }
         // "Hover:<button>" / "Unhover:<button>": the pointer onto an action button or off it (#1215).
         for (prefix, on) in [("Hover:", true), ("Unhover:", false)] where label.hasPrefix(prefix) {

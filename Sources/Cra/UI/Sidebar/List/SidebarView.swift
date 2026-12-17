@@ -60,6 +60,13 @@ final class SidebarView: NSView {
     /// Scenarios (#1671): where the header's button for <key> (back, forward, reload, toggle…) is, a screen rect.
     func debugHeaderButtonFrameOnScreen(_ key: String) -> NSRect? { topBar.debugButtonFrameOnScreen(key) }
 
+    /// Scenarios (cra://debug?buttonPress=, #1750): the button by name (a header key such as back, forward, reload or
+    /// toggle; plus, library, or space for the dock's first Space), and its press readout "fill=<scale> nudge=<pt>".
+    func debugPressTarget(_ name: String) -> (view: NSView, readout: () -> String)? {
+        if let t = dock.debugPressTarget(name) { return t }
+        return topBar.debugPressTarget(name)
+    }
+
     // The pointer over any part of the sidebar brings the URL field's buttons out, as in Arc (#942).
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -980,8 +987,11 @@ final class SidebarTopBarView: NSView {
         b.enabled = enabled
         b.action = action
         b.secondaryAction = history.map { direction in { [weak self] view in self?.actions.showBackForwardMenu(nil, direction, view) } }
+        // Held, Back's arrow moves left and Forward's right, as Arc's (#1750).
+        b.pressKind = history.map { $0 == .back ? .back : .forward } ?? .other
         return b
     }
+
 
     /// Arc's ← → and ↻ are the same size and weight in the header as in the toolbar (#1400), and smaller in the narrow
     /// header's 28 pt boxes, as Arc's are.
@@ -1234,6 +1244,11 @@ final class SidebarTopBarView: NSView {
     /// What the narrow header's ••• lists, "Title keys" per row, for scenarios (Discussion #1336).
     var debugMoreRows: [String] {
         moreItems().map { ([$0.title] + $0.keys).joined(separator: " ") + ($0.enabled ? "" : " (dimmed)") }
+    }
+
+    func debugPressTarget(_ key: String) -> (view: NSView, readout: () -> String)? {
+        guard let b = buttons[key], !b.isHiddenOrHasHiddenAncestor else { return nil }
+        return (b, { b.debugPressReadout })
     }
 
     func debugButtonFrameOnScreen(_ key: String) -> NSRect? {
@@ -2154,6 +2169,18 @@ final class SpaceDockView: NSView {
     private var creating = false
     private static let all = NSHashTable<SpaceDockView>.weakObjects()
 
+    /// Scenarios (cra://debug?buttonPress=, #1750): plus, library or space (the first Space's icon), and its press readout.
+    func debugPressTarget(_ name: String) -> (view: NSView, readout: () -> String)? {
+        switch name {
+        case "plus": return (plus, { [plus] in plus.debugPressReadout })
+        case "library": return (library, { [library] in library.debugPressReadout })
+        case "space":
+            guard let id = order.first, let cell = cells[id] else { return nil }
+            return (cell, { [cell] in cell.debugPressFill })
+        default: return nil
+        }
+    }
+
     /// Scenarios (cra://debug?spaceHeader=<label>): how many space icons the window's dock shows.
     static func debugIconCount(ui: SidebarUIState) -> Int? {
         all.allObjects.first { $0.ui === ui && $0.window != nil }.map { $0.order.count }
@@ -2659,6 +2686,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
     private var colors = SidebarColors()
     private var targeted = false { didSet { if targeted != oldValue { refreshFill() } } }
     private var lit = false
+    private var pressFill: SidebarPressFill!
     private var swipeInk: CGFloat?
     private static let inkSettleKey = "inkSettle"
     private static let inkFilterName = "spaceInk"
@@ -2670,6 +2698,8 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         super.init(frame: .zero)
         wantsLayer = true
         roundSidebarButton(layer)
+        // The hover fill, on its own layer so a press shrinks it (#1750).
+        pressFill = SidebarPressFill(in: self)
         emojiHolder.wantsLayer = true
         emojiHolder.layerUsesCoreImageFilters = true
         emoji.alignment = .center
@@ -2737,6 +2767,8 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         refreshInk(fade: fade)
         // Arc fills a hovered cell only when the dock has room; a squeezed one shows the icon instead.
         refreshFill(pressed || (hovered && !squeezed), fade: fade)
+        // Held, the fill shrinks as Arc's does (#1750).
+        pressFill.press(pressed && !squeezed, animated: window != nil)
     }
 
     func setSwipeInk(_ ink: CGFloat?, settleVelocity: Double? = nil) {
@@ -2813,6 +2845,9 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         layer.add(group, forKey: key)
     }
 
+    /// Scenarios (cra://debug?buttonPress=space, #1750): the fill's scale.
+    var debugPressFill: String { "fill=\(pressFill.debugScale) nudge=+0.0" }
+
     var debugInk: String {
         if emojiHolder.isHidden {
             return String(format: "dot=%.3f", dot.backgroundColor?.alpha ?? 0)
@@ -2850,11 +2885,12 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
     private func refreshFill(_ on: Bool? = nil, fade: SidebarHoverFade? = nil) {
         let fill = colors.isDark ? NSColor.white.withAlphaComponent(0.078) : NSColor.black.withAlphaComponent(0.05)
         let show = targeted || (on ?? (lit && !selected))
-        SidebarHoverFade.fill((show ? fill : .clear).cgColor, on: layer, fade: fade)
+        SidebarHoverFade.fill((show ? fill : .clear).cgColor, on: pressFill.layer, fade: fade)
     }
 
     override func layout() {
         super.layout()
+        pressFill.place(in: bounds, corner: 6)
         emojiHolder.frame = bounds
         // Arc's icon shows only in a cell of 22 pt or more (squeezed cells are dots), so it keeps its 13 pt there. A
         // narrow sidebar's dock (#988) keeps icons in narrower cells, drawn smaller, the emoji let out past the cell's
@@ -2967,6 +3003,7 @@ final class LibraryButtonView: NSView {
     private var shownDownload: UInt32?
     private var hovering = false { didSet { if hovering != oldValue { glyph.setHovered(hovering); refresh(hoverChanged: true) } } }
     var colors = SidebarColors() { didSet { if colors != oldValue { glyph.dark = colors.isDark; refresh() } } }
+    private var pressFill: SidebarPressFill!
     static let binOffset = CGSize(width: 9, height: -12)
     /// The download bin's frame, for Tidy Downloads' card to point at.
     var binFrame: NSRect { bin.frame }
@@ -2978,9 +3015,10 @@ final class LibraryButtonView: NSView {
         binTip = ArcTooltipAnchorView(frame: .zero)
         super.init(frame: .zero)
         wantsLayer = true
-        // Round the glyph's hover fill. Rounding the button itself clips the overhanging thumbnail.
+        // The hover fill under the glyph, on its own layer so a press shrinks it (#1750). Rounding the button itself
+        // would clip the overhanging thumbnail.
+        pressFill = SidebarPressFill(in: self)
         glyph.wantsLayer = true
-        roundSidebarButton(glyph.layer)
         addSubview(glyph)
         (tip.text, tip.keys) = ArcTooltipLabel.split("View Library (⇧⌘L)")
         tip.placement = .trailing
@@ -3066,13 +3104,14 @@ final class LibraryButtonView: NSView {
     }
 
     private func refresh(hoverChanged: Bool = false) {
-        SidebarHoverFade.fill((hovering ? colors.hoverFill : .clear).cgColor, on: glyph.layer,
+        SidebarHoverFade.fill((hovering ? colors.hoverFill : .clear).cgColor, on: pressFill.layer,
                               fade: hoverChanged && window != nil ? .button : nil)
     }
 
     override func layout() {
         super.layout()
         glyph.frame = bounds
+        pressFill.place(in: bounds, corner: 6)
         tip.frame = bounds
         let c = NSPoint(x: bounds.midX + Self.binOffset.width, y: bounds.midY + Self.binOffset.height)
         bin.frame = NSRect(x: c.x - 16, y: c.y - 16, width: 32, height: 32)
@@ -3174,10 +3213,17 @@ final class LibraryButtonView: NSView {
         ui.libraryHovered = inside
         ui.downloadsHoverChanged()
     }
-    override func mouseDown(with event: NSEvent) {}
+    /// Held, its fill shrinks as Arc's does (#1750); dragged off it, it grows back.
+    override func mouseDown(with event: NSEvent) { pressFill.press(bounds.contains(convert(event.locationInWindow, from: nil)), animated: window != nil) }
+    override func mouseDragged(with event: NSEvent) {
+        pressFill.press(bounds.contains(convert(event.locationInWindow, from: nil)), animated: window != nil)
+    }
+    /// Scenarios (cra://debug?buttonPress=library, #1750): the fill's scale.
+    var debugPressReadout: String { "fill=\(pressFill.debugScale) nudge=+0.0" }
     /// Anywhere on it, the bin too: the Library, on Downloads while the bin is up. Cra's bin opened a Finder
     /// window, which Arc's never does (#1172).
     override func mouseUp(with event: NSEvent) {
+        pressFill.press(false, animated: window != nil)
         let p = convert(event.locationInWindow, from: nil)
         if bounds.contains(p) || (binHasFile && bin.frame.contains(p)) { actions.toggleLibrary() }
     }

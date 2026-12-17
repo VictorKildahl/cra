@@ -1460,15 +1460,15 @@ extension MainWindowController {
         let content = shell.contentContainer
         // Pages in their own windows (DevTools docked, or CRA_EMBED_PAGES=0); embedded ones go with the content.
         let pages = browsers.runtimes.values.compactMap(\.hostWindow).filter { $0.parent === window && !EmbeddedPages.isHost($0) }
-        return String(format: "veiled=%d alpha=%.2f scale=%@ ground=%d windows=%@", peekVeil.isOn ? 1 : 0, content.alphaValue, scale(content),
-                      shell.hasPeekGround ? 1 : 0,
+        return String(format: "veiled=%d alpha=%.2f scale=%@ ground=%d groundScale=%.3f windows=%@", peekVeil.isOn ? 1 : 0, content.alphaValue, scale(content),
+                      shell.hasPeekGround ? 1 : 0, shell.peekGroundScale,
                       pages.map { String(format: "%.2f@", $0.alphaValue) + scale($0.contentView) }.joined(separator: ","))
     }
 
     func applyPeekVeil(duration: TimeInterval, timing: CAMediaTimingFunction? = nil) {
         let look = PeekLayout.backdrop(veiled: peekVeil.isOn, edgeToEdge: shell.fillsWindow)
         let ground = sidebarUI.shownPalette(of: focusedSpace).gradientColors.first ?? .gray
-        shell.setPeekGround(peekVeil.isOn ? NSColor(ground) : nil, after: duration)
+        shell.setPeekGround(peekVeil.isOn ? NSColor(ground) : nil, scale: look.scale, after: duration, timing: timing)
         let content = shell.contentContainer
         let center = CGPoint(x: content.bounds.midX, y: content.bounds.midY)
         PeekTransition.scaleBackdrop(content, around: center, to: look.scale, duration: duration, timing: timing)
