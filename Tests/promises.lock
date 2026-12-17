@@ -3945,6 +3945,8 @@
 #1826  Packages/CraCore/Tests/CraCoreTests/PeekLayoutTests.swift::theCardGoesNinePointsInOnEverySide  f53563a4ca49
 #1826  Packages/CraCore/Tests/CraCoreTests/PeekLayoutTests.swift::theWholeCardDrawsBackAndTurnsSeeThrough  627cb5c8f691
 #1826  Tests/Scenarios/peek-card-draws-back.scenario  ff2a41d17a70
+#1827  Packages/CraCore/Tests/CraCoreTests/PeekLayoutTests.swift::theCardSwellsAndSettlesInArcsTime  da8170ca8110
+#1827  Tests/Scenarios/peek-expand-bounce.scenario  685694a800d0
 #1828  Packages/CraCore/Tests/CraCoreTests/SplitPaneLayoutTests.swift::theRoomSlidesOverArcs200Milliseconds  1add4452c566
 #1828  Tests/Scenarios/split-drop-room-slides.scenario  6bdae25d9865
 #1829  Packages/CraCore/Tests/CraCoreTests/PaneBarTests.swift::eachPaneBarIsArcs32Points  2148f3b815cb
@@ -4016,6 +4018,11 @@
 #1891  Tests/Scenarios/peek-site-controls.scenario  b1fd74d0fc0c
 #1909  Packages/CraCore/Tests/CraCoreTests/LittleWindowRaiseTests.swift::sidebarPanelsGoToTheFrontOnlyFromAWindowInFront  e200c2932e7a
 #1909  Tests/Scenarios/pip-press-floating-sidebar-stays-behind.scenario  891f15ae1583
+#1910  Packages/CraCore/Tests/CraCoreTests/RecentTabOrderTests.swift::eachWindowKeepsItsOwnRecentTabs  fe380fa180c1
+#1910  Tests/Scenarios/tab-switcher-per-window.scenario  ee7224acfa11
+#1910  Tests/StoreTests.swift::recentTabsPerWindow  39e10820d366
+#1911  Packages/CraCore/Tests/CraCoreTests/BoostPickerTests.swift::outlinesUndoBoostSize  2dda1b4c7735
+#1911  Tests/Scenarios/zap-boost-size-outline.scenario  1ae44a0cc81f
 #1913  Tests/StoreTests.swift::diaProfiles  65e36fb21675
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b

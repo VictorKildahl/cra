@@ -305,7 +305,9 @@ extension LittleWindowController {
         case "taskManager": if browser?.runChromeCommand("IDC_TASK_MANAGER") != true { showToast("Open a Page First") }
         case "toggleDeveloperMode": if hasPage { store.settings.toggleDeveloperMode(url: currentURL) }
         case "stayOnTop": toggleStayOnTop()
-        case "promoteLittleWindow": promote(to: nil)
+        case "promoteLittleWindow":
+            expandsIntoTab = isPeek  // ⌘O on a Peek is its Expand
+            promote(to: nil)
         // Arc's Show Little Arc "Open In" Menu (⇧⌘O): the ⌄ button's list of spaces.
         case "littleWindowOpenInMenu": if hasPage, !isPeek { togglePopup() }
         // Move Tab to Space N (⌃⌘N, #86) sends the page there, as the spaces popup does (#92).

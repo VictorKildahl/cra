@@ -249,6 +249,7 @@ enum StoreTests {
             { recentTabsTakeBackgroundTabs() },
             { recentTabsOnlyThisSession() },
             { recentTabsKeepTheLaunchTabLeftBySpace() },
+            { recentTabsPerWindow() },
             { recentTabsInAllSpacesGoBack() },
             { recentCardsKeepSplitsWhole() },
             { incognitoSpaceKeepsItsContext() },
@@ -10925,6 +10926,40 @@ enum StoreTests {
         store.selectTab(b.id)
         expect(store.recentTabs(in: sid, limit: .max) == [b.id, a.id], "a tab picked now joins, and the one on screen before it stays")
         expect(!store.recentTabs(in: sid, limit: .max).contains(c.id), "the one not shown since stays out")
+    }
+
+    // promise: #1910
+    /// Each window keeps its own recent tabs (Arc saves `itemLastActiveDates` per window in StorableWindows.json): a tab
+    /// shown in another window since doesn't lead this window's ⌃Tab, so a tap doesn't take the other window's tab. A tab
+    /// this window showed earlier counts from then; one it never showed stays out.
+    @MainActor
+    private static func recentTabsPerWindow() {
+        let clock = ManualScheduler()
+        let store = AppComposition(clock: clock).store
+        let sid = store.focusedSpaceID
+        let first = store.activeWindowID
+        let a = store.createTab(url: "https://example.com/a", in: sid)
+        clock.advance(by: 1)
+        let b = store.createTab(url: "https://example.com/b", in: sid)
+        clock.advance(by: 1)
+        let c = store.createTab(url: "https://example.com/c", in: sid, select: false)
+        let d = store.createTab(url: "https://example.com/d", in: sid, select: false)
+        let other = store.addWindow(spaceID: sid, frame: nil).id
+        clock.advance(by: 1)
+        store.selectTab(c.id, window: other)
+        clock.advance(by: 1)
+        store.selectTab(a.id, window: other)
+        clock.advance(by: 1)
+        store.selectTab(d.id, window: other)
+        expect(store.recentTabs(in: sid, limit: .max, window: other) == [d.id, a.id, c.id],
+               "the second window lists the tabs it showed, newest first")
+        expect(store.recentTabs(in: sid, limit: 2, window: first) == [b.id, a.id],
+               "the first window's ⌃Tab still goes back to its own previous tab, not the other window's")
+        expect(!store.recentTabs(in: sid, limit: .max, window: first).contains(c.id),
+               "a tab only the other window showed stays out of the first window's list")
+        store.removeWindow(other)
+        expect(store.recentTabs(in: sid, limit: .max, window: first).contains(c.id),
+               "once the other window closes, its tabs count by when they were last shown again")
     }
 
     // promise: #1576

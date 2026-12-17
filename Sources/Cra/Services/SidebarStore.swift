@@ -179,6 +179,7 @@ final class SidebarStore {
 
     /// When this launch's session began: ⌃Tab lists only tabs shown since (RecentTabOrder, #1576).
     @ObservationIgnored let sessionStart: Date
+    @ObservationIgnored private var shownInWindow: [UUID: [UUID: Date]] = [:]  // tab → window → last shown (#1910)
 
     init(clock: Scheduler? = nil) {
         self.clock = clock ?? LiveScheduler.shared
@@ -536,6 +537,7 @@ extension SidebarStore {
         let own = isStandalone(window: id) ? gone.focusedSpaceID : nil
         prefs.windows.removeAll { $0.id == id }
         pinnedPeeks[id] = nil
+        for tab in shownInWindow.keys { shownInWindow[tab]?[id] = nil }
         if activeWindowID == id { activeWindowID = prefs.windows.first { !isStandalone(window: $0.id) }?.id ?? prefs.windows[0].id }
         if let sid = own, let space = spaces[sid] {
             invalidateTidySpace(sid)
@@ -998,7 +1000,10 @@ extension SidebarStore {
         let at = index ?? (settings.newTabsAtTop && !pinned ? 0 : p.children.count)
         p.children.insert(tab.id, at: min(max(0, at), p.children.count))
         items[parentID] = p
-        if select { selectTab(tab.id, window: window) } else { touch() }
+        if select { selectTab(tab.id, window: window) } else {
+            if let window { shownInWindow[tab.id, default: [:]][window] = clock.now }
+            touch()
+        }
         if leavesIncognito, let window {
             activeWindowID = window
             pageLeftIncognito(window)
@@ -1099,7 +1104,7 @@ extension SidebarStore {
     private func noteShown(_ id: UUID, window: UUID) {
         guard var it = items[id] else { return }
         it.isUnread = false
-        if var t = it.tab { t.timeLastActiveAt = clock.now; it.data = .tab(t) }
+        if var t = it.tab { t.timeLastActiveAt = clock.now; it.data = .tab(t); shownInWindow[id, default: [:]][window] = clock.now }
         items[id] = it
         // Selecting a pane focuses it inside its split (Arc: focusItemID).
         if let p = it.parentID, var split = items[p], var s = split.split {
@@ -1536,9 +1541,16 @@ extension SidebarStore {
         recentCardsInAllSpaces(limit: limit, window: window).map(\.opens)
     }
 
+    /// `shownInWindow` holds when each tab was last shown in each window this session (#1910): ⌃Tab in one window leaves
+    /// out what only another window showed since (RecentTabOrder.lastActive). Not saved: after a launch ⌃Tab lists only
+    /// what is shown again anyway (#1576).
     private func recentEntries(in sid: UUID, window: UUID?) -> [RecentTabOrder.Entry] {
-        shortcutTabs(in: sid, window: window).compactMap { items[$0] }.map { t in
-            RecentTabOrder.Entry(id: t.id, lastActive: t.tab?.timeLastActiveAt,
+        let w = self.window(window).id
+        return shortcutTabs(in: sid, window: window).compactMap { items[$0] }.map { t in
+            let shown = shownInWindow[t.id] ?? [:]
+            let lastActive = RecentTabOrder.lastActive(t.tab?.timeLastActiveAt, inWindow: shown[w],
+                                                       elsewhere: shown.filter { $0.key != w }.values.max())
+            return RecentTabOrder.Entry(id: t.id, lastActive: lastActive,
                                  split: t.parentID.flatMap { items[$0]?.isSplit == true ? $0 : nil })
         }
     }

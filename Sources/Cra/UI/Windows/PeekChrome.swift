@@ -628,6 +628,23 @@ final class PeekTransition {
     /// this far ahead instead, held at their first frame until then.
     static let lead: CFTimeInterval = 0.03
 
+    /// Expand's bounce (#1827): the card swells around `center` and settles, sampled from PeekLayout.expandPop.
+    static func pop(_ view: NSView, around center: CGPoint) {
+        guard let layer = view.layer else { return }
+        let anchor = CGPoint(x: layer.bounds.minX + layer.bounds.width * layer.anchorPoint.x,
+                             y: layer.bounds.minY + layer.bounds.height * layer.anchorPoint.y)
+        let d = PeekLayout.expandPopDuration
+        let n = Int((d * 120).rounded(.up)) + 1
+        let animation = CAKeyframeAnimation(keyPath: "sublayerTransform")
+        animation.values = (0..<n).map { i in
+            let scale = CGFloat(PeekLayout.expandPop(at: d * Double(i) / Double(n - 1)))
+            return NSValue(caTransform3D: CATransform3DMakeAffineTransform(PeekLayout.backdropTransform(scale: scale, around: center, anchor: anchor)))
+        }
+        animation.duration = d
+        animation.calculationMode = .linear
+        layer.add(animation, forKey: "peekBackdropScale")
+    }
+
     /// The page behind a Peek drawn back to `scale` (across and down) around `center` (the view's coordinates), on
     /// `spring` from wherever it is now; at once without one.
     static func scaleBackdrop(_ view: NSView, around center: CGPoint, to scale: CGSize, spring: PeekControlLook.Spring?) {

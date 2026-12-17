@@ -12,6 +12,17 @@ struct BoostPickerTests {
         #expect(BoostPicker.parse("null") == nil)
     }
 
+    /// Boost's Size zooms `<html>`; both outlines undo that zoom before they draw, so they sit on
+    /// the element (the scenario zap-boost-size-outline measures them on a page at 1.5).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1911"))
+    func outlinesUndoBoostSize() {
+        #expect(BoostPicker.undoPageZoom.contains("e.style.zoom="))
+        #expect(BoostPicker.script.contains(BoostPicker.undoPageZoom))
+        #expect(BoostPicker.script.contains("unzoom(box)"))
+        #expect(BoostZap.script.contains(BoostPicker.undoPageZoom))
+        #expect(BoostZap.script.contains("unzoom(tint,host)"))
+    }
+
     @Test func arcsMenuInArcsOrder() {
         #expect(BoostPicker.Action.allCases.map(\.title) == ["Copy selector for this", "Copy selector for related", "Zap all related elements"])
     }
