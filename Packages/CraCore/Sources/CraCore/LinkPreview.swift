@@ -18,6 +18,9 @@ public enum LinkPreview {
         /// A tab whose links to other sites open in a Peek: a pinned tab or a favorite, or every tab with "Peek in every
         /// tab" (`surface(pinned:webKit:settings:)`).
         case peekingTab
+        /// A frame below the top one of a tab's page on Safari's engine: WebKitBrowser loads a click there that asks for no
+        /// tab, split or Little Window in that frame, a ⇧-click's too.
+        case webKitFrame
         case peek
         case littleWindow
     }
@@ -25,9 +28,10 @@ public enum LinkPreview {
     /// A tab's surface: `.peekingTab` where Settings ▸ Links peeks its links to other sites (a pinned tab or a favorite, or
     /// every tab with "Peek in every tab", PeekTrigger.opens) and Chromium makes its new tabs, so one asked for in front
     /// peeks too (PeekPage.engineMakes, PeekTrigger.popUpPeeks), a ⇧⌘-clicked link's included. A WebKit page opens that
-    /// tab itself.
-    public static func surface(pinned: Bool, webKit: Bool, settings: AppSettings) -> Surface {
-        settings.peekLinksToOtherSites && (settings.peekInEveryTab || pinned) && !webKit ? .peekingTab : .tab
+    /// tab itself; `.webKitFrame` for its link in a frame below the top one (`inFrame`, FrameLinkHover).
+    public static func surface(pinned: Bool, webKit: Bool, inFrame: Bool = false, settings: AppSettings) -> Surface {
+        if webKit { return inFrame ? .webKitFrame : .tab }
+        return settings.peekLinksToOtherSites && (settings.peekInEveryTab || pinned) ? .peekingTab : .tab
     }
 
     /// The preview's text: `emphasis` shows bright between the dim `lead` and `trail`.
@@ -102,6 +106,13 @@ public enum LinkPreview {
             return optionCommandOpensLittleWindow ? .littleWindow : .splitView
         case (.tab, .optionShift), (.peekingTab, .optionShift):                             // GroupLinkClick, else ⇧
             return optionShiftOpensTab ? .newTab : shiftPeeks
+        // A frame of a WebKit page, in WebKitBrowser's order: a Little Window, a split, a tab, else the frame loads it.
+        case (.webKitFrame, .none), (.webKitFrame, .shift), (.webKitFrame, .optionShift): return nil // main-frame check
+        case (.webKitFrame, .option): return .splitView                                     // opensSplit
+        case (.webKitFrame, .optionCommand):                                                // opensLittleWindow, opensSplit
+            return optionCommandOpensLittleWindow ? .littleWindow : .splitView
+        case (.webKitFrame, .command): return .newTab                                       // behind, openLinkTab
+        case (.webKitFrame, .shiftCommand), (.webKitFrame, .optionShiftCommand): return .newTab // in front, openLinkTab
         // A Peek: ⇧ (Chromium's new window) loads in the Peek (LittleWindowController's opensPeekForURL).
         case (.peek, .none), (.peek, .shift), (.peek, .optionShift): return nil
         case (.peek, .option): return nil                                                  // Chromium's download: no split

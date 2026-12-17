@@ -70,9 +70,21 @@ struct LinkPreviewSurfaceTests {
         Self.expectTable(.littleWindow, ["⌘": "in a Little Window"], littleWindowSwitch: true, groupSwitch: true)
     }
 
+    /// A link in a frame of a page on Safari's engine: WebKitBrowser loads a click there in the frame unless it asks for a
+    /// Little Window, a split or a tab, so ⇧ and ⌥⇧ name nothing, the group switch on or not. They said "in Peek" or "in
+    /// a new tab", a tab's words, which the click didn't do.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    func aLinkInAFrameOnWebKitSaysOnlyWhatLeavesTheFrame() {
+        Self.expectTable(.webKitFrame, ["⌥": "in Split View", "⌘": "in a new tab", "⇧⌘": "in a new tab and focus it",
+                                   "⌥⌘": "in Split View", "⌥⇧⌘": "in a new tab and focus it"])
+        Self.expectTable(.webKitFrame, ["⌥": "in Split View", "⌘": "in a new tab", "⇧⌘": "in a new tab and focus it",
+                                   "⌥⌘": "in a Little Window", "⌥⇧⌘": "in a new tab and focus it"],
+                    littleWindowSwitch: true, groupSwitch: true)
+    }
+
     /// A mail or script link opens in none of them, on any surface.
     @Test func noSurfaceNamesAClickOnALinkThatIsNotAWebAddress() {
-        for surface in [LinkPreview.Surface.tab, .peekingTab, .peek, .littleWindow] {
+        for surface in [LinkPreview.Surface.tab, .peekingTab, .webKitFrame, .peek, .littleWindow] {
             #expect(LinkPreview.click("mailto:someone@example.com", modifiers: Self.command, surface: surface, peekOnShiftClick: true) == nil)
             #expect(LinkPreview.text("javascript:void(0)", modifiers: Self.shift | Self.command, surface: surface,
                                      peekOnShiftClick: true).string == "javascript:void(0)")
@@ -91,5 +103,16 @@ struct LinkPreviewSurfaceTests {
         #expect(LinkPreview.surface(pinned: false, webKit: false, settings: s) == .peekingTab)
         s.peekLinksToOtherSites = false
         #expect(LinkPreview.surface(pinned: true, webKit: false, settings: s) == .tab)
+    }
+
+    /// A link in a frame below the top one is `.webKitFrame` on Safari's engine, pinned or not; Chromium's frames are their
+    /// tab's (FrameLinkHover.inFrame is WebKit's).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    func aFrameOfAWebKitPageIsItsOwnSurface() {
+        let s = AppSettings()
+        #expect(LinkPreview.surface(pinned: false, webKit: true, inFrame: true, settings: s) == .webKitFrame)
+        #expect(LinkPreview.surface(pinned: true, webKit: true, inFrame: true, settings: s) == .webKitFrame)
+        #expect(LinkPreview.surface(pinned: true, webKit: true, inFrame: false, settings: s) == .tab)
+        #expect(LinkPreview.surface(pinned: true, webKit: false, inFrame: true, settings: s) == .peekingTab)
     }
 }
