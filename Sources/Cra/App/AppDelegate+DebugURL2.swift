@@ -343,6 +343,11 @@ extension AppDelegate {
         if let label = dict["mcpGlow"] { CraLog.note("mcp glow \(label): \(main.agentGlowState)"); return true }
         // mcpStop=1: the latest pill's Stop (that agent disconnects, MCP stays on).
         if dict["mcpStop"] != nil { MCPServer.shared.stopLatestPill(); return true }
+        // mcpForget=<name|id>: Settings ▸ AI ▸ Agents ▸ Forget on a remembered agent.
+        if let agent = dict["mcpForget"] {
+            CraLog.note(MCPServer.shared.debugForget(agent))
+            return true
+        }
         if let action = dict["handoffAction"] {
             let tab = dict["tab"].flatMap(UUID.init(uuidString:))
             CraLog.note(MCPServer.shared.debugHandoff(action: action, tab: tab))

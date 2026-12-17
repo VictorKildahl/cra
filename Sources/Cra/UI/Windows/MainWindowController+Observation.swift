@@ -791,6 +791,7 @@ extension MainWindowController {
             if soundPlaying != ui.soundPlayingTabIDs { ui.soundPlayingTabIDs = soundPlaying }
         }
         syncTabSharing()
+        MCPServer.shared.syncWindowMarks(self)
         let b = browsers.visibleRuntime?.browser
         let canGoBack = canNavigateBack(browsers.visibleTabID, b)
         if sidebarUI.canGoBack != canGoBack { sidebarUI.canGoBack = canGoBack }

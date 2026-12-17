@@ -83,7 +83,7 @@ extension MCPServer {
         if BrowserHeadersService.shared.hasActiveRules {
             Task { @MainActor in _ = await BrowserHeadersService.shared.syncSessionRules() }
         }
-        let agentName = agentNames[owner] ?? "Agent"
+        let agentName = workingState.agentName(for: owner) ?? "Agent"
         let space = app.store.spaceOrder.first { app.store.profilePath(space: $0) == agent.browser.profilePath }
         let session = AgentHandoffSession(
             tabID: id,
@@ -106,8 +106,8 @@ extension MCPServer {
         let controller = app.makeHandoffLittleWindow(adopting: agent.browser, handoff: session, space: space)
         handoffWindows[id] = controller
         let cardText = reason.map { "\(agentName): \($0)" } ?? "\(agentName) needs a hand"
-        cards[id] = MCPAgentPresence.AgentCard(tab: id, agent: agentName, text: cardText, at: Date())
-        working[id] = (owner, .distantFuture)
+        workingState.noteWorking(tab: id, session: owner, name: agentName, until: .distantFuture)
+        workingState.setCard(MCPAgentPresence.AgentCard(tab: id, agent: agentName, text: cardText, at: Date()), session: owner)
         showWorking()
         let reply: [String: Any] = [
             "tabId": id.uuidString,
@@ -178,9 +178,11 @@ extension MCPServer {
     }
 
     private func clearHandoffCard(_ id: UUID) {
-        working.removeValue(forKey: id)
-        cards.removeValue(forKey: id)
+        workingState.removeTab(id)
         showWorking()
+        for window in app?.mainWindows ?? [] {
+            window.dismissAgentPresence(dismissPerPageTabs: [id], hideCursorTabs: [id])
+        }
     }
 
     func debugHandoff(action: String, tab: UUID?) -> String {
