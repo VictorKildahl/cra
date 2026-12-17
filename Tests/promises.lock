@@ -3981,7 +3981,7 @@
 #1846  Packages/CraCore/Tests/CraCoreTests/InlineCompletionDeleteTests.swift::deleteOnTheCompletionRemovesOnlyIt  17267168cce7
 #1846  Packages/CraCore/Tests/CraCoreTests/InlineCompletionDeleteTests.swift::selectAllOrToTheStartDeletesEverythingSelected  6c416191f20a
 #1846  Tests/Scenarios/command-bar-select-all-delete.scenario  3422359fdc71
-#1849  Tests/Scenarios/little-window-green-button-opens-in.scenario  2853af51ff2b
+#1849  Tests/Scenarios/little-window-green-button-zooms.scenario  b94adff3e65e
 #1850  Packages/CraCore/Tests/CraCoreTests/PageTintTests.swift::everyPagedSpaceTakesItsFrontPagesColour  8866ef85f37c
 #1850  Tests/Scenarios/sidebar-follows-page-space-swipe.scenario  ff80b2e067a5
 #1852  Packages/CraCore/Tests/CraCoreTests/SpaceColorPresetsTests.swift::dragKeepsTheWheel  c508ed8d955b

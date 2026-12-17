@@ -32,15 +32,6 @@ extension LittleWindowController {
         return true
     }
 
-    /// The green button (and Window ▸ Zoom) opens the page in the browser window, as "Open in <space>" (⌘O) does, the
-    /// way Little Arc's does, instead of zooming the Little Window to fill the screen (#1849). A Peek's expands it.
-    func windowShouldZoom(_ sender: NSWindow, toFrame newFrame: NSRect) -> Bool {
-        guard sender === window, hasPage else { return true }
-        CraLog.note("little window: zoom opens it in the browser window")
-        DispatchQueue.main.async { [weak self] in self?.promote(to: nil) }
-        return false
-    }
-
     func windowWillClose(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
         fullScreenHost = nil  // closed in its video's full screen, macOS can still report it leaving: it stays closed
