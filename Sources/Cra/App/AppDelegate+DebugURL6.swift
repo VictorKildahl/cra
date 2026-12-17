@@ -91,6 +91,37 @@ extension AppDelegate {
             main.testFloatingSpaceMenu(step: step)
             return true
         }
+        // floatingSidebarPiP=<label> (#1844): for 3 s, every 50 ms, whether another app's window at the system Picture in
+        // Picture window's level is over the floating sidebar's panel where they meet. "floating sidebar pip <label>:
+        // samples=<n> seen=<with that window up> covered=<with it over the sidebar> level=<the panel's, highest>".
+        if let label = dict["floatingSidebarPiP"] {
+            let pid = Int(ProcessInfo.processInfo.processIdentifier)
+            var samples = 0, seen = 0, covered = 0, level = Int.min
+            func sample() {
+                guard let panel = main.floatingSidebar?.panelWindow, panel.windowNumber > 0 else { return }
+                samples += 1
+                level = max(level, panel.level.rawValue)
+                let n = CGWindowID(panel.windowNumber)
+                func bounds(_ w: [String: Any]) -> CGRect? {
+                    (w[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0 as CFDictionary) }
+                }
+                func isSystemPiP(_ w: [String: Any]) -> Bool {
+                    (w[kCGWindowLayer as String] as? Int) == PictureInPictureReturn.systemWindowLevel && (w[kCGWindowOwnerPID as String] as? Int) != pid
+                }
+                let all = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+                if all.contains(where: isSystemPiP) { seen += 1 }
+                let own = (CGWindowListCopyWindowInfo(.optionIncludingWindow, n) as? [[String: Any]])?.first.flatMap(bounds) ?? .zero
+                let above = CGWindowListCopyWindowInfo(.optionOnScreenAboveWindow, n) as? [[String: Any]] ?? []
+                if above.contains(where: { isSystemPiP($0) && (bounds($0)?.intersects(own) ?? false) }) { covered += 1 }
+            }
+            for i in 0..<60 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.05) { sample() }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.05) {
+                CraLog.note("floating sidebar pip \(label): samples=\(samples) seen=\(seen) covered=\(covered) level=\(level == Int.min ? 0 : level)")
+            }
+            return true
+        }
         // floatingSidebar=1 out, =0 away, =hold out and kept there whatever the pointer does (#424).
         // =release lets the pointer decide again without sending it away; =state:<step> logs it (#531).
         if let f = dict["floatingSidebar"], f.hasPrefix("state") { main.debugFloatingSidebarState(String(f.dropFirst(6))); return true }

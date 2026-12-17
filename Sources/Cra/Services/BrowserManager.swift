@@ -340,6 +340,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     var takeRuntimeFromOtherWindow: ((UUID) -> TabRuntime?)?
     /// A live page arriving from another browser window brings its running downloads' source.
     var pageAdopted: ((UUID, UUID) -> Void)?
+    /// A WebKit page's video is coming back from the system's Picture in Picture window (true), or is back or never
+    /// came (false): the floating sidebar goes over that window meanwhile (PictureInPictureReturn, #1844).
+    var pictureInPictureReturning: ((Bool) -> Void)?
+    private var pictureInPictureReturnGeneration = 0
     /// The window's sidebar player (Arc's "now playing"), fed with this manager's pages.
     var nowPlaying: NowPlaying?
     /// The island player's next read of what its cards play (scheduleMediaPoll).
@@ -1617,6 +1621,13 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         store.selectTab(id, in: runtimes[id]?.pictureInPictureSpaceID, window: windowID)
         container.window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        pictureInPictureReturning?(true)
+        pictureInPictureReturnGeneration += 1
+        let generation = pictureInPictureReturnGeneration
+        clock.after(PictureInPictureReturn.longest) { [weak self] in
+            guard let self, self.pictureInPictureReturnGeneration == generation else { return }
+            self.pictureInPictureReturning?(false)
+        }
     }
 
     /// Back on the tab: the video comes home. Arc closes its Picture in Picture
@@ -1726,6 +1737,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         log(id, active ? "enters Picture in Picture" : "leaves Picture in Picture")
         // WebKit's video goes to the system's own Picture in Picture window, with its own controls.
         if browser is WebKitBrowser {
+            if !active {
+                pictureInPictureReturnGeneration += 1
+                pictureInPictureReturning?(false)
+            }
         } else if active {
             // The floating window's hover controls act on this tab.
             PictureInPictureChrome.shared.actions = PictureInPictureActions(

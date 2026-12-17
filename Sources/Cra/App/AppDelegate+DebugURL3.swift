@@ -543,6 +543,13 @@ extension AppDelegate {
         if let step = dict["littleCard"] { littleWindows.last?.debugCardStep(step); return true }
         // littleToolbar=<command>: the newest Little Window's floating toolbar, see debugToolbar (#435).
         if let command = dict["littleToolbar"] { littleWindows.last?.debugToolbar(command); return true }
+        // littleWindowZoom=<label>: a click on the last Little Window's green button (#1849).
+        if let label = dict["littleWindowZoom"] {
+            let button = littleWindows.last?.window?.standardWindowButton(.zoomButton)
+            button?.performClick(nil)
+            CraLog.note("little window zoom \(label): \(button == nil ? "no button" : "clicked")")
+            return true
+        }
         // littleExtensions=<label>[&press=1][&click=puzzle][&run=<id>]: the newest Little Window's puzzle piece
         // and Arc's extensions menu under it (#1157).
         if let label = dict["littleExtensions"] {
@@ -725,6 +732,17 @@ extension AppDelegate {
             let folder = w.browser.map { $0.profilePath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Default" } ?? "unloaded"
             let named = store.tabContainers.first { $0.directoryName == folder }.map { "container " + $0.name } ?? folder
             CraLog.note("little container \(label): \(store.container(w.state.containerID)?.name ?? "none") folder=\(named)")
+            return true
+        }
+        // littlePlace=<label>: "little place <label>: dx=… dy=… size=…", how far the newest Little Window that isn't a Peek
+        // sits from the middle of its screen's visible frame (x right, y down, #1871).
+        if let label = dict["littlePlace"] {
+            guard let w = littleWindows.last(where: { !$0.isPeek })?.window, let screen = w.screen ?? NSScreen.main else {
+                CraLog.note("little place \(label): none"); return true
+            }
+            let f = w.frame, v = screen.visibleFrame
+            CraLog.note(String(format: "little place %@: dx=%.0f dy=%.0f size=%.0fx%.0f", label, f.midX - v.midX, v.midY - f.midY,
+                               f.width, f.height))
             return true
         }
         if let label = dict["littleShown"] {

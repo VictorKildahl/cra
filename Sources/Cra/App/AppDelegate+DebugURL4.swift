@@ -284,6 +284,18 @@ extension AppDelegate {
             CraLog.note("command bar edit: query=\(main.commandBar.query.debugDescription) field=\(editor.string.debugDescription) suffix=\(editor.selectedRange().length)")
             return true
         }
+        // commandBarCommands=<commands>: editing commands through the live field editor, as the keys send them, comma
+        // separated: selectAll (⌘A, Edit ▸ Select All) or a key binding's selector without its colon
+        // (moveToBeginningOfLineAndModifySelection for ⇧⌘←, deleteBackward for Delete), which goes past the bar's own
+        // handling first, as a key's does. &label=<label>. Logs "command bar commands <label>: query=… field=… selected=<start>+<length>" (#1846).
+        if let list = dict["commandBarCommands"], let editor = main.commandPanel.firstResponder as? NSTextView {
+            for command in list.split(separator: ",") {
+                if command == "selectAll" { editor.selectAll(nil) } else { editor.doCommand(by: NSSelectorFromString(command + ":")) }
+            }
+            let r = editor.selectedRange()
+            CraLog.note("command bar commands \(dict["label"] ?? "-"): query=\(main.commandBar.query.debugDescription) field=\(editor.string.debugDescription) selected=\(r.location)+\(r.length)")
+            return true
+        }
         // commandBarMark=<text>: an input method's text not yet confirmed (marked, underlined), as Japanese typing sets it,
         // at the caret; commandBarMark=commit&text=<text> confirms it as the input method does on Return (#1803).
         if let input = dict["commandBarMark"], let editor = main.commandPanel.firstResponder as? NSTextView {
@@ -576,6 +588,12 @@ extension AppDelegate {
                         + " window=\(w.windowNumber) shadowWindow=\(main.drawnShadow?.windowNumber ?? 0)")
             return true
         }
+        // windowRim=<label>: "window rim <label>: drawn=true white=… width=… radius=… fills=… top=…" or "drawn=false", the
+        // light line inside the front window's edge that it draws while the system's shadow is off (WindowRim, #1881).
+        if let label = dict["windowRim"], main.window != nil {
+            CraLog.note("window rim \(label): " + (main.windowRim?.readout ?? "drawn=false"))
+            return true
+        }
         // shadowMacOS=<n>: the window's shadow as Cra picks it on macOS <n> (WindowShadow.drawsShadow, #1672); 0 goes back
         // to the macOS it runs on.
         if let v = dict["shadowMacOS"].flatMap(Int.init) {
@@ -676,6 +694,12 @@ extension AppDelegate {
         // Peek after that close attempt: whether it is still open, whether its page uses the camera or
         // microphone, and its Close button, round or Arc's red Confirm pill (#425).
         if let v = dict["peekWait"] { PeekSource.forcedWait = v == "off" ? nil : Double(v); return true }
+        // peekControls=<label>: "peek controls <label>: fill=… ink=…, …", the round buttons beside the Peek, top first (#1869).
+        if let label = dict["peekControls"] {
+            let peek = littleWindows.first { $0.isPeek && !$0.isParked && $0.peekParent === main }
+            CraLog.note("peek controls \(label): " + (peek?.controls?.tonesReadout() ?? "no Peek"))
+            return true
+        }
         if let label = dict["peekClose"] {
             guard let peek = littleWindows.first(where: { $0.isPeek && !$0.isParked && $0.peekParent === main }) else {
                 CraLog.note("peek close \(label): no Peek"); return true

@@ -443,6 +443,7 @@ enum BrowserManagerLifecycleTests {
         await returnTakesBackUnheardPictureInPictureCase()
         await webKitPictureInPictureCase()
         webKitPictureInPictureBackToTabCase()
+        webKitPictureInPictureReturnLiftCase()
         await pictureInPicturePerSiteCase()
         await splitCopySleepsPinnedTabCase()
         await coveredWindowPictureInPictureCase()
@@ -3675,6 +3676,43 @@ enum BrowserManagerLifecycleTests {
         (manager as WebKitPageDelegate).webKitPageReturnsFromPictureInPicture(webKit)
         expect(store.selections == before + [service], "the system window's back to tab selects the WebKit page's tab")
         expect(webKit.isInPictureInPicture, "and leaves moving the video to WebKit, which is doing it")
+        manager.closeAll()
+    }
+
+    /// While the system's window grows back into the page, the floating sidebar goes over it: from the back-to-tab press
+    /// until the page has its video again, or at most PictureInPictureReturn.longest when it never says so (#1844).
+    // promise: #1844
+    @MainActor
+    private static func webKitPictureInPictureReturnLiftCase() {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+        let clock = ManualScheduler()
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        var calls: [Bool] = []
+        manager.pictureInPictureReturning = { calls.append($0) }
+        let service = store.createTab(url: "https://www.netflix.com/watch/2").id, other = store.createTab(url: "https://example.test/other").id
+        let webKit = manager.ensureRuntime(for: service)!.browser
+        manager.show(service, focus: false)
+        manager.show(other, focus: false)
+        webKit.isInPictureInPicture = true
+        manager.browser(webKit, didChangePictureInPicture: true)
+        expect(calls.isEmpty, "going into Picture in Picture lifts nothing")
+        (manager as WebKitPageDelegate).webKitPageReturnsFromPictureInPicture(webKit)
+        expect(calls == [true], "the back-to-tab press lifts the floating sidebar")
+        webKit.isInPictureInPicture = false
+        manager.browser(webKit, didChangePictureInPicture: false)
+        expect(calls == [true, false], "the video home puts it back")
+        clock.advance(by: PictureInPictureReturn.longest + 0.1)
+        expect(calls == [true, false], "and the time limit of that return does nothing more")
+
+        webKit.isInPictureInPicture = true
+        manager.browser(webKit, didChangePictureInPicture: true)
+        manager.show(other, focus: false)
+        calls = []
+        (manager as WebKitPageDelegate).webKitPageReturnsFromPictureInPicture(webKit)
+        clock.advance(by: PictureInPictureReturn.longest + 0.1)
+        expect(calls == [true, false], "a page that never says its video is home puts it back after the time limit")
         manager.closeAll()
     }
 

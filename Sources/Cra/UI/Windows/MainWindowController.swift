@@ -328,6 +328,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // so the window's own flag is what keeps a row press for the row's drag.
         sidebarUI.onPointerOverDraggableChange = { [weak window] over in window?.isMovableByWindowBackground = !over }
         browsers.paneHost = { [weak self] id in self?.shell.card(for: id)?.webArea }
+        browsers.pictureInPictureReturning = { [weak self] returning in self?.floatingSidebar?.liftOverPictureInPicture(returning) }
         browsers.windowCloses = { [weak self] in self.map { $0.isTornDown || $0.isPutAway } ?? true }
         // A drop on a page from another app leaves Cra behind (#1332).
         browsers.pageViewShown = { container in
@@ -567,6 +568,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var offScreenTimer: Timer?
     /// A see-through window's shadow, drawn once under it (refreshShadow).
     var drawnShadow: DrawnWindowShadow?
+    /// The light line inside the window's edge while the system's shadow is off (refreshShadow, #1881).
+    var windowRim: WindowRimLayer?
 
     var offScreenWait = WindowCoverage.OffScreenWait()
 

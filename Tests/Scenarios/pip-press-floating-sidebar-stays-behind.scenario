@@ -1,0 +1,35 @@
+# promise: #1909
+# After a press on Picture in Picture's window, with another app's window over Cra's browser window, the floating sidebar
+# comes out on hover and the browser window stays behind the other app's window (ikoshura, Zed). Cra is in front only for
+# Picture in Picture (#1882), and the browser window is key: the sidebar's panels went to the front as the window in use's
+# do, and a child window ordered to the front takes its window with it, so the other app's window went behind Cra's.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1200x800
+cra://open?url=file://${FIXTURES}/Pages/video.html
+expect-log loaded file:
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://debug?activate=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('v').requestPictureInPicture().then(()=>'pip:open')","awaitPromise":true,"userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"pip:open"
+wait 1
+cover
+cra://debug?yieldTo=${COVER}
+wait 2
+click pip
+expect-log pip: a press on the window brings Cra forward \(#741\)
+wait 2
+cra://debug?pipOrderWatch=sidebar
+cra://debug?floatingSidebar=1&window=0
+wait 1.5
+expect-log floating sidebar out: a scenario
+wait 4
+expect-log pip order watch sidebar: samples=[1-9][0-9]* absent=0 above=0
+cra://debug?floatingSidebar=0&window=0
+reject-log fault:

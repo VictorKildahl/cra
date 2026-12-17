@@ -77,6 +77,8 @@ final class FloatingSidebarController {
     /// The mouse buttons held now (a held button keeps the sidebar out, as for a drag). Tests set it: the real one is
     /// whatever another app or test on the Mac is pressing.
     var pressedMouseButtons: () -> Int = { NSEvent.pressedMouseButtons }
+    /// Cra is the app in front (or this window has the keys, as it comes forward); the tests stand one in.
+    lazy var craInFront: () -> Bool = { [unowned self] in NSApp.isActive || self.window.isKeyWindow }
     /// The sidebar's rounded body; it slides inside the panel (see `panelFrame`).
     private let slider = NSView()
     private let blur = NSVisualEffectView()
@@ -854,14 +856,20 @@ final class FloatingSidebarController {
         CATransaction.commit()
     }
 
+    /// Other apps' normal windows over `window`, as the window server has them (LittleWindowRaise.othersOver). Harnesses
+    /// replace it.
+    static var othersOver: (NSWindow) -> Int = { LittleWindowRaise.othersOver($0.windowNumber, in: CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []) }
+
     /// Both panels on the window, the shadow's under the sidebar's.
     private func attachPanels(_ p: NSPanel, _ s: NSPanel) {
         if s.parent !== window { window.addChildWindow(s, ordered: .above) }
         if p.parent !== window { window.addChildWindow(p, ordered: .above) }
         // A window behind another (its sidebar out on hover, #936) keeps its place: a child window ordered to the front
         // takes its window with it, so it came forward before any click (#1081). The window in use orders them to the
-        // front as before, where an extension's popup hangs from them.
-        if window.isKeyWindow || window.isMainWindow {
+        // front as before, where an extension's popup hangs from them, unless another app's window is over it, as a press
+        // on Picture in Picture leaves it (#1909).
+        if LittleWindowRaise.sidebarPanelsToFront(windowInUse: window.isKeyWindow || window.isMainWindow,
+                                                  othersOver: Self.othersOver(window)) {
             s.orderFront(nil)
         } else {
             s.order(.above, relativeTo: window.windowNumber)
@@ -878,12 +886,42 @@ final class FloatingSidebarController {
     }
 
     private func detachPanels() {
+        liftOverPictureInPicture(false)
         for w in [panel, shadowPanel].compactMap({ $0 }) {
             window.removeChildWindow(w)
             w.orderOut(nil)
         }
         // A hidden or redocked panel won't receive the release that settles its Space blend.
         resetGroundSwipe()
+    }
+
+    /// The level the panels had before a video coming back from the system's Picture in Picture lifted them (#1844).
+    private var levelBeforeLift: NSWindow.Level?
+    private var liftResignObserver: NSObjectProtocol?
+
+    /// A video on Safari's engine is coming back from the system's Picture in Picture window (`returning`), or has
+    /// come back: the panels go over that window for the moment it grows into the page, then back to their level
+    /// (PictureInPictureReturn, #1844). Cra going to the back ends it at once.
+    func liftOverPictureInPicture(_ returning: Bool) {
+        let normal = levelBeforeLift ?? panel?.level ?? .normal
+        let level = NSWindow.Level(rawValue: PictureInPictureReturn.sidebarLevel(
+            returning: returning && panel?.parent === window, sidebarOut: isShown,
+            appActive: craInFront(), normal: normal.rawValue))
+        let lifted = level != normal
+        guard lifted != (levelBeforeLift != nil) else { return }
+        levelBeforeLift = lifted ? normal : nil
+        for w in [shadowPanel, panel].compactMap({ $0 }) { w.level = level }
+        if lifted {
+            liftResignObserver = NotificationCenter.default.addObserver(
+                forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.liftOverPictureInPicture(false) }
+            }
+            CraLog.note("floating sidebar: over Picture in Picture while the video comes back (level \(level.rawValue))")
+        } else {
+            liftResignObserver.map(NotificationCenter.default.removeObserver)
+            liftResignObserver = nil
+            CraLog.note("floating sidebar: back to level \(level.rawValue)")
+        }
     }
 
     /// The panel's collection behaviour for its role in full screen (TrafficLightLayout.floatingPanelRole, #1175).

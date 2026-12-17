@@ -58,6 +58,11 @@ extension MainWindowController {
             drawnShadow?.hide()
         }
         if kind != .system, w.hasShadow { w.hasShadow = false }
+        // The light line inside the edge comes with the system's shadow; without it the window draws its own (#1881).
+        let rim = windowRim ?? WindowRimLayer(window: w)
+        windowRim = rim
+        rim.show(WindowRim.drawn(kind: kind, fullScreen: w.styleMask.contains(.fullScreen) || fullScreenTransitioning),
+                 active: shell.windowActive)
         // The loading bar holds still in a window behind while power saving is active (LoadingIndicator.animates).
         shell.loadingIndicator.powerSaving = saving
     }
