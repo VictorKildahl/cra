@@ -3870,6 +3870,10 @@
 #1788  Tests/SettingsSwitchesTests.swift::settingsSwitchesAreMacOSSwitches  6f81b2feb353
 #1789  Packages/CraCore/Tests/CraCoreTests/ReopenWindowTests.swift::withNoWindowHoldingTheKeyboardTheFrontOneComesForward  64aa81ea858d
 #1789  Tests/Scenarios/reopen-brings-window-forward.scenario  5776d9df5927
+#1792  Packages/CraCore/Tests/CraCoreTests/ExtensionPageForwardTests.swift::anUnaskedPageForAnotherSpaceStaysBehind  16e1f8f0702b
+#1792  Packages/CraCore/Tests/CraCoreTests/ExtensionPageForwardTests.swift::anUnaskedPageForThisSpaceComesForward  f187e2a5709a
+#1792  Packages/CraCore/Tests/CraCoreTests/ExtensionPageForwardTests.swift::whatCraOpensAlwaysComesForward  3c980374a652
+#1792  Tests/Scenarios/extension-promo-other-space.scenario  a879834e84ad
 #1796  Packages/CraCore/Tests/CraCoreTests/SidebarHeaderLayoutTests.swift::aSplitLeavesTheTitleRowToTheToggle  948e35a83bc7
 #1796  Tests/Scenarios/split-sidebar-no-nav.scenario  8709415db43d
 #1800  Packages/CraCore/Tests/CraCoreTests/SidebarLinkDropTests.swift::droppedTextSearchIsTitledBeforeItLoads  02b4b2e29292
