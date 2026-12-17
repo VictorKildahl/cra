@@ -40,9 +40,10 @@ enum SidebarMenus {
         return sub
     }
 
+    /// The Mac's clipboard, or with CRA_TEST_PASTEBOARD the test copy's own (AppDelegate.pasteboard).
     private static func copy(_ string: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(string, forType: .string)
+        AppDelegate.pasteboard.clearContents()
+        AppDelegate.pasteboard.setString(string, forType: .string)
     }
 
     /// UserDefaults key: "Never show me this again." was ticked on the share warning.
