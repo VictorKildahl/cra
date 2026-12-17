@@ -25,7 +25,9 @@ extension MainWindowController {
             _ = PowerSource.shared.lowBattery
             _ = BrowserHeadersService.shared.store
             _ = BrowserHeadersService.shared.conflicts
-            _ = BrowserHeadersService.shared.bannerDismissed
+            _ = BrowserHeadersService.shared.pausedOwners
+            _ = BrowserHeadersService.shared.dismissedOwners
+            _ = BrowserHeadersService.shared.attachmentRevision
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.refresh()
@@ -60,6 +62,27 @@ extension MainWindowController {
         if kind != .system, w.hasShadow { w.hasShadow = false }
         // The loading bar holds still in a window behind while power saving is active (LoadingIndicator.animates).
         shell.loadingIndicator.powerSaving = saving
+    }
+
+    /// Updates each visible pane card's scoped header override banner strictly for the rules affecting that tab.
+    func syncHeaderOverrideBanners() {
+        let svc = BrowserHeadersService.shared
+        for card in shell.paneCards {
+            let summary = isIncognito ? nil : svc.bannerSummary(forTab: card.tabID)
+            let dismissed = summary.map { svc.isBannerDismissed(for: $0.ownerIDs) } ?? false
+            if let owners = summary?.ownerIDs {
+                card.headerBannerView.onDismiss = { BrowserHeadersService.shared.dismissBanner(owners: owners) }
+                card.headerBannerView.onTogglePause = { BrowserHeadersService.shared.togglePause(owners: owners) }
+                card.headerBannerView.onAbort = { BrowserHeadersService.shared.abortFromBanner(owners: owners) }
+                card.headerStripView.onExpand = { BrowserHeadersService.shared.expandBanner(owners: owners) }
+            } else {
+                card.headerBannerView.onDismiss = nil
+                card.headerBannerView.onTogglePause = nil
+                card.headerBannerView.onAbort = nil
+                card.headerStripView.onExpand = nil
+            }
+            card.updateHeaderOverrideBanner(summary: summary, dismissed: dismissed)
+        }
     }
 
     func refresh() { refresh(focusPageOnSelectionChange: true) }
@@ -180,10 +203,7 @@ extension MainWindowController {
         sidePanel.followSelectedTab()
         // One pill per window (#579): the whole pill only over the agent's tab, from the moment it is in front.
         followAgentPill()
-        shell.updateHeaderOverrideBanner(
-            summary: isIncognito ? nil : BrowserHeadersService.shared.bannerSummary,
-            dismissed: BrowserHeadersService.shared.bannerDismissed
-        )
+        syncHeaderOverrideBanners()
         shell.layoutContentChildren()
         floatingSidebar?.finishMaterialHandoff(to: space.id)
         // A pill per page (#1123), after the layout: each agent tab's pill over its pane as the panes now lie, or away.

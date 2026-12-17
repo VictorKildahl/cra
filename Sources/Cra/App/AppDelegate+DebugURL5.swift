@@ -922,10 +922,71 @@ extension AppDelegate {
             return true
         }
         if let bannerAction = dict["headerBanner"] {
+            let targetOwners: Set<UUID>? = dict["tab"].flatMap(UUID.init(uuidString:)).map { tabID in
+                BrowserHeadersService.shared.bannerSummary(forTab: tabID)?.ownerIDs ?? []
+            }
             switch bannerAction {
-            case "dismiss": BrowserHeadersService.shared.dismissBanner()
-            case "expand": BrowserHeadersService.shared.expandBanner()
-            case "abort": BrowserHeadersService.shared.abortFromBanner()
+            case "dismiss": BrowserHeadersService.shared.dismissBanner(owners: targetOwners)
+            case "expand": BrowserHeadersService.shared.expandBanner(owners: targetOwners)
+            case "pause": BrowserHeadersService.shared.pauseOwners(targetOwners)
+            case "resume": BrowserHeadersService.shared.resumeOwners(targetOwners)
+            case "togglePause": BrowserHeadersService.shared.togglePause(owners: targetOwners)
+            case "abort": BrowserHeadersService.shared.abortFromBanner(owners: targetOwners)
+            case "state":
+                let windowsPayload: [[String: Any]] = mainWindows.map { win in
+                    let panesPayload: [[String: Any]] = win.shell.paneCards.map { card in
+                        let shown: String
+                        if !card.headerBannerView.isHidden {
+                            shown = "banner"
+                        } else if !card.headerStripView.isHidden {
+                            shown = "strip"
+                        } else {
+                            shown = "none"
+                        }
+                        var row: [String: Any] = [
+                            "tabId": card.tabID.uuidString,
+                            "shown": shown,
+                            "paused": card.headerBannerSummary?.isPaused == true,
+                            "inset": Int(card.headerBannerInset),
+                        ]
+                        if !card.headerBannerView.isHidden {
+                            row["text"] = card.headerBannerView.displayedText
+                        }
+                        if let sessions = card.headerBannerSummary?.sessionNames, !sessions.isEmpty {
+                            row["sessions"] = sessions
+                        }
+                        return row
+                    }
+                    return [
+                        "windowId": win.windowID.uuidString,
+                        "incognito": win.isIncognito,
+                        "panes": panesPayload,
+                    ]
+                }
+                let littlePayload: [[String: Any]] = littleWindows.map { lw in
+                    let shown: String
+                    if !lw.shell.headerBannerView.isHidden {
+                        shown = "banner"
+                    } else if !lw.shell.headerStripView.isHidden {
+                        shown = "strip"
+                    } else {
+                        shown = "none"
+                    }
+                    return [
+                        "isPeek": lw.isPeek,
+                        "incognito": lw.isIncognito,
+                        "shown": shown,
+                        "paused": lw.shell.headerBannerSummary?.isPaused == true,
+                    ]
+                }
+                let payload: [String: Any] = [
+                    "windows": windowsPayload,
+                    "littleWindows": littlePayload,
+                ]
+                if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
+                   let json = String(data: data, encoding: .utf8) {
+                    CraLog.note("headerBanner state: \(json)")
+                }
             default: break
             }
             return true

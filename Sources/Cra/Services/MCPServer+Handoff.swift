@@ -33,6 +33,7 @@ extension MCPServer {
                 let hid = try handoffs.resume(tabID: id, owner: owner, handoffID: requestedID)
                 pages[id]?.clearAndPauseObservation()
                 if BrowserHeadersService.shared.hasActiveRules {
+                    BrowserHeadersService.shared.noteTabAttachmentsChanged()
                     Task { @MainActor in _ = await BrowserHeadersService.shared.syncSessionRules() }
                 }
                 let reply: [String: Any] = [
@@ -77,6 +78,7 @@ extension MCPServer {
         }
         pages[id]?.clearAndPauseObservation()
         if BrowserHeadersService.shared.hasActiveRules {
+            BrowserHeadersService.shared.noteTabAttachmentsChanged()
             Task { @MainActor in _ = await BrowserHeadersService.shared.syncSessionRules() }
         }
         let agentName = workingState.agentName(for: owner) ?? "Agent"

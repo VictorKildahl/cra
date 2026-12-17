@@ -86,6 +86,7 @@ public enum BrowserHeaders {
         public let responseHeaders: [HeaderEntry]
         public let ownerID: UUID?
         public let agentName: String?
+        public let sessionName: String?
 
         public init(
             id: String,
@@ -94,7 +95,8 @@ public enum BrowserHeaders {
             requestHeaders: [HeaderEntry],
             responseHeaders: [HeaderEntry],
             ownerID: UUID? = nil,
-            agentName: String? = nil
+            agentName: String? = nil,
+            sessionName: String? = nil
         ) {
             self.id = id
             self.domains = domains
@@ -103,6 +105,7 @@ public enum BrowserHeaders {
             self.responseHeaders = responseHeaders
             self.ownerID = ownerID
             self.agentName = agentName
+            self.sessionName = sessionName
         }
     }
 
@@ -149,30 +152,127 @@ public enum BrowserHeaders {
     public enum Notice: Equatable, Sendable {
         case conflict([Conflict], networkExtensions: [String])
         case abortedByUser
+        case pausedByUser
+        case resumedByUser
+    }
+
+    /// Responsive button compaction tier for `HeaderOverrideBannerView` based on pane width.
+    public enum BannerLayoutTier: Equatable, Sendable {
+        /// Wide pane (`>= 420 pt`): `[Abort] | [Pause / Resume] [Dismiss]` (all text labels).
+        case full
+        /// Medium split pane (`260..<420 pt`): `[Abort] | [Pause / Resume] [✕]` (icon Dismiss).
+        case compactDismiss
+        /// Narrow split pane (`< 260 pt`): `[Abort] [⏸/▶] [✕]` (icon Pause/Resume + icon Dismiss).
+        case compactAll
+    }
+
+    public static func bannerLayoutTier(width: Double) -> BannerLayoutTier {
+        if width >= 420 { return .full }
+        if width >= 260 { return .compactDismiss }
+        return .compactAll
     }
 
     public struct BannerSummary: Equatable, Sendable {
+        public let ownerIDs: Set<UUID>
         public let ruleCount: Int
         public let agentName: String
+        public let sessionNames: [String]
         public let headerNames: [String]
+        public let isPaused: Bool
         public let hasConflict: Bool
         public let conflictSummary: String?
         public let detailLines: [String]
 
         public init(
+            ownerIDs: Set<UUID> = [],
             ruleCount: Int,
             agentName: String,
+            sessionNames: [String] = [],
             headerNames: [String],
+            isPaused: Bool = false,
             hasConflict: Bool,
             conflictSummary: String?,
             detailLines: [String]
         ) {
+            self.ownerIDs = ownerIDs
             self.ruleCount = ruleCount
             self.agentName = agentName
+            self.sessionNames = sessionNames
             self.headerNames = headerNames
+            self.isPaused = isPaused
             self.hasConflict = hasConflict
             self.conflictSummary = conflictSummary
             self.detailLines = detailLines
+        }
+
+        public var agentDisplayLabel: String {
+            guard !sessionNames.isEmpty else { return agentName }
+            return "\(agentName) (\(sessionNames.joined(separator: ", ")))"
+        }
+
+        public var compactScopeLabel: String {
+            sessionNames.isEmpty ? agentName : sessionNames.joined(separator: ", ")
+        }
+
+        public func bannerText(for tier: BannerLayoutTier) -> String {
+            let maxShown: Int
+            switch tier {
+            case .full: maxShown = 4
+            case .compactDismiss: maxShown = 2
+            case .compactAll: maxShown = 1
+            }
+            let headerList = headerNames.prefix(maxShown).joined(separator: ", ")
+            let extraHeaders = headerNames.count > maxShown ? " +\(headerNames.count - maxShown)" : ""
+            let headersPart = headerList.isEmpty ? "" : ": \(headerList)\(extraHeaders)"
+            let ruleWord = ruleCount == 1 ? "rule" : "rules"
+            switch tier {
+            case .full:
+                if isPaused {
+                    return "Headers paused on this tab\(headersPart) · \(agentDisplayLabel)"
+                }
+                if hasConflict {
+                    let detail = conflictSummary ?? "wire headers did not match"
+                    return "Header conflict (\(detail)) · \(agentDisplayLabel) · \(ruleCount) \(ruleWord)"
+                }
+                return "Headers modified on this tab\(headersPart) · \(agentDisplayLabel)"
+            case .compactDismiss:
+                if isPaused {
+                    return "Paused\(headersPart) · \(compactScopeLabel)"
+                }
+                if hasConflict {
+                    return "Conflict\(headersPart) · \(compactScopeLabel)"
+                }
+                return "Headers\(headersPart) · \(compactScopeLabel)"
+            case .compactAll:
+                if isPaused {
+                    return headerList.isEmpty ? "Paused" : "\(headerList)\(extraHeaders)"
+                }
+                if hasConflict {
+                    return headerList.isEmpty ? "Conflict" : "Conflict: \(headerList)\(extraHeaders)"
+                }
+                return headerList.isEmpty ? "Headers" : "\(headerList)\(extraHeaders)"
+            }
+        }
+
+        public var bannerToolTip: String {
+            var lines: [String] = [
+                isPaused ? "Status: Paused (headers are not being modified)" : "Status: Active (clears on session end)",
+                "Agent: \(agentDisplayLabel)",
+            ]
+            if let conflictSummary, hasConflict, !isPaused {
+                lines.append("Conflict: \(conflictSummary)")
+            }
+            lines.append(contentsOf: detailLines)
+            return lines.joined(separator: "\n")
+        }
+
+        public var stripToolTip: String {
+            let prefix = isPaused ? "Paused — header overrides suspended" : "Active header overrides (\(agentDisplayLabel))"
+            let details = detailLines.joined(separator: "\n")
+            if details.isEmpty {
+                return "\(prefix)\nClick to expand banner"
+            }
+            return "\(prefix)\n\(details)\nClick to expand banner"
         }
     }
 
@@ -445,7 +545,8 @@ public enum BrowserHeaders {
         public mutating func set(
             arguments: [String: Any],
             ownerID: UUID?,
-            agentName: String?
+            agentName: String?,
+            sessionName: String? = nil
         ) -> Result<[String: Any], Failure> {
             if let issue = BrowserHeaders.setProblem(arguments: arguments) {
                 return .failure(Failure(message: issue))
@@ -478,6 +579,8 @@ public enum BrowserHeaders {
                 respEntries = []
             }
 
+            let trimmedSession = sessionName?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let normalizedSession = (trimmedSession?.isEmpty == false) ? trimmedSession : nil
             let rule = Rule(
                 id: id,
                 domains: domains,
@@ -485,7 +588,8 @@ public enum BrowserHeaders {
                 requestHeaders: reqEntries,
                 responseHeaders: respEntries,
                 ownerID: ownerID,
-                agentName: agentName
+                agentName: agentName,
+                sessionName: normalizedSession
             )
             if let idx = rules.firstIndex(where: { $0.id == id && $0.ownerID == ownerID }) {
                 rules[idx] = rule
@@ -519,9 +623,29 @@ public enum BrowserHeaders {
             return rules.contains { $0.ownerID.map(owners.contains) == true }
         }
 
-        public func listPayload(for ownerID: UUID? = nil, conflicts: [Conflict] = []) -> [String: Any] {
+        public func activeRules(excludingPaused pausedOwners: Set<UUID>) -> [Rule] {
+            guard !pausedOwners.isEmpty else { return rules }
+            return rules.filter { rule in
+                guard let ownerID = rule.ownerID else { return true }
+                return !pausedOwners.contains(ownerID)
+            }
+        }
+
+        public func hasActiveRules(forAny owners: Set<UUID>, excludingPaused pausedOwners: Set<UUID>) -> Bool {
+            let effectiveOwners = owners.subtracting(pausedOwners)
+            return hasRules(forAny: effectiveOwners)
+        }
+
+        /// Intersects `owners` with the set of owners that currently still have rules in the store.
+        public func prunedOwners(_ owners: Set<UUID>) -> Set<UUID> {
+            guard !owners.isEmpty else { return [] }
+            let liveOwners = Set(rules.compactMap(\.ownerID))
+            return owners.intersection(liveOwners)
+        }
+
+        public func listPayload(for ownerID: UUID? = nil, conflicts: [Conflict] = [], isPaused: Bool = false) -> [String: Any] {
             let scopedRules = rules(for: ownerID)
-            let scopedConflicts = ownerID.map { id in conflicts.filter { $0.ownerID == id } } ?? conflicts
+            let scopedConflicts = isPaused ? [] : (ownerID.map { id in conflicts.filter { $0.ownerID == id } } ?? conflicts)
             var out: [String: Any] = [
                 "scope": "agent_tabs",
                 "clearsOnSessionEnd": true,
@@ -529,6 +653,9 @@ public enum BrowserHeaders {
                 "ruleCount": scopedRules.count,
                 "rules": scopedRules.map(Self.rulePayload),
             ]
+            if isPaused {
+                out["paused"] = true
+            }
             if !scopedConflicts.isEmpty {
                 out["conflicts"] = scopedConflicts.map(Self.conflictPayload)
             }
@@ -581,11 +708,20 @@ public enum BrowserHeaders {
         }
 
         /// Side-specific unredaction: setting a request header only reveals that request header, never a same-named response header.
-        public func visibleHeaders(forURL urlString: String, owners: Set<UUID>? = nil) -> VisibleHeaders {
-            if let owners, owners.isEmpty { return .empty }
+        public func visibleHeaders(
+            forURL urlString: String,
+            owners: Set<UUID>? = nil,
+            excludingPaused pausedOwners: Set<UUID> = []
+        ) -> VisibleHeaders {
+            let effectiveOwners = owners?.subtracting(pausedOwners)
+            if let effectiveOwners, effectiveOwners.isEmpty { return .empty }
             var reqNames = Set<String>()
             var respNames = Set<String>()
-            for rule in matchingRules(forURL: urlString, owners: owners) {
+            let matched = matchingRules(forURL: urlString, owners: effectiveOwners).filter { rule in
+                guard let ownerID = rule.ownerID else { return true }
+                return !pausedOwners.contains(ownerID)
+            }
+            for rule in matched {
                 for entry in rule.requestHeaders {
                     if case .set = entry.value,
                        !BrowserHeaders.alwaysRedactedHeaders.contains(entry.lowerName),
@@ -604,14 +740,31 @@ public enum BrowserHeaders {
             return VisibleHeaders(request: reqNames, response: respNames)
         }
 
-        public func bannerSummary(conflicts: [Conflict]) -> BannerSummary? {
-            guard !rules.isEmpty else { return nil }
-            let agents = Array(NSOrderedSet(array: rules.compactMap { $0.agentName }.filter { !$0.isEmpty })) as? [String] ?? []
+        public func bannerSummary(
+            for owners: Set<UUID>? = nil,
+            pausedOwners: Set<UUID> = [],
+            conflicts: [Conflict]
+        ) -> BannerSummary? {
+            let scopedRules: [Rule]
+            if let owners {
+                guard !owners.isEmpty else { return nil }
+                scopedRules = rules.filter { $0.ownerID.map(owners.contains) == true }
+            } else {
+                scopedRules = rules
+            }
+            guard !scopedRules.isEmpty else { return nil }
+
+            let ruleOwners = Set(scopedRules.compactMap(\.ownerID))
+            let isPaused = !ruleOwners.isEmpty && ruleOwners.isSubset(of: pausedOwners)
+
+            let agents = Array(NSOrderedSet(array: scopedRules.compactMap { $0.agentName }.filter { !$0.isEmpty })) as? [String] ?? []
             let agentLabel = agents.isEmpty ? "Agent" : agents.joined(separator: ", ")
+
+            let sessionNames = Array(NSOrderedSet(array: scopedRules.compactMap { $0.sessionName }.filter { !$0.isEmpty })) as? [String] ?? []
 
             var seenHeaders = Set<String>()
             var headerNames: [String] = []
-            for rule in rules {
+            for rule in scopedRules {
                 for entry in rule.requestHeaders + rule.responseHeaders {
                     if seenHeaders.insert(entry.lowerName).inserted {
                         headerNames.append(entry.name)
@@ -620,7 +773,7 @@ public enum BrowserHeaders {
             }
 
             var detailLines: [String] = []
-            for rule in rules {
+            for rule in scopedRules {
                 let targetLabel = rule.domains.isEmpty ? "*" : rule.domains.joined(separator: ", ")
                 let filterLabel = rule.urlFilter.map { " (\($0))" } ?? ""
                 let req = rule.requestHeaders.map { e -> String in
@@ -638,19 +791,37 @@ public enum BrowserHeaders {
                 detailLines.append("[\(rule.id)] \(targetLabel)\(filterLabel): \((req + resp).joined(separator: ", "))")
             }
 
+            let scopedConflicts: [Conflict]
+            if isPaused {
+                scopedConflicts = []
+            } else {
+                scopedConflicts = conflicts.filter { conflict in
+                    if let ownerID = conflict.ownerID {
+                        if pausedOwners.contains(ownerID) { return false }
+                        if let owners, !owners.contains(ownerID) { return false }
+                    } else if owners != nil {
+                        return false
+                    }
+                    return true
+                }
+            }
+
             let conflictSummary: String?
-            if let first = conflicts.first {
-                let extra = conflicts.count > 1 ? " (+\(conflicts.count - 1) more)" : ""
+            if let first = scopedConflicts.first {
+                let extra = scopedConflicts.count > 1 ? " (+\(scopedConflicts.count - 1) more)" : ""
                 conflictSummary = "\(first.headerName) was overridden/blocked\(extra)"
             } else {
                 conflictSummary = nil
             }
 
             return BannerSummary(
-                ruleCount: rules.count,
+                ownerIDs: ruleOwners,
+                ruleCount: scopedRules.count,
                 agentName: agentLabel,
+                sessionNames: sessionNames,
                 headerNames: headerNames,
-                hasConflict: !conflicts.isEmpty,
+                isPaused: isPaused,
+                hasConflict: !scopedConflicts.isEmpty,
                 conflictSummary: conflictSummary,
                 detailLines: detailLines
             )

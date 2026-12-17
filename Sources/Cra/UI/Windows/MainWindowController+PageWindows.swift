@@ -279,7 +279,7 @@ extension MainWindowController {
         // Arc's band reaches 60 pt from the card's top with its bar (#363): 28 pt under the toolbar.
         grabber.barHeight = { [weak card] in
             // A floating bar takes nothing from the page, so the band starts at the card's top.
-            card?.barInset ?? 0
+            (card?.barInset ?? 0) + (card?.headerBannerInset ?? 0)
         }
         grabber.fillsWindow = { [weak self] in self?.shell.fillsWindow ?? false }
         grabber.titleDoubleClick = { [weak window] in (window as? CraWindow)?.performTitleDoubleClickAction() }

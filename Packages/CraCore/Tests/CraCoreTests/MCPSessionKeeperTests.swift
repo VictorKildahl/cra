@@ -346,4 +346,17 @@ struct MCPSessionKeeperTests {
         }
         #expect(weakSession == nil)
     }
+
+    @Test func sessionNameReturnsNamedSessionAndNilForDefaultOrUnknown() {
+        var keeper = MCPSessionKeeper()
+        let named = keeper.open()
+        _ = keeper.join(named, key: testKey("s2"), now: start)
+        let unnamed = keeper.open()
+        _ = keeper.join(unnamed, key: testKey(""), now: start)
+        let unknown = UUID()
+
+        #expect(keeper.sessionName(for: named) == "s2")
+        #expect(keeper.sessionName(for: unnamed) == nil)
+        #expect(keeper.sessionName(for: unknown) == nil)
+    }
 }

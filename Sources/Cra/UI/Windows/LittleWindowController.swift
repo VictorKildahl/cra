@@ -526,9 +526,6 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             openedURL = url
             state.url = (url == "about:blank" ? "" : url) ?? ""
         }
-        shell.headerBannerView.onDismiss = { BrowserHeadersService.shared.dismissBanner() }
-        shell.headerBannerView.onAbort = { BrowserHeadersService.shared.abortFromBanner() }
-        shell.headerStripView.onExpand = { BrowserHeadersService.shared.expandBanner() }
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(headerOverridesChanged),
@@ -556,6 +553,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         }
         finder.pageChanged()
         if let w = b.hostWindow { attachHostWindow(w) }
+        headerOverridesChanged()
     }
 
     /// Chrome-style hosting: the page is a frameless Chrome window; attach it
@@ -930,7 +928,20 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
 
     @objc private func headerOverridesChanged() {
         let svc = BrowserHeadersService.shared
-        shell.updateHeaderOverrideBanner(summary: isIncognito ? nil : svc.bannerSummary, dismissed: svc.bannerDismissed)
+        let summary = isIncognito ? nil : browser.flatMap { svc.bannerSummary(forBrowser: $0) }
+        let dismissed = summary.map { svc.isBannerDismissed(for: $0.ownerIDs) } ?? false
+        if let owners = summary?.ownerIDs {
+            shell.headerBannerView.onDismiss = { BrowserHeadersService.shared.dismissBanner(owners: owners) }
+            shell.headerBannerView.onTogglePause = { BrowserHeadersService.shared.togglePause(owners: owners) }
+            shell.headerBannerView.onAbort = { BrowserHeadersService.shared.abortFromBanner(owners: owners) }
+            shell.headerStripView.onExpand = { BrowserHeadersService.shared.expandBanner(owners: owners) }
+        } else {
+            shell.headerBannerView.onDismiss = nil
+            shell.headerBannerView.onTogglePause = nil
+            shell.headerBannerView.onAbort = nil
+            shell.headerStripView.onExpand = nil
+        }
+        shell.updateHeaderOverrideBanner(summary: summary, dismissed: dismissed)
     }
 
     @objc private func videoPlaybackChanged(_ notification: Notification) {
