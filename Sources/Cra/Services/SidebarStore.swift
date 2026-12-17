@@ -84,10 +84,7 @@ final class SidebarStore {
 
     private(set) var ranking = RankingData()
 
-    var quickActions = QuickActions() {
-        didSet { if quickActions != oldValue { quickActionsFile.save(quickActions.destinations) } }
-    }
-
+    private(set) var quickActions = QuickActions()
     /// Bumped on every structural change; cheap way for AppKit code to observe.
     private(set) var revision = 0
 
@@ -177,9 +174,6 @@ final class SidebarStore {
 
     private let rankingFile = JSONStore<RankingData>("commandbar.json")
 
-    // settings.json syncs to other Macs. Aliases belong only to this one.
-    private let quickActionsFile = JSONStore<[String: String]>("quick-actions.json")
-
     /// Every date the store stamps or compares (AppComposition passes the app's clock).
     @ObservationIgnored let clock: Scheduler
 
@@ -216,7 +210,7 @@ final class SidebarStore {
         if settings.resetPinnedTabsOnLaunch { for it in PinnedLaunchReset.reset(doc.items) { items[it.id] = it } }
         for h in historyFile.load(or: { [] }) { history[h.url] = h }
         ranking = rankingFile.load(or: { RankingData() })
-        quickActions = QuickActions(quickActionsFile.load(or: { [:] }))
+        quickActions = QuickActions(Self.quickActionsFile.load(or: { [:] }))
         // A Blank Window's space without its window goes; repair drops what was in it.
         for sid in BlankWindow.orphans(spaces: Array(spaces.values), windows: prefs.windows) {
             spaces[sid] = nil
@@ -294,8 +288,6 @@ final class SidebarStore {
     private(set) var closedPinnedTabs: [ReopenClosedTab.ClosedPinnedTab] = []
     /// The tabs closed in incognito windows, in memory only, for ⇧⌘T there (#1369).
     @ObservationIgnored private var closedIncognito = IncognitoClosedTabs()
-    /// How many tabs closed in incognito windows ⇧⌘T can still bring back.
-    var closedIncognitoTabs: Int { closedIncognito.total }
 
     @ObservationIgnored private var lastRemovedFavorite: RemovedFavorite?
 
@@ -436,13 +428,12 @@ extension SidebarStore {
         settingsStore.saveNow(settings)
         historyFile.saveNow(Array(history.values))
         rankingFile.saveNow(ranking)
-        quickActionsFile.flush()
     }
 
     /// Writes every save still waiting out its delay now, as the delay would have: a test that reads the files next,
     /// as a relaunch would, waits for nothing.
     func flushSaves() {
-        for file in [sidebarFile.flush, archiveFile.flush, prefsStore.flush, settingsStore.flush, historyFile.flush, rankingFile.flush, quickActionsFile.flush] {
+        for file in [sidebarFile.flush, archiveFile.flush, prefsStore.flush, settingsStore.flush, historyFile.flush, rankingFile.flush] {
             file()
         }
     }
@@ -4592,5 +4583,34 @@ extension SidebarStore {
         tabContainersChanged = true
         ProfileCleanup.schedule(c.directoryName)
         touch()
+    }
+}
+
+extension SidebarStore {
+    /// How many tabs closed in incognito windows ⇧⌘T can still bring back.
+    var closedIncognitoTabs: Int { closedIncognito.total }
+
+    /// Quick Actions (Discussion #1686) are kept in quick-actions.json, apart from settings.json, which syncs to other Macs:
+    /// aliases belong to this one. Written as each edit is made; they change only by hand, in Settings.
+    static var quickActionsFile: JSONStore<[String: String]> { JSONStore("quick-actions.json") }
+
+    /// Saves an alias for `url`, in place of `replacing` when one is being edited; the message to show when it can't.
+    func saveQuickAction(alias: String, url: String, replacing old: String? = nil) -> String? {
+        var actions = quickActions
+        let problem = actions.save(alias: alias, url: url, replacing: old)
+        if problem == nil { setQuickActions(actions) }
+        return problem
+    }
+
+    func removeQuickAction(_ alias: String) {
+        var actions = quickActions
+        actions.remove(alias)
+        setQuickActions(actions)
+    }
+
+    private func setQuickActions(_ actions: QuickActions) {
+        guard actions != quickActions else { return }
+        quickActions = actions
+        _ = Self.quickActionsFile.saveNow(actions.destinations)
     }
 }

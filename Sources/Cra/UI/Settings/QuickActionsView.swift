@@ -34,7 +34,7 @@ struct QuickActionsView: View {
                     Button("Cancel") { edit(nil) }
                 }
                 Button(editing == nil ? "Add" : "Save") {
-                    error = store.quickActions.save(alias: alias, url: url, replacing: editing)
+                    error = store.saveQuickAction(alias: alias, url: url, replacing: editing)
                     if error == nil { edit(nil) }
                 }
                 .keyboardShortcut(.defaultAction)
@@ -54,7 +54,7 @@ struct QuickActionsView: View {
                             Button { edit(name) } label: { Image(systemName: "pencil") }
                                 .accessibilityLabel("Edit \(name)")
                             Button {
-                                store.quickActions.remove(name)
+                                store.removeQuickAction(name)
                                 if editing == name { edit(nil) }
                             } label: { Image(systemName: "minus.circle.fill") }
                             .accessibilityLabel("Remove \(name)")

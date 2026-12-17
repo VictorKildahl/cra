@@ -91,6 +91,8 @@ extension SettingsIndex {
         SettingsEntry(tab: .design, page: .commandBar, section: "", title: "Recent tabs", detail: "How many recent tabs the command bar lists before you type. Five show at once; scroll or use the arrow keys for the rest.", marked: true),
         SettingsEntry(tab: .design, page: .commandBar, section: "", title: "Results", detail: "How many results the command bar lists once you type. Five show at once; scroll or use the arrow keys for the rest.", marked: true),
         SettingsEntry(tab: .design, page: .commandBar, section: "", title: "Only this space’s tabs", detail: "The command bar finds open tabs in the space you’re in, not in all your spaces.", marked: true),
+        SettingsEntry(tab: .design, page: .commandBar, section: "", title: "Quick Actions", detail: "Short words that open an address. Type one in the command bar and press Return. They stay on this Mac.", marked: true),
+        SettingsEntry(tab: .design, page: .commandBar, section: "", title: "Edit…", detail: "", marked: false),
         SettingsEntry(tab: .tabs, page: .previews, section: "", title: "Folders", detail: "", marked: false),
         SettingsEntry(tab: .tabs, page: .previews, section: "", title: "Google Calendar", detail: "", marked: false),
         SettingsEntry(tab: .tabs, page: .previews, section: "", title: "Google Mail", detail: "", marked: false),

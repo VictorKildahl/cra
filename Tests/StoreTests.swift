@@ -2940,11 +2940,11 @@ enum StoreTests {
     private static func quickActionsSurviveRelaunch() {
         let store = AppComposition(clock: ManualScheduler()).store
         expect(store.quickActions.destinations.isEmpty, "no presets")
-        expect(store.quickActions.save(alias: "doc", url: "https://docs.new") == nil, "add an alias")
+        expect(store.saveQuickAction(alias: "doc", url: "https://docs.new") == nil, "add an alias")
         store.saveAll()
         let reloaded = AppComposition(clock: ManualScheduler()).store
         expect(reloaded.quickActions.url(for: "doc") == "https://docs.new", "quit saves a pending edit")
-        reloaded.quickActions.remove("doc")
+        reloaded.removeQuickAction("doc")
         reloaded.flushSaves()
         expect(AppComposition(clock: ManualScheduler()).store.quickActions.destinations.isEmpty, "a removed alias stays gone")
     }
