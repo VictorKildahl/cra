@@ -13,10 +13,13 @@ enum SidebarHoverFade {
         fade.toValue = to
         fade.duration = SidebarHoverTiming.control
         switch self {
-        case .field, .tabRowButton:
+        case .field:
             fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
         case .button:
             fade.timingFunction = CAMediaTimingFunction(controlPoints: 0.62, 0, 0.82, 1)
+        case .tabRowButton:
+            fade.duration = SidebarHoverTiming.tabRowButton
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
         case .space:
             // Arc's dock fades slower than its other hovers (PR #1694).
             fade.duration = SidebarHoverTiming.spaceDock

@@ -17,13 +17,13 @@ expect-log Cra glyphs SidebarGlyphButton,6: none "Archive this tab"$
 cra://debug?snapshot=SidebarGlyphButton,0&out=/dev/null
 expect-log snapshot: SidebarGlyphButton,0 at \d+,\d+ size 24x24$
 cra://debug?hover=SidebarGlyphButton,0&hoverFade=sound-in
-expect-log sidebar hover fade sound-in: fill=150$
+expect-log sidebar hover fade sound-in: fill=100$
 cra://debug?hover=SidebarGlyphButton,0&hoverOff=1&hoverFade=sound-out
-expect-log sidebar hover fade sound-out: fill=150$
+expect-log sidebar hover fade sound-out: fill=100$
 cra://debug?hover=SidebarGlyphButton,6&hoverFade=archive-in
-expect-log sidebar hover fade archive-in: fill=150$
+expect-log sidebar hover fade archive-in: fill=100$
 cra://debug?hover=SidebarGlyphButton,6&hoverOff=1&hoverFade=archive-out
-expect-log sidebar hover fade archive-out: fill=150$
+expect-log sidebar hover fade archive-out: fill=100$
 
 cra://debug?reduceMotion=on
 cra://debug?hover=SidebarGlyphButton,0&hoverFade=reduced-sound
@@ -46,14 +46,14 @@ wait 1.5
 cra://debug?splitPaneButtons=hover-check
 expect-log split pane buttons hover-check: [^|]+ xmark \| [^|]+ xmark$
 cra://debug?hover=SidebarGlyphButton&within=SplitCellView&hoverFade=pane-in
-expect-log sidebar hover fade pane-in: fill=150$
+expect-log sidebar hover fade pane-in: fill=100$
 cra://debug?hover=SidebarGlyphButton&within=SplitCellView&hoverOff=1&hoverFade=pane-out
-expect-log sidebar hover fade pane-out: fill=150$
+expect-log sidebar hover fade pane-out: fill=100$
 cra://debug?flags=524288
 cra://debug?splitPaneButtons=option-check
 expect-log split pane buttons option-check: [^|]+ separate \| [^|]+ separate$
 cra://debug?hover=SidebarGlyphButton&within=SplitCellView,1&hoverFade=separate-in
-expect-log sidebar hover fade separate-in: fill=150$
+expect-log sidebar hover fade separate-in: fill=100$
 cra://debug?hover=SidebarGlyphButton&within=SplitCellView,1&hoverOff=1&hoverFade=separate-out
-expect-log sidebar hover fade separate-out: fill=150$
+expect-log sidebar hover fade separate-out: fill=100$
 cra://debug?flags=0
