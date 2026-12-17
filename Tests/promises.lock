@@ -3786,6 +3786,13 @@
 #1757  Tests/Scenarios/peek-close-speed.scenario  61e43d7d86f6
 #1758  Packages/CraCore/Tests/CraCoreTests/CopyURLTests.swift::theCommandBarsSelectedPageIsWhatCopies  912cf81152c5
 #1758  Tests/Scenarios/copy-url-command-bar.scenario  f0ddbefea61b
+#1759  Packages/CraCore/Tests/CraCoreTests/CommandBarShortcutTests.swift::theTabSwitchersShortcutsCloseTheBarAtOnce  34bf3162ab54
+#1759  Packages/CraCore/Tests/CraCoreTests/CommandBarTypeTests.swift::rowsAreThirteenPointMediumAsInArc  a928d6c7d3ea
+#1759  Packages/CraCore/Tests/CraCoreTests/CommandBarTypeTests.swift::theArrowIsArcsSizeAndCentredOnItsTile  52b32f9a1c10
+#1759  Packages/CraCore/Tests/CraCoreTests/CommandBarTypeTests.swift::theArrowPointsRightWithArmsAtFortyFiveDegrees  fd0e247406c7
+#1759  Packages/CraCore/Tests/CraCoreTests/CommandBarTypeTests.swift::theFieldKeepsArcsEighteenPointMedium  e35e8e574d55
+#1759  Packages/CraCore/Tests/CraCoreTests/CommandBarTypeTests.swift::theFieldsSelectionTakesTheSelectedRowsColour  3c5545e3306b
+#1759  Tests/Scenarios/command-bar-arc-type.scenario  b20283f521ea
 #1762  Packages/CraCore/Tests/CraCoreTests/DevToolsHandleTests.swift::dockedRightTheStripSitsBetweenPageAndDevTools  11585848eda0
 #1762  Packages/CraCore/Tests/CraCoreTests/DevToolsHandleTests.swift::theStripFollowsTheDockSide  b7ba820a6aab
 #1762  Packages/CraCore/Tests/CraCoreTests/DevToolsHandleTests.swift::theStripHasArcsGreys  0c9acda85713

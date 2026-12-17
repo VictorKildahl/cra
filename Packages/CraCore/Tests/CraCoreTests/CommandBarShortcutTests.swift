@@ -50,4 +50,17 @@ struct CommandBarShortcutTests {
         #expect(!CommandBarShortcut.closesBar(openBefore: true, openAfter: true, tabBefore: a, tabAfter: b,
                                               spaceChanged: true, openedBar: false))
     }
+
+    /// ⌃Tab with the bar open closes it at once, as Arc's does (#1759): the switcher's tab comes only when ⌃ is let go.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1759"))
+    func theTabSwitchersShortcutsCloseTheBarAtOnce() {
+        for id in ["recentTab", "recentTabBackward", "recentTabAllSpaces", "recentTabAllSpacesBackward"] {
+            #expect(CommandBarShortcut.closesBarAtOnce(action: id, openBefore: true))
+            #expect(!CommandBarShortcut.closesBarAtOnce(action: id, openBefore: false))
+        }
+        // The rest wait to see whether the window is on another tab after them (#1428), or keep the bar (⌘C).
+        for id in ["nextTab", "viewArchive", "copyURL", "nextSpace", "addSplitView"] {
+            #expect(!CommandBarShortcut.closesBarAtOnce(action: id, openBefore: true))
+        }
+    }
 }
