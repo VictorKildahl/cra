@@ -4390,6 +4390,9 @@ events, the window recorded with `screencapture -V`.
 - [O] A Shift-click on a link in the Little Arc's page opened it in that Little Arc: no Peek, no second window
   (AX and CG window lists before and after). Cra used to open another Little Window. A Shift-clicked link in a
   browser window still opens a Peek (`shiftClickModalEntryPointEnabled`).
+  Arc 1.178 (16 Dec 2026, clicks on a 127.0.0.1 lab page) does not do this any
+  more: a Shift-click or an ⌥⇧-click in a Little Arc opened the link in a new normal Arc window. ⌘, ⌥ and a middle
+  click loaded it in the Little Arc, and ⌥⌘ opened a second Little Arc. Cra follows 1.178 (#1771 follow-up).
 
 ## Little Arc's profile (Arc 1.171, 4 Nov 2026, issue #172, Swift metadata + strings + assets)
 
