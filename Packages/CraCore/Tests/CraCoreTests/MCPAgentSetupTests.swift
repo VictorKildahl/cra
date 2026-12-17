@@ -137,6 +137,40 @@ struct MCPAgentSetupTests {
         #expect(MCPAgentSetup.state(of: cra, in: data, format: .codexTOML) == .current)
     }
 
+    @Test func codexFindsAQuotedHeaderWithACommentAfterIt() throws {
+        let old = Data("""
+        [mcp_servers."cra"] # Cra's browser
+        command = "/Old/Cra.app/Contents/MacOS/Cra"
+        args = ["--mcp", "/old.sock"]
+
+        [mcp_servers."cra".env] # set by hand
+        A = "1"
+
+        [mcp_servers."c#ra"]
+        command = "o"
+        """.utf8)
+        #expect(MCPAgentSetup.state(of: cra, in: old, format: .codexTOML) == .outdated)
+        let data = try MCPAgentSetup.adding(cra, to: old, format: .codexTOML)
+        #expect(String(decoding: data, as: UTF8.self) == """
+        [mcp_servers."cra"] # Cra's browser
+        command = "/Applications/Cra.app/Contents/MacOS/Cra"
+        args = ["--mcp", "/Users/me/Library/Application Support/Cra/mcp.sock"]
+
+        [mcp_servers."cra".env] # set by hand
+        A = "1"
+
+        [mcp_servers."c#ra"]
+        command = "o"
+
+        """)
+        #expect(MCPAgentSetup.state(of: cra, in: data, format: .codexTOML) == .current)
+        #expect(String(decoding: try MCPAgentSetup.removing("cra", from: data, format: .codexTOML), as: UTF8.self) == """
+        [mcp_servers."c#ra"]
+        command = "o"
+
+        """)
+    }
+
     @Test func codexReadsMultiLineArgsAndEscapes() {
         let entry = MCPServerEntry(name: "cra", command: #"/A "quoted"\Cra"#, args: ["--mcp", "/s.sock"])
         let file = Data(#"""
