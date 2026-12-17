@@ -2160,7 +2160,9 @@ final class SpaceDockView: NSView {
     private var incognito = false
     private var colors = SidebarColors()
     private var hovered: UUID? { didSet { if hovered != oldValue { hoverChanged() } } }
-    private var reorder: (id: UUID, from: Int, to: Int, start: NSPoint, moved: Bool)?
+    /// The held space: where it was and is headed, the press, and how far it follows the pointer (dragX), which every
+    /// layout pass keeps while it is held (#1764).
+    private var reorder: (id: UUID, from: Int, to: Int, start: NSPoint, moved: Bool, dragX: CGFloat)?
     /// How often the held cell was taken out and added back to bring it in front (scenarios, #1764).
     private var frontMoves = 0
     private var syncQueued = false
@@ -2464,7 +2466,10 @@ final class SpaceDockView: NSView {
         let moves = dock.frontMoves
         for _ in 0..<3 { dock.needsLayout = true; window.layoutIfNeeded() }
         let front = dock.reorder.flatMap { dock.cells[$0.id] }.map { dock.subviews.last === $0 } ?? false
-        return "held cell \(i), in front \(front), re-added \(dock.frontMoves - moves) times in 3 layout passes"
+        // How far the held cell is from its own place once those passes ran: the drag's offset while it follows the
+        // pointer, 0 when a pass put it back (#1764, macOS 27 lays the dock out after every drag step).
+        let off = dock.reorder.flatMap { r in dock.cells[r.id].map { Int(($0.frame.minX - dock.cellXs[r.from]).rounded()) } } ?? 0
+        return "held cell \(i), in front \(front), re-added \(dock.frontMoves - moves) times in 3 layout passes, \(off) pt from its place"
     }
 
     /// The dock's ink and any settle's starting opacity, in dock order, for scenarios.
@@ -2503,9 +2508,12 @@ final class SpaceDockView: NSView {
     }
 
     /// The dragged space follows the pointer; the ones it passes slide a cell the other way, like
-    /// the gap Arc's collection view opens at the proposed drop index.
-    private func placeCells(animated: Bool, dragX: CGFloat = 0) {
+    /// the gap Arc's collection view opens at the proposed drop index. Without a dragX, as from layout(), the held space
+    /// stays where the drag last put it: macOS 27 lays the dock out after every drag step, and each pass put it back in
+    /// its own place while the others slid around it (#1764).
+    private func placeCells(animated: Bool, dragX: CGFloat? = nil) {
         let ws = cellWidths, xs = cellXs, step = pitch
+        let dragX = dragX ?? reorder?.dragX ?? 0
         let y = (bounds.height - Self.cell.height) / 2
         for (i, id) in order.enumerated() {
             guard let c = cells[id] else { continue }
@@ -2571,7 +2579,7 @@ final class SpaceDockView: NSView {
             store.focusSpace(order[i], window: ui.windowID)
             return
         }
-        reorder = (order[i], i, i, p, false)
+        reorder = (order[i], i, i, p, false, 0)
         refreshCells()
     }
 
@@ -2587,6 +2595,7 @@ final class SpaceDockView: NSView {
         let to = min(max(r.from + Int((clamped / w).rounded()), 0), order.count - 1)
         let changed = to != r.to
         r.to = to
+        r.dragX = clamped
         reorder = r
         // A drag gives a squeezed dock's wide cell back to the open space (#252).
         if started { refreshCells() }
@@ -2619,6 +2628,9 @@ final class SpaceDockView: NSView {
         }
         // `moveSpace` indexes the full space order; land next to the space now in that cell.
         let target = store.spaceOrder.firstIndex(of: order[r.to]) ?? r.to
+        // Worked out first: pitch reads reorder, which can't be read while it is being written.
+        let landing = CGFloat(r.to - r.from) * pitch
+        reorder?.dragX = landing
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.15
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
