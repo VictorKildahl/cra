@@ -3973,6 +3973,11 @@
 #1841  Tests/Scenarios/floating-sidebar-quit-sheet-hides.scenario  44c6467717bd
 #1841  Tests/Scenarios/floating-sidebar-sheet-dims.scenario  44f69679d285
 #1843  Tests/Scenarios/new-window-from-fullscreen-video.scenario  e03805278307
+#1844  Packages/CraCore/Tests/CraCoreTests/PictureInPictureReturnTests.swift::otherwiseItKeepsItsLevel  8dc4d2601dcf
+#1844  Packages/CraCore/Tests/CraCoreTests/PictureInPictureReturnTests.swift::theSidebarGoesOverTheSystemWindowWhileTheVideoComesBack  9c1db7d5e79f
+#1844  Tests/BrowserManagerLifecycleTests.swift::webKitPictureInPictureReturnLiftCase  7f8eb4fe3597
+#1844  Tests/FloatingSidebarTests.swift::liftsOverPictureInPicture  28e38609f26c
+#1844  Tests/Scenarios/webkit-pip-return-under-floating-sidebar.scenario  fb9a8bf7b98e
 #1850  Packages/CraCore/Tests/CraCoreTests/PageTintTests.swift::everyPagedSpaceTakesItsFrontPagesColour  8866ef85f37c
 #1850  Tests/Scenarios/sidebar-follows-page-space-swipe.scenario  ff80b2e067a5
 #1853  Tests/Scenarios/zen-import-workspaces.scenario  49422edd9c26
