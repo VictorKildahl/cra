@@ -119,8 +119,7 @@ final class SidebarStore {
     /// peeked row, set when a pinned tab comes on screen, so a tab pinned while open isn't listed until it comes on
     /// screen again (offline Arc 1.174.3, 30 Nov 2026).
     private var droppedOpen: [UUID: [UUID: UUID]] = [:]
-
-    /// Snapshot the live page now, before the original can navigate or close (#1893).
+    /// Copies a tab's live page into its duplicate as Duplicate makes it, before the original moves on or closes (#1893).
     @ObservationIgnored var duplicatePage: (UUID, UUID) -> Void = { _, _ in }
     /// Whether a tab's page is loaded; AppDelegate asks the windows' browser managers.
     @ObservationIgnored var hasPage: (UUID) -> Bool = { _ in true }

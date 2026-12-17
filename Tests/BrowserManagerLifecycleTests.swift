@@ -497,6 +497,8 @@ enum BrowserManagerLifecycleTests {
         print("Browser manager lifecycle: \(checks) checks passed")
     }
 
+    // Duplicate Tab copies the live page (its session storage and history) in a page of its own (#1893).
+    // promise: #1893
     @MainActor
     private static func duplicatePageCase() {
         let store = SidebarStore()

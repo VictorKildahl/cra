@@ -2715,6 +2715,8 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
                     incognito:(BOOL)incognito
                   profilePath:(NSString*)profilePath
                   duplicating:(CraBrowser*)source {
+  // Set before the designated init: it makes the page itself when the profile is already loaded
+  // (createPageInProfile:), which is where the source's state is copied.
   _duplicateSource = source;
   return [self initWithFrame:frame url:url delegate:delegate incognito:incognito profilePath:profilePath history:nil];
 }
