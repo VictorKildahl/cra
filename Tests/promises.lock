@@ -3962,6 +3962,7 @@
 #1857  Tests/Scenarios/boost-editor.scenario  649531746768
 #1857  Tests/Scenarios/boost-webkit-capture.scenario  03a6f2fbd88e
 #1865  Tests/Scenarios/secure-input-field-blur.scenario  9ed35edd3f24
+#1893  Tests/Scenarios/duplicate-session-storage.scenario  54dff63cb8b9
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

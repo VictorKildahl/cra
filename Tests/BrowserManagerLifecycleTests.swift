@@ -287,6 +287,7 @@ enum BrowserManagerLifecycleTests {
         askedPageCloseCase()
         fullscreenTabLeftCase()
         await sparePagesCase()
+        duplicatePageCase()
         await tabFaviconsCase()
         sameFaviconStoresNothingCase()
         unchangedFaviconCase()
@@ -491,6 +492,20 @@ enum BrowserManagerLifecycleTests {
         blockedPopupsFromSharedFavoriteCase()
         popUpPeekAskCase()
         print("Browser manager lifecycle: \(checks) checks passed")
+    }
+
+    @MainActor
+    private static func duplicatePageCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let url = "https://example.test/duplicate"
+        let source = manager.ensureRuntime(for: store.createTab(url: url).id)!.browser
+        let copy = store.createTab(url: url, select: false).id
+        manager.duplicatePage(source, into: copy)
+        let page = manager.runtime(for: copy)?.browser
+        expect(page?.duplicatedFrom === source && page?.startedHidden == true,
+               "Duplicate snapshots the live source in a separate hidden page before selection")
+        manager.closeAll()
     }
 
     // A link that loads another page under the open find bar ends the bar's search as the load starts (#440), and once
