@@ -74,4 +74,48 @@ struct SpaceContainerRuleTests {
         #expect(one.message == "1 tab in “Work” is in a container, but “Work” uses the Acme profile. Move it to a new space on Default "
             + "to keep its container and sign-ins, or keep it here: it leaves its container and loads again with Acme’s sign-ins.")
     }
+
+    // Discussion #1749 (YamauchiT, Victor 17 Dec 2026): each space on Default may pick a default container.
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1749"))
+    func aFreshTabOpensInTheSpacesDefaultContainer() {
+        // ⌘T, the command bar, a link from another app: the space's container.
+        #expect(SpaceContainerRule.newTab(inherited: nil, fresh: true, spaceDefault: work) == work)
+        // No default: none, as before.
+        #expect(SpaceContainerRule.newTab(inherited: nil, fresh: true, spaceDefault: nil) == nil)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1749"))
+    func aTabOpenedFromAnotherKeepsItsContainer() {
+        let personal = UUID()
+        // A link from a Personal tab in a space whose default is Work stays in Personal.
+        #expect(SpaceContainerRule.newTab(inherited: personal, fresh: false, spaceDefault: work) == personal)
+        // A link from a tab moved out of the default stays out: the opener's none, not the space's Work.
+        #expect(SpaceContainerRule.newTab(inherited: nil, fresh: false, spaceDefault: work) == nil)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1749"))
+    func onlyASpaceOnDefaultHasADefaultContainer() {
+        let containers = TabContainer.starters()
+        let starter = containers[1].id
+        #expect(SpaceContainerRule.defaultContainer(starter, spaceProfile: nil, incognito: false, in: containers) == starter)
+        // A space on a profile keeps the profile's sign-ins (way 3); incognito its off-the-record profile.
+        #expect(SpaceContainerRule.defaultContainer(starter, spaceProfile: profile, incognito: false, in: containers) == nil)
+        #expect(SpaceContainerRule.defaultContainer(starter, spaceProfile: nil, incognito: true, in: containers) == nil)
+        // A removed container leaves the space with none.
+        #expect(SpaceContainerRule.defaultContainer(starter, spaceProfile: nil, incognito: false,
+                                                    in: TabContainerRule.removing(starter, from: containers)) == nil)
+        #expect(SpaceContainerRule.defaultContainer(nil, spaceProfile: nil, incognito: false, in: containers) == nil)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1749"))
+    func aSpaceKeepsItsDefaultContainerInSidebarJSON() throws {
+        var space = Space(id: UUID(), title: "Work", emoji: "💼", theme: SpaceTheme.firstSpace, favoritesContainerID: UUID(),
+                          pinnedContainerID: UUID(), todayContainerID: UUID(), createdAt: Date(timeIntervalSince1970: 0))
+        // Untouched, the file is as older Cras wrote it.
+        #expect(!String(decoding: try JSONEncoder().encode(space), as: UTF8.self).contains("defaultContainerID"))
+        space.defaultContainerID = work
+        let back = try JSONDecoder().decode(Space.self, from: try JSONEncoder().encode(space))
+        #expect(back.defaultContainerID == work)
+    }
 }

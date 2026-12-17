@@ -207,7 +207,7 @@ final class PageSplitDrop: PageDropTarget {
     @discardableResult
     static func openInNewTab(_ link: SidebarLinkDrop.Tab, store: SidebarStore, window: UUID?) -> SidebarItem {
         CraLog.note("splitDrop: new tab for a link on a window with no page")
-        return store.createTab(url: link.url, title: link.title, select: true, window: window)
+        return store.createTab(url: link.url, title: link.title, select: true, window: window, fresh: true)
     }
 
     /// The region for a new pane, or the ring on the pane a drop would replace.

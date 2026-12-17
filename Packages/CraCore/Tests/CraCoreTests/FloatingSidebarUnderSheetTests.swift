@@ -21,6 +21,22 @@ import Testing
         #expect(abs(result - seen) < 0.01)
     }
 
+    /// #1841 (ikoshura): the outline is the panel's layer border, drawn over the cover, so it stayed bright under the dim.
+    /// Its grey over the cover must look as the white outline would under the dim, over any colour the sidebar shows.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1841"), arguments: [true, false])
+    func theOutlineDimsWithTheSidebar(dark: Bool) {
+        let dim = FloatingSidebarUnderSheet.dim(dark: dark)
+        let grey = FloatingSidebarUnderSheet.dimmedEdgeWhite(dark: dark)
+        #expect(grey < 0.9, "no longer the bright white outline")
+        for edge in [0.12, 0.3, 0.5] {
+            for under in [0.0, 0.35, 0.8] {
+                let outlineThenDim = (edge + under * (1 - edge)) * (1 - dim.alpha) + dim.white * dim.alpha
+                let dimThenOutline = grey * edge + (under * (1 - dim.alpha) + dim.white * dim.alpha) * (1 - edge)
+                #expect(abs(outlineThenDim - dimThenOutline) < 0.0001)
+            }
+        }
+    }
+
     /// Arc (the reporter's capture on #1841): ⌘Q's sheet sends the floating sidebar away and the scrim covers the
     /// window; a question asked from the sidebar keeps it out under the dim, as #1519 locked.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1841")) func aSheetNotAskedFromTheSidebarSendsItAway() {

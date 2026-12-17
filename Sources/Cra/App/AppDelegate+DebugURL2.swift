@@ -452,7 +452,10 @@ extension AppDelegate {
             let key = NSApp.keyWindow
             let name = key == nil ? "none" : key === settingsWindow ? "settings" : mainWindows.contains { $0.window === key } ? "main"
                 : key?.title == "Picture in Picture" ? "pip" : NSStringFromClass(type(of: key!))
-            CraLog.note("key window \(label): \(name) active=\(NSApp.isActive ? 1 : 0)")
+            // in=w<n> (#1802): the browser window (oldest first) the keys are in, the key window itself or the one its page's
+            // window hangs from, "-" for none.
+            let owner = mainWindows.firstIndex { m in m.window != nil && (key === m.window || key?.parent === m.window) }
+            CraLog.note("key window \(label): \(name) active=\(NSApp.isActive ? 1 : 0) in=\(owner.map { "w\($0)" } ?? "-")")
             return true
         }
         if let label = dict["settingsTitle"] { CraLog.note("settings title \(label): \(settingsWindow?.title ?? "none")"); return true }

@@ -210,6 +210,7 @@ enum StoreTests {
             { tabContainersFollowTheirTabs() },
             { tabContainersShareTheirLoginsAcrossSpaces() },
             { aSpaceUsesAProfileOrContainers() },
+            { aSpaceOpensNewTabsInItsDefaultContainer() },
             { aContainerTabMovedIntoAProfileSpaceAsks() },
             { aSplitPaneALinkOpensStaysInItsContainer() },
             { optionDragCopiesTab() },
@@ -7067,6 +7068,38 @@ enum StoreTests {
         store.removeContainer(work.id)
         expect(Set(JSONStore<[String]>("deleted-profiles.json").load(or: { [] })).contains(work.directoryName),
                "removing a container deletes its folder")
+    }
+
+    /// A space on Default picks a default container (Discussion #1749, YamauchiT, Victor 17 Dec 2026): a tab from nothing opens
+    /// in it, a tab opened from another keeps that one's, a space on a profile takes none, and removing the container clears it.
+    @MainActor
+    private static func aSpaceOpensNewTabsInItsDefaultContainer() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let home = store.createSpace(title: "Home", emoji: "🏠").id
+        let side = store.createSpace(title: "Side", emoji: "🎲").id
+        store.setProfile(store.createProfile(name: "Acme").id, forSpace: side)
+        guard let work = store.containersForMenu.first(where: { $0.name == "Work" }) else { return expect(false, "Work is offered") }
+        let before = store.createTab(url: "https://mail.example.com/", in: home, fresh: true)
+        store.setDefaultContainer(work.id, forSpace: home)
+        expect(store.space(home)?.defaultContainerID == work.id && store.document.tabContainers != nil,
+               "Home takes Work, and the containers list is saved now one is in use")
+        expect(store.container(ofItem: before.id) == nil, "a tab already open stays where it is")
+        let fresh = store.createTab(url: "https://mail.example.com/", in: home, fresh: true)
+        expect(store.container(ofItem: fresh.id)?.id == work.id
+               && store.profilePath(item: fresh.id) != store.profilePath(item: before.id), "a tab from nothing opens in Work's folder")
+        let link = store.createTab(url: "https://mail.example.com/inbox", in: home, select: false, referrer: before.id)
+        expect(store.container(ofItem: link.id) == nil, "a link from a tab in none stays in none")
+        let copy = store.duplicateTab(before.id)
+        expect(copy.map { store.container(ofItem: $0.id) == nil } == true, "a duplicate keeps its tab's none")
+        store.setDefaultContainer(work.id, forSpace: side)
+        expect(store.space(side)?.defaultContainerID == nil, "a space on a profile takes no default container")
+        expect(store.container(ofItem: store.createTab(url: "https://mail.example.com/", in: side, fresh: true).id) == nil,
+               "and its new tabs take its profile")
+        store.removeContainer(work.id)
+        expect(store.space(home)?.defaultContainerID == nil, "removing Work leaves Home with none")
+        expect(store.container(ofItem: store.createTab(url: "https://mail.example.com/", in: home, fresh: true).id) == nil,
+               "and its new tabs open in none")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
     /// Each space uses a profile or containers, never both (Discussion #1749, Toni's way 3, Victor 16 Dec 2026): a space on

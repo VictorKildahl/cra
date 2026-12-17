@@ -795,8 +795,11 @@ final class PictureInPictureOverlayView: NSView {
     }
 
     private func updateCursor(_ event: NSEvent) {
-        guard gesture == nil else { return }
-        let edge = PictureInPictureGesture.edge(at: convert(event.locationInWindow, from: nil), in: bounds.size)
+        guard gesture == nil, let window else { return }
+        // Where the pointer is now, from the screen: an event can reach this view in another window's coordinates (a
+        // cursor update or a move after a click on the window), and that point read as this window's put a resize
+        // cursor where there was no edge (#1883).
+        let edge = PictureInPictureGesture.edge(at: convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil), in: bounds.size)
         (edge == .none ? NSCursor.arrow : Self.cursor(edge)).set()
     }
 
