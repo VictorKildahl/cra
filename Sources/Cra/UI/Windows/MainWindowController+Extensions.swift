@@ -504,9 +504,8 @@ extension MainWindowController {
             actions.newBoost = { [weak self] in self?.openBoostEditor() }
             actions.editBoost = { [weak self] id in self?.openBoostEditor(id) }
             actions.toggleBoost = { id in
-                guard var b = BoostStore.shared.boost(id) else { return }
-                b.enabled.toggle()
-                BoostStore.shared.update(b)
+                guard let b = BoostStore.shared.boost(id) else { return }
+                BoostStore.shared.setEnabled(id, !b.enabled)
             }
             actions.manageBoosts = { [weak self] in self?.showLibrary(.boosts) }
         }
@@ -863,11 +862,11 @@ extension MainWindowController {
 
     // MARK: Boosts
 
-    /// Arc's New Boost: the open site's boost (made if it has none) in the editor beside the page;
+    /// Arc's New Boost: a new Boost for the open site, the one on (#1857), in the editor beside the page;
     /// with an id, that boost (a Site Control Center row's chevron).
     func openBoostEditor(_ id: UUID? = nil) {
         guard let window, let url = selectedTabID.flatMap({ store.item($0)?.tab?.url }),
-              let boost = id.flatMap(BoostStore.shared.boost) ?? BoostStore.shared.boostForSite(of: url) else { showToast("Boosts Work on Websites"); return }
+              let boost = id.flatMap(BoostStore.shared.boost) ?? BoostStore.shared.newBoost(for: url) else { showToast("Boosts Work on Websites"); return }
         BoostEditorController.shared.open(boost, over: window, page: .init(
             zap: { [weak self] on in self?.setZapping(on) },
             dim: { [weak self] on in self?.zapBrowser?.executeJavaScript(BoostZap.dimExpression(on)) },
