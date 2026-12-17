@@ -571,7 +571,10 @@ extension MainWindowController {
               browsers.runtime(for: tab)?.hostWindow != nil || EmbeddedDevTools.applies(to: browsers.runtime(for: tab)?.browser),
               browsers.devToolsDockedState[tab] ?? true,
               let p = browsers.devToolsPlaceholders[tab] else { return body }
-        return p.pageRect(in: body)
+        let room = p.pageRect(in: body)
+        // Beside Arc's handle on the engine (#1762), as EmbeddedDevTools lays the page out.
+        guard EmbeddedDevTools.applies(to: browsers.runtime(for: tab)?.browser) else { return room }
+        return DevToolsHandle.split(room: room, frontend: body)?.page ?? room
     }
 
     /// For `cra://debug?windowState`: the visible page window's clip round, the window's own corner round, and
@@ -944,7 +947,7 @@ extension MainWindowController {
                 held.removeFromSuperview()
             }
             if let w {
-                EmbeddedDevTools.embed(w, in: card.webArea)
+                EmbeddedDevTools.embed(w, in: card.webArea, browser: rt?.browser)
                 card.devToolsPlaceholder = browsers.devToolsPlaceholders[id]
             } else {
                 card.devToolsPlaceholder = nil

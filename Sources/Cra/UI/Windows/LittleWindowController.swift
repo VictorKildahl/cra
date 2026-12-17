@@ -589,7 +589,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         // view, over the whole area, and the page's view goes where the frontend left room (EmbeddedDevTools).
         let besidePage = EmbeddedDevTools.applies(to: browser)
         if besidePage, devToolsDocked, let dev = devToolsView?.window, let v = browser?.containerView, let parent = v.superview,
-           let holder = EmbeddedDevTools.embed(dev, in: parent, below: v) {
+           let holder = EmbeddedDevTools.embed(dev, in: parent, below: v, browser: browser) {
             let frame = parent.convert(window.convertFromScreen(area), from: nil)
             if holder.frame != frame { holder.frame = frame }
             if let hole = devToolsPlaceholder { page = hole.pageRect(in: area) }
@@ -599,7 +599,12 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             if let cv = dev.contentView, view.frame != cv.bounds { view.frame = cv.bounds }
         }
         if besidePage, let v = browser?.containerView, let parent = v.superview {
-            let frame = parent.convert(window.convertFromScreen(page), from: nil)
+            var frame = parent.convert(window.convertFromScreen(page), from: nil)
+            // Arc's handle between the page and its docked DevTools (#1762), as in the main window's cards.
+            let holder = EmbeddedDevTools.holder(in: parent)
+            let split = devToolsDocked && devToolsPlaceholder != nil ? holder.flatMap { DevToolsHandle.split(room: frame, frontend: $0.frame) } : nil
+            if let split { frame = split.page }
+            EmbeddedDevTools.placeHandle(split, in: parent)
             if v.frame != frame { v.frame = frame }
         }
         guard let w = browser?.hostWindow, w.parent === window else { return }
