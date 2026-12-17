@@ -28,6 +28,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var bootstrapped = false
     /// The full-screen Spaces counted at cra://debug?fullScreenSpaces=…&baseline=1 (#1238).
     var fullScreenSpacesBaseline = 0
+    /// Cra's windows behind another app's while Cra comes forward for a press on Picture in Picture's window (#1882).
+    private var pipActivationBehind: BrowserWindowsBehind?
     private var extensionCommandMonitor: Any?
     /// Extensions' start-up pages Cra drops (#1558), from the launch on.
     private var startUpPages: ExtensionStartUpPages?
@@ -108,19 +110,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         // Coming forward for a press on Picture in Picture's window (#741), AppKit raised a browser window over the app
         // the user was in for a moment, even one that couldn't take the keyboard (Victor, 24 Nov 2026), and with those
-        // out of the way Settings, to stay (#1411): every window of Cra's behind another app's is out of sight while the
-        // activation lands and comes back where it was, and meanwhile none takes the keyboard or main.
-        PictureInPictureChrome.shared.windowsComingForward = {
+        // out of the way Settings, to stay (#1411): every window of Cra's behind another app's goes back where it was as
+        // the activation lands, and meanwhile none takes the keyboard or main. They stay on screen (#1882): taken out of
+        // sight while the activation landed, the part of a browser window the other app didn't cover went away.
+        PictureInPictureChrome.shared.windowsComingForward = { [unowned self] in
             // A second press before the first has landed picks its windows afresh: held back, none would count.
             CraWindow.stayBehindWhileComingForward = false
             let behind = BrowserWindowsBehind(forPictureInPicture: NSApp.windows, stack: StackedWindow.onScreen(),
                                               displays: MainWindowController.activeDisplayBounds())
             CraLog.note("pip: behind while Cra comes forward: \(behind.names)")
             CraWindow.stayBehindWhileComingForward = true
-            behind.takeOut()
+            pipActivationBehind = behind
+            // `last` comes at once for a test copy behind the user's apps (HitchMonitor.background), which never takes the
+            // front: it says it would, and its windows are let go.
             return { last in
-                behind.bringBackIn()
-                if last { CraWindow.stayBehindWhileComingForward = false }
+                // Still in front for the window only: a click in one of them meanwhile brought it forward to stay.
+                if PictureInPictureChrome.shared.isInFrontForWindow { behind.keepBehind() }
+                if last { CraWindow.stayBehindWhileComingForward = false; self.pipActivationBehind = nil }
             }
         }
         installURLEventHandler()
@@ -820,6 +826,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
+        // First: AppKit has just raised Cra's windows for a press on Picture in Picture's window, and those the user's
+        // app covered go back behind it before the window server shows them over it (#741, #1882).
+        pipActivationBehind?.keepBehind()
         comingForward = false
         installURLEventHandler()
         // keyOnComingForward's window=<n>: made key on the next turn, once AppKit has settled the keys on the window it
@@ -1212,9 +1221,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             return
         case .space(let id) where store.space(id) != nil:
             let target = useNormalWindow(forSpace: id)
-            store.createTab(url: url, in: id, select: true, window: target.windowID)
+            store.createTab(url: url, in: id, select: true, window: target.windowID, fresh: true)
         case .space, .mostRecentSpace:
-            let tab = store.createTab(url: url, select: true)
+            let tab = store.createTab(url: url, select: true, fresh: true)
             main.browsers.beginRedirectRouting(for: tab.id, space: store.focusedSpaceID(window: main.windowID))
         }
         main.showWindow(nil)
@@ -1851,12 +1860,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             } else if let space {
                 // Held: useNormalWindow(forSpace:) can change which window is main.
                 let target = useNormalWindow(forSpace: space)
-                let tab = store.createTab(url: url, in: space, select: !background, window: target.windowID)
+                let tab = store.createTab(url: url, in: space, select: !background, window: target.windowID, fresh: true)
                 if background { store.markUnread(tab.id, true); target.browsers.ensureRuntime(for: tab.id) }
                 if !background, !HitchMonitor.background { target.showWindow(nil) }
             } else {
                 useNormalWindow()
-                let tab = store.createTab(url: url, select: !background)
+                let tab = store.createTab(url: url, select: !background, fresh: true)
                 if background { store.markUnread(tab.id, true); main.browsers.ensureRuntime(for: tab.id) }
             }
         case "key":
@@ -1987,6 +1996,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(pasteAsPlainText(_:)) { return pageTakingPasteAndMatchStyle != nil }
+        if item.action == #selector(autoFillVerificationCode) { return verificationBrowser != nil }
         if let id = item.representedObject as? String, let title = flippingTitle(id), item.title != title { item.title = title }
         // The menu bar's Tabs rows can act only when there is something to act on (CraCore TabsMenu, #622).
         if let id = item.representedObject as? String, item.menu === tabsMenu, let state = tabsMenuState(id) {
@@ -3118,6 +3128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         edit.addItem(item("pasteAndGo"))
         edit.addItem(std("Paste", #selector(NSText.paste(_:)), "v"))
         edit.addItem(std("Paste and Match Style", #selector(pasteAsPlainText(_:)), "v", [.command, .shift]))
+        edit.addItem(withTitle: "AutoFill Verification Code…", action: #selector(autoFillVerificationCode), keyEquivalent: "").target = self
         edit.addItem(std("Delete", #selector(NSText.delete(_:))))
         edit.addItem(std("Select All", #selector(NSText.selectAll(_:)), "a"))
         edit.addItem(.separator())

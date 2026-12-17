@@ -1,0 +1,30 @@
+diff --git a/ui/accessibility/platform/browser_accessibility.cc b/ui/accessibility/platform/browser_accessibility.cc
+--- a/ui/accessibility/platform/browser_accessibility.cc
++++ b/ui/accessibility/platform/browser_accessibility.cc
+@@ -1399,7 +1399,14 @@
+       // if the anchor or the focus nodes include ignored children.
+       const BrowserAccessibility* anchor_object =
+           selection_manager->GetFromID(selection.anchor_node_id);
+-      CHECK(anchor_object, base::NotFatalUntil::M163);
++      // Cra: an assistive app that sets a range as a tab's value
++      // (AXPlatformNodeCocoa setAccessibilityValue:) sends a selection that
++      // names no node, and this read the missing node as a leaf: a 1.0.0
++      // crash report (crash-accessibility-tab-set-selection). Such a
++      // selection selects nothing.
++      if (!anchor_object) {
++        return false;
++      }
+       if (!anchor_object->IsLeaf()) {
+         CHECK_GE(selection.anchor_offset, 0, base::NotFatalUntil::M163);
+         const BrowserAccessibility* anchor_child =
+@@ -1419,7 +1426,9 @@
+ 
+       const BrowserAccessibility* focus_object =
+           selection_manager->GetFromID(selection.focus_node_id);
+-      CHECK(focus_object, base::NotFatalUntil::M163);
++      if (!focus_object) {
++        return false;
++      }
+ 
+       // Blink only supports selections between two nodes in the same tree.
+       CHECK_EQ(anchor_object->GetTreeData().tree_id,

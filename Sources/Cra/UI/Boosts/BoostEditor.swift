@@ -27,7 +27,8 @@ final class BoostEditorController {
     }
 
     func open(_ boost: Boost, over window: NSWindow, page: PageActions) {
-        close()
+        // Opening the same Boost again (after a drag) isn't closing it.
+        close(finished: model?.boost.id != boost.id)
         let m = BoostEditorModel(boost: boost)
         m.page = page
         m.devToolsOpen = page.devToolsOpen()
@@ -146,9 +147,12 @@ final class BoostEditorController {
         CATransaction.commit()
     }
 
-    func close() {
+    func close() { close(finished: true) }
+
+    private func close(finished: Bool) {
         model?.finishZap()
         model?.finishPicking()
+        if finished, let id = model?.boost.id { BoostStore.shared.editorClosed(id) }
         if let panel { panel.parent?.removeChildWindow(panel); panel.orderOut(nil) }
         panel = nil
         model = nil

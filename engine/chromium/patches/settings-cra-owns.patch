@@ -1,0 +1,167 @@
+Cra: chrome://settings hides the rows that Cra's own Settings control, so the
+same choice isn't in two places, one of them overwritten by the other (#1768,
+Victor 17 Dec 2026: "hide settings that conflict"). Each hunk names the Cra
+setting that owns its rows:
+- Appearance: Warn before quitting (Cra Settings > System > About).
+- Default browser: the whole page and its menu entry (Cra Settings > General).
+- Search engine: the default search engine row (Cra Settings > General, and
+  each profile's card). "Manage search engines and site search" stays: Cra's
+  picker opens it to add and edit engines.
+- Privacy and security > Security: Always use secure connections (HTTPS-First,
+  both of Chrome's layouts; Cra writes both prefs from its own switch at every
+  profile load) and Use secure DNS (Cra Settings > Privacy > DNS over HTTPS).
+- Downloads: Location and Ask where to save each file (Cra Settings > Profiles
+  > Download location), and with them the page and its menu entry: the rest
+  was the download bubble's row, already hidden (settings-like-arc.patch),
+  and a Clear button for file types opened automatically, which only Chrome's
+  never-shown download bubble sets.
+- Languages: Spell check, which on Chromium for Mac is its toggle alone (Cra
+  Settings > Profiles > Check spelling while typing). The language list stays.
+Kept: Memory Saver (Performance). Cra's tab sleeping is its own clock and
+never reads or writes Chrome's Memory Saver, and the page's "Always keep these
+sites active" list is Cra's own list, kept in step both ways (#458), as Arc
+keeps it on arc://settings/performance. Hidden, not removed: the pages' code
+still finds the rows, and settings search skips them.
+
+diff --git a/chrome/browser/resources/settings/appearance_page/appearance_page.html.ts b/chrome/browser/resources/settings/appearance_page/appearance_page.html.ts
+--- a/chrome/browser/resources/settings/appearance_page/appearance_page.html.ts
++++ b/chrome/browser/resources/settings/appearance_page/appearance_page.html.ts
+@@ -340,9 +340,12 @@
+     <settings-toggle-button class="hr" pref-key="webkit.webprefs.tabs_to_links"
+         label="$i18n{tabsToLinks}">
+     </settings-toggle-button>
++    <!-- Cra: Cra Settings > System > About > Warn before quitting owns the Cmd-Q warning (#1768). -->
++    <div id="craWarnBeforeQuitting" hidden>
+     <settings-toggle-button class="hr" pref-key="browser.confirm_to_quit"
+         label="$i18n{warnBeforeQuitting}">
+     </settings-toggle-button>
++    </div>
+ </if>
+   </div>
+   <settings-toggle-button class="hr" id="splitViewDragAndDrop"
+diff --git a/chrome/browser/resources/settings/downloads_page/downloads_page.html.ts b/chrome/browser/resources/settings/downloads_page/downloads_page.html.ts
+--- a/chrome/browser/resources/settings/downloads_page/downloads_page.html.ts
++++ b/chrome/browser/resources/settings/downloads_page/downloads_page.html.ts
+@@ -10,6 +10,9 @@
+   return html`<!--_html_template_start_-->
+ <settings-section page-title="$i18n{downloadsPageTitle}"
+     class="cr-centered-card-container">
++  <!-- Cra: Cra Settings > Profiles > Download location (a folder or Ask Where to Save Each File) owns both rows;
++       Cra asks every download where to go and answers it itself (profile_prefs.mm, #1768). -->
++  <div id="craDownloadLocation" hidden>
+   <div class="cr-row first">
+     <div class="flex cr-padded-text">
+       <div id="locationLabel" aria-hidden="true">
+@@ -35,6 +38,7 @@
+   <settings-toggle-button class="hr" pref-key="download.prompt_for_download"
+       label="$i18n{promptForDownload}">
+   </settings-toggle-button>
++  </div>
+   ${this.autoOpenDownloads_ ? html`
+     <div class="cr-row">
+       <div class="flex">$i18n{openFileTypesAutomatically}</div>
+diff --git a/chrome/browser/resources/settings/languages_page/spell_check_page.html.ts b/chrome/browser/resources/settings/languages_page/spell_check_page.html.ts
+--- a/chrome/browser/resources/settings/languages_page/spell_check_page.html.ts
++++ b/chrome/browser/resources/settings/languages_page/spell_check_page.html.ts
+@@ -8,6 +8,9 @@
+ 
+ export function getHtml(this: SettingsSpellCheckPageElement) {
+   return html`<!--_html_template_start_-->
++<!-- Cra: Cra Settings > Profiles > Check spelling while typing owns the toggle, which is all this section has on
++     Chromium for Mac; the languages it checks are the page's own list above, which stays (#1768). -->
++<div id="craSpellCheck" hidden>
+ <settings-section page-title="$i18n{spellCheckTitle}">
+   <settings-toggle-button id="enableSpellcheckingToggle"
+       label="$i18n{offerToEnableSpellCheck}"
+@@ -106,5 +109,6 @@
+   </cr-collapse>
+ </if>
+ </settings-section>
++</div>
+ <!--_html_template_end_-->`;
+ }
+diff --git a/chrome/browser/resources/settings/page_visibility.ts b/chrome/browser/resources/settings/page_visibility.ts
+--- a/chrome/browser/resources/settings/page_visibility.ts
++++ b/chrome/browser/resources/settings/page_visibility.ts
+@@ -60,8 +60,10 @@
+         sidePanel: true,
+       },
+       autofill: true,
+-      defaultBrowser: true,
+-      downloads: true,
++      // Cra: Cra Settings > General > Default browser owns this page (#1768).
++      defaultBrowser: false,
++      // Cra: Cra Settings > Profiles > Download location owns what this page had left (#1768).
++      downloads: false,
+       extensions: true,
+       languages: true,
+       onStartup: false,
+diff --git a/chrome/browser/resources/settings/privacy_page/security/security_page.html.ts b/chrome/browser/resources/settings/privacy_page/security/security_page.html.ts
+--- a/chrome/browser/resources/settings/privacy_page/security/security_page.html.ts
++++ b/chrome/browser/resources/settings/privacy_page/security/security_page.html.ts
+@@ -129,7 +129,9 @@
+     </settings-radio-group>
+   </div>
+   ${this.enableHttpsFirstModeNewSettings_ ? html`
+-    <div id="secureConnectionsSection">
++    <!-- Cra: Cra Settings > Privacy > Always use secure connections owns HTTPS-First; Cra writes both of its prefs
++         at every profile load (profile_prefs.mm ApplyHttpsFirst, #1768). -->
++    <div id="secureConnectionsSection" hidden>
+       <h2 class="cr-title-text">$i18n{secureConnectionsSectionTitle}</h2>
+       <settings-toggle-button id="httpsFirstModeToggle" class="cr-row first"
+           pref-key="generated.https_first_mode_enabled"
+@@ -172,6 +174,8 @@
+       sub-label="${this.getPasswordsLeakToggleSubLabel_()}">
+   </settings-toggle-button>
+   ${!this.enableHttpsFirstModeNewSettings_ ? html`
++    <!-- Cra: Cra Settings > Privacy > Always use secure connections and DNS over HTTPS own these (#1768). -->
++    <div id="craHttpsAndSecureDnsOld" hidden>
+     <settings-toggle-button id="httpsOnlyModeToggle"
+         pref-key="generated.https_first_mode_enabled"
+         label="$i18n{httpsOnlyModeTitle}"
+@@ -181,11 +185,15 @@
+     ${this.showSecureDnsSetting_ ? html`
+       <settings-secure-dns id="secureDnsSettingOld"></settings-secure-dns>
+     ` : ''}
++    </div>
+   ` : ''}
+   ${this.enableHttpsFirstModeNewSettings_ && this.showSecureDnsSetting_ ?
+       html`
++    <!-- Cra: Cra Settings > Privacy > DNS over HTTPS owns secure DNS (dns_over_https.*, #1768). -->
++    <div id="craSecureDns" hidden>
+     <settings-secure-dns class="hr" id="secureDnsSettingNew">
+     </settings-secure-dns>
++    </div>
+   ` : ''}
+ <if expr="is_chromeos">
+   ${this.showSecureDnsSettingLink_ ? html`
+diff --git a/chrome/browser/resources/settings/search_page/search_page.html.ts b/chrome/browser/resources/settings/search_page/search_page.html.ts
+--- a/chrome/browser/resources/settings/search_page/search_page.html.ts
++++ b/chrome/browser/resources/settings/search_page/search_page.html.ts
+@@ -11,6 +11,8 @@
+ <settings-section page-title="${this.searchPageTitle_}">
+   <div route-path="default">
+     <!-- Omnibox search engine -->
++    <!-- Cra: Cra Settings > General > Search engine owns the default search engine (#1768). -->
++    <div id="craDefaultSearchEngine" hidden>
+     <div class="cr-row first">
+       <div class="default-search-engine flex">
+         ${this.searchPageTitle_}
+@@ -64,6 +66,7 @@
+         <div>${this.confirmationToastLabel_}</div>
+       </cr-toast>
+     </div>
++    </div>
+     ${this.defaultSearchProviderDataPref_?.extensionId ? html`
+       ${this.searchSettingsUpdateEnabled_ ? html`
+         <div class="cr-row">
+@@ -94,7 +97,8 @@
+ 
+     ${!this.searchSettingsUpdateEnabled_ ? html`
+       <!-- Manage search engines -->
+-      <cr-link-row class="hr" id="enginesSubpageTrigger"
++      <!-- Cra: the first row now, so no line above it. -->
++      <cr-link-row id="enginesSubpageTrigger"
+           label="$i18n{searchEnginesManageSiteSearch}"
+           @click="${this.onManageSearchEnginesClick_}"
+           role-description="$i18n{subpageArrowRoleDescription}">

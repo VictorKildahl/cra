@@ -3,7 +3,7 @@
 #   - copies engine/chromium/cra to <src>/cra (built into Chrome's framework as //cra:core)
 #   - Chrome's hooks: chrome/browser/cra_engine_hooks.h, ChromeBrowserMainParts::Create adds Cra's startup
 #     part, ChromeBrowserMainPartsMac leaves Cra's NSApp delegate and menu alone, the framework exports CraEngineMain and the bridge's classes (framework.exports and .order), chrome_dll depends on //cra:core
-#   - Cra's branding (branding/BRANDING, Cra's icon)
+#   - Cra's branding (branding/BRANDING, Cra's icon and product logo; the product strings say Cra: rebrand_strings.py)
 #   - Cra's changes to Chrome's own code (patches/series)
 #   - a stand-in Widevine signer (Cra plays DRM through WebKit, not Widevine)
 # docs/chromium-engine.md says what the layer is for.
@@ -26,6 +26,12 @@ cmp -s "$HERE/branding/BRANDING" "$SRC/chrome/app/theme/chromium/BRANDING" ||
   cp "$HERE/branding/BRANDING" "$SRC/chrome/app/theme/chromium/BRANDING"
 cmp -s "$HERE/../../resources/AppIcon.icns" "$SRC/chrome/app/theme/chromium/mac/app.icns" ||
   cp "$HERE/../../resources/AppIcon.icns" "$SRC/chrome/app/theme/chromium/mac/app.icns"
+# Chromium's product logo (chrome://settings/help, chrome://theme/current-channel-logo: IDR_PRODUCT_LOGO_16/32 and the
+# unscaled 16–256) is Cra's icon, rendered from resources/AppIcon.icns (#1768).
+(cd "$HERE/branding/theme" && find . -name '*.png') | while read -r png; do
+  cmp -s "$HERE/branding/theme/$png" "$SRC/chrome/app/theme/$png" ||
+    cp "$HERE/branding/theme/$png" "$SRC/chrome/app/theme/$png"
+done
 # Google's Widevine signer isn't in public checkouts; an official build of Chrome's framework runs it.
 if [ ! -f "$SRC/third_party/widevine/scripts/signature_generator.py" ]; then
   mkdir -p "$SRC/third_party/widevine/scripts"

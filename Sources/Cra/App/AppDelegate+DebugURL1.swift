@@ -400,6 +400,17 @@ extension AppDelegate {
             CraLog.note("space profile \(store.space(sid)?.title ?? "?"): \(store.profileName(store.space(sid)?.profileID))")
             return true
         }
+        // spaceContainer=<container name>|none|?[&space=<title>]: the window's space (or that one) gets that default container,
+        // as its menu's Default Container ▸ does, then "space container <title>: <name>|none" (Discussion #1749).
+        if let name = dict["spaceContainer"] {
+            let sid = dict["space"].flatMap { t in store.orderedSpaces.first { $0.title == t }?.id } ?? main.focusedSpaceID
+            if name != "?" { store.setDefaultContainer(store.tabContainers.first { $0.name == name }?.id, forSpace: sid) }
+            let s = store.space(sid)
+            let current = SpaceContainerRule.defaultContainer(s?.defaultContainerID, spaceProfile: s?.profileID,
+                                                             incognito: store.isIncognito(space: sid), in: store.tabContainers)
+            CraLog.note("space container \(s?.title ?? "?"): \(store.container(current)?.name ?? "none")")
+            return true
+        }
         // clearContainerData=<container name>: Settings ▸ Containers ▸ Clear Data… for it (#1535).
         if let name = dict["clearContainerData"] {
             guard let c = store.tabContainers.first(where: { $0.name == name }) else { CraLog.note("clear container data: no \(name)"); return true }
