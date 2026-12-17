@@ -3854,8 +3854,8 @@
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewTests.swift::theCapsuleIsTheSpaceColourDarkenedAsArcs  2b24164ac60b
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkSplitClickTests.swift::optionShiftCommandSplitsAsOptionDoes  90cccd5ebe02
 #1771  Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::aSwitchCraSavedOffWhileItWasTheDefaultTurnsOnOnce  5b0c36e36515
-#1771  Packages/CraCore/Tests/CraCoreTests/PeekSourceScriptTests.swift::aFramesLinkIsMeasuredAgainWhereTheFrameShowsIt  ddb1b963514e
-#1771  Packages/CraCore/Tests/CraCoreTests/PeekSourceScriptTests.swift::aLinkInAFrameIsFoundWhereTheFrameShowsIt  a02f75ad5b04
+#1771  Packages/CraCore/Tests/CraCoreTests/PeekSourceScriptTests.swift::aFramesLinkIsMeasuredAgainWhereTheFrameShowsIt  c9c6bcae7cae
+#1771  Packages/CraCore/Tests/CraCoreTests/PeekSourceScriptTests.swift::aLinkInAFrameIsFoundWhereTheFrameShowsIt  44bfbff4bd20
 #1771  Packages/CraCore/Tests/CraCoreTests/PeekTriggerTests.swift::aShiftClickInAFrameOnWebKitAsksForAPeekAsInTheTopFrame  52782db1bd37
 #1771  Packages/CraCore/Tests/CraCoreTests/PeekTriggerTests.swift::aShiftClickNoPeekTakesOpensATabInFrontOnlyFromTheTopFrame  8af6039337d1
 #1771  Packages/CraCore/Tests/CraCoreTests/PeekTriggerTests.swift::aShiftCommandClickAsksForATabNotAPeek  5e9ae594d39c

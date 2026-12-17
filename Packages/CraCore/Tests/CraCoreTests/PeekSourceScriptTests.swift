@@ -22,7 +22,8 @@ import CraCore
 
     /// The stand-in page: `page(frameElement, parent)` is a window with its document, `el(w, [x, y, w, h], extra)` an
     /// element of that window's page, its box at x, y and its layout size (`offsetWidth`, `offsetHeight`) w × h unless
-    /// `extra` gives another; a `frame` element shows another `page`, `pad` is its CSS padding.
+    /// `extra` gives another; a `frame` element shows another `page`, `pad` is its CSS padding. `querySelectorAll` knows
+    /// two selectors: a frame's ('iframe, frame') and a link's (any other).
     static let standIn = """
         var window = globalThis;
         var visualViewport = {width: 1000, height: 800, offsetLeft: 0, offsetTop: 0};
@@ -30,13 +31,14 @@ import CraCore
         function page(frameElement, parent) {
           const w = {frameElement, parent, children: []};
           w.parent = parent || w;
-          w.document = {defaultView: w, activeElement: null,
+          w.document = {defaultView: w, activeElement: null, querySelectorAll: s => w.children.filter(c => c.matches(s)),
             elementFromPoint: (x, y) => w.children.find(c => x >= c.r[0] && y >= c.r[1] && x < c.r[0] + c.r[2] && y < c.r[1] + c.r[3]) || null};
           return w;
         }
         function el(w, r, extra) {
-          const e = Object.assign({r, ownerDocument: w.document, parentElement: null, parentNode: null, clientLeft: 0, clientTop: 0,
-            offsetWidth: r[2], offsetHeight: r[3], matches: s => !!e.href, getBoundingClientRect: () => ({left: r[0], top: r[1], width: r[2], height: r[3]})}, extra);
+          const e = Object.assign({r, ownerDocument: w.document, parentElement: null, parentNode: null, isConnected: true,
+            clientLeft: 0, clientTop: 0, offsetWidth: r[2], offsetHeight: r[3],
+            matches: s => s.includes('iframe') ? 'contentDocument' in e : !!e.href, getBoundingClientRect: () => ({left: r[0], top: r[1], width: r[2], height: r[3]})}, extra);
           w.children.push(e);
           return e;
         }
@@ -83,31 +85,55 @@ import CraCore
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"), arguments: rows)
     func aLinkInAFrameIsFoundWhereTheFrameShowsIt(_ row: Row) throws {
+        try Self.check(PeekLayout.sourceScript(pointer: row.pointer), on: row.build, answers: row.expected, row.name)
+    }
+
+    /// One close: a page built by `build`, with what `sourceScript` kept, the place the Peek grew from (`near`, fractions;
+    /// nil: none), and the rect the script answers (fractions; nil: no link).
+    struct AgainRow: Sendable, CustomTestStringConvertible {
+        let name: String
+        let build: String
+        let near: CGRect?
+        let expected: CGRect?
+        var testDescription: String { name }
+    }
+
+    /// The page drew the frame's link again while the Peek was open: the kept element is gone, a new one has its address.
+    static let drawnAgain = " window.__craPeekSource = {isConnected: false}; window.__craPeekHref = 'https://example.com/framed';"
+
+    static let againRows: [AgainRow] = [
+        AgainRow(name: "the same link, still on the page", build: frameLink + " window.__craPeekSource = a;",
+                 near: nil, expected: frameLinkInPage),
+        // The link drawn again where the Peek grew from: the place's middle is on the frame, and in the frame's page on
+        // the link.
+        AgainRow(name: "a link drawn again at the place it grew from", build: frameLink + drawnAgain,
+                 near: frameLinkInPage, expected: frameLinkInPage),
+        // The place the Peek grew from at 600, 480, 50 × 40, off the frame: the nearest link to that address, the frame's.
+        AgainRow(name: "a link drawn again elsewhere, found by its address", build: frameLink + drawnAgain,
+                 near: CGRect(x: 0.6, y: 0.6, width: 0.05, height: 0.05), expected: frameLinkInPage),
+    ]
+
+    /// As the Peek closes it asks for the same link again: a link in a frame is measured where the frame shows it, and a
+    /// link the page drew again is looked for in the frame too, so the card closes back into it, not into the whole area.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"), arguments: againRows)
+    func aFramesLinkIsMeasuredAgainWhereTheFrameShowsIt(_ row: AgainRow) throws {
+        try Self.check(PeekLayout.sourceAgainScript(near: row.near), on: row.build, answers: row.expected, row.name)
+    }
+
+    /// Runs `script` on the stand-in page with `build` and expects its answer to be `expected` (nil: null).
+    static func check(_ script: String, on build: String, answers expected: CGRect?, _ name: String) throws {
         let context = try #require(JSContext())
-        context.exceptionHandler = { _, e in Issue.record("\(row.name): \(e?.toString() ?? "a script error")") }
-        context.evaluateScript(Self.standIn + row.build)
-        let answer = try #require(context.evaluateScript(PeekLayout.sourceScript(pointer: row.pointer)))
-        guard let expected = row.expected else {
-            #expect(answer.isNull, "\(row.name): \(answer.toString() ?? "")")
+        context.exceptionHandler = { _, e in Issue.record("\(name): \(e?.toString() ?? "a script error")") }
+        context.evaluateScript(standIn + build)
+        let answer = try #require(context.evaluateScript(script))
+        guard let expected else {
+            #expect(answer.isNull, "\(name): \(answer.toString() ?? "")")
             return
         }
         let dict = answer.toDictionary() as? [String: Any] ?? [:]
-        let rect = try #require(PeekLayout.fraction(fromScript: dict), "\(row.name): \(answer.toString() ?? "")")
-        #expect(abs(rect.minX - expected.minX) < 1e-9 && abs(rect.minY - expected.minY) < 1e-9, "\(row.name): \(rect)")
-        #expect(abs(rect.width - expected.width) < 1e-9 && abs(rect.height - expected.height) < 1e-9, "\(row.name): \(rect)")
-    }
-
-    /// As the Peek closes it asks for the same link again: a link in a frame is measured where the frame shows it, so the
-    /// card closes back into it, not into the top page's corner.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
-    func aFramesLinkIsMeasuredAgainWhereTheFrameShowsIt() throws {
-        let context = try #require(JSContext())
-        context.exceptionHandler = { _, e in Issue.record("\(e?.toString() ?? "a script error")") }
-        context.evaluateScript(Self.standIn + Self.frameLink + " window.__craPeekSource = Object.assign(a, {isConnected: true});")
-        let answer = try #require(context.evaluateScript(PeekLayout.sourceAgainScript(near: nil)))
-        let dict = answer.toDictionary() as? [String: Any] ?? [:]
-        let rect = try #require(PeekLayout.fraction(fromScript: dict), "\(answer.toString() ?? "")")
-        #expect(abs(rect.minX - Self.frameLinkInPage.minX) < 1e-9 && abs(rect.minY - Self.frameLinkInPage.minY) < 1e-9, "\(rect)")
+        let rect = try #require(PeekLayout.fraction(fromScript: dict), "\(name): \(answer.toString() ?? "")")
+        #expect(abs(rect.minX - expected.minX) < 1e-9 && abs(rect.minY - expected.minY) < 1e-9, "\(name): \(rect)")
+        #expect(abs(rect.width - expected.width) < 1e-9 && abs(rect.height - expected.height) < 1e-9, "\(name): \(rect)")
     }
     #endif
 }
