@@ -3259,6 +3259,10 @@ Theme palettes in a hand-built space can be borrowed; only the `background` styl
   legacy), `SidebarScroller` draws that knob in legacy style and `SpaceListView.rowsWidth` drops 8 pt.
 - [O] Playing tab row: `speaker.wave.3` between favicon and title (17.5 pt wide, 11.5 tall, title 8 pt after
   it), white ~60 % on a dark theme (the glyph tone, not the title's colour).
+- [O] In 1x and 2x crops (Arc 1.177, 17 Dec 2026), the playing and muted marks carry more visible ink than Cra's
+  regular-weight symbols. The playing mark's stroke width is close to the medium-weight SF Symbol. The muted
+  mark also occupies a larger footprint.
+- Cra uses SidebarGlyphButton's medium weight for the 13 pt playing and muted symbols.
 - [S] Now playing is Arc's `MediaControlsFeature` (ArcCore-free, in the Arc executable): SwiftUI `MiniPlayerView`s in
   a `MediaControlsHostingView`, fed by Chromium's media session (`webContents:didChangeMediaSessionState:`). Swift
   field metadata: `MiniPlayerFeature.State` {title, icon {image, tintColor}, volume: Double, isTabMuted,
@@ -6071,6 +6075,9 @@ Observed live in Arc 1.173.1 (90936), Chromium 157.0.8103.79, with window record
   Share ▸ (AirDrop, Mail, Notes), Change Icon…, Rename…, Mute, Customize Page…, Open in / Add Split View, Duplicate,
   Move to ▸, Archive Tab, Archive Tabs Below. No Cast row and no share row; the call's switch is only the hover
   button ("Share this tab instead"). The page's own right-click menu keeps Chromium's Cast… in a call as outside one.
+- [O live] In Arc 1.177 (17 Dec 2026), a local test page shared its tab and the button appeared on the other tab.
+  The icon measures about 17.5 × 11.5 pt in a 2x crop. Matching the outline and stroke against native symbols
+  at 1x and 2x puts it close to the 12.5 pt semibold `rectangle.inset.filled.and.person.filled` Cra uses.
 - [O] View ▸ Cast opens Chromium's Cast dialog ("Cast tab", "No devices found", Sources ▾, ✕; a device row each when
   some are on the network), 320 × 176 pt,
   centred on the page (x 831 on a page from 264 to 1718) with its top on the page's top edge (y 83, the web area's

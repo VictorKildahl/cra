@@ -471,6 +471,7 @@ final class SidebarGlyphButton: NSView {
 
     /// cra://debug?glyphs=: the symbol it shows and its tip, as `symbol "tip"`.
     var debugReadout: String { "\(shownSymbol ?? "none") \"\(tip?.text ?? "")\"" }
+    var debugSymbolConfiguration: NSImage.SymbolConfiguration? { glyph.image?.symbolConfiguration }
     /// cra://debug?groupHeaders=: the symbol it shows, with the stroked close mark as "xmark" or "minus".
     var debugSymbol: String {
         if let separateMark, !separateMark.isHidden { return "separate" }
@@ -1954,7 +1955,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     /// Arc 1.171: a playing or muted tab shows a speaker between the favicon and the title (17.5 pt
     /// wide, 8 pt before the title, in the glyph tone); clicking it mutes or unmutes the tab
     /// (31 Oct 2026, issue #28).
-    private lazy var soundButton = SidebarGlyphButton(symbol: Self.soundSymbol, size: 20, iconSize: 13, weight: .regular,
+    private lazy var soundButton = SidebarGlyphButton(symbol: Self.soundSymbol, size: 20, iconSize: 13,
                                                      help: "Mute Tab", colors: colors) { [weak self] in
         guard let self, let m = self.model, let list = self.list else { return }
         list.store.setMuted(m.id, !m.muted)
@@ -2020,7 +2021,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     private static let closeSize: CGFloat = 24
     /// Arc's "Share this tab instead", against the close button while a call can switch to the tab (TabSharing).
     private lazy var shareInsteadButton: SidebarGlyphButton = {
-        SidebarGlyphButton(symbol: TabSharing.shareInsteadSymbol, size: Self.closeSize, iconSize: 13,
+        SidebarGlyphButton(symbol: TabSharing.shareInsteadSymbol, size: Self.closeSize, iconSize: 12.5, weight: .semibold,
                            help: TabSharing.shareInsteadHelp, colors: colors) { [weak self] in
             guard let self, let m = self.model, let list = self.list else { return }
             list.actions.shareTabInstead(m.id)
@@ -2051,7 +2052,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         if sound {
             if soundButton.superview == nil { addSubview(soundButton) }
             soundButton.colors = colors
-            soundButton.setSymbol(m.muted ? "speaker.slash" : Self.soundSymbol, iconSize: 13, weight: .regular,
+            soundButton.setSymbol(m.muted ? "speaker.slash" : Self.soundSymbol, iconSize: 13,
                                   help: m.muted ? "Unmute Tab" : "Mute Tab")
         }
         soundButton.isHidden = !sound

@@ -1,0 +1,31 @@
+# Read the muted speaker's weight from its image so the check works at any button size or display scale.
+budget rss=750 stalls50=15
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"autoArchiveEnabled":false,"showToolbar":false}
+seed windows.json {"sidebarWidth":298}
+env CRA_TEST_IGNORE_POINTER=1
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=tab-row-muted-glyph
+expect-log loaded 127\.0\.0\.1
+cra://action/muteTab
+wait 1
+cra://debug?glyphs=TabRowView&symbolSize=13
+expect-log Cra glyphs TabRowView: speaker\.slash "Unmute Tab"$
+expect-log Cra glyph weights TabRowView: medium$
+
+# The switch-sharing symbol is smaller and heavier than the other sidebar symbols.
+cra://open?url=${ORIGIN}/features.html?n=other
+expect-log GET /features.html\?n=other
+cra://open?url=${ORIGIN}/features.html?n=present
+expect-log GET /features.html\?n=present
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"navigator.mediaDevices.getDisplayMedia({preferCurrentTab:true,video:true}).then(s=>window.__shared=s);'display asked'","userGesture":true}
+expect-log "value":"display asked"
+wait 2
+cra://debug?pageDialogs=share-tab-allow&press=Allow
+expect-log page dialogs share-tab-allow: pressed Allow
+wait 2
+cra://debug?tabSharing=hover-other&hover=n=other
+expect-log tab sharing hover-other: shared=\S+n=present instead=\S*n=other\S* rows=\S+n=present buttons=\S+n=other cards=
+cra://debug?glyphs=TabRowView,1&symbolSize=12.5
+expect-log Cra glyphs TabRowView,1: rectangle\.inset\.filled\.and\.person\.filled "Share this tab instead"
+expect-log Cra glyph weights TabRowView,1: semibold \| other$
