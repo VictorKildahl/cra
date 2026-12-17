@@ -243,6 +243,14 @@ extension AppDelegate {
             CraLog.note("theme editor shown \(label): \(panel.map { "yes \(store.space($0.spaceID ?? UUID())?.title ?? "?")" } ?? "no")")
             return true
         }
+        // windowUndo=<label>: what the front window's undo manager holds, as ⌘Z there would find it: the home page's or
+        // the bar's typing steps left behind once its search closed called into freed memory
+        // (crash-command-bar-undo-after-close).
+        if let label = dict["windowUndo"] {
+            let undo = main.window?.undoManager
+            CraLog.note("window undo \(label): canUndo=\(undo?.canUndo == true ? 1 : 0) action=\(undo?.undoActionName ?? "-")")
+            return true
+        }
         // commandBarRows=<label>: the open command bar's rows, top to bottom, each as kind:address
         // (the title when it has none), so a scenario reads which tabs ⌘T found (#307), with its
         // mode and the selected row (#379, #382). An open Little Window's or Peek's bar gets a line

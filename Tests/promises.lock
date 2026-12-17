@@ -4057,6 +4057,8 @@ crash-chromium-dialog-bubble-ping-pong Tests/Scenarios/chromium-dialog-bubble-pi
 crash-clear-browsing-data-cancel Tests/Scenarios/clear-browsing-data-cancel.scenario  3b19c444be85
 crash-closing-host-gets-page Tests/Scenarios/engine-host-closes-page-added.scenario  1d800cd68ef5
 crash-code-sign-clone-cleanup-after-update Tests/Scenarios/code-sign-clone-off.scenario  71b6712408c5
+crash-command-bar-undo-after-close Tests/FieldTypingUndoTests.swift::undoAfterTheBarIsGoneDoesNothing  c8aff5f0a254
+crash-command-bar-undo-after-close Tests/Scenarios/home-page-undo-after-search.scenario  ed2de0743143
 crash-date-compare-27-2-beta Packages/CraCore/Tests/CraCoreTests/DateComparisonTests.swift::craCoreDoesNotCallFoundationsNewDateOperators  6e84c54a16dc
 crash-date-compare-27-2-beta Packages/CraCore/Tests/CraCoreTests/DateComparisonTests.swift::sameAnswersAsLessOrEqual  f96304d548b2
 crash-deleted-profile-launch Tests/Scenarios/deleted-profile-launch.scenario  d7f012c9cd01
