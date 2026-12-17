@@ -352,6 +352,8 @@ final class SidebarGlyphButton: NSView {
     private let hold = ButtonHold()
     /// The hover fill, on a layer of its own so a press shrinks it (#1750).
     private var pressFill: SidebarPressFill!
+    /// A pane can fit the hover fill inside its highlight in the button's local coordinates.
+    var hoverFillFrame: NSRect? { didSet { if hoverFillFrame != oldValue { needsLayout = true } } }
     /// Back and Forward push their arrow the way it points while held (#1750).
     var pressKind = SidebarButtonPress.Kind.other
 
@@ -568,6 +570,10 @@ final class SidebarGlyphButton: NSView {
     /// Scenarios (cra://debug?buttonPress=, #1750): "fill=<scale> nudge=<pt>", where the fill and the glyph are heading.
     var debugPressReadout: String { "fill=\(pressFill.debugScale) nudge=\(String(format: "%+.1f", nudged))" }
 
+    var debugHoverFill: (frame: NSRect, radius: CGFloat, curve: CALayerCornerCurve) {
+        (pressFill.layer.frame, pressFill.layer.cornerRadius, pressFill.layer.cornerCurve)
+    }
+
     /// How far the glyph sits below the box's centre: Arc's title-row boxes stand 1 pt above the traffic lights, their
     /// glyphs on them (#1730).
     var glyphDrop: CGFloat = 0 {
@@ -584,7 +590,7 @@ final class SidebarGlyphButton: NSView {
     override func layout() {
         super.layout()
         // The fill takes the corners the button is given (7 pt, or the dock's 6).
-        pressFill.place(in: bounds, corner: layer?.cornerRadius ?? 7)
+        pressFill.place(in: hoverFillFrame ?? bounds, corner: layer?.cornerRadius ?? 7)
         glyph.frame = bounds.offsetBy(dx: 0, dy: isFlipped ? glyphDrop : -glyphDrop)
         // The centre on a whole point of the window: a dragged sidebar width is fractional.
         let mid = convert(CGPoint(x: bounds.midX, y: bounds.midY - (isFlipped ? -glyphDrop : glyphDrop)), to: nil)
@@ -3084,10 +3090,11 @@ enum SplitRowMetrics {
     /// The row's button ends this far before the fill's end; a pane's 2 pt before the pane's.
     static let buttonInset: CGFloat = 6
     static let paneButtonInset: CGFloat = 2
+    static let paneButtonRadius: CGFloat = 6
     static let cellToButton: CGFloat = 5
     /// An open split's pane pill: 4 pt inside the fill top and bottom.
     static let pillInset: CGFloat = 4
-    static let pillRadius: CGFloat = 7
+    static let pillRadius: CGFloat = 8
     /// The favicon sits this far into its pane.
     static let favicon: CGFloat = 6
 }
@@ -3143,8 +3150,7 @@ final class SplitCellView: NSView, ArcTooltipTarget {
         self.row = row
         super.init(frame: .zero)
         wantsLayer = true
-        pill.cornerRadius = SplitRowMetrics.pillRadius
-        pill.cornerCurve = .continuous
+        pill.cornerCurve = .circular
         pill.actions = ["backgroundColor": NSNull(), "position": NSNull(), "bounds": NSNull(), "hidden": NSNull()]
         layer?.addSublayer(pill)
         addSubview(favicon)
@@ -3184,6 +3190,7 @@ final class SplitCellView: NSView, ArcTooltipTarget {
             // The keys held through the click, as the row's own clicks read them.
             self?.pressButton(option: (NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags).contains(.option))
         }
+        b.layer?.cornerRadius = SplitRowMetrics.paneButtonRadius
         addSubview(b)
         close = b
         closeButton = button
@@ -3239,19 +3246,49 @@ final class SplitCellView: NSView, ArcTooltipTarget {
     /// cra://debug?splitPaneButtons=: the pane's title and what its button draws ("xmark", "separate", "none").
     var debugReadout: String { "\(title) \(close?.debugSymbol ?? "none")" }
 
+    /// cra://debug?splitPaneButtons=&paneCorners=1: how the visible pane fill draws.
+    var debugPillCorner: String {
+        guard !pill.isHidden else { return "none" }
+        let aligned = pill.frame == backingAlignedRect(pill.frame, options: .alignAllEdgesNearest)
+        return "\(pill.cornerRadius)/\(pill.cornerCurve.rawValue)/\(aligned ? "aligned" : "fractional")"
+    }
+
+    /// The close button can keep its full hit area even when the visible fill is shorter.
+    var debugCloseFill: String {
+        guard !pill.isHidden, let close else { return "none" }
+        let ink = close.debugHoverFill
+        let frame = close.convert(ink.frame, to: self)
+        let inset = SplitRowMetrics.paneButtonInset
+        let fits = pill.frame.insetBy(dx: inset, dy: inset).contains(frame)
+            && frame == backingAlignedRect(frame, options: .alignAllEdgesNearest)
+        return "\(ink.radius)/\(ink.curve.rawValue) \(Int(frame.width))x\(Int(frame.height))"
+            + " in \(Int(close.bounds.width))x\(Int(close.bounds.height)) \(fits ? "inset" : "unfitted")"
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        needsLayout = true
+    }
+
     override func layout() {
         super.layout()
         let h = bounds.height
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        pill.frame = bounds.insetBy(dx: 0, dy: SplitRowMetrics.pillInset)
+        let fill = bounds.insetBy(dx: 0, dy: SplitRowMetrics.pillInset)
+        pill.frame = backingAlignedRect(fill, options: .alignAllEdgesNearest)
+        pill.cornerRadius = min(SplitRowMetrics.pillRadius, fill.width / 2)
         CATransaction.commit()
         let fx = SplitRowMetrics.favicon
         favicon.frame = NSRect(x: fx, y: (h - CraMetrics.favicon) / 2, width: CraMetrics.favicon, height: CraMetrics.favicon)
         var right = bounds.width
         if let close {
             let s = SplitRowMetrics.button
-            close.frame = NSRect(x: right - SplitRowMetrics.paneButtonInset - s, y: (h - s) / 2, width: s, height: s)
+            let inset = SplitRowMetrics.paneButtonInset
+            close.frame = NSRect(x: right - inset - s, y: (h - s) / 2, width: s, height: s)
+            let aligned = backingAlignedRect(close.frame, options: .alignAllEdgesNearest)
+            let fill = aligned.intersection(pill.frame.insetBy(dx: inset, dy: inset))
+            close.hoverFillFrame = fill.isNull ? .zero : convert(fill, to: close)
             right = close.frame.minX
         }
         let th = titleLabel.intrinsicContentSize.height
