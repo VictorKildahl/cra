@@ -64,6 +64,24 @@ extension AppDelegate {
         }
     }
 
+    /// The open AutoFill Verification Code sheet gets `code` in its field and its Fill pressed (cra://debug?verificationSheet=).
+    func debugFillVerificationSheet(_ code: String) -> Bool {
+        let sheets = (mainWindows.map(\.window) + littleWindows.map(\.window)).compactMap { $0?.attachedSheet }
+        func field(in view: NSView) -> NSTextField? {
+            if let f = view as? NSTextField, f.contentType == .oneTimeCode { return f }
+            return view.subviews.lazy.compactMap(field).first
+        }
+        func fill(in view: NSView) -> NSButton? {
+            if let b = view as? NSButton, b.title == "Fill" { return b }
+            return view.subviews.lazy.compactMap(fill).first
+        }
+        guard let view = sheets.lazy.compactMap(\.contentView).first(where: { field(in: $0) != nil }),
+              let f = field(in: view), let button = fill(in: view) else { return false }
+        f.stringValue = code
+        button.performClick(nil)
+        return true
+    }
+
     private func evaluateCodeField(_ script: String, in browser: CraBrowser, wait: Bool = false,
                                    reply: @escaping @MainActor (String?) -> Void) {
         let params = BrowserManager.jsonObjectString(["expression": script, "returnByValue": true, "awaitPromise": wait])

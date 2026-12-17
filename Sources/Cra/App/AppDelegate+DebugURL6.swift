@@ -685,6 +685,12 @@ extension AppDelegate {
             }
             return true
         }
+        // verificationSheet=<code>: the AutoFill Verification Code sheet's field holds <code> and its Fill is pressed, as
+        // typing a code and Return does (a test copy's sheet never takes the keys). Logs "verification sheet: field=0|1".
+        if let code = dict["verificationSheet"] {
+            CraLog.note("verification sheet: field=\(debugFillVerificationSheet(code) ? 1 : 0)")
+            return true
+        }
         // answerDialog=<button>: presses that button of the open dialog sheet and logs its title and
         // what the button copied (#356: the share warning before a link is copied).
         if let button = dict["answerDialog"] {

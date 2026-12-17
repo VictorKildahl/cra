@@ -1,0 +1,35 @@
+requires screen
+# Edit ▸ AutoFill Verification Code… (#1801): a page's one-time-code field offers the "Verification code" toast and the
+# menu's sheet fills the code into that field; a plain field offers nothing. The sheet's own field is the one-time-code
+# field macOS suggests Messages' codes in (AutoFillHeuristicsTests checks that it alone asks). Needs Cra in front:
+# only the page in the key window may ask for or receive a code.
+pace 0.4
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://debug?menuRows=Edit
+expect-log menu rows Edit: .*\|Paste and Match Style\|AutoFill Verification Code…\|Delete\|
+cra://open?url=https://example.com/
+wait 4
+cra://debug?activate=1
+wait 1
+# A plain input focused: no toast.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(i=>(i.id='plain',document.body.append(i),i.focus(),'plain placed'))(document.createElement('input'))"}
+expect-log "value":"plain placed"
+wait 1.5
+cra://debug?toastShown=plain
+expect-log toast shown plain: no
+# A one-time-code input focused: the toast.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(i=>(i.autocomplete='one-time-code',i.id='otp',document.body.append(i),i.focus(),'otp placed'))(document.createElement('input'))"}
+expect-log "value":"otp placed"
+wait 1.5
+cra://debug?toastShown=otp
+expect-log toast shown otp: yes 'Verification code'
+cra://debug?menuPress=Edit/AutoFill Verification Code…
+wait 1.5
+cra://debug?windowState=sheet
+expect-log window state sheet: main0 .* sheet=1 
+cra://debug?verificationSheet=012345
+expect-log verification sheet: field=1
+wait 1.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'otp='+document.getElementById('otp').value+' plain='+document.getElementById('plain').value"}
+expect-log "value":"otp=012345 plain="
+reject-log fault:
