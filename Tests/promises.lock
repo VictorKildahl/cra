@@ -3811,7 +3811,7 @@
 #1764  Tests/Scenarios/space-dock-drag-follows.scenario  f5d8e5ba69f9
 #1764  Tests/Scenarios/space-dock-drag.scenario  90a428d7be63
 #1765  Tests/FloatingSidebarTests.swift::scenarioPointerStandsForAnActiveUser  13741515c3d1
-#1765  Tests/Scenarios/home-page-row-hover.scenario  955866fae17b
+#1765  Tests/Scenarios/home-page-row-hover.scenario  38e8dc888534
 #1767  Packages/CraCore/Tests/CraCoreTests/FavoritePeekBadgeMotionTests.swift::aDoubleClickIsItsCloseButton  f323403acf3c
 #1767  Packages/CraCore/Tests/CraCoreTests/FavoritePeekBadgeMotionTests.swift::itSpringsInAndEasesOutQuickly  e9e3222907ad
 #1767  Packages/CraCore/Tests/CraCoreTests/FavoritePeekBadgeMotionTests.swift::itStartsAndEndsAtTheTilesMiddle  9895bdafe7c5

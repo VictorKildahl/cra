@@ -10,7 +10,7 @@ cra://debug?windowSize=1280x800
 wait 2
 cra://debug?homePage=empty
 # The window opens with the search on the box, its caret blinking (Victor, 15 Dec 2026; home-page-launch-caret).
-expect-log home page empty: shown=1 on=none light=[01] box=\d+x112 bar=1 onBox=1 inPage=1 rows=0 keys=[01] tiles=beta\.example,gamma\.example$
+expect-log home page empty: shown=1 on=none light=[01] box=\d+x118 bar=1 onBox=1 inPage=1 rows=0 keys=[01] tiles=beta\.example,gamma\.example$
 # The first showing's tip is Hide Sidebar's, the first in Victor's list (10 Dec 2026).
 cra://debug?homePageLook=first
 expect-log home page look first: .* tipText=hides the sidebar$

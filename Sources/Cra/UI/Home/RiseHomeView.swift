@@ -156,7 +156,7 @@ final class RiseHomeView: HomeDesignView {
 
     private var barHeight: CGFloat {
         let list = listView?.fullHeight ?? 0
-        return RiseLayout.barHeight + (list == 0 ? 0 : list + 2)
+        return RiseLayout.barHeight + (list == 0 ? 0 : list + RiseLayout.dividerGap)
     }
 
     override func layout() {
@@ -212,9 +212,10 @@ final class RiseHomeView: HomeDesignView {
         }
         let px = 1 / (window?.backingScaleFactor ?? 2)
         divider.frame = NSRect(x: 16, y: 0.5 + 60 - px, width: max(0, bw - 32), height: px)
-        listView?.frame = NSRect(x: 0.5, y: 0.5 + 60 + 2, width: bw - 1, height: listView?.fullHeight ?? 0)
+        listView?.frame = NSRect(x: 0.5, y: 0.5 + 60 + RiseLayout.dividerGap, width: bw - 1, height: listView?.fullHeight ?? 0)
         let bottomTop = f.height - 0.5 - 8 - 43
-        let cy = bottomTop + (43 - 32) / 2
+        // 6 into their 43 pt row: at rest the buttons sit RiseLayout.dividerGap under the divider, as the rows do.
+        let cy = bottomTop + 6
         // What fits this bar (CraCore RiseLayout.buttonRow): on a narrow one Go narrows, the chip keeps its arrow and the
         // mic goes, in that order; a button that doesn't fit has no frame.
         let fit = RiseLayout.buttonRow(barWidth: bw, chip: chip.fittingWidth, scopes: [], mic: 30, go: go.fittingWidth)
