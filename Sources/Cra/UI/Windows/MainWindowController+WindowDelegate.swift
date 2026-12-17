@@ -131,6 +131,7 @@ extension MainWindowController {
 
     func windowDidResignKey(_ notification: Notification) {
         if (notification.object as? NSWindow) === window {
+            browsers.clearLinkStatus()
             if let host = browsers.visibleRuntime?.hostWindow { ChromiumPageFocus.blur(host) }
             leaveIfCovered()
             startCoverageRecheck()

@@ -369,6 +369,7 @@ enum BrowserManagerLifecycleTests {
         splitCopyWhileAskingCase()
         await snapshotCase()
         loadingTabCase()
+        linkPreviewClearsCase()
         themeDataCase()
         adoptedStyleCase()
         pageStyleRefreshCase()
@@ -1841,6 +1842,66 @@ enum BrowserManagerLifecycleTests {
         browser.setLoading(false)
         browser.setLoading(true)
         expect(!browser.showsPageLoading, "a restored document stays finished when a child starts loading")
+        manager.closeAll()
+    }
+
+    /// A link preview belongs to the visible page under the pointer: it goes when that page navigates, starts another
+    /// document, leaves the screen or is handed to another window, and when the window stops being key. A hidden page's
+    /// late hover can't bring it back, and a split pane that leaves its link doesn't clear the other pane's preview.
+    @MainActor
+    private static func linkPreviewClearsCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let observer = Observer()
+        manager.delegate = observer
+        let left = store.createTab(url: "https://example.test/left").id
+        let right = store.createTab(url: "https://example.test/right").id
+        let hidden = store.createTab(url: "https://example.test/hidden", select: false).id
+        manager.show([left, right], focused: left, focus: false)
+        let leftPage = manager.runtime(for: left)!.browser, rightPage = manager.runtime(for: right)!.browser
+        let hiddenPage = manager.ensureRuntime(for: hidden)!.browser
+        func last() -> (message: String, tab: UUID?)? { observer.statuses.last }
+        func hover(_ page: CraBrowser, _ link: String) { manager.browser(page, didChangeStatusMessage: link) }
+
+        observer.statuses.removeAll()
+        hover(hiddenPage, "https://example.test/late")
+        expect(observer.statuses.isEmpty, "a hidden page's late hover shows no link preview")
+
+        hover(leftPage, "https://example.test/a")
+        expect(last()?.message == "https://example.test/a" && last()?.tab == left, "a visible page's hover shows its link")
+        hover(rightPage, "https://example.test/b")
+        expect(last()?.tab == right, "the other pane's hover takes the preview")
+        let count = observer.statuses.count
+        hover(leftPage, "")
+        expect(observer.statuses.count == count, "the first pane leaving its link doesn't clear the other pane's preview")
+        hover(rightPage, "")
+        expect(last()?.message == "" && last()?.tab == right, "the pane under the pointer leaving its link clears it")
+        hover(rightPage, "")
+        expect(observer.statuses.count == count + 1, "an empty status with no preview showing changes nothing")
+
+        hover(leftPage, "https://example.test/a")
+        manager.browser(leftPage, didChangeURL: "https://example.test/next")
+        expect(last()?.message == "" && last()?.tab == left, "the page navigating clears its preview")
+
+        hover(leftPage, "https://example.test/a")
+        manager.browser(leftPage, didChangeCommittedLoad: false)
+        expect(last()?.message == "", "another document starting clears the preview")
+
+        hover(rightPage, "https://example.test/b")
+        manager.browser(leftPage, didChangeURL: "https://example.test/other")
+        expect(last()?.message == "https://example.test/b", "another page navigating leaves this preview")
+
+        manager.show(right, focus: false)
+        expect(last()?.message == "" && last()?.tab == right, "the visible pages changing clears the preview")
+
+        hover(rightPage, "https://example.test/b")
+        manager.clearLinkStatus()
+        expect(last()?.message == "", "the window resigning key clears the preview")
+
+        hover(rightPage, "https://example.test/b")
+        let handed = manager.release(right)
+        expect(last()?.message == "" && last()?.tab == right, "handing the page to another window clears its preview")
+        handed?.browser.close()
         manager.closeAll()
     }
 
@@ -5384,7 +5445,8 @@ private final class Observer: BrowserManagerDelegate {
     var onDownload: ((CraDownloadInfo) -> Void)?
     var updatedTabs: [UUID] = []
     func browserManagerDidUpdate(_ tabID: UUID) { updatedTabs.append(tabID) }
-    func browserManager(statusMessage: String, tabID: UUID?) {}
+    var statuses: [(message: String, tab: UUID?)] = []
+    func browserManager(statusMessage: String, tabID: UUID?) { statuses.append((statusMessage, tabID)) }
     var findStates: [AskOnPage.FindState] = []
     var findActions: [CraFindAction] = []
     func browserManager(findState state: AskOnPage.FindState) { findStates.append(state) }
