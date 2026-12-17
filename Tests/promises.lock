@@ -3965,6 +3965,7 @@
 #1857  Tests/Scenarios/boost-editor.scenario  649531746768
 #1857  Tests/Scenarios/boost-webkit-capture.scenario  03a6f2fbd88e
 #1865  Tests/Scenarios/secure-input-field-blur.scenario  9ed35edd3f24
+#1882  Tests/Scenarios/pip-press-window-stays-on-screen.scenario  bb608ca99f9e
 #1883  Packages/CraCore/Tests/CraCoreTests/PictureInPictureGestureTests.swift::aPointOutsideIsOnNoEdge  506ddd18e425
 #1883  Tests/PictureInPictureOverlayTests.swift::theCursorGoesByWhereThePointerIs  6968ca87177a
 #1883  Tests/Scenarios/pip-cursor-after-click.scenario  f82bcb88d640

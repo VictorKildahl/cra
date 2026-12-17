@@ -113,8 +113,6 @@ final class PictureInPictureChrome {
         // The overlay is made key only after the activation: a panel made key before made AppKit count Cra as active
         // while the window server didn't, and the activation did nothing.
         let landed = windowsComingForward?()
-        // A test copy behind the user's apps never takes the front (HitchMonitor.background): it says it would, and
-        // the windows it put out of sight for that come straight back.
         guard !HitchMonitor.background else {
             landed?(true)
             return front.craLeft()
