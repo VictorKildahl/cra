@@ -3908,6 +3908,10 @@
 #1831  Tests/Scenarios/dark-websites-chrome-flag.scenario  46ae93c68a84
 #1832  Packages/CraCore/Tests/CraCoreTests/FolderMoveTargetTests.swift::typingTheRowsPinToWordsFindsIt  1f8dcf012acb
 #1832  Tests/Scenarios/command-bar-pin-to-typed.scenario  c88ed7bb3c55
+#1833  Packages/CraCore/Tests/CraCoreTests/MCPAgentWorkingTests.swift::ephemeralPerCallDisconnectsLingerFaceCardAndNameWithoutBlinking  61e6760ed2a3
+#1833  Packages/CraCore/Tests/CraCoreTests/MCPAgentWorkingTests.swift::explicitTakeOverAndForgetClearLingeringEphemeralSessionsImmediately  918c52c25309
+#1833  Packages/CraCore/Tests/CraCoreTests/MCPAgentWorkingTests.swift::multiAgentSameTabIsolationAndSweepPruning  04ebd85e9d22
+#1833  Packages/CraCore/Tests/CraCoreTests/MCPAgentWorkingTests.swift::naturalDisconnectImmediatelyClearsDestroyedWindowlessTabs  643ef4536266
 #1841  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarUnderSheetTests.swift::aSheetNotAskedFromTheSidebarSendsItAway  0180687e1a4a
 #1841  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarUnderSheetTests.swift::theEdgeWaitsForTheSheet  f180bd160f26
 #1841  Tests/FloatingSidebarTests.swift::aSheetSendsTheSidebarAway  5105cc1865f9
