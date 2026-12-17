@@ -451,7 +451,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
             return decisionHandler(.cancel, preferences)
         }
         // A frame's link loads in its frame, but a ⇧-click there peeks as in the top frame (#1771).
-        guard PeekTrigger.webKitAsks(mainFrame: mainFrame, shiftClick: mods.contains(.shift)) else { return allow() }
+        guard PeekTrigger.webKitAsks(s, mainFrame: mainFrame, shiftClick: mods.contains(.shift)) else { return allow() }
         // Arc's Peek, and Shift-click (Chrome's new window).
         if delegate?.browser?(self, opensPeekForURL: s, shiftClick: mods.contains(.shift), newTab: false) == true {
             return decisionHandler(.cancel, preferences)

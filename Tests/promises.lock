@@ -3834,7 +3834,7 @@
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewTests.swift::theCapsuleIsTheSpaceColourDarkenedAsArcs  2b24164ac60b
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkSplitClickTests.swift::optionShiftCommandSplitsAsOptionDoes  90cccd5ebe02
 #1771  Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::aSwitchCraSavedOffWhileItWasTheDefaultTurnsOnOnce  5b0c36e36515
-#1771  Packages/CraCore/Tests/CraCoreTests/PeekTriggerTests.swift::aShiftClickInAFrameOnWebKitAsksForAPeekAsInTheTopFrame  b426613505c6
+#1771  Packages/CraCore/Tests/CraCoreTests/PeekTriggerTests.swift::aShiftClickInAFrameOnWebKitAsksForAPeekAsInTheTopFrame  52782db1bd37
 #1771  Packages/CraCore/Tests/CraCoreTests/PeekTriggerTests.swift::aShiftCommandClickAsksForATabNotAPeek  5e9ae594d39c
 #1771  Packages/CraCore/Tests/CraCoreTests/SplitPaneOptionsTests.swift::aFullSplitsLinkOpensInATabBehind  de013e747ffb
 #1771  Packages/CraCore/Tests/CraCoreTests/WindowLinkClickTests.swift::aLittleWindowLoadsATabInFrontOnEitherEngine  4a2b4e85e36a

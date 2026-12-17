@@ -173,7 +173,9 @@ public enum LinkPreview {
         return RGB(m + o.0 * chroma, m + o.1 * chroma, m + o.2 * chroma)
     }
 
-    private static func isWebAddress(_ status: String) -> Bool {
+    /// A site's address, http or https with a host: what the preview names, and the only link a frame's ⇧-click on Safari's
+    /// engine asks a Peek for (PeekTrigger.webKitAsks).
+    static func isWebAddress(_ status: String) -> Bool {
         guard let url = URL(string: status), let scheme = url.scheme?.lowercased(), url.host?.isEmpty == false else { return false }
         return scheme == "http" || scheme == "https"
     }

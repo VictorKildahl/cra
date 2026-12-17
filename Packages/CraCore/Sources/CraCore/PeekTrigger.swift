@@ -20,12 +20,13 @@ public enum PeekTrigger {
     }
 
     /// Whether a link clicked on a page on Safari's engine is put to `opens` before it loads: any link in the top frame
-    /// (`mainFrame`), and a ⇧- or ⌥⇧-clicked one (`shiftClick`) in a frame below it, as Arc 1.178 peeks that click in a
-    /// frame as in its tab (measured 16 Dec 2026, #1771). WebKit loaded it in the frame. A frame's plain click loads
-    /// there, as in Arc. So Chromium's pages ask: a plain click from the top frame only (CraNavigationThrottle), a
-    /// ⇧-click, Chrome's new window, from any frame.
-    public static func webKitAsks(mainFrame: Bool, shiftClick: Bool) -> Bool {
-        mainFrame || shiftClick
+    /// (`mainFrame`), and a ⇧- or ⌥⇧-clicked web address (`shiftClick`, LinkPreview.isWebAddress) in a frame below it, as
+    /// Arc 1.178 peeks that click in a frame as in its tab (measured 16 Dec 2026, #1771). WebKit loaded it in the frame.
+    /// A frame's plain click loads there, as in Arc, and so does its ⇧-click on a data:, blob: or about: link, which no
+    /// Peek takes: a Peek or a Little Window would load it in the whole window. So Chromium's pages ask: a plain click
+    /// from the top frame only (CraNavigationThrottle), a ⇧-click, Chrome's new window, from any frame.
+    public static func webKitAsks(_ url: String, mainFrame: Bool, shiftClick: Bool) -> Bool {
+        mainFrame || shiftClick && LinkPreview.isWebAddress(url)
     }
 
     /// A page's pop-up from its tab: a sign-in window window.open made with features (Colab's Mount Drive asks Google
