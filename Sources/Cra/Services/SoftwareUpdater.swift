@@ -81,7 +81,7 @@ final class SoftwareUpdater: NSObject {
     @ObservationIgnored private var inactiveSince: Date?
 
     /// The last release Sparkle offered, so a staged copy of it can be found (showReady has no item).
-    @ObservationIgnored private var offeredBuild: String?
+    private(set) var offeredRelease: Release?
 
     @ObservationIgnored private lazy var prewarmer = UpdatePrewarmer(clock: app?.composition.clock ?? LiveScheduler.shared)
 
@@ -534,7 +534,7 @@ extension SoftwareUpdater: SPUUserDriver {
         cancellation = nil
         choiceReply = reply
         let release = Release(appcastItem)
-        offeredBuild = release.build
+        offeredRelease = release
         phase = .found(release, downloaded: state.stage != .notDownloaded)
         if state.userInitiated {
             showWindow()
@@ -548,6 +548,8 @@ extension SoftwareUpdater: SPUUserDriver {
         let html = String(data: downloadData.data, encoding: .utf8)
         if case .found(var r, let downloaded) = phase, let html {
             r.notesHTML = html
+            offeredRelease = r
+            if foundRelease?.build == r.build { foundRelease = r }
             phase = .found(r, downloaded: downloaded)
         }
     }
@@ -596,7 +598,7 @@ extension SoftwareUpdater: SPUUserDriver {
     func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) {
         choiceReply = reply
         phase = .readyToInstall
-        if let build = offeredBuild ?? readyRelease?.build { prewarmer.staged(build: build) }
+        if let build = offeredRelease?.build ?? readyRelease?.build { prewarmer.staged(build: build) }
     }
 
     func showInstallingUpdate(withApplicationTerminated applicationTerminated: Bool,
