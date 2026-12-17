@@ -241,6 +241,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         statusBubble.onScreenChanged = { [weak self] onScreen in
             guard let self, self.shell.statusVisible != onScreen else { return }
             self.shell.statusVisible = onScreen
+            self.shell.statusExpanded = self.overlay.statusExpanded
             self.shell.layoutContentChildren()
         }
         statusBubble.peekOnShiftClick = { [weak self] in
@@ -298,6 +299,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                   let pane = split.children.firstIndex(of: id) else { return nil }
             let factors = SplitPaneLayout.normalizedFactors(ids: split.children, stored: split.split?.widthFactors ?? [:])
             return SwitcherSplitLayout.paneAspect(in: TabSwitcherMetrics.thumbnail, widths: split.children.map { factors[$0] ?? 0 }, pane: pane)
+        }
+        // The pointer stayed on a link: the preview's strip widens to show the whole address.
+        overlay.onStatusExpand = { [weak self] in
+            guard let self else { return }
+            self.shell.statusExpanded = self.overlay.statusExpanded
+            self.shell.layoutContentChildren()
+            // Over the page of the link, or with no page named the focused one, as positionPageWindows places it.
+            if self.linkPreviewTabID == nil { self.positionPageWindows(self.lastPaneFrames) } else { self.placeLinkPreviewPanel() }
         }
         overlay.onFindQueryChange = { [weak self] query in
             guard let self else { return }
@@ -1450,6 +1459,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         overlay.status = statusMessage
         shell.statusPaneID = linkPreviewTabID
         // The preview's strip comes and goes with the preview, which waits and fades (statusBubble.onScreenChanged, #1811).
+        shell.statusExpanded = overlay.statusExpanded
         shell.layoutContentChildren()
         placeLinkPreviewPanel()
         linkHovered(statusMessage, tabID: tabID)

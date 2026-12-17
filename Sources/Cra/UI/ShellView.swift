@@ -660,6 +660,8 @@ final class ShellView: NSView {
         vibrancy.appearance = NSAppearance(named: t.darkBlur ? .darkAqua : .aqua)
     }
     var statusVisible = false
+    /// The link preview shows the whole address: its strip runs the page's width (StatusBubbleStrip, `expanded`).
+    var statusExpanded = false
     /// The pane whose page has the link under the pointer: the link preview sits over it, not over the focused one (#1771).
     var statusPaneID: UUID?
     var findVisible = false
@@ -1777,7 +1779,7 @@ final class ShellView: NSView {
         let statusInContainer = statusCard.map { contentContainer.convert($0.webArea.frame, from: $0) } ?? webInContainer
         let sb = overlayParent === contentContainer ? statusInContainer : NSRect(origin: .zero, size: statusInContainer.size)
         // In the overlay panel this fills it: the panel is just this strip of the page (#346).
-        statusHost.frame = StatusBubbleStrip.frame(inPage: sb)
+        statusHost.frame = StatusBubbleStrip.frame(inPage: sb, expanded: statusExpanded)
         if findHost.superview === overlayParent {
             let size = CraMetrics.findBarSize, inset = CraMetrics.findBarInset
             findHost.isHidden = !findVisible
