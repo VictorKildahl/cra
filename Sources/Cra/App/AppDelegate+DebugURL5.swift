@@ -825,6 +825,12 @@ extension AppDelegate {
             CraLog.note("drag drop \(label): \(SpaceListView.debugDropKept(ui: main.sidebarUI))")
             return true
         }
+        // dragRest=<label>: "drag rest <label>: nudged=<row><dy>,…|none hover=<row>|none", the rows drawn off their place
+        // beside Arc's line and the hovered row under a kept drag (SidebarDragStill, #1760).
+        if let label = dict["dragRest"] {
+            CraLog.note("drag rest \(label): \(SpaceListView.debugDragRest(ui: main.sidebarUI) ?? "no list")")
+            return true
+        }
         if let label = dict["dragGap"] {
             CraLog.note("drag gap \(label): \(SpaceListView.debugDragGap(ui: main.sidebarUI) ?? "no list")")
             return true

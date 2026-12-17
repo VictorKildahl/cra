@@ -3619,6 +3619,7 @@
 #1693  Tests/Scenarios/window-outline-macos27.scenario  161e968fd022
 #1696  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::neitherLookReachesIntoTheMenuBar  413858529653
 #1696  Tests/Scenarios/window-drawn-shadow-menu-bar.scenario  e8cece32b554
+#1698  Tests/Scenarios/little-window-keys-after-another.scenario  781498f2abdc
 #1698  Tests/Scenarios/little-window-keys-come-back.scenario  15f9ce990353
 #1699  Packages/CraCore/Tests/CraCoreTests/PageExportFormatTests.swift::aPDFIsSavedAsItselfAndAWebPageGetsTheFormatSheet  4d151dd3e811
 #1699  Packages/CraCore/Tests/CraCoreTests/PageExportFormatTests.swift::theDownloadIsTheUsersClickOnALinkToThePageItself  8ec8a889881b
@@ -3794,12 +3795,16 @@
 #1759  Packages/CraCore/Tests/CraCoreTests/CommandBarTypeTests.swift::theFieldKeepsArcsEighteenPointMedium  e35e8e574d55
 #1759  Packages/CraCore/Tests/CraCoreTests/CommandBarTypeTests.swift::theFieldsSelectionTakesTheSelectedRowsColour  3c5545e3306b
 #1759  Tests/Scenarios/command-bar-arc-type.scenario  b20283f521ea
+#1760  Packages/CraCore/Tests/CraCoreTests/SidebarDragStillTests.swift::noRowTakesTheHoverUnderADrag  1647314ef094
+#1760  Packages/CraCore/Tests/CraCoreTests/SidebarDragStillTests.swift::theRowsBesideArcsLineStayInPlace  5732a9742c15
+#1760  Tests/Scenarios/sidebar-drag-rows-still.scenario  f96e4ee7bd19
 #1762  Packages/CraCore/Tests/CraCoreTests/DevToolsHandleTests.swift::dockedRightTheStripSitsBetweenPageAndDevTools  11585848eda0
 #1762  Packages/CraCore/Tests/CraCoreTests/DevToolsHandleTests.swift::theStripFollowsTheDockSide  b7ba820a6aab
 #1762  Packages/CraCore/Tests/CraCoreTests/DevToolsHandleTests.swift::theStripHasArcsGreys  0c9acda85713
 #1762  Tests/Scenarios/devtools-handle.scenario  a21d7c6cb7a3
 #1763  Packages/CraCore/Tests/CraCoreTests/PixelGridTests.swift::aCentredIconGoesToTheNearestPixelNotDown  42ab3b3952b9
 #1763  Tests/Scenarios/favorite-icons-on-pixels.scenario  3329fa89f23b
+#1764  Tests/Scenarios/space-dock-drag-follows.scenario  f5d8e5ba69f9
 #1764  Tests/Scenarios/space-dock-drag.scenario  90a428d7be63
 #1765  Tests/FloatingSidebarTests.swift::scenarioPointerStandsForAnActiveUser  13741515c3d1
 #1765  Tests/Scenarios/home-page-row-hover.scenario  955866fae17b
@@ -3908,6 +3913,8 @@
 #1841  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarUnderSheetTests.swift::theEdgeWaitsForTheSheet  f180bd160f26
 #1841  Tests/FloatingSidebarTests.swift::aSheetSendsTheSidebarAway  5105cc1865f9
 #1841  Tests/Scenarios/floating-sidebar-quit-sheet-hides.scenario  44c6467717bd
+#1850  Packages/CraCore/Tests/CraCoreTests/PageTintTests.swift::everyPagedSpaceTakesItsFrontPagesColour  8866ef85f37c
+#1850  Tests/Scenarios/sidebar-follows-page-space-swipe.scenario  ff80b2e067a5
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

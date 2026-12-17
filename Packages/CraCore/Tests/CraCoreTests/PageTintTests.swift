@@ -131,4 +131,20 @@ struct PageTintTests {
         let f6 = 246.0 / 255
         #expect(abs(OpaqueThemeLight.channel(f6, intensity: 1) * 255 - 244) < 0.5, "what the grey makes of the page's 246")
     }
+
+    /// The reporter's steps: two Spaces on the same dark theme, a white page in front in each. Both Spaces take their
+    /// page's colour, the one behind from what Cra remembered, so the swipe stays white instead of darkening.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1850")) func everyPagedSpaceTakesItsFrontPagesColour() {
+        let earth = UUID(), moon = UUID(), blank = UUID()
+        let fronts: [UUID: (reported: String?, remembered: String?)] = [
+            earth: (reported: "#FFFFFF", remembered: nil),
+            moon: (reported: nil, remembered: "#FFFFFF"),
+            blank: (reported: nil, remembered: nil),
+        ]
+        #expect(PageTint.colors(enabled: true, fronts: fronts) == [earth: "#FFFFFF", moon: "#FFFFFF"], "a Space with no colour keeps its theme")
+        #expect(PageTint.colors(enabled: true, fronts: [moon: (reported: "#0D1117", remembered: "#FFFFFF")]) == [moon: "#0D1117"],
+                "what the page reports now wins over what was remembered")
+        #expect(PageTint.colors(enabled: true, fronts: [moon: (reported: "none", remembered: "#zzz")]).isEmpty, "malformed counts as unknown")
+        #expect(PageTint.colors(enabled: false, fronts: fronts).isEmpty, "switched off, every Space shows its own theme")
+    }
 }

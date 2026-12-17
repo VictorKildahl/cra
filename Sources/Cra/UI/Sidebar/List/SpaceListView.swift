@@ -1994,6 +1994,19 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// level (debugFloatingKey). An open folder's whole card adds how many of the card's rows, its folder's row too, it
     /// drew of all of them, and how many views drawing them left in the list (0: a row with no view near the screen got
     /// one for the picture alone). "none line=shown|none" with no gap.
+    /// Scenarios (cra://debug?dragRest=, #1760): under a kept drag, the rows drawn off their place either side of Arc's
+    /// line ("A-3,B+3", or none) and the row that has the hover (its title, or none).
+    static func debugDragRest(ui: SidebarUIState) -> String? {
+        guard let l = shownList(ui: ui)
+                ?? all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
+        else { return nil }
+        func title(_ r: Row) -> String { r.itemID.flatMap { l.store.item($0) }.map { $0.title ?? $0.tab?.savedTitle ?? "?" } ?? "?" }
+        let nudged = l.rows.filter { $0.itemID != nil && $0.decor.nudge != 0 }
+            .map { title($0) + String(format: "%+g", Double($0.decor.nudge)) }
+        let hover = l.hovered.flatMap { h in l.rows.first { l.views[$0.key] === h } }.map(title) ?? "none"
+        return "nudged=\(nudged.isEmpty ? "none" : nudged.joined(separator: ",")) hover=\(hover)"
+    }
+
     static func debugDragGap(ui: SidebarUIState) -> String? {
         guard let l = shownList(ui: ui)
                 ?? all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
@@ -2397,7 +2410,9 @@ final class SpaceListView: NSView, NSDraggingSource {
         var local = NSPoint.zero
         // A swipe slides the strip under the pointer: no hover until it settles. Nor under a list hung over the
         // tabs (Library's downloads): its rows, not the tabs under them, are what the pointer is on (#770).
+        // Nor under a drag: the rows hold still, as Arc's do, and none shows its ✕ (SidebarDragStill, #1760).
         if let wp = windowPoint, ui.spaceSwipe == 0, !ui.spaceSwipeTracking, ui.libraryReveal == nil, ui.libraryPage == nil,
+           SidebarDragStill.hovers(dragging: ui.draggingID != nil || ui.listDrop != nil),
            let window, isUncovered(atScreenPoint: window.convertPoint(toScreen: wp)) {
             let p = document.convert(wp, from: nil)
             if document.shownRect.contains(p), let row = rows.first(where: { placed($0).contains(p) }), let v = views[row.key] {
@@ -3237,8 +3252,8 @@ final class SpaceListView: NSView, NSDraggingSource {
 }
 
 enum SidebarListMetrics {
-    /// Rows either side of the insertion line ease this far apart.
-    static let nudge: CGFloat = 3
+    /// Rows either side of the insertion line ease this far apart: not at all, as in Arc (SidebarDragStill, #1760).
+    static let nudge: CGFloat = SidebarDragStill.lineNudge
     /// The insertion line's ring (outer size) and stroke, and its ink over the sidebar: Arc 1.172.1
     /// draws #EFEFEC over a #383830 fill, 92 % of the way to white (2x capture, 13 Nov 2026, #422).
     static let dropRing: CGFloat = 8

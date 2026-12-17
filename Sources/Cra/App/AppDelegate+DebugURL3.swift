@@ -182,6 +182,20 @@ extension AppDelegate {
             CraLog.note("little edge point: \(Int(w.frame.maxX) - 1) \(Int(top - w.frame.midY))")
             return true
         }
+        // littleSpot=bar|page&window=<n> (#1698): where a hand clicks the nth Little Window (oldest first; the newest
+        // without &window) back to the front: the empty strip of its bar under the address (the press moves the
+        // window, nothing in the bar takes it), or the middle of its page: "little spot point: <x> <y>".
+        if let spot = dict["littleSpot"] {
+            guard let little = debugLittle(dict["window"]), let w = little.window,
+                  let top = NSScreen.screens.first?.frame.maxY else { CraLog.note("little spot point: none"); return true }
+            let view = spot == "bar" ? little.shell.toolbarHost : little.browser?.containerView
+            guard let view, view.window === w else { CraLog.note("little spot point: none"); return true }
+            let local = spot == "bar" ? NSPoint(x: view.bounds.midX, y: view.isFlipped ? view.bounds.maxY - 3 : 3)
+                : NSPoint(x: view.bounds.midX, y: view.bounds.midY)
+            let p = w.convertPoint(toScreen: view.convert(local, to: nil))
+            CraLog.note("little spot point: \(Int(p.x)) \(Int(top - p.y))")
+            return true
+        }
         if dict["littleClose"] != nil {
             guard let w = littleWindows.last(where: { !$0.isPeek })?.window, let button = w.standardWindowButton(.closeButton),
                   let top = NSScreen.screens.first?.frame.maxY else { CraLog.note("little close point: none"); return true }
@@ -414,7 +428,7 @@ extension AppDelegate {
         // not Cra is in front: "page" when it is the page's own view, else its class; whether the window is key, and its
         // width (a resize by its edge).
         if let label = dict["littleKeys"] {
-            guard let little = littleWindows.last(where: { !$0.isPeek }), let w = little.window else {
+            guard let little = debugLittle(dict["window"]), let w = little.window else {
                 CraLog.note("little keys \(label): no little window"); return true
             }
             let render = little.browser.flatMap { EmbeddedPages.renderView(in: $0.containerView) }
@@ -1011,5 +1025,14 @@ extension AppDelegate {
         if lights.isEmpty { return "hidden" }
         let each = lights.map { String(format: "%.0fx%.0f@%.1f", $0.width, $0.height, $0.alpha) }.joined(separator: ",")
         return (TrafficLightLayout.equalDiscs(lights) ? "equal " : "unequal ") + each
+    }
+}
+
+extension AppDelegate {
+    /// The nth Little Window that isn't a peek, oldest first, or the newest when `n` is nil (#1698).
+    func debugLittle(_ n: String?) -> LittleWindowController? {
+        let all = littleWindows.filter { !$0.isPeek }
+        guard let n else { return all.last }
+        return Int(n).flatMap { all.indices.contains($0) ? all[$0] : nil }
     }
 }
