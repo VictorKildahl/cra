@@ -3737,7 +3737,7 @@
 #1733  Tests/Scenarios/refresh-swap-ease-out.scenario  3166e01b247d
 #1733  Tests/Scenarios/split-pane-reload-menu.scenario  7aab41fa3c2d
 #1734  Packages/CraCore/Tests/CraCoreTests/MobileDuoLayoutTests.swift::onlyTheDuoOffersTheSetting  cb5caf87ef1e
-#1734  Packages/CraCore/Tests/CraCoreTests/MobileDuoLayoutTests.swift::settingsKeepTheLayoutAndOlderFilesLoadTheSideColumn  68a9fe8f641e
+#1734  Packages/CraCore/Tests/CraCoreTests/MobileDuoLayoutTests.swift::settingsKeepTheLayoutAndOlderFilesLoadTheSideColumn  6552178ba064
 #1734  Packages/CraCore/Tests/CraCoreTests/MobileDuoLayoutTests.swift::theBottomBarGivesTheDuoNoRail  14ce5daab468
 #1734  Packages/CraCore/Tests/CraCoreTests/MobileDuoLayoutTests.swift::theBottomBarStillGivesPagesNoRoomToSlideSideways  4131e56071d9
 #1734  Packages/CraCore/Tests/CraCoreTests/MobileDuoLayoutTests.swift::theSideColumnKeepsTheRail  65783f162a25
@@ -4045,6 +4045,9 @@
 #1911  Packages/CraCore/Tests/CraCoreTests/BoostPickerTests.swift::outlinesUndoBoostSize  2dda1b4c7735
 #1911  Tests/Scenarios/zap-boost-size-outline.scenario  1ae44a0cc81f
 #1913  Tests/StoreTests.swift::diaProfiles  65e36fb21675
+#1916  Packages/CraCore/Tests/CraCoreTests/MobileDuoLayoutTests.swift::barWhenClosedIsSaved  e6772664605a
+#1916  Packages/CraCore/Tests/CraCoreTests/MobileDuoLayoutTests.swift::barWhenClosedKeepsTheRailOnlyOpen  39efcd6f38cf
+#1916  iOS/CraUITests/SideRailTests.swift::testBarWhenClosedGivesTheClosedScreenTheBar  acff5e6ddda5
 #1917  Packages/CraCore/Tests/CraCoreTests/ImportSourceListTests.swift::whatThisMacCanImportComesFirst  b6090cc3bd4f
 #1917  Tests/Scenarios/onboarding-import-list-order.scenario  082cbeff51e6
 #1919  Packages/CraCore/Tests/CraCoreTests/SidebarDensityTests.swift::favoritesAndSpaceNameGrowWithTheTextSize  cc186cac87be

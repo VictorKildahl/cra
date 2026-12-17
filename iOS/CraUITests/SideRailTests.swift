@@ -154,6 +154,31 @@ final class SideRailTests: BrowserTestCase {
         XCTAssertEqual(menu.frame.midX, railLeft + Self.column / 2, accuracy: 0.5, "the menu in the rail")
     }
 
+    // promise: #1916
+    /// App Settings ▸ Duo Layout ▸ Bar When Closed, on the closed screen (the fake column is the closed Duo's):
+    /// the bar along the bottom and the page the full width, where the column would cut the page short. The open
+    /// screen keeps the rail (MobileDuoLayoutTests.barWhenClosedKeepsTheRailOnlyOpen). Kept in settings.json.
+    func testBarWhenClosedGivesTheClosedScreenTheBar() throws {
+        let data = FileManager.default.temporaryDirectory.appendingPathComponent("cra-duo-open-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: data) }
+        app.launchArguments = ["-CraDataDir", data.path, "-CraOpenURL", Self.page("Closed"), "-CraSearch", "NO"] + Self.columnArguments
+        app.launch()
+        waitForPage("Closed")
+        let window = app.windows.firstMatch.frame
+        let web = app.webViews.firstMatch
+        XCTAssertEqual(web.frame.maxX, window.maxX - Self.column, accuracy: 0.5, "Side Column until picked")
+
+        pick("Bar When Closed", on: openDuoLayout(), page: "Closed")
+        XCTAssertEqual(web.frame.maxX, window.maxX, accuracy: 0.5, "closed: the page has the full width: \(web.frame)")
+        let menu = app.buttons["bar-menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(menu.frame.minY, window.maxY - 120, "closed: the menu in the bar at the bottom: \(menu.frame)")
+        keep("bar when closed, closed screen")
+        let saved = try JSONDecoder().decode(MobileSettings.self, from: Data(contentsOf: data.appendingPathComponent("settings.json")))
+        XCTAssertEqual(saved.duoLayout, .barWhenClosed)
+    }
+
     /// Not a promise: it skips off the Duo. The decision is locked by MobileSideRailTests.theStatusTextTakesTheRailsInk.
     /// On the Duo the column's clock and signal stand on the rail, not on the page's top: a page with a black header over
     /// a white body has a light rail beside it, so the time is dark, as the rail's buttons are. It was white for the
