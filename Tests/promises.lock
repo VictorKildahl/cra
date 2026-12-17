@@ -3854,6 +3854,8 @@
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewTests.swift::theCapsuleIsTheSpaceColourDarkenedAsArcs  2b24164ac60b
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkSplitClickTests.swift::optionShiftCommandSplitsAsOptionDoes  90cccd5ebe02
 #1771  Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::aSwitchCraSavedOffWhileItWasTheDefaultTurnsOnOnce  5b0c36e36515
+#1771  Packages/CraCore/Tests/CraCoreTests/PeekSourceScriptTests.swift::aFramesLinkIsMeasuredAgainWhereTheFrameShowsIt  ddb1b963514e
+#1771  Packages/CraCore/Tests/CraCoreTests/PeekSourceScriptTests.swift::aLinkInAFrameIsFoundWhereTheFrameShowsIt  a02f75ad5b04
 #1771  Packages/CraCore/Tests/CraCoreTests/PeekTriggerTests.swift::aShiftClickInAFrameOnWebKitAsksForAPeekAsInTheTopFrame  52782db1bd37
 #1771  Packages/CraCore/Tests/CraCoreTests/PeekTriggerTests.swift::aShiftClickNoPeekTakesOpensATabInFrontOnlyFromTheTopFrame  8af6039337d1
 #1771  Packages/CraCore/Tests/CraCoreTests/PeekTriggerTests.swift::aShiftCommandClickAsksForATabNotAPeek  5e9ae594d39c
@@ -3880,6 +3882,7 @@
 #1771  Tests/Scenarios/option-command-click-little-window-default.scenario  3bba334e98c8
 #1771  Tests/Scenarios/peek-option-click-split.scenario  fb98a334971a
 #1771  Tests/Scenarios/peek-option-command-click-little-window.scenario  b0003ddb7bcf
+#1771  Tests/Scenarios/peek-origin-frame.scenario  ded167d003f7
 #1771  Tests/Scenarios/peek-shift-click-frame-webkit-off.scenario  d60f0c623222
 #1771  Tests/Scenarios/peek-shift-click-frame-webkit.scenario  1dd49b2c6278
 #1771  Tests/Scenarios/peek-shift-click-new-window.scenario  13f1014ebee3

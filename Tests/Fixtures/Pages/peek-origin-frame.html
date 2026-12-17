@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Peek origin in a frame</title>
+<!-- Where a Peek from a link in a frame grows from (#1771): a frame at 40vw, 40vh, 40vw × 40vh, with a 120 × 40 link at
+     its top left. ?site=other: the frame's page comes from the fixture server's other host (localhost or 127.0.0.1),
+     another site, which no script of this page can read. ?inner=1: the frame's own page, the link alone. -->
+<style>
+  body { margin: 0; }
+  iframe { position: fixed; left: 40vw; top: 40vh; width: 40vw; height: 40vh; border: 0; }
+  a { position: fixed; left: 0; top: 0; width: 120px; height: 40px; background: #dde; }
+</style>
+<body>
+<iframe id="frame"></iframe>
+<a id="link" href="https://example.com/framed">framed</a>
+<script>
+  const q = new URLSearchParams(location.search);
+  if (q.get('inner') === '1') {
+    document.getElementById('frame').remove();
+  } else {
+    document.getElementById('link').remove();
+    const other = location.hostname === 'localhost' ? '127.0.0.1' : 'localhost';
+    const host = q.get('site') === 'other' ? other : location.hostname;
+    // ?n=<label>: the frame's address carries it, so a scenario waits for this page's frame by its request.
+    document.getElementById('frame').src = `http://${host}:${location.port}/peek-origin-frame.html?inner=1&n=${q.get('n') || ''}`;
+  }
+</script>
+</body>

@@ -4631,7 +4631,7 @@ links, A near the top left and B near the bottom right, real HID Shift-clicks (`
 - Cra: PeekLayout.opening / closing / content / column (CraCore) sample the motion; PeekTransition plays it as
   Core Animation keyframes at 120 Hz. MainWindowController.peekSource finds the link under the pointer (else
   the focused link) with a script in Cra's isolated world and cuts its picture out of Chromium's screenshot,
-  within 90 ms. The script looks inside open shadow roots (Reddit's post links, GitHub #359). When it finds no
+  within 90 ms. The script looks inside open shadow roots (Reddit's post links, GitHub #359) and same-site frames (#1771). When it finds no
   link but a mouse button went down on the page under a second ago (a closed shadow root, another site's
   frame, a page too busy to answer in time), the card grows from a 20 pt square at the click, fading itself,
   and closes back there (PeekLayout.origin). With neither (or in a WebKit tab) the card grows from the whole

@@ -1,0 +1,105 @@
+import CoreGraphics
+import Testing
+#if canImport(JavaScriptCore)
+import JavaScriptCore
+#endif
+import CraCore
+
+/// PeekLayout's page script, run on a stand-in page: which link a Peek grows out of, and where that link is in the top
+/// page's view (#1771: a ⇧-click on a link in a frame grew the Peek from the whole area, because the script looked only in
+/// the top page, where the pointer and the focus both meet the frame, never its link).
+@Suite struct PeekSourceScriptTests {
+    #if canImport(JavaScriptCore)
+    /// One row: a page built by `build` (stand-in elements, rects in their own page's view, CSS px), the pointer (fractions
+    /// of a 1000 × 800 view, y down; nil: none), and the rect the script answers (fractions too; nil: no link).
+    struct Row: Sendable, CustomTestStringConvertible {
+        let name: String
+        let build: String
+        let pointer: CGPoint?
+        let expected: CGRect?
+        var testDescription: String { name }
+    }
+
+    /// The stand-in page: `page(frameElement, parent)` is a window with its document, `el(w, [x, y, w, h], extra)` an
+    /// element of that window's page; a `frame` element shows another `page`, `pad` is its CSS padding.
+    static let standIn = """
+        var window = globalThis;
+        var visualViewport = {width: 1000, height: 800, offsetLeft: 0, offsetTop: 0};
+        var getComputedStyle = e => ({paddingLeft: (e.pad || 0) + 'px', paddingTop: (e.pad || 0) + 'px'});
+        function page(frameElement, parent) {
+          const w = {frameElement, parent, children: []};
+          w.parent = parent || w;
+          w.document = {defaultView: w, activeElement: null,
+            elementFromPoint: (x, y) => w.children.find(c => x >= c.r[0] && y >= c.r[1] && x < c.r[0] + c.r[2] && y < c.r[1] + c.r[3]) || null};
+          return w;
+        }
+        function el(w, r, extra) {
+          const e = Object.assign({r, ownerDocument: w.document, parentElement: null, parentNode: null, clientLeft: 0, clientTop: 0,
+            matches: s => !!e.href, getBoundingClientRect: () => ({left: r[0], top: r[1], width: r[2], height: r[3]})}, extra);
+          w.children.push(e);
+          return e;
+        }
+        function frame(w, r, extra) { const f = el(w, r, extra); const inner = page(f, w); f.contentDocument = inner.document; return inner; }
+        var top = page(null, null);
+        var document = top.document;
+        """
+
+    /// A frame at 100, 50 with a 2 px border and 3 px padding, so its page starts at 105, 55; its link at 10, 20, 80 × 30.
+    static let frameLink = "var inner = frame(top, [100, 50, 400, 300], {clientLeft: 2, clientTop: 2, pad: 3}); var a = el(inner, [10, 20, 80, 30], {href: 'https://example.com/framed'});"
+    /// The same link's rect in the top page: 115, 75, 80 × 30 of the 1000 × 800 view.
+    static let frameLinkInPage = CGRect(x: 0.115, y: 0.09375, width: 0.08, height: 0.0375)
+
+    static let rows: [Row] = [
+        Row(name: "a link in the page", build: "el(top, [200, 100, 50, 20], {href: 'https://example.com/top'});",
+            pointer: CGPoint(x: 0.21, y: 0.13), expected: CGRect(x: 0.2, y: 0.125, width: 0.05, height: 0.025)),
+        Row(name: "a link in a frame, under the pointer", build: frameLink,
+            pointer: CGPoint(x: 0.12, y: 0.1), expected: frameLinkInPage),
+        Row(name: "a link in a frame, focused (Return, no pointer)",
+            build: frameLink + " document.activeElement = inner.frameElement; inner.document.activeElement = a;",
+            pointer: nil, expected: frameLinkInPage),
+        // A frame at 100, 100 with a 1 px border in the first frame's page, which starts at 105, 55: its page starts at
+        // 206, 156, and its link at 5, 5 is at 211, 161 in the top page.
+        Row(name: "a link in a frame in a frame",
+            build: frameLink + " var deeper = frame(inner, [100, 100, 200, 100], {clientLeft: 1, clientTop: 1}); el(deeper, [5, 5, 40, 10], {href: 'https://example.com/deeper'});",
+            pointer: CGPoint(x: 0.215, y: 0.20625), expected: CGRect(x: 0.211, y: 0.20125, width: 0.04, height: 0.0125)),
+        // The pointer at 160, 110 is 55, 55 in the frame's page, off its link at 150, 100: the frame's point, not the top
+        // page's, picks the link.
+        Row(name: "a frame's link where the top page's point would be",
+            build: "var inner = frame(top, [100, 50, 400, 300], {clientLeft: 2, clientTop: 2, pad: 3}); el(inner, [150, 100, 80, 30], {href: 'https://example.com/framed'});",
+            pointer: CGPoint(x: 0.16, y: 0.1375), expected: nil),
+        // Another site's frame: the page can't read it (no contentDocument), so no link; origin() then grows the Peek
+        // from the click (#359).
+        Row(name: "another site's frame", build: frameLink + " inner.frameElement.contentDocument = null;",
+            pointer: CGPoint(x: 0.12, y: 0.1), expected: nil),
+    ]
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"), arguments: rows)
+    func aLinkInAFrameIsFoundWhereTheFrameShowsIt(_ row: Row) throws {
+        let context = try #require(JSContext())
+        context.exceptionHandler = { _, e in Issue.record("\(row.name): \(e?.toString() ?? "a script error")") }
+        context.evaluateScript(Self.standIn + row.build)
+        let answer = try #require(context.evaluateScript(PeekLayout.sourceScript(pointer: row.pointer)))
+        guard let expected = row.expected else {
+            #expect(answer.isNull, "\(row.name): \(answer.toString() ?? "")")
+            return
+        }
+        let dict = answer.toDictionary() as? [String: Any] ?? [:]
+        let rect = try #require(PeekLayout.fraction(fromScript: dict), "\(row.name): \(answer.toString() ?? "")")
+        #expect(abs(rect.minX - expected.minX) < 1e-9 && abs(rect.minY - expected.minY) < 1e-9, "\(row.name): \(rect)")
+        #expect(abs(rect.width - expected.width) < 1e-9 && abs(rect.height - expected.height) < 1e-9, "\(row.name): \(rect)")
+    }
+
+    /// As the Peek closes it asks for the same link again: a link in a frame is measured where the frame shows it, so the
+    /// card closes back into it, not into the top page's corner.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    func aFramesLinkIsMeasuredAgainWhereTheFrameShowsIt() throws {
+        let context = try #require(JSContext())
+        context.exceptionHandler = { _, e in Issue.record("\(e?.toString() ?? "a script error")") }
+        context.evaluateScript(Self.standIn + Self.frameLink + " window.__craPeekSource = Object.assign(a, {isConnected: true});")
+        let answer = try #require(context.evaluateScript(PeekLayout.sourceAgainScript(near: nil)))
+        let dict = answer.toDictionary() as? [String: Any] ?? [:]
+        let rect = try #require(PeekLayout.fraction(fromScript: dict), "\(answer.toString() ?? "")")
+        #expect(abs(rect.minX - Self.frameLinkInPage.minX) < 1e-9 && abs(rect.minY - Self.frameLinkInPage.minY) < 1e-9, "\(rect)")
+    }
+    #endif
+}
