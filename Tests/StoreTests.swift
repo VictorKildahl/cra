@@ -70,6 +70,7 @@ enum StoreTests {
             { chromiumImportReport() },
             { firefoxImportReport() },
             { zenImportReport() },
+            { zenWorkspacesComeAsTheirOwnSpaces() },
             { try safariImportReport() },
             { try yabImport() },
             { try yabOwnIcons() },
@@ -1318,6 +1319,44 @@ enum StoreTests {
         expect(work.spaces.map(\.title) == ["Work"] && work.report(includeArchive: false)[.favorites].skipped == [settings],
                "the Essentials come with every space, and so does the row of the one left out")
         expect(plan.report(includeArchive: false)[.favorites].skipped == [settings], "listed once with both spaces picked")
+    }
+
+    // promise: #1853
+    /// Zen 1.25's session file (Tests/Fixtures/Zen: spaces with braced uuids and a default container, tabs pointing at
+    /// them by zenWorkspace, Essentials by userContextId and no workspace): each workspace comes as its own space with
+    /// its pinned tabs. With "separate Essentials" on (zen.workspaces.separate-essentials in prefs.js) a workspace's
+    /// Essentials are its container's, as Zen shows them (ZenSpaceManager: those matching its containerTabId, or,
+    /// without one, those in no workspace's container); they were all put on every space. With it off, Zen shows
+    /// every Essential everywhere, and so does Cra.
+    private static func zenWorkspacesComeAsTheirOwnSpaces() {
+        let fm = FileManager.default
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/Zen")
+        for separate in [true, false] {
+            let root = fm.temporaryDirectory.appendingPathComponent("cra-zen-\(UUID().uuidString)", isDirectory: true)
+            defer { try? fm.removeItem(at: root) }
+            try? fm.copyItem(at: fixture, to: root)
+            if !separate {
+                let prefs = root.appendingPathComponent("abc.default-release/prefs.js")
+                let text = (try? String(contentsOf: prefs, encoding: .utf8)) ?? ""
+                try? text.replacingOccurrences(of: "separate-essentials\", true", with: "separate-essentials\", false")
+                    .write(to: prefs, atomically: true, encoding: .utf8)
+            }
+            let plan = (try? ZenImporter.plan(root: root)) ?? ImportPlan(source: "Zen")
+            expect(plan.spaces.map(\.title) == ["Personal", "Reconstruct", "Gilles"], "a space per workspace: \(plan.spaces.map(\.title))")
+            guard plan.spaces.count == 3 else { continue }
+            expect(plan.spaces.map { $0.pinned.compactMap(\.url) } == [["https://notes.example.com/"], ["https://repo.example.com/"],
+                                                                     ["https://board.example.com/"]],
+                   "each workspace's pinned tabs pinned in its space: \(plan.spaces.map { $0.pinned.compactMap(\.url) })")
+            expect(plan.spaces[1].today.compactMap(\.url) == ["https://news.example.com/"], "and its open tabs in its Today")
+            let favorites = plan.spaces.map { $0.favorites.compactMap(\.url) }
+            if separate {
+                expect(favorites == [["https://mail.example.com/"], ["https://build.example.com/"], ["https://gilles.example.com/"]],
+                       "separate Essentials: each workspace's own as its favorites: \(favorites)")
+            } else {
+                let all = ["https://mail.example.com/", "https://build.example.com/", "https://gilles.example.com/"]
+                expect(favorites == [all, all, all], "shared Essentials: every one on every space, as Zen shows them: \(favorites)")
+            }
+        }
     }
 
     /// Safari's exported cra: bookmark is listed. The Reading List isn't bookmarks: nothing in it is.

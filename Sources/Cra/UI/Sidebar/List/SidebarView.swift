@@ -2325,7 +2325,9 @@ final class SpaceDockView: NSView {
                 return c
             }()
             // A dot until a theme is chosen, then the picked icon (SpaceCreationDraft.dockMark).
-            c.show(icon: pending.themeChosen ? pending.icon : .none, title: "Create Space")
+            // A picture is tinted as it will be once the space is made (SidebarStore.createSpace).
+            c.show(icon: pending.themeChosen ? pending.icon : .none, title: "Create Space",
+                   tinted: pending.icon.image.map(SpaceIconImage.tintsByDefault) ?? false)
         }
         for s in spaces {
             let c = cells[s.id] ?? {
@@ -2334,7 +2336,7 @@ final class SpaceDockView: NSView {
                 addSubview(c)
                 return c
             }()
-            c.show(icon: s.icon, title: s.title)
+            c.show(icon: s.icon, title: s.title, tinted: s.tintsIconImage)
         }
         // The spaces an agent works in wear its face, its tip naming the agents and how many of the space's tabs.
         let withAgents = MCPAgentPresence.spacesWithAgents(agentTabs, spaceOf: { store.spaceID(ofItem: $0) })
@@ -2445,6 +2447,13 @@ final class SpaceDockView: NSView {
     /// Scenarios (cra://debug?spaceDock=<label>): what each cell of the window's dock draws, at what width.
     static func debugLine(ui: SidebarUIState) -> String? {
         all.allObjects.first { $0.ui === ui && $0.window != nil }.map(\.debugLine)
+    }
+
+    /// Scenarios (cra://debug?spaceDockPictures): each cell's mark and whether its picture shows, in the dock's order.
+    static func debugPictures(ui: SidebarUIState) -> String? {
+        all.allObjects.first { $0.ui === ui && $0.window != nil }.map { dock in
+            dock.order.map { dock.cells[$0]?.pictureLabel ?? "?" }.joined(separator: ", ")
+        }
     }
 
     /// Scenarios (cra://debug?spaceDockDrag=<cell>,<dx> | release): a press on that cell and a drag by dx points, as
@@ -2682,11 +2691,21 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
     /// it gets the same dimming and desaturation as an emoji while the cell isn't lit, and shows in
     /// its own colours while it is.
     private let picture = NSImageView()
-    private var pictureData: Data?
+    /// What `picture` shows: a picture and whether it's drawn in the ink. nil while it shows none.
+    private struct ShownPicture: Equatable { let data: Data; let tinted: Bool }
+    private var shownPicture: ShownPicture?
+    /// The picture is drawn as a template in the ink (Space.iconImageTinted).
+    private var pictureTinted = false
     /// Arc's dot, outside `emojiHolder` so its own ink sets how faint it is.
     private let dot = CALayer()
     private var icon = SpaceIcon.none
     private var mark = SpaceDockMark.dot(diameter: SpaceDock.dotDiameter)
+    /// What the cell shows for cra://debug?spaceDockPictures: its mark, then " picture" while the picture shows and
+    /// " tinted" when it's drawn in the ink.
+    var pictureLabel: String {
+        markLabel + (picture.superview != nil && !picture.isHidden ? " picture" + (picture.image?.isTemplate == true ? " tinted" : "") : "")
+    }
+
     /// What the cell draws, for the dock's debug readout: the emoji, the symbol's name or `dot8`.
     var markLabel: String {
         switch mark {
@@ -2738,7 +2757,8 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    func show(icon: SpaceIcon, title: String) {
+    func show(icon: SpaceIcon, title: String, tinted: Bool) {
+        pictureTinted = tinted
         self.icon = icon
         self.title = title
         setAccessibilityLabel(title)
@@ -2785,6 +2805,8 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         emojiHolder.isHidden = { if case .dot = mark { return true } else { return false } }()
         dot.isHidden = !emojiHolder.isHidden
         symbol.contentTintColor = colors.textPrimary
+        // A tinted picture takes the symbol's ink (Space.iconImageTinted).
+        picture.contentTintColor = colors.textPrimary
         let fade: SidebarHoverFade? = animated && !squeezed && window != nil && swipeInk == nil && !ReduceMotion.isOn ? .space : nil
         refreshInk(fade: fade)
         // Arc fills a hovered cell only when the dock has room; a squeezed one shows the icon instead.
@@ -2896,9 +2918,11 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
     }
 
     private func showPicture(_ data: Data?) {
-        guard pictureData != data else { return }
-        pictureData = data
-        picture.image = data.flatMap { SpaceIconImage.image($0, points: 16) }
+        // The picture and its tint are one thing drawn: either changing draws it again.
+        let shown = data.map { ShownPicture(data: $0, tinted: pictureTinted) }
+        guard shownPicture != shown else { return }
+        shownPicture = shown
+        picture.image = shown.flatMap { SpaceIconImage.image($0.data, points: 16, template: $0.tinted) }
         picture.isHidden = data == nil
         if picture.superview == nil { picture.imageScaling = .scaleProportionallyDown; emojiHolder.addSubview(picture) }
     }

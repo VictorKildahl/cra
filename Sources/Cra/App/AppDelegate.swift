@@ -759,11 +759,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// Arc's "Open Little Arc when I press ⌥⌘N" (#195): New Little Window's shortcut from any app,
     /// following the setting, the shortcut's binding and the keyboard layout. A test copy in the
-    /// background leaves the shortcut to the installed Cra.
+    /// background leaves the shortcut to the installed Cra: its handler is there, at launch as in
+    /// any Cra, for cra://debug?globalHotkey=press, but it registers no key.
     private func observeGlobalShortcut() {
-        guard !HitchMonitor.background else { return }
         let hotkey = GlobalHotkey { [weak self] in self?.perform("newLittleWindow") }
         globalHotkey = hotkey
+        guard !HitchMonitor.background else { return }
         let chord = { [store, bindings] in
             GlobalShortcut.registrable(bindings.action("newLittleWindow")?.shortcuts ?? [], enabled: store.settings.littleWindowShortcutEverywhere)
         }
@@ -778,7 +779,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
-    private var globalHotkey: GlobalHotkey?
+    var globalHotkey: GlobalHotkey?
 
     private func observeContentBlocking() {
         observeChanges(of: { [store] in store.settings.pausedFilterHosts ?? [] }) {
@@ -2046,7 +2047,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "checkForUpdates": return SoftwareUpdater.shared.validateMenuItem(item)
         case "closeSplitPane", "separateFromSplit", "flipSplitOrientation", "expandSplitPane":
             return store.selectedTabID.flatMap { store.splitContaining($0) } != nil
-        case "addSplitView": return store.selectedTabID != nil
+        case "addSplitView", "addRightSplit", "addBottomSplit": return store.selectedTabID != nil
         case "editTheme", "renameSpace", "deleteSpace", "nextSpace", "previousSpace", "manageSpaces", "changeProfile": return !main.isStandalone
         // A Blank Window has no favorites or pinned section to put a tab in (Arc).
         case "favoriteTab", "newFolder", "resetTab": return !main.isBlank
@@ -2342,9 +2343,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return .init(address: main.selectedTab?.tab?.url ?? "", offTheRecord: main.isIncognito)
     }
 
+    /// ⌃⌘ and an arrow (SplitPaneFocus) while a split shows and the shortcut prefers Cra: runs it, before the page's view
+    /// has the key at all (CraWindow.sendEvent).
+    func movesPaneFocusBeforePage(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.contains(.command) || event.modifierFlags.contains(.control),
+              let action = bindings.action(for: event), SplitPaneFocus.Direction(action: action.id) != nil,
+              bindings.priority(of: action.id) == .preferCra else { return false }
+        return handleReservedKey(event)
+    }
+
     func handleReservedKey(_ event: NSEvent) -> Bool {
         if performNativePageShortcut(event) { return true }
         guard let action = bindings.action(for: event) else { return false }
+        // With no other pane to go to, a page keeps the keys.
+        if SplitPaneFocus.Direction(action: action.id) != nil, store.selectedTabID.flatMap({ store.splitContaining($0) }) == nil { return false }
         let priority = bindings.priority(of: action.id)
         let takes: Bool
         if priority == .useBoth {
@@ -2853,12 +2865,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "nextSpace": main.stepSidebarPage(1, menu: true)
         case "previousSpace": main.stepSidebarPage(-1, menu: true)
         case "addSplitView": main.addSplitPane()
+        case "addRightSplit": main.addSplitPane(on: .right)
+        case "addBottomSplit": main.addSplitPane(on: .bottom)
         case "closeSplitPane": if let c = current { main.closeSplitPane(c) }
         case "separateFromSplit": if let c = current { main.separatePane(c) }
         case "expandSplitPane": if let c = current { main.expandSplitPane(c) }
         case "flipSplitOrientation": if let c = current, let s = store.splitContaining(c) { store.flipSplitOrientation(s.id) }
         case "nextSplitPane": main.cycleSplitPane(1)
         case "previousSplitPane": main.cycleSplitPane(-1)
+        case "focusPaneLeft", "focusPaneRight", "focusPaneUp", "focusPaneDown":
+            if let direction = SplitPaneFocus.Direction(action: id) { main.focusSplitPane(direction) }
         case "settings": showSettingsWindow()
         // Arc's Share Arc opens "Share Arc with a friend" on the browser window; Cra's opens Share Cra with a Friend on a
         // normal one (a Little Window or an incognito window has no Library or Settings to share from).
@@ -3130,8 +3146,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         view.addItem(.separator())
         view.addItem(item("pictureInPicture")); view.addItem(item("cast"))
         view.addItem(.separator())
-        // Arc's order: Add, Close, Separate, Expand Current Split (Cra's Flip after them).
-        for id in ["addSplitView", "closeSplitPane", "separateFromSplit", "expandSplitPane", "flipSplitOrientation"] { view.addItem(item(id)) }
+        // Arc's order: Add, Close, Separate, Expand Current Split (Cra's Right and Bottom after Add, its Flip last).
+        for id in ["addSplitView", "addRightSplit", "addBottomSplit", "closeSplitPane", "separateFromSplit", "expandSplitPane", "flipSplitOrientation"] { view.addItem(item(id)) }
         view.addItem(.separator())
         let dev = NSMenu(title: "Developer")
         for id in ["viewSource", "devTools", "inspectElement", "jsConsole"] { dev.addItem(item(id)) }

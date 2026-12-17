@@ -405,7 +405,9 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         case .symbol(let s):
             image = NSImage(systemSymbolName: s, accessibilityDescription: nil)?
                 .withSymbolConfiguration(.init(pointSize: side * 0.8, weight: .medium).applying(.init(hierarchicalColor: .black)))
-        case .image(let d): image = NSImage(data: d)
+        case .image(let d):
+            // In black like the symbol, when the space will draw it in the theme's ink.
+            image = NSImage(data: d).map { SpaceIconImage.tintsByDefault(d) ? SpaceIconImage.inked($0, .black) : $0 }
         case .none: break
         }
         card.frame = rest
@@ -543,7 +545,9 @@ final class SpaceCreationIconButton: NSView {
             symbol.image = NSImage(systemSymbolName: s, accessibilityDescription: nil)
             symbol.isHidden = false
         case .image(let d):
+            // A template, tinted as the symbols are, when the space will draw it in the theme's ink.
             symbol.image = NSImage(data: d)
+            symbol.image?.isTemplate = SpaceIconImage.tintsByDefault(d)
             symbol.isHidden = false
         case .none: break
         }

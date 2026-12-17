@@ -1,0 +1,160 @@
+{
+ "lastCollected": 1797600000000,
+ "spaces": [
+  {
+   "uuid": "{5a000000-0000-4000-8000-000000000001}",
+   "name": "Personal",
+   "icon": "",
+   "position": 1000,
+   "containerTabId": 0,
+   "hasCollapsedPinnedTabs": false,
+   "theme": {}
+  },
+  {
+   "uuid": "{5a000000-0000-4000-8000-000000000002}",
+   "name": "Reconstruct",
+   "icon": "",
+   "position": 2000,
+   "containerTabId": 2,
+   "hasCollapsedPinnedTabs": false,
+   "theme": {}
+  },
+  {
+   "uuid": "{5a000000-0000-4000-8000-000000000003}",
+   "name": "Gilles",
+   "icon": "",
+   "position": 3000,
+   "containerTabId": 3,
+   "hasCollapsedPinnedTabs": false,
+   "theme": {}
+  }
+ ],
+ "tabs": [
+  {
+   "entries": [
+    {
+     "url": "https://mail.example.com/",
+     "title": "Mail"
+    }
+   ],
+   "index": 1,
+   "pinned": true,
+   "zenEssential": true,
+   "userContextId": 0,
+   "zenSyncId": "sync-mail",
+   "zenIsEmpty": false,
+   "zenIsGlance": false,
+   "zenDefaultUserContextId": null,
+   "zenHasStaticIcon": false
+  },
+  {
+   "entries": [
+    {
+     "url": "https://build.example.com/",
+     "title": "Build"
+    }
+   ],
+   "index": 1,
+   "pinned": true,
+   "zenEssential": true,
+   "userContextId": 2,
+   "zenSyncId": "sync-build",
+   "zenIsEmpty": false,
+   "zenIsGlance": false,
+   "zenDefaultUserContextId": null,
+   "zenHasStaticIcon": false
+  },
+  {
+   "entries": [
+    {
+     "url": "https://gilles.example.com/",
+     "title": "Gilles home"
+    }
+   ],
+   "index": 1,
+   "pinned": true,
+   "zenEssential": true,
+   "userContextId": 3,
+   "zenSyncId": "sync-gilles-home",
+   "zenIsEmpty": false,
+   "zenIsGlance": false,
+   "zenDefaultUserContextId": null,
+   "zenHasStaticIcon": false
+  },
+  {
+   "entries": [
+    {
+     "url": "https://notes.example.com/",
+     "title": "Notes"
+    }
+   ],
+   "index": 1,
+   "pinned": true,
+   "zenEssential": false,
+   "userContextId": 0,
+   "zenSyncId": "sync-notes",
+   "zenIsEmpty": false,
+   "zenIsGlance": false,
+   "zenDefaultUserContextId": null,
+   "zenHasStaticIcon": false,
+   "zenWorkspace": "{5a000000-0000-4000-8000-000000000001}"
+  },
+  {
+   "entries": [
+    {
+     "url": "https://repo.example.com/",
+     "title": "Repo"
+    }
+   ],
+   "index": 1,
+   "pinned": true,
+   "zenEssential": false,
+   "userContextId": 2,
+   "zenSyncId": "sync-repo",
+   "zenIsEmpty": false,
+   "zenIsGlance": false,
+   "zenDefaultUserContextId": null,
+   "zenHasStaticIcon": false,
+   "zenWorkspace": "{5a000000-0000-4000-8000-000000000002}"
+  },
+  {
+   "entries": [
+    {
+     "url": "https://board.example.com/",
+     "title": "Board"
+    }
+   ],
+   "index": 1,
+   "pinned": true,
+   "zenEssential": false,
+   "userContextId": 3,
+   "zenSyncId": "sync-board",
+   "zenIsEmpty": false,
+   "zenIsGlance": false,
+   "zenDefaultUserContextId": null,
+   "zenHasStaticIcon": false,
+   "zenWorkspace": "{5a000000-0000-4000-8000-000000000003}"
+  },
+  {
+   "entries": [
+    {
+     "url": "https://news.example.com/",
+     "title": "News"
+    }
+   ],
+   "index": 1,
+   "pinned": false,
+   "zenEssential": false,
+   "userContextId": 2,
+   "zenSyncId": "sync-news",
+   "zenIsEmpty": false,
+   "zenIsGlance": false,
+   "zenDefaultUserContextId": null,
+   "zenHasStaticIcon": false,
+   "zenWorkspace": "{5a000000-0000-4000-8000-000000000002}"
+  }
+ ],
+ "folders": [],
+ "groups": [],
+ "splitViewData": []
+}

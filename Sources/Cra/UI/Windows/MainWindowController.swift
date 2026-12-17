@@ -1249,6 +1249,24 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         openCommandBar(.editURL)
     }
 
+    /// Add Right Split and Add Bottom Split (⇧⌘↑, ⇧⌘↓): a new empty pane beside the focused one, where a page dropped on
+    /// that edge of it would go, with the command bar ready to fill it.
+    func addSplitPane(on side: SplitDropProposal.Side) {
+        guard let current = selectedTabID else { openCommandBar(.newTab); return }
+        let panes = store.paneTabIDs(for: current)
+        let orientation = store.splitContaining(current)?.split?.orientation ?? .horizontal
+        guard let index = panes.firstIndex(of: current),
+              let target = SplitDropProposal.beside(index, on: side, ids: panes, orientation: orientation, paneLimit: store.splitPaneLimit,
+                                                    stacking: PageSplitDrop.stacking(store: store, shell: shell), lines: shell.shownStackLines),
+              PageSplitDrop.drop(.link(.init(url: "", title: "")), at: target, panes: panes, splitOrientation: orientation,
+                                 store: store, window: windowID) != nil else {
+            showToast("Cannot Add New Pane")
+            return
+        }
+        refresh()
+        openCommandBar(.editURL)
+    }
+
     /// A sidebar tab card's Add Split View (TabHoverCardController): the pane joins that tab in this window, as Open in
     /// Split View acts in its own, also while the window is behind the one in use.
     func addSplitPane(beside id: UUID) {
@@ -1296,6 +1314,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             store.selectTab(id, window: windowID)
             return
         }
+        let stacks = split.split?.stacks
         store.addToSplit(split.id, tabID: id, at: index, replacing: empty)
         guard let joined = store.splitContaining(empty), let pane = store.paneID(for: id, in: joined) else {
             store.selectTab(id, window: windowID)
@@ -1303,6 +1322,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         store.selectTab(pane, window: windowID)
         closeSplitPane(empty)
+        // In a stack it takes the empty pane's place there, with its size; a pane no stack lists gets a line at the end.
+        if let stacks { store.setSplitStacks(split.id, stacks.replacing(empty, with: pane)) }
     }
 
     /// Arc's "Close this Split Pane" (⌃⇧-): the pane's tab closes like any tab;
@@ -1366,6 +1387,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         guard panes.count > 1, let idx = panes.firstIndex(of: current) else { return }
         let n = panes.count
         store.selectTab(panes[((idx + delta) % n + n) % n])
+    }
+
+    /// ⌃⌘ and an arrow: the pane on that side of the focused one, as the split shows now (SplitPaneFocus). At the
+    /// split's edge, or with one pane in full screen over the others, the focus stays.
+    func focusSplitPane(_ direction: SplitPaneFocus.Direction) {
+        guard let current = selectedTabID, store.paneTabIDs(for: current).count > 1, !shell.contentFullscreen,
+              let next = SplitPaneFocus.neighbor(of: current, direction, frames: shell.dropBaseFrames,
+                                                 recent: store.recentlyShownTabs(window: windowID)) else { return }
+        store.selectTab(next, window: windowID)
     }
 
     // MARK: BrowserManagerDelegate
@@ -2033,7 +2063,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let engines = ChromiumSearchEngine.spaceChoices(among: SearchEngines.shared.keywords(profilePath: profilePath))
         let view = SpaceEditorView(profiles: store.profiles, defaultProfileName: store.profileName(nil), initialProfile: initialProfile, searchEngines: engines,
                                    defaultEngineName: defaultEngine.name, onSave: { [weak panel] title, icon, theme, profile, newName, searchEngine in
-            let id = store.createSpace(title: title, emoji: icon.emoji, symbol: icon.symbol, iconImage: icon.image, theme: theme).id
+            let id = store.createSpace(title: title, emoji: icon.emoji, symbol: icon.symbol, iconImage: icon.image,
+                                       tintsIconImage: icon.image.map(SpaceIconImage.tintsByDefault) ?? false, theme: theme).id
             switch profile {
             case .existing(let p): store.setProfile(p, forSpace: id)
             case .new: store.setProfile(store.createProfile(name: newName).id, forSpace: id)

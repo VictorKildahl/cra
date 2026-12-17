@@ -1422,64 +1422,71 @@ extension MainWindowController {
     /// `peek` is opening over this window, or back with its tab (`animated` false, #242).
     func showPeekVeil(for peek: UUID, animated: Bool = true) {
         guard peekVeil.show(for: peek) else { return }
-        if animated { applyPeekVeil(duration: PeekLayout.openVeilDuration, timing: PeekTransition.easeOutCubic) } else { applyPeekVeil(duration: 0) }
+        applyPeekVeil(animated: animated)
     }
 
     /// `peek` waits on its tab while another is on screen (#242): the page snaps back, and the
     /// Peek can veil it again.
     func parkPeekVeil(for peek: UUID) {
         guard peekVeil.hide(for: peek) else { return }
-        applyPeekVeil(duration: 0)
+        applyPeekVeil(animated: false)
     }
 
-    /// `peek` is closing: the page comes back over Arc's 0.2 s while the card lands.
+    /// `peek` is closing: the page comes back on Arc's spring while the card lands.
     func hidePeekVeil(for peek: UUID) {
         guard peekVeil.hide(for: peek) else { return }
-        applyPeekVeil(duration: PeekLayout.closeVeilDuration, timing: PeekTransition.easeOutCubic)
+        applyPeekVeil(animated: true)
     }
 
     /// `peek`'s window is gone (Expand and Add To Split don't animate): the page snaps back.
     func endPeekVeil(for peek: UUID) {
         guard peekVeil.end(for: peek) else { return }
-        applyPeekVeil(duration: 0)
+        applyPeekVeil(animated: false)
     }
 
-    /// cra://debug?peekShown: the page behind a Peek as it is set now (the peek-backdrop scenario).
+    /// cra://debug?peekShown: the page behind a Peek as it is set now (the peek-backdrop scenario): its fade, and how far
+    /// the card and its ground sit in at the sides and at the top and bottom ("inset=9.0,9.0", #1826).
     func peekBackdropShown() -> String {
-        func scale(_ v: NSView?) -> String {
-            String(format: "%.3f", v?.layer.map { CATransform3DGetAffineTransform($0.sublayerTransform).a } ?? 1)
+        func inset(_ v: NSView?) -> String {
+            let i = v?.layer.map(PeekTransition.inset(of:)) ?? .zero
+            return String(format: "%.1f,%.1f", i.width, i.height)
         }
         let content = shell.contentContainer
         // Pages in their own windows (DevTools docked, or CRA_EMBED_PAGES=0); embedded ones go with the content.
         let pages = browsers.runtimes.values.compactMap(\.hostWindow).filter { $0.parent === window && !EmbeddedPages.isHost($0) }
-        return String(format: "veiled=%d alpha=%.2f scale=%@ ground=%d groundScale=%.3f windows=%@", peekVeil.isOn ? 1 : 0, content.alphaValue, scale(content),
-                      shell.hasPeekGround ? 1 : 0, shell.peekGroundScale,
-                      pages.map { String(format: "%.2f@", $0.alphaValue) + scale($0.contentView) }.joined(separator: ","))
+        let ground = shell.peekGroundInset.map { String(format: "%.1f,%.1f", $0.width, $0.height) } ?? "none"
+        return String(format: "veiled=%d alpha=%.2f inset=%@ ground=%@ windows=%@", peekVeil.isOn ? 1 : 0, content.alphaValue, inset(content),
+                      ground, pages.map { String(format: "%.2f@", $0.alphaValue) + inset($0.contentView) }.joined(separator: ","))
     }
 
-    func applyPeekVeil(duration: TimeInterval, timing: CAMediaTimingFunction? = nil) {
+    /// The page behind, its card's ground and any page windows to the Peek's look: on Arc's springs (`animated`), else
+    /// at once (a Peek parked or ended, the window resized: the inset holds at 9 pt whatever the size).
+    func applyPeekVeil(animated: Bool) {
         let look = PeekLayout.backdrop(veiled: peekVeil.isOn, edgeToEdge: shell.fillsWindow)
-        let ground = sidebarUI.shownPalette(of: focusedSpace).gradientColors.first ?? .gray
-        shell.setPeekGround(peekVeil.isOn ? NSColor(ground) : nil, scale: look.scale, after: duration, timing: timing)
+        let spring = animated ? PeekLayout.backdropSpring(veiled: peekVeil.isOn) : nil
         let content = shell.contentContainer
+        let scale = look.scale(of: content.bounds.size)
+        let ground = sidebarUI.shownPalette(of: focusedSpace).gradientColors.first ?? .gray
+        shell.setPeekGround(peekVeil.isOn ? NSColor(ground) : nil, scale: scale, spring: spring)
         let center = CGPoint(x: content.bounds.midX, y: content.bounds.midY)
-        PeekTransition.scaleBackdrop(content, around: center, to: look.scale, duration: duration, timing: timing)
+        PeekTransition.scaleBackdrop(content, around: center, to: scale, spring: spring)
+        PeekTransition.fadeBackdrop(content, to: look.alpha, spring: spring)
         // Not a window drawing for releaseHiddenFrames: a child below this one, it stays transparent.
         let pages = browsers.runtimes.filter { !releasingFrames.contains($0.key) }.values.compactMap(\.hostWindow).filter { $0.parent === window }
         if let window {
-            // Each page window shrinks around the same point on screen as the page's card.
+            // Each page window shrinks around the same point on screen as the page's card, by the card's scale.
             let screenCenter = window.convertPoint(toScreen: content.convert(center, to: nil))
             for page in pages where !EmbeddedPages.isHost(page) {
                 guard let view = page.contentView else { continue }
                 let pageCenter = view.convert(page.convertPoint(fromScreen: screenCenter), from: nil)
-                PeekTransition.scaleBackdrop(view, around: pageCenter, to: look.scale, duration: duration, timing: timing)
+                PeekTransition.scaleBackdrop(view, around: pageCenter, to: scale, spring: spring)
             }
         }
+        // A window's own alpha takes no spring: it eases over the spring's response, about where it reaches 95 %.
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = duration
-            ctx.timingFunction = timing
-            content.animator().alphaValue = look.alpha
-            for w in pages { w.animator().alphaValue = look.alpha }
+            ctx.duration = spring?.response ?? 0
+            ctx.timingFunction = PeekTransition.easeOutCubic
+            for w in pages { (spring == nil ? w : w.animator()).alphaValue = look.alpha }
         }
     }
 

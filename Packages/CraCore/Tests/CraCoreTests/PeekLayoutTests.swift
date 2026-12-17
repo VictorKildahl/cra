@@ -273,10 +273,29 @@ struct PeekBackdropCardTests {
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1826"))
     func theWholeCardDrawsBackAndTurnsSeeThrough() {
         let veiled = PeekLayout.backdrop(veiled: true, edgeToEdge: false)
-        #expect(veiled.scale == PeekLayout.pageScale && veiled.scale < 1)
+        let size = CGSize(width: 1381, height: 736)
+        #expect(veiled.inset == PeekLayout.pageInset && veiled.scale(of: size).width < 1)
         #expect(veiled.alpha == PeekLayout.pageAlpha && veiled.alpha < 1)
         // Edge to edge there is no card to draw back, only the fade.
-        #expect(PeekLayout.backdrop(veiled: true, edgeToEdge: true).scale == 1)
-        #expect(PeekLayout.backdrop(veiled: false, edgeToEdge: false) == .init(alpha: 1, scale: 1))
+        #expect(PeekLayout.backdrop(veiled: true, edgeToEdge: true).scale(of: size) == CGSize(width: 1, height: 1))
+        #expect(PeekLayout.backdrop(veiled: false, edgeToEdge: false) == .init(alpha: 1, inset: 0))
+    }
+
+    /// Arc 1.177's binary (Aawegg, 17 Dec 2026): the page card goes 9 pt in on every side at any size, by
+    /// 1 − 18 / width across and 1 − 18 / height down, to 0.3, on the card's close spring and back on its open one.
+    /// Cra's 0.985 both ways put a 1381 × 736 pt page 10.4 pt in at the sides and 5.5 pt at the top and bottom.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1826"), arguments: [CGSize(width: 1381, height: 736), CGSize(width: 700, height: 500), CGSize(width: 2400, height: 1300)])
+    func theCardGoesNinePointsInOnEverySide(size: CGSize) {
+        let scale = PeekLayout.backdrop(veiled: true, edgeToEdge: false).scale(of: size)
+        let bounds = CGRect(origin: .zero, size: size)
+        let center = CGPoint(x: bounds.midX, y: bounds.midY)
+        let t = PeekLayout.backdropTransform(scale: scale, around: center, anchor: center)
+        let corner = CGPoint(x: -center.x, y: -center.y).applying(t)
+        #expect(abs(corner.x + center.x - 9) < 1e-9 && abs(corner.y + center.y - 9) < 1e-9)
+        #expect(PeekLayout.pageAlpha == 0.3)
+        #expect(PeekLayout.backdropSpring(veiled: true) == .init(response: 0.225, dampingFraction: 0.895))
+        #expect(PeekLayout.backdropSpring(veiled: false) == .init(response: 0.245, dampingFraction: 0.865))
+        // A card too small to draw back stays whole rather than turning inside out.
+        #expect(PeekLayout.backdrop(veiled: true, edgeToEdge: false).scale(of: CGSize(width: 30, height: 30)) == CGSize(width: 1, height: 1))
     }
 }
