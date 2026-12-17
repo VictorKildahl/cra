@@ -513,7 +513,8 @@ built release app with a test profile. Note anything that fails in the release's
 
 - **#1793, the first release on Chrome's entitlements** (no hardened-runtime exception on the app, JIT on the Renderer
   and GPU helpers only, library validation off on the plain helper only; `scripts/check-hardened-runtime.sh` stops a
-  signed build that claims more, and a Developer ID debug build ran pages, WebGL, the Widevine CDM and `web-features`).
+  signed build that claims more; on a Developer ID debug build a page's JavaScript ran, WebGL 2 drew and Google's
+  Widevine CDM 4.10.3112.0, put where the component updater leaves it, made MediaKeys in the plain helper).
   On the notarized release app: a Touch ID passkey sign-in (webauthn.io), camera and microphone on a video call
   (meet.google.com, granted in the site prompt and in System Settings), Shaka Player's Widevine demo playing in
   Chromium, an extension's popup and options page, a print preview, and `spctl -a -vv /Applications/Cra.app` saying
