@@ -87,9 +87,9 @@ import CraCore
         Row(name: "a frame's link where the top page's point would be",
             build: "var inner = frame(top, [100, 50, 400, 300], {clientLeft: 4, clientTop: 2, padLeft: 7, padTop: 3}); el(inner, [150, 100, 80, 30], {href: 'https://example.com/framed'});",
             pointer: CGPoint(x: 0.16, y: 0.1375), expected: nil),
-        // Another site's frame: the page can't read it (no contentDocument), so no link; origin() then grows the Peek
+        // A frame of another origin: the page can't read it (no contentDocument), so no link; origin() then grows the Peek
         // from the click (#359).
-        Row(name: "another site's frame", build: frameLink + " inner.frameElement.contentDocument = null;",
+        Row(name: "a frame of another origin", build: frameLink + " inner.frameElement.contentDocument = null;",
             pointer: CGPoint(x: 0.13, y: 0.1), expected: nil),
         // A frame laid out 400 × 300 and scaled to half by a CSS transform: its box at 100, 50 is 200 × 150. Adding where
         // its box starts would move the pointer at 130, 80 to 19, 25 in its page, on its link, but the frame shows that

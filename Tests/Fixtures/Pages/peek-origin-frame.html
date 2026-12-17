@@ -4,8 +4,8 @@
 <!-- Where a Peek from a link in a frame grows from (#1771): a frame at 200, 120 with a 6 px border and a padding of 10 px
      top and 14 px left, so its page starts at 200 + 6 + 14 = 220, 120 + 6 + 10 = 136; in it a 300 × 100 link at 30, 20,
      which is at 250, 156 in this page. The frame's box is 520 × 332 (480 × 300 inside). ?site=other: the frame's page
-     comes from the fixture server's other host (localhost or 127.0.0.1), another site, which no script of this page can
-     read. ?inner=1: the frame's own page, the link alone. -->
+     comes from the fixture server's other host (localhost or 127.0.0.1), another origin, which no script of this page
+     can read. ?inner=1: the frame's own page, the link alone. -->
 <style>
   body { margin: 0; }
   iframe { position: fixed; left: 200px; top: 120px; width: 480px; height: 300px; border: 6px solid #99a; padding: 10px 14px; }

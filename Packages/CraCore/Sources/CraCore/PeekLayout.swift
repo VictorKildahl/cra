@@ -295,8 +295,8 @@ public enum PeekLayout {
     /// The page script that finds the link a Peek opens from: the link under `pointer` (fractions
     /// of the view, y down; nil without one), else the focused one (Return on a link). Both are
     /// looked for inside open shadow roots, where sites built from web components keep their links
-    /// (Reddit's posts, GitHub #359), and inside frames of the same site, where the top page sees only
-    /// the frame (#1771); another site's frame can't be read, a frame that a CSS transform scales or turns
+    /// (Reddit's posts, GitHub #359), and inside same-origin frames, where the top page sees only
+    /// the frame (#1771); a frame of another origin can't be read, a frame that a CSS transform scales or turns
     /// can't be placed (`start`), and a click in either grows from the click (`origin`). Its answer is the
     /// link's rect in fractions of the visual
     /// viewport, or null. It keeps the link for `sourceAgainScript`. Runs in Cra's isolated world,
