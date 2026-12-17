@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<grit-part>
+  <message name="IDS_SETTINGS_ABOUT_PROGRAM" desc="Menu title for the About Chromium page.">
+    About Chromium
+  </message>
+  <message name="IDS_SETTINGS_SAVE_IN" desc="Chromium's download folder.">
+    Chromium's downloads go to <ph name="FOLDER">$1<ex>Downloads</ex></ph>
+  </message>
+</grit-part>

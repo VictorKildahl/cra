@@ -527,3 +527,24 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
   on 159's branch and stays. `cra-cast-dialog.patch` moved with Chrome's change to `CastDialogCoordinator::Show`, which
   now returns whether the dialog is still up: `ShowDialogCentered` passes Cra's parent window into the call Chrome now
   wraps in an `if`. Every other patch applied unchanged. `scripts/check-engine-update.sh --check` passes.
+- 17 Dec 2026: **engine -7** (#1768, Victor: "Rebrand it to Cra, and hide settings that conflict").
+  - Chromium's product strings say Cra (`rebrand_strings.py`, run by `apply-patches.py` on its scratch copies of
+    `chrome/app/chromium_strings.grd`, `settings_chromium_strings.grdp`, `components/components_chromium_strings.grd`
+    and their 162 .xtb files): chrome://settings/help is About Cra, "Copyright 2026 The Cra Authors", and its license
+    line still links the Chromium project ("Cra is made possible by the Chromium open source project…"). ChromiumOS
+    keeps its name. The trap: grit finds a translation by an id fingerprinted from the English text, so changing the
+    English alone would have put every language back to English; the .xtb ids are rewritten with grit's own ids from
+    before and after. On Chrome's files 692 of chromium_strings' 1036 messages and 20 of components' 23 change id; in
+    da, de, ja, fi, sv, ru and zh-CN all 945 and 23 translated messages still find their translation. The name is
+    replaced inside translated words too (Danish "Chromiums" → "Cras", Finnish "Tietoja Chromiumista" → "Tietoja
+    Craista"), since leaving them kept the old name on Finnish's About page. Scenario `chromium-about-cra-danish`.
+  - The product logo (chrome://theme/current-channel-logo, IDR_PRODUCT_LOGO_16/32 and the unscaled 16–256) is Cra's
+    icon from resources/AppIcon.icns (`branding/theme`, copied by apply.sh), without the eXIf chunk sips writes, which
+    grit drops, so what chrome://theme serves is the committed file byte for byte.
+  - `settings-cra-owns.patch` hides the chrome://settings rows Cra's own Settings control: Warn before quitting, the
+    Default browser page, the default search engine row, Always use secure connections (Cra writes both HTTPS-First
+    prefs from its switch at every profile load), Use secure DNS, the download location and Ask where to save (and so
+    the Downloads page), and Spell check. Memory Saver stays: Cra's tab sleeping neither reads nor writes it, and its
+    "Always keep these sites active" list is Cra's own (#458). Scenario `chromium-settings-cra-owns`.
+  - `apply-patches.py` reads Chrome's copies with one `git cat-file --batch`: a `git show` a file took 0.2 s in this
+    checkout, 97 s for the series and the translations, now 7 s.

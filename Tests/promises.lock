@@ -3826,7 +3826,9 @@
 #1767  Packages/CraCore/Tests/CraCoreTests/FavoritePeekBadgeMotionTests.swift::withoutAnIconItHoldsAGreySquare  e50a5dd827ec
 #1767  Tests/Scenarios/favorite-peek-badge-motion.scenario  17250876105f
 #1768  Packages/CraCore/Tests/CraCoreTests/ChromePageAddressTests.swift::arcAddressesOpenTheChromiumPage  7eb0c92c4d9f
-#1768  Tests/Scenarios/chromium-settings-like-arc.scenario  69fb45bab703
+#1768  Tests/Scenarios/chromium-about-cra-danish.scenario  77f9db7277dc
+#1768  Tests/Scenarios/chromium-settings-cra-owns.scenario  5732716edfd1
+#1768  Tests/Scenarios/chromium-settings-like-arc.scenario  5a812f8900c4
 #1769  Packages/CraCore/Tests/CraCoreTests/BoostSparksTests.swift::aBoostOnForTheSiteLightsTheButton  3ee32e3c6be4
 #1769  Packages/CraCore/Tests/CraCoreTests/BoostSparksTests.swift::theBoostedGlyphIsTheSquircleFilledWithItsSlidersCutOut  96239658dc8c
 #1769  Packages/CraCore/Tests/CraCoreTests/BoostSparksTests.swift::theSparksTwinkleInArcsOrderAndComeBack  fc77e9a04799
