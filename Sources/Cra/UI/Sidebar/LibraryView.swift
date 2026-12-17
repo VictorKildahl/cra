@@ -237,14 +237,14 @@ private final class LibraryRailView: NSView {
         CATransaction.commit()
         for b in buttons { b.show(selected: b.page == page, picked: picked, dark: colors.isDark, tones: tones) }
         if back == nil {
-            let b = SidebarGlyphButton(symbol: "arrow.left", size: 32, height: 32, iconSize: 15, weight: .regular,
+            let b = SidebarGlyphButton(symbol: "arrow.left", size: 32, height: 32, iconSize: 15, weight: .medium,
                                        help: "Exit the Library (Esc)", colors: colors) { [weak self] in self?.onBack() }
             addSubview(b)
             back = b
         }
         if gift == nil {
             // Arc's gift beside its back arrow, drawn as that arrow is.
-            let b = SidebarGlyphButton(symbol: "gift", size: 32, height: 32, iconSize: 15, weight: .regular,
+            let b = SidebarGlyphButton(symbol: "gift", size: 32, height: 32, iconSize: 15, weight: .medium,
                                        help: "Share Cra with a friend", colors: colors) { [weak self] in self?.onGift() }
             addSubview(b)
             gift = b
