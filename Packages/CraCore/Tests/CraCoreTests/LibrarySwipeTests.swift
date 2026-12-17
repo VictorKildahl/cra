@@ -19,11 +19,11 @@ struct LibrarySwipeTests {
     }
     @Test func theTwoTitleRowsFollowTheirOwnPagesReversibly() {
         let base: CGFloat = 328, library: CGFloat = 417
-        for r: CGFloat in [0, 0.12, 0.35, 0.57, 0.35, 0.12, 0] {
+        for r: CGFloat in [0, 0.12, 0.35, 0.49, 0.35, 0.12, 0] {
             #expect(LibrarySwipe.spaceTitleOpacity(reveal: r, base: base) == LibrarySwipe.contentAlpha(reveal: r))
 
         }
-        for r: CGFloat in [0.58, 0.8, 0.95, 1, 1.05, 0.95, 0.8] {
+        for r: CGFloat in [0.5, 0.8, 0.95, 1, 1.05, 0.95, 0.8] {
             #expect(LibrarySwipe.spaceTitleOpacity(reveal: r, base: base) == nil)
             let dots = LibrarySwipe.dockedWindowControls(reveal: r, base: base, library: library,
                                                          side: .left, windowWidth: 1280)
@@ -43,6 +43,24 @@ struct LibrarySwipeTests {
         #expect(lights(1, .right).offset == 880)
         #expect(lights(1, .right).opacity == 1)
         #expect(lights(0.5, .right).opacity == 0)
+    }
+
+    @Test func theLibraryButtonFadesTheSpaceOutByHalfway() {
+        let fade = LibrarySwipe.ContentFade.button
+        #expect(LibrarySwipe.contentAlpha(reveal: 0, fade: fade) == 1)
+        #expect(LibrarySwipe.contentAlpha(reveal: 0.25, fade: fade) == 0.5)
+        #expect(LibrarySwipe.contentAlpha(reveal: 0.5, fade: fade) == 0)
+        let controls = LibrarySwipe.dockedWindowControls(reveal: 0.25, base: 328, library: 417,
+                                                         side: .left, windowWidth: 1280, fade: fade)
+        #expect(controls.opacity == 0.5)
+        #expect(LibrarySwipe.spaceTitleOpacity(reveal: 0.5, base: 328, fade: fade) == nil)
+    }
+
+    @Test func aDockedSwipeFadesOutByHalfway() {
+        #expect(LibrarySwipe.contentAlpha(reveal: 0.45) > 0)
+        #expect(LibrarySwipe.contentAlpha(reveal: 0.45) < LibrarySwipe.contentAlpha(reveal: 0.35))
+        #expect(LibrarySwipe.contentAlpha(reveal: 0.5) == 0)
+        #expect(LibrarySwipe.contentAlpha(reveal: 0.55) == 0)
     }
 
     /// The detached Library enters from the right edge, so its physical origin,

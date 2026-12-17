@@ -470,7 +470,20 @@ extension AppDelegate {
                                                        "camera": .call(.camera)]
             if let action = actions[op], let id = np.entries.last?.id { main.browsers.performNowPlaying(id, action) }
             // open and fold: the stack as a hover opens and folds it.
-            if op == "open" || op == "fold" { (main.shell.sidebarHost as? SidebarView)?.debugSetPlayerOpen(op == "open") }
+            if op == "open" || op == "fold" {
+                (main.shell.sidebarHost as? SidebarView)?.debugSetPlayerOpen(op == "open")
+                // sample=<seconds>: the title rows again that long after, partway through: "… title alpha=… drop=… at=<ms>ms".
+                // A second command can't: the command file is read every 0.15 s, so both can run before a frame (#1818).
+                if let s = dict["sample"].flatMap(Double.init) {
+                    let start = CACurrentMediaTime()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + s) { [weak self] in
+                        let ms = Int(((CACurrentMediaTime() - start) * 1000).rounded())
+                        for t in (self?.main.shell.sidebarHost as? SidebarView)?.debugPlayerTitles ?? [] {
+                            NSLog("Cra nowPlaying%@ title %@ at=%dms", label, t, ms)
+                        }
+                    }
+                }
+            }
             // skip=<seconds> and seek=<seconds>: the island's skip buttons and progress bar (Discussion #761).
             if op == "skip", let s = dict["seconds"].flatMap(Double.init), let id = np.entries.last?.id { main.browsers.performNowPlaying(id, .skip(s)) }
             if op == "seek", let s = dict["seconds"].flatMap(Double.init), let id = np.entries.last?.id { main.browsers.performNowPlaying(id, .seek(s)) }
@@ -485,6 +498,8 @@ extension AppDelegate {
             }
             // The cards as drawn, front first: "Cra nowPlaying[<label>] card island h=30 open=0 line=… art=… tint=#… …".
             for c in (main.shell.sidebarHost as? SidebarView)?.debugPlayerCards ?? [] { NSLog("Cra nowPlaying%@ card %@", label, c) }
+            // The Arc cards' title rows as drawn, front first: "Cra nowPlaying[<label>] title alpha=…" (#1818).
+            for t in (main.shell.sidebarHost as? SidebarView)?.debugPlayerTitles ?? [] { NSLog("Cra nowPlaying%@ title %@", label, t) }
             for e in np.entries {
                 let host = CraLog.host(main.browsers.runtime(for: e.id)?.browser.currentURL ?? "")
                 // call=none, or the call's buttons: "call=mic:on,camera:off", "-dimmed" where the page has no handler (#1054).

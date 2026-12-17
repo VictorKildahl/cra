@@ -1,0 +1,35 @@
+# promise: #1818
+# Arc's player card fades its title row (the tab's title, Picture in Picture, ✕) in as it opens on hover and out as it
+# folds, the row riding the card's top edge: out from behind the controls row, and back behind it (giladgd's recordings
+# of Arc and Cra, GitHub #1818; PlayerCardMotion). Cra's title row was all there, lit and in place, the moment the card
+# began to grow. Partway through the open it is still fading in and still below its place; partway through the fold too. The
+# partway reads come from the app 40 ms after the open or fold (sample=), no more than 60 ms late, because the command
+# file is read every 0.15 s, too slowly for a second command.
+budget rss=800 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+pace 0.5
+
+cra://open?url=file://${FIXTURES}/Pages/sounds.html
+expect-log loaded file:
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"returnByValue":true,"expression":"track(120)"}
+expect-log "value":"track:playing"
+wait 1
+cra://open?url=${PAGE}?n=other
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?nowPlaying=state&label=rest
+expect-log Cra nowPlaying\[rest\] title alpha=0\.00
+cra://debug?nowPlaying=open&label=opening&sample=0.04
+wait 0.5
+expect-log Cra nowPlaying\[opening\] title alpha=0\.(0[1-9]|[1-8][0-9]|9[0-4]) drop=([1-9]|[12][0-9]|3[0-2])\.[0-9] at=([0-5][0-9]|60)ms$
+wait 1
+cra://debug?nowPlaying=state&label=open
+expect-log Cra nowPlaying\[open\] title alpha=1\.00 drop=0\.0$
+cra://debug?nowPlaying=fold&label=folding&sample=0.04
+wait 0.5
+expect-log Cra nowPlaying\[folding\] title alpha=0\.([1-9][0-9]|0[1-9]) drop=([0-9]|[12][0-9]|3[0-1])\.[0-9] at=([0-5][0-9]|60)ms$
+wait 1
+cra://debug?nowPlaying=state&label=folded
+expect-log Cra nowPlaying\[folded\] title alpha=0\.00
+cra://debug?cdp=Runtime.evaluate&params={"returnByValue":true,"expression":"pauseTrack()"}
