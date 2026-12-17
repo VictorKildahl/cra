@@ -147,6 +147,11 @@ extension AppDelegate {
             CraLog.note("floating sidebar base \(label): \(main.floatingSidebar?.groundBaseReadout ?? "no controller")")
             return true
         }
+        // floatingSidebarBaseTiming=<label> (#1689): how far into the last reveal the base was gone, its fade included.
+        if let label = dict["floatingSidebarBaseTiming"] {
+            CraLog.note("floating sidebar base timing \(label): \(main.floatingSidebar?.groundBaseTimingReadout ?? "no controller")")
+            return true
+        }
         if let label = dict["floatingSidebarGround"] {
             CraLog.note("floating sidebar ground \(label): \(main.floatingSidebar?.spaceGroundReadout ?? "none")")
             return true

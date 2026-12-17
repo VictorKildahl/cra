@@ -1331,6 +1331,12 @@ final class FloatingSidebarController {
     /// Whether the ground's opaque base is under its capture now, and whether the panel has settled (#1689).
     var groundBaseReadout: String { "base=\(ground.baseReadout) settled=\(ground.baseSettled ? 1 : 0)" }
 
+    /// How long into the last reveal the base under the ground's capture was gone, its fade included (#1689).
+    var groundBaseTimingReadout: String {
+        guard let after = ground.baseGoneAfter else { return "still on" }
+        return String(format: "gone %.2f s into the reveal", after)
+    }
+
     var spaceGroundReadout: String {
         groundSwipe != nil || shadeSwipe != nil || groundSettle != nil ? "mixing" : "resting"
     }
@@ -1394,15 +1400,16 @@ final class FloatingSidebarController {
         offEdge.reset()
         transitionGeneration &+= 1
         panel?.ignoresMouseEvents = false
-        // The ground's capture may not have drawn yet: its base covers the page until the panel is out (#1608, #1689).
+        // The ground's capture may not have drawn yet: its base covers the page for the reveal's first frames (#1608), and
+        // goes while the panel still slides, which comes in tinted by the page as Arc's does (#1689).
         ground.holdBase()
+        ground.releaseBase()
         // Staged with it already; back from a hide in flight it is set here.
         setRevealRoom(ceil(FloatingSidebarGeometry.revealOvershoot(sidebarWidth: shell.sidebarWidth)) + 2)
         let generation = transitionGeneration
         slide(shown: true, entering: tucked) { [weak self] in
             guard let self, self.transitionGeneration == generation, self.isShown else { return }
             self.setRevealRoom(0)
-            self.ground.releaseBase()
             // Its buttons slid in under a resting pointer (#1546).
             PointerHover.sweep(window: self.window)
             then?()
