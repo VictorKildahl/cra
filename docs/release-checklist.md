@@ -511,6 +511,15 @@ built release app with a test profile. Note anything that fails in the release's
 
 ### Profiles, privacy, media and the engine
 
+- **#1793, the first release on Chrome's entitlements** (no hardened-runtime exception on the app, JIT on the Renderer
+  and GPU helpers only, library validation off on the plain helper only; `scripts/check-hardened-runtime.sh` stops a
+  signed build that claims more, and a Developer ID debug build ran pages, WebGL, the Widevine CDM and `web-features`).
+  On the notarized release app: a Touch ID passkey sign-in (webauthn.io), camera and microphone on a video call
+  (meet.google.com, granted in the site prompt and in System Settings), Shaka Player's Widevine demo playing in
+  Chromium, an extension's popup and options page, a print preview, and `spctl -a -vv /Applications/Cra.app` saying
+  "accepted, source=Notarized Developer ID". Then `codesign -d --entitlements - /Applications/Cra.app` lists no
+  `com.apple.security.cs` key.
+
 - **YouTube ads on Standard (X, 7 Dec 2026):** on a test profile with Settings ▸ Privacy on Standard (no Strict lists),
   signed out of YouTube, play a video, then click three suggested videos one after another: each starts at once with no
   ad, no spinner at 0:00 and no ad-blocker wall, and the Shorts feed shows no ad Short. Then on Strict the same. Pausing

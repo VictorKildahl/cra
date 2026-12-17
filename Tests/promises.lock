@@ -3875,6 +3875,7 @@
 #1792  Packages/CraCore/Tests/CraCoreTests/ExtensionPageForwardTests.swift::anUnaskedPageForThisSpaceComesForward  f187e2a5709a
 #1792  Packages/CraCore/Tests/CraCoreTests/ExtensionPageForwardTests.swift::whatCraOpensAlwaysComesForward  3c980374a652
 #1792  Tests/Scenarios/extension-promo-other-space.scenario  a879834e84ad
+#1793  Tests/PolicyTests.swift::hardenedRuntimeAsChrome  c03a899e0b7e
 #1796  Packages/CraCore/Tests/CraCoreTests/SidebarHeaderLayoutTests.swift::aSplitLeavesTheTitleRowToTheToggle  948e35a83bc7
 #1796  Tests/Scenarios/split-sidebar-no-nav.scenario  8709415db43d
 #1800  Packages/CraCore/Tests/CraCoreTests/SidebarLinkDropTests.swift::droppedTextSearchIsTitledBeforeItLoads  02b4b2e29292

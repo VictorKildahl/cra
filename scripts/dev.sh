@@ -48,6 +48,13 @@ FW="$APP/Contents/Frameworks/$FW_NAME.framework"
 HELPERS=("|" " (Alerts)|.alerts" " (GPU)|.gpu" " (Plugin)|.plugin" " (Renderer)|.renderer")
 [ "$ENGINE" = cef ] || HELPERS=()
 
+# A helper, ad-hoc signed with the entitlements a release gives it (scripts/helper-entitlements.sh, #1793).
+sign_helper() {
+  local ent
+  ent="$(scripts/helper-entitlements.sh "$1")"
+  if [ -n "$ent" ]; then codesign --force --sign - --entitlements "$ent" "$1"; else codesign --force --sign - "$1"; fi
+}
+
 bootstrap() {
   echo "Creating $APP with the current engine and Sparkle builds..."
   rm -rf "$APP" || return 1
@@ -73,7 +80,7 @@ bootstrap() {
     find "$FW/Libraries/" -name '*.dylib' -exec codesign --force --sign - {} \; 2>/dev/null || return 1
     for h in "$FW"/Versions/Current/Helpers/*; do
       case "$h" in
-        *.app) codesign --force --sign - --entitlements resources/CraHelper.entitlements "$h" || return 1 ;;
+        *.app) sign_helper "$h" || return 1 ;;
         *) codesign --force --sign - "$h" || return 1 ;;
       esac
     done
@@ -144,7 +151,7 @@ build() {
     local helper="$APP/Contents/Frameworks/$NAME Helper$ns.app"
     if ! cmp -s "$bin/CraHelper" "$helper/Contents/MacOS/$NAME Helper$ns"; then
       cp "$bin/CraHelper" "$helper/Contents/MacOS/$NAME Helper$ns" || return 1
-      codesign --force --sign - --entitlements resources/CraHelper.entitlements "$helper" || return 1
+      sign_helper "$helper" || return 1
     fi
   done
   cp "$bin/Cra" "$APP/Contents/MacOS/$NAME" || return 1

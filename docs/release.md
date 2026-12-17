@@ -227,16 +227,21 @@ Order matters because each signature seals what is inside it:
 
 1. the engine's helpers inside `Cra Framework.framework/Versions/Current/Helpers`: each helper
    app (pages, GPU, utilities, alerts, and the Aperitif ones that link the framework at launch)
-   with `resources/CraHelper.entitlements`, then `chrome_crashpad_handler`, `app_mode_loader`
-   and `web_app_shortcut_copier`
+   with the file `scripts/helper-entitlements.sh` names for it, then `chrome_crashpad_handler`,
+   `app_mode_loader` and `web_app_shortcut_copier`
 2. the framework itself
 3. Sparkle's `Autoupdate` and `Updater.app`, then `Sparkle.framework` (its XPC services are
    removed: they are only for sandboxed apps)
 4. `Cra.app` with `resources/Cra.entitlements`
 
-The entitlements are the hardened-runtime exceptions Chromium needs (JIT, unsigned
-executable memory, library validation off, dyld environment variables), plus camera,
-microphone and location so sites can ask for them.
+The hardened-runtime exceptions are Chrome's own (`chrome/installer/mac/signing/parts.py`, #1793):
+JIT for the Renderer and GPU helpers and their Aperitif twins (`resources/CraHelperJIT.entitlements`),
+library validation off for the plain and Aperitif helpers, which load the Widevine CDM Google signs,
+as Arc and Dia sign theirs (`resources/CraHelperPlugin.entitlements`), and none for the app or the
+Alerts helpers. `resources/Cra.entitlements` carries camera, microphone, location and Apple events,
+so sites and scripts can ask for them. Until 1.0.1 every part carried CEF's cefclient set (JIT,
+unsigned executable memory, library validation off, DYLD environment variables); a build signed with
+an identity now stops at `scripts/check-hardened-runtime.sh` if any of that comes back.
 
 The helpers are Chrome's own and run in Chrome's macOS sandbox (seatbelt), as in Chrome:
 renderer, GPU, network, storage and audio processes are sandboxed, video capture is not.

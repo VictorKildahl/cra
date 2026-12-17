@@ -15,8 +15,8 @@ trap 'rm -rf "$T"' EXIT
 PB=/usr/libexec/PlistBuddy
 
 mkdir -p "$T/scripts" "$T/resources" "$T/bin"
-cp scripts/dev.sh "$T/scripts/dev.sh"
-for f in Info.plist Helper-Info.plist DockTile-Info.plist Cra.entitlements CraHelper.entitlements; do
+cp scripts/dev.sh scripts/helper-entitlements.sh "$T/scripts/"
+for f in Info.plist Helper-Info.plist DockTile-Info.plist Cra.entitlements CraHelperJIT.entitlements CraHelperPlugin.entitlements; do
   cp "resources/$f" "$T/resources/$f"
 done
 echo 'int main(void) { return 0; }' > "$T/main.c"

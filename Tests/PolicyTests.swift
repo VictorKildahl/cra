@@ -31,6 +31,7 @@ enum PolicyTests {
         try openWithPDF()
         try iPhoneDefaultBrowser()
         try iPhoneWebContentLoadsHTTP()
+        try hardenedRuntimeAsChrome()
         print("Policies: \(checks) checks passed")
     }
 
@@ -151,6 +152,51 @@ enum PolicyTests {
         expect(pdf.count == 1, "Cra declares PDF documents once, so Open With lists it")
         expect(pdf.first?["CFBundleTypeRole"] as? String == "Viewer", "Cra only views PDFs")
         expect(pdf.first?["LSHandlerRank"] as? String == "Alternate", "Cra never takes over PDFs from Preview")
+    }
+
+    // promise: #1793
+    /// #1793: 1.0.0 signed the app and every helper with CEF's cefclient set of hardened-runtime exceptions: JIT,
+    /// unsigned executable memory, library validation off and DYLD environment variables, which let
+    /// DYLD_INSERT_LIBRARIES load any library into Cra (r/browsers asked about it; Chrome, Crest and Ardia carry none
+    /// of that). Signed as Chrome signs its own (chrome/installer/mac/signing/parts.py): no exception for the app, JIT
+    /// for the Renderer and GPU helpers, library validation off for the plain helper alone, which loads the Widevine
+    /// CDM Google signs (as Arc and Dia), and nothing for the Alerts helpers. scripts/check-hardened-runtime.sh holds a
+    /// signed build to the same table.
+    private static func hardenedRuntimeAsChrome() throws {
+        func exceptions(_ path: String?) throws -> Set<String> {
+            guard let path else { return [] }
+            let data = try Data(contentsOf: URL(fileURLWithPath: path))
+            let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] ?? [:]
+            return Set(plist.filter { $0.key.hasPrefix("com.apple.security.cs.") && $0.value as? Bool == true }.map(\.key))
+        }
+        // The file scripts/build.sh signs a helper with, nil for none.
+        func helperEntitlements(_ helper: String) throws -> String? {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "scripts/helper-entitlements.sh")
+            process.arguments = ["/Applications/Cra.app/Contents/Frameworks/Cra Framework.framework/Helpers/\(helper).app"]
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            try process.run()
+            let out = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            let path = String(decoding: out, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            return path.isEmpty ? nil : path
+        }
+        let app = try exceptions("resources/Cra.entitlements")
+        expect(app.isEmpty,
+               "the app claims no hardened-runtime exception: no DYLD variables, unsigned memory, JIT or foreign libraries")
+        let jit: Set = ["com.apple.security.cs.allow-jit"]
+        let widevine: Set = ["com.apple.security.cs.disable-library-validation"]
+        let helpers: [(String, Set<String>)] = [
+            ("Cra Helper", widevine), ("Cra Helper (Aperitif)", widevine), ("Cra Helper (Plugin)", widevine),
+            ("Cra Helper (Renderer)", jit), ("Cra Helper (GPU)", jit),
+            ("Cra Helper (Aperitif Renderer)", jit), ("Cra Helper (Aperitif GPU)", jit),
+            ("Cra Helper (Alerts)", []), ("Cra Helper (Aperitif Alerts)", []),
+        ]
+        for (helper, want) in helpers {
+            let got = try exceptions(helperEntitlements(helper))
+            expect(got == want, "\(helper) claims \(want.sorted()) as Chrome's does, not \(got.sorted())")
+        }
     }
 
     // promise: #504 #536

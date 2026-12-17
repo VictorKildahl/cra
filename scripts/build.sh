@@ -305,7 +305,7 @@ done
 
 # Code signing, innermost first. Ad-hoc by default; set CRA_SIGN_IDENTITY to a
 # "Developer ID Application: …" identity for a distributable build with the
-# hardened runtime, timestamps and the CEF entitlements. scripts/release.sh
+# hardened runtime, timestamps and Chrome's per-helper entitlements (scripts/helper-entitlements.sh). scripts/release.sh
 # then notarizes the result.
 sign() {  # sign <path> [entitlements]
   local target="$1" ent="${2:-}"
@@ -343,7 +343,7 @@ if [ "$REUSE_FW" = 0 ]; then
     # Chrome's helpers and tools inside the framework, before the framework itself.
     for h in "$FW"/Versions/Current/Helpers/*; do
       case "$h" in
-        *.app) sign_bg "$h" "$ROOT/resources/CraHelper.entitlements" ;;  # pages, GPU, utilities: JIT and devices
+        *.app) sign_bg "$h" "$("$ROOT/scripts/helper-entitlements.sh" "$h")" ;;  # Renderer, GPU: JIT; plain: Widevine (#1793)
         *) sign_bg "$h" ;;                                               # crashpad handler, app-mode loader
       esac
     done
@@ -354,7 +354,7 @@ if [ "$REUSE_SPARKLE" = 0 ]; then
   sign_bg "$SPARKLE/Versions/B/Updater.app"
 fi
 sign_bg "$APP/Contents/MacOS/CraPluginHost"
-for h in "$APP"/Contents/Frameworks/*.app; do if [ -e "$h" ]; then sign_bg "$h" "$ROOT/resources/CraHelper.entitlements"; fi; done
+for h in "$APP"/Contents/Frameworks/*.app; do if [ -e "$h" ]; then sign_bg "$h" "$("$ROOT/scripts/helper-entitlements.sh" "$h")"; fi; done
 sign_bg "$DOCK_TILE"
 sign_wait
 # Wave 2: enclosing frameworks (after their inner dylibs/helpers are signed).
@@ -455,6 +455,8 @@ if [ "$CLOUDKIT_RELEASE" = 1 ]; then
 fi
 if [ "$IDENTITY" != "-" ]; then
   codesign --verify --deep --strict --verbose=2 "$APP"
+  # No hardened-runtime exception beyond Chrome's: JIT for the Renderer and GPU helpers, Widevine's for the plain one (#1793).
+  scripts/check-hardened-runtime.sh "$APP"
   # What notarization checks in every Mach-O: the identity's team and a secure timestamp. --deep passes a
   # binary that still carries its build's own signature (the engine's Libraries, 0.1.44's first Release run:
   # "not signed with a valid Developer ID certificate").
