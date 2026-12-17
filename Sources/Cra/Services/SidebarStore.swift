@@ -2811,6 +2811,9 @@ extension SidebarStore {
         return inside.filter { listed.contains($0.id) }
     }
 
+    /// The tabs a window showed before the one it shows now, newest first.
+    func recentlyShownTabs(window: UUID) -> [UUID] { shownTabs[window]?.newestFirst ?? [] }
+
     /// The tabs a container shows as rows, top to bottom: an open folder's, a closed folder's
     /// peeked ones, one pane per split (its focused one). Arc hands a close over to the row
     /// above or below among these, never to a tab hidden in a closed folder (#105). With "Show

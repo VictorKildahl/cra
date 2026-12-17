@@ -299,6 +299,10 @@ extension KeyBindingRegistry {
             KeyAction(id: "pictureInPicture", name: "Picture in Picture", section: .view, shortcuts: [], triggers: ["pip", "picture in picture", "pop out", "popout", "video"]),
             // Arc: View ▸ Add Split View ⌃⇧=, Close this Split Pane ⌃⇧-, Separate Page from Split View, Expand Current Split.
             KeyAction(id: "addSplitView", name: "Add Split View", section: .view, shortcuts: [Shortcut("=", [.control, .shift])], triggers: ["split", "split view", "add split"]),
+            // Arc's command bar has both, with no keys; ⇧⌘↑ and ⇧⌘↓ are Cra's. A page gets them first (ShortcutPriority), so a
+            // text field keeps them for selecting to its start and end.
+            KeyAction(id: "addRightSplit", name: "Add Right Split", section: .view, shortcuts: [Shortcut(Shortcut.up, cmdShift)], triggers: ["right split", "split right", "split horizontally"]),
+            KeyAction(id: "addBottomSplit", name: "Add Bottom Split", section: .view, shortcuts: [Shortcut(Shortcut.down, cmdShift)], triggers: ["bottom split", "split down", "split vertically"]),
             KeyAction(id: "closeSplitPane", name: "Close this Split Pane", section: .view, shortcuts: [Shortcut("-", [.control, .shift])], triggers: ["close split", "close pane"]),
             KeyAction(id: "separateFromSplit", name: "Separate Page from Split View", section: .view, shortcuts: [], triggers: ["separate", "unsplit"]),
             // Arc 1.172: View ▸ Expand Current Split (expandSplitViewPane), no shortcut; the command bar
@@ -307,6 +311,11 @@ extension KeyBindingRegistry {
             KeyAction(id: "flipSplitOrientation", name: "Flip Split View Orientation", section: .view, shortcuts: [], triggers: ["vertical split", "horizontal split", "flip split"]),
             KeyAction(id: "nextSplitPane", name: "Switch to Next Split View", section: .view, shortcuts: [], inCommandBar: false),
             KeyAction(id: "previousSplitPane", name: "Switch to Previous Split View", section: .view, shortcuts: [], inCommandBar: false),
+            // Not in Arc: the focus by direction (SplitPaneFocus).
+            KeyAction(id: "focusPaneLeft", name: "Focus Pane Left", section: .view, shortcuts: [Shortcut(Shortcut.left, [.control, .command])], inCommandBar: false),
+            KeyAction(id: "focusPaneRight", name: "Focus Pane Right", section: .view, shortcuts: [Shortcut(Shortcut.right, [.control, .command])], inCommandBar: false),
+            KeyAction(id: "focusPaneUp", name: "Focus Pane Up", section: .view, shortcuts: [Shortcut(Shortcut.up, [.control, .command])], inCommandBar: false),
+            KeyAction(id: "focusPaneDown", name: "Focus Pane Down", section: .view, shortcuts: [Shortcut(Shortcut.down, [.control, .command])], inCommandBar: false),
             // Spaces
             KeyAction(id: "nextSpace", name: "Next Space", section: .spaces, shortcuts: [Shortcut(Shortcut.right, cmdOpt)], inCommandBar: false),
             KeyAction(id: "previousSpace", name: "Previous Space", section: .spaces, shortcuts: [Shortcut(Shortcut.left, cmdOpt)], inCommandBar: false),
