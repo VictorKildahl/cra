@@ -240,4 +240,29 @@ struct PeekLayoutTests {
         #expect(abs(back.width - f.width) < 1e-9 && abs(back.height - f.height) < 1e-9)
         #expect(PeekLayout.fraction(of: r, in: .zero) == nil)
     }
+
+    /// A Peek closed with its button, a key or a click behind it closes as Arc's does, in 0.16 s, already a good way
+    /// home a third of the way in; only a close that carries on from a swipe takes the slower, eased path (#1757: every
+    /// close into a link took 0.27 s with a slow start, and Cra's Peek closed visibly later than Arc's).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1757"))
+    func aPeekClosesAsFastAsArcsUnlessItCarriesOnFromASwipe() {
+        let link = PeekLayout.CloseTarget.link(Self.link), area = PeekLayout.CloseTarget.area(Self.card.insetBy(dx: -40, dy: -40))
+        #expect(PeekLayout.closeDuration(to: link, swiped: false) == 0.16)
+        #expect(PeekLayout.closeDuration(to: area, swiped: false) == 0.16)
+        #expect(PeekLayout.closeDuration(to: link, swiped: true) == PeekLayout.originCloseDuration)
+        let start = PeekLayout.Moment(frame: Self.card, sourceOpacity: 0, buttonsOpacity: 1)
+        let end = PeekLayout.closing(from: start, to: link, swiped: false, at: 0.16)
+        #expect(end.frame == Self.link && end.sourceOpacity == 1 && end.buttonsOpacity == 0)
+        // A third of the way in, more than a third of the way home (the eased swipe path is barely moving then).
+        let third = PeekLayout.closing(from: start, to: link, swiped: false, at: 0.16 / 3)
+        let shrunk = (Self.card.width - third.frame.width) / (Self.card.width - Self.link.width)
+        #expect(shrunk > 0.33, "\(shrunk)")
+        let eased = PeekLayout.closing(from: start, to: link, swiped: true, at: 0.16 / 3)
+        #expect((Self.card.width - eased.frame.width) / (Self.card.width - Self.link.width) < shrunk)
+        // Out to the area, the buttons keep their column.
+        let column = CGRect(x: 10, y: 10, width: 40, height: 100)
+        var held = start
+        held.column = column
+        #expect(PeekLayout.closing(from: held, to: area, swiped: false, at: 0.05).column == column)
+    }
 }

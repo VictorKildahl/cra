@@ -350,6 +350,29 @@ public enum PeekLayout {
         case area(CGRect)
     }
 
+    /// How long a close runs. Arc's own close (above) takes 0.16 s into the link or out to the area; a close that carries
+    /// on from a swipe eases from where the fingers left the card (`closingToOrigin`, #944). Every close into a link took
+    /// that slower path for a while, 0.27 s with a slow start, and a Peek closed visibly later than Arc's (#1757).
+    public static func closeDuration(to target: CloseTarget, swiped: Bool) -> Double {
+        switch target {
+        case .link where swiped: return originCloseDuration
+        case .link: return closeDuration(scale: closeScaleDuration)
+        case .area: return closeDuration(scale: closeToAreaDuration)
+        }
+    }
+
+    /// The close, `t` seconds in, from `start` (the card, or where a swipe left it) to `target`.
+    public static func closing(from start: Moment, to target: CloseTarget, swiped: Bool, at t: Double) -> Moment {
+        var moment: Moment
+        switch target {
+        case .link(let rect) where swiped: return closingToOrigin(from: start, to: rect, at: t)
+        case .link(let rect): moment = closing(from: start.frame, to: rect, at: t, duration: closeScaleDuration)
+        case .area(let rect): moment = closing(from: start.frame, to: rect, at: t, duration: closeToAreaDuration)
+        }
+        moment.column = start.column
+        return moment
+    }
+
     /// Arc closes a Peek into the link it came from, where the page has it now, and out to the whole area only
     /// when the link is gone. A page that doesn't answer (late, or the script failed) leaves the link where it
     /// was at open (#682: a failed answer counted as gone).
