@@ -3,7 +3,7 @@
 # Chrome's set (chrome/installer/mac/signing/parts.py), not CEF's cefclient set every helper and the app carried until
 # 1.0.0 (#1793): JIT for the Renderer and GPU helpers only, library validation off for the plain helper, which loads
 # the Google-signed Widevine CDM, and no exceptions for the rest. scripts/check-hardened-runtime.sh holds a signed build
-# to it. Used by build.sh, dev.sh and test-update.sh, for Chrome's helpers and CEF's alike.
+# to it. Used by build.sh, dev.sh and test-update.sh, for Chrome's helpers.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 case "$(basename "${1:?usage: helper-entitlements.sh <helper .app>}")" in

@@ -88,20 +88,12 @@ struct DownloadListTests {
     /// read as Cancelled while Finder showed it downloading (#895). The engine reports a real cancel itself.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/895"))
     func quietDownloadWithoutItsFileIsNotCancelledOnTheEngine() {
-        #expect(DownloadList.quietEnding(total: 257_100_000, partialBesideIt: false, size: nil, chromiumEngine: true) == nil)
-        #expect(DownloadList.quietEnding(total: -1, partialBesideIt: false, size: nil, chromiumEngine: true) == nil)
+        #expect(DownloadList.quietEnding(total: 257_100_000, partialBesideIt: false, size: nil) == nil)
+        #expect(DownloadList.quietEnding(total: -1, partialBesideIt: false, size: nil) == nil)
         // The file there at its full size, nothing partial beside it: it finished while Chromium was quiet.
-        #expect(DownloadList.quietEnding(total: 257_100_000, partialBesideIt: false, size: 257_100_000, chromiumEngine: true) == .complete)
-        #expect(DownloadList.quietEnding(total: 257_100_000, partialBesideIt: true, size: 257_100_000, chromiumEngine: true) == nil)
-        #expect(DownloadList.quietEnding(total: 257_100_000, partialBesideIt: false, size: 1_000, chromiumEngine: true) == nil)
-    }
-
-    /// CEF cancels a download without a word when its tab closes, and writes straight to the file: on CEF
-    /// the file gone still means it ended.
-    @Test func quietDownloadWithoutItsFileIsCancelledOnCEF() {
-        #expect(DownloadList.quietEnding(total: 257_100_000, partialBesideIt: false, size: nil, chromiumEngine: false) == .cancelled)
-        #expect(DownloadList.quietEnding(total: 257_100_000, partialBesideIt: false, size: 257_100_000, chromiumEngine: false) == .complete)
-        #expect(DownloadList.quietEnding(total: 257_100_000, partialBesideIt: false, size: 1_000, chromiumEngine: false) == nil)
+        #expect(DownloadList.quietEnding(total: 257_100_000, partialBesideIt: false, size: 257_100_000) == .complete)
+        #expect(DownloadList.quietEnding(total: 257_100_000, partialBesideIt: true, size: 257_100_000) == nil)
+        #expect(DownloadList.quietEnding(total: 257_100_000, partialBesideIt: false, size: 1_000) == nil)
     }
 
     /// A file deleted and then downloaded again under the same name is one row, the new one, in Library ▸

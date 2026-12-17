@@ -1,11 +1,11 @@
-// CraCEF: the Objective-C surface Swift uses to drive Chromium. Two engines implement it: CEF
-// (CraCEF.mm) and Chrome's own framework (engine/chromium/cra/bridge, docs/chromium-engine.md).
+// CraCEF: the Objective-C surface Swift uses to drive Chromium, implemented inside Chrome's own framework
+// (engine/chromium/cra/bridge, docs/chromium-engine.md). The name stays from when CEF implemented it too.
 // Everything here runs on the main thread.
 #import <Cocoa/Cocoa.h>
 
 // The classes are exported from Chrome's framework, which hides everything else.
 #define CRA_EXPORT __attribute__((visibility("default")))
-// Chrome's framework needs NSApp to be its BrowserCrApplication; CEF only needs an NSApplication.
+// Chrome's framework needs NSApp to be its BrowserCrApplication.
 #ifndef CRA_APPLICATION_SUPERCLASS
 #define CRA_APPLICATION_SUPERCLASS NSApplication
 #endif
@@ -38,7 +38,7 @@ typedef NS_ENUM(NSInteger, CraDownloadState) {
     CraDownloadStateCancelled = 2,
     CraDownloadStateInterrupted = 3,
     /// Chrome dropped it from its own list (an extension's chrome.downloads.erase, chrome://downloads' Remove), after
-    /// its last update: Cra's rows go too (GitHub #1382). Only the engine sends it; CEF has no such notice.
+    /// its last update: Cra's rows go too (GitHub #1382).
     CraDownloadStateRemoved = 4,
 };
 
@@ -119,11 +119,10 @@ CRA_EXPORT @interface CraSSLStatus : NSObject
 /// window.open / target=_blank: return a popup host (a CraBrowser created with
 /// a nil URL) so the popup keeps its opener relationship, or nil to block it.
 - (nullable CraBrowser *)browser:(CraBrowser *)browser popupHostForURL:(NSString *)url inBackground:(BOOL)background;
-/// Return a view to host DevTools in (Cra docks it inside the content card);
-/// nil makes CEF open its own DevTools window.
+/// The area DevTools dock in (Cra docks them inside the content card), asked before Chrome makes them.
 - (nullable NSView *)devToolsHostViewForBrowser:(CraBrowser *)browser;
-/// DevTools was created for docking (a host view was returned): `view.window`
-/// is CEF's hidden Alloy window, to be attached as a child window.
+/// DevTools were made: `view.window` is the borderless window that holds their frontend, to be docked in the
+/// page's card.
 - (void)browser:(CraBrowser *)browser didCreateDevToolsView:(NSView *)view;
 /// The DevTools browser closed (either mode).
 - (void)browserDidCloseDevTools:(CraBrowser *)browser;
@@ -142,7 +141,7 @@ CRA_EXPORT @interface CraSSLStatus : NSObject
 - (void)browser:(CraBrowser *)browser didUpdateDownload:(CraDownloadInfo *)download;
 /// Ask the user. `kinds` is a bitmask: 1 = camera, 2 = microphone,
 /// 4 = location, 8 = notifications, 16 = a type CraCEF has no bit for, and from
-/// 1 << 5 Chrome's other types (kPermissionKinds in CraCEF.mm, worded by CraCore's
+/// 1 << 5 Chrome's other types (kPermissionKinds in engine/chromium/cra/permission_prompt.mm, worded by CraCore's
 /// PermissionPrompt).
 - (void)browser:(CraBrowser *)browser requestsPermissionForOrigin:(NSString *)origin kinds:(NSUInteger)kinds completion:(void (^)(BOOL allowed))completion;
 - (void)browserDidReceiveFocus:(CraBrowser *)browser;
@@ -228,7 +227,7 @@ CRA_EXPORT @interface CraSSLStatus : NSObject
 /// `browser:didChangeAudible:` hold a quiet page audible.
 - (void)browser:(CraBrowser *)browser didChangeSoundPlaying:(BOOL)playing;
 /// Chrome's bars over the page changed (`infoBars`): "<extension> started debugging this browser" and the other
-/// yes/no bars Chrome shows in a tab. Only the Chromium engine reports them; on CEF Chrome draws its own.
+/// yes/no bars Chrome shows in a tab.
 - (void)browser:(CraBrowser *)browser didChangeInfoBars:(NSArray<NSDictionary<NSString *, id> *> *)infoBars;
 /// `hasCommittedLoad` changed: the main frame committed, or a new navigation started.
 - (void)browser:(CraBrowser *)browser didChangeCommittedLoad:(BOOL)committed;
@@ -240,17 +239,17 @@ CRA_EXPORT @interface CraSSLStatus : NSObject
 /// is left out): `url` is the address that failed.
 - (void)browser:(CraBrowser *)browser didFailLoadingURL:(NSString *)url errorCode:(NSInteger)errorCode;
 /// An extension asked to bring this page's tab to the front (chrome.tabs.update with
-/// active: true; scripts/cef-patches/extension-tab-activate.patch; on the engine also
+/// active: true; engine/chromium/patches/extension-tab-activate.patch; on the engine also
 /// chrome.windows.update with focused: true for its window's active tab,
 /// engine/chromium/patches/extension-window-focus.patch, #503), or with byPage the page
 /// did (window.focus(), or clients.focus() from a notification click; page-activate.patch).
 - (void)browserRequestsActivation:(CraBrowser *)browser byPage:(BOOL)byPage;
 /// The page's translate state changed, as JSON (CraCore's PageTranslation; GitHub #310,
-/// scripts/cef-patches/translate-ui.patch). Chromium shows no translate bubble of its own for
+/// engine/chromium/patches/translate-ui.patch). Chromium shows no translate bubble of its own for
 /// Cra's pages: Cra draws Arc's button, popover and toasts from this.
 - (void)browser:(CraBrowser *)browser didChangeTranslateState:(NSString *)state;
 /// The pop-ups Chromium's pop-up blocker holds back on the page changed: one was blocked, or the
-/// list was cleared by a navigation (scripts/cef-patches/blocked-popups.patch). `ids` and `urls`
+/// list was cleared by a navigation (engine/chromium/patches/blocked-popups.patch). `ids` and `urls`
 /// pair up, oldest first; both are empty when nothing is blocked (CraCore's BlockedPopups).
 - (void)browser:(CraBrowser *)browser didChangeBlockedPopups:(NSArray<NSNumber *> *)ids urls:(NSArray<NSString *> *)urls;
 /// Arc's Peek: a link the user clicked (`shiftClick` NO: before it navigates the page or
@@ -338,14 +337,14 @@ CRA_EXPORT @interface CraBrowser : NSObject
 @property (nonatomic, readonly, copy, nullable) NSString *profilePath;
 
 /// Pass a URL to create a browser now. Pass nil to create a popup host that
-/// adopts the next popup CEF gives it (see -browser:popupHostForURL:...).
+/// adopts the next popup Chromium gives it (see -browser:popupHostForURL:...).
 - (instancetype)initWithFrame:(NSRect)frame url:(nullable NSString *)url delegate:(nullable id<CraBrowserDelegate>)delegate;
 - (instancetype)initWithFrame:(NSRect)frame url:(nullable NSString *)url delegate:(nullable id<CraBrowserDelegate>)delegate
                     incognito:(BOOL)incognito;
 - (instancetype)initWithFrame:(NSRect)frame url:(nullable NSString *)url delegate:(nullable id<CraBrowserDelegate>)delegate
                     incognito:(BOOL)incognito profilePath:(nullable NSString *)profilePath;
 /// An extension's side panel page (`url`). Chromium counts every page Cra hosts as a tab; this
-/// one is marked as a side panel (Cra.extensionSidePanel, scripts/cef-patches) before it loads,
+/// one is marked as a side panel (Cra.extensionSidePanel, engine/chromium/cra/page_protocol.mm) before it loads,
 /// so that, as in Chrome, it has no tab: no `sender.tab` on its messages, `tabs.getCurrent()`
 /// gives undefined, and `runtime.getContexts()` lists it as SIDE_PANEL (GitHub #265).
 - (instancetype)initWithFrame:(NSRect)frame extensionSidePanelURL:(NSString *)url
@@ -381,12 +380,11 @@ CRA_EXPORT @interface CraBrowser : NSObject
 - (void)exitFullscreen;
 /// The page holds the keyboard with Esc in it (navigator.keyboard.lock() in full screen: a cloud desktop, a game).
 /// A press of Esc is then the page's, and only holding it leaves full screen, which Chrome does itself (its
-/// KeyboardLockController). NO on CEF and in WebKit.
+/// KeyboardLockController). NO in WebKit.
 @property (nonatomic, readonly) BOOL holdsEscapeKey;
 - (void)setFocused:(BOOL)focused;
 /// Chrome's bars over the page, top first: `id` (NSNumber), `message`, `ok` and `cancel` (button titles, when the
-/// bar has them), `link` (its link's title, when it has one) and `closeable` (an NSNumber: it has a ✕). Empty on
-/// CEF, which draws Chrome's own.
+/// bar has them), `link` (its link's title, when it has one) and `closeable` (an NSNumber: it has a ✕).
 @property (nonatomic, readonly) NSArray<NSDictionary<NSString *, id> *> *infoBars;
 /// A press on a bar of `infoBars`: "ok", "cancel", "link" or "close".
 - (void)infoBar:(NSInteger)identifier action:(NSString *)action;
@@ -410,11 +408,10 @@ CRA_EXPORT @interface CraBrowser : NSObject
 - (void)stopFinding:(BOOL)clearSelection;
 /// A Boost's colours (#602): the page draws every colour but its images through Arc's colorize, 6 comma-separated
 /// numbers (Boost.tint); nil or empty for none. Also for a page Chromium hasn't made yet.
-/// The engine only: CEF ignores it and its pages keep the Boost's CSS filter.
 - (void)setBoostTint:(nullable NSString *)tint;
 /// Mutes the page, also one Chromium hasn't made yet: it starts muted (#387).
 - (void)setAudioMuted:(BOOL)muted;
-/// Whether Chromium has the page muted (CefBrowserHost::IsAudioMuted), NO before it made it.
+/// Whether Chromium has the page muted (WebContents::IsAudioMuted), NO before it made it.
 - (BOOL)isAudioMuted;
 /// Pops the page's video out into Chromium's floating Picture in Picture
 /// window. Manual requests toggle (a second call brings the video back).
@@ -446,7 +443,7 @@ CRA_EXPORT @interface CraBrowser : NSObject
 /// ding, or Web Audio alone. The sidebar player makes no card for it, as Arc (#411).
 @property (nonatomic, readonly) BOOL hasUncontrollableSound;
 /// The engine sends `browser:didChangeMediaSessionState:controllable:` (Chrome's framework does,
-/// CEF and WebKit pages don't).
+/// WebKit pages don't).
 @property (nonatomic, readonly) BOOL reportsMediaSession;
 /// Play/pause the video in the Picture in Picture window.
 - (void)togglePictureInPicturePlayback;
@@ -484,12 +481,12 @@ CRA_EXPORT @interface CraBrowser : NSObject
 - (BOOL)uninstallExtension:(NSString *)extensionID NS_SWIFT_NAME(uninstallExtension(_:));
 /// "Always allow `origin` to open links of this type in the associated app" for `scheme`, kept in this page's profile as
 /// Chrome's external protocol dialog keeps it: that origin then opens the app without asking (GitHub #785). Only an
-/// origin Chrome may remember (appLinkOriginIsRememberable). Engine only; the CEF bridge does nothing.
+/// origin Chrome may remember (appLinkOriginIsRememberable).
 - (void)allowAppLinkScheme:(NSString *)scheme fromOrigin:(NSString *)origin NS_SWIFT_NAME(allowAppLink(scheme:fromOrigin:));
 /// Install Page as App… (Discussion #470): reads what installing this page as an app of its own would make, on the
 /// main queue: name (the manifest's, else the page's title), startURL, scope, hasManifest (NO for a site installed from
 /// its title and icon, as Safari's Add to Dock does) and icon (PNG data), or nil when it can't be installed. The
-/// install waits for -finishAppInstallNamed:. Engine only; the CEF bridge answers nil.
+/// install waits for -finishAppInstallNamed:.
 - (void)prepareAppInstall:(void (^)(NSDictionary<NSString *, id> *_Nullable info))completion
     NS_SWIFT_NAME(prepareAppInstall(_:));
 /// Installs it under `name` (nil cancels) in a window of its own and writes its launcher to ~/Applications/Cra Apps
@@ -536,13 +533,13 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 /// DevTools) instead of embedded Alloy views. Set before any browser exists.
 + (void)setChromeHosting:(BOOL)enabled;
 + (BOOL)chromeHosting;
-/// Whether pages can be made ahead for the next tab (SparePages): CEF's Chrome-style hosting and the Chromium engine.
+/// Whether pages can be made ahead for the next tab (SparePages).
 + (BOOL)supportsSparePages;
 /// The "Open Link in New Tab" item at the top of a page's context menu: its title and whether it
 /// opens its tab in the background. Read when a menu opens.
 + (void)setLinkMenuTitle:(NSString *)title opensInBackground:(BOOL)background;
 /// One of Chromium's strings in the language Chromium runs in, as its resource bundle has it
-/// (`$1` where a name goes, `&` before a mnemonic); nil before CEF is up. Chromium 159 has no
+/// (`$1` where a name goes, `&` before a mnemonic); nil before Chromium is up. Chromium 159 has no
 /// "Search $1 for Image": SearchWebForImage is that English template when Chromium runs in English, else nil.
 + (nullable NSString *)chromiumString:(CraChromiumString)string;
 /// Gets the Google Lens item's title when an image's menu opens (main thread) and gives the title
@@ -551,8 +548,7 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 /// Run in every frame of every page browser before the page's own scripts (and once in the
 /// document already loaded): `script` in the page's world, `isolatedScript` in the isolated
 /// world named `world` (invisible to the page). Set before browsers are created; set again (the filter
-/// lists' scriptlets changed, #845), pages already open run the new scripts from their next document on
-/// (the Chromium engine; CEF pages keep theirs until they are made again).
+/// lists' scriptlets changed, #845), pages already open run the new scripts from their next document on.
 + (void)setDocumentStartScript:(NSString *)script isolatedScript:(NSString *)isolatedScript world:(NSString *)world;
 /// Third-party ad and tracker blocking: subresource and subframe requests whose host
 /// (or a parent domain) is on the blocked list are cancelled when they are third-party
@@ -579,13 +575,13 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 @property (class, nonatomic, readonly) NSInteger websiteAppearance;
 /// Chrome's own Mode (chrome://settings/appearance) is the same setting: a choice made there
 /// calls `handler` on the main thread with its mode (0, 1 or 2, as above), and every profile
-/// already shows it (#630). Cra's own setWebsiteAppearance: doesn't call it. Not on CEF.
+/// already shows it (#630). Cra's own setWebsiteAppearance: doesn't call it.
 + (void)setWebsiteAppearanceChangeHandler:(nullable void (^)(NSInteger mode))handler;
 /// Engine-level Adaptive Dark Mode (Safari 27.3 design): darkens eligible light websites at paint time
 /// via Blink's DarkModeFilter per WebContents, with no DOM/CSS injection. `dark` is whether websites
 /// are in dark appearance, `everywhere` is the global switch, `sites` maps exact lowercase hosts to
 /// YES (force dark) / NO (keep light), and `lightSubdomainHosts` lists lowercase domains whose
-/// subdomains are kept light. Updates open pages live without reloading. Not on CEF.
+/// subdomains are kept light. Updates open pages live without reloading.
 + (void)setAdaptiveDarkMode:(BOOL)dark
                  everywhere:(BOOL)everywhere
                       sites:(NSDictionary<NSString *, NSNumber *> *)sites
@@ -617,7 +613,7 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 /// for each in the same order the profile folders that load it ("Default|Profile <id>", "*"
 /// for every profile), comma-separated; nil when every one loads in every profile.
 + (void)setExtensionPaths:(NSArray<NSString *> *)paths profiles:(nullable NSString *)profiles;
-/// `locale` is Chromium's application locale ("zh-CN"); nil leaves CEF's en-US.
+/// `locale` is Chromium's application locale ("zh-CN"); nil leaves Chromium's en-US.
 + (BOOL)initializeWithCachePath:(NSString *)cachePath
                  userAgentProduct:(NSString *)product
                           logPath:(NSString *)logPath
@@ -625,12 +621,12 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
                    useChromeStyle:(BOOL)useChromeStyle
                   useMockKeychain:(BOOL)useMockKeychain;
 /// Chromium features to turn on at start beside the engine's own (ChromiumStartFeatures), set before
-/// -runMessageLoop. The CEF bridge ignores them.
+/// -runMessageLoop.
 + (void)setEnabledFeatures:(NSArray<NSString *> *)features;
 /// Runs the Chromium-integrated AppKit run loop. Returns after -quitMessageLoop.
 + (void)runMessageLoop;
-/// Runs `block` once Chromium is up and before the app finishes launching: at once with CEF (initialize
-/// starts Chromium), from inside -runMessageLoop with Chrome's framework (ChromeMain starts it there).
+/// Runs `block` once Chromium is up and before the app finishes launching: from inside -runMessageLoop (ChromeMain
+/// starts it there).
 + (void)whenReady:(void (^)(void))block;
 + (void)quitMessageLoop;
 + (void)shutdown;
@@ -640,12 +636,11 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 /// The last incognito window closed: the next incognito page starts a fresh
 /// off-the-record profile (no cookies or storage carried over).
 + (void)endIncognitoSession;
-/// YES when another Cra is running and was told about this launch (exit quietly): after initialize
-/// fails with CEF, after -runMessageLoop returns with Chrome's framework.
+/// YES when another Cra is running and was told about this launch (exit quietly): after -runMessageLoop returns.
 + (BOOL)anotherInstanceWasNotified;
 /// Called in the running instance when another launch is handed over.
 + (void)setRelaunchHandler:(void (^)(NSArray<NSString *> *urls))handler;
-/// An extension's chrome.tabs.create (scripts/cef-patches/extension-tabs-create.patch): the
+/// An extension's chrome.tabs.create (engine/chromium/cra/bridge.mm): the
 /// handler gets the URL, the Chromium profile folder the extension runs in, whether the tab
 /// opens behind, and the page Chromium offers it through (the extension's current window).
 /// It returns the popup host (a CraBrowser made with a nil url) of the tab it opened, whose
@@ -713,20 +708,21 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 /// onto the screen, the ones that came up off every Cra window, and the last of those (GitHub #774).
 @property (class, nonatomic, readonly) NSString *pageWindowsReadout;
 /// "element=<0|1> shown=<0|1>" per profile's hidden Browser on the engine: whether Chrome finds the browser element its
-/// Settings look for, for cra://debug?hostBrowserView=. "no engine" on CEF.
+/// Settings look for, for cra://debug?hostBrowserView=.
 @property (class, nonatomic, readonly) NSString *pageHostBrowserViewReadout;
 /// "cra=<0|1> active=<0|1>" per profile's hidden Browser on the engine: whether the Cra window it rides along with is
 /// key or main in the active app, and whether Chrome paints it (and the bubbles on it) as active, for
-/// cra://debug?hostPaintsActive= (GitHub #1595). "no engine" on CEF.
+/// cra://debug?hostPaintsActive= (GitHub #1595).
 @property (class, nonatomic, readonly) NSString *pageHostPaintsActiveReadout;
 /// Scenarios only: hides (or shows again) each hidden Browser's view, so Chrome finds no browser element, as on the
-/// Mac where Clear browsing data's Cancel crashed. Does nothing on CEF.
+/// Mac where Clear browsing data's Cancel crashed.
 + (void)setPageHostBrowserViewsHidden:(BOOL)hidden;
 /// Scenarios only: a renderer process started inside the notice that the one before it ended, before Chrome's
 /// extensions system heard of the end; it CHECKed once that process launched (0.1.52 and 0.1.54 crash reports).
-/// Its steps go to Chrome's log ("renderer reuse: …"). Does nothing on CEF.
+/// Its steps go to Chrome's log ("renderer reuse: …").
 + (void)reuseRendererInsideExitNotice;
 + (NSString *)chromiumVersion;
+/// Empty: the engine isn't CEF. Kept for the bridge's ABI; nothing in the app asks.
 + (NSString *)cefVersion;
 /// YES when the browser-level DevTools pipe is up (it needs fds 3/4 free at start-up).
 + (BOOL)hasBrowserDevTools;
@@ -764,27 +760,27 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 /// Shared extensions (GitHub discussion #595): by profile folder name ("Default", "Profile <id>"), the extensions Cra
 /// keeps installed there. Chrome can't remove them then (chrome://extensions has no Remove, chrome.management.uninstall
 /// and the Web Store's "Remove from Chrome" are refused) and chrome://extensions says "Managed by Cra". Replaces the
-/// whole map; a profile that loads later takes its list as it loads. Does nothing on CEF.
+/// whole map; a profile that loads later takes its list as it loads.
 + (void)setManagedExtensionIDs:(NSDictionary<NSString *, NSArray<NSString *> *> *)idsByProfile;
 /// Installs a Chrome Web Store extension in a loaded profile (nil profilePath is Default), as Cra.installFromWebStore
 /// does in a page's: the store's signed CRX, no prompt, and the store's version may not ask for more than
 /// `manifestJSON` (the copy the person has). The completion gets nil once it is installed (or already was), else why
-/// not, on the main queue. This doesn't load the profile. Fails on CEF.
+/// not, on the main queue. This doesn't load the profile.
 + (void)installWebStoreExtension:(NSString *)extensionID manifest:(NSString *)manifestJSON
                      profilePath:(nullable NSString *)profilePath
                       completion:(void (^)(NSString * _Nullable error))completion;
 /// Uninstalls an extension from a loaded profile (nil profilePath is Default) with its data, as chrome://extensions'
 /// Remove does, without asking. NO when the profile hasn't loaded (this doesn't load it), the extension isn't there,
-/// or a policy keeps it: take it out of setManagedExtensionIDs first. NO on CEF.
+/// or a policy keeps it: take it out of setManagedExtensionIDs first.
 + (BOOL)uninstallExtension:(NSString *)extensionID profilePath:(nullable NSString *)profilePath
     NS_SWIFT_NAME(uninstallExtension(_:profilePath:));
 /// Shared extensions whose data comes from one profile (discussion #595's follow-up): by extension ID, a dictionary
 /// with "home" (the profile folder it was set up in) and "profiles" (the folders sharing it, home among them). In those
 /// profiles the extension's chrome.storage.local and .sync read and write the home's, and storage.onChanged reaches it
-/// in all of them; websites' cookies and logins stay each profile's own. Replaces the whole map. Does nothing on CEF.
+/// in all of them; websites' cookies and logins stay each profile's own. Replaces the whole map.
 + (void)setSharedExtensionStorage:(NSDictionary<NSString *, NSDictionary<NSString *, id> *> *)homes;
 /// Turns an extension on or off in a loaded profile (nil profilePath is Default), as chrome://extensions' switch does.
-/// NO when the profile hasn't loaded (this doesn't load it) or the extension isn't there. NO on CEF.
+/// NO when the profile hasn't loaded (this doesn't load it) or the extension isn't there.
 + (BOOL)setExtensionEnabled:(NSString *)extensionID enabled:(BOOL)enabled profilePath:(nullable NSString *)profilePath
     NS_SWIFT_NAME(setExtensionEnabled(_:enabled:profilePath:));
 /// A profile's pref as Chromium holds it now (nil profilePath is Default), as JSON: how Cra reads
@@ -800,10 +796,10 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 /// The sites a profile lets open a kind of link (navigator.registerProtocolHandler: Gmail for mailto:, GitHub #1103),
 /// as chrome://settings/handlers lists them: the allowed ones by scheme, then the ones turned down. Each row: scheme,
 /// url (the site's address, %s for the link), host, isDefault (links of that kind go to it), blocked (turned down: it
-/// doesn't ask again). nil profilePath is Default. Empty when the profile hasn't loaded, and on CEF.
+/// doesn't ask again). nil profilePath is Default. Empty when the profile hasn't loaded.
 + (NSArray<NSDictionary<NSString *, id> *> *)linkHandlersForProfile:(nullable NSString *)profilePath;
 /// Forgets a row of linkHandlersForProfile: an allowed site stops opening that kind of link, a turned-down one may ask
-/// again. NO when the profile hasn't loaded or the row isn't there, and on CEF.
+/// again. NO when the profile hasn't loaded or the row isn't there.
 + (BOOL)removeLinkHandler:(NSString *)scheme url:(NSString *)url blocked:(BOOL)blocked
               profilePath:(nullable NSString *)profilePath NS_SWIFT_NAME(removeLinkHandler(_:url:blocked:profilePath:));
 /// The profile's Chromium history (nil profilePath is Default) searched for `text`, as Arc's command bar asks
@@ -840,7 +836,7 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 + (void)setExtensionSettingsChangeHandler:(nullable void (^)(void))handler;
 @end
 
-/// NSApplication subclass CEF requires (CefAppProtocol). Set as
+/// NSApplication subclass Chrome's framework requires (CRA_APPLICATION_SUPERCLASS above). Set as
 /// NSPrincipalClass and created with +sharedApplication before anything else.
 CRA_EXPORT @interface CraApplication : CRA_APPLICATION_SUPERCLASS
 /// How many requests to bring Cra to the front, made while it was in the background, went

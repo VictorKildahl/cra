@@ -1,6 +1,6 @@
 #!/bin/bash
 # Every test that runs without Chromium, a window server session or a profile: what CI runs
-# on each pull request. Seconds, and no vendor/cef needed.
+# on each pull request. Seconds, and no vendor/engine needed.
 #   scripts/test.sh           all of them
 #   scripts/test.sh core      only Packages/CraCore (swift test)
 # A new harness is one more `suite` line below.
@@ -134,8 +134,7 @@ if [ "${1:-}" != core ]; then
   suite "MCP transport" scripts/test-mcp-transport.sh
   suite "MCP bridge in an agent's sandbox (crash-mcp-bridge-sandboxed-launch)" scripts/test-mcp-bridge-launch.sh
   suite "MCP agent row" scripts/test-mcp-agent-row.sh
-  suite "CEF download" python3 Tests/test_cef_download.py
-  suite "CEF update check" python3 Tests/test_cef_update_check.py
+  suite "Release download" python3 Tests/test_release_download.py
   suite "Sponsors" python3 Tests/test_sponsors.py
   suite "CI retry of jobs no runner took" python3 Tests/test_ci_unstarted_jobs.py
   suite "Harness compile cache" scripts/test-harness-cache.sh

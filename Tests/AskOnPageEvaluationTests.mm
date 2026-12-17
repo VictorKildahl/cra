@@ -1,9 +1,6 @@
 #import <Foundation/Foundation.h>
 
 // Only the transport is controlled. The production isolated-evaluate methods are included verbatim.
-#define CEF_REQUIRE_UI_THREAD() do {} while (0)
-static const int TID_UI = 0;
-static bool CefCurrentlyOn(int) { return true; }
 @interface CraBrowser : NSObject
 @property(nonatomic, strong) NSMutableArray<NSDictionary*>* pending;
 - (void)sendDevToolsMethod:(NSString*)method params:(NSString*)params completion:(void (^)(NSString*, NSString*))completion;

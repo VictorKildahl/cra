@@ -22,12 +22,12 @@ def download(url, destination, accept=None):
 
 def fetch(url, destination):
     # Keep any existing archive intact until either download path has succeeded.
-    with tempfile.TemporaryDirectory(prefix="cef-download-", dir=destination.parent) as folder:
+    with tempfile.TemporaryDirectory(prefix="cra-download-", dir=destination.parent) as folder:
         archive = Path(folder) / "archive"
         try:
             download(url, archive)
         except subprocess.CalledProcessError:
-            # A custom CEF_URL must never silently become a different Cra build.
+            # A custom URL must never silently become a different Cra build.
             release = re.fullmatch(r"https://github\.com/VictorKildahl/cra/releases/download/([^/?#]+)/([^/?#]+)", url)
             if release is None:
                 raise
@@ -38,27 +38,27 @@ def fetch(url, destination):
             assets = json.loads(metadata.read_text())["assets"]
             asset = next((item for item in assets if item.get("name") == name), None)
             if asset is None:
-                raise ValueError("The requested CEF asset is absent from the release.")
+                raise ValueError("The requested asset is absent from the release.")
             digest = asset.get("digest", "")
             if not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
-                raise ValueError("The CEF asset has no verifiable SHA-256 digest.")
+                raise ValueError("The asset has no verifiable SHA-256 digest.")
             identifier = asset.get("id")
             if type(identifier) is not int or identifier <= 0:
-                raise ValueError("The CEF asset ID is invalid.")
+                raise ValueError("The asset ID is invalid.")
             download(API + "/releases/assets/" + str(identifier), archive, "application/octet-stream")
             checksum = hashlib.sha256()
             with archive.open("rb") as source:
                 for chunk in iter(lambda: source.read(1024 * 1024), b""):
                     checksum.update(chunk)
             if "sha256:" + checksum.hexdigest() != digest:
-                raise ValueError("The CEF API download failed SHA-256 verification.")
+                raise ValueError("The API download failed SHA-256 verification.")
         archive.replace(destination)
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
-        sys.exit("Usage: download-cef.py URL DESTINATION")
+        sys.exit("Usage: download-release.py URL DESTINATION")
     try:
         fetch(sys.argv[1], Path(sys.argv[2]))
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
-        sys.exit("CEF download failed: " + str(error))
+        sys.exit("Download failed: " + str(error))

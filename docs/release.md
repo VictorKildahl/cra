@@ -436,7 +436,7 @@ ungoogled-chromium's and the branding in the tree. Publish both CPUs into one pr
 build of the same Chrome version.
 
 **A release ships an engine with every Chrome security fix.** Pushing a `vX.Y.Z` tag from Claude Code runs
-`scripts/check-cef-release-hook.sh` (the CEF-era name), which stops the push when `ENGINE_VERSION` lacks a security
+`scripts/check-engine-release-hook.sh`, which stops the push when `ENGINE_VERSION` lacks a security
 fix Chrome stable has shipped or the stable Mac build Google serves is newer, or when the pinned release lacks the
 arm64 or the Intel archive. The check reads each CVE in the Chrome Releases posts and looks for its bug in
 Chromium's commits, so an engine on a newer Beta branch is checked too (on 159.0.8154.13 Beta, the old number
@@ -450,9 +450,6 @@ that no longer applies is rebased in `engine/chromium/patches` (`apply.sh` names
 each CPU, the scenarios on the new build (`scripts/scenario.sh web-features` first), `publish-engine.sh` and the new
 pin. `build-chromium.sh apply` and `publish-engine.sh` stop when the new Chrome has a page hook
 (`WebContentsDelegate` method) that `Tests/web-features.tsv` doesn't map ([web-features.md](web-features.md)).
-
-`CRA_ENGINE=cef` still builds and releases on CEF (Cra's own CEF build: `scripts/build-cef.sh`,
-`scripts/cef-patches`, `scripts/publish-cef.sh`, `scripts/fetch-cef.sh`, and CEF's own release checks).
 
 ## Homebrew
 

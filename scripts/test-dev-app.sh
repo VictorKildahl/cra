@@ -1,8 +1,7 @@
 #!/bin/bash
 # scripts/dev.sh puts CraDev.app together on made-up binaries, engine and Sparkle (CRA_DEV_BIN, --bundle), in a copy of
-# the repo's layout: on Chrome's framework (the default since the engine switch) it takes the framework's own helpers
-# and builds no CraDev Helper apps (it copied a CraHelper the engine build doesn't make, and failed), and on CEF it
-# still does. A second run keeps the bundle; another engine rebuilds it.
+# the repo's layout: it takes the framework's own helpers and builds no CraDev Helper apps (it copied a CraHelper the
+# engine build doesn't make, and failed). A second run keeps the bundle; another engine rebuilds it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
@@ -16,7 +15,7 @@ PB=/usr/libexec/PlistBuddy
 
 mkdir -p "$T/scripts" "$T/resources" "$T/bin"
 cp scripts/dev.sh scripts/helper-entitlements.sh "$T/scripts/"
-for f in Info.plist Helper-Info.plist DockTile-Info.plist Cra.entitlements CraHelperJIT.entitlements CraHelperPlugin.entitlements; do
+for f in Info.plist DockTile-Info.plist Cra.entitlements CraHelperJIT.entitlements CraHelperPlugin.entitlements; do
   cp "resources/$f" "$T/resources/$f"
 done
 echo 'int main(void) { return 0; }' > "$T/main.c"
@@ -41,7 +40,7 @@ versioned() {  # versioned <framework dir> <version> <name>
   ln -s Versions/Current/Resources "$fw/Resources"
 }
 
-marked "$T/bin/Cra" built-cra-main; exe "$T/bin/CraPluginHost"; marked "$T/bin/CraHelper" built-cra-helper; dylib "$T/bin/libCraDockTile.dylib"
+marked "$T/bin/Cra" built-cra-main; exe "$T/bin/CraPluginHost"; dylib "$T/bin/libCraDockTile.dylib"
 
 SP="$T/vendor/sparkle/Sparkle.framework"
 versioned "$SP" B Sparkle
@@ -66,8 +65,7 @@ echo "https://example.invalid/engine-1" > "$ENG/.cra-source"
 
 APP="$T/build/CraDev.app"
 # Two minutes at most: a dev.sh that can't build waits for a save instead of failing.
-limited() { perl -e 'alarm 120; exec @ARGV' "$@"; }
-dev() { env -u CRA_ENGINE CRA_DEV_BIN="$T/bin" CRA_ENGINE_FRAMEWORKS="$ENG" perl -e 'alarm 120; exec @ARGV' "$T/scripts/dev.sh" --bundle 2>&1; }
+dev() { env CRA_DEV_BIN="$T/bin" CRA_ENGINE_FRAMEWORKS="$ENG" perl -e 'alarm 120; exec @ARGV' "$T/scripts/dev.sh" --bundle 2>&1; }
 
 out="$(dev)" || fail "the engine build failed: $out"
 [ "$($PB -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")" = CraDev ] || fail "the executable isn't CraDev"
@@ -99,17 +97,4 @@ echo "https://example.invalid/engine-2" > "$ENG/.cra-source"
 out="$(dev)" || fail "the build on a new engine failed: $out"
 grep -q '^Creating ' <<<"$out" || fail "a new engine wasn't copied"
 
-# CEF, while CRA_ENGINE=cef builds remain: its framework, and CraHelper as CraDev's five helpers.
-CEF="$T/vendor/cef/Release/Chromium Embedded Framework.framework"
-dylib "$CEF/Chromium Embedded Framework"
-plist "$CEF/Resources/Info.plist" "Chromium Embedded Framework" test.cef FMWK
-dylib "$CEF/Libraries/libEGL.dylib"
-echo "https://example.invalid/cef-1" > "$T/vendor/cef/.cra-source"
-out="$(CRA_ENGINE=cef CRA_DEV_BIN="$T/bin" limited "$T/scripts/dev.sh" --bundle 2>&1)" || fail "the CEF build failed: $out"
-[ -f "$APP/Contents/Frameworks/Chromium Embedded Framework.framework/Chromium Embedded Framework" ] || fail "no CEF framework"
-[ -e "$APP/Contents/Frameworks/Cra Framework.framework" ] && fail "the CEF bundle kept the engine's framework"
-for s in "" " (Alerts)" " (GPU)" " (Plugin)" " (Renderer)"; do
-  carries "$APP/Contents/Frameworks/CraDev Helper$s.app/Contents/MacOS/CraDev Helper$s" built-cra-helper ||
-    fail "no CraDev Helper$s on CEF"
-done
-echo "Dev app: CraDev on the engine with its own helpers (none of Cra's), kept when unchanged, its Dock tile plist refreshed, remade for a new engine; CEF still gets its five"
+echo "Dev app: CraDev on the engine with its own helpers (none of Cra's), kept when unchanged, its Dock tile plist refreshed, remade for a new engine"

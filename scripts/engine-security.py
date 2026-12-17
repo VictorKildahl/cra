@@ -60,7 +60,7 @@ Version = tuple
 
 
 class Unreadable(Exception):
-    """A source could not be read. The message starts with "Could not read" (scripts/check-cef-release-hook.sh)."""
+    """A source could not be read. The message starts with "Could not read" (scripts/check-engine-release-hook.sh)."""
 
 
 def version(text: str) -> Version:

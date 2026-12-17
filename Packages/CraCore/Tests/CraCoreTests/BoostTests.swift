@@ -39,13 +39,12 @@ struct BoostTests {
     /// included, and the boost still recolours the page; only Cra's Chromium engine leaves images alone (#602).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1016"))
     func onlyTheChromiumEngineDrawsTheTintAroundImages() {
-        #expect(Boost.engineDrawsTint(chromiumEngine: true, webKitPage: false))
-        #expect(!Boost.engineDrawsTint(chromiumEngine: true, webKitPage: true), "a WebKit tab keeps the stylesheet's tint")
-        #expect(!Boost.engineDrawsTint(chromiumEngine: false, webKitPage: false), "so does a CEF build")
+        #expect(Boost.engineDrawsTint(webKitPage: false))
+        #expect(!Boost.engineDrawsTint(webKitPage: true), "a WebKit tab keeps the stylesheet's tint")
         var b = Boost(host: "netflix.com")
         b.hue = 0.3
         b.strength = 0.5
-        #expect(b.stylesheet(engineTints: Boost.engineDrawsTint(chromiumEngine: true, webKitPage: true)).contains("sepia("),
+        #expect(b.stylesheet(engineTints: Boost.engineDrawsTint(webKitPage: true)).contains("sepia("),
                 "the WebKit tab's page still takes the tint")
     }
 

@@ -5,8 +5,7 @@
 #   scripts/dev.sh --once    build and launch once, logs in this terminal
 #   scripts/dev.sh --bundle  build build/CraDev.app and stop, without launching it
 #   CRA_DATA_DIR=<dir> scripts/dev.sh    use another profile (default build/dev-data)
-#   CRA_ENGINE=cef scripts/dev.sh        on CEF (vendor/cef), as scripts/build.sh builds it
-#   CRA_DEV_BIN=<dir>        take Cra, CraPluginHost and libCraDockTile.dylib (and CraHelper on CEF)
+#   CRA_DEV_BIN=<dir>        take Cra, CraPluginHost and libCraDockTile.dylib
 #                            from <dir> instead of compiling, and the engine from CRA_ENGINE_FRAMEWORKS
 #                            without fetching it (scripts/test-dev-app.sh)
 # CraDev is its own app (executable name, bundle id, profile), so it runs next to the
@@ -24,29 +23,15 @@ PB=/usr/libexec/PlistBuddy
 PID=""
 MODE="${1:-}"
 
-ENGINE="${CRA_ENGINE:-chromium}"
-if [ "$ENGINE" = cef ]; then
-  FW_NAME="Chromium Embedded Framework"
-  FW_SRC="$ROOT/vendor/cef/Release/$FW_NAME.framework"
-  ENGINE_SOURCE="$ROOT/vendor/cef/.cra-source"
-  SCRATCH="$ROOT/.build/dev"
-  FETCH=scripts/fetch-cef.sh
-else
-  # Package.swift reads both: Chrome's framework and no CraHelper (its helpers come inside it).
-  export CRA_ENGINE=chromium CRA_ENGINE_FRAMEWORKS="${CRA_ENGINE_FRAMEWORKS:-$ROOT/vendor/engine}"
-  FW_NAME="Cra Framework"
-  FW_SRC="$CRA_ENGINE_FRAMEWORKS/$FW_NAME.framework"
-  ENGINE_SOURCE="$CRA_ENGINE_FRAMEWORKS/.cra-source"
-  # Its own SwiftPM folder: Package.swift differs between the engines.
-  SCRATCH="$ROOT/.build/dev-engine"
-  FETCH=scripts/fetch-engine.sh
-fi
+# Package.swift reads it: Chrome's framework, whose helpers come inside it.
+export CRA_ENGINE_FRAMEWORKS="${CRA_ENGINE_FRAMEWORKS:-$ROOT/vendor/engine}"
+FW_NAME="Cra Framework"
+FW_SRC="$CRA_ENGINE_FRAMEWORKS/$FW_NAME.framework"
+ENGINE_SOURCE="$CRA_ENGINE_FRAMEWORKS/.cra-source"
+SCRATCH="$ROOT/.build/dev-engine"
+FETCH=scripts/fetch-engine.sh
 STAMP="$SCRATCH/.dev-stamp"
 FW="$APP/Contents/Frameworks/$FW_NAME.framework"
-
-# CEF's helpers, which Cra builds (CraHelper): "<name suffix>|<plist suffix>", as in scripts/build.sh.
-HELPERS=("|" " (Alerts)|.alerts" " (GPU)|.gpu" " (Plugin)|.plugin" " (Renderer)|.renderer")
-[ "$ENGINE" = cef ] || HELPERS=()
 
 # A helper, ad-hoc signed with the entitlements a release gives it (scripts/helper-entitlements.sh, #1793).
 sign_helper() {
@@ -68,23 +53,19 @@ bootstrap() {
   echo -n "APPL????" > "$APP/Contents/PkgInfo"
   [ -f resources/AppIcon.icns ] && cp resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
   cp -cRp "$FW_SRC" "$FW" 2>/dev/null || ditto "$FW_SRC" "$FW" || return 1
-  if [ "$ENGINE" = cef ]; then
-    find "$FW/Libraries" -name '*.dylib' -exec codesign --force --sign - {} \; 2>/dev/null || return 1
-  else
-    # As scripts/build.sh: Chrome's helpers take Cra's .icns, not Chromium's icon from their asset catalog, and are
-    # signed before the framework. Libraries is a symlink into Versions/<version>, hence the slash.
-    for helper in "$FW/Versions/"*/Helpers/*.app; do
-      rm -f "$helper/Contents/Resources/Assets.car"
-      $PB -c "Delete :CFBundleIconName" "$helper/Contents/Info.plist" 2>/dev/null || true
-    done
-    find "$FW/Libraries/" -name '*.dylib' -exec codesign --force --sign - {} \; 2>/dev/null || return 1
-    for h in "$FW"/Versions/Current/Helpers/*; do
-      case "$h" in
-        *.app) sign_helper "$h" || return 1 ;;
-        *) codesign --force --sign - "$h" || return 1 ;;
-      esac
-    done
-  fi
+  # As scripts/build.sh: Chrome's helpers take Cra's .icns, not Chromium's icon from their asset catalog, and are
+  # signed before the framework. Libraries is a symlink into Versions/<version>, hence the slash.
+  for helper in "$FW/Versions/"*/Helpers/*.app; do
+    rm -f "$helper/Contents/Resources/Assets.car"
+    $PB -c "Delete :CFBundleIconName" "$helper/Contents/Info.plist" 2>/dev/null || true
+  done
+  find "$FW/Libraries/" -name '*.dylib' -exec codesign --force --sign - {} \; 2>/dev/null || return 1
+  for h in "$FW"/Versions/Current/Helpers/*; do
+    case "$h" in
+      *.app) sign_helper "$h" || return 1 ;;
+      *) codesign --force --sign - "$h" || return 1 ;;
+    esac
+  done
   codesign --force --sign - "$FW" || return 1
   cp -cRp "$ROOT/vendor/sparkle/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework" 2>/dev/null || \
     ditto "$ROOT/vendor/sparkle/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework" || return 1
@@ -93,15 +74,6 @@ bootstrap() {
   codesign --force --sign - "$sparkle/Versions/B/Autoupdate" || return 1
   codesign --force --sign - "$sparkle/Versions/B/Updater.app" || return 1
   codesign --force --sign - "$sparkle" || return 1
-  for entry in "${HELPERS[@]+"${HELPERS[@]}"}"; do
-    local ns="${entry%%|*}" ps="${entry#*|}"
-    local helper="$APP/Contents/Frameworks/$NAME Helper$ns.app"
-    mkdir -p "$helper/Contents/MacOS"
-    sed -e "s/__NAME_SUFFIX__/$ns/g" -e "s/__PLIST_SUFFIX__/$ps/g" -e "s/__VERSION__/0.0.0-dev/" -e "s/__BUILD__/0/" \
-        -e "s/Cra Helper/$NAME Helper/g" -e "s/dk\.kildahl\.cra\.helper/dk.kildahl.cra.dev.helper/" \
-        resources/Helper-Info.plist > "$helper/Contents/Info.plist"
-    echo -n "APPL????" > "$helper/Contents/PkgInfo"
-  done
   cp "$ENGINE_SOURCE" "$APP/Contents/Resources/engine-source" || return 1
   cp "$ROOT/vendor/sparkle/VERSION" "$APP/Contents/Resources/sparkle-version" || return 1
 }
@@ -116,7 +88,6 @@ dev_app_running() {
 # The engine and the bundle need rebuilding: a missing piece, or another engine or Sparkle than the bundle has.
 needs_bootstrap() {
   [ -f "$FW/$FW_NAME" ] && [ -d "$APP/Contents/Frameworks/Sparkle.framework" ] || return 0
-  if [ "$ENGINE" = cef ]; then [ -d "$APP/Contents/Frameworks/$NAME Helper.app" ] || return 0; fi
   cmp -s "$ENGINE_SOURCE" "$APP/Contents/Resources/engine-source" || return 0
   cmp -s "$ROOT/vendor/sparkle/VERSION" "$APP/Contents/Resources/sparkle-version" || return 0
   return 1
@@ -146,14 +117,6 @@ build() {
     return 1
   fi
   if needs_bootstrap; then bootstrap || return 1; fi
-  for entry in "${HELPERS[@]+"${HELPERS[@]}"}"; do
-    local ns="${entry%%|*}"
-    local helper="$APP/Contents/Frameworks/$NAME Helper$ns.app"
-    if ! cmp -s "$bin/CraHelper" "$helper/Contents/MacOS/$NAME Helper$ns"; then
-      cp "$bin/CraHelper" "$helper/Contents/MacOS/$NAME Helper$ns" || return 1
-      sign_helper "$helper" || return 1
-    fi
-  done
   cp "$bin/Cra" "$APP/Contents/MacOS/$NAME" || return 1
   cp "$bin/CraPluginHost" "$APP/Contents/MacOS/CraPluginHost" || return 1
   codesign --force --sign - "$APP/Contents/MacOS/CraPluginHost" || return 1

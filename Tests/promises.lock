@@ -2029,7 +2029,7 @@
 #886   Tests/PictureInPictureOverlayTests.swift::playbackKeysGoToTheVideo  6f5e5ebbed34
 #886   Tests/Scenarios/pip-playback-keys.scenario  b64570b83275
 #888   Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::reduceTransparencyLetsNothingThrough  a63e6bb353bf
-#895   Packages/CraCore/Tests/CraCoreTests/DownloadListTests.swift::quietDownloadWithoutItsFileIsNotCancelledOnTheEngine  96045abc4374
+#895   Packages/CraCore/Tests/CraCoreTests/DownloadListTests.swift::quietDownloadWithoutItsFileIsNotCancelledOnTheEngine  50fba39df20b
 #895   Tests/Scenarios/download-quiet-not-cancelled.scenario  578affc41c22
 #896   Packages/CraCore/Tests/CraCoreTests/DownloadsTrayHoverTests.swift::aClosedListLightsNothing  03c95f92e7f7
 #896   Packages/CraCore/Tests/CraCoreTests/DownloadsTrayHoverTests.swift::aRowLightsUpUnderThePointerAndLooksPickedWhilePressed  79f03811104e
@@ -2314,7 +2314,7 @@
 #1015  Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::switchingFromBehindIsASettingThatTakesEveryClick  2f3ef62ae612
 #1015  Tests/Scenarios/sidebar-row-click-behind-setting.scenario  5576a140bd05
 #1015  Tests/Scenarios/sidebar-row-click-behind.scenario  90e1844374ab
-#1016  Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::onlyTheChromiumEngineDrawsTheTintAroundImages  9ae380d1c9b1
+#1016  Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::onlyTheChromiumEngineDrawsTheTintAroundImages  5f8bdefb5504
 #1018  Packages/CraCore/Tests/CraCoreTests/PickedTabsPinTests.swift::picksAlreadyThereStay  dc01c6823bda
 #1018  Packages/CraCore/Tests/CraCoreTests/PickedTabsPinTests.swift::pinningTakesEveryPickInOrder  ee3679797c70
 #1018  Packages/CraCore/Tests/CraCoreTests/PickedTabsPinTests.swift::unpinningTakesEveryPickBottomFirst  71056d6879f5
@@ -3982,7 +3982,6 @@ crash-helper-bare-launch Tests/Scenarios/helper-launched-bare.scenario  51681ccd
 crash-hidden-page-closed-in-callback Tests/Scenarios/hidden-page-closes-in-callback.scenario  3e9967b994ed
 crash-mcp-bridge-closed-stderr Tests/MCPTransportTests.swift::bridgeWithoutStderr  28bfe7ac9a93
 crash-mcp-bridge-sandboxed-launch Tests/MCPBridgeLaunchTests.swift::bundledFrameworksLinkWeakly  1a6244bf8497
-crash-mcp-bridge-sandboxed-launch Tests/MCPBridgeLaunchTests.swift::cefBridgeLinksWeakly  4ed9996b26d1
 crash-mcp-bridge-sandboxed-launch Tests/MCPBridgeLaunchTests.swift::checkCatchesAStrongLink  e20973648378
 crash-notifications-no-bundle-id Packages/CraCore/Tests/CraCoreTests/ChromiumStartFeaturesTests.swift::withoutABundleIdentifierPageBannersLeaveUNUserNotificationCenterAlone  55e1d72160e4
 crash-notifications-no-bundle-id Tests/Scenarios/notifications-without-bundle-id.scenario  7f7b44c2f330
