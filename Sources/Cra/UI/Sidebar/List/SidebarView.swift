@@ -975,7 +975,7 @@ final class SidebarTopBarView: NSView {
                         history: BackForwardMenu.Direction? = nil, action: @escaping () -> Void) -> SidebarGlyphButton {
         let b = buttons[key] ?? {
             let b = SidebarGlyphButton(symbol: symbol, size: size, height: height, iconSize: iconSize, weight: weight, help: help, colors: colors, action: action)
-            b.fadesOnHover = true
+            b.hoverFade = .button
             roundSidebarButton(b.layer)
             buttons[key] = b
             addSubview(b)
@@ -1766,7 +1766,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             shownItems.append(item)
         }
         for v in accessories {
-            (v as? SidebarGlyphButton)?.fadesOnHover = true
+            (v as? SidebarGlyphButton)?.hoverFade = .button
             accessoryStrip.addSubview(v)
         }
         showAccessoryStrip(true, animated: animated)
@@ -2197,7 +2197,7 @@ final class SpaceDockView: NSView {
         plus = SidebarGlyphButton(symbol: "plus", size: 32, height: 32, iconSize: 14, help: "", colors: SidebarColors(), action: {})
         super.init(frame: .zero)
         Self.all.add(self)
-        plus.fadesOnHover = true
+        plus.hoverFade = .button
         roundSidebarButton(plus.layer)
         plus.setMenuOpen(false)
         plus.action = { [weak self] in self?.toggleCreationMenu() }
