@@ -2642,6 +2642,7 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   BOOL _pendingFocus;
   // The saved back and forward list the page opens with (GitHub #273), until it has gone in.
   NSDictionary<NSString*, id>* _pendingHistory;
+  __weak CraBrowser* _duplicateSource;
   // An extension's side panel page (initWithFrame:extensionSidePanelURL:…).
   BOOL _sidePanel;
   // A spare page's contents, made ahead and kept out of the tab strip (so out of extensions' sight) until a tab
@@ -2706,6 +2707,16 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
 - (instancetype)initSpareWithFrame:(NSRect)frame profilePath:(NSString*)profilePath {
   _isSpare = YES;
   return [self initWithFrame:frame url:@"" delegate:nil incognito:NO profilePath:profilePath history:nil];
+}
+
+- (instancetype)initWithFrame:(NSRect)frame
+                          url:(NSString*)url
+                     delegate:(id<CraBrowserDelegate>)delegate
+                    incognito:(BOOL)incognito
+                  profilePath:(NSString*)profilePath
+                  duplicating:(CraBrowser*)source {
+  _duplicateSource = source;
+  return [self initWithFrame:frame url:url delegate:delegate incognito:incognito profilePath:profilePath history:nil];
 }
 
 - (instancetype)initWithFrame:(NSRect)frame
@@ -2787,6 +2798,15 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
     return;
   }
   std::unique_ptr<content::WebContents> made = content::WebContents::Create(params);
+  CraBrowser* source = _duplicateSource;
+  _duplicateSource = nil;
+  if (source && source->_contents && source->_contents->GetBrowserContext() == profile &&
+      source->_contents->GetLastCommittedURL() == GURL(UTF8(_pendingURL))) {
+    // As in WebContentsImpl::Clone, CopyStateFrom clones each session storage namespace
+    // independently. Keep Cra's initial visibility and install the copy before any load.
+    made->GetController().CopyStateFrom(&source->_contents->GetController(), /*needs_reload=*/true);
+    _pendingURL = nil;
+  }
   [self applyCanvasBaseTo:made.get()];
   if (_sidePanel) {
     extensions::SetViewType(made.get(), extensions::mojom::ViewType::kExtensionSidePanel);
@@ -2806,6 +2826,10 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   host->browser()->GetTabStripModel()->AppendWebContents(std::move(made), /*foreground=*/false);
   g_adding_own_page = false;
   [self contentsCreated:contents];
+  if (!_pendingURL && contents->GetController().NeedsReload()) {
+    contents->GetController().LoadIfNecessary();
+    return;
+  }
   if (_pendingHistory) {
     NSDictionary* history = _pendingHistory;
     _pendingHistory = nil;
