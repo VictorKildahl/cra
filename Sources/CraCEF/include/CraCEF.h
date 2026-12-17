@@ -208,6 +208,13 @@ CRA_EXPORT @interface CraSSLStatus : NSObject
 /// extension or its profile went), and `completion` then does nothing. Only the Chromium engine asks.
 - (void (^_Nullable)(void))browser:(CraBrowser *)browser asksExtensionInstall:(NSDictionary<NSString *, id> *)prompt
     icon:(nullable NSImage *)icon acceptDelay:(NSTimeInterval)acceptDelay completion:(void (^)(BOOL accepted))completion;
+/// Chromium's "Save password?" for this page, about to show (#1513): the prompt as CraCore's PasswordSavePrompt reads it
+/// (keys in PasswordSavePrompt.Key). Return a block that takes Cra's sheet down, and call `completion` once with a
+/// PasswordSavePrompt.Answer raw value; return nil to leave the prompt to Chromium's bubble. Chromium calls the block
+/// when it takes the prompt away (the page navigated or closed, or another prompt came), and `completion` then does
+/// nothing. Only the Chromium engine asks.
+- (void (^_Nullable)(void))browser:(CraBrowser *)browser asksPasswordSave:(NSDictionary<NSString *, id> *)prompt
+    completion:(void (^)(NSInteger answer))completion;
 /// A page made with a saved history (-initWithFrame:…history:): `count` entries went in, or
 /// `error` says why none did and the page loaded its address instead.
 - (void)browser:(CraBrowser *)browser didRestoreHistoryEntries:(NSInteger)count error:(nullable NSString *)error;

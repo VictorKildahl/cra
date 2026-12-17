@@ -41,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var isRelaunching = false
     private lazy var extensionsMenu = ExtensionsMenu(app: self)
     lazy var extensionInstallPrompts = ExtensionInstallPrompts(clock: composition.clock)
+    let passwordSavePrompts = PasswordSavePrompts()
     private lazy var spacesMenu = SpacesMenu(app: self)
     /// Arc's Little Arc windows: small, sidebar-less, disposable (see LittleWindowController).
     private(set) var littleWindows: [LittleWindowController] = []
@@ -1409,6 +1410,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             return nil
         }
         CraLog.note("extension install asked \(name): \(extensionInstallPrompts.readout())")
+        return { [weak dialog] in dialog?.close() }
+    }
+
+    /// Chromium's "Save password?" for a page in `window` (#1513), as the engine hands it over (`browser:asksPasswordSave:…`
+    /// in CraCEF.h) or `cra://debug?passwordSaveAsk=` makes it up: Arc's sheet, and the way to take it down; nil leaves
+    /// the prompt to Chromium's bubble. cra.log says which, and later the answer.
+    func askPasswordSave(_ prompt: [String: Any], over window: NSWindow,
+                         answer: @escaping (PasswordSavePrompt.Answer) -> Void) -> (() -> Void)? {
+        guard let ask = PasswordSavePrompt(bridge: prompt),
+              let dialog = passwordSavePrompts.offer(ask, over: window, answer: { choice in
+                  CraLog.note("password save \(ask.host) answered \(choice)")
+                  answer(choice)
+              }) else {
+            CraLog.note("password save asked: left to Chromium")
+            return nil
+        }
+        CraLog.note("password save asked \(ask.host): \(passwordSavePrompts.readout())")
         return { [weak dialog] in dialog?.close() }
     }
 

@@ -1132,6 +1132,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         return app.askExtensionInstall(prompt, icon: icon, over: window, acceptDelay: acceptDelay, answer: answer)
     }
 
+    /// Chromium's "Save password?" for a page of this window (#1513): Arc's sheet over it.
+    func browserManagerAsksPasswordSave(_ prompt: [String: Any],
+                                        answer: @escaping (PasswordSavePrompt.Answer) -> Void) -> (() -> Void)? {
+        guard let window else { return nil }
+        return app.askPasswordSave(prompt, over: window, answer: answer)
+    }
+
     /// A Chromium page of a mixed site (YouTube) asked for Widevine: while that page is in front
     /// the toast offers Safari's engine, Once or Always, and its ✕ leaves the page in Chromium.
     /// It goes with the page (another tab in front, another video) and comes back with it until

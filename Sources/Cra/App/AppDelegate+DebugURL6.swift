@@ -693,6 +693,22 @@ extension AppDelegate {
                                     acceptDelay: ExtensionInstallDialogText.acceptDelay) { _ in }
             return true
         }
+        // passwordSaveAsk=<host>[&username=<name>]: a made-up "Save password?", as the engine's dictionary, offered over
+        // the front window as the engine's is (#1513); logs the sheet at once, or that Chromium keeps the prompt, and later
+        // its answer. passwordSave=<label>: the sheet now.
+        if let host = dict["passwordSaveAsk"] {
+            guard let window = main.window else {
+                CraLog.note("password save asked: left to Chromium")
+                return true
+            }
+            _ = askPasswordSave([PasswordSavePrompt.Key.host: host, PasswordSavePrompt.Key.username: dict["username"] ?? ""],
+                                over: window) { _ in }
+            return true
+        }
+        if let label = dict["passwordSave"] {
+            CraLog.note("password save \(label): \(passwordSavePrompts.readout())")
+            return true
+        }
         if let label = dict["extensionInstall"] {
             CraLog.note("extension install \(label): \(extensionInstallPrompts.readout())")
             return true

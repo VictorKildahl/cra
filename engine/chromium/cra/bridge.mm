@@ -21,6 +21,7 @@
 #include "cra/CraContentBlocker.h"
 #include "cra/downloads.h"
 #include "cra/extension_install_prompt.h"
+#include "cra/password_prompt.h"
 #include "cra/fetch.h"
 #include "cra/history.h"
 #include "cra/web_apps.h"
@@ -82,6 +83,7 @@
 #include "chrome/browser/devtools/devtools_window.h"
 #include "chrome/browser/cra_engine_hooks.h"
 #include "chrome/browser/cra_extension_install_hook.h"
+#include "chrome/browser/cra_password_prompt_hook.h"
 #include "chrome/browser/cra_permission_hook.h"
 #include "chrome/browser/lifetime/application_lifetime.h"
 #include "chrome/browser/lifetime/application_lifetime_desktop.h"
@@ -1423,6 +1425,27 @@ bool AskExtensionInstall(std::unique_ptr<ExtensionInstallPromptShowParams>& show
       });
 }
 
+// Chrome's "Save password?" for a page of Cra's (patches/cra-password-save-prompt.patch): the app asks in Arc's sheet
+// over the page's window when it takes the prompt (#1513). A page that isn't Cra's, every other password bubble, and
+// an app older than the hook get Chrome's bubble.
+bool AskPasswordSave(content::WebContents* contents, bool user_action) {
+  CraBrowser* browser = BrowserFor(contents);
+  if (![browser.delegate respondsToSelector:@selector(browser:asksPasswordSave:completion:)]) {
+    return false;
+  }
+  CraBrowser* __weak weak = browser;
+  return cra::TakePasswordPrompt(
+      contents, user_action,
+      ^cra::PasswordPromptWithdraw(content::WebContents*, NSDictionary<NSString*, id>* prompt,
+                                   void (^answer)(NSInteger)) {
+        CraBrowser* page = weak;
+        if (!page) {
+          return nil;
+        }
+        return [page.delegate browser:page asksPasswordSave:prompt completion:answer];
+      });
+}
+
 // Element fullscreen (patches/cra-fullscreen-status.patch): Cra's window shows it, as from CEF's
 // OnFullscreenModeChange; the page then lays out at its new size.
 bool PageFullscreen(content::WebContents* contents, bool enter) {
@@ -2453,6 +2476,8 @@ void RunReadyBlocks() {
   g_download_path = &DownloadPath;
   g_permission_prompt = &MakeCraPrompt;
   g_extension_install_prompt = &AskExtensionInstall;
+  g_password_prompt = &AskPasswordSave;
+  g_password_prompt_close = &cra::ClosePasswordPrompt;
   g_page_fullscreen = &PageFullscreen;
   g_page_is_fullscreen = &PageIsFullscreen;
   g_target_url = &TargetURL;

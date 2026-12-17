@@ -261,6 +261,10 @@ protocol BrowserManagerDelegate: AnyObject {
     /// window when it takes the prompt, and the way to take the sheet down; nil leaves the prompt to Chromium.
     func browserManagerAsksExtensionInstall(_ prompt: [String: Any], icon: NSImage?, acceptDelay: TimeInterval,
                                             answer: @escaping (Bool) -> Void) -> (() -> Void)?
+    /// Chromium's "Save password?" for a page here (#1513): Arc's sheet over the window, and the way to take it down;
+    /// nil leaves the prompt to Chromium's bubble.
+    func browserManagerAsksPasswordSave(_ prompt: [String: Any],
+                                        answer: @escaping (PasswordSavePrompt.Answer) -> Void) -> (() -> Void)?
 }
 
 extension BrowserManagerDelegate {
@@ -269,6 +273,8 @@ extension BrowserManagerDelegate {
     func browserManagerProtectedVideoPromptChanged(_ tabID: UUID) {}
     func browserManagerAsksExtensionInstall(_ prompt: [String: Any], icon: NSImage?, acceptDelay: TimeInterval,
                                             answer: @escaping (Bool) -> Void) -> (() -> Void)? { nil }
+    func browserManagerAsksPasswordSave(_ prompt: [String: Any],
+                                        answer: @escaping (PasswordSavePrompt.Answer) -> Void) -> (() -> Void)? { nil }
 }
 
 /// A page's permission request on its way to Cra's card (#371); `completion` answers it in Chromium.
@@ -3497,6 +3503,14 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                  completion: @escaping (Bool) -> Void) -> (() -> Void)? {
         guard tabID(of: browser) != nil else { return nil }
         return delegate?.browserManagerAsksExtensionInstall(prompt, icon: icon, acceptDelay: acceptDelay, answer: completion)
+    }
+
+    /// Chromium's "Save password?" for one of this window's pages (#1513): the window asks it in Arc's sheet, or leaves
+    /// it to Chromium (nil). The engine reads the answer's raw value.
+    func browser(_ browser: CraBrowser, asksPasswordSave prompt: [String: Any],
+                 completion: @escaping (Int) -> Void) -> (() -> Void)? {
+        guard tabID(of: browser) != nil else { return nil }
+        return delegate?.browserManagerAsksPasswordSave(prompt) { completion($0.rawValue) }
     }
 
     /// Arc 1.174's prompt hanging from the address field's site controls (#943), or where they don't show, Arc's

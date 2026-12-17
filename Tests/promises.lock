@@ -1253,7 +1253,7 @@
 #574   Tests/Scenarios/page-dialogs.scenario  dd74993b71fc
 #574   Tests/Scenarios/page-pickers.scenario  7521785768d2
 #574   Tests/Scenarios/page-print-button.scenario  4095f14bad8f
-#574   Tests/Scenarios/page-save-password.scenario  56e2edeb4220
+#574   Tests/Scenarios/page-save-password.scenario  ca93bf71e015
 #575   Packages/CraCore/Tests/CraCoreTests/DownloadsTrayHoverTests.swift::cardsStayRestingUnderAnOpenDownloadsList  0ae91bb6d69a
 #575   Packages/CraCore/Tests/CraCoreTests/DownloadsTrayHoverTests.swift::theWayUpFromTheButtonKeepsTheListOpen  41b3a7c02dca
 #575   Tests/Scenarios/downloads-tray-reach.scenario  1f62cea3ed78
@@ -3317,8 +3317,15 @@
 #1513  Packages/CraCore/Tests/CraCoreTests/ChromeToolbarBubbleTests.swift::othersAreNot  71f9365ed8e1
 #1513  Packages/CraCore/Tests/CraCoreTests/ChromeToolbarBubbleTests.swift::staysOnTheScreen  ab9e2a204940
 #1513  Packages/CraCore/Tests/CraCoreTests/ChromeToolbarBubbleTests.swift::theChooserAndThePasswordBubbleAreOnes  f8b0d3736878
+#1513  Packages/CraCore/Tests/CraCoreTests/PasswordSavePromptTests.swift::aDictionaryOfTheWrongTypesReadsAsNothing  a918e935de65
+#1513  Packages/CraCore/Tests/CraCoreTests/PasswordSavePromptTests.swift::eachButtonAnswersAsChromiumsBubble  dc3b5f1ce84b
+#1513  Packages/CraCore/Tests/CraCoreTests/PasswordSavePromptTests.swift::theButtonsSitAsArcs  1311c37e7eb7
+#1513  Packages/CraCore/Tests/CraCoreTests/PasswordSavePromptTests.swift::theEnginesPromptReadsAsArcs  a0fd0afc6bf2
+#1513  Packages/CraCore/Tests/CraCoreTests/PasswordSavePromptTests.swift::withoutAHostArcAsksPlainly  6a625638ec79
+#1513  Tests/DialogTests.swift::checkPasswordSaveSheet  1e4f92c3d6d7
 #1513  Tests/Scenarios/page-device-chooser.scenario  306e19c8e144
-#1513  Tests/Scenarios/page-save-password.scenario  56e2edeb4220
+#1513  Tests/Scenarios/page-save-password.scenario  ca93bf71e015
+#1513  Tests/Scenarios/password-save-dialog-drawn.scenario  4e40de3d2b21
 #1514  Tests/Scenarios/sidebar-click-closes-site-controls.scenario  1fa1da09b120
 #1517  Packages/CraCore/Tests/CraCoreTests/CleanURLTests.swift::aGoogleAdsLinkLosesItsAdKeys  5b9f19c6e283
 #1517  Packages/CraCore/Tests/CraCoreTests/CleanURLTests.swift::aSharedLinkLosesItsCampaignKeys  fc4469964024
@@ -4028,6 +4035,8 @@
 #1891  Packages/CraCore/Tests/CraCoreTests/PeekAddressTests.swift::aPeekInTheFieldOffersTheTabsAccessories  7228d8edb0e2
 #1891  Packages/CraCore/Tests/CraCoreTests/PeekAddressTests.swift::withTheToolbarAPeekHasItsOwnBarAndTheFieldStaysTheTabs  d11aeb90ab74
 #1891  Tests/Scenarios/peek-site-controls.scenario  b1fd74d0fc0c
+#1893  Tests/BrowserManagerLifecycleTests.swift::duplicatePageCase  ee0ce45aaf96
+#1893  Tests/Scenarios/duplicate-session-storage.scenario  54dff63cb8b9
 #1909  Packages/CraCore/Tests/CraCoreTests/LittleWindowRaiseTests.swift::sidebarPanelsGoToTheFrontOnlyFromAWindowInFront  e200c2932e7a
 #1909  Tests/Scenarios/pip-press-floating-sidebar-stays-behind.scenario  891f15ae1583
 #1910  Packages/CraCore/Tests/CraCoreTests/RecentTabOrderTests.swift::eachWindowKeepsItsOwnRecentTabs  fe380fa180c1
