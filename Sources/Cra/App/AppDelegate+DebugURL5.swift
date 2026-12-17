@@ -912,6 +912,16 @@ extension AppDelegate {
             if v.hasPrefix("state-") { main.debugSidebarHover(nil, label: String(v.dropFirst(6))) } else { main.debugSidebarHover(v == "1") }
             return true
         }
+        // hoverReveal=<label>[&leave=1][&refresh=1]: "hover reveal <label>: field=shown|leaving|hidden masked=0|1
+        // clear=hidden|shown|leaving line=cut|whole lineEnd=<x>/<width>", the URL field's buttons and the line's Clear as they
+        // come and go (#1748). leave=1 first takes the pointer off the sidebar, so the fades are read while they run;
+        // refresh=1 then runs the sidebar header's update, as any change it watches does.
+        if let label = dict["hoverReveal"] {
+            if dict["leave"] == "1" { _ = (main.shell.sidebarHost as? SidebarView)?.debugSidebarHover(false) }
+            let field = (main.shell.sidebarHost as? SidebarView)?.debugURLFieldReveal(refresh: dict["refresh"] == "1") ?? "no field"
+            CraLog.note("hover reveal \(label): \(field) " + SpaceListView.debugHoverReveal(ui: main.sidebarUI))
+            return true
+        }
         if let name = dict["urlFieldPress"] { main.debugURLFieldPress(name); return true }
         // The URL field edited in place (#344): a click on it, then typing and Return or Escape.
         if let step = dict["urlFieldEdit"] { main.debugURLFieldEdit(step); return true }

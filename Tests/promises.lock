@@ -3759,6 +3759,12 @@
 #1747  Tests/Scenarios/downloads-tray-covers-banner.scenario  5667738f1e73
 #1747  Tests/Scenarios/downloads-tray-running-row.scenario  20664efc7ad3
 #1747  Tests/Scenarios/sidebar-jump-button-arc.scenario  12513f4b2c50
+#1748  Packages/CraCore/Tests/CraCoreTests/SidebarHoverRevealTests.swift::bothPlacesFadeTogether  3d375dab235e
+#1748  Packages/CraCore/Tests/CraCoreTests/SidebarHoverRevealTests.swift::comingBackWhileTheyLeaveKeepsTheCover  130d4f02677d
+#1748  Packages/CraCore/Tests/CraCoreTests/SidebarHoverRevealTests.swift::coverGoesOnAtOnceAndButtonsFadeInOverIt  5ecfb57d3043
+#1748  Packages/CraCore/Tests/CraCoreTests/SidebarHoverRevealTests.swift::coverStaysOnUntilTheButtonsHaveFadedOut  27d8bfa9126a
+#1748  Packages/CraCore/Tests/CraCoreTests/SidebarHoverRevealTests.swift::hidingWhenNothingIsOutChangesNothing  30835a80e7f3
+#1748  Tests/Scenarios/sidebar-hover-reveal-arc.scenario  738edbe7f6c7
 #1751  Tests/Scenarios/tab-container-split-little.scenario  4e55a1052288
 #1751  Tests/StoreTests.swift::aSplitPaneALinkOpensStaysInItsContainer  3e0792f04970
 #1752  Tests/Scenarios/tab-container-split-little.scenario  4e55a1052288

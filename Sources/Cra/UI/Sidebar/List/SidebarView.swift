@@ -112,6 +112,8 @@ final class SidebarView: NSView {
     var debugURLFieldLook: String { topBar.debugURLFieldLook }
     /// Scenarios (#1492): the URL field's slides since the last readout.
     func debugTakeURLFieldSlides() -> String { topBar.debugTakeURLFieldSlides() }
+    /// Scenarios (#1748): the URL field's buttons as they come and go, after the header's update when `refresh` asks.
+    func debugURLFieldReveal(refresh: Bool) -> String { topBar.debugURLFieldReveal(refresh: refresh) }
     /// Scenarios (#1489): the fade over a long address.
     var debugURLFieldFade: String { topBar.debugURLFieldFade }
     var debugURLFieldLock: String { topBar.debugURLFieldLock }
@@ -880,6 +882,12 @@ final class SidebarTopBarView: NSView {
     var debugURLFieldShows: String { pill.isHidden ? "hidden" : pill.shownText }
 
     func debugTakeURLFieldSlides() -> String { pill.isHidden ? "hidden" : pill.debugTakeSlides() }
+    /// The field's buttons as they come and go (#1748); `refresh` runs the header's update first, as any change it watches
+    /// does: one while the buttons faded out cut them and the address's mask away at once.
+    func debugURLFieldReveal(refresh: Bool) -> String {
+        if refresh { apply() }
+        return pill.isHidden ? "hidden" : pill.debugReveal
+    }
     var debugURLFieldFade: String { pill.isHidden ? "hidden" : pill.debugFade }
     /// Scenarios (#1737): the red lock before an http address off this Mac.
     var debugURLFieldLock: String { pill.isHidden ? "hidden" : pill.debugLock() }
@@ -1755,6 +1763,15 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         needsLayout = true
     }
 
+    /// Scenarios (#1748): the buttons "shown" (or fading in), "leaving" (fading out, the address still cut short for
+    /// them) or "hidden", and whether the address is cut short.
+    var debugReveal: String {
+        let layer = accessoryStrip.layer
+        let fading = layer?.animation(forKey: SidebarHoverFade.key) != nil
+        let phase = (layer?.opacity ?? 1) > 0 ? "shown" : fading && !accessories.isEmpty ? "leaving" : "hidden"
+        return "field=\(phase) masked=\(accessories.isEmpty ? 0 : 1)"
+    }
+
     private func showAccessoryStrip(_ on: Bool, animated: Bool) {
         accessoryStrip.takesPointer = on
         guard let layer = accessoryStrip.layer else {
@@ -1762,8 +1779,10 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             return
         }
         let target: Float = on ? 1 : 0
-        // A model refresh while it appears leaves the fade on the strip in place.
-        if layer.opacity == target && (on || animated) { return }
+        // A model refresh while it appears leaves the fade on the strip in place, and one while it leaves too: Arc's buttons
+        // fade out over the address and only then does its mask come off (#1748). The header's update runs on any change
+        // it watches, and one as the pointer left cut the buttons and the mask away in the same frame.
+        if layer.opacity == target && (on || animated || layer.animation(forKey: SidebarHoverFade.key) != nil) { return }
         let shown = layer.presentation()?.opacity ?? layer.opacity
         CATransaction.begin()
         CATransaction.setDisableActions(true)

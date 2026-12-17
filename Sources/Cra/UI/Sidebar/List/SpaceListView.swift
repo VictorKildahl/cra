@@ -267,6 +267,11 @@ final class SpaceListView: NSView, NSDraggingSource {
         return line.debugClearLook(hover: hover)
     }
 
+    /// Scenarios (cra://debug?hoverReveal=, #1748): the shown space's Clear as it comes and goes (DividerRowView.debugReveal).
+    static func debugHoverReveal(ui: SidebarUIState) -> String {
+        (shownList(ui: ui)?.views[.divider] as? DividerRowView)?.debugReveal ?? "no line"
+    }
+
     static func debugClickTodayClear(ui: SidebarUIState) -> Bool {
         (shownList(ui: ui)?.views[.divider] as? DividerRowView)?.debugClickClear() ?? false
     }
