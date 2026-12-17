@@ -141,6 +141,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         observeMenuBarMode()
         SoftwareUpdater.shared.start(app: self)
         buildMenus()
+        store.duplicatePage = { [unowned self] source, copy in
+            for window in self.mainWindows {
+                guard let manager = window.browsers, let page = manager.runtime(for: source), !page.discarded else { continue }
+                // Older frameworks and non-Chromium pages retain URL-only duplication.
+                guard page.browser.isMember(of: CraBrowser.self),
+                      page.browser.responds(to: NSSelectorFromString("initWithFrame:url:delegate:incognito:profilePath:duplicating:"))
+                else { return }
+                manager.duplicatePage(page.browser, into: copy)
+                return
+            }
+        }
         store.hasPage = { [unowned self] in self.runtime(for: $0).map { !$0.discarded } ?? false }
         store.tabPinned = { [unowned self] in TidyTitlesService.shared.tabPinned($0, store: self.store) }
         // The commands of Open folders on cards and their keys only while cards are on (⌥⌘T goes to the page with them off).
