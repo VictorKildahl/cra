@@ -3696,8 +3696,13 @@ extension SidebarStore {
         }
     }
 
-    func removeFromArchive(_ id: UUID) {
-        archive.removeAll { $0.id == id }
+    func removeFromArchive(_ id: UUID) { removeFromArchive([id]) }
+
+    /// Several at once, with one save (the command bar's Delete Suggestion on an archived tab, #779).
+    func removeFromArchive(_ ids: [UUID]) {
+        guard !ids.isEmpty else { return }
+        let going = Set(ids)
+        archive.removeAll { going.contains($0.id) }
         touch()
     }
 

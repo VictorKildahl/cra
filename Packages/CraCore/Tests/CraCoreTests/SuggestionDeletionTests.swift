@@ -70,4 +70,26 @@ struct SuggestionDeletionTests {
         #expect(SuggestionDeletion.selection(afterDeleting: 4, count: 4) == 3)
         #expect(SuggestionDeletion.selection(afterDeleting: 0, count: 0) == 0)
     }
+
+    /// #779 follow-up (MotasR, 17 Dec 2026): a page deleted from history came back as its archived tab, with no ✕. An
+    /// archived tab's row has the ✕ now; open tabs, searches, sites and commands still don't.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/779")) func anArchivedTabsRowIsDeletedToo() {
+        let id = UUID()
+        #expect(SuggestionDeletion.archivedTab(rowID: "arch:\(id)") == id)
+        #expect(SuggestionDeletion.deletes(rowID: "arch:\(id)"))
+        #expect(SuggestionDeletion.deletes(rowID: "hist:https://www.history.com/earthquake"))
+        for row in ["typed", "tab:\(UUID())", "arch:", "arch:not-an-id", "sugg:history vilnius", "top:github.com", "cmd:newTab"] {
+            #expect(!SuggestionDeletion.deletes(rowID: row), "\(row)")
+        }
+    }
+
+    /// Every archived copy of the page the bar suggests goes, so another doesn't take the deleted row's place.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/779")) func theArchivedTabsCopiesGoWithIt() {
+        let a = UUID(), b = UUID(), c = UUID()
+        let entries = [(id: a, url: "https://northwind.example.com/"), (id: b, url: "https://example.com/"),
+                       (id: c, url: "https://northwind.example.com/")]
+        #expect(SuggestionDeletion.archivedCopies(of: a, in: entries) == [a, c])
+        #expect(SuggestionDeletion.archivedCopies(of: b, in: entries) == [b])
+        #expect(SuggestionDeletion.archivedCopies(of: UUID(), in: entries).isEmpty)
+    }
 }
