@@ -56,8 +56,10 @@ final class LittleToolbarView: NSView {
     /// Told the strip's colours, for the window behind the page's rim and its traffic lights; at once when set.
     var onStrip: ((LittleChromeTones) -> Void)? { didSet { if let tones { onStrip?(tones) } } }
     private let urlLabel = NSTextField.sidebarLabel(size: 13)
-    private let puzzle = LittleIconView(symbol: "puzzlepiece.extension", size: 15)
-    private let link = LittleIconView(symbol: "link", size: 14)
+    private let puzzle = LittleIconView(symbol: "puzzlepiece.extension", size: 15,
+                                       weight: ToolbarComposition.urlPillGlyphWeight.nsWeight)
+    private let link = LittleIconView(symbol: "link", size: 14,
+                                      weight: ToolbarComposition.urlPillGlyphWeight.nsWeight)
     private let profileChip = LittleProfileChip()
     private let openButton = NSView()
     private let openPart = NSView()
@@ -394,12 +396,12 @@ private final class LittleIconView: NSView {
         layer?.backgroundColor = hovered ? NSColor(tones.iconHover).cgColor : nil
     }
 
-    init(symbol: String, size: CGFloat) {
+    init(symbol: String, size: CGFloat, weight: NSFont.Weight = .regular) {
         super.init(frame: NSRect(x: 0, y: 0, width: 26, height: 26))
         wantsLayer = true
         layer?.cornerRadius = 6
         layer?.cornerCurve = .continuous
-        glyph.image = SidebarSymbols.image(symbol, size: size)
+        glyph.image = SidebarSymbols.image(symbol, size: size, weight: weight)
         glyph.imageScaling = .scaleNone
         glyph.frame = bounds
         glyph.autoresizingMask = [.width, .height]
