@@ -157,6 +157,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     let isIncognito: Bool
     /// The link preview over the page's bottom left (#689).
     private(set) var statusBubble: StatusBubbleView?
+    /// The tab whose page reported the link under the pointer: the preview sits over that pane, which in a split need not
+    /// be the focused one, and speaks for that tab (#1771).
+    private(set) var linkPreviewTabID: UUID?
     /// Arc's Blank Window (#220): a sidebar of its own, "This Window", in the normal profile.
     var isBlank: Bool { store.isBlank(window: windowID) }
     /// Shows only a space of its own (incognito or Blank): no other spaces, no space switching.
@@ -241,13 +244,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         // ⌥⇧ says "in a new tab" where "⌥⇧-click opens tab in group" takes the click (BrowserManager, GroupLinkClick).
         statusBubble.optionShiftOpensTab = { [weak self] in
-            guard let self, self.app.store.settings.optionShiftClickOpensTabInGroup, let id = self.browsers.visibleTabID else { return false }
+            guard let self, self.app.store.settings.optionShiftClickOpensTabInGroup,
+                  let id = self.linkPreviewTabID ?? self.browsers.visibleTabID else { return false }
             return GroupLinkClick.groupSlot(of: id, atTop: self.app.store.settings.newTabsAtTop, item: { self.app.store.item($0) }) != nil
         }
         // The capsule is a dark shade of the focused space's colour, as Arc's (#1771).
         statusBubble.themeColor = { [weak self] in
             guard let self else { return nil }
             return self.app.store.space(self.focusedSpaceID)?.theme.resolved(systemDark: SystemAppearance.shared.isDark).paletteSource
+        }
+        // A pinned tab's links can peek, or every tab's with "Peek in every tab", ⇧⌘'s too; a ⇧-click in a frame of a WebKit
+        // page loads in the frame (LinkPreview.surface, #1771).
+        statusBubble.surface = { [weak self] in
+            guard let self, let id = self.linkPreviewTabID ?? self.browsers.visibleTabID else { return .tab }
+            let webKit = self.browsers.runtime(for: id)?.browser as? WebKitBrowser
+            return LinkPreview.surface(pinned: self.store.isPinned(id), webKit: webKit != nil, inFrame: webKit?.linkInFrame == true,
+                                       settings: self.store.settings)
         }
         // ⌘⌥ says "in a Little Window" where the switch takes that click, as BrowserManager decides (not incognito, #1771).
         statusBubble.optionCommandOpensLittleWindow = { [weak self] in
@@ -1238,6 +1250,24 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         openCommandBar(.editURL)
     }
 
+    /// Add Right Split and Add Bottom Split (⇧⌘↑, ⇧⌘↓): a new empty pane beside the focused one, where a page dropped on
+    /// that edge of it would go, with the command bar ready to fill it.
+    func addSplitPane(on side: SplitDropProposal.Side) {
+        guard let current = selectedTabID else { openCommandBar(.newTab); return }
+        let panes = store.paneTabIDs(for: current)
+        let orientation = store.splitContaining(current)?.split?.orientation ?? .horizontal
+        guard let index = panes.firstIndex(of: current),
+              let target = SplitDropProposal.beside(index, on: side, ids: panes, orientation: orientation, paneLimit: store.splitPaneLimit,
+                                                    stacking: PageSplitDrop.stacking(store: store, shell: shell), lines: shell.shownStackLines),
+              PageSplitDrop.drop(.link(.init(url: "", title: "")), at: target, panes: panes, splitOrientation: orientation,
+                                 store: store, window: windowID) != nil else {
+            showToast("Cannot Add New Pane")
+            return
+        }
+        refresh()
+        openCommandBar(.editURL)
+    }
+
     /// A sidebar tab card's Add Split View (TabHoverCardController): the pane joins that tab in this window, as Open in
     /// Split View acts in its own, also while the window is behind the one in use.
     func addSplitPane(beside id: UUID) {
@@ -1285,6 +1315,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             store.selectTab(id, window: windowID)
             return
         }
+        let stacks = split.split?.stacks
         store.addToSplit(split.id, tabID: id, at: index, replacing: empty)
         guard let joined = store.splitContaining(empty), let pane = store.paneID(for: id, in: joined) else {
             store.selectTab(id, window: windowID)
@@ -1292,6 +1323,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         store.selectTab(pane, window: windowID)
         closeSplitPane(empty)
+        // In a stack it takes the empty pane's place there, with its size; a pane no stack lists gets a line at the end.
+        if let stacks { store.setSplitStacks(split.id, stacks.replacing(empty, with: pane)) }
     }
 
     /// Arc's "Close this Split Pane" (⌃⇧-): the pane's tab closes like any tab;
@@ -1357,6 +1390,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         store.selectTab(panes[((idx + delta) % n + n) % n])
     }
 
+    /// ⌃⌘ and an arrow: the pane on that side of the focused one, as the split shows now (SplitPaneFocus). At the
+    /// split's edge, or with one pane in full screen over the others, the focus stays.
+    func focusSplitPane(_ direction: SplitPaneFocus.Direction) {
+        guard let current = selectedTabID, store.paneTabIDs(for: current).count > 1, !shell.contentFullscreen,
+              let next = SplitPaneFocus.neighbor(of: current, direction, frames: shell.dropBaseFrames,
+                                                 recent: store.recentlyShownTabs(window: windowID)) else { return }
+        store.selectTab(next, window: windowID)
+    }
+
     // MARK: BrowserManagerDelegate
 
     func browserManagerDidUpdate(_ tabID: UUID) {
@@ -1383,9 +1425,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     func browserManager(statusMessage: String, tabID: UUID?) {
+        // Over the pane of the link, not the focused one (#1771); kept as the preview goes, so it goes where it was.
+        if !statusMessage.isEmpty { linkPreviewTabID = tabID }
         overlay.status = statusMessage
+        shell.statusPaneID = linkPreviewTabID
         shell.statusVisible = !statusMessage.isEmpty
         shell.layoutContentChildren()
+        placeLinkPreviewPanel()
         linkHovered(statusMessage, tabID: tabID)
     }
 
@@ -1540,7 +1586,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             DownloadHistory.shared.report(id: download.identifier, name: name, path: download.fullPath, received: download.receivedBytes,
                                           total: download.totalBytes, percent: download.percent, complete: download.state == .complete,
                                           cancelled: download.state == .cancelled, failed: download.state == .interrupted,
-                                          paused: download.paused, incognito: isIncognito)
+                                          paused: download.paused, incognito: isIncognito, url: download.url)
         }
         updateRecentDownload(download)
         if download.state == .cancelled || download.state == .interrupted || (download.state == .complete && download.fullPath.isEmpty) {
@@ -1988,6 +2034,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         return "findBarHit \(label): \(bar.hit(dx: dx, dy: dy, press: press))"
     }
 
+    /// For `cra://debug?findBarParts=<label>`: FindBarView.partsReadout.
+    func debugFindBarParts(_ label: String) -> String {
+        guard overlay.findVisible, let bar = shell.findHost as? FindBarView else { return "findBarParts \(label): no bar" }
+        return "findBarParts \(label): \(bar.partsReadout)"
+    }
+
     /// For `cra://debug?findBarHover=<previous|next|close|none>`: the pointer over that button, as its tracking area says.
     func debugFindBarHover(_ name: String) {
         (shell.findHost as? FindBarView)?.debugHover(["previous", "next", "close"].firstIndex(of: name))
@@ -2012,7 +2064,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let engines = ChromiumSearchEngine.spaceChoices(among: SearchEngines.shared.keywords(profilePath: profilePath))
         let view = SpaceEditorView(profiles: store.profiles, defaultProfileName: store.profileName(nil), initialProfile: initialProfile, searchEngines: engines,
                                    defaultEngineName: defaultEngine.name, onSave: { [weak panel] title, icon, theme, profile, newName, searchEngine in
-            let id = store.createSpace(title: title, emoji: icon.emoji, symbol: icon.symbol, iconImage: icon.image, theme: theme).id
+            let id = store.createSpace(title: title, emoji: icon.emoji, symbol: icon.symbol, iconImage: icon.image,
+                                       tintsIconImage: icon.image.map(SpaceIconImage.tintsByDefault) ?? false, theme: theme).id
             switch profile {
             case .existing(let p): store.setProfile(p, forSpace: id)
             case .new: store.setProfile(store.createProfile(name: newName).id, forSpace: id)

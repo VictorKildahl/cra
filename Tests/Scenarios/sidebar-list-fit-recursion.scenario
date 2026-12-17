@@ -1,0 +1,12 @@
+# promise: crash-sidebar-list-fit-recursion
+# A sidebar list that keeps room below its rows (a group near its end closed) shrinks back as it scrolls up: each
+# scroll fits the document to what shows. In a 1.0.1 crash report every resize of the document scrolled the list
+# again (the sidebar docking back after it floated), the scroll fitted the document again inside the first fit,
+# and so on until Cra ran out of stack. cra://debug?listChase forces that: each resize scrolls the list up a point.
+# A fit inside a fit now leaves the document to the outer one, so they never nest.
+budget rss=1000 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+repeat 30 cra://open?url=${PAGE}?n=tab${i}
+wait 3
+cra://debug?listChase=1
+expect-log list chase: depth=1 doc=\d+ fit=\d+

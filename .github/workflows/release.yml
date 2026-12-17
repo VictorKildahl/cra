@@ -16,8 +16,9 @@ name: Release
 #   APPLE_API_ISSUER             place of the Apple ID, which breaks with a revoked app password.
 #   SPARKLE_PRIVATE_KEY          EdDSA key that signs updates (generate_keys --account cra -x),
 #                                required: installed copies only accept updates it signed
-#   MACOS_PROVISIONING_PROFILE   optional, base64 of the Developer ID provisioning profile
-#                                for dk.kildahl.cra: turns on passkeys (docs/release.md)
+#   MACOS_PROVISIONING_PROFILE   base64 of the Developer ID provisioning profile for dk.kildahl.cra,
+#                                needed by a signed release: passkeys, iCloud sync, and CloudKit and
+#                                push for Sync through CloudKit (docs/release.md, docs/sync-cloudkit.md)
 #   CRA_GOOGLE_API_KEY           optional, Google API key limited to the Safe Browsing API:
 #                                turns on Safe Browsing (docs/release.md)
 

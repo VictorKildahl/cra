@@ -92,4 +92,25 @@ struct FolderMoveTargetTests {
         let offered = Set(all.map(\.folderID))
         for name in ["PRs", "Inside live", "Group", "A", "B"] { #expect(!offered.contains(ids[name]!), "\(name)") }
     }
+    /// #1832 (ericljiang): the row is found by its own words too. "pin to rel" and "pin to work / bl" find it, "pin to"
+    /// alone lists every folder, and the folder's name still finds it by itself; a parent's name doesn't find the folders
+    /// inside it, and "pin" alone (Pin Tab's word) doesn't list them all.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1832"))
+    func typingTheRowsPinToWordsFindsIt() {
+        let (all, _, _) = Self.targets()
+        let release = all.first { $0.name == "Release" }!, blandet = all.first { $0.name == "Blandet" }!
+        #expect(release.score(query: "release") == 80)
+        #expect(release.score(query: "rel") == 80)
+        #expect(all.first { $0.name == "Mulige links" }!.score(query: "links") == 68)
+        #expect(release.score(query: "bland") == 0)
+        #expect(release.score(query: "pin to rel") == 70)
+        #expect(release.score(query: "pin to work / blandet / rel") == 70)
+        #expect(release.score(query: "pin to bland") == 0)
+        #expect(blandet.score(query: "pin to bland") == 70)
+        #expect(all.allSatisfy { $0.score(query: "pin to") == 70 })
+        #expect(all.allSatisfy { $0.score(query: "pin to ") == 70 })
+        #expect(all.allSatisfy { $0.score(query: "pin") == 0 })
+        #expect(release.score(query: "pin to deep") == 0)
+        #expect(release.score(query: "") == 0)
+    }
 }

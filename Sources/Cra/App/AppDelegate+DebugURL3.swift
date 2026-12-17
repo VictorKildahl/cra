@@ -17,6 +17,31 @@ import SwiftUI
 extension AppDelegate {
     /// True when one of its commands took the URL, false to go on to the next part.
     func debugURL3(_ u: URL, _ dict: [String: String]) -> Bool {
+        // spaceIconImage=<file>[&tint=0|1]: the current space's picture, as Change Space Icon… ▸ Image sets it, then its
+        // Tint with theme switch.
+        if let path = dict["spaceIconImage"] {
+            let id = store.focusedSpaceID(window: main.windowID)
+            guard let data = SpaceIconImage.normalized(from: URL(fileURLWithPath: path)) else {
+                CraLog.note("space icon image: unreadable")
+                return true
+            }
+            SpaceIconImage.setPicture(data, space: id, in: store)
+            if let tint = dict["tint"], var s = store.space(id) { s.iconImageTinted = tint == "1" ? true : nil; store.updateSpace(s) }
+            CraLog.note("space icon image: tinted=\(store.space(id)?.tintsIconImage == true)")
+            return true
+        }
+        // spaceEmoji=<emoji>: the current space's icon, as Change Space Icon… ▸ Emoji sets it.
+        if let emoji = dict["spaceEmoji"], var s = store.space(store.focusedSpaceID(window: main.windowID)) {
+            s.icon = .emoji(emoji)
+            store.updateSpace(s)
+            return true
+        }
+        // spaceDockPictures=<label>: "space dock pictures <label>: <space> <mark>[ picture[ tinted]], …", what each dock
+        // cell shows, its picture only while it's on screen.
+        if let label = dict["spaceDockPictures"] {
+            CraLog.note("space dock pictures \(label): \(SpaceDockView.debugPictures(ui: main.sidebarUI) ?? "none")")
+            return true
+        }
         // favoriteBadges=<label>: the favorite tiles wearing a Peek's favicon badge, in grid order,
         // with the badge's frame in the tile and how far it sticks out past the tile's right edge (#381).
         if let label = dict["favoriteBadges"] {
@@ -29,6 +54,23 @@ extension AppDelegate {
             tiles.sort { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }
             let badges = tiles.enumerated().compactMap { i, t in t.peekBadgeReadout.map { "tile\(i + 1) \($0)" } }
             NSLog("Cra favorite badges %@: %@", label, badges.isEmpty ? "none" : badges.joined(separator: ", "))
+            return true
+        }
+        // favoriteBadgeSlow=<n>: the Peek badges move n times slower, and favoriteBadges= tells where one is on its way (#1767).
+        if let n = dict["favoriteBadgeSlow"].flatMap(Float.init) {
+            FavoritePeekBadge.debugSlow = n
+            func slow(_ v: NSView) {
+                if let b = v as? FavoritePeekBadge { b.layer?.speed = 1 / max(n, 1) }
+                v.subviews.forEach(slow)
+            }
+            main.window?.contentView.map(slow)
+            CraLog.note("favorite badges slowed \(n)x")
+            return true
+        }
+        // peekBadgeKeys=<label>: the icon each Peek badge shows, by the site's key (#1767).
+        if let label = dict["peekBadgeKeys"] {
+            let keys = main.sidebarUI.peekBadges.values.map { $0.iconKey ?? "-" }.sorted()
+            NSLog("Cra peek badge keys %@: %@", label, keys.isEmpty ? "none" : keys.joined(separator: ", "))
             return true
         }
         // favoriteBadgeHost=<host>:<gmail|x|whatsApp|messenger>: the test server's host counts as one of the badged apps
@@ -118,6 +160,11 @@ extension AppDelegate {
             AppLinkPrompt.debugSchemesOwnedByCra = scheme.isEmpty ? [] : [scheme.lowercased()]
             return true
         }
+        // appLinkOpenedByApp=<scheme>: another app stands as the Mac's app for it, and opens nothing (AppLinkPrompt).
+        if let scheme = dict["appLinkOpenedByApp"] {
+            AppLinkPrompt.debugSchemesOpenedByApp = scheme.isEmpty ? [] : [scheme.lowercased()]
+            return true
+        }
         // airTrafficControl=<png path>: the Air Traffic Control sheet with the current routes,
         // drawn off screen (#258), so its popups can be checked without taking the screen.
         if let out = dict["airTrafficControl"] {
@@ -175,6 +222,20 @@ extension AppDelegate {
             guard let w = littleWindows.last(where: { !$0.isPeek })?.window, let top = NSScreen.screens.first?.frame.maxY
             else { CraLog.note("little edge point: none"); return true }
             CraLog.note("little edge point: \(Int(w.frame.maxX) - 1) \(Int(top - w.frame.midY))")
+            return true
+        }
+        // littleSpot=bar|page&window=<n> (#1698): where a hand clicks the nth Little Window (oldest first; the newest
+        // without &window) back to the front: the empty strip of its bar under the address (the press moves the
+        // window, nothing in the bar takes it), or the middle of its page: "little spot point: <x> <y>".
+        if let spot = dict["littleSpot"] {
+            guard let little = debugLittle(dict["window"]), let w = little.window,
+                  let top = NSScreen.screens.first?.frame.maxY else { CraLog.note("little spot point: none"); return true }
+            let view = spot == "bar" ? little.shell.toolbarHost : little.browser?.containerView
+            guard let view, view.window === w else { CraLog.note("little spot point: none"); return true }
+            let local = spot == "bar" ? NSPoint(x: view.bounds.midX, y: view.isFlipped ? view.bounds.maxY - 3 : 3)
+                : NSPoint(x: view.bounds.midX, y: view.bounds.midY)
+            let p = w.convertPoint(toScreen: view.convert(local, to: nil))
+            CraLog.note("little spot point: \(Int(p.x)) \(Int(top - p.y))")
             return true
         }
         if dict["littleClose"] != nil {
@@ -409,7 +470,7 @@ extension AppDelegate {
         // not Cra is in front: "page" when it is the page's own view, else its class; whether the window is key, and its
         // width (a resize by its edge).
         if let label = dict["littleKeys"] {
-            guard let little = littleWindows.last(where: { !$0.isPeek }), let w = little.window else {
+            guard let little = debugLittle(dict["window"]), let w = little.window else {
                 CraLog.note("little keys \(label): no little window"); return true
             }
             let render = little.browser.flatMap { EmbeddedPages.renderView(in: $0.containerView) }
@@ -593,6 +654,18 @@ extension AppDelegate {
             }
             return true
         }
+        // devToolsHandle=<label>: "devtools handle <label>: side=… size=… dot=… look=… gap=… moved=…", Arc's handle
+        // between the current page and its docked DevTools (#1762). devToolsHandleDrag=<points>: drag it, towards DevTools
+        // when positive.
+        if let label = dict["devToolsHandle"] {
+            let page = main.currentBrowser?.containerView
+            CraLog.note("devtools handle \(label): \(page.map(EmbeddedDevTools.debugHandle(page:)) ?? "none")")
+            return true
+        }
+        if let d = dict["devToolsHandleDrag"].flatMap(Double.init), let page = main.currentBrowser?.containerView {
+            EmbeddedDevTools.debugDragHandle(page: page, by: CGFloat(d))
+            return true
+        }
         if let label = dict["devToolsShown"] {
             for (i, l) in littleWindows.enumerated() { CraLog.note("little devtools \(label): little\(i) \(l.debugDevTools)") }
             // drawn: the frontend draws in Cra's window, which then holds the layer its frames come in
@@ -714,6 +787,12 @@ extension AppDelegate {
         // as selectTab= does, for a tab a ⌘-click made.
         if let to = dict["listScroll"] {
             if !SpaceListView.debugScroll(toEnd: to == "end", ui: main.sidebarUI) { CraLog.note("list scroll: no list") }
+            return true
+        }
+        // listChase=<step>: the list resized and scrolled inside its own fit, as in a 1.0.1 crash report
+        // (crash-sidebar-list-fit-recursion): "list chase: depth=<n> doc=<pt> fit=<pt>".
+        if let step = dict["listChase"].flatMap(Double.init) {
+            CraLog.note("list chase: \(SpaceListView.debugChase(step: CGFloat(step), ui: main.sidebarUI))")
             return true
         }
         if let r = dict["listRow"],
@@ -994,5 +1073,14 @@ extension AppDelegate {
         if lights.isEmpty { return "hidden" }
         let each = lights.map { String(format: "%.0fx%.0f@%.1f", $0.width, $0.height, $0.alpha) }.joined(separator: ",")
         return (TrafficLightLayout.equalDiscs(lights) ? "equal " : "unequal ") + each
+    }
+}
+
+extension AppDelegate {
+    /// The nth Little Window that isn't a peek, oldest first, or the newest when `n` is nil (#1698).
+    func debugLittle(_ n: String?) -> LittleWindowController? {
+        let all = littleWindows.filter { !$0.isPeek }
+        guard let n else { return all.last }
+        return Int(n).flatMap { all.indices.contains($0) ? all[$0] : nil }
     }
 }

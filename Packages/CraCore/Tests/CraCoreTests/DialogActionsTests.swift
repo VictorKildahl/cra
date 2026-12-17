@@ -72,6 +72,39 @@ struct DialogActionsTests {
         #expect(!rename.isEnabled(at: 0, input: "Work", requiresInput: true, held: true))
     }
 
+    @Test func returnAndEnterPressTheDefaultAndEscTheCancel() {
+        let actions = DialogActions([DialogAction("Rename"), .cancel])
+        #expect(actions.keyOutcome(keyCode: 36, modifiers: 0, hasMarkedText: false) == .press(0))
+        #expect(actions.keyOutcome(keyCode: 76, modifiers: 0, hasMarkedText: false) == .press(0))
+        #expect(actions.keyOutcome(keyCode: 53, modifiers: 0, hasMarkedText: false) == .press(1))
+        // Caps Lock (1 << 16) and fn (1 << 23) aren't held for a shortcut.
+        #expect(actions.keyOutcome(keyCode: 36, modifiers: 1 << 16 | 1 << 23, hasMarkedText: false) == .press(0))
+        // A dialog without such a button still keeps the key from the field.
+        let noDefault = DialogActions([DialogAction("Other", role: .secondary), DialogAction("Close", role: .cancel)])
+        #expect(noDefault.keyOutcome(keyCode: 36, modifiers: 0, hasMarkedText: false) == .swallow)
+        let noCancel = DialogActions([DialogAction("Yes"), DialogAction("No", role: .secondary)])
+        #expect(noCancel.keyOutcome(keyCode: 53, modifiers: 0, hasMarkedText: false) == .swallow)
+    }
+
+    @Test func otherKeysAndChordsGoToTheField() {
+        typealias M = KeyChord.Modifiers
+        let actions = DialogActions([DialogAction("Rename"), .cancel])
+        for held in [M.shift, .control, .option, .command] {
+            #expect(actions.keyOutcome(keyCode: 36, modifiers: held.rawValue, hasMarkedText: false) == nil)
+            #expect(actions.keyOutcome(keyCode: 53, modifiers: held.rawValue, hasMarkedText: false) == nil)
+        }
+        #expect(actions.keyOutcome(keyCode: 8, modifiers: 0, hasMarkedText: false) == nil)
+    }
+
+    /// Japanese typed as kana in Rename Space…: the Return that picks the conversion commits the word and the dialog
+    /// stays, and Esc cancels the conversion, as in any text field. The next Return renames, the next Esc cancels.
+    @Test func returnAndEscDuringAnInputMethodsTextAreTheInputMethods() {
+        let actions = DialogActions([DialogAction("Rename"), .cancel])
+        for keyCode: UInt16 in [36, 76, 53] {
+            #expect(actions.keyOutcome(keyCode: keyCode, modifiers: 0, hasMarkedText: true) == nil)
+        }
+    }
+
     @Test func quitWithoutAskingAgainIsNotTheReturnOrEscapeAction() {
         let actions = DialogActions([DialogAction("Quit"), .cancel, DialogAction("Quit, and don’t ask again", role: .secondary)])
         #expect(actions.displayOrder == [2, 1, 0])

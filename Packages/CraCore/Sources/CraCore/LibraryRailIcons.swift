@@ -29,7 +29,7 @@ public enum LibraryRailIcon: String, CaseIterable, Sendable {
 public enum LibraryRailIcons {
     /// The box an icon is drawn in.
     public static let canvas: CGFloat = 36
-    /// Arc's lines are 8 of its units wide: 1.75 pt.
+    /// The main outlines are 8 units wide. Interior details can use a finer pen.
     public static let lineWidth: CGFloat = 1.75
     /// Frames per second of the timeline.
     public static let frameRate = 60.0
@@ -103,9 +103,10 @@ public enum LibraryRailIcons {
         public var silhouette: CGPath?
         /// Lines in the primary colour.
         public var strokes: CGPath?
+        public var strokeWidth: CGFloat
         /// Lines that change form with the frame, in place of `strokes`.
         public var shape: (@Sendable (Double) -> CGPath)?
-        /// Filled shapes in the primary colour, kept inside the silhouette when there is one.
+        /// Filled shapes in the primary colour, including the borders of hollow panels.
         public var fills: CGPath?
         /// How much wider than its lines the piece's hiding is: the gap it leaves in what it crosses.
         public var gap: CGFloat = 0
@@ -121,10 +122,12 @@ public enum LibraryRailIcons {
         public var opacity: Track?
 
         public init(silhouette: CGPath? = nil, strokes: CGPath? = nil, shape: (@Sendable (Double) -> CGPath)? = nil, fills: CGPath? = nil,
-                    gap: CGFloat = 0, parent: Int? = nil, pivot: CGPoint = .zero, rotation: Track? = nil, dx: Track? = nil, dy: Track? = nil,
+                    strokeWidth: CGFloat = lineWidth, gap: CGFloat = 0, parent: Int? = nil, pivot: CGPoint = .zero,
+                    rotation: Track? = nil, dx: Track? = nil, dy: Track? = nil,
                     scale: Track? = nil, opacity: Track? = nil) {
             self.silhouette = silhouette
             self.strokes = strokes
+            self.strokeWidth = strokeWidth
             self.shape = shape
             self.fills = fills
             self.gap = gap
@@ -230,15 +233,19 @@ public enum LibraryRailIcons {
         ctx.beginTransparencyLayer(auxiliaryInfo: nil)
         defer { ctx.endTransparencyLayer() }
         for (i, part) in all.enumerated() where shown[i] > 0 {
+            let strokes = part.lines(at: frame)
+            // A parent can carry just a transform, as the brush does.
+            guard strokes != nil || part.fills != nil || part.silhouette != nil else { continue }
             ctx.saveGState()
             ctx.concatenate(places[i])
             ctx.setLineCap(.round)
             ctx.setLineJoin(.round)
             if let outline = part.silhouette {
                 ctx.setBlendMode(.clear)
-                ctx.setLineWidth(lineWidth + 2 * part.gap)
+                let width = part.strokeWidth + 2 * part.gap
+                ctx.setLineWidth(width)
                 ctx.addPath(outline)
-                ctx.drawPath(using: .fillStroke)
+                ctx.drawPath(using: width > 0 ? .fillStroke : .fill)
                 ctx.setBlendMode(.normal)
             }
             // One layer at the primary's alpha, so where two lines meet is no stronger than elsewhere.
@@ -246,18 +253,12 @@ public enum LibraryRailIcons {
             ctx.beginTransparencyLayer(auxiliaryInfo: nil)
             ctx.setStrokeColor(solid)
             ctx.setFillColor(solid)
-            ctx.setLineWidth(lineWidth)
             if let fills = part.fills {
-                ctx.saveGState()
-                if let outline = part.silhouette {
-                    ctx.addPath(outline)
-                    ctx.clip()
-                }
                 ctx.addPath(fills)
                 ctx.fillPath()
-                ctx.restoreGState()
             }
-            if let strokes = part.lines(at: frame) {
+            if let strokes {
+                ctx.setLineWidth(part.strokeWidth)
                 ctx.addPath(strokes)
                 ctx.strokePath()
             }
@@ -272,10 +273,11 @@ public enum LibraryRailIcons {
         var box = CGRect.null
         for (i, part) in all.enumerated() where (part.opacity?.value(at: hoverStart) ?? 1) > 0.5 {
             var t = transform(of: i, in: all, at: hoverStart)
+            let half = part.strokeWidth / 2
             for path in [part.silhouette, part.lines(at: hoverStart)].compactMap({ $0 }) {
-                if let moved = path.copy(using: &t) { box = box.union(moved.boundingBoxOfPath.insetBy(dx: -lineWidth / 2, dy: -lineWidth / 2)) }
+                if let moved = path.copy(using: &t) { box = box.union(moved.boundingBoxOfPath.insetBy(dx: -half, dy: -half)) }
             }
-            if let fills = part.fills, part.silhouette == nil, let moved = fills.copy(using: &t) { box = box.union(moved.boundingBoxOfPath) }
+            if let fills = part.fills, let moved = fills.copy(using: &t) { box = box.union(moved.boundingBoxOfPath) }
         }
         return box
     }
@@ -327,32 +329,47 @@ public enum LibraryRailIcons {
         return p
     }
 
+    /// A centred stroke makes the inner radius smaller by the full stroke width. On these
+    /// small frames that leaves square corners. Round the opening independently of the outside.
+    static func panel(_ box: CGRect, radius: CGFloat, inside: CGFloat, inset: CGFloat = 1.6,
+                      bar: CGFloat = 0, picture: CGPath? = nil, rotation: Track, dx: Track? = nil, dy: Track) -> Part {
+        let outside = rounded(box, radius)
+        let opening = box.insetBy(dx: inset, dy: inset).divided(atDistance: bar, from: .minYEdge).remainder
+        let paper = rounded(opening, inside)
+        let cutout = picture.map { paper.subtracting($0) } ?? paper
+        return Part(silhouette: outside, fills: outside.subtracting(cutout), strokeWidth: 0,
+                    pivot: CGPoint(x: box.midX, y: box.midY), rotation: rotation, dx: dx, dy: dy)
+    }
+
     /// Two photographs, the back one leaning left, and a sun of its own in the front one. The wind-up
     /// presses both down and straightens the back one; then the front one jumps and nods, the sun
     /// jumps higher, and the back one swings left and settles.
     static let media: [Part] = {
-        // Arc's two photographs are centred (16.0, 16.6) and (21.2, 21.0), its sun (18.2, 18.9).
-        let back = CGRect(x: 7.2, y: 10.0, width: 17.55, height: 13.25)
-        let front = CGRect(x: 12.45, y: 14.4, width: 17.55, height: 13.25)
+        let back = CGRect(x: 5.9, y: 8.25, width: 20.2, height: 15.8)
+        let front = back.offsetBy(dx: 5.25, dy: 4.4)
         // The front photograph's picture: two hills that fill its lower part.
         let hills = CGMutablePath()
-        hills.addLines(between: [CGPoint(x: front.minX, y: 25.4), CGPoint(x: 16.9, y: 23.0), CGPoint(x: 19.6, y: 24.8),
-                                 CGPoint(x: 24.4, y: 21.2), CGPoint(x: front.maxX, y: 25.2),
-                                 CGPoint(x: front.maxX, y: front.maxY), CGPoint(x: front.minX, y: front.maxY)])
+        hills.move(to: CGPoint(x: front.minX, y: 25.8))
+        hills.addArc(tangent1End: CGPoint(x: 16.5, y: 21.5), tangent2End: CGPoint(x: 19, y: 23.8), radius: 1.6)
+        hills.addLine(to: CGPoint(x: 19, y: 23.8))
+        hills.addArc(tangent1End: CGPoint(x: 24.5, y: 19), tangent2End: CGPoint(x: front.maxX, y: 25.65), radius: 2)
+        hills.addLine(to: CGPoint(x: front.maxX, y: 25.65))
+        hills.addLine(to: CGPoint(x: front.maxX, y: front.maxY))
+        hills.addLine(to: CGPoint(x: front.minX, y: front.maxY))
         hills.closeSubpath()
-        let sun = CGPoint(x: 18.2, y: 18.9)
+        let sun = CGPoint(x: 18.15, y: 18.3)
         return [
-            Part(silhouette: rounded(back, 2.6), strokes: rounded(back, 2.6), pivot: CGPoint(x: back.midX, y: back.midY),
+            panel(back, radius: 2.45, inside: 1.2,
                  rotation: Track(keys: [key(1, -7), key(11, 3), key(22, -18.58, (0.3, 0), (0.81, 1)), key(28, -3.21, (0.16, 0), (0.79, 1)), key(35, -7)]),
                  dx: moved([key(1, 54.8, (0.2, 0), (0.83, 1)), key(11, 57.3, (0.3, 0), (0.7, 1)), key(13, 57.3, (0.32, 0), (0.83, 1)), key(35, 54.8)]),
                  dy: moved([key(1, 57.74, (0.21, 0), (0.83, 1)), key(11, 65.24, (0.3, 0), (0.7, 1)), key(13, 65.24, (0.34, 0), (0.79, 0.8)),
                             key(22, 47.8, (0.3, -0.73), (0.7, 1.4)), key(35, 57.74)])),
-            Part(silhouette: rounded(front, 2.6), strokes: rounded(front, 2.6), fills: hills, pivot: CGPoint(x: front.midX, y: front.midY),
+            panel(front, radius: 2.45, inside: 1.2, picture: hills,
                  rotation: Track(keys: [key(1, 0), key(11, 0, (0.26, 0), (0.76, 1.43)), key(20, 9.32, (0.29, 0.63), (0.38, 1)), key(31, 0)]),
                  dx: moved([key(11, 78.83, (0.2, 0.96), (0.66, 1)), key(20, 75.83, (0.43, 0), (0.64, 1)), key(31, 78.83)]),
                  dy: moved([key(1, 77.74, (0.23, 0), (0.7, 1)), key(11, 80.74, (0.25, 0), (0.67, 1)), key(20, 62.61, (0.4, 0), (0.66, 1)),
                             key(22, 62.61, (0.28, 0), (0.72, 1)), key(31, 77.74)])),
-            Part(fills: circle(sun, 2.0), pivot: sun,
+            Part(fills: circle(sun, 2.15), pivot: sun,
                  dx: moved([key(13, 64.76, (0.14, 0.36), (0.61, 0.92)), key(20, 61.74, (0.14, -0.06), (0.35, 1)), key(35, 64.76)]),
                  dy: moved([key(1, 67.89, (0.32, 0), (0.67, 1)), key(11, 73.61, (0.32, 0), (0.66, 1)), key(13, 73.61, (0.09, 0.35), (0.76, 0.72)),
                             key(20, 51.97, (0.21, -0.71), (0.45, 1)), key(35, 67.89)])),
@@ -362,19 +379,19 @@ public enum LibraryRailIcons {
     /// An arrow into a ring. The wind-up presses the arrow down into a shorter shaft as the ring gives a
     /// little; then both jump, the arrow further and later, and drop back past their rest.
     static let downloads: [Part] = {
-        let c = CGPoint(x: 18, y: 18)
-        let tip = CGPoint(x: 18, y: 22.2), top: CGFloat = 13.6
+        let c = CGPoint(x: 18, y: 17.6)
+        let tip = CGPoint(x: 18, y: 22), top: CGFloat = 13.1
         // Arc's arrow loses 12 of its 47.3 units from the top by frame 11 and has 1.9 still to go at 21.
         let shorter = Track(keys: [key(1, 0), key(11, 12 * unit), key(21, 1.9 * unit), key(35, 0)])
         let arrow: @Sendable (Double) -> CGPath = { frame in
             lines([[CGPoint(x: tip.x, y: top + shorter.value(at: frame)), tip],
-                   [CGPoint(x: 14.65, y: 18.85), tip, CGPoint(x: 21.35, y: 18.85)]])
+                   [CGPoint(x: 14.5, y: 18.4), tip, CGPoint(x: 21.5, y: 18.4)]])
         }
         return [
             Part(silhouette: circle(c, 9.55), strokes: circle(c, 9.55),
                  dy: moved([key(1, 63.81, (0.33, 0), (0.71, 2.31)), key(11, 66.31, (0.23, 0.15), (0.36, 0.96)), key(19, 52.35, (0.48, -0.04), (0.83, 0.89)),
                             key(30, 64.66, (0.17, -0.7), (0.83, 0.83)), key(35, 63.81)])),
-            Part(shape: arrow,
+            Part(shape: arrow, strokeWidth: 1.4,
                  dy: moved([key(1, 63.6, (0.33, 0), (0.7, 1.28)), key(11, 73.6, (0.44, 0.2), (0.44, 0.97)), key(21, 52.77, (0.45, -0.03), (0.83, 0.9)),
                             key(30, 64.26, (0.17, -0.98), (0.83, 0.83)), key(35, 63.6)])),
         ]
@@ -383,18 +400,18 @@ public enum LibraryRailIcons {
     /// A canvas with a bar across its top and a squiggle on it. The wind-up tips it down as the squiggle
     /// shrinks; then it is tossed up and settles.
     static let easels: [Part] = {
-        let board = CGRect(x: 8.8, y: 9.3, width: 18.4, height: 17.4)
-        let bar = CGPath(rect: CGRect(x: board.minX, y: board.minY, width: board.width, height: 4.6), transform: nil)
+        let board = CGRect(x: 7.75, y: 8.55, width: 20.5, height: 18.9)
         let squiggle = CGMutablePath()
-        squiggle.move(to: CGPoint(x: 14.2, y: 23.2))
-        squiggle.addCurve(to: CGPoint(x: 17.2, y: 20.6), control1: CGPoint(x: 13.8, y: 20.2), control2: CGPoint(x: 16.6, y: 18.4))
-        squiggle.addCurve(to: CGPoint(x: 19.5, y: 21.3), control1: CGPoint(x: 17.8, y: 22.8), control2: CGPoint(x: 19.3, y: 23.2))
-        squiggle.addCurve(to: CGPoint(x: 21.9, y: 17.9), control1: CGPoint(x: 19.7, y: 19.4), control2: CGPoint(x: 20.5, y: 18.1))
+        squiggle.move(to: CGPoint(x: 18.5, y: 23.2))
+        squiggle.addCurve(to: CGPoint(x: 14.4, y: 18.1), control1: CGPoint(x: 17, y: 22), control2: CGPoint(x: 13.1, y: 18.8))
+        squiggle.addCurve(to: CGPoint(x: 21.2, y: 21.1), control1: CGPoint(x: 15.6, y: 17.2), control2: CGPoint(x: 20.2, y: 22.2))
+        squiggle.addCurve(to: CGPoint(x: 17.8, y: 16.3), control1: CGPoint(x: 22, y: 20.1), control2: CGPoint(x: 16.4, y: 17))
+        squiggle.addCurve(to: CGPoint(x: 20.25, y: 15.95), control1: CGPoint(x: 18.6, y: 15.8), control2: CGPoint(x: 23, y: 18.8))
         return [
-            Part(silhouette: rounded(board, 3), strokes: rounded(board, 3), fills: bar, pivot: CGPoint(x: board.midX, y: board.midY),
+            panel(board, radius: 2.9, inside: 1.4, inset: 1.65, bar: 3,
                  rotation: Track(keys: [key(1, 0), key(11, 6.07), key(18, -3.46), key(35, 0)]),
                  dy: moved([key(1, 66.23), key(11, 71.23), key(18, 60.27), key(35, 66.23)])),
-            Part(strokes: squiggle, parent: 0, pivot: CGPoint(x: 18, y: 20.5),
+            Part(strokes: squiggle, strokeWidth: 1.1, parent: 0, pivot: CGPoint(x: 18, y: 19.7),
                  scale: grown([key(1, 90, (0.37, 1.25), (0.67, 1)), key(11, 70, (0.28, 0.27), (0.67, 1)), key(18, 90)])),
         ]
     }()
@@ -402,17 +419,16 @@ public enum LibraryRailIcons {
     /// Two cards, the back one leaning left. The wind-up leans the back one right and down; then the
     /// front one flicks up and round as the back one rocks left, and both settle.
     static let spaces: [Part] = {
-        // Arc's cards are centred (15.3, 17.4) and (20.8, 20.6). Its back card is drawn leaning 8° left and its
-        // layer turns from there, so 8° comes off each of that layer's angles.
-        let back = CGRect(x: 8.375, y: 8.325, width: 13.85, height: 18.15)
-        let front = CGRect(x: 13.875, y: 11.525, width: 13.85, height: 18.15)
+        // The back card already leans 8° left before the layer turns.
+        let back = CGRect(x: 7.25, y: 6.75, width: 16.1, height: 20.5)
+        let front = back.offsetBy(dx: 5.5, dy: 3.1)
         let lean = -8.0
         return [
-            Part(silhouette: rounded(back, 3), strokes: rounded(back, 3), pivot: CGPoint(x: back.midX, y: back.midY),
+            panel(back, radius: 2.9, inside: 1.6,
                  rotation: Track(keys: [key(1, -9.5 + lean), key(13, 14 + lean), key(23, -19.83 + lean), key(35, -9.5 + lean)]),
                  dx: moved([key(1, 51.59), key(13, 56.59), key(23, 51.59), key(35, 51.59)]),
                  dy: moved([key(1, 61.39), key(13, 71.89), key(23, 55.22), key(35, 61.39)])),
-            Part(silhouette: rounded(front, 3), strokes: rounded(front, 3), pivot: CGPoint(x: front.midX, y: front.midY),
+            panel(front, radius: 2.9, inside: 1.6,
                  rotation: Track(keys: [key(1, 0), key(11, -5), key(19, 28.96), key(35, 0)]),
                  dy: moved([key(1, 75.98), key(11, 78.23), key(19, 55.76), key(35, 75.98)])),
         ]
@@ -422,53 +438,82 @@ public enum LibraryRailIcons {
     /// its handle, its bristles trailing; the tile rocks against it; the sparks sink, go out one after
     /// the other, and come back from above.
     static let boosts: [Part] = {
-        // Arc's tile is about 20 pt across, turning about (17.5, 17.8); its brush turns about the end of
-        // its handle, (8, 28), and reaches (22.7, 11.2).
-        let tile = CGRect(x: 7.3, y: 7.4, width: 20.6, height: 20.6)
-        // The brush stands upright here and is laid over by `lean`: bristles, the band, the handle.
-        let lean = CGAffineTransform(translationX: 14.28, y: 20.75).rotated(by: 40 * .pi / 180)
+        let tile = CGRect(x: 7, y: 6.75, width: 21.1, height: 21.1)
+        let inside = rounded(tile.insetBy(dx: 1.85, dy: 1.85), 2.95)
+        let border = rounded(tile, 4.65).subtracting(inside)
+        // Let the background run just under the bevel, with extra clearance under the handle.
+        let backingBox = tile.insetBy(dx: 1.4, dy: 1.4)
+        let lowerLeft = CGPoint(x: backingBox.minX, y: backingBox.maxY)
+        let clearance: CGFloat = 7.3
+        let cut = CGMutablePath()
+        cut.move(to: CGPoint(x: lowerLeft.x, y: lowerLeft.y - clearance))
+        cut.addArc(tangent1End: lowerLeft, tangent2End: CGPoint(x: lowerLeft.x + clearance, y: lowerLeft.y), radius: clearance)
+        cut.addLine(to: lowerLeft)
+        cut.closeSubpath()
+        let backing = rounded(backingBox, 3.35).subtracting(cut)
+        // Bevel the two ends of the broken border. The opening rocks with the tile.
+        let corner = CGMutablePath()
+        corner.addLines(between: [CGPoint(x: 4, y: 17), CGPoint(x: 12, y: 11.5),
+                                  CGPoint(x: 21, y: 23), CGPoint(x: 14, y: 30), CGPoint(x: 4, y: 30)])
+        corner.closeSubpath()
+
+        // Draw the brush upright, with its hanging hole at the origin. As on the paintbrush
+        // symbol, the handle narrows under the band and the bristles fan out to one side.
+        let hole = CGPoint(x: 7.8, y: 27.45)
+        let lean = CGAffineTransform(translationX: hole.x, y: hole.y).rotated(by: .pi / 4)
         func leaned(_ path: CGPath) -> CGPath { var t = lean; return path.copy(using: &t) ?? path }
+        let band = rounded(CGRect(x: -5.6, y: -9.05, width: 11.2, height: 3.35), 1.15)
+        let handle = CGMutablePath()
+        handle.move(to: CGPoint(x: 1.4, y: -6))
+        handle.addCurve(to: CGPoint(x: 2.55, y: 0), control1: CGPoint(x: 1.4, y: -4.8), control2: CGPoint(x: 2.55, y: -1.8))
+        handle.addArc(center: .zero, radius: 2.55, startAngle: 0, endAngle: .pi, clockwise: false)
+        handle.addCurve(to: CGPoint(x: -1.4, y: -6), control1: CGPoint(x: -2.55, y: -1.8), control2: CGPoint(x: -1.4, y: -4.8))
+        handle.closeSubpath()
+        let grip = leaned(band.union(handle))
+
         let bristles = CGMutablePath()
-        bristles.move(to: CGPoint(x: -4.2, y: 0))
-        bristles.addLine(to: CGPoint(x: -4.2, y: -4.4))
-        bristles.addQuadCurve(to: CGPoint(x: -1.8, y: -6.6), control: CGPoint(x: -4.2, y: -6.6))
-        bristles.addLine(to: CGPoint(x: 4.2, y: -6.6))
-        bristles.addLine(to: CGPoint(x: 4.2, y: 0))
+        bristles.move(to: CGPoint(x: -4.6, y: -9))
+        bristles.addCurve(to: CGPoint(x: -7, y: -14.35), control1: CGPoint(x: -4.7, y: -10.5), control2: CGPoint(x: -6.2, y: -13))
+        bristles.addQuadCurve(to: CGPoint(x: -6, y: -16.05), control: CGPoint(x: -7.9, y: -16.05))
+        bristles.addLine(to: CGPoint(x: 3.4, y: -16.05))
+        bristles.addQuadCurve(to: CGPoint(x: 4.55, y: -14.9), control: CGPoint(x: 4.55, y: -16.05))
+        bristles.addLine(to: CGPoint(x: 4.55, y: -9))
         bristles.closeSubpath()
-        let grip = CGMutablePath()
-        grip.addPath(leaned(rounded(CGRect(x: -4.2, y: 0, width: 8.4, height: 2.8), 0.9)))
-        grip.addPath(leaned(rounded(CGRect(x: -1.7, y: 2.8, width: 3.4, height: 9.4), 1.7)))
+        let head = leaned(bristles)
+        let tuft = CGMutablePath()
+        tuft.move(to: CGPoint(x: -0.6, y: -15.75))
+        tuft.addQuadCurve(to: CGPoint(x: 0.7, y: -11.65), control: CGPoint(x: 0.6, y: -14.4))
+        tuft.addCurve(to: CGPoint(x: 2.15, y: -15.75), control1: CGPoint(x: 0.7, y: -10.7), control2: CGPoint(x: 2.2, y: -13))
+        tuft.closeSubpath()
+
         func spark(_ c: CGPoint, _ r: CGFloat) -> CGPath {
-            // Four points with sides drawn in toward the middle.
             let p = CGMutablePath()
             let tips = [CGPoint(x: c.x, y: c.y - r), CGPoint(x: c.x + r, y: c.y), CGPoint(x: c.x, y: c.y + r), CGPoint(x: c.x - r, y: c.y)]
             p.move(to: tips[0])
-            for k in 1...4 {
-                let a = tips[k - 1], b = tips[k % 4]
-                p.addQuadCurve(to: b, control: CGPoint(x: c.x + (a.x + b.x - 2 * c.x) * 0.2, y: c.y + (a.y + b.y - 2 * c.y) * 0.2))
-            }
+            for k in 1...4 { p.addQuadCurve(to: tips[k % 4], control: c) }
             p.closeSubpath()
             return p
         }
-        let big = CGPoint(x: 23.3, y: 13.6), small = CGPoint(x: 19.4, y: 10.9)
-        let handleEnd = CGPoint(x: 0, y: 12.2).applying(lean)
-        let bandTop = CGPoint(x: 0, y: 0).applying(lean)
+        let big = CGPoint(x: 22.6, y: 14.45), small = CGPoint(x: 18.9, y: 11.6)
+        let largeSpark = spark(big, 2.35), smallSpark = spark(small, 1.55)
         return [
-            Part(silhouette: rounded(tile, 5.2), strokes: rounded(tile, 5.2), pivot: CGPoint(x: tile.midX, y: tile.midY),
+            Part(silhouette: backing, fills: border.subtracting(corner), strokeWidth: 0, pivot: CGPoint(x: tile.midX, y: tile.midY),
                  rotation: Track(keys: [key(6, -15, (0.46, 0), (0.74, 1)), key(17, -23, (0.23, 0), (0.83, 0.96)), key(29, -5.4, (0.17, -0.06), (0.83, 0.83)), key(39, -15)]),
                  dy: moved([key(6, 63.14, (0.35, 0), (0.69, 1)), key(17, 68.14, (0.32, 0), (0.59, 1)), key(29.373, 55.14, (0.4, 0), (0.54, 1)), key(39.373, 63.14)])),
-            Part(silhouette: grip, strokes: grip, gap: 1.1, pivot: handleEnd,
+            // The bristles and grip share the swing. Only the bristles bend on the return.
+            Part(pivot: hole,
                  rotation: Track(keys: [key(1, 0, (0.66, 0), (0.73, 1.17)), key(14, 11.95, (0.29, 0.06), (0.69, 0.91)), key(25, -16.56, (0.44, -0.27), (0.53, 1)), key(39, 0)]),
                  dy: moved([key(1, 109.5, (0.6, 0.94), (0.83, 1.29)), key(15, 112.0, (0.33, 0.05), (0.67, 1)), key(22, 97.96, (0.33, 0), (0.48, 1)), key(34, 109.5)])),
-            // Arc's bristles shift 8.7 units to the left at their tips by frame 27 and are back by 43.
-            Part(silhouette: leaned(bristles), strokes: leaned(bristles), gap: 1.1, parent: 1, pivot: bandTop,
-                 rotation: Track(keys: [key(22, 0), key(27, -10), key(43, 0)])),
-            Part(fills: spark(big, 2.9), pivot: big,
+            Part(silhouette: head, strokes: head, fills: leaned(tuft), strokeWidth: 1.6, parent: 1, pivot: CGPoint(x: 6, y: -5).applying(lean),
+                 rotation: Track(keys: [key(22, 0, (0.33, 0.4)), key(27, -10), key(43, 0)])),
+            Part(strokes: largeSpark, fills: largeSpark, strokeWidth: 0.35, pivot: big,
                  dy: moved([key(9, 50.17, (0.29, 0), (0.83, 1.11)), key(17.191, 61.23, (0.17, 0.06), (0.64, 1)), key(28, 33.34, (0.45, 0), (0.63, 1)), key(40, 50.17)]),
                  scale: Track(keys: [even(15, 1), even(19, 0), even(24, 0), even(28, 1)])),
-            Part(fills: spark(small, 1.9), pivot: small,
+            Part(strokes: smallSpark, fills: smallSpark, strokeWidth: 0.23, pivot: small,
                  dy: moved([key(12, 37.08, (0.29, 0), (0.83, 1.16)), key(20.191, 44.63, (0.17, 0.07), (0.64, 1)), key(31, 20.25, (0.45, 0), (0.63, 1)), key(42, 37.08)]),
                  scale: Track(keys: [even(25, 1), even(29, 0), even(34, 0), even(38, 1)])),
+            // Paint the band over the roots so the moving bristles never cut through it.
+            Part(silhouette: grip, strokes: grip, fills: circle(hole, 1), strokeWidth: 1.65, parent: 1),
         ]
     }()
 
@@ -476,33 +521,36 @@ public enum LibraryRailIcons {
     /// then the lid flies up and tips, the box jumps after it showing its rim, and they come back
     /// together.
     static let archive: [Part] = {
-        let lid = CGRect(x: 8.625, y: 10.2, width: 18.75, height: 3.8)
+        let lid = CGRect(x: 7.7, y: 8.8, width: 20.6, height: 5.65)
         let body = CGMutablePath()
-        let left: CGFloat = 10.2, right: CGFloat = 25.8, top: CGFloat = 14.0, bottom: CGFloat = 27.05, r: CGFloat = 2.4
-        body.move(to: CGPoint(x: left, y: top))
+        let left: CGFloat = 10.2, right: CGFloat = 25.8, top: CGFloat = 14, bottom: CGFloat = 26.6, r: CGFloat = 2
+        // The rim closes the same two corners as the sides so they never protrude above it.
+        let first = CGPoint(x: left + r, y: top), last = CGPoint(x: right - r, y: top)
+        body.move(to: first)
+        body.addArc(tangent1End: CGPoint(x: left, y: top), tangent2End: CGPoint(x: left, y: bottom), radius: r)
         body.addArc(tangent1End: CGPoint(x: left, y: bottom), tangent2End: CGPoint(x: right, y: bottom), radius: r)
         body.addArc(tangent1End: CGPoint(x: right, y: bottom), tangent2End: CGPoint(x: right, y: top), radius: r)
-        body.addLine(to: CGPoint(x: right, y: top))
+        body.addArc(tangent1End: CGPoint(x: right, y: top), tangent2End: last, radius: r)
         let closed = body.mutableCopy() ?? CGMutablePath()
         closed.closeSubpath()
         // Arc's slot sags 2.5 units in the middle at frame 11 and is straight again by 21.
         let sag = Track(keys: [key(1, 0), key(11, 2.5 * unit), key(21, 0)])
         let slot: @Sendable (Double) -> CGPath = { frame in
             let p = CGMutablePath()
-            p.move(to: CGPoint(x: 14.8, y: 18.2))
-            p.addQuadCurve(to: CGPoint(x: 21.2, y: 18.2), control: CGPoint(x: 18, y: 18.2 + 2 * sag.value(at: frame)))
+            p.move(to: CGPoint(x: 14.8, y: 17.9))
+            p.addQuadCurve(to: CGPoint(x: 21.2, y: 17.9), control: CGPoint(x: 18, y: 17.9 + 2 * sag.value(at: frame)))
             return p
         }
         return [
-            Part(silhouette: closed, strokes: body,
+            Part(silhouette: closed, strokes: body, strokeWidth: 1.55,
                  dy: moved([key(11, 79.05, (0.15, 0.41), (0.34, 1)), key(21, 63.25, (0.33, 0), (0.62, 0.55)), key(27, 79.05)])),
             // The box's rim, which shows while the lid is off it (Arc keeps it at 7 % under the resting lid).
-            Part(strokes: lines([[CGPoint(x: left, y: top + 1.5), CGPoint(x: right, y: top + 1.5)]]), parent: 0,
+            Part(strokes: lines([[first, last]]), strokeWidth: 1.55, parent: 0,
                  opacity: Track(keys: [even(14, 0.07), even(17, 1), even(33, 1), even(35, 0)])),
-            Part(shape: slot,
+            Part(shape: slot, strokeWidth: 1.55,
                  dy: moved([key(1, 65, (0.38, 0), (0.44, 1)), key(11, 74.04, (0.43, 0), (0.73, -0.57)), key(16, 72.42, (0.34, 0.28), (0.7, 0.79)),
                             key(21, 61.03, (0.22, -1.27), (0.34, 1.22)), key(35, 65)])),
-            Part(silhouette: rounded(lid, 1.6), strokes: rounded(lid, 1.6), pivot: CGPoint(x: lid.midX, y: lid.midY),
+            panel(lid, radius: 1.9, inside: 0.75, inset: 1.55,
                  rotation: Track(keys: [key(11, 0, (0.6, 0), (0.65, 1.27)), key(22, -5.57, (0.43, 0.14), (0.38, 1)), key(29, 3, (0.41, 0), (0.49, 1)), key(35, 0)]),
                  dy: moved([key(1, 37.15, (0.21, 0), (0.56, 1)), key(11, 45.44, (0.38, 0), (0.55, 1)), key(22, 17.08, (0.73, 0), (0.63, 1)), key(35, 37.15)])),
         ]

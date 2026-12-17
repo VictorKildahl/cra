@@ -1,0 +1,27 @@
+# The close stroke and its fill share a vertical centre when the button is on a half point.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"autoArchiveEnabled":false,"showToolbar":false}
+seed windows.json {"sidebarWidth":298}
+env CRA_TEST_IGNORE_POINTER=1
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=tab-alignment-left
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?hover=TabRowView
+cra://debug?glyphs=TabRowView&closeAlignment=today
+expect-log Cra close alignment today: 0\.00$
+
+cra://open?url=${PAGE}?n=tab-alignment-right
+wait 1
+cra://action/addSplitView
+wait 1
+cra://commandbar?query=n%3Dtab-alignment-left
+wait 1
+cra://debug?commandBarRows=alignment
+expect-log Cra command bar rows alignment: open=1 mode=newTab .*tab:\S*n=tab-alignment-left
+cra://debug?commandBarPick=n=tab-alignment-left
+expect-log command bar pick n=tab-alignment-left: tab
+wait 1
+cra://debug?hover=SplitRowView
+cra://debug?glyphs=SplitRowView&closeAlignment=split
+expect-log Cra close alignment split: 0\.00 \| 0\.00$

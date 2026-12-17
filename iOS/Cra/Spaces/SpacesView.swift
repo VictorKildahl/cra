@@ -101,12 +101,12 @@ struct SpacesView: View {
     @Environment(\.colorScheme) private var scheme
 
     /// Measured on the 440 pt screen: name and close disc centred 40 pt below the sheet's top,
-    /// rows 56 pt apart, 21 pt icons at x 29, text at x 61, a folder's rows 21 pt in.
+    /// rows 56 pt apart, 21 pt icons at x 29, text at x 61 (MobileSpaces.RowLook, #1744), a folder's rows 21 pt in.
     private enum Metrics {
-        static let side: CGFloat = 29
-        static let row: CGFloat = 56
-        static let icon: CGFloat = 21
-        static let gap: CGFloat = 11
+        static let side = MobileSpaces.RowLook.side
+        static let row = MobileSpaces.RowLook.pitch
+        static let icon = MobileSpaces.RowLook.icon
+        static let gap = MobileSpaces.RowLook.gap
         static let indent: CGFloat = 21
         static let bar: CGFloat = 50
         static let header: CGFloat = 80
@@ -140,6 +140,7 @@ struct SpacesView: View {
                 // The list's own bottom corners (IMG_1900: 27.3 pt in 0.3 pt up, a continuous 26 pt);
                 // "Connecting" and the share prompt run square to the edge.
                 .mask(UnevenRoundedRectangle(bottomLeadingRadius: 26, bottomTrailingRadius: 26, style: .continuous).ignoresSafeArea())
+                .overlay(alignment: .bottomLeading) { rowTypeReadout }
             }
         }
         .overlay(alignment: .topTrailing) {
@@ -156,6 +157,19 @@ struct SpacesView: View {
         .animation(.easeInOut(duration: 0.25), value: model.selected)
         .animation(.easeInOut(duration: 0.3), value: model.asksToShare)
         .onAppear { model.load() }
+    }
+
+    /// `-CraSyncedRowTypeReadout YES`: a hidden `synced-row-type` element says the rows' type and where their icons and
+    /// titles sit, from the values they are drawn with (MobileSpaces.RowLook.readout, #1744). UI tests can't read fonts.
+    @ViewBuilder private var rowTypeReadout: some View {
+        if LaunchOptions.value("CraSyncedRowTypeReadout") == "YES" {
+            Rectangle().fill(.clear).frame(width: 1, height: 1)
+                .accessibilityElement()
+                .accessibilityLabel("Row type")
+                .accessibilityValue(MobileSpaces.RowLook.readout(text: MobileSpaces.RowLook.text, icon: Metrics.icon, side: Metrics.side,
+                                                                 gap: Metrics.gap, pitch: Metrics.row))
+                .accessibilityIdentifier("synced-row-type")
+        }
     }
 
     private func closeButton(_ palette: Palette) -> some View {
@@ -267,7 +281,7 @@ struct SpacesView: View {
     private func label(_ row: MobileSpaces.Row, palette: Palette, icon: some View) -> some View {
         HStack(spacing: Metrics.gap) {
             icon.frame(width: Metrics.icon, height: Metrics.icon)
-            Text(row.title).font(.system(size: 18)).lineLimit(1).foregroundStyle(palette.text)
+            Text(row.title).font(Font(MobileSpaces.RowLook.text)).lineLimit(1).foregroundStyle(palette.text)
             Spacer(minLength: 0)
         }
         .frame(height: Metrics.row)
@@ -674,5 +688,17 @@ private struct Smile: Shape {
         path.move(to: CGPoint(x: 0, y: rect.height * 0.7))
         path.addQuadCurve(to: CGPoint(x: rect.width, y: rect.height * 0.85), control: CGPoint(x: rect.width * 0.45, y: rect.height * 1.15))
         return path
+    }
+}
+
+extension Font {
+    /// The system font in a CraCore type's size and weight (MobilePageMenu.TextStyle).
+    init(_ style: MobilePageMenu.TextStyle) {
+        let weight: Font.Weight = switch style.weight {
+        case .regular: .regular
+        case .medium: .medium
+        case .semibold: .semibold
+        }
+        self = .system(size: style.size, weight: weight)
     }
 }

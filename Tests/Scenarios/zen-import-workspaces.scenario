@@ -1,0 +1,10 @@
+# promise: #1853
+# Zen's session file (Tests/Fixtures/Zen, Zen 1.25's format) through the app's import: its three workspaces
+# come over as three Spaces with their pinned and open tabs, and with "separate Essentials" on each Space
+# gets only its own workspace's Essentials (one each, three in all); they were all put on every Space.
+home
+env CRA_ZEN_DIR=${FIXTURES}/Zen
+fresh
+wait 3
+cra://import?source=zen&archive=0&settings=0
+expect-log imported 3 spaces, 7 tabs, 0 folders, 0 archived

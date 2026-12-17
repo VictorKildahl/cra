@@ -47,6 +47,27 @@ struct FavoritesSharingTests {
         #expect(SettingsSearch.results(for: "favorites spaces").first?.title == "Share Favorites across Spaces")
     }
 
+    /// #1821: with Favorites per space (the default), an Arc import gives each of five spaces its own Gmail and
+    /// Calendar tab, so five pages each play the site's own notification sound. Share Favorites across Spaces makes
+    /// them one tab each, as in Arc: one page, one sound.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1821"))
+    func copiesInEverySpaceBecomeOneTabWhenShared() {
+        let sp = Self.ids(5), c = Self.ids(5), mail = Self.ids(5), calendar = Self.ids(5), list = UUID()
+        let spaces = (0..<5).map { i in
+            S(spaceID: sp[i], profileID: nil, containerID: c[i],
+              items: [E(id: mail[i], key: "tab https://mail.google.com"), E(id: calendar[i], key: "tab https://calendar.google.com")])
+        }
+        let plan = FavoritesSharing.share(spaces, lists: [], newID: { list })
+        #expect(Set(plan.containers.values) == [list], "every space shows the one list")
+        #expect(plan.moves == [.init(item: mail[0], container: list), .init(item: calendar[0], container: list)],
+                "two tabs, so two pages")
+        for i in 1..<5 {
+            #expect(plan.duplicates[mail[i]] == mail[0])
+            #expect(plan.duplicates[calendar[i]] == calendar[0])
+        }
+        #expect(plan.duplicates.count == 8)
+    }
+
     /// Arc keeps a profile's list while no space uses it; turning sharing on again starts from it.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/154"))
     func aProfilesListIsReused() {
@@ -124,5 +145,30 @@ struct FavoritesSharingTests {
         let data = try JSONEncoder().encode(doc)
         #expect(try JSONDecoder().decode(SidebarDocument.self, from: data).profileFavorites == doc.profileFavorites)
         #expect(SidebarDocument.fresh().profileFavorites == nil, "files without shared favorites don't change")
+    }
+
+    /// #1830: copies of a favorite in several Spaces become one when Favorites are shared, and the custom icon (or
+    /// name, or tile colour) the person gave one copy stays on the one that is kept, the first Space's first. A
+    /// look of the kept copy's own wins. Arc's one list shows the icon in every Space on the profile.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1830"))
+    func aCopysCustomIconStaysWhenTheCopiesBecomeOne() {
+        var plain = SidebarItem.tab("https://mail.example", title: "Gmail", parent: nil)
+        var picked = SidebarItem.tab("https://mail.example", title: "Gmail", parent: nil)
+        picked.title = "Mail"
+        if case .tab(var t) = picked.data { t.customIconKey = "custom:envelope"; t.tileColor = "#334455"; picked.data = .tab(t) }
+        let merged = FavoritesSharing.merged(kept: plain, dropped: picked)
+        #expect(merged.id == plain.id && merged.title == "Mail")
+        if case .tab(let t) = merged.data { #expect(t.customIconKey == "custom:envelope" && t.tileColor == "#334455") } else { Issue.record("not a tab") }
+
+        if case .tab(var t) = plain.data { t.customIconKey = "custom:own"; plain.data = .tab(t) }
+        if case .tab(let t) = FavoritesSharing.merged(kept: plain, dropped: picked).data { #expect(t.customIconKey == "custom:own") }
+
+        let sp = Self.ids(3), c = Self.ids(3), f = Self.ids(3)
+        let plan = FavoritesSharing.share([
+            S(spaceID: sp[0], profileID: nil, containerID: c[0], items: [E(id: f[0], key: "tab https://mail.example")]),
+            S(spaceID: sp[1], profileID: nil, containerID: c[1], items: [E(id: f[1], key: "tab https://mail.example")]),
+            S(spaceID: sp[2], profileID: nil, containerID: c[2], items: [E(id: f[2], key: "tab https://mail.example")]),
+        ], lists: [])
+        #expect(plan.duplicateOrder == [f[1], f[2]], "in sidebar order, so the second Space's look comes before the third's")
     }
 }

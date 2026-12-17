@@ -96,3 +96,18 @@ struct DownloadRowTests {
         #expect(DownloadRow.libraryDetail(kind: .pdf, whereFroms: ["blob:https://x", "https://www.docs.example.com/"]) == "PDF from example.com")
     }
 }
+
+@Suite struct DownloadRowCancelledSiteTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1747"))
+    func aCancelledRowNamesItsSiteAsArcs() {
+        let now = Date()
+        #expect(DownloadRow.subtitle(.cancelled, now: now, host: "httpcan.org") == "Cancelled · from httpcan.org")
+        #expect(DownloadRow.subtitle(.cancelled, now: now, host: "dl.cdn.example.co.uk") == "Cancelled · from example.co.uk")
+        // An address, localhost or no host names no site.
+        #expect(DownloadRow.subtitle(.cancelled, now: now, host: "127.0.0.1") == "Cancelled")
+        #expect(DownloadRow.subtitle(.cancelled, now: now, host: "localhost") == "Cancelled")
+        #expect(DownloadRow.subtitle(.cancelled, now: now) == "Cancelled")
+        // Only a cancelled one: a failed one keeps Arc's failure text.
+        #expect(DownloadRow.subtitle(.failed, now: now, host: "httpcan.org") == "Failed to Download")
+    }
+}

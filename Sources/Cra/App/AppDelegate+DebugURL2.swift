@@ -157,7 +157,7 @@ extension AppDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 MainActor.assumeIsolated {
                     CraLog.note("library bin hover \(label): hovered=\(ui.libraryHovered ? 1 : 0) list=\(ui.downloadsListOpen ? "open" : "closed")")
-                    PointerHover.pointer = PointerHover.realPointer
+                    PointerHover.useRealPointer()
                     PointerHover.sweep(window: w)
                 }
             }
@@ -343,6 +343,11 @@ extension AppDelegate {
         if let label = dict["mcpGlow"] { CraLog.note("mcp glow \(label): \(main.agentGlowState)"); return true }
         // mcpStop=1: the latest pill's Stop (that agent disconnects, MCP stays on).
         if dict["mcpStop"] != nil { MCPServer.shared.stopLatestPill(); return true }
+        // mcpForget=<name|id>: Settings ▸ AI ▸ Agents ▸ Forget on a remembered agent.
+        if let agent = dict["mcpForget"] {
+            CraLog.note(MCPServer.shared.debugForget(agent))
+            return true
+        }
         if let action = dict["handoffAction"] {
             let tab = dict["tab"].flatMap(UUID.init(uuidString:))
             CraLog.note(MCPServer.shared.debugHandoff(action: action, tab: tab))
@@ -639,6 +644,23 @@ extension AppDelegate {
                 }
                 return true
             }
+            // swipeTop=<progress> (#1850): the window gradient's first and last colours with the fingers that far
+            // toward a neighbouring Space, as 0-255 sRGB: "space gradient <label>: top=R/G/B bottom=R/G/B".
+            if let progress = dict["swipeTop"].flatMap(Double.init) {
+                guard let gradient else { CraLog.note("space gradient \(label): none"); return true }
+                let swipe = main.sidebarUI.spaceSwipe, wasTracking = main.sidebarUI.spaceSwipeTracking
+                main.sidebarUI.spaceSwipeTracking = true
+                main.sidebarUI.spaceSwipe = CGFloat(progress)
+                gradient.layoutSubtreeIfNeeded()
+                func rgb(_ c: CGColor?) -> String {
+                    guard let c = c.flatMap({ NSColor(cgColor: $0)?.usingColorSpace(.sRGB) }) else { return "-" }
+                    return [c.redComponent, c.greenComponent, c.blueComponent].map { String(Int(($0 * 255).rounded())) }.joined(separator: "/")
+                }
+                CraLog.note("space gradient \(label): top=\(rgb(gradient.debugColors.first)) bottom=\(rgb(gradient.debugColors.last))")
+                main.sidebarUI.spaceSwipe = swipe
+                main.sidebarUI.spaceSwipeTracking = wasTracking
+                return true
+            }
             if dict["floatingPalette"] == "1" {
                 guard let panel = main.floatingSidebar?.panelWindow?.contentView,
                       let floating = find(panel) else {
@@ -799,9 +821,14 @@ extension AppDelegate {
         // hover=TabRowView,1: that sidebar row hovered as if the pointer were on it (snapshots of
         // hover-only controls, #243) until the pointer moves or the sidebar changes. The URL pill
         // and favorite tiles take it too (#293), and the space dock's cells (#252). hoverOff leaves the view.
-        // hoverFade=<label> reports the actual layer animations queued for that hover.
+        // within=<View[,n]> limits the search to that view's subtree. hoverFade=<label> reports the actual layer animations.
         if let spec = dict["hover"] {
-            let view = ViewSnapshot.find(spec, in: main.window)
+            let view: NSView?
+            if let parent = dict["within"] {
+                view = ViewSnapshot.find(parent, in: main.window).flatMap { ViewSnapshot.find(spec, in: main.window, within: $0) }
+            } else {
+                view = ViewSnapshot.find(spec, in: main.window)
+            }
             let on = dict["hoverOff"] != "1"
             switch view {
             case let row as SidebarRowView: row.list?.debugHover(row)

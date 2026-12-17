@@ -14,9 +14,20 @@ extension MainWindowController {
             store.updateSpace(s)
             popover?.performClose(nil)
         }
+        // A new picture of one colour takes the theme's ink (Space.iconImageTinted); the Image tab's switch changes it.
+        let pickImage: (Data) -> Void = { [weak popover] data in
+            SpaceIconImage.setPicture(data, space: id, in: store)
+            popover?.performClose(nil)
+        }
         let picker = SpaceIconPicker(current: space.emoji, currentSymbol: space.symbol, currentImage: space.iconImage,
                                      onPick: { set(.emoji($0)) }, onPickSymbol: { set(.symbol($0)) },
-                                     onPickImage: { set(.image($0)) }, onRemove: { set(.none) })
+                                     onPickImage: pickImage, currentImageTinted: space.tintsIconImage,
+                                     onTintImage: { on in
+                                         guard var s = store.space(id) else { return }
+                                         s.iconImageTinted = on ? true : nil
+                                         store.updateSpace(s)
+                                     },
+                                     onRemove: { set(.none) })
         // A fixed size: NSPopover placed itself for the hosting view's first, larger size and then
         // shrank toward its bottom-left corner, which left it 52 pt low with the arrow off-centre.
         let host = NSHostingController(rootView: picker)

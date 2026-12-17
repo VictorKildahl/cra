@@ -63,6 +63,25 @@ struct ProtectedMediaTests {
         #expect(sites.engine(for: url) == .chromium)
     }
 
+    /// #1820: Prime Video in Cra's Chromium plays at 540p, because Amazon caps a Chromium whose Widevine has no
+    /// Verified Media Path. It's Safari's engine's by default (FairPlay), on primevideo.com and Amazon's own
+    /// /gp/video pages; only the Site Control Center's Safari's Engine switch turned off keeps it in Chromium, and
+    /// turning it on again brings it back.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1820"))
+    func primeVideoPlaysInSafarisEngineUnlessTakenBackToChromium() {
+        let player = "https://www.primevideo.com/detail/0ABCDEF/ref=atv_hm_hom_c_1"
+        let urls = [player, "https://www.primevideo.com/region/eu/storefront", "https://www.amazon.com/gp/video/detail/B0ABC"]
+        for url in urls { #expect(ProtectedMediaSites().engine(for: url) == .webKit, "\(url)") }
+        #expect(ProtectedMediaSites().serviceName(for: player) == "Prime Video")
+
+        let kept = ProtectedMediaChoices().choosing(.chromium, for: player)
+        #expect(ProtectedMediaSites(choices: kept).engine(for: player) == .chromium, "the switch off: Chromium, at SD")
+        let back = kept.choosing(.webKit, for: player)
+        #expect(ProtectedMediaSites(choices: back).engine(for: player) == .webKit, "the switch on again: Safari's engine")
+        // Protected media turned off altogether (defaults webKitProtectedMedia NO) leaves it to Chromium too.
+        #expect(ProtectedMediaSites(isEnabled: false).engine(for: player) == .chromium)
+    }
+
     /// The name the toast and the Site Control Center use.
     @Test func serviceNames() {
         #expect(sites.serviceName(for: "https://open.spotify.com/track/1") == "Spotify")

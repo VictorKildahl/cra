@@ -1,0 +1,26 @@
+# promise: #1796
+# Combined tabs (a split) with the toolbar hidden: each pane's bar has ← → and ↻, so the sidebar's title row keeps
+# only the toggle, as Arc's does (Arc 1.177, offline over AX, 16 Dec 2026). Cra showed ← → ↻ in both places. The
+# address field stays in the sidebar. The sidebar is 328 pt wide: alone, a tab's ← is at 222–254 on the 24 pt line;
+# in the split nothing is there, and leaving the split brings ← → ↻ back.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+pace 0.5
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=left
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?hitAt=238,24
+expect-log hit at 238,24: SidebarGlyphButton < SidebarTopBarView
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=right
+expect-log GET /page\.html\?n=right
+wait 1
+cra://debug?hitAt=238,24
+expect-log hit at 238,24: SidebarTopBarView
+cra://debug?hitAt=95,24
+expect-log hit at 95,24: SidebarGlyphButton < SidebarTopBarView
+cra://action/closeSplitPane
+wait 1
+cra://debug?hitAt=238,24
+expect-log hit at 238,24: SidebarGlyphButton < SidebarTopBarView

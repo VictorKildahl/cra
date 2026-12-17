@@ -1,13 +1,6 @@
 import AppKit
 import JavaScriptCore
 
-private final class BrowserWindow: NSWindow {
-    override func fieldEditor(_ createFlag: Bool, for object: Any?) -> NSText? {
-        AutoFillHeuristics.configure(object)
-        return super.fieldEditor(createFlag, for: object)
-    }
-}
-
 @main
 enum AutoFillHeuristicsTests {
     private static var checks = 0
@@ -30,8 +23,9 @@ enum AutoFillHeuristicsTests {
         }
         check(shipped == 3, "as macOS ships, each focus asks for the panel (\(shipped) of 3)")
         check(run(["--focus", "code"]) == 3, "an explicit verification field still requests suggestions")
-        let cra = run(["--focus", "cra"]) ?? 0
-        check(cra == 0, "in a browser text field, no focus asks for the panel (\(cra))")
+        for kind in ["command", "settings", "rename", "alert", "panel", "sheet"] {
+            check(run(["--focus", kind]) == 0, "no panel for \(kind)")
+        }
     }
 
     private static func onlyTheOriginalFieldCanBeFilled() {
@@ -99,20 +93,42 @@ enum AutoFillHeuristicsTests {
     private static func focusAndCount(kind: String) {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let window = (kind == "macos" ? NSWindow.self : BrowserWindow.self).init(contentRect: NSRect(x: 0, y: 0, width: 400, height: 60), styleMask: [.titled], backing: .buffered, defer: true)
-        let field = kind == "code" ? AutoFillHeuristics.codeField() : NSTextField(string: "")
+        if kind != "macos" { AutoFillHeuristics.install() }
+        let rect = NSRect(x: 0, y: 0, width: 400, height: 60)
+        let alert = NSAlert()
+        let window: NSWindow
+        if kind == "alert" { window = alert.window }
+        else if kind == "panel" || kind == "sheet" {
+            window = NSPanel(contentRect: rect, styleMask: [.titled], backing: .buffered, defer: true)
+        } else {
+            window = NSWindow(contentRect: rect, styleMask: [.titled], backing: .buffered, defer: true)
+        }
+        let field: NSTextField
+        if kind == "code" { field = AutoFillHeuristics.codeField() }
+        else if kind == "settings" { field = NSSearchField(frame: .zero) }
+        else { field = NSTextField(string: kind == "rename" ? "Tab name" : "") }
         field.frame = NSRect(x: 10, y: 18, width: 380, height: 24)
-        window.contentView?.addSubview(field)
+        if kind == "alert" { alert.accessoryView = field; alert.layout() }
+        else { window.contentView?.addSubview(field) }
+        let parent = NSWindow(contentRect: rect, styleMask: [.titled], backing: .buffered, defer: true)
+        if kind == "sheet" { parent.beginSheet(window) }
+        defer { if kind == "sheet" { parent.endSheet(window) } }
         func focus() {
-            window.makeFirstResponder(field)
+            check(window.makeFirstResponder(field) && field.currentEditor() != nil, "focused \(kind)")
             RunLoop.main.run(until: Date().addingTimeInterval(0.25))
             window.makeFirstResponder(nil)
             RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         }
         // AppKit loads SafariPlatformSupport on the first focus that asks about codes.
+        let warmup = AutoFillHeuristics.codeField()
+        window.contentView?.addSubview(warmup)
+        window.makeFirstResponder(warmup)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.25))
+        window.makeFirstResponder(nil)
+        warmup.removeFromSuperview()
         focus()
         let counting = countPanelRequests()
-        guard counting || kind == "cra" else { return print("none") }
+        guard counting else { return print("none") }
         panelRequests = 0
         for _ in 0..<3 { focus() }
         print(panelRequests)

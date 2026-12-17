@@ -3,7 +3,7 @@ import AppKit
 /// Sidebar hover curves fitted to Arc 1.177 at 120 Hz (see arc-reverse-engineering.md).
 @MainActor
 enum SidebarHoverFade {
-    case field, button, space
+    case field, button, tabRowButton, space
 
     static let key = "sidebarHover"
 
@@ -17,6 +17,9 @@ enum SidebarHoverFade {
             fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
         case .button:
             fade.timingFunction = CAMediaTimingFunction(controlPoints: 0.62, 0, 0.82, 1)
+        case .tabRowButton:
+            fade.duration = SidebarHoverTiming.tabRowButton
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
         case .space:
             // Arc's dock fades slower than its other hovers (PR #1694).
             fade.duration = SidebarHoverTiming.spaceDock

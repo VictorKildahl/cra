@@ -43,3 +43,7 @@ cra://debug?settingsPictures=corners&find=Tab size
 expect-log settings pictures corners: Tab size=picture$
 cra://debug?settingsLayout=corners
 expect-log settings layout corners: ok
+# Tab size's slider names each fit on one line: "Corners", the longest, had come out as "Corner" over "s", squeezed by
+# its slider.
+cra://debug?settingsLabels=corners
+expect-log settings labels corners: Corners 1, Height 1, Text 1$

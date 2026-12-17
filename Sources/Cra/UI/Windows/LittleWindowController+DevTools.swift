@@ -240,7 +240,18 @@ extension LittleWindowController {
         }
         return app.handleUnhandledKey(event)
     }
-    func browser(_ browser: CraBrowser, didUpdateDownload download: CraDownloadInfo) { (peekParent ?? app.main).browserManager(download: download) }
+    func browser(_ browser: CraBrowser, didUpdateDownload download: CraDownloadInfo) {
+        (peekParent ?? app.main).browserManager(download: download)
+        // A link that only downloads: its Peek, blank, closes as the download starts, as Arc's does (#1756).
+        guard PeekDownload.closesPeek(isPeek: isPeek, closing: closingPeek, pageCommitted: browser.hasCommittedLoad) else { return }
+        CraLog.note("peek: its link only downloads, the blank Peek closes (#1756)")
+        closedForDownload = true
+        // The browser window's page takes the keys back first: once the Peek's page is gone, the engine reports the
+        // download to the profile's page used last (bridge.mm DownloadPage), and the Peek's page held the keys, so its
+        // progress, finish or cancel reached nobody and quitting asked about a download long over.
+        peekParent?.currentBrowser?.setFocused(true)
+        closeWindow()
+    }
 
     func browser(_ browser: CraBrowser, requestsPermissionForOrigin origin: String, kinds: UInt, completion: @escaping (Bool) -> Void) {
         // The main window's card, in the page's top left corner as in a Little Arc (#371). A quiet

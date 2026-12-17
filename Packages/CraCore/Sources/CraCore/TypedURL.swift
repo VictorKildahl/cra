@@ -52,7 +52,8 @@ public enum TypedURL {
     /// row was made for, the row's own address. Text typed past it before the rows caught up (a comma
     /// after "example.com") opens only if it is an address itself; nil means search it (#512).
     public static func navigation(typed: String, rowURL: String?, rowIsForTyped: Bool) -> String? {
-        if rowIsForTyped { return rowURL ?? fromInput(typed) }
+        // A history row from Arc keeps its arc:// address: it opens the Chromium page too (#1768).
+        if rowIsForTyped { return rowURL.map(ChromePageAddress.typed) ?? fromInput(typed) }
         return looksLikeURL(typed) ? fromInput(typed) : nil
     }
 

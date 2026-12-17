@@ -252,6 +252,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     var closeQuestion: PageCloseAsk?
     /// What ⇧⌘T offered before this close, given back when Cancel keeps the Peek.
     var closedPeekBefore: (url: String, tabID: UUID?, at: Date)?
+    /// The Peek closed because its link only downloaded (#1756): ⇧⌘T doesn't bring it back, which would download again.
+    var closedForDownload = false
     /// The page as the close began (Chromium's screenshot), for the card growing back after Cancel.
     var closingPicture: CGImage?
     var commandPanel: CommandBarPanel!
@@ -278,6 +280,25 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
                                                      guard let theme = self?.peekParent?.focusedSpace.theme.shown else { return "#DDDDDD" }
                                                      return theme.accent ?? theme.colors.first ?? "#DDDDDD"
                                                  })
+    /// The link under the pointer, over this window's page's bottom left as in a browser window, in the colour of the
+    /// space it opens into (a Peek: its window's), naming what a click does here (#1771). Made for the first link.
+    var linkPreview: LittleLinkPreview {
+        if let madeLinkPreview { return madeLinkPreview }
+        let preview = LittleLinkPreview(window: { [weak self] in self?.window }, pageWindows: { [weak self] in self?.pageWindows ?? [] },
+                                        page: { [weak self] in self?.findPage?.rect })
+        let surface: LinkPreview.Surface = isPeek ? .peek : .littleWindow
+        preview.view.surface = { surface }
+        preview.view.themeColor = { [weak self] in
+            guard let self else { return nil }
+            return self.store.space(self.peekParent?.focusedSpaceID ?? self.state.targetSpaceID)?
+                .theme.resolved(systemDark: SystemAppearance.shared.isDark).paletteSource
+        }
+        madeLinkPreview = preview
+        return preview
+    }
+    /// The link preview once a link made it: what hides, moves or closes one, which a window that never showed a link has
+    /// no need to make.
+    private(set) var madeLinkPreview: LittleLinkPreview?
     /// The page's wait for its first response (GitHub #256), whether the toast shows it, and the
     /// check when it falls due.
     var target: LittleWindowTarget
@@ -530,6 +551,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         shell.onPageFrame = { [weak self] rect in
             self?.positionHostWindow(rect)
             self?.finder.refit()
+            self?.madeLinkPreview?.refit()
         }
         finder.pageChanged()
         if let w = b.hostWindow { attachHostWindow(w) }
@@ -587,7 +609,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         // view, over the whole area, and the page's view goes where the frontend left room (EmbeddedDevTools).
         let besidePage = EmbeddedDevTools.applies(to: browser)
         if besidePage, devToolsDocked, let dev = devToolsView?.window, let v = browser?.containerView, let parent = v.superview,
-           let holder = EmbeddedDevTools.embed(dev, in: parent, below: v) {
+           let holder = EmbeddedDevTools.embed(dev, in: parent, below: v, browser: browser) {
             let frame = parent.convert(window.convertFromScreen(area), from: nil)
             if holder.frame != frame { holder.frame = frame }
             if let hole = devToolsPlaceholder { page = hole.pageRect(in: area) }
@@ -597,7 +619,12 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             if let cv = dev.contentView, view.frame != cv.bounds { view.frame = cv.bounds }
         }
         if besidePage, let v = browser?.containerView, let parent = v.superview {
-            let frame = parent.convert(window.convertFromScreen(page), from: nil)
+            var frame = parent.convert(window.convertFromScreen(page), from: nil)
+            // Arc's handle between the page and its docked DevTools (#1762), as in the main window's cards.
+            let holder = EmbeddedDevTools.holder(in: parent)
+            let split = devToolsDocked && devToolsPlaceholder != nil ? holder.flatMap { DevToolsHandle.split(room: frame, frontend: $0.frame) } : nil
+            if let split { frame = split.page }
+            EmbeddedDevTools.placeHandle(split, in: parent)
             if v.frame != frame { v.frame = frame }
         }
         guard let w = browser?.hostWindow, w.parent === window else { return }

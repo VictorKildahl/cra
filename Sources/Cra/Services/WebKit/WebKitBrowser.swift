@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import CraCEF
 import WebKit
 
@@ -49,9 +50,35 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     var serviceName = ""
     /// WebKit took the page to its own fullscreen window (Chromium's fullscreen is Cra's window).
     private(set) var isContentFullscreen = false
+    /// WebKit's own full-screen window while the page is in it: the web view's window once it isn't the tab's (#1651).
+    var ownFullscreenWindow: NSWindow? {
+        guard let w = webView?.window, w !== containerView.window else { return nil }
+        return w
+    }
+    /// The WebKit window whose bar has Cra's backing, to take it out as WebKit leaves.
+    private weak var backedFullscreenWindow: NSWindow?
+
+    /// The bar macOS slides down over WebKit's own full-screen window gets the opaque backing behind the lights that
+    /// Cra's windows get, once WebKit is all the way in, and loses it as WebKit starts out (#1651).
+    private func updateFullscreenBar(_ web: WKWebView) {
+        if FullScreenTitleBar.backed(webKitFullscreen: Self.fullscreenState(web)), let w = ownFullscreenWindow {
+            FullScreenTitleBarBacking.update(w, backed: true)
+            backedFullscreenWindow = w
+        } else if let w = backedFullscreenWindow {
+            FullScreenTitleBarBacking.update(w, backed: false)
+            backedFullscreenWindow = nil
+        }
+    }
     private var inPictureInPicture = false
     private var pictureInPicturePlaying = false
-    private var hoverURL = ""
+    /// The link under the pointer, as the page's frames report it.
+    private var hover = FrameLinkHover()
+    /// Only a scripted Cra (scenarios, CRA_COMMAND_FILE) logs each frame's report: link-preview-frame reads where a
+    /// pointer's link stopped, in no frame's script, in its report, or after it (#1771).
+    private static let logsHover = ProcessInfo.processInfo.environment["CRA_COMMAND_FILE"] != nil
+    /// Whether the link under the pointer is in a frame below the top one, where a ⇧-click loads in that frame
+    /// (decidePolicyFor's main-frame check, LinkPreview.Surface.webKitFrame).
+    var linkInFrame: Bool { hover.inFrame }
     /// Page.getNavigationHistory's entry ids for this page's back-forward items (#416).
     private var historyIDs: [ObjectIdentifier: Int] = [:]
     private var historyItems: [Int: WKBackForwardListItem] = [:]
@@ -283,7 +310,10 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
                 MainActor.assumeIsolated { self?.reportCapture() }
             },
             web.observe(\.fullscreenState, options: [.new]) { [weak self] web, _ in
-                MainActor.assumeIsolated { self?.isContentFullscreen = web.fullscreenState != .notInFullscreen }
+                MainActor.assumeIsolated {
+                    self?.isContentFullscreen = web.fullscreenState != .notInFullscreen
+                    self?.updateFullscreenBar(web)
+                }
             },
         ]
         // WebKit's own "playing audio" (Safari's tab speaker), when this macOS has it; the
@@ -481,6 +511,8 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         appRedirects.pageLoaded()
         setCommitted(true)
+        // The new page took every frame's link with it, whether or not their scripts' pagehide got here.
+        if let url = hover.pageCommitted() { delegate?.browser(self, didChangeStatusMessage: url) }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -888,9 +920,12 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
             pictureInPicturePlaying = on
             delegate?.browser?(self, didChangePictureInPicturePlayback: on)
         case "hover":
-            let url = m["url"] as? String ?? ""
-            guard url != hoverURL else { return }
-            hoverURL = url
+            let link = m["url"] as? String ?? "", frame = m["f"] as? String ?? "", top = m["top"] as? Bool == true
+            let url = hover.report(link, frame: frame, top: top)
+            if Self.logsHover {
+                CraLog.note("webkit hover \(top ? "top" : "frame") \(frame): \(link.isEmpty ? "none" : link) → \(url == nil ? "kept" : "sent")")
+            }
+            guard let url else { return }
             delegate?.browser(self, didChangeStatusMessage: url)
         case "colors":
             if let bg = m["bg"] as? String { delegate?.browser?(self, didReportBackgroundColor: bg) }
@@ -918,14 +953,26 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
       }, true);
       addEventListener('enterpictureinpicture', e => post({ t: 'pip', on: true, playing: !e.target.paused }), true);
       addEventListener('leavepictureinpicture', () => post({ t: 'pip', on: false }), true);
-      if (window.top === window) {
+      {
+        // Every frame reports the link under the pointer in it, as Chromium's frames do; `f` names the frame, whose ""
+        // clears only its own link (FrameLinkHover), and `top` says whether it is the top one, where a ⇧-click peeks.
+        // Only the top frame did, so a link in a frame showed no preview (#1771).
+        const f = Math.random().toString(36).slice(2), top = window === window.top;
         let last = '';
+        const hover = url => { if (url !== last) { last = url; post({ t: 'hover', url, f, top }); } };
+        // The pointer's own events only (isTrusted): a page's script, a frame from another site's too, can fire a
+        // mouseover on any link of its own, which would take the preview from the link the pointer is on.
         addEventListener('mouseover', e => {
+          if (!e.isTrusted) return;
           const a = e.target instanceof Element ? e.target.closest('a[href]') : null;
-          const url = a ? a.href : '';
-          if (url !== last) { last = url; post({ t: 'hover', url }); }
+          hover(a ? a.href : '');
         }, true);
-        document.addEventListener('mouseleave', () => { if (last) { last = ''; post({ t: 'hover', url: '' }); } });
+        // Out of this frame's page: into its parent's or another frame's, or out of the window.
+        addEventListener('mouseout', e => { if (e.isTrusted && !e.relatedTarget) hover(''); }, true);
+        document.addEventListener('mouseleave', e => { if (e.isTrusted) hover(''); });
+        // The frame's page goes (a link clicked in it loads in the frame): no mouseout says its link went with it, and
+        // the next page's script starts with none.
+        addEventListener('pagehide', e => { if (e.isTrusted) hover(''); }, true);
       }
     })();
     """
@@ -1189,7 +1236,12 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
                               width: clip["width"] as? Double ?? Double(web.bounds.width), height: clip["height"] as? Double ?? Double(web.bounds.height))
             let config = WKPDFConfiguration()
             config.rect = rect
-            web.createPDF(configuration: config) { r in encode((try? r.get()).flatMap(Self.render(pdf:))) }
+            // The PDF leaves CSS filters out: a Boost's tint, invert and sliders go back on as the screen shows them (#1857).
+            let filter = web.url.flatMap { Self.boostFilter?($0) }
+            web.createPDF(configuration: config) { r in
+                let page = (try? r.get()).flatMap(Self.render(pdf:))
+                encode(page.map { image in filter.flatMap { Self.applying($0, to: image) } ?? image })
+            }
             return
         }
         let config = WKSnapshotConfiguration()
@@ -1201,6 +1253,25 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         web.takeSnapshot(with: config) { image, _ in
             encode(image?.cgImage(forProposedRect: nil, context: nil, hints: nil))
         }
+    }
+
+    /// The Boost filter matrix for a page (Boost.filterMatrix), as AppDelegate wires it; nil for none.
+    static var boostFilter: ((URL) -> [[Double]]?)?
+
+    /// `image` through a 3×4 colour matrix on its sRGB values.
+    static func applying(_ m: [[Double]], to image: CGImage) -> CGImage? {
+        guard m.count == 3, m.allSatisfy({ $0.count == 4 }), let srgb = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        let filter = CIFilter(name: "CIColorMatrix")
+        filter?.setValue(CIImage(cgImage: image), forKey: kCIInputImageKey)
+        for (key, row) in zip(["inputRVector", "inputGVector", "inputBVector"], m) {
+            filter?.setValue(CIVector(x: row[0], y: row[1], z: row[2], w: 0), forKey: key)
+        }
+        filter?.setValue(CIVector(x: 0, y: 0, z: 0, w: 1), forKey: "inputAVector")
+        filter?.setValue(CIVector(x: m[0][3], y: m[1][3], z: m[2][3], w: 0), forKey: "inputBiasVector")
+        guard let output = filter?.outputImage?.cropped(to: CGRect(x: 0, y: 0, width: image.width, height: image.height)) else { return nil }
+        // Worked in sRGB as WebKit applies the CSS functions, not CoreImage's linear default.
+        let context = CIContext(options: [.workingColorSpace: srgb, .outputColorSpace: srgb])
+        return context.createCGImage(output, from: output.extent, format: .RGBA8, colorSpace: srgb)
     }
 
     /// The first page of a PDF at 2× (Capture's full page).

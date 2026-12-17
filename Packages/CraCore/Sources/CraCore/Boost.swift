@@ -180,19 +180,58 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
 
     /// The stylesheet, without the tint's filter when the engine draws the tint itself (`tint`), so the
     /// page's images keep their colours (#602).
-    public func stylesheet(engineTints: Bool) -> String {
-        var rules: [String] = []
-        var filters: [String] = []
-        if invert { filters.append("invert(1) hue-rotate(180deg)") }
+    /// One of the stylesheet's CSS filter functions on `html`, in order.
+    public enum FilterStep: Equatable, Sendable {
+        case invert, sepia(Double), hueRotate(degrees: Double), saturate(Double), contrast(Double), brightness(Double)
+    }
+
+    /// The filter functions the stylesheet puts on `html`: the tint (unless the engine draws it), invert and the three
+    /// sliders.
+    public func filterSteps(engineTints: Bool) -> [FilterStep] {
+        var steps: [FilterStep] = []
+        if invert { steps += [.invert, .hueRotate(degrees: 180)] }
         if strength > 0, !engineTints {
             // A tint: the page washed toward the hue, as much as the handle is out from the middle.
-            filters.append("sepia(\(fmt(strength)))")
-            filters.append("hue-rotate(\(fmt(hue * 360 - 38))deg)")
-            filters.append("saturate(\(fmt(1 + strength * 2)))")
+            steps += [.sepia(strength), .hueRotate(degrees: hue * 360 - 38), .saturate(1 + strength * 2)]
         }
-        if contrast != 50 { filters.append("contrast(\(fmt(contrast / 50)))") }
-        if brightness != 50 { filters.append("brightness(\(fmt(brightness / 50)))") }
-        if saturation != 50 { filters.append("saturate(\(fmt(saturation / 50)))") }
+        if contrast != 50 { steps.append(.contrast(contrast / 50)) }
+        if brightness != 50 { steps.append(.brightness(brightness / 50)) }
+        if saturation != 50 { steps.append(.saturate(saturation / 50)) }
+        return steps
+    }
+
+    /// The `html` filter as one colour matrix on sRGB values (0–1): rows r, g, b of [r, g, b, offset], from the
+    /// matrices CSS Filter Effects gives each function, applied in the stylesheet's order. Nil with no filter. WebKit's
+    /// PDF of a page (Capture Full Page) leaves CSS filters out, so Cra lays this over that picture (GitHub #1857).
+    public func filterMatrix(engineTints: Bool) -> [[Double]]? {
+        let steps = filterSteps(engineTints: engineTints)
+        guard !steps.isEmpty else { return nil }
+        return steps.reduce(Self.identity) { Self.compose($1.matrix, after: $0) }
+    }
+
+    static let identity: [[Double]] = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]]
+
+    /// `outer` applied to what `inner` gives, both 3×4 affine maps.
+    static func compose(_ outer: [[Double]], after inner: [[Double]]) -> [[Double]] {
+        (0..<3).map { i in
+            (0..<4).map { j in
+                (0..<3).reduce(j == 3 ? outer[i][3] : 0) { $0 + outer[i][$1] * inner[$1][j] }
+            }
+        }
+    }
+
+    public func stylesheet(engineTints: Bool) -> String {
+        var rules: [String] = []
+        let filters = filterSteps(engineTints: engineTints).map { step -> String in
+            switch step {
+            case .invert: "invert(1)"
+            case .sepia(let v): "sepia(\(fmt(v)))"
+            case .hueRotate(let degrees): "hue-rotate(\(fmt(degrees))deg)"
+            case .saturate(let v): "saturate(\(fmt(v)))"
+            case .contrast(let v): "contrast(\(fmt(v)))"
+            case .brightness(let v): "brightness(\(fmt(v)))"
+            }
+        }
         if !filters.isEmpty {
             rules.append("html { filter: \(filters.joined(separator: " ")) !important; }")
             // Pictures and video keep their own colours under an inverted page.
@@ -233,5 +272,35 @@ public enum BoostEditorMotion {
 
     public static func resizeDuration(fromWidth old: Double, to new: Double) -> Double {
         new == old ? 0 : new > old ? widenDuration : narrowDuration
+    }
+}
+
+extension Boost.FilterStep {
+    /// The function's matrix from CSS Filter Effects (rows r, g, b of [r, g, b, offset]), on sRGB values as WebKit
+    /// applies the shorthand functions.
+    var matrix: [[Double]] {
+        switch self {
+        case .invert:
+            return [[-1, 0, 0, 1], [0, -1, 0, 1], [0, 0, -1, 1]]
+        case .sepia(let amount):
+            let a = 1 - min(1, max(0, amount))
+            return [[0.393 + 0.607 * a, 0.769 - 0.769 * a, 0.189 - 0.189 * a, 0],
+                    [0.349 - 0.349 * a, 0.686 + 0.314 * a, 0.168 - 0.168 * a, 0],
+                    [0.272 - 0.272 * a, 0.534 - 0.534 * a, 0.131 + 0.869 * a, 0]]
+        case .hueRotate(let degrees):
+            let c = cos(degrees * .pi / 180), s = sin(degrees * .pi / 180)
+            return [[0.213 + c * 0.787 - s * 0.213, 0.715 - c * 0.715 - s * 0.715, 0.072 - c * 0.072 + s * 0.928, 0],
+                    [0.213 - c * 0.213 + s * 0.143, 0.715 + c * 0.285 + s * 0.140, 0.072 - c * 0.072 - s * 0.283, 0],
+                    [0.213 - c * 0.213 - s * 0.787, 0.715 - c * 0.715 + s * 0.715, 0.072 + c * 0.928 + s * 0.072, 0]]
+        case .saturate(let v):
+            return [[0.213 + 0.787 * v, 0.715 - 0.715 * v, 0.072 - 0.072 * v, 0],
+                    [0.213 - 0.213 * v, 0.715 + 0.285 * v, 0.072 - 0.072 * v, 0],
+                    [0.213 - 0.213 * v, 0.715 - 0.715 * v, 0.072 + 0.928 * v, 0]]
+        case .contrast(let v):
+            let offset = 0.5 - 0.5 * v
+            return [[v, 0, 0, offset], [0, v, 0, offset], [0, 0, v, offset]]
+        case .brightness(let v):
+            return [[v, 0, 0, 0], [0, v, 0, 0], [0, 0, v, 0]]
+        }
     }
 }

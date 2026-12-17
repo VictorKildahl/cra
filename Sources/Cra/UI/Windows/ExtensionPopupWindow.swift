@@ -537,13 +537,14 @@ final class ExtensionPopupWindow: NSWindow {
     }
 
     /// How `window` stands to this popup, for ExtensionPopupFocus: the popup (this frame or Chrome's bubble), a child
-    /// window of the bubble, a sheet on it (macOS's passkey sheet for the popup's page), or the app-modal dialog in
-    /// front (the page's alert, confirm or prompt).
+    /// window of the bubble, a sheet on it or on a sheet on it (macOS's passkey prompt for the popup's page), or the
+    /// app-modal dialog in front (the page's alert, confirm or prompt).
     private func focus(_ window: NSWindow) -> ExtensionPopupFocus.Window {
         let onPopup = { (other: NSWindow?) in other != nil && (other === self.bubble || other === self) }
+        let sheetChain = ExtensionPopupFocus.sheetChain(from: window, sheetParent: { $0.sheetParent })
         return .init(isPopup: onPopup(window), isChildOfPopup: onPopup(window.parent),
-                     isModalDialog: NSApp.modalWindow === window, isSheetOnPopup: onPopup(window.sheetParent),
-                     isSheetOnPopupsWindow: window.sheetParent != nil && window.sheetParent === parent,
+                     isModalDialog: NSApp.modalWindow === window, isSheetOnPopup: sheetChain.contains { onPopup($0) },
+                     isSheetOnPopupsWindow: parent != nil && sheetChain.contains { $0 === parent },
                      classBundle: Self.classBundle(window), title: window.title)
     }
 
@@ -886,7 +887,14 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
             backgroundColor = .clear
             hasShadow = true
             isMovable = false
-            contentView = popoverBackground
+            // The page lies beside the popover's material, not in it: inside the NSVisualEffectView it was blended with
+            // the material, which washed it out to a light grey (#1787: a popup on the blank home page, where this window
+            // shows a Chromium page; Chrome's own popup over a tab is a window of its own above the material).
+            let root = NSView(frame: .zero)
+            popoverBackground.autoresizingMask = [.width, .height]
+            root.addSubview(popoverBackground)
+            contentView = root
+            popoverBackground.frame = root.bounds
         } else {
             titlebarAppearsTransparent = true
             titleVisibility = .hidden
@@ -940,6 +948,13 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
         let v = b.containerView
         v.frame = pageRect
         v.autoresizingMask = [.width, .height]
+        if style == .popover {
+            // Beside the material now, so its mask no longer rounds the page: the page rounds itself, as the body (#1787).
+            v.wantsLayer = true
+            v.layer?.cornerRadius = ExtensionPopover.cornerRadius
+            v.layer?.cornerCurve = .continuous
+            v.layer?.masksToBounds = true
+        }
         contentView?.addSubview(v)
         if let host = b.hostWindow { attach(host) }
         // Match the native popup's first-ready-frame behavior when a verified layout
@@ -950,6 +965,16 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
         let timeout = DispatchWorkItem { [weak self] in self?.reveal() }
         revealTimeout = timeout
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: timeout)
+    }
+
+    /// Scenario readout (#1787): whether the popover's page lies in its material (blended with it, washed out) or beside
+    /// it, and the page's corner radius.
+    var debugPageLayering: String {
+        guard let v = browser?.containerView else { return "no page" }
+        var inMaterial = false
+        var up = v.superview
+        while let view = up { if view is NSVisualEffectView { inMaterial = true }; up = view.superview }
+        return "page \(inMaterial ? "in" : "beside") the material, corners=\(Int(v.layer?.cornerRadius ?? 0))"
     }
 
     /// A borderless popover still takes the keyboard, as the titled window does: its page has it.

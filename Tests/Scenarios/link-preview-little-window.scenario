@@ -1,0 +1,47 @@
+# promise: #1771
+# A link under the pointer in a Little Window shows the link preview at its page's bottom left, as in a browser window,
+# in a panel that hangs on the Little Window above its page. A held key says what that click does there: ⌘ another
+# Little Window behind; ⇧ and ⇧⌘ load in the window itself (LittleWindowLinks), so they name nothing. Before #1771 the
+# Little Window dropped the page's link status: no preview.
+budget rss=700 stalls50=20
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "defaultLinkDestination": {"littleWindow": {}}}
+cra://open?url=${PAGE}?n=main
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?externalURL=${ORIGIN}/link-hover.html
+expect-log GET /link-hover\.html
+wait 3
+cra://debug?littleShown=front
+expect-log little shown front: windows=1
+
+cra://debug?cdp=Input.dispatchMouseEvent&target=little&params={"type":"mouseMoved","x":120,"y":70}
+wait 1
+cra://debug?linkPreview=little-plain&target=little
+expect-log Cra link preview little-plain: shown=yes text=example\.com/hovered bright=- height=24 radius=12 fill=#[0-9A-F]{6}$
+cra://debug?linkPreviewPlace=little-plain&target=little
+expect-log Cra link preview place little-plain: child=yes corner=yes abovePage=yes$
+
+# ⌘ (1<<20): another Little Window, behind this one.
+cra://debug?linkPreviewKeys=1048576&target=little
+wait 0.5
+cra://debug?linkPreview=little-command&target=little
+expect-log Cra link preview little-command: shown=yes text=Open https://example\.com/hovered in a Little Window bright=https://example\.com/hovered
+
+# ⇧⌘ (1<<17 | 1<<20): loads in this window.
+cra://debug?linkPreviewKeys=1179648&target=little
+wait 0.5
+cra://debug?linkPreview=little-command-shift&target=little
+expect-log Cra link preview little-command-shift: shown=yes text=example\.com/hovered bright=-
+
+# ⇧ (1<<17): loads in this window.
+cra://debug?linkPreviewKeys=131072&target=little
+wait 0.5
+cra://debug?linkPreview=little-shift&target=little
+expect-log Cra link preview little-shift: shown=yes text=example\.com/hovered bright=-
+
+cra://debug?linkPreviewKeys=0&target=little
+cra://debug?cdp=Input.dispatchMouseEvent&target=little&params={"type":"mouseMoved","x":20,"y":300}
+wait 1
+cra://debug?linkPreview=little-off&target=little
+expect-log Cra link preview little-off: shown=no
+reject-log fault:

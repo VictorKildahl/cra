@@ -1,0 +1,21 @@
+# promise: #1789
+# Cra opened again by a launcher's hotkey (Raycast) with the window that has the keyboard behind other windows: it comes
+# back in front, here the Little Window over the browser window. Since 1.0 Cra left the windows as they were, so Cra's
+# menu bar showed with its window still behind the other app's. A test copy runs in the background, so `behind=1` sends
+# the window back itself; reopen-keeps-little-window covers Cra coming forward for real (requires screen).
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}}
+budget rss=900 stalls50=40
+pace 0.5
+
+cra://open?url=${PAGE}?n=main
+wait 2
+cra://debug?externalURL=${PAGE}?n=little
+wait 2
+cra://debug?littleOrder=before
+expect-log little order before: little0 main0
+cra://debug?reopen=1&behind=1
+wait 1
+expect-log reopen: the window with the keyboard sent behind
+expect-log reopen: little0 has the keyboard and comes in front
+cra://debug?littleOrder=after
+expect-log little order after: little0 main0

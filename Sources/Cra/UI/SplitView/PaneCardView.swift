@@ -25,6 +25,10 @@ final class PaneCardView: NSView {
     /// page window's corners are anti-aliased, so a fill reaching the card's edge showed through
     /// them as a light rim in every rounded corner.
     private let pageBackground = PagePlace()
+    /// The same fill between the rounded corners, edge to edge like the toolbar above it: the page's straight
+    /// edges have no anti-aliased pixels to show a rim through, and an inset there left a 1 pt strip of sidebar
+    /// down both sides until the page painted (PageFill).
+    private let pageSides = PagePlace()
     var showToolbar = true { didSet { needsLayout = true } }
     /// Settings ▸ Tabs ▸ "Hide the toolbar until the pointer reaches the top of the page"
     /// (ToolbarAutoHide): the bar takes no room above the page. It floats over the page's top
@@ -372,6 +376,7 @@ final class PaneCardView: NSView {
         webArea.autoresizesSubviews = false
         pageBackground.wantsLayer = true
         pageBackground.layer?.cornerCurve = .continuous
+        pageSides.wantsLayer = true
         toolbarBackground.wantsLayer = true
         hairline.wantsLayer = true
         hairline.isHidden = true
@@ -382,6 +387,7 @@ final class PaneCardView: NSView {
         elsewhereView.layer?.cornerCurve = .continuous
         elsewhereView.layer?.masksToBounds = true
         elsewhereView.isHidden = true
+        addSubview(pageSides)
         addSubview(pageBackground)
         addSubview(elsewhereView)
         addSubview(webArea)
@@ -421,6 +427,7 @@ final class PaneCardView: NSView {
         // "clear": a page of Cra's own that lets the window's backdrop through (an Easel, as in Arc).
         let page = pageColor == "clear" ? NSColor.clear : pageColor.map { NSColor(Color(hex: $0)) } ?? CraBrowser.pageCanvasColor
         pageBackground.layer?.backgroundColor = (hasPage ? page : NSColor.clear).cgColor
+        pageSides.layer?.backgroundColor = pageBackground.layer?.backgroundColor
         hairline.isHidden = hasPage || noTab || !showToolbar
         hairline.layer?.backgroundColor = NSColor(white: isDark ? 1 : 0, alpha: 0.08).cgColor
         floatingEdge.layer?.backgroundColor = NSColor(white: 0, alpha: 0.14).cgColor
@@ -445,6 +452,11 @@ final class PaneCardView: NSView {
         }, completionHandler: { [weak self] in
             MainActor.assumeIsolated { self?.needsLayout = true }
         })
+    }
+
+    /// `cra://debug?paneBars`: the bar's height and how far below the card's top edge the page starts (#1829).
+    var debugBarReadout: String {
+        String(format: "bar=%.0f page=%.0f", toolbarInSight ? toolbarHost.frame.height : 0, bounds.height - webArea.frame.maxY)
     }
 
     /// Whether the bar can be seen: shown, and inside the card (not put away above it).
@@ -485,12 +497,13 @@ final class PaneCardView: NSView {
         // The page window rounds the card's corners itself. Its stand-in fill keeps 1 pt clear of
         // every rounded edge: the same radius on the inset rect stays at least 1 pt inside the
         // page's curve, so the page's edge pixels only ever blend with the gradient behind the card.
+        // Between the corners it meets the card's edges (PageFill).
         let rounded = cornerRadius > 0
-        let inset: CGFloat = rounded ? 1 : 0
-        var fill = webArea.frame.insetBy(dx: inset, dy: 0)
-        fill.origin.y += inset
-        fill.size.height = max(0, fill.height - (th == 0 ? 2 * inset : inset))
+        let fills = PageFill.frames(page: webArea.frame, cornerRadius: cornerRadius, toolbar: th > 0)
+        let fill = fills.round
         pageBackground.frame = fill
+        pageSides.isHidden = fills.sides == nil
+        pageSides.frame = fills.sides ?? .zero
         pageBackground.layer?.cornerRadius = rounded ? cornerRadius : 0
         pageBackground.layer?.maskedCorners = th == 0 ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
                                                       : [.layerMinXMinYCorner, .layerMaxXMinYCorner]

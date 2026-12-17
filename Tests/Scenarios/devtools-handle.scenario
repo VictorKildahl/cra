@@ -1,0 +1,48 @@
+# promise: #1762
+# Arc's handle between a page and its docked DevTools (giladgd, #1762): a 10 pt strip with a 6 pt dot in its middle,
+# measured on Arc 1.177, where Chrome's frontend had only its 1 pt divider. The page gives up its share of the room, the
+# pointer still reaches the frontend (its toolbar, its middle and its splitter past the strip), and dragging the strip
+# resizes DevTools as dragging their divider does. Docked at the bottom, the strip turns with them. Its greys follow
+# the window's appearance.
+budget rss=900 stalls50=40
+cra://open?url=${PAGE}?n=handle
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?systemAppearance=dark
+cra://action/devTools
+wait 6
+cra://debug?devToolsShown=open
+expect-log tab devtools open: windows=0 open=1 drawn=1 docked=1 side=right hits=1,1,1
+cra://debug?devToolsHandle=open
+expect-log devtools handle open: side=right size=10x[0-9]{3,} dot=6 look=dark gap=0 moved=none$
+
+# Dragged 120 pt towards the page and 60 back: the page's edge follows, the strip with it.
+cra://debug?devToolsHandleDrag=-120
+wait 2
+cra://debug?devToolsHandle=narrower
+expect-log devtools handle narrower: side=right size=10x[0-9]{3,} dot=6 look=dark gap=0 moved=-1(1[5-9]|2[0-5])$
+cra://debug?devToolsHandleDrag=60
+wait 2
+cra://debug?devToolsHandle=wider
+expect-log devtools handle wider: side=right size=10x[0-9]{3,} dot=6 look=dark gap=0 moved=(5[5-9]|6[0-5])$
+
+# Light: Arc's light greys.
+cra://debug?systemAppearance=light
+wait 1
+cra://debug?devToolsHandle=light
+expect-log devtools handle light: side=right .* look=light gap=0
+
+# Docked at the bottom: across, under the page.
+cra://debug?devtoolsjs=import('./ui/legacy/legacy.js').then(function(m){m.DockController.DockController.instance().setDockSide('bottom')})
+wait 3
+cra://debug?devToolsShown=bottom
+expect-log tab devtools bottom: windows=0 open=1 drawn=1 docked=1 side=bottom hits=1,1,1
+cra://debug?devToolsHandle=bottom
+expect-log devtools handle bottom: side=bottom size=[0-9]{3,}x10 dot=6 look=light gap=0
+
+# Undocked: no strip.
+cra://debug?devtoolsjs=import('./ui/legacy/legacy.js').then(function(m){m.DockController.DockController.instance().setDockSide('undocked')})
+wait 3
+cra://debug?devToolsHandle=undocked
+expect-log devtools handle undocked: none$
+cra://debug?systemAppearance=system
+reject-log fault:

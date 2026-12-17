@@ -90,8 +90,7 @@ struct ImportSource: Identifiable, Hashable {
                      keychainService: "Crest Safe Storage", keychainAccount: "com.pauldavis.crest", ownFolder: CrestImporter.supportDir),
         ImportSource(id: "firefox", name: "Firefox", bundleID: "org.mozilla.firefox", kind: .firefox,
                      dataDir: support.appendingPathComponent("Firefox", isDirectory: true)),
-        ImportSource(id: "zen", name: "Zen", bundleID: "app.zen-browser.zen", kind: .zen,
-                     dataDir: support.appendingPathComponent("zen", isDirectory: true)),
+        ImportSource(id: "zen", name: "Zen", bundleID: "app.zen-browser.zen", kind: .zen, dataDir: ZenImporter.supportDir),
         ImportSource(id: "safari", name: "Safari", bundleID: "com.apple.Safari", kind: .safari,
                      dataDir: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Safari", isDirectory: true)),
         // Last: from any browser, the ones Cra doesn't list too, or one on another computer (#928).

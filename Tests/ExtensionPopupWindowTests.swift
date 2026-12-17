@@ -86,9 +86,11 @@ enum ExtensionPopupWindowTests {
         ExtensionPopupWindow.leftButtonDown = { NSEvent.pressedMouseButtons & 1 != 0 }
         await staysOpenForItsDevTools()
         await staysOpenForASheetOnIt()
+        await staysOpenForASheetOnASheetOnIt()
         // Before the drag tests: they dequeue events themselves, after which an await never resumes in this harness.
         await takesItsBubbleBackFromChrome()
         try! fallbackPopupLifecycle()
+        popoverPageLiesBesideItsMaterial()
         hangsUnderItsButtonUntilDragged()
         hangsFromTheWindowCornerWithoutAButton()
         keepsItsPageInTheFrameWhenChromeMovesItMidDrag()
@@ -209,6 +211,48 @@ enum ExtensionPopupWindowTests {
         other.isReleasedWhenClosed = false
         NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: other)
         expect(!frame.isVisible && page.parent == nil, "another of Cra's windows taking focus closes it")
+    }
+
+    /// #1498, from Cra 1.0.0's log: macOS's passkey prompt is a sheet on a sheet. An AppKit window hangs on the bubble
+    /// and took the keys (kept), then the prompt itself (NSWindow.ViewBridge.rendezvous) hung on that window and took
+    /// them 0.3 s later, and closed the popup: one look up found no popup. The popup stays for both; a sheet on a sheet
+    /// on some other window still closes it.
+    // promise: #1498
+    @MainActor
+    private static func staysOpenForASheetOnASheetOnIt() async {
+        let anchor = NSPoint(x: -9800, y: -9700)
+        let (page, frame) = presentPopup(anchor: anchor)
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        func sheetWindow() -> NSWindow {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 280, height: 160),
+                             styleMask: [.titled], backing: .buffered, defer: false)
+            w.isReleasedWhenClosed = false
+            return w
+        }
+        let holder = sheetWindow(), prompt = sheetWindow()
+        page.beginSheet(holder, completionHandler: nil)
+        holder.beginSheet(prompt, completionHandler: nil)
+        expect(prompt.sheetParent === holder && holder.sheetParent === page && prompt.parent == nil,
+               "the stand-in passkey prompt hangs on a sheet on the bubble")
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: holder)
+        expect(frame.isVisible && page.parent === frame, "the sheet on the popup taking focus keeps it open")
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: prompt)
+        expect(frame.isVisible && page.parent === frame, "a sheet on a sheet on the popup taking focus keeps it open")
+        NSApp.sendEvent(click(at: NSPoint(x: 40, y: 40), in: prompt))
+        expect(frame.isVisible && page.parent === frame, "a click in a sheet on a sheet on the popup keeps it open")
+        holder.endSheet(prompt)
+        page.endSheet(holder)
+
+        let elsewhere = NSWindow(contentRect: NSRect(x: -12000, y: -10000, width: 300, height: 200),
+                                 styleMask: [.titled], backing: .buffered, defer: false)
+        elsewhere.isReleasedWhenClosed = false
+        let otherHolder = sheetWindow(), otherPrompt = sheetWindow()
+        elsewhere.beginSheet(otherHolder, completionHandler: nil)
+        otherHolder.beginSheet(otherPrompt, completionHandler: nil)
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: otherPrompt)
+        expect(!frame.isVisible && page.parent == nil, "a sheet on a sheet on another window taking focus closes it")
+        otherHolder.endSheet(otherPrompt)
+        elsewhere.endSheet(otherHolder)
     }
 
     /// #1703: a popup no button opened (its shortcut, its command bar row) hangs from its top left at the window's corner,
@@ -656,6 +700,30 @@ enum ExtensionPopupWindowTests {
                            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
     }
 
+
+    // promise: #1787
+    /// "Attach popups to their icon" with no tab open: the popup's page shows in Cra's own window, a popover. The page lay
+    /// inside the popover's material (an NSVisualEffectView), which blended into it, a light grey wash over a dark
+    /// popup (#1787). It lies beside the material now, above it, and rounds its own corners as the body did.
+    @MainActor
+    private static func popoverPageLiesBesideItsMaterial() {
+        ExtensionPopupWindow.style = { .popover }
+        defer { ExtensionPopupWindow.style = { .window } }
+        let app = AppDelegate()
+        let owner = NSWindow(contentRect: NSRect(x: -9000, y: -9000, width: 240, height: 180),
+                             styleMask: [.borderless], backing: .buffered, defer: false)
+        owner.isReleasedWhenClosed = false
+        owner.orderFront(nil)
+        defer { ExtensionPageWindow.dismiss(owner: owner); owner.orderOut(nil) }
+        ExtensionPageWindow.open(url: "chrome-extension://popover/popup.html", anchor: NSPoint(x: -8800, y: -8850), app: app,
+                                 owner: owner, profilePath: "test")
+        guard let popup = owner.childWindows?.first(where: { $0 is ExtensionPageWindow }) as? ExtensionPageWindow,
+              let root = popup.contentView else { fatalError("The popover page window should open") }
+        expect(!(root is NSVisualEffectView) && root.subviews.first is ExtensionPopoverBackground,
+               "the material is the popover's first layer, under the page (#1787)")
+        expect(popup.debugPageLayering == "page beside the material, corners=\(Int(ExtensionPopover.cornerRadius))",
+               "the page lies beside the material and rounds its own corners (#1787)")
+    }
 
     // Drive the real fallback window with the same replies Chromium supplies, but no live extension.
     @MainActor

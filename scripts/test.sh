@@ -71,6 +71,7 @@ if [ "${1:-}" != core ]; then
   suite "Floating sidebar" scripts/test-floating-sidebar.sh
   suite "Space pages mask" scripts/test-pager-mask.sh
   suite "Sidebar button repeated presses (crash-sidebar-button-press-loop)" scripts/test-repeat-press.sh
+  suite "Global shortcut next to Chrome's (crash-global-hotkey-chrome-listener)" scripts/test-global-hotkey.sh
   suite "Extension popup candidate" scripts/test-extension-popup-candidate.sh
   suite "Extension popup window" scripts/test-extension-popup-window.sh
   suite "Peek dismiss panel" scripts/test-peek-dim-panel.sh
@@ -97,6 +98,7 @@ if [ "${1:-}" != core ]; then
   suite "Tidy Tabs lifecycle" scripts/test-tidy-tabs.sh
   suite "DNS provider menu" scripts/test-dns-provider-menu.sh
   suite "Policies" scripts/test-policies.sh
+  suite "CloudKit sync mirror (#1670)" scripts/test-cloud-sync.sh
   suite "Import skipped list" scripts/test-skipped-list.sh
   suite "Import lists" scripts/test-import-list.sh
   suite "Content blocker" scripts/test-content-blocker.sh

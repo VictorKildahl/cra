@@ -117,6 +117,8 @@ extension LittleWindowController {
         closeExtensions()
         commandBar.close()
         finder.close()
+        // The card goes see-through, and the preview's panel with it would not.
+        madeLinkPreview?.show("")
         for w in [dim, controls].compactMap({ $0 }) {
             w.parent?.removeChildWindow(w)
             w.orderOut(nil)
@@ -194,6 +196,8 @@ extension LittleWindowController {
         guard let window, let parent = peekParent, let pw = parent.window else { finish(); return }
         let neverShown = openingPeek && transition == nil
         closingPeek = true
+        // The card's picture takes over and fades, and the preview's panel above it would stay.
+        madeLinkPreview?.show("")
         closeCapture()
         let swiped: PeekTransition?
         if case .following(let t) = swipeLook {
@@ -229,17 +233,18 @@ extension LittleWindowController {
             case .noAnswer: "into the link where it was (no answer)"
             case .gone: "out to the area (the link is gone)"
             }
-            CraLog.note("peek closes \(how)\(swiped == nil ? "" : " from the swipe")")
             let t = swiped ?? PeekTransition(over: pw, card: card,
                                             cardImage: PeekTransition.picture(of: self.shell, page: page, pageRect: pageRect),
                                             column: self.controls.map { pw.convertFromScreen($0.frame) } ?? .zero,
                                             columnImage: self.controls?.contentView.flatMap { PeekTransition.picture(of: $0) },
                                             source: card)
             self.transition = t
-            t.close(to: back) {
+            let runs = t.close(to: back) {
                 finish()
                 t.remove()
             }
+            // How long the motion runs: Arc's 0.16 s, or eased on from where a swipe left the card (#1757).
+            CraLog.note("peek closes \(how)\(swiped == nil ? "" : " from the swipe") in \(String(format: "%.2f", runs)) s")
             if swiped != nil {
                 // The card is already on screen. Start returning the page on the same beat.
                 parent.hidePeekVeil(for: self.peekID)
@@ -338,6 +343,8 @@ extension LittleWindowController {
         let request = UUID()
         swipeLook = .picturing(request)
         swipeCloseAnswer = nil
+        // The card's picture follows the fingers, and the preview's panel would stay where the card was.
+        madeLinkPreview?.show("")
         if let source = peekSource, source.fromLink {
             parent.peekSourceAgain(source) { [weak self] answer in
                 guard let self, !self.closingPeek else { return }

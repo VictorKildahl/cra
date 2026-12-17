@@ -59,6 +59,8 @@ public enum ShortcutPriority: String, CaseIterable, Codable, Hashable, Sendable 
         // ⌥⌘V: a page that has the keys never hands it back, so Cra takes it first (#610), except while
         // the page's own text field has them: the page gets it then (Sheets' Paste format only, #1217, PasteAndGo).
         "pasteAndGo",
+        // The focus moves between a split's panes while a page's field has the keys too; outside a split the page gets them.
+        "focusPaneLeft", "focusPaneRight", "focusPaneUp", "focusPaneDown",
     ] + (1...9).flatMap { ["item\($0)", "space\($0)", "moveTabToSpace\($0)"] })
 }
 

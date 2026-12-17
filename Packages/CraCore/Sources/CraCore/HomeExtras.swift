@@ -107,7 +107,10 @@ extension RiseLayout {
     /// What fits a bar `barWidth` wide, each button at its own width: everything while there's room; on a narrower bar
     /// the scopes go first (the last first), then Go narrows to its words, then the chip keeps only its arrow, then the
     /// mic goes. Nothing ever overlaps unless even the arrow and Go don't fit.
-    public static func buttonRow(barWidth: CGFloat, chip: CGFloat, scopes: [CGFloat], mic: CGFloat, go: CGFloat) -> ButtonRow {
+    /// `goMinimum` and `compactChip` are the defaults' unless the buttons say otherwise (the search bar's DialogButtons: Go
+    /// at its own width, the arrow-only chip at its).
+    public static func buttonRow(barWidth: CGFloat, chip: CGFloat, scopes: [CGFloat], mic: CGFloat, go: CGFloat,
+                                 goMinimum: CGFloat = Self.goMinimum, compactChip: CGFloat = Self.compactChip) -> ButtonRow {
         var row = ButtonRow(scopes: scopes.count, chipCompact: false, mic: true, goWidth: max(goMinimum, go))
         func width(_ r: ButtonRow) -> CGFloat {
             var w = (r.chipCompact ? compactChip : chip) + buttonGap + r.goWidth

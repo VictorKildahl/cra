@@ -9,11 +9,6 @@ import UniformTypeIdentifiers
 /// They are AppKit's, drawn as in Apple's apps: in colour while the window is in use, grey while it isn't (Victor, 7 Dec
 /// 2026, GitHub #1321; Arc mutes them to grey discs until hovered). See WindowLights.
 final class CraWindow: NSWindow {
-    override func fieldEditor(_ createFlag: Bool, for object: Any?) -> NSText? {
-        AutoFillHeuristics.configure(object)
-        return super.fieldEditor(createFlag, for: object)
-    }
-
     /// While Cra comes forward for a press on Picture in Picture's window (#741), a browser window takes neither the
     /// keyboard nor main, nor do Settings and Little Windows (#1411): the window's overlay has the keyboard, and Cra's
     /// windows stay behind the app in use (PictureInPictureChrome.pressed).
@@ -214,6 +209,9 @@ final class CraWindow: NSWindow {
         // ⌃Space's ring with the address in the sidebar has the keys; a press ends it and goes on (#1387).
         if [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type),
            (windowController as? MainWindowController)?.keyRingTakes(event) == true { return }
+        // ⌃⌘ and an arrow moves the focus between a split's panes. Here, before the page: with a text field of the page's
+        // focused its view asks macOS's text input about the key first, which knows no such command and beeps.
+        if event.type == .keyDown, (windowController as? MainWindowController)?.app.movesPaneFocusBeforePage(event) == true { return }
         if stripTakesPress {
             if event.clickCount == 2 { performTitleDoubleClickAction() } else { performDrag(with: event) }
             return

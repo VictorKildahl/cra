@@ -363,11 +363,6 @@ struct BrowserWindowsBehind {
 /// A panel like Little Arc's, so it can open on another app's full-screen Space (#186), that
 /// otherwise acts as the window it was: main when titled, Escape left to the page and the app.
 final class LittleWindow: NSPanel {
-    override func fieldEditor(_ createFlag: Bool, for object: Any?) -> NSText? {
-        AutoFillHeuristics.configure(object)
-        return super.fieldEditor(createFlag, for: object)
-    }
-
     /// Arc's open animation: ~120 ms from a small rectangle to the full frame.
     override func animationResizeTime(_ newFrame: NSRect) -> TimeInterval { LittleMetrics.openDuration }
     /// A Peek is borderless (Arc's card has no title bar) but still takes the keyboard, unless it

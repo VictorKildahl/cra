@@ -153,6 +153,18 @@ public enum MCPAgentPresence {
         static func inFront(_ step: Step, watched: Set<UUID>, at now: Date, linger: TimeInterval) -> Bool {
             step.tab.map(watched.contains) == true && now.timeIntervalSince(step.at) < linger
         }
+
+        /// Drops all recorded steps for `session` when that session is explicitly stopped.
+        public mutating func clear(session: UUID) {
+            latest = latest.filter { $0.value.session != session }
+            if shown?.session == session { shown = nil }
+        }
+
+        /// Drops recorded steps for closed or profile-revoked `removedTabs`.
+        public mutating func removeTabs(_ removedTabs: Set<UUID>) {
+            latest = latest.filter { !removedTabs.contains($0.key) }
+            if let tab = shown?.tab, removedTabs.contains(tab) { shown = nil }
+        }
     }
     /// With the setting on (Discussion #1123, in place of #579's face over every other tab): each tab an agent
     /// works in has a pill of its own, with that tab's last step and Take Over, as wide as its words; it is drawn over

@@ -38,6 +38,7 @@ extension LittleWindowController {
         closeCapture()
         stopBarLook()
         NotificationCenter.default.removeObserver(self, name: BrowserHeadersService.didChangeNotification, object: nil)
+        madeLinkPreview?.close()
         endPeek()
         if browser == nil { app.removeLittleWindow(self) }
     }
@@ -268,6 +269,11 @@ extension LittleWindowController {
         pageStyle.addressChanged(to: url, in: browser, settings: pageStyleSettings)
         state.url = url == "about:blank" ? "" : url
         peekParent?.syncPeekAddress()
+        // The badge on the tab it came from shows the page it's on now, as Arc's (#1767).
+        if browser === self.browser, let parent = peekParent, let tab = peekSourceTab, let badge = parent.sidebarUI.peekBadges[tab] {
+            let key = PeekBadgeIcon.key(afterGoingTo: url, current: badge.iconKey)
+            if key != badge.iconKey { parent.sidebarUI.peekBadges[tab] = .init(iconKey: key) }
+        }
         // The card's blank page went somewhere by itself: show it.
         if isCard, hasPage { expandCard() }
     }
@@ -353,5 +359,11 @@ extension LittleWindowController {
         }
         shell.page.layer?.backgroundColor = (hex.isEmpty ? CraBrowser.pageCanvasColor : NSColor(Color(hex: hex))).cgColor
     }
-    func browser(_ browser: CraBrowser, didChangeStatusMessage message: String) {}
+    /// The link under the pointer: the link preview, as a browser window's tab shows it (#1771). Not while a Peek waits out
+    /// of sight or closes.
+    func browser(_ browser: CraBrowser, didChangeStatusMessage message: String) {
+        guard browser === self.browser else { return }
+        let link = isParked || closingPeek ? "" : message
+        if link.isEmpty { madeLinkPreview?.show("") } else { linkPreview.show(link) }
+    }
 }

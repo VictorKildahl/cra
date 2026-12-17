@@ -993,6 +993,24 @@ final class FavoritesGridView: NSView {
         return "tiles=0"
     }
 
+    /// Scenarios (cra://debug?favoritesIcons=, #1763): "pixels=<on>/<n> off=<px>", the shown favorites' icons that start
+    /// on a whole device pixel and the farthest any sits from its cell's middle, or "tiles=0" when no shown grid has a tile.
+    static func debugIcons(ui: SidebarUIState) -> String? {
+        for grid in all.allObjects where grid.ui === ui {
+            guard grid.window?.isVisible == true, !grid.isHiddenOrHasHiddenAncestor else { continue }
+            let shown = grid.order.compactMap { grid.tiles[$0] }.filter { $0.frame.height > 0 }
+            guard !shown.isEmpty else { continue }
+            var on = 0, total = 0, off: CGFloat = 0
+            for t in shown {
+                t.layoutSubtreeIfNeeded()
+                let p = t.debugIconPixels
+                on += p.onPixel; total += p.total; off = max(off, p.off)
+            }
+            return String(format: "pixels=%d/%d off=%.2f", on, total, off)
+        }
+        return "tiles=0"
+    }
+
     private let spaceID: UUID
     let store: SidebarStore
     let ui: SidebarUIState
@@ -1990,15 +2008,19 @@ struct FavoriteTileModel: Equatable {
 /// code sets it up (12 Nov 2026): a 20 pt square 16 pt in from the tile's right edge and 4 pt above
 /// its top, so it sticks out 4 pt past the corner; 6 pt continuous corners filled with
 /// FullOpacityBackgroundPrimary (white, black in dark), a black shadow at 0.25, 4 pt blur, 1.5 pt
-/// offset, and the 16 pt favicon centred. It springs in from scale 0.1 and opacity 0 (response
-/// 0.4 s, damping ratio 0.6) and back out the same way.
+/// offset, and the 16 pt favicon centred. It springs out of the tile's middle to its corner from a tenth of its size
+/// and clear (response 0.4 s, damping ratio 0.6), and eases back into the middle in 0.1 s (FavoritePeekBadgeMotion,
+/// #1767). Before the page has an icon it holds Arc's grey square.
 final class FavoritePeekBadge: NSView {
     static let side: CGFloat = 20
     static func frame(inTile tile: CGRect) -> CGRect {
         CGRect(x: tile.width - 16, y: -4, width: side, height: side)
     }
+    /// Scenarios (cra://debug?favoriteBadgeSlow=<n>): the badge moves n times slower, so a readout can catch it on its way.
+    static var debugSlow: Float = 1
 
     private let icon = SidebarFaviconView(size: FavoriteTileMetrics.favicon)
+    private let placeholder = CALayer()
     private(set) var hasIcon = false
 
     init() {
@@ -2013,6 +2035,10 @@ final class FavoritePeekBadge: NSView {
         layer?.shadowRadius = 4
         layer?.shadowOffset = CGSize(width: 0, height: 1.5)
         layer?.zPosition = 20
+        placeholder.cornerRadius = FavoritePeekBadgeMotion.placeholderCorner
+        placeholder.cornerCurve = .continuous
+        placeholder.isHidden = true
+        layer?.addSublayer(placeholder)
         addSubview(icon)
     }
 
@@ -2024,34 +2050,63 @@ final class FavoritePeekBadge: NSView {
     func show(_ image: NSImage?, flip: Bool, dark: Bool, colors: SidebarColors) {
         hasIcon = image != nil
         layer?.backgroundColor = (dark ? NSColor.black : NSColor.white).cgColor
-        icon.show(image, flip: flip, colors: colors)
+        // No icon yet: Arc's grey square where it will be, not a globe (#1767).
+        placeholder.backgroundColor = (dark ? NSColor.white : NSColor.black)
+            .withAlphaComponent(FavoritePeekBadgeMotion.placeholderOpacity).cgColor
+        placeholder.isHidden = image != nil
+        icon.isHidden = image == nil
+        if let image { icon.show(image, flip: flip, colors: colors) }
     }
+
+    /// Scenarios: whether the grey square stands in for the icon.
+    var showsPlaceholder: Bool { !placeholder.isHidden }
 
     override func layout() {
         super.layout()
         let side = FavoriteTileMetrics.favicon
         icon.frame = backingAlignedRect(CGRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side),
                                         options: .alignAllEdgesNearest)
+        let p = FavoritePeekBadgeMotion.placeholderSide
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        placeholder.frame = CGRect(x: bounds.midX - p / 2, y: bounds.midY - p / 2, width: p, height: p)
+        CATransaction.commit()
         layer?.shadowPath = CGPath(roundedRect: bounds, cornerWidth: 6, cornerHeight: 6, transform: nil)
     }
 
-    func enter() { spring(in: true) }
+    func enter() { move(in: true) }
 
-    /// Springs out, then goes.
+    /// Eases back into the tile's middle, then goes.
     func leave(then done: @escaping () -> Void) {
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in
             self?.removeFromSuperview()
             done()
         }
-        spring(in: false)
+        move(in: false)
         CATransaction.commit()
     }
 
-    private func spring(in entering: Bool) {
-        guard let layer else { return }
+    /// Whether the layer's y runs the other way from the tile view's (a flipped view on an unflipped layer). By its
+    /// position, which its transform leaves alone (its frame doesn't).
+    private var layerFlipped: Bool {
+        guard let layer else { return false }
+        return abs(layer.position.y - (frame.minY + frame.height * layer.anchorPoint.y)) > 0.5
+    }
+
+    /// The badge a tenth of its size at the tile's middle, as a transform of its layer.
+    private var small: CATransform3D {
+        guard let layer, let tile = superview else { return CATransform3DIdentity }
+        let o = FavoritePeekBadgeMotion.offset(badge: frame, tile: tile.bounds)
         let c = CGPoint(x: bounds.width * (0.5 - layer.anchorPoint.x), y: bounds.height * (0.5 - layer.anchorPoint.y))
-        let small = CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(c.x, c.y, 0), 0.1, 0.1, 1), -c.x, -c.y, 0)
+        let s = FavoritePeekBadgeMotion.smallScale
+        let scaled = CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(c.x, c.y, 0), s, s, 1), -c.x, -c.y, 0)
+        return CATransform3DConcat(scaled, CATransform3DMakeTranslation(o.dx, layerFlipped ? -o.dy : o.dy, 0))
+    }
+
+    private func move(in entering: Bool) {
+        guard let layer else { return }
+        layer.speed = 1 / max(Self.debugSlow, 1)
         let (from, to) = entering ? (small, CATransform3DIdentity) : (layer.presentation()?.transform ?? CATransform3DIdentity, small)
         let fromOpacity = entering ? 0 : layer.presentation()?.opacity ?? 1
         let toOpacity: Float = entering ? 1 : 0
@@ -2059,15 +2114,38 @@ final class FavoritePeekBadge: NSView {
         layer.opacity = toOpacity
         for (key, a, b) in [("transform", NSValue(caTransform3D: from), NSValue(caTransform3D: to)),
                             ("opacity", NSNumber(value: fromOpacity), NSNumber(value: toOpacity))] as [(String, Any, Any)] {
-            let spring = CASpringAnimation(keyPath: key)
-            spring.fromValue = a
-            spring.toValue = b
-            spring.mass = 1
-            spring.stiffness = pow(2 * .pi / 0.4, 2)
-            spring.damping = 4 * .pi * 0.6 / 0.4
-            spring.duration = spring.settlingDuration
-            layer.add(spring, forKey: "peek_badge_" + key)
+            let animation: CABasicAnimation
+            if entering {
+                let spring = CASpringAnimation(keyPath: key)
+                spring.mass = 1
+                spring.stiffness = FavoritePeekBadgeMotion.inStiffness
+                spring.damping = FavoritePeekBadgeMotion.inDamping
+                spring.duration = spring.settlingDuration
+                animation = spring
+            } else {
+                animation = CABasicAnimation(keyPath: key)
+                animation.duration = FavoritePeekBadgeMotion.outDuration
+                animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            }
+            animation.fromValue = a
+            animation.toValue = b
+            layer.add(animation, forKey: "peek_badge_" + key)
         }
+    }
+
+    /// Scenarios: where the badge is on its way, its middle from its corner place in the tile's points (y down) and
+    /// its size against its own.
+    var motionReadout: String {
+        guard let layer else { return "" }
+        let p = layer.presentation() ?? layer
+        let dx = p.position.x - layer.position.x, dy = p.position.y - layer.position.y
+        // Where the transform takes the badge's middle (AppKit anchors a view's layer at its corner, so scaling about
+        // the middle moves the anchor too).
+        let c = CGPoint(x: layer.bounds.width * (0.5 - layer.anchorPoint.x), y: layer.bounds.height * (0.5 - layer.anchorPoint.y))
+        let t = p.transform
+        let tx = c.x * t.m11 + c.y * t.m21 + t.m41 - c.x + dx
+        let ty = (c.x * t.m12 + c.y * t.m22 + t.m42 - c.y + dy) * (layerFlipped ? -1 : 1)
+        return String(format: "off=%.0f,%.0f scale=%.2f", tx, ty, p.transform.m11)
     }
 }
 
@@ -2118,6 +2196,8 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     private let tileMask = CALayer()
     private let badgeRoom = CALayer()
     private var peekBadge: FavoritePeekBadge?
+    /// The badge on its way out, for scenarios.
+    private weak var leavingPeekBadge: FavoritePeekBadge?
     /// The tile's own clipping while a badge sticks out past it (a layer corner radius turns
     /// clipping on, macOS 26), put back once the badge has gone.
     private var clipsWithoutBadge: Bool?
@@ -2222,6 +2302,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     }
     /// Scenarios (cra://debug?favoriteBadges=): the Peek badge's frame in the tile, nil without one (#381).
     var peekBadgeReadout: String? {
+        if peekBadge == nil, let b = leavingPeekBadge, FavoritePeekBadge.debugSlow > 1 { return "leaving " + b.motionReadout }
         guard let b = peekBadge else { return nil }
         let f = b.frame
         // Anything clipping the tile or the badge cuts the badge (or its shadow) at the tile's edge.
@@ -2229,6 +2310,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
             || b.clipsToBounds || b.layer?.masksToBounds == true
         return String(format: "frame=%.0f,%.0f,%.0fx%.0f inset=%.0f icon=%d clipped=%d", f.minX, f.minY, f.width, f.height,
                       f.maxX - bounds.maxX, b.hasIcon ? 1 : 0, clipped ? 1 : 0)
+            + (b.showsPlaceholder ? " placeholder=1" : "") + (FavoritePeekBadge.debugSlow > 1 ? " " + b.motionReadout : "")
     }
     /// Scenarios (cra://debug?favoriteAgentFaces=): the agent's face in the tile, how far in from the bottom right, whether
     /// it keeps clear of the icons, and what a click on it reaches; nil while the tile wears none.
@@ -2624,8 +2706,12 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         }
         let cells = cellFrames
         let side = FavoriteTileMetrics.favicon
+        // On whole device pixels at the cell's middle, as Arc's: floored in the tile's own points, an icon in a tile at a
+        // fractional point blurred and sat up to a pixel left (#1763, giladgd's 1x captures).
+        let scale = window?.backingScaleFactor ?? 2
         for (f, r) in zip(favicons, cells) {
-            f.frame = NSRect(x: (r.midX - side / 2).rounded(.down), y: (r.midY - side / 2).rounded(.down), width: side, height: side)
+            let centred = NSRect(x: r.midX - side / 2, y: r.midY - side / 2, width: side, height: side)
+            f.frame = convert(PixelGrid.snapped(convert(centred, to: nil), scale: scale), from: nil)
         }
         if cells.count > 1, layer?.mask != nil {
             // The cuts are holes in the tile (even-odd), so fill, rim and focus ring all stop at them.
@@ -2656,11 +2742,12 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     }
 
     /// Arc puts the badge on when a Peek starts from the favorite and takes it off when the
-    /// Peek ends, springing it in from and out to a tenth of its size.
+    /// Peek ends, out of and back into the tile's middle (#1767).
     private func showPeekBadge(_ peek: FavoriteTileModel.Peek?, dark: Bool, colors: SidebarColors) {
         guard let peek else {
             guard let b = peekBadge else { return }
             peekBadge = nil
+            leavingPeekBadge = b
             badgeRoom.isHidden = true
             b.leave { [weak self] in
                 guard let self, self.peekBadge == nil, let clips = self.clipsWithoutBadge else { return }
@@ -2692,6 +2779,33 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         super.updateTrackingAreas()
         for t in trackingAreas where t.owner === self { removeTrackingArea(t) }
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+    }
+
+    /// A tile that moves without changing size, or a window that moves to a screen of another scale, lays its icons
+    /// out again, so they stay on whole pixels (#1763).
+    override func setFrameOrigin(_ newOrigin: NSPoint) {
+        let moved = newOrigin != frame.origin
+        super.setFrameOrigin(newOrigin)
+        if moved { needsLayout = true }
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        needsLayout = true
+    }
+
+    /// Scenarios (cra://debug?favoritesIcons=, #1763): how many of the tile's icons start on a whole device pixel, and
+    /// the farthest one sits from its cell's middle, in device pixels.
+    var debugIconPixels: (onPixel: Int, total: Int, off: CGFloat) {
+        let scale = window?.backingScaleFactor ?? 2
+        var on = 0, off: CGFloat = 0
+        for (f, r) in zip(favicons, cellFrames) {
+            let w = convert(f.frame, to: nil)
+            let x = w.minX * scale, y = w.minY * scale
+            if abs(x - x.rounded()) < 0.01, abs(y - y.rounded()) < 0.01 { on += 1 }
+            off = max(off, abs(f.frame.midX - r.midX) * scale, abs(f.frame.midY - r.midY) * scale)
+        }
+        return (on, min(favicons.count, cellFrames.count), off)
     }
 
     private var cellFrames: [CGRect] {

@@ -179,10 +179,13 @@ public struct SidebarBackdrop: Equatable, Sendable {
         live && !settled ? 1 : 0
     }
 
-    /// How long the base stays once the panel has slid out, and how long it takes to fade (#1689). On macOS 26 the
-    /// capture has drawn by the reveal's first frame; the hold leaves room for a slower capture.
-    public static let floatingGroundBaseHold: Double = 0.2
-    public static let floatingGroundBaseFade: Double = 0.3
+    /// How long the base stays from the start of a reveal, and how long it then takes to fade (#1689). On macOS 26 the
+    /// capture has drawn by the reveal's first frame (the spring starts 0.025 s in); the hold leaves a frame more for a
+    /// slower capture. Arc's panel slides in already tinted by the page, never opaque: held until the panel was out and
+    /// for 0.5 s after (1.0.1), the base showed a flat grey panel (25, 25, 25 over a yellow page) on every reveal, which
+    /// took the page's tint about half a second later. Now it's gone 0.12 s in, while the panel still slides.
+    public static let floatingGroundBaseHold: Double = 0.04
+    public static let floatingGroundBaseFade: Double = 0.08
 
     /// The floating sidebar has a solid base unless the user enables glass and macOS allows it.
     /// In glass mode the tinted floor limits bleed-through if the material briefly loses its capture.
