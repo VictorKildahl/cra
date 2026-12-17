@@ -48,6 +48,7 @@ enum StoreTests {
             { try arcIconsBeyondTheSidebarCache() },
             { try diaImport() },
             { try diaIconsFromItsDatabase() },
+            { try diaProfiles() },
             { try importBringsTypedAddresses() },
             { try zenAndFirefoxBringTypedAddresses() },
             { try arcImportBringsCommandBarPicks() },
@@ -819,6 +820,44 @@ enum StoreTests {
         let home = plan.spaces.first { $0.title == "Home" }
         expect(home?.favorites.first?.url == "https://example.com/mail" && pixelsWide(home?.favorites.first?.faviconPath) == 21,
                "a Dia tab comes with its host's icon from Dia's Favicons database")
+    }
+
+    // promise: #1913
+    /// Dia's profiles become Cra profiles (GitHub #1913): Tests/Fixtures/DiaProfiles has Dia's first profile
+    /// (Profile 1, "Personal") with Home and Work and a second one (Profile 3, "Side Project") with Side.
+    /// Dia names even its only profile "Profile <n>", so the first one in Local State's order stays on Default.
+    @MainActor
+    private static func diaProfiles() throws {
+        let fixture = DiaImporter.supportDir.deletingLastPathComponent().appendingPathComponent("DiaProfiles", isDirectory: true)
+        let userData = fixture.appendingPathComponent("User Data", isDirectory: true)
+        let plan = try DiaImporter.plan(secret: "cra-test-secret", supportDir: fixture, userData: userData)
+        expect(plan.spaces.map(\.title) == ["Home", "Work", "Side"], "both Dia profiles' spaces come over")
+        let side = plan.spaces.first { $0.title == "Side" }
+        expect(plan.spaces.filter { $0.title != "Side" }.allSatisfy { $0.profile == nil && $0.historySource == "Profile 1" },
+               "the first Dia profile's spaces stay on Default and bring its typed addresses")
+        expect(side?.profile == ImportedProfile(folder: "Profile 3", name: "Side Project") && side?.pinned.compactMap(\.url) == ["https://example.com/side"],
+               "a second Dia profile's space carries it, with Local State's name")
+
+        let store = AppComposition(clock: ManualScheduler()).store
+        let result = store.apply(plan, includeArchive: false, includeSettings: false)
+        let spaces = result.spaceIDs.compactMap { store.space($0) }
+        let sideSpace = spaces.first { $0.title == "Side" }, home = spaces.first { $0.title == "Home" }
+        expect(sideSpace?.profileID != nil && store.profile(sideSpace?.profileID)?.name == "Side Project" && home?.profileID == nil,
+               "the import makes a Cra profile for Dia's second profile and puts its space on it, Home stays on Default")
+        expect(result.profiles.craFolder(forSource: "Profile 3") != "Default", "Side's sign-ins go to that profile")
+        expect(store.integrityProblems().isEmpty, "the imported sidebar is sound")
+        for id in result.spaceIDs { store.deleteSpace(id) }
+
+        // Local State puts Profile 3 first: then Side is the one on Default.
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cra-dia-profiles-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.copyItem(at: fixture, to: root)
+        let state = #"{"profile":{"info_cache":{"Profile 1":{"name":"Personal"},"Profile 3":{"name":"Side Project"}},"profiles_order":["Profile 3","Profile 1"]}}"#
+        try Data(state.utf8).write(to: root.appendingPathComponent("User Data/Local State"))
+        let swapped = try DiaImporter.plan(secret: "cra-test-secret", supportDir: root, userData: root.appendingPathComponent("User Data"))
+        expect(swapped.spaces.first { $0.title == "Side" }?.profile == nil
+               && swapped.spaces.first { $0.title == "Home" }?.profile == ImportedProfile(folder: "Profile 1", name: "Personal"),
+               "the profile Dia lists first is the one that stays on Default")
     }
 
     /// Dia 1.55's encrypted sidebar (Tests/Fixtures/Dia, rebuilt by its make-fixture.py with the

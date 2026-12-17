@@ -543,11 +543,20 @@ extension AppDelegate {
         if let step = dict["littleCard"] { littleWindows.last?.debugCardStep(step); return true }
         // littleToolbar=<command>: the newest Little Window's floating toolbar, see debugToolbar (#435).
         if let command = dict["littleToolbar"] { littleWindows.last?.debugToolbar(command); return true }
-        // littleWindowZoom=<label>: a click on the last Little Window's green button (#1849).
+        // littleWindowZoom=<label>: a click on the last Little Window's green button (#1849), then its size before and
+        // half a second after: "little window zoom <label>: clicked 1000x700 -> 1728x1084 fills=1" (fills: its screen's
+        // visible frame).
         if let label = dict["littleWindowZoom"] {
-            let button = littleWindows.last?.window?.standardWindowButton(.zoomButton)
+            let window = littleWindows.last?.window
+            let button = window?.standardWindowButton(.zoomButton)
+            let before = window?.frame.size ?? .zero
             button?.performClick(nil)
-            CraLog.note("little window zoom \(label): \(button == nil ? "no button" : "clicked")")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                let after = window?.frame ?? .zero
+                let fills = window?.screen.map { after.equalTo($0.visibleFrame) } ?? false
+                CraLog.note("little window zoom \(label): \(button == nil ? "no button" : "clicked") \(Int(before.width))x\(Int(before.height))"
+                    + " -> \(Int(after.width))x\(Int(after.height)) fills=\(fills ? 1 : 0)")
+            }
             return true
         }
         // littleExtensions=<label>[&press=1][&click=puzzle][&run=<id>]: the newest Little Window's puzzle piece

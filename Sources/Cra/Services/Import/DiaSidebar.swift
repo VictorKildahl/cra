@@ -22,6 +22,16 @@ enum DiaSidebar {
         }
     }
 
+    /// The Dia profile whose spaces stay on Cra's Default (#1913): the first of Local State's
+    /// profiles_order that has a sidebar, else the first folder. Dia names even its only profile
+    /// "Profile <n>", so a Dia with one profile imports onto Default as before.
+    static func mainProfile(userData: URL, among folders: [String]) -> String? {
+        let data = try? Data(contentsOf: userData.appendingPathComponent("Local State"))
+        let root = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        let order = (root?["profile"] as? [String: Any])?["profiles_order"] as? [String] ?? []
+        return order.first { folders.contains($0) } ?? folders.first
+    }
+
     /// HKDF-SHA256 of Chromium's Safe Storage key, salted with HMAC-SHA256(saltKey, label);
     /// the label is "profile/<profile folder>/<database name>" (Dia's DatabaseController).
     static func key(rootKey: Data, label: String) -> Data {
@@ -84,7 +94,10 @@ enum DiaSidebar {
 
     /// Every profile's spaces; empty when no database opens with the key.
     static func spaces(userData: URL, rootKey: Data) -> [ImportedSpace] {
-        databases(userData: userData).flatMap { db -> [ImportedSpace] in
+        let dbs = databases(userData: userData)
+        let main = mainProfile(userData: userData, among: dbs.map(\.profile))
+        let names = ChromiumImporter.profileNames(userData: userData)
+        return dbs.flatMap { db -> [ImportedSpace] in
             guard let plain = decrypt(db.url, key: key(rootKey: rootKey, label: "profile/\(db.profile)/tabs")) else {
                 CraLog.note("Dia import: \(db.profile)/tabs.db did not decrypt")
                 return []
@@ -98,8 +111,13 @@ enum DiaSidebar {
                 return []
             }
             var found = spaces(in: snapshot)
-            // Its spaces land on Default; what was typed in this Dia profile comes with them (#809).
-            for i in found.indices { found[i].historyFolder = db.profile }
+            // The first profile's spaces land on Default, another profile's on a Cra profile of its own (#1913);
+            // what was typed in this Dia profile comes with them (#809).
+            let profile = db.profile == main ? nil : ImportedProfile(folder: db.profile, name: names[db.profile] ?? db.profile)
+            for i in found.indices {
+                found[i].historyFolder = db.profile
+                found[i].profile = profile
+            }
             CraLog.note("Dia import: \(db.profile)/tabs.db has \(found.count) spaces")
             return found
         }

@@ -185,8 +185,15 @@ final class FloatingSidebarController {
             center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.sheetUp = up
+                    if up { self?.sheetBegan = CACurrentMediaTime() }
                     self?.refreshSheetCover(animated: true)
-                    if up { DispatchQueue.main.async { self?.sheetCameUp() } }
+                    guard up else { return }
+                    // One of Cra's dialogs says at once where it was asked from; any other sheet is read once hung.
+                    if let asked = SheetBeginning.askedFromSidebar {
+                        self?.sheetCameUp(askedFromSidebar: asked)
+                    } else {
+                        DispatchQueue.main.async { self?.sheetCameUp(askedFromSidebar: nil) }
+                    }
                 }
             }
         }
@@ -194,15 +201,18 @@ final class FloatingSidebarController {
 
     private var sheetObservers: [NSObjectProtocol] = []
 
-    /// A sheet came up on the window (AppKit has hung it by the next turn of the run loop): one not asked from the
-    /// sidebar, such as ⌘Q's, sends the floating sidebar away as Arc's goes, and the scrim covers the window (#1841).
-    private func sheetCameUp() {
+    /// A sheet is coming up on the window: one not asked from the sidebar, such as ⌘Q's, sends the floating sidebar away
+    /// as Arc's goes, and the scrim covers the window (#1841). A dialog of Cra's says where it was asked from as it starts
+    /// to slide in, so the sidebar goes then: on the run loop's next turn it waited out the whole slide (ikoshura).
+    private func sheetCameUp(askedFromSidebar known: Bool?) {
         guard sheetUp, isShown else { return }
-        let askedFromSidebar = (window.attachedSheet as? SidebarAskedSheet)?.askedFromSidebar ?? false
+        let askedFromSidebar = known ?? (window.attachedSheet as? SidebarAskedSheet)?.askedFromSidebar ?? false
         guard FloatingSidebarUnderSheet.hidesSidebar(askedFromSidebar: askedFromSidebar) else { return }
-        CraLog.note("floating sidebar sheet: away")
+        CraLog.note(String(format: "floating sidebar sheet: away after=%.0fms", (CACurrentMediaTime() - sheetBegan) * 1000))
         hide(animated: true)
     }
+    /// When the last sheet began to come up, for the scenario's readout of how long the sidebar waited (#1841).
+    private var sheetBegan: CFTimeInterval = 0
     /// A sheet hangs on the browser window: from its willBegin to its didEnd (#1519).
     private(set) var sheetUp = false
     /// Over the sidebar while a sheet is up: macOS's dim, and it takes the clicks (#1519).

@@ -32,7 +32,7 @@ struct FolderPreviewRowsTests {
         #expect(FolderPreviewRows.row(atY: 10, offset: 0, height: height, count: 0) == nil)
     }
 
-    /// A group's preview ends in Dia's + row: ↓ stops on it as the last row, and ↩ there opens a new tab.
+    /// A group's preview ends in Dia's + row: the selection reaches it as the last row, and ↩ there opens a new tab.
     @Test func theKeysReachTheNewTabRowAfterTheTabs() {
         #expect(FolderPreviewRows.keyboardRow(1 + 1, tabs: 2, adds: true) == 2)
         #expect(FolderPreviewRows.keyboardRow(2 + 1, tabs: 2, adds: true) == 2)
@@ -48,12 +48,33 @@ struct FolderPreviewRowsTests {
         #expect(FolderPreviewRows.pick(0, tabs: 0, adds: true) == .newTab)
     }
 
-    /// A folder's or a live folder's preview has no + row: the keys stop on the last tab, and with no tab found ↩
-    /// does nothing.
+    /// A folder's or a live folder's preview has no + row: the last tab is the last row, and with no tab found ↩ does
+    /// nothing.
     @Test func withoutTheNewTabRowTheKeysStopOnTheLastTab() {
         #expect(FolderPreviewRows.keyboardRow(1 + 1, tabs: 2, adds: false) == 1)
         #expect(FolderPreviewRows.pick(2, tabs: 2, adds: false) == nil)
         #expect(FolderPreviewRows.keyboardRow(0, tabs: 0, adds: false) == nil)
         #expect(FolderPreviewRows.pick(0, tabs: 0, adds: false) == nil)
+    }
+
+    /// ↓ on the last row goes round to the first and ↑ on the first to the last (#1879), the + row counted as the last.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1879"))
+    func theArrowsGoRoundPastEitherEnd() {
+        #expect(FolderPreviewRows.step(from: 0, by: 1, tabs: 3, adds: false) == 1)
+        #expect(FolderPreviewRows.step(from: 2, by: 1, tabs: 3, adds: false) == 0)
+        #expect(FolderPreviewRows.step(from: 0, by: -1, tabs: 3, adds: false) == 2)
+        #expect(FolderPreviewRows.step(from: 2, by: -1, tabs: 3, adds: false) == 1)
+        #expect(FolderPreviewRows.step(from: 2, by: 1, tabs: 2, adds: true) == 0)
+        #expect(FolderPreviewRows.step(from: 0, by: -1, tabs: 2, adds: true) == 2)
+    }
+
+    /// One row stays put either way, no row gives none, and a row past the end (a search that shortened the list) steps
+    /// from the last.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1879"))
+    func oneRowOrNoneAndARowPastTheEnd() {
+        #expect(FolderPreviewRows.step(from: 0, by: 1, tabs: 1, adds: false) == 0)
+        #expect(FolderPreviewRows.step(from: 0, by: -1, tabs: 0, adds: true) == 0)
+        #expect(FolderPreviewRows.step(from: 0, by: 1, tabs: 0, adds: false) == nil)
+        #expect(FolderPreviewRows.step(from: 7, by: -1, tabs: 3, adds: false) == 1)
     }
 }
