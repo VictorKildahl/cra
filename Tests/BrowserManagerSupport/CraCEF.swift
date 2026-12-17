@@ -92,6 +92,13 @@ open class CraBrowser {
     /// for a popup, #1378).
     public static var extensionPageCreated: ((CraBrowser) -> Void)?
     public private(set) var isExtensionSidePanel = false
+    public private(set) weak var duplicatedFrom: CraBrowser?
+    public convenience init(frame: NSRect, url: String, delegate: CraBrowserDelegate?, incognito: Bool, profilePath: String?,
+                            duplicating source: CraBrowser) {
+        self.init(frame: frame, url: url, delegate: delegate, incognito: incognito, profilePath: profilePath)
+        duplicatedFrom = source
+    }
+
     public convenience init(frame: NSRect, extensionSidePanelURL url: String, delegate: CraBrowserDelegate?, profilePath: String?) {
         self.init(frame: frame, url: url, delegate: delegate, incognito: false, profilePath: profilePath)
         isExtensionSidePanel = true
