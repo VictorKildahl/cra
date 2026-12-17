@@ -4064,6 +4064,13 @@ extension SidebarStore {
         touch()
     }
 
+    /// The space's own row of sites on its home page (#1920); nil shows the shared row.
+    func setHomeSites(_ sites: HomeSpaceSites?, forSpace id: UUID) {
+        guard spaces[id] != nil, spaces[id]?.homeSites != sites else { return }
+        spaces[id]?.homeSites = sites
+        touch()
+    }
+
     func updateSpace(_ space: Space) {
         guard let previous = spaces[space.id] else { return }
         defer {

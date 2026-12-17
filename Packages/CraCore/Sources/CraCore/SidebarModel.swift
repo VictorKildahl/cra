@@ -422,6 +422,8 @@ public struct Space: Identifiable, Codable, Equatable {
     public var searchEngine: String? = nil
     /// #1684, not in Arc: the picture behind the space's home page (HomeBackground); nil draws none, as before.
     public var homeBackground: HomeBackground? = nil
+    /// #1920, not in Arc: the space's own sites on its home page (HomeSpaceSites); nil shows the shared row, as before.
+    public var homeSites: HomeSpaceSites? = nil
     /// Discussion #1749, not in Arc: the tab container new tabs in this space open in (SpaceContainerRule.newTab); nil opens
     /// them in none, as before. Only a space on Default uses it; missing from sidebar.json until one is picked.
     public var defaultContainerID: UUID? = nil
@@ -1748,6 +1750,7 @@ extension Space {
         searchEngine = try c.decodeIfPresent(String.self, forKey: .searchEngine)
         // Not one Cra wrote (a hand edit): no picture, and the rest of the sidebar loads.
         homeBackground = (try? c.decodeIfPresent(HomeBackground.self, forKey: .homeBackground)) ?? nil
+        homeSites = (try? c.decodeIfPresent(HomeSpaceSites.self, forKey: .homeSites)) ?? nil
         defaultContainerID = try? c.decodeIfPresent(UUID.self, forKey: .defaultContainerID)
         // Edit Space… → Save in 0.1.31 and older wrote 🌱 beside a space's symbol, and the sidebar
         // drew both stacked (#205). The symbol was the space's icon, so the emoji beside it goes.

@@ -253,7 +253,15 @@ extension AppDelegate {
         // homePageAddSite=<typed>[&name=<name>]: Add Website… with those typed in its fields.
         if let typed = dict["homePageAddSite"] {
             main.homeExtra(.addWebsite(url: typed, name: dict["name"] ?? ""))
-            CraLog.note("home page add site \(typed): pinned=\(store.settings.homePage.pinnedSites.map(\.host).joined(separator: ","))")
+            CraLog.note("home page add site \(typed): pinned=\(main.homeRow.pinned.map(\.host).joined(separator: ","))")
+            return true
+        }
+        // homePageSites=<label> (#1920): "home page sites <label>: tiles=<hosts> own=<0|1> shared=<hosts>", the row the
+        // page shows, whether the focused space has a row of its own, and the shared row (settings.json).
+        if let label = dict["homePageSites"] {
+            let tiles = main.homePage.sites.map(\.host).joined(separator: ",")
+            let shared = store.settings.homePage.pinnedSites.map(\.host).joined(separator: ",")
+            CraLog.note("home page sites \(label): tiles=\(tiles) own=\(main.focusedSpace.homeSites == nil ? 0 : 1) shared=\(shared)")
             return true
         }
         // homePageEditSite=<host>&url=<typed>[&name=<name>]: that card's Edit… saved with those typed.
