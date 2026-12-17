@@ -2715,7 +2715,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
         case "copyURLMarkdown":
             if let c = current, let it = store.item(c), let url = it.tab?.url {
-                copy("[\(it.displayTitle)](\(CleanURL.withoutTrackers(url)))")
+                copy(CleanURL.markdown(title: it.displayTitle, url: url))
                 main.showToast("Copied URL as Markdown")
             }
         case "copyURLQuote": main.copyURLAsQuote()

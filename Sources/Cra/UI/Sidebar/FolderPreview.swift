@@ -642,7 +642,7 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
         c.extended = true
         MenuItems.add(m, action: "copyURL", title: "Copy Link") {
             NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(item.url, forType: .string)
+            NSPasteboard.general.setString(CleanURL.withoutTrackers(item.url), forType: .string)
         }
         MenuItems.add(m, "Open in Split View") { c.openInSplitView(item.id) }
         MenuItems.add(m, action: "duplicateTab", title: "Duplicate") { c.duplicate(item.id) }

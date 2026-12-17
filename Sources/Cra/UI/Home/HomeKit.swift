@@ -486,7 +486,7 @@ class HomeSiteControl: NSView {
     @objc private func openBehind() { onOpen?(.command) }
     @objc private func copyLink() {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(site.url, forType: .string)
+        NSPasteboard.general.setString(CleanURL.withoutTrackers(site.url), forType: .string)
     }
     @objc private func hide() { onHide?() }
     @objc private func pin() { onPin?() }
