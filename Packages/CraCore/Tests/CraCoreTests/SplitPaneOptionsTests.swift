@@ -19,6 +19,17 @@ struct SplitPaneOptionsTests {
         #expect(!SplitPaneLimit.canAdd(to: 8, morePanes: true))
     }
 
+    /// A link Option-clicked in a split of four opens in a tab behind the page, under "Cannot Add New Pane", as in Arc 1.178;
+    /// Cra opened nothing. A split with room, or a tab on its own, takes it as a pane; "More than four panes" moves the line.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    func aFullSplitsLinkOpensInATabBehind() {
+        #expect(SplitPaneLimit.link(into: 1, morePanes: false) == .pane)
+        #expect(SplitPaneLimit.link(into: 3, morePanes: false) == .pane)
+        #expect(SplitPaneLimit.link(into: 4, morePanes: false) == .tabBehind)
+        #expect(SplitPaneLimit.link(into: 4, morePanes: true) == .pane)
+        #expect(SplitPaneLimit.link(into: 8, morePanes: true) == .tabBehind)
+    }
+
     /// A tab dragged to a full split's edge opens no region at four, and does with the setting on.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/498"))
     func aDropOnFourPanesOpensAFifthOnlyWithMorePanes() {

@@ -1227,10 +1227,18 @@ extension MainWindowController {
     func browserManagerOpenedInBackground(_ tabID: UUID) { toastBackgroundTab(tabID) }
 
     /// Open Link in Split View (#257): the link opens as a pane beside the page it was clicked in,
-    /// as ⌥Return does from the command bar; a split of four says so, as Add Split View does.
+    /// as ⌥Return does from the command bar; a split of four says so, as Add Split View does, and opens the link in a tab
+    /// behind the page, as Arc 1.178 does (SplitPaneLimit.link, #1771).
     func browserManagerOpenLinkInSplit(_ url: String, fromTab tabID: UUID) {
         // cra:// is Cra's scripting scheme; a page must not drive it.
         if url.isEmpty || url.lowercased().hasPrefix("cra:") || store.item(tabID) == nil { return }
+        if SplitPaneLimit.link(into: store.paneTabIDs(for: tabID).count, morePanes: store.settings.splitMorePanes) == .tabBehind {
+            CraLog.note("split full: link in a tab behind")
+            browsers.openLinkTab(url, from: tabID, inBackground: true, pagesNewTab: true)
+            // After the tab's own toast, so the split's is the one that shows.
+            showToast("Cannot Add New Pane")
+            return
+        }
         guard store.openLinkInSplit(url, from: tabID, window: windowID) != nil else {
             showToast("Cannot Add New Pane")
             return

@@ -3784,7 +3784,9 @@
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkSplitClickTests.swift::optionShiftCommandSplitsAsOptionDoes  90cccd5ebe02
 #1771  Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::aSwitchCraSavedOffWhileItWasTheDefaultTurnsOnOnce  5b0c36e36515
 #1771  Packages/CraCore/Tests/CraCoreTests/PeekTriggerTests.swift::aShiftCommandClickAsksForATabNotAPeek  5e9ae594d39c
+#1771  Packages/CraCore/Tests/CraCoreTests/SplitPaneOptionsTests.swift::aFullSplitsLinkOpensInATabBehind  de013e747ffb
 #1771  Tests/LinkPreviewBubbleHarnessTests.swift::theCapsuleTakesTheSpaceColour  7d803ff712d3
+#1771  Tests/Scenarios/link-option-click-split-full.scenario  7475ae156318
 #1771  Tests/Scenarios/link-option-shift-command-click-split.scenario  8d702f63805e
 #1771  Tests/Scenarios/link-preview-command-shift.scenario  bd04679f8acb
 #1771  Tests/Scenarios/link-preview-frame.scenario  546f4faf2343
