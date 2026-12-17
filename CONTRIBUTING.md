@@ -138,5 +138,8 @@ Please don't open public issues for vulnerabilities. See [SECURITY.md](SECURITY.
 
 ## Licence
 
-By contributing you agree that your contribution is licensed under the
-[MIT licence](LICENSE).
+Cra is published under the [MIT licence](LICENSE). Before your first pull request lands, you
+sign the [Contributor License Agreement](CLA.md): a bot asks on the pull request, and you sign
+by commenting the sentence it gives. It transfers the copyright in your contribution to Cra's
+owner, so all of Cra has one owner, and licenses it back to you so you can keep using your own
+work however you like. You sign once, and it covers everything you've sent, before and after.

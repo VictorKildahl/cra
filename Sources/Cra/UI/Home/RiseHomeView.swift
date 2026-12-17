@@ -103,8 +103,8 @@ final class RiseHomeView: HomeDesignView {
         target.setAccessibilityRole(.button)
         target.setAccessibilityLabel("Search or enter address")
         bar.addSubview(target)
-        glyph.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 15, weight: .medium))
+        // Arc's short-handled glass, as the ⌘T bar's (#1400, #1441), at the size setGlyph draws it.
+        glyph.image = SidebarSymbols.addressImage("magnifyingglass", size: 15)
         glyph.imageScaling = .scaleNone
         bar.addSubview(glyph)
         placeholderLabel.font = .systemFont(ofSize: 17, weight: .medium)
@@ -156,7 +156,7 @@ final class RiseHomeView: HomeDesignView {
 
     private var barHeight: CGFloat {
         let list = listView?.fullHeight ?? 0
-        return RiseLayout.barHeight + (list == 0 ? 0 : list + 2)
+        return RiseLayout.barHeight + (list == 0 ? 0 : list + RiseLayout.dividerGap)
     }
 
     override func layout() {
@@ -212,9 +212,10 @@ final class RiseHomeView: HomeDesignView {
         }
         let px = 1 / (window?.backingScaleFactor ?? 2)
         divider.frame = NSRect(x: 16, y: 0.5 + 60 - px, width: max(0, bw - 32), height: px)
-        listView?.frame = NSRect(x: 0.5, y: 0.5 + 60 + 2, width: bw - 1, height: listView?.fullHeight ?? 0)
+        listView?.frame = NSRect(x: 0.5, y: 0.5 + 60 + RiseLayout.dividerGap, width: bw - 1, height: listView?.fullHeight ?? 0)
         let bottomTop = f.height - 0.5 - 8 - 43
-        let cy = bottomTop + (43 - 32) / 2
+        // 6 into their 43 pt row: at rest the buttons sit RiseLayout.dividerGap under the divider, as the rows do.
+        let cy = bottomTop + 6
         // What fits this bar (CraCore RiseLayout.buttonRow): on a narrow one Go narrows, the chip keeps its arrow and the
         // mic goes, in that order; a button that doesn't fit has no frame.
         let fit = RiseLayout.buttonRow(barWidth: bw, chip: chip.fittingWidth, scopes: [], mic: 30, go: go.fittingWidth)
@@ -431,8 +432,7 @@ final class RiseHomeView: HomeDesignView {
             glyph.contentTintColor = mark ? NSColor(white: 0, alpha: 0.8) : nil
         } else {
             let name: String = if case .symbol(let n) = g { n } else { "globe" }
-            glyph.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: 15, weight: .medium))
+            glyph.image = SidebarSymbols.addressImage(name, size: 15)
             glyph.imageScaling = .scaleNone
             glyph.contentTintColor = light ? NSColor(white: 0, alpha: 0.5) : NSColor(white: 1, alpha: 0.5)
         }
@@ -927,7 +927,8 @@ final class RiseCapsule: NSView {
         case .go:
             label.font = .systemFont(ofSize: textSize ?? 15, weight: .semibold)
             if enabled {
-                let fill = light ? NSColor(srgbRed: 15 / 255, green: 24 / 255, blue: 44 / 255, alpha: 1) : NSColor(srgbRed: 220 / 255, green: 203 / 255, blue: 216 / 255, alpha: 1)
+                // Dia's grey on both appearances: #4C4C4C on light, #D5D5D5 on dark.
+                let fill = light ? NSColor(srgbRed: 76 / 255, green: 76 / 255, blue: 76 / 255, alpha: 1) : NSColor(srgbRed: 213 / 255, green: 213 / 255, blue: 213 / 255, alpha: 1)
                 let on = light ? NSColor.white : NSColor.black
                 layer?.backgroundColor = fill.cgColor
                 label.textColor = on

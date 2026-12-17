@@ -177,8 +177,10 @@ enum TestGesture {
     /// it is `window`'s first responder (an embedded page that has the keyboard).
     /// `throughApp`: through the application's sendEvent:, its key monitors first, as a typed key comes in to
     /// a page in Cra's own window (⌘Z's undo close is decided there, #1010).
+    /// `label`: logs "page key <label>: page|window", whether the page's view had the key down or the window kept it. A view
+    /// with a text field focused asks macOS's text input about a key first, which beeps at a command it doesn't know.
     static func pageKey(_ characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags, in roots: [NSView], window: NSWindow?,
-                        fromKeyboard: Bool = false, throughApp: Bool = false) {
+                        fromKeyboard: Bool = false, throughApp: Bool = false, label: String? = nil) {
         func isPage(_ v: NSView) -> Bool { NSStringFromClass(type(of: v)) == "RenderWidgetHostViewCocoa" }
         func pageView(_ v: NSView) -> NSView? { isPage(v) ? v : v.subviews.lazy.compactMap(pageView).first }
         let focused = (window?.firstResponder as? NSView).flatMap { isPage($0) ? $0 : nil }
@@ -187,11 +189,43 @@ enum TestGesture {
             return
         }
         target.makeFirstResponder(view)
+        let watch = label.flatMap { _ in KeyDownWatch(view) }
+        defer {
+            if let label { CraLog.note("page key \(label): \(watch.map { $0.stop() ? "page" : "window" } ?? "not watched")") }
+        }
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             guard let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
                                            windowNumber: target.windowNumber, context: nil, characters: characters,
                                            charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode) else { return }
             if throughApp { NSApp.sendEvent(asTyped(e, fromKeyboard: fromKeyboard)) } else { target.sendEvent(asTyped(e, fromKeyboard: fromKeyboard)) }
+        }
+    }
+
+    /// Whether a view's `keyDown:` runs between its making and `stop()`, which puts the view's own method back.
+    @MainActor
+    private final class KeyDownWatch {
+        private let method: Method
+        private let original: IMP
+        private var heard = false
+
+        init?(_ view: NSView) {
+            let selector = #selector(NSResponder.keyDown(with:))
+            guard let method = class_getInstanceMethod(type(of: view), selector) else { return nil }
+            self.method = method
+            original = method_getImplementation(method)
+            typealias KeyDown = @convention(c) (NSView, Selector, NSEvent) -> Void
+            let run = unsafeBitCast(original, to: KeyDown.self)
+            let block: @convention(block) (NSView, NSEvent) -> Void = { [weak self] view, event in
+                MainActor.assumeIsolated { self?.heard = true }
+                run(view, selector, event)
+            }
+            method_setImplementation(method, imp_implementationWithBlock(block))
+        }
+
+        func stop() -> Bool {
+            let block = method_setImplementation(method, original)
+            imp_removeBlock(block)
+            return heard
         }
     }
 

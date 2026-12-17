@@ -1,0 +1,56 @@
+name: CLA
+
+# Asks everyone who sends a pull request to sign CLA.md once, by commenting the sentence
+# below, and fails the PR's "CLAAssistant" check until every author of its commits has.
+# Signatures are kept in signatures/v1/cla.json on the cla-signatures branch, not on main,
+# so signing never puts a commit on main. pull_request_target runs this file from main and
+# never checks out the PR's code.
+on:
+  issue_comment:
+    types: [created]
+  pull_request_target:
+    types: [opened, closed, synchronize]
+
+permissions:
+  actions: write
+  contents: write
+  pull-requests: write
+  statuses: write
+
+# Two signatures at once would both rewrite cla.json.
+concurrency:
+  group: cla
+  cancel-in-progress: false
+
+jobs:
+  CLAAssistant:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check or record signatures
+        if: >-
+          github.event_name == 'pull_request_target' ||
+          (github.event.issue.pull_request &&
+           (github.event.comment.body == 'recheck' ||
+            github.event.comment.body == 'I have read the CLA Document and I hereby sign the CLA'))
+        # v2.6.1, pinned by commit: the action's repository is archived and read-only.
+        uses: contributor-assistant/github-action@ca4a40a7d1004f18d9960b404b97e5f30a505a08
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          path-to-document: https://github.com/VictorKildahl/cra/blob/main/CLA.md
+          path-to-signatures: signatures/v1/cla.json
+          branch: cla-signatures
+          allowlist: VictorKildahl,claude,*[bot]
+          custom-notsigned-prcomment: >-
+            Thanks for the pull request! Before it can land, we ask that $you sign Cra's
+            [Contributor License Agreement](https://github.com/VictorKildahl/cra/blob/main/CLA.md).
+            It transfers the copyright in your work to Cra's owner, so all of Cra has one
+            owner, and gives you a licence to keep using your own work however you like.
+            You sign once, and it covers every contribution you've sent. To sign, post this
+            as a comment here:
+          custom-allsigned-prcomment: Everyone on this pull request has signed the CLA. Thank you!
+          signed-commit-message: "$contributorName signed the CLA in $owner/$repo#$pullRequestNo"
+          create-file-commit-message: Start the CLA signatures file
+          # Merged PRs stay open for comments; a signature is kept in cla.json with its
+          # comment's id even if the comment is later edited.
+          lock-pullrequest-aftermerge: false

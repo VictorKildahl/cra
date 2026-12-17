@@ -17,6 +17,31 @@ import SwiftUI
 extension AppDelegate {
     /// True when one of its commands took the URL, false to go on to the next part.
     func debugURL3(_ u: URL, _ dict: [String: String]) -> Bool {
+        // spaceIconImage=<file>[&tint=0|1]: the current space's picture, as Change Space Icon… ▸ Image sets it, then its
+        // Tint with theme switch.
+        if let path = dict["spaceIconImage"] {
+            let id = store.focusedSpaceID(window: main.windowID)
+            guard let data = SpaceIconImage.normalized(from: URL(fileURLWithPath: path)) else {
+                CraLog.note("space icon image: unreadable")
+                return true
+            }
+            SpaceIconImage.setPicture(data, space: id, in: store)
+            if let tint = dict["tint"], var s = store.space(id) { s.iconImageTinted = tint == "1" ? true : nil; store.updateSpace(s) }
+            CraLog.note("space icon image: tinted=\(store.space(id)?.tintsIconImage == true)")
+            return true
+        }
+        // spaceEmoji=<emoji>: the current space's icon, as Change Space Icon… ▸ Emoji sets it.
+        if let emoji = dict["spaceEmoji"], var s = store.space(store.focusedSpaceID(window: main.windowID)) {
+            s.icon = .emoji(emoji)
+            store.updateSpace(s)
+            return true
+        }
+        // spaceDockPictures=<label>: "space dock pictures <label>: <space> <mark>[ picture[ tinted]], …", what each dock
+        // cell shows, its picture only while it's on screen.
+        if let label = dict["spaceDockPictures"] {
+            CraLog.note("space dock pictures \(label): \(SpaceDockView.debugPictures(ui: main.sidebarUI) ?? "none")")
+            return true
+        }
         // favoriteBadges=<label>: the favorite tiles wearing a Peek's favicon badge, in grid order,
         // with the badge's frame in the tile and how far it sticks out past the tile's right edge (#381).
         if let label = dict["favoriteBadges"] {
