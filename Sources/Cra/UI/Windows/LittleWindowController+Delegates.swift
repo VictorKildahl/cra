@@ -38,6 +38,7 @@ extension LittleWindowController {
         closeCapture()
         stopBarLook()
         NotificationCenter.default.removeObserver(self, name: BrowserHeadersService.didChangeNotification, object: nil)
+        madeLinkPreview?.close()
         endPeek()
         if browser == nil { app.removeLittleWindow(self) }
     }
@@ -352,5 +353,11 @@ extension LittleWindowController {
         }
         shell.page.layer?.backgroundColor = (hex.isEmpty ? CraBrowser.pageCanvasColor : NSColor(Color(hex: hex))).cgColor
     }
-    func browser(_ browser: CraBrowser, didChangeStatusMessage message: String) {}
+    /// The link under the pointer: the link preview, as a browser window's tab shows it (#1771). Not while a Peek waits out
+    /// of sight or closes.
+    func browser(_ browser: CraBrowser, didChangeStatusMessage message: String) {
+        guard browser === self.browser else { return }
+        let link = isParked || closingPeek ? "" : message
+        if link.isEmpty { madeLinkPreview?.show("") } else { linkPreview.show(link) }
+    }
 }

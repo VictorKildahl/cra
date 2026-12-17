@@ -333,9 +333,12 @@ extension AppDelegate {
         }
         if let method = dict["cdp"] {
             // target=little: the newest Little Window's (or Peek's) page; tab=<id>: that tab's page; window=<n>: that
-            // browser window (oldest first) instead of the one in use, as for a page in a window behind.
+            // browser window (oldest first) instead of the one in use, as for a page in a window behind. pane=<n>: the
+            // selected split's pane n, from 0 at the left, as split= lists them, focused or not (#1771).
             let target: MainWindowController = dict["window"].flatMap(Int.init).flatMap { mainWindows.indices.contains($0) ? mainWindows[$0] : nil } ?? main
-            let tab = dict["tab"].flatMap(UUID.init(uuidString:)).flatMap { target.browsers.runtime(for: $0)?.browser }
+            let panes = target.selectedTab.map { store.paneTabIDs(for: $0.id) } ?? []
+            let pane = dict["pane"].flatMap(Int.init).flatMap { panes.indices.contains($0) ? panes[$0] : nil }
+            let tab = (dict["tab"].flatMap(UUID.init(uuidString:)) ?? pane).flatMap { target.browsers.runtime(for: $0)?.browser }
             let b = dict["target"] == "little" ? littleWindows.last?.browser : tab ?? target.currentBrowser
             b?.sendDevToolsMethod(method, params: dict["params"] ?? "{}") { result, error in
                 CraLog.note("Cra cdp \(method) → \(result ?? "error: \(error ?? "?")")")

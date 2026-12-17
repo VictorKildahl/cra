@@ -660,6 +660,8 @@ final class ShellView: NSView {
         vibrancy.appearance = NSAppearance(named: t.darkBlur ? .darkAqua : .aqua)
     }
     var statusVisible = false
+    /// The pane whose page has the link under the pointer: the link preview sits over it, not over the focused one (#1771).
+    var statusPaneID: UUID?
     var findVisible = false
     private var trackingArea: NSTrackingArea?
 
@@ -1807,8 +1809,12 @@ final class ShellView: NSView {
             }
         }
         statusHost.isHidden = !statusVisible
+        // Over the page of the link, which in a split need not be the focused one (#1771).
+        let statusCard = statusPaneID.flatMap(card(for:)).flatMap { $0 === focus ? nil : $0 }
+        let statusInContainer = statusCard.map { contentContainer.convert($0.webArea.frame, from: $0) } ?? webInContainer
+        let sb = overlayParent === contentContainer ? statusInContainer : NSRect(origin: .zero, size: statusInContainer.size)
         // In the overlay panel this fills it: the panel is just this strip of the page (#346).
-        statusHost.frame = StatusBubbleStrip.frame(inPage: wb)
+        statusHost.frame = StatusBubbleStrip.frame(inPage: sb)
         if findHost.superview === overlayParent {
             let size = CraMetrics.findBarSize, inset = CraMetrics.findBarInset
             findHost.isHidden = !findVisible

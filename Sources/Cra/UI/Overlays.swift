@@ -48,6 +48,9 @@ final class StatusBubbleView: NSView {
     var optionCommandOpensLittleWindow: () -> Bool = { false }
     /// The focused space's colour (its accent or first colour), which the capsule is a dark shade of (#1771).
     var themeColor: () -> String? = { nil }
+    /// Where the link is, so the words follow what a click does there (#1771): a Peek's or a Little Window's preview names
+    /// other clicks than a tab's.
+    var surface: () -> LinkPreview.Surface = { .tab }
     private var fill = LinkPreview.fill(themeColor: nil)
     private var modifiers: NSEvent.ModifierFlags = []
     private var flagsMonitor: Any?
@@ -97,7 +100,7 @@ final class StatusBubbleView: NSView {
 
     private func render() {
         let status = overlay.status
-        text = LinkPreview.text(status, modifiers: modifiers.rawValue, peekOnShiftClick: peekOnShiftClick(),
+        text = LinkPreview.text(status, modifiers: modifiers.rawValue, surface: surface(), peekOnShiftClick: peekOnShiftClick(),
                                 optionShiftOpensTab: optionShiftOpensTab(), optionCommandOpensLittleWindow: optionCommandOpensLittleWindow())
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingMiddle
