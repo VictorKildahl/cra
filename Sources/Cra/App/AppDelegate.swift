@@ -1903,7 +1903,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 // What was typed in the browser comes with its spaces, as in the import window (#809).
                 if let source, source.kind.keepsTypedHistory {
                     store.importTypedHistory(userData: source.dataDir, sources: r.historySources, kind: source.kind) {
-                        NSLog("Cra: imported %d typed addresses", $0)
+                        NSLog("Cra: imported %d history entries (typed and visited)", $0)
                     }
                 }
             }
