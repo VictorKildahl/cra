@@ -1,0 +1,16 @@
+# The docked sidebar shrinks around the column's middle. A row above it
+# moves down as the Library arrives, then returns to its starting position.
+budget rss=700 stalls50=10
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=library-docked-recede-center
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?libraryReveal=0.3
+expect-log library reveal 0\.30: library x=-292 tabs x=0 scale=0\.970 alpha=0\.52 row=\(37\.7,109\.0\)
+cra://debug?libraryReveal=0.5
+expect-log library reveal 0\.50: library x=-209 tabs x=0 scale=0\.950 alpha=0\.00 row=\(45\.6,115\.0\)
+cra://debug?libraryReveal=0.3
+expect-log library reveal 0\.30: library x=-292 tabs x=0 scale=0\.970 alpha=0\.52 row=\(37\.7,109\.0\)
+cra://debug?libraryReveal=0
+expect-log library reveal 0\.00: library x=-417 tabs x=0 scale=1\.000 alpha=1\.00 row=\(26\.0,100\.0\)
+cra://debug?libraryReveal=lift
+expect-log library left in place

@@ -3670,6 +3670,13 @@ curves fitted per frame. "p" = Library reveal progress, 0 = space, 1 = Library o
   content (the grid hides the rows' text where they overlap). No trackpad tick during the gesture (the reporter).
   Cra: `LibrarySwipe.contentScale` / `contentAlpha` / `contentAnchor` (anchor at the Library's width), the tab list
   clipped at the Library's edge (SidebarView.recede); before, the tab list slid beside the Library as the next page.
+- [O recording, Arc 1.177, 17 Dec 2026, 2x] Opening the Library from its menu with the sidebar docked:
+  the old Space's selected row kept its position near mid-height. Its outline's contrast was 24 % of the
+  starting value at 38 % reveal and 15 % at 42 %, with no trace at 55 %. On the way out it was visible
+  again at 45 %. A subsequent slow swipe on a 120 Hz display also shows no trace of the outgoing row
+  at 50 % reveal. Cra uses `max(0, 1 − 2p)` on its button and shortcut slide. For a docked swipe it
+  keeps the early samples from #942 through 35 % of the reveal, then takes the remaining opacity
+  to zero at 50 %.
 - [O, #942, the reporter's second recording] Past the Library (rubber band) the rail flexes: 48 pt of overscroll
   moved the Media label, the grid and the rail panel's right edge 48 pt, and its left edge none (the panel's
   gradient stretches). Cra: `LibrarySwipe.railStretch`, the rail's wash reaching back to the column's edge.

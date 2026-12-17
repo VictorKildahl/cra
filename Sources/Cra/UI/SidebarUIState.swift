@@ -164,6 +164,7 @@ final class SidebarUIState {
     @ObservationIgnored var libraryRevealWidth: CGFloat = 0
 
     @ObservationIgnored var libraryRevealBase: CGFloat = 0
+    @ObservationIgnored var libraryContentFade: LibrarySwipe.ContentFade = .swipe
 
     @ObservationIgnored private var libraryRevealObservers: [() -> Void] = []
 
