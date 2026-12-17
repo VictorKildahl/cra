@@ -576,6 +576,12 @@ extension AppDelegate {
                         + " window=\(w.windowNumber) shadowWindow=\(main.drawnShadow?.windowNumber ?? 0)")
             return true
         }
+        // windowRim=<label>: "window rim <label>: drawn=true white=… width=… radius=… fills=… top=…" or "drawn=false", the
+        // light line inside the front window's edge that it draws while the system's shadow is off (WindowRim, #1881).
+        if let label = dict["windowRim"], main.window != nil {
+            CraLog.note("window rim \(label): " + (main.windowRim?.readout ?? "drawn=false"))
+            return true
+        }
         // shadowMacOS=<n>: the window's shadow as Cra picks it on macOS <n> (WindowShadow.drawsShadow, #1672); 0 goes back
         // to the macOS it runs on.
         if let v = dict["shadowMacOS"].flatMap(Int.init) {
