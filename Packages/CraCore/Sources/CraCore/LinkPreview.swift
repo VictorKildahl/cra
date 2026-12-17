@@ -13,11 +13,9 @@ public enum LinkPreview {
 
     /// Where the link is: the same keys open a link elsewhere from a Peek or a Little Window than from a tab (#1771).
     public enum Surface: Equatable, Sendable {
-        /// A tab of a browser window, each pane of a split too.
+        /// A tab of a browser window, each pane of a split too, a pinned tab and a favorite too: a ⇧⌘-click's tab in front
+        /// is a tab there as well (PeekPage.clickAsksForTab), and a plain click's Peek the preview doesn't name.
         case tab
-        /// A tab whose links to other sites open in a Peek: a pinned tab or a favorite, or every tab with "Peek in every
-        /// tab" (`surface(pinned:webKit:settings:)`).
-        case peekingTab
         /// A frame below the top one of a tab's page on Safari's engine: WebKitBrowser loads a click there that asks for no
         /// tab, split or Little Window in that frame, a ⇧-click's too.
         case webKitFrame
@@ -25,13 +23,9 @@ public enum LinkPreview {
         case littleWindow
     }
 
-    /// A tab's surface: `.peekingTab` where Settings ▸ Links peeks its links to other sites (a pinned tab or a favorite, or
-    /// every tab with "Peek in every tab", PeekTrigger.opens) and Chromium makes its new tabs, so one asked for in front
-    /// peeks too (PeekPage.engineMakes, PeekTrigger.popUpPeeks), a ⇧⌘-clicked link's included. A WebKit page opens that
-    /// tab itself; `.webKitFrame` for its link in a frame below the top one (`inFrame`, FrameLinkHover).
-    public static func surface(pinned: Bool, webKit: Bool, inFrame: Bool = false, settings: AppSettings) -> Surface {
-        if webKit { return inFrame ? .webKitFrame : .tab }
-        return settings.peekLinksToOtherSites && (settings.peekInEveryTab || pinned) ? .peekingTab : .tab
+    /// A tab's surface: `.webKitFrame` for a WebKit page's link in a frame below the top one (`inFrame`, FrameLinkHover).
+    public static func surface(webKit: Bool, inFrame: Bool = false) -> Surface {
+        webKit && inFrame ? .webKitFrame : .tab
     }
 
     /// The preview's text: `emphasis` shows bright between the dim `lead` and `trail`.
@@ -94,18 +88,17 @@ public enum LinkPreview {
         if held.contains(.control) { return nil }
         let shiftPeeks: Click? = peekOnShiftClick ? .peek : nil
         switch (surface, Keys(held)) {
-        // A tab. A plain click loads in it; on a tab whose links peek a link to another site peeks (PeekTrigger.opens),
-        // which the preview doesn't name: Arc's on a pinned tab isn't measured.
-        case (.tab, .none), (.peekingTab, .none): return nil
-        case (.tab, .shift), (.peekingTab, .shift): return shiftPeeks                       // PeekTrigger.opens
-        case (.tab, .option), (.peekingTab, .option): return .splitView                     // LinkSplitClick, #298
-        case (.tab, .command), (.peekingTab, .command): return .newTab                      // behind
-        case (.tab, .shiftCommand): return .newTab                                          // in front
-        case (.peekingTab, .shiftCommand): return .peek                                     // PeekTrigger.popUpPeeks
-        case (.tab, .optionShiftCommand), (.peekingTab, .optionShiftCommand): return .splitView // LinkSplitClick, as ⌥
-        case (.tab, .optionCommand), (.peekingTab, .optionCommand):                         // LittleWindowTrigger
+        // A tab. A plain click loads in it; on a pinned tab or a favorite a link to another site peeks (PeekTrigger.opens),
+        // which the preview doesn't name, as Arc 1.178's doesn't.
+        case (.tab, .none): return nil
+        case (.tab, .shift): return shiftPeeks                                              // PeekTrigger.opens
+        case (.tab, .option): return .splitView                                             // LinkSplitClick, #298
+        case (.tab, .command): return .newTab                                               // behind
+        case (.tab, .shiftCommand): return .newTab                                          // in front, PeekPage.clickAsksForTab
+        case (.tab, .optionShiftCommand): return .splitView                                 // LinkSplitClick, as ⌥
+        case (.tab, .optionCommand):                                                        // LittleWindowTrigger
             return optionCommandOpensLittleWindow ? .littleWindow : .splitView
-        case (.tab, .optionShift), (.peekingTab, .optionShift):                             // GroupLinkClick, else ⇧
+        case (.tab, .optionShift):                                                          // GroupLinkClick, else ⇧
             return optionShiftOpensTab ? .newTab : shiftPeeks
         // A frame of a WebKit page, in WebKitBrowser's order: a Little Window, a split, a tab, else the frame loads it.
         case (.webKitFrame, .none), (.webKitFrame, .shift), (.webKitFrame, .optionShift): return nil // main-frame check

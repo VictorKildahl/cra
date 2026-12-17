@@ -101,4 +101,22 @@ struct PeekTriggerTests {
         #expect(!PeekPage.engineMakes(newTab: false, shiftClick: true, webKit: false))
         #expect(!PeekPage.engineMakes(newTab: true, shiftClick: false, webKit: true))
     }
+
+    /// A ⇧⌘-clicked link on a pinned tab or a favorite opens in a Today tab in front, as in Arc 1.178, to the same host or
+    /// another; a Chromium page's link with target=_blank peeked, as its pop-up does (popUpPeeks, #1771).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    func aShiftCommandClickAsksForATabNotAPeek() {
+        let shift = KeyChord.Modifiers.shift.rawValue, command = KeyChord.Modifiers.command.rawValue
+        let option = KeyChord.Modifiers.option.rawValue, capsLock: UInt = 1 << 16
+        #expect(PeekPage.clickAsksForTab(clickModifiers: shift | command, clickAge: 0.1))
+        #expect(PeekPage.clickAsksForTab(clickModifiers: shift | command | capsLock, clickAge: 0.1))
+        // Other keys: a ⌘-click's tab behind, a ⇧-click's Peek, ⌥⇧⌘'s Split View, no click: the pop-up still peeks.
+        #expect(!PeekPage.clickAsksForTab(clickModifiers: command, clickAge: 0.1))
+        #expect(!PeekPage.clickAsksForTab(clickModifiers: shift, clickAge: 0.1))
+        #expect(!PeekPage.clickAsksForTab(clickModifiers: option | shift | command, clickAge: 0.1))
+        #expect(!PeekPage.clickAsksForTab(clickModifiers: 0, clickAge: 0.1))
+        // A pop-up long after the click, or with no click in the page (-1), isn't the click's.
+        #expect(!PeekPage.clickAsksForTab(clickModifiers: shift | command, clickAge: 5))
+        #expect(!PeekPage.clickAsksForTab(clickModifiers: shift | command, clickAge: -1))
+    }
 }

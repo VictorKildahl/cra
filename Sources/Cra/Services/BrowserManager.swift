@@ -2905,8 +2905,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let reopened = source.map { runtimes[$0]?.blockedPopups.markOpened(url: url) == true } ?? false
         if reopened, let source { delegate?.browserManagerDidUpdate(source) }
         // A pinned tab's or favorite's pop-up (a sign-in window) opens in a Peek, as its links do; the Peek's page is the
-        // pop-up, so it keeps its opener (#1371).
-        if !background, let source,
+        // pop-up, so it keeps its opener (#1371). Not the tab a ⇧⌘-click asked for (#1771).
+        if !background, let source, !clickAsksForTab(in: browser),
            let host = delegate?.browserManagerPeekPopupHost(url: url, fromTab: source, pageURL: browser.currentURL,
                                                             reopenedFromBlocked: reopened, opener: browser) {
             return host
@@ -2966,6 +2966,15 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let host = makePopupHost(for: tab.id, opener: browser)
         if background { delegate?.browserManagerOpenedInBackground(tab.id) } else { show(tab.id, focus: true) }
         return host
+    }
+
+    /// The page in front a ⇧⌘-click asked for is that tab, never a Peek, from a pinned tab or a favorite too, as in Arc 1.178
+    /// (PeekPage.clickAsksForTab, #1771). The keys are the click's own (PageLastClick), used up when they ask for it.
+    private func clickAsksForTab(in browser: CraBrowser) -> Bool {
+        let click = PageLastClick.last(in: browser.containerView)
+        guard PeekPage.clickAsksForTab(clickModifiers: click.modifiers, clickAge: click.age) else { return false }
+        PageLastClick.taken()
+        return true
     }
 
     /// The slot for a link's tab from `source`: the first of `kinds` that gives one, each asked once and in order (asking can

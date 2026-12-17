@@ -1,7 +1,7 @@
 import CraCore
 import Testing
 
-/// The link preview says what a click with the held keys does where the link is: a tab, a tab whose links peek, a
+/// The link preview says what a click with the held keys does where the link is: a tab, a frame of a WebKit page, a
 /// Peek or a Little Window (#1771). A Peek and a Little Window showed no preview, and the words were a tab's everywhere.
 struct LinkPreviewSurfaceTests {
     static let shift = KeyChord.Modifiers.shift.rawValue
@@ -42,18 +42,6 @@ struct LinkPreviewSurfaceTests {
                     littleWindowSwitch: true, groupSwitch: true)
     }
 
-    /// A tab whose links peek (a pinned tab or a favorite, or every tab with "Peek in every tab"): a new tab asked for in
-    /// front is a Peek there (PeekTrigger.popUpPeeks), so ⇧⌘ says "in Peek", where it said "in a new tab and focus it".
-    /// ⌥⇧⌘ is Split View, as on any tab.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
-    func aTabWhoseLinksPeekSaysPeekForATabInFront() {
-        Self.expectTable(.peekingTab, ["⇧": "in Peek", "⌥": "in Split View", "⌘": "in a new tab", "⌥⇧": "in Peek",
-                                  "⇧⌘": "in Peek", "⌥⌘": "in Split View", "⌥⇧⌘": "in Split View"])
-        Self.expectTable(.peekingTab, ["⇧": "in Peek", "⌥": "in Split View", "⌘": "in a new tab", "⌥⇧": "in a new tab",
-                                  "⇧⌘": "in Peek", "⌥⌘": "in a Little Window", "⌥⇧⌘": "in Split View"],
-                    littleWindowSwitch: true, groupSwitch: true)
-    }
-
     /// A Peek: ⇧ loads in the Peek, ⌥ is Chromium's download (a Peek has no split), ⌘ a tab behind in its window, ⇧⌘
     /// leaves the Peek for a tab in front. The browser window's switches don't reach it.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
@@ -85,35 +73,28 @@ struct LinkPreviewSurfaceTests {
 
     /// A mail or script link opens in none of them, on any surface.
     @Test func noSurfaceNamesAClickOnALinkThatIsNotAWebAddress() {
-        for surface in [LinkPreview.Surface.tab, .peekingTab, .webKitFrame, .peek, .littleWindow] {
+        for surface in [LinkPreview.Surface.tab, .webKitFrame, .peek, .littleWindow] {
             #expect(LinkPreview.click("mailto:someone@example.com", modifiers: Self.command, surface: surface, peekOnShiftClick: true) == nil)
             #expect(LinkPreview.text("javascript:void(0)", modifiers: Self.shift | Self.command, surface: surface,
                                      peekOnShiftClick: true).string == "javascript:void(0)")
         }
     }
 
-    /// A tab is `.peekingTab` where Settings ▸ Links peeks its links to other sites and Chromium makes its new tabs.
+    /// A pinned tab or a favorite says a tab's words: a ⇧⌘-click's tab in front is a tab there too, as in Arc 1.178
+    /// (PeekPage.clickAsksForTab), where the preview said "in Peek", a pinned target=_blank link's way on a Chromium page.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
-    func aTabPeeksItsNewTabsWhereItsLinksPeek() {
-        var s = AppSettings()
-        #expect(LinkPreview.surface(pinned: true, webKit: false, settings: s) == .peekingTab)
-        #expect(LinkPreview.surface(pinned: false, webKit: false, settings: s) == .tab)
-        // A WebKit page opens a tab in front itself (WebKitBrowser's ⌘ branch).
-        #expect(LinkPreview.surface(pinned: true, webKit: true, settings: s) == .tab)
-        s.peekInEveryTab = true
-        #expect(LinkPreview.surface(pinned: false, webKit: false, settings: s) == .peekingTab)
-        s.peekLinksToOtherSites = false
-        #expect(LinkPreview.surface(pinned: true, webKit: false, settings: s) == .tab)
+    func aPinnedTabSaysATabInFrontForShiftCommand() {
+        #expect(LinkPreview.surface(webKit: false) == .tab)
+        #expect(Self.shown(LinkPreview.surface(webKit: false), Self.shift | Self.command)
+                == "Open \(Self.link) in a new tab and focus it")
     }
 
     /// A link in a frame below the top one is `.webKitFrame` on Safari's engine, pinned or not; Chromium's frames are their
     /// tab's (FrameLinkHover.inFrame is WebKit's).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
     func aFrameOfAWebKitPageIsItsOwnSurface() {
-        let s = AppSettings()
-        #expect(LinkPreview.surface(pinned: false, webKit: true, inFrame: true, settings: s) == .webKitFrame)
-        #expect(LinkPreview.surface(pinned: true, webKit: true, inFrame: true, settings: s) == .webKitFrame)
-        #expect(LinkPreview.surface(pinned: true, webKit: true, inFrame: false, settings: s) == .tab)
-        #expect(LinkPreview.surface(pinned: true, webKit: false, inFrame: true, settings: s) == .peekingTab)
+        #expect(LinkPreview.surface(webKit: true, inFrame: true) == .webKitFrame)
+        #expect(LinkPreview.surface(webKit: true, inFrame: false) == .tab)
+        #expect(LinkPreview.surface(webKit: false, inFrame: true) == .tab)
     }
 }

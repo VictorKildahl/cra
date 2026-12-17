@@ -253,13 +253,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self else { return nil }
             return self.app.store.space(self.focusedSpaceID)?.theme.resolved(systemDark: SystemAppearance.shared.isDark).paletteSource
         }
-        // A pinned tab's links can peek, or every tab's with "Peek in every tab", ⇧⌘'s too; a ⇧-click in a frame of a WebKit
-        // page loads in the frame (LinkPreview.surface, #1771).
+        // A ⇧-click in a frame of a WebKit page loads in the frame (LinkPreview.surface, #1771).
         statusBubble.surface = { [weak self] in
             guard let self, let id = self.linkPreviewTabID ?? self.browsers.visibleTabID else { return .tab }
             let webKit = self.browsers.runtime(for: id)?.browser as? WebKitBrowser
-            return LinkPreview.surface(pinned: self.store.isPinned(id), webKit: webKit != nil, inFrame: webKit?.linkInFrame == true,
-                                       settings: self.store.settings)
+            return LinkPreview.surface(webKit: webKit != nil, inFrame: webKit?.linkInFrame == true)
         }
         // ⌘⌥ says "in a Little Window" where the switch takes that click, as BrowserManager decides (not incognito, #1771).
         statusBubble.optionCommandOpensLittleWindow = { [weak self] in
