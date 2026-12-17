@@ -3882,7 +3882,7 @@
 #1771  Tests/Scenarios/option-command-click-little-window-default.scenario  3bba334e98c8
 #1771  Tests/Scenarios/peek-option-click-split.scenario  fb98a334971a
 #1771  Tests/Scenarios/peek-option-command-click-little-window.scenario  b0003ddb7bcf
-#1771  Tests/Scenarios/peek-origin-frame.scenario  ded167d003f7
+#1771  Tests/Scenarios/peek-origin-frame.scenario  4e164ea9f4db
 #1771  Tests/Scenarios/peek-shift-click-frame-webkit-off.scenario  d60f0c623222
 #1771  Tests/Scenarios/peek-shift-click-frame-webkit.scenario  1dd49b2c6278
 #1771  Tests/Scenarios/peek-shift-click-new-window.scenario  13f1014ebee3

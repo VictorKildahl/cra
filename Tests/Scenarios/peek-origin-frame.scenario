@@ -5,10 +5,16 @@
 # focused)". The script now goes into a frame of the same site and moves the link's rect by where the frame's page
 # starts; PeekSourceScriptTests has the numbers. Another site's frame can't be read by the page's script, and a click
 # there grows from the click (#359). cra://debug?peekFrom= puts the pointer on the page itself (just clicked with
-# clicked=1), so this runs behind your windows with no real pointer. The fixture's frame is at 40vw, 40vh, its link
-# 120 × 40 at its top left: x=0.42 y=0.42 is on the link only through the frame's start.
+# clicked=1), so this runs behind your windows with no real pointer; place=1 adds where the link is on the page.
+# The fixture's frame is at 200, 120 with a 6 px border and a padding of 10 px top and 14 px left, 520 × 332, and its
+# 300 × 100 link is at 30, 20 in the frame's page: on the page at 200 + 6 + 14 + 30 = 250, 120 + 6 + 10 + 20 = 156, which
+# a frame's start without its border or padding, or no start at all, would not give. For a page 715 to 1571 pt wide and
+# 624 to 1004 pt tall (the 1200 × 800 window's is in that), x=0.35 y=0.25 is on the link, and only through the frame's
+# start: without it the point is below the link in the frame's page; x=0.35 y=0.45 is on the frame, below the link.
 budget rss=1200 stalls50=40
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+cra://debug?windowSize=1200x800
 
 # Safari's engine, a frame of the same site.
 cra://open?url=${WEBKIT}/peek-origin-frame.html?n=webkit-same
@@ -16,18 +22,18 @@ expect-log GET /peek-origin-frame\.html\?inner=1&n=webkit-same
 wait 2
 cra://debug?cdp=Runtime.evaluate&params={"expression":"'engine '.concat('userAgentData' in navigator ? 'chromium' : 'webkit')"}
 expect-log Cra cdp Runtime.evaluate .*"value":"engine webkit"
-cra://debug?peekFrom=webkit-frame&x=0.42&y=0.42
-expect-log peek from webkit-frame: link 120×40$
-expect-log peek: from a link at [0-9]+,[0-9]+ 120×40$
+cra://debug?peekFrom=webkit-frame&x=0.35&y=0.25&place=1
+expect-log peek from webkit-frame: link 300×100 at 250,156$
+expect-log peek: from a link at [0-9]+,[0-9]+ 300×100$
 # On the frame, off its link: the frame itself is no link.
-cra://debug?peekFrom=webkit-frame-off&x=0.7&y=0.7
+cra://debug?peekFrom=webkit-frame-off&x=0.35&y=0.45
 expect-log peek from webkit-frame-off: area$
 
 # Safari's engine, another site's frame: the click's square.
 cra://open?url=${WEBKIT}/peek-origin-frame.html?site=other%26n=webkit-other
 expect-log GET /peek-origin-frame\.html\?inner=1&n=webkit-other
 wait 2
-cra://debug?peekFrom=webkit-other&x=0.42&y=0.42&clicked=1
+cra://debug?peekFrom=webkit-other&x=0.35&y=0.25&clicked=1
 expect-log peek from webkit-other: click 20×20$
 
 # Chromium's engine, a frame of the same site.
@@ -36,14 +42,14 @@ expect-log GET /peek-origin-frame\.html\?inner=1&n=chromium-same
 wait 2
 cra://debug?cdp=Runtime.evaluate&params={"expression":"'engine '.concat('userAgentData' in navigator ? 'chromium' : 'webkit')"}
 expect-log Cra cdp Runtime.evaluate .*"value":"engine chromium"
-cra://debug?peekFrom=chromium-frame&x=0.42&y=0.42
-expect-log peek from chromium-frame: link 120×40$
+cra://debug?peekFrom=chromium-frame&x=0.35&y=0.25&place=1
+expect-log peek from chromium-frame: link 300×100 at 250,156$
 
 # Chromium's engine, another site's frame: the click's square.
 cra://open?url=${ORIGIN}/peek-origin-frame.html?site=other%26n=chromium-other
 expect-log GET /peek-origin-frame\.html\?inner=1&n=chromium-other
 wait 2
-cra://debug?peekFrom=chromium-other&x=0.42&y=0.42&clicked=1
+cra://debug?peekFrom=chromium-other&x=0.35&y=0.25&clicked=1
 expect-log peek from chromium-other: click 20×20$
 reject-log peek from (webkit|chromium)-frame: area
 reject-log fault:

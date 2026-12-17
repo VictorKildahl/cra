@@ -22,12 +22,13 @@ import CraCore
 
     /// The stand-in page: `page(frameElement, parent)` is a window with its document, `el(w, [x, y, w, h], extra)` an
     /// element of that window's page, its box at x, y and its layout size (`offsetWidth`, `offsetHeight`) w × h unless
-    /// `extra` gives another; a `frame` element shows another `page`, `pad` is its CSS padding. `querySelectorAll` knows
+    /// `extra` gives another; a `frame` element shows another `page`. A frame's CSS border is its `clientLeft` and
+    /// `clientTop`, its CSS padding `padLeft` and `padTop`, as a real frame gives them. `querySelectorAll` knows
     /// two selectors: a frame's ('iframe, frame') and a link's (any other).
     static let standIn = """
         var window = globalThis;
         var visualViewport = {width: 1000, height: 800, offsetLeft: 0, offsetTop: 0};
-        var getComputedStyle = e => ({paddingLeft: (e.pad || 0) + 'px', paddingTop: (e.pad || 0) + 'px'});
+        var getComputedStyle = e => ({paddingLeft: (e.padLeft || 0) + 'px', paddingTop: (e.padTop || 0) + 'px'});
         function page(frameElement, parent) {
           const w = {frameElement, parent, children: []};
           w.parent = parent || w;
@@ -47,40 +48,45 @@ import CraCore
         var document = top.document;
         """
 
-    /// A frame at 100, 50 with a 2 px border and 3 px padding, so its page starts at 105, 55; its link at 10, 20, 80 × 30.
-    static let frameLink = "var inner = frame(top, [100, 50, 400, 300], {clientLeft: 2, clientTop: 2, pad: 3}); var a = el(inner, [10, 20, 80, 30], {href: 'https://example.com/framed'});"
-    /// The same link's rect in the top page: 115, 75, 80 × 30 of the 1000 × 800 view.
-    static let frameLinkInPage = CGRect(x: 0.115, y: 0.09375, width: 0.08, height: 0.0375)
+    /// A frame at 100, 50 with a border of 4 px left and 2 px top, and a padding of 7 px left and 3 px top, so its page
+    /// starts at 100 + 4 + 7 = 111, 50 + 2 + 3 = 55; its link at 10, 20, 80 × 30 in that page. Each side and each part
+    /// differs, so a border or padding left out, or taken from the other side, gives another place.
+    static let frameLink = "var inner = frame(top, [100, 50, 400, 300], {clientLeft: 4, clientTop: 2, padLeft: 7, padTop: 3}); var a = el(inner, [10, 20, 80, 30], {href: 'https://example.com/framed'});"
+    /// The same link in the top page, by hand: 111 + 10 = 121, 55 + 20 = 75, 80 × 30, of the 1000 × 800 view.
+    static let frameLinkInPage = CGRect(x: 121.0 / 1000, y: 75.0 / 800, width: 80.0 / 1000, height: 30.0 / 800)
 
     static let rows: [Row] = [
         Row(name: "a link in the page", build: "el(top, [200, 100, 50, 20], {href: 'https://example.com/top'});",
             pointer: CGPoint(x: 0.21, y: 0.13), expected: CGRect(x: 0.2, y: 0.125, width: 0.05, height: 0.025)),
+        // The pointer at 130, 80 is 19, 25 in the frame's page, on its link.
         Row(name: "a link in a frame, under the pointer", build: frameLink,
-            pointer: CGPoint(x: 0.12, y: 0.1), expected: frameLinkInPage),
+            pointer: CGPoint(x: 0.13, y: 0.1), expected: frameLinkInPage),
         Row(name: "a link in a frame, focused (Return, no pointer)",
             build: frameLink + " document.activeElement = inner.frameElement; inner.document.activeElement = a;",
             pointer: nil, expected: frameLinkInPage),
-        // A frame at 100, 100 with a 1 px border in the first frame's page, which starts at 105, 55: its page starts at
-        // 206, 156, and its link at 5, 5 is at 211, 161 in the top page.
+        // A frame at 100, 100 with a 1 px border in the first frame's page, which starts at 111, 55: its page starts at
+        // 111 + 101 = 212, 55 + 101 = 156, and its link at 5, 5 is at 217, 161 in the top page. The pointer at 220, 165 is
+        // 109, 110 in the first frame's page and 8, 9 in the second's.
         Row(name: "a link in a frame in a frame",
             build: frameLink + " var deeper = frame(inner, [100, 100, 200, 100], {clientLeft: 1, clientTop: 1}); el(deeper, [5, 5, 40, 10], {href: 'https://example.com/deeper'});",
-            pointer: CGPoint(x: 0.215, y: 0.20625), expected: CGRect(x: 0.211, y: 0.20125, width: 0.04, height: 0.0125)),
-        // The pointer at 160, 110 is 55, 55 in the frame's page, off its link at 150, 100: the frame's point, not the top
+            pointer: CGPoint(x: 0.22, y: 0.20625),
+            expected: CGRect(x: 217.0 / 1000, y: 161.0 / 800, width: 40.0 / 1000, height: 10.0 / 800)),
+        // The pointer at 160, 110 is 49, 55 in the frame's page, off its link at 150, 100: the frame's point, not the top
         // page's, picks the link.
         Row(name: "a frame's link where the top page's point would be",
-            build: "var inner = frame(top, [100, 50, 400, 300], {clientLeft: 2, clientTop: 2, pad: 3}); el(inner, [150, 100, 80, 30], {href: 'https://example.com/framed'});",
+            build: "var inner = frame(top, [100, 50, 400, 300], {clientLeft: 4, clientTop: 2, padLeft: 7, padTop: 3}); el(inner, [150, 100, 80, 30], {href: 'https://example.com/framed'});",
             pointer: CGPoint(x: 0.16, y: 0.1375), expected: nil),
         // Another site's frame: the page can't read it (no contentDocument), so no link; origin() then grows the Peek
         // from the click (#359).
         Row(name: "another site's frame", build: frameLink + " inner.frameElement.contentDocument = null;",
-            pointer: CGPoint(x: 0.12, y: 0.1), expected: nil),
+            pointer: CGPoint(x: 0.13, y: 0.1), expected: nil),
         // A frame laid out 400 × 300 and scaled to half by a CSS transform: its box at 100, 50 is 200 × 150. Adding where
-        // its box starts would move the pointer at 120, 80 to 15, 25 in its page, on its link, but the frame shows that
+        // its box starts would move the pointer at 130, 80 to 19, 25 in its page, on its link, but the frame shows that
         // point elsewhere and the link at half its size: the frame can't be placed by adding, so no link, and origin()
         // grows the Peek from the click (#359).
         Row(name: "a scaled frame",
-            build: "var inner = frame(top, [100, 50, 200, 150], {offsetWidth: 400, offsetHeight: 300, clientLeft: 2, clientTop: 2, pad: 3}); el(inner, [10, 20, 80, 30], {href: 'https://example.com/framed'});",
-            pointer: CGPoint(x: 0.12, y: 0.1), expected: nil),
+            build: "var inner = frame(top, [100, 50, 200, 150], {offsetWidth: 400, offsetHeight: 300, clientLeft: 4, clientTop: 2, padLeft: 7, padTop: 3}); el(inner, [10, 20, 80, 30], {href: 'https://example.com/framed'});",
+            pointer: CGPoint(x: 0.13, y: 0.1), expected: nil),
     ]
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"), arguments: rows)

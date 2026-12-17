@@ -1386,12 +1386,16 @@ extension MainWindowController {
 
     /// cra://debug?peekFrom: where a Peek from the selected tab would grow from with the pointer at
     /// `x`, `y` (fractions of the page, y down), `clicked` or resting there: "link W×H", "click W×H"
-    /// or "area" (#359).
-    func peekSourceReadout(x: Double, y: Double, clicked: Bool, completion: @escaping (String) -> Void) {
+    /// or "area" (#359). With `place`, "link W×H at X,Y": X,Y is its top left in points from the page's top left, so
+    /// a scenario checks where a link in a frame is, not only its size (#1771).
+    func peekSourceReadout(x: Double, y: Double, clicked: Bool, place: Bool = false, completion: @escaping (String) -> Void) {
         guard let tab = selectedTab?.id, let f = browsers.runtimes[tab]?.pageScreenFrame else { completion("no page"); return }
         let pointer = NSPoint(x: f.minX + x * f.width, y: f.maxY - y * f.height)
+        let page = place ? window?.convertFromScreen(f) : nil
         peekSource(fromTab: tab, pointer: pointer, sinceMouseDown: clicked ? 0 : .infinity) { source in
-            completion(source.map { "\($0.fromLink ? "link" : "click") \(Int($0.rect.width.rounded()))×\(Int($0.rect.height.rounded()))" } ?? "area")
+            guard let source else { completion("area"); return }
+            let at = page.map { " at \(Int((source.rect.minX - $0.minX).rounded())),\(Int(($0.maxY - source.rect.maxY).rounded()))" } ?? ""
+            completion("\(source.fromLink ? "link" : "click") \(Int(source.rect.width.rounded()))×\(Int(source.rect.height.rounded()))\(at)")
         }
     }
 

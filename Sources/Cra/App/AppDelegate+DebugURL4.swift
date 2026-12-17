@@ -962,12 +962,13 @@ extension AppDelegate {
             }
             return true
         }
-        // peekFrom=<label>&x=&y=[&clicked=1]: where a Peek from the selected tab would grow from with
+        // peekFrom=<label>&x=&y=[&clicked=1][&place=1]: where a Peek from the selected tab would grow from with
         // the pointer at x, y (fractions of the page, y down), just clicked or resting: "link W×H",
-        // "click W×H" or "area" (#359).
+        // "click W×H" or "area" (#359); with place=1, "link W×H at X,Y", its top left in points from the page's
+        // top left (#1771).
         if let label = dict["peekFrom"] {
             let x = dict["x"].flatMap(Double.init) ?? 0.5, y = dict["y"].flatMap(Double.init) ?? 0.5
-            main.peekSourceReadout(x: x, y: y, clicked: dict["clicked"] == "1") { CraLog.note("peek from \(label): \($0)") }
+            main.peekSourceReadout(x: x, y: y, clicked: dict["clicked"] == "1", place: dict["place"] == "1") { CraLog.note("peek from \(label): \($0)") }
             return true
         }
         // peekCatcher=<label>: whether the shown Peek's click catcher leaves the sidebar alone (#242).
