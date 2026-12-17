@@ -457,7 +457,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
             return decisionHandler(.cancel, preferences)
         }
         // A ⇧-click that doesn't peek: a tab in front from the top frame; a frame's loads in the frame, as before.
-        if mods.contains(.shift), mainFrame {
+        if PeekTrigger.webKitOpensTabInFront(mainFrame: mainFrame, shiftClick: mods.contains(.shift)) {
             openLinkTab(s, inBackground: false)
             return decisionHandler(.cancel, preferences)
         }

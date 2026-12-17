@@ -29,6 +29,13 @@ public enum PeekTrigger {
         mainFrame || shiftClick && LinkPreview.isWebAddress(url)
     }
 
+    /// Whether a ⇧-click on a page on Safari's engine that no Peek took (Shift-click Peek off) opens its link in a tab in
+    /// front, Chrome's new window, rather than loading it where it is: only from the top frame. A frame's loads in the
+    /// frame, as before #1771 (peek-shift-click-frame-webkit-off).
+    public static func webKitOpensTabInFront(mainFrame: Bool, shiftClick: Bool) -> Bool {
+        mainFrame && shiftClick
+    }
+
     /// A page's pop-up from its tab: a sign-in window window.open made with features (Colab's Mount Drive asks Google
     /// so, GitHub #1371), which comes to Cra as a new page that keeps its opener. From a pinned tab or favorite it
     /// peeks as the tab's new-tab links do, the Peek's page being that pop-up, so the sign-in still answers the page

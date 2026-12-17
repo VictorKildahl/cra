@@ -62,6 +62,17 @@ struct PeekTriggerTests {
         }
     }
 
+    /// A ⇧-click on Safari's engine that no Peek takes (Shift-click Peek off) opens a tab in front from the top frame, as
+    /// Chrome's new window, and loads in the frame from a frame below it, as before #1771; any other click loads where it
+    /// is (peek-shift-click-frame-webkit-off).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    func aShiftClickNoPeekTakesOpensATabInFrontOnlyFromTheTopFrame() {
+        for (mainFrame, shiftClick, tab) in [(true, true, true), (false, true, false), (true, false, false), (false, false, false)] {
+            #expect(PeekTrigger.webKitOpensTabInFront(mainFrame: mainFrame, shiftClick: shiftClick) == tab,
+                    "main frame \(mainFrame), ⇧ \(shiftClick)")
+        }
+    }
+
     /// A pinned tab's or favorite's pop-up, a sign-in window window.open made with features (Colab's Mount Drive asks
     /// Google so, GitHub #1371), peeks as the tab's new-tab links do. Not one behind the page (a middle click) or one
     /// the blocked pop-ups button opens (Open All goes to tabs, #357), and not an about:blank a script fills in later.
