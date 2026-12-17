@@ -364,7 +364,8 @@ extension AppDelegate {
             return true
         }
         // glyphs=<View[,n]>: the sidebar glyph buttons in that view (as `snapshot` finds it), each as
-        // its symbol and tip: a live folder's key or warning (#521). press=1 then clicks the first.
+        // its symbol and tip: a live folder's key or warning (#521). symbolSize=<pt> also reports the weight
+        // for regular, medium and semibold SF Symbols of that size. press=1 then clicks the first.
         // click=1 clicks the first at its middle through the event queue, as clickAt's click, so the
         // app's mouse-down monitors see it as well (a Spaces card's brush with its theme editor open).
         if let spec = dict["glyphs"] {
@@ -375,6 +376,16 @@ extension AppDelegate {
             }
             if let view = ViewSnapshot.find(spec, in: main.window) { walk(view) }
             CraLog.note("Cra glyphs \(spec): \(buttons.map(\.debugReadout).joined(separator: " | "))")
+            if let pointSize = dict["symbolSize"].flatMap(Double.init), pointSize.isFinite, pointSize > 0 {
+                let namedWeights: [(String, NSFont.Weight)] = [("regular", .regular), ("medium", .medium), ("semibold", .semibold)]
+                let configurations = namedWeights.map { name, weight in
+                    (name, NSImage.SymbolConfiguration(pointSize: CGFloat(pointSize), weight: weight))
+                }
+                let weights = buttons.map { button in
+                    configurations.first { button.debugSymbolConfiguration == $0.1 }?.0 ?? "other"
+                }
+                CraLog.note("Cra glyph weights \(spec): \(weights.joined(separator: " | "))")
+            }
             if dict["press"] == "1" { buttons.first?.action() }
             if dict["click"] == "1", let b = buttons.first, let w = b.window {
                 let r = b.convert(b.bounds, to: nil)
