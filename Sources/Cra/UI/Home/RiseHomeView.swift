@@ -103,8 +103,7 @@ final class RiseHomeView: HomeDesignView {
         target.setAccessibilityRole(.button)
         target.setAccessibilityLabel("Search or enter address")
         bar.addSubview(target)
-        glyph.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 15, weight: .medium))
+        glyph.image = SidebarSymbols.addressImage("magnifyingglass", size: 18)
         glyph.imageScaling = .scaleNone
         bar.addSubview(glyph)
         placeholderLabel.font = .systemFont(ofSize: 17, weight: .medium)
@@ -431,8 +430,7 @@ final class RiseHomeView: HomeDesignView {
             glyph.contentTintColor = mark ? NSColor(white: 0, alpha: 0.8) : nil
         } else {
             let name: String = if case .symbol(let n) = g { n } else { "globe" }
-            glyph.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: 15, weight: .medium))
+            glyph.image = SidebarSymbols.addressImage(name, size: 15)
             glyph.imageScaling = .scaleNone
             glyph.contentTintColor = light ? NSColor(white: 0, alpha: 0.5) : NSColor(white: 1, alpha: 0.5)
         }
