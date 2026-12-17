@@ -1393,7 +1393,7 @@ private final class LibraryEmptyView: NSView {
     override var isFlipped: Bool { true }
 
     func show(symbol: String, title text: String, detail d: String?) {
-        glyph.image = SidebarSymbols.image(symbol, size: 30, weight: .light)
+        glyph.image = SidebarSymbols.image(symbol, size: 48)
         title.stringValue = text
         detail.stringValue = d ?? ""
         detail.isHidden = d == nil
@@ -1401,7 +1401,7 @@ private final class LibraryEmptyView: NSView {
     }
 
     private func refresh() {
-        glyph.contentTintColor = ink.withAlphaComponent(0.45)
+        glyph.contentTintColor = ink.withAlphaComponent(0.25)
         title.textColor = ink.withAlphaComponent(0.9)
         detail.textColor = ink.withAlphaComponent(0.7)
         needsLayout = true
@@ -1409,16 +1409,19 @@ private final class LibraryEmptyView: NSView {
 
     override func layout() {
         super.layout()
-        // 260 pt down, 16 pt in: the glyph (+4), 8, the title, 8, the detail.
+        // The Downloads empty glyph starts 35 pt above the Library's midpoint, including the image's top inset.
         let w = max(0, bounds.width - 32)
-        let gh = glyph.image?.size.height ?? 30
-        var y: CGFloat = 260 - 46
+        let gh: CGFloat = 56
+        let detailWidth = min(248, w)
+        let dh = detail.isHidden ? 0 : ceil(detail.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: detailWidth, height: 200)).height ?? 17)
+        let stackHeight = gh + 12 + 21 + (detail.isHidden ? 0 : 7 + dh)
+        let middle = superview.map { convert(NSPoint(x: 0, y: $0.bounds.midY), from: $0).y } ?? bounds.midY
+        var y = max(0, min(middle - 39, bounds.height - stackHeight))
         glyph.frame = NSRect(x: 16, y: y, width: w, height: gh)
-        y += gh + 4 + 8
+        y += gh + 12
         title.frame = NSRect(x: 16, y: y, width: w, height: 21)
-        y += 21 + 8
-        let dh = detail.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: w, height: 200)).height ?? 17
-        detail.frame = NSRect(x: 16, y: y, width: w, height: ceil(dh))
+        y += 21 + 7
+        detail.frame = NSRect(x: (bounds.width - detailWidth) / 2, y: y, width: detailWidth, height: dh)
     }
 }
 
