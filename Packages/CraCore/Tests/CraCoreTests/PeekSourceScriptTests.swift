@@ -24,7 +24,8 @@ import CraCore
     /// element of that window's page, its box at x, y and its layout size (`offsetWidth`, `offsetHeight`) w × h unless
     /// `extra` gives another; a `frame` element shows another `page`. A frame's CSS border is its `clientLeft` and
     /// `clientTop`, its CSS padding `padLeft` and `padTop`, as a real frame gives them. `querySelectorAll` knows
-    /// two selectors: a frame's ('iframe, frame') and a link's (any other).
+    /// two selectors: a frame's ('iframe, frame') and a link's (any other). `shadow(host)` gives `host` an open shadow
+    /// root, and `el(w, r, extra, root)` puts an element in it, in w's page.
     static let standIn = """
         var window = globalThis;
         var visualViewport = {width: 1000, height: 800, offsetLeft: 0, offsetTop: 0};
@@ -36,14 +37,19 @@ import CraCore
             elementFromPoint: (x, y) => w.children.find(c => x >= c.r[0] && y >= c.r[1] && x < c.r[0] + c.r[2] && y < c.r[1] + c.r[3]) || null};
           return w;
         }
-        function el(w, r, extra) {
-          const e = Object.assign({r, ownerDocument: w.document, parentElement: null, parentNode: null, isConnected: true,
+        function el(w, r, extra, root) {
+          const e = Object.assign({r, ownerDocument: w.document, parentElement: null, parentNode: root || null, isConnected: true,
             clientLeft: 0, clientTop: 0, offsetWidth: r[2], offsetHeight: r[3],
             matches: s => s.includes('iframe') ? 'contentDocument' in e : !!e.href, getBoundingClientRect: () => ({left: r[0], top: r[1], width: r[2], height: r[3]})}, extra);
-          w.children.push(e);
+          (root || w).children.push(e);
           return e;
         }
         function frame(w, r, extra) { const f = el(w, r, extra); const inner = page(f, w); f.contentDocument = inner.document; return inner; }
+        function shadow(host) {
+          const root = {host, children: [], activeElement: null};
+          root.elementFromPoint = (x, y) => root.children.find(c => x >= c.r[0] && y >= c.r[1] && x < c.r[0] + c.r[2] && y < c.r[1] + c.r[3]) || null;
+          return host.shadowRoot = root;
+        }
         var top = page(null, null);
         var document = top.document;
         """
@@ -71,6 +77,11 @@ import CraCore
             build: frameLink + " var deeper = frame(inner, [100, 100, 200, 100], {clientLeft: 1, clientTop: 1}); el(deeper, [5, 5, 40, 10], {href: 'https://example.com/deeper'});",
             pointer: CGPoint(x: 0.22, y: 0.20625),
             expected: CGRect(x: 217.0 / 1000, y: 161.0 / 800, width: 40.0 / 1000, height: 10.0 / 800)),
+        // A frame's page built from a web component: an element over the frame's page holds the link in its open shadow
+        // root, at 10, 20 as in frameLink, and the pointer at 130, 80, 19, 25 in the frame's page, is on it.
+        Row(name: "a link in an open shadow root in a frame",
+            build: "var inner = frame(top, [100, 50, 400, 300], {clientLeft: 4, clientTop: 2, padLeft: 7, padTop: 3}); el(inner, [10, 20, 80, 30], {href: 'https://example.com/framed'}, shadow(el(inner, [0, 0, 400, 300])));",
+            pointer: CGPoint(x: 0.13, y: 0.1), expected: frameLinkInPage),
         // The pointer at 160, 110 is 49, 55 in the frame's page, off its link at 150, 100: the frame's point, not the top
         // page's, picks the link.
         Row(name: "a frame's link where the top page's point would be",
