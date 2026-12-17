@@ -4012,8 +4012,10 @@ extension SidebarStore {
         items[pinned.id] = pinned
         items[today.id] = today
         let t = theme ?? SpaceTheme.presets[spaceOrder.count % SpaceTheme.presets.count]
-        let space = Space(id: id, title: title, emoji: emoji, theme: t, favoritesContainerID: favorites.id,
+        var space = Space(id: id, title: title, emoji: emoji, theme: t, favoritesContainerID: favorites.id,
                           pinnedContainerID: pinned.id, todayContainerID: today.id, createdAt: clock.now, symbol: symbol, iconImage: iconImage)
+        // A picture of one colour takes the theme's ink, as a symbol does (Space.iconImageTinted).
+        if let iconImage, SpaceIconImage.tintsByDefault(iconImage) { space.iconImageTinted = true }
         spaces[id] = space
         spaceOrder.append(id)
         if settings.sharedFavorites { shareFavorites() }
