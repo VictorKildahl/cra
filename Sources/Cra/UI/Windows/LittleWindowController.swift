@@ -1152,9 +1152,16 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// A Shift-clicked link opens in this window: Arc's Little Arc has no Peek of its own, so its
     /// Shift-click is a plain click (1.171, 3 Nov 2026). So does a target=_blank link in a Little
     /// Window, rather than one more Little Window each time (LittleWindowLinks, #599).
-    /// In a Peek, a target=_blank link leaves it for a tab (PeekTrigger.leavesPeek, #202).
+    /// In a Peek, a target=_blank link leaves it for a tab (PeekTrigger.leavesPeek, #202), and a Shift-clicked one opens
+    /// in a new window, as in Arc 1.178 (WindowLinkClick, #1771).
     func browser(_ browser: CraBrowser, opensPeekForURL url: String, shiftClick: Bool, newTab: Bool) -> Bool {
         if url.lowercased().hasPrefix("cra:") { return false }
+        let click = PageLastClick.last(in: browser.containerView)
+        if let outcome = WindowLinkClick.newTabOrWindow(url, shiftClick: shiftClick, newTab: newTab, clickModifiers: click.modifiers,
+                                                        clickAge: click.age, in: linkPlace) {
+            follow(outcome, to: url, from: browser)
+            return true
+        }
         if isPeek, PeekTrigger.leavesPeek(url, shiftClick: shiftClick, newTab: newTab) {
             openTabFromPeek(url, inBackground: false)
             return true
@@ -1187,6 +1194,23 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     func browser(_ browser: CraBrowser, requestsCaptureOfImageAt point: NSPoint) {
         guard browser === self.browser else { return }
         captureImage(at: point)
+    }
+
+    /// Where this window's links are, for WindowLinkClick.
+    private var linkPlace: WindowLinkClick.Place { isPeek ? .peek : .littleWindow }
+
+    /// Opens a link where its click's keys asked (WindowLinkClick, #1771), after the engine's call returns: the new
+    /// window makes a page of its own. The click is used up.
+    private func follow(_ outcome: WindowLinkClick.Outcome, to url: String, from browser: CraBrowser) {
+        PageLastClick.taken()
+        CraLog.note("little window link: \(outcome) (\(isPeek ? "peek" : "little window"))")
+        let incognito = browser.isIncognito, space = state.targetSpaceID
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            switch outcome {
+            case .newWindow: self.app.openLink(url, in: .new, space: space, fromIncognito: incognito)
+            }
+        }
     }
 
     /// Arc 1.171 (#202): a link from a Peek that asks for a new tab is a Today tab in the space,

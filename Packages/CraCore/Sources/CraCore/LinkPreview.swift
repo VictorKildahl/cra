@@ -8,7 +8,7 @@ import Foundation
 /// bright and the rest dim. What it names is what Cra does with that click where the link is (`Surface`, `click`).
 public enum LinkPreview {
     public enum Click: Equatable, Sendable {
-        case peek, splitView, newTab, littleWindow
+        case peek, splitView, newTab, littleWindow, newWindow
     }
 
     /// Where the link is: the same keys open a link elsewhere from a Peek or a Little Window than from a tab (#1771).
@@ -64,6 +64,7 @@ public enum LinkPreview {
         case .peek: " in Peek"
         case .splitView: " in Split View"
         case .littleWindow: " in a Little Window"
+        case .newWindow: " in a new window"
         case .newTab: inFront ? " in a new tab and focus it" : " in a new tab"
         }
         return Text(lead: "Open ", emphasis: fullAddress(status), trail: trail)
@@ -108,8 +109,9 @@ public enum LinkPreview {
         case (.webKitFrame, .command): return .newTab                                       // behind, openLinkTab
         case (.webKitFrame, .shiftCommand): return .newTab                                  // in front, openLinkTab
         case (.webKitFrame, .optionShiftCommand): return .splitView                         // opensSplit, as ⌥
-        // A Peek: ⇧ (Chromium's new window) loads in the Peek (LittleWindowController's opensPeekForURL).
-        case (.peek, .none), (.peek, .shift), (.peek, .optionShift): return nil
+        // A Peek. ⇧ and ⌥⇧ (Chromium's new window) open a new window, as in Arc 1.178 (WindowLinkClick).
+        case (.peek, .none): return nil
+        case (.peek, .shift), (.peek, .optionShift): return .newWindow                     // WindowLinkClick
         case (.peek, .option): return nil                                                  // Chromium's download: no split
         case (.peek, .optionCommand): return nil                                           // no hook of a Peek takes it
         case (.peek, .command): return .newTab                                             // behind, openTabFromPeek
