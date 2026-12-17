@@ -2647,14 +2647,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "closeWindow": main.window?.performClose(nil)
         case "reopenClosedTab": reopenClosedTab()
         case "copyURL":
-            // With the command bar open on a page's row, that page's address, and the bar closes, as Arc's (#1758).
+            // With the command bar open on a page's row, that page's address, and the bar stays open, as Arc's (#1758).
             let bar = main.commandBar
             let row = bar.isOpen && bar.result.items.indices.contains(bar.selectedIndex) ? bar.result.items[bar.selectedIndex] : nil
             if case .commandBarRow(let url) = CopyURL.source(commandBarOpen: bar.isOpen, rowURL: row?.url, rowIsPage: row?.isPage == true) {
                 let clean = CleanURL.withoutTrackers(url)
                 copy(clean)
                 CraLog.note("copy url: the command bar's row, \(CraLog.host(clean))")
-                bar.close()
                 main.showToast("Copied Current URL", action: .share(clean))
                 break
             }

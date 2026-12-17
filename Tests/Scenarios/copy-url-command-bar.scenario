@@ -1,7 +1,8 @@
 # promise: #1758
-# ⇧⌘C with the command bar open copies the page its selected row would open, shows "Copied Current URL" and closes the
-# bar, as Arc does (DuroCodes' recording: "you" completed to youtube.com copied https://youtube.com/). It copied the tab's
-# address. On a search row it stays the tab's, and the bar stays open (#1428). cra://action/copyURL is what the menu
+# ⇧⌘C with the command bar open copies the page its selected row would open, shows "Copied Current URL" and keeps the
+# bar open, as Arc does (DuroCodes' recording: "you" completed to youtube.com copied https://youtube.com/ while the bar
+# stayed open; the close half a second later was manual). It copied the tab's address, then closed the bar in 1.0.1.
+# On a search row it stays the tab's, and the bar stays open (#1428). cra://action/copyURL is what the menu
 # item, and so ⇧⌘C, runs; the test copy writes a pasteboard of its own, never the Mac's.
 budget rss=900 stalls50=20
 env CRA_TEST_PASTEBOARD=cra.scenario.copy-url-command-bar
@@ -12,7 +13,7 @@ cra://open?url=${PAGE}?n=tab
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1
 
-# A page's row: its address, and the bar closes.
+# A page's row: its address, and the bar stays open.
 cra://commandbar?query=youtu
 wait 1
 cra://debug?commandBarRows=typed
@@ -23,7 +24,7 @@ expect-log copy url: the command bar's row, youtube\.example
 cra://debug?pasteboard=row
 expect-log pasteboard row: https://youtube\.example/$
 cra://debug?commandBarRows=copied
-expect-log Cra command bar rows copied: open=0
+expect-log Cra command bar rows copied: open=1
 
 # A search row: the tab's address, and the bar stays.
 cra://commandbar?query=half typed
