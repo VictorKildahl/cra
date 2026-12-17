@@ -640,12 +640,14 @@ extension AppDelegate {
                 // target=popup: an extension's popup has the keyboard, as after a click in it (#727).
                 // target=sheet: the sheet over the window has it, as a sheet that is up does (Escape on the install sheet, #998).
                 // target=iconPicker: the open icon picker's window, its search field having the keyboard.
+                // target=folderPreview: the open folder preview, its search field having the keyboard (#1879).
                 let target = dict["target"] == "popup" ? ExtensionPopupWindow.keyboardWindow
                     : dict["target"] == "iconPicker" ? IconPickerEscapeView.shownWindow
                     : dict["target"] == "find" ? main.debugFindPanel
                     : dict["target"] == "sheet" ? w.attachedSheet
                     : dict["target"] == "floating" ? main.floatingSidebar?.panelWindow
                     : dict["target"] == "key" ? NSApp.keyWindow
+                    : dict["target"] == "folderPreview" ? FolderPreviewController.shared.preview?.window
                     : dict["target"] == "littleFind" ? littleWindows.last?.finder.debugPanel : main.openCommandPanel
                 // source=keyboard: typed on the keyboard (source process 0), not posted by an app as a mouse driver does (#714).
                 TestGesture.key(String(k[0]), keyCode: code, modifiers: flags, in: target ?? w, fromKeyboard: dict["source"] == "keyboard")

@@ -4000,6 +4000,9 @@
 #1871  Packages/CraCore/Tests/CraCoreTests/LittleWindowPlacementTests.swift::itStaysOnItsScreen  2dc1dd863dda
 #1871  Packages/CraCore/Tests/CraCoreTests/LittleWindowPlacementTests.swift::peeksAndWindowsOutOfSightDontPushItOffTheMiddle  702176c29182
 #1871  Tests/Scenarios/little-window-centred.scenario  562bdf9f9673
+#1879  Packages/CraCore/Tests/CraCoreTests/FolderPreviewRowsTests.swift::oneRowOrNoneAndARowPastTheEnd  515a78855d02
+#1879  Packages/CraCore/Tests/CraCoreTests/FolderPreviewRowsTests.swift::theArrowsGoRoundPastEitherEnd  c5155ac1d53b
+#1879  Tests/Scenarios/folder-preview-keys-wrap.scenario  8c0f385cf5b7
 #1881  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::aWindowWithoutTheSystemShadowDrawsTheLine  9a7cee3dfef1
 #1881  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::theLineIsTheSystems  607bd0371fdf
 #1881  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::theSystemShadowAndFullScreenBringNone  acfe7b8e3397
