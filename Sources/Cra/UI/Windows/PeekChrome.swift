@@ -132,9 +132,11 @@ final class PeekControlsPanel: NSPanel {
     func place(_ frames: [NSRect], theme: SpaceTheme) {
         self.frames = frames
         layoutFrames(wide: hold != nil)
-        let tones = TooltipTones(theme: theme)
+        // In the browser's appearance, as Arc's: white with the space's colour in Light (#1869).
+        let tones = PeekControlTones(theme: theme, darkAppearance: SystemAppearance.shared.isDark,
+                                     systemDark: SystemAppearance.shared.isDark)
         let fill = NSColor(srgbRed: tones.fill.r, green: tones.fill.g, blue: tones.fill.b, alpha: 1)
-        let ink = NSColor(LittlePalette.spaceName(theme))
+        let ink = NSColor(srgbRed: tones.ink.r, green: tones.ink.g, blue: tones.ink.b, alpha: 1)
         for v in views { v.paint(fill: fill, ink: ink, scale: backingScaleFactor) }
     }
 
@@ -169,6 +171,9 @@ final class PeekControlsPanel: NSPanel {
         narrowing = narrow
         DispatchQueue.main.asyncAfter(deadline: .now() + views[i].holdSettling, execute: narrow)
     }
+
+    /// Every button's tones, top first, for `cra://debug?peekControls` (#1869).
+    func tonesReadout() -> String { views.map(\.tonesReadout).joined(separator: ", ") }
 
     /// The Close button for `cra://debug?peekClose`.
     func closeReadout() -> String {
@@ -206,6 +211,7 @@ final class PeekControlButton: NSView {
     private var pressed = false
     private var hold: PeekCloseHold?
     private var fill = NSColor.black
+    private var ink = NSColor.white
     private var keyRelease: DispatchWorkItem?
 
     private static let labelFont = NSFont.systemFont(ofSize: PeekCloseHold.textSize, weight: .medium)
@@ -255,6 +261,7 @@ final class PeekControlButton: NSView {
 
     func paint(fill: NSColor, ink: NSColor, scale: CGFloat) {
         self.fill = fill
+        self.ink = ink
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         face.backgroundColor = (hold == nil ? fill : Self.holdFill).cgColor
@@ -316,6 +323,17 @@ final class PeekControlButton: NSView {
     private static func capsule(width: CGFloat, height: CGFloat) -> CGPath {
         let radius = min(width, height) / 2
         return CGPath(roundedRect: CGRect(x: 0, y: 0, width: width, height: height), cornerWidth: radius, cornerHeight: radius, transform: nil)
+    }
+
+    /// For cra://debug?peekControls: its fill and its glyph's colour as sRGB hex, "fill=FDFDFF ink=212AFB" (#1869).
+    var tonesReadout: String {
+        func hex(_ c: NSColor) -> String {
+            guard let s = c.usingColorSpace(.sRGB) else { return "-" }
+            // Arc's shadedDark can leave 0...1 (extended sRGB): the byte the screen shows.
+            func byte(_ v: CGFloat) -> Int { min(255, max(0, Int(round(v * 255)))) }
+            return String(format: "%02X%02X%02X", byte(s.redComponent), byte(s.greenComponent), byte(s.blueComponent))
+        }
+        return "fill=\(hex(fill)) ink=\(hex(ink))"
     }
 
     /// Its face as drawn once settled (model values): size, fill as sRGB hex, the text's opacity and tip.
