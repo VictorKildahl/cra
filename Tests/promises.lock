@@ -3743,6 +3743,10 @@
 #1742  Packages/CraCore/Tests/CraCoreTests/SiteControlsGlyphTests.swift::twoSlidersWithRingKnobs  7c6d795570d8
 #1742  Tests/Scenarios/sidebar-site-controls-glyph.scenario  479f4999879d
 #1742  Tests/Scenarios/toolbar-site-controls-glyph.scenario  7d4ce4b26931
+#1744  Packages/CraCore/Tests/CraCoreTests/MobilePageMenuTypeTests.swift::menuTypeIsArcSearchs  eaec561e3e43
+#1744  iOS/CraUITests/BrowserTests.swift::testTheMenusTypeIsArcSearchs  73a17c882b88
+#1746  Packages/CraCore/Tests/CraCoreTests/AppIconBundleTests.swift::notificationsShowCrasOwnIcon  859d6b580bc3
+#1746  Tests/Scenarios/app-icon-signature.scenario  aafcd593a237
 #1751  Tests/Scenarios/peek-option-command-click-little-window.scenario  b0003ddb7bcf
 #1751  Tests/Scenarios/tab-container-split-little.scenario  4e55a1052288
 #1751  Tests/StoreTests.swift::aSplitPaneALinkOpensStaysInItsContainer  3e0792f04970

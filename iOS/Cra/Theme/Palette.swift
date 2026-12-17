@@ -56,6 +56,9 @@ enum Palette {
     static let primaryText = dynamic(light: .black, dark: .white)
     /// The typed part of a completion, and the placeholder.
     static let secondaryText = dynamic(light: rgb(0x6f6e73), dark: rgb(0x9a999f))
+    /// The page menu's grey: its tile labels and the footer's restore hint (MobilePageMenu.secondaryInk, #1744).
+    static let menuSecondaryInk = dynamic(light: UIColor(white: 0, alpha: MobilePageMenu.secondaryInk.light),
+                                          dark: UIColor(white: 1, alpha: MobilePageMenu.secondaryInk.dark))
     static let placeholder = dynamic(light: rgb(0xa2a0a5), dark: rgb(0x97979e))
     static let glyph = dynamic(light: rgb(0x2e2e30), dark: rgb(0xe6e6ea))
     /// "You're browsing Incognito" under the dark sheet's field.
