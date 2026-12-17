@@ -7,6 +7,8 @@ import AppKit
 final class SidebarPressFill {
     let layer = CALayer()
     private(set) var pressed = false
+    /// The window of a tab close button sets the pixel grid for the fill's vertical edges.
+    weak var verticalAlignmentView: NSView?
 
     init(in host: NSView) {
         host.wantsLayer = true
@@ -17,10 +19,16 @@ final class SidebarPressFill {
 
     /// Over the host's whole bounds, with its corners.
     func place(in bounds: CGRect, corner: CGFloat) {
+        var fill = bounds
+        if let view = verticalAlignmentView {
+            let aligned = view.backingAlignedRect(bounds, options: .alignAllEdgesNearest)
+            fill.origin.y = aligned.minY
+            fill.size.height = aligned.height
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        layer.bounds = CGRect(origin: .zero, size: bounds.size)
-        layer.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        layer.bounds = CGRect(origin: .zero, size: fill.size)
+        layer.position = CGPoint(x: fill.midX, y: fill.midY)
         layer.cornerRadius = corner
         CATransaction.commit()
     }

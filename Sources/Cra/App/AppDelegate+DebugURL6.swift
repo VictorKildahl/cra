@@ -369,6 +369,10 @@ extension AppDelegate {
                 let r = b.convert(b.bounds, to: nil)
                 TestGesture.click(at: NSPoint(x: r.midX, y: r.midY), in: w)
             }
+            if let label = dict["closeAlignment"] {
+                let offsets = buttons.compactMap { $0.debugCloseAlignment() }
+                CraLog.note("Cra close alignment \(label): " + offsets.joined(separator: " | "))
+            }
             return true
         }
         // hoverPointer=<x>,<y> (#1546): hover checks see the pointer there, in the window's points from its top-left

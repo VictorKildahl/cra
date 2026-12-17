@@ -224,6 +224,10 @@ Legend: [O] observed in shipped artifact or data file, [I] inference, [U] unknow
   lands between pixels at 1x). Cra strokes it with a CAShapeLayer (SidebarSymbols.closeMark); an NSImage drawn
   the same way rendered thinner and off-centre at 1x. New Tab's plus fits SF plus 14.5 medium at both scales,
   in the label's colour. The New Space plus is a custom square-ended glyph (14 pt, 2 pt stroke).
+- [O] Tab close alignment (17 Dec, Arc 1.177, steady hover captures at 1x and 2x): the ordinary tab and Split
+  View close strokes are vertically centred in their hovered fills. On a fractional row in Cra, the stroke
+  rounded to a whole window point and drew 0.5 pt above the fill at 2x. Cra aligns the close fill's vertical
+  edges to backing pixels and uses that fill's vertical centre for the close stroke.
 - [S] ⌘T in a Peek and hover in the bar (12 Nov 2026, Arc 1.172.2's Swift field metadata, `__swift5_fieldmd` of the
   arm64 slice; GitHub #379, #382). A Peek is a `LittleBrowserWindow` with `presentModally` / `modalState`, shown by
   the same `LittleWindowViewController` as Little Arc (`presentedModally`, its own `commandBarInstanceID` and
