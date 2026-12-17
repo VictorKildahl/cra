@@ -110,11 +110,12 @@ public enum LinkPreview {
         case (.webKitFrame, .shiftCommand): return .newTab                                  // in front, openLinkTab
         case (.webKitFrame, .optionShiftCommand): return .splitView                         // opensSplit, as ⌥
         // A Peek. ⇧ and ⌥⇧ (Chromium's new window) open a new window, ⌥ and ⌥⇧⌘ Split View with the tab under the Peek,
-        // as in Arc 1.178 (WindowLinkClick).
+        // ⌥⌘ a Little Window under its switch, as in Arc 1.178 (WindowLinkClick).
         case (.peek, .none): return nil
         case (.peek, .shift), (.peek, .optionShift): return .newWindow                     // WindowLinkClick
         case (.peek, .option), (.peek, .optionShiftCommand): return .splitView             // WindowLinkClick
-        case (.peek, .optionCommand): return nil                                           // no hook of a Peek takes it
+        case (.peek, .optionCommand):                                                      // WindowLinkClick
+            return optionCommandOpensLittleWindow ? .littleWindow : .splitView
         case (.peek, .command): return .newTab                                             // behind, openTabFromPeek
         case (.peek, .shiftCommand): return .newTab                                        // in front, PeekTrigger.leavesPeek
         // A Little Window: what asks for a new window or a tab in front loads in it (LittleWindowLinks.loadsInWindow).

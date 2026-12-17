@@ -42,14 +42,15 @@ struct LinkPreviewSurfaceTests {
                     littleWindowSwitch: true, groupSwitch: true)
     }
 
-    /// A Peek: ⇧ and ⌥⇧ open a new window, ⌥ and ⌥⇧⌘ Split View with the tab under the Peek, as in Arc 1.178
-    /// (WindowLinkClick), ⌘ a tab behind in its window, ⇧⌘ leaves the Peek for a tab in front. The browser window's
-    /// switches don't reach it.
+    /// A Peek: ⇧ and ⌥⇧ open a new window, ⌥ and ⌥⇧⌘ Split View with the tab under the Peek, ⌥⌘ a Little Window under
+    /// its switch, else Split View, as in Arc 1.178 (WindowLinkClick), ⌘ a tab behind in its window, ⇧⌘ leaves the Peek
+    /// for a tab in front. The group switch doesn't reach it.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
     func aPeekSaysOnlyTheTabsItOpens() {
-        let table = ["⇧": "in a new window", "⌥": "in Split View", "⌥⇧": "in a new window", "⌘": "in a new tab",
-                     "⇧⌘": "in a new tab and focus it", "⌥⇧⌘": "in Split View"]
+        var table = ["⇧": "in a new window", "⌥": "in Split View", "⌥⇧": "in a new window", "⌘": "in a new tab",
+                     "⇧⌘": "in a new tab and focus it", "⌥⌘": "in Split View", "⌥⇧⌘": "in Split View"]
         Self.expectTable(.peek, table)
+        table["⌥⌘"] = "in a Little Window"
         Self.expectTable(.peek, table, littleWindowSwitch: true, groupSwitch: true)
     }
 

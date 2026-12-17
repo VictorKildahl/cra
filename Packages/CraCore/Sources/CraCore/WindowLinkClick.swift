@@ -17,18 +17,24 @@ public enum WindowLinkClick {
         /// The Peek closes, and the tab under it and the link open in Split View, the link focused. A split at its pane
         /// limit takes no pane (SplitPaneLimit).
         case splitWithTab
+        /// A Little Window in front, with the link.
+        case littleWindow
     }
 
     private static let relevant: KeyChord.Modifiers = [.shift, .control, .option, .command]
 
     /// What the click's keys open from a Peek: ⇧ and ⌥⇧ a new window, where the link loaded in the Peek; ⌥ and ⌥⇧⌘ Split
     /// View with the tab under the Peek, where ⌥ was Chromium's download (WebKit loaded it in the Peek) and ⌥⇧⌘ a tab in
-    /// front. Nil: what the engine asked for.
-    public static func outcome(of url: String, clickModifiers: UInt, clickAge: TimeInterval, in place: Place) -> Outcome? {
+    /// front; ⌥⌘ a Little Window with `littleWindowSwitch` (Settings ▸ Links ▸ "⌥⌘-click opens a Little Window", off in
+    /// an incognito window), else Split View, as from a tab, where no hook of the Peek took it. Nil: what the engine
+    /// asked for.
+    public static func outcome(of url: String, clickModifiers: UInt, clickAge: TimeInterval, in place: Place,
+                               littleWindowSwitch: Bool) -> Outcome? {
         guard clickAge >= 0, clickAge <= LinkSplitClick.freshness, isPage(url) else { return nil }
         switch (place, KeyChord.Modifiers(rawValue: clickModifiers).intersection(relevant)) {
         case (.peek, .shift), (.peek, [.option, .shift]): return .newWindow
         case (.peek, .option), (.peek, [.option, .shift, .command]): return isWeb(url) ? .splitWithTab : nil
+        case (.peek, [.option, .command]): return !isWeb(url) ? nil : littleWindowSwitch ? .littleWindow : .splitWithTab
         default: return nil
         }
     }
@@ -38,9 +44,10 @@ public enum WindowLinkClick {
     /// for, the click's keys unseen. Nil: as before (a Peek's new tab leaves it for a tab, PeekTrigger.leavesPeek; a
     /// Little Window loads it, LittleWindowLinks).
     public static func newTabOrWindow(_ url: String, shiftClick: Bool, newTab: Bool, clickModifiers: UInt,
-                                      clickAge: TimeInterval, in place: Place) -> Outcome? {
+                                      clickAge: TimeInterval, in place: Place, littleWindowSwitch: Bool) -> Outcome? {
         guard shiftClick || newTab else { return nil }
-        if let keys = outcome(of: url, clickModifiers: clickModifiers, clickAge: clickAge, in: place) { return keys }
+        if let keys = outcome(of: url, clickModifiers: clickModifiers, clickAge: clickAge, in: place,
+                              littleWindowSwitch: littleWindowSwitch) { return keys }
         return shiftClick && place == .peek && isPage(url) ? .newWindow : nil
     }
 

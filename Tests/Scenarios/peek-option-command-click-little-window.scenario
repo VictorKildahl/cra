@@ -1,0 +1,38 @@
+# promise: #1771
+# A ⌥⌘-clicked link in a Peek opens in a Little Window in front, with Settings ▸ Links ▸ "⌥⌘-click opens a Little
+# Window" on (its default), as in Arc 1.178 (measured 16 Dec 2026). No hook of the Peek took that click on Chromium.
+# The decision is CraCore's (WindowLinkClickTests.anOptionCommandClickInAPeekOpensALittleWindow); the click goes through
+# the app's event queue into the Peek's window, over a link that fills its page.
+budget rss=1200 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=hub
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peeked'))","userGesture":true}
+expect-log peek: from
+expect-log GET /page\.html\?n=peeked
+wait 2
+cra://debug?peeks=open
+expect-log Cra peeks open: shown \S+n=peeked$
+cra://debug?littleShown=before
+expect-log little shown before: windows=1
+
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=littleLink',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed little'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed little"
+# ⌥⌘ (1<<19 | 1<<20).
+cra://debug?clickAt=300,300&target=little&mods=1572864
+expect-log little window link: littleWindow \(peek\)
+expect-log GET /page\.html\?n=littleLink
+wait 2
+cra://debug?littleShown=after
+expect-log little shown after: windows=2
+cra://debug?littleOrder=after
+expect-log little order after: little\d+
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'at '+location.search"}
+expect-log "value":"at \?n=littleLink"
+cra://debug?split=after
+expect-log split after: panes=none
+reject-log fault:

@@ -288,6 +288,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
                                         page: { [weak self] in self?.findPage?.rect })
         let surface: LinkPreview.Surface = isPeek ? .peek : .littleWindow
         preview.view.surface = { surface }
+        preview.view.optionCommandOpensLittleWindow = { [weak self] in self?.littleWindowSwitch == true }
         preview.view.themeColor = { [weak self] in
             guard let self else { return nil }
             return self.store.space(self.peekParent?.focusedSpaceID ?? self.state.targetSpaceID)?
@@ -1158,7 +1159,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         if url.lowercased().hasPrefix("cra:") { return false }
         let click = PageLastClick.last(in: browser.containerView)
         if let outcome = WindowLinkClick.newTabOrWindow(url, shiftClick: shiftClick, newTab: newTab, clickModifiers: click.modifiers,
-                                                        clickAge: click.age, in: linkPlace) {
+                                                        clickAge: click.age, in: linkPlace, littleWindowSwitch: littleWindowSwitch) {
             follow(outcome, to: url, from: browser)
             return true
         }
@@ -1199,7 +1200,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// A click the engine may make a Little Window or a split view of (Chromium's split view click and ⌘-click, every link
     /// click on WebKit, before its own way): where its keys ask in a Peek or a Little Window (WindowLinkClick, #1771).
     func browser(_ browser: CraBrowser, opensLittleWindowForURL url: String, clickModifiers: UInt, clickAge: TimeInterval) -> Bool {
-        guard let outcome = WindowLinkClick.outcome(of: url, clickModifiers: clickModifiers, clickAge: clickAge, in: linkPlace)
+        guard let outcome = WindowLinkClick.outcome(of: url, clickModifiers: clickModifiers, clickAge: clickAge, in: linkPlace,
+                                                    littleWindowSwitch: littleWindowSwitch)
         else { return false }
         follow(outcome, to: url, from: browser)
         return true
@@ -1209,7 +1211,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// (WindowLinkClick, #1771). A page's own download stays one (LinkSplitClick.opensSplit(downloadOf:)).
     func browser(_ browser: CraBrowser, opensSplitForDownloadURL url: String, clickModifiers: UInt, clickAge: TimeInterval) -> Bool {
         guard LinkSplitClick.opensSplit(downloadOf: url, clickModifiers: clickModifiers, clickAge: clickAge),
-              let outcome = WindowLinkClick.outcome(of: url, clickModifiers: clickModifiers, clickAge: clickAge, in: linkPlace)
+              let outcome = WindowLinkClick.outcome(of: url, clickModifiers: clickModifiers, clickAge: clickAge, in: linkPlace,
+                                                    littleWindowSwitch: littleWindowSwitch)
         else { return false }
         follow(outcome, to: url, from: browser)
         return true
@@ -1217,6 +1220,10 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
 
     /// Where this window's links are, for WindowLinkClick.
     private var linkPlace: WindowLinkClick.Place { isPeek ? .peek : .littleWindow }
+
+    /// Settings ▸ Links ▸ "⌥⌘-click opens a Little Window" takes a ⌥⌘-click here: not in an incognito window, as from its
+    /// tabs (BrowserManager).
+    var littleWindowSwitch: Bool { store.settings.littleWindowOnOptionCommandClick && !isIncognito }
 
     /// Opens a link where its click's keys asked (WindowLinkClick, #1771), after the engine's call returns: the new
     /// window makes a page of its own. The click is used up.
@@ -1229,6 +1236,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             switch outcome {
             case .newWindow: self.app.openLink(url, in: .new, space: space, fromIncognito: incognito)
             case .splitWithTab: self.closeIntoSplit(url)
+            case .littleWindow: _ = self.app.openLittleWindow(url: url, space: space)
             }
         }
     }

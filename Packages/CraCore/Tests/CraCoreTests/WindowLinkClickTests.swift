@@ -11,7 +11,13 @@ struct WindowLinkClickTests {
 
     static func newTabOrWindow(_ bits: UInt, shiftClick: Bool = false, newTab: Bool = false, age: Double = 0.2,
                                url: String = link, in place: WindowLinkClick.Place = .peek) -> WindowLinkClick.Outcome? {
-        WindowLinkClick.newTabOrWindow(url, shiftClick: shiftClick, newTab: newTab, clickModifiers: bits, clickAge: age, in: place)
+        WindowLinkClick.newTabOrWindow(url, shiftClick: shiftClick, newTab: newTab, clickModifiers: bits, clickAge: age, in: place,
+                                       littleWindowSwitch: true)
+    }
+
+    static func outcome(_ bits: UInt, age: Double = 0.2, url: String = link, in place: WindowLinkClick.Place = .peek,
+                        littleWindowSwitch: Bool = true) -> WindowLinkClick.Outcome? {
+        WindowLinkClick.outcome(of: url, clickModifiers: bits, clickAge: age, in: place, littleWindowSwitch: littleWindowSwitch)
     }
 
     /// A Shift-clicked link in a Peek opens in a new window in front, also to another site, and so does ⌥⇧ (Chromium's
@@ -33,16 +39,26 @@ struct WindowLinkClickTests {
     /// ⌥⇧⌘. Chromium downloaded an Option-clicked link there (a Peek had no split) and opened a ⌥⇧⌘-clicked one in a tab.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
     func anOptionClickInAPeekSplitsWithItsTab() {
-        #expect(WindowLinkClick.outcome(of: Self.link, clickModifiers: Self.option, clickAge: 0.2, in: .peek) == .splitWithTab)
-        #expect(WindowLinkClick.outcome(of: Self.link, clickModifiers: Self.option | Self.shift | Self.command, clickAge: 0.2,
-                                        in: .peek) == .splitWithTab)
+        #expect(Self.outcome(Self.option) == .splitWithTab)
+        #expect(Self.outcome(Self.option | Self.shift | Self.command) == .splitWithTab)
         // Chromium asks for ⌥⇧⌘ as a tab in front or a window: the click's keys still split.
         #expect(Self.newTabOrWindow(Self.option | Self.shift | Self.command, newTab: true) == .splitWithTab)
         #expect(Self.newTabOrWindow(Self.option | Self.shift | Self.command, shiftClick: true) == .splitWithTab)
         // A pane opens a site, not a file; an old click doesn't count.
-        #expect(WindowLinkClick.outcome(of: "file:///tmp/a.html", clickModifiers: Self.option, clickAge: 0.2, in: .peek) == nil)
-        #expect(WindowLinkClick.outcome(of: Self.link, clickModifiers: Self.option, clickAge: 3, in: .peek) == nil)
-        #expect(WindowLinkClick.outcome(of: Self.link, clickModifiers: Self.option, clickAge: -1, in: .peek) == nil)
+        #expect(Self.outcome(Self.option, url: "file:///tmp/a.html") == nil)
+        #expect(Self.outcome(Self.option, age: 3) == nil)
+        #expect(Self.outcome(Self.option, age: -1) == nil)
+    }
+
+    /// A ⌥⌘-clicked link in a Peek opens a Little Window in front with Settings ▸ Links ▸ "⌥⌘-click opens a Little Window"
+    /// on, as in Arc 1.178; with it off (or in an incognito window) Split View with the tab under the Peek, as from a tab.
+    /// No hook of the Peek took it on Chromium, and WebKit opened a tab behind.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    func anOptionCommandClickInAPeekOpensALittleWindow() {
+        #expect(Self.outcome(Self.option | Self.command) == .littleWindow)
+        #expect(Self.outcome(Self.option | Self.command, littleWindowSwitch: false) == .splitWithTab)
+        #expect(Self.outcome(Self.option | Self.command, url: "file:///tmp/a.html") == nil)
+        #expect(Self.outcome(Self.option | Self.command, age: 3) == nil)
     }
 
     /// The Peek's other links stay as they were: a target=_blank link or ⇧⌘ leaves the Peek for a tab, a plain click
@@ -52,8 +68,8 @@ struct WindowLinkClickTests {
         #expect(Self.newTabOrWindow(0, newTab: true) == nil)
         #expect(Self.newTabOrWindow(Self.shift | Self.command, newTab: true) == nil)
         #expect(Self.newTabOrWindow(Self.shift) == nil, "no tab or window asked for: the click loads in the Peek")
-        #expect(WindowLinkClick.outcome(of: Self.link, clickModifiers: Self.command, clickAge: 0.2, in: .peek) == nil)
-        #expect(WindowLinkClick.outcome(of: Self.link, clickModifiers: 0, clickAge: 0.2, in: .peek) == nil)
-        #expect(WindowLinkClick.outcome(of: Self.link, clickModifiers: Self.control | Self.shift, clickAge: 0.2, in: .peek) == nil)
+        #expect(Self.outcome(Self.command) == nil)
+        #expect(Self.outcome(0) == nil)
+        #expect(Self.outcome(Self.control | Self.shift) == nil)
     }
 }
