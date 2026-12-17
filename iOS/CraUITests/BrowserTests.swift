@@ -4146,3 +4146,21 @@ final class MenuTypeTests: BrowserTestCase {
         XCTAssertEqual(type.value as? String, "host 14 medium; row 16 medium; tile 11 medium grey")
     }
 }
+
+/// The synced Spaces' rows as Arc Search's (#1744): the reporter thought them bigger and heavier, then found an Arc Search
+/// screenshot of them, and measured they are the same. The readout says what the rows are drawn with.
+final class SyncedRowTypeTests: BrowserTestCase {
+    // promise: #1744
+    func testTheSyncedRowsTypeIsArcSearchs() {
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraSyncDir", "demo", "-CraSyncedRowTypeReadout", "YES"])
+        waitForPage("First")
+        app.buttons["bar-tabs"].tap()
+        XCTAssertTrue(app.buttons["bar-spaces"].waitForExistence(timeout: 5))
+        app.buttons["bar-spaces"].tap()
+        let noThanks = app.buttons["share-prompt-no-thanks"]
+        if noThanks.waitForExistence(timeout: 8) { noThanks.tap() }
+        let type = app.descendants(matching: .any)["synced-row-type"]
+        XCTAssertTrue(type.waitForExistence(timeout: 5))
+        XCTAssertEqual(type.value as? String, "title 18 regular; icon 21 at x 29; title at x 61; rows 56 apart")
+    }
+}
