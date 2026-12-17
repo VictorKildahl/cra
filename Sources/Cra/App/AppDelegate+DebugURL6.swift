@@ -717,6 +717,22 @@ extension AppDelegate {
             CraLog.note("dialog field \(label): \(dialog.debugField)")
             return true
         }
+        // dialogMark=<text>: an input method's text not yet confirmed (marked, underlined) in the open dialog's field, as
+        // Japanese typing sets it; dialogMark=commit&text=<text> confirms it as the input method does on Return.
+        if let input = dict["dialogMark"] {
+            guard let dialog = AppDialog.presented, let editor = dialog.window?.firstResponder as? NSTextView else {
+                CraLog.note("dialog mark: no field"); return true
+            }
+            if input == "commit" {
+                editor.insertText(dict["text"] ?? "", replacementRange: editor.markedRange())
+            } else {
+                let length = (input as NSString).length
+                editor.setMarkedText(input, selectedRange: NSRange(location: length, length: 0),
+                                     replacementRange: editor.hasMarkedText() ? editor.markedRange() : editor.selectedRange())
+            }
+            CraLog.note("dialog mark: \(dialog.debugField) field=\(editor.string.debugDescription) marked=\(editor.hasMarkedText() ? 1 : 0)")
+            return true
+        }
         // listMenu=<label>[&run=<row>]: the open space's menu from its list's empty part, see testListMenu.
         if let label = dict["listMenu"] {
             main.testListMenu(label: label, run: dict["run"])
