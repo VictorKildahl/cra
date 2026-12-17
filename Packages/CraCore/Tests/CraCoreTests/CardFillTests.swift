@@ -19,6 +19,15 @@ struct CardFillTests {
         #expect(!CardFill.fillsWindow(edgeToEdge: false, fullScreen: false, sidebarShown: true))
     }
 
+    @Test func libraryFromHiddenKeepsTheHiddenSidebarsPage() {
+        for fullScreen in [true, false] {
+            #expect(CardFill.fillsWindow(edgeToEdge: false, fullScreen: fullScreen, sidebarShown: true,
+                                         libraryFromHidden: true) == fullScreen)
+            #expect(CardFill.cornerRadius(edgeToEdge: false, roundedCorners: false, fullScreen: fullScreen,
+                                          sidebarShown: true, radius: 6, libraryFromHidden: true) == (fullScreen ? 0 : 6))
+        }
+    }
+
     /// The edge-to-edge setting (#24) fills the window in every state.
     @Test func edgeToEdgeAlwaysFills() {
         for fullScreen in [false, true] {

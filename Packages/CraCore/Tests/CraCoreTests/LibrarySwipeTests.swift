@@ -225,14 +225,24 @@ struct LibrarySwipeTests {
         let library: CGFloat = 405
         for r: CGFloat in [0.178, 0.4] {
             let page = LibrarySwipe.pageEdgeFromHidden(reveal: r, library: library, inset: 0)
-            let retreat = LibrarySwipe.floatingRetreat(reveal: r, library: library)
+            let retreat = LibrarySwipe.floatingRetreat(reveal: r, sidebar: 250)
             #expect(abs(page / retreat - 1.5) < 0.001)
         }
-        #expect(abs(LibrarySwipe.floatingRetreat(reveal: 0.4, library: library) - 108) < 0.001)
-        #expect(LibrarySwipe.floatingRetreat(reveal: 0, library: library) == 0)
-        #expect(LibrarySwipe.floatingRetreat(reveal: -0.1, library: library) == 0)
+        #expect(abs(LibrarySwipe.floatingRetreat(reveal: 0.4, sidebar: 250) - 108) < 0.001)
+        #expect(LibrarySwipe.floatingRetreat(reveal: 0, sidebar: 250) == 0)
+        #expect(LibrarySwipe.floatingRetreat(reveal: -0.1, sidebar: 250) == 0)
         // With the Library in, a 250 pt sidebar 6 pt inside the window is out of sight.
-        #expect(LibrarySwipe.floatingRetreat(reveal: 1, library: library) >= 256)
+        #expect(LibrarySwipe.floatingRetreat(reveal: 1, sidebar: 250) >= 256)
+    }
+
+    /// The last visible strip used to stop at 328 + 5 − 417 / 1.5 = 55 pt until the panel was removed.
+    @Test(arguments: [CGFloat(164), 250, 328, 400, 500])
+    func floatingSidebarClearsTheEdgeBeforeTheLibraryLands(width: CGFloat) {
+        let edge = width + FloatingSidebarGeometry.margin
+        let travel = { (r: CGFloat) in LibrarySwipe.floatingRetreat(reveal: r, sidebar: width) }
+        #expect(travel(0.98) > edge)
+        #expect(travel(0.5) == travel(1) / 2)
+        #expect(travel(0) == 0)
     }
 
     /// From a hidden sidebar the Library comes in docked at its full width and pushes the page before it, as Arc

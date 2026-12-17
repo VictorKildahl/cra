@@ -783,7 +783,7 @@ extension MainWindowController {
             let x = LibrarySwipe.libraryX(reveal: r, base: 0, library: h.width)
             h.view.frame = shell.sidebarSide.place(NSRect(x: x, y: 0, width: h.width, height: shell.bounds.height), in: shell.bounds)
             shell.libraryRevealFromHidden = (r, h.width)
-            floatingSidebar?.retreat(LibrarySwipe.floatingRetreat(reveal: r, library: h.width))
+            floatingSidebar?.retreat(LibrarySwipe.floatingRetreat(reveal: r, sidebar: shell.sidebarWidth))
             positionLibraryWindowControls(reveal: r, base: 0, width: h.width, detached: true)
             return
         }

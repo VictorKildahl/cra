@@ -1,0 +1,31 @@
+# A floating sidebar wider than two thirds of the Library must slide completely out
+# before the handoff. The page keeps its full-screen size all the way in and out.
+requires screen
+budget rss=900 stalls50=20
+seed windows.json {"sidebarWidth":328}
+cra://open?url=${PAGE}?n=library-fill
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://debug?fullscreen=1
+wait 4
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?hiddenLibraryReveal=0.98
+cra://debug?windowState=arriving
+cra://debug?hiddenLibraryReveal=lift
+wait 1
+cra://debug?windowState=landed
+cra://debug?libraryReveal=0.25
+cra://debug?windowState=leaving
+cra://debug?libraryReveal=lift
+wait 1
+cra://debug?windowState=returned
+cra://debug?fullscreen=0
+wait 3
+expect-log window state arriving: main0 fullscreen=1 .* card=409,0,-409,0 r0 fills=1
+expect-log hidden library reveal 0\.98: library x=-8 w=417 page x=409 floating back=341
+expect-log window state landed: main0 fullscreen=1 .* card=417,0,-417,0 r0 fills=1
+expect-log window state leaving: main0 fullscreen=1 .* card=104,0,-104,0 r0 fills=1
+expect-log window state returned: main0 fullscreen=1 .* card=0,0,0,0 r0 fills=1

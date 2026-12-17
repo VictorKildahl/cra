@@ -949,10 +949,13 @@ sidebar"; the app's `MainWindowController`, `FloatingSidebarController.retreat`)
   hidden sidebar; the floating sidebar doesn't show on the way. It comes out again under the pointer
   as it always does.
 - A window with one space swipes into the Library the same way.
-- Not measured: another sidebar width (the two-for-three could be a share of the Library's width,
-  as taken here, or the sidebar's own width and margin, which is 256 against 270 pt here), a
-  sidebar on the right, and a mouse's back button over the floating sidebar (Cra takes it the same
-  way in).
+
+A second recording (17 Dec 2026, full screen, roughly 400 pt sidebar and 417 pt Library) shows
+the wider sidebar sliding all the way off too. Cra uses the sidebar's own width plus the 20 pt
+clearance inferred from the 250 pt recording. Applying the original ratio to every width left
+55 pt of Cra's default sidebar visible until the panel disappeared. In full screen the page
+keeps its square corners and zero margin when the Library docks and on the way back out.
+The right sidebar and a mouse's back button use the same motion in Cra.
 
 Toggle Sidebar from that Library (Arc 1.176.1, recorded by golfettina on PR #1254, 6 Dec 2026): ⌘S closes the Library
 and leaves the tab sidebar docked; ⌘S again hides it. The toolbar's Sidebar button, shown beside the navigation

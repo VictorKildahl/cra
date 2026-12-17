@@ -13,8 +13,11 @@ public enum CardFill {
     ///   - fullScreen: the window is in macOS full screen (not a page's element full screen).
     ///   - sidebarShown: the sidebar is docked beside the page. The floating sidebar doesn't count:
     ///     it hovers over the page and the card stays where it is.
-    public static func fillsWindow(edgeToEdge: Bool, fullScreen: Bool, sidebarShown: Bool) -> Bool {
-        edgeToEdge || (fullScreen && !sidebarShown)
+    ///   - libraryFromHidden: the Library has docked temporarily over a hidden tab sidebar.
+    ///     The page slides sideways at its original size, including on the way back out.
+    public static func fillsWindow(edgeToEdge: Bool, fullScreen: Bool, sidebarShown: Bool,
+                                   libraryFromHidden: Bool = false) -> Bool {
+        edgeToEdge || (fullScreen && (!sidebarShown || libraryFromHidden))
     }
 
     /// The card's corner radius: `radius` in its inset, square where it fills the window (Arc's full
@@ -22,8 +25,9 @@ public enum CardFill {
     /// with Settings ▸ Tabs ▸ "Rounded corners" (not in Arc, Ideas #582). The card stays where edge
     /// to edge puts it, with no margin and no shadow; only its corners round, every pane's in a split.
     public static func cornerRadius(edgeToEdge: Bool, roundedCorners: Bool, fullScreen: Bool, sidebarShown: Bool,
-                                    radius: Double) -> Double {
+                                    radius: Double, libraryFromHidden: Bool = false) -> Double {
         if edgeToEdge { return roundedCorners ? radius : 0 }
-        return fillsWindow(edgeToEdge: false, fullScreen: fullScreen, sidebarShown: sidebarShown) ? 0 : radius
+        return fillsWindow(edgeToEdge: false, fullScreen: fullScreen, sidebarShown: sidebarShown,
+                           libraryFromHidden: libraryFromHidden) ? 0 : radius
     }
 }

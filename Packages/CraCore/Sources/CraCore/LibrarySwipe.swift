@@ -211,9 +211,11 @@ public enum LibrarySwipe {
         floatingShown && onFirstSpace
     }
 
-    /// How far the floating sidebar has gone back toward the window's edge at reveal `r`.
-    public static func floatingRetreat(reveal r: CGFloat, library: CGFloat) -> CGFloat {
-        max(0, r) * library / 1.5
+    /// Arc's 250 pt sidebar travels 270 pt (405 / 1.5), clearing its inset and shadow before
+    /// the Library lands. Keep that clearance at other widths. Using the Library's width
+    /// left 55 pt of the default sidebar on screen until the floating panel was removed.
+    public static func floatingRetreat(reveal r: CGFloat, sidebar: CGFloat) -> CGFloat {
+        max(0, r) * (sidebar + 20)
     }
 
     /// The page card's leading edge at reveal `r`: against the Library's edge, and never nearer
