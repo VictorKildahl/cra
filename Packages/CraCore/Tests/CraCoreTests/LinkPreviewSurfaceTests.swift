@@ -64,15 +64,32 @@ struct LinkPreviewSurfaceTests {
     }
 
     /// A link in a frame of a page on Safari's engine: WebKitBrowser loads a click there in the frame unless it asks for a
-    /// Little Window, a split or a tab, so ⇧ and ⌥⇧ name nothing, the group switch on or not. They said "in Peek" or "in
-    /// a new tab", a tab's words, which the click didn't do. ⌥⇧⌘ is Split View, as ⌥ is.
+    /// Little Window, a split, a tab or a Peek. ⇧ and ⌥⇧ ask for a Peek, or ⌥⇧ for the group's tab, as in the top frame
+    /// and as Arc 1.178's peek (PeekTrigger.webKitAsks); they named nothing while WebKit loaded them in the frame. ⌥⇧⌘ is
+    /// Split View, as ⌥ is.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
     func aLinkInAFrameOnWebKitSaysOnlyWhatLeavesTheFrame() {
-        Self.expectTable(.webKitFrame, ["⌥": "in Split View", "⌘": "in a new tab", "⇧⌘": "in a new tab and focus it",
-                                   "⌥⌘": "in Split View", "⌥⇧⌘": "in Split View"])
-        Self.expectTable(.webKitFrame, ["⌥": "in Split View", "⌘": "in a new tab", "⇧⌘": "in a new tab and focus it",
-                                   "⌥⌘": "in a Little Window", "⌥⇧⌘": "in Split View"],
+        Self.expectTable(.webKitFrame, ["⇧": "in Peek", "⌥": "in Split View", "⌘": "in a new tab", "⌥⇧": "in Peek",
+                                   "⇧⌘": "in a new tab and focus it", "⌥⌘": "in Split View", "⌥⇧⌘": "in Split View"])
+        Self.expectTable(.webKitFrame, ["⇧": "in Peek", "⌥": "in Split View", "⌘": "in a new tab", "⌥⇧": "in a new tab",
+                                   "⇧⌘": "in a new tab and focus it", "⌥⌘": "in a Little Window", "⌥⇧⌘": "in Split View"],
                     littleWindowSwitch: true, groupSwitch: true)
+    }
+
+    /// A frame's ⇧ and ⌥⇧ name what the top frame of the same page names for them, the switches on or off, and with
+    /// Shift-click Peek off nothing, where the frame loads the click (#1771).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    func aFrameOnWebKitSaysWhatItsTopFrameSaysForShiftAndOptionShift() {
+        let top = LinkPreview.surface(webKit: true, inFrame: false), frame = LinkPreview.surface(webKit: true, inFrame: true)
+        for bits in [Self.shift, Self.option | Self.shift] {
+            for (peek, group) in [(true, false), (true, true), (false, false), (false, true)] {
+                func click(_ surface: LinkPreview.Surface) -> LinkPreview.Click? {
+                    LinkPreview.click(Self.link, modifiers: bits, surface: surface, peekOnShiftClick: peek, optionShiftOpensTab: group)
+                }
+                #expect(click(frame) == click(top), "keys \(bits) peek \(peek) group \(group)")
+            }
+        }
+        #expect(LinkPreview.click(Self.link, modifiers: Self.shift, surface: frame, peekOnShiftClick: false) == nil)
     }
 
     /// A mail or script link opens in none of them, on any surface.

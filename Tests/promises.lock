@@ -3823,7 +3823,8 @@
 #1771  Packages/CraCore/Tests/CraCoreTests/FrameLinkHoverTests.swift::aNewPageClearsEveryFramesLink  fe9604d8b617
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewSurfaceTests.swift::aChromiumPageIsATabSurfaceAndSaysATabInFrontForShiftCommand  18065c1657db
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewSurfaceTests.swift::aFrameOfAWebKitPageIsItsOwnSurface  93b0b4005f12
-#1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewSurfaceTests.swift::aLinkInAFrameOnWebKitSaysOnlyWhatLeavesTheFrame  4b1bb521dfa0
+#1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewSurfaceTests.swift::aFrameOnWebKitSaysWhatItsTopFrameSaysForShiftAndOptionShift  727531191a12
+#1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewSurfaceTests.swift::aLinkInAFrameOnWebKitSaysOnlyWhatLeavesTheFrame  4d556d11b973
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewSurfaceTests.swift::aLittleWindowSaysOnlyTheLittleWindowItOpens  7fef1fc617ac
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewSurfaceTests.swift::aPeekSaysOnlyTheTabsItOpens  f68d83cfa519
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewSurfaceTests.swift::aTabSaysWhatEachKeySetDoesThere  801e53a4bbda
@@ -3833,6 +3834,7 @@
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewTests.swift::theCapsuleIsTheSpaceColourDarkenedAsArcs  2b24164ac60b
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkSplitClickTests.swift::optionShiftCommandSplitsAsOptionDoes  90cccd5ebe02
 #1771  Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::aSwitchCraSavedOffWhileItWasTheDefaultTurnsOnOnce  5b0c36e36515
+#1771  Packages/CraCore/Tests/CraCoreTests/PeekTriggerTests.swift::aShiftClickInAFrameOnWebKitAsksForAPeekAsInTheTopFrame  b426613505c6
 #1771  Packages/CraCore/Tests/CraCoreTests/PeekTriggerTests.swift::aShiftCommandClickAsksForATabNotAPeek  5e9ae594d39c
 #1771  Packages/CraCore/Tests/CraCoreTests/SplitPaneOptionsTests.swift::aFullSplitsLinkOpensInATabBehind  de013e747ffb
 #1771  Packages/CraCore/Tests/CraCoreTests/WindowLinkClickTests.swift::aLittleWindowLoadsATabInFrontOnEitherEngine  4a2b4e85e36a
@@ -3845,7 +3847,7 @@
 #1771  Tests/Scenarios/link-option-click-split-full.scenario  7475ae156318
 #1771  Tests/Scenarios/link-option-shift-command-click-split.scenario  8d702f63805e
 #1771  Tests/Scenarios/link-preview-command-shift.scenario  bd04679f8acb
-#1771  Tests/Scenarios/link-preview-frame.scenario  546f4faf2343
+#1771  Tests/Scenarios/link-preview-frame.scenario  18155e25ea65
 #1771  Tests/Scenarios/link-preview-little-window.scenario  33d6e420f5b2
 #1771  Tests/Scenarios/link-preview-peek.scenario  9f3575e49d39
 #1771  Tests/Scenarios/link-preview-pinned-tab.scenario  70fde1a3393a
@@ -3856,6 +3858,7 @@
 #1771  Tests/Scenarios/option-command-click-little-window-default.scenario  3bba334e98c8
 #1771  Tests/Scenarios/peek-option-click-split.scenario  fb98a334971a
 #1771  Tests/Scenarios/peek-option-command-click-little-window.scenario  b0003ddb7bcf
+#1771  Tests/Scenarios/peek-shift-click-frame-webkit.scenario  1dd49b2c6278
 #1771  Tests/Scenarios/peek-shift-click-new-window.scenario  13f1014ebee3
 #1771  Tests/Scenarios/pinned-shift-command-click-tab.scenario  bb3d45346ac3
 #1772  Tests/Scenarios/settings-native-switches.scenario  8c985c0ae6bb

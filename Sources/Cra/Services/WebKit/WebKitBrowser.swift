@@ -56,8 +56,8 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     /// Only a scripted Cra (scenarios, CRA_COMMAND_FILE) logs each frame's report: link-preview-frame reads where a
     /// pointer's link stopped, in no frame's script, in its report, or after it (#1771).
     private static let logsHover = ProcessInfo.processInfo.environment["CRA_COMMAND_FILE"] != nil
-    /// Whether the link under the pointer is in a frame below the top one, where a ⇧-click loads in that frame
-    /// (decidePolicyFor's main-frame check, LinkPreview.Surface.webKitFrame).
+    /// Whether the link under the pointer is in a frame below the top one, where a plain click loads in that frame
+    /// (decidePolicyFor's PeekTrigger.webKitAsks, LinkPreview.Surface.webKitFrame).
     var linkInFrame: Bool { hover.inFrame }
     /// Page.getNavigationHistory's entry ids for this page's back-forward items (#416).
     private var historyIDs: [ObjectIdentifier: Int] = [:]
@@ -450,12 +450,14 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
             openLinkTab(s, inBackground: !mods.contains(.shift))
             return decisionHandler(.cancel, preferences)
         }
-        guard mainFrame else { return allow() }
+        // A frame's link loads in its frame, but a ⇧-click there peeks as in the top frame (#1771).
+        guard PeekTrigger.webKitAsks(mainFrame: mainFrame, shiftClick: mods.contains(.shift)) else { return allow() }
         // Arc's Peek, and Shift-click (Chrome's new window).
         if delegate?.browser?(self, opensPeekForURL: s, shiftClick: mods.contains(.shift), newTab: false) == true {
             return decisionHandler(.cancel, preferences)
         }
-        if mods.contains(.shift) {
+        // A ⇧-click that doesn't peek: a tab in front from the top frame; a frame's loads in the frame, as before.
+        if mods.contains(.shift), mainFrame {
             openLinkTab(s, inBackground: false)
             return decisionHandler(.cancel, preferences)
         }
