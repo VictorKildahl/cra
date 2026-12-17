@@ -759,11 +759,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// Arc's "Open Little Arc when I press ⌥⌘N" (#195): New Little Window's shortcut from any app,
     /// following the setting, the shortcut's binding and the keyboard layout. A test copy in the
-    /// background leaves the shortcut to the installed Cra.
+    /// background leaves the shortcut to the installed Cra: its handler is there, at launch as in
+    /// any Cra, for cra://debug?globalHotkey=press, but it registers no key.
     private func observeGlobalShortcut() {
-        guard !HitchMonitor.background else { return }
         let hotkey = GlobalHotkey { [weak self] in self?.perform("newLittleWindow") }
         globalHotkey = hotkey
+        guard !HitchMonitor.background else { return }
         let chord = { [store, bindings] in
             GlobalShortcut.registrable(bindings.action("newLittleWindow")?.shortcuts ?? [], enabled: store.settings.littleWindowShortcutEverywhere)
         }
@@ -778,7 +779,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
-    private var globalHotkey: GlobalHotkey?
+    var globalHotkey: GlobalHotkey?
 
     private func observeContentBlocking() {
         observeChanges(of: { [store] in store.settings.pausedFilterHosts ?? [] }) {

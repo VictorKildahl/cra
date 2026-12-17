@@ -1,0 +1,21 @@
+# promise: crash-global-hotkey-chrome-listener
+# Cra's global shortcut (Open Little Window from any app, Arc's ⌥⌘N) with an extension's command in Global scope.
+# Chrome then listens for hot keys of its own, with a handler that takes every hot key press without asking whose it
+# is; installed after Cra's, it took Cra's ⌥⌘N and stopped on a CHECK for a key it never registered (1.0.0 crash
+# reports). The press goes where AppKit hands a real one (cra://debug?globalHotkey=press): a Little Window opens and
+# Cra keeps running.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://debug?installExtension=${FIXTURES}/GlobalCommandExtension
+relaunch
+cra://open?url=${PAGE}?n=main
+wait 3
+cra://debug?chromePref=extensions.commands
+expect-log chrome pref extensions\.commands: .*"mac:Command\+Shift\+9":\{"command_name":"global-hello".*"global":true
+cra://debug?littleShown=before
+expect-log little shown before: windows=0
+cra://debug?globalHotkey=press
+expect-log global hotkey press: sent
+wait 2
+cra://debug?littleShown=after
+expect-log little shown after: windows=1

@@ -14,6 +14,14 @@ extension AppDelegate {
             main.debugHiddenLibraryReveal(CGFloat(Double(r) ?? 0), lift: r == "lift")
             return true
         }
+        // globalHotkey=press: Cra's global shortcut (Open Little Window from any app) pressed, as AppKit hands the press on,
+        // with Chrome's own global-shortcut handler there when an extension has a global command
+        // (crash-global-hotkey-chrome-listener).
+        if dict["globalHotkey"] == "press" {
+            CraLog.note("global hotkey press: \(globalHotkey == nil ? "no handler" : "sent")")
+            globalHotkey?.debugPress()
+            return true
+        }
         // refreshSwap=<label>[&reset=1]: the last ↻ ⇄ ✕ swap's duration and timing curve, or "none" since a reset (#1733).
         if let label = dict["refreshSwap"] {
             if dict["reset"] == "1" { SymbolSwapLog.last = "none" }
