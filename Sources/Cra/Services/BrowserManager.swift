@@ -448,7 +448,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     var visibleRuntime: TabRuntime? { visibleTabID.flatMap { runtimes[$0] } }
 
     @discardableResult
-    func ensureRuntime(for tabID: UUID, loadInitialURL: Bool = true) -> TabRuntime? {
+    func ensureRuntime(for tabID: UUID, loadInitialURL: Bool = true, duplicating source: CraBrowser? = nil) -> TabRuntime? {
         if let r = runtimes[tabID] { return r }
         // An empty split pane has no page yet (Arc shows the tinted card and the command bar).
         guard let item = store.item(tabID), let tab = item.tab, !item.isEmptyTab else { return nil }
@@ -470,7 +470,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // wait for CEF to make the page's window.
         let fill = PageEngines.spareFill(url: tab.url, incognito: incognito, history: history, tab: tabID)
         let browser = Perf.time(.pageCreate) { () -> CraBrowser in
-            if fill.canTake, let spare = SparePages.shared.take(profilePath: profilePath) {
+            if source == nil, fill.canTake, let spare = SparePages.shared.take(profilePath: profilePath) {
                 spare.delegate = self
                 // Hold off loading the tab's URL when an MCP caller needs Network.enable armed first, using
                 // "about:blank" (not "") so a renderer-less spare starts a document and answers DevTools.
@@ -479,7 +479,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 return spare
             }
             return PageEngines.makeBrowser(frame: container.bounds, url: loadInitialURL ? tab.url : "about:blank", delegate: self,
-                                           incognito: incognito, profilePath: profilePath, history: loadInitialURL ? history : nil, tab: tabID)
+                                           incognito: incognito, profilePath: profilePath, history: loadInitialURL ? history : nil, tab: tabID, duplicating: source)
         }
         if !incognito { SparePages.shared.refill(profilePath: profilePath, frame: container.bounds, clock: clock) }
         return register(browser: browser, tabID: tabID)
@@ -927,14 +927,17 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// Makes the page of `tabID`, a tab opened behind the page in front, hidden until its tab is shown, so a
     /// video on it waits (#552; Arc 1.173.1, and Chromium's own ⌘-click tabs).
     @discardableResult
-    private func loadBehind(_ tabID: UUID) -> TabRuntime? {
+    private func loadBehind(_ tabID: UUID, duplicating source: CraBrowser? = nil) -> TabRuntime? {
+        let previous = makingBehind
         makingBehind = tabID
-        defer { makingBehind = nil }
-        return ensureRuntime(for: tabID)
+        defer { makingBehind = previous }
+        return ensureRuntime(for: tabID, duplicating: source)
     }
 
     /// Settings ▸ General ▸ "Load pinned tabs when Cra opens" (#1283): a pinned tab or Favorite loads behind the open tab.
     func loadInBackground(_ tabID: UUID) { loadBehind(tabID) }
+
+    func duplicatePage(_ source: CraBrowser, into copy: UUID) { loadBehind(copy, duplicating: source) }
 
     /// Only a page `loadBehind` makes starts hidden. Every other page starts shown, as Chromium makes it:
     /// a tab in front or selected later, an agent's tab that is never shown, a spare (the tab that takes it

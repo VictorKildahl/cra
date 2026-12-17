@@ -120,6 +120,8 @@ final class SidebarStore {
     /// screen again (offline Arc 1.174.3, 30 Nov 2026).
     private var droppedOpen: [UUID: [UUID: UUID]] = [:]
 
+    /// Snapshot the live page now, before the original can navigate or close (#1893).
+    @ObservationIgnored var duplicatePage: (UUID, UUID) -> Void = { _, _ in }
     /// Whether a tab's page is loaded; AppDelegate asks the windows' browser managers.
     @ObservationIgnored var hasPage: (UUID) -> Bool = { _ in true }
 
@@ -1286,6 +1288,7 @@ extension SidebarStore {
             copy = createTab(url: t.url, title: t.savedTitle, in: space, pinned: false,
                              select: select, parent: parent, index: idx, window: window, container: t.containerID)
         }
+        duplicatePage(id, copy.id)
         guard !select else { return copy }
         markDuplicateRead(copy.id)
         return items[copy.id]
