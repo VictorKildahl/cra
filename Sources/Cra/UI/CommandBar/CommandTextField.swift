@@ -280,7 +280,12 @@ final class CommandTextField {
                     controller.leaveScope()
                     return true
                 }
-                if pendingCompletion != nil, textView.selectedRange.length > 0 {
+                // On the completion alone, Delete removes the suggestion and keeps what was typed; a selection with what
+                // was typed in it (⌘A, ⇧⌘←) is deleted as it is, as in Arc (#1846).
+                let selected = textView.selectedRange
+                if pendingCompletion != nil, InlineCompletionDelete.removesOnlyTheSuggestion(
+                    selectionStart: selected.location, selectionLength: selected.length,
+                    typedLength: (lastTyped as NSString).length, fieldLength: (textView.string as NSString).length) {
                     // Remove the suggestion, keep what was typed.
                     let typed = lastTyped
                     pendingCompletion = nil

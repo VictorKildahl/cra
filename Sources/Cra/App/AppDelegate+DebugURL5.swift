@@ -351,7 +351,12 @@ extension AppDelegate {
         // switcherKeysHeld=control: the next ⌃Tab finds ⌃ held, as a hand on it does, until the switcher closes (#1759).
         if let held = dict["switcherKeysHeld"] { TabSwitcher.debugKeysHeld = held == "control" ? .control : nil; return true }
         if dict["switcher"] == "state" { main.debugTabSwitcherState(); return true }
-        if let mode = dict["switcher"] { main.debugTabSwitcher(action: mode == "all" ? "recentTabAllSpaces" : "recentTab", held: mode == "held" ? .control : []); return true }
+        // window=<n> (oldest first, #1910): that browser window's switcher instead of the front one's.
+        if let mode = dict["switcher"] {
+            let target = dict["window"] != nil ? debugWindow(dict) : main!
+            target.debugTabSwitcher(action: mode == "all" ? "recentTabAllSpaces" : "recentTab", held: mode == "held" ? .control : [])
+            return true
+        }
         // modifierFlags=<bits>: keys held or let go, a flagsChanged event through the app's queue.
         if let bits = dict["modifierFlags"].flatMap(UInt.init), let w = main.window {
             TestGesture.flags(NSEvent.ModifierFlags(rawValue: bits), in: w)
@@ -608,6 +613,12 @@ extension AppDelegate {
             return true
         }
         if let n = dict["folderPreviewClick"].flatMap(Int.init) { FolderPreviewController.shared.preview?.debugClick(row: n); return true }
+        // folderPreviewSelected=<label>: "Cra folderPreview <label>: selected=<n>", the row ↑↓ and ↩ act on (#1879).
+        if let label = dict["folderPreviewSelected"] {
+            guard let preview = FolderPreviewController.shared.preview else { NSLog("Cra folderPreview %@: closed", label); return true }
+            NSLog("Cra folderPreview %@: selected=%d", label, preview.debugSelected)
+            return true
+        }
         if let label = dict["folderPreviewLit"] {
             guard let preview = FolderPreviewController.shared.preview else { NSLog("Cra folderPreview %@: closed", label); return true }
             NSLog("Cra folderPreview %@: lit=%@ top=%.0f", label, preview.debugLit.map(String.init).joined(separator: ","), preview.debugTop)

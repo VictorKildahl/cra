@@ -86,15 +86,16 @@ extension LittleWindowController {
     }
 
     /// Runs extension `id` on this window's page, as its row in a normal window's menu does; its popup hangs under
-    /// the puzzle piece, right edges aligned.
-    private func runExtension(_ id: String) {
+    /// the puzzle piece, right edges aligned, or from `hangingFrom` (its right edge and top, screen points): a Peek's
+    /// page run from the browser window's address field, under the button pressed there (#1891).
+    func runExtension(_ id: String, hangingFrom: NSPoint? = nil) {
         guard let window, !ExtensionPageWindow.closeIfShowing(id: id, owner: window) else { return }
         let profile = pageProfileDirectory, incognito = isIncognito
         let available = ExtensionStore.shared.entries.filter { $0.isInstalled(inProfile: profile) }.map {
             ExtensionLaunch.Extension(id: $0.extensionID, popupPath: $0.popupPath, optionsPath: $0.optionsPath,
                                       enabled: $0.isEnabled(inProfile: profile, incognito: incognito))
         }
-        let anchor = NSPoint(x: window.frame.minX + puzzleMidX + 13, y: window.frame.maxY - LittleMetrics.barHeight)
+        let anchor = hangingFrom ?? NSPoint(x: window.frame.minX + puzzleMidX + 13, y: window.frame.maxY - LittleMetrics.barHeight)
         let onWebKitPage = browser.map { PageEngines.protectedMediaService(of: $0) != nil } ?? false
         CraLog.note("little extension \(id): run")
         func fallback(_ launch: ExtensionLaunch) {
@@ -307,7 +308,9 @@ extension LittleWindowController {
         case "taskManager": if browser?.runChromeCommand("IDC_TASK_MANAGER") != true { showToast("Open a Page First") }
         case "toggleDeveloperMode": if hasPage { store.settings.toggleDeveloperMode(url: currentURL) }
         case "stayOnTop": toggleStayOnTop()
-        case "promoteLittleWindow": promote(to: nil)
+        case "promoteLittleWindow":
+            expandsIntoTab = isPeek  // ⌘O on a Peek is its Expand
+            promote(to: nil)
         // Arc's Show Little Arc "Open In" Menu (⇧⌘O): the ⌄ button's list of spaces.
         case "littleWindowOpenInMenu": if hasPage, !isPeek { togglePopup() }
         // Move Tab to Space N (⌃⌘N, #86) sends the page there, as the spaces popup does (#92).

@@ -237,14 +237,14 @@ private final class LibraryRailView: NSView {
         CATransaction.commit()
         for b in buttons { b.show(selected: b.page == page, picked: picked, dark: colors.isDark, tones: tones) }
         if back == nil {
-            let b = SidebarGlyphButton(symbol: "arrow.left", size: 32, height: 32, iconSize: 15, weight: .medium,
+            let b = SidebarGlyphButton(symbol: "arrow.left", size: 32, height: 32, iconSize: 16, weight: .medium,
                                        help: "Exit the Library (Esc)", colors: colors) { [weak self] in self?.onBack() }
             addSubview(b)
             back = b
         }
         if gift == nil {
             // Arc's gift beside its back arrow, drawn as that arrow is.
-            let b = SidebarGlyphButton(symbol: "gift", size: 32, height: 32, iconSize: 15, weight: .medium,
+            let b = SidebarGlyphButton(symbol: "gift", size: 32, height: 32, iconSize: 16, weight: .medium,
                                        help: "Share Cra with a friend", colors: colors) { [weak self] in self?.onGift() }
             addSubview(b)
             gift = b
@@ -517,13 +517,13 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         searchBox.layer?.cornerRadius = 12
         searchBox.layer?.cornerCurve = .continuous
         addSubview(searchBox)
-        searchGlyph.image = SidebarSymbols.image("magnifyingglass", size: 14)
+        searchGlyph.image = SidebarSymbols.image("magnifyingglass", size: 15)
         searchGlyph.imageScaling = .scaleNone
         searchBox.addSubview(searchGlyph)
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = .systemFont(ofSize: 14)
+        field.font = .systemFont(ofSize: 14, weight: .medium)
         field.placeholderString = page.searchPrompt
         field.usesSingleLineMode = true
         field.cell?.isScrollable = true
@@ -533,11 +533,10 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         menuButton.layer?.cornerRadius = 12
         menuButton.layer?.cornerCurve = .continuous
         // Arc's Filter button: a line.3 circle and "Filter", 73 × 36 pt.
-        menuGlyph.image = SidebarSymbols.image("line.3.horizontal.decrease.circle", size: 14, weight: .medium)
+        menuGlyph.image = SidebarSymbols.image("line.3.horizontal.decrease.circle", size: 15, weight: .medium)
         menuGlyph.imageScaling = .scaleNone
-        menuGlyph.frame = NSRect(x: 9, y: 0, width: 18, height: 36)
+        menuGlyph.frame = NSRect(x: 8, y: 0, width: 19, height: 36)
         menuButton.addSubview(menuGlyph)
-        filterLabel.font = .systemFont(ofSize: 14, weight: .medium)
         filterLabel.stringValue = "Filter"
         menuButton.addSubview(filterLabel)
         menuButton.setAccessibilityElement(true)
@@ -745,19 +744,20 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
 
     override func layout() {
         super.layout()
-        // HStack(spacing: 4) 10 pt down, 7 pt in, 8 pt from the right: the field, the ⋯ button
-        // (Media and Boosts: the field alone, as in Arc).
+        // The header starts 10 pt down, 7 pt in and ends 8 pt from the right.
+        // Downloads and Archived Tabs have Filter beside the search field.
         let w = bounds.width
         menuButton.isHidden = !hasFilter || filtering
         searchBox.isHidden = filtering
         let fw: CGFloat = 73
-        searchBox.frame = NSRect(x: 7, y: 10, width: max(0, w - 7 - 8 - (hasFilter ? 7 + fw : 0)), height: 36)
+        searchBox.frame = NSRect(x: 7, y: 10, width: max(0, w - 7 - 8 - (hasFilter ? 3 + fw : 0)), height: 36)
         menuButton.frame = NSRect(x: w - 8 - fw, y: 10, width: fw, height: 36)
-        filterLabel.frame = NSRect(x: 31, y: (36 - 18) / 2, width: fw - 33, height: 18)
-        let gw = searchGlyph.image?.size.width ?? 14
-        searchGlyph.frame = NSRect(x: 12, y: 0, width: gw, height: 36)
+        let labelHeight = ceil(filterLabel.intrinsicContentSize.height)
+        filterLabel.frame = NSRect(x: 27, y: (36 - labelHeight) / 2, width: fw - 27 - 8, height: labelHeight)
+        let gw = searchGlyph.image?.size.width ?? 18
+        searchGlyph.frame = NSRect(x: 13, y: 0, width: gw, height: 36)
         let fh = ceil(field.intrinsicContentSize.height)
-        let fx = 12 + gw + 10
+        let fx: CGFloat = 44
         field.frame = NSRect(x: fx - SidebarText.inset, y: (36 - fh) / 2, width: max(0, searchBox.bounds.width - fx - 12) + 2 * SidebarText.inset, height: fh)
         // Arc leaves room between the search and the first item (Arc 1.172.1, 8 Nov 2026, 2x stills):
         // 10.5 pt to a boost's card, 15 pt to the first media tile's; a day header brings its own.
@@ -1064,7 +1064,7 @@ extension LibraryListView: NSMenuDelegate {
             MenuItems.add(menu, "Restore") { actions.restoreArchived(e.id) }
             MenuItems.add(menu, "Copy Link") {
                 NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(e.item.tab?.url ?? "", forType: .string)
+                NSPasteboard.general.setString(CleanURL.withoutTrackers(e.item.tab?.url ?? ""), forType: .string)
             }
             menu.addItem(.separator())
             MenuItems.add(menu, "Remove from Archive") { store.removeFromArchive(e.id) }

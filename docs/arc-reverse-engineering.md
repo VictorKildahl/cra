@@ -2916,10 +2916,15 @@ Library button's hover list (downloads) and its click (the archive) showed diffe
   "Search Downloads…"), Filter button 73×36 at x 336; day headers ("Today", 13 pt semibold, x 124); rows 56 pt apart:
   24 pt icon tile at x 130, title at x 164 in 14 pt, URL under it in 12 pt. Empty Downloads page: a download glyph,
   "Nothing here yet!", "Come back after you've found some cool stuff to save."
+- [O, Arc 1.177, 17 Dec 2026, 2x] The search prompt starts 44 pt into the field and matches 14 pt medium text.
+  The magnifier and Filter circle occupy 30×29 and 30×30 px of ink respectively, matching 15 pt SF Symbols within
+  one pixel. In the 73 pt Filter button, the label's ink ends about 10.5 pt from the trailing edge on both pages.
 - [O] bottom: a back arrow (32×32 at x 8, 8 pt above the bottom) leaves the Library; a gift button at x 73.
 - [O] In a 2x side-by-side of Arc 1.177 (PR #1898, 17 Dec 2026), the back arrow's shaft is about 7.7 px thick,
   against 6.2 px for Cra's 15 pt regular `arrow.left` and 7.4 px for 15 pt medium; the gift carries matching ink.
-  Cra draws both 15 pt medium. Arc's two glyphs also look about 7 to 10 % larger than Cra's 15 pt (not measured live).
+  A second 2x capture measures Arc's ink at 29×24 px for the arrow and 31×33 px for the gift. Cra's 16 pt medium
+  symbols draw within one pixel of those bounds and put their vertical centres at the measured heights in Arc.
+  The buttons keep their 32×32 pt frames.
 - [O] reopening shows the page last used (left on Archived Tabs, reopened on Archived Tabs).
 - [O 60 fps] opening: the Library is in place within 2–3 frames, sliding in from a little to the left. Closing: it
   slides left and fades while the tab list fades back in, ~6 frames, the card edge easing from 417 to 347.

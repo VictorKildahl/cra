@@ -328,6 +328,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // so the window's own flag is what keeps a row press for the row's drag.
         sidebarUI.onPointerOverDraggableChange = { [weak window] over in window?.isMovableByWindowBackground = !over }
         browsers.paneHost = { [weak self] id in self?.shell.card(for: id)?.webArea }
+        browsers.pictureInPictureReturning = { [weak self] returning in self?.floatingSidebar?.liftOverPictureInPicture(returning) }
         browsers.windowCloses = { [weak self] in self.map { $0.isTornDown || $0.isPutAway } ?? true }
         // A drop on a page from another app leaves Cra behind (#1332).
         browsers.pageViewShown = { container in
@@ -993,6 +994,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             // A pin in the sidebar's grid (toolbar hidden) hangs its popup under its own button; one in
             // a bar above the page (the toolbar, a split pane's, the developer bar) under that bar.
             let inBar = button.map { self.isInPaneBar($0) } ?? false
+            // A pin in the address field while it shows a Peek runs on the Peek's page, its popup under the pin (#1891).
+            if !inBar, let peek = self.sidebarPeek {
+                return peek.runExtension(id, hangingFrom: NSPoint(x: button?.maxX ?? NSEvent.mouseLocation.x + 17,
+                                                                 y: button?.minY ?? NSEvent.mouseLocation.y - 14))
+            }
             self.runExtensionAction(id, buttonRightX: button?.maxX ?? NSEvent.mouseLocation.x + 17,
                                     buttonBottomY: inBar ? self.toolbarBottomOnScreen()?.y
                                         : self.store.settings.showToolbar == false ? button?.minY : nil,

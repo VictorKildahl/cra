@@ -1467,6 +1467,29 @@ extension MainWindowController {
                       ground, pages.map { String(format: "%.2f@", $0.alphaValue) + inset($0.contentView) }.joined(separator: ","))
     }
 
+    /// Expand from a Peek (#1827): the page, now the tab's, swells a little in its card and settles, Arc's slight
+    /// bounce. The readout lines give the card's scale near the peak and once it has settled.
+    func popExpandedPage() {
+        let content = shell.contentContainer
+        let center = CGPoint(x: content.bounds.midX, y: content.bounds.midY)
+        PeekTransition.pop(content, around: center)
+        if let window {
+            let screenCenter = window.convertPoint(toScreen: content.convert(center, to: nil))
+            let pages = browsers.runtimes.values.compactMap(\.hostWindow).filter { $0.parent === window && !EmbeddedPages.isHost($0) }
+            for page in pages {
+                guard let view = page.contentView else { continue }
+                PeekTransition.pop(view, around: view.convert(page.convertPoint(fromScreen: screenCenter), from: nil))
+            }
+        }
+        func shown() -> CGFloat { content.layer.map { CATransform3DGetAffineTransform(($0.presentation() ?? $0).sublayerTransform).a } ?? 1 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + PeekLayout.expandPopPeak) {
+            CraLog.note(String(format: "Cra peek expand pop: peak=%.3f", shown()))
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + PeekLayout.expandPopDuration + 0.2) {
+            CraLog.note(String(format: "Cra peek expand pop: settled=%.3f", shown()))
+        }
+    }
+
     /// The page behind, its card's ground and any page windows to the Peek's look: on Arc's springs (`animated`), else
     /// at once (a Peek parked or ended, the window resized: the inset holds at 9 pt whatever the size).
     func applyPeekVeil(animated: Bool) {

@@ -4,6 +4,29 @@ import AppKit
 enum FloatingSidebarTests {
     private static var checks = 0
 
+    /// A video on Safari's engine coming back from the system's Picture in Picture window (utility level) comes back
+    /// under the floating sidebar: its panels go above that window meanwhile, then back (#1844).
+    // promise: #1844
+    @MainActor
+    private static func liftsOverPictureInPicture(window: NSWindow, sidebar: FloatingSidebarController, panel: NSWindow) {
+        let panels = window.childWindows ?? []
+        let normal = panel.level
+        sidebar.craInFront = { true }
+        sidebar.liftOverPictureInPicture(true)
+        expect(panels.allSatisfy { $0.level.rawValue > PictureInPictureReturn.systemWindowLevel },
+               "the sidebar and its shadow go over the system's Picture in Picture window while the video comes back")
+        sidebar.liftOverPictureInPicture(true)
+        sidebar.liftOverPictureInPicture(false)
+        expect(panels.allSatisfy { $0.level == normal }, "and back to their level once it is home, however often asked")
+        sidebar.liftOverPictureInPicture(true)
+        NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
+        expect(panel.level == normal, "another app coming forward ends it at once")
+        sidebar.craInFront = { false }
+        sidebar.liftOverPictureInPicture(true)
+        expect(panel.level == normal, "with another app in front the sidebar never goes over its windows")
+        sidebar.craInFront = { true }
+    }
+
     @MainActor
     static func main() {
         geometry()
@@ -50,6 +73,7 @@ enum FloatingSidebarTests {
         buttonsOutliveTheirWindow()
         arcsReveal(window: window, sidebar: sidebar, panel: panel)
         clicksFocusTheWindow(panel: panel, window: window)
+        liftsOverPictureInPicture(window: window, sidebar: sidebar, panel: panel)
 
         sidebar.hide(animated: true)
         expect(!sidebar.isShown && shell.sidebarDetached, "animated hide remains in flight before completion")

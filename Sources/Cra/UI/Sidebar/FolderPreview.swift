@@ -555,7 +555,7 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
     }
 
     private func move(by delta: Int) {
-        guard let i = FolderPreviewRows.keyboardRow(selected + delta, tabs: shown.count, adds: adds) else { return }
+        guard let i = FolderPreviewRows.step(from: selected, by: delta, tabs: shown.count, adds: adds) else { return }
         FolderPreviewController.shared.extended = true
         selected = i
         for (j, r) in rows.enumerated() { r.isSelected = j == i }
@@ -642,7 +642,7 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
         c.extended = true
         MenuItems.add(m, action: "copyURL", title: "Copy Link") {
             NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(item.url, forType: .string)
+            NSPasteboard.general.setString(CleanURL.withoutTrackers(item.url), forType: .string)
         }
         MenuItems.add(m, "Open in Split View") { c.openInSplitView(item.id) }
         MenuItems.add(m, action: "duplicateTab", title: "Duplicate") { c.duplicate(item.id) }
@@ -681,6 +681,8 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
     /// cra://debug?folderPreviewLit=<label>: the rows the pointer's highlight is on, and how far the
     /// list is scrolled.
     var debugLit: [Int] { rows.indices.filter { rows[$0].isHovered } }
+    /// cra://debug?folderPreviewSelected=: the keyboard's row.
+    var debugSelected: Int { selected }
     var debugTop: CGFloat { scroll.contentView.bounds.minY }
 
     /// cra://debug?folderPreviewRows=: each row's title as drawn, the + row's after its plus.
