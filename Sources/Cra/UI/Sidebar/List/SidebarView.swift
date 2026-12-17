@@ -1426,7 +1426,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     private let glass = SidebarFieldGlass()
     /// Arc's red crossed-out lock in the magnifier's place: an http page off this Mac (#1737).
     private let lock = NSImageView()
-    private var textLeading: CGFloat = 12
+    private var textLeading = CGFloat(SidebarAddressField.addressLeading)
     private let tip: ArcTooltipAnchorView
     private var accessories: [NSView] = []
     private let accessoryStrip = SidebarAddressAccessoryStrip()
