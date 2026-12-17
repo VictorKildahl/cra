@@ -24,7 +24,7 @@ cra://open?url=${PAGE}?n=search
 expect-log GET /page.html\?n=search
 wait 2
 cra://debug?urlFieldEdit=look
-expect-log url field look: text=127\.0\.0\.1 glass=- textX=12 fits=1 weight=regular ink=white
+expect-log url field look: text=127\.0\.0\.1 glass=- textX=13 fits=1 weight=regular ink=white
 cra://action/closeTab
 wait 1
 cra://action/space2

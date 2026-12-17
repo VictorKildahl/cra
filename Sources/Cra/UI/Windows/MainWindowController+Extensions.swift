@@ -712,7 +712,7 @@ extension MainWindowController {
             return
         }
         if step == "lock" {
-            // #1737: "lock=<middle x> mid=<from the address's middle> box=<w>x<h> red=1 textX=34 click=nothing", or "lock=- textX=12".
+            // #1737: "lock=<middle x> mid=<from the address's middle> box=<w>x<h> red=1 textX=34 click=nothing", or "lock=- textX=13".
             CraLog.note("url field lock: " + (sidebar?.debugURLFieldLock ?? "none"))
             return
         }

@@ -3032,7 +3032,7 @@
 #1396  Packages/CraCore/Tests/CraCoreTests/FavoriteFillTests.swift::anIconWithoutColourGetsALightGreyFill  fc9e4300c411
 #1396  Tests/Scenarios/favorite-dark-fill.scenario  2b8fa9e11fdc
 #1397  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::aPagesAddressIsDimOnADarkSpace  1be23893da63
-#1397  Tests/Scenarios/sidebar-address-ink.scenario  8a36aee8798a
+#1397  Tests/Scenarios/sidebar-address-ink.scenario  62b2ffb61f77
 #1398  Packages/CraCore/Tests/CraCoreTests/WindowFullscreenEscapeTests.swift::aFieldBeingEditedKeepsIt  f707105a8cc6
 #1398  Packages/CraCore/Tests/CraCoreTests/WindowFullscreenEscapeTests.swift::aPressAfterTheHintIsGoneOffersAgain  0aaeb3cb569d
 #1398  Packages/CraCore/Tests/CraCoreTests/WindowFullscreenEscapeTests.swift::aPressThePageLeftOffersTheNextAndThatOneLeaves  5871f2d93eed
@@ -3086,7 +3086,7 @@
 #1399  Tests/Scenarios/app-icon-composer.scenario  f38dc687721a
 #1399  Tests/Scenarios/app-icon-layered.scenario  8c699ab0ee2a
 #1399  iOS/CraUITests/BrowserTests.swift::testLayeredIconsArePickedAsTheAppIcon  57f524a2da14
-#1400  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::aPagesAddressHasNoMagnifier  5502bcbaf2df
+#1400  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::aPagesAddressHasNoMagnifier  83ba067d5392
 #1400  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::anEmptyFieldReadsSearchBehindAMagnifier  9a04de6581ce
 #1400  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::theMagnifiersHandleIsShort  a5a03d69ff6d
 #1400  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::thePlaceholderIsDimmed  13e0750d38d1
@@ -3095,7 +3095,7 @@
 #1400  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theAddressPillsButtonsTakeTheNavigationsWeight  f3e8ae1a2840
 #1400  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theEmptyBarsPlaceholderIsMedium  8ef41856c538
 #1400  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theNavigationGlyphsAreBiggerAndHeavier  b3eb01615f5f
-#1400  Tests/Scenarios/sidebar-empty-search-field.scenario  912296a6d862
+#1400  Tests/Scenarios/sidebar-empty-search-field.scenario  b9a2deff722f
 #1401  Packages/CraCore/Tests/CraCoreTests/OpaqueThemeInactiveTests.swift::aBlankWindowDrawsArcsColourlessTheme  a0502a242cb7
 #1401  Packages/CraCore/Tests/CraCoreTests/OpaqueThemeInactiveTests.swift::aFaintThemeLiftsFurtherThanAFullOne  105029f6c6fe
 #1401  Packages/CraCore/Tests/CraCoreTests/OpaqueThemeInactiveTests.swift::anActiveWindowOrASeeThroughThemeKeepsItsColours  a47d39af383b
@@ -3283,13 +3283,15 @@
 #1491  Tests/FloatingSidebarTests.swift::clicksFocusTheWindow  9137b8e860d8
 #1491  Tests/Scenarios/floating-sidebar-click-focuses.scenario  e84db62dfa84
 #1492  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::noSlideWhileTheMagnifierStays  aa55f4358300
-#1492  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::theTextSlidesWhenTheMagnifierComesOrGoes  49049e1d7166
-#1492  Tests/Scenarios/sidebar-address-slide.scenario  eb2540740ed3
+#1492  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::theTextSlidesWhenTheMagnifierComesOrGoes  f24498e7e41e
+#1492  Tests/Scenarios/sidebar-address-slide.scenario  771406170cc1
 #1493  Packages/CraCore/Tests/CraCoreTests/FolderPeekTests.swift::closeThisFolderClosesEveryOpenTabInside  c249b356da95
 #1493  Packages/CraCore/Tests/CraCoreTests/TabGroupHeaderTests.swift::aClosedFolderWithTabsInSightOffersArcsMinus  e94c35bbc58e
 #1493  Tests/Scenarios/folder-close-this-folder.scenario  bc948f787980
+#1498  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupFocusTests.swift::aSheetOnASheetReachesThePopup  8437b9260853
 #1498  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupFocusTests.swift::otherFrameworksWindowsStillCloseIt  8878c5a40c15
 #1498  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupFocusTests.swift::thePasskeyPromptKeepsThePopupWhereverItHangs  d079dcbf8102
+#1498  Tests/ExtensionPopupWindowTests.swift::staysOpenForASheetOnASheetOnIt  e253efad8100
 #1498  Tests/Scenarios/extension-popup-close-reason.scenario  3b1a2f830a3b
 #1499  Packages/CraCore/Tests/CraCoreTests/PageElsewhereTests.swift::aWindowGettingItsPageBackLeavesTheKeys  c1d5dd598634
 #1499  Packages/CraCore/Tests/CraCoreTests/PageElsewhereTests.swift::theBlurGoesOnceTheOtherWindowSwitchesAway  8a4f4355910a
@@ -3731,9 +3733,9 @@
 #1736  Packages/CraCore/Tests/CraCoreTests/DeveloperAddressEditTests.swift::aTabSwitchOrALoadDropsTheEdit  031e20b7ee66
 #1736  Packages/CraCore/Tests/CraCoreTests/DeveloperAddressEditTests.swift::suggestionsOpenWithTheFirstEdit  37944ae1c77d
 #1736  Tests/Scenarios/developer-bar-edit-in-place.scenario  47f85362b05f
-#1737  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::anHttpPageOffThisMacReadsBehindARedLock  4234326ed37b
-#1737  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::theLockAndTheMagnifierTradePlacesWithoutASlide  401e57c0dd61
-#1737  Tests/Scenarios/sidebar-address-insecure-lock.scenario  616999ef6b71
+#1737  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::anHttpPageOffThisMacReadsBehindARedLock  13082ed9efe7
+#1737  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::theLockAndTheMagnifierTradePlacesWithoutASlide  cc6bd12cd97e
+#1737  Tests/Scenarios/sidebar-address-insecure-lock.scenario  3889b2a3db4f
 #1739  Tests/BrowserManagerLifecycleTests.swift::adoptedStyleCase  7ae947660da7
 #1739  Tests/BrowserManagerLifecycleTests.swift::pageStyleRefreshCase  a502e37411c8
 #1739  Tests/Scenarios/little-window-page-style.scenario  b98d99b34e2b
@@ -3805,6 +3807,7 @@
 #1762  Packages/CraCore/Tests/CraCoreTests/DevToolsHandleTests.swift::theStripHasArcsGreys  0c9acda85713
 #1762  Tests/Scenarios/devtools-handle.scenario  a21d7c6cb7a3
 #1763  Packages/CraCore/Tests/CraCoreTests/PixelGridTests.swift::aCentredIconGoesToTheNearestPixelNotDown  42ab3b3952b9
+#1763  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::aPagesAddressStartsWhereArcsDoes  85b980aaa050
 #1763  Tests/Scenarios/favorite-icons-on-pixels.scenario  3329fa89f23b
 #1764  Tests/Scenarios/space-dock-drag-follows.scenario  f5d8e5ba69f9
 #1764  Tests/Scenarios/space-dock-drag.scenario  90a428d7be63
@@ -3890,6 +3893,10 @@
 #1788  Tests/SettingsSwitchesTests.swift::settingsSwitchesAreMacOSSwitches  6f81b2feb353
 #1789  Packages/CraCore/Tests/CraCoreTests/ReopenWindowTests.swift::withNoWindowHoldingTheKeyboardTheFrontOneComesForward  64aa81ea858d
 #1789  Tests/Scenarios/reopen-brings-window-forward.scenario  5776d9df5927
+#1792  Packages/CraCore/Tests/CraCoreTests/ExtensionPageForwardTests.swift::anUnaskedPageForAnotherSpaceStaysBehind  16e1f8f0702b
+#1792  Packages/CraCore/Tests/CraCoreTests/ExtensionPageForwardTests.swift::anUnaskedPageForThisSpaceComesForward  f187e2a5709a
+#1792  Packages/CraCore/Tests/CraCoreTests/ExtensionPageForwardTests.swift::whatCraOpensAlwaysComesForward  3c980374a652
+#1792  Tests/Scenarios/extension-promo-other-space.scenario  a879834e84ad
 #1796  Packages/CraCore/Tests/CraCoreTests/SidebarHeaderLayoutTests.swift::aSplitLeavesTheTitleRowToTheToggle  948e35a83bc7
 #1796  Tests/Scenarios/split-sidebar-no-nav.scenario  8709415db43d
 #1800  Packages/CraCore/Tests/CraCoreTests/SidebarLinkDropTests.swift::droppedTextSearchIsTitledBeforeItLoads  02b4b2e29292
@@ -3924,6 +3931,10 @@
 #1831  Tests/Scenarios/dark-websites-chrome-flag.scenario  46ae93c68a84
 #1832  Packages/CraCore/Tests/CraCoreTests/FolderMoveTargetTests.swift::typingTheRowsPinToWordsFindsIt  1f8dcf012acb
 #1832  Tests/Scenarios/command-bar-pin-to-typed.scenario  c88ed7bb3c55
+#1833  Packages/CraCore/Tests/CraCoreTests/MCPAgentWorkingTests.swift::ephemeralPerCallDisconnectsLingerFaceCardAndNameWithoutBlinking  61e6760ed2a3
+#1833  Packages/CraCore/Tests/CraCoreTests/MCPAgentWorkingTests.swift::explicitTakeOverAndForgetClearLingeringEphemeralSessionsImmediately  918c52c25309
+#1833  Packages/CraCore/Tests/CraCoreTests/MCPAgentWorkingTests.swift::multiAgentSameTabIsolationAndSweepPruning  04ebd85e9d22
+#1833  Packages/CraCore/Tests/CraCoreTests/MCPAgentWorkingTests.swift::naturalDisconnectImmediatelyClearsDestroyedWindowlessTabs  643ef4536266
 #1841  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarUnderSheetTests.swift::aSheetNotAskedFromTheSidebarSendsItAway  0180687e1a4a
 #1841  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarUnderSheetTests.swift::theEdgeWaitsForTheSheet  f180bd160f26
 #1841  Tests/FloatingSidebarTests.swift::aSheetSendsTheSidebarAway  5105cc1865f9
@@ -3933,6 +3944,7 @@
 #1854  Tests/Scenarios/extension-tab-index.scenario  51017f363cb3
 #1857  Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::theFilterAsOneMatrixMatchesTheStylesheet  195421e8d00b
 #1857  Tests/Scenarios/boost-webkit-capture.scenario  03a6f2fbd88e
+#1865  Tests/Scenarios/secure-input-field-blur.scenario  9ed35edd3f24
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

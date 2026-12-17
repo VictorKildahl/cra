@@ -25,7 +25,19 @@ import Testing
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1400"))
     func aPagesAddressHasNoMagnifier() {
         let page = SidebarAddressField.reads(address: "example.com", hasPage: true)
-        #expect(page == SidebarAddressField(text: "example.com", showsGlass: false, textLeading: 12))
+        #expect(page == SidebarAddressField(text: "example.com", showsGlass: false, textLeading: 13))
+    }
+
+    /// A page's address starts 13 pt into the field, 1 pt further in than Cra had it: @giladgd's captures of Arc and Cra
+    /// side by side at 1x put Arc's first letter one pixel to the right of Cra's (#1763).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1763"))
+    func aPagesAddressStartsWhereArcsDoes() {
+        #expect(SidebarAddressField.addressLeading == 13)
+        #expect(SidebarAddressField.reads(address: "github.com", hasPage: true).textLeading == 13)
+        #expect(SidebarAddressField.reads(address: "x", hasPage: true, url: "https://github.com/").textLeading == 13)
+        // The magnifier's text and the lock's keep their 34 pt, so the slide between them is 21 pt.
+        #expect(SidebarAddressField.slide(from: SidebarAddressField.reads(address: "", hasPage: false),
+                                          to: SidebarAddressField.reads(address: "github.com", hasPage: true)) == 21)
     }
 
     /// An http page off this Mac reads behind Arc's red crossed-out lock, where the magnifier sits, from 34 pt; this
@@ -36,7 +48,7 @@ import Testing
         #expect(off == SidebarAddressField(text: "neverssl.com", showsGlass: false, textLeading: 34, showsInsecureLock: true))
         for url in ["https://example.com/", "http://localhost:3000/", "http://127.0.0.1:8080/x", "file:///tmp/a.html"] {
             #expect(SidebarAddressField.reads(address: "x", hasPage: true, url: url)
-                    == SidebarAddressField(text: "x", showsGlass: false, textLeading: 12), "\(url)")
+                    == SidebarAddressField(text: "x", showsGlass: false, textLeading: 13), "\(url)")
         }
         // ⌃Space's search field keeps the magnifier over an insecure page.
         #expect(SidebarAddressField.reads(address: "neverssl.com", hasPage: true, searching: true, url: "http://neverssl.com/")
@@ -52,7 +64,7 @@ import Testing
         let page = SidebarAddressField.reads(address: "example.com", hasPage: true, url: "https://example.com/")
         #expect(SidebarAddressField.slide(from: lock, to: empty) == nil)
         #expect(SidebarAddressField.slide(from: empty, to: lock) == nil)
-        #expect(SidebarAddressField.slide(from: empty, to: page) == 22)
+        #expect(SidebarAddressField.slide(from: empty, to: page) == 21)
     }
 
     /// Arc sets "Search..." heavier than a page's address: medium against regular, both 13 pt. Measured on the 2x
@@ -83,15 +95,15 @@ import Testing
 
     /// Switching from a space with a page to an empty one (and back), Arc slides the field's text and magnifier
     /// across rather than swapping them (#1492, measured frame by frame on the reporter's 60 fps recording): the new
-    /// text starts where the old one stood and moves the 22 pt between the two leadings, ease-out, in 0.11 s.
+    /// text starts where the old one stood and moves the 21 pt between the two leadings (22 before #1763), ease-out, in 0.11 s.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1492"))
     func theTextSlidesWhenTheMagnifierComesOrGoes() {
         let page = SidebarAddressField.reads(address: "claude.ai", hasPage: true)
         let empty = SidebarAddressField.reads(address: "", hasPage: false)
-        // To "Search...": it starts 22 pt to the left, the magnifier coming in from the field's edge.
-        #expect(SidebarAddressField.slide(from: page, to: empty) == -22)
+        // To "Search...": it starts 21 pt to the left, the magnifier coming in from the field's edge.
+        #expect(SidebarAddressField.slide(from: page, to: empty) == -21)
         // Back to the address: it starts at "Search..."'s place and the magnifier leaves to the left.
-        #expect(SidebarAddressField.slide(from: empty, to: page) == 22)
+        #expect(SidebarAddressField.slide(from: empty, to: page) == 21)
         #expect(SidebarAddressField.slideDuration == 0.11)
     }
 

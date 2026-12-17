@@ -113,3 +113,4 @@ cra-notifications-modern-client.patch
 cra-returning-page-loads-fresh.patch
 cra-adaptive-dark-mode.patch
 cra-tabs-shown-index.patch
+cra-secure-input-field-blur.patch

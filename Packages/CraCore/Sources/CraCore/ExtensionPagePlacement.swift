@@ -47,4 +47,17 @@ public enum ExtensionPagePlacement {
         }
         return .create(inSpace: home.id)
     }
+
+    /// Whether the page is brought to the front. One Cra opened (an options page from Settings, the extensions page) always
+    /// is. One an extension opened on its own (chrome.tabs.create from its worker, a welcome or sale page) is only when it
+    /// lands in the space the window shows: from another space's profile it waits in its own space, behind, and the
+    /// window stays where it is (#1792: Browsec's Christmas sale switched the window to the space it was installed in,
+    /// in the middle of work, where a screen share could show that space's tabs).
+    public static func comesForward(_ target: Target, focused: UUID, spaceOfTab: (UUID) -> UUID?, askedByCra: Bool) -> Bool {
+        if askedByCra { return true }
+        switch target {
+        case .create(let space): return space == focused
+        case .select(let tab): return spaceOfTab(tab) == focused
+        }
+    }
 }

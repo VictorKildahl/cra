@@ -86,12 +86,14 @@ extension MainWindowController {
     /// A step of an agent in `tab`, a pill per page: that tab's pill takes the words (after the hold, MCPAgentPresence.
     /// PillWords), drawn while the tab is on screen, kept away with them while it isn't. A step that names no tab has no
     /// page, so no pill (Discussion #1123).
-    func showAgentPill(_ text: String, tab: UUID?, lingers: TimeInterval, takeOver: @escaping () -> Void, close: @escaping () -> Void) {
+    func showAgentPill(_ text: String, tab: UUID?, session: UUID? = nil, lingers: TimeInterval, takeOver: @escaping () -> Void, close: @escaping () -> Void) {
         guard let window else { return }
         agentGlowTab = tab
         defer { updateAgentGlow(step: true) }
         guard let tab else { return }
-        agentPill(for: tab).show(text, drawn: agentTabIsWatched(tab), lingers: lingers, page: { [weak self] in
+        let pill = agentPill(for: tab)
+        pill.sessionID = session
+        pill.show(text, drawn: agentTabIsWatched(tab), lingers: lingers, page: { [weak self] in
             guard let self, let window = self.window, let frame = self.browsers.runtime(for: tab)?.pageScreenFrame else { return nil }
             return window.convertFromScreen(frame)
         }, in: window, takeOver: takeOver, close: close)
@@ -102,12 +104,67 @@ extension MainWindowController {
     func followAgentPills() {
         guard let window, !agentPills.isEmpty else { return }
         let drawn = Set(drawnAgentPills)
-        for (tab, pill) in agentPills {
-            if !drawn.contains(tab) { pill.away() } else if pill.parked { pill.back(in: window) } else { pill.follow(in: window) }
+        for (tab, pill) in Array(agentPills) {
+            if store.item(tab) == nil && !MCPServer.shared.isWindowless(tab) {
+                pill.dismiss(tookOver: true)
+            } else if !drawn.contains(tab) {
+                pill.away()
+            } else if pill.parked {
+                pill.back(in: window)
+            } else {
+                pill.follow(in: window)
+            }
         }
     }
 
     // MARK: Either way
+
+    /// Clears pills, glow, and cursors belonging to an explicitly stopped session or destroyed tabs.
+    func dismissAgentPresence(session: UUID? = nil, dismissWindowPillIfSessionMatches: Bool = false,
+                              dismissPerPageForSession: Bool = false, dismissPerPageTabs: Set<UUID> = [],
+                              hideCursorTabs: Set<UUID> = [], removeWindowPillTabs: Set<UUID> = [],
+                              dismissAllPills: Bool = false) {
+        if dismissAllPills {
+            dropAgentPills()
+            for cursor in agentCursors.values { cursor.hide() }
+            agentCursors.removeAll()
+            return
+        }
+        if let session {
+            let shownMatches = agentPillTabs.shown?.session == session
+            agentPillTabs.clear(session: session)
+            if shownMatches {
+                if dismissWindowPillIfSessionMatches {
+                    windowAgentPill.dismiss(tookOver: true)
+                }
+                if let glowTab = agentGlowTab, hideCursorTabs.contains(glowTab) || !sidebarUI.agentTabIDs.contains(glowTab) {
+                    agentGlowTab = nil
+                }
+            }
+            if dismissPerPageForSession {
+                for (tab, pill) in Array(agentPills) where pill.sessionID == session {
+                    pill.dismiss(tookOver: true)
+                }
+            }
+        }
+        if !removeWindowPillTabs.isEmpty {
+            let hadShown = agentPillTabs.shown != nil
+            agentPillTabs.removeTabs(removeWindowPillTabs)
+            if hadShown, agentPillTabs.shown == nil {
+                windowAgentPill.dismiss(tookOver: true)
+            }
+        }
+        for tab in dismissPerPageTabs {
+            agentPills[tab]?.dismiss(tookOver: true)
+        }
+        for tab in hideCursorTabs {
+            agentCursors.removeValue(forKey: tab)?.hide()
+            if agentGlowTab == tab { agentGlowTab = nil }
+        }
+        if agentPillShown != nil || !agentPills.isEmpty || agentGlow != nil {
+            updateAgentGlow(step: false)
+        }
+    }
 
     /// The setting switched (MCPServer.pillPerPage): every pill and the glow go, and the agent's next step shows the
     /// chosen one.
@@ -159,7 +216,7 @@ extension MainWindowController {
         // leaves it where it is, and only a step in the glowing tab brightens it. No agent page on screen: out at once,
         // back when one is.
         guard let tab = agentGlowTarget() else {
-            if agentGlowShownTab != nil, MCPServer.shared.pageGlow, !agentPills.isEmpty {
+            if agentGlow != nil, MCPServer.shared.pageGlow, !agentPills.isEmpty {
                 agentGlow?.away(why: "no agent tab in front")
             } else if agentGlow != nil, agentPills.isEmpty || !MCPServer.shared.pageGlow {
                 agentGlow?.hide(why: MCPServer.shared.pageGlow ? "the pill is down" : "its switch is off", tookOver: true)

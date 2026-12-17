@@ -224,6 +224,10 @@ Legend: [O] observed in shipped artifact or data file, [I] inference, [U] unknow
   lands between pixels at 1x). Cra strokes it with a CAShapeLayer (SidebarSymbols.closeMark); an NSImage drawn
   the same way rendered thinner and off-centre at 1x. New Tab's plus fits SF plus 14.5 medium at both scales,
   in the label's colour. The New Space plus is a custom square-ended glyph (14 pt, 2 pt stroke).
+- [O] Tab close alignment (17 Dec, Arc 1.177, steady hover captures at 1x and 2x): the ordinary tab and Split
+  View close strokes are vertically centred in their hovered fills. On a fractional row in Cra, the stroke
+  rounded to a whole window point and drew 0.5 pt above the fill at 2x. Cra aligns the close fill's vertical
+  edges to backing pixels and uses that fill's vertical centre for the close stroke.
 - [S] ⌘T in a Peek and hover in the bar (12 Nov 2026, Arc 1.172.2's Swift field metadata, `__swift5_fieldmd` of the
   arm64 slice; GitHub #379, #382). A Peek is a `LittleBrowserWindow` with `presentModally` / `modalState`, shown by
   the same `LittleWindowViewController` as Little Arc (`presentedModally`, its own `commandBarInstanceID` and
@@ -6411,6 +6415,15 @@ the sample stays below the animated glyph so its glow doesn't enter the fill mea
 - Cra uses Core Animation's presentation values when a hover reverses while still fading.
   The address buttons give up their hit area on exit and finish fading in the old position.
   Reduce Motion applies the new state immediately.
+
+### Tab-row button hover (17 Dec 2026)
+
+- [O] Arc 1.177 draws 24 × 24 pt hover fills for the tab audio and close buttons. At 1x and 2x the entry and exit
+  tracked ease-out over about 100 ms. The speaker's 17.5 pt glyph slot and the title's position stay fixed.
+- [O] A local tab share exposes "Share this tab instead" on the other tab. At 2x and 120 Hz its hover fill and both
+  close buttons in an open split also draw 24 × 24 pt and ease out over about 100 ms each way. The pointer stayed
+  within the already-hovered row during the samples.
+- Cra uses a 100 ms ease-out for the tab-row buttons.
 
 ## Sidebar corner curves (Arc 1.177.0, 15 Dec 2026)
 

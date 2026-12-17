@@ -343,6 +343,11 @@ extension AppDelegate {
         if let label = dict["mcpGlow"] { CraLog.note("mcp glow \(label): \(main.agentGlowState)"); return true }
         // mcpStop=1: the latest pill's Stop (that agent disconnects, MCP stays on).
         if dict["mcpStop"] != nil { MCPServer.shared.stopLatestPill(); return true }
+        // mcpForget=<name|id>: Settings ▸ AI ▸ Agents ▸ Forget on a remembered agent.
+        if let agent = dict["mcpForget"] {
+            CraLog.note(MCPServer.shared.debugForget(agent))
+            return true
+        }
         if let action = dict["handoffAction"] {
             let tab = dict["tab"].flatMap(UUID.init(uuidString:))
             CraLog.note(MCPServer.shared.debugHandoff(action: action, tab: tab))
@@ -816,9 +821,14 @@ extension AppDelegate {
         // hover=TabRowView,1: that sidebar row hovered as if the pointer were on it (snapshots of
         // hover-only controls, #243) until the pointer moves or the sidebar changes. The URL pill
         // and favorite tiles take it too (#293), and the space dock's cells (#252). hoverOff leaves the view.
-        // hoverFade=<label> reports the actual layer animations queued for that hover.
+        // within=<View[,n]> limits the search to that view's subtree. hoverFade=<label> reports the actual layer animations.
         if let spec = dict["hover"] {
-            let view = ViewSnapshot.find(spec, in: main.window)
+            let view: NSView?
+            if let parent = dict["within"] {
+                view = ViewSnapshot.find(parent, in: main.window).flatMap { ViewSnapshot.find(spec, in: main.window, within: $0) }
+            } else {
+                view = ViewSnapshot.find(spec, in: main.window)
+            }
             let on = dict["hoverOff"] != "1"
             switch view {
             case let row as SidebarRowView: row.list?.debugHover(row)
