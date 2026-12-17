@@ -22,6 +22,12 @@ extension AppDelegate {
             globalHotkey?.debugPress()
             return true
         }
+        // axTabValue=1: an assistive app sets a text range as the value of the shown page's first role=tab element
+        // (crash-accessibility-tab-set-selection): "page tab value: set on <title>|no tab".
+        if dict["axTabValue"] == "1" {
+            PageAccessibilityProbe.setRangeOnFirstTab { CraLog.note($0) }
+            return true
+        }
         // refreshSwap=<label>[&reset=1]: the last ↻ ⇄ ✕ swap's duration and timing curve, or "none" since a reset (#1733).
         if let label = dict["refreshSwap"] {
             if dict["reset"] == "1" { SymbolSwapLog.last = "none" }

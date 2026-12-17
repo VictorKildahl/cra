@@ -3978,6 +3978,7 @@ crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileLoadFailur
 crash-1086-external-schemes iOS/CraUITests/ExternalLinkTests.swift::testARedirectToAnEmailAddressAsksFirstAndKeepsThePage  e51576186e09
 crash-1086-external-schemes iOS/CraUITests/ExternalLinkTests.swift::testATappedEmailOrPhoneLinkLeavesThePageAsItIs  4624193a89f0
 crash-1086-external-schemes iOS/CraUITests/ExternalLinkTests.swift::testATappedMessageLinkOpensMessages  f545b04da114
+crash-accessibility-tab-set-selection Tests/Scenarios/accessibility-tab-set-selection.scenario  9bf9654bba6b
 crash-alert-tab-closed Tests/Scenarios/page-alert-tab-closed.scenario  d997ac9d59e2
 crash-alerts-helper-bare-launch Tests/Scenarios/alerts-helper-launched-bare.scenario  1d21ddcbfb65
 crash-allocator-zone-swap-race Tests/Scenarios/allocator-zone-swap-free.scenario  b527ac5fd685
@@ -4010,6 +4011,7 @@ crash-floating-lights-window-gone Tests/FloatingSidebarTests.swift::buttonsOutli
 crash-global-hotkey-chrome-listener Tests/GlobalHotkeyTests.swift::chromesKeyStillReachesChrome  4a567dcb97ad
 crash-global-hotkey-chrome-listener Tests/GlobalHotkeyTests.swift::crasKeyReachesCraWithChromeListening  5ee131c993eb
 crash-global-hotkey-chrome-listener Tests/Scenarios/global-hotkey-chrome-listener.scenario  1719389763e7
+crash-helper-app-replaced Tests/Scenarios/helper-framework-gone.scenario  40eed6a4c5a0
 crash-helper-bare-launch Tests/Scenarios/helper-launched-bare.scenario  51681ccd430e
 crash-hidden-page-closed-in-callback Tests/Scenarios/hidden-page-closes-in-callback.scenario  3e9967b994ed
 crash-mcp-bridge-closed-stderr Tests/MCPTransportTests.swift::bridgeWithoutStderr  28bfe7ac9a93
