@@ -3,6 +3,10 @@ import AppKit
 /// A decorative background. The host control owns input, accessibility and its content layers.
 @MainActor
 final class SidebarControlGlass {
+    // Outline between the selection fill (-1) and glass (-0.5), with a lighter copy above the bezel.
+    static let outlineZ: CGFloat = -0.75
+    static let outlineAccent: Float = 0.52
+
     static var isSupported: Bool {
         #if compiler(>=6.2)
         if #available(macOS 26, *) { return true }

@@ -841,6 +841,77 @@ final class FocusRingLayer: CALayer {
     /// radius of 11, and dashes cut to the edge's length (1/60, 1/80 or 1/100 of it by width).
     private(set) var developer = false
 
+    // The two faces of the glass displace the same stripe by different amounts.
+    private(set) var refraction: CGFloat = 0
+
+    func setRefraction(_ points: CGFloat) {
+        guard developer, refraction != points else { return }
+        refraction = points
+        dashes.fillColor = points > 0 ? NSColor.black.cgColor : nil
+        dashes.strokeColor = points > 0 ? nil : NSColor.black.cgColor
+        setNeedsLayout()
+    }
+
+    // Follow the rounded rectangle by distance so a stripe crossing a corner bends with it.
+    // Offset is measured outwards from the centre of the two-point stroke.
+    private func refractedDashes(in rect: CGRect, radius: CGFloat, count: Int) -> CGPath {
+        let w = rect.width - 2 * radius, h = rect.height - 2 * radius
+        let arc = radius * .pi / 2
+        let half = w + h + 2 * arc
+        let dash = 2 * half / CGFloat(count)
+        let bend = min(refraction, dash / 3)
+
+        func point(_ distance: CGFloat, _ offset: CGFloat) -> CGPoint {
+            // Reflect the second half through the centre. The first stripe can wrap across zero.
+            let t = distance < 0 ? distance + 2 * half : distance
+            let s = t >= half ? t - half : t
+            let r = radius + offset
+            let x: CGFloat, y: CGFloat
+            if s < w {
+                x = s - w / 2
+                y = -h / 2 - r
+            } else if s < w + arc {
+                let angle = (s - w) / radius
+                x = w / 2 + r * sin(angle)
+                y = -h / 2 - r * cos(angle)
+            } else if s < w + arc + h {
+                x = w / 2 + r
+                y = s - w - arc - h / 2
+            } else {
+                let angle = (s - w - arc - h) / radius
+                x = w / 2 + r * cos(angle)
+                y = h / 2 + r * sin(angle)
+            }
+            let sign: CGFloat = t >= half ? -1 : 1
+            return CGPoint(x: rect.midX + sign * x, y: rect.midY + sign * y)
+        }
+
+        let path = CGMutablePath()
+        // The outer lip shifts more than the inside. Bow each end instead of shearing the whole ring.
+        for n in stride(from: 0, to: count, by: 2) {
+            let start = CGFloat(n) * dash, end = start + dash
+            let outer = start + 0.7 * bend, inner = end - 0.3 * bend
+            path.move(to: point(outer, 1))
+            for i in 1...8 { path.addLine(to: point(outer + dash * CGFloat(i) / 8, 1)) }
+            path.addQuadCurve(to: point(inner, -1), control: point(end - 0.35 * bend, 0))
+            for i in 1...8 { path.addLine(to: point(inner - dash * CGFloat(i) / 8, -1)) }
+            path.addQuadCurve(to: point(outer, 1), control: point(start - 0.35 * bend, 0))
+            path.closeSubpath()
+        }
+        return path
+    }
+
+    @MainActor func setGlassAccent(_ on: Bool, bend: CGFloat = 0) {
+        guard developer else { return }
+        setRefraction(bend)
+        dashes.opacity = on ? 0.7 : 0.8
+        let strength = min(1, bend / 1.8)
+        opacity = on ? SidebarControlGlass.outlineAccent + 0.08 * Float(strength) : 1
+        borderWidth = bend > 0 ? 0.5 : 0
+        borderColor = NSColor.white.withAlphaComponent(0.35 * strength).cgColor
+        cornerRadius = radius + 1
+    }
+
     convenience init(radius: CGFloat) {
         self.init()
         self.radius = radius
@@ -901,9 +972,15 @@ final class FocusRingLayer: CALayer {
             l.path = path
         }
         if developer, rect.width > 0 {
-            let edge = 2 * rect.width + 2 * rect.height - 8 * r + 2 * .pi * r
-            let d = edge / (rect.width < 210 ? 60 : rect.width < 346 ? 80 : 100)
-            dashes.lineDashPattern = [NSNumber(value: Double(d)), NSNumber(value: Double(d))]
+            let count = rect.width < 210 ? 60 : rect.width < 346 ? 80 : 100
+            if refraction > 0, r > 1 {
+                dashes.lineDashPattern = nil
+                dashes.path = refractedDashes(in: rect, radius: r, count: count)
+            } else {
+                let edge = 2 * rect.width + 2 * rect.height - 8 * r + 2 * .pi * r
+                let d = NSNumber(value: Double(edge) / Double(count))
+                dashes.lineDashPattern = [d, d]
+            }
         }
     }
 }
@@ -1009,7 +1086,7 @@ class SidebarRowView: NSView {
     /// The hover/selection fill. Arc 1.170 draws it 36 pt tall on the 41 pt row pitch, so two
     /// filled rows keep a 5 pt gap (GitHub #10: Cra filled all 40 pt and rows touched).
     private let fillLayer = CALayer()
-    private var selectionGlass: SidebarControlGlass?
+    fileprivate var selectionGlass: SidebarControlGlass?
     /// Casts the open row's shadow, inside the fill so it goes where the fill goes, masked to what lies outside the
     /// fill: the fill is translucent white, and a shadow under it showed through as grey (#831).
     private let shadowLayer = CALayer()
@@ -1638,6 +1715,8 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     private var renameField: NSTextField?
     private var accessories: [NSView] = []
     private var focusRing: FocusRingLayer?
+    private var developerBacking: FocusRingLayer?
+    private var developerBezel: CAGradientLayer?
     /// Arc's ring round a tab a call shares (TabSharing): 2 pt systemYellow along the fill's edge.
     private var sharedRing: CALayer?
     /// A tab container's colour bar (#1535) at the fill's leading edge.
@@ -1887,7 +1966,76 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         super.refreshBackground()
         setLifted(model?.highlighted == true)
         setSelectionGlass(model?.highlighted == true ? model?.glassOpacity : nil)
+        refreshDeveloperRing()
         refreshRegion()
+    }
+
+    // Keep the two-point dashes legible and light the outer edge separately, like the bezel of a Favorite.
+    private func refreshDeveloperRing() {
+        let glass = focusRing?.developer == true ? selectionGlass?.background : nil
+        guard glass != nil || developerBacking != nil else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        if glass != nil, developerBacking == nil {
+            let backing = FocusRingLayer(developer: true)
+            backing.zPosition = SidebarControlGlass.outlineZ
+            layer?.addSublayer(backing)
+            developerBacking = backing
+
+            let bezel = CAGradientLayer()
+            bezel.startPoint = .zero
+            bezel.endPoint = CGPoint(x: 1, y: 0.2)
+            bezel.colors = [0.64, 0.20, 0.12, 0.54, 0.05, 0.26, 0.64].map { NSColor.white.withAlphaComponent($0).cgColor }
+            bezel.zPosition = 10.5
+            let edge = CALayer()
+            edge.borderWidth = 0.75
+            edge.borderColor = NSColor.white.cgColor
+            bezel.mask = edge
+            layer?.addSublayer(bezel)
+            developerBezel = bezel
+        } else if glass == nil {
+            developerBacking?.removeFromSuperlayer()
+            developerBacking = nil
+            developerBezel?.removeFromSuperlayer()
+            developerBezel = nil
+        }
+        // Keep the flat ring at zero, reaching the full displacement with the bezel.
+        let strength = min(1, (glass?.alphaValue ?? 0) / 0.65)
+        let bend = 0.5 * strength
+        developerBacking?.setRefraction(0.35 * bend)
+        focusRing?.setGlassAccent(glass != nil, bend: bend)
+        layoutFocusRing()
+    }
+
+    private func layoutFocusRing() {
+        guard let focusRing else { return }
+        guard let bezel = developerBezel, let glass = selectionGlass?.background else {
+            focusRing.frame = fillRect
+            return
+        }
+        // Fade in the extra point of clearance up to the default glass setting.
+        let inset = min(1, glass.alphaValue / 0.65)
+        let rect = fillRect.insetBy(dx: inset, dy: inset)
+        focusRing.frame = rect
+        developerBacking?.frame = rect
+        bezel.frame = fillRect
+        bezel.mask?.frame = bezel.bounds
+        bezel.mask?.cornerRadius = min(12 + inset, bezel.bounds.height / 2)
+        bezel.opacity = Float(inset)
+    }
+
+    var debugDeveloperRing: String {
+        let plain = developerBacking == nil && developerBezel == nil
+        guard let ring = focusRing, ring.developer else { return plain ? "none" : "stale" }
+        if plain { return ring.opacity == 1 && ring.frame == fillRect ? "solid" : "partial" }
+        guard let backing = developerBacking, let bezel = developerBezel, let glass = selectionGlass?.background?.layer,
+              backing.zPosition < glass.zPosition, glass.zPosition < ring.zPosition, backing.frame == ring.frame,
+              bezel.frame == fillRect, bezel.zPosition > ring.zPosition, ring.frame.minX > bezel.frame.minX,
+              ring.opacity < 1 else { return "misplaced" }
+        if ring.refraction == 0 && backing.refraction == 0 { return "under-glass+bezel" }
+        guard backing.refraction > 0, ring.refraction > backing.refraction else { return "misplaced" }
+        return "under-glass+bezel+refraction@\(ring.refraction)"
     }
 
     override func hoverChanged() {
@@ -2334,7 +2482,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
             let fh = f.intrinsicContentSize.height
             f.frame = NSRect(x: x - SidebarText.inset, y: (h - fh) / 2, width: max(0, bounds.width - 6 - x + SidebarText.inset), height: fh)
         }
-        focusRing?.frame = fillRect
+        layoutFocusRing()
         sharedRing?.frame = fillRect
         containerBar?.frame = containerBarRect
         refreshRegion()

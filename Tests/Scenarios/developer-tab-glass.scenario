@@ -1,0 +1,17 @@
+# Localhost gets a developer ring. Move the glass away and back, then remove it in place.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"liquidGlassSidebarControls":true,"sidebarGlassActiveOnly":true}
+cra://debug?reduceTransparency=off
+cra://open?url=${WEBKIT}/page.html?n=dev
+expect-log loaded localhost \(HTTP 200\)
+until-log cra://debug?sidebarControlMaterials=active&row=n=dev active: (tab=glass@65 .*supported=true developer=under-glass[+]bezel[+]refraction@0[.]5|tab=flat .*supported=false developer=solid)$
+cra://open?url=${PAGE}?n=other
+until-log cra://debug?sidebarControlMaterials=inactive&row=n=dev inactive: tab=flat .*developer=none$
+cra://debug?sidebarGlassOpacity=100
+cra://debug?selectTab=n=dev
+until-log cra://debug?sidebarControlMaterials=full&row=n=dev full: (tab=glass@100 .*supported=true developer=under-glass[+]bezel[+]refraction@0[.]5|tab=flat .*supported=false developer=solid)$
+cra://debug?reduceTransparency=on
+until-log cra://debug?sidebarControlMaterials=reduced&row=n=dev reduced: tab=flat .*developer=solid$
+cra://debug?reduceTransparency=off
+cra://debug?sidebarGlassOpacity=0
+until-log cra://debug?sidebarControlMaterials=zero&row=n=dev zero: tab=flat .*developer=solid$
