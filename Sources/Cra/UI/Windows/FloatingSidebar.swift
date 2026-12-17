@@ -856,14 +856,20 @@ final class FloatingSidebarController {
         CATransaction.commit()
     }
 
+    /// Other apps' normal windows over `window`, as the window server has them (LittleWindowRaise.othersOver). Harnesses
+    /// replace it.
+    static var othersOver: (NSWindow) -> Int = { LittleWindowRaise.othersOver($0.windowNumber, in: CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []) }
+
     /// Both panels on the window, the shadow's under the sidebar's.
     private func attachPanels(_ p: NSPanel, _ s: NSPanel) {
         if s.parent !== window { window.addChildWindow(s, ordered: .above) }
         if p.parent !== window { window.addChildWindow(p, ordered: .above) }
         // A window behind another (its sidebar out on hover, #936) keeps its place: a child window ordered to the front
         // takes its window with it, so it came forward before any click (#1081). The window in use orders them to the
-        // front as before, where an extension's popup hangs from them.
-        if window.isKeyWindow || window.isMainWindow {
+        // front as before, where an extension's popup hangs from them, unless another app's window is over it, as a press
+        // on Picture in Picture leaves it (#1909).
+        if LittleWindowRaise.sidebarPanelsToFront(windowInUse: window.isKeyWindow || window.isMainWindow,
+                                                  othersOver: Self.othersOver(window)) {
             s.orderFront(nil)
         } else {
             s.order(.above, relativeTo: window.windowNumber)

@@ -51,6 +51,13 @@ public enum LittleWindowRaise {
     }
     #endif
 
+    /// Whether the floating sidebar's panels go to the front as they come out, which takes their browser window with them
+    /// (a child window ordered to the front takes its window). Only for the window in use with no other app's window over
+    /// it. Else they go just above their window, which stays where it is: behind the window in use (#1081), and behind the
+    /// other app's window a press on Picture in Picture left over it, with Cra in front only for that window (#1882):
+    /// there the browser window was key and came out over the other app's window (#1909).
+    public static func sidebarPanelsToFront(windowInUse: Bool, othersOver: Int) -> Bool { windowInUse && othersOver == 0 }
+
     /// The other app's normal window just in front of window `number`, over it: the one it goes back
     /// behind once the Little Window is up. Nil when nothing of another app's covers it (it was in
     /// front, so rising takes nothing from anyone).
