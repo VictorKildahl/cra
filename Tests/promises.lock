@@ -3868,6 +3868,7 @@
 #1771  Tests/Scenarios/link-preview-space-colour.scenario  0ef92e558865
 #1771  Tests/Scenarios/link-preview-split.scenario  f66070aabf40
 #1771  Tests/Scenarios/little-window-click-keys.scenario  068202996e7b
+#1771  Tests/Scenarios/little-window-shift-click-space.scenario  52856bb20788
 #1771  Tests/Scenarios/little-window-webkit-tab-in-front.scenario  6d1a21e52ee0
 #1771  Tests/Scenarios/option-command-click-little-window-default.scenario  3bba334e98c8
 #1771  Tests/Scenarios/peek-option-click-split.scenario  fb98a334971a

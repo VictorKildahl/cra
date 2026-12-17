@@ -5,8 +5,8 @@ import Foundation
 /// Arc 1.171, offline Arc with both Links settings on (`modalEnabled`, `shiftClickModalEntryPointEnabled`),
 /// HID clicks in a pinned tab (4 Nov 2026): a link to another host peeked, plain or target=_blank; a
 /// same-host link loaded in the tab, but the same link with target=_blank peeked, and so did
-/// window.open; a ⌘-click opened a background tab. A Shift-click peeked from any tab. Links clicked
-/// inside the Peek load in it.
+/// window.open; a ⌘-click opened a background tab. A Shift-click peeked from any tab. A plain click inside
+/// the Peek loads in it; a click with held keys there goes where WindowLinkClick says (Arc 1.178, #1771).
 public enum PeekTrigger {
     /// `newTab`: the page asked for a new tab (target=_blank, window.open without features).
     /// `fromPinned`: a pinned tab or favorite.
@@ -52,7 +52,7 @@ public enum PeekTrigger {
     /// features) leaves the Peek: Arc 1.171 (6 Nov 2026, GitHub #202) took the Peek away and opened
     /// the page as a selected Today tab in the space, below the tab the Peek came from, with no
     /// second Little Arc. The Peek waits on its tab for the next link (PeekPresence, #242). A
-    /// Shift-click still loads in the Peek. Only pages a tab can show: an
+    /// Shift-click isn't this one's: WindowLinkClick opens it in a new window (Arc 1.178, #1771). Only pages a tab can show: an
     /// about:blank a script fills in later needs its opener, so it stays a popup.
     public static func leavesPeek(_ url: String, shiftClick: Bool, newTab: Bool) -> Bool {
         guard newTab, !shiftClick, let scheme = URL(string: url)?.scheme?.lowercased() else { return false }
