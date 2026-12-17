@@ -6,6 +6,33 @@ struct ImportFlowView: View {
 
     var body: some View {
         let c = ImportColors(dark: scheme == .dark)
+        Group {
+            if let intro = model.intro {
+                // The first launch's intro over the cover (#1877): the cover's words wait under it and come in as the
+                // intro's mark lands in the cover's own mark's place.
+                TimelineView(.animation) { context in
+                    let frame = intro.frame(at: context.date)
+                    ZStack(alignment: .topLeading) {
+                        c.background
+                        flow(c)
+                            .environment(\.coverReveal, frame.cover)
+                            .disabled(frame.cover.button < 1)
+                        FirstLaunchIntroView(player: intro, frame: frame, c: c)
+                    }
+                }
+            } else {
+                flow(c)
+            }
+        }
+        .frame(width: ImportWindowController.size.width, height: ImportWindowController.size.height)
+        .ignoresSafeArea()
+        // Back from System Settings with Full Disk Access on: read the picked browser again.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            model.recheckFullDiskAccess()
+        }
+    }
+
+    private func flow(_ c: ImportColors) -> some View {
         ZStack(alignment: .topLeading) {
             c.background
             if model.step == .outro {
@@ -46,11 +73,6 @@ struct ImportFlowView: View {
             }
         }
         .frame(width: ImportWindowController.size.width, height: ImportWindowController.size.height)
-        .ignoresSafeArea()
-        // Back from System Settings with Full Disk Access on: read the picked browser again.
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            model.recheckFullDiskAccess()
-        }
     }
 }
 

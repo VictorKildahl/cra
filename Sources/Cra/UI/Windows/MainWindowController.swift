@@ -2143,6 +2143,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     func debugImportList() -> String { importWindow?.debugShowSources() ?? "no import window" }
     func debugImportDefaultBrowserStep(_ action: String) -> String { importWindow?.debugDefaultBrowserStep(action) ?? "no import window" }
 
+    /// The first launch's intro over the onboarding cover, while it plays (#1877).
+    var importIntro: FirstLaunchIntroPlayer? { importWindow?.intro }
+
     /// Close whatever transient UI is up (used by cra://dismiss for scripting).
     func dismissTransientUI() {
         if let window { ExtensionPageWindow.dismiss(owner: window) }

@@ -38,25 +38,32 @@ struct TwoLineHeader: View {
 struct CoverStep: View {
     let model: ImportFlowModel
     let c: ImportColors
+    /// The first launch's intro (#1877) lands its mark on this one's place, then brings the rest in.
+    @Environment(\.coverReveal) private var reveal
     var body: some View {
         ZStack(alignment: .topLeading) {
             VStack(alignment: .leading, spacing: 18) {
+                // FirstLaunchIntro.coverMark is this mark's frame: keep them together.
                 BrandMark(size: 56)
+                    .opacity(reveal.mark)
                 Text("A calmer way\nto browse")
                     .font(.system(size: 40, weight: .regular, design: .serif))
                     .tracking(-0.8)
                     .foregroundStyle(c.title)
                     .lineSpacing(2)
+                    .coverReveal(reveal.title)
                 Text("Cra is a native macOS browser with a sidebar instead of a tab strip. Spaces, pinned tabs, a command bar that learns, and an archive that tidies up after you.")
                     .font(.system(size: 15))
                     .lineSpacing(3)
                     .foregroundStyle(c.body)
                     .frame(width: 400, alignment: .leading)
+                    .coverReveal(reveal.body)
             }
             .offset(y: 150)
             // Dia pairs this with a Sign In button; Cra has no accounts for now.
             PrimaryButton(title: "Get Started", c: c, enabled: true) { model.continueFromCover() }
                 .offset(x: -1, y: ImportMetrics.buttonTop)
+                .coverReveal(reveal.button)
         }
     }
 }
