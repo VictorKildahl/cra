@@ -63,9 +63,18 @@ enum DarkWebsitesSetting {
     }
 
     private static func write(_ on: Bool, profilePath: String?) {
-        let json = DarkWebsites.json(on)
-        guard CraCEFRuntime.preference(DarkWebsites.pref, forProfile: profilePath) != json else { return }
-        let ok = CraCEFRuntime.setPreference(DarkWebsites.pref, json: json, forProfile: profilePath)
-        CraLog.note("dark websites \(on ? "on" : "off") in \(profilePath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Default"): \(ok ? "set" : "refused")")
+        let name = profilePath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Default"
+        switch DarkWebsites.prefChange(on) {
+        case .set(let json):
+            guard CraCEFRuntime.preference(DarkWebsites.pref, forProfile: profilePath) != json else { return }
+            let ok = CraCEFRuntime.setPreference(DarkWebsites.pref, json: json, forProfile: profilePath)
+            CraLog.note("dark websites on in \(name): \(ok ? "set" : "refused")")
+        case .reset:
+            // Chromium's default, which chrome://flags' Auto Dark Mode for Web Contents sets (#1831), not a false of Cra's.
+            let before = CraCEFRuntime.preference(DarkWebsites.pref, forProfile: profilePath)
+            let ok = CraCEFRuntime.resetPreference(DarkWebsites.pref, forProfile: profilePath)
+            let after = CraCEFRuntime.preference(DarkWebsites.pref, forProfile: profilePath)
+            if before != after || !ok { CraLog.note("dark websites off in \(name): \(ok ? "default \(after ?? "none")" : "refused")") }
+        }
     }
 }

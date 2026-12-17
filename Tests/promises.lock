@@ -3856,6 +3856,8 @@
 #1829  Tests/Scenarios/split-pane-bar-height.scenario  3df9dc12b74c
 #1830  Packages/CraCore/Tests/CraCoreTests/FavoritesSharingTests.swift::aCopysCustomIconStaysWhenTheCopiesBecomeOne  6a5693bef320
 #1830  Tests/StoreTests.swift::sharedFavoritesKeepACopysIcon  d5629dccaa35
+#1831  Packages/CraCore/Tests/CraCoreTests/DarkWebsitesTests.swift::offLeavesChromiumsDefaultSoTheFlagStillDarkens  cd8d7aa385c9
+#1831  Tests/Scenarios/dark-websites-chrome-flag.scenario  46ae93c68a84
 #1832  Packages/CraCore/Tests/CraCoreTests/FolderMoveTargetTests.swift::typingTheRowsPinToWordsFindsIt  1f8dcf012acb
 #1832  Tests/Scenarios/command-bar-pin-to-typed.scenario  c88ed7bb3c55
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae

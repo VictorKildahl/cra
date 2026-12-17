@@ -44,6 +44,8 @@
 #include "base/no_destructor.h"
 #include "base/command_line.h"
 #include "base/functional/bind.h"
+#include "base/feature_list.h"
+#include "third_party/blink/public/common/features.h"
 #include "third_party/blink/public/common/web_preferences/web_preferences.h"
 #include "base/functional/callback_helpers.h"
 #include "base/json/json_reader.h"
@@ -401,6 +403,12 @@ bool AdaptsWebContents(content::WebContents* contents) {
   }
   const GURL& url = AdaptiveDarkPageUrl(contents);
   return cra::adaptive_dark::Adapts(CurrentAdaptiveDarkPolicy(), url.scheme(), url.host());
+}
+
+// What the page's force-dark preference holds (cra-adaptive-dark-mode.patch): Cra's plan, or chrome://flags'
+// "Auto Dark Mode for Web Contents" (#enable-force-dark), which darkens every page as in Chrome (#1831).
+bool ForcesDarkWebContents(content::WebContents* contents) {
+  return AdaptsWebContents(contents) || base::FeatureList::IsEnabled(blink::features::kForceWebContentsDarkMode);
 }
 
 // A page Cra is closing (-[CraBrowser close]): its "Leave site?" is answered Leave without showing (#705).
@@ -5307,7 +5315,7 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
     }
   }
   for (content::WebContents* contents : open) {
-    const bool adapts = AdaptsWebContents(contents);
+    const bool adapts = ForcesDarkWebContents(contents);
     if (contents->GetOrCreateWebPreferences().force_dark_mode_enabled != adapts) {
       contents->OnWebPreferencesChanged();
     }
