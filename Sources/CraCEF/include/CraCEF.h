@@ -349,6 +349,10 @@ CRA_EXPORT @interface CraBrowser : NSObject
 /// gives undefined, and `runtime.getContexts()` lists it as SIDE_PANEL (GitHub #265).
 - (instancetype)initWithFrame:(NSRect)frame extensionSidePanelURL:(NSString *)url
                      delegate:(nullable id<CraBrowserDelegate>)delegate profilePath:(nullable NSString *)profilePath;
+/// Duplicate a live page in the same Chromium profile, including its session storage (#1893).
+- (instancetype)initWithFrame:(NSRect)frame url:(NSString *)url delegate:(nullable id<CraBrowserDelegate>)delegate
+                    incognito:(BOOL)incognito profilePath:(nullable NSString *)profilePath
+                  duplicating:(CraBrowser *)source;
 /// A page that opens with a saved back and forward list (GitHub #273): `history` is what
 /// Cra.getHistory returned ({"history": base64, "index": n}). The page is made without an
 /// address, the list goes in before anything loads, and the current entry loads; if the list
