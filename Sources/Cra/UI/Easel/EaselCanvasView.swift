@@ -918,7 +918,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
             extra.append {
                 self.add(menu, "Copy Capture URL") {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(c.url, forType: .string)
+                    NSPasteboard.general.setString(CleanURL.withoutTrackers(c.url), forType: .string)
                 }
             }
         case .image:
