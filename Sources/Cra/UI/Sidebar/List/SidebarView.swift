@@ -2651,13 +2651,13 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
     private let dot = CALayer()
     private var icon = SpaceIcon.none
     private var mark = SpaceDockMark.dot(diameter: SpaceDock.dotDiameter)
-    /// What the cell draws, for the dock's debug readout: the emoji, the symbol's name or `dot8`.
     /// What the cell shows for cra://debug?spaceDockPictures: its mark, then " picture" while the picture shows and
     /// " tinted" when it's drawn in the ink.
     var pictureLabel: String {
         markLabel + (picture.superview != nil && !picture.isHidden ? " picture" + (picture.image?.isTemplate == true ? " tinted" : "") : "")
     }
 
+    /// What the cell draws, for the dock's debug readout: the emoji, the symbol's name or `dot8`.
     var markLabel: String {
         switch mark {
         case .emoji(let e): return e
