@@ -3790,7 +3790,7 @@
 #1763  Tests/Scenarios/favorite-icons-on-pixels.scenario  3329fa89f23b
 #1764  Tests/Scenarios/space-dock-drag.scenario  90a428d7be63
 #1765  Tests/FloatingSidebarTests.swift::scenarioPointerStandsForAnActiveUser  13741515c3d1
-#1765  Tests/Scenarios/home-page-row-hover.scenario  955866fae17b
+#1765  Tests/Scenarios/home-page-row-hover.scenario  38e8dc888534
 #1769  Packages/CraCore/Tests/CraCoreTests/BoostSparksTests.swift::aBoostOnForTheSiteLightsTheButton  3ee32e3c6be4
 #1769  Packages/CraCore/Tests/CraCoreTests/BoostSparksTests.swift::theBoostedGlyphIsTheSquircleFilledWithItsSlidersCutOut  96239658dc8c
 #1769  Packages/CraCore/Tests/CraCoreTests/BoostSparksTests.swift::theSparksTwinkleInArcsOrderAndComeBack  fc77e9a04799
