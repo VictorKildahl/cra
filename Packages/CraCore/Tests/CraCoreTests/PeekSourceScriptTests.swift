@@ -21,7 +21,8 @@ import CraCore
     }
 
     /// The stand-in page: `page(frameElement, parent)` is a window with its document, `el(w, [x, y, w, h], extra)` an
-    /// element of that window's page; a `frame` element shows another `page`, `pad` is its CSS padding.
+    /// element of that window's page, its box at x, y and its layout size (`offsetWidth`, `offsetHeight`) w × h unless
+    /// `extra` gives another; a `frame` element shows another `page`, `pad` is its CSS padding.
     static let standIn = """
         var window = globalThis;
         var visualViewport = {width: 1000, height: 800, offsetLeft: 0, offsetTop: 0};
@@ -35,7 +36,7 @@ import CraCore
         }
         function el(w, r, extra) {
           const e = Object.assign({r, ownerDocument: w.document, parentElement: null, parentNode: null, clientLeft: 0, clientTop: 0,
-            matches: s => !!e.href, getBoundingClientRect: () => ({left: r[0], top: r[1], width: r[2], height: r[3]})}, extra);
+            offsetWidth: r[2], offsetHeight: r[3], matches: s => !!e.href, getBoundingClientRect: () => ({left: r[0], top: r[1], width: r[2], height: r[3]})}, extra);
           w.children.push(e);
           return e;
         }
@@ -70,6 +71,13 @@ import CraCore
         // Another site's frame: the page can't read it (no contentDocument), so no link; origin() then grows the Peek
         // from the click (#359).
         Row(name: "another site's frame", build: frameLink + " inner.frameElement.contentDocument = null;",
+            pointer: CGPoint(x: 0.12, y: 0.1), expected: nil),
+        // A frame laid out 400 × 300 and scaled to half by a CSS transform: its box at 100, 50 is 200 × 150. Adding where
+        // its box starts would move the pointer at 120, 80 to 15, 25 in its page, on its link, but the frame shows that
+        // point elsewhere and the link at half its size: the frame can't be placed by adding, so no link, and origin()
+        // grows the Peek from the click (#359).
+        Row(name: "a scaled frame",
+            build: "var inner = frame(top, [100, 50, 200, 150], {offsetWidth: 400, offsetHeight: 300, clientLeft: 2, clientTop: 2, pad: 3}); el(inner, [10, 20, 80, 30], {href: 'https://example.com/framed'});",
             pointer: CGPoint(x: 0.12, y: 0.1), expected: nil),
     ]
 

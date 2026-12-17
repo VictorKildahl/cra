@@ -296,8 +296,9 @@ public enum PeekLayout {
     /// of the view, y down; nil without one), else the focused one (Return on a link). Both are
     /// looked for inside open shadow roots, where sites built from web components keep their links
     /// (Reddit's posts, GitHub #359), and inside frames of the same site, where the top page sees only
-    /// the frame (#1771); another site's frame can't be read, and a click there grows from the click
-    /// (`origin`). Its answer is the link's rect in fractions of the visual
+    /// the frame (#1771); another site's frame can't be read, a frame that a CSS transform scales or turns
+    /// can't be placed (`start`), and a click in either grows from the click (`origin`). Its answer is the
+    /// link's rect in fractions of the visual
     /// viewport, or null. It keeps the link for `sourceAgainScript`. Runs in Cra's isolated world,
     /// where the page can't replace the DOM's functions.
     public static func sourceScript(pointer: CGPoint?) -> String {
@@ -310,7 +311,7 @@ public enum PeekLayout {
           const link = e => { for (; e; e = up(e)) if (e.matches && e.matches('a[href], area[href]')) return e; return null; };
           const deep = find => { let x = 0, y = 0, e = find(document, x, y); for (;;) { let i = null;
             if (e && e.shadowRoot) i = find(e.shadowRoot, x, y);
-            else if (e && e.contentDocument) { const [fx, fy] = start(e); x += fx; y += fy; i = find(e.contentDocument, x, y); }
+            else if (e && e.contentDocument) { const s = start(e); if (!s) break; x += s[0]; y += s[1]; i = find(e.contentDocument, x, y); }
             if (!i || i === e) break; e = i; } return e; };
           const px = \(x) * vv.width + vv.offsetLeft, py = \(y) * vv.height + vv.offsetTop;
           let a = isFinite(px) ? link(deep((r, x, y) => r.elementFromPoint(px - x, py - y))) : null;
@@ -414,17 +415,20 @@ public enum PeekLayout {
     }
 
     /// `start(frame)`: where a frame element's page starts in the view of the page that holds it, past its border and
-    /// padding (#1771).
+    /// padding (#1771). Null when a CSS transform on the frame or a parent scales or turns it (its box is no longer its
+    /// layout size): a point and a rect can't be moved into or out of that frame by adding, so the frame is looked at as
+    /// one element, never a link, and a click there grows from the click (#359).
     static let frameStartJS = """
         const start = f => { const b = f.getBoundingClientRect(), s = getComputedStyle(f); \
+        if (Math.abs(b.width - f.offsetWidth) > 1 || Math.abs(b.height - f.offsetHeight) > 1) return null; \
         return [b.left + f.clientLeft + parseFloat(s.paddingLeft), b.top + f.clientTop + parseFloat(s.paddingTop)]; };
         """
 
-    /// The link `a`'s rect in fractions of the top page's visual viewport; a link in a frame is moved by where each
-    /// frame around it starts (#1771).
+    /// The link `a`'s rect in fractions of the top page's visual viewport, or null in a frame that `start` can't place; a
+    /// link in a frame is moved by where each frame around it starts (#1771).
     static let sourceRectJS = """
         (() => { const r = a.getBoundingClientRect(); let x = r.left, y = r.top; \
-        for (let w = a.ownerDocument.defaultView; w && w.frameElement; w = w.parent) { const [fx, fy] = start(w.frameElement); x += fx; y += fy; } \
+        for (let w = a.ownerDocument.defaultView; w && w.frameElement; w = w.parent) { const s = start(w.frameElement); if (!s) return null; x += s[0]; y += s[1]; } \
         return {x: (x - vv.offsetLeft) / vv.width, y: (y - vv.offsetTop) / vv.height, \
         width: r.width / vv.width, height: r.height / vv.height}; })()
         """
