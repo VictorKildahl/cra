@@ -6,6 +6,7 @@ env CRA_TEST_IGNORE_POINTER=1
 cra://debug?windowSize=1280x800
 cra://open?url=${PAGE}?n=tab-alignment-left
 expect-log loaded 127\.0\.0\.1
+wait 1
 cra://debug?hover=TabRowView
 cra://debug?glyphs=TabRowView&closeAlignment=today
 expect-log Cra close alignment today: 0\.00$
