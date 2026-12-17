@@ -209,6 +209,12 @@ extension AppDelegate {
             }
             return true
         }
+        // littleGlyphs=<label>: the weights the newest Little Window's puzzle piece and Copy Link are drawn in (PR #1905):
+        // "little glyphs <label>: puzzle=<weight> link=<weight>".
+        if let label = dict["littleGlyphs"] {
+            CraLog.note("little glyphs \(label): \(littleWindows.last(where: { !$0.isPeek })?.debugGlyphs ?? "none")")
+            return true
+        }
         // littlePuzzle=point: where the newest Little Window's puzzle piece is, the same way (#1157).
         if dict["littlePuzzle"] != nil {
             guard let p = littleWindows.last(where: { !$0.isPeek })?.puzzlePointOnScreen, let top = NSScreen.screens.first?.frame.maxY

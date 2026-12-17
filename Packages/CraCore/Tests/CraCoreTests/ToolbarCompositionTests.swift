@@ -45,6 +45,14 @@ struct ToolbarCompositionTests {
         #expect(ToolbarComposition.urlPillGlyphWeight == ToolbarComposition.navigationGlyphWeight)
     }
 
+    /// The Little Window's puzzle piece and Copy Link take the address pill's medium, where they were regular and read
+    /// thinner than the main window's toolbar and sidebar (ikoshura, PR #1905).
+    @Test
+    func theLittleWindowsButtonsTakeTheAddressPillsWeight() {
+        #expect(ToolbarComposition.littleWindowGlyphWeight == .medium)
+        #expect(ToolbarComposition.littleWindowGlyphWeight == ToolbarComposition.urlPillGlyphWeight)
+    }
+
     typealias T = ToolbarComposition
 
     private func bar(_ kind: T.Kind, split: Bool = false, sidebar: Bool = false, focused: Bool = true, hovered: Bool = false,

@@ -133,6 +133,9 @@ extension LittleWindowController {
 
     /// cra://debug?littleExtensions=<label>: the puzzle piece (shown or not), the menu's readout, its frame against
     /// the window's (x from the left, y down from the top), after `press` (the puzzle's click) or `run=<id>`.
+    /// cra://debug?littleGlyphs: the weights the toolbar's puzzle piece and Copy Link are drawn in (PR #1905).
+    var debugGlyphs: String { (shell.toolbarHost as? LittleToolbarView)?.debugGlyphs ?? "none" }
+
     func debugExtensions(press: Bool, click: String?, run: String?) -> String {
         var did = ""
         if let click {

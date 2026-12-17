@@ -51,15 +51,15 @@ final class LittleToolbarView: NSView {
             + "labelPadlock=\(labelPadlock.isHidden ? 0 : 1) chipLeftOfAddress=\(!profileChip.isHidden && profileChip.frame.maxX <= address ? 1 : 0) "
             + "puzzleX=\(puzzle.isHidden ? "-" : "\(Int(puzzle.frame.midX))")"
     }
+    /// For `cra://debug?littleGlyphs`: the weights the puzzle piece and Copy Link are drawn in (PR #1905).
+    var debugGlyphs: String { "puzzle=\(puzzle.weight.rawValue) link=\(link.weight.rawValue)" }
     /// The colours the strip is drawn in, from the page's colour and the Mac's appearance.
     private var tones: LittleChromeTones?
     /// Told the strip's colours, for the window behind the page's rim and its traffic lights; at once when set.
     var onStrip: ((LittleChromeTones) -> Void)? { didSet { if let tones { onStrip?(tones) } } }
     private let urlLabel = NSTextField.sidebarLabel(size: 13)
-    private let puzzle = LittleIconView(symbol: "puzzlepiece.extension", size: 15,
-                                       weight: ToolbarComposition.urlPillGlyphWeight.nsWeight)
-    private let link = LittleIconView(symbol: "link", size: 14,
-                                      weight: ToolbarComposition.urlPillGlyphWeight.nsWeight)
+    private let puzzle = LittleIconView(symbol: "puzzlepiece.extension", size: 15, weight: ToolbarComposition.littleWindowGlyphWeight)
+    private let link = LittleIconView(symbol: "link", size: 14, weight: ToolbarComposition.littleWindowGlyphWeight)
     private let profileChip = LittleProfileChip()
     private let openButton = NSView()
     private let openPart = NSView()
@@ -387,6 +387,8 @@ final class LittleProfileChip: NSView {
 /// Icon in the pill: 26pt hover square, brighter glyph.
 private final class LittleIconView: NSView {
     private let glyph = NSImageView()
+    /// The weight its glyph is drawn in.
+    let weight: ToolbarComposition.GlyphWeight
     var hovered = false { didSet { paint() } }
     var tones: LittleChromeTones? { didSet { paint() } }
 
@@ -396,12 +398,13 @@ private final class LittleIconView: NSView {
         layer?.backgroundColor = hovered ? NSColor(tones.iconHover).cgColor : nil
     }
 
-    init(symbol: String, size: CGFloat, weight: NSFont.Weight = .regular) {
+    init(symbol: String, size: CGFloat, weight: ToolbarComposition.GlyphWeight) {
+        self.weight = weight
         super.init(frame: NSRect(x: 0, y: 0, width: 26, height: 26))
         wantsLayer = true
         layer?.cornerRadius = 6
         layer?.cornerCurve = .continuous
-        glyph.image = SidebarSymbols.image(symbol, size: size, weight: weight)
+        glyph.image = SidebarSymbols.image(symbol, size: size, weight: weight.nsWeight)
         glyph.imageScaling = .scaleNone
         glyph.frame = bounds
         glyph.autoresizingMask = [.width, .height]

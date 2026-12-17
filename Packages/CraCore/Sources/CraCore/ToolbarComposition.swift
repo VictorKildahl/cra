@@ -51,6 +51,9 @@ public struct ToolbarComposition: Equatable, Sendable {
     /// regular, they read thinner than the navigation (#1475), and the bar's own address field already draws its link
     /// medium. Their sizes (14 and 15 pt) stay.
     public static let urlPillGlyphWeight: GlyphWeight = navigationGlyphWeight
+    /// The Little Window's puzzle piece and Copy Link take the address pill's weight, as the main window's buttons do:
+    /// regular, they read thinner than the main toolbar's and the sidebar's (ikoshura, PR #1905).
+    public static let littleWindowGlyphWeight: GlyphWeight = urlPillGlyphWeight
 
     /// An SF Symbol weight, so the app decides the drawing from CraCore without importing AppKit.
     public enum GlyphWeight: String, Equatable, Sendable { case regular, medium, semibold, bold, heavy }
