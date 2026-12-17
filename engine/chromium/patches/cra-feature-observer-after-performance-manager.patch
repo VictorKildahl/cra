@@ -1,0 +1,27 @@
+diff --git a/components/performance_manager/performance_manager_feature_observer_client.cc b/components/performance_manager/performance_manager_feature_observer_client.cc
+--- a/components/performance_manager/performance_manager_feature_observer_client.cc
++++ b/components/performance_manager/performance_manager_feature_observer_client.cc
+@@ -7,6 +7,7 @@
+ #include "components/performance_manager/graph/frame_node_impl.h"
+ #include "components/performance_manager/performance_manager_impl.h"
+ #include "components/performance_manager/public/graph/process_node.h"
++#include "components/performance_manager/public/performance_manager.h"
+ 
+ namespace performance_manager {
+ 
+@@ -15,6 +16,15 @@
+ void OnChangeNodeUsing(content::GlobalRenderFrameHostId id,
+                        blink::mojom::ObservedFeatureType feature_type,
+                        bool is_using) {
++  // Cra: at quit Chrome tears the performance manager down before the
++  // profiles. A profile still waiting to be destroyed then closes its
++  // extension's offscreen document, whose frame lets go of a blocking
++  // IndexedDB lock and lands here: GetGraphImpl() CHECKed (a 1.0.1 crash
++  // report, crash-feature-observer-after-performance-manager). With no
++  // graph, there is no node to tell.
++  if (!PerformanceManager::IsAvailable()) {
++    return;
++  }
+   GraphImpl* graph = PerformanceManagerImpl::GetGraphImpl();
+ 
+   FrameNodeImpl* frame_node = graph->GetFrameNodeById(

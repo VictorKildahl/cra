@@ -8,8 +8,8 @@ final class LittleShellView: NSView {
     let page = NSView()
     let headerBannerView = HeaderOverrideBannerView()
     let headerStripView = HeaderOverrideStripView()
-    private var headerBannerSummary: BrowserHeaders.BannerSummary?
-    private var headerBannerDismissed = false
+    private(set) var headerBannerSummary: BrowserHeaders.BannerSummary?
+    private(set) var headerBannerDismissed = false
     /// Reports the page area (window coordinates) so a Chrome-style page window can follow it.
     var onPageFrame: ((NSRect) -> Void)?
     var onHover: ((LittleHover) -> Void)?

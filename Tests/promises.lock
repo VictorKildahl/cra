@@ -4066,6 +4066,8 @@ crash-chromium-dialog-bubble-ping-pong Tests/Scenarios/chromium-dialog-bubble-pi
 crash-clear-browsing-data-cancel Tests/Scenarios/clear-browsing-data-cancel.scenario  3b19c444be85
 crash-closing-host-gets-page Tests/Scenarios/engine-host-closes-page-added.scenario  1d800cd68ef5
 crash-code-sign-clone-cleanup-after-update Tests/Scenarios/code-sign-clone-off.scenario  71b6712408c5
+crash-command-bar-undo-after-close Tests/FieldTypingUndoTests.swift::undoAfterTheBarIsGoneDoesNothing  c8aff5f0a254
+crash-command-bar-undo-after-close Tests/Scenarios/home-page-undo-after-search.scenario  ed2de0743143
 crash-date-compare-27-2-beta Packages/CraCore/Tests/CraCoreTests/DateComparisonTests.swift::craCoreDoesNotCallFoundationsNewDateOperators  6e84c54a16dc
 crash-date-compare-27-2-beta Packages/CraCore/Tests/CraCoreTests/DateComparisonTests.swift::sameAnswersAsLessOrEqual  f96304d548b2
 crash-deleted-profile-launch Tests/Scenarios/deleted-profile-launch.scenario  d7f012c9cd01
@@ -4082,6 +4084,7 @@ crash-extension-popup-alert Tests/Scenarios/extension-popup-alert.scenario  6c14
 crash-extension-remove-other-profile Packages/CraCore/Tests/CraCoreTests/SharedExtensionsTests.swift::removeUninstallsFromTheMenusProfile  69bdd3a4e3e7
 crash-extension-remove-other-profile Tests/Scenarios/extension-remove-other-profile.scenario  ea8e3444b73b
 crash-extensions-renderer-reused-on-exit Tests/Scenarios/extensions-renderer-reused-on-exit.scenario  d08af40f6a0a
+crash-feature-observer-after-performance-manager Tests/Scenarios/offscreen-indexeddb-quit.scenario  c05a264142e8
 crash-fedcm-dialog Tests/Scenarios/fedcm-sign-in-dialog.scenario  d1ccf325b5a7
 crash-first-responder-after-resigning Tests/Scenarios/appkit-first-responder-exception.scenario  b8e1773493da
 crash-floating-lights-window-gone Tests/FloatingSidebarTests.swift::buttonsOutliveTheirWindow  4bfd0761418c

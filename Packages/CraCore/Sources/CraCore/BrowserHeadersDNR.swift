@@ -298,11 +298,15 @@ extension BrowserHeaders {
         return components.string ?? String(raw.prefix(200))
     }
 
-    /// Formats a conflict or user-abort notice appended on the agent's next tool response.
+    /// Formats a conflict, pause/resume, or user-abort notice appended on the agent's next tool response.
     public static func formatNotice(_ notice: Notice) -> String {
         switch notice {
         case .abortedByUser:
-            return "[browser_headers notice] User clicked Abort on the browser header-override banner and cleared all active header overrides. Re-apply with browser_headers if needed."
+            return "[browser_headers notice] User clicked Abort on the browser header-override banner and cleared active header overrides. Re-apply with browser_headers if needed."
+        case .pausedByUser:
+            return "[browser_headers notice] User paused active header overrides from the browser banner. Stored rules will not apply until resumed."
+        case .resumedByUser:
+            return "[browser_headers notice] User resumed header overrides from the browser banner."
         case .conflict(let conflicts, let networkExtensions):
             var lines: [String] = [
                 "[browser_headers conflict warning] Observed wire-level headers did not match active browser_headers rules (likely overwritten or blocked by another extension or proxy):"
