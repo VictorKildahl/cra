@@ -1224,7 +1224,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     var littleWindowSwitch: Bool { store.settings.littleWindowOnOptionCommandClick && !isIncognito }
 
     /// Opens a link where its click's keys asked (WindowLinkClick, #1771), after the engine's call returns: the new
-    /// window makes a page of its own. The click is used up.
+    /// window makes a page of its own, a Little Window in its opener's container (#1751). The click is used up.
     private func follow(_ outcome: WindowLinkClick.Outcome, to url: String, from browser: CraBrowser) {
         PageLastClick.taken()
         CraLog.note("little window link: \(outcome) (\(isPeek ? "peek" : "little window"))")
@@ -1235,7 +1235,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             case .loadsHere: browser.loadURL(url)
             case .newWindow: self.app.openLink(url, in: .new, space: space, fromIncognito: incognito)
             case .splitWithTab: self.closeIntoSplit(url)
-            case .littleWindow: _ = self.app.openLittleWindow(url: url, space: space)
+            case .littleWindow: _ = self.app.openLittleWindow(url: url, opener: browser, space: space)
             }
         }
     }

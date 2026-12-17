@@ -3743,6 +3743,7 @@
 #1742  Packages/CraCore/Tests/CraCoreTests/SiteControlsGlyphTests.swift::twoSlidersWithRingKnobs  7c6d795570d8
 #1742  Tests/Scenarios/sidebar-site-controls-glyph.scenario  479f4999879d
 #1742  Tests/Scenarios/toolbar-site-controls-glyph.scenario  7d4ce4b26931
+#1751  Tests/Scenarios/peek-option-command-click-little-window.scenario  b0003ddb7bcf
 #1751  Tests/Scenarios/tab-container-split-little.scenario  4e55a1052288
 #1751  Tests/StoreTests.swift::aSplitPaneALinkOpensStaysInItsContainer  3e0792f04970
 #1752  Tests/Scenarios/tab-container-split-little.scenario  4e55a1052288
@@ -3803,7 +3804,7 @@
 #1771  Tests/Scenarios/little-window-click-keys.scenario  068202996e7b
 #1771  Tests/Scenarios/option-command-click-little-window-default.scenario  3bba334e98c8
 #1771  Tests/Scenarios/peek-option-click-split.scenario  fb98a334971a
-#1771  Tests/Scenarios/peek-option-command-click-little-window.scenario  7b846e315623
+#1771  Tests/Scenarios/peek-option-command-click-little-window.scenario  b0003ddb7bcf
 #1771  Tests/Scenarios/peek-shift-click-new-window.scenario  13f1014ebee3
 #1771  Tests/Scenarios/pinned-shift-command-click-tab.scenario  bb3d45346ac3
 #1772  Tests/Scenarios/settings-native-switches.scenario  8c985c0ae6bb
