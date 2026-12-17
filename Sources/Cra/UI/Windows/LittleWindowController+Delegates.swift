@@ -330,6 +330,7 @@ extension LittleWindowController {
 
     func browser(_ browser: CraBrowser, didFinishLoadingURL url: String, title: String, statusCode: Int) {
         browser.mainDocumentFinished()
+        app.watchVerificationFields(in: browser)
         state.isLoading = browser.showsPageLoading
         peekParent?.syncPeekAddress()
         guard !isIncognito else { return }

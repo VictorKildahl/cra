@@ -1,0 +1,61 @@
+# promise: #1768
+# Chromium's settings say Cra and leave Cra's own settings to Cra (Victor, 17 Dec 2026: "Rebrand it to Cra, and hide
+# settings that conflict"). chrome://settings/help is About Cra with Cra's logo, "Copyright … The Cra Authors", and
+# still credits the Chromium project in its license line, as a link (engine/chromium/rebrand_strings.py,
+# branding/theme). The rows Cra's Settings own are hidden (settings-cra-owns.patch): Warn before quitting, the
+# Default browser page, the default search engine, Always use secure connections, secure DNS, the download location
+# and Ask where to save (with the Downloads page) and Spell check. Kept: Mode (#630), Manage search engines (Cra's
+# picker opens it), the password leak check, the language list and Memory Saver, whose kept-active list is Cra's own
+# (#458). Read from the pages: a row on screen is 1, a hidden one 0, one not made at all none; a menu entry is 0 when
+# hidden. The logo is what chrome://theme serves at 2x: Cra's 64 px icon,
+# engine/chromium/branding/theme/default_200_percent/chromium/product_logo_32.png.
+budget rss=900 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://open?url=chrome://settings/help
+wait 4
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(r=>setTimeout(()=>{const all=[];const w=x=>{all.push(x);for(const c of [...(x.shadowRoot?x.shadowRoot.children:[]),...x.children])w(c)};w(document.documentElement);const v=p=>{const m=all.filter(p);return m.length?(m.some(e=>e.getClientRects().length>0)?1:0):'none'};const id=i=>v(e=>e.id===i);const pk=k=>v(e=>e.getAttribute('pref-key')===k);const mh=i=>{const m=all.filter(e=>e.id===i).filter(e=>e.getAttribute('role')==='menuitem');return m.length?(m.every(e=>e.hidden)?0:1):'none'};const a=all.find(e=>e.nodeName==='SETTINGS-ABOUT-PAGE').shadowRoot;const info=[...a.querySelectorAll('.info-section')];const link=info[1].querySelector('a');r('about page='+a.querySelector('settings-section').getAttribute('page-title')+' | title='+a.querySelector('.product-title').innerText.trim()+' | copyright='+info[0].innerText.trim().split('\\n').pop()+' | license='+info[1].innerText.trim()+' | link='+(link?link.textContent.trim()+' '+link.getAttribute('href'):'none'));},1000))","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"about page=About Cra \| title=Cra \| copyright=Copyright 20[0-9][0-9] The Cra Authors. All rights reserved. \| license=Cra is made possible by the Chromium open source project and other open source software. \| link=Chromium https://www.chromium.org/"
+
+# The logo, as chrome://theme serves it at 2x, read in its own tab (no page may fetch a chrome:// address, and a
+# canvas takes only a same-origin image's pixels): its size and two opaque pixels, Cra's cream where Chromium's logo
+# is blue (26,115,232 and 25,103,210 on -6).
+cra://open?url=chrome://theme/current-channel-logo@2x
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(r=>{const i=document.images[0];const go=()=>{try{const c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;const x=c.getContext('2d');x.drawImage(i,0,0);const p=(a,b)=>[...x.getImageData(a,b,1,1).data].join(',');r('logo '+c.width+'x'+c.height+' '+p(32,32)+' '+p(12,12))}catch(e){r('logo error '+e.message)}};i.complete?go():i.onload=go})","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"logo 64x64 237,219,183,255 241,225,193,255"
+
+cra://open?url=chrome://settings/appearance
+wait 4
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(r=>setTimeout(()=>{const all=[];const w=x=>{all.push(x);for(const c of [...(x.shadowRoot?x.shadowRoot.children:[]),...x.children])w(c)};w(document.documentElement);const v=p=>{const m=all.filter(p);return m.length?(m.some(e=>e.getClientRects().length>0)?1:0):'none'};const id=i=>v(e=>e.id===i);const pk=k=>v(e=>e.getAttribute('pref-key')===k);const mh=i=>{const m=all.filter(e=>e.id===i).filter(e=>e.getAttribute('role')==='menuitem');return m.length?(m.every(e=>e.hidden)?0:1):'none'};r('appearance quit='+pk('browser.confirm_to_quit')+' mode='+id('colorSchemeModeRow'));},1000))","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"appearance quit=0 mode=1"
+
+cra://open?url=chrome://settings/search
+wait 4
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(r=>setTimeout(()=>{const all=[];const w=x=>{all.push(x);for(const c of [...(x.shadowRoot?x.shadowRoot.children:[]),...x.children])w(c)};w(document.documentElement);const v=p=>{const m=all.filter(p);return m.length?(m.some(e=>e.getClientRects().length>0)?1:0):'none'};const id=i=>v(e=>e.id===i);const pk=k=>v(e=>e.getAttribute('pref-key')===k);const mh=i=>{const m=all.filter(e=>e.id===i).filter(e=>e.getAttribute('role')==='menuitem');return m.length?(m.every(e=>e.hidden)?0:1):'none'};r('search engine='+id('openDialogButton')+' manage='+id('enginesSubpageTrigger')+' menu: search='+mh('search')+' defaultBrowser='+mh('defaultBrowser')+' downloads='+mh('downloads')+' languages='+mh('languages'));},1000))","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"search engine=0 manage=1 menu: search=1 defaultBrowser=0 downloads=0 languages=1"
+
+cra://open?url=chrome://settings/defaultBrowser
+wait 4
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(r=>setTimeout(()=>{const all=[];const w=x=>{all.push(x);for(const c of [...(x.shadowRoot?x.shadowRoot.children:[]),...x.children])w(c)};w(document.documentElement);const v=p=>{const m=all.filter(p);return m.length?(m.some(e=>e.getClientRects().length>0)?1:0):'none'};const id=i=>v(e=>e.id===i);const pk=k=>v(e=>e.getAttribute('pref-key')===k);const mh=i=>{const m=all.filter(e=>e.id===i).filter(e=>e.getAttribute('role')==='menuitem');return m.length?(m.every(e=>e.hidden)?0:1):'none'};r('defaultBrowser page='+v(e=>e.nodeName==='SETTINGS-DEFAULT-BROWSER-PAGE'));},1000))","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"defaultBrowser page=(0|none)"
+
+cra://open?url=chrome://settings/security
+wait 4
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(r=>setTimeout(()=>{const all=[];const w=x=>{all.push(x);for(const c of [...(x.shadowRoot?x.shadowRoot.children:[]),...x.children])w(c)};w(document.documentElement);const v=p=>{const m=all.filter(p);return m.length?(m.some(e=>e.getClientRects().length>0)?1:0):'none'};const id=i=>v(e=>e.id===i);const pk=k=>v(e=>e.getAttribute('pref-key')===k);const mh=i=>{const m=all.filter(e=>e.id===i).filter(e=>e.getAttribute('role')==='menuitem');return m.length?(m.every(e=>e.hidden)?0:1):'none'};r('security https='+v(e=>e.id==='httpsFirstModeToggle'||e.id==='httpsOnlyModeToggle')+' dns='+v(e=>e.nodeName==='SETTINGS-SECURE-DNS')+' leak='+id('passwordsLeakToggle'));},1000))","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"security https=0 dns=0 leak=1"
+
+cra://open?url=chrome://settings/downloads
+wait 4
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(r=>setTimeout(()=>{const all=[];const w=x=>{all.push(x);for(const c of [...(x.shadowRoot?x.shadowRoot.children:[]),...x.children])w(c)};w(document.documentElement);const v=p=>{const m=all.filter(p);return m.length?(m.some(e=>e.getClientRects().length>0)?1:0):'none'};const id=i=>v(e=>e.id===i);const pk=k=>v(e=>e.getAttribute('pref-key')===k);const mh=i=>{const m=all.filter(e=>e.id===i).filter(e=>e.getAttribute('role')==='menuitem');return m.length?(m.every(e=>e.hidden)?0:1):'none'};r('downloads location='+id('changeDownloadsPath')+' ask='+pk('download.prompt_for_download'));},1000))","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"downloads location=(0|none) ask=(0|none)"
+
+cra://open?url=chrome://settings/languages
+wait 4
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(r=>setTimeout(()=>{const all=[];const w=x=>{all.push(x);for(const c of [...(x.shadowRoot?x.shadowRoot.children:[]),...x.children])w(c)};w(document.documentElement);const v=p=>{const m=all.filter(p);return m.length?(m.some(e=>e.getClientRects().length>0)?1:0):'none'};const id=i=>v(e=>e.id===i);const pk=k=>v(e=>e.getAttribute('pref-key')===k);const mh=i=>{const m=all.filter(e=>e.id===i).filter(e=>e.getAttribute('role')==='menuitem');return m.length?(m.every(e=>e.hidden)?0:1):'none'};r('languages spell='+id('enableSpellcheckingToggle')+' list='+id('languagesSection'));},1000))","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"languages spell=0 list=1"
+
+cra://open?url=chrome://settings/performance
+wait 4
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(r=>setTimeout(()=>{const all=[];const w=x=>{all.push(x);for(const c of [...(x.shadowRoot?x.shadowRoot.children:[]),...x.children])w(c)};w(document.documentElement);const v=p=>{const m=all.filter(p);return m.length?(m.some(e=>e.getClientRects().length>0)?1:0):'none'};const id=i=>v(e=>e.id===i);const pk=k=>v(e=>e.getAttribute('pref-key')===k);const mh=i=>{const m=all.filter(e=>e.id===i).filter(e=>e.getAttribute('role')==='menuitem');return m.length?(m.every(e=>e.hidden)?0:1):'none'};r('performance memorySaver='+pk('performance_tuning.high_efficiency_mode.state'));},1000))","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"performance memorySaver=1"

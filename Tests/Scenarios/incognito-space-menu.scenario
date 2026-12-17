@@ -9,7 +9,7 @@ cra://open?url=${PAGE}?n=normal
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1
 cra://debug?spaceMenu=normal
-expect-log space menu normal: Change Space Icon…\|Rename Space…\|Edit Theme Color…\|Set Profile ▸\|Search Engine ▸\|──\|.*Live Folders ▸\|──\|Export .*\|Delete Space$
+expect-log space menu normal: Change Space Icon…\|Rename Space…\|Edit Theme Color…\|Set Profile ▸\|Default Container ▸\|Search Engine ▸\|──\|.*Live Folders ▸\|──\|Export .*\|Delete Space$
 cra://action/newIncognitoWindow
 wait 2
 cra://debug?spaceMenu=incognito&window=incognito

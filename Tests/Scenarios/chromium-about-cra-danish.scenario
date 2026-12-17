@@ -1,0 +1,13 @@
+# promise: #1768
+# chrome://settings/help says Cra in Danish too: the rebrand changed the English of every message that named
+# Chromium, and with it the id grit finds each translation by, so rebrand_strings.py gives every translation the new
+# id. Had it not, Danish would show the new English ("About Cra"). macOS's language is Danish for Cra alone.
+budget rss=900 stalls50=10
+arg -AppleLanguages
+arg (da)
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://open?url=chrome://settings/help
+wait 4
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(r=>setTimeout(()=>{const all=[];const w=x=>{all.push(x);for(const c of [...(x.shadowRoot?x.shadowRoot.children:[]),...x.children])w(c)};w(document.documentElement);const v=p=>{const m=all.filter(p);return m.length?(m.some(e=>e.getClientRects().length>0)?1:0):'none'};const id=i=>v(e=>e.id===i);const pk=k=>v(e=>e.getAttribute('pref-key')===k);const mh=i=>{const m=all.filter(e=>e.id===i).filter(e=>e.getAttribute('role')==='menuitem');return m.length?(m.every(e=>e.hidden)?0:1):'none'};const a=all.find(e=>e.nodeName==='SETTINGS-ABOUT-PAGE').shadowRoot;const info=[...a.querySelectorAll('.info-section')];const link=info[1].querySelector('a');r('about page='+a.querySelector('settings-section').getAttribute('page-title')+' | title='+a.querySelector('.product-title').innerText.trim()+' | copyright='+info[0].innerText.trim().split('\\n').pop()+' | license='+info[1].innerText.trim()+' | link='+(link?link.textContent.trim()+' '+link.getAttribute('href'):'none'));},1000))","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"about page=Om Cra \| title=Cra \| copyright=Copyright 20[0-9][0-9] Forfatterne bag Cra. Alle rettigheder forbeholdes. \| license=Cra er realiseret ved .*Chromium-open source-projektet .* \| link=Chromium https://www.chromium.org/"

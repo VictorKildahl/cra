@@ -1506,7 +1506,7 @@ extension MCPServer {
             reply = ["tabId": pane.id.uuidString, "status": "opened", "selected": select,
                      "splitId": split.id.uuidString, "paneTabIds": panes]
         } else {
-            let tab = app.store.createTab(url: url, in: space, select: select, window: window.windowID)
+            let tab = app.store.createTab(url: url, in: space, select: select, window: window.windowID, fresh: true)
             tabID = tab.id
             reply = ["tabId": tab.id.uuidString, "status": "opened", "selected": select]
         }

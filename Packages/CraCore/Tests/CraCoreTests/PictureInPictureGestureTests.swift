@@ -30,6 +30,17 @@ struct PictureInPictureGestureTests {
         }
     }
 
+    /// A point outside the window is on no edge: the cursor there is the arrow. Every point left of the window or below it
+    /// counted as on its left or bottom edge, so an update after the pointer had left (onto Cra's window, after a click on
+    /// the PiP window) put a resize cursor back and it stayed until the next click (#1883).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1883")) func aPointOutsideIsOnNoEdge() {
+        let size = window.size
+        for (x, y) in [(-1, 220), (-300, -40), (391, -1), (391, 441), (783, 220), (900, 500), (-5, 438)] as [(CGFloat, CGFloat)] {
+            #expect(PictureInPictureGesture.edge(at: CGPoint(x: x, y: y), in: size) == .none, "\(x), \(y)")
+        }
+        #expect(PictureInPictureGesture.edge(at: CGPoint(x: 0, y: 220), in: size) == .left, "the window's own first column is still its edge")
+    }
+
     /// A click carries a little drift; under 3 pt it moves and resizes nothing, from the middle
     /// or from an edge.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/134")) func aClickThatDriftsMovesNothing() {

@@ -22,6 +22,12 @@ extension AppDelegate {
             globalHotkey?.debugPress()
             return true
         }
+        // axTabValue=1: an assistive app sets a text range as the value of the shown page's first role=tab element
+        // (crash-accessibility-tab-set-selection): "page tab value: set on <title>|no tab".
+        if dict["axTabValue"] == "1" {
+            PageAccessibilityProbe.setRangeOnFirstTab { CraLog.note($0) }
+            return true
+        }
         // refreshSwap=<label>[&reset=1]: the last ↻ ⇄ ✕ swap's duration and timing curve, or "none" since a reset (#1733).
         if let label = dict["refreshSwap"] {
             if dict["reset"] == "1" { SymbolSwapLog.last = "none" }
@@ -683,6 +689,12 @@ extension AppDelegate {
                 let on = sheet === window ? "browser" : sheet === panel ? "panel" : sheet == nil ? "none" : "other"
                 CraLog.note("dialog over floating \(label): on=\(on) frame kept=\(window.frame == before ? 1 : 0)")
             }
+            return true
+        }
+        // verificationSheet=<code>: the AutoFill Verification Code sheet's field holds <code> and its Fill is pressed, as
+        // typing a code and Return does (a test copy's sheet never takes the keys). Logs "verification sheet: field=0|1".
+        if let code = dict["verificationSheet"] {
+            CraLog.note("verification sheet: field=\(debugFillVerificationSheet(code) ? 1 : 0)")
             return true
         }
         // answerDialog=<button>: presses that button of the open dialog sheet and logs its title and

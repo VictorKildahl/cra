@@ -14,6 +14,7 @@ safe-browsing-update-interval.patch
 safe-browsing-launch-update.patch
 settings-no-on-startup.patch
 settings-like-arc.patch
+settings-cra-owns.patch
 speech-on-device.patch
 webauthn-keychain-access-group.patch
 extension-install-ui-null-tab.patch
@@ -114,3 +115,5 @@ cra-returning-page-loads-fresh.patch
 cra-adaptive-dark-mode.patch
 cra-tabs-shown-index.patch
 cra-secure-input-field-blur.patch
+cra-accessibility-selection-no-node.patch
+cra-helper-framework-gone.patch

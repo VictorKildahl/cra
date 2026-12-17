@@ -220,11 +220,34 @@ final class FloatingSidebarController {
         }
         guard covers != sheetCover.covering else { return }
         sheetCover.covering = covers
+        dimEdge(animated: animated)
         if covers { sheetCover.alphaValue = 0 }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = animated ? FloatingSidebarUnderSheet.fade : 0
             sheetCover.animator().alphaValue = covers ? 1 : 0
         }
+    }
+
+    /// The outline's white: the panel layer's border draws over the cover, so under a sheet it takes the grey white turns
+    /// to under the dim, as the rest of the sidebar does (#1841, ikoshura).
+    private var edgeWhite: Double {
+        guard sheetCover.covering else { return 1 }
+        let dark = window.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        return FloatingSidebarUnderSheet.dimmedEdgeWhite(dark: dark)
+    }
+
+    /// Moves the outline to its white or its dimmed grey, keeping its alpha, alongside the cover's fade.
+    private func dimEdge(animated: Bool) {
+        guard let layer = slider.layer, let current = layer.borderColor else { return }
+        let target = NSColor(white: edgeWhite, alpha: current.alpha).cgColor
+        if animated {
+            let fade = CABasicAnimation(keyPath: "borderColor")
+            fade.fromValue = layer.presentation()?.borderColor ?? current
+            fade.toValue = target
+            fade.duration = FloatingSidebarUnderSheet.fade
+            layer.add(fade, forKey: "sheetEdge")
+        }
+        layer.borderColor = target
     }
 
     /// For a scenario: the cover as it stands and what a click at the sidebar's middle reaches (#1519).
@@ -235,7 +258,10 @@ final class FloatingSidebarController {
             let middle = slider.convert(NSPoint(x: slider.bounds.midX, y: slider.bounds.midY), to: content.superview)
             hit = content.hitTest(middle).map { $0 === sheetCover ? "cover" : "sidebar" } ?? "none"
         }
-        return "cover=\(sheetCover.covering ? "on" : "off") alpha=\(String(format: "%.2f", alpha)) hit=\(hit)"
+        // The outline's grey: white while nothing covers the sidebar, dimmed with it under a sheet (#1841).
+        let edge = slider.layer?.borderColor?.components?.first ?? 1
+        return "cover=\(sheetCover.covering ? "on" : "off") alpha=\(String(format: "%.2f", alpha)) hit=\(hit) "
+            + "edge=\(String(format: "%.2f", edge))"
     }
 
     /// Whether Cra is the active app, as the activation notifications last said.
@@ -1259,7 +1285,7 @@ final class FloatingSidebarController {
         let edgeDark = SidebarBackdrop.floatingMaterialDark(paletteDark: pal.isDark, overMaterial: pal.solid, lightMaterial: pal.lightMaterial)
         let edge = SidebarBackdrop.floatingEdgeAlpha(dark: edgeDark, enabled: outline())
         slider.layer?.borderWidth = edge > 0 ? SidebarBackdrop.floatingEdgeWidth : 0
-        slider.layer?.borderColor = NSColor(white: 1, alpha: edge).cgColor
+        slider.layer?.borderColor = NSColor(white: edgeWhite, alpha: edge).cgColor
         let line = "\(dark ? "dark" : "light") material, lift \(String(format: "%.2f", amount)), "
             + "text \(pal.isDark ? "light" : "dark"), docked=\(docked == nil ? 0 : 1)"
             + ", mix=\(groundsMix ? 1 : 0), vibrant=\(material.vibrant ? 1 : 0)"

@@ -3,7 +3,7 @@
 engine/chromium/patches/series and the startup hooks below, into a Chromium checkout. Run by apply.sh.
 
 Every file the series or a hook changes is rebuilt from Chrome's own copy (the checkout's HEAD): the patches go on in
-the series' order in a scratch folder, then the hooks, and only a file that comes out different is written to the
+the series' order in a scratch folder, then the hooks and the product strings' rebrand (rebrand_strings.py), and only a file that comes out different is written to the
 checkout. So a second run writes nothing and rebuilds nothing, and a patch whose lines a later patch changes doesn't
 stop it. apply.sh used to ask each patch whether it was already in (`git apply --reverse --check`); a patch whose
 context a later one edits answers no, and apply.sh then stopped on an engine tree it had made itself (30 Nov 2026:
@@ -18,6 +18,8 @@ import sys
 import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))  # python3 -I leaves the script's folder out
+import rebrand_strings  # noqa: E402
 
 
 def series(patches: pathlib.Path) -> list[pathlib.Path]:
@@ -97,10 +99,21 @@ def hook(work: pathlib.Path) -> None:
         p.write_text(s[:j + len(anchor)] + '      "//cra:core",\n' + s[j + len(anchor):])
 
 
-def pristine(src: pathlib.Path, path: str) -> bytes | None:
-    """Chrome's own copy of a file (the checkout's HEAD), or None for a file a patch adds."""
-    r = subprocess.run(["git", "-C", str(src), "show", f"HEAD:{path}"], capture_output=True)
-    return r.stdout if r.returncode == 0 else None
+def pristine(src: pathlib.Path, paths: list[str]) -> dict[str, bytes | None]:
+    """Chrome's own copy of each file (the checkout's HEAD), None for a file a patch adds. One git for all of them:
+    a git a file took 0.2 s in Chromium's checkout, 80 s for the series and the translations."""
+    r = subprocess.run(["git", "-C", str(src), "cat-file", "--batch"], check=True, capture_output=True,
+                       input="".join(f"HEAD:{p}\n" for p in paths).encode())
+    out, at = {}, 0
+    for path in paths:
+        end = r.stdout.index(b"\n", at)
+        header = r.stdout[at:end].split()
+        if header[-1] == b"missing":
+            out[path], at = None, end + 1
+            continue
+        size = int(header[2])
+        out[path], at = r.stdout[end + 1:end + 1 + size], end + 1 + size + 1
+    return out
 
 
 def main() -> int:
@@ -116,11 +129,12 @@ def main() -> int:
     paths = set().union(*(touched(p) for p in patches)) if patches else set()
     if not args.no_hooks:
         paths |= {h[0] for h in HOOKS} | {BUILD_GN}
+        # Chromium's product strings and their translations say Cra (rebrand_strings.py).
+        paths |= set(rebrand_strings.files(lambda path: (pristine(src, [path])[path] or b"").decode("utf-8")))
 
     with tempfile.TemporaryDirectory() as tmp:
         work = pathlib.Path(tmp)
-        for path in paths:
-            data = pristine(src, path)
+        for path, data in pristine(src, sorted(paths)).items():
             if data is not None:
                 (work / path).parent.mkdir(parents=True, exist_ok=True)
                 (work / path).write_bytes(data)
@@ -135,6 +149,7 @@ def main() -> int:
                 return 1
         if not args.no_hooks:
             hook(work)
+            rebrand_strings.apply(work, rebrand_strings.grit_ids(src))
 
         for path in sorted(paths):
             made, target = work / path, src / path

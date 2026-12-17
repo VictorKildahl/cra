@@ -26,6 +26,15 @@ public enum FloatingSidebarUnderSheet {
         dark ? Dim(white: 0.135, alpha: 0.482) : Dim(white: 0.773, alpha: 0.616)
     }
 
+    /// The grey the sidebar's outline takes while the cover is up (#1841, ikoshura). The outline is the panel layer's border,
+    /// which Core Animation draws over every sublayer, the cover included, so it stayed white and bright under the dim.
+    /// White seen through the dim is `1 · (1 − alpha) + white · alpha`; a border of that grey with the outline's own
+    /// alpha, drawn over the cover, looks the same as the white outline under it, whatever the sidebar shows there.
+    public static func dimmedEdgeWhite(dark: Bool) -> Double {
+        let dim = dim(dark: dark)
+        return (1 - dim.alpha) + dim.white * dim.alpha
+    }
+
     /// How long the cover takes to come and go, as the sheet slides in and out.
     public static let fade: Double = 0.2
 }

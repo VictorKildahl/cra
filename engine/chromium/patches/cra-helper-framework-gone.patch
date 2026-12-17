@@ -1,0 +1,61 @@
+diff --git a/chrome/app/chrome_main.cc b/chrome/app/chrome_main.cc
+--- a/chrome/app/chrome_main.cc
++++ b/chrome/app/chrome_main.cc
+@@ -34,6 +34,10 @@
+ #if BUILDFLAG(IS_MAC)
+ #include "chrome/app/chrome_main_mac.h"
+ #include "chrome/common/mac/detect_inappropriate_exit.h"
++#include "base/base_paths.h"
++#include "base/files/file_path.h"
++#include "base/files/file_util.h"
++#include "base/path_service.h"
+ #endif
+ 
+ #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
+@@ -69,6 +73,35 @@
+   return *initial_command_line;
+ }
+ 
++#if BUILDFLAG(IS_MAC)
++// Cra: whether this child process (the browser passes --type) runs from a
++// versioned framework that has lost its files. That happens when Cra.app is
++// replaced while it runs (an update, brew reinstall) and a helper starts as
++// the old copy goes: its binary is already mapped, but its framework's folder
++// is gone, and it stopped on loading its own bundle ("Failed to load the
++// bundle", SetOverrideFrameworkBundlePath) or ICU's data (InitializeICU).
++// Crash reports from six helpers on 1.0.1's release day
++// (crash-helper-app-replaced). Its page can't start either way; Cra offers the
++// restart into the new copy.
++bool CraFrameworkGoneUnderHelper(const base::CommandLine& command_line) {
++  if (!command_line.HasSwitch(switches::kProcessType)) {
++    return false;
++  }
++  base::FilePath exe;
++  if (!base::PathService::Get(base::FILE_EXE, &exe)) {
++    return false;
++  }
++  // <framework>/Versions/<v>/Helpers/<helper>.app/Contents/MacOS/<helper>
++  base::FilePath version =
++      exe.DirName().DirName().DirName().DirName().DirName();
++  if (version.DirName().BaseName().value() != "Versions") {
++    return false;
++  }
++  return !base::PathExists(
++      version.Append("Resources").Append("icudtl.dat"));
++}
++#endif  // BUILDFLAG(IS_MAC)
++
+ }  // namespace
+ 
+ const base::CommandLine& GetInitialBrowserCommandLine() {
+@@ -180,6 +213,10 @@
+ 
+ #if BUILDFLAG(IS_MAC)
+   chrome::InitializeExitSixtyNineDetector();
++  // Cra: exits quietly, before Chrome's checks on its bundle would stop it.
++  if (CraFrameworkGoneUnderHelper(*command_line)) {
++    return CHROME_RESULT_CODE_MISSING_DATA;
++  }
+   SetUpBundleOverrides();
+ #endif
+ 

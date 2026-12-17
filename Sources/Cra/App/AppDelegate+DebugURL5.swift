@@ -16,6 +16,15 @@ extension AppDelegate {
             if let t { store.selectTab(t, window: target.windowID) } else { CraLog.note("selectTab: no tab \(v)") }
             return true
         }
+        // focusSpace=<title>&window=<n> (#1802): that browser window (oldest first) switches to the space, as a swipe in its
+        // sidebar does.
+        if let title = dict["focusSpace"] {
+            if let id = store.orderedSpaces.first(where: { $0.title == title })?.id {
+                let target = debugWindow(dict)
+                store.focusSpace(id, window: target.windowID)
+            } else { CraLog.note("focusSpace: no space \(title)") }
+            return true
+        }
         // pagesElsewhere=<label> (#1499): each browser window (oldest first), the pages it shows live and those it shows
         // as a blurred snapshot because another window has them: "pages elsewhere <label>: w0 live=n=one blurred=- | w1 …",
         // each page by its address's query.

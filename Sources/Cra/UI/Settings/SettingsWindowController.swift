@@ -212,8 +212,9 @@ final class SettingsWindowController: NSWindowController {
 }
 
 /// Takes neither the keyboard nor main while Cra comes forward for a press on Picture in Picture's window, as the
-/// browser windows do (#1411): AppKit raised it then, over the app the user was in. The covered one is out of sight
-/// meanwhile (BrowserWindowsBehind); this keeps AppKit from picking one that isn't, such as one on another Space.
+/// browser windows do (#1411): AppKit raised it then, over the app the user was in. The covered one goes back behind
+/// that app as the activation lands (BrowserWindowsBehind); this keeps AppKit from picking one that isn't covered, such
+/// as one on another Space.
 final class SettingsWindow: NSWindow {
     override var canBecomeKey: Bool { !CraWindow.stayBehindWhileComingForward && super.canBecomeKey }
     override var canBecomeMain: Bool { !CraWindow.stayBehindWhileComingForward && super.canBecomeMain }
