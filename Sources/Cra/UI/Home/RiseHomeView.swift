@@ -103,7 +103,8 @@ final class RiseHomeView: HomeDesignView {
         target.setAccessibilityRole(.button)
         target.setAccessibilityLabel("Search or enter address")
         bar.addSubview(target)
-        glyph.image = SidebarSymbols.addressImage("magnifyingglass", size: 18)
+        // Arc's short-handled glass, as the ⌘T bar's (#1400, #1441), at the size setGlyph draws it.
+        glyph.image = SidebarSymbols.addressImage("magnifyingglass", size: 15)
         glyph.imageScaling = .scaleNone
         bar.addSubview(glyph)
         placeholderLabel.font = .systemFont(ofSize: 17, weight: .medium)
