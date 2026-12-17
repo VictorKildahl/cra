@@ -46,6 +46,26 @@ public struct DialogActions: Equatable, Sendable {
         return index == cancelIndex ? "ESC" : ""
     }
 
+    public enum KeyOutcome: Equatable, Sendable {
+        /// The button at this index is pressed.
+        case press(Int)
+        /// The key is the dialog's, but it has no button for it.
+        case swallow
+    }
+
+    /// What a key press does before the dialog's field sees it: Return or Enter presses the default button and Esc
+    /// the cancel button, with none of ⇧⌃⌥⌘ held. `hasMarkedText`: the field holds an input method's unfinished
+    /// text (a word in kana before it is converted). That Return commits the word and that Esc cancels it, as in
+    /// any text field, so the dialog leaves the key to the field. nil: the key goes on to the field.
+    public func keyOutcome(keyCode: UInt16, modifiers: UInt, hasMarkedText: Bool) -> KeyOutcome? {
+        guard !hasMarkedText, KeyChord.Modifiers(rawValue: modifiers).isDisjoint(with: [.shift, .control, .option, .command]) else { return nil }
+        switch keyCode {
+        case 36, 76: return defaultIndex.map(KeyOutcome.press) ?? .swallow
+        case 53: return cancelIndex.map(KeyOutcome.press) ?? .swallow
+        default: return nil
+        }
+    }
+
     /// `held`: the default action is off for now, as Add Extension is for the install sheet's first half second (#998).
     public func isEnabled(at index: Int, input: String?, requiresInput: Bool, held: Bool = false) -> Bool {
         index != defaultIndex || !held && (!requiresInput || !(input ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

@@ -325,6 +325,12 @@ extension AppDelegate {
             CraLog.note(ChromiumDialogs.move(to: NSPoint(x: p[0], y: p[1])))
             return true
         }
+        // chromiumDialogBubble=1: one of Chromium's windows shown as a dialog, then as a toolbar bubble, then moved
+        // (crash-chromium-dialog-bubble-ping-pong): "Chromium dialog bubble: depth=<n> framed=<0|1> bubble=<0|1>".
+        if dict["chromiumDialogBubble"] == "1" {
+            ChromiumDialogs.debugDialogTurnsBubble { CraLog.note($0) }
+            return true
+        }
         if let button = dict["chromiumDialogs"] {
             CraLog.note(ChromiumDialogs.readout())
             if button != "1" { CraLog.note(ChromiumDialogs.press(button)) }
