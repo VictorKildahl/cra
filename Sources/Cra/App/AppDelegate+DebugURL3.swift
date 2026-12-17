@@ -543,6 +543,13 @@ extension AppDelegate {
         if let step = dict["littleCard"] { littleWindows.last?.debugCardStep(step); return true }
         // littleToolbar=<command>: the newest Little Window's floating toolbar, see debugToolbar (#435).
         if let command = dict["littleToolbar"] { littleWindows.last?.debugToolbar(command); return true }
+        // littleWindowZoom=<label>: a click on the last Little Window's green button (#1849).
+        if let label = dict["littleWindowZoom"] {
+            let button = littleWindows.last?.window?.standardWindowButton(.zoomButton)
+            button?.performClick(nil)
+            CraLog.note("little window zoom \(label): \(button == nil ? "no button" : "clicked")")
+            return true
+        }
         // littleExtensions=<label>[&press=1][&click=puzzle][&run=<id>]: the newest Little Window's puzzle piece
         // and Arc's extensions menu under it (#1157).
         if let label = dict["littleExtensions"] {
