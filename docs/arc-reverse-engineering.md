@@ -6142,6 +6142,15 @@ Observed live in Arc 1.173.1 (90936), Chromium 157.0.8103.79, with window record
   lines behind it and never their fill. Lines are 8 units wide (1.75 pt).
 - [O recording, 20 Nov, 4096-px screen recording of Arc 1.174 and of CraDev] Cra's frames against Arc's
   at 20 a second from each selection's start: the same poses frame for frame.
+- [O recording, 17 Dec 2026, Arc 1.177, 1× and 2×] Both edges of the photos and cards stay rounded
+  as they turn. On the front card in Spaces at 2× the radii are about 2.8 pt outside and 1.6 pt
+  inside. The download arrow is finer than its ring. The pen doubles back twice inside the canvas,
+  even when it shrinks. The brush sits at 45° and swings about the hole in its handle. Its bristles
+  trail the band on the return. Both sparks have rounded tips. When the archive lid lifts, the box
+  has a rounded top edge level with the ends of its sides.
+- Cra uses the system symbols `photo`, `arrow.down.circle`, `scribble`, `paintbrush`, `sparkle` and
+  `archivebox` as visual references. The Core Graphics drawings round the inside of a frame separately
+  from the outside. Cra approximates the flex of the bristles by turning them behind the band.
 - Cra: `LibraryRailTile` (looks, layout, the short-window column, the theme's two colours) and
   `LibraryRailIcons` (the timeline, the keys and the drawings) in CraCore, `LibraryRailIconView` and
   `LibraryRailButton` in the app; `cra://debug?libraryRail=<page>`, scenario library-rail-icons. The
