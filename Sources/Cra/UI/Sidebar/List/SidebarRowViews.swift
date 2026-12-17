@@ -435,6 +435,12 @@ final class SidebarGlyphButton: NSView {
         setHelp(help)
     }
 
+    /// Aligns the fill and its stroke on the same vertical pixel grid in a tab row.
+    func alignCloseMarkWithFill() {
+        pressFill.verticalAlignmentView = self
+        needsLayout = true
+    }
+
     /// Shows the tab row's ✕ / − (SidebarSymbols.closeMark) in place of the image.
     func setCloseMark(minus: Bool, help: String) {
         if mark == nil {
@@ -588,6 +594,21 @@ final class SidebarGlyphButton: NSView {
     /// The glyph's frame in this button, for the title row's readout (#876 measures glyphs, #1730 boxes).
     var glyphFrame: NSRect { glyph.frame }
 
+    /// Checks the drawn stroke against its fill when a row puts the button on a half point.
+    func debugCloseAlignment() -> String? {
+        guard let parent = superview, let mark, !mark.isHidden else { return nil }
+        let saved = frame
+        defer { frame = saved; needsLayout = true }
+        let windowCentre = parent.convert(CGPoint(x: frame.midX, y: frame.midY), to: nil)
+        let halfPoint = CGPoint(x: windowCentre.x, y: floor(windowCentre.y) + 0.5)
+        let centreY = parent.convert(halfPoint, from: nil).y
+        frame.origin.y += centreY - frame.midY
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        guard let path = mark.path else { return nil }
+        return String(format: "%.2f", abs(path.boundingBoxOfPath.midY - pressFill.layer.position.y))
+    }
+
     override func layout() {
         super.layout()
         // The fill takes the corners the button is given (7 pt, or the dock's 6).
@@ -603,14 +624,15 @@ final class SidebarGlyphButton: NSView {
             plusMark.path = SidebarPlusMark.path
             plusMark.contentsScale = window?.backingScaleFactor ?? 2
         }
+        let closeCentre = CGPoint(x: centre.x, y: pressFill.verticalAlignmentView == nil ? centre.y : pressFill.layer.position.y)
         if let separateMark {
             separateMark.frame = bounds
-            separateMark.path = SidebarSymbols.separateFromSplit(centre: centre)
+            separateMark.path = SidebarSymbols.separateFromSplit(centre: closeCentre)
             separateMark.contentsScale = window?.backingScaleFactor ?? 2
         }
         guard let mark else { return }
         mark.frame = bounds
-        mark.path = SidebarSymbols.closeMark(minus: markMinus, centre: centre)
+        mark.path = SidebarSymbols.closeMark(minus: markMinus, centre: closeCentre)
         mark.contentsScale = window?.backingScaleFactor ?? 2
     }
 
@@ -620,6 +642,7 @@ final class SidebarGlyphButton: NSView {
         mark?.contentsScale = window?.backingScaleFactor ?? 2
         separateMark?.contentsScale = window?.backingScaleFactor ?? 2
         plusMark?.contentsScale = window?.backingScaleFactor ?? 2
+        if pressFill?.verticalAlignmentView != nil { needsLayout = true }
     }
 
     override var mouseDownCanMoveWindow: Bool { false }
@@ -2054,6 +2077,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         let b = SidebarGlyphButton(symbol: "xmark", size: Self.closeSize, iconSize: 13, help: "", colors: colors,
                                    hoverFade: .tabRowButton) {}
         b.setCloseMark(minus: false, help: "")
+        b.alignCloseMarkWithFill()
         return b
     }()
     /// Arc's tab-row audio and close buttons draw 24 pt square fills (GitHub #139).
@@ -2822,6 +2846,7 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
         let b = SidebarGlyphButton(symbol: "xmark", size: SplitRowMetrics.button, iconSize: 13, help: "", colors: colors,
                                    hoverFade: .tabRowButton) {}
         b.setCloseMark(minus: false, help: "")
+        b.alignCloseMarkWithFill()
         b.isHidden = true
         addSubview(b)
         return b
@@ -3197,6 +3222,7 @@ final class SplitCellView: NSView, ArcTooltipTarget {
         b.layer?.cornerRadius = SplitRowMetrics.paneButtonRadius
         addSubview(b)
         close = b
+        b.alignCloseMarkWithFill()
         closeButton = button
         showCloseFace(option: NSEvent.modifierFlags.contains(.option))
         watchOption()
