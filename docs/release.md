@@ -383,10 +383,13 @@ are the controls. Details and Arc's original are in `docs/arc-reverse-engineerin
   `CRA_UPDATE_FEED=http://127.0.0.1:8889/appcast.xml` (and `CRA_UPDATE_IDLE_SECONDS=0` for
   the automatic restart) against a local appcast made with `CRA_UPDATE_URL=… scripts/appcast.sh`.
 - Copies from before the updater (0.1.0, 0.1.1) update once by hand: rerun the install line.
-- **Deltas (opt-in, off).** With `CRA_DELTA_PREV_APPS` (earlier `Cra.app` copies, one path a line) `appcast.sh`
-  writes a signed Sparkle binary delta from each to this build beside the zip and lists them in the item's
-  `<sparkle:deltas>`. No release sets it yet: the `.delta` files would have to be uploaded with the release too
-  (`appcast-feeds.py` copies items as they are, deltas included). `scripts/test-appcast-deltas.sh` covers both feeds.
+- **Deltas.** For each CPU, `release.sh` downloads the previous New and pinned Stable ZIPs once per
+  distinct version and checks their Sparkle signatures before extracting them. `appcast.sh` applies
+  each patch locally and signs only successful patches smaller than the full ZIP. The full ZIP
+  stays available for other builds and failed patches. Publish the `Cra*.delta` files alongside
+  the ZIPs and feeds (the workflow uploads `dist/*` and includes patches in `SHA256SUMS.txt`).
+  Set `CRA_DELTAS=0` to skip automatic downloads or supply `CRA_DELTA_PREV_APPS` with local app
+  paths, one per line. Test with `scripts/test-appcast-deltas.sh`.
 - **Fetching Sparkle** takes a kernel lock (`lockf` on `vendor/.sparkle.lock`), so the test suites `scripts/test.sh`
   runs side by side don't replace the folder under each other, and a killed fetch leaves no lock behind
   (`scripts/test-fetch-sparkle.sh`).

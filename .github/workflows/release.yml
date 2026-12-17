@@ -185,7 +185,8 @@ jobs:
           for f in Cra.dmg Cra.zip appcast.xml appcast-stable.xml Cra-Intel.dmg Cra-Intel.zip appcast-intel.xml appcast-stable-intel.xml; do
             [ -f "$f" ] || { echo "Missing $f" >&2; exit 1; }
           done
-          sha256sum Cra*.zip Cra*.dmg > SHA256SUMS.txt
+          shopt -s nullglob
+          sha256sum Cra*.zip Cra*.dmg Cra*.delta > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Upload artifacts

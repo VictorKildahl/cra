@@ -146,8 +146,14 @@ for ARCH in $ARCHS; do
     unset CRA_STABLE_FEED  # this release is Stable itself
   fi
   # Installed copies update from the zip; the appcast must sign the final one.
-  scripts/appcast.sh "build/dist/Cra$SUFFIX.zip" "$APP" "${CRA_RELEASE_NOTES:-}"
+  # A resumed run may have patches left from an earlier attempt.
+  rm -f "build/dist/Cra$SUFFIX-from-"*.delta
+  BASES="${CRA_DELTA_PREV_APPS:-}"
+  if [ -z "$BASES" ] && [ "${CRA_DELTAS:-1}" = 1 ]; then
+    BASES="$(scripts/delta-bases.sh "$STABLE_DIR/$ARCH" "$SUFFIX")"
+  fi
+  CRA_DELTA_PREV_APPS="$BASES" scripts/appcast.sh "build/dist/Cra$SUFFIX.zip" "$APP" "${CRA_RELEASE_NOTES:-}"
 done
-(cd build/dist && shasum -a 256 Cra*.zip Cra*.dmg > SHA256SUMS.txt)
+(cd build/dist && shopt -s nullglob && shasum -a 256 Cra*.zip Cra*.dmg Cra*.delta > SHA256SUMS.txt)
 echo "Release artifacts in build/dist:"
 ls -la build/dist
