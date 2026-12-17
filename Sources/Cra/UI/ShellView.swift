@@ -63,7 +63,7 @@ final class ShellView: NSView {
     private var peekGroundRelease: DispatchWorkItem?
     var hasPeekGround: Bool { !peekGround.isHidden }
 
-    func setPeekGround(_ color: NSColor?, scale: CGFloat = 1, after duration: TimeInterval, timing: CAMediaTimingFunction? = nil) {
+    func setPeekGround(_ color: NSColor?, scale: CGSize = CGSize(width: 1, height: 1), spring: PeekControlLook.Spring?) {
         peekGroundRelease?.cancel()
         peekGroundRelease = nil
         if let color {
@@ -71,15 +71,15 @@ final class ShellView: NSView {
             syncPeekGroundFill()
             peekGroundFill.backgroundColor = color.withAlphaComponent(1).cgColor
             peekGround.isHidden = false
-        } else if duration > 0 {
+        } else if let spring {
             let release = DispatchWorkItem { [weak self] in self?.peekGround.isHidden = true }
             peekGroundRelease = release
-            DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: release)
+            DispatchQueue.main.asyncAfter(deadline: .now() + PeekTransition.settles(spring), execute: release)
         } else {
             peekGround.isHidden = true
         }
         PeekTransition.scaleBackdrop(peekGround, around: CGPoint(x: peekGround.bounds.midX, y: peekGround.bounds.midY),
-                                     to: scale, duration: color == nil && duration == 0 ? 0 : duration, timing: timing)
+                                     to: scale, spring: spring)
     }
 
     private func syncPeekGroundFill(radius: CGFloat? = nil) {
@@ -90,11 +90,11 @@ final class ShellView: NSView {
         CATransaction.commit()
     }
 
-    /// `cra://debug?peekShown`: the card's ground behind a Peek, its size against the content area's, e.g.
-    /// "ground=0.985" (#1826); 0 without one.
-    var peekGroundScale: CGFloat {
-        guard hasPeekGround, let layer = peekGround.layer else { return 0 }
-        return CATransform3DGetAffineTransform(layer.sublayerTransform).a
+    /// `cra://debug?peekShown`: how far the card's ground behind a Peek draws in at its sides and at its top and bottom,
+    /// e.g. "9.0,9.0" (#1826); nil without one.
+    var peekGroundInset: CGSize? {
+        guard hasPeekGround, let layer = peekGround.layer else { return nil }
+        return PeekTransition.inset(of: layer)
     }
     /// Pane cards in pane order (one card, `noTabID`, when nothing is selected).
     private(set) var paneCards: [PaneCardView] = []

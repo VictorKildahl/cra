@@ -4690,6 +4690,9 @@ The page behind a Peek (#1826), from `Arc.WindowContentViewController` (0x100427
 - [I] Cra (`PeekLayout`): `pageScale` 0.985 both ways, so 10.4 pt in at the sides of a 1381 pt wide page and 5.5 pt at
   the top and bottom of a 736 pt tall one, where Arc's is 9 and 9 (0.987 × 0.976 at that size). `pageAlpha` 0.28
   against 0.3, and ease-out cubic over 0.18 s in and 0.2 s out against the two springs (95 % at 143 ms and 147 ms).
+  Since 17 Dec 2026 Cra takes Arc's: `pageInset` 9 on every side at any size, `pageAlpha` 0.3, and the page, its ground
+  and its fade on `backdropSpring` (0.225, 0.895) drawing back and `backdropReturnSpring` (0.245, 0.865) coming back
+  (#1826, scenarios peek-card-draws-back and peek-backdrop).
 
 Arc's spring presets:
 - [S] `ARCUI.SpringAnimationStyle` has seven cases, `firm`, `firmSlow`, `firmExtraSlow`, `firmFast`, `springy`,

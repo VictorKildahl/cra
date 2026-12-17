@@ -610,10 +610,9 @@ final class PeekTransition {
     /// this far ahead instead, held at their first frame until then.
     static let lead: CFTimeInterval = 0.03
 
-    /// The page behind a Peek drawn back to `scale` around `center` (the view's coordinates),
-    /// animated from wherever it is now.
-    static func scaleBackdrop(_ view: NSView, around center: CGPoint, to scale: CGFloat,
-                              duration: TimeInterval, timing: CAMediaTimingFunction?) {
+    /// The page behind a Peek drawn back to `scale` (across and down) around `center` (the view's coordinates), on
+    /// `spring` from wherever it is now; at once without one.
+    static func scaleBackdrop(_ view: NSView, around center: CGPoint, to scale: CGSize, spring: PeekControlLook.Spring?) {
         guard let layer = view.layer else { return }
         let anchor = CGPoint(x: layer.bounds.minX + layer.bounds.width * layer.anchorPoint.x,
                              y: layer.bounds.minY + layer.bounds.height * layer.anchorPoint.y)
@@ -622,18 +621,55 @@ final class PeekTransition {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.sublayerTransform = transform
-        if duration > 0 {
-            let animation = CABasicAnimation(keyPath: "sublayerTransform")
+        if let spring {
+            let animation = backdropAnimation("sublayerTransform", spring)
             animation.fromValue = NSValue(caTransform3D: from)
             animation.toValue = NSValue(caTransform3D: transform)
-            animation.duration = duration
-            animation.timingFunction = timing
             layer.add(animation, forKey: "peekBackdropScale")
         } else {
             layer.removeAnimation(forKey: "peekBackdropScale")
         }
         CATransaction.commit()
     }
+
+    /// The page behind a Peek faded to `alpha` on `spring` from wherever it is now; at once without one.
+    static func fadeBackdrop(_ view: NSView, to alpha: CGFloat, spring: PeekControlLook.Spring?) {
+        guard let layer = view.layer else { view.alphaValue = alpha; return }
+        let from = layer.presentation()?.opacity ?? layer.opacity
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        view.alphaValue = alpha
+        layer.opacity = Float(alpha)
+        if let spring {
+            let animation = backdropAnimation("opacity", spring)
+            animation.fromValue = from
+            animation.toValue = Float(alpha)
+            layer.add(animation, forKey: "peekBackdropFade")
+        } else {
+            layer.removeAnimation(forKey: "peekBackdropFade")
+        }
+        CATransaction.commit()
+    }
+
+    /// Arc's Peek springs as Core Animation takes them (PeekLayout.backdropSpring, #1826).
+    static func backdropAnimation(_ keyPath: String, _ spring: PeekControlLook.Spring) -> CASpringAnimation {
+        let animation = CASpringAnimation(keyPath: keyPath)
+        animation.mass = 1
+        animation.stiffness = spring.stiffness
+        animation.damping = spring.damping
+        animation.duration = animation.settlingDuration
+        return animation
+    }
+
+    /// Tests (cra://debug?peekShown): how far a layer drawn back by scaleBackdrop sits in from its bounds at the sides and at the
+    /// top and bottom, as set now.
+    static func inset(of layer: CALayer) -> CGSize {
+        let t = CATransform3DGetAffineTransform(layer.sublayerTransform)
+        return CGSize(width: layer.bounds.width * (1 - t.a) / 2, height: layer.bounds.height * (1 - t.d) / 2)
+    }
+
+    /// How long `spring` runs before it rests.
+    static func settles(_ spring: PeekControlLook.Spring) -> TimeInterval { backdropAnimation("opacity", spring).settlingDuration }
 
     /// Out of the link (or the area) to the card's frame; `done` once it has landed.
     func open(done: @escaping () -> Void) {

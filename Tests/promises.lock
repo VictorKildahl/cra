@@ -400,7 +400,7 @@
 #242   Packages/CraCore/Tests/CraCoreTests/PeekPresenceTests.swift::aPeekGoesWithItsTab  883c18835e90
 #242   Packages/CraCore/Tests/CraCoreTests/PeekPresenceTests.swift::aPeekWaitsWhileAnotherTabIsOpenAndComesBackWithItsTab  176a47b35b61
 #242   Packages/CraCore/Tests/CraCoreTests/PeekVeilTests.swift::aPeekBackWithItsTabVeilsThePageAgain  b7239be288df
-#242   Tests/Scenarios/peek-per-tab.scenario  8f4c23cdb33b
+#242   Tests/Scenarios/peek-per-tab.scenario  d52575900067
 #243   Packages/CraCore/Tests/CraCoreTests/TabRowTrailingTests.swift::hoveredNameRunsToTheCloseButton  0a8658ede567
 #243   Packages/CraCore/Tests/CraCoreTests/TabRowTrailingTests.swift::restingTailIsUnchanged  f479053f4258
 #245   Packages/CraCore/Tests/CraCoreTests/DownloadListTests.swift::libraryListsRunningDownloads  fec003db07c1
@@ -2195,7 +2195,7 @@
 #944   Tests/Scenarios/peek-badge-hover.scenario  951b7782faf0
 #944   Tests/Scenarios/peek-leave-site.scenario  9fbedc33a5bf
 #944   Tests/Scenarios/peek-reopen-from-pointer.scenario  4c3296d6386d
-#944   Tests/Scenarios/peek-swipe-dismiss.scenario  0435bed33db4
+#944   Tests/Scenarios/peek-swipe-dismiss.scenario  3d6261c5de66
 #944   Tests/Scenarios/quit-leave-site.scenario  270d551dd20e
 #944   Tests/Scenarios/rename-selection.scenario  407e8d16962f
 #944   Tests/Scenarios/space-icons-ionicons.scenario  671d1df14535
@@ -3697,7 +3697,7 @@
 #1726  Tests/StoreTests.swift::secondArcImportAddsNoPicks  0942fb7158ce
 #1727  Tests/Scenarios/theme-editor-pad-press.scenario  be06d06ef154
 #1728  Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::aLongSwipeKeepsFollowingWithGrowingResistance  bfc36a3ccb8f
-#1728  Tests/Scenarios/peek-swipe-dismiss.scenario  0435bed33db4
+#1728  Tests/Scenarios/peek-swipe-dismiss.scenario  3d6261c5de66
 #1730  Packages/CraCore/Tests/CraCoreTests/SidebarHeaderLayoutTests.swift::developerRowIsArcs32ptSquaresAndASplitReload  c78f2b6ac8b5
 #1730  Packages/CraCore/Tests/CraCoreTests/SidebarHeaderLayoutTests.swift::titleRowBoxesSitAPointAboveTheLightsWithTheGlyphOnThem  b57fd67fb8fa
 #1730  Tests/Scenarios/developer-row-boxes.scenario  e636661a9cd3
@@ -3897,8 +3897,9 @@
 #1821  Packages/CraCore/Tests/CraCoreTests/FavoritesSharingTests.swift::copiesInEverySpaceBecomeOneTabWhenShared  755ff14e4fab
 #1821  Tests/Scenarios/favorites-shared-one-page.scenario  82ade8e543e4
 #1823  Tests/Scenarios/devtools-worker-window.scenario  d47629065354
-#1826  Packages/CraCore/Tests/CraCoreTests/PeekLayoutTests.swift::theWholeCardDrawsBackAndTurnsSeeThrough  f61254efe4c0
-#1826  Tests/Scenarios/peek-card-draws-back.scenario  1aa5fb844b83
+#1826  Packages/CraCore/Tests/CraCoreTests/PeekLayoutTests.swift::theCardGoesNinePointsInOnEverySide  f53563a4ca49
+#1826  Packages/CraCore/Tests/CraCoreTests/PeekLayoutTests.swift::theWholeCardDrawsBackAndTurnsSeeThrough  627cb5c8f691
+#1826  Tests/Scenarios/peek-card-draws-back.scenario  ff2a41d17a70
 #1828  Packages/CraCore/Tests/CraCoreTests/SplitPaneLayoutTests.swift::theRoomSlidesOverArcs200Milliseconds  1add4452c566
 #1828  Tests/Scenarios/split-drop-room-slides.scenario  6bdae25d9865
 #1829  Packages/CraCore/Tests/CraCoreTests/PaneBarTests.swift::eachPaneBarIsArcs32Points  2148f3b815cb
