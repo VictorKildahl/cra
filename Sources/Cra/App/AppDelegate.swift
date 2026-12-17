@@ -320,6 +320,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Max ▸ Notify Me: watched pages checked in the background, whether or not Cra is in front.
         startNotifyMe()
         store.attributeHistoryProfiles()
+        // An import's whole history goes into the profiles' Chromium history in the background (#1726); what a quit
+        // cut short goes on once the launch has settled.
+        SidebarStore.wholeHistory.engine = { file, query, profilePath, done in
+            CraCEFRuntime.importHistory(from: file.path, query: query, profilePath: profilePath) { added in done(added) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in self?.store.takeWholeHistory(atLaunch: true) }
         // A restart into an update while the user was away leaves the front app alone, and a Cra an agent's bridge
         // opened stays hidden (MCPAgentLaunch.activatesAtLaunch, #1570).
         if MCPAgentLaunch.activatesAtLaunch(environment: ProcessInfo.processInfo.environment, measured: HitchMonitor.background,

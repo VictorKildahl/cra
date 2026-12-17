@@ -51,6 +51,7 @@ enum StoreTests {
             { try diaProfiles() },
             { try importBringsTypedAddresses() },
             { try zenAndFirefoxBringTypedAddresses() },
+            { try importHandsTheWholeHistoryToTheEngine() },
             { try arcImportBringsCommandBarPicks() },
             { try secondArcImportAddsNoPicks() },
             { try arcImportWithoutRankingFile() },
@@ -683,6 +684,94 @@ enum StoreTests {
         let dia = try DiaImporter.plan(secret: "cra-test-secret")
         expect(!dia.spaces.isEmpty && dia.spaces.allSatisfy { $0.historySource == "Profile 1" && $0.profile == nil },
                "Dia's spaces bring Profile 1's typing: \(dia.spaces.map(\.historySource))")
+    }
+
+    // promise: #1726
+    // promise: #1761
+    /// GitHub #1726 (Ian-Georgii) and #1761 (giladgd, about 400,000 pages in Arc): an import brings the other browser's
+    /// whole history into the profile's Chromium history, which ⌘T searches (#730), as Arc's own import fills its
+    /// profiles' history. history.json kept the 3,000 visited last, so older pages never came up. The import doesn't wait
+    /// for it: the rest is copied into a file of the data folder after the import is done, the engine takes it in on its
+    /// history thread, and the file stays until the engine has every row, so a quit halfway goes on at the next launch.
+    @MainActor
+    private static func importHandsTheWholeHistoryToTheEngine() throws {
+        let fm = FileManager.default
+        let folder = AppPaths.file(WholeHistoryImport.folder)
+        try? fm.removeItem(at: folder)
+        defer { try? fm.removeItem(at: folder) }
+        let root = fm.temporaryDirectory.appendingPathComponent("cra-whole-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: root) }
+        let dir = root.appendingPathComponent("Default", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        // From 1 November 2026 back, one page a minute, in Chromium's microseconds since 1601.
+        let newest: Int64 = (1_793_491_200 + 11_644_473_600) * 1_000_000
+        var sql = """
+            CREATE TABLE urls(id INTEGER PRIMARY KEY AUTOINCREMENT, url LONGVARCHAR, title LONGVARCHAR, visit_count INTEGER DEFAULT 0 NOT NULL,
+              typed_count INTEGER DEFAULT 0 NOT NULL, last_visit_time INTEGER NOT NULL, hidden INTEGER DEFAULT 0 NOT NULL);
+            BEGIN;
+            INSERT INTO urls(url, title, visit_count, typed_count, last_visit_time, hidden) VALUES ('https://frame.example/', '', 4, 0, \(newest), 1);
+
+            """
+        for i in 0..<6_000 {
+            sql += "INSERT INTO urls(url, title, visit_count, last_visit_time) VALUES ('https://page.example/\(i)', 'Page \(i)', 1, \(newest - Int64(i) * 60_000_000));\n"
+        }
+        writeSQLite(dir.appendingPathComponent("History"), sql + "COMMIT;")
+
+        let store = AppComposition(clock: ManualScheduler()).store
+        var asked: [(file: URL, query: String, profilePath: String?)] = []
+        var answer: (@MainActor (Int) -> Void)?
+        SidebarStore.wholeHistory.engine = { file, query, profilePath, done in
+            asked.append((file, query, profilePath))
+            answer = done
+        }
+        var askedWhenDone: Int?
+        store.importTypedHistory(userData: root, sources: [ImportHistorySource(folder: "Default", profile: nil)]) { _ in askedWhenDone = asked.count }
+        let deadline = Date().addingTimeInterval(20)
+        while asked.isEmpty && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        expect(askedWhenDone == 0, "the import is done before the engine is asked: nothing waits on the whole history")
+        expect(store.history.count == ImportedVisitHistory.limit, "history.json still gets the pages visited last at once: \(store.history.count)")
+        guard let job = asked.first else { expect(false, "the engine is handed the whole history"); return }
+        expect(job.query == WholeHistoryImport.engineQuery && job.profilePath == store.profilePath(profile: nil),
+               "read with the engine's query, into Default's history")
+        var db: OpaquePointer?
+        sqlite3_open_v2(job.file.path, &db, SQLITE_OPEN_READONLY, nil)
+        let rows = SQLite.rows(db, job.query)
+        sqlite3_close(db)
+        expect(rows.count == 6_000, "every visited page, not the 3,000 history.json keeps: \(rows.count)")
+        expect(rows.last?["url"] as? String == "https://page.example/5999", "the oldest page comes too, last")
+
+        // Cra quits while the engine takes it in: the file stays, and the next launch hands it over again.
+        answer?(-2)
+        expect(fm.fileExists(atPath: job.file.path) && !SidebarStore.wholeHistory.taking, "a quit leaves the file for the next launch")
+        store.takeWholeHistory(atLaunch: true)
+        expect(asked.count == 2 && asked[1].file == job.file, "the next launch goes on with it")
+        store.takeWholeHistory()
+        expect(asked.count == 2, "one file at a time")
+        answer?(6_000)
+        expect(!fm.fileExists(atPath: job.file.path), "taken in: the file goes")
+
+        // A file for a profile deleted since goes without the engine.
+        let gone = folder.appendingPathComponent(WholeHistoryImport.Job(profile: UUID()).fileName)
+        fm.createFile(atPath: gone.path, contents: Data())
+        store.takeWholeHistory()
+        expect(asked.count == 2 && !fm.fileExists(atPath: gone.path), "a deleted profile's file is removed")
+
+        // The launch's clean-up comes 10 s in, when an import begun at once (the first launch's) may still be copying: its
+        // half-written file stays. Before, a slow copy of 100,000 pages lost its file this way and nothing went in.
+        let writing = folder.appendingPathComponent(WholeHistoryImport.Job(profile: nil).fileName + ".part")
+        var again = false
+        store.importTypedHistory(userData: root, sources: [ImportHistorySource(folder: "Default", profile: nil)]) { _ in again = true }
+        fm.createFile(atPath: writing.path, contents: Data())
+        store.takeWholeHistory(atLaunch: true)
+        expect(fm.fileExists(atPath: writing.path), "a copy being written as the launch cleans up is left to finish")
+        while (!again || asked.count < 3) && Date() < deadline.addingTimeInterval(20) { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        expect(asked.count == 3, "the second import's copy goes to the engine")
+        answer?(6_000)
+        // With nothing copying, a half-written file is one a quit cut short: the launch removes it.
+        store.takeWholeHistory(atLaunch: true)
+        expect(!fm.fileExists(atPath: writing.path), "a copy a quit cut short is removed")
+        SidebarStore.wholeHistory.engine = nil
+        JSONStore<[HistoryEntry]>("history.json").saveNow([])
     }
 
     // promise: #1341

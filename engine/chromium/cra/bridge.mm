@@ -5222,6 +5222,32 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
                          : g_browser_process->profile_manager()->GetProfileByPath(ProfileDir(profilePath));
   cra::SearchHistory(profile, text, maxCount, completion);
 }
++ (void)importHistoryFrom:(NSString*)database
+                    query:(NSString*)query
+              profilePath:(NSString*)profilePath
+               completion:(void (^)(NSInteger))completion {
+  void (^done)(NSInteger) = [completion copy];
+  // -2: not now (the engine isn't up, or Cra is quitting), so the app keeps the file for its next launch.
+  if (!g_ready || g_quitting) {
+    done(-2);
+    return;
+  }
+  base::FilePath dir = ProfileDir(profilePath);
+  ProfileManager* profiles = g_browser_process->profile_manager();
+  if (Profile* profile = profiles->GetProfileByPath(dir)) {
+    cra::ImportHistory(profile, database, query, done);
+    return;
+  }
+  LoadingProfiles().insert(dir);
+  profiles->CreateProfileAsync(dir, base::BindOnce(^(Profile* loaded) {
+                                 LoadingProfiles().erase(dir);
+                                 if (!loaded || g_quitting) {
+                                   done(g_quitting ? -2 : -1);
+                                   return;
+                                 }
+                                 cra::ImportHistory(loaded, database, query, done);
+                               }));
+}
 + (BOOL)deleteHistoryURL:(NSString*)url profilePath:(NSString*)profilePath {
   Profile* profile = (!g_ready || g_quitting)
                          ? nullptr

@@ -813,6 +813,15 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 /// Arc's command bar Delete Suggestion does (GitHub #779). NO when the profile hasn't loaded or `url` isn't an
 /// address; this doesn't load the profile.
 + (BOOL)deleteHistoryURL:(NSString *)url profilePath:(nullable NSString *)profilePath;
+/// Brings another browser's whole history into the profile's Chromium history (nil profilePath is Default), as Arc's
+/// import fills its profiles' history (GitHub #1726, #1761): the rows `query` reads from the SQLite file at `database`
+/// (url, title, visit_count, typed_count, last_visit_time in Chromium's microseconds since 1601), a batch per turn of
+/// the history thread, so ⌘T keeps answering and nothing waits on it. Pages the history has already stay as they are,
+/// so running it again adds nothing. Loads the profile if it hasn't. `completion` on the main queue with the pages
+/// added, -1 when the file can't be read or the profile has no history, -2 when the engine isn't up or Cra is
+/// quitting (try again later); it never runs when Cra quits while the history takes the rows.
++ (void)importHistoryFrom:(NSString *)database query:(NSString *)query profilePath:(nullable NSString *)profilePath
+               completion:(void (^)(NSInteger added))completion;
 /// Whether a profile (nil is Default) has loaded in this session: 2 ready, 1 loading (its prefs are being
 /// read), 0 not asked for, so nothing in this process has its Preferences file open.
 + (NSInteger)loadStateOfProfile:(nullable NSString *)profilePath;

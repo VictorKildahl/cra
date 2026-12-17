@@ -88,6 +88,7 @@ source_set("core") {
     "//components/history/core/browser",
     "//components/keyed_service/core",
     "//components/query_parser",
+    "//sql",
     "//components/url_formatter",
     "//chrome/browser/web_applications",
     "//chrome/browser/web_applications/mojom:mojom_web_apps_enum",
