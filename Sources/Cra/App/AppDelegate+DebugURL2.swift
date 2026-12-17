@@ -639,6 +639,23 @@ extension AppDelegate {
                 }
                 return true
             }
+            // swipeTop=<progress> (#1850): the window gradient's first and last colours with the fingers that far
+            // toward a neighbouring Space, as 0-255 sRGB: "space gradient <label>: top=R/G/B bottom=R/G/B".
+            if let progress = dict["swipeTop"].flatMap(Double.init) {
+                guard let gradient else { CraLog.note("space gradient \(label): none"); return true }
+                let swipe = main.sidebarUI.spaceSwipe, wasTracking = main.sidebarUI.spaceSwipeTracking
+                main.sidebarUI.spaceSwipeTracking = true
+                main.sidebarUI.spaceSwipe = CGFloat(progress)
+                gradient.layoutSubtreeIfNeeded()
+                func rgb(_ c: CGColor?) -> String {
+                    guard let c = c.flatMap({ NSColor(cgColor: $0)?.usingColorSpace(.sRGB) }) else { return "-" }
+                    return [c.redComponent, c.greenComponent, c.blueComponent].map { String(Int(($0 * 255).rounded())) }.joined(separator: "/")
+                }
+                CraLog.note("space gradient \(label): top=\(rgb(gradient.debugColors.first)) bottom=\(rgb(gradient.debugColors.last))")
+                main.sidebarUI.spaceSwipe = swipe
+                main.sidebarUI.spaceSwipeTracking = wasTracking
+                return true
+            }
             if dict["floatingPalette"] == "1" {
                 guard let panel = main.floatingSidebar?.panelWindow?.contentView,
                       let floating = find(panel) else {

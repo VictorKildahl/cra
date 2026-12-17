@@ -3888,6 +3888,8 @@
 #1841  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarUnderSheetTests.swift::theEdgeWaitsForTheSheet  f180bd160f26
 #1841  Tests/FloatingSidebarTests.swift::aSheetSendsTheSidebarAway  5105cc1865f9
 #1841  Tests/Scenarios/floating-sidebar-quit-sheet-hides.scenario  44c6467717bd
+#1850  Packages/CraCore/Tests/CraCoreTests/PageTintTests.swift::everyPagedSpaceTakesItsFrontPagesColour  8866ef85f37c
+#1850  Tests/Scenarios/sidebar-follows-page-space-swipe.scenario  ff80b2e067a5
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
