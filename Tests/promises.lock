@@ -3773,7 +3773,7 @@
 #1771  Packages/CraCore/Tests/CraCoreTests/FrameLinkHoverTests.swift::aNewPageClearsEveryFramesLink  fe9604d8b617
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewSurfaceTests.swift::aFrameOfAWebKitPageIsItsOwnSurface  93b0b4005f12
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewSurfaceTests.swift::aLinkInAFrameOnWebKitSaysOnlyWhatLeavesTheFrame  4b1bb521dfa0
-#1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewSurfaceTests.swift::aLittleWindowSaysOnlyTheLittleWindowItOpens  0975ba3faa32
+#1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewSurfaceTests.swift::aLittleWindowSaysOnlyTheLittleWindowItOpens  7fef1fc617ac
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewSurfaceTests.swift::aPeekSaysOnlyTheTabsItOpens  f68d83cfa519
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewSurfaceTests.swift::aPinnedTabSaysATabInFrontForShiftCommand  dc9272c19638
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewSurfaceTests.swift::aTabSaysWhatEachKeySetDoesThere  801e53a4bbda
@@ -3785,6 +3785,7 @@
 #1771  Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::aSwitchCraSavedOffWhileItWasTheDefaultTurnsOnOnce  5b0c36e36515
 #1771  Packages/CraCore/Tests/CraCoreTests/PeekTriggerTests.swift::aShiftCommandClickAsksForATabNotAPeek  5e9ae594d39c
 #1771  Packages/CraCore/Tests/CraCoreTests/SplitPaneOptionsTests.swift::aFullSplitsLinkOpensInATabBehind  de013e747ffb
+#1771  Packages/CraCore/Tests/CraCoreTests/WindowLinkClickTests.swift::aLittleWindowsKeysDoWhatArcsDo  9d88f4f81f53
 #1771  Packages/CraCore/Tests/CraCoreTests/WindowLinkClickTests.swift::aPeeksOtherLinksStayAsTheyWere  0c17864ab844
 #1771  Packages/CraCore/Tests/CraCoreTests/WindowLinkClickTests.swift::aShiftClickInAPeekOpensANewWindow  21f60bf95496
 #1771  Packages/CraCore/Tests/CraCoreTests/WindowLinkClickTests.swift::anOptionClickInAPeekSplitsWithItsTab  0909a0227d14
@@ -3794,11 +3795,12 @@
 #1771  Tests/Scenarios/link-option-shift-command-click-split.scenario  8d702f63805e
 #1771  Tests/Scenarios/link-preview-command-shift.scenario  bd04679f8acb
 #1771  Tests/Scenarios/link-preview-frame.scenario  546f4faf2343
-#1771  Tests/Scenarios/link-preview-little-window.scenario  2c09433c3170
+#1771  Tests/Scenarios/link-preview-little-window.scenario  33d6e420f5b2
 #1771  Tests/Scenarios/link-preview-peek.scenario  9f3575e49d39
 #1771  Tests/Scenarios/link-preview-pinned-tab.scenario  70fde1a3393a
 #1771  Tests/Scenarios/link-preview-space-colour.scenario  0ef92e558865
 #1771  Tests/Scenarios/link-preview-split.scenario  f66070aabf40
+#1771  Tests/Scenarios/little-window-click-keys.scenario  31af8ad4b928
 #1771  Tests/Scenarios/option-command-click-little-window-default.scenario  3bba334e98c8
 #1771  Tests/Scenarios/peek-option-click-split.scenario  fb98a334971a
 #1771  Tests/Scenarios/peek-option-command-click-little-window.scenario  0e0ff6ed9056

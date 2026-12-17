@@ -118,12 +118,13 @@ public enum LinkPreview {
             return optionCommandOpensLittleWindow ? .littleWindow : .splitView
         case (.peek, .command): return .newTab                                             // behind, openTabFromPeek
         case (.peek, .shiftCommand): return .newTab                                        // in front, PeekTrigger.leavesPeek
-        // A Little Window: what asks for a new window or a tab in front loads in it (LittleWindowLinks.loadsInWindow).
-        case (.littleWindow, .none), (.littleWindow, .shift), (.littleWindow, .optionShift),
-             (.littleWindow, .shiftCommand), (.littleWindow, .optionShiftCommand): return nil
-        case (.littleWindow, .option): return nil                                          // Chromium's download: no split
-        case (.littleWindow, .optionCommand): return nil                                   // no hook of a Little Window takes it
-        case (.littleWindow, .command): return .littleWindow                               // another one behind, popupHostForURL
+        // A Little Window, as in Arc 1.178 (WindowLinkClick): ⇧ and ⌥⇧ open a new window, ⌥⌘ a second Little Window
+        // under its switch; the rest loads in it (a tab in front, LittleWindowLinks; a tab behind, WindowLinkClick.tabBehind).
+        case (.littleWindow, .none), (.littleWindow, .shiftCommand), (.littleWindow, .optionShiftCommand): return nil
+        case (.littleWindow, .shift), (.littleWindow, .optionShift): return .newWindow     // WindowLinkClick
+        case (.littleWindow, .option), (.littleWindow, .command): return nil               // WindowLinkClick: loads in it
+        case (.littleWindow, .optionCommand):                                               // WindowLinkClick
+            return optionCommandOpensLittleWindow ? .littleWindow : nil
         }
     }
 

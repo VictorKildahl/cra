@@ -61,6 +61,33 @@ struct WindowLinkClickTests {
         #expect(Self.outcome(Self.option | Self.command, age: 3) == nil)
     }
 
+    /// A Little Window's keys, as in Arc 1.178: ⌘ and a middle click (a tab behind) load the link in it, where Cra opened
+    /// a second Little Window behind; ⇧ and ⌥⇧ open a new browser window, where it loaded in the window; ⌥ loads in it,
+    /// where Chromium downloaded; ⌥⌘ opens a second Little Window in front under its switch, and loads in it without.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    func aLittleWindowsKeysDoWhatArcsDo() {
+        #expect(WindowLinkClick.tabBehind(Self.link, in: .littleWindow) == .loadsHere)
+        #expect(Self.newTabOrWindow(Self.shift, shiftClick: true, in: .littleWindow) == .newWindow)
+        #expect(Self.newTabOrWindow(Self.option | Self.shift, shiftClick: true, in: .littleWindow) == .newWindow)
+        #expect(Self.newTabOrWindow(0, shiftClick: true, age: -1, in: .littleWindow) == .newWindow)
+        #expect(Self.outcome(Self.shift, in: .littleWindow) == .newWindow, "WebKit asks with the click's keys")
+        #expect(Self.outcome(Self.option, in: .littleWindow) == .loadsHere)
+        #expect(Self.outcome(Self.option | Self.command, in: .littleWindow) == .littleWindow)
+        #expect(Self.outcome(Self.option | Self.command, in: .littleWindow, littleWindowSwitch: false) == .loadsHere)
+        // A Peek's tab behind stays a tab in its window; what a window can't load stays where it went.
+        #expect(WindowLinkClick.tabBehind(Self.link, in: .peek) == nil)
+        #expect(WindowLinkClick.tabBehind("about:blank", in: .littleWindow) == nil)
+        #expect(Self.newTabOrWindow(Self.shift, shiftClick: true, url: "about:blank", in: .littleWindow) == nil)
+        // A tab in front, a plain click, ⇧⌘ and ⌥⇧⌘ load in it as before (LittleWindowLinks, the engine), whichever
+        // Chromium asks for.
+        #expect(Self.newTabOrWindow(0, newTab: true, in: .littleWindow) == nil)
+        #expect(Self.newTabOrWindow(Self.option | Self.shift | Self.command, shiftClick: true, in: .littleWindow) == nil)
+        #expect(Self.newTabOrWindow(Self.option | Self.shift | Self.command, newTab: true, in: .littleWindow) == nil)
+        #expect(Self.outcome(Self.shift | Self.command, in: .littleWindow) == nil)
+        #expect(Self.outcome(Self.option | Self.shift | Self.command, in: .littleWindow) == nil)
+        #expect(Self.outcome(Self.command, in: .littleWindow) == nil)
+    }
+
     /// The Peek's other links stay as they were: a target=_blank link or ⇧⌘ leaves the Peek for a tab, a plain click
     /// loads in it, ⌃ is a right-click.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))

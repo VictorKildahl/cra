@@ -1,8 +1,8 @@
 # promise: #1771
 # A link under the pointer in a Little Window shows the link preview at its page's bottom left, as in a browser window,
-# in a panel that hangs on the Little Window above its page. A held key says what that click does there: ⌘ another
-# Little Window behind; ⇧ and ⇧⌘ load in the window itself (LittleWindowLinks), so they name nothing. Before #1771 the
-# Little Window dropped the page's link status: no preview.
+# in a panel that hangs on the Little Window above its page. A held key says what that click does there: ⇧ a new
+# window, as in Arc 1.178; ⌘ and ⇧⌘ load in the window itself, so they name nothing. Before #1771 the Little Window
+# dropped the page's link status: no preview.
 budget rss=700 stalls50=20
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "defaultLinkDestination": {"littleWindow": {}}}
@@ -21,11 +21,11 @@ expect-log Cra link preview little-plain: shown=yes text=example\.com/hovered br
 cra://debug?linkPreviewPlace=little-plain&target=little
 expect-log Cra link preview place little-plain: child=yes corner=yes abovePage=yes$
 
-# ⌘ (1<<20): another Little Window, behind this one.
+# ⌘ (1<<20): loads in this window.
 cra://debug?linkPreviewKeys=1048576&target=little
 wait 0.5
 cra://debug?linkPreview=little-command&target=little
-expect-log Cra link preview little-command: shown=yes text=Open https://example\.com/hovered in a Little Window bright=https://example\.com/hovered
+expect-log Cra link preview little-command: shown=yes text=example\.com/hovered bright=-
 
 # ⇧⌘ (1<<17 | 1<<20): loads in this window.
 cra://debug?linkPreviewKeys=1179648&target=little
@@ -33,11 +33,11 @@ wait 0.5
 cra://debug?linkPreview=little-command-shift&target=little
 expect-log Cra link preview little-command-shift: shown=yes text=example\.com/hovered bright=-
 
-# ⇧ (1<<17): loads in this window.
+# ⇧ (1<<17): a new window.
 cra://debug?linkPreviewKeys=131072&target=little
 wait 0.5
 cra://debug?linkPreview=little-shift&target=little
-expect-log Cra link preview little-shift: shown=yes text=example\.com/hovered bright=-
+expect-log Cra link preview little-shift: shown=yes text=Open https://example\.com/hovered in a new window bright=https://example\.com/hovered
 
 cra://debug?linkPreviewKeys=0&target=little
 cra://debug?cdp=Input.dispatchMouseEvent&target=little&params={"type":"mouseMoved","x":20,"y":300}

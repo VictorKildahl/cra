@@ -1,0 +1,79 @@
+# promise: #1771
+# A Little Window's clicks with held keys, as in Arc 1.178's Little Arc (measured 16 Dec 2026): ⌘ and a middle click
+# load the link in the window, where Cra opened a second Little Window behind it; ⌥ loads it in the window, where
+# Chromium downloaded it; ⌥⌘ opens a second Little Window in front (Settings ▸ Links ▸ "⌥⌘-click opens a Little Window",
+# on by default), where no hook of the window took it; ⇧ opens a new browser window, where it loaded in the window. The
+# decisions are CraCore's (WindowLinkClickTests.aLittleWindowsKeysDoWhatArcsDo); the clicks go through the app's event
+# queue into the newest Little Window, over a link that fills its page.
+budget rss=1200 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "defaultLinkDestination": {"littleWindow": {}}}
+cra://open?url=${PAGE}?n=main
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?externalURL=${PAGE}?n=little
+expect-log GET /page\.html\?n=little
+wait 3
+cra://debug?littleShown=front
+expect-log little shown front: windows=1
+
+# ⌘ (1<<20): the link loads in this window.
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=commandLink',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed command'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed command"
+cra://debug?clickAt=200,200&target=little&mods=1048576
+expect-log little window link: loadsHere \(little window\)
+expect-log GET /page\.html\?n=commandLink
+wait 2
+cra://debug?littleShown=command
+expect-log little shown command: windows=1
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'at '+location.search"}
+expect-log "value":"at \?n=commandLink"
+
+# ⌥ (1<<19): loads in this window, and nothing downloads.
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=optionLink',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed option'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed option"
+cra://debug?clickAt=200,200&target=little&mods=524288
+expect-log GET /page\.html\?n=optionLink
+wait 2
+cra://debug?littleShown=option
+expect-log little shown option: windows=1
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'at '+location.search"}
+expect-log "value":"at \?n=optionLink"
+cra://debug?split=option
+expect-log split option: panes=none .* downloads=0$
+
+# ⌥⌘ (1<<19 | 1<<20): a second Little Window, in front.
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=secondLittle',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed second'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed second"
+cra://debug?clickAt=200,200&target=little&mods=1572864
+expect-log little window link: littleWindow \(little window\)
+expect-log GET /page\.html\?n=secondLittle
+wait 2
+cra://debug?littleShown=second
+expect-log little shown second: windows=2
+cra://debug?littleOrder=second
+expect-log little order second: little1
+
+# A middle click in the second one: loads in it.
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=middleLink',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed middle'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed middle"
+cra://debug?clickAt=200,200&target=little&button=middle
+expect-log GET /page\.html\?n=middleLink
+wait 2
+cra://debug?littleShown=middle
+expect-log little shown middle: windows=2
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'at '+location.search"}
+expect-log "value":"at \?n=middleLink"
+
+# ⇧ (1<<17): a new browser window with the link.
+cra://debug?browserWindows=beforeShift
+expect-log browser windows beforeShift: count=1$
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=shiftLink',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed shift'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed shift"
+cra://debug?clickAt=200,200&target=little&mods=131072
+expect-log little window link: newWindow \(little window\)
+expect-log GET /page\.html\?n=shiftLink
+wait 2
+cra://debug?browserWindows=shift
+expect-log browser windows shift: count=2$
+expect-log Cra browser windows shift: kind=normal .* open=\S+n=shiftLink page=
+reject-log fault:

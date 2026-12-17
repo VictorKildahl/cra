@@ -1150,11 +1150,9 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         showToast(toast.text)
     }
 
-    /// A Shift-clicked link opens in this window: Arc's Little Arc has no Peek of its own, so its
-    /// Shift-click is a plain click (1.171, 3 Nov 2026). So does a target=_blank link in a Little
-    /// Window, rather than one more Little Window each time (LittleWindowLinks, #599).
-    /// In a Peek, a target=_blank link leaves it for a tab (PeekTrigger.leavesPeek, #202), and a Shift-clicked one opens
-    /// in a new window, as in Arc 1.178 (WindowLinkClick, #1771).
+    /// A target=_blank link in a Little Window loads in it, rather than one more Little Window each time
+    /// (LittleWindowLinks, #599). In a Peek, it leaves the Peek for a tab (PeekTrigger.leavesPeek, #202). A Shift-clicked
+    /// link opens in a new window from either, as in Arc 1.178 (WindowLinkClick, #1771); it loaded in the window.
     func browser(_ browser: CraBrowser, opensPeekForURL url: String, shiftClick: Bool, newTab: Bool) -> Bool {
         if url.lowercased().hasPrefix("cra:") { return false }
         let click = PageLastClick.last(in: browser.containerView)
@@ -1178,8 +1176,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         !isPeek && !LittleWindowLinks.loadsInWindow(url, shiftClick: false, newTab: true, keepsOpener: true)
     }
 
-    /// Links that want a new tab open another little window (Arc does the same); a Peek's open
-    /// as tabs in its window's space.
+    /// Links that want a new tab (the page menu's, a WebKit page's in front) open another little window; one a page
+    /// opens behind it loads in it first (WindowLinkClick.tabBehind, #1771). A Peek's open as tabs in its window's space.
     func browser(_ browser: CraBrowser, requestsNewTabWithURL url: String, inBackground background: Bool) {
         // cra:// is Cra's scripting scheme; a page must not drive it.
         if url.lowercased().hasPrefix("cra:") { return }
@@ -1231,9 +1229,10 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         PageLastClick.taken()
         CraLog.note("little window link: \(outcome) (\(isPeek ? "peek" : "little window"))")
         let incognito = browser.isIncognito, space = state.targetSpaceID
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
+        DispatchQueue.main.async { [weak self, weak browser] in
+            guard let self, let browser else { return }
             switch outcome {
+            case .loadsHere: browser.loadURL(url)
             case .newWindow: self.app.openLink(url, in: .new, space: space, fromIncognito: incognito)
             case .splitWithTab: self.closeIntoSplit(url)
             case .littleWindow: _ = self.app.openLittleWindow(url: url, space: space)
@@ -1251,9 +1250,15 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     }
 
     /// A popup that needs its opener (a sign-in window) stays a Little Window, over a Peek too:
-    /// closing the Peek for a tab would close the page waiting on it.
+    /// closing the Peek for a tab would close the page waiting on it. A link a Little Window's page opens behind it (a
+    /// ⌘-click, a middle click) loads in it, as in Arc 1.178 (WindowLinkClick.tabBehind, #1771); the page Chromium made
+    /// for it goes.
     func browser(_ browser: CraBrowser, popupHostForURL url: String, inBackground background: Bool) -> CraBrowser? {
         if url.lowercased().hasPrefix("cra:") { return nil }
+        if background, let outcome = WindowLinkClick.tabBehind(url, in: linkPlace) {
+            follow(outcome, to: url, from: browser)
+            return nil
+        }
         if isPeek, background {
             openTabFromPeek(url, inBackground: true)
             return nil
@@ -1269,4 +1274,19 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         attachHostWindow(window)
         if hasPage || isPopupHost, self.window?.isKeyWindow == true || window.isKeyWindow { focusPage() }
     }
+}
+
+/// What only a WebKit page asks: a link it opens in a tab behind it loads in a Little Window, as Chromium's does
+/// (WindowLinkClick.tabBehind, #1771); any other tab goes where it went (requestsNewTabWithURL).
+extension LittleWindowController: WebKitPageDelegate {
+    func webKitPage(_ browser: CraBrowser, opensLinkTabWithURL url: String, inBackground background: Bool) {
+        if background, let outcome = WindowLinkClick.tabBehind(url, in: linkPlace) {
+            follow(outcome, to: url, from: browser)
+            return
+        }
+        self.browser(browser, requestsNewTabWithURL: url, inBackground: background)
+    }
+
+    /// The system Picture in Picture window's back-to-tab button: a Little Window has no tab to go back to.
+    func webKitPageReturnsFromPictureInPicture(_ browser: CraBrowser) {}
 }

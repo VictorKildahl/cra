@@ -54,12 +54,13 @@ struct LinkPreviewSurfaceTests {
         Self.expectTable(.peek, table, littleWindowSwitch: true, groupSwitch: true)
     }
 
-    /// A Little Window: what asks for a new window or a tab in front loads in it (LittleWindowLinks), ⌥ is Chromium's
-    /// download, and ⌘ opens another Little Window behind it.
+    /// A Little Window, as in Arc 1.178 (WindowLinkClick): ⇧ and ⌥⇧ open a new window, ⌥⌘ a second Little Window under
+    /// its switch, and ⌘, ⌥ and a tab in front load in it, so they name nothing. ⌘ said "in a Little Window", one behind.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
     func aLittleWindowSaysOnlyTheLittleWindowItOpens() {
-        Self.expectTable(.littleWindow, ["⌘": "in a Little Window"])
-        Self.expectTable(.littleWindow, ["⌘": "in a Little Window"], littleWindowSwitch: true, groupSwitch: true)
+        Self.expectTable(.littleWindow, ["⇧": "in a new window", "⌥⇧": "in a new window"])
+        Self.expectTable(.littleWindow, ["⇧": "in a new window", "⌥⇧": "in a new window", "⌥⌘": "in a Little Window"],
+                         littleWindowSwitch: true, groupSwitch: true)
     }
 
     /// A link in a frame of a page on Safari's engine: WebKitBrowser loads a click there in the frame unless it asks for a
