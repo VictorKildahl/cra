@@ -517,6 +517,16 @@ extension LittleWindowController {
         parent.loadPeekPage(url, inTab: tabID)
     }
 
+    /// A link ⌥- or ⌥⇧⌘-clicked in the Peek: the Peek closes, and the tab under it and the link open in Split View, the
+    /// link focused, as in Arc 1.178 (WindowLinkClick, #1771). A split at its pane limit says so and opens the link in a
+    /// tab behind instead (SplitPaneLimit.link), as an Option-click in it does.
+    func closeIntoSplit(_ url: String) {
+        guard let parent = peekParent,
+              let source = peekSourceTab.flatMap({ store.item($0) != nil ? $0 : nil }) ?? parent.selectedTabID else { return }
+        closeWindow()
+        parent.browserManagerOpenLinkInSplit(url, fromTab: source)
+    }
+
     /// Add To Split: the peeked page becomes a tab and joins the tab under the Peek as a split
     /// pane, live as it is (Arc's openInSplit).
     func promoteToSplit() {
