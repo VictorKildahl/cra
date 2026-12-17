@@ -632,6 +632,7 @@ final class MCPPage {
             if let error = value["error"] as? String { throw MCPCDP.Failure(message: error) }
             value["url"] = String((after["url"] as? String ?? browser.currentURL).prefix(4000))
             value["title"] = String(browser.currentTitle.prefix(500))
+            if offset > 0 || value["nextOffset"] is Int { value["document"] = after["loaderId"] as? String }
             return try MCPCDP.content(value)
         case "page_navigate":
             guard let url = arguments["url"] as? String, MCPProtocol.navigable(url) else { throw MCPCDP.Failure(message: "Only HTTP and HTTPS URLs are accepted.") }
@@ -1541,7 +1542,7 @@ final class MCPPage {
 
     /// The snapshot's rows and facts, unformatted (page_snapshot, and the changes after an action).
     func collect(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, rootRef: String? = nil, selector: String? = nil, offset: Int = 0, maxElements: Int = MCPSnapshotBudget.maxElements, viewport: Bool = false) async throws -> [String: Any] {
-        let needle = query?.lowercased().trimmingCharacters(in: .whitespaces)
+        let queryFilter = MCPSnapshotQuery(query)
         let frame = try await cdp.frame()
         guard let document = frame["loaderId"] as? String else { throw MCPCDP.Failure(message: "No document identity.") }
         let rootBackend: Int?
@@ -1635,7 +1636,7 @@ final class MCPPage {
                 } ?? true
                 let keep = inViewport
                     && (!interactive || Self.interactiveRoles.contains(role))
-                    && (needle.map { $0.isEmpty || name.lowercased().contains($0) || role.lowercased() == $0 } ?? true)
+                    && queryFilter.matches(name: name, role: role)
                 if keep, !budget.skip() {
                     var row: [String: Any] = ["role": role, "name": String(name.prefix(500))]
                     if depth > 0 { row["frame"] = depth }

@@ -906,9 +906,12 @@ try:
 
     value(evaluate(client, tab, "document.body.innerText='漢'.repeat(150000); true"))
     offset = 0
+    read_document = None
     recovered_text = ""
     while True:
         part = value(client.tool("page_read", {"tabId": tab, "offset": offset}))
+        if offset == 0: read_document = part.get("document")
+        check("pagination keeps the same document", bool(read_document) and part.get("document") == read_document)
         recovered_text += part["text"]
         if part["nextOffset"] is None: break
         offset = part["nextOffset"]

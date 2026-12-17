@@ -63,6 +63,30 @@ public struct MCPSnapshotBudget {
     }
 }
 
+/// Multi-word case-insensitive matcher for `page_snapshot(query:)`.
+/// Matches when every query word appears in the element's accessible name or equals its role.
+public struct MCPSnapshotQuery: Equatable, Sendable {
+    private let words: [String]
+
+    public init(_ query: String?) {
+        self.words = (query ?? "")
+            .lowercased()
+            .split(whereSeparator: \.isWhitespace)
+            .map(String.init)
+    }
+
+    public var isEmpty: Bool { words.isEmpty }
+
+    public func matches(name: String, role: String) -> Bool {
+        guard !words.isEmpty else { return true }
+        let roleLower = role.lowercased()
+        let nameLower = name.lowercased()
+        return words.allSatisfy { word in
+            roleLower == word || nameLower.contains(word)
+        }
+    }
+}
+
 /// Reversible row-array encoding for `page_snapshot` with `compact=true`.
 public enum MCPSnapshotCompact {
     public static let columns = ["role", "name", "ref", "attrs"]

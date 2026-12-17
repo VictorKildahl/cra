@@ -402,4 +402,18 @@ struct MCPSnapshotTests {
         #expect(filter.contains(backendNodeID: 10, frameID: "child"))
         #expect(!filter.contains(backendNodeID: 11, frameID: "child"))
     }
+
+    @Test func queryMatchesAllWordsAcrossNameAndRole() {
+        #expect(MCPSnapshotQuery(nil).matches(name: "Submit", role: "button"))
+        #expect(MCPSnapshotQuery("   ").matches(name: "Submit", role: "button"))
+        let single = MCPSnapshotQuery("button")
+        #expect(single.matches(name: "Save", role: "button"))
+        #expect(!single.matches(name: "Save", role: "link"))
+        let multi = MCPSnapshotQuery("express shipping")
+        #expect(multi.matches(name: "Express Overnight Shipping", role: "button"))
+        #expect(!multi.matches(name: "Express Delivery", role: "button"))
+        let roleAndName = MCPSnapshotQuery("button cart")
+        #expect(roleAndName.matches(name: "Add to Cart", role: "button"))
+        #expect(!roleAndName.matches(name: "Add to Cart", role: "link"))
+    }
 }
