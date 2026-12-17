@@ -463,20 +463,25 @@ extension MainWindowController {
         // Arc's popover overlaps the bar by 4 pt (popover top 71 under a bar ending at 75).
         let onScreen = NSRect(x: midX - 16, y: y + 4, width: 32, height: 28)
         let rect = content.convert(window.convertFromScreen(onScreen), from: nil)
-        let url = selectedTabID.flatMap { store.item($0)?.tab?.url } ?? ""
+        // A Peek in the sidebar's address field (#1891): the sliders there are the Peek page's, as Arc's are, and so is
+        // everything the popover does. A split pane's own bar stays its pane's.
+        let peek = pressed != nil && shell.panesShowBars ? nil : sidebarPeek
+        let url = peek.map { $0.currentURL == "about:blank" ? "" : $0.currentURL } ?? selectedTabID.flatMap { store.item($0)?.tab?.url } ?? ""
+        let page = peek != nil ? peek?.browser : currentBrowser
         var actions = SiteControlCenterActions()
-        actions.share = { [weak self] anchor in self?.shareCurrentPage(from: anchor) }
-        actions.copyURL = { [weak self] in self?.app.perform("copyURL") }
-        actions.capture = { [weak self] in self?.capturePage() }
-        actions.captureFullPage = { [weak self] in self?.captureFullPage() }
+        actions.share = { [weak self] anchor in self?.sharePage(url, from: anchor) }
+        actions.copyURL = { [weak self, weak peek] in if let peek { peek.copyURL() } else { self?.app.perform("copyURL") } }
+        actions.capture = { [weak self, weak peek] in self?.capturePage(in: peek) }
+        actions.captureFullPage = { [weak self, weak peek] in if let peek { PageCommands.captureFullPage(peek) } else { self?.captureFullPage() } }
         // Opened from the sidebar's URL field (toolbar hidden): the popup hangs under that field from the
         // sliders, as a pin in the sidebar's grid hangs it from its own button. It hung at the page's top
         // right, away from a floating sidebar, which then slid away under it (#531).
         let fromSidebar = SiteControlsPopupAnchor.fromSidebar(
             showToolbar: store.settings.showToolbar, openedInPaneBar: pressed != nil && shell.panesShowBars,
             slidersFrame: (shell.sidebarHost as? SidebarView)?.siteControlsButtonFrameOnScreen, urlFieldBottom: y)
-        actions.runExtension = { [weak self] id in
+        actions.runExtension = { [weak self, weak peek] id in
             guard let self else { return }
+            if let peek { return peek.runExtension(id, hangingFrom: fromSidebar) }
             guard let anchor = fromSidebar else { return self.runExtensionAction(id) }
             self.holdFloatingSidebarForPopup()
             self.runExtensionAction(id, buttonRightX: anchor.x, buttonBottomY: anchor.y)
@@ -484,14 +489,14 @@ extension MainWindowController {
         actions.openURL = { [weak self] in self?.openTab($0) }
         actions.addExtension = { [weak self] in self?.openTab("https://chromewebstore.google.com/category/extensions") }
         actions.manageExtensions = { [weak self] in self?.openTab("chrome://extensions") }
-        actions.clearCache = { [weak self] in self?.currentBrowser?.clearSiteDataAndReload(.cache) }
-        actions.clearCookies = { [weak self] in self?.currentBrowser?.clearSiteDataAndReload(.cookies) }
-        actions.clearSiteData = { [weak self] in self?.currentBrowser?.clearSiteDataAndReload(.siteData) }
-        let ssl = currentBrowser?.sslStatus()
+        actions.clearCache = { [weak page] in page?.clearSiteDataAndReload(.cache) }
+        actions.clearCookies = { [weak page] in page?.clearSiteDataAndReload(.cookies) }
+        actions.clearSiteData = { [weak page] in page?.clearSiteDataAndReload(.siteData) }
+        let ssl = page?.sslStatus()
         let secure = ConnectionSecurity.isSecure(url: url, status: ssl.map {
             ConnectionSecurity.Status(secureConnection: $0.secureConnection, certStatus: $0.certStatus, contentStatus: $0.contentStatus)
         })
-        if ssl?.certificates.isEmpty == false { actions.showCertificate = { [weak self] in self?.showCertificate() } }
+        if ssl?.certificates.isEmpty == false { actions.showCertificate = { [weak self, weak page] in page.map { self?.showCertificate(of: $0) } } }
         actions.siteSettings = { [weak self] in
             guard let self, let page = SiteSettingsPage.url(for: url) else { return }
             // In a Peek over the page, as Arc does (#1815), not a tab of its own.
@@ -499,8 +504,9 @@ extension MainWindowController {
         }
         actions.learnAboutProtectedMedia = { [weak self] in self?.openTab(Self.protectedMediaHelp) }
         actions.pressSafariEngine = { [weak self] row in self?.pressSafariEngine(row, for: url) }
-        // Arc's New Boost and the site's boosts (#478), where the page is a website and Boosts are on.
-        if store.settings.boostsEnabled, BoostStore.canBoost(url) {
+        // Arc's New Boost and the site's boosts (#478), where the page is a website and Boosts are on. The editor works on
+        // the tab's page, so a Peek's popover leaves them out.
+        if peek == nil, store.settings.boostsEnabled, BoostStore.canBoost(url) {
             actions.newBoost = { [weak self] in self?.openBoostEditor() }
             actions.editBoost = { [weak self] id in self?.openBoostEditor(id) }
             actions.toggleBoost = { id in
@@ -516,15 +522,16 @@ extension MainWindowController {
             let theme = self.store.space(self.focusedSpaceID)?.theme.resolved(systemDark: SystemAppearance.shared.isDark)
             self.siteControlCenter.show(relativeTo: rect, of: content, url: url, secure: secure, dark: SystemAppearance.shared.isDark,
                                         themeColor: theme.flatMap { $0.accent ?? $0.colors.first },
-                                        profile: self.profileDirectoryName, incognito: self.pageIsIncognito, tab: self.selectedTabID,
-                                        protectedMedia: self.browsers.visibleTabID.flatMap { self.sidebarUI.navState(for: $0).protectedMedia },
+                                        profile: self.profileDirectoryName, incognito: self.pageIsIncognito, tab: peek == nil ? self.selectedTabID : nil,
+                                        protectedMedia: peek == nil ? self.browsers.visibleTabID.flatMap { self.sidebarUI.navState(for: $0).protectedMedia } : nil,
                                         safariEngine: safariEngine, toggleChecked: true, store: self.store, actions: actions)
         }
         // The Safari's Engine row (ProtectedVideoPages.row): on for a WebKit page, or what moved it
         // there for one video; for a mixed site's Chromium page what Cra saw it ask and what was
         // chosen for the site; for any other web page off (#1203: it waited for a request for
         // Widevine before).
-        guard currentBrowser != nil, url.hasPrefix("http") else { return show(nil) }
+        // A Peek's page stays in the engine it opened in: no Safari's Engine row for it.
+        guard peek == nil, currentBrowser != nil, url.hasPrefix("http") else { return show(nil) }
         show(safariEngineRow())
     }
 
@@ -839,8 +846,9 @@ extension MainWindowController {
 
     /// The share list over the Site Control Center's Share button; the control center stays
     /// open behind it, as in Arc.
-    private func shareCurrentPage(from anchor: NSView) {
-        guard let url = selectedTabID.flatMap({ store.item($0)?.tab?.url }).flatMap({ SerializedURL.parse($0) }) else { return }
+    /// The Site Control Center's Share: `url`, the page it is for (the tab's, or a Peek's, #1891).
+    private func sharePage(_ address: String, from anchor: NSView) {
+        guard let url = SerializedURL.parse(address) else { return }
         siteControlCenter.holdOpen(true)
         SharePicker.shared.show(url, relativeTo: anchor) { [weak self] chose in
             self?.siteControlCenter.holdOpen(false)
@@ -853,8 +861,8 @@ extension MainWindowController {
     func shareSelectedPage() { PageCommands.share(self) }
 
     /// The lock in the Site Control Center: the certificate of the page on screen.
-    private func showCertificate() {
-        guard let b = currentBrowser, let window else { return }
+    private func showCertificate(of b: CraBrowser) {
+        guard let window else { return }
         let host = URL(string: b.currentURL)?.host ?? ""
         guard let certificates = b.sslStatus()?.certificates, !certificates.isEmpty else { return }
         CertificateWindow.show(certificates, host: host, over: window)

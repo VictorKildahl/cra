@@ -1493,7 +1493,6 @@
 #647   iOS/CraUITests/TabOrderTests.swift::testAFlickUpOnTheTabButtonMovesItsTabToTheEndOfTheRow  e36063396677
 #647   iOS/CraUITests/TabOrderTests.swift::testAPickedTabMovesToTheEndOfTheRow  9332f7345e40
 #647   iOS/CraUITests/TabOrderTests.swift::testSwipingAPopupAwayReturnsToItsOpener  77038b0e6667
-#648   Packages/CraCore/Tests/CraCoreTests/PeekAddressTests.swift::aPeekInTheFieldOffersOnlyCopyLink  89551038f611
 #648   Packages/CraCore/Tests/CraCoreTests/PeekAddressTests.swift::addressInTheSidebarLeavesTheCardWithoutABar  ee61ea39d3d6
 #648   Packages/CraCore/Tests/CraCoreTests/PeekAddressTests.swift::theHideUntilNeededSwitchKeepsItsBar  1dc896deffcb
 #648   Packages/CraCore/Tests/CraCoreTests/PeekAddressTests.swift::theSidebarFieldFollowsThePeekOnlyWhileItHasTheAddress  6ff7993bdbfb
@@ -2691,7 +2690,7 @@
 #1202  Packages/CraCore/Tests/CraCoreTests/ReaderTests.swift::unknownValuesReadAsTheDefault  99ef3b543cb5
 #1202  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::anArticlesButtonFollowsTheSliders  e82169342be1
 #1202  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::notWhereThereIsNoPage  4218e96925f7
-#1202  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theSidebarsURLFieldHasItToo  7432cb32c764
+#1202  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theSidebarsURLFieldHasItToo  6859b9f98457
 #1202  Tests/Scenarios/reader-mode.scenario  f0a49fbea3fc
 #1203  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::anySiteMovesToSafarisEngineAndBack  c778b7d4a1b4
 #1203  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::everyWebPageHasTheSwitch  b6543a343d40
@@ -2790,7 +2789,7 @@
 #1251  Tests/Scenarios/mcp-stroke-counts-pointerdown.scenario  0c45c569dfe9
 #1253  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::anArticlesButtonFollowsTheSliders  e82169342be1
 #1253  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theButtonIsASetting  27c084a521f3
-#1253  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theSidebarsURLFieldHasItToo  7432cb32c764
+#1253  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theSidebarsURLFieldHasItToo  6859b9f98457
 #1253  Tests/Scenarios/reader-mode.scenario  f0a49fbea3fc
 #1262  Tests/Scenarios/tab-hover-card-sync.scenario  d0308e05d72a
 #1262  Tests/Scenarios/tab-hover-card.scenario  46330261f04b
@@ -4012,6 +4011,9 @@
 #1883  Packages/CraCore/Tests/CraCoreTests/PictureInPictureGestureTests.swift::aPointOutsideIsOnNoEdge  506ddd18e425
 #1883  Tests/PictureInPictureOverlayTests.swift::theCursorGoesByWhereThePointerIs  6968ca87177a
 #1883  Tests/Scenarios/pip-cursor-after-click.scenario  f82bcb88d640
+#1891  Packages/CraCore/Tests/CraCoreTests/PeekAddressTests.swift::aPeekInTheFieldOffersTheTabsAccessories  7228d8edb0e2
+#1891  Packages/CraCore/Tests/CraCoreTests/PeekAddressTests.swift::withTheToolbarAPeekHasItsOwnBarAndTheFieldStaysTheTabs  d11aeb90ab74
+#1891  Tests/Scenarios/peek-site-controls.scenario  b1fd74d0fc0c
 #1909  Packages/CraCore/Tests/CraCoreTests/LittleWindowRaiseTests.swift::sidebarPanelsGoToTheFrontOnlyFromAWindowInFront  e200c2932e7a
 #1909  Tests/Scenarios/pip-press-floating-sidebar-stays-behind.scenario  891f15ae1583
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
