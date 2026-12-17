@@ -84,6 +84,7 @@ final class LibraryView: NSView {
     func debugRestore(_ text: String) -> String { list.debugRestore(text) }
 
     private func pageChanged() {
+        let wasShowingSpaces = list.isHidden
         rail.show(page: page)
         if page == .spaces {
             if spaces == nil {
@@ -96,6 +97,7 @@ final class LibraryView: NSView {
             list.page = page
         }
         list.isHidden = page == .spaces
+        if wasShowingSpaces && !list.isHidden { list.animateEmptyAppearance() }
         spaces?.isHidden = page != .spaces
         needsLayout = true
     }
@@ -446,7 +448,16 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
     var onEscape: () -> Void = {}
     /// In an incognito window: Downloads lists only that window's kind of download (#899).
     var incognito = false
-    var page: LibraryPage { didSet { if page != oldValue { field.stringValue = ""; query = ""; field.placeholderString = page.searchPrompt; if filtering { filtering = false }; reload(); needsLayout = true } } }
+    var page: LibraryPage {
+        didSet {
+            guard page != oldValue else { return }
+            field.stringValue = ""
+            query = ""
+            field.placeholderString = page.searchPrompt
+            if filtering { filtering = false }
+            reload(pageChanged: true)
+        }
+    }
     var colors = SidebarColors() { didSet { if colors != oldValue { refresh(); table.reloadData() } } }
     /// A boost's switch (Arc: the theme's dark shade, a light knob).
     var switchTint = NSColor.controlAccentColor
@@ -582,6 +593,8 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
 
     override var isFlipped: Bool { true }
 
+    func animateEmptyAppearance() { empty.animateAppearance() }
+
     func focusSearch() {
         DispatchQueue.main.async { [weak self] in
             guard let self, let w = self.window else { return }
@@ -610,7 +623,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
 
     private var needle: String { query.lowercased().trimmingCharacters(in: .whitespaces) }
 
-    private func reload() {
+    private func reload(pageChanged: Bool = false) {
         var out: [Row] = []
         mediaCard?.isHidden = true
         switch page {
@@ -682,7 +695,13 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         let inPlace = ListRefresh.inPlace(old: rows.map(\.refreshKey), new: out.map(\.refreshKey))
         rows = out
         needsLayout = true
+        let wasHidden = empty.isHidden
         empty.isHidden = !out.isEmpty || (page == .media && !store.settings.mediaLibraryEnabled)
+        if empty.isHidden {
+            empty.cancelAppearance()
+        } else if wasHidden || pageChanged {
+            empty.animateAppearance()
+        }
         scroll.isHidden = out.isEmpty
         // A running download's progress keeps its rows: they show the new numbers in place, so the hovered
         // row keeps its view and its speed tip (#1172). A rebuild took every row out of the window.
@@ -1372,6 +1391,7 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
 }
 
 private final class LibraryEmptyView: NSView {
+    private static let appearanceKey = "libraryEmptyAppearance"
     var ink = NSColor.white { didSet { refresh() } }
     private let glyph = NSImageView()
     private let title = NSTextField.sidebarLabel(size: 17, weight: .semibold)
@@ -1379,6 +1399,7 @@ private final class LibraryEmptyView: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
+        wantsLayer = true
         glyph.imageScaling = .scaleNone
         addSubview(glyph)
         title.alignment = .center
@@ -1391,6 +1412,37 @@ private final class LibraryEmptyView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     override var isFlipped: Bool { true }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        animateAppearance()
+    }
+
+    func cancelAppearance() { layer?.removeAnimation(forKey: Self.appearanceKey) }
+
+    func animateAppearance() {
+        cancelAppearance()
+        guard window != nil, !isHiddenOrHasHiddenAncestor, !ReduceMotion.isOn, let layer else { return }
+
+        let rise = CASpringAnimation(keyPath: "position.y")
+        rise.isAdditive = true
+        rise.fromValue = 18
+        rise.toValue = 0
+        rise.stiffness = 330
+        rise.damping = 23
+        rise.duration = 0.36
+
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0
+        fade.toValue = 1
+        fade.duration = 0.14
+        fade.timingFunction = CAMediaTimingFunction(controlPoints: 0.33, 0, 0.30, 1)
+
+        let entrance = CAAnimationGroup()
+        entrance.animations = [rise, fade]
+        entrance.duration = rise.duration
+        layer.add(entrance, forKey: Self.appearanceKey)
+    }
 
     func show(symbol: String, title text: String, detail d: String?) {
         glyph.image = SidebarSymbols.image(symbol, size: 30, weight: .light)
