@@ -903,48 +903,11 @@ extension AppDelegate {
             CraLog.note("sidebar colour \(label): \(view.flatMap { WindowColourProbe.colour(at: $0) } ?? "none")")
             return true
         }
-        // mcpScreenshot=<label>[&fullPage=1][&thumbnails=1]: MCP's page_screenshot on the shown tab, the page's view
-        // (RenderWidgetHostViewCocoa) measured every 4 ms while it runs: "view WxH, smallest WxH". A clipped capture
-        // resized the view to the image's size until it came back, and kept it there when it never did (#1180).
-        // thumbnails=1 takes the tab's thumbnail while the view is resized for the capture (up to five), as the one two
-        // seconds after a load landed inside a full-page capture and left the page small for good (#1180, 0.1.65).
+        // mcpScreenshot=<label>[&fullPage=1][&thumbnails=1][&selector=<css>][&native=1][&probe=<hex>][&repeat=<n>&intervalMs=<ms>]:
+        // MCP's page_screenshot on the shown tab, the page's view (RenderWidgetHostViewCocoa) measured while it runs:
+        // "view WxH, smallest WxH, now WxH", plus optional multi-point WindowColourProbe verification during shrinkage (#1834).
         if let label = dict["mcpScreenshot"] {
-            guard let rt = main.browsers.visibleRuntime, let view = rt.pageViews.last.flatMap(EmbeddedPages.renderView(in:)) else {
-                CraLog.note("mcp screenshot \(label): no page view"); return true
-            }
-            let full = view.frame.size
-            var smallest = full
-            var thumbnails = 0
-            let thumbnailsDuring = dict["thumbnails"] == "1"
-            let sampler = Task { @MainActor [weak self] in
-                while !Task.isCancelled {
-                    let s = view.frame.size
-                    if s.width * s.height < smallest.width * smallest.height { smallest = s }
-                    if thumbnailsDuring, s != full, thumbnails < 5 {
-                        thumbnails += 1
-                        self?.main.browsers.captureSnapshot(rt.tabID)
-                    }
-                    try? await Task.sleep(for: .milliseconds(4))
-                }
-            }
-            let browser = rt.browser, page = MCPPage(browser), cdp = MCPCDP(browser) { true }
-            Task { @MainActor in
-                await page.attach(cdp)
-                var outcome: String
-                do {
-                    let arguments: [String: Any] = dict["fullPage"] == "1" ? ["fullPage": true] : [:]
-                    let reply = try await page.run("page_screenshot", arguments: arguments, cdp: cdp)
-                    let parts = reply["content"] as? [[String: Any]] ?? []
-                    let info = (parts.last?["text"] as? String).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String: Any]
-                    let data = (parts.first?["data"] as? String).flatMap { Data(base64Encoded: $0) }
-                    let image = data.flatMap { NSBitmapImageRep(data: $0) }
-                    outcome = "image \(image?.pixelsWide ?? 0)x\(image?.pixelsHigh ?? 0) says \(info?["width"] ?? 0)x\(info?["height"] ?? 0)"
-                } catch { outcome = "failed: \(error.localizedDescription)" }
-                try? await Task.sleep(for: .milliseconds(dict["thumbnails"] == "1" ? 1500 : 300))
-                sampler.cancel()
-                page.detach()
-                CraLog.note("mcp screenshot \(label): \(outcome); view \(Int(full.width))x\(Int(full.height)), smallest \(Int(smallest.width))x\(Int(smallest.height)), now \(Int(view.frame.width))x\(Int(view.frame.height))")
-            }
+            runMCPScreenshotDebug(label: label, dict: dict)
             return true
         }
         // mcpStroke=<label>: MCP's page_drag with a path (a stroke from 100,100 to 300,100 in five points) on the shown
@@ -1042,6 +1005,73 @@ extension AppDelegate {
         if lights.isEmpty { return "hidden" }
         let each = lights.map { String(format: "%.0fx%.0f@%.1f", $0.width, $0.height, $0.alpha) }.joined(separator: ",")
         return (TrafficLightLayout.equalDiscs(lights) ? "equal " : "unequal ") + each
+    }
+
+    private func runMCPScreenshotDebug(label: String, dict: [String: String]) {
+        guard let rt = main.browsers.visibleRuntime, let view = rt.pageViews.last.flatMap(EmbeddedPages.renderView(in:)) else {
+            CraLog.note("mcp screenshot \(label): no page view"); return
+        }
+        let container = rt.browser.containerView
+        let full = view.frame.size
+        let thumbnailsDuring = dict["thumbnails"] == "1"
+        let expectedHex = dict["probe"]
+        let repeatCount = max(1, dict["repeat"].flatMap(Int.init) ?? 1)
+        let intervalMs = max(0, dict["intervalMs"].flatMap(Int.init) ?? 0)
+        var arguments: [String: Any] = [:]
+        if dict["fullPage"] == "1" { arguments["fullPage"] = true }
+        if let selector = dict["selector"], !selector.isEmpty { arguments["selector"] = selector }
+        if dict["native"] == "1" { arguments["nativeResolution"] = true }
+
+        var smallest = full
+        var thumbnails = 0
+        var shrunkProbes = 0
+        var mismatches = 0
+        var worstHex = "-"
+        var worstDistance = -1
+        let sampler = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                let s = view.frame.size
+                if s.width * s.height < smallest.width * smallest.height { smallest = s }
+                if thumbnailsDuring, s != full, thumbnails < 5 {
+                    thumbnails += 1
+                    self?.main.browsers.captureSnapshot(rt.tabID)
+                }
+                if let expectedHex, s != full, let colours = WindowColourProbe.colours(in: container, at: WindowColourProbe.fivePoints(in: container)) {
+                    shrunkProbes += 1
+                    for colour in colours {
+                        let d = WindowColourProbe.channelDistance(colour, expectedHex)
+                        if d > worstDistance { worstDistance = d; worstHex = colour }
+                        if d > 40 { mismatches += 1 }
+                    }
+                }
+                try? await Task.sleep(for: .milliseconds(expectedHex == nil ? 4 : 2))
+            }
+        }
+        let browser = rt.browser, page = MCPPage(browser), cdp = MCPCDP(browser) { true }
+        Task { @MainActor in
+            await page.attach(cdp)
+            var outcome = "none"
+            for i in 0..<repeatCount {
+                if i > 0, intervalMs > 0 { try? await Task.sleep(for: .milliseconds(intervalMs)) }
+                do {
+                    let reply = try await page.run("page_screenshot", arguments: arguments, cdp: cdp)
+                    let parts = reply["content"] as? [[String: Any]] ?? []
+                    let info = (parts.last?["text"] as? String).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String: Any]
+                    let data = (parts.first?["data"] as? String).flatMap { Data(base64Encoded: $0) }
+                    let image = data.flatMap { NSBitmapImageRep(data: $0) }
+                    outcome = "image \(image?.pixelsWide ?? 0)x\(image?.pixelsHigh ?? 0) says \(info?["width"] ?? 0)x\(info?["height"] ?? 0)"
+                } catch {
+                    outcome = "failed: \(error.localizedDescription)"
+                    break
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(thumbnailsDuring ? 1500 : 300))
+            sampler.cancel()
+            page.detach()
+            let frozenAfter = browser.isCaptureFrozen ? 1 : 0
+            let suffix = expectedHex == nil ? "" : "; probes=\(shrunkProbes) mismatch=\(mismatches) worst=\(worstHex) frozenAfter=\(frozenAfter)"
+            CraLog.note("mcp screenshot \(label): \(outcome); view \(Int(full.width))x\(Int(full.height)), smallest \(Int(smallest.width))x\(Int(smallest.height)), now \(Int(view.frame.width))x\(Int(view.frame.height))\(suffix)")
+        }
     }
 }
 

@@ -1811,6 +1811,12 @@ extension FloatingSidebarTests {
                "a window's own pixel is its opaque red fill, alpha included (got \(own ?? "nil"))")
         let shown = WindowColourProbe.shownPixel(middleOf: probe)
         expect(shown == nil || shown?.count == 6, "the screen's pixel there is RRGGBB (got \(shown ?? "nil"))")
+        let points = WindowColourProbe.fivePoints(in: probe.contentView!, inset: 6)
+        expect(points.count == 5 && WindowColourProbe.colours(in: probe.contentView!, at: []) == nil,
+               "fivePoints produces five samples and empty points returns nil")
+        let multi = WindowColourProbe.colours(in: probe.contentView!, at: points)
+        expect(multi == nil || (multi?.count == 5 && multi?.allSatisfy { $0.count == 6 } == true),
+               "multi-point probe returns RRGGBB hex per point (got \(multi?.joined(separator: ",") ?? "nil"))")
         probe.orderOut(nil)
     }
 

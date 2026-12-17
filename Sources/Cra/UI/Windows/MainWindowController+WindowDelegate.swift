@@ -783,6 +783,7 @@ extension MainWindowController {
         sidePanel.closeAll()
         for p in peeks { p.closeWindow() }
         closeVideoSpaces()
+        for rt in browsers.runtimes.values { rt.browser.endCaptureFreeze() }
         browsers.closeAll()
         guard let window else { return }
         // Out of full screen first: a full-screen window ordered out leaves its Space behind.
@@ -965,6 +966,7 @@ extension MainWindowController {
         sidePanel.closeAll()
         for p in peeks { p.closeWindow() }
         closeVideoSpaces()
+        for rt in browsers.runtimes.values { rt.browser.endCaptureFreeze() }
         // A page another window shows behind its blurred stand-in moves there with its history
         // and state; closed with this window, that window loaded it again from scratch.
         for id in Array(browsers.runtimes.keys) {

@@ -577,6 +577,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if findOwner?.tabID == tabID { stopFinding(false) }
         let wasPlayingVideo = isShowingPlayingVideo
         guard let rt = runtimes.removeValue(forKey: tabID) else { return nil }
+        rt.browser.endCaptureFreeze()
         reportVideoChange(since: wasPlayingVideo)
         nowPlaying?.remove(tabID)
         nowPlaying?.pictureInPicture.remove(tabID)
@@ -695,6 +696,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             if rt.freezeVoted { setFreezingVote(rt, false) }
             // Its page is in its own Space: the tab's card stands in for it until it comes back (bringPageHome).
             if videoSpaces.contains(id) {
+                rt.browser.endCaptureFreeze()
                 shown.append(id)
                 continue
             }
@@ -713,6 +715,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             shown.append(id)
         }
         for (id, other) in runtimes where !newSet.contains(id) && !videoSpaces.contains(id) {
+            other.browser.endCaptureFreeze()
             other.browser.containerView.isHidden = true
             if other.browser.hostWindow == nil, other.browser.containerView.superview !== container {
                 other.browser.containerView.removeFromSuperview()
@@ -1106,6 +1109,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                                 discarded: discarded, processEnded: reply?["processEnded"] as? Bool == true)
             }
             guard discarded else { return self.unload(id) }
+            rt.browser.endCaptureFreeze()
             rt.discarded = true
             rt.soundPlaying = false
             rt.sleepRefusal = nil
@@ -2328,6 +2332,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         guard let id = tabID(of: browser) else { return }
         // Another page starts (not the page's own address moving): its titles wait for its own visit.
         if !committed {
+            browser.endCaptureFreeze()
             browser.mainDocumentStarted()
             runtimes[id]?.titleSinceDocumentStarted = false
             runtimes[id]?.historyTitle.leaves()

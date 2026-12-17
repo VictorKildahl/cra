@@ -1,0 +1,36 @@
+# promise: #1834
+# A full-page or beyond-viewport page_screenshot on an on-screen tab must not visibly shrink the page into the
+# top-left corner or expose the background canvas behind it while Chromium runs CaptureScreenshot (#1834).
+requires screen
+budget rss=900 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1700x1000
+wait 1
+cra://open?url=file://${FIXTURES}/Pages/screenshot-visible.html
+expect-log loaded file:
+wait 2
+
+# 1. Default fullPage=1
+cra://debug?mcpScreenshot=full&fullPage=1&probe=2266CC
+expect-log mcp screenshot full: image [0-9]+x1280 says [0-9]+x1280; view ([0-9]+)x([0-9]+), smallest [0-9]+x[0-9]+, now \1x\2; probes=[1-9][0-9]* mismatch=0 worst=[0-9A-F]{6} frozenAfter=0$
+
+# 2. Native-resolution fullPage=1
+cra://debug?mcpScreenshot=full-native&fullPage=1&native=1&probe=2266CC
+expect-log mcp screenshot full-native: image [0-9]+x[0-9]+ says [0-9]+x[0-9]+; view ([0-9]+)x([0-9]+), smallest [0-9]+x[0-9]+, now \1x\2; probes=[1-9][0-9]* mismatch=0 worst=[0-9A-F]{6} frozenAfter=0$
+
+# 3. Beyond-viewport selector (default + nativeResolution)
+cra://debug?mcpScreenshot=sel&selector=%23beyond-target&probe=2266CC
+expect-log mcp screenshot sel: image [0-9]+x1280 says [0-9]+x1280; view ([0-9]+)x([0-9]+), smallest [0-9]+x[0-9]+, now \1x\2; probes=[1-9][0-9]* mismatch=0 worst=[0-9A-F]{6} frozenAfter=0$
+
+cra://debug?mcpScreenshot=sel-native&selector=%23beyond-target&native=1&probe=2266CC
+expect-log mcp screenshot sel-native: image [0-9]+x[0-9]+ says [0-9]+x[0-9]+; view ([0-9]+)x([0-9]+), smallest [0-9]+x[0-9]+, now \1x\2; probes=[1-9][0-9]* mismatch=0 worst=[0-9A-F]{6} frozenAfter=0$
+
+# 4. Repeated 1/sec continuous fullPage captures (as in #1834 report)
+cra://debug?mcpScreenshot=loop&fullPage=1&repeat=4&intervalMs=1000&probe=2266CC
+expect-log mcp screenshot loop: image [0-9]+x1280 says [0-9]+x1280; view ([0-9]+)x([0-9]+), smallest [0-9]+x[0-9]+, now \1x\2; probes=[1-9][0-9]* mismatch=0 worst=[0-9A-F]{6} frozenAfter=0$
+
+# 5. Live page must not remain covered after capture (scroll back, change fill colour, and verify live pixel & WindowServer update)
+cra://debug?pageJS=window.scrollTo(0,0);window.setFillColor('rgb(255,102,0)')
+wait 0.5
+cra://debug?pagePixel=unfrozen&x=680&y=490
+expect-log Cra page pixel unfrozen: 255/102/0

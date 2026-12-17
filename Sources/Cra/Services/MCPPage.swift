@@ -1288,9 +1288,12 @@ final class MCPPage {
             : MCPScreenshot.cdpParams(plan: plan, format: options.format)
         // A windowless page an agent sized (page_viewport) goes back to that size rather than its own.
         let restoreLiveView: (() async -> Void)? = usesUnclippedViewport ? nil : { [weak self, weak browser] in
-            guard let browser, !browser.isClosed else { return }
-            if let self, self.viewport != nil { try? await self.applyViewport(); return }
-            Self.clearViewportOverride(in: browser)
+            guard let browser else { return }
+            if !browser.isClosed {
+                if let self, self.viewport != nil { try? await self.applyViewport() }
+                else { Self.clearViewportOverride(in: browser) }
+            }
+            browser.endCaptureFreeze()
         }
         var actualSize: MCPScreenshot.ImageSize?
         do {

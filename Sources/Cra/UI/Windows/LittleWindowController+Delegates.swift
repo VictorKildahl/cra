@@ -23,6 +23,7 @@ extension LittleWindowController {
             pendingHandoff.onCancel()
         }
         if let b = browser {
+            b.endCaptureFreeze()
             b.containerView.isHidden = true
             // Its DevTools close with the page, an undocked window of theirs too.
             for w in pageWindows { sender.removeChildWindow(w); w.orderOut(nil) }
@@ -35,6 +36,7 @@ extension LittleWindowController {
         guard (notification.object as? NSWindow) === window else { return }
         fullScreenHost = nil  // closed in its video's full screen, macOS can still report it leaving: it stays closed
         handBackFocus()  // closes that skip windowShouldClose: the page's own window.close()
+        browser?.endCaptureFreeze()
         closeCapture()
         stopBarLook()
         NotificationCenter.default.removeObserver(self, name: BrowserHeadersService.didChangeNotification, object: nil)
@@ -303,6 +305,7 @@ extension LittleWindowController {
 
     func browser(_ browser: CraBrowser, didChangeCommittedLoad committed: Bool) {
         if !committed {
+            browser.endCaptureFreeze()
             browser.mainDocumentStarted()
             pageStyle.loadStarted()
             state.isLoading = browser.showsPageLoading
