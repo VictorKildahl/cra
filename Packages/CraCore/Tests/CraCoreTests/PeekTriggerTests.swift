@@ -47,9 +47,9 @@ struct PeekTriggerTests {
 
     /// A ⇧- or ⌥⇧-clicked link in a frame of a page on Safari's engine asks for a Peek, as the same click in the top frame
     /// does and as Arc 1.178's peeks (measured 16 Dec 2026, #1771); WebKit loaded it in the frame. A plain click in a frame
-    /// still loads there, and every click in the top frame still asks. `opens` then decides, as for the top frame. A
-    /// frame's ⇧-click on a data:, blob: or about: link still loads in the frame: asked, a Peek or a Little Window loaded
-    /// it in the whole window.
+    /// still loads there, and every click in the top frame still asks. The delegate's
+    /// `browser(_:opensPeekForURL:shiftClick:newTab:)` then decides, as for the top frame. A frame's ⇧-click on a data:,
+    /// blob: or about: link still loads in the frame: asked, a Peek or a Little Window loaded it in the whole window.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
     func aShiftClickInAFrameOnWebKitAsksForAPeekAsInTheTopFrame() {
         #expect(PeekTrigger.webKitAsks(Self.other, mainFrame: false, shiftClick: true), "a ⇧-click in a frame loaded there, with no Peek")

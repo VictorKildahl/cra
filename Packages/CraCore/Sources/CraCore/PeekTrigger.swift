@@ -19,7 +19,8 @@ public enum PeekTrigger {
             && (newTab || PinnedNavigation.linkLeavesHost(url, from: page))
     }
 
-    /// Whether a link clicked on a page on Safari's engine is put to `opens` before it loads: any link in the top frame
+    /// Whether a link clicked on a page on Safari's engine is put to the delegate's
+    /// `browser(_:opensPeekForURL:shiftClick:newTab:)` before it loads, which decides: any link in the top frame
     /// (`mainFrame`), and a ⇧- or ⌥⇧-clicked web address (`shiftClick`, LinkPreview.isWebAddress) in a frame below it, as
     /// Arc 1.178 peeks that click in a frame as in its tab (measured 16 Dec 2026, #1771). WebKit loaded it in the frame.
     /// A frame's plain click loads there, as in Arc, and so does its ⇧-click on a data:, blob: or about: link, which no
