@@ -726,15 +726,11 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// off other little windows.
     private func placeWindow() {
         guard let window else { return }
-        let vf = placementScreen.visibleFrame
-        var frame = window.frame
-        frame.size.width = min(frame.width, vf.width - 40)
-        frame.size.height = min(frame.height, vf.height - 40)
-        let n = CGFloat(app.littleWindows.count)
-        frame.origin = NSPoint(x: vf.midX - frame.width / 2 + n * 24, y: vf.midY - frame.height / 2 - n * 24)
-        frame.origin.x = min(max(vf.minX, frame.origin.x), vf.maxX - frame.width)
-        frame.origin.y = min(max(vf.minY, frame.origin.y), vf.maxY - frame.height)
-        window.setFrame(frame, display: false)
+        // Peeks and windows out of sight don't push it off the middle (#1871).
+        let others = app.littleWindows.filter { $0 !== self }
+            .map { LittleWindowPlacement.Other(isPeek: $0.isPeek, isShown: $0.window?.isVisible == true) }
+        window.setFrame(LittleWindowPlacement.frame(size: window.frame.size, screen: placementScreen.visibleFrame,
+                                                    cascade: LittleWindowPlacement.cascade(others)), display: false)
     }
 
     /// The screen a new Little Window opens on: the one under the pointer (in a test instance, its display).
