@@ -2916,7 +2916,15 @@ Library button's hover list (downloads) and its click (the archive) showed diffe
   "Search Downloads…"), Filter button 73×36 at x 336; day headers ("Today", 13 pt semibold, x 124); rows 56 pt apart:
   24 pt icon tile at x 130, title at x 164 in 14 pt, URL under it in 12 pt. Empty Downloads page: a download glyph,
   "Nothing here yet!", "Come back after you've found some cool stuff to save."
+- [O, Arc 1.177, 17 Dec 2026, 2x] The search prompt starts 44 pt into the field and matches 14 pt medium text.
+  The magnifier and Filter circle occupy 30×29 and 30×30 px of ink respectively, matching 15 pt SF Symbols within
+  one pixel. In the 73 pt Filter button, the label's ink ends about 10.5 pt from the trailing edge on both pages.
 - [O] bottom: a back arrow (32×32 at x 8, 8 pt above the bottom) leaves the Library; a gift button at x 73.
+- [O] In a 2x side-by-side of Arc 1.177 (PR #1898, 17 Dec 2026), the back arrow's shaft is about 7.7 px thick,
+  against 6.2 px for Cra's 15 pt regular `arrow.left` and 7.4 px for 15 pt medium; the gift carries matching ink.
+  A second 2x capture measures Arc's ink at 29×24 px for the arrow and 31×33 px for the gift. Cra's 16 pt medium
+  symbols draw within one pixel of those bounds and put their vertical centres at the measured heights in Arc.
+  The buttons keep their 32×32 pt frames.
 - [O] reopening shows the page last used (left on Archived Tabs, reopened on Archived Tabs).
 - [O 60 fps] opening: the Library is in place within 2–3 frames, sliding in from a little to the left. Closing: it
   slides left and fades while the tab list fades back in, ~6 frames, the card edge easing from 417 to 347.
@@ -2948,6 +2956,10 @@ Library button's hover list (downloads) and its click (the archive) showed diffe
   see "Swiping into the Library" below); a second press mid-slide turns it around at its current speed.
   The gift button at x 73 (`LibraryRailTile.giftFrame`) opens Settings' Share Cra with a Friend sheet on the window
   (`MainWindowController.showShareCra`, scenario library-gift).
+- [O recording, Arc 1.177, 17 Dec 2026, 1x and 2x] With the hidden tab sidebar floating over the page,
+  opening the Library lets the tab sidebar slide off the window's edge in a regular window and in full
+  screen. Cra gives the sidebar and its shadow enough travel to clear the edge before detaching their
+  panels, using the measured two-to-three pace when it covers that distance.
 
 ## A tab open in two windows (Arc 1.170, 27 Oct 2026, Swift metadata)
 
@@ -3655,6 +3667,9 @@ curves fitted per frame. "p" = Library reveal progress, 0 = space, 1 = Library o
   and the 56 pt column below are the slice of the page that shows. [U] the in-between frames of a swipe, the
   Library opened with the sidebar hidden (Cra keeps the whole card's width) and a tab sidebar wider than 417
   (Cra lets the page fill what the Library leaves).
+- [O recording, Arc 1.177, 17 Dec 2026, 2x] In window full screen with the tab sidebar hidden, opening and
+  closing the Library moves the page horizontally. Its top and bottom edges stay at the same height through
+  the slide and after it lands. Cra keeps the full-screen card's zero inset while the Library temporarily docks.
 - [O] The space's own content fades, alpha ≈ max(0, 1 − 2p) (row contrast 1.00/0.60/0.29/0.08/0 at p 0/0.2/0.36/
   0.46/0.5), and shrinks a little: scale ≈ 1 − 0.1 p about a point near (417 pt, window mid-height) [I, fitted from
   the selected row, favourites card and traffic-light positions]. The traffic lights travel with that content and
@@ -3667,6 +3682,13 @@ curves fitted per frame. "p" = Library reveal progress, 0 = space, 1 = Library o
   content (the grid hides the rows' text where they overlap). No trackpad tick during the gesture (the reporter).
   Cra: `LibrarySwipe.contentScale` / `contentAlpha` / `contentAnchor` (anchor at the Library's width), the tab list
   clipped at the Library's edge (SidebarView.recede); before, the tab list slid beside the Library as the next page.
+- [O recording, Arc 1.177, 17 Dec 2026, 2x] Opening the Library from its menu with the sidebar docked:
+  the old Space's selected row kept its position near mid-height. Its outline's contrast was 24 % of the
+  starting value at 38 % reveal and 15 % at 42 %, with no trace at 55 %. On the way out it was visible
+  again at 45 %. A subsequent slow swipe on a 120 Hz display also shows no trace of the outgoing row
+  at 50 % reveal. Cra uses `max(0, 1 − 2p)` on its button and shortcut slide. For a docked swipe it
+  keeps the early samples from #942 through 35 % of the reveal, then takes the remaining opacity
+  to zero at 50 %.
 - [O, #942, the reporter's second recording] Past the Library (rubber band) the rail flexes: 48 pt of overscroll
   moved the Media label, the grid and the rail panel's right edge 48 pt, and its left edge none (the panel's
   gradient stretches). Cra: `LibrarySwipe.railStretch`, the rail's wash reaching back to the column's edge.
@@ -4399,6 +4421,9 @@ events, the window recorded with `screencapture -V`.
 - [O] A Shift-click on a link in the Little Arc's page opened it in that Little Arc: no Peek, no second window
   (AX and CG window lists before and after). Cra used to open another Little Window. A Shift-clicked link in a
   browser window still opens a Peek (`shiftClickModalEntryPointEnabled`).
+  Arc 1.178 (16 Dec 2026, clicks on a 127.0.0.1 lab page) does not do this any
+  more: a Shift-click or an ⌥⇧-click in a Little Arc opened the link in a new normal Arc window. ⌘, ⌥ and a middle
+  click loaded it in the Little Arc, and ⌥⌘ opened a second Little Arc. Cra follows 1.178 (#1771 follow-up).
 
 ## Little Arc's profile (Arc 1.171, 4 Nov 2026, issue #172, Swift metadata + strings + assets)
 

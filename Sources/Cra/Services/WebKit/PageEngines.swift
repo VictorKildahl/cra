@@ -125,7 +125,8 @@ enum PageEngines {
     /// `tab`: the tab the page is for, whose page may have been switched to WebKit for one video
     /// (`videoPages`); such a page seeks to where the video was once, when its address has no time.
     static func makeBrowser(frame: NSRect, url: String?, delegate: CraBrowserDelegate?, incognito: Bool,
-                            profilePath: String?, opener: CraBrowser? = nil, history: PageHistory? = nil, tab: UUID? = nil) -> CraBrowser {
+                            profilePath: String?, opener: CraBrowser? = nil, history: PageHistory? = nil, tab: UUID? = nil,
+                            duplicating source: CraBrowser? = nil) -> CraBrowser {
         // An easel's address (Arc's Easels): its canvas, not a page.
         if let url, let page = nativePage?(frame, url, delegate, incognito, profilePath) { return page }
         let engine = url.map { self.engine(for: $0, tab: tab) } ?? opener.map(engine(of:)) ?? .chromium
@@ -142,6 +143,10 @@ enum PageEngines {
                 ?? (opener as? WebKitBrowser)?.serviceName ?? ""
             return page
         case .chromium:
+            if let url, let source {
+                return CraBrowser(frame: frame, url: url, delegate: delegate, incognito: incognito,
+                                  profilePath: profilePath, duplicating: source)
+            }
             guard let url, let restored else {
                 return CraBrowser(frame: frame, url: url, delegate: delegate, incognito: incognito, profilePath: profilePath)
             }

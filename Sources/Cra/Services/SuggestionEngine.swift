@@ -427,10 +427,24 @@ final class SuggestionEngine {
     }
 
     /// Arc's Delete Suggestion (#779): a visited page's row leaves the bar's profile's history, Cra's and Chromium's.
-    /// false for a row that isn't a visited page's (CraCore SuggestionDeletion).
+    /// An archived tab's row leaves the archive, with every archived copy of its page this bar suggests, and its page
+    /// leaves the history the same way, so nothing brings it back (#779 follow-up). false for any other row
+    /// (CraCore SuggestionDeletion).
     @discardableResult
     func delete(_ s: Suggestion) -> Bool {
-        guard !incognito, let url = SuggestionDeletion.page(rowID: s.id) else { return false }
+        guard !incognito else { return false }
+        let url: String
+        if let page = SuggestionDeletion.page(rowID: s.id) {
+            url = page
+        } else if let archived = SuggestionDeletion.archivedTab(rowID: s.id),
+                  let page = store.archive.first(where: { $0.id == archived })?.item.tab?.url {
+            let suggested = store.archive.filter { suggests($0, on: barProfile) }.compactMap { e in e.item.tab.map { (id: e.id, url: $0.url) } }
+            store.removeFromArchive(SuggestionDeletion.archivedCopies(of: archived, in: suggested))
+            url = page
+            CraLog.note("command bar deleted an archived tab")
+        } else {
+            return false
+        }
         store.deleteHistoryPage(url, profile: barProfile)
         let deleted = CraCEFRuntime.deleteHistoryURL(url, profilePath: store.profilePath(profile: barProfile))
         CraLog.note("command bar deleted a visited page\(deleted ? "" : " (Chromium's history not loaded)")")

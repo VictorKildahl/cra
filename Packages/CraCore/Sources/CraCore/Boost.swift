@@ -95,6 +95,45 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
         return h.hasPrefix("www.") ? String(h.dropFirst(4)) : h
     }
 
+    /// A site may have several Boosts of its own, one on at a time (Victor, 17 Dec 2026, GitHub #1857; it was one
+    /// Boost per site, #1041): `id` on, and the other Boosts on its site (same `siteHost`) off. Those in `keeping`
+    /// (Cra's built-in ones, BuiltInBoosts) and other sites' Boosts keep their switches; an id that isn't there
+    /// changes nothing.
+    public static func turningOn(_ id: UUID, in boosts: [Boost], keeping: Set<UUID> = []) -> [Boost] {
+        guard let site = boosts.first(where: { $0.id == id }).map({ siteHost($0.host) }) else { return boosts }
+        return boosts.map { b in
+            var b = b
+            if b.id == id { b.enabled = true } else if siteHost(b.host) == site && !keeping.contains(b.id) { b.enabled = false }
+            return b
+        }
+    }
+
+    /// Nothing set yet: a Boost as New Boost makes it, whatever its name and its switch.
+    public var isUntouched: Bool {
+        var b = self
+        b.enabled = true
+        return b == Boost(id: id, host: host, name: name)
+    }
+
+    /// The editor closed on the Boost New Boost made (#1857): left untouched, it goes, and the site's Boosts it
+    /// turned off (`turnedOff`) come back on, so a New Boost pressed and closed changes nothing. Changed, it stays.
+    public static func droppingUntouched(_ id: UUID, restoring turnedOff: [UUID], in boosts: [Boost]) -> [Boost] {
+        guard let b = boosts.first(where: { $0.id == id }), b.isUntouched else { return boosts }
+        return boosts.filter { $0.id != id }.map { b in
+            var b = b
+            if turnedOff.contains(b.id) { b.enabled = true }
+            return b
+        }
+    }
+
+    /// A new Boost's name on `host`: "My Boost", then "My Boost 2", "My Boost 3"… past the ones the site has.
+    public static func newName(forHost host: String, in boosts: [Boost]) -> String {
+        let site = siteHost(host)
+        let taken = Set(boosts.filter { siteHost($0.host) == site }.map(\.name))
+        if !taken.contains("My Boost") { return "My Boost" }
+        return (2...).lazy.map { "My Boost \($0)" }.first { !taken.contains($0) }!
+    }
+
     /// The boost for a page, if one applies: same host, or a subdomain of it.
     public static func applying(to url: String, from boosts: [Boost]) -> [Boost] {
         onSite(of: url, from: boosts).filter(\.enabled)

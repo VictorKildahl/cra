@@ -8,4 +8,4 @@ cra://open?url=${PAGE}?n=menus
 expect-log loaded 127\.0\.0\.1
 wait 1
 cra://debug?sidebarMenus=menus
-expect-log sidebar menus menus: bar=Change Space Icon…;Rename Space…;Edit Theme Color…;Set Profile;Search Engine;\|;New Folder;Live Folders;.* field=Copy URL;Share;Capture…;Capture Full Page;\|;Show as Toolbar$
+expect-log sidebar menus menus: bar=Change Space Icon…;Rename Space…;Edit Theme Color…;Set Profile;Default Container;Search Engine;\|;New Folder;Live Folders;.* field=Copy URL;Share;Capture…;Capture Full Page;\|;Show as Toolbar$

@@ -208,6 +208,13 @@ CRA_EXPORT @interface CraSSLStatus : NSObject
 /// extension or its profile went), and `completion` then does nothing. Only the Chromium engine asks.
 - (void (^_Nullable)(void))browser:(CraBrowser *)browser asksExtensionInstall:(NSDictionary<NSString *, id> *)prompt
     icon:(nullable NSImage *)icon acceptDelay:(NSTimeInterval)acceptDelay completion:(void (^)(BOOL accepted))completion;
+/// Chromium's "Save password?" for this page, about to show (#1513): the prompt as CraCore's PasswordSavePrompt reads it
+/// (keys in PasswordSavePrompt.Key). Return a block that takes Cra's sheet down, and call `completion` once with a
+/// PasswordSavePrompt.Answer raw value; return nil to leave the prompt to Chromium's bubble. Chromium calls the block
+/// when it takes the prompt away (the page navigated or closed, or another prompt came), and `completion` then does
+/// nothing. Only the Chromium engine asks.
+- (void (^_Nullable)(void))browser:(CraBrowser *)browser asksPasswordSave:(NSDictionary<NSString *, id> *)prompt
+    completion:(void (^)(NSInteger answer))completion;
 /// A page made with a saved history (-initWithFrame:…history:): `count` entries went in, or
 /// `error` says why none did and the page loaded its address instead.
 - (void)browser:(CraBrowser *)browser didRestoreHistoryEntries:(NSInteger)count error:(nullable NSString *)error;
@@ -349,6 +356,10 @@ CRA_EXPORT @interface CraBrowser : NSObject
 /// gives undefined, and `runtime.getContexts()` lists it as SIDE_PANEL (GitHub #265).
 - (instancetype)initWithFrame:(NSRect)frame extensionSidePanelURL:(NSString *)url
                      delegate:(nullable id<CraBrowserDelegate>)delegate profilePath:(nullable NSString *)profilePath;
+/// Duplicate a live page in the same Chromium profile, including its session storage (#1893).
+- (instancetype)initWithFrame:(NSRect)frame url:(NSString *)url delegate:(nullable id<CraBrowserDelegate>)delegate
+                    incognito:(BOOL)incognito profilePath:(nullable NSString *)profilePath
+                  duplicating:(CraBrowser *)source;
 /// A page that opens with a saved back and forward list (GitHub #273): `history` is what
 /// Cra.getHistory returned ({"history": base64, "index": n}). The page is made without an
 /// address, the list goes in before anything loads, and the current entry loads; if the list
@@ -813,6 +824,15 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 /// Arc's command bar Delete Suggestion does (GitHub #779). NO when the profile hasn't loaded or `url` isn't an
 /// address; this doesn't load the profile.
 + (BOOL)deleteHistoryURL:(NSString *)url profilePath:(nullable NSString *)profilePath;
+/// Brings another browser's whole history into the profile's Chromium history (nil profilePath is Default), as Arc's
+/// import fills its profiles' history (GitHub #1726, #1761): the rows `query` reads from the SQLite file at `database`
+/// (url, title, visit_count, typed_count, last_visit_time in Chromium's microseconds since 1601), a batch per turn of
+/// the history thread, so ⌘T keeps answering and nothing waits on it. Pages the history has already stay as they are,
+/// so running it again adds nothing. Loads the profile if it hasn't. `completion` on the main queue with the pages
+/// added, -1 when the file can't be read or the profile has no history, -2 when the engine isn't up or Cra is
+/// quitting (try again later); it never runs when Cra quits while the history takes the rows.
++ (void)importHistoryFrom:(NSString *)database query:(NSString *)query profilePath:(nullable NSString *)profilePath
+               completion:(void (^)(NSInteger added))completion;
 /// Whether a profile (nil is Default) has loaded in this session: 2 ready, 1 loading (its prefs are being
 /// read), 0 not asked for, so nothing in this process has its Preferences file open.
 + (NSInteger)loadStateOfProfile:(nullable NSString *)profilePath;

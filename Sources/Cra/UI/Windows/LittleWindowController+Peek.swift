@@ -107,6 +107,7 @@ extension LittleWindowController {
     func parkPeek() {
         guard isPeek, !isParked, !closingPeek, let window, let parent = peekParent else { return }
         isParked = true
+        browser?.endCaptureFreeze()
         closeCapture()
         openingPeek = false
         transition?.remove()
@@ -489,6 +490,7 @@ extension LittleWindowController {
         }
         if let window, let p = window.parent { p.removeChildWindow(window) }
         peekParent?.endPeekVeil(for: peekID)
+        if expandsIntoTab { peekParent?.popExpandedPage() }
         // On its way out however it goes: Expand, Add to Split, the page's window.close() end it here, in
         // windowWillClose, with its window still visible. Unmarked, it stayed the Peek in front, and the
         // sidebar's address field kept its page for every tab after (#706). The flag syncs the field.
@@ -499,6 +501,7 @@ extension LittleWindowController {
     /// The Expand button: the page becomes a new tab, or with ⌘ held and Settings ▸ Links ▸ "⌘-click
     /// Expand opens in the tab" on, loads in the tab the Peek came from (PeekExpand, GitHub #380).
     func expandPeek(commandClick: Bool) {
+        expandsIntoTab = true
         let source = peekSourceTab.flatMap { store.item($0) != nil ? $0 : nil }
         switch PeekExpand.target(commandClick: commandClick, hasSourceTab: source != nil, settings: store.settings) {
         case .newTab: promote(to: nil)
@@ -515,6 +518,16 @@ extension LittleWindowController {
         guard windowShouldClose(window) else { return }
         window.close()
         parent.loadPeekPage(url, inTab: tabID)
+    }
+
+    /// A link ⌥- or ⌥⇧⌘-clicked in the Peek: the Peek closes, and the tab under it and the link open in Split View, the
+    /// link focused, as in Arc 1.178 (WindowLinkClick, #1771). A split at its pane limit says so and opens the link in a
+    /// tab behind instead (SplitPaneLimit.link), as an Option-click in it does.
+    func closeIntoSplit(_ url: String) {
+        guard let parent = peekParent,
+              let source = peekSourceTab.flatMap({ store.item($0) != nil ? $0 : nil }) ?? parent.selectedTabID else { return }
+        closeWindow()
+        parent.browserManagerOpenLinkInSplit(url, fromTab: source)
     }
 
     /// Add To Split: the peeked page becomes a tab and joins the tab under the Peek as a split

@@ -13,19 +13,59 @@ enum WindowColourProbe {
         return unsafeBitCast(fn, to: CaptureFn.self)
     }()
 
+    private static func hex(_ color: NSColor?, alpha: Bool = false) -> String? {
+        guard let pixel = color?.usingColorSpace(.sRGB) else { return nil }
+        func byte(_ v: CGFloat) -> Int { Int((v * 255).rounded()) }
+        let r = byte(pixel.redComponent), g = byte(pixel.greenComponent), b = byte(pixel.blueComponent)
+        return alpha ? String(format: "%02X%02X%02X%02X", r, g, b, byte(pixel.alphaComponent))
+            : String(format: "%02X%02X%02X", r, g, b)
+    }
+
     /// The colour at the centre of `view` as composited on screen, "RRGGBB"; nil while it has no window.
     static func colour(at view: NSView) -> String? {
-        guard let window = view.window, let capture else { return nil }
-        let centre = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
-        let onScreen = window.convertPoint(toScreen: centre)
-        // Global display coordinates run down from the top of the main display.
-        let top = NSScreen.screens.first?.frame.maxY ?? 0
-        let rect = CGRect(x: onScreen.x.rounded(.down), y: (top - onScreen.y).rounded(.down), width: 1, height: 1)
-        // kCGWindowListOptionIncludingWindow, kCGWindowImageBoundsIgnoreFraming | kCGWindowImageBestResolution
-        guard let image = capture(rect, 1 << 3, UInt32(window.windowNumber), 1 << 0 | 1 << 3)?.takeRetainedValue(),
-              let pixel = NSBitmapImageRep(cgImage: image).colorAt(x: 0, y: 0)?.usingColorSpace(.sRGB) else { return nil }
-        func byte(_ v: CGFloat) -> Int { Int((v * 255).rounded()) }
-        return String(format: "%02X%02X%02X", byte(pixel.redComponent), byte(pixel.greenComponent), byte(pixel.blueComponent))
+        colours(in: view, at: [NSPoint(x: view.bounds.midX, y: view.bounds.midY)])?.first
+    }
+
+    /// The colours at `points` (in `view.bounds` coordinates) as composited on screen, "RRGGBB"; nil while `view` has no window.
+    static func colours(in view: NSView, at points: [NSPoint]) -> [String]? {
+        guard let window = view.window, let capture, !view.bounds.isEmpty, !points.isEmpty else { return nil }
+        let frame = window.frame
+        guard !frame.isEmpty else { return nil }
+        // CGRectNull captures the window's own backing image regardless of display bounds, so corners overhanging a
+        // display edge or off-screen windows don't read as 000000. kCGWindowListOptionIncludingWindow,
+        // kCGWindowImageBoundsIgnoreFraming | kCGWindowImageBestResolution.
+        guard let image = capture(.null, 1 << 3, UInt32(window.windowNumber), 1 << 0 | 1 << 3)?.takeRetainedValue() else { return nil }
+        let rep = NSBitmapImageRep(cgImage: image)
+        guard rep.pixelsWide > 0, rep.pixelsHigh > 0 else { return nil }
+        let backing = Double(window.backingScaleFactor > 0 ? window.backingScaleFactor : 1)
+        let scale = abs(Double(rep.pixelsWide) - Double(frame.width) * backing) <= min(16, max(4, Double(frame.width) * backing * 0.1))
+            ? backing : Double(rep.pixelsWide) / Double(frame.width)
+        let padX = (Double(rep.pixelsWide) - Double(frame.width) * scale) / 2
+        let padY = (Double(rep.pixelsHigh) - Double(frame.height) * scale) / 2
+        var out: [String] = []
+        out.reserveCapacity(points.count)
+        for pt in points {
+            let wp = view.convert(pt, to: nil)
+            let px = min(max(0, Int((Double(wp.x) * scale + padX).rounded(.down))), rep.pixelsWide - 1)
+            let py = min(max(0, Int((Double(frame.height - wp.y) * scale + padY).rounded(.down))), rep.pixelsHigh - 1)
+            guard let colour = hex(rep.colorAt(x: px, y: py)) else { return nil }
+            out.append(colour)
+        }
+        return out
+    }
+
+    /// Five probe points spanning `view.bounds` (center plus 4 corners inset by `inset`) to detect partial-pane shrinks.
+    static func fivePoints(in view: NSView, inset: CGFloat = 24) -> [NSPoint] {
+        let b = view.bounds
+        let dx = min(inset, max(0, b.width / 4))
+        let dy = min(inset, max(0, b.height / 4))
+        return [
+            NSPoint(x: b.midX, y: b.midY),
+            NSPoint(x: b.minX + dx, y: b.maxY - dy),
+            NSPoint(x: b.maxX - dx, y: b.maxY - dy),
+            NSPoint(x: b.minX + dx, y: b.minY + dy),
+            NSPoint(x: b.maxX - dx, y: b.minY + dy),
+        ]
     }
 
     /// The pixel in the middle of `window`'s own picture, alone (nothing behind it), "RRGGBBAA": AA 00 where the window
@@ -36,10 +76,7 @@ enum WindowColourProbe {
         guard let image = capture(.null, 1 << 3, UInt32(window.windowNumber), 1 << 0 | 1 << 3)?.takeRetainedValue(),
               image.width > 0, image.height > 0 else { return nil }
         let rep = NSBitmapImageRep(cgImage: image)
-        guard let pixel = rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh / 2)?.usingColorSpace(.sRGB) else { return nil }
-        func byte(_ v: CGFloat) -> Int { Int((v * 255).rounded()) }
-        return String(format: "%02X%02X%02X%02X", byte(pixel.redComponent), byte(pixel.greenComponent), byte(pixel.blueComponent),
-                      byte(pixel.alphaComponent))
+        return hex(rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh / 2), alpha: true)
     }
 
     /// What the screen shows at the middle of `window` (it and Cra's windows under it, composited), "RRGGBB": over a
@@ -50,10 +87,8 @@ enum WindowColourProbe {
         let f = window.frame
         let rect = CGRect(x: f.midX.rounded(.down), y: (top - f.midY).rounded(.down), width: 1, height: 1)
         // kCGWindowListOptionOnScreenBelowWindow | kCGWindowListOptionIncludingWindow
-        guard let image = capture(rect, 1 << 2 | 1 << 3, UInt32(window.windowNumber), 1 << 0 | 1 << 3)?.takeRetainedValue(),
-              let pixel = NSBitmapImageRep(cgImage: image).colorAt(x: 0, y: 0)?.usingColorSpace(.sRGB) else { return nil }
-        func byte(_ v: CGFloat) -> Int { Int((v * 255).rounded()) }
-        return String(format: "%02X%02X%02X", byte(pixel.redComponent), byte(pixel.greenComponent), byte(pixel.blueComponent))
+        guard let image = capture(rect, 1 << 2 | 1 << 3, UInt32(window.windowNumber), 1 << 0 | 1 << 3)?.takeRetainedValue() else { return nil }
+        return hex(NSBitmapImageRep(cgImage: image).colorAt(x: 0, y: 0))
     }
 
     /// Samples `view()` every display frame for `seconds` (waiting for it to exist), then hands back the runs.

@@ -27,6 +27,7 @@ suite "Shipped-issue tests" scripts/promises.py
 suite "Shipped-issue lock" python3 Tests/test_promises.py
 suite "Engine element checks" python3 Tests/test_element_checks.py
 suite "Engine patches apply again" python3 Tests/test_apply_patches.py
+suite "Engine strings say Cra in every language (#1768)" python3 Tests/test_rebrand_strings.py
 suite "Adaptive dark mode engine" python3 Tests/test_adaptive_dark_engine.py
 suite "Chromium filter worker and loader" Tests/test-filter-worker.sh
 suite "Filter list scriptlets (#845)" node --test Tests/ScriptletTests.js

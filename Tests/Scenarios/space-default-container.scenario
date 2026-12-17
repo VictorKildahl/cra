@@ -1,0 +1,44 @@
+# A space on Default picks a default container (Discussion #1749, YamauchiT; Victor 17 Dec 2026): tabs from nothing (⌘T,
+# the command bar, a link from another app, here cra://open) open in it, so the space's sign-ins come along. Tabs already
+# open stay where they are; a link from a tab moved out of the default stays out; a space on a profile (Acme) takes no
+# default container, as it keeps its profile's sign-ins (way 3). No Container puts new tabs back in none.
+budget rss=900 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Acme","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z","profileID":"B0000000-0000-0000-0000-000000000001"}],"profiles":[{"id":"B0000000-0000-0000-0000-000000000001","name":"Acme"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://open?url=${PAGE}?n=plain
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?rowContainer=plain&row=n=plain
+expect-log row container plain: none bar=none folder=Default$
+# Home's menu offers Default Container ▸ after Set Profile ▸.
+cra://debug?spaceMenu=home
+expect-log space menu home: .*Set Profile ▸\|Default Container ▸\|Search Engine ▸\|
+cra://debug?spaceContainer=Work
+expect-log space container Home: Work$
+# A tab from nothing opens in Work, in Work's own folder; the tab that was open stays in none.
+cra://open?url=${PAGE}?n=fresh
+wait 3
+cra://debug?rowContainer=fresh&row=n=fresh
+expect-log row container fresh: Work bar=#FF9F00 folder=container Work$
+cra://debug?rowContainer=still&row=n=plain
+expect-log row container still: none bar=none folder=Default$
+# Moved out of Work, the tab's links stay out: a pop-up it opens is in none, not in the space's Work.
+cra://debug?rowContainer=out&row=n=fresh&move=none
+wait 3
+cra://debug?rowContainer=moved&row=n=fresh
+expect-log row container moved: none bar=none folder=Default$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=link'))","userGesture":true}
+wait 3
+cra://debug?rowContainer=link&row=n=link
+expect-log row container link: none bar=none folder=Default$
+# Acme is on a profile: it takes no default container.
+cra://debug?spaceContainer=Work&space=Acme
+expect-log space container Acme: none$
+# No Container: new tabs open in none again.
+cra://debug?spaceContainer=none
+expect-log space container Home: none$
+cra://open?url=${PAGE}?n=after
+wait 3
+cra://debug?rowContainer=after&row=n=after
+expect-log row container after: none bar=none folder=Default$
+reject-log fault:

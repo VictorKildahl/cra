@@ -201,6 +201,7 @@ protocol BrowserManagerDelegate: AnyObject {
     func browserManager(findState state: AskOnPage.FindState)
     /// The page `tabID` loaded after its load ended the find bar's search there (FindAfterLoad): the bar may search it again.
     func browserManager(findPageLoaded tabID: UUID)
+    func browserManagerDidLoadFormPage(_ browser: CraBrowser)
     func browserManager(findAction action: CraFindAction)
     func browserManager(download: CraDownloadInfo)
     func browserManager(fullscreen: Bool, tabID: UUID)
@@ -260,13 +261,20 @@ protocol BrowserManagerDelegate: AnyObject {
     /// window when it takes the prompt, and the way to take the sheet down; nil leaves the prompt to Chromium.
     func browserManagerAsksExtensionInstall(_ prompt: [String: Any], icon: NSImage?, acceptDelay: TimeInterval,
                                             answer: @escaping (Bool) -> Void) -> (() -> Void)?
+    /// Chromium's "Save password?" for a page here (#1513): Arc's sheet over the window, and the way to take it down;
+    /// nil leaves the prompt to Chromium's bubble.
+    func browserManagerAsksPasswordSave(_ prompt: [String: Any],
+                                        answer: @escaping (PasswordSavePrompt.Answer) -> Void) -> (() -> Void)?
 }
 
 extension BrowserManagerDelegate {
     func browserManager(findPageLoaded tabID: UUID) {}
+    func browserManagerDidLoadFormPage(_ browser: CraBrowser) {}
     func browserManagerProtectedVideoPromptChanged(_ tabID: UUID) {}
     func browserManagerAsksExtensionInstall(_ prompt: [String: Any], icon: NSImage?, acceptDelay: TimeInterval,
                                             answer: @escaping (Bool) -> Void) -> (() -> Void)? { nil }
+    func browserManagerAsksPasswordSave(_ prompt: [String: Any],
+                                        answer: @escaping (PasswordSavePrompt.Answer) -> Void) -> (() -> Void)? { nil }
 }
 
 /// A page's permission request on its way to Cra's card (#371); `completion` answers it in Chromium.
@@ -307,6 +315,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     var askOnPageDocumentRead: (id: UUID, context: AskOnPageContext)?
     /// Every tab on screen, in pane order (one entry outside split view).
     private(set) var visibleTabIDs: [UUID] = []
+    private var statusOwner: UUID?
     private var toolbarAppearanceRevision = 0
     // Allow the engine to paint first, then give sites that animate their theme one more look.
     private static let toolbarAppearancePaintDelay: TimeInterval = 0.20
@@ -337,6 +346,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     var takeRuntimeFromOtherWindow: ((UUID) -> TabRuntime?)?
     /// A live page arriving from another browser window brings its running downloads' source.
     var pageAdopted: ((UUID, UUID) -> Void)?
+    /// A WebKit page's video is coming back from the system's Picture in Picture window (true), or is back or never
+    /// came (false): the floating sidebar goes over that window meanwhile (PictureInPictureReturn, #1844).
+    var pictureInPictureReturning: ((Bool) -> Void)?
+    private var pictureInPictureReturnGeneration = 0
     /// The window's sidebar player (Arc's "now playing"), fed with this manager's pages.
     var nowPlaying: NowPlaying?
     /// The island player's next read of what its cards play (scheduleMediaPoll).
@@ -446,7 +459,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     var visibleRuntime: TabRuntime? { visibleTabID.flatMap { runtimes[$0] } }
 
     @discardableResult
-    func ensureRuntime(for tabID: UUID, loadInitialURL: Bool = true) -> TabRuntime? {
+    func ensureRuntime(for tabID: UUID, loadInitialURL: Bool = true, duplicating source: CraBrowser? = nil) -> TabRuntime? {
         if let r = runtimes[tabID] { return r }
         // An empty split pane has no page yet (Arc shows the tinted card and the command bar).
         guard let item = store.item(tabID), let tab = item.tab, !item.isEmptyTab else { return nil }
@@ -468,7 +481,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // wait for CEF to make the page's window.
         let fill = PageEngines.spareFill(url: tab.url, incognito: incognito, history: history, tab: tabID)
         let browser = Perf.time(.pageCreate) { () -> CraBrowser in
-            if fill.canTake, let spare = SparePages.shared.take(profilePath: profilePath) {
+            if source == nil, fill.canTake, let spare = SparePages.shared.take(profilePath: profilePath) {
                 spare.delegate = self
                 // Hold off loading the tab's URL when an MCP caller needs Network.enable armed first, using
                 // "about:blank" (not "") so a renderer-less spare starts a document and answers DevTools.
@@ -477,7 +490,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 return spare
             }
             return PageEngines.makeBrowser(frame: container.bounds, url: loadInitialURL ? tab.url : "about:blank", delegate: self,
-                                           incognito: incognito, profilePath: profilePath, history: loadInitialURL ? history : nil, tab: tabID)
+                                           incognito: incognito, profilePath: profilePath, history: loadInitialURL ? history : nil, tab: tabID, duplicating: source)
         }
         if !incognito { SparePages.shared.refill(profilePath: profilePath, frame: container.bounds, clock: clock) }
         return register(browser: browser, tabID: tabID)
@@ -573,10 +586,12 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// Gives up a tab's live page so another window can show it. Its DevTools close:
     /// their window belongs to this one.
     func release(_ tabID: UUID) -> TabRuntime? {
+        if statusOwner == tabID { clearLinkStatus() }
         invalidateAskOnPageDocument(for: tabID)
         if findOwner?.tabID == tabID { stopFinding(false) }
         let wasPlayingVideo = isShowingPlayingVideo
         guard let rt = runtimes.removeValue(forKey: tabID) else { return nil }
+        rt.browser.endCaptureFreeze()
         reportVideoChange(since: wasPlayingVideo)
         nowPlaying?.remove(tabID)
         nowPlaying?.pictureInPicture.remove(tabID)
@@ -695,6 +710,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             if rt.freezeVoted { setFreezingVote(rt, false) }
             // Its page is in its own Space: the tab's card stands in for it until it comes back (bringPageHome).
             if videoSpaces.contains(id) {
+                rt.browser.endCaptureFreeze()
                 shown.append(id)
                 continue
             }
@@ -713,6 +729,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             shown.append(id)
         }
         for (id, other) in runtimes where !newSet.contains(id) && !videoSpaces.contains(id) {
+            other.browser.endCaptureFreeze()
             other.browser.containerView.isHidden = true
             if other.browser.hostWindow == nil, other.browser.containerView.superview !== container {
                 other.browser.containerView.removeFromSuperview()
@@ -740,6 +757,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
         if let np = nowPlaying, np.onScreen != Set(shown) { np.onScreen = Set(shown) }
         visibleTabID = focused.flatMap { newSet.contains($0) ? $0 : nil } ?? shown.first
+        if visibleTabID != previousFocus || wasVisible != Set(shown) { clearLinkStatus() }
         if visibleTabID != previousFocus {
             askOnPageFocusRevision &+= 1
             invalidateAskOnPageDocument()
@@ -925,14 +943,17 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// Makes the page of `tabID`, a tab opened behind the page in front, hidden until its tab is shown, so a
     /// video on it waits (#552; Arc 1.173.1, and Chromium's own ⌘-click tabs).
     @discardableResult
-    private func loadBehind(_ tabID: UUID) -> TabRuntime? {
+    private func loadBehind(_ tabID: UUID, duplicating source: CraBrowser? = nil) -> TabRuntime? {
+        let previous = makingBehind
         makingBehind = tabID
-        defer { makingBehind = nil }
-        return ensureRuntime(for: tabID)
+        defer { makingBehind = previous }
+        return ensureRuntime(for: tabID, duplicating: source)
     }
 
     /// Settings ▸ General ▸ "Load pinned tabs when Cra opens" (#1283): a pinned tab or Favorite loads behind the open tab.
     func loadInBackground(_ tabID: UUID) { loadBehind(tabID) }
+
+    func duplicatePage(_ source: CraBrowser, into copy: UUID) { loadBehind(copy, duplicating: source) }
 
     /// Only a page `loadBehind` makes starts hidden. Every other page starts shown, as Chromium makes it:
     /// a tab in front or selected later, an agent's tab that is never shown, a spare (the tab that takes it
@@ -1106,6 +1127,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                                 discarded: discarded, processEnded: reply?["processEnded"] as? Bool == true)
             }
             guard discarded else { return self.unload(id) }
+            rt.browser.endCaptureFreeze()
             rt.discarded = true
             rt.soundPlaying = false
             rt.sleepRefusal = nil
@@ -1608,6 +1630,13 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         store.selectTab(id, in: runtimes[id]?.pictureInPictureSpaceID, window: windowID)
         container.window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        pictureInPictureReturning?(true)
+        pictureInPictureReturnGeneration += 1
+        let generation = pictureInPictureReturnGeneration
+        clock.after(PictureInPictureReturn.longest) { [weak self] in
+            guard let self, self.pictureInPictureReturnGeneration == generation else { return }
+            self.pictureInPictureReturning?(false)
+        }
     }
 
     /// Back on the tab: the video comes home. Arc closes its Picture in Picture
@@ -1717,6 +1746,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         log(id, active ? "enters Picture in Picture" : "leaves Picture in Picture")
         // WebKit's video goes to the system's own Picture in Picture window, with its own controls.
         if browser is WebKitBrowser {
+            if !active {
+                pictureInPictureReturnGeneration += 1
+                pictureInPictureReturning?(false)
+            }
         } else if active {
             // The floating window's hover controls act on this tab.
             PictureInPictureChrome.shared.actions = PictureInPictureActions(
@@ -2226,6 +2259,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func browser(_ browser: CraBrowser, didChangeURL url: String) {
         guard let id = tabID(of: browser) else { return }
+        if statusOwner == id { clearLinkStatus() }
         if findOwner?.tabID == id { stopFinding(false); findAfterLoad.loadStopped(id) }
         runtimes[id]?.navigationRevision &+= 1
         invalidateAskOnPageDocument(for: id)
@@ -2328,6 +2362,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         guard let id = tabID(of: browser) else { return }
         // Another page starts (not the page's own address moving): its titles wait for its own visit.
         if !committed {
+            if statusOwner == id { clearLinkStatus() }
+            browser.endCaptureFreeze()
             browser.mainDocumentStarted()
             runtimes[id]?.titleSinceDocumentStarted = false
             runtimes[id]?.historyTitle.leaves()
@@ -2426,6 +2462,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
         watchProtectedVideo(id, browser)
         watchWidevineFailure(id, browser)
+        delegate?.browserManagerDidLoadFormPage(browser)
         askTitleAfterLoad(id, browser)
         guard !browser.isIncognito else { return }
         if let c = store.container(ofItem: id) {
@@ -2576,7 +2613,21 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     func browser(_ browser: CraBrowser, didChangeStatusMessage message: String) {
-        delegate?.browserManager(statusMessage: message, tabID: tabID(of: browser))
+        // A hidden or detached page may deliver a late hover callback. It must not
+        // restore a link from the previous page or clear a different split pane's link.
+        guard let id = tabID(of: browser), visibleTabIDs.contains(id) else { return }
+        if message.isEmpty {
+            if statusOwner == id { clearLinkStatus() }
+        } else {
+            statusOwner = id
+            delegate?.browserManager(statusMessage: message, tabID: id)
+        }
+    }
+
+    func clearLinkStatus() {
+        guard let owner = statusOwner else { return }
+        statusOwner = nil
+        delegate?.browserManager(statusMessage: "", tabID: owner)
     }
 
     /// Runs synchronously at field/programmatic edits, before any deferred UI observation.
@@ -2906,8 +2957,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let reopened = source.map { runtimes[$0]?.blockedPopups.markOpened(url: url) == true } ?? false
         if reopened, let source { delegate?.browserManagerDidUpdate(source) }
         // A pinned tab's or favorite's pop-up (a sign-in window) opens in a Peek, as its links do; the Peek's page is the
-        // pop-up, so it keeps its opener (#1371).
-        if !background, let source,
+        // pop-up, so it keeps its opener (#1371). Not the tab a ⇧⌘-click asked for (#1771).
+        if !background, let source, !clickAsksForTab(in: browser),
            let host = delegate?.browserManagerPeekPopupHost(url: url, fromTab: source, pageURL: browser.currentURL,
                                                             reopenedFromBlocked: reopened, opener: browser) {
             return host
@@ -2967,6 +3018,15 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let host = makePopupHost(for: tab.id, opener: browser)
         if background { delegate?.browserManagerOpenedInBackground(tab.id) } else { show(tab.id, focus: true) }
         return host
+    }
+
+    /// The page in front a ⇧⌘-click asked for is that tab, never a Peek, from a pinned tab or a favorite too, as in Arc 1.178
+    /// (PeekPage.clickAsksForTab, #1771). The keys are the click's own (PageLastClick), used up when they ask for it.
+    private func clickAsksForTab(in browser: CraBrowser) -> Bool {
+        let click = PageLastClick.last(in: browser.containerView)
+        guard PeekPage.clickAsksForTab(clickModifiers: click.modifiers, clickAge: click.age) else { return false }
+        PageLastClick.taken()
+        return true
     }
 
     /// The slot for a link's tab from `source`: the first of `kinds` that gives one, each asked once and in order (asking can
@@ -3235,11 +3295,25 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     func browser(_ browser: CraBrowser, opensPeekForURL url: String, shiftClick: Bool, newTab: Bool) -> Bool {
         // Incognito pages peek too, as in Arc; the Peek is on their off-the-record profile (#907).
         guard let id = tabID(of: browser) else { return false }
+        if newTab || shiftClick, opensSplitForClick(url, in: browser, tab: id) { return true }
         if shiftClick, opensTabInGroup(url, in: browser, tab: id) { return true }
         // A target=_blank link's page is Chromium's, asked for with its referrer; popupHostForURL then puts it in the
         // Peek, if the link peeks (PeekPage.engineMakes, #1545).
         if PeekPage.engineMakes(newTab: newTab, shiftClick: shiftClick, webKit: browser is WebKitBrowser) { return false }
         return delegate?.browserManagerOpensPeek(url: url, fromTab: id, pageURL: browser.currentURL, shiftClick: shiftClick, newTab: newTab) ?? false
+    }
+
+    /// A ⌥⇧⌘-clicked link opens in Split View, as an Option-clicked one, as in Arc 1.178 (LinkSplitClick, #1771). When
+    /// Chromium asks for that click as a tab or a window rather than its split view, the click's own keys tell
+    /// (PageLastClick); its split view click comes to requestsSplitPaneWithURL.
+    private func opensSplitForClick(_ url: String, in browser: CraBrowser, tab id: UUID) -> Bool {
+        let click = PageLastClick.last(in: browser.containerView)
+        guard LinkSplitClick.opensSplit(clickOf: url, clickModifiers: click.modifiers, clickAge: click.age) else { return false }
+        PageLastClick.taken()
+        log(id, "link clicked for Split View (click keys \(click.modifiers))")
+        // After Chromium's call returns: the pane makes a page of its own.
+        DispatchQueue.main.async { [weak self] in self?.delegate?.browserManagerOpenLinkInSplit(url, fromTab: id) }
+        return true
     }
 
     /// Settings ▸ Links ▸ "⌥⇧-click opens tab in group" (GroupLinkClick, after Dia): a link ⌥⇧-clicked in a tab of a group,
@@ -3429,6 +3503,14 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                  completion: @escaping (Bool) -> Void) -> (() -> Void)? {
         guard tabID(of: browser) != nil else { return nil }
         return delegate?.browserManagerAsksExtensionInstall(prompt, icon: icon, acceptDelay: acceptDelay, answer: completion)
+    }
+
+    /// Chromium's "Save password?" for one of this window's pages (#1513): the window asks it in Arc's sheet, or leaves
+    /// it to Chromium (nil). The engine reads the answer's raw value.
+    func browser(_ browser: CraBrowser, asksPasswordSave prompt: [String: Any],
+                 completion: @escaping (Int) -> Void) -> (() -> Void)? {
+        guard tabID(of: browser) != nil else { return nil }
+        return delegate?.browserManagerAsksPasswordSave(prompt) { completion($0.rawValue) }
     }
 
     /// Arc 1.174's prompt hanging from the address field's site controls (#943), or where they don't show, Arc's

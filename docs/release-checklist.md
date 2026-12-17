@@ -572,6 +572,11 @@ built release app with a test profile. Note anything that fails in the release's
     (any popup that calls navigator.credentials.get), the click shows macOS's passkey sheet on the popup, and the
     popup stays open behind it until the sheet is answered or cancelled, as in Arc. It closed with the sheet in
     0.1.69. Needs the signed build: the sheet comes only with the web-browser passkey entitlement.
+  - In a Chromium tab, focus an empty HTTPS sign-in field marked `autocomplete="one-time-code"`.
+    Click AutoFill in the toast, or choose Edit → AutoFill Verification Code. Check the site in the
+    sheet, choose a suggestion from Messages if macOS offers one, then click Fill. Check the code
+    reaches that field. Cancel leaves it empty. Repeat in a Little Window. The command bar and
+    sidebar renames should show no code suggestions. Use a test account and keep codes out of recordings.
   - #188: the iCloud Passwords extension (Chrome Web Store) connects to the Passwords app: it asks for the
     6-digit code, then fills a saved password. Needs the user's iCloud account.
   - #1435: a click in a sign-in field that offers passkeys (`autocomplete="username webauthn"` with a conditional

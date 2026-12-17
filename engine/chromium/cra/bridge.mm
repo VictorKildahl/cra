@@ -21,6 +21,7 @@
 #include "cra/CraContentBlocker.h"
 #include "cra/downloads.h"
 #include "cra/extension_install_prompt.h"
+#include "cra/password_prompt.h"
 #include "cra/fetch.h"
 #include "cra/history.h"
 #include "cra/web_apps.h"
@@ -82,6 +83,7 @@
 #include "chrome/browser/devtools/devtools_window.h"
 #include "chrome/browser/cra_engine_hooks.h"
 #include "chrome/browser/cra_extension_install_hook.h"
+#include "chrome/browser/cra_password_prompt_hook.h"
 #include "chrome/browser/cra_permission_hook.h"
 #include "chrome/browser/lifetime/application_lifetime.h"
 #include "chrome/browser/lifetime/application_lifetime_desktop.h"
@@ -1423,6 +1425,27 @@ bool AskExtensionInstall(std::unique_ptr<ExtensionInstallPromptShowParams>& show
       });
 }
 
+// Chrome's "Save password?" for a page of Cra's (patches/cra-password-save-prompt.patch): the app asks in Arc's sheet
+// over the page's window when it takes the prompt (#1513). A page that isn't Cra's, every other password bubble, and
+// an app older than the hook get Chrome's bubble.
+bool AskPasswordSave(content::WebContents* contents, bool user_action) {
+  CraBrowser* browser = BrowserFor(contents);
+  if (![browser.delegate respondsToSelector:@selector(browser:asksPasswordSave:completion:)]) {
+    return false;
+  }
+  CraBrowser* __weak weak = browser;
+  return cra::TakePasswordPrompt(
+      contents, user_action,
+      ^cra::PasswordPromptWithdraw(content::WebContents*, NSDictionary<NSString*, id>* prompt,
+                                   void (^answer)(NSInteger)) {
+        CraBrowser* page = weak;
+        if (!page) {
+          return nil;
+        }
+        return [page.delegate browser:page asksPasswordSave:prompt completion:answer];
+      });
+}
+
 // Element fullscreen (patches/cra-fullscreen-status.patch): Cra's window shows it, as from CEF's
 // OnFullscreenModeChange; the page then lays out at its new size.
 bool PageFullscreen(content::WebContents* contents, bool enter) {
@@ -2453,6 +2476,8 @@ void RunReadyBlocks() {
   g_download_path = &DownloadPath;
   g_permission_prompt = &MakeCraPrompt;
   g_extension_install_prompt = &AskExtensionInstall;
+  g_password_prompt = &AskPasswordSave;
+  g_password_prompt_close = &cra::ClosePasswordPrompt;
   g_page_fullscreen = &PageFullscreen;
   g_page_is_fullscreen = &PageIsFullscreen;
   g_target_url = &TargetURL;
@@ -2642,6 +2667,7 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   BOOL _pendingFocus;
   // The saved back and forward list the page opens with (GitHub #273), until it has gone in.
   NSDictionary<NSString*, id>* _pendingHistory;
+  __weak CraBrowser* _duplicateSource;
   // An extension's side panel page (initWithFrame:extensionSidePanelURL:…).
   BOOL _sidePanel;
   // A spare page's contents, made ahead and kept out of the tab strip (so out of extensions' sight) until a tab
@@ -2706,6 +2732,18 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
 - (instancetype)initSpareWithFrame:(NSRect)frame profilePath:(NSString*)profilePath {
   _isSpare = YES;
   return [self initWithFrame:frame url:@"" delegate:nil incognito:NO profilePath:profilePath history:nil];
+}
+
+- (instancetype)initWithFrame:(NSRect)frame
+                          url:(NSString*)url
+                     delegate:(id<CraBrowserDelegate>)delegate
+                    incognito:(BOOL)incognito
+                  profilePath:(NSString*)profilePath
+                  duplicating:(CraBrowser*)source {
+  // Set before the designated init: it makes the page itself when the profile is already loaded
+  // (createPageInProfile:), which is where the source's state is copied.
+  _duplicateSource = source;
+  return [self initWithFrame:frame url:url delegate:delegate incognito:incognito profilePath:profilePath history:nil];
 }
 
 - (instancetype)initWithFrame:(NSRect)frame
@@ -2787,6 +2825,15 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
     return;
   }
   std::unique_ptr<content::WebContents> made = content::WebContents::Create(params);
+  CraBrowser* source = _duplicateSource;
+  _duplicateSource = nil;
+  if (source && source->_contents && source->_contents->GetBrowserContext() == profile &&
+      source->_contents->GetLastCommittedURL() == GURL(UTF8(_pendingURL))) {
+    // As in WebContentsImpl::Clone, CopyStateFrom clones each session storage namespace
+    // independently. Keep Cra's initial visibility and install the copy before any load.
+    made->GetController().CopyStateFrom(&source->_contents->GetController(), /*needs_reload=*/true);
+    _pendingURL = nil;
+  }
   [self applyCanvasBaseTo:made.get()];
   if (_sidePanel) {
     extensions::SetViewType(made.get(), extensions::mojom::ViewType::kExtensionSidePanel);
@@ -2806,6 +2853,10 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   host->browser()->GetTabStripModel()->AppendWebContents(std::move(made), /*foreground=*/false);
   g_adding_own_page = false;
   [self contentsCreated:contents];
+  if (!_pendingURL && contents->GetController().NeedsReload()) {
+    contents->GetController().LoadIfNecessary();
+    return;
+  }
   if (_pendingHistory) {
     NSDictionary* history = _pendingHistory;
     _pendingHistory = nil;
@@ -5221,6 +5272,32 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
                          ? nullptr
                          : g_browser_process->profile_manager()->GetProfileByPath(ProfileDir(profilePath));
   cra::SearchHistory(profile, text, maxCount, completion);
+}
++ (void)importHistoryFrom:(NSString*)database
+                    query:(NSString*)query
+              profilePath:(NSString*)profilePath
+               completion:(void (^)(NSInteger))completion {
+  void (^done)(NSInteger) = [completion copy];
+  // -2: not now (the engine isn't up, or Cra is quitting), so the app keeps the file for its next launch.
+  if (!g_ready || g_quitting) {
+    done(-2);
+    return;
+  }
+  base::FilePath dir = ProfileDir(profilePath);
+  ProfileManager* profiles = g_browser_process->profile_manager();
+  if (Profile* profile = profiles->GetProfileByPath(dir)) {
+    cra::ImportHistory(profile, database, query, done);
+    return;
+  }
+  LoadingProfiles().insert(dir);
+  profiles->CreateProfileAsync(dir, base::BindOnce(^(Profile* loaded) {
+                                 LoadingProfiles().erase(dir);
+                                 if (!loaded || g_quitting) {
+                                   done(g_quitting ? -2 : -1);
+                                   return;
+                                 }
+                                 cra::ImportHistory(loaded, database, query, done);
+                               }));
 }
 + (BOOL)deleteHistoryURL:(NSString*)url profilePath:(NSString*)profilePath {
   Profile* profile = (!g_ready || g_quitting)

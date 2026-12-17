@@ -65,7 +65,7 @@ extension MainWindowController {
                     if self.selectedTabID == self.homeTabID { self.homeTabID = nil }
                     self.loadInSelectedTab(url.absoluteString)
                 } else {
-                    self.store.createTab(url: url.absoluteString, window: self.windowID)
+                    self.store.createTab(url: url.absoluteString, window: self.windowID, fresh: true)
                 }
             }
         }
@@ -181,7 +181,7 @@ extension MainWindowController {
 
     /// ⌘T with Home Page chosen: a New Tab, selected; the bar opens on its box once the card shows it.
     func openHomeTab() {
-        let tab = store.createTab(url: "", window: windowID)
+        let tab = store.createTab(url: "", window: windowID, fresh: true)
         homeTabID = tab.id
         homeTabBarPending = true
         refresh()
@@ -226,7 +226,7 @@ extension MainWindowController {
     func openHomeSite(_ site: FrequentSites.Site, modifiers: NSEvent.ModifierFlags) {
         if commandBar.isOpen { commandBar.close() }
         if modifiers.contains(.command) {
-            store.createTab(url: site.url, select: false, window: windowID)
+            store.createTab(url: site.url, select: false, window: windowID, fresh: true)
             return
         }
         if selectedTab?.isEmptyTab == true {
@@ -234,7 +234,7 @@ extension MainWindowController {
             loadInSelectedTab(site.url)
             return
         }
-        store.createTab(url: site.url, window: windowID)
+        store.createTab(url: site.url, window: windowID, fresh: true)
     }
 
     /// cra://debug?homePage=<label> (scenario home-page): whether the window shows the page, on what, the bar and

@@ -48,8 +48,10 @@ enum StoreTests {
             { try arcIconsBeyondTheSidebarCache() },
             { try diaImport() },
             { try diaIconsFromItsDatabase() },
+            { try diaProfiles() },
             { try importBringsTypedAddresses() },
             { try zenAndFirefoxBringTypedAddresses() },
+            { try importHandsTheWholeHistoryToTheEngine() },
             { try arcImportBringsCommandBarPicks() },
             { try secondArcImportAddsNoPicks() },
             { try arcImportWithoutRankingFile() },
@@ -210,6 +212,7 @@ enum StoreTests {
             { tabContainersFollowTheirTabs() },
             { tabContainersShareTheirLoginsAcrossSpaces() },
             { aSpaceUsesAProfileOrContainers() },
+            { aSpaceOpensNewTabsInItsDefaultContainer() },
             { aContainerTabMovedIntoAProfileSpaceAsks() },
             { aSplitPaneALinkOpensStaysInItsContainer() },
             { optionDragCopiesTab() },
@@ -247,6 +250,7 @@ enum StoreTests {
             { recentTabsTakeBackgroundTabs() },
             { recentTabsOnlyThisSession() },
             { recentTabsKeepTheLaunchTabLeftBySpace() },
+            { recentTabsPerWindow() },
             { recentTabsInAllSpacesGoBack() },
             { recentCardsKeepSplitsWhole() },
             { incognitoSpaceKeepsItsContext() },
@@ -682,6 +686,94 @@ enum StoreTests {
                "Dia's spaces bring Profile 1's typing: \(dia.spaces.map(\.historySource))")
     }
 
+    // promise: #1726
+    // promise: #1761
+    /// GitHub #1726 (Ian-Georgii) and #1761 (giladgd, about 400,000 pages in Arc): an import brings the other browser's
+    /// whole history into the profile's Chromium history, which ⌘T searches (#730), as Arc's own import fills its
+    /// profiles' history. history.json kept the 3,000 visited last, so older pages never came up. The import doesn't wait
+    /// for it: the rest is copied into a file of the data folder after the import is done, the engine takes it in on its
+    /// history thread, and the file stays until the engine has every row, so a quit halfway goes on at the next launch.
+    @MainActor
+    private static func importHandsTheWholeHistoryToTheEngine() throws {
+        let fm = FileManager.default
+        let folder = AppPaths.file(WholeHistoryImport.folder)
+        try? fm.removeItem(at: folder)
+        defer { try? fm.removeItem(at: folder) }
+        let root = fm.temporaryDirectory.appendingPathComponent("cra-whole-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: root) }
+        let dir = root.appendingPathComponent("Default", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        // From 1 November 2026 back, one page a minute, in Chromium's microseconds since 1601.
+        let newest: Int64 = (1_793_491_200 + 11_644_473_600) * 1_000_000
+        var sql = """
+            CREATE TABLE urls(id INTEGER PRIMARY KEY AUTOINCREMENT, url LONGVARCHAR, title LONGVARCHAR, visit_count INTEGER DEFAULT 0 NOT NULL,
+              typed_count INTEGER DEFAULT 0 NOT NULL, last_visit_time INTEGER NOT NULL, hidden INTEGER DEFAULT 0 NOT NULL);
+            BEGIN;
+            INSERT INTO urls(url, title, visit_count, typed_count, last_visit_time, hidden) VALUES ('https://frame.example/', '', 4, 0, \(newest), 1);
+
+            """
+        for i in 0..<6_000 {
+            sql += "INSERT INTO urls(url, title, visit_count, last_visit_time) VALUES ('https://page.example/\(i)', 'Page \(i)', 1, \(newest - Int64(i) * 60_000_000));\n"
+        }
+        writeSQLite(dir.appendingPathComponent("History"), sql + "COMMIT;")
+
+        let store = AppComposition(clock: ManualScheduler()).store
+        var asked: [(file: URL, query: String, profilePath: String?)] = []
+        var answer: (@MainActor (Int) -> Void)?
+        SidebarStore.wholeHistory.engine = { file, query, profilePath, done in
+            asked.append((file, query, profilePath))
+            answer = done
+        }
+        var askedWhenDone: Int?
+        store.importTypedHistory(userData: root, sources: [ImportHistorySource(folder: "Default", profile: nil)]) { _ in askedWhenDone = asked.count }
+        let deadline = Date().addingTimeInterval(20)
+        while asked.isEmpty && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        expect(askedWhenDone == 0, "the import is done before the engine is asked: nothing waits on the whole history")
+        expect(store.history.count == ImportedVisitHistory.limit, "history.json still gets the pages visited last at once: \(store.history.count)")
+        guard let job = asked.first else { expect(false, "the engine is handed the whole history"); return }
+        expect(job.query == WholeHistoryImport.engineQuery && job.profilePath == store.profilePath(profile: nil),
+               "read with the engine's query, into Default's history")
+        var db: OpaquePointer?
+        sqlite3_open_v2(job.file.path, &db, SQLITE_OPEN_READONLY, nil)
+        let rows = SQLite.rows(db, job.query)
+        sqlite3_close(db)
+        expect(rows.count == 6_000, "every visited page, not the 3,000 history.json keeps: \(rows.count)")
+        expect(rows.last?["url"] as? String == "https://page.example/5999", "the oldest page comes too, last")
+
+        // Cra quits while the engine takes it in: the file stays, and the next launch hands it over again.
+        answer?(-2)
+        expect(fm.fileExists(atPath: job.file.path) && !SidebarStore.wholeHistory.taking, "a quit leaves the file for the next launch")
+        store.takeWholeHistory(atLaunch: true)
+        expect(asked.count == 2 && asked[1].file == job.file, "the next launch goes on with it")
+        store.takeWholeHistory()
+        expect(asked.count == 2, "one file at a time")
+        answer?(6_000)
+        expect(!fm.fileExists(atPath: job.file.path), "taken in: the file goes")
+
+        // A file for a profile deleted since goes without the engine.
+        let gone = folder.appendingPathComponent(WholeHistoryImport.Job(profile: UUID()).fileName)
+        fm.createFile(atPath: gone.path, contents: Data())
+        store.takeWholeHistory()
+        expect(asked.count == 2 && !fm.fileExists(atPath: gone.path), "a deleted profile's file is removed")
+
+        // The launch's clean-up comes 10 s in, when an import begun at once (the first launch's) may still be copying: its
+        // half-written file stays. Before, a slow copy of 100,000 pages lost its file this way and nothing went in.
+        let writing = folder.appendingPathComponent(WholeHistoryImport.Job(profile: nil).fileName + ".part")
+        var again = false
+        store.importTypedHistory(userData: root, sources: [ImportHistorySource(folder: "Default", profile: nil)]) { _ in again = true }
+        fm.createFile(atPath: writing.path, contents: Data())
+        store.takeWholeHistory(atLaunch: true)
+        expect(fm.fileExists(atPath: writing.path), "a copy being written as the launch cleans up is left to finish")
+        while (!again || asked.count < 3) && Date() < deadline.addingTimeInterval(20) { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        expect(asked.count == 3, "the second import's copy goes to the engine")
+        answer?(6_000)
+        // With nothing copying, a half-written file is one a quit cut short: the launch removes it.
+        store.takeWholeHistory(atLaunch: true)
+        expect(!fm.fileExists(atPath: writing.path), "a copy a quit cut short is removed")
+        SidebarStore.wholeHistory.engine = nil
+        JSONStore<[HistoryEntry]>("history.json").saveNow([])
+    }
+
     // promise: #1341
     // promise: #1761
     /// A Zen or Firefox import brings what was typed in its address bar, as a Chromium browser's import does (#809):
@@ -818,6 +910,44 @@ enum StoreTests {
         let home = plan.spaces.first { $0.title == "Home" }
         expect(home?.favorites.first?.url == "https://example.com/mail" && pixelsWide(home?.favorites.first?.faviconPath) == 21,
                "a Dia tab comes with its host's icon from Dia's Favicons database")
+    }
+
+    // promise: #1913
+    /// Dia's profiles become Cra profiles (GitHub #1913): Tests/Fixtures/DiaProfiles has Dia's first profile
+    /// (Profile 1, "Personal") with Home and Work and a second one (Profile 3, "Side Project") with Side.
+    /// Dia names even its only profile "Profile <n>", so the first one in Local State's order stays on Default.
+    @MainActor
+    private static func diaProfiles() throws {
+        let fixture = DiaImporter.supportDir.deletingLastPathComponent().appendingPathComponent("DiaProfiles", isDirectory: true)
+        let userData = fixture.appendingPathComponent("User Data", isDirectory: true)
+        let plan = try DiaImporter.plan(secret: "cra-test-secret", supportDir: fixture, userData: userData)
+        expect(plan.spaces.map(\.title) == ["Home", "Work", "Side"], "both Dia profiles' spaces come over")
+        let side = plan.spaces.first { $0.title == "Side" }
+        expect(plan.spaces.filter { $0.title != "Side" }.allSatisfy { $0.profile == nil && $0.historySource == "Profile 1" },
+               "the first Dia profile's spaces stay on Default and bring its typed addresses")
+        expect(side?.profile == ImportedProfile(folder: "Profile 3", name: "Side Project") && side?.pinned.compactMap(\.url) == ["https://example.com/side"],
+               "a second Dia profile's space carries it, with Local State's name")
+
+        let store = AppComposition(clock: ManualScheduler()).store
+        let result = store.apply(plan, includeArchive: false, includeSettings: false)
+        let spaces = result.spaceIDs.compactMap { store.space($0) }
+        let sideSpace = spaces.first { $0.title == "Side" }, home = spaces.first { $0.title == "Home" }
+        expect(sideSpace?.profileID != nil && store.profile(sideSpace?.profileID)?.name == "Side Project" && home?.profileID == nil,
+               "the import makes a Cra profile for Dia's second profile and puts its space on it, Home stays on Default")
+        expect(result.profiles.craFolder(forSource: "Profile 3") != "Default", "Side's sign-ins go to that profile")
+        expect(store.integrityProblems().isEmpty, "the imported sidebar is sound")
+        for id in result.spaceIDs { store.deleteSpace(id) }
+
+        // Local State puts Profile 3 first: then Side is the one on Default.
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cra-dia-profiles-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.copyItem(at: fixture, to: root)
+        let state = #"{"profile":{"info_cache":{"Profile 1":{"name":"Personal"},"Profile 3":{"name":"Side Project"}},"profiles_order":["Profile 3","Profile 1"]}}"#
+        try Data(state.utf8).write(to: root.appendingPathComponent("User Data/Local State"))
+        let swapped = try DiaImporter.plan(secret: "cra-test-secret", supportDir: root, userData: root.appendingPathComponent("User Data"))
+        expect(swapped.spaces.first { $0.title == "Side" }?.profile == nil
+               && swapped.spaces.first { $0.title == "Home" }?.profile == ImportedProfile(folder: "Profile 1", name: "Personal"),
+               "the profile Dia lists first is the one that stays on Default")
     }
 
     /// Dia 1.55's encrypted sidebar (Tests/Fixtures/Dia, rebuilt by its make-fixture.py with the
@@ -7069,6 +7199,38 @@ enum StoreTests {
                "removing a container deletes its folder")
     }
 
+    /// A space on Default picks a default container (Discussion #1749, YamauchiT, Victor 17 Dec 2026): a tab from nothing opens
+    /// in it, a tab opened from another keeps that one's, a space on a profile takes none, and removing the container clears it.
+    @MainActor
+    private static func aSpaceOpensNewTabsInItsDefaultContainer() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let home = store.createSpace(title: "Home", emoji: "🏠").id
+        let side = store.createSpace(title: "Side", emoji: "🎲").id
+        store.setProfile(store.createProfile(name: "Acme").id, forSpace: side)
+        guard let work = store.containersForMenu.first(where: { $0.name == "Work" }) else { return expect(false, "Work is offered") }
+        let before = store.createTab(url: "https://mail.example.com/", in: home, fresh: true)
+        store.setDefaultContainer(work.id, forSpace: home)
+        expect(store.space(home)?.defaultContainerID == work.id && store.document.tabContainers != nil,
+               "Home takes Work, and the containers list is saved now one is in use")
+        expect(store.container(ofItem: before.id) == nil, "a tab already open stays where it is")
+        let fresh = store.createTab(url: "https://mail.example.com/", in: home, fresh: true)
+        expect(store.container(ofItem: fresh.id)?.id == work.id
+               && store.profilePath(item: fresh.id) != store.profilePath(item: before.id), "a tab from nothing opens in Work's folder")
+        let link = store.createTab(url: "https://mail.example.com/inbox", in: home, select: false, referrer: before.id)
+        expect(store.container(ofItem: link.id) == nil, "a link from a tab in none stays in none")
+        let copy = store.duplicateTab(before.id)
+        expect(copy.map { store.container(ofItem: $0.id) == nil } == true, "a duplicate keeps its tab's none")
+        store.setDefaultContainer(work.id, forSpace: side)
+        expect(store.space(side)?.defaultContainerID == nil, "a space on a profile takes no default container")
+        expect(store.container(ofItem: store.createTab(url: "https://mail.example.com/", in: side, fresh: true).id) == nil,
+               "and its new tabs take its profile")
+        store.removeContainer(work.id)
+        expect(store.space(home)?.defaultContainerID == nil, "removing Work leaves Home with none")
+        expect(store.container(ofItem: store.createTab(url: "https://mail.example.com/", in: home, fresh: true).id) == nil,
+               "and its new tabs open in none")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
     /// Each space uses a profile or containers, never both (Discussion #1749, Toni's way 3, Victor 16 Dec 2026): a space on
     /// a profile has no containers, a tab that lands in one takes its profile, a tab opened straight into a container goes
     /// to a space on Default (one is made when there is none), and a profile space with container tabs is asked about them.
@@ -10853,6 +11015,40 @@ enum StoreTests {
         store.selectTab(b.id)
         expect(store.recentTabs(in: sid, limit: .max) == [b.id, a.id], "a tab picked now joins, and the one on screen before it stays")
         expect(!store.recentTabs(in: sid, limit: .max).contains(c.id), "the one not shown since stays out")
+    }
+
+    // promise: #1910
+    /// Each window keeps its own recent tabs (Arc saves `itemLastActiveDates` per window in StorableWindows.json): a tab
+    /// shown in another window since doesn't lead this window's ⌃Tab, so a tap doesn't take the other window's tab. A tab
+    /// this window showed earlier counts from then; one it never showed stays out.
+    @MainActor
+    private static func recentTabsPerWindow() {
+        let clock = ManualScheduler()
+        let store = AppComposition(clock: clock).store
+        let sid = store.focusedSpaceID
+        let first = store.activeWindowID
+        let a = store.createTab(url: "https://example.com/a", in: sid)
+        clock.advance(by: 1)
+        let b = store.createTab(url: "https://example.com/b", in: sid)
+        clock.advance(by: 1)
+        let c = store.createTab(url: "https://example.com/c", in: sid, select: false)
+        let d = store.createTab(url: "https://example.com/d", in: sid, select: false)
+        let other = store.addWindow(spaceID: sid, frame: nil).id
+        clock.advance(by: 1)
+        store.selectTab(c.id, window: other)
+        clock.advance(by: 1)
+        store.selectTab(a.id, window: other)
+        clock.advance(by: 1)
+        store.selectTab(d.id, window: other)
+        expect(store.recentTabs(in: sid, limit: .max, window: other) == [d.id, a.id, c.id],
+               "the second window lists the tabs it showed, newest first")
+        expect(store.recentTabs(in: sid, limit: 2, window: first) == [b.id, a.id],
+               "the first window's ⌃Tab still goes back to its own previous tab, not the other window's")
+        expect(!store.recentTabs(in: sid, limit: .max, window: first).contains(c.id),
+               "a tab only the other window showed stays out of the first window's list")
+        store.removeWindow(other)
+        expect(store.recentTabs(in: sid, limit: .max, window: first).contains(c.id),
+               "once the other window closes, its tabs count by when they were last shown again")
     }
 
     // promise: #1576

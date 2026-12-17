@@ -1,0 +1,16 @@
+{
+  "profile": {
+    "info_cache": {
+      "Profile 1": {
+        "name": "Personal"
+      },
+      "Profile 3": {
+        "name": "Side Project"
+      }
+    },
+    "profiles_order": [
+      "Profile 1",
+      "Profile 3"
+    ]
+  }
+}

@@ -25,8 +25,8 @@ final class OverlayState {
 
 /// The link under the pointer, bottom left over the page, as Arc's link preview (#689): a dark
 /// capsule in the space's colour (LinkPreview.fill, #1771) with the address in dim 12 pt text, and while ⇧, ⌥ or ⌘ is held what a click will do
-/// ("Open <address> in Peek"), the address bright (LinkPreview). AppKit: it changes on every link
-/// the pointer crosses.
+/// ("Open <address> in Peek"), the address bright (LinkPreview). It comes and goes as Chrome's status bubble does
+/// (LinkPreviewFade, #1811): up once the pointer rests on a link, kept up across short gaps between links, faded in and out.
 final class StatusBubbleView: NSView {
     /// Measured on the reporter's Arc screenshots (2x): 24 pt tall, 1 pt border at white 20 % on
     /// black, 12 pt medium text 10 pt in from each end, dim text at 175/255 and the address white.
@@ -51,7 +51,17 @@ final class StatusBubbleView: NSView {
     /// Where the link is, so the words follow what a click does there (#1771): a Peek's or a Little Window's preview names
     /// other clicks than a tab's.
     var surface: () -> LinkPreview.Surface = { .tab }
+    /// The window shows the preview's strip while it is on screen and takes it away once it has gone (#1811).
+    var onScreenChanged: (Bool) -> Void = { _ in }
     private var fill = LinkPreview.fill(themeColor: nil)
+    /// When it comes and goes (#1811), and the address it shows: the last link's, kept while it waits to go and fades out.
+    private var fade = LinkPreviewFade()
+    private var shownStatus = ""
+    /// What the window was last told: `fade` has already moved on when `run` gets its step.
+    private var reportedOnScreen = false
+    private var pendingWait: DispatchWorkItem?
+    /// A fade's end counts only if no other fade or hide came after it.
+    private var fadeGeneration = 0
     private var modifiers: NSEvent.ModifierFlags = []
     private var flagsMonitor: Any?
     private(set) var text = LinkPreview.Text(lead: "", emphasis: "", trail: "")
@@ -68,6 +78,7 @@ final class StatusBubbleView: NSView {
         label.lineBreakMode = .byTruncatingMiddle
         addSubview(bubble)
         addSubview(label)
+        alphaValue = 0
         observe()
     }
 
@@ -75,6 +86,7 @@ final class StatusBubbleView: NSView {
 
     deinit {
         if let flagsMonitor { NSEvent.removeMonitor(flagsMonitor) }
+        pendingWait?.cancel()
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -95,11 +107,68 @@ final class StatusBubbleView: NSView {
             NSEvent.removeMonitor(monitor)
             flagsMonitor = nil
         }
-        render()
+        let now = ProcessInfo.processInfo.systemUptime
+        if status.isEmpty {
+            run(fade.hide(at: now))
+        } else {
+            shownStatus = status
+            render()
+            run(fade.show(at: now))
+        }
+    }
+
+    /// Does what LinkPreviewFade answers, and tells the window when the preview comes on screen and when it has gone.
+    private func run(_ step: LinkPreviewFade.Step) {
+        // On screen from the fade in's start: the window shows the strip before the fade runs in it.
+        if fade.isOnScreen, !reportedOnScreen {
+            reportedOnScreen = true
+            appeared += 1
+            onScreenChanged(true)
+        }
+        switch step {
+        case .nothing:
+            break
+        case .wait(let seconds):
+            pendingWait?.cancel()
+            let work = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.run(self.fade.waitEnded(at: ProcessInfo.processInfo.systemUptime))
+            }
+            pendingWait = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+        case .cancelWait:
+            pendingWait?.cancel()
+            pendingWait = nil
+        case .fade(let to, let over):
+            pendingWait?.cancel()
+            pendingWait = nil
+            fadeGeneration += 1
+            let generation = fadeGeneration
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = over
+                ctx.timingFunction = CAMediaTimingFunction(name: .linear)
+                animator().alphaValue = CGFloat(to)
+            }, completionHandler: { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, generation == self.fadeGeneration else { return }
+                    self.run(self.fade.fadeEnded())
+                }
+            })
+        case .hide:
+            pendingWait?.cancel()
+            pendingWait = nil
+            fadeGeneration += 1
+            alphaValue = 0
+        }
+        if !fade.isOnScreen, reportedOnScreen {
+            reportedOnScreen = false
+            hid += 1
+            onScreenChanged(false)
+        }
     }
 
     private func render() {
-        let status = overlay.status
+        let status = shownStatus
         text = LinkPreview.text(status, modifiers: modifiers.rawValue, surface: surface(), peekOnShiftClick: peekOnShiftClick(),
                                 optionShiftOpensTab: optionShiftOpensTab(), optionCommandOpensLittleWindow: optionCommandOpensLittleWindow())
         let paragraph = NSMutableParagraphStyle()
@@ -113,8 +182,6 @@ final class StatusBubbleView: NSView {
             fill = LinkPreview.fill(themeColor: themeColor())
             bubble.layer?.backgroundColor = NSColor(srgbRed: fill.r, green: fill.g, blue: fill.b, alpha: 1).cgColor
         }
-        bubble.isHidden = status.isEmpty
-        label.isHidden = status.isEmpty
         needsLayout = true
     }
 
@@ -129,9 +196,16 @@ final class StatusBubbleView: NSView {
                              width: max(0, w - 2 * Self.padding) + 2 * SidebarText.inset, height: th)
     }
 
+    /// For scenarios (#1811): how often the preview came on screen and went since `resetCounts`.
+    private var appeared = 0, hid = 0
+    func resetCounts() { appeared = 0; hid = 0 }
+    func sweepReadout(_ label: String) -> String {
+        "Cra link preview sweep \(label): appeared=\(appeared) hid=\(hid) shown=\(fade.isOnScreen ? "yes" : "no")"
+    }
+
     /// For scenarios (#689): what the preview shows, its parts and its capsule.
     func readout(_ label: String) -> String {
-        let shown = !bubble.isHidden && !overlay.status.isEmpty
+        let shown = fade.isOnScreen && !shownStatus.isEmpty
         return "Cra link preview \(label): shown=\(shown ? "yes" : "no") text=\(text.string) bright=\(text.emphasis.isEmpty ? "-" : text.emphasis)"
             + " height=\(Int(bubble.frame.height)) radius=\(Int(bubble.layer?.cornerRadius ?? 0)) fill=\(String(format: "#%02X%02X%02X", Int((fill.r * 255).rounded()), Int((fill.g * 255).rounded()), Int((fill.b * 255).rounded())))"
     }

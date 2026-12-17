@@ -620,8 +620,10 @@ enum SpaceMenu {
         let isOpen = store.focusedSpaceID(window: ui.windowID) == id
         let m = SpaceContextMenu(sidebar: anchor.window as? FloatingSidebarPanel)
         m.autoenablesItems = false
+        let containers = SpaceContainerRule.offers(spaceProfile: space.profileID, incognito: store.isIncognito(space: id))
+            && !store.tabContainers.isEmpty
         let sections = SpaceMenuLayout.sections(spaceCount: store.orderedSpaces.count, incognito: store.isIncognito(space: id),
-                                                headerHidden: store.hidesSpaceHeader(id), from: origin)
+                                                headerHidden: store.hidesSpaceHeader(id), from: origin, containers: containers)
         for (i, section) in sections.enumerated() {
             if i > 0 { m.addItem(.separator()) }
             for item in section {
@@ -655,6 +657,8 @@ enum SpaceMenu {
             }
             profiles.addItem(.separator())
             MenuItems.add(profiles, "New Profile…") { actions.newProfile(id) }
+        case .defaultContainer:
+            addDefaultContainers(to: MenuItems.submenu(m, "Default Container"), space: space, store: store)
         case .searchEngine:
             addSearchEngines(to: MenuItems.submenu(m, "Search Engine"), space: space, store: store)
         case .newFolder where store.settings.folderCards:
@@ -694,6 +698,20 @@ enum SpaceMenu {
 }
 
 extension SpaceMenu {
+    /// Discussion #1749, not in Arc: the container new tabs in this space open in (⌘T, the command bar, links from other
+    /// apps), in Move to Container ▸'s form: No Container, then each container with its dot, ✓ on the space's.
+    static func addDefaultContainers(to menu: NSMenu, space: Space, store: SidebarStore) {
+        let current = SpaceContainerRule.defaultContainer(space.defaultContainerID, spaceProfile: space.profileID,
+                                                         incognito: store.isIncognito(space: space.id), in: store.tabContainers)
+        MenuItems.add(menu, "No Container", on: current == nil) { store.setDefaultContainer(nil, forSpace: space.id) }
+        menu.addItem(.separator())
+        for c in store.containersForMenu {
+            MenuItems.add(menu, c.name, on: c.id == current, image: SidebarMenus.containerDot(c.color)) {
+                store.setDefaultContainer(c.id, forSpace: space.id)
+            }
+        }
+    }
+
     /// GitHub #306, not in Arc: the engine the command bar searches in this space, in the Set Profile
     /// submenu's form. "Default" follows Settings ▸ Advanced's engine (the profile's).
     static func addSearchEngines(to menu: NSMenu, space: Space, store: SidebarStore) {

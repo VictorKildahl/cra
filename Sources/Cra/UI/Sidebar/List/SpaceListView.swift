@@ -3177,7 +3177,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         case .into(let folder)? where store.item(folder)?.isFolder == true: place = (folder, 0)
         default: return nil
         }
-        return store.createTab(url: link.url, title: link.title, in: spaceID, select: false, parent: place.parent, index: place.index, window: ui.windowID)
+        return store.createTab(url: link.url, title: link.title, in: spaceID, select: false, parent: place.parent, index: place.index, window: ui.windowID,
+                               fresh: true)
     }
 
 

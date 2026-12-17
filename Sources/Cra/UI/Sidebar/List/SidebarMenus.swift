@@ -40,9 +40,10 @@ enum SidebarMenus {
         return sub
     }
 
+    /// The Mac's clipboard, or with CRA_TEST_PASTEBOARD the test copy's own (AppDelegate.pasteboard).
     private static func copy(_ string: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(string, forType: .string)
+        AppDelegate.pasteboard.clearContents()
+        AppDelegate.pasteboard.setString(string, forType: .string)
     }
 
     /// UserDefaults key: "Never show me this again." was ticked on the share warning.
@@ -603,7 +604,9 @@ enum SidebarMenus {
         iconColor(menu, item, list: list)
         add(menu, "Rename…") { ui.renamingID = id }
         add(menu, "Copy All Links as Markdown", enabled: !item.children.isEmpty) {
-            let lines = store.tabs(under: id).compactMap { c in c.tab.map { "- [\(c.displayTitle)](\($0.liveItemURL ?? $0.url))" } }
+            let lines = store.tabs(under: id).compactMap { c in
+                c.tab.map { "- " + CleanURL.markdown(title: c.displayTitle, url: $0.liveItemURL ?? $0.url) }
+            }
             copy(lines.joined(separator: "\n"))
         }
         menu.addItem(.separator())
@@ -781,8 +784,10 @@ enum SidebarMenus {
             store.setMuted(id, !tab.muted)
             actions.performAction("muteTab:\(id)")
         }
-        add(menu, "Copy Link") { copy(tab.url) }
-        add(menu, "Copy link as Markdown") { copy("[\(store.item(id)?.displayTitle ?? tab.savedTitle)](\(tab.url))") }
+        add(menu, "Copy Link") { copy(CleanURL.withoutTrackers(tab.url)) }
+        add(menu, "Copy link as Markdown") {
+            copy(CleanURL.markdown(title: store.item(id)?.displayTitle ?? tab.savedTitle, url: tab.url))
+        }
         menu.addItem(.separator())
         add(menu, "Archive Item") { store.archiveTab(id, reason: .manual) }
     }

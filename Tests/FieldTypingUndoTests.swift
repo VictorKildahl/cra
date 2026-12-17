@@ -16,6 +16,7 @@ enum FieldTypingUndoTests {
         redoTypesItAgain()
         deletingIsAStepOfItsOwn()
         textTheBarPutInIsNotUndone()
+        undoAfterTheBarIsGoneDoesNothing()
         print("Command bar typing undo: \(checks) checks passed")
     }
 
@@ -69,6 +70,22 @@ enum FieldTypingUndoTests {
         check(bar.field.stringValue == "https://arc.net/", "⌘Z after typing over it brings the address back (\(bar.field.stringValue))")
     }
 
+    /// The bar closes (the home page's or the command bar's field goes away) while its window stays: its typing steps
+    /// leave the window's undo manager with it. The undo manager doesn't retain a step's target, so ⌘Z in that window
+    /// afterwards called into the freed FieldTypingUndo and Cra crashed.
+    // promise: crash-command-bar-undo-after-close
+    @MainActor
+    private static func undoAfterTheBarIsGoneDoesNothing() {
+        let bar = Bar()
+        bar.type("git")
+        let undoManager = bar.window.undoManager!
+        check(undoManager.canUndo, "the typing can be undone while the bar is there")
+        bar.close()
+        check(!undoManager.canUndo, "nothing of the closed bar is left to undo")
+        _ = bar.window.tryToPerform(Selector(("undo:")), with: nil)
+        check(true, "⌘Z in the window after the bar closed")
+    }
+
     @MainActor
     private final class Bar: NSObject, NSTextFieldDelegate {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 60), styleMask: [.borderless], backing: .buffered, defer: false)
@@ -85,6 +102,13 @@ enum FieldTypingUndoTests {
             undoer = FieldTypingUndo(field: field) { [weak self] text in self?.restore(text) }
             window.makeFirstResponder(field)
             undoer.adopt(field.currentEditor())
+        }
+
+        /// The bar goes away and its FieldTypingUndo with it; the window stays.
+        func close() {
+            window.makeFirstResponder(nil)
+            field.removeFromSuperview()
+            undoer = nil
         }
 
         var editor: NSTextView { field.currentEditor() as! NSTextView }

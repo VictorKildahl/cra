@@ -255,7 +255,7 @@ final class MCPPage {
             MainActor.assumeIsolated { self?.event(method, params, id: id) }
         }
         _ = try? await cdp.call("Page.enable", cleanup: true)
-        if BrowserHeadersService.shared.hasRules(forAny: headerOwnersProvider()) && !(browser is WebKitBrowser) {
+        if BrowserHeadersService.shared.hasUnpausedRules(forAny: headerOwnersProvider()) && !(browser is WebKitBrowser) {
             let first = networkUsers.isEmpty
             networkUsers.insert("headers")
             if first && !networkLog.isCapturing {
@@ -1288,9 +1288,12 @@ final class MCPPage {
             : MCPScreenshot.cdpParams(plan: plan, format: options.format)
         // A windowless page an agent sized (page_viewport) goes back to that size rather than its own.
         let restoreLiveView: (() async -> Void)? = usesUnclippedViewport ? nil : { [weak self, weak browser] in
-            guard let browser, !browser.isClosed else { return }
-            if let self, self.viewport != nil { try? await self.applyViewport(); return }
-            Self.clearViewportOverride(in: browser)
+            guard let browser else { return }
+            if !browser.isClosed {
+                if let self, self.viewport != nil { try? await self.applyViewport() }
+                else { Self.clearViewportOverride(in: browser) }
+            }
+            browser.endCaptureFreeze()
         }
         var actualSize: MCPScreenshot.ImageSize?
         do {
@@ -1810,7 +1813,7 @@ final class MCPPage {
 
     func syncHeaderNetworkWatch() {
         guard attached, !(browser is WebKitBrowser), !browser.isClosed else { return }
-        if BrowserHeadersService.shared.hasRules(forAny: headerOwnersProvider()) {
+        if BrowserHeadersService.shared.hasUnpausedRules(forAny: headerOwnersProvider()) {
             let first = networkUsers.isEmpty
             networkUsers.insert("headers")
             if first && !networkLog.isCapturing {
@@ -1844,7 +1847,7 @@ final class MCPPage {
             extraVisibleRequestHeaders: visible.request,
             extraVisibleResponseHeaders: visible.response
         )
-        if !owners.isEmpty, BrowserHeadersService.shared.hasRules(forAny: owners), let url {
+        if !owners.isEmpty, BrowserHeadersService.shared.hasUnpausedRules(forAny: owners), let url {
             if method == "Network.requestWillBeSentExtraInfo",
                let headers = object["headers"] as? [String: Any] {
                 BrowserHeadersService.shared.recordWireHeaders(

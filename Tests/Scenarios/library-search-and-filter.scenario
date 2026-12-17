@@ -1,0 +1,12 @@
+# The Library search and Filter share a 36 pt row. The reference covers their horizontal insets,
+# glyphs, and text on the Archived Tabs page, which uses the same controls as Downloads.
+budget rss=700 stalls50=10
+cra://debug?windowSize=1100x580
+cra://open?url=${PAGE}?n=library-search-and-filter
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/viewDownloads
+expect-log library covers the tab list
+cra://action/showArchive
+cra://debug?libraryShown=header
+expect-log library shown header: archive
+snapshot LibraryListView library-archive-search-and-filter

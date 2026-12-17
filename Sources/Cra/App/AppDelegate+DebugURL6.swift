@@ -22,6 +22,12 @@ extension AppDelegate {
             globalHotkey?.debugPress()
             return true
         }
+        // axTabValue=1: an assistive app sets a text range as the value of the shown page's first role=tab element
+        // (crash-accessibility-tab-set-selection): "page tab value: set on <title>|no tab".
+        if dict["axTabValue"] == "1" {
+            PageAccessibilityProbe.setRangeOnFirstTab { CraLog.note($0) }
+            return true
+        }
         // refreshSwap=<label>[&reset=1]: the last ↻ ⇄ ✕ swap's duration and timing curve, or "none" since a reset (#1733).
         if let label = dict["refreshSwap"] {
             if dict["reset"] == "1" { SymbolSwapLog.last = "none" }
@@ -83,6 +89,37 @@ extension AppDelegate {
         }
         if let step = dict["floatingSpaceMenu"] {
             main.testFloatingSpaceMenu(step: step)
+            return true
+        }
+        // floatingSidebarPiP=<label> (#1844): for 3 s, every 50 ms, whether another app's window at the system Picture in
+        // Picture window's level is over the floating sidebar's panel where they meet. "floating sidebar pip <label>:
+        // samples=<n> seen=<with that window up> covered=<with it over the sidebar> level=<the panel's, highest>".
+        if let label = dict["floatingSidebarPiP"] {
+            let pid = Int(ProcessInfo.processInfo.processIdentifier)
+            var samples = 0, seen = 0, covered = 0, level = Int.min
+            func sample() {
+                guard let panel = main.floatingSidebar?.panelWindow, panel.windowNumber > 0 else { return }
+                samples += 1
+                level = max(level, panel.level.rawValue)
+                let n = CGWindowID(panel.windowNumber)
+                func bounds(_ w: [String: Any]) -> CGRect? {
+                    (w[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0 as CFDictionary) }
+                }
+                func isSystemPiP(_ w: [String: Any]) -> Bool {
+                    (w[kCGWindowLayer as String] as? Int) == PictureInPictureReturn.systemWindowLevel && (w[kCGWindowOwnerPID as String] as? Int) != pid
+                }
+                let all = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+                if all.contains(where: isSystemPiP) { seen += 1 }
+                let own = (CGWindowListCopyWindowInfo(.optionIncludingWindow, n) as? [[String: Any]])?.first.flatMap(bounds) ?? .zero
+                let above = CGWindowListCopyWindowInfo(.optionOnScreenAboveWindow, n) as? [[String: Any]] ?? []
+                if above.contains(where: { isSystemPiP($0) && (bounds($0)?.intersects(own) ?? false) }) { covered += 1 }
+            }
+            for i in 0..<60 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.05) { sample() }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.05) {
+                CraLog.note("floating sidebar pip \(label): samples=\(samples) seen=\(seen) covered=\(covered) level=\(level == Int.min ? 0 : level)")
+            }
             return true
         }
         // floatingSidebar=1 out, =0 away, =hold out and kept there whatever the pointer does (#424).
@@ -656,6 +693,22 @@ extension AppDelegate {
                                     acceptDelay: ExtensionInstallDialogText.acceptDelay) { _ in }
             return true
         }
+        // passwordSaveAsk=<host>[&username=<name>]: a made-up "Save password?", as the engine's dictionary, offered over
+        // the front window as the engine's is (#1513); logs the sheet at once, or that Chromium keeps the prompt, and later
+        // its answer. passwordSave=<label>: the sheet now.
+        if let host = dict["passwordSaveAsk"] {
+            guard let window = main.window else {
+                CraLog.note("password save asked: left to Chromium")
+                return true
+            }
+            _ = askPasswordSave([PasswordSavePrompt.Key.host: host, PasswordSavePrompt.Key.username: dict["username"] ?? ""],
+                                over: window) { _ in }
+            return true
+        }
+        if let label = dict["passwordSave"] {
+            CraLog.note("password save \(label): \(passwordSavePrompts.readout())")
+            return true
+        }
         if let label = dict["extensionInstall"] {
             CraLog.note("extension install \(label): \(extensionInstallPrompts.readout())")
             return true
@@ -683,6 +736,12 @@ extension AppDelegate {
                 let on = sheet === window ? "browser" : sheet === panel ? "panel" : sheet == nil ? "none" : "other"
                 CraLog.note("dialog over floating \(label): on=\(on) frame kept=\(window.frame == before ? 1 : 0)")
             }
+            return true
+        }
+        // verificationSheet=<code>: the AutoFill Verification Code sheet's field holds <code> and its Fill is pressed, as
+        // typing a code and Return does (a test copy's sheet never takes the keys). Logs "verification sheet: field=0|1".
+        if let code = dict["verificationSheet"] {
+            CraLog.note("verification sheet: field=\(debugFillVerificationSheet(code) ? 1 : 0)")
             return true
         }
         // answerDialog=<button>: presses that button of the open dialog sheet and logs its title and

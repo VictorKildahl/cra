@@ -13,7 +13,7 @@ struct ContainersPage: View {
 
     var body: some View {
         SettingsCardPane {
-            SettingsBlurb("A tab in a container keeps its own cookies and site data, so you can be signed in to two accounts of one site side by side. Right-click a tab and choose Move to Container; links and pop-ups it opens stay in its container. Containers work in spaces on the Default profile; a space on another profile keeps that profile’s sign-ins and has none.")
+            SettingsBlurb("A tab in a container keeps its own cookies and site data, so you can be signed in to two accounts of one site side by side. Right-click a tab and choose Move to Container; links and pop-ups it opens stay in its container. To open a space’s new tabs in one, right-click the space and choose Default Container. Containers work in spaces on the Default profile; a space on another profile keeps that profile’s sign-ins and has none.")
             SettingsCard {
                 ForEach(Array(store.tabContainers.enumerated()), id: \.element.id) { i, c in
                     if i > 0 { SettingsCardDivider() }

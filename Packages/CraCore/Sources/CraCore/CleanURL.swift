@@ -47,6 +47,10 @@ public enum CleanURL {
         urls.map(withoutTrackers).joined(separator: "\n")
     }
 
+    public static func markdown(title: String, url: String) -> String {
+        "[\(title)](\(withoutTrackers(url)))"
+    }
+
     /// Copy URL as Quote: the selection in curly quotes, then a link that scrolls to it and marks it
     /// (a text fragment, `#:~:text=`). Arc links to a quote card on arc.net; nothing leaves the Mac
     /// here, so the link is the page's own. Longer quotes link by their first and last five words.

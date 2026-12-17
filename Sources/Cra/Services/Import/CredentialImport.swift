@@ -183,6 +183,29 @@ final class SQLiteSnapshot {
 
     /// Rows as [column: Int64 | Double | String | Data].
     func rows(_ sql: String) -> [[String: Any]] { SQLite.rows(db, sql) }
+
+    /// Writes a new SQLite file at `file` with `sql`, given the name the new file is attached under
+    /// (WholeHistoryImport's copies, #1726). Written under another name first, so a half-written file is never taken
+    /// for a finished one. False when nothing was written.
+    func copy(into file: URL, _ sql: (String) -> String) -> Bool {
+        let fm = FileManager.default
+        let part = file.appendingPathExtension("part")
+        try? fm.removeItem(at: part)
+        let quoted = part.path.replacingOccurrences(of: "'", with: "''")
+        // The snapshot is open without SQLITE_OPEN_CREATE, which an attached file inherits: an empty file is an empty database.
+        guard fm.createFile(atPath: part.path, contents: Data()),
+              sqlite3_exec(db, "ATTACH DATABASE '\(quoted)' AS pending", nil, nil, nil) == SQLITE_OK else {
+            try? fm.removeItem(at: part)
+            return false
+        }
+        let copied = sqlite3_exec(db, sql("pending"), nil, nil, nil) == SQLITE_OK
+        sqlite3_exec(db, "DETACH DATABASE pending", nil, nil, nil)
+        guard copied, (try? fm.moveItem(at: part, to: file)) != nil else {
+            try? fm.removeItem(at: part)
+            return false
+        }
+        return true
+    }
 }
 
 enum SQLite {

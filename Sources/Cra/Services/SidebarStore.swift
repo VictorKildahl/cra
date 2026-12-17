@@ -119,7 +119,8 @@ final class SidebarStore {
     /// peeked row, set when a pinned tab comes on screen, so a tab pinned while open isn't listed until it comes on
     /// screen again (offline Arc 1.174.3, 30 Nov 2026).
     private var droppedOpen: [UUID: [UUID: UUID]] = [:]
-
+    /// Copies a tab's live page into its duplicate as Duplicate makes it, before the original moves on or closes (#1893).
+    @ObservationIgnored var duplicatePage: (UUID, UUID) -> Void = { _, _ in }
     /// Whether a tab's page is loaded; AppDelegate asks the windows' browser managers.
     @ObservationIgnored var hasPage: (UUID) -> Bool = { _ in true }
 
@@ -179,6 +180,7 @@ final class SidebarStore {
 
     /// When this launch's session began: ⌃Tab lists only tabs shown since (RecentTabOrder, #1576).
     @ObservationIgnored let sessionStart: Date
+    @ObservationIgnored private var shownInWindow: [UUID: [UUID: Date]] = [:]  // tab → window → last shown (#1910)
 
     init(clock: Scheduler? = nil) {
         self.clock = clock ?? LiveScheduler.shared
@@ -536,6 +538,7 @@ extension SidebarStore {
         let own = isStandalone(window: id) ? gone.focusedSpaceID : nil
         prefs.windows.removeAll { $0.id == id }
         pinnedPeeks[id] = nil
+        for tab in shownInWindow.keys { shownInWindow[tab]?[id] = nil }
         if activeWindowID == id { activeWindowID = prefs.windows.first { !isStandalone(window: $0.id) }?.id ?? prefs.windows[0].id }
         if let sid = own, let space = spaces[sid] {
             invalidateTidySpace(sid)
@@ -953,7 +956,7 @@ extension SidebarStore {
     @discardableResult
     func createTab(url: String, title: String = "", in spaceID: UUID? = nil, pinned: Bool = false,
                    select: Bool = true, parent: UUID? = nil, index: Int? = nil, window: UUID? = nil,
-                   referrer: UUID? = nil, container: UUID? = nil) -> SidebarItem {
+                   referrer: UUID? = nil, container: UUID? = nil, fresh: Bool = false) -> SidebarItem {
         var sid = spaceID ?? focusedSpaceID(window: window), window = window, parent = parent, index = index
         // Chrome's Settings, Extensions, History and password pages never load in incognito: as in
         // Chrome they open in the normal window in use last, which comes to the front (#412).
@@ -975,9 +978,14 @@ extension SidebarStore {
             // A link, pop-up or Peek's page stays in its opener's container, sign-ins and all (#1535).
             // `container`: a page that comes with its live browser (a Peek's) stays in the container it loaded in.
             // A space on a profile has none (Discussion #1749): there the tab takes the space's profile.
+            // `fresh`: a tab from nothing (⌘T, the command bar, a link from another app) opens in the space's default
+            // container, if it picked one (Discussion #1749).
             if !leavesIncognito {
+                let inherited = TabContainerRule.inherited(from: container ?? referrer.flatMap { items[$0]?.tab?.containerID }, in: tabContainers)
+                let spaceDefault = SpaceContainerRule.defaultContainer(space.defaultContainerID, spaceProfile: space.profileID,
+                                                                      incognito: isIncognito(space: space.id), in: tabContainers)
                 t.containerID = SpaceContainerRule.kept(
-                    TabContainerRule.inherited(from: container ?? referrer.flatMap { items[$0]?.tab?.containerID }, in: tabContainers),
+                    SpaceContainerRule.newTab(inherited: inherited, fresh: fresh, spaceDefault: spaceDefault),
                     spaceProfile: space.profileID)
                 // A starter in use has a folder now, as Move to Container keeps it: a tab opened straight into one
                 // (an `ext+container:` link, #1716, or Clear Data…) lists its folder with the others.
@@ -993,7 +1001,10 @@ extension SidebarStore {
         let at = index ?? (settings.newTabsAtTop && !pinned ? 0 : p.children.count)
         p.children.insert(tab.id, at: min(max(0, at), p.children.count))
         items[parentID] = p
-        if select { selectTab(tab.id, window: window) } else { touch() }
+        if select { selectTab(tab.id, window: window) } else {
+            if let window { shownInWindow[tab.id, default: [:]][window] = clock.now }
+            touch()
+        }
         if leavesIncognito, let window {
             activeWindowID = window
             pageLeftIncognito(window)
@@ -1094,7 +1105,7 @@ extension SidebarStore {
     private func noteShown(_ id: UUID, window: UUID) {
         guard var it = items[id] else { return }
         it.isUnread = false
-        if var t = it.tab { t.timeLastActiveAt = clock.now; it.data = .tab(t) }
+        if var t = it.tab { t.timeLastActiveAt = clock.now; it.data = .tab(t); shownInWindow[id, default: [:]][window] = clock.now }
         items[id] = it
         // Selecting a pane focuses it inside its split (Arc: focusItemID).
         if let p = it.parentID, var split = items[p], var s = split.split {
@@ -1286,6 +1297,7 @@ extension SidebarStore {
             copy = createTab(url: t.url, title: t.savedTitle, in: space, pinned: false,
                              select: select, parent: parent, index: idx, window: window, container: t.containerID)
         }
+        duplicatePage(id, copy.id)
         guard !select else { return copy }
         markDuplicateRead(copy.id)
         return items[copy.id]
@@ -1531,9 +1543,16 @@ extension SidebarStore {
         recentCardsInAllSpaces(limit: limit, window: window).map(\.opens)
     }
 
+    /// `shownInWindow` holds when each tab was last shown in each window this session (#1910): ⌃Tab in one window leaves
+    /// out what only another window showed since (RecentTabOrder.lastActive). Not saved: after a launch ⌃Tab lists only
+    /// what is shown again anyway (#1576).
     private func recentEntries(in sid: UUID, window: UUID?) -> [RecentTabOrder.Entry] {
-        shortcutTabs(in: sid, window: window).compactMap { items[$0] }.map { t in
-            RecentTabOrder.Entry(id: t.id, lastActive: t.tab?.timeLastActiveAt,
+        let w = self.window(window).id
+        return shortcutTabs(in: sid, window: window).compactMap { items[$0] }.map { t in
+            let shown = shownInWindow[t.id] ?? [:]
+            let lastActive = RecentTabOrder.lastActive(t.tab?.timeLastActiveAt, inWindow: shown[w],
+                                                       elsewhere: shown.filter { $0.key != w }.values.max())
+            return RecentTabOrder.Entry(id: t.id, lastActive: lastActive,
                                  split: t.parentID.flatMap { items[$0]?.isSplit == true ? $0 : nil })
         }
     }
@@ -3691,8 +3710,13 @@ extension SidebarStore {
         }
     }
 
-    func removeFromArchive(_ id: UUID) {
-        archive.removeAll { $0.id == id }
+    func removeFromArchive(_ id: UUID) { removeFromArchive([id]) }
+
+    /// Several at once, with one save (the command bar's Delete Suggestion on an archived tab, #779).
+    func removeFromArchive(_ ids: [UUID]) {
+        guard !ids.isEmpty else { return }
+        let going = Set(ids)
+        archive.removeAll { going.contains($0.id) }
         touch()
     }
 
@@ -4250,6 +4274,18 @@ extension SidebarStore {
         touch()
     }
 
+    /// The container new tabs in the space open in (Discussion #1749); nil: none. Only a space on Default takes one, and
+    /// tabs already open stay where they are.
+    func setDefaultContainer(_ containerID: UUID?, forSpace id: UUID) {
+        let cid = container(containerID)?.id
+        guard var s = spaces[id], s.defaultContainerID != cid,
+              cid == nil || SpaceContainerRule.offers(spaceProfile: s.profileID, incognito: isIncognito(space: id)) else { return }
+        s.defaultContainerID = cid
+        spaces[id] = s
+        if cid != nil { tabContainersChanged = true }  // a starter in use has a folder now: keep the list
+        touch()
+    }
+
     /// The space's own search engine by Chromium keyword (GitHub #306); nil searches the default.
     func setSearchEngine(_ keyword: String?, forSpace id: UUID) {
         let keyword = keyword?.isEmpty == true ? nil : keyword
@@ -4578,6 +4614,11 @@ extension SidebarStore {
             t.containerID = nil
             it.data = .tab(t)
             items[tid] = it
+        }
+        // A space whose default it was opens new tabs in none again (Discussion #1749).
+        for (sid, var s) in spaces where s.defaultContainerID == id {
+            s.defaultContainerID = nil
+            spaces[sid] = s
         }
         tabContainers = TabContainerRule.removing(id, from: tabContainers)
         tabContainersChanged = true

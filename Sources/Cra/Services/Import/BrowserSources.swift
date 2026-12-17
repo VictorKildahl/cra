@@ -35,6 +35,14 @@ struct ImportSource: Identifiable, Hashable {
             if self == .firefox || self == .zen { return FirefoxImporter.history(root: dataDir) }
             return keepsChromiumHistory ? ChromiumImporter.history(profile: dataDir.appendingPathComponent(folder, isDirectory: true)) : ([], [])
         }
+
+        /// Copies every page visited in the source profile `folder` into `file` for the profile's Chromium history
+        /// (WholeHistoryImport, #1726); false when it keeps no history or it can't be read.
+        func copyWholeHistory(dataDir: URL, folder: String, to file: URL) -> Bool {
+            if self == .firefox || self == .zen { return FirefoxImporter.copyWholeHistory(root: dataDir, to: file) }
+            return keepsChromiumHistory
+                ? ChromiumImporter.copyWholeHistory(profile: dataDir.appendingPathComponent(folder, isDirectory: true), to: file) : false
+        }
     }
 
     let id: String

@@ -115,6 +115,23 @@ public enum PeekLayout {
     public static let closeFadeDelay: Double = 0.07
     public static let closeFadeDuration: Double = 0.09
     public static let closeButtonsDuration: Double = 0.05
+    /// Expand (#1827): the page lands in its card at once, and the card swells to 101.4 % and settles back,
+    /// Arc's slight bounce: 0.24 s, the peak at 0.11 s (giladgd's Arc 1.177 recording at 44 fps, 16 Dec 2026: both
+    /// expands grow 9 to 11 px past each side of a 1,403 px card, at 0.09 and 0.14 s, settled by 0.23 and 0.25 s).
+    public static let expandPopScale: Double = 1.014
+    public static let expandPopDuration: Double = 0.24
+    public static let expandPopPeak: Double = 0.11
+    /// The card's scale `t` seconds into Expand's bounce: out to the peak easing out, back easing in and out.
+    public static func expandPop(at t: Double) -> Double {
+        let swell = expandPopScale - 1
+        guard t > 0, t < expandPopDuration else { return 1 }
+        if t <= expandPopPeak {
+            let x = t / expandPopPeak
+            return 1 + swell * (1 - (1 - x) * (1 - x))
+        }
+        let x = (t - expandPopPeak) / (expandPopDuration - expandPopPeak)
+        return 1 + swell * (1 - x * x * (3 - 2 * x))
+    }
     /// How long the whole open runs.
     public static var openDuration: Double {
         max(openScaleDelay + openScaleDuration, openHeightDelay + openHeightDuration, openButtonsDelay + openButtonsDuration)

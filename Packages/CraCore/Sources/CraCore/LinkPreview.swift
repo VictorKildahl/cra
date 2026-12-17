@@ -8,30 +8,24 @@ import Foundation
 /// bright and the rest dim. What it names is what Cra does with that click where the link is (`Surface`, `click`).
 public enum LinkPreview {
     public enum Click: Equatable, Sendable {
-        case peek, splitView, newTab, littleWindow
+        case peek, splitView, newTab, littleWindow, newWindow
     }
 
     /// Where the link is: the same keys open a link elsewhere from a Peek or a Little Window than from a tab (#1771).
     public enum Surface: Equatable, Sendable {
-        /// A tab of a browser window, each pane of a split too.
+        /// A tab of a browser window, each pane of a split too, a pinned tab and a favorite too: a ⇧⌘-click's tab in front
+        /// is a tab there as well (PeekPage.clickAsksForTab), and a plain click's Peek the preview doesn't name.
         case tab
-        /// A tab whose links to other sites open in a Peek: a pinned tab or a favorite, or every tab with "Peek in every
-        /// tab" (`surface(pinned:webKit:settings:)`).
-        case peekingTab
         /// A frame below the top one of a tab's page on Safari's engine: WebKitBrowser loads a click there that asks for no
-        /// tab, split or Little Window in that frame, a ⇧-click's too.
+        /// tab, split, Little Window or Peek in that frame. A ⇧-click asks for a Peek as in the top frame (#1771).
         case webKitFrame
         case peek
         case littleWindow
     }
 
-    /// A tab's surface: `.peekingTab` where Settings ▸ Links peeks its links to other sites (a pinned tab or a favorite, or
-    /// every tab with "Peek in every tab", PeekTrigger.opens) and Chromium makes its new tabs, so one asked for in front
-    /// peeks too (PeekPage.engineMakes, PeekTrigger.popUpPeeks), a ⇧⌘-clicked link's included. A WebKit page opens that
-    /// tab itself; `.webKitFrame` for its link in a frame below the top one (`inFrame`, FrameLinkHover).
-    public static func surface(pinned: Bool, webKit: Bool, inFrame: Bool = false, settings: AppSettings) -> Surface {
-        if webKit { return inFrame ? .webKitFrame : .tab }
-        return settings.peekLinksToOtherSites && (settings.peekInEveryTab || pinned) ? .peekingTab : .tab
+    /// A tab's surface: `.webKitFrame` for a WebKit page's link in a frame below the top one (`inFrame`, FrameLinkHover).
+    public static func surface(webKit: Bool, inFrame: Bool = false) -> Surface {
+        webKit && inFrame ? .webKitFrame : .tab
     }
 
     /// The preview's text: `emphasis` shows bright between the dim `lead` and `trail`.
@@ -70,6 +64,7 @@ public enum LinkPreview {
         case .peek: " in Peek"
         case .splitView: " in Split View"
         case .littleWindow: " in a Little Window"
+        case .newWindow: " in a new window"
         case .newTab: inFront ? " in a new tab and focus it" : " in a new tab"
         }
         return Text(lead: "Open ", emphasis: fullAddress(status), trail: trail)
@@ -94,37 +89,46 @@ public enum LinkPreview {
         if held.contains(.control) { return nil }
         let shiftPeeks: Click? = peekOnShiftClick ? .peek : nil
         switch (surface, Keys(held)) {
-        // A tab. A plain click loads in it; on a tab whose links peek a link to another site peeks (PeekTrigger.opens),
-        // which the preview doesn't name: Arc's on a pinned tab isn't measured.
-        case (.tab, .none), (.peekingTab, .none): return nil
-        case (.tab, .shift), (.peekingTab, .shift): return shiftPeeks                       // PeekTrigger.opens
-        case (.tab, .option), (.peekingTab, .option): return .splitView                     // LinkSplitClick, #298
-        case (.tab, .command), (.peekingTab, .command): return .newTab                      // behind
-        case (.tab, .shiftCommand), (.tab, .optionShiftCommand): return .newTab             // in front
-        case (.peekingTab, .shiftCommand), (.peekingTab, .optionShiftCommand): return .peek // PeekTrigger.popUpPeeks
-        case (.tab, .optionCommand), (.peekingTab, .optionCommand):                         // LittleWindowTrigger
+        // A tab. A plain click loads in it; on a pinned tab or a favorite a link to another site peeks (PeekTrigger.opens),
+        // which the preview doesn't name, as Arc 1.178's doesn't.
+        case (.tab, .none): return nil
+        case (.tab, .shift): return shiftPeeks                                              // PeekTrigger.opens
+        case (.tab, .option): return .splitView                                             // LinkSplitClick, #298
+        case (.tab, .command): return .newTab                                               // behind
+        case (.tab, .shiftCommand): return .newTab                                          // in front, PeekPage.clickAsksForTab
+        case (.tab, .optionShiftCommand): return .splitView                                 // LinkSplitClick, as ⌥
+        case (.tab, .optionCommand):                                                        // LittleWindowTrigger
             return optionCommandOpensLittleWindow ? .littleWindow : .splitView
-        case (.tab, .optionShift), (.peekingTab, .optionShift):                             // GroupLinkClick, else ⇧
+        case (.tab, .optionShift):                                                          // GroupLinkClick, else ⇧
             return optionShiftOpensTab ? .newTab : shiftPeeks
-        // A frame of a WebKit page, in WebKitBrowser's order: a Little Window, a split, a tab, else the frame loads it.
-        case (.webKitFrame, .none), (.webKitFrame, .shift), (.webKitFrame, .optionShift): return nil // main-frame check
+        // A frame of a WebKit page, in WebKitBrowser's order: a Little Window, a split, a tab, a Peek or the group's tab as
+        // from the top frame, else the frame loads it.
+        case (.webKitFrame, .none): return nil                                              // PeekTrigger.webKitAsks
+        case (.webKitFrame, .shift): return shiftPeeks                                      // PeekTrigger.webKitAsks, opens
+        case (.webKitFrame, .optionShift):                                                  // GroupLinkClick, else ⇧
+            return optionShiftOpensTab ? .newTab : shiftPeeks
         case (.webKitFrame, .option): return .splitView                                     // opensSplit
         case (.webKitFrame, .optionCommand):                                                // opensLittleWindow, opensSplit
             return optionCommandOpensLittleWindow ? .littleWindow : .splitView
         case (.webKitFrame, .command): return .newTab                                       // behind, openLinkTab
-        case (.webKitFrame, .shiftCommand), (.webKitFrame, .optionShiftCommand): return .newTab // in front, openLinkTab
-        // A Peek: ⇧ (Chromium's new window) loads in the Peek (LittleWindowController's opensPeekForURL).
-        case (.peek, .none), (.peek, .shift), (.peek, .optionShift): return nil
-        case (.peek, .option): return nil                                                  // Chromium's download: no split
-        case (.peek, .optionCommand): return nil                                           // no hook of a Peek takes it
+        case (.webKitFrame, .shiftCommand): return .newTab                                  // in front, openLinkTab
+        case (.webKitFrame, .optionShiftCommand): return .splitView                         // opensSplit, as ⌥
+        // A Peek. ⇧ and ⌥⇧ (Chromium's new window) open a new window, ⌥ and ⌥⇧⌘ Split View with the tab under the Peek,
+        // ⌥⌘ a Little Window under its switch, as in Arc 1.178 (WindowLinkClick).
+        case (.peek, .none): return nil
+        case (.peek, .shift), (.peek, .optionShift): return .newWindow                     // WindowLinkClick
+        case (.peek, .option), (.peek, .optionShiftCommand): return .splitView             // WindowLinkClick
+        case (.peek, .optionCommand):                                                      // WindowLinkClick
+            return optionCommandOpensLittleWindow ? .littleWindow : .splitView
         case (.peek, .command): return .newTab                                             // behind, openTabFromPeek
-        case (.peek, .shiftCommand), (.peek, .optionShiftCommand): return .newTab          // in front, PeekTrigger.leavesPeek
-        // A Little Window: what asks for a new window or a tab in front loads in it (LittleWindowLinks.loadsInWindow).
-        case (.littleWindow, .none), (.littleWindow, .shift), (.littleWindow, .optionShift),
-             (.littleWindow, .shiftCommand), (.littleWindow, .optionShiftCommand): return nil
-        case (.littleWindow, .option): return nil                                          // Chromium's download: no split
-        case (.littleWindow, .optionCommand): return nil                                   // no hook of a Little Window takes it
-        case (.littleWindow, .command): return .littleWindow                               // another one behind, popupHostForURL
+        case (.peek, .shiftCommand): return .newTab                                        // in front, PeekTrigger.leavesPeek
+        // A Little Window, as in Arc 1.178 (WindowLinkClick): ⇧ and ⌥⇧ open a new window, ⌥⌘ a second Little Window
+        // under its switch; the rest loads in it (a tab in front, LittleWindowLinks; a tab behind, WindowLinkClick.tabBehind).
+        case (.littleWindow, .none), (.littleWindow, .shiftCommand), (.littleWindow, .optionShiftCommand): return nil
+        case (.littleWindow, .shift), (.littleWindow, .optionShift): return .newWindow     // WindowLinkClick
+        case (.littleWindow, .option), (.littleWindow, .command): return nil               // WindowLinkClick: loads in it
+        case (.littleWindow, .optionCommand):                                               // WindowLinkClick
+            return optionCommandOpensLittleWindow ? .littleWindow : nil
         }
     }
 
@@ -169,7 +173,9 @@ public enum LinkPreview {
         return RGB(m + o.0 * chroma, m + o.1 * chroma, m + o.2 * chroma)
     }
 
-    private static func isWebAddress(_ status: String) -> Bool {
+    /// A site's address, http or https with a host: what the preview names, and the only link a frame's ⇧-click on Safari's
+    /// engine asks a Peek for (PeekTrigger.webKitAsks).
+    static func isWebAddress(_ status: String) -> Bool {
         guard let url = URL(string: status), let scheme = url.scheme?.lowercased(), url.host?.isEmpty == false else { return false }
         return scheme == "http" || scheme == "https"
     }
