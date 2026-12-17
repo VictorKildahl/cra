@@ -2760,11 +2760,6 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         delegate?.browserManagerOpenLink(url, in: kind, space: store.spaceID(ofItem: id), fromIncognito: browser.isIncognito)
     }
 
-    @objc(browser:cleanURLForCopy:)
-    func browser(_ browser: CraBrowser, cleanURLForCopy url: String) -> String {
-        CleanURL.withoutTrackers(url)
-    }
-
     func browser(_ browser: CraBrowser, requestsSplitPaneWithURL url: String) {
         guard let id = tabID(of: browser) else { return }
         delegate?.browserManagerOpenLinkInSplit(url, fromTab: id)
