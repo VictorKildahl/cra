@@ -562,15 +562,16 @@ final class FloatingSidebarController {
         return true
     }
 
-    /// A swipe is bringing the Library in under the sidebar: it goes back toward the window's edge by
-    /// `distance` as the Library comes (LibrarySwipe.floatingRetreat), and out again when the swipe
-    /// turns back.
-    func retreat(_ distance: CGFloat) {
+    /// The Library rides under the floating sidebar as it backs away. Leave room for the shadow
+    /// to clear the edge before the panels are detached.
+    func retreatForLibrary(reveal: CGFloat, libraryWidth: CGFloat) {
         guard isShown, panel != nil, dock == nil else { return }
+        var f = slideFrame(shown: true)
+        let hideTravel = abs(f.minX - slideFrame(shown: false).minX) + Metrics.shadowPad
+        let distance = LibrarySwipe.floatingRetreat(reveal: reveal, library: libraryWidth, hideTravel: hideTravel)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for l in [slider.layer, shadowView.layer] { l?.removeAnimation(forKey: Self.slideKey) }
-        var f = slideFrame(shown: true)
         f.origin.x += side == .right ? distance : -distance
         slider.frame = f
         CATransaction.commit()

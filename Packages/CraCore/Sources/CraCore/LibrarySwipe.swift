@@ -197,9 +197,10 @@ public enum LibrarySwipe {
         floatingShown && onFirstSpace
     }
 
-    /// How far the floating sidebar has gone back toward the window's edge at reveal `r`.
-    public static func floatingRetreat(reveal r: CGFloat, library: CGFloat) -> CGFloat {
-        max(0, r) * library / 1.5
+    /// Keep the measured pace when it takes the whole floating sidebar offscreen.
+    /// On a wider sidebar, use the distance it needs to clear the window by the time the Library lands.
+    public static func floatingRetreat(reveal r: CGFloat, library: CGFloat, hideTravel: CGFloat) -> CGFloat {
+        max(0, r) * max(library / 1.5, hideTravel)
     }
 
     /// The page card's leading edge at reveal `r`: against the Library's edge, and never nearer

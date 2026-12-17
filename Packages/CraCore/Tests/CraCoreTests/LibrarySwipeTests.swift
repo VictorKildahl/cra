@@ -205,16 +205,29 @@ struct LibrarySwipeTests {
     /// Arc's page had moved 322 px when its floating sidebar had gone back 211 px, and 144 px for 97.
     @Test func theFloatingSidebarGoesBackTwoPointsForThePagesThree() {
         let library: CGFloat = 405
+        func retreat(_ reveal: CGFloat) -> CGFloat {
+            LibrarySwipe.floatingRetreat(reveal: reveal, library: library, hideTravel: 256)
+        }
         for r: CGFloat in [0.178, 0.4] {
             let page = LibrarySwipe.pageEdgeFromHidden(reveal: r, library: library, inset: 0)
-            let retreat = LibrarySwipe.floatingRetreat(reveal: r, library: library)
-            #expect(abs(page / retreat - 1.5) < 0.001)
+            #expect(abs(page / retreat(r) - 1.5) < 0.001)
         }
-        #expect(abs(LibrarySwipe.floatingRetreat(reveal: 0.4, library: library) - 108) < 0.001)
-        #expect(LibrarySwipe.floatingRetreat(reveal: 0, library: library) == 0)
-        #expect(LibrarySwipe.floatingRetreat(reveal: -0.1, library: library) == 0)
+        #expect(abs(retreat(0.4) - 108) < 0.001)
+        #expect(retreat(0) == 0)
+        #expect(retreat(-0.1) == 0)
         // With the Library in, a 250 pt sidebar 6 pt inside the window is out of sight.
-        #expect(LibrarySwipe.floatingRetreat(reveal: 1, library: library) >= 256)
+        #expect(retreat(1) >= 256)
+    }
+
+    @Test func aWideFloatingSidebarClearsTheWindowBeforeItIsDetached() {
+        let library: CGFloat = 417, bodyTravel: CGFloat = 333, hideTravel: CGFloat = 349
+        func retreat(_ reveal: CGFloat) -> CGFloat {
+            LibrarySwipe.floatingRetreat(reveal: reveal, library: library, hideTravel: hideTravel)
+        }
+        #expect(retreat(0.5) == hideTravel / 2)
+        #expect(retreat(0.98) > bodyTravel)
+        #expect(retreat(1) == hideTravel)
+        #expect(retreat(0) == 0)
     }
 
     /// From a hidden sidebar the Library comes in docked at its full width and pushes the page before it, as Arc

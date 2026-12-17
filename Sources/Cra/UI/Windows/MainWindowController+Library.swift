@@ -781,7 +781,7 @@ extension MainWindowController {
             let x = LibrarySwipe.libraryX(reveal: r, base: 0, library: h.width)
             h.view.frame = shell.sidebarSide.place(NSRect(x: x, y: 0, width: h.width, height: shell.bounds.height), in: shell.bounds)
             shell.libraryRevealFromHidden = (r, h.width)
-            floatingSidebar?.retreat(LibrarySwipe.floatingRetreat(reveal: r, library: h.width))
+            floatingSidebar?.retreatForLibrary(reveal: r, libraryWidth: h.width)
             positionLibraryWindowControls(reveal: r, base: 0, width: h.width, detached: true)
             return
         }
@@ -943,7 +943,7 @@ extension MainWindowController {
                 landLibraryFromHidden(h.view, page: h.page, width: h.width)
             } else {
                 h.view.removeFromSuperview()
-                floatingSidebar?.retreat(0)
+                floatingSidebar?.retreatForLibrary(reveal: 0, libraryWidth: h.width)
                 CraLog.note("library swipe from the hidden sidebar: back to the space")
             }
             (window as? CraWindow)?.dockedLibraryControls = nil

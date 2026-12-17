@@ -2948,6 +2948,10 @@ Library button's hover list (downloads) and its click (the archive) showed diffe
   see "Swiping into the Library" below); a second press mid-slide turns it around at its current speed.
   The gift button at x 73 (`LibraryRailTile.giftFrame`) opens Settings' Share Cra with a Friend sheet on the window
   (`MainWindowController.showShareCra`, scenario library-gift).
+- [O recording, Arc 1.177, 17 Dec 2026, 1x and 2x] With the hidden tab sidebar floating over the page,
+  opening the Library lets the tab sidebar slide off the window's edge in a regular window and in full
+  screen. Cra gives the sidebar and its shadow enough travel to clear the edge before detaching their
+  panels, using the measured two-to-three pace when it covers that distance.
 
 ## A tab open in two windows (Arc 1.170, 27 Oct 2026, Swift metadata)
 
