@@ -250,6 +250,7 @@ extension MCPServer {
                 if attachedTabsByOwner[owner]?.isEmpty == true { attachedTabsByOwner.removeValue(forKey: owner) }
             }
             if BrowserHeadersService.shared.hasActiveRules {
+                BrowserHeadersService.shared.noteTabAttachmentsChanged()
                 Task { @MainActor in _ = await BrowserHeadersService.shared.syncSessionRules() }
             }
             let swept = workingState.sweep(now: Date(),
@@ -336,6 +337,15 @@ extension MCPServer {
         self.app = app
         BrowserHeadersService.shared.attachedBrowsersProvider = { [weak self] owner in
             self?.attachedBrowsers(for: owner) ?? []
+        }
+        BrowserHeadersService.shared.ownersForTabProvider = { [weak self] tabID in
+            self?.headerOwners(for: tabID) ?? []
+        }
+        BrowserHeadersService.shared.ownersForBrowserProvider = { [weak self] browser in
+            self?.headerOwners(for: browser) ?? []
+        }
+        BrowserHeadersService.shared.sessionNameProvider = { [weak self] owner in
+            self?.keeper.sessionName(for: owner)
         }
         BrowserHeadersService.shared.onRulesChanged = { [weak self] _ in
             guard let self else { return }
@@ -1172,6 +1182,9 @@ extension MCPServer {
         let inserted = attachedTabsByOwner[owner, default: []].insert(tabID).inserted
         if inserted {
             pages[tabID]?.syncHeaderNetworkWatch()
+            if BrowserHeadersService.shared.hasRules(for: owner) {
+                BrowserHeadersService.shared.noteTabAttachmentsChanged()
+            }
         }
         return inserted
     }
@@ -1187,6 +1200,9 @@ extension MCPServer {
             }
         }
         pages[tabID]?.syncHeaderNetworkWatch()
+        if changed && BrowserHeadersService.shared.hasActiveRules {
+            BrowserHeadersService.shared.noteTabAttachmentsChanged()
+        }
         if sync && changed && BrowserHeadersService.shared.hasActiveRules {
             Task { @MainActor in _ = await BrowserHeadersService.shared.syncSessionRules() }
         }
@@ -1194,14 +1210,36 @@ extension MCPServer {
 
     func headerOwners(for tabID: UUID) -> Set<UUID> {
         guard let app, handoffs.allowsPageTool(tabID: tabID) else { return [] }
+        if let runtime = app.runtime(for: tabID),
+           runtime.browser.isClosed || runtime.browser.isIncognito || runtime.browser is WebKitBrowser {
+            return []
+        }
         var owners = Set<UUID>()
-        if let agent = agentTabs[tabID], allows(path: agent.browser.profilePath, store: app.store) {
+        if let agent = agentTabs[tabID],
+           !agent.browser.isClosed, !agent.browser.isIncognito, !(agent.browser is WebKitBrowser),
+           allows(path: agent.browser.profilePath, store: app.store) {
             owners.insert(agent.owner)
         }
         for (owner, tabs) in attachedTabsByOwner where tabs.contains(tabID) && allowsTab(tabID, owner: owner, app: app) {
             owners.insert(owner)
         }
+        for (owner, tabs) in ownedTabs where tabs.contains(tabID) && allowsTab(tabID, owner: owner, app: app) {
+            owners.insert(owner)
+        }
         return owners
+    }
+
+    func headerOwners(for browser: CraBrowser) -> Set<UUID> {
+        guard !browser.isClosed, !browser.isIncognito, !(browser is WebKitBrowser) else { return [] }
+        let ruleOwners = Set(BrowserHeadersService.shared.store.rules.compactMap(\.ownerID))
+        guard !ruleOwners.isEmpty else { return [] }
+        var matched = Set<UUID>()
+        for owner in ruleOwners {
+            if attachedBrowsers(for: owner).contains(where: { $0 === browser }) {
+                matched.insert(owner)
+            }
+        }
+        return matched
     }
 
     func attachedBrowsers(for owner: UUID) -> [CraBrowser] {
