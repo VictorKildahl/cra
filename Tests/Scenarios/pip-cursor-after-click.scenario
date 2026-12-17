@@ -1,0 +1,29 @@
+# promise: #1883
+# After a click on the Picture in Picture window, the pointer leaving it across an edge took the resize cursor
+# along: it stayed a resize cursor over Cra's window until the next click elsewhere. Here a real click on the PiP
+# window, then the pointer onto its bottom edge zone (a resize cursor there is right) and out onto Cra's window, where
+# the cursor must be the arrow again.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1200x800
+cra://open?url=file://${FIXTURES}/Pages/video.html
+expect-log loaded file:
+wait 1
+cra://debug?activate=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('v').requestPictureInPicture().then(()=>'pip:open')","awaitPromise":true,"userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"pip:open"
+wait 1.5
+click pip
+wait 1
+click pip-edge inside
+wait 0.5
+cra://debug?cursorRead=1
+expect-log cursor now: resize
+click pip-edge outside
+wait 1
+cra://debug?cursorRead=1
+expect-log cursor now: arrow

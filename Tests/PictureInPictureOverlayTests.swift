@@ -37,6 +37,7 @@ enum PictureInPictureOverlayTests {
         hardwareArrowsSeek()
         aSwipeLetGoStaysAndAFlickGoesToACorner()
         aPointerMoveEndsASwipeWhoseLiftWasLost()
+        theCursorGoesByWhereThePointerIs()
         anAttachThatThrowsIsTriedAgain()
         anAttachThatKeepsThrowingGivesChromiumItsWindowBack()
         aButtonEventIsQueuedForTheWindow()
@@ -503,6 +504,40 @@ enum PictureInPictureOverlayTests {
         guard let move = NSEvent(cgEvent: cg) else { return expect(false, "AppKit reads ordinary motion") }
         NSApp.sendEvent(move)
         expect(view.flightTarget != nil, "ordinary pointer motion recovers an interrupted PiP swipe")
+    }
+
+    // promise: #1883
+    /// A cursor update can reach the window with a point in another window's coordinates (after a click on it, as the
+    /// pointer left for Cra's window), and read as the window's own it put a resize cursor where there was no edge. The
+    /// cursor goes by where the pointer is: the resize one on the window's edge, the arrow off the window.
+    @MainActor
+    private static func theCursorGoesByWhereThePointerIs() {
+        let (target, overlay) = pip()
+        defer { close(target, overlay) }
+        guard let view = overlay.contentView as? PictureInPictureOverlayView,
+              let original = CGEvent(source: nil)?.location else { return expect(false, "cursor fixture") }
+        defer {
+            _ = CGWarpMouseCursorPosition(original)
+            _ = CGAssociateMouseAndMouseCursorPosition(1)
+        }
+        let top = NSScreen.screens.first?.frame.maxY ?? 0
+        func pointer(at p: NSPoint) {
+            _ = CGWarpMouseCursorPosition(CGPoint(x: p.x, y: top - p.y))
+            spin(until: 0.3) { abs(NSEvent.mouseLocation.x - p.x) < 1 && abs(NSEvent.mouseLocation.y - p.y) < 1 }
+        }
+        func update(saying p: NSPoint) {
+            guard let e = NSEvent.mouseEvent(with: .mouseMoved, location: p, modifierFlags: [], timestamp: 0,
+                                             windowNumber: overlay.windowNumber, context: nil, eventNumber: 0, clickCount: 0,
+                                             pressure: 0) else { return expect(false, "a cursor update event") }
+            view.cursorUpdate(with: e)
+        }
+        let edge = NSPoint(x: overlay.frame.midX, y: overlay.frame.minY + PictureInPictureGesture.grip / 2)
+        pointer(at: edge)
+        update(saying: middle(of: overlay))
+        expect(NSCursor.current !== NSCursor.arrow, "the pointer on the bottom edge gets a resize cursor, whatever point the event says")
+        pointer(at: NSPoint(x: overlay.frame.midX, y: overlay.frame.minY - 120))
+        update(saying: overlay.convertPoint(fromScreen: edge))
+        expect(NSCursor.current === NSCursor.arrow, "the pointer off the window gets the arrow, though the event's point is on the edge")
     }
 
     // MARK: Helpers

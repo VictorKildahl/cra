@@ -3964,6 +3964,9 @@
 #1857  Tests/Scenarios/boost-editor.scenario  649531746768
 #1857  Tests/Scenarios/boost-webkit-capture.scenario  03a6f2fbd88e
 #1865  Tests/Scenarios/secure-input-field-blur.scenario  9ed35edd3f24
+#1883  Packages/CraCore/Tests/CraCoreTests/PictureInPictureGestureTests.swift::aPointOutsideIsOnNoEdge  506ddd18e425
+#1883  Tests/PictureInPictureOverlayTests.swift::theCursorGoesByWhereThePointerIs  6968ca87177a
+#1883  Tests/Scenarios/pip-cursor-after-click.scenario  f82bcb88d640
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
