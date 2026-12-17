@@ -4016,6 +4016,7 @@
 #1891  Tests/Scenarios/peek-site-controls.scenario  b1fd74d0fc0c
 #1909  Packages/CraCore/Tests/CraCoreTests/LittleWindowRaiseTests.swift::sidebarPanelsGoToTheFrontOnlyFromAWindowInFront  e200c2932e7a
 #1909  Tests/Scenarios/pip-press-floating-sidebar-stays-behind.scenario  891f15ae1583
+#1913  Tests/StoreTests.swift::diaProfiles  65e36fb21675
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
