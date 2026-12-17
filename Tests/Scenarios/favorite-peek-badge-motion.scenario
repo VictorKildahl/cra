@@ -1,0 +1,45 @@
+# promise: #1767
+# The Peek badge on a favorite comes out of the tile's middle and goes back into it, as Arc's: it starts there at a
+# tenth of its size and springs out to the tile's corner, and on the way out it eases back to the middle. Cra grew and
+# shrank it where it sits (off=0,0). A page with no icon gets Arc's grey square in its place, not a globe, and the
+# icon follows the Peek from page to page (Cra kept the first page's). Slowed 60 times so the readout catches it moving.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1280x800
+
+cra://open?url=${PAGE}?n=fav
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/favoriteTab
+wait 1
+
+# In: left of and below its corner place, toward the tile's middle (this lone favorite spans the sidebar), small. The
+# page has no icon, nor has its site: the grey square.
+cra://debug?favoriteBadgeSlow=60
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${ORIGIN}/fresh'))","userGesture":true}
+expect-log peek: from
+until-log cra://debug?favoriteBadges=start Cra favorite badges start: tile1 frame=\d+,-4,20x20 inset=4 icon=0 clipped=0 placeholder=1 off=-[1-9]\d+,[1-9]\d* scale=0\.[1-6]\d$
+cra://debug?favoriteBadgeSlow=1
+wait 2
+cra://debug?favoriteBadges=open
+expect-log Cra favorite badges open: tile1 frame=\d+,-4,20x20 inset=4 icon=0 clipped=0 placeholder=1$
+cra://debug?peekBadgeKeys=first
+expect-log Cra peek badge keys first: 127\.0\.0\.1:\d+/fresh$
+
+# The Peek goes to another page: the badge takes its icon.
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"location.href='${ORIGIN}/blue-mark.html'"}
+expect-log GET /blue-mark\.html
+wait 2
+cra://debug?peekBadgeKeys=moved
+expect-log Cra peek badge keys moved: 127\.0\.0\.1:\d+/blue-mark\.html$
+cra://debug?favoriteBadges=moved
+expect-log Cra favorite badges moved: tile1 frame=\d+,-4,20x20 inset=4 icon=1 clipped=0$
+
+# Out: back toward the tile's middle, shrinking.
+cra://debug?favoriteBadgeSlow=60
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"window.close()"}
+until-log cra://debug?favoriteBadges=leaving Cra favorite badges leaving: tile1 leaving off=-[1-9]\d+,[1-9]\d* scale=0\.\d\d$
+wait 7
+cra://debug?favoriteBadges=closed
+expect-log Cra favorite badges closed: none$

@@ -147,6 +147,15 @@ extension AppDelegate {
             CraLog.note("floating sidebar base \(label): \(main.floatingSidebar?.groundBaseReadout ?? "no controller")")
             return true
         }
+        // webkitFullscreenBar=<label> (#1651): the WebKit page in front in its own full screen: whether WebKit has it in a
+        // window of its own, whether that window is in full screen, and whether its bar has Cra's opaque backing behind
+        // the lights (FullScreenTitleBarBacking.readout: opaque, clear or none; "-" without such a window).
+        if let label = dict["webkitFullscreenBar"] {
+            let w = (main.currentBrowser as? WebKitBrowser)?.ownFullscreenWindow
+            let full = w?.styleMask.contains(.fullScreen) == true ? 1 : 0
+            CraLog.note("webkit fullscreen bar \(label): own window=\(w == nil ? 0 : 1) fullscreen=\(full) backing=\(w.map { FullScreenTitleBarBacking.readout($0) } ?? "-")")
+            return true
+        }
         // floatingSidebarBaseTiming=<label> (#1689): how far into the last reveal the base was gone, its fade included.
         if let label = dict["floatingSidebarBaseTiming"] {
             CraLog.note("floating sidebar base timing \(label): \(main.floatingSidebar?.groundBaseTimingReadout ?? "no controller")")
@@ -213,9 +222,11 @@ extension AppDelegate {
             return true
         }
         // pagePixel=<label>&x=<css px>&y=<css px>: the current page's colour there as drawn, a one-pixel
-        // DevTools capture, logged as sRGB r/g/b (boost-tint, #602).
+        // DevTools capture, logged as sRGB r/g/b (boost-tint, #602). full=1 takes it as Capture Full Page does
+        // (captureBeyondViewport: WebKit's PDF of the page, #1857).
         if let label = dict["pagePixel"], let x = dict["x"].flatMap(Double.init), let y = dict["y"].flatMap(Double.init) {
-            let params = "{\"format\":\"png\",\"clip\":{\"x\":\(x),\"y\":\(y),\"width\":1,\"height\":1,\"scale\":1}}"
+            let beyond = dict["full"] == "1" ? "\"captureBeyondViewport\":true," : ""
+            let params = "{\"format\":\"png\",\(beyond)\"clip\":{\"x\":\(x),\"y\":\(y),\"width\":1,\"height\":1,\"scale\":1}}"
             main.currentBrowser?.captureScreenshot(params: params) { result, error in
                 guard let json = result?.data(using: .utf8),
                       let object = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
@@ -353,7 +364,8 @@ extension AppDelegate {
             return true
         }
         // glyphs=<View[,n]>: the sidebar glyph buttons in that view (as `snapshot` finds it), each as
-        // its symbol and tip: a live folder's key or warning (#521). press=1 then clicks the first.
+        // its symbol and tip: a live folder's key or warning (#521). symbolSize=<pt> also reports the weight
+        // for regular, medium and semibold SF Symbols of that size. press=1 then clicks the first.
         // click=1 clicks the first at its middle through the event queue, as clickAt's click, so the
         // app's mouse-down monitors see it as well (a Spaces card's brush with its theme editor open).
         if let spec = dict["glyphs"] {
@@ -364,6 +376,16 @@ extension AppDelegate {
             }
             if let view = ViewSnapshot.find(spec, in: main.window) { walk(view) }
             CraLog.note("Cra glyphs \(spec): \(buttons.map(\.debugReadout).joined(separator: " | "))")
+            if let pointSize = dict["symbolSize"].flatMap(Double.init), pointSize.isFinite, pointSize > 0 {
+                let namedWeights: [(String, NSFont.Weight)] = [("regular", .regular), ("medium", .medium), ("semibold", .semibold)]
+                let configurations = namedWeights.map { name, weight in
+                    (name, NSImage.SymbolConfiguration(pointSize: CGFloat(pointSize), weight: weight))
+                }
+                let weights = buttons.map { button in
+                    configurations.first { button.debugSymbolConfiguration == $0.1 }?.0 ?? "other"
+                }
+                CraLog.note("Cra glyph weights \(spec): \(weights.joined(separator: " | "))")
+            }
             if dict["press"] == "1" { buttons.first?.action() }
             if dict["click"] == "1", let b = buttons.first, let w = b.window {
                 let r = b.convert(b.bounds, to: nil)

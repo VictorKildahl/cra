@@ -30,4 +30,16 @@ struct ChromePageAddressTests {
         #expect(ChromePageAddress.query("cra://sett") == "cra://sett")
         #expect(ChromePageAddress.query("settings") == "settings")
     }
+
+    /// Arc's own name for these pages opens them too, typed or from a history row Arc's import brought (#1768).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1768"))
+    func arcAddressesOpenTheChromiumPage() {
+        #expect(TypedURL.fromInput("arc://settings/appearance") == "chrome://settings/appearance")
+        #expect(TypedURL.fromInput("ARC://extensions") == "chrome://extensions")
+        #expect(TypedURL.navigation(typed: "arc://sett", rowURL: "arc://settings/downloads", rowIsForTyped: true)
+            == "chrome://settings/downloads")
+        #expect(TypedURL.navigation(typed: "exa", rowURL: "https://example.com/", rowIsForTyped: true) == "https://example.com/")
+        // Only the scheme: a page about arc:// stays where it is.
+        #expect(TypedURL.fromInput("https://example.com/arc://x") == "https://example.com/arc://x")
+    }
 }

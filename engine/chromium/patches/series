@@ -13,6 +13,7 @@ page-live-connections.patch
 safe-browsing-update-interval.patch
 safe-browsing-launch-update.patch
 settings-no-on-startup.patch
+settings-like-arc.patch
 speech-on-device.patch
 webauthn-keychain-access-group.patch
 extension-install-ui-null-tab.patch
@@ -111,3 +112,4 @@ cra-dialog-closed-frame-gone.patch
 cra-notifications-modern-client.patch
 cra-returning-page-loads-fresh.patch
 cra-adaptive-dark-mode.patch
+cra-tabs-shown-index.patch

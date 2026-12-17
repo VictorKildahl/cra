@@ -641,11 +641,16 @@ extension AppDelegate {
         }
         // splitPaneButtons=<label>: the first split row in the sidebar with the pointer on it, as "split pane buttons <label>: <title>
         // <xmark|separate|none> | …", what each pane's button draws (⌥ turns ✕ into Arc's separate button, #1539).
+        // paneCorners=1 also reads the geometry of the pane and close-button fills.
         // press=<n>&mods=<modifier bits>: then the n-th pane's button pressed with those keys held (a background copy's
         // window turns down a posted first click on it, as on every sidebar button).
         if let label = dict["splitPaneButtons"] {
             guard let cells = SpaceListView.debugSplitPaneButtons(ui: main.sidebarUI) else { CraLog.note("split pane buttons \(label): none"); return true }
             CraLog.note("split pane buttons \(label): " + cells.map(\.debugReadout).joined(separator: " | "))
+            if dict["paneCorners"] == "1" {
+                CraLog.note("split pane corners \(label): " + cells.map(\.debugPillCorner).joined(separator: " | "))
+                CraLog.note("split pane close fills \(label): " + cells.map(\.debugCloseFill).joined(separator: " | "))
+            }
             if let n = dict["press"].flatMap(Int.init), cells.indices.contains(n - 1) {
                 let mods = NSEvent.ModifierFlags(rawValue: dict["mods"].flatMap(UInt.init) ?? 0)
                 cells[n - 1].pressButton(option: mods.contains(.option))

@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import CraCEF
 import WebKit
 
@@ -49,6 +50,25 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     var serviceName = ""
     /// WebKit took the page to its own fullscreen window (Chromium's fullscreen is Cra's window).
     private(set) var isContentFullscreen = false
+    /// WebKit's own full-screen window while the page is in it: the web view's window once it isn't the tab's (#1651).
+    var ownFullscreenWindow: NSWindow? {
+        guard let w = webView?.window, w !== containerView.window else { return nil }
+        return w
+    }
+    /// The WebKit window whose bar has Cra's backing, to take it out as WebKit leaves.
+    private weak var backedFullscreenWindow: NSWindow?
+
+    /// The bar macOS slides down over WebKit's own full-screen window gets the opaque backing behind the lights that
+    /// Cra's windows get, once WebKit is all the way in, and loses it as WebKit starts out (#1651).
+    private func updateFullscreenBar(_ web: WKWebView) {
+        if FullScreenTitleBar.backed(webKitFullscreen: Self.fullscreenState(web)), let w = ownFullscreenWindow {
+            FullScreenTitleBarBacking.update(w, backed: true)
+            backedFullscreenWindow = w
+        } else if let w = backedFullscreenWindow {
+            FullScreenTitleBarBacking.update(w, backed: false)
+            backedFullscreenWindow = nil
+        }
+    }
     private var inPictureInPicture = false
     private var pictureInPicturePlaying = false
     /// The link under the pointer, as the page's frames report it.
@@ -290,7 +310,10 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
                 MainActor.assumeIsolated { self?.reportCapture() }
             },
             web.observe(\.fullscreenState, options: [.new]) { [weak self] web, _ in
-                MainActor.assumeIsolated { self?.isContentFullscreen = web.fullscreenState != .notInFullscreen }
+                MainActor.assumeIsolated {
+                    self?.isContentFullscreen = web.fullscreenState != .notInFullscreen
+                    self?.updateFullscreenBar(web)
+                }
             },
         ]
         // WebKit's own "playing audio" (Safari's tab speaker), when this macOS has it; the
@@ -1213,7 +1236,12 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
                               width: clip["width"] as? Double ?? Double(web.bounds.width), height: clip["height"] as? Double ?? Double(web.bounds.height))
             let config = WKPDFConfiguration()
             config.rect = rect
-            web.createPDF(configuration: config) { r in encode((try? r.get()).flatMap(Self.render(pdf:))) }
+            // The PDF leaves CSS filters out: a Boost's tint, invert and sliders go back on as the screen shows them (#1857).
+            let filter = web.url.flatMap { Self.boostFilter?($0) }
+            web.createPDF(configuration: config) { r in
+                let page = (try? r.get()).flatMap(Self.render(pdf:))
+                encode(page.map { image in filter.flatMap { Self.applying($0, to: image) } ?? image })
+            }
             return
         }
         let config = WKSnapshotConfiguration()
@@ -1225,6 +1253,25 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         web.takeSnapshot(with: config) { image, _ in
             encode(image?.cgImage(forProposedRect: nil, context: nil, hints: nil))
         }
+    }
+
+    /// The Boost filter matrix for a page (Boost.filterMatrix), as AppDelegate wires it; nil for none.
+    static var boostFilter: ((URL) -> [[Double]]?)?
+
+    /// `image` through a 3×4 colour matrix on its sRGB values.
+    static func applying(_ m: [[Double]], to image: CGImage) -> CGImage? {
+        guard m.count == 3, m.allSatisfy({ $0.count == 4 }), let srgb = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        let filter = CIFilter(name: "CIColorMatrix")
+        filter?.setValue(CIImage(cgImage: image), forKey: kCIInputImageKey)
+        for (key, row) in zip(["inputRVector", "inputGVector", "inputBVector"], m) {
+            filter?.setValue(CIVector(x: row[0], y: row[1], z: row[2], w: 0), forKey: key)
+        }
+        filter?.setValue(CIVector(x: 0, y: 0, z: 0, w: 1), forKey: "inputAVector")
+        filter?.setValue(CIVector(x: m[0][3], y: m[1][3], z: m[2][3], w: 0), forKey: "inputBiasVector")
+        guard let output = filter?.outputImage?.cropped(to: CGRect(x: 0, y: 0, width: image.width, height: image.height)) else { return nil }
+        // Worked in sRGB as WebKit applies the CSS functions, not CoreImage's linear default.
+        let context = CIContext(options: [.workingColorSpace: srgb, .outputColorSpace: srgb])
+        return context.createCGImage(output, from: output.extent, format: .RGBA8, colorSpace: srgb)
     }
 
     /// The first page of a PDF at 2× (Capture's full page).

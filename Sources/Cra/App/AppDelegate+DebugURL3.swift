@@ -31,6 +31,23 @@ extension AppDelegate {
             NSLog("Cra favorite badges %@: %@", label, badges.isEmpty ? "none" : badges.joined(separator: ", "))
             return true
         }
+        // favoriteBadgeSlow=<n>: the Peek badges move n times slower, and favoriteBadges= tells where one is on its way (#1767).
+        if let n = dict["favoriteBadgeSlow"].flatMap(Float.init) {
+            FavoritePeekBadge.debugSlow = n
+            func slow(_ v: NSView) {
+                if let b = v as? FavoritePeekBadge { b.layer?.speed = 1 / max(n, 1) }
+                v.subviews.forEach(slow)
+            }
+            main.window?.contentView.map(slow)
+            CraLog.note("favorite badges slowed \(n)x")
+            return true
+        }
+        // peekBadgeKeys=<label>: the icon each Peek badge shows, by the site's key (#1767).
+        if let label = dict["peekBadgeKeys"] {
+            let keys = main.sidebarUI.peekBadges.values.map { $0.iconKey ?? "-" }.sorted()
+            NSLog("Cra peek badge keys %@: %@", label, keys.isEmpty ? "none" : keys.joined(separator: ", "))
+            return true
+        }
         // favoriteBadgeHost=<host>:<gmail|x|whatsApp|messenger>: the test server's host counts as one of the badged apps
         // (FavoriteBadge); set before the page's favorite is made.
         if let spec = dict["favoriteBadgeHost"] {

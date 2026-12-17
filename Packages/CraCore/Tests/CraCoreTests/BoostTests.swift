@@ -193,5 +193,29 @@ struct BoostScriptSiteTests {
         context.evaluateScript(Boost.script("var kept = 1; function helper() { return 2 }", forPageAt: "https://x.com/"))
         #expect(context.evaluateScript("kept + helper()").toInt32() == 3)
     }
-}
 
+    /// Capture Full Page on a page in Safari's engine: WebKit's PDF leaves the stylesheet's filter out, so Cra lays the
+    /// same filter over the picture as one matrix. The boost-tint page's grey 128 takes what the screen shows.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1857")) func theFilterAsOneMatrixMatchesTheStylesheet() {
+        var tint = Boost(host: "example.com")
+        tint.hue = 0.7
+        tint.strength = 0.6
+        #expect(tint.filterSteps(engineTints: false).count == 3)
+        #expect(tint.stylesheet(engineTints: false).contains("html { filter: sepia(0.6) hue-rotate(214deg) saturate(2.2) !important; }"))
+        let m = tint.filterMatrix(engineTints: false)!
+        let grey = 128.0 / 255
+        let shown = m.map { row in Int((max(0, min(1, row[0] * grey + row[1] * grey + row[2] * grey + row[3])) * 255).rounded()) }
+        #expect(shown == [152, 137, 196])
+        // The engine draws the tint on Chromium: no filter to lay over anything.
+        #expect(tint.filterMatrix(engineTints: true) == nil)
+        #expect(Boost(host: "example.com").filterMatrix(engineTints: false) == nil, "no filter, nothing to lay over")
+        // Invert, then contrast: white goes black, then contrast pulls it toward the middle.
+        var dark = Boost(host: "example.com")
+        dark.invert = true
+        dark.contrast = 25
+        #expect(dark.stylesheet(engineTints: false).contains("html { filter: invert(1) hue-rotate(180deg) contrast(0.5) !important; }"))
+        let d = dark.filterMatrix(engineTints: false)!
+        let white = d.map { row in row[0] + row[1] + row[2] + row[3] }
+        #expect(white.allSatisfy { abs($0 - 0.25) < 0.001 })
+    }
+}
