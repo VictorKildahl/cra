@@ -88,6 +88,18 @@ struct WindowLinkClickTests {
         #expect(Self.outcome(Self.command, in: .littleWindow) == nil)
     }
 
+    /// A Little Window's WebKit page asks for a tab in front for ⇧⌘ and ⌥⇧⌘: the link loads in the window, as Chromium's
+    /// does there and as in Arc 1.178, where a second Little Window opened in front. A Peek's goes to a tab in front, as
+    /// before, and what a window can't load stays where it went.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    func aLittleWindowLoadsATabInFrontOnEitherEngine() {
+        #expect(WindowLinkClick.tabInFront(Self.link, in: .littleWindow) == .loadsHere)
+        #expect(WindowLinkClick.tabInFront("http://127.0.0.1:8080/page.html", in: .littleWindow) == .loadsHere)
+        #expect(WindowLinkClick.tabInFront(Self.link, in: .peek) == nil)
+        #expect(WindowLinkClick.tabInFront("about:blank", in: .littleWindow) == nil)
+        #expect(WindowLinkClick.tabInFront("mailto:someone@example.com", in: .littleWindow) == nil)
+    }
+
     /// The Peek's other links stay as they were: a target=_blank link or ⇧⌘ leaves the Peek for a tab, a plain click
     /// loads in it, ⌃ is a right-click.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))

@@ -52,6 +52,13 @@ public enum WindowLinkClick {
         place == .littleWindow && isPage(url) ? .loadsHere : nil
     }
 
+    /// What a link a WebKit page asks to open in a tab in front (⇧⌘- and ⌥⇧⌘-click, a ⇧-middle click) does: a Little
+    /// Window loads it, as Arc 1.178's does and as Chromium's tab in front does there (LittleWindowLinks), where WebKit's
+    /// opened a second Little Window in front. Nil: a Peek's leaves it for a tab in front, as before.
+    public static func tabInFront(_ url: String, in place: Place) -> Outcome? {
+        place == .littleWindow && LittleWindowLinks.loadsInWindow(url, shiftClick: false, newTab: true) ? .loadsHere : nil
+    }
+
     /// What a link the page asks to open in a tab in front (`newTab`) or a new window (`shiftClick`: Chromium's ⇧- and
     /// ⌥⇧-click, WebKit's ⇧-click) does: what the click's keys ask, or with the click unseen (none in this page, or too
     /// long ago) a new window for a new window asked for. Nil: as before (a Peek's new tab leaves it for a tab,

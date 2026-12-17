@@ -1176,8 +1176,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         !isPeek && !LittleWindowLinks.loadsInWindow(url, shiftClick: false, newTab: true, keepsOpener: true)
     }
 
-    /// Links that want a new tab (the page menu's, a WebKit page's in front) open another little window; one a page
-    /// opens behind it loads in it first (WindowLinkClick.tabBehind, #1771). A Peek's open as tabs in its window's space.
+    /// Links that want a new tab (the page menu's) open another little window; one a WebKit page opens loads in it first
+    /// (WindowLinkClick.tabBehind and tabInFront, #1771). A Peek's open as tabs in its window's space.
     func browser(_ browser: CraBrowser, requestsNewTabWithURL url: String, inBackground background: Bool) {
         // cra:// is Cra's scripting scheme; a page must not drive it.
         if url.lowercased().hasPrefix("cra:") { return }
@@ -1276,11 +1276,12 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     }
 }
 
-/// What only a WebKit page asks: a link it opens in a tab behind it loads in a Little Window, as Chromium's does
-/// (WindowLinkClick.tabBehind, #1771); any other tab goes where it went (requestsNewTabWithURL).
+/// What only a WebKit page asks: a link it opens in a tab, behind it or in front (⇧⌘, ⌥⇧⌘), loads in a Little Window,
+/// as Chromium's does (WindowLinkClick.tabBehind and tabInFront, #1771); any other tab goes where it went
+/// (requestsNewTabWithURL).
 extension LittleWindowController: WebKitPageDelegate {
     func webKitPage(_ browser: CraBrowser, opensLinkTabWithURL url: String, inBackground background: Bool) {
-        if background, let outcome = WindowLinkClick.tabBehind(url, in: linkPlace) {
+        if let outcome = background ? WindowLinkClick.tabBehind(url, in: linkPlace) : WindowLinkClick.tabInFront(url, in: linkPlace) {
             follow(outcome, to: url, from: browser)
             return
         }
