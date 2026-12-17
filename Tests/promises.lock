@@ -3942,6 +3942,7 @@ crash-allocator-zone-swap-race Tests/Scenarios/allocator-zone-swap-free.scenario
 crash-capture-queue-reused-page Tests/BrowserManagerLifecycleTests.swift::captureAfterAGonePageCase  801d6ae03102
 crash-child-window-attach-exception Tests/DockedWindowAccessibilityTests.swift::attachThatThrowsIsCaught  b58bc3fa1392
 crash-child-window-attach-exception Tests/Scenarios/child-window-attach-throws.scenario  7ce00e965c20
+crash-chromium-dialog-bubble-ping-pong Tests/Scenarios/chromium-dialog-bubble-ping-pong.scenario  47f5778bec8d
 crash-clear-browsing-data-cancel Tests/Scenarios/clear-browsing-data-cancel.scenario  3b19c444be85
 crash-closing-host-gets-page Tests/Scenarios/engine-host-closes-page-added.scenario  1d800cd68ef5
 crash-code-sign-clone-cleanup-after-update Tests/Scenarios/code-sign-clone-off.scenario  71b6712408c5
