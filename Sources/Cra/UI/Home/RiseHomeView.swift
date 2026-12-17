@@ -927,8 +927,8 @@ final class RiseCapsule: NSView {
         case .go:
             label.font = .systemFont(ofSize: textSize ?? 15, weight: .semibold)
             if enabled {
-                // Dia's light grey (#D5D5D5), not the old pinkish tint.
-                let fill = light ? NSColor(srgbRed: 15 / 255, green: 24 / 255, blue: 44 / 255, alpha: 1) : NSColor(srgbRed: 213 / 255, green: 213 / 255, blue: 213 / 255, alpha: 1)
+                // Dia's grey on both appearances: #4C4C4C on light, #D5D5D5 on dark.
+                let fill = light ? NSColor(srgbRed: 76 / 255, green: 76 / 255, blue: 76 / 255, alpha: 1) : NSColor(srgbRed: 213 / 255, green: 213 / 255, blue: 213 / 255, alpha: 1)
                 let on = light ? NSColor.white : NSColor.black
                 layer?.backgroundColor = fill.cgColor
                 label.textColor = on
