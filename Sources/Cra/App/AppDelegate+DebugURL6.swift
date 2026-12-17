@@ -147,6 +147,15 @@ extension AppDelegate {
             CraLog.note("floating sidebar base \(label): \(main.floatingSidebar?.groundBaseReadout ?? "no controller")")
             return true
         }
+        // webkitFullscreenBar=<label> (#1651): the WebKit page in front in its own full screen: whether WebKit has it in a
+        // window of its own, whether that window is in full screen, and whether its bar has Cra's opaque backing behind
+        // the lights (FullScreenTitleBarBacking.readout: opaque, clear or none; "-" without such a window).
+        if let label = dict["webkitFullscreenBar"] {
+            let w = (main.currentBrowser as? WebKitBrowser)?.ownFullscreenWindow
+            let full = w?.styleMask.contains(.fullScreen) == true ? 1 : 0
+            CraLog.note("webkit fullscreen bar \(label): own window=\(w == nil ? 0 : 1) fullscreen=\(full) backing=\(w.map { FullScreenTitleBarBacking.readout($0) } ?? "-")")
+            return true
+        }
         // floatingSidebarBaseTiming=<label> (#1689): how far into the last reveal the base was gone, its fade included.
         if let label = dict["floatingSidebarBaseTiming"] {
             CraLog.note("floating sidebar base timing \(label): \(main.floatingSidebar?.groundBaseTimingReadout ?? "no controller")")

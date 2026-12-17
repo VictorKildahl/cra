@@ -49,6 +49,25 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     var serviceName = ""
     /// WebKit took the page to its own fullscreen window (Chromium's fullscreen is Cra's window).
     private(set) var isContentFullscreen = false
+    /// WebKit's own full-screen window while the page is in it: the web view's window once it isn't the tab's (#1651).
+    var ownFullscreenWindow: NSWindow? {
+        guard let w = webView?.window, w !== containerView.window else { return nil }
+        return w
+    }
+    /// The WebKit window whose bar has Cra's backing, to take it out as WebKit leaves.
+    private weak var backedFullscreenWindow: NSWindow?
+
+    /// The bar macOS slides down over WebKit's own full-screen window gets the opaque backing behind the lights that
+    /// Cra's windows get, once WebKit is all the way in, and loses it as WebKit starts out (#1651).
+    private func updateFullscreenBar(_ web: WKWebView) {
+        if FullScreenTitleBar.backed(webKitFullscreen: Self.fullscreenState(web)), let w = ownFullscreenWindow {
+            FullScreenTitleBarBacking.update(w, backed: true)
+            backedFullscreenWindow = w
+        } else if let w = backedFullscreenWindow {
+            FullScreenTitleBarBacking.update(w, backed: false)
+            backedFullscreenWindow = nil
+        }
+    }
     private var inPictureInPicture = false
     private var pictureInPicturePlaying = false
     /// The link under the pointer, as the page's frames report it.
@@ -290,7 +309,10 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
                 MainActor.assumeIsolated { self?.reportCapture() }
             },
             web.observe(\.fullscreenState, options: [.new]) { [weak self] web, _ in
-                MainActor.assumeIsolated { self?.isContentFullscreen = web.fullscreenState != .notInFullscreen }
+                MainActor.assumeIsolated {
+                    self?.isContentFullscreen = web.fullscreenState != .notInFullscreen
+                    self?.updateFullscreenBar(web)
+                }
             },
         ]
         // WebKit's own "playing audio" (Safari's tab speaker), when this macOS has it; the
