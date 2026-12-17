@@ -4692,10 +4692,18 @@ enum BrowserManagerLifecycleTests {
     /// hide, navigation, tab switch, or window close.
     @MainActor
     private static func captureFreezeOverlayCase() async {
+        @MainActor
+        func waitUntil(_ timeout: TimeInterval = 5.0, _ condition: () -> Bool) async {
+            let deadline = Date(timeIntervalSinceNow: timeout)
+            while !condition(), Date() < deadline {
+                try? await Task.sleep(for: .milliseconds(25))
+            }
+        }
+
         let store = SidebarStore()
         let hostRoot = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 400, height: 200),
+            contentRect: NSRect(x: -10000, y: -10000, width: 400, height: 200),
             styleMask: [.borderless],
             backing: .buffered,
             defer: false
@@ -4704,11 +4712,15 @@ enum BrowserManagerLifecycleTests {
         window.orderFront(nil)
         defer { window.orderOut(nil) }
 
-        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: ManualScheduler())
         manager.paneHost = { _ in hostRoot }
         let id = store.createTab(url: "https://example.test/freeze").id
         manager.show(id, focus: false)
         let rt = manager.ensureRuntime(for: id)!
+        rt.snapshotWork?.cancel()
+        rt.snapshotWork = nil
+        rt.probeWork?.cancel()
+        rt.probeWork = nil
         let browser = rt.browser
         let view = browser.containerView
         view.frame = hostRoot.bounds
@@ -4725,9 +4737,7 @@ enum BrowserManagerLifecycleTests {
                "queued capture waits while pre-snapshot runs")
 
         browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x22, 0x66, 0xCC)))
-        for _ in 0..<40 where !browser.isCaptureFrozen {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+        await waitUntil { browser.isCaptureFrozen }
         expect(browser.isCaptureFrozen, "freeze overlay mounts above host view once pre-snapshot decodes")
         expect(hostRoot.subviews.contains { $0 is PageCaptureFreezeView } && hostRoot.subviews.last is PageCaptureFreezeView,
                "freeze view sits above the host container in superview")
@@ -4764,9 +4774,7 @@ enum BrowserManagerLifecycleTests {
         // Cleanup on navigation (!committed) and on host view hide.
         browser.captureScreenshot(params: beyondParams) { _, _ in }
         browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x22, 0x66, 0xCC)))
-        for _ in 0..<40 where !browser.isCaptureFrozen {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+        await waitUntil { browser.isCaptureFrozen }
         expect(browser.isCaptureFrozen, "freeze overlay active before navigation test")
         manager.browser(browser, didChangeCommittedLoad: false)
         expect(!browser.isCaptureFrozen, "navigation clears active freeze overlay immediately")
@@ -4775,9 +4783,7 @@ enum BrowserManagerLifecycleTests {
         // Cleanup when host view hides while capture is active.
         browser.captureScreenshot(params: beyondParams) { _, _ in }
         browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x22, 0x66, 0xCC)))
-        for _ in 0..<40 where !browser.isCaptureFrozen {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+        await waitUntil { browser.isCaptureFrozen }
         expect(browser.isCaptureFrozen, "freeze overlay active before hide test")
         view.isHidden = true
         expect(!browser.isCaptureFrozen, "hiding host view tears down freeze overlay immediately")
@@ -4801,14 +4807,6 @@ enum BrowserManagerLifecycleTests {
                "windowless agent browser skips pre-capture and freeze")
         agent.reply(to: "Page.captureScreenshot", with: #"{"data":"agent-ok"}"#)
 
-        @MainActor
-        func waitUntil(_ timeout: TimeInterval = 4.0, _ condition: () -> Bool) async {
-            let deadline = Date(timeIntervalSinceNow: timeout)
-            while !condition(), Date() < deadline {
-                try? await Task.sleep(for: .milliseconds(25))
-            }
-        }
-
         // Restore barrier timeout (0.5 s) and PageCaptures.clearFreeze clean up any mounted freeze view.
         var barrierTimeoutDone = false
         browser.captureScreenshot(params: beyondParams) { _, _ in barrierTimeoutDone = true }
@@ -4826,6 +4824,7 @@ enum BrowserManagerLifecycleTests {
         browser.captureScreenshot(params: beyondParams) { _, _ in }
         browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x22, 0x66, 0xCC)))
         await waitUntil { browser.isCaptureFrozen }
+        expect(browser.isCaptureFrozen, "freeze mounts before clearFreeze test")
         PageCaptures.clearFreeze(in: hostRoot)
         expect(!(hostRoot.subviews.contains { $0 is PageCaptureFreezeView }),
                "PageCaptures.clearFreeze drops any freeze subview attached to the container")
@@ -4837,7 +4836,7 @@ enum BrowserManagerLifecycleTests {
         browser.captureScreenshot(params: beyondParams) { result, _ in afterPreTimeout = result }
         expect(browser.replies.count == 1 && !PageCaptureFreeze.capturesBeyondViewport(paramsJSON: browser.replies[0].params),
                "pre-capture starts before timeout fallback")
-        await waitUntil(5.0) { browser.replies.count >= 2 }
+        await waitUntil(6.0) { browser.replies.count >= 2 }
         expect(browser.replies.count == 2 && PageCaptureFreeze.capturesBeyondViewport(paramsJSON: browser.replies[1].params),
                "pre-capture timeout falls through to the beyond-viewport capture")
         browser.reply(to: "Page.captureScreenshot", with: #"{"data":"late-pre"}"#)

@@ -3916,7 +3916,7 @@
 #1834  Packages/CraCore/Tests/CraCoreTests/PageCaptureFreezeTests.swift::layerScaleAndImageDataDecodeHandleRetina1xAndMalformedPayloads  cc276fa4e54e
 #1834  Packages/CraCore/Tests/CraCoreTests/PageCaptureFreezeTests.swift::preCaptureAndRestoreBarrierRequestsNeverCaptureBeyondViewport  9deddda7cf51
 #1834  Packages/CraCore/Tests/CraCoreTests/PageCaptureFreezeTests.swift::shouldFreezeOnlyOnVisibleNonAgentNonWebKitHosts  cb957bbe2f54
-#1834  Tests/BrowserManagerLifecycleTests.swift::captureFreezeOverlayCase  322ed277d40e
+#1834  Tests/BrowserManagerLifecycleTests.swift::captureFreezeOverlayCase  a2bb7b8b3d45
 #1834  Tests/Scenarios/mcp-screenshot-keeps-visible-page.scenario  31ae1d80e6ff
 #1841  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarUnderSheetTests.swift::aSheetNotAskedFromTheSidebarSendsItAway  0180687e1a4a
 #1841  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarUnderSheetTests.swift::theEdgeWaitsForTheSheet  f180bd160f26
