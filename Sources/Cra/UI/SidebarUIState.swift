@@ -93,26 +93,22 @@ final class SidebarUIState {
     /// Page theme colour of the visible tab ("#RRGGBB" or "").
     var pageThemeColor = ""
 
-    /// Settings ▸ Tabs ▸ "Sidebar follows the page" (PageTint): the space the window shows and its front page's
-    /// toolbar colour; nil with the switch off or no colour known. MainWindowController.syncPageTint sets it.
-    struct PageTintState: Equatable {
-        var spaceID: UUID
-        var color: String
-    }
-    var pageTint: PageTintState?
+    /// Settings ▸ Tabs ▸ "Sidebar follows the page" (PageTint): each paged space's front page's toolbar colour, by
+    /// space, so a swipe blends page to page (#1850); empty with the switch off. MainWindowController.syncPageTint sets it.
+    var pageTints: [UUID: String] = [:]
 
-    /// The theme this window's sidebar shows for a space: the page's colour for the space it is on while the
-    /// sidebar follows the page, else the space's own. Editors and other spaces read `space.theme` itself.
+    /// The theme this window's sidebar shows for a space: its front page's colour while the sidebar follows the page,
+    /// for the space it is on and those a swipe pages to (#1850), else the space's own. Editors read `space.theme`.
     func shownTheme(of space: Space) -> SpaceTheme {
-        guard let pageTint, pageTint.spaceID == space.id else { return space.theme }
-        return PageTint.theme(space: space.theme, pageColor: pageTint.color, enabled: true)
+        guard let color = pageTints[space.id] else { return space.theme }
+        return PageTint.theme(space: space.theme, pageColor: color, enabled: true)
     }
 
     /// shownTheme(of:)'s palette. Under "Translucent sidebar" a page's colour is opaque at the top, across the
     /// toolbar's band, and fades into the glass's opacity below (PageTint.glassFade), so the band reads as one.
     /// A page's colour keeps its own light or dark under View ▸ Appearance's Light or Dark, as the toolbar does.
     func shownPalette(of space: Space) -> SpacePalette {
-        let tinted = pageTint?.spaceID == space.id
+        let tinted = pageTints[space.id] != nil
         var palette = shownTheme(of: space).palette(
             forcedDark: PageTint.forcedDark(SystemAppearance.shared.forcedDark, tinted: tinted),
             arcGround: PageTint.arcGround(tinted: tinted))

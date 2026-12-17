@@ -270,13 +270,18 @@ extension MainWindowController {
     /// space's own. Returns whether it changed.
     @discardableResult
     func syncPageTint() -> Bool {
-        var tint: SidebarUIState.PageTintState?
-        if store.settings.sidebarFollowsPage, let tab = selectedTabID,
-           let hex = ToolbarColor.hex(reported: browsers.runtime(for: tab)?.themeColor, remembered: store.item(tab)?.tab?.themeColor) {
-            tint = .init(spaceID: focusedSpaceID, color: hex)
+        var fronts: [UUID: (reported: String?, remembered: String?)] = [:]
+        if store.settings.sidebarFollowsPage {
+            // The spaces a swipe pages through each show their own front page's colour, not only this one (#1850).
+            for space in store.pagedSpaces(window: windowID) {
+                let tab = space.id == focusedSpaceID ? selectedTabID : store.selectedTabID(in: space.id, window: windowID)
+                guard let tab else { continue }
+                fronts[space.id] = (browsers.runtime(for: tab)?.themeColor, store.item(tab)?.tab?.themeColor)
+            }
         }
-        guard sidebarUI.pageTint != tint else { return false }
-        sidebarUI.pageTint = tint
+        let tints = PageTint.colors(enabled: store.settings.sidebarFollowsPage, fronts: fronts)
+        guard sidebarUI.pageTints != tints else { return false }
+        sidebarUI.pageTints = tints
         return true
     }
 
@@ -791,6 +796,7 @@ extension MainWindowController {
             if soundPlaying != ui.soundPlayingTabIDs { ui.soundPlayingTabIDs = soundPlaying }
         }
         syncTabSharing()
+        MCPServer.shared.syncWindowMarks(self)
         let b = browsers.visibleRuntime?.browser
         let canGoBack = canNavigateBack(browsers.visibleTabID, b)
         if sidebarUI.canGoBack != canGoBack { sidebarUI.canGoBack = canGoBack }

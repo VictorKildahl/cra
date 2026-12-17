@@ -1,0 +1,27 @@
+# promise: #1792
+# Browsec's Christmas sale: an extension opens a page by itself (chrome.tabs.create from its worker, no window, no
+# opener) while the window is on a space of another profile. The page goes to a space on the extension's profile, as
+# for #107, but waits there behind: the window stays on the space in use. Cra switched to the extension's space and
+# brought the window forward, in the middle of work (and of a screen share). Two spaces, each on its own profile.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Work","emoji":"💼","favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z","profileID":"B0000000-0000-0000-0000-000000000001","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]}},{"id":"A0000000-0000-0000-0000-000000000002","title":"Hobbies","emoji":"🎲","favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z","profileID":"B0000000-0000-0000-0000-000000000002","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]}}],"profiles":[{"id":"B0000000-0000-0000-0000-000000000001","name":"Work"},{"id":"B0000000-0000-0000-0000-000000000002","name":"Hobbies"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://debug?installExtension=${FIXTURES}/TabsCreateExtension
+relaunch
+# In Hobbies, the page that has the extension's worker open a page 6 s later.
+cra://open?url=${PAGE}?n=promo-later&space=A0000000-0000-0000-0000-000000000002
+wait 2
+# Then on to Work, where the window stays.
+cra://open?url=${PAGE}?n=work&space=A0000000-0000-0000-0000-000000000001
+wait 9
+expect-log GET /page\.html\?n=promo HTTP
+cra://debug?currentSpace=after
+expect-log current space after: Work profile=Work$
+expect-log extension page for another space: opened behind, the window stays
+# The sale page is in Hobbies, behind.
+cra://action/nextSpace
+wait 2
+cra://debug?currentSpace=hobbies
+expect-log current space hobbies: Hobbies profile=Hobbies$
+cra://debug?todayOrder=hobbies
+expect-log today order hobbies: .*page\.html\?n=promo

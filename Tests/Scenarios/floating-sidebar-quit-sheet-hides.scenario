@@ -1,0 +1,22 @@
+# promise: #1841
+# ⌘Q's sheet (or any other not asked from the sidebar) sends the floating sidebar away, as Arc's slides away and the
+# scrim covers the window; the edge brings it out again only once the sheet is answered. Cra's stayed out over the dim
+# (GitHub #1841, ikoshura, 1.0.1). A question asked from the sidebar keeps it out (#1519, floating-sidebar-sheet-dims).
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=quit-sheet
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=1
+wait 1
+cra://debug?floatingSidebar=state:before
+expect-log floating sidebar before: out$
+cra://debug?dialogLook=quit&hold=1
+wait 2
+expect-log floating sidebar sheet: away$
+cra://debug?floatingSidebar=state:quit
+expect-log floating sidebar quit: in$
+cra://debug?answerDialog=Cancel
+expect-log dialog Quit Cra\? answered Cancel

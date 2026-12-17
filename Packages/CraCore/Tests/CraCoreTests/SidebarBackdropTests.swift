@@ -415,4 +415,14 @@ struct FloatingSidebarGroundBaseTests {
         #expect(SidebarBackdrop.floatingGroundBaseHold + SidebarBackdrop.floatingGroundBaseFade <= 0.5)
         #expect(SidebarBackdrop.floatingGroundBaseFade > 0)
     }
+
+    /// Arc's floating sidebar slides in already tinted by the page; Cra's base stayed for the whole slide and half a second
+    /// after, a flat grey panel that took the tint late (#1689, the reporter's video of 1.0.1). It now covers only the
+    /// capture's first frames: past the spring's 0.025 s start and a frame more, gone before the panel lands (~0.115 s).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1689"))
+    func theBaseIsGoneWhileThePanelStillSlides() {
+        #expect(SidebarBackdrop.floatingGroundBaseHold >= 0.04)
+        #expect(SidebarBackdrop.floatingGroundBaseHold + SidebarBackdrop.floatingGroundBaseFade <= 0.12)
+        #expect(SidebarBackdrop.floatingGroundBaseFade > 0)
+    }
 }

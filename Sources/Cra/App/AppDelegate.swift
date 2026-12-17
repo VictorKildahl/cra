@@ -238,6 +238,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     boosts.map(\.js).filter { !$0.isEmpty }.joined(separator: ";\n"),
                     boosts.compactMap(\.tint?.engineString).last)
         }
+        // Capture Full Page in Safari's engine lays the stylesheet's filter over WebKit's PDF, which leaves it out (#1857).
+        WebKitBrowser.boostFilter = { [store] url in
+            guard store.settings.boostsEnabled else { return nil }
+            // The last boost with a filter wins, as its `html` rule does in the stylesheet.
+            return Boost.applying(to: url.absoluteString, from: BoostStore.shared.boosts).compactMap { $0.filterMatrix(engineTints: false) }.last
+        }
         BoostStore.changed = { [weak self] host in
             for m in self?.mainWindows ?? [] { m.browsers.reapplyBoosts(host: host) }
             for l in self?.littleWindows ?? [] { l.reapplyBoost(host: host) }
@@ -356,8 +362,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 case .tab(let profile):
                     // The window in use, and a space on the profile whose extension asked (#107).
                     let window = self.useNormalWindow()
-                    self.openExtensionPage(url, window: window.windowID, profile: profile)
-                    window.showWindow(nil)
+                    let opened = self.openExtensionPage(url, window: window.windowID, profile: profile, askedByCra: false)
+                    if opened?.forward != false { window.showWindow(nil) }
                 }
             }
         }
@@ -373,7 +379,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 // incognito, as in Chrome (#1066).
                 let openerWindow = opener.flatMap { o in self.mainWindows.first { $0.browsers.tabID(of: o) != nil } }
                 let incognito = NSApp.orderedWindows.compactMap { w in self.mainWindows.first { $0.window === w && $0.isIncognito } }
-                let opened: (tab: UUID, window: UUID)?
+                let opened: (tab: UUID, window: UUID, forward: Bool)?
                 switch ExtensionTabWindow.place(offTheRecord: profile == nil, openerWindow: openerWindow.map { ($0.windowID, $0.isIncognito) },
                                                 incognitoWindows: incognito.map(\.windowID)) {
                 case .normal:
@@ -391,7 +397,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                         // loads the address in the container.
                         if self.store.container(container)?.directoryName == profile {
                             CraLog.note("extension tab in a container: stays in it")
-                            opened = (tab.id, window.windowID)
+                            opened = (tab.id, window.windowID, true)
                         } else {
                             CraLog.note("extension tab from a container's tab: opens in the container")
                             if !background {
@@ -401,19 +407,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                             return nil
                         }
                     } else {
-                        opened = self.openExtensionPage(url, window: window.windowID, profile: profile, select: !background)
+                        opened = self.openExtensionPage(url, window: window.windowID, profile: profile, select: !background,
+                                                        askedByCra: false)
                     }
                 case .incognito(let id):
                     CraLog.note("extension tab off the record: its incognito window")
-                    opened = (self.store.createTab(url: url, select: !background, window: id).id, id)
+                    opened = (self.store.createTab(url: url, select: !background, window: id).id, id, true)
                 case .newIncognito:
                     CraLog.note("extension tab off the record: a new incognito window")
                     let c = self.openNewWindow(incognito: true)
-                    opened = (self.store.createTab(url: url, select: true, window: c.windowID).id, c.windowID)
+                    opened = (self.store.createTab(url: url, select: true, window: c.windowID).id, c.windowID, true)
                 }
                 guard let opened, let controller = self.mainWindows.first(where: { $0.windowID == opened.window }) else { return nil }
                 let host = controller.browsers.makePopupHost(for: opened.tab, opener: opener)
-                if !background {
+                if !background && opened.forward {
                     controller.browsers.show(opened.tab, focus: true)
                     controller.showWindow(nil)
                 }
@@ -1375,11 +1382,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Arc: opening it again selects the open one (GitHub #38).
     /// `profile` is the Chromium profile folder whose extension asked, nil for the focused page's.
     /// `singleton`: an open tab with the page in that profile is selected instead of a new one.
-    /// `select` false opens a new tab behind (tabs.create's active: false). Returns the new tab and
-    /// its window, nil when an open tab was selected.
+    /// `select` false opens a new tab behind (tabs.create's active: false). `askedByCra` false: an extension opened it on
+    /// its own, and a page for another space's profile waits there, behind, without switching the window
+    /// (ExtensionPagePlacement.comesForward, #1792). Returns the new tab, its window and whether it came forward, nil when
+    /// an open tab was selected or left as it was.
     @discardableResult
     func openExtensionPage(_ url: String, window: UUID, profile: String? = nil, singleton: Bool = false,
-                           select: Bool = true) -> (tab: UUID, window: UUID)? {
+                           select: Bool = true, askedByCra: Bool = true) -> (tab: UUID, window: UUID, forward: Bool)? {
         // Extensions run in the normal profile, so Chrome opens their pages in a normal window:
         // in an incognito one the page can't load (#107). Incognito is Default's off the record.
         var window = window, profile = profile
@@ -1402,12 +1411,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             spaces: store.orderedSpaces.filter { !store.isIncognito(space: $0.id) }.map { space($0.id) },
             profile: profile, openTabs: open, containerTabs: Set(open.map(\.tab).filter { store.container(ofItem: $0) != nil }),
             singleton: singleton || ExtensionStore.shared.optionsPageOwner(url) != nil)
+        let forward = ExtensionPagePlacement.comesForward(target, focused: store.focusedSpaceID(window: window),
+                                                          spaceOfTab: { self.store.spaceID(ofItem: $0) }, askedByCra: askedByCra)
+        if !forward { CraLog.note("extension page for another space: opened behind, the window stays") }
         switch target {
         case .select(let tab):
-            store.selectTab(tab, window: window)
+            if forward { store.selectTab(tab, window: window) }
             return nil
         case .create(let sid):
-            return (store.createTab(url: url, in: sid, select: select, window: window).id, window)
+            return (store.createTab(url: url, in: sid, select: select && forward, window: window).id, window, forward)
         }
     }
 
@@ -2556,6 +2568,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // focus moves (#1428): ⌘Y, ⌘1, ⌃Tab. One that works in the bar keeps it, and so does a space switch, which
         // the bar follows (#721; CommandBarShortcut).
         let barWindow = main
+        // ⌃Tab closes it before the switcher comes up, since the tab it picks comes only when ⌃ is let go (#1759).
+        if let barWindow, CommandBarShortcut.closesBarAtOnce(action: id, openBefore: barWindow.commandBar.isOpen) {
+            CraLog.note("command bar: \(id) brings up the tab switcher, the bar closes")
+            barWindow.commandBar.close()
+        }
         let barOpen = barWindow?.commandBar.isOpen == true, tabBefore = barWindow?.selectedTab?.id
         let spaceBefore = barWindow?.focusedSpaceID, openingsBefore = barWindow?.commandBar.openings
         defer {

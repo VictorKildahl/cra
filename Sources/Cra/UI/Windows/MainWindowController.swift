@@ -157,6 +157,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     let isIncognito: Bool
     /// The link preview over the page's bottom left (#689).
     private(set) var statusBubble: StatusBubbleView?
+    /// The tab whose page reported the link under the pointer: the preview sits over that pane, which in a split need not
+    /// be the focused one, and speaks for that tab (#1771).
+    private(set) var linkPreviewTabID: UUID?
     /// Arc's Blank Window (#220): a sidebar of its own, "This Window", in the normal profile.
     var isBlank: Bool { store.isBlank(window: windowID) }
     /// Shows only a space of its own (incognito or Blank): no other spaces, no space switching.
@@ -241,13 +244,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         // ⌥⇧ says "in a new tab" where "⌥⇧-click opens tab in group" takes the click (BrowserManager, GroupLinkClick).
         statusBubble.optionShiftOpensTab = { [weak self] in
-            guard let self, self.app.store.settings.optionShiftClickOpensTabInGroup, let id = self.browsers.visibleTabID else { return false }
+            guard let self, self.app.store.settings.optionShiftClickOpensTabInGroup,
+                  let id = self.linkPreviewTabID ?? self.browsers.visibleTabID else { return false }
             return GroupLinkClick.groupSlot(of: id, atTop: self.app.store.settings.newTabsAtTop, item: { self.app.store.item($0) }) != nil
         }
         // The capsule is a dark shade of the focused space's colour, as Arc's (#1771).
         statusBubble.themeColor = { [weak self] in
             guard let self else { return nil }
             return self.app.store.space(self.focusedSpaceID)?.theme.resolved(systemDark: SystemAppearance.shared.isDark).paletteSource
+        }
+        // A pinned tab's links can peek, or every tab's with "Peek in every tab", ⇧⌘'s too; a ⇧-click in a frame of a WebKit
+        // page loads in the frame (LinkPreview.surface, #1771).
+        statusBubble.surface = { [weak self] in
+            guard let self, let id = self.linkPreviewTabID ?? self.browsers.visibleTabID else { return .tab }
+            let webKit = self.browsers.runtime(for: id)?.browser as? WebKitBrowser
+            return LinkPreview.surface(pinned: self.store.isPinned(id), webKit: webKit != nil, inFrame: webKit?.linkInFrame == true,
+                                       settings: self.store.settings)
         }
         // ⌘⌥ says "in a Little Window" where the switch takes that click, as BrowserManager decides (not incognito, #1771).
         statusBubble.optionCommandOpensLittleWindow = { [weak self] in
@@ -1382,9 +1394,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     func browserManager(statusMessage: String, tabID: UUID?) {
+        // Over the pane of the link, not the focused one (#1771); kept as the preview goes, so it goes where it was.
+        if !statusMessage.isEmpty { linkPreviewTabID = tabID }
         overlay.status = statusMessage
+        shell.statusPaneID = linkPreviewTabID
         shell.statusVisible = !statusMessage.isEmpty
         shell.layoutContentChildren()
+        placeLinkPreviewPanel()
         linkHovered(statusMessage, tabID: tabID)
     }
 

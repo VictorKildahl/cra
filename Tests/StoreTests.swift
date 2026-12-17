@@ -121,6 +121,7 @@ enum StoreTests {
             { aLateTitleRetitlesTheVisit() },
             { historyFromBeforeProfilesTakesThemFromChromium() },
             { persistenceFaults() },
+            { try sharedEaselNeedsItsDocument() },
             { incognitoStaysOffDisk() },
             { incognitoReopensItsClosedTabs() },
             { chromePagesLeaveIncognito() },
@@ -141,6 +142,7 @@ enum StoreTests {
             { foldersArePerWindow() },
             { closeSuccessor() },
             { closeSuccessorWalksFurtherBack() },
+            { closeInSidebarOrder() },
             { closedFolderLoadedTabsOnClose() },
             { favoritesEmptyState() },
             { sharedFavorites() },
@@ -2954,10 +2956,25 @@ enum StoreTests {
         expect(loaded == ["fallback"] && FileManager.default.fileExists(atPath: AppPaths.file("broken.json.corrupt").path),
                "a corrupt file is set aside and the fallback used")
         expect(CraLog.faultCount == before + 1, "and the log has a fault for it")
-        JSONStore<[Double]>("nan.json").saveNow([.nan])
+        expect(!JSONStore<[Double]>("nan.json").saveNow([.nan]), "saveNow reports an encoding failure")
         expect(CraLog.faultCount == before + 2, "a value JSON can't hold is a fault, not a silent skip")
-        JSONStore<[String]>("missing-folder/x.json").saveNow(["x"])
+        expect(!JSONStore<[String]>("missing-folder/x.json").saveNow(["x"]), "saveNow reports a write failure")
         expect(CraLog.faultCount == before + 3, "a write that fails is a fault")
+    }
+
+    /// Open in Cra has written the pictures, but a directory at the document's path blocks the final write.
+    private static func sharedEaselNeedsItsDocument() throws {
+        let (easel, images) = pictured("Shared board")
+        let store = JSONStore<Easel>("Easels/\(easel.id.uuidString).json")
+        let pictures = store.url.deletingPathExtension()
+        let fm = FileManager.default
+        try fm.createDirectory(at: pictures, withIntermediateDirectories: true)
+        for (name, data) in images { try data.write(to: pictures.appendingPathComponent(name)) }
+        try fm.createDirectory(at: store.url, withIntermediateDirectories: false)
+
+        expect(!EaselFolder.saveShared(easel, to: store, pictures: pictures), "a failed save must not report Easel Added")
+        expect(!fm.fileExists(atPath: pictures.path), "the failed import leaves no orphan pictures")
+        expect(fm.fileExists(atPath: store.url.path), "the existing directory is left alone")
     }
 
     @MainActor
@@ -4479,6 +4496,48 @@ enum StoreTests {
         expect(store.selectedTabID == y.id, "closing X goes back to Y, shown before it, not the neighbour above")
         store.archiveTab(y.id, reason: .manual)
         expect(store.selectedTabID == v.id, "and closing Y goes back to V, the first tab shown")
+    }
+
+    /// Discussion #1807: closing links from the same page follows visible Today rows, even unloaded ones.
+    @MainActor
+    private static func closeInSidebarOrder() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let space = store.createSpace(title: "Reading", emoji: "📚")
+        let pin = store.createTab(url: "https://example.com/pin", pinned: true)
+        let a = store.createTab(url: "https://example.com/a")
+        let b = store.createTab(url: "https://example.com/b", select: false, index: 1, referrer: a.id)
+        let folder = store.createFolder(named: "Later", in: space.todayContainerID, index: 2)
+        _ = store.createTab(url: "https://example.com/hidden", select: false, parent: folder.id)
+        store.setExpanded(folder.id, false)
+        let c = store.createTab(url: "https://example.com/c", select: false, index: 3, referrer: a.id)
+        let d = store.createTab(url: "https://example.com/d", select: false, index: 4, referrer: a.id)
+        store.hasPage = { $0 == pin.id || $0 == a.id || $0 == b.id || $0 == d.id }
+        store.settings.followSidebarOrderOnClose = true
+        defer { store.settings.followSidebarOrderOnClose = false }
+
+        let other = store.createSpace(title: "Work", emoji: "💼", focus: false)
+        let moving = store.createTab(url: "https://example.com/moving", index: 1, referrer: a.id)
+        store.moveTab(moving.id, toSpace: other.id)
+        expect(store.selectedTabID == a.id, "moving a tab to another Space still returns to its opener, not the row below")
+
+        store.selectTab(b.id)
+        store.archiveTab(b.id, reason: .manual)
+        expect(store.selectedTabID == c.id, "the row’s ✕ skips the closed folder and shows C, even with its opener A loaded")
+        store.selectTab(d.id)
+        store.archiveTabClosedWithCommandW(d.id)
+        expect(store.selectedTabID == c.id, "⌘W at the bottom goes up to C instead of returning to A")
+        store.archiveTabClosedWithCommandW(c.id)
+        expect(store.selectedTabID == a.id, "another ⌘W continues up the visible list")
+        store.archiveTab(a.id, reason: .manual)
+        expect(store.selectedTabID == pin.id, "without another visible Today tab the usual return to a pin still works")
+
+        let left = store.createTab(url: "https://example.com/left")
+        let right = store.createTab(url: "https://example.com/right")
+        _ = store.createSplit(with: [left.id, right.id])
+        _ = store.createTab(url: "https://example.com/next", select: false)
+        store.selectTab(left.id)
+        store.archiveTabClosedWithCommandW(left.id)
+        expect(store.selectedTabID == right.id, "closing one pane stays in the split")
     }
 
     /// Settings ▸ General ▸ "Show loaded tabs in closed folders" (Discussion #1031): ⌘W hands over among the rows in

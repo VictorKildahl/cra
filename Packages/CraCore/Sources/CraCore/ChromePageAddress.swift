@@ -15,10 +15,15 @@ public enum ChromePageAddress {
         return craPrefix + url.dropFirst(chromePrefix.count)
     }
 
-    /// Typed `cra://<page>` is the Chromium page's address; anything else is left to the rest of the typed-URL rules.
+    public static let arcPrefix = "arc://"
+
+    /// Typed `cra://<page>` is the Chromium page's address, and so is Arc's `arc://<page>` (#1768): an address from Arc's
+    /// history or from habit opens the same page. Anything else is left to the rest of the typed-URL rules.
     public static func typed(_ text: String) -> String {
-        guard text.lowercased().hasPrefix(craPrefix) else { return text }
-        return chromePrefix + text.dropFirst(craPrefix.count)
+        let lower = text.lowercased()
+        if lower.hasPrefix(craPrefix) { return chromePrefix + text.dropFirst(craPrefix.count) }
+        if lower.hasPrefix(arcPrefix) { return chromePrefix + text.dropFirst(arcPrefix.count) }
+        return text
     }
 
     /// The command bar's query matched against shown addresses: a typed `chrome://` finds what shows as `cra://`.

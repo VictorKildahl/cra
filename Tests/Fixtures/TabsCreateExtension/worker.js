@@ -34,6 +34,14 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     return true;
   }
   if (!sender.tab) return;
+  // GitHub #1792: Browsec's sale page. Asked from a page in one space, the worker opens a page on its own 6 s later, a
+  // tab of no window and no opener, as a promotion does, by which time the scenario is in another space.
+  if (message === 'promo-later') {
+    const url = new URL(sender.tab.url).origin + '/page.html?n=promo';
+    setTimeout(() => chrome.tabs.create({ url }).catch(console.error), 6000);
+    reply(true);
+    return;
+  }
   // GitHub #1066: Imagus Reborn opens a hovered picture next to the page it is on, by the page's tab (no window named),
   // or in the page's own window. From an incognito page it opens there.
   if (message === 'open-tab' || message === 'open-tab-window') {

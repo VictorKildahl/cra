@@ -20,4 +20,17 @@ import Testing
         let result = under * (1 - dim.alpha) + dim.white * dim.alpha
         #expect(abs(result - seen) < 0.01)
     }
+
+    /// Arc (the reporter's capture on #1841): ⌘Q's sheet sends the floating sidebar away and the scrim covers the
+    /// window; a question asked from the sidebar keeps it out under the dim, as #1519 locked.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1841")) func aSheetNotAskedFromTheSidebarSendsItAway() {
+        #expect(FloatingSidebarUnderSheet.hidesSidebar(askedFromSidebar: false))
+        #expect(!FloatingSidebarUnderSheet.hidesSidebar(askedFromSidebar: true), "Delete Live Folder from the sidebar (#1519)")
+    }
+
+    /// Arc's stays away at the edge while the sheet is up, and the pointer brings it out again once it is answered.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1841")) func theEdgeWaitsForTheSheet() {
+        #expect(!FloatingSidebarGeometry.pointerMayReveal(capturing: false, sheetOpen: true))
+        #expect(FloatingSidebarGeometry.pointerMayReveal(capturing: false, sheetOpen: false))
+    }
 }

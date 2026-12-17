@@ -23,11 +23,28 @@ final class CommandTextField {
     /// Arc's address panel (#663) types in 13 pt, the full bar in 18; the panel over the developer bar or the toolbar in
     /// the bar's own font (`barFont`: monospaced 12 pt on the developer bar, #663 follow-up).
     func setCompact(_ compact: Bool, barFont: NSFont? = nil) {
-        let size: CGFloat = barFont?.pointSize ?? (compact ? CGFloat(SidebarAddressPanel.fontSize) : 18)
-        let font: NSFont = barFont ?? .systemFont(ofSize: size, weight: .medium)
+        let size: CGFloat = barFont?.pointSize ?? (compact ? CGFloat(SidebarAddressPanel.fontSize) : CommandBarType.fieldSize)
+        let font: NSFont = barFont ?? .systemFont(ofSize: size, weight: NSFont.Weight(CommandBarType.fieldWeight))
         guard field.font != font else { return }
         field.font = font
         field.placeholderAttributedString = Self.placeholder(controller.placeholder, size: size)
+    }
+
+    /// The field's own cell, whose editor (CommandFieldEditor) is the field's alone.
+    private var cell: CommandInputCell? { field.cell as? CommandInputCell }
+
+    /// Arc fills the field's selected text with the bar's selected row colour, the space's theme or a searched site's,
+    /// and leaves the system's highlight colour to the caret (#1759). The editor is the field's alone, so no other
+    /// field sees it.
+    func setSelectionFill(_ colour: NSColor) {
+        guard CommandBarType.fieldSelection == .selectedRow, let cell, cell.selectionFill != colour else { return }
+        cell.selectionFill = colour
+    }
+
+    /// cra://debug?commandBarType: "row" when the selection takes the selected row's colour `row`, else "system".
+    func debugSelection(row: NSColor) -> String {
+        let fill = cell?.editor.selectedTextAttributes[.backgroundColor] as? NSColor
+        return fill.map { $0.isEqual(row) || $0.usingColorSpace(.sRGB) == row.usingColorSpace(.sRGB) } == true ? "row" : "system"
     }
 
     func update() {
@@ -47,7 +64,7 @@ final class CommandTextField {
         field.isBezeled = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = .systemFont(ofSize: 18, weight: .medium)
+        field.font = .systemFont(ofSize: CommandBarType.fieldSize, weight: NSFont.Weight(CommandBarType.fieldWeight))
         // Arc's typed text is (230,231,233) on its dark bar.
         field.textColor = NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 0.9, alpha: 1) : .labelColor }
         field.placeholderAttributedString = placeholder(controller.placeholder)
@@ -61,9 +78,9 @@ final class CommandTextField {
         return field
     }
 
-    private static func placeholder(_ text: String, size: CGFloat = 18) -> NSAttributedString {
+    private static func placeholder(_ text: String, size: CGFloat = CommandBarType.fieldSize) -> NSAttributedString {
         NSAttributedString(string: text, attributes: [
-            .font: NSFont.systemFont(ofSize: size, weight: .medium),
+            .font: NSFont.systemFont(ofSize: size, weight: NSFont.Weight(CommandBarType.fieldWeight)),
             // Arc 1.172.1 live: the placeholder's ink peaks at (163,162,162).
             .foregroundColor: NSColor(white: 0.64, alpha: 1),
         ])
@@ -73,7 +90,7 @@ final class CommandTextField {
                                keepsPlaceholder: Bool = false) {
         // Runs on every keystroke: rebuild the placeholder only when its text changes.
         if !keepsPlaceholder, field.placeholderAttributedString?.string != controller.placeholder {
-            field.placeholderAttributedString = placeholder(controller.placeholder, size: field.font?.pointSize ?? 18)
+            field.placeholderAttributedString = placeholder(controller.placeholder, size: field.font?.pointSize ?? CommandBarType.fieldSize)
         }
         if coord.appliedVersion != controller.fieldTextVersion {
             coord.appliedVersion = controller.fieldTextVersion

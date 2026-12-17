@@ -1,0 +1,26 @@
+# promise: #1850
+# "Sidebar follows the page" (PageTint): both Spaces show a light page, so both sidebars are the page's colour. A swipe
+# between them blended the backdrop toward the next Space's own dark theme, darker the farther the fingers went, and
+# brightened back once the next Space was in front: only the focused Space took its page's colour (GitHub #1850,
+# shiroemons, 1.0.1). Every Space the window pages through now shows its front page's colour, reported or remembered,
+# and its own theme only while none is known. The Spaces are an opaque dark gradient, so a mix would read far below 246.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "sidebarFollowsPage": true, "translucentSidebar": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Earth","emoji":"🌍","theme":{"colors":["#1C242B","#3A3660"],"intensity":1,"noise":0,"appearance":"dark","vibrant":false,"solid":false},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-12T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Moon","emoji":"🌙","theme":{"colors":["#1C242B","#3A3660"],"intensity":1,"noise":0,"appearance":"dark","vibrant":false,"solid":false},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-12-12T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-12T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-12T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-12T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-12-12T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-12-12T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-12-12T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://open?url=${ORIGIN}/toolbar-colour.html?n=earth
+wait 4
+until-log cra://debug?themeShown=earth Cra theme colour earth: .* top=246/248/250$
+cra://action/space2
+wait 1
+cra://open?url=${ORIGIN}/toolbar-colour.html?n=moon
+wait 4
+until-log cra://debug?themeShown=moon Cra theme colour moon: .* top=246/248/250$
+# Halfway back toward Earth, and almost there: the page's colour all the way.
+cra://debug?spaceGradient=half&swipeTop=-0.5
+expect-log space gradient half: top=246/248/250 bottom=246/248/250$
+cra://debug?spaceGradient=most&swipeTop=-0.9
+expect-log space gradient most: top=246/248/250 bottom=246/248/250$
+# Switched off, the swipe blends the Spaces' own themes again.
+cra://debug?sidebarFollowsPage=off
+wait 1
+cra://debug?spaceGradient=off&swipeTop=-0.5
+expect-log space gradient off: top=([0-9]|[1-9][0-9])/

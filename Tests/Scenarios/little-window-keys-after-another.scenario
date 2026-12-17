@@ -1,0 +1,84 @@
+# promise: #1698
+# Two Little Windows, one opened from a link in another app and one by its shortcut (⌥⌘N, the address typed in its
+# card): text selected in one's page is still the page's to copy with ⌘C after a click into the other
+# one and a click back on the first, on its bar's empty strip or on its page: the page's own view has the keys
+# (littleKeys "to page"), keeps its focus and its selection, and ⌘C reaches it. The page takes ⌘C itself (its
+# keydown cancelled) so the run never writes to the Mac's clipboard (GitHub #1698).
+requires screen
+budget rss=1100 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}}
+pace 0.5
+
+cra://open?url=${PAGE}?n=main
+wait 2
+cra://debug?activate=1
+wait 1
+cover at 40,40,500,300
+cra://debug?externalURL=${PAGE}?n=first
+wait 2
+cra://debug?littleFrame=40,480,560,400
+wait 1
+cra://action/newLittleWindow
+wait 1
+cra://debug?littleCard=go:${PAGE}?n=second
+wait 3
+cra://debug?littleFrame=640,480,560,400
+wait 1
+cra://debug?clickAt=200,200&target=little
+wait 1
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"window.copies=0;addEventListener('keydown',e=>{if(e.metaKey)if(e.key==='c'){e.preventDefault();copies++}},true);getSelection().selectAllChildren(document.body);'listening'","returnByValue":true}
+cra://debug?littleKeys=selected&window=1
+expect-log little keys selected: to page key=1 width=560$
+
+# Into the other Little Window, and back by its bar.
+click little-page 0
+wait 1.5
+cra://debug?littleKeys=other&window=1
+expect-log little keys other: to page key=0
+click little-bar 1
+wait 1.5
+cra://debug?littleKeys=bar&window=1
+expect-log little keys bar: to page key=1 width=560$
+cra://debug?key=c,8,1048576&target=key
+wait 1
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'bar copies='+copies+' focus='+document.hasFocus()+' selected='+(getSelection().toString().length>100)","returnByValue":true}
+expect-log "value":"bar copies=1 focus=true selected=true"
+
+# Into the other one again, and back by its page.
+click little-page 0
+wait 1.5
+click little-page 1
+wait 1.5
+cra://debug?littleKeys=page&window=1
+expect-log little keys page: to page key=1 width=560$
+cra://debug?key=c,8,1048576&target=key
+wait 1
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'page copies='+copies+' focus='+document.hasFocus()","returnByValue":true}
+expect-log "value":"page copies=2 focus=true"
+
+# Another app comes forward, and a click on the Little Window's bar brings it back.
+cra://debug?yieldTo=${COVER}
+wait 1.5
+cra://debug?littleKeys=away&window=1
+expect-log little keys away: to page key=0
+click little-bar 1
+wait 1.5
+cra://debug?littleKeys=appbar&window=1
+expect-log little keys appbar: to page key=1 width=560$
+cra://debug?key=c,8,1048576&target=key
+wait 1
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'appbar copies='+copies+' focus='+document.hasFocus()","returnByValue":true}
+expect-log "value":"appbar copies=3 focus=true"
+
+# And on its page.
+cra://debug?yieldTo=${COVER}
+wait 1.5
+click little-page 1
+wait 1.5
+cra://debug?littleKeys=apppage&window=1
+expect-log little keys apppage: to page key=1 width=560$
+cra://debug?key=c,8,1048576&target=key
+wait 1
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'apppage copies='+copies+' focus='+document.hasFocus()","returnByValue":true}
+expect-log "value":"apppage copies=4 focus=true"
+reject-log fault:

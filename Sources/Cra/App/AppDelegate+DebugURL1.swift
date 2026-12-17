@@ -96,6 +96,31 @@ extension AppDelegate {
             CraLog.note("page click \(label): sent at \(Int(x)),\(Int(y)) hit=\(type(of: page))")
             return true
         }
+        // pagePointer=<label>&x=<pt>&y=<pt>: the pointer moved to that point of the front tab's page on Safari's engine (top
+        // left origin), handed to its web view as AppKit hands it the mouse's moves, so the page's events are the pointer's
+        // own (isTrusted), as no page script's are; Input.dispatchMouseEvent is Chromium's (#1771). WebKit takes a move only
+        // in the key window: "key=0" says the scenario left Cra behind. AppKit hands a move to the owner of the web view's
+        // tracking area (WKMouseTrackingObserver), not to the web view: WKWebView's mouseMoved(with:) is NSResponder's, which
+        // passes the move up the responder chain, so the page never saw it. "to=" names who took it, "first=" whether the
+        // web view had the keyboard.
+        if let label = dict["pagePointer"] {
+            guard let page = (main.currentBrowser as? WebKitBrowser)?.webView, let window = page.window else {
+                CraLog.note("page pointer \(label): no page on Safari's engine")
+                return true
+            }
+            let x = Double(dict["x"] ?? "") ?? Double(page.bounds.midX)
+            let y = Double(dict["y"] ?? "") ?? Double(page.bounds.midY)
+            let at = page.convert(NSPoint(x: x, y: page.isFlipped ? y : Double(page.bounds.height) - y), to: nil)
+            let moved = #selector(NSResponder.mouseMoved(with:))
+            let tracker = (page.trackingAreas.first { $0.options.contains(.mouseMoved) }?.owner as? NSObject).flatMap { $0.responds(to: moved) ? $0 : nil }
+            if let tracker, let e = NSEvent.mouseEvent(with: .mouseMoved, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                       windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0) {
+                _ = tracker.perform(moved, with: e)
+            }
+            CraLog.note("page pointer \(label): moved to \(Int(x)),\(Int(y)) key=\(window.isKeyWindow ? 1 : 0)"
+                        + " first=\(window.firstResponder === page ? 1 : 0) to=\(tracker.map { NSStringFromClass(type(of: $0)) } ?? "none")")
+            return true
+        }
         // actionState=<extension id>: what the extension set on its toolbar action, as Cra's buttons show it
         // (chrome.action.setTitle, setBadgeText; GitHub #106).
         if let id = dict["actionState"] {
@@ -523,9 +548,21 @@ extension AppDelegate {
         }
         if let st = dict["status"] { main.browserManager(statusMessage: st, tabID: nil); return true }
         // linkPreview=<label>: what the link preview over the page shows (#689). linkPreviewKeys=<modifier
-        // bits>: keys pressed or let go, as a flagsChanged event through the app's event queue.
-        if let label = dict["linkPreview"] { CraLog.note(main.statusBubble?.readout(label) ?? "Cra link preview \(label): none"); return true }
-        if let bits = dict["linkPreviewKeys"].flatMap(UInt.init), let w = main.window {
+        // bits>: keys pressed or let go, as a flagsChanged event through the app's event queue. With target=little, the
+        // newest Little Window's or Peek's preview and window (#1771). linkPreviewPlace=<label>: which pane's page the
+        // preview sits on (#1771); with target=little, whether it sits at that window's page's bottom left.
+        let little = dict["target"] == "little"
+        if let label = dict["linkPreview"] {
+            let preview = little ? littleWindows.last?.linkPreview.view : main.statusBubble
+            CraLog.note(preview?.readout(label) ?? "Cra link preview \(label): none")
+            return true
+        }
+        if let label = dict["linkPreviewPlace"] {
+            CraLog.note(little ? littleWindows.last?.linkPreview.placeReadout(label) ?? "Cra link preview place \(label): none"
+                               : main.linkPreviewPlaceReadout(label))
+            return true
+        }
+        if let bits = dict["linkPreviewKeys"].flatMap(UInt.init), let w = little ? littleWindows.last?.window : main.window {
             TestGesture.flags(NSEvent.ModifierFlags(rawValue: bits), in: w)
             return true
         }

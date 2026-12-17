@@ -333,8 +333,7 @@ final class SidebarGlyphButton: NSView {
     private var separateMark: CAShapeLayer?
     private var tip: ArcTooltipAnchorView?
     private var hovering = false { didSet { if hovering != oldValue { refresh(hoverChanged: true) } } }
-    /// Header, address and dock controls fade their hover fill. Rows share this button for their accessories.
-    var fadesOnHover = false
+    var hoverFade: SidebarHoverFade?
     var colors: SidebarColors { didSet { if colors != oldValue { refresh() } } }
 
     /// Header buttons follow the app's active state (nil: the plain sidebar tone).
@@ -352,13 +351,16 @@ final class SidebarGlyphButton: NSView {
     private let hold = ButtonHold()
     /// The hover fill, on a layer of its own so a press shrinks it (#1750).
     private var pressFill: SidebarPressFill!
+    /// A pane can fit the hover fill inside its highlight in the button's local coordinates.
+    var hoverFillFrame: NSRect? { didSet { if hoverFillFrame != oldValue { needsLayout = true } } }
     /// Back and Forward push their arrow the way it points while held (#1750).
     var pressKind = SidebarButtonPress.Kind.other
 
     init(symbol: String, size: CGFloat, height: CGFloat? = nil, iconSize: CGFloat, weight: NSFont.Weight = .medium, help: String,
-         optionHelp: String? = nil, colors: SidebarColors, action: @escaping () -> Void) {
+         optionHelp: String? = nil, colors: SidebarColors, hoverFade: SidebarHoverFade? = nil, action: @escaping () -> Void) {
         self.size = NSSize(width: size, height: height ?? min(size, 28))
         self.colors = colors
+        self.hoverFade = hoverFade
         self.action = action
         super.init(frame: NSRect(origin: .zero, size: self.size))
         wantsLayer = true
@@ -433,6 +435,12 @@ final class SidebarGlyphButton: NSView {
         setHelp(help)
     }
 
+    /// Aligns the fill and its stroke on the same vertical pixel grid in a tab row.
+    func alignCloseMarkWithFill() {
+        pressFill.verticalAlignmentView = self
+        needsLayout = true
+    }
+
     /// Shows the tab row's ✕ / − (SidebarSymbols.closeMark) in place of the image.
     func setCloseMark(minus: Bool, help: String) {
         if mark == nil {
@@ -476,6 +484,7 @@ final class SidebarGlyphButton: NSView {
 
     /// cra://debug?glyphs=: the symbol it shows and its tip, as `symbol "tip"`.
     var debugReadout: String { "\(shownSymbol ?? "none") \"\(tip?.text ?? "")\"" }
+    var debugSymbolConfiguration: NSImage.SymbolConfiguration? { glyph.image?.symbolConfiguration }
     /// cra://debug?groupHeaders=: the symbol it shows, with the stroked close mark as "xmark" or "minus".
     var debugSymbol: String {
         if let separateMark, !separateMark.isHidden { return "separate" }
@@ -545,9 +554,9 @@ final class SidebarGlyphButton: NSView {
         mark?.strokeColor = (self.tint ?? tint).cgColor
         separateMark?.fillColor = (self.tint ?? tint).cgColor
         let fill = ((hovering || highlighted) && enabled ? colors.hoverFill : .clear).cgColor
-        if fadesOnHover {
+        if let hoverFade {
             let animate = hoverChanged && enabled && window != nil && !isHiddenOrHasHiddenAncestor
-            SidebarHoverFade.fill(fill, on: pressFill.layer, fade: animate ? .button : nil)
+            SidebarHoverFade.fill(fill, on: pressFill.layer, fade: animate ? hoverFade : nil)
         } else {
             pressFill.layer.backgroundColor = fill
         }
@@ -568,6 +577,10 @@ final class SidebarGlyphButton: NSView {
     /// Scenarios (cra://debug?buttonPress=, #1750): "fill=<scale> nudge=<pt>", where the fill and the glyph are heading.
     var debugPressReadout: String { "fill=\(pressFill.debugScale) nudge=\(String(format: "%+.1f", nudged))" }
 
+    var debugHoverFill: (frame: NSRect, radius: CGFloat, curve: CALayerCornerCurve) {
+        (pressFill.layer.frame, pressFill.layer.cornerRadius, pressFill.layer.cornerCurve)
+    }
+
     /// How far the glyph sits below the box's centre: Arc's title-row boxes stand 1 pt above the traffic lights, their
     /// glyphs on them (#1730).
     var glyphDrop: CGFloat = 0 {
@@ -581,10 +594,25 @@ final class SidebarGlyphButton: NSView {
     /// The glyph's frame in this button, for the title row's readout (#876 measures glyphs, #1730 boxes).
     var glyphFrame: NSRect { glyph.frame }
 
+    /// Checks the drawn stroke against its fill when a row puts the button on a half point.
+    func debugCloseAlignment() -> String? {
+        guard let parent = superview, let mark, !mark.isHidden else { return nil }
+        let saved = frame
+        defer { frame = saved; needsLayout = true }
+        let windowCentre = parent.convert(CGPoint(x: frame.midX, y: frame.midY), to: nil)
+        let halfPoint = CGPoint(x: windowCentre.x, y: floor(windowCentre.y) + 0.5)
+        let centreY = parent.convert(halfPoint, from: nil).y
+        frame.origin.y += centreY - frame.midY
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+        guard let path = mark.path else { return nil }
+        return String(format: "%.2f", abs(path.boundingBoxOfPath.midY - pressFill.layer.position.y))
+    }
+
     override func layout() {
         super.layout()
         // The fill takes the corners the button is given (7 pt, or the dock's 6).
-        pressFill.place(in: bounds, corner: layer?.cornerRadius ?? 7)
+        pressFill.place(in: hoverFillFrame ?? bounds, corner: layer?.cornerRadius ?? 7)
         glyph.frame = bounds.offsetBy(dx: 0, dy: isFlipped ? glyphDrop : -glyphDrop)
         // The centre on a whole point of the window: a dragged sidebar width is fractional.
         let mid = convert(CGPoint(x: bounds.midX, y: bounds.midY - (isFlipped ? -glyphDrop : glyphDrop)), to: nil)
@@ -596,14 +624,15 @@ final class SidebarGlyphButton: NSView {
             plusMark.path = SidebarPlusMark.path
             plusMark.contentsScale = window?.backingScaleFactor ?? 2
         }
+        let closeCentre = CGPoint(x: centre.x, y: pressFill.verticalAlignmentView == nil ? centre.y : pressFill.layer.position.y)
         if let separateMark {
             separateMark.frame = bounds
-            separateMark.path = SidebarSymbols.separateFromSplit(centre: centre)
+            separateMark.path = SidebarSymbols.separateFromSplit(centre: closeCentre)
             separateMark.contentsScale = window?.backingScaleFactor ?? 2
         }
         guard let mark else { return }
         mark.frame = bounds
-        mark.path = SidebarSymbols.closeMark(minus: markMinus, centre: centre)
+        mark.path = SidebarSymbols.closeMark(minus: markMinus, centre: closeCentre)
         mark.contentsScale = window?.backingScaleFactor ?? 2
     }
 
@@ -613,6 +642,7 @@ final class SidebarGlyphButton: NSView {
         mark?.contentsScale = window?.backingScaleFactor ?? 2
         separateMark?.contentsScale = window?.backingScaleFactor ?? 2
         plusMark?.contentsScale = window?.backingScaleFactor ?? 2
+        if pressFill?.verticalAlignmentView != nil { needsLayout = true }
     }
 
     override var mouseDownCanMoveWindow: Bool { false }
@@ -1986,8 +2016,8 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     /// Arc 1.171: a playing or muted tab shows a speaker between the favicon and the title (17.5 pt
     /// wide, 8 pt before the title, in the glyph tone); clicking it mutes or unmutes the tab
     /// (31 Oct 2026, issue #28).
-    private lazy var soundButton = SidebarGlyphButton(symbol: Self.soundSymbol, size: 20, iconSize: 13, weight: .regular,
-                                                     help: "Mute Tab", colors: colors) { [weak self] in
+    private lazy var soundButton = SidebarGlyphButton(symbol: Self.soundSymbol, size: Self.closeSize, iconSize: 13,
+                                                     help: "Mute Tab", colors: colors, hoverFade: .tabRowButton) { [weak self] in
         guard let self, let m = self.model, let list = self.list else { return }
         list.store.setMuted(m.id, !m.muted)
         list.actions.performAction("muteTab:\(m.id)")
@@ -2044,16 +2074,18 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         return dot
     }()
     private lazy var closeButton: SidebarGlyphButton = {
-        let b = SidebarGlyphButton(symbol: "xmark", size: Self.closeSize, iconSize: 13, help: "", colors: colors) {}
+        let b = SidebarGlyphButton(symbol: "xmark", size: Self.closeSize, iconSize: 13, help: "", colors: colors,
+                                   hoverFade: .tabRowButton) {}
         b.setCloseMark(minus: false, help: "")
+        b.alignCloseMarkWithFill()
         return b
     }()
-    /// Arc's close button: a 24 pt square (TabCellView, GitHub #139).
+    /// Arc's tab-row audio and close buttons draw 24 pt square fills (GitHub #139).
     private static let closeSize: CGFloat = 24
     /// Arc's "Share this tab instead", against the close button while a call can switch to the tab (TabSharing).
     private lazy var shareInsteadButton: SidebarGlyphButton = {
-        SidebarGlyphButton(symbol: TabSharing.shareInsteadSymbol, size: Self.closeSize, iconSize: 13,
-                           help: TabSharing.shareInsteadHelp, colors: colors) { [weak self] in
+        SidebarGlyphButton(symbol: TabSharing.shareInsteadSymbol, size: Self.closeSize, iconSize: 12.5, weight: .semibold,
+                           help: TabSharing.shareInsteadHelp, colors: colors, hoverFade: .tabRowButton) { [weak self] in
             guard let self, let m = self.model, let list = self.list else { return }
             list.actions.shareTabInstead(m.id)
         }
@@ -2083,7 +2115,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         if sound {
             if soundButton.superview == nil { addSubview(soundButton) }
             soundButton.colors = colors
-            soundButton.setSymbol(m.muted ? "speaker.slash" : Self.soundSymbol, iconSize: 13, weight: .regular,
+            soundButton.setSymbol(m.muted ? "speaker.slash" : Self.soundSymbol, iconSize: 13,
                                   help: m.muted ? "Unmute Tab" : "Mute Tab")
         }
         soundButton.isHidden = !sound
@@ -2811,8 +2843,10 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
     private let titleLabel = NSTextField.sidebarLabel(size: CraMetrics.titleSize)
     private var renameField: NSTextField?
     private lazy var closeButton: SidebarGlyphButton = {
-        let b = SidebarGlyphButton(symbol: "xmark", size: SplitRowMetrics.button, iconSize: 13, help: "", colors: colors) {}
+        let b = SidebarGlyphButton(symbol: "xmark", size: SplitRowMetrics.button, iconSize: 13, help: "", colors: colors,
+                                   hoverFade: .tabRowButton) {}
         b.setCloseMark(minus: false, help: "")
+        b.alignCloseMarkWithFill()
         b.isHidden = true
         addSubview(b)
         return b
@@ -3084,10 +3118,11 @@ enum SplitRowMetrics {
     /// The row's button ends this far before the fill's end; a pane's 2 pt before the pane's.
     static let buttonInset: CGFloat = 6
     static let paneButtonInset: CGFloat = 2
+    static let paneButtonRadius: CGFloat = 6
     static let cellToButton: CGFloat = 5
     /// An open split's pane pill: 4 pt inside the fill top and bottom.
     static let pillInset: CGFloat = 4
-    static let pillRadius: CGFloat = 7
+    static let pillRadius: CGFloat = 8
     /// The favicon sits this far into its pane.
     static let favicon: CGFloat = 6
 }
@@ -3143,8 +3178,7 @@ final class SplitCellView: NSView, ArcTooltipTarget {
         self.row = row
         super.init(frame: .zero)
         wantsLayer = true
-        pill.cornerRadius = SplitRowMetrics.pillRadius
-        pill.cornerCurve = .continuous
+        pill.cornerCurve = .circular
         pill.actions = ["backgroundColor": NSNull(), "position": NSNull(), "bounds": NSNull(), "hidden": NSNull()]
         layer?.addSublayer(pill)
         addSubview(favicon)
@@ -3180,12 +3214,15 @@ final class SplitCellView: NSView, ArcTooltipTarget {
         closeButton = nil
         guard let button, let row else { stopWatchingOption(); needsLayout = true; return }
         let b = SidebarGlyphButton(symbol: "xmark", size: SplitRowMetrics.button, iconSize: 13, help: button.help,
-                                   optionHelp: SidebarClose.PaneButton.separate.help, colors: row.colors) { [weak self] in
+                                   optionHelp: SidebarClose.PaneButton.separate.help, colors: row.colors,
+                                   hoverFade: .tabRowButton) { [weak self] in
             // The keys held through the click, as the row's own clicks read them.
             self?.pressButton(option: (NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags).contains(.option))
         }
+        b.layer?.cornerRadius = SplitRowMetrics.paneButtonRadius
         addSubview(b)
         close = b
+        b.alignCloseMarkWithFill()
         closeButton = button
         showCloseFace(option: NSEvent.modifierFlags.contains(.option))
         watchOption()
@@ -3239,19 +3276,49 @@ final class SplitCellView: NSView, ArcTooltipTarget {
     /// cra://debug?splitPaneButtons=: the pane's title and what its button draws ("xmark", "separate", "none").
     var debugReadout: String { "\(title) \(close?.debugSymbol ?? "none")" }
 
+    /// cra://debug?splitPaneButtons=&paneCorners=1: how the visible pane fill draws.
+    var debugPillCorner: String {
+        guard !pill.isHidden else { return "none" }
+        let aligned = pill.frame == backingAlignedRect(pill.frame, options: .alignAllEdgesNearest)
+        return "\(pill.cornerRadius)/\(pill.cornerCurve.rawValue)/\(aligned ? "aligned" : "fractional")"
+    }
+
+    /// The close button can keep its full hit area even when the visible fill is shorter.
+    var debugCloseFill: String {
+        guard !pill.isHidden, let close else { return "none" }
+        let ink = close.debugHoverFill
+        let frame = close.convert(ink.frame, to: self)
+        let inset = SplitRowMetrics.paneButtonInset
+        let fits = pill.frame.insetBy(dx: inset, dy: inset).contains(frame)
+            && frame == backingAlignedRect(frame, options: .alignAllEdgesNearest)
+        return "\(ink.radius)/\(ink.curve.rawValue) \(Int(frame.width))x\(Int(frame.height))"
+            + " in \(Int(close.bounds.width))x\(Int(close.bounds.height)) \(fits ? "inset" : "unfitted")"
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        needsLayout = true
+    }
+
     override func layout() {
         super.layout()
         let h = bounds.height
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        pill.frame = bounds.insetBy(dx: 0, dy: SplitRowMetrics.pillInset)
+        let fill = bounds.insetBy(dx: 0, dy: SplitRowMetrics.pillInset)
+        pill.frame = backingAlignedRect(fill, options: .alignAllEdgesNearest)
+        pill.cornerRadius = min(SplitRowMetrics.pillRadius, fill.width / 2)
         CATransaction.commit()
         let fx = SplitRowMetrics.favicon
         favicon.frame = NSRect(x: fx, y: (h - CraMetrics.favicon) / 2, width: CraMetrics.favicon, height: CraMetrics.favicon)
         var right = bounds.width
         if let close {
             let s = SplitRowMetrics.button
-            close.frame = NSRect(x: right - SplitRowMetrics.paneButtonInset - s, y: (h - s) / 2, width: s, height: s)
+            let inset = SplitRowMetrics.paneButtonInset
+            close.frame = NSRect(x: right - inset - s, y: (h - s) / 2, width: s, height: s)
+            let aligned = backingAlignedRect(close.frame, options: .alignAllEdgesNearest)
+            let fill = aligned.intersection(pill.frame.insetBy(dx: inset, dy: inset))
+            close.hoverFillFrame = fill.isNull ? .zero : convert(fill, to: close)
             right = close.frame.minX
         }
         let th = titleLabel.intrinsicContentSize.height

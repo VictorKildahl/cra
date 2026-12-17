@@ -214,8 +214,10 @@ struct DialogScrollContent<Content: View>: NSViewRepresentable {
     }
 }
 
-final class DialogPanel: NSPanel {
+final class DialogPanel: NSPanel, SidebarAskedSheet {
     var onDismiss: (() -> Void)?
+    /// Asked for over the floating sidebar's panel and hung on its browser window instead (#1519, #1841).
+    private(set) var askedFromSidebar = false
     var handleKey: ((NSEvent) -> Bool)?
     private weak var owner: NSWindow?
     private var parentObserver: NSObjectProtocol?
@@ -235,6 +237,8 @@ final class DialogPanel: NSPanel {
         let host = NSHostingView(rootView: content)
         contentView = host
         setContentSize(host.fittingSize)
+        // A child panel, the floating sidebar's, hands its sheets to the browser window (`host(for:)`).
+        askedFromSidebar = parent.map { Self.host(for: $0) !== $0 } ?? false
         let parent = parent.map(Self.host(for:))
         owner = parent
         if let parent {

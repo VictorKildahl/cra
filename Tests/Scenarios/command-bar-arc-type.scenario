@@ -1,0 +1,42 @@
+# promise: #1759
+# ⌘T's bar as Arc's (giladgd, #1759, Arc's bar and Cra's captured side by side). The rows' titles and "Switch to Tab"
+# are 13 pt medium, not 14 pt semibold; the trailing tile has Arc's arrow, 12.1 by 12.4 pt, not SF's 15.5 pt one; the
+# field stays 18 pt medium (the placeholders measured the same); its selected text takes the selected row's colour,
+# not the system's (CommandBarType). ⌃Tab held with the bar open closes it as the switcher comes up: the tab came only
+# when ⌃ was let go, after the bar had looked (#1428's rule), so the bar stayed over the tab the switcher chose.
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://open?url=${PAGE}?n=first
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://open?url=${PAGE}?n=second
+wait 1.5
+
+# The open bar: its field, and the first row, a tab with "Switch to Tab" and the arrow tile.
+cra://commandbar?query=
+wait 1
+cra://debug?commandBarRows=open
+expect-log Cra command bar rows open: open=1 mode=newTab selected=0 tab:\S+n=first
+cra://debug?commandBarType=0
+expect-log command bar type 0: field=18 medium selection=row title=13 medium trailing=13 medium arrow=arc 12\.1x12\.4$
+
+# ⌃Tab with ⌃ held: the bar closes as the switcher comes up.
+cra://debug?switcherKeysHeld=control
+cra://debug?key=%09,48,262144
+wait 0.5
+expect-log command bar: recentTab brings up the tab switcher, the bar closes$
+cra://debug?commandBarRows=held
+expect-log Cra command bar rows held: open=0
+cra://debug?switcher=state
+expect-log tab switcher state: open=1
+# ⌃ let go: the switcher's tab, and no bar over it.
+cra://debug?flags=0
+wait 1
+cra://debug?switcher=state
+expect-log tab switcher state: open=0
+cra://debug?split=chosen
+expect-log split chosen: panes=none selected=\S*n=first
+cra://debug?commandBarRows=chosen
+expect-log Cra command bar rows chosen: open=0
+reject-log fault:
