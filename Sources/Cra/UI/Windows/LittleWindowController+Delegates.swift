@@ -269,6 +269,11 @@ extension LittleWindowController {
         pageStyle.addressChanged(to: url, in: browser, settings: pageStyleSettings)
         state.url = url == "about:blank" ? "" : url
         peekParent?.syncPeekAddress()
+        // The badge on the tab it came from shows the page it's on now, as Arc's (#1767).
+        if browser === self.browser, let parent = peekParent, let tab = peekSourceTab, let badge = parent.sidebarUI.peekBadges[tab] {
+            let key = PeekBadgeIcon.key(afterGoingTo: url, current: badge.iconKey)
+            if key != badge.iconKey { parent.sidebarUI.peekBadges[tab] = .init(iconKey: key) }
+        }
         // The card's blank page went somewhere by itself: show it.
         if isCard, hasPage { expandCard() }
     }

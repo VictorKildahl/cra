@@ -3809,6 +3809,12 @@
 #1764  Tests/Scenarios/space-dock-drag.scenario  90a428d7be63
 #1765  Tests/FloatingSidebarTests.swift::scenarioPointerStandsForAnActiveUser  13741515c3d1
 #1765  Tests/Scenarios/home-page-row-hover.scenario  955866fae17b
+#1767  Packages/CraCore/Tests/CraCoreTests/FavoritePeekBadgeMotionTests.swift::aDoubleClickIsItsCloseButton  f323403acf3c
+#1767  Packages/CraCore/Tests/CraCoreTests/FavoritePeekBadgeMotionTests.swift::itSpringsInAndEasesOutQuickly  e9e3222907ad
+#1767  Packages/CraCore/Tests/CraCoreTests/FavoritePeekBadgeMotionTests.swift::itStartsAndEndsAtTheTilesMiddle  9895bdafe7c5
+#1767  Packages/CraCore/Tests/CraCoreTests/FavoritePeekBadgeMotionTests.swift::theIconFollowsThePeeksPage  9735af3fecc6
+#1767  Packages/CraCore/Tests/CraCoreTests/FavoritePeekBadgeMotionTests.swift::withoutAnIconItHoldsAGreySquare  e50a5dd827ec
+#1767  Tests/Scenarios/favorite-peek-badge-motion.scenario  17250876105f
 #1769  Packages/CraCore/Tests/CraCoreTests/BoostSparksTests.swift::aBoostOnForTheSiteLightsTheButton  3ee32e3c6be4
 #1769  Packages/CraCore/Tests/CraCoreTests/BoostSparksTests.swift::theBoostedGlyphIsTheSquircleFilledWithItsSlidersCutOut  96239658dc8c
 #1769  Packages/CraCore/Tests/CraCoreTests/BoostSparksTests.swift::theSparksTwinkleInArcsOrderAndComeBack  fc77e9a04799
