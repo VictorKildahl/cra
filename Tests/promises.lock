@@ -3793,6 +3793,9 @@
 #1759  Packages/CraCore/Tests/CraCoreTests/CommandBarTypeTests.swift::theFieldKeepsArcsEighteenPointMedium  e35e8e574d55
 #1759  Packages/CraCore/Tests/CraCoreTests/CommandBarTypeTests.swift::theFieldsSelectionTakesTheSelectedRowsColour  3c5545e3306b
 #1759  Tests/Scenarios/command-bar-arc-type.scenario  b20283f521ea
+#1760  Packages/CraCore/Tests/CraCoreTests/SidebarDragStillTests.swift::noRowTakesTheHoverUnderADrag  1647314ef094
+#1760  Packages/CraCore/Tests/CraCoreTests/SidebarDragStillTests.swift::theRowsBesideArcsLineStayInPlace  5732a9742c15
+#1760  Tests/Scenarios/sidebar-drag-rows-still.scenario  f96e4ee7bd19
 #1762  Packages/CraCore/Tests/CraCoreTests/DevToolsHandleTests.swift::dockedRightTheStripSitsBetweenPageAndDevTools  11585848eda0
 #1762  Packages/CraCore/Tests/CraCoreTests/DevToolsHandleTests.swift::theStripFollowsTheDockSide  b7ba820a6aab
 #1762  Packages/CraCore/Tests/CraCoreTests/DevToolsHandleTests.swift::theStripHasArcsGreys  0c9acda85713
