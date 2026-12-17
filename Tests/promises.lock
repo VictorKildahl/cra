@@ -3619,6 +3619,7 @@
 #1693  Tests/Scenarios/window-outline-macos27.scenario  161e968fd022
 #1696  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::neitherLookReachesIntoTheMenuBar  413858529653
 #1696  Tests/Scenarios/window-drawn-shadow-menu-bar.scenario  e8cece32b554
+#1698  Tests/Scenarios/little-window-keys-after-another.scenario  781498f2abdc
 #1698  Tests/Scenarios/little-window-keys-come-back.scenario  15f9ce990353
 #1699  Packages/CraCore/Tests/CraCoreTests/PageExportFormatTests.swift::aPDFIsSavedAsItselfAndAWebPageGetsTheFormatSheet  4d151dd3e811
 #1699  Packages/CraCore/Tests/CraCoreTests/PageExportFormatTests.swift::theDownloadIsTheUsersClickOnALinkToThePageItself  8ec8a889881b
