@@ -132,8 +132,9 @@ What the scenarios can't reach, checked by hand on a release build (`scripts/rel
 
 **15 Nov 2026: merged into main** (engine-158.0.8127.37-8), not yet released. Nothing left before the release but
 Victor's call: a real Intel Mac and the Touch ID passkey check are skipped (his call; Intel users report). The numbers the switch made worse (tab
-switch, idle CPU, idle wakeups: "Speed, 14 Nov" below) are fixed ("15 Nov, -7"). A CEF build is still
-`CRA_ENGINE=cef scripts/build.sh`.
+switch, idle CPU, idle wakeups: "Speed, 14 Nov" below) are fixed ("15 Nov, -7"). CEF builds
+(`CRA_ENGINE=cef`, `Sources/CraCEF/CraCEF.mm`, the CEF helper, `scripts/cef-patches` and the CEF scripts) were removed
+on 17 Dec 2026 (#1793); the history below names them as they were.
 
 - 13 Nov 2026: decided; CEF 158 not built.
 - 13 Nov 2026, step 1 done, **go**. `engine/spike.sh` on Chromium 156.0.8078.96 (`out/Chrome_arm64`, the CEF tree with

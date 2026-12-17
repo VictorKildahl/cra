@@ -7,7 +7,7 @@ enum MCPBridgeLaunchTests {
     static let root = URL(fileURLWithPath: CommandLine.arguments[1])
 
     static func main() {
-        let results = [bundledFrameworksLinkWeakly(), cefBridgeLinksWeakly(), checkCatchesAStrongLink(),
+        let results = [bundledFrameworksLinkWeakly(), checkCatchesAStrongLink(),
                        stampSkipsOnlyABinaryThatPassed(), failedCheckAnswersAtOnceAndTidiesItsReport(),
                        checkTellsTheBridgeNotToOpenCra()]
         guard results.allSatisfy({ $0 }) else { exit(1) }
@@ -29,59 +29,6 @@ enum MCPBridgeLaunchTests {
         }
         for flag in strong where package.contains(flag) {
             print("FAIL: Package.swift still links strongly: \(flag)"); return false
-        }
-        return true
-    }
-
-    // promise: crash-mcp-bridge-sandboxed-launch
-    /// The CEF build runs the same stdio bridge. Only its helper needs CEF at launch.
-    static func cefBridgeLinksWeakly() -> Bool {
-        // Ask SwiftPM for the CEF targets. A flag in a comment or in the other engine cannot satisfy the test.
-        let packageDump = run("/usr/bin/env", ["CRA_ENGINE=cef", "/usr/bin/xcrun", "swift", "package",
-                                               "--package-path", root.path, "dump-package"], mergeStderr: false)
-        guard packageDump.status == 0 else {
-            print("FAIL: swift package dump-package for CEF exited with \(packageDump.status)"); return false
-        }
-        struct Manifest: Decodable {
-            struct Target: Decodable {
-                let name: String
-                let settings: [Setting]
-            }
-            struct Setting: Decodable {
-                struct Kind: Decodable { let unsafeFlags: [String: [String]]? }
-                let tool: String
-                let kind: Kind
-            }
-            let targets: [Target]
-
-            func linkerFlags(for name: String) -> [String] {
-                let settings = targets.first { $0.name == name }?.settings ?? []
-                return settings.filter { $0.tool == "linker" }.flatMap { $0.kind.unsafeFlags?.values.first ?? [] }
-            }
-        }
-        let manifest: Manifest
-        do { manifest = try JSONDecoder().decode(Manifest.self, from: Data(packageDump.output.utf8)) }
-        catch { print("FAIL: cannot read the CEF targets from SwiftPM: \(error)"); return false }
-
-        let bridge = manifest.linkerFlags(for: "CraCEF")
-        let framework = "Chromium Embedded Framework"
-        guard bridge.contains(["-Xlinker", "-weak_framework", "-Xlinker", framework]),
-              !bridge.contains(["-needed_framework", "-Xlinker", framework]) else {
-            print("FAIL: the CEF build must link Chromium Embedded Framework weakly for Cra --mcp"); return false
-        }
-        // SwiftPM keeps /private/tmp where Foundation can return /tmp. Resolve both directories
-        // the same way and keep the stub's name and the linker arguments exact.
-        func physicalPath(_ file: URL) -> String {
-            let folder = DataFolderPath.resolved(file.deletingLastPathComponent())
-            return folder.appendingPathComponent(file.lastPathComponent).path
-        }
-        let stub = root.appendingPathComponent("Sources/CraHelper/ChromiumEmbeddedFramework.tbd")
-        let helper = manifest.linkerFlags(for: "CraHelper").map { flag in
-            guard flag.hasPrefix("/"), flag.hasSuffix(".tbd") else { return flag }
-            return physicalPath(URL(fileURLWithPath: flag))
-        }
-        guard helper.contains(["-Xlinker", "-needed_library", "-Xlinker", physicalPath(stub)]) else {
-            print("FAIL: CraHelper must still load Chromium Embedded Framework at launch"); return false
         }
         return true
     }

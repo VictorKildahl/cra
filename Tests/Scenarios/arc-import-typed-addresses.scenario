@@ -9,7 +9,8 @@ fresh
 wait 3
 cra://import?source=arc
 expect-log imported 2 spaces, [0-9]+ tabs
-expect-log imported 2 typed addresses
+# The pages only visited come along too (#1761), so the count is the typed ones' own line.
+expect-log import: 2 typed addresses into history$
 wait 1
 cra://commandbar?query=examp
 wait 1

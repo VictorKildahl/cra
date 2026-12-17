@@ -11,7 +11,7 @@ Runs every harness (scripts/test-*.sh, Tests/test-*.sh) compiled with coverage, 
   - changed lines: of the lines this branch added or changed in files a harness compiles,
     how many ran. Below 70 % fails: new code pays its own way, nothing old has to be backfilled;
   - CraCore below 85 % fails (pure code, every line a decision);
-  - changed files no harness compiles (views, CEF glue) are listed, not counted: they are
+  - changed files no harness compiles (views, bridge glue) are listed, not counted: they are
     covered by scenarios (scripts/scenario.sh), not by percentages.
 
 It is also CI's one run of those tests: a failing test fails it, with that suite's output, after

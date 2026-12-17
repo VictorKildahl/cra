@@ -598,6 +598,7 @@ enum StoreTests {
     }
 
     // promise: #809
+    // promise: #1761
     /// An import brings what was typed in the other browser (Chromium History's typed counts) onto the Cra
     /// profile its spaces landed on, so ⌘T completes "youtube" to youtube.com as Arc did after its own import,
     /// not to one of the YouTube tabs that came over. Chrome's "Profile 1" space lands on Default and brings
@@ -644,13 +645,17 @@ enum StoreTests {
             expect(changed != nil, "the typed addresses are read")
             return changed ?? -1
         }
-        expect(importTyped() == 2, "the homepage and the video typed once come over")
+        expect(importTyped() == 3, "the homepage and the video typed once come over, and the video only watched (#1761)")
         let home = store.history["https://www.youtube.com/"]
         expect(home?.typedCount == 12 && home?.visitCount == 40 && home?.title == "YouTube" && home?.profiles == ["default"]
                && home?.lastVisit == Date(timeIntervalSince1970: 1_793_491_200), "the homepage keeps Chrome's counts, title and last visit")
-        expect(store.history["https://www.youtube.com/watch?v=beta809"] == nil && store.history["https://www.youtube.com/hidden"] == nil
-               && store.history["https://default-only.example/"] == nil,
-               "a page never typed, a hidden row and a profile whose space wasn't picked stay behind")
+        expect(store.history["https://www.youtube.com/hidden"] == nil && store.history["https://default-only.example/"] == nil,
+               "a hidden row and a profile whose space wasn't picked stay behind")
+        // #1761: a page visited and never typed comes over for ⌘T's history rows, without a typed count, so typed
+        // completion still leads only to what was typed.
+        let beta = store.history["https://www.youtube.com/watch?v=beta809"]
+        expect(beta?.visitCount == 5 && beta?.typedCount == nil && beta?.title == "Beta" && beta?.profiles == ["default"],
+               "the video only watched comes with its visits, untyped: \(String(describing: beta))")
         let pages = store.history.values.compactMap { e in e.typedCount.flatMap { TypedCompletion.Page(url: e.url, typedCount: $0) } }
         expect(TypedCompletion.lead(for: "youtube", pages: pages)?.completion == "youtube.com", "⌘T completes the site's name to its homepage")
         let saved = JSONStore<[HistoryEntry]>("history.json").load(or: { [] })
@@ -678,6 +683,7 @@ enum StoreTests {
     }
 
     // promise: #1341
+    // promise: #1761
     /// A Zen or Firefox import brings what was typed in its address bar, as a Chromium browser's import does (#809):
     /// before, Zen's history stayed behind and ⌘T completed nothing it knew there.
     @MainActor
@@ -714,11 +720,12 @@ enum StoreTests {
                 expect(changed != nil, "\(kind): the typed addresses are read")
                 return changed ?? -1
             }
-            expect(importTyped() == 1, "\(kind): the homepage typed twice comes over")
+            expect(importTyped() == 2, "\(kind): the homepage typed twice comes over, and the page only clicked to (#1761)")
             let home = store.history["https://www.youtube.com/"]
             expect(home?.typedCount == 2 && home?.visitCount == 40 && home?.title == "YouTube"
                    && home?.lastVisit == Date(timeIntervalSince1970: 1_793_491_200), "\(kind): with its typed visits, visits, title and last visit")
-            expect(store.history["https://example.com/news"] == nil, "\(kind): a page only clicked to stays behind")
+            let news = store.history["https://example.com/news"]
+            expect(news?.visitCount == 3 && news?.typedCount == nil, "\(kind): a page only clicked to comes untyped (#1761): \(String(describing: news))")
             let pages = store.history.values.compactMap { e in e.typedCount.flatMap { TypedCompletion.Page(url: e.url, typedCount: $0) } }
             expect(TypedCompletion.lead(for: "youtube", pages: pages)?.completion == "youtube.com", "\(kind): ⌘T completes the site's name")
             expect(importTyped() == 0, "\(kind): importing the same browser again changes nothing")

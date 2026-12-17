@@ -30,7 +30,7 @@ struct SystemAboutPage: View {
                         .buttonStyle(.plain)
                         .help("Copy the Cra version")
                         .editorPointer(.link)
-                        Text(EngineVersion.label(chromium: CraCEFRuntime.chromiumVersion(), cef: CraCEFRuntime.cefVersion()))
+                        Text(EngineVersion.label(chromium: CraCEFRuntime.chromiumVersion()))
                             .font(.system(size: 12)).foregroundStyle(.secondary)
                         Text(AppPaths.supportDir.path).font(.system(size: 11)).foregroundStyle(.secondary)
                             .textSelection(.enabled)

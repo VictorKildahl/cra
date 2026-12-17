@@ -1903,7 +1903,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 // What was typed in the browser comes with its spaces, as in the import window (#809).
                 if let source, source.kind.keepsTypedHistory {
                     store.importTypedHistory(userData: source.dataDir, sources: r.historySources, kind: source.kind) {
-                        NSLog("Cra: imported %d typed addresses", $0)
+                        NSLog("Cra: imported %d history entries (typed and visited)", $0)
                     }
                 }
             }
@@ -2921,7 +2921,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let os = ProcessInfo.processInfo.operatingSystemVersion
         return """
         Cra \(info?["CFBundleShortVersionString"] as? String ?? "") (\(info?["CFBundleVersion"] as? String ?? ""))
-        \(EngineVersion.label(chromium: CraCEFRuntime.chromiumVersion(), cef: CraCEFRuntime.cefVersion()))
+        \(EngineVersion.label(chromium: CraCEFRuntime.chromiumVersion()))
         macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion)
         """
     }
@@ -2932,7 +2932,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let info = Bundle.main.infoDictionary
         copy(CraVersion.line(short: info?["CFBundleShortVersionString"] as? String ?? "dev",
                              build: info?["CFBundleVersion"] as? String ?? "",
-                             engine: EngineVersion.label(chromium: CraCEFRuntime.chromiumVersion(), cef: CraCEFRuntime.cefVersion())))
+                             engine: EngineVersion.label(chromium: CraCEFRuntime.chromiumVersion())))
         settingsController?.showToast("Cra version copied to clipboard", colors: ShinyToast.colors(main.focusedSpace.theme))
     }
 
@@ -3208,7 +3208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         NSApp.windowsMenu = window
 
         let help = NSMenu(title: "Help")
-        help.addItem(withTitle: EngineVersion.label(chromium: CraCEFRuntime.chromiumVersion(), cef: CraCEFRuntime.cefVersion()), action: nil, keyEquivalent: "")
+        help.addItem(withTitle: EngineVersion.label(chromium: CraCEFRuntime.chromiumVersion()), action: nil, keyEquivalent: "")
         help.addItem(.separator())
         help.addItem(item("essentialShortcuts"))
         for entry in HelpMenuLinks.all {

@@ -9,7 +9,6 @@ import ObjectiveC
 /// no alpha and no sharing state, so it was the window they took anywhere over Cra, captured
 /// blank. Here it shrinks to a 1 pt strip near the Cra window's top left, each time it or that window changes size,
 /// clear of the window's resize edges: on the top row it took the top edge's resize cursor (#1711).
-/// CEF builds keep their page windows: there a page's own window is laid over its card.
 /// It also moves to another Cra window off screen (PageHostMove, #1343), so the move brings no window forward.
 @MainActor
 enum PageHostWindows {
@@ -17,7 +16,7 @@ enum PageHostWindows {
     private typealias AttachIMP = @convention(c) (NSWindow, Selector, NSWindow?, Int) -> Void
 
     static func install() {
-        guard EngineFramework.isChromiumEngine, observers.isEmpty else { return }
+        guard observers.isEmpty else { return }
         patchJoining()
         let center = NotificationCenter.default
         for name in [NSWindow.didResizeNotification, NSWindow.didMoveNotification] {

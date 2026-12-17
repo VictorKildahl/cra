@@ -74,11 +74,20 @@ struct DesignSidebarPage: View {
                                   detail: "The sidebar and the window around your pages turn to glass, so what’s behind the window shows through, darkened on a dark theme. The floating sidebar lets the page under it show through, and the now-playing player turns to glass with it.",
                                   isOn: $store.settings.translucentSidebar) { SettingsArt.translucentSidebar }
                 SettingsCardDivider()
-                SettingsSwitchRow("Liquid Glass sidebar controls",
-                                  detail: "Use Liquid Glass behind Favorites tiles, the sidebar address bar, and the active sidebar tab. Requires macOS 26 or later.",
-                                  isOn: $store.settings.liquidGlassSidebarControls,
-                                  enabled: SidebarControlGlass.isSupported) { SettingsArt.liquidGlassSidebarControls(activeOnly: false) }
-                if glassEnabled {
+                // Clear is not in Arc: Tinted is the glass as it shipped, Clear is quieter (ClearGlass).
+                SettingsFeatureRow("Liquid Glass sidebar controls",
+                                   detail: "Use Liquid Glass behind Favorites tiles, the sidebar address bar, and the active sidebar tab. Tinted wears the Favorite’s color on its glass, the open tab included. Clear keeps the glass clear, lit only as you point at it, rings the open Favorite in its icon’s color, and leaves tabs as tabs. Requires macOS 26 or later.",
+                                   picture: { SettingsArt.liquidGlassSidebarControls(activeOnly: store.settings.glassStyle == .clear) },
+                                   trailing: {
+                                       Picker("Liquid Glass sidebar controls",
+                                              selection: Binding(get: { GlassControlsChoice(store.settings) },
+                                                                 set: { store.settings = $0.applied(to: store.settings) })) {
+                                           ForEach(GlassControlsChoice.allCases, id: \.self) { Text($0.title).tag($0) }
+                                       }
+                                       .labelsHidden().fixedSize()
+                                       .disabled(!SidebarControlGlass.isSupported)
+                                   })
+                if glassEnabled && store.settings.glassStyle == .tinted {
                     SettingsCardDivider()
                     SettingsSwitchRow("Glass on active items only",
                                       detail: "Show glass on the selected Favorite or tab, and on the sidebar address bar while editing it.",
@@ -148,6 +157,17 @@ struct DesignSidebarPage: View {
                                                                     unit: "%", step: CornerRoundness.percentStep)
                                            }
                                        }
+                                   })
+                SettingsCardDivider()
+                // Not in Arc: the open tab lit with a hairline and a glow (SelectedTabLook).
+                SettingsFeatureRow("Selected tab glow",
+                                   detail: "The open tab gets a light fill, a fine edge brighter along its top and a soft glow around it. Soft keeps the glow faint. Off is Arc’s tab.",
+                                   picture: { SettingsArt.tabSize(store.settings.tabSize) },
+                                   trailing: {
+                                       Picker("Selected tab glow", selection: $store.settings.selectedTabGlow) {
+                                           ForEach(SelectedTabGlow.allCases, id: \.self) { Text($0.title).tag($0) }
+                                       }
+                                       .labelsHidden().fixedSize()
                                    })
                 SettingsCardDivider()
                 // Not in Arc (Dia has it): a card beside a resting tab (TabHoverCard).

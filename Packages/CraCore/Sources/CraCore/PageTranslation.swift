@@ -3,7 +3,7 @@ import Foundation
 /// A page's translation as Chromium keeps it, for Arc's translate UI (GitHub #310): the
 /// button in the toolbar, the affordance under the sidebar's URL field, the popover they open
 /// and the toasts. Chromium detects the language and translates; Cra draws the UI that Arc
-/// draws instead of Chrome's bubble (scripts/cef-patches/translate-ui.patch).
+/// draws instead of Chrome's bubble (engine/chromium/patches/translate-ui.patch).
 ///
 /// The state arrives as JSON: pushed as "Cra.translate" whenever it changes (with `step` when
 /// Chromium would have shown its bubble), and as the reply to every Cra.*Translate* method

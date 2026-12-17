@@ -1871,8 +1871,8 @@
 #809   Tests/FieldTypingUndoTests.swift::redoTypesItAgain  e89c774b858f
 #809   Tests/FieldTypingUndoTests.swift::textTheBarPutInIsNotUndone  ffe6b9fe1f07
 #809   Tests/FieldTypingUndoTests.swift::undoTakesBackWhatWasTypedPastTheCompletion  33ce7cf22b1c
-#809   Tests/Scenarios/arc-import-typed-addresses.scenario  88f5ba4dbf02
-#809   Tests/StoreTests.swift::importBringsTypedAddresses  120888e6989c
+#809   Tests/Scenarios/arc-import-typed-addresses.scenario  bbaf1794fec3
+#809   Tests/StoreTests.swift::importBringsTypedAddresses  038172e0db30
 #811   Tests/Scenarios/extension-discard-shown-page.scenario  9ba05797327c
 #816   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aLoneCardSitsInTheMiddle  b7c3dcd36125
 #816   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::onlyTheCardInFocusShowsItsTitle  5eacdc53a690
@@ -2029,7 +2029,7 @@
 #886   Tests/PictureInPictureOverlayTests.swift::playbackKeysGoToTheVideo  6f5e5ebbed34
 #886   Tests/Scenarios/pip-playback-keys.scenario  b64570b83275
 #888   Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::reduceTransparencyLetsNothingThrough  a63e6bb353bf
-#895   Packages/CraCore/Tests/CraCoreTests/DownloadListTests.swift::quietDownloadWithoutItsFileIsNotCancelledOnTheEngine  96045abc4374
+#895   Packages/CraCore/Tests/CraCoreTests/DownloadListTests.swift::quietDownloadWithoutItsFileIsNotCancelledOnTheEngine  50fba39df20b
 #895   Tests/Scenarios/download-quiet-not-cancelled.scenario  578affc41c22
 #896   Packages/CraCore/Tests/CraCoreTests/DownloadsTrayHoverTests.swift::aClosedListLightsNothing  03c95f92e7f7
 #896   Packages/CraCore/Tests/CraCoreTests/DownloadsTrayHoverTests.swift::aRowLightsUpUnderThePointerAndLooksPickedWhilePressed  79f03811104e
@@ -2314,7 +2314,7 @@
 #1015  Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::switchingFromBehindIsASettingThatTakesEveryClick  2f3ef62ae612
 #1015  Tests/Scenarios/sidebar-row-click-behind-setting.scenario  5576a140bd05
 #1015  Tests/Scenarios/sidebar-row-click-behind.scenario  90e1844374ab
-#1016  Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::onlyTheChromiumEngineDrawsTheTintAroundImages  9ae380d1c9b1
+#1016  Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::onlyTheChromiumEngineDrawsTheTintAroundImages  5f8bdefb5504
 #1018  Packages/CraCore/Tests/CraCoreTests/PickedTabsPinTests.swift::picksAlreadyThereStay  dc01c6823bda
 #1018  Packages/CraCore/Tests/CraCoreTests/PickedTabsPinTests.swift::pinningTakesEveryPickInOrder  ee3679797c70
 #1018  Packages/CraCore/Tests/CraCoreTests/PickedTabsPinTests.swift::unpinningTakesEveryPickBottomFirst  71056d6879f5
@@ -2935,7 +2935,7 @@
 #1339  Tests/TidyGroupNamesServiceTests.swift::aSplitsPanesCountForTheName  bfd14fc5c89f
 #1340  iOS/CraUITests/ClearDataTests.swift::testTheClearDataSheetIsReadableInDarkMode  f665ebfe5e14
 #1341  Packages/CraCore/Tests/CraCoreTests/ImportedTypedHistoryTests.swift::zenAndFirefoxBringWhatWasTypedInTheirAddressBar  1b202c4b9434
-#1341  Tests/StoreTests.swift::zenAndFirefoxBringTypedAddresses  fe2e39dedde0
+#1341  Tests/StoreTests.swift::zenAndFirefoxBringTypedAddresses  93c62be7572a
 #1343  Packages/CraCore/Tests/CraCoreTests/PageHostMoveTests.swift::aHostLeftOnScreenByAnotherWindowGoesOutBeforeJoining  2f234d6cff79
 #1343  Tests/Scenarios/new-window-search-stays.scenario  ecf8146382ac
 #1344  Packages/CraCore/Tests/CraCoreTests/ChromeSyncPromosTests.swift::theHistorySyncCardIsCountedAsShownEnough  6e39c7ddb18b
@@ -3277,7 +3277,7 @@
 #1488  Tests/Scenarios/space-jump-shared-favorites-still.scenario  ed9c881d4dfd
 #1489  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::aLongAddressFadesBeforeTheButtons  d366638bf17e
 #1489  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::aShortAddressHasNoFade  80993d10079f
-#1489  Tests/Scenarios/sidebar-address-fade.scenario  6fe52dcf3712
+#1489  Tests/Scenarios/sidebar-address-fade.scenario  ba00bb9d0a5c
 #1491  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarClickTests.swift::aClickInTheBackgroundFocusesTheWindow  8667b7d3b7ea
 #1491  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarClickTests.swift::onlyAPressInTheBackgroundAwayFromTheLights  085b48f45b37
 #1491  Tests/FloatingSidebarTests.swift::clicksFocusTheWindow  9137b8e860d8
@@ -3801,6 +3801,13 @@
 #1760  Packages/CraCore/Tests/CraCoreTests/SidebarDragStillTests.swift::noRowTakesTheHoverUnderADrag  1647314ef094
 #1760  Packages/CraCore/Tests/CraCoreTests/SidebarDragStillTests.swift::theRowsBesideArcsLineStayInPlace  5732a9742c15
 #1760  Tests/Scenarios/sidebar-drag-rows-still.scenario  f96e4ee7bd19
+#1761  Packages/CraCore/Tests/CraCoreTests/ImportedVisitHistoryTests.swift::aBareHostAndItsSlashAddUp  fea439c5ac8c
+#1761  Packages/CraCore/Tests/CraCoreTests/ImportedVisitHistoryTests.swift::aPageOnlyVisitedComesOverWithoutATypedCount  c4c8566e4a2c
+#1761  Packages/CraCore/Tests/CraCoreTests/ImportedVisitHistoryTests.swift::importingTwiceChangesNothingAndCraKeepsItsOwnCounts  3c8fa2498dee
+#1761  Packages/CraCore/Tests/CraCoreTests/ImportedVisitHistoryTests.swift::onlyWebPagesAndTheLastVisitedComeOver  2354f54fb4d7
+#1761  Packages/CraCore/Tests/CraCoreTests/ImportedVisitHistoryTests.swift::typedCompletionStillLeadsOnlyToTypedAddresses  6787b67874f5
+#1761  Tests/StoreTests.swift::importBringsTypedAddresses  038172e0db30
+#1761  Tests/StoreTests.swift::zenAndFirefoxBringTypedAddresses  93c62be7572a
 #1762  Packages/CraCore/Tests/CraCoreTests/DevToolsHandleTests.swift::dockedRightTheStripSitsBetweenPageAndDevTools  11585848eda0
 #1762  Packages/CraCore/Tests/CraCoreTests/DevToolsHandleTests.swift::theStripFollowsTheDockSide  b7ba820a6aab
 #1762  Packages/CraCore/Tests/CraCoreTests/DevToolsHandleTests.swift::theStripHasArcsGreys  0c9acda85713
@@ -3871,10 +3878,13 @@
 #1788  Tests/SettingsSwitchesTests.swift::settingsSwitchesAreMacOSSwitches  6f81b2feb353
 #1789  Packages/CraCore/Tests/CraCoreTests/ReopenWindowTests.swift::withNoWindowHoldingTheKeyboardTheFrontOneComesForward  64aa81ea858d
 #1789  Tests/Scenarios/reopen-brings-window-forward.scenario  5776d9df5927
+#1790  Packages/CraCore/Tests/CraCoreTests/SidebarRowGlyphToneTests.swift::darkRowsKeepArcsMeasuredTones  ebc24649fdd9
+#1790  Packages/CraCore/Tests/CraCoreTests/SidebarRowGlyphToneTests.swift::lightRowsAreNoLongerTheBackgroundTone  e4f9f4b39f54
 #1792  Packages/CraCore/Tests/CraCoreTests/ExtensionPageForwardTests.swift::anUnaskedPageForAnotherSpaceStaysBehind  16e1f8f0702b
 #1792  Packages/CraCore/Tests/CraCoreTests/ExtensionPageForwardTests.swift::anUnaskedPageForThisSpaceComesForward  f187e2a5709a
 #1792  Packages/CraCore/Tests/CraCoreTests/ExtensionPageForwardTests.swift::whatCraOpensAlwaysComesForward  3c980374a652
 #1792  Tests/Scenarios/extension-promo-other-space.scenario  a879834e84ad
+#1793  Tests/PolicyTests.swift::hardenedRuntimeAsChrome  c03a899e0b7e
 #1796  Packages/CraCore/Tests/CraCoreTests/SidebarHeaderLayoutTests.swift::aSplitLeavesTheTitleRowToTheToggle  948e35a83bc7
 #1796  Tests/Scenarios/split-sidebar-no-nav.scenario  8709415db43d
 #1800  Packages/CraCore/Tests/CraCoreTests/SidebarLinkDropTests.swift::droppedTextSearchIsTitledBeforeItLoads  02b4b2e29292
@@ -3972,7 +3982,6 @@ crash-helper-bare-launch Tests/Scenarios/helper-launched-bare.scenario  51681ccd
 crash-hidden-page-closed-in-callback Tests/Scenarios/hidden-page-closes-in-callback.scenario  3e9967b994ed
 crash-mcp-bridge-closed-stderr Tests/MCPTransportTests.swift::bridgeWithoutStderr  28bfe7ac9a93
 crash-mcp-bridge-sandboxed-launch Tests/MCPBridgeLaunchTests.swift::bundledFrameworksLinkWeakly  1a6244bf8497
-crash-mcp-bridge-sandboxed-launch Tests/MCPBridgeLaunchTests.swift::cefBridgeLinksWeakly  4ed9996b26d1
 crash-mcp-bridge-sandboxed-launch Tests/MCPBridgeLaunchTests.swift::checkCatchesAStrongLink  e20973648378
 crash-notifications-no-bundle-id Packages/CraCore/Tests/CraCoreTests/ChromiumStartFeaturesTests.swift::withoutABundleIdentifierPageBannersLeaveUNUserNotificationCenterAlone  55e1d72160e4
 crash-notifications-no-bundle-id Tests/Scenarios/notifications-without-bundle-id.scenario  7f7b44c2f330

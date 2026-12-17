@@ -194,6 +194,12 @@ extension AppDelegate {
             CraLog.note("folder icon set \(pick): \(item?.folderIconPick?.pickerID ?? "none") replaces=\(item?.folderIconReplaces == true ? 1 : 0)")
             return true
         }
+        // selectionGlide=<label>: "selection glide <label>: glide <ms>/<curve> dy=<n>" or "jump", what the shown list drew
+        // at the last change of the open tab's row (Selected tab glow, CraCore SelectionGlide).
+        if let label = dict["selectionGlide"] {
+            CraLog.note("selection glide \(label): \(SpaceListView.debugSelectionGlide(ui: main.sidebarUI) ?? "none")")
+            return true
+        }
         // folderMotion=<folder UUID>&row=<row UUID> toggles the folder and reads the two animations just queued.
         if let folder = dict["folderMotion"].flatMap(UUID.init(uuidString:)),
            let row = dict["row"].flatMap(UUID.init(uuidString:)) {

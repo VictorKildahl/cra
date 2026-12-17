@@ -48,7 +48,7 @@ AutoFillHeuristics.turnOff()
 MainActor.assumeIsolated {
     // Start-up phases count from here, before AppDelegate decodes the data folder's files.
     Perf.launch()
-    // Order matters: the CefAppProtocol NSApplication must exist before Chromium
+    // Order matters: the bridge's NSApplication (CraApplication) must exist before Chromium
     // initializes, and Chromium must be initialized before any browser is made.
     let app = CraBrowserApplication.shared
     let delegate = AppDelegate()
@@ -97,7 +97,7 @@ MainActor.assumeIsolated {
     let extensions = ExtensionStore.loadList(profileIsFree: profileIsFree)
     var paths = extensions.paths
     var scopes = extensions.profiles
-    if profileIsFree && EngineFramework.isChromiumEngine {
+    if profileIsFree {
         do {
             paths.append(try ChromiumFilterLists.install())
             scopes = scopes.map { $0 + ",*" }
@@ -113,7 +113,7 @@ MainActor.assumeIsolated {
                                      preferredLanguages: Locale.preferredLanguages)
     CraLog.note("chromium locale: \(locale ?? "en-US (default)") for \(Locale.preferredLanguages.prefix(3).joined(separator: ","))")
     let useChromeStyle = ProcessInfo.processInfo.environment["CRA_CHROME_STYLE"] == "1"
-    // Freed last, right before the pipe is made (in initialize on CEF, as runMessageLoop starts on the engine).
+    // Freed last, right before the pipe is made (as runMessageLoop starts).
     let freed = DevToolsPipeDescriptors.release()
     CraLog.note(DevToolsPipeDescriptors.logLine(found: pipeDescriptorsAtLaunch, freed: freed))
     let started = CraCEFRuntime.initialize(withCachePath: AppPaths.chromiumCache.path,
@@ -137,7 +137,7 @@ MainActor.assumeIsolated {
     }
     if !started { didNotStart() }
 
-    // Once Chromium is up: at once with CEF, inside runMessageLoop with Chrome's framework.
+    // Once Chromium is up, inside runMessageLoop.
     var ready = false
     CraCEFRuntime.whenReady {
         ready = true

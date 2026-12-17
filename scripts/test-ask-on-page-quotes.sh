@@ -1,5 +1,5 @@
 #!/bin/bash
-# Production bounded quote scripts on a controlled DOM surface, and each bridge's isolated-world evaluation.
+# Production bounded quote scripts on a controlled DOM surface, and the bridge's isolated-world evaluation.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-ask-quotes.XXXXXX")"
@@ -14,8 +14,8 @@ import Foundation
     }
 }
 SWIFT
-# The isolated-world evaluation of each bridge, verbatim: the engine's (what ships) and CEF's.
-for bridge in engine/chromium/cra/bridge.mm Sources/CraCEF/CraCEF.mm; do
+# The bridge's isolated-world evaluation, verbatim.
+for bridge in engine/chromium/cra/bridge.mm; do
   mkdir -p "$TEST_DIR/$(dirname "$bridge")"
   python3 - "$bridge" "$TEST_DIR/$(dirname "$bridge")/QuoteEvaluation+Production.mm" <<'PYBRIDGE'
 from pathlib import Path

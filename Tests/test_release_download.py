@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""CEF download failures and fallback integrity, without network or Chromium."""
+"""Release asset download failures (scripts/download-release.py, which scripts/fetch-engine.sh runs) and fallback integrity, without network or Chromium."""
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts/download-cef.py"
-URL = "https://github.com/VictorKildahl/cra/releases/download/cef-test/cef_binary_macosarm64_minimal.tar.bz2"
-PAYLOAD = b"CEF archive fixture"
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts/download-release.py"
+URL = "https://github.com/VictorKildahl/cra/releases/download/engine-test/cra_framework_arm64.tar.xz"
+PAYLOAD = b"Engine archive fixture"
 
 class DownloadTests(unittest.TestCase):
     def run_download(self, mode, url=URL):
@@ -33,15 +33,15 @@ args=sys.argv[1:]; url=args[-1]; mode=os.environ['DOWNLOAD_MODE']
 with open(os.environ['DOWNLOAD_LOG'],'a') as log: log.write(url+'\\n')
 if 'api.github.com' not in url:
     if mode != 'direct': sys.exit(22)
-    data=b'CEF archive fixture'
+    data=b'Engine archive fixture'
 elif '/releases/tags/' in url:
     if mode == 'metadata-error': sys.exit(22)
-    asset={'id':123,'name':'cef_binary_macosarm64_minimal.tar.bz2',
-           'digest':'sha256:'+hashlib.sha256(b'CEF archive fixture').hexdigest()}
+    asset={'id':123,'name':'cra_framework_arm64.tar.xz',
+           'digest':'sha256:'+hashlib.sha256(b'Engine archive fixture').hexdigest()}
     if mode == 'missing-digest': asset.pop('digest')
     data=json.dumps({'assets':[] if mode == 'missing-asset' else [asset]}).encode()
 else:
-    data=b'corrupt archive' if mode == 'corrupt' else b'CEF archive fixture'
+    data=b'corrupt archive' if mode == 'corrupt' else b'Engine archive fixture'
 Path(args[args.index('--output')+1]).write_bytes(data)
 ''')
         curl.chmod(0o755)
@@ -70,7 +70,7 @@ Path(args[args.index('--output')+1]).write_bytes(data)
                 self.assertEqual(data,b'existing archive')
 
     def test_custom_url_never_falls_back_to_cra_release(self):
-        url='https://example.com/custom-cef.tar.bz2'
+        url='https://example.com/custom-engine.tar.xz'
         result,calls,data=self.run_download('fallback',url)
         self.assertNotEqual(result.returncode,0)
         self.assertEqual(calls,[url]); self.assertEqual(data,b'existing archive')

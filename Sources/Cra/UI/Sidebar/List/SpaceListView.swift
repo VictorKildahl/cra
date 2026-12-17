@@ -117,7 +117,7 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     func returnSelectionGlass(_ glass: SidebarControlGlass) {
         glass.background?.removeFromSuperview()
-        if preparesControlGlass, SidebarControlGlass.opacity(in: store.settings) != nil {
+        if preparesControlGlass, SidebarControlGlass.rowOpacity(in: store.settings) != nil {
             spareSelectionGlass = glass
         }
     }
@@ -539,6 +539,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         var gap: GapPlan?
         /// ⌃Space's ringed stop (SidebarKeyRing, #1387).
         var keyRing: SidebarKeyRing.Stop? = nil
+        /// Settings ▸ Design ▸ Sidebar ▸ Selected tab glow, read in the build so a change rebuilds the list.
+        var glow: SelectedTabGlow = .off
     }
 
     /// Dia's gap for a drag over the list on cards (SidebarDragGap): the rows it lifts out, where the gap opens, and how
@@ -703,7 +705,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             }
         }
 
-        let glassOpacity = SidebarControlGlass.opacity(in: store.settings)
+        let glassOpacity = SidebarControlGlass.rowOpacity(in: store.settings)
         if glassOpacity == nil { spareSelectionGlass = nil }
 
         // The models, built only for the rows that get a view (#618): the same models the build made for every row.
@@ -835,7 +837,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         return Built(rows: out, pinnedCount: pinnedCount, palette: palette,
                      highlightPinned: section == .pinned && !pinnedItems.isEmpty, highlightToday: section == .today,
                      line: gapping ? nil : drop?.line, folderCards: store.settings.folderCards, model: model,
-                     gap: gapping ? drop.flatMap { gapPlan($0, rows: out, starts: starts) } : nil, keyRing: keyRing)
+                     gap: gapping ? drop.flatMap { gapPlan($0, rows: out, starts: starts) } : nil, keyRing: keyRing,
+                     glow: store.settings.selectedTabGlow)
     }
 
     /// Where Dia's gap opens for `drop`: at the place the drop's target names, else where the lifted rows were. nil when
@@ -919,7 +922,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         let wasSynced = synced
         palette = b.palette
         (scrollView.verticalScroller as? SidebarScroller)?.isDarkTheme = b.palette.isDark
-        let newColors = SidebarColors(b.palette)
+        let newColors = SidebarColors(b.palette, glow: b.glow)
         let recolor = newColors != colors
         colors = newColors
         // Only rows near the screen have views, so only theirs are compared, decorated and placed (#618).
@@ -1018,6 +1021,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         refreshHover()
         TabHoverCardController.shared.refresh(in: self)
         scrollToRenaming()
+        if wasSynced { glideSelection(motion: layoutMotion, glow: b.glow) }
         if wasSynced { revealActiveRow() } else { lastActive = activeRowKey() }
         updateJumpPill(animated: synced)
     }
@@ -2336,6 +2340,37 @@ final class SpaceListView: NSView, NSDraggingSource {
         }) { return .newTab }
         return rows.first { $0.selected && ($0.kind == .tab || $0.kind == .split) }?.key
     }
+
+    /// cra://debug?selectionGlide: what the last change of the open tab's row drew, "glide <ms>/<curve> dy=<points the fill
+    /// came from, negative above>" or "jump".
+    private(set) var debugLastGlide = "none"
+
+    /// Selected tab glow's glide (CraCore SelectionGlide): the open tab changed from one tab row to another, and the new
+    /// row's fill slides in from where the old one's shows, mid-glide or at rest.
+    private func glideSelection(motion: SidebarRowMotion?, glow: SelectedTabGlow) {
+        let active = activeRowKey()
+        guard active != lastActive else { return }
+        let old = lastActive.flatMap { views[$0] }
+        let oldShown = old.map { $0.convert($0.shownFillRect, to: document) }
+        old?.stopGlide()
+        guard let active, let new = views[active] as? TabRowView else { return }
+        new.stopGlide()
+        let moment = SelectionGlide.Moment(
+            glow: glow, from: old is TabRowView ? oldShown : nil,
+            to: new.convert(new.shownFillRect, to: document), shown: scrollView.contentView.bounds,
+            rowGlass: !new.canGlide, dragging: ui.listDrop != nil || !liftedKeys.isEmpty, paging: ui.spaceSwipe != 0,
+            listMoving: motion != nil, reduceMotion: ReduceMotion.isOn)
+        guard window != nil, let from = SelectionGlide.start(moment) else {
+            debugLastGlide = "jump"
+            return
+        }
+        new.glide(from: new.convert(from, from: document))
+        let c = SelectionGlide.controlPoints
+        debugLastGlide = String(format: "glide %.0f/%.2f,%.2f,%.2f,%.2f dy=%.0f", SelectionGlide.duration * 1000,
+                                c.x1, c.y1, c.x2, c.y2, from.midY - moment.to.midY)
+    }
+
+    static func debugSelectionGlide(ui: SidebarUIState) -> String? { shownList(ui: ui)?.debugLastGlide }
 
     /// A tab made behind the page (a ⌘-click, a middle click, ⌘Return in the command bar): the shown list brings its row,
     /// or its closed group's, into view at its next build, and the selection stays, as Arc 1.177 and Dia 1.61 do

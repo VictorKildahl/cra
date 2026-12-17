@@ -457,13 +457,14 @@ extension SettingsNavigation {
     private static let entriesWithoutMonochromeTint = SettingsIndex.entries.filter {
         $0.page != .sidebar || $0.title != "Monochrome tint on glass"
     }
-    private static let entriesWithoutGlassTweaks = entriesWithoutMonochromeTint.filter {
+    /// Clear glass has no opacity, active-only or monochrome tweaks of its own: they are Tinted's.
+    private static let entriesWithoutTintedTweaks = entriesWithoutMonochromeTint.filter {
         $0.page != .sidebar || !["Glass on active items only", "Glass opacity"].contains($0.title)
     }
-
     var results: [SettingsEntry] {
         let glassEnabled = store.settings.liquidGlassSidebarControls && SidebarControlGlass.isSupported
-        guard glassEnabled else { return SettingsSearch.results(for: query, in: Self.entriesWithoutGlassTweaks) }
+        guard glassEnabled else { return SettingsSearch.results(for: query, in: Self.entriesWithoutTintedTweaks) }
+        if store.settings.glassStyle == .clear { return SettingsSearch.results(for: query, in: Self.entriesWithoutTintedTweaks) }
         return SettingsSearch.results(for: query, in: store.settings.sidebarGlassActiveOnly ? SettingsIndex.entries : Self.entriesWithoutMonochromeTint)
     }
     var selectedResult: SettingsEntry? {

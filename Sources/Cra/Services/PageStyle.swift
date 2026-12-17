@@ -135,10 +135,10 @@ final class PageStyle {
 
     /// The page's boost: its stylesheet adopted like the theme data, its script run in the page.
     /// An emptied boost clears what an earlier one adopted. On Cra's Chromium engine its colours go to the engine,
-    /// which draws every colour but the page's images through them, as in Arc (#602); WebKit and CEF pages keep the
+    /// which draws every colour but the page's images through them, as in Arc (#602); WebKit pages keep the
     /// stylesheet's filter.
     func applyBoost(to browser: CraBrowser, clearing: Bool = true) {
-        let engineTints = Boost.engineDrawsTint(chromiumEngine: EngineFramework.isChromiumEngine, webKitPage: browser is WebKitBrowser)
+        let engineTints = Boost.engineDrawsTint(webKitPage: browser is WebKitBrowser)
         let boost = BrowserManager.boostFor?(browser.currentURL, engineTints)
         // A new document has nothing adopted: no call unless there is a boost to put on it.
         guard boost != nil || clearing else { return }
