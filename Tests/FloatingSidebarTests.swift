@@ -1815,8 +1815,10 @@ extension FloatingSidebarTests {
         expect(points.count == 5 && WindowColourProbe.colours(in: probe.contentView!, at: []) == nil,
                "fivePoints produces five samples and empty points returns nil")
         let multi = WindowColourProbe.colours(in: probe.contentView!, at: points)
-        expect(multi == nil || (multi?.count == 5 && multi?.allSatisfy { $0.count == 6 } == true),
-               "multi-point probe returns RRGGBB hex per point (got \(multi?.joined(separator: ",") ?? "nil"))")
+        expect(multi == nil || (multi?.count == 5 && multi?.allSatisfy {
+            $0.range(of: "^(F[0-9A-F]|E[0-9A-F])[0-4][0-9A-F][0-4][0-9A-F]$", options: .regularExpression) != nil
+        } == true),
+               "multi-point probe reads the window's true colour even off screen (got \(multi?.joined(separator: ",") ?? "nil"))")
         probe.orderOut(nil)
     }
 

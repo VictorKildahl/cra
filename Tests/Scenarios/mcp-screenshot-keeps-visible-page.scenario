@@ -4,7 +4,7 @@
 requires screen
 budget rss=900 stalls50=30
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
-cra://debug?windowSize=1700x1000
+cra://debug?windowSize=1160x760
 wait 1
 cra://open?url=file://${FIXTURES}/Pages/screenshot-visible.html
 expect-log loaded file:
@@ -32,5 +32,5 @@ expect-log mcp screenshot loop: image [0-9]+x1280 says [0-9]+x1280; view ([0-9]+
 # 5. Live page must not remain covered after capture (scroll back, change fill colour, and verify live pixel & WindowServer update)
 cra://debug?pageJS=window.scrollTo(0,0);window.setFillColor('rgb(255,102,0)')
 wait 0.5
-cra://debug?pagePixel=unfrozen&x=680&y=490
+cra://debug?pagePixel=unfrozen&x=400&y=300
 expect-log Cra page pixel unfrozen: 255/102/0

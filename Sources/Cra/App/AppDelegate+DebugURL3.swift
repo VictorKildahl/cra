@@ -1036,7 +1036,8 @@ extension AppDelegate {
                     thumbnails += 1
                     self?.main.browsers.captureSnapshot(rt.tabID)
                 }
-                if let expectedHex, s != full, let colours = WindowColourProbe.colours(in: container, at: WindowColourProbe.fivePoints(in: container)) {
+                let probeView = (!rt.browser.isCaptureFrozen && view.window != nil && view.window !== container.window) ? view : container
+                if let expectedHex, s != full, let colours = WindowColourProbe.colours(in: probeView, at: WindowColourProbe.fivePoints(in: probeView)) {
                     shrunkProbes += 1
                     for colour in colours {
                         let d = WindowColourProbe.channelDistance(colour, expectedHex)

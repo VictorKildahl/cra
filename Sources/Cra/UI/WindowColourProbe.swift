@@ -29,22 +29,25 @@ enum WindowColourProbe {
     /// The colours at `points` (in `view.bounds` coordinates) as composited on screen, "RRGGBB"; nil while `view` has no window.
     static func colours(in view: NSView, at points: [NSPoint]) -> [String]? {
         guard let window = view.window, let capture, !view.bounds.isEmpty, !points.isEmpty else { return nil }
-        let top = NSScreen.screens.first?.frame.maxY ?? 0
-        let screenPoints = points.map { window.convertPoint(toScreen: view.convert($0, to: nil)) }
-        let xs = screenPoints.map(\.x), ys = screenPoints.map(\.y)
-        let minX = xs.min()!.rounded(.down), minY = (top - ys.max()!).rounded(.down)
-        let maxX = max(minX + 1, ceil(xs.max()! + 0.001)), maxY = max(minY + 1, ceil(top - ys.min()! + 0.001))
-        let rect = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
-        // kCGWindowListOptionIncludingWindow, kCGWindowImageBoundsIgnoreFraming | kCGWindowImageBestResolution
-        guard let image = capture(rect, 1 << 3, UInt32(window.windowNumber), 1 << 0 | 1 << 3)?.takeRetainedValue() else { return nil }
+        let frame = window.frame
+        guard !frame.isEmpty else { return nil }
+        // CGRectNull captures the window's own backing image regardless of display bounds, so corners overhanging a
+        // display edge or off-screen windows don't read as 000000. kCGWindowListOptionIncludingWindow,
+        // kCGWindowImageBoundsIgnoreFraming | kCGWindowImageBestResolution.
+        guard let image = capture(.null, 1 << 3, UInt32(window.windowNumber), 1 << 0 | 1 << 3)?.takeRetainedValue() else { return nil }
         let rep = NSBitmapImageRep(cgImage: image)
         guard rep.pixelsWide > 0, rep.pixelsHigh > 0 else { return nil }
-        let scaleX = Double(rep.pixelsWide) / Double(rect.width), scaleY = Double(rep.pixelsHigh) / Double(rect.height)
+        let backing = Double(window.backingScaleFactor > 0 ? window.backingScaleFactor : 1)
+        let scale = abs(Double(rep.pixelsWide) - Double(frame.width) * backing) <= min(16, max(4, Double(frame.width) * backing * 0.1))
+            ? backing : Double(rep.pixelsWide) / Double(frame.width)
+        let padX = (Double(rep.pixelsWide) - Double(frame.width) * scale) / 2
+        let padY = (Double(rep.pixelsHigh) - Double(frame.height) * scale) / 2
         var out: [String] = []
-        out.reserveCapacity(screenPoints.count)
-        for sp in screenPoints {
-            let px = min(max(0, Int(((sp.x - rect.minX) * scaleX).rounded(.down))), rep.pixelsWide - 1)
-            let py = min(max(0, Int((((top - sp.y) - rect.minY) * scaleY).rounded(.down))), rep.pixelsHigh - 1)
+        out.reserveCapacity(points.count)
+        for pt in points {
+            let wp = view.convert(pt, to: nil)
+            let px = min(max(0, Int((Double(wp.x) * scale + padX).rounded(.down))), rep.pixelsWide - 1)
+            let py = min(max(0, Int((Double(frame.height - wp.y) * scale + padY).rounded(.down))), rep.pixelsHigh - 1)
             guard let colour = hex(rep.colorAt(x: px, y: py)) else { return nil }
             out.append(colour)
         }

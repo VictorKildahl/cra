@@ -3155,7 +3155,7 @@
 #1420  Tests/FloatingSidebarTests.swift::mixedGroundFinishesAndCancels  a12f33a93333
 #1420  Tests/FloatingSidebarTests.swift::nativeLightMaterialSurvivesSpaceSwipe  0ffed78f4c72
 #1420  Tests/FloatingSidebarTests.swift::sharedGroundFollowsAndSettles  4982caa7143b
-#1420  Tests/FloatingSidebarTests.swift::tintHandoffAndColourProbe  f2859e830f75
+#1420  Tests/FloatingSidebarTests.swift::tintHandoffAndColourProbe  5bb11ed3a69b
 #1420  Tests/Scenarios/floating-open-crossfade-dark.scenario  923e1f2ced80
 #1420  Tests/Scenarios/floating-open-crossfade-empty.scenario  d0ebbcc4e045
 #1420  Tests/Scenarios/floating-sidebar-dark-shared-capture.scenario  5a4cfed17c70
@@ -3916,8 +3916,8 @@
 #1834  Packages/CraCore/Tests/CraCoreTests/PageCaptureFreezeTests.swift::layerScaleAndImageDataDecodeHandleRetina1xAndMalformedPayloads  cc276fa4e54e
 #1834  Packages/CraCore/Tests/CraCoreTests/PageCaptureFreezeTests.swift::preCaptureAndRestoreBarrierRequestsNeverCaptureBeyondViewport  9deddda7cf51
 #1834  Packages/CraCore/Tests/CraCoreTests/PageCaptureFreezeTests.swift::shouldFreezeOnlyOnVisibleNonAgentNonWebKitHosts  cb957bbe2f54
-#1834  Tests/BrowserManagerLifecycleTests.swift::captureFreezeOverlayCase  a2bb7b8b3d45
-#1834  Tests/Scenarios/mcp-screenshot-keeps-visible-page.scenario  31ae1d80e6ff
+#1834  Tests/BrowserManagerLifecycleTests.swift::captureFreezeOverlayCase  5f92c2a87f91
+#1834  Tests/Scenarios/mcp-screenshot-keeps-visible-page.scenario  9b56507cf10d
 #1841  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarUnderSheetTests.swift::aSheetNotAskedFromTheSidebarSendsItAway  0180687e1a4a
 #1841  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarUnderSheetTests.swift::theEdgeWaitsForTheSheet  f180bd160f26
 #1841  Tests/FloatingSidebarTests.swift::aSheetSendsTheSidebarAway  5105cc1865f9
