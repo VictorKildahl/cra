@@ -99,7 +99,7 @@ public enum GlassControlsChoice: String, CaseIterable, Sendable {
     }
 }
 
-/// Clear glass (GlassStyle.clear): what each control and panel draws. The numbers are the look's own; the app only
+/// Clear glass (GlassStyle.clear): what each control draws. The numbers are the look's own; the app only
 /// applies them (SidebarControlGlass, the favorite tiles, ChromeBackground).
 public enum ClearGlass {
     /// The NSGlassEffectView's alphaValue on every control: half strength, so the glass reads as a lens, not a pane.
@@ -157,16 +157,6 @@ public enum ClearGlass {
 
     /// A control's shadows (the address field, the favorites).
     public static func controlShadows(dark: Bool) -> [Shadow] { shadows(scale: 0.5, dark: dark) }
-    /// A panel's shadows (find bar, popovers, the tab switcher, toasts).
-    public static func panelShadows(dark: Bool) -> [Shadow] { shadows(scale: 1.25, dark: dark) }
-
-    /// A panel's glass: regular Liquid Glass tinted with the panel's own colour, nearly opaque, so what it lists reads
-    /// as on any panel while its edge still bends the window behind it. Its corner is 12 pt.
-    public static func panelTint(dark: Bool) -> ArcThemeData.Color {
-        let fill = dark ? RGB(42.0 / 255, 42.0 / 255, 42.0 / 255) : RGB(1, 1, 1)
-        return ArcThemeData.Color(fill, 1 - (1 - min(1, 1.0 * 0.85)) * 0.5)
-    }
-    public static let panelCornerRadius = 12.0
 
     /// Whether a favicon's main colour is colourful enough to lend the open tile its ring and wash; a grey or
     /// near-grey icon gets the neutral ring instead.

@@ -4,7 +4,7 @@
 # tile after the tiles had moved, where autoresizing had carried it; how the glass draws is a manual check
 # (docs/release-checklist.md), the sizes are pinned here.
 budget rss=900 stalls50=40
-seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "translucentSidebar": true, "glassPanels": true, "liquidGlassSidebarControls": true, "glassStyle": "clear", "selectedTabGlow": "full"}
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "translucentSidebar": true, "liquidGlassSidebarControls": true, "glassStyle": "clear", "selectedTabGlow": "full"}
 pace 0.5
 cra://debug?windowSize=1280x800
 cra://debug?reduceTransparency=off

@@ -70,40 +70,6 @@ import Testing
         let control = ClearGlass.controlShadows(dark: true)
         #expect(control == [.init(drop: 1, radius: 4, alpha: 0.10), .init(drop: 0.5, radius: 1, alpha: 0.08)])
         #expect(ClearGlass.controlShadows(dark: false).map(\.alpha) == [0.05, 0.04])
-        let panel = ClearGlass.panelShadows(dark: true)
-        #expect(panel == [.init(drop: 2.5, radius: 10, alpha: 0.10), .init(drop: 1.25, radius: 2.5, alpha: 0.08)])
-    }
-
-    /// A panel's glass is its own colour at 92.5 %.
-    @Test func panelTint() {
-        #expect(close(ClearGlass.panelTint(dark: true).alpha, 0.925) && close(ClearGlass.panelTint(dark: false).alpha, 0.925))
-        #expect(ClearGlass.panelTint(dark: false).rgb == RGB(1, 1, 1))
-        #expect(close(ClearGlass.panelTint(dark: true).rgb.r * 255, 42) && close(ClearGlass.panelTint(dark: true).rgb.b * 255, 42))
-    }
-
-    /// Under clear glass a panel is Liquid Glass in its own colour; the command bar and the tab card stay solid, and
-    /// Tinted keeps the space's colour.
-    @Test func clearPanels() {
-        var s = AppSettings()
-        s.translucentSidebar = true
-        s.glassPanels = true
-        s.liquidGlassSidebarControls = true
-        s.glassStyle = .clear
-        for surface in ChromeSurface.allCases where surface.isPanel {
-            let look = SurfaceLook.resolve(surface, settings: s, theme: nil, dark: true, reduceTransparency: false, liquidGlassAvailable: true)
-            if surface == .commandBar || surface == .hoverCard {
-                #expect(look == .arc, "\(surface)")
-            } else {
-                #expect(look == .liquidGlass(.init(style: .regular, tint: ClearGlass.panelTint(dark: true), opacity: 1, dark: true)), "\(surface)")
-            }
-        }
-        let toolbar = SurfaceLook.resolve(.toolbar, settings: s, theme: nil, dark: true, reduceTransparency: false, liquidGlassAvailable: true)
-        if case .backdrop = toolbar {} else { Issue.record("the toolbar stays the window's backdrop: \(toolbar)") }
-        let reduced = SurfaceLook.resolve(.findBar, settings: s, theme: nil, dark: true, reduceTransparency: true, liquidGlassAvailable: true)
-        if case .backdrop(let b) = reduced { #expect(b.isFlat) } else { Issue.record("flat under Reduce transparency") }
-        s.glassStyle = .tinted
-        let tinted = SurfaceLook.resolve(.findBar, settings: s, theme: nil, dark: true, reduceTransparency: false, liquidGlassAvailable: true)
-        if case .liquidGlass(let g) = tinted { #expect(g.tint != ClearGlass.panelTint(dark: true)) } else { Issue.record("Tinted stays Liquid Glass") }
     }
 
     /// The open favorite's ring and wash come from its icon: a colourful one wears the blurred icon as its ring, any
