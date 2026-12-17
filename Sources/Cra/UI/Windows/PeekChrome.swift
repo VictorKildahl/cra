@@ -641,24 +641,18 @@ final class PeekTransition {
         run(Self.samples(d) { PeekLayout.opening(from: self.source, to: self.cardFrame, at: $0) }, duration: d, keepEnd: false, done: done)
     }
 
-    /// Return the same card to its origin, from the last position drawn during a swipe.
-    func close(to target: PeekLayout.CloseTarget, done: @escaping () -> Void) {
+    /// The card back into its link (or out to the area), from where it is or where a swipe left it; returns how long
+    /// the motion runs.
+    @discardableResult
+    func close(to target: PeekLayout.CloseTarget, done: @escaping () -> Void) -> Double {
         let start = swipeMoment ?? .init(frame: cardFrame, sourceOpacity: 0, buttonsOpacity: 1)
         let lead = swipeMoment == nil ? Self.lead : 1.0 / 60
-        switch target {
-        case .link(let rect):
-            let duration = PeekLayout.originCloseDuration
-            run(Self.samples(duration) { PeekLayout.closingToOrigin(from: start, to: rect, at: $0) },
-                duration: duration, keepEnd: true, lead: lead, done: done)
-        case .area(let rect):
-            let scale = PeekLayout.closeToAreaDuration
-            let duration = PeekLayout.closeDuration(scale: scale)
-            run(Self.samples(duration) { t in
-                var moment = PeekLayout.closing(from: start.frame, to: rect, at: t, duration: scale)
-                moment.column = start.column
-                return moment
-            }, duration: duration, keepEnd: true, lead: lead, done: done)
-        }
+        // Arc's 0.16 s into the link or the area; from a swipe, eased from where it left the card (#1757).
+        let swiped = swipeMoment != nil
+        let duration = PeekLayout.closeDuration(to: target, swiped: swiped)
+        run(Self.samples(duration) { PeekLayout.closing(from: start, to: target, swiped: swiped, at: $0) },
+            duration: duration, keepEnd: true, lead: lead, done: done)
+        return duration
     }
 
     // MARK: Swipe to dismiss (#944)

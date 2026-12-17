@@ -598,6 +598,18 @@ extension AppDelegate {
             }
             return true
         }
+        // devToolsHandle=<label>: "devtools handle <label>: side=… size=… dot=… look=… gap=… moved=…", Arc's handle
+        // between the current page and its docked DevTools (#1762). devToolsHandleDrag=<points>: drag it, towards DevTools
+        // when positive.
+        if let label = dict["devToolsHandle"] {
+            let page = main.currentBrowser?.containerView
+            CraLog.note("devtools handle \(label): \(page.map(EmbeddedDevTools.debugHandle(page:)) ?? "none")")
+            return true
+        }
+        if let d = dict["devToolsHandleDrag"].flatMap(Double.init), let page = main.currentBrowser?.containerView {
+            EmbeddedDevTools.debugDragHandle(page: page, by: CGFloat(d))
+            return true
+        }
         if let label = dict["devToolsShown"] {
             for (i, l) in littleWindows.enumerated() { CraLog.note("little devtools \(label): little\(i) \(l.debugDevTools)") }
             // drawn: the frontend draws in Cra's window, which then holds the layer its frames come in

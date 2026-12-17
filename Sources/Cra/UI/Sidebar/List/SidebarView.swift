@@ -112,6 +112,8 @@ final class SidebarView: NSView {
     var debugURLFieldLook: String { topBar.debugURLFieldLook }
     /// Scenarios (#1492): the URL field's slides since the last readout.
     func debugTakeURLFieldSlides() -> String { topBar.debugTakeURLFieldSlides() }
+    /// Scenarios (#1748): the URL field's buttons as they come and go, after the header's update when `refresh` asks.
+    func debugURLFieldReveal(refresh: Bool) -> String { topBar.debugURLFieldReveal(refresh: refresh) }
     /// Scenarios (#1489): the fade over a long address.
     var debugURLFieldFade: String { topBar.debugURLFieldFade }
     var debugURLFieldLock: String { topBar.debugURLFieldLock }
@@ -219,7 +221,8 @@ final class SidebarView: NSView {
         pager.wantsLayer = true
         trayMask.startPoint = CGPoint(x: 0.5, y: 0)
         trayMask.endPoint = CGPoint(x: 0.5, y: 1)
-        for v in [topBar, pager, player, trayHost, bannerHost, dock, newSpacePlus] as [NSView] { tabs.addSubview(v) }
+        // The downloads list stands over the player and the banner, which it covers while open (#1747).
+        for v in [topBar, pager, player, bannerHost, trayHost, dock, newSpacePlus] as [NSView] { tabs.addSubview(v) }
         addSubview(tabs)
         newSpacePlus.ink = SidebarColors(palette).textPrimary
         ui.observeNewSpacePull { [weak self] in
@@ -465,16 +468,53 @@ final class SidebarView: NSView {
     /// `MusicNotes.overhang` above the top favorites for notes to rise under the URL field.
     private func updateTrayMask(open: Bool, rows: Int) {
         let h = max(pager.bounds.height, 1)
-        let clearTop = max(0, h - DownloadsTrayMetrics.listHeight(rows: rows) - 1)
+        // The list ends below the pager by the player's and the banner's room, which it covers (#1747): the
+        // mask reaches down as far, so the fade stays measured from the list's first row.
+        let below = max(0, CGFloat(DownloadsTrayPlacement.listBottom(dockTop: Double(dock.frame.minY), playerHeight: Double(player.restHeight),
+                                                                     bannerHeight: Double(bannerHeight))) - pager.frame.maxY)
+        let clearTop = max(0, h + below - DownloadsTrayMetrics.listHeight(rows: rows) - 1)
         let fadeTop = max(0, clearTop - DownloadsTrayMetrics.fade)
         let over = MusicNotes.overhang
+        let total = h + below + over
         let opaque = NSColor.black.cgColor, clear = NSColor.clear.cgColor
         // Its size follows the column at once; only the fade eases (PagerMask, #679).
-        PagerMask.place(trayMask, frame: NSRect(x: 0, y: -over, width: pager.bounds.width, height: pager.bounds.height + over),
-                        locations: [0, NSNumber(value: Double((fadeTop + over) / (h + over))), NSNumber(value: Double((clearTop + over) / (h + over))), 1],
+        PagerMask.place(trayMask, frame: NSRect(x: 0, y: -over, width: pager.bounds.width, height: total),
+                        locations: [0, NSNumber(value: Double((fadeTop + over) / total)), NSNumber(value: Double((clearTop + over) / total)), 1],
                         colors: open ? [opaque, opaque, clear, clear] : [opaque, opaque, opaque, opaque], opening: open)
         if pager.layer?.mask !== trayMask { pager.layer?.mask = trayMask }
         trayHost.isHidden = rows == 0
+        coverBelowList(open && rows > 0)
+    }
+
+    /// Whether the open downloads list covers the player and the banner.
+    private var listCovers = false
+
+    /// Arc's list shade covers everything above the Library button (#1747): the player and the banner
+    /// fade out with the tab list as it opens, then hide so they take no clicks, and come back as it closes.
+    private func coverBelowList(_ covers: Bool) {
+        guard covers != listCovers else { return }
+        listCovers = covers
+        let below = [player, bannerHost] as [NSView]
+        if !covers { for v in below { v.isHidden = false } }
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = covers ? 0.18 : 0.13
+            if !covers { ctx.timingFunction = CAMediaTimingFunction(name: .easeOut) }
+            for v in below { v.animator().alphaValue = DownloadsTrayPlacement.showsBelowList(listOpen: covers) ? 1 : 0 }
+        } completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.listCovers else { return }
+                for v in below { v.isHidden = true }
+            }
+        }
+    }
+
+    /// For `cra://debug?downloadsTray` (#1747): where the list ends against the dock, and whether the
+    /// player and the banner show.
+    var debugTrayCover: String {
+        let rowsBottom = trayHost.frame.maxY - trayHost.reach
+        let shows: (NSView) -> String = { $0.isHidden || $0.alphaValue < 0.01 ? "hidden" : String(format: "%.2f", Double($0.alphaValue)) }
+        return String(format: "list ends %.0f above the dock; player %@ banner %@ (banner %.0f pt)", Double(dock.frame.minY - rowsBottom),
+                      shows(player), shows(bannerHost), Double(bannerHeight))
     }
 
     /// The Library takes over the column: in from a little to the left, out to the left past its
@@ -706,10 +746,13 @@ final class SidebarView: NSView {
         creationHost?.frame = NSRect(origin: .zero, size: creationFrame.size).offsetBy(dx: creationPull * b.width, dy: 0)
         let rows = DownloadHistory.shared.recent(incognito: ui.isIncognito).count
         let trayH = DownloadsTrayMetrics.listHeight(rows: rows) + 4
+        // Where the list area ends with no player and no banner: the list covers them (#1747).
+        let trayBottom = CGFloat(DownloadsTrayPlacement.listBottom(dockTop: Double(dock.frame.minY), playerHeight: Double(player.restHeight),
+                                                                   bannerHeight: Double(bannerHeight)))
         // Down to the Library button: the way up to the list from there keeps it open (#575).
         let libraryTop = dock.frame.minY + (dockH - SpaceDockView.librarySide) / 2
-        trayHost.reach = max(0, libraryTop - pager.frame.maxY)
-        trayHost.frame = NSRect(x: 0, y: pager.frame.maxY - trayH, width: b.width, height: trayH + trayHost.reach)
+        trayHost.reach = max(0, libraryTop - trayBottom)
+        trayHost.frame = NSRect(x: 0, y: trayBottom - trayH, width: b.width, height: trayH + trayHost.reach)
         // A strip at the column's right edge, as tall as the column.
         newSpacePlus.frame = NSRect(x: b.width - NewSpaceSwipe.stripWidth, y: 0, width: NewSpaceSwipe.stripWidth, height: b.height)
         updateTrayMask(open: ui.downloadsListOpen, rows: rows)
@@ -839,6 +882,12 @@ final class SidebarTopBarView: NSView {
     var debugURLFieldShows: String { pill.isHidden ? "hidden" : pill.shownText }
 
     func debugTakeURLFieldSlides() -> String { pill.isHidden ? "hidden" : pill.debugTakeSlides() }
+    /// The field's buttons as they come and go (#1748); `refresh` runs the header's update first, as any change it watches
+    /// does: one while the buttons faded out cut them and the address's mask away at once.
+    func debugURLFieldReveal(refresh: Bool) -> String {
+        if refresh { apply() }
+        return pill.isHidden ? "hidden" : pill.debugReveal
+    }
     var debugURLFieldFade: String { pill.isHidden ? "hidden" : pill.debugFade }
     /// Scenarios (#1737): the red lock before an http address off this Mac.
     var debugURLFieldLock: String { pill.isHidden ? "hidden" : pill.debugLock() }
@@ -1714,6 +1763,15 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         needsLayout = true
     }
 
+    /// Scenarios (#1748): the buttons "shown" (or fading in), "leaving" (fading out, the address still cut short for
+    /// them) or "hidden", and whether the address is cut short.
+    var debugReveal: String {
+        let layer = accessoryStrip.layer
+        let fading = layer?.animation(forKey: SidebarHoverFade.key) != nil
+        let phase = (layer?.opacity ?? 1) > 0 ? "shown" : fading && !accessories.isEmpty ? "leaving" : "hidden"
+        return "field=\(phase) masked=\(accessories.isEmpty ? 0 : 1)"
+    }
+
     private func showAccessoryStrip(_ on: Bool, animated: Bool) {
         accessoryStrip.takesPointer = on
         guard let layer = accessoryStrip.layer else {
@@ -1721,8 +1779,10 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             return
         }
         let target: Float = on ? 1 : 0
-        // A model refresh while it appears leaves the fade on the strip in place.
-        if layer.opacity == target && (on || animated) { return }
+        // A model refresh while it appears leaves the fade on the strip in place, and one while it leaves too: Arc's buttons
+        // fade out over the address and only then does its mask come off (#1748). The header's update runs on any change
+        // it watches, and one as the pointer left cut the buttons and the mask away in the same frame.
+        if layer.opacity == target && (on || animated || layer.animation(forKey: SidebarHoverFade.key) != nil) { return }
         let shown = layer.presentation()?.opacity ?? layer.opacity
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -2945,8 +3005,8 @@ final class LibraryButtonView: NSView {
         var bin: UInt32?
     }
 
-    /// The badge follows every running download together; when the last one ends, a check if the
-    /// bin's download finished with a file, else it just goes.
+    /// The badge follows every running download together; when the last one ends it goes, as Arc's
+    /// does, with no check for a finished file (#1747).
     private func observeProgress() {
         observeChanges(of: { [ui] in Progress(running: DownloadHistory.shared.progress(incognito: ui.isIncognito), bin: ui.recentDownload?.id) }) { [weak self] p in
             guard let self else { return }
@@ -3041,6 +3101,14 @@ final class LibraryButtonView: NSView {
             guard let self else { return }
             done(self.glyph.readout)
         }
+    }
+
+    /// Scenarios (`cra://debug?downloadBadge=…`, #1747): the badge through a download that runs and then finishes with a
+    /// file, and whether it shows a check as it goes.
+    func debugFinishBadge() -> String {
+        badge.show(progress: 0.5, finished: false)
+        badge.show(progress: nil, finished: true)
+        return badge.showsCheck ? "finished with a check" : "finished with no check"
     }
 
     /// For `cra://debug?downloadState`: whether the bin is up, and what a press on its right edge

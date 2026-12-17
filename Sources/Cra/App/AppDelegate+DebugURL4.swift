@@ -272,6 +272,19 @@ extension AppDelegate {
             CraLog.note("command bar edit: query=\(main.commandBar.query.debugDescription) field=\(editor.string.debugDescription) suffix=\(editor.selectedRange().length)")
             return true
         }
+        // commandBarMark=<text>: an input method's text not yet confirmed (marked, underlined), as Japanese typing sets it,
+        // at the caret; commandBarMark=commit&text=<text> confirms it as the input method does on Return (#1803).
+        if let input = dict["commandBarMark"], let editor = main.commandPanel.firstResponder as? NSTextView {
+            if input == "commit" {
+                editor.insertText(dict["text"] ?? "", replacementRange: editor.markedRange())
+            } else {
+                let length = (input as NSString).length
+                editor.setMarkedText(input, selectedRange: NSRange(location: length, length: 0),
+                                     replacementRange: editor.hasMarkedText() ? editor.markedRange() : NSRange(location: NSNotFound, length: 0))
+            }
+            CraLog.note("command bar mark: query=\(main.commandBar.query.debugDescription) field=\(editor.string.debugDescription) marked=\(editor.hasMarkedText() ? 1 : 0)")
+            return true
+        }
         if let label = dict["commandBarField"] {
             CraLog.note("command bar field \(label): \(main.commandBar.previewText ?? main.commandBar.query)")
             return true

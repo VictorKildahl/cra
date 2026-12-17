@@ -174,6 +174,24 @@ final class DownloadsTrayView: NSView {
         return "reach=\(Int(reach.rounded())) holds=\(holdsMid && holdsButton) press=\(hit === self || hit?.isDescendant(of: self) == true ? "the list" : hit.map { String(describing: type(of: $0)) } ?? "nothing")"
     }
 
+    /// For `cra://debug?downloadsTray=…&running=1|cancel` (#1747): the first running, cancelled or failed row's picture
+    /// and ✕; `cancel` first clicks its ✕.
+    func debugLiveRow(_ action: String) -> String {
+        guard let r = rows.first(where: \.isLive) else { return "live row=none" }
+        let pressed = action == "cancel" ? (r.debugPressCancel() ? " pressed" : " no cancel") : ""
+        return "live row:\(pressed) \(r.pictureReadout)"
+    }
+
+    /// For `cra://debug?downloadsTray=…&drag=<png path>` (#1747): the first finished row's drag image, written out, and
+    /// its size against the row's card.
+    func debugDragImage(to path: String) -> String {
+        guard let r = rows.first(where: { !$0.isLive }), let image = r.dragImage() else { return "drag=none" }
+        if let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+            try? png.write(to: URL(fileURLWithPath: path))
+        }
+        return String(format: "drag=row %.0fx%.0f", Double(image.size.width), Double(image.size.height))
+    }
+
     /// For `cra://debug?downloadsTray=…&row=hover|press|release|leave` (#896): the first row as AppKit
     /// would leave it after that pointer event, and its fill.
     func debugFirstRow(_ action: String?) -> String {
@@ -205,6 +223,9 @@ private final class DownloadsTrayRowView: NSView, NSDraggingSource {
     }
     var now = Date() { didSet { refreshAge() } }
     private let thumb = NSView()
+    /// A running download's progress badge in the picture's place, and its ✕ (#1747).
+    private let badge = DownloadProgressBadgeView(side: DownloadBin.rowBadgeSize)
+    private let cancel = DownloadsTrayCancelButton()
     private let name = NSTextField.sidebarLabel(size: 14)
     private let age = NSTextField.sidebarLabel(size: 12)
     private var downAt: NSPoint?
@@ -236,9 +257,17 @@ private final class DownloadsTrayRowView: NSView, NSDraggingSource {
         thumb.layer?.masksToBounds = true
         thumb.layer?.contentsGravity = .resizeAspectFill
         addSubview(thumb)
+        badge.isHidden = true
+        addSubview(badge)
         name.lineBreakMode = .byTruncatingMiddle
         addSubview(name)
         addSubview(age)
+        cancel.isHidden = true
+        cancel.onPress = { [weak self] in
+            guard case .live(let l)? = self?.listed, l.running else { return }
+            DownloadHistory.shared.control(l.id, .cancel)
+        }
+        addSubview(cancel)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -255,19 +284,33 @@ private final class DownloadsTrayRowView: NSView, NSDraggingSource {
         let ink: NSColor = colors.isDark ? .white : .black
         name.textColor = ink.withAlphaComponent(0.82)
         age.textColor = ink.withAlphaComponent(0.5)
+        cancel.ink = ink.withAlphaComponent(0.5)
+        cancel.boxFill = colors.hoverFill
         refreshCard()
         guard let listed else { return }
         var image: NSImage?
+        let picture: DownloadsTrayRow.Picture
         switch listed {
         case .finished(let e):
             name.stringValue = (e.path as NSString).lastPathComponent
             image = DownloadHistory.shared.thumbnail(for: e.path)
+            picture = .file
         case .live(let l):
-            // Still running, failed or cancelled: the file type's icon, as in the bin before it lands.
+            // Arc's (#1747): running, the Library button's badge; cancelled or failed, nothing.
             name.stringValue = l.name
-            image = NSWorkspace.shared.icon(for: UTType(filenameExtension: (l.name as NSString).pathExtension) ?? .data)
+            picture = DownloadsTrayRow.picture(finished: false, running: l.running)
+            if picture == .badge { badge.set(progress: DownloadList.progress([l]) ?? 0) }
         }
-        if let image {
+        badge.isHidden = picture != .badge
+        let showsCancel: Bool = if case .live(let l) = listed { DownloadsTrayRow.showsCancel(running: l.running) } else { false }
+        if cancel.isHidden == showsCancel {
+            cancel.isHidden = !showsCancel
+            needsLayout = true
+        }
+        if picture != .file {
+            thumb.layer?.contents = nil
+            thumb.layer?.backgroundColor = nil
+        } else if let image {
             // .aspectRatio(contentMode: .fill): the layer fills and crops.
             let scale = window?.backingScaleFactor ?? 2
             var rect = NSRect(x: 0, y: 0, width: DownloadsTrayMetrics.thumbnail, height: DownloadsTrayMetrics.thumbnail)
@@ -281,15 +324,16 @@ private final class DownloadsTrayRowView: NSView, NSDraggingSource {
         refreshAge()
     }
 
-    /// "54 seconds ago", "6 minutes ago"; progress, "Failed to Download" or "Cancelled" (DownloadRow).
+    /// "54 seconds ago", "6 minutes ago"; progress, "Failed to Download" or "Cancelled · from site.com" (DownloadRow).
     private func refreshAge() {
         guard let listed else { return }
         let state: DownloadRow.State
+        var host: String?
         switch listed {
         case .finished(let e): state = .finished(at: e.date)
-        case .live(let l): state = l.row
+        case .live(let l): (state, host) = (l.row, l.host)
         }
-        let s = DownloadRow.subtitle(state, now: now)
+        let s = DownloadRow.subtitle(state, now: now, host: host)
         if age.stringValue != s { age.stringValue = s }
     }
 
@@ -304,6 +348,24 @@ private final class DownloadsTrayRowView: NSView, NSDraggingSource {
         case .pressed: colors.selectedFill
         }
         card.backgroundColor = color.cgColor
+        // Arc's ✕ takes the hover fill in its box while the row is hovered (#1747).
+        cancel.boxShown = listOpen && hovered
+    }
+
+    /// For `cra://debug?downloadsTray=…&running=1` (#1747): what a running row shows in its picture's place and whether it
+    /// has the ✕.
+    var pictureReadout: String {
+        let picture = !badge.isHidden ? "badge \(Int(badge.side))pt" : thumb.layer?.contents != nil ? "file" : "none"
+        return "picture=\(picture) cancel=\(cancel.isHidden ? "none" : "shown")"
+    }
+
+    var isLive: Bool { if case .live? = listed { true } else { false } }
+
+    /// Scenarios (#1747): the ✕, as a click sends it.
+    func debugPressCancel() -> Bool {
+        guard !cancel.isHidden else { return false }
+        cancel.onPress()
+        return true
     }
 
     var fillReadout: String { "\(fill)" }
@@ -327,9 +389,14 @@ private final class DownloadsTrayRowView: NSView, NSDraggingSource {
         let t = DownloadsTrayMetrics.thumbnail, pad = DownloadsTrayRow.pad
         card.frame = bounds.insetBy(dx: pad, dy: 0)
         thumb.frame = NSRect(x: 8, y: pad, width: t, height: t)
+        let b = badge.side
+        badge.frame = NSRect(x: thumb.frame.midX - b / 2, y: thumb.frame.midY - b / 2, width: b, height: b)
+        let box = DownloadsTrayRow.cancelBox
+        cancel.frame = NSRect(x: card.frame.maxX - DownloadsTrayRow.cancelInset - box, y: (bounds.height - box) / 2, width: box, height: box)
         // HStack(spacing: 13); VStack(spacing: -1) of 17 + 15 with 1 pt on top, centred. The name ends
-        // 8 pt inside the hover card, as it starts 8 pt in from the card's thumbnail.
-        let x = 8 + t + 13, w = max(0, card.frame.maxX - 8 - x)
+        // 8 pt inside the hover card, as it starts 8 pt in from the card's thumbnail, or before the ✕.
+        let end = cancel.isHidden ? card.frame.maxX : cancel.frame.minX
+        let x = 8 + t + 13, w = max(0, end - 8 - x)
         let top = pad + (t - 32) / 2 + 1
         name.frame = NSRect(x: x - SidebarText.inset, y: top, width: w + 2 * SidebarText.inset, height: 17)
         age.frame = NSRect(x: x - SidebarText.inset, y: top + 16, width: w + 2 * SidebarText.inset, height: 15)
@@ -350,8 +417,14 @@ private final class DownloadsTrayRowView: NSView, NSDraggingSource {
         guard hypot(p.x - start.x, p.y - start.y) > 3 else { return }
         downAt = nil
         let item = NSDraggingItem(pasteboardWriter: URL(fileURLWithPath: entry.path) as NSURL)
-        let image = DownloadHistory.shared.thumbnail(for: entry.path) ?? NSWorkspace.shared.icon(forFile: entry.path)
-        item.setDraggingFrame(thumb.frame, contents: image)
+        // Arc drags the row as it looks under the pointer, its hover card, picture, name and age (#1747); Cra dragged
+        // the picture alone.
+        if let image = dragImage() {
+            item.setDraggingFrame(card.frame, contents: image)
+        } else {
+            let image = DownloadHistory.shared.thumbnail(for: entry.path) ?? NSWorkspace.shared.icon(forFile: entry.path)
+            item.setDraggingFrame(thumb.frame, contents: image)
+        }
         beginDraggingSession(with: [item], event: event, source: self)
     }
 
@@ -370,6 +443,30 @@ private final class DownloadsTrayRowView: NSView, NSDraggingSource {
         return menu.items.isEmpty ? nil : menu
     }
 
+    /// The row's hover card as it shows under the pointer, with its picture, name and age: Arc's drag image (#1747).
+    func dragImage() -> NSImage? {
+        guard let layer, card.frame.width > 0, card.frame.height > 0 else { return nil }
+        let scale = window?.backingScaleFactor ?? 2
+        let size = card.frame.size
+        guard let ctx = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8,
+                                  bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        // Drawn in the hover card's fill, whatever the press shows in place.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let fill = card.backgroundColor
+        card.backgroundColor = colors.hoverFill.cgColor
+        ctx.scaleBy(x: scale, y: scale)
+        // The row is flipped (y down); the bitmap's y goes up.
+        ctx.translateBy(x: -card.frame.minX, y: size.height + card.frame.minY)
+        ctx.scaleBy(x: 1, y: -1)
+        layer.render(in: ctx)
+        card.backgroundColor = fill
+        CATransaction.commit()
+        guard let cg = ctx.makeImage() else { return nil }
+        return NSImage(cgImage: cg, size: size)
+    }
+
     /// Dragged out, the row stays picked until the drop (#896).
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
         pressed = false
@@ -378,6 +475,59 @@ private final class DownloadsTrayRowView: NSView, NSDraggingSource {
 
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
         context == .outsideApplication ? [.copy, .generic] : .copy
+    }
+}
+
+/// Arc's ✕ on a running download's row (#1747): a 10 pt cross in the age line's grey, in a 24 pt box with 6 pt
+/// corners that takes the hover fill while the row is hovered. A click cancels the download.
+@MainActor
+private final class DownloadsTrayCancelButton: NSView {
+    var onPress: () -> Void = {}
+    var ink = NSColor.white.withAlphaComponent(0.5) { didSet { glyph.contentTintColor = ink } }
+    var boxFill = NSColor.clear { didSet { refresh() } }
+    var boxShown = false { didSet { if boxShown != oldValue { refresh() } } }
+    private let glyph = NSImageView()
+    private var down = false
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerRadius = DownloadsTrayRow.cancelCorner
+        layer?.cornerCurve = .continuous
+        glyph.imageScaling = .scaleNone
+        glyph.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: DownloadsTrayRow.cancelGlyph + 2, weight: .regular))
+        glyph.contentTintColor = ink
+        addSubview(glyph)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel("Cancel Download")
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    private func refresh() {
+        layer?.backgroundColor = boxShown ? boxFill.cgColor : nil
+    }
+
+    override func layout() {
+        super.layout()
+        glyph.frame = bounds
+    }
+
+    override func mouseDown(with event: NSEvent) { down = true }
+
+    override func mouseUp(with event: NSEvent) {
+        defer { down = false }
+        guard down, bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+        onPress()
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        onPress()
+        return true
     }
 }
 

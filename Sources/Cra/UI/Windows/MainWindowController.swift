@@ -1553,7 +1553,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             DownloadHistory.shared.report(id: download.identifier, name: name, path: download.fullPath, received: download.receivedBytes,
                                           total: download.totalBytes, percent: download.percent, complete: download.state == .complete,
                                           cancelled: download.state == .cancelled, failed: download.state == .interrupted,
-                                          paused: download.paused, incognito: isIncognito)
+                                          paused: download.paused, incognito: isIncognito, url: download.url)
         }
         updateRecentDownload(download)
         if download.state == .cancelled || download.state == .interrupted || (download.state == .complete && download.fullPath.isEmpty) {

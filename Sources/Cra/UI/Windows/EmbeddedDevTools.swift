@@ -15,6 +15,8 @@ enum EmbeddedDevTools {
     final class Holder: NSView {
         /// The window the views came from.
         weak var home: NSWindow?
+        /// The page's browser, whose frontend these are: the handle beside the page resizes DevTools through it.
+        weak var browser: CraBrowser?
         override var isFlipped: Bool { true }
 
         override func layout() {
@@ -33,10 +35,11 @@ enum EmbeddedDevTools {
 
     /// The frontend of DevTools window `w`, in `area` right under `page` (else under all of the area's views).
     @discardableResult
-    static func embed(_ w: NSWindow, in area: NSView, below page: NSView? = nil) -> Holder? {
+    static func embed(_ w: NSWindow, in area: NSView, below page: NSView? = nil, browser: CraBrowser? = nil) -> Holder? {
         guard let cv = w.contentView else { return nil }
         let holder = holders.object(forKey: w) ?? Holder()
         holder.home = w
+        if let browser { holder.browser = browser }
         holders.setObject(holder, forKey: w)
         holder.wantsLayer = true
         if !cv.subviews.isEmpty {
@@ -63,6 +66,7 @@ enum EmbeddedDevTools {
     /// Out of the card it was in: the frontend's views back in their window (to undock, or for a tab no card shows).
     static func restore(_ w: NSWindow) {
         guard let holder = holders.object(forKey: w), let cv = w.contentView else { return }
+        removeHandle(beside: holder)
         holder.removeFromSuperview()
         for v in holder.subviews {
             cv.addSubview(v)
@@ -73,7 +77,14 @@ enum EmbeddedDevTools {
 
     /// Out of the card while its tab isn't shown there; the views stay in the holder.
     static func park(_ w: NSWindow) {
-        holders.object(forKey: w)?.removeFromSuperview()
+        guard let holder = holders.object(forKey: w) else { return }
+        removeHandle(beside: holder)
+        holder.removeFromSuperview()
+    }
+
+    /// The handle goes with the frontend it stood beside (#1762).
+    private static func removeHandle(beside holder: Holder) {
+        if let area = holder.superview { handle(in: area)?.removeFromSuperview() }
     }
 
     static func holder(of w: NSWindow?) -> Holder? { w.flatMap { holders.object(forKey: $0) } }
@@ -101,7 +112,7 @@ enum EmbeddedDevTools {
               page.superview === area else { return nil }
         // DevTools' own part of the area: beside the page (right, left) or under or over it (bottom, top).
         guard let dev = devToolsRect(holder, page: page) else { return nil }
-        let p = page.frame
+        let p = pageRoom(page)
         let edge: NSPoint
         if abs(dev.maxY - p.minY) < 0.5 { edge = NSPoint(x: dev.midX, y: dev.maxY - 2) }        // under the page
         else if abs(dev.minY - p.maxY) < 0.5 { edge = NSPoint(x: dev.midX, y: dev.minY + 2) }   // over it
@@ -119,7 +130,7 @@ enum EmbeddedDevTools {
 
     /// DevTools' own part of the area beside the page (the frontend's minus the page's), nil when the page fills it.
     static func devToolsRect(_ holder: Holder, page: NSView) -> NSRect? {
-        let h = holder.frame, p = page.frame
+        let h = holder.frame, p = pageRoom(page)
         if p.height < h.height - 1 {
             return p.minY > h.minY + 0.5 ? NSRect(x: h.minX, y: h.minY, width: h.width, height: p.minY - h.minY)
                                          : NSRect(x: h.minX, y: p.maxY, width: h.width, height: h.maxY - p.maxY)
@@ -145,15 +156,99 @@ enum EmbeddedDevTools {
         }
     }
 
+    /// The page's size along the split when cra://debug?devToolsHandleDrag= last dragged the handle.
+    private static var widthBeforeDrag: CGFloat?
+
+    /// For cra://debug?devToolsHandle (#1762): "side=<side> size=<w>x<h> dot=<d> look=dark|light gap=<pt> moved=<pt>",
+    /// the handle beside the page: gap from the page's edge to the strip's, and how far the page's edge moved since the
+    /// last devToolsHandleDrag. "none" without one.
+    static func debugHandle(page: NSView) -> String {
+        guard let area = page.superview, let h = handle(in: area), let split = h.split else { return "none" }
+        let p = page.frame, f = h.frame
+        let along: CGFloat = split.side == .right || split.side == .left ? p.width : p.height
+        let gap: CGFloat
+        switch split.side {
+        case .right: gap = f.minX - p.maxX
+        case .left: gap = p.minX - f.maxX
+        case .bottom: gap = p.minY - f.maxY
+        case .top: gap = f.minY - p.maxY
+        }
+        let dot = h.layer?.sublayers?.last?.frame.width ?? 0
+        let moved = widthBeforeDrag.map { String(format: "%.0f", along - $0) } ?? "none"
+        return String(format: "side=%@ size=%.0fx%.0f dot=%.0f look=%@ gap=%.0f moved=%@", split.side.rawValue, f.width, f.height, dot,
+                      h.isDark ? "dark" : "light", gap, moved)
+    }
+
+    /// For cra://debug?devToolsHandleDrag=<points>: a press in the middle of the handle, a drag of that many points
+    /// (towards DevTools when positive) in steps, and the release, through the window as AppKit delivers real ones.
+    static func debugDragHandle(page: NSView, by distance: CGFloat) {
+        guard let area = page.superview, let h = handle(in: area), let split = h.split, let window = area.window else { return }
+        let horizontal = split.side == .right || split.side == .left
+        widthBeforeDrag = horizontal ? page.frame.width : page.frame.height
+        let sign: CGFloat = split.side == .right || split.side == .top ? 1 : -1
+        let start = area.convert(NSPoint(x: h.frame.midX, y: h.frame.midY + 37), to: nil)
+        let steps = 8
+        func send(_ type: NSEvent.EventType, _ d: CGFloat) {
+            let p = horizontal ? NSPoint(x: start.x + sign * d, y: start.y) : NSPoint(x: start.x, y: start.y + sign * d)
+            guard let e = NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                                             pressure: type == .leftMouseUp ? 0 : 1) else { return }
+            window.sendEvent(e)
+        }
+        send(.leftMouseDown, 0)
+        for i in 1...steps { send(.leftMouseDragged, distance * CGFloat(i) / CGFloat(steps)) }
+        send(.leftMouseUp, distance)
+    }
+
     /// Lays out `area`'s page views in `page` and, with a frontend in the area, the frontend over all of `page` and the
     /// page views over the room it left (`placeholder`; all of `page` until the frontend reports one).
     static func place(in area: NSView, page: NSRect, placeholder: DevToolsPlaceholder?) {
         guard let holder = holder(in: area) else {
-            EmbeddedPages.place(area.subviews, in: page)
+            handle(in: area)?.removeFromSuperview()
+            EmbeddedPages.place(area.subviews.filter { !($0 is DevToolsHandleView) }, in: page)
             return
         }
         if holder.frame != page { holder.frame = page }
-        let pageViews = area.subviews.filter { $0 !== holder }
-        EmbeddedPages.place(pageViews, in: placeholder?.pageRect(in: page) ?? page)
+        let pageViews = area.subviews.filter { $0 !== holder && !($0 is DevToolsHandleView) }
+        let room = placeholder?.pageRect(in: page) ?? page
+        // Arc's handle between the page and DevTools (#1762): the page gives up its share of the room to it.
+        let split = DevToolsHandle.split(room: room, frontend: page)
+        EmbeddedPages.place(pageViews, in: split?.page ?? room)
+        placeHandle(split, in: area)
+    }
+
+    /// The handle in `area` (above the frontend), or none.
+    static func handle(in area: NSView) -> DevToolsHandleView? { area.subviews.lazy.compactMap { $0 as? DevToolsHandleView }.first }
+
+    /// The handle at `split` in `area`, above the frontend; none without a split.
+    static func placeHandle(_ split: DevToolsHandle.Split?, in area: NSView) {
+        guard let split else {
+            handle(in: area)?.removeFromSuperview()
+            return
+        }
+        let h = handle(in: area) ?? {
+            let h = DevToolsHandleView()
+            area.addSubview(h, positioned: .above, relativeTo: nil)
+            return h
+        }()
+        if area.subviews.last !== h { area.addSubview(h, positioned: .above, relativeTo: nil) }
+        let holder = holder(in: area)
+        h.frontend = holder?.frame ?? .zero
+        h.onResize = { [weak holder] size in holder?.browser?.executeJavaScript(resizeScript(size), inDevTools: true) }
+        h.split = split
+        if h.frame != split.handle { h.frame = split.handle }
+    }
+
+    /// The frontend's own call when its divider is dragged: its sidebar (DevTools) to `size` points, within its limits
+    /// and remembered (AdvancedApp's root SplitWidget, which InspectorView names its owner split).
+    static func resizeScript(_ size: CGFloat) -> String {
+        "import('./ui/legacy/legacy.js').then(function(m){var s=m.InspectorView.InspectorView.instance().ownerSplit();"
+            + "if(s)s.setSidebarSize(\(Int(size)))})"
+    }
+
+    /// The page with the handle beside it: the room the frontend left it.
+    static func pageRoom(_ page: NSView) -> NSRect {
+        guard let area = page.superview, let split = handle(in: area)?.split else { return page.frame }
+        return split.room
     }
 }

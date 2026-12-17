@@ -1,0 +1,16 @@
+# Arc's downloads list names a cancelled download's site under it ("Cancelled · from httpcan.org"), and Cra wrote
+# only "Cancelled" (GitHub #1747). The row now keeps the host of the address the download came from; CraCore's
+# DownloadRow test writes the line for a named site. ${TRICKLE} is on 127.0.0.1, an address, which names no site:
+# the host is kept and the line stays "Cancelled".
+# promise: #1747
+home
+budget rss=600 stalls50=5
+cra://open?url=${TRICKLE}/trickle.bin
+wait 2
+cra://debug?downloadState=started&until=progress&hosts=1
+expect-log download state started: running=true .* hosts=\["127\.0\.0\.1"\]
+cra://debug?download=cancel
+expect-log download control: cancel
+wait 1
+cra://debug?downloadState=cancelled&hosts=1
+expect-log download state cancelled: running=false progress=none rows=\["Cancelled"\] .* hosts=\["127\.0\.0\.1"\]

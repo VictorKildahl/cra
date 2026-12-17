@@ -168,10 +168,13 @@ enum SidebarSymbols {
     }
 }
 
+/// For scenarios (cra://debug?refreshSwap, #1733): the last ↻ ⇄ ✕ swap's duration and curve.
+@MainActor enum SymbolSwapLog { static var last = "none" }
+
 extension NSImageView {
-    /// Arc's refresh ⇄ stop swap, fitted frame by frame to a 120 fps capture of Arc 1.170 (30 Oct): over
-    /// ~90 ms the old glyph fades while shrinking to 0.7 and the new one fades in growing from 0.7,
-    /// both easing in and out. (The system's Replace transition un-draws arrow.clockwise over 0.8 s.)
+    /// Arc's refresh ⇄ stop swap (RefreshButton.swapDuration, #1733): the old glyph fades while shrinking to 0.7 and
+    /// the new one fades in growing from 0.7, both at once, easing out over 150 ms as in Arc 1.177. (The system's
+    /// Replace transition un-draws arrow.clockwise over 0.8 s.)
     func swapSymbol(_ image: NSImage?) {
         guard let superview, window != nil, let old = self.image, image != nil else { self.image = image; return }
         let ghost = NSImageView(frame: frame)
@@ -202,7 +205,7 @@ extension NSImageView {
     private static func swapAnimation(_ layer: CALayer, fadeIn: Bool) -> CAAnimationGroup {
         let c = centre(of: layer)
         var small = CATransform3DMakeTranslation(c.x, c.y, 0)
-        small = CATransform3DScale(small, 0.7, 0.7, 1)
+        small = CATransform3DScale(small, RefreshButton.swapScale, RefreshButton.swapScale, 1)
         small = CATransform3DTranslate(small, -c.x, -c.y, 0)
         // Added to whatever turn the glyph has.
         let scale = CABasicAnimation(keyPath: "transform")
@@ -214,8 +217,10 @@ extension NSImageView {
         fade.toValue = fadeIn ? 1 : 0
         let group = CAAnimationGroup()
         group.animations = [scale, fade]
-        group.duration = 0.09
-        group.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        group.duration = RefreshButton.swapDuration
+        let k = RefreshButton.swapCurve.map { Float($0) }
+        group.timingFunction = CAMediaTimingFunction(controlPoints: k[0], k[1], k[2], k[3])
+        if fadeIn { SymbolSwapLog.last = "\(group.duration) \(RefreshButton.swapCurve.map { "\($0)" }.joined(separator: ","))" }
         return group
     }
 
@@ -3648,12 +3653,14 @@ final class DividerRowView: SidebarRowView {
     /// Made the first time Clear shows, then kept and only faded in and out: the pager keeps a list per space, and each
     /// one's line made and dropped a button every time the pointer came into the sidebar or left it.
     private var clearButton: ClearButton?
-    private var clearShown = false
-    /// ↓ Clear while it shows.
-    private var clear: ClearButton? { clearShown ? clearButton : nil }
+    /// Clear's reveal, as Arc's (#1748): the line cut short at once and the word fading in over it; on the way out the
+    /// word fades first and only then does the line grow back.
+    private var clearReveal = SidebarHoverReveal()
+    /// Clear while the line makes room for it: shown, or still fading out.
+    private var clear: ClearButton? { clearReveal.covered ? clearButton : nil }
     /// Kept the same way: made the first time Tidy shows, then only faded and hidden.
     private var tidyButton: TidyButton?
-    private var tidyShown = false
+    private var tidyReveal = SidebarHoverReveal()
     private let squiggle = SquiggleLayer()
     private var hasToday = false
     private var tidy = DividerTidy.none
@@ -3692,8 +3699,18 @@ final class DividerRowView: SidebarRowView {
     func sidebarHoverChanged() { refresh() }
 
     /// Scenarios (cra://debug?todayClear=): whether the line shows ↓ Clear now.
-    var debugClear: String { !hasToday ? "no line" : clear != nil ? "shown" : "hidden" }
-    func debugClearLook(hover: Bool?) -> String { clear?.debugLook(hover: hover) ?? "no button" }
+    var debugClear: String { !hasToday ? "no line" : clearReveal.buttonsOpaque ? "shown" : "hidden" }
+    func debugClearLook(hover: Bool?) -> String {
+        guard let clear else { return "no button" }
+        return clear.debugLook(hover: hover) + " tidy=" + (tidyButton.map { tidyReveal.covered ? $0.debugInk : "hidden" } ?? "none")
+    }
+    /// Scenarios (cra://debug?hoverReveal=, #1748): Clear's reveal, and where the line ends in the row.
+    var debugReveal: String {
+        layoutSubtreeIfNeeded()
+        let phase = { (r: SidebarHoverReveal) in "\(r.phase)" }
+        return "clear=\(phase(clearReveal)) line=\(clearReveal.covered ? "cut" : "whole") lineEnd=\(Int(line.frame.maxX.rounded()))"
+            + "/\(Int(bounds.width.rounded()))"
+    }
     func debugClickClear() -> Bool {
         guard let clear, let window = clear.window else { return false }
         let center = clear.convert(NSPoint(x: clear.bounds.midX, y: clear.bounds.midY), to: nil)
@@ -3718,9 +3735,10 @@ final class DividerRowView: SidebarRowView {
             addSubview(b)
             clearButton = b
         }
-        if let b = clearButton, show != clearShown {
-            clearShown = show
-            fadeKept(b, in: show, stillShown: { [weak self] in self?.clearShown == true }, beforeShow: { b.readKeys() })
+        if let b = clearButton, show != clearReveal.buttonsOpaque {
+            clearReveal.show(show)
+            fadeKept(b, in: show, stillShown: { [weak self] in self?.clearReveal.buttonsOpaque == true }, beforeShow: { b.readKeys() },
+                     gone: { [weak self] in self?.clearReveal.fadedOut() })
         }
         // A Spaces card shows Clear whenever its Today has tabs, and Tidy only while it sorts (Arc).
         let showTidy = tidy != .none && TodayClear.buttonShown(todayHasRows: hasToday, pointerInSidebar: inSidebar,
@@ -3738,9 +3756,10 @@ final class DividerRowView: SidebarRowView {
         if let b = tidyButton {
             // Its state follows Tidy Tabs while the button is kept: sweeping only while it works and shows.
             b.setSweeping(showTidy && tidy == .running)
-            if showTidy != tidyShown {
-                tidyShown = showTidy
-                fadeKept(b, in: showTidy, stillShown: { [weak self] in self?.tidyShown == true })
+            if showTidy != tidyReveal.buttonsOpaque {
+                tidyReveal.show(showTidy)
+                fadeKept(b, in: showTidy, stillShown: { [weak self] in self?.tidyReveal.buttonsOpaque == true },
+                         gone: { [weak self] in self?.tidyReveal.fadedOut() })
             }
         }
         clearButton?.colors = colors
@@ -3748,20 +3767,26 @@ final class DividerRowView: SidebarRowView {
         needsLayout = true
     }
 
-    /// Only the button's alpha changes. Faded out, it is hidden as well, so it takes no click and brings up no tip where it
-    /// was (the shown space's line shows it only while the pointer is in the sidebar); unless it came back meanwhile.
-    private func fadeKept(_ b: NSView, in show: Bool, stillShown: @escaping () -> Bool, beforeShow: () -> Void = {}) {
-        guard !show else {
+    /// Only the button's alpha changes, both ways over the URL field's fade so the two move as one (#1748). Faded out, it
+    /// is hidden as well, so it takes no click and brings up no tip where it was (the shown space's line shows it only
+    /// while the pointer is in the sidebar), and only then does the line grow back (`gone`); unless it came back meanwhile.
+    private func fadeKept(_ b: NSView, in show: Bool, stillShown: @escaping () -> Bool, beforeShow: () -> Void = {},
+                          gone: @escaping () -> Void = {}) {
+        if show {
             beforeShow()
             b.isHidden = false
-            b.animator().alphaValue = 1
-            return
         }
+        // The line is cut at once on the way in (layout reads the reveal).
+        needsLayout = true
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.15
-            b.animator().alphaValue = 0
-        } completionHandler: {
-            if !stillShown() { b.isHidden = true }
+            ctx.duration = ReduceMotion.isOn || window == nil ? 0 : SidebarHoverReveal.fade
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            b.animator().alphaValue = show ? 1 : 0
+        } completionHandler: { [weak self] in
+            guard !show, !stillShown() else { return }
+            b.isHidden = true
+            gone()
+            self?.needsLayout = true
         }
     }
 
@@ -3771,11 +3796,12 @@ final class DividerRowView: SidebarRowView {
         var right = bounds.width - 18
         if let clear {
             let s = clear.fittingSize
-            // On whole pixels, so its arrow and label land on them too: a dragged sidebar width is fractional.
+            // On whole pixels, so the word lands on them too: a dragged sidebar width is fractional.
             clear.frame = backingAlignedRect(NSRect(x: bounds.width - 20 - s.width, y: (bounds.height - s.height) / 2, width: s.width,
                                                     height: s.height), options: .alignAllEdgesNearest)
-            right = clear.frame.minX - 8
-            if let tidy = tidyButton, tidyShown {
+            // Arc 1.177 at 1x (#1748): the line ends 11 pt before the "C"'s ink.
+            right = clear.frame.minX + SidebarText.inset + 0.6 - 11
+            if let tidy = tidyButton, tidyReveal.covered {
                 // Arc 1.171, 2x capture of a 347 pt sidebar: the hairline 11 pt before "Clear", the
                 // line 9.5 pt before the broom.
                 let t = tidy.fittingSize
@@ -3789,30 +3815,11 @@ final class DividerRowView: SidebarRowView {
         squiggle.place(from: 18, to: max(18, right), midY: y + 0.5)
     }
 
-    /// Arc's SidebarClearButton, "↓ Clear": dim until the pointer is on it, then as bright as a tab's name (Arc 1.176, a
+    /// Arc's SidebarClearButton, "Clear": dim until the pointer is on it, then as bright as a tab's name (Arc 1.176, a
     /// screen recording of 30 Nov 2026: about white 0.29 over a dark space at rest, nearly white under the pointer; the
-    /// rest tone is SidebarColors.todayClear). Its tip carries Clear Today's keys, as Arc's does.
+    /// rest tone is SidebarColors.todayClear). Arc 1.177 dropped the ↓ before the word (#1748, the reporter's
+    /// recordings); Cra had kept 1.176's arrow. Its tip carries Clear Today's keys, as Arc's does.
     private final class ClearButton: NSView {
-        /// Arc's arrow is 0.9 of the "C"'s height across and 1.2 of it high, centred on the capitals; SF Symbol
-        /// arrow.down at 10 pt semibold comes to 0.85 and 1.14, in a 10 × 12 pt image whose ink ends 8.1 pt in.
-        private static let arrowSize = NSSize(width: 10, height: 12)
-        /// Arc: "C"'s ink half a capital's height (4 pt) after the arrow's; it starts 0.6 pt into the text.
-        private static let labelInset: CGFloat = 8.1 + 4 - 0.6 - SidebarText.inset
-        /// The arrow, rasterized once: only its alpha shows, through the colour of `arrow`.
-        private static let arrowImage: NSImage = {
-            let symbol = SidebarSymbols.image("arrow.down", size: 10, weight: .semibold)
-            let img = NSImage(size: arrowSize, flipped: false) { rect in
-                // At its own size, centred: drawn into the whole canvas it would stretch to fill it.
-                guard let symbol else { return true }
-                let s = symbol.size
-                symbol.draw(in: NSRect(x: (rect.width - s.width) / 2, y: (rect.height - s.height) / 2, width: s.width, height: s.height))
-                return true
-            }
-            img.isTemplate = true
-            return img
-        }()
-        private let arrow = CALayer()
-        private let arrowMask = CALayer()
         private let label = NSTextField.sidebarLabel(size: 11, weight: .semibold)
         private var tip: ArcTooltipAnchorView?
         private let action: () -> Void
@@ -3824,9 +3831,6 @@ final class DividerRowView: SidebarRowView {
             self.colors = colors
             super.init(frame: .zero)
             wantsLayer = true
-            arrowMask.contents = Self.arrowImage
-            arrow.mask = arrowMask
-            layer?.addSublayer(arrow)
             label.stringValue = "Clear"
             label.sizeToFit()
             addSubview(label)
@@ -3845,52 +3849,24 @@ final class DividerRowView: SidebarRowView {
             (tip.text, tip.keys) = ArcTooltipLabel.split("Clear Today tabs" + (keys.map { " (\($0))" } ?? ""))
         }
 
-        /// Whole pixels, as FolderGlyphView's `px()`: the label's x is 9.5 pt, which comes to 10 pt at 1x and stays 9.5 pt at 2x.
-        private func px(_ v: CGFloat) -> CGFloat {
-            let scale = window?.backingScaleFactor ?? 2
-            return (v * scale).rounded() / scale
-        }
-
-        override var fittingSize: NSSize {
-            NSSize(width: px(Self.labelInset) + label.frame.width, height: max(label.frame.height, Self.arrowSize.height))
-        }
-
-        override func viewDidChangeBackingProperties() {
-            super.viewDidChangeBackingProperties()
-            needsLayout = true
-            // Its width and its place on the line follow the scale too.
-            superview?.needsLayout = true
-        }
+        /// The word's own frame: its ink starts SidebarText.inset in, and 0.6 pt more for the "C"'s side bearing.
+        override var fittingSize: NSSize { label.frame.size }
 
         override func layout() {
             super.layout()
-            let h = bounds.height, l = label.frame.size
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            arrow.frame = CGRect(x: 0, y: px((h - Self.arrowSize.height) / 2), width: Self.arrowSize.width, height: Self.arrowSize.height)
-            arrowMask.frame = arrow.bounds
-            arrowMask.contentsScale = window?.backingScaleFactor ?? 2
-            CATransaction.commit()
-            label.frame = NSRect(x: px(Self.labelInset), y: (h - l.height) / 2, width: l.width, height: l.height)
+            let l = label.frame.size
+            label.frame = NSRect(x: 0, y: (bounds.height - l.height) / 2, width: l.width, height: l.height)
         }
 
         private func tint() {
-            let c = hovering ? colors.textPrimary : colors.todayClear
-            label.textColor = c
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            arrow.backgroundColor = c.cgColor
-            CATransaction.commit()
+            label.textColor = hovering ? colors.textPrimary : colors.todayClear
         }
 
         /// Scenarios (cra://debug?todayClearLook=): what the button draws, with the pointer put on it or off it first.
         func debugLook(hover: Bool?) -> String {
             if let hover { hovering = hover }
             let ink = label.textColor == colors.textPrimary ? "primary" : label.textColor == colors.todayClear ? "rest" : "other"
-            let a = arrow.backgroundColor
-            let arrowInk = a == colors.textPrimary.cgColor ? "primary" : a == colors.todayClear.cgColor ? "rest" : "other"
-            return "arrow=\(arrowMask.contents == nil ? 0 : 1) ink=\(ink) tip=\(tip?.text ?? "none") keys=\(tip?.keys.joined() ?? "")"
-                + " arrowInk=\(arrowInk)"
+            return "arrow=0 ink=\(ink) tip=\(tip?.text ?? "none") keys=\(tip?.keys.joined() ?? "")"
         }
 
         override func updateTrackingAreas() {
@@ -4106,11 +4082,15 @@ final class TidyButton: NSView {
     }
 
     private func tint() {
-        let c = hovering || sweeping ? colors.textPrimary : colors.textSecondary
+        // At rest as dim as Clear beside it, as Arc's pair (#1748); Cra had the brighter secondary text.
+        let c = hovering || sweeping ? colors.textPrimary : colors.todayClear
         label.textColor = c
         broom.backgroundColor = c.cgColor
         bar.backgroundColor = colors.separator.cgColor
     }
+
+    /// Scenarios (#1748): the word's ink, "rest" or "primary".
+    var debugInk: String { label.textColor == colors.textPrimary ? "primary" : label.textColor == colors.todayClear ? "rest" : "other" }
 
     /// Arc's broom while Tidy works: sweep after sweep until the answer is in.
     func setSweeping(_ on: Bool) {

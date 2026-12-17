@@ -52,4 +52,47 @@ public enum DownloadsTrayRow {
         if pressed, canOpen { return .pressed }
         return hovered || pressed ? .hover : .none
     }
+
+    /// What stands in a row's picture (#1747). Arc's running download shows the Library button's progress badge
+    /// there (a pale disc under its blue ring, about 24 pt), a cancelled or failed one nothing, and a file its
+    /// picture. Cra showed the file type's icon on running, cancelled and failed rows alike.
+    public enum Picture: Equatable, Sendable { case file, badge, none }
+
+    public static func picture(finished: Bool, running: Bool) -> Picture {
+        finished ? .file : running ? .badge : .none
+    }
+
+    /// Arc's ✕ on a running download's row, which cancels it (#1747): a 10 pt cross in the age line's grey,
+    /// centred on the row, in a 24 pt box whose right edge is 5 pt inside the card's. The box takes the hover
+    /// fill while the row is hovered. Cancelled and failed rows have none. Measured on the reporter's Arc
+    /// recording (15 Dec 2026), 1x.
+    public static func showsCancel(running: Bool) -> Bool { running }
+    public static let cancelBox: CGFloat = 24
+    public static let cancelGlyph: CGFloat = 10
+    public static let cancelInset: CGFloat = 5
+    public static let cancelCorner: CGFloat = 6
+}
+
+/// Where Arc's Library button list stands, and what it covers (GitHub #1747). Cra listed five downloads
+/// and stood them above the now-playing cards and the update banner, which stayed in view under the
+/// list. Arc lists the four newest, at the bottom of the column's list area as it is with no cards and
+/// no banner, and while the list is open its shade covers everything above the Library button: the
+/// cards and the banner go with the tab list. Measured on the reporter's Arc recording (15 Dec 2026):
+/// the last of four rows ends where the bare list area does, over the player and "New Arc Version
+/// Available", neither of which shows until the list closes.
+///
+/// Values are in the sidebar column's flipped space (y grows downwards).
+public enum DownloadsTrayPlacement {
+    /// How many downloads the list shows.
+    public static let rows = 4
+    /// The list area ends this far above the dock.
+    public static let gapAboveDock: Double = 8
+
+    /// The bottom of the list: the list area's, whatever cards or banner stand above the dock.
+    public static func listBottom(dockTop: Double, playerHeight: Double, bannerHeight: Double) -> Double {
+        dockTop - gapAboveDock
+    }
+
+    /// Whether the now-playing cards and the update banner show: not while the list covers them.
+    public static func showsBelowList(listOpen: Bool) -> Bool { !listOpen }
 }
