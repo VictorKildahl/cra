@@ -3920,6 +3920,8 @@
 #1841  Tests/Scenarios/floating-sidebar-quit-sheet-hides.scenario  44c6467717bd
 #1850  Packages/CraCore/Tests/CraCoreTests/PageTintTests.swift::everyPagedSpaceTakesItsFrontPagesColour  8866ef85f37c
 #1850  Tests/Scenarios/sidebar-follows-page-space-swipe.scenario  ff80b2e067a5
+#1853  Tests/Scenarios/zen-import-workspaces.scenario  49422edd9c26
+#1853  Tests/StoreTests.swift::zenWorkspacesComeAsTheirOwnSpaces  26812dda52df
 #1854  Tests/Scenarios/extension-tab-index.scenario  51017f363cb3
 #1857  Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::theFilterAsOneMatrixMatchesTheStylesheet  195421e8d00b
 #1857  Tests/Scenarios/boost-webkit-capture.scenario  03a6f2fbd88e
