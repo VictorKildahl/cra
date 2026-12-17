@@ -1,0 +1,86 @@
+diff --git a/chrome/browser/extensions/extension_tab_util.h b/chrome/browser/extensions/extension_tab_util.h
+--- a/chrome/browser/extensions/extension_tab_util.h
++++ b/chrome/browser/extensions/extension_tab_util.h
+@@ -126,6 +126,10 @@
+                                         const Extension* extension,
+                                         TabListInterface* tab_list,
+                                         int tab_index);
++  // Cra: `tab_index` in `tab_list` as an extension counts it, without the pages it never sees (CraSparePageKey: the
++  // blank page holding a profile's hidden window open, a page made ahead for the next tab), so a tab's index matches
++  // its place in chrome.tabs.query's list (GitHub #1854).
++  static int CraShownIndex(TabListInterface* tab_list, int tab_index);
+   // Creates a base::DictValue representing the window for the given
+   // `browser`, and scrubs any privacy-sensitive data that `extension` does not
+   // have access to. `populate_tab_behavior` determines whether tabs will be
+diff --git a/chrome/browser/extensions/extension_tab_util.cc b/chrome/browser/extensions/extension_tab_util.cc
+--- a/chrome/browser/extensions/extension_tab_util.cc
++++ b/chrome/browser/extensions/extension_tab_util.cc
+@@ -84,6 +84,8 @@
+ #include "chrome/common/extensions/api/tabs.h"
+ #include "chrome/common/url_constants.h"
+ #include "content/public/browser/back_forward_cache.h"
++// Cra: CraSparePageKey (pages extensions don't see).
++#include "content/public/browser/cra_live_connection.h"
+ #include "extensions/common/manifest_handlers/incognito_info.h"
+ #endif
+ 
+@@ -350,6 +352,22 @@
+ int ExtensionTabUtil::GetWindowIdOfTab(const WebContents* web_contents) {
+   return sessions::SessionTabHelper::IdForWindowContainingTab(web_contents)
+       .id();
++}
++
++// static
++int ExtensionTabUtil::CraShownIndex(TabListInterface* tab_list, int tab_index) {
++  if (!tab_list || tab_index < 0) {
++    return tab_index;
++  }
++  int shown = tab_index;
++  for (int i = 0; i < tab_index && i < tab_list->GetTabCount(); ++i) {
++    ::tabs::TabInterface* tab = tab_list->GetTab(i);
++    if (tab && tab->GetContents() &&
++        tab->GetContents()->GetUserData(content::CraSparePageKey())) {
++      --shown;
++    }
++  }
++  return shown;
+ }
+ 
+ // static
+@@ -364,7 +382,7 @@
+   }
+   api::tabs::Tab tab_object;
+   tab_object.id = GetTabIdForExtensions(*contents);
+-  tab_object.index = tab_index;
++  tab_object.index = CraShownIndex(tab_list, tab_index);
+   tab_object.window_id = GetWindowIdOfTab(contents);
+   tab_object.status = GetLoadingStatus(contents);
+   tab_object.last_accessed =
+diff --git a/chrome/browser/extensions/api/tabs/tabs_api.cc b/chrome/browser/extensions/api/tabs/tabs_api.cc
+--- a/chrome/browser/extensions/api/tabs/tabs_api.cc
++++ b/chrome/browser/extensions/api/tabs/tabs_api.cc
+@@ -666,11 +666,9 @@
+     if (!tab_list) {
+       continue;
+     }
++    // Cra: the index an extension sees, which leaves out the pages below (GitHub #1854).
++    int shown_index = -1;
+     for (int i = 0; i < tab_list->GetTabCount(); ++i) {
+-      if (tab_index > -1 && i != tab_index) {
+-        continue;
+-      }
+-
+       ::tabs::TabInterface* tab = tab_list->GetTab(i);
+       if (!tab) {
+         continue;
+@@ -680,6 +678,10 @@
+       // aren't tabs to an extension.
+       if (tab->GetContents() &&
+           tab->GetContents()->GetUserData(content::CraSparePageKey())) {
++        continue;
++      }
++      ++shown_index;
++      if (tab_index > -1 && shown_index != tab_index) {
+         continue;
+       }
+ 

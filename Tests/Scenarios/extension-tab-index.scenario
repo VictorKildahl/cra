@@ -1,0 +1,29 @@
+# promise: #1854
+# An extension that takes its own tab's index into chrome.tabs.query's list of its window (Surfingkeys' r and x) found
+# the next tab there: Cra's blank page, which holds the hidden window open, sat first in Chrome's tab strip, so every
+# tab's index was one more than its place in a list that leaves that page out (GitHub #1854, edte, 1.0.1). Now an
+# extension counts indexes without the pages it never sees, in tab objects and in query's index filter.
+budget rss=1100 stalls50=40
+cra://debug?installExtension=${FIXTURES}/TabsQueryExtension
+relaunch
+cra://open?url=${ORIGIN}/extension-context.html?n=tab-a
+wait 2
+cra://open?url=${ORIGIN}/extension-context.html?n=tab-b
+wait 2
+cra://open?url=${ORIGIN}/extension-context.html?n=tab-c
+wait 2
+cra://debug?selectTab=n=tab-a
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(r=>{document.addEventListener('cra-index-result',e=>r(e.detail),{once:true});document.dispatchEvent(new CustomEvent('cra-index-request',{detail:'first'}))})","awaitPromise":true,"returnByValue":true}
+expect-log "value":"index first: at=tab-a query=tab-a contiguous=1"
+cra://debug?selectTab=n=tab-b
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(r=>{document.addEventListener('cra-index-result',e=>r(e.detail),{once:true});document.dispatchEvent(new CustomEvent('cra-index-request',{detail:'middle'}))})","awaitPromise":true,"returnByValue":true}
+expect-log "value":"index middle: at=tab-b query=tab-b contiguous=1"
+cra://debug?selectTab=n=tab-c
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(r=>{document.addEventListener('cra-index-result',e=>r(e.detail),{once:true});document.dispatchEvent(new CustomEvent('cra-index-request',{detail:'last'}))})","awaitPromise":true,"returnByValue":true}
+expect-log "value":"index last: at=tab-c query=tab-c contiguous=1"
+cra://debug?removeExtension=${TABS_QUERY_EXTENSION_ID}
+wait 1
+reject-log fault:
