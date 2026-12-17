@@ -29,8 +29,10 @@ expect-log GET /page\.html\?n=littleLink
 wait 2
 cra://debug?littleShown=after
 expect-log little shown after: windows=2
-cra://debug?littleOrder=after
-expect-log little order after: little\d+
+# "In front" is WindowLinkClick's outcome; the window order can't show it here. A test copy never comes forward (CraCEF.mm,
+# allowsActivation), so while another app's window covers the browser window, #607 puts the browser window back right
+# behind it, over a Little Window shown in front and not over one shown behind; with no such window, both are over it.
+# little-window-over-browser reads "behind=1" then too.
 cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'at '+location.search"}
 expect-log "value":"at \?n=littleLink"
 cra://debug?split=after
