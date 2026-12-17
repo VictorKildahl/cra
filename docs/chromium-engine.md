@@ -548,3 +548,13 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     "Always keep these sites active" list is Cra's own (#458). Scenario `chromium-settings-cra-owns`.
   - `apply-patches.py` reads Chrome's copies with one `git cat-file --batch`: a `git show` a file took 0.2 s in this
     checkout, 97 s for the series and the translations, now 7 s.
+- 17 Dec 2026: **engine-159.0.8154.108-8**, two crash fixes. `cra-accessibility-selection-no-node.patch`: an
+  assistive app that sets a text range as a role=tab element's value (`-[AXPlatformNodeCocoa setAccessibilityValue:]`
+  turns a tab's value into `kSetSelection`) sends a selection that names no node, and
+  `BrowserAccessibility::AccessibilityPerformAction` read the missing node as a leaf (a 1.0.0 crash report); such a
+  selection now selects nothing. `cra-helper-framework-gone.patch`: a helper started while Cra.app is being replaced
+  runs from a versioned framework whose folder has lost its files, and stopped on Chrome's checks on its bundle
+  (`SetOverrideFrameworkBundlePath`) or ICU data (`InitializeICU`), helper crash reports on 1.0.1's release day.
+  `ChromeMain` now returns `CHROME_RESULT_CODE_MISSING_DATA` first when a child process's
+  `Versions/<v>/Resources/icudtl.dat` is gone. Scenarios `accessibility-tab-set-selection` (SIGSEGV on -6) and
+  `helper-framework-gone` (both renderer helpers on SIGTRAP on -6) pass on -8.
