@@ -481,6 +481,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self, let find = findPanel, overlay.findVisible else { return [] }
             return [find]
         }
+        shell.libraryOpenedFromHidden = { [weak self] in self?.sidebarUI.libraryOpenedFromHidden == true }
         // Only an embedded page is cut off by the window; one in its own window would show past it.
         shell.pageBesideLibrary = { [weak self] in
             guard let self, EmbeddedPages.isEnabled, sidebarUI.libraryPage != nil || sidebarUI.libraryReveal != nil else { return nil }

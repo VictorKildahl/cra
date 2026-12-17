@@ -3655,6 +3655,9 @@ curves fitted per frame. "p" = Library reveal progress, 0 = space, 1 = Library o
   and the 56 pt column below are the slice of the page that shows. [U] the in-between frames of a swipe, the
   Library opened with the sidebar hidden (Cra keeps the whole card's width) and a tab sidebar wider than 417
   (Cra lets the page fill what the Library leaves).
+- [O recording, Arc 1.177, 17 Dec 2026, 2x] In window full screen with the tab sidebar hidden, opening and
+  closing the Library moves the page horizontally. Its top and bottom edges stay at the same height through
+  the slide and after it lands. Cra keeps the full-screen card's zero inset while the Library temporarily docks.
 - [O] The space's own content fades, alpha ≈ max(0, 1 − 2p) (row contrast 1.00/0.60/0.29/0.08/0 at p 0/0.2/0.36/
   0.46/0.5), and shrinks a little: scale ≈ 1 − 0.1 p about a point near (417 pt, window mid-height) [I, fitted from
   the selected row, favourites card and traffic-light positions]. The traffic lights travel with that content and
