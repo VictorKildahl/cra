@@ -3907,6 +3907,8 @@
 #1850  Packages/CraCore/Tests/CraCoreTests/PageTintTests.swift::everyPagedSpaceTakesItsFrontPagesColour  8866ef85f37c
 #1850  Tests/Scenarios/sidebar-follows-page-space-swipe.scenario  ff80b2e067a5
 #1854  Tests/Scenarios/extension-tab-index.scenario  51017f363cb3
+#1857  Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::theFilterAsOneMatrixMatchesTheStylesheet  195421e8d00b
+#1857  Tests/Scenarios/boost-webkit-capture.scenario  03a6f2fbd88e
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

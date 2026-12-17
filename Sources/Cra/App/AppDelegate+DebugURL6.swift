@@ -222,9 +222,11 @@ extension AppDelegate {
             return true
         }
         // pagePixel=<label>&x=<css px>&y=<css px>: the current page's colour there as drawn, a one-pixel
-        // DevTools capture, logged as sRGB r/g/b (boost-tint, #602).
+        // DevTools capture, logged as sRGB r/g/b (boost-tint, #602). full=1 takes it as Capture Full Page does
+        // (captureBeyondViewport: WebKit's PDF of the page, #1857).
         if let label = dict["pagePixel"], let x = dict["x"].flatMap(Double.init), let y = dict["y"].flatMap(Double.init) {
-            let params = "{\"format\":\"png\",\"clip\":{\"x\":\(x),\"y\":\(y),\"width\":1,\"height\":1,\"scale\":1}}"
+            let beyond = dict["full"] == "1" ? "\"captureBeyondViewport\":true," : ""
+            let params = "{\"format\":\"png\",\(beyond)\"clip\":{\"x\":\(x),\"y\":\(y),\"width\":1,\"height\":1,\"scale\":1}}"
             main.currentBrowser?.captureScreenshot(params: params) { result, error in
                 guard let json = result?.data(using: .utf8),
                       let object = try? JSONSerialization.jsonObject(with: json) as? [String: Any],

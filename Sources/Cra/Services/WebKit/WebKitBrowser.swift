@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import CraCEF
 import WebKit
 
@@ -1235,7 +1236,12 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
                               width: clip["width"] as? Double ?? Double(web.bounds.width), height: clip["height"] as? Double ?? Double(web.bounds.height))
             let config = WKPDFConfiguration()
             config.rect = rect
-            web.createPDF(configuration: config) { r in encode((try? r.get()).flatMap(Self.render(pdf:))) }
+            // The PDF leaves CSS filters out: a Boost's tint, invert and sliders go back on as the screen shows them (#1857).
+            let filter = web.url.flatMap { Self.boostFilter?($0) }
+            web.createPDF(configuration: config) { r in
+                let page = (try? r.get()).flatMap(Self.render(pdf:))
+                encode(page.map { image in filter.flatMap { Self.applying($0, to: image) } ?? image })
+            }
             return
         }
         let config = WKSnapshotConfiguration()
@@ -1247,6 +1253,25 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         web.takeSnapshot(with: config) { image, _ in
             encode(image?.cgImage(forProposedRect: nil, context: nil, hints: nil))
         }
+    }
+
+    /// The Boost filter matrix for a page (Boost.filterMatrix), as AppDelegate wires it; nil for none.
+    static var boostFilter: ((URL) -> [[Double]]?)?
+
+    /// `image` through a 3×4 colour matrix on its sRGB values.
+    static func applying(_ m: [[Double]], to image: CGImage) -> CGImage? {
+        guard m.count == 3, m.allSatisfy({ $0.count == 4 }), let srgb = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        let filter = CIFilter(name: "CIColorMatrix")
+        filter?.setValue(CIImage(cgImage: image), forKey: kCIInputImageKey)
+        for (key, row) in zip(["inputRVector", "inputGVector", "inputBVector"], m) {
+            filter?.setValue(CIVector(x: row[0], y: row[1], z: row[2], w: 0), forKey: key)
+        }
+        filter?.setValue(CIVector(x: 0, y: 0, z: 0, w: 1), forKey: "inputAVector")
+        filter?.setValue(CIVector(x: m[0][3], y: m[1][3], z: m[2][3], w: 0), forKey: "inputBiasVector")
+        guard let output = filter?.outputImage?.cropped(to: CGRect(x: 0, y: 0, width: image.width, height: image.height)) else { return nil }
+        // Worked in sRGB as WebKit applies the CSS functions, not CoreImage's linear default.
+        let context = CIContext(options: [.workingColorSpace: srgb, .outputColorSpace: srgb])
+        return context.createCGImage(output, from: output.extent, format: .RGBA8, colorSpace: srgb)
     }
 
     /// The first page of a PDF at 2× (Capture's full page).
