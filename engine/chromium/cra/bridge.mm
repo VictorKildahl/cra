@@ -1620,7 +1620,7 @@ void BuildArcMenu(content::WebContents* contents, const content::ContextMenuPara
 }
 
 // The page menu's commands Cra runs: its own items, and Chrome's that would open Chrome windows or tabs.
-bool PageMenuCommand(content::WebContents* contents, const content::ContextMenuParams& params, int command) {
+bool PageMenuCommand(content::WebContents* contents, content::ContextMenuParams& params, int command) {
   CraBrowser* page = BrowserFor(contents);
   if (!page) {
     return false;
@@ -1628,6 +1628,22 @@ bool PageMenuCommand(content::WebContents* contents, const content::ContextMenuP
   id<CraBrowserDelegate> delegate = page.delegate;
   NSString* link = NS(params.link_url.spec());
   switch (command) {
+    case IDC_CONTENT_CONTEXT_COPYLINKLOCATION: {
+      // Chrome copies the unfiltered address. Leave the clipboard write and its policy checks to Chrome.
+      GURL& url = params.unfiltered_link_url;
+      if (url.is_valid() && url.SchemeIsHTTPOrHTTPS() &&
+          [delegate respondsToSelector:@selector(browser:cleanURLForCopy:)]) {
+        NSString* original = NS(url.spec());
+        NSString* clean = [delegate browser:page cleanURLForCopy:original];
+        if (clean && ![clean isEqualToString:original]) {
+          GURL replacement(UTF8(clean));
+          if (replacement.is_valid()) {
+            url = std::move(replacement);
+          }
+        }
+      }
+      return false;
+    }
     case kMenuOpenLinkNewTab:
       [delegate browser:page requestsNewTabWithURL:link inBackground:g_link_menu_background];
       return true;

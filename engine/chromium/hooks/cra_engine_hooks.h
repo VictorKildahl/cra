@@ -144,7 +144,7 @@ using PageMenuBuiltHook = void (*)(content::WebContents* contents,
                                    ui::SimpleMenuModel* model);
 inline PageMenuBuiltHook g_page_menu_built = nullptr;
 using PageMenuCommandHook = bool (*)(content::WebContents* contents,
-                                     const content::ContextMenuParams& params,
+                                     content::ContextMenuParams& params,
                                      int command_id);
 inline PageMenuCommandHook g_page_menu_command = nullptr;
 using PageMenuShowHook = bool (*)(content::WebContents* contents, RenderViewContextMenuBase* menu);

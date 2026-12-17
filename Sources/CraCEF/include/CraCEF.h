@@ -166,6 +166,8 @@ CRA_EXPORT @interface CraSSLStatus : NSObject
 /// opens the pane once Chromium's call has returned.
 - (BOOL)browser:(CraBrowser *)browser opensSplitForDownloadURL:(NSString *)url
   clickModifiers:(NSUInteger)clickModifiers clickAge:(NSTimeInterval)clickAge;
+/// Copy Link Address: return the address Chromium should write to the clipboard.
+- (NSString *)browser:(CraBrowser *)browser cleanURLForCopy:(NSString *)url;
 /// The page's context menu on an image: Capture Image… at `point` (page points from the top
 /// left). Without it the menu has no such item.
 - (void)browser:(CraBrowser *)browser requestsCaptureOfImageAt:(NSPoint)point;
