@@ -19,7 +19,8 @@ struct LittleWindowLinksTests {
         #expect(LittleWindowLinks.loadsInWindow("https://www.dropbox.com/print", shiftClick: false, newTab: true, keepsOpener: false))
     }
 
-    /// Arc 1.171: a Shift-click loads in the Little Arc (any address, as before).
+    /// What WindowLinkClick leaves of a Shift-click loads in the window (any address, as before); a page's own opens a new
+    /// window, as in Arc 1.178 (WindowLinkClickTests, #1771).
     @Test func shiftClickLoadsInTheWindow() {
         #expect(LittleWindowLinks.loadsInWindow("https://example.com/", shiftClick: true, newTab: false))
         #expect(LittleWindowLinks.loadsInWindow("about:blank", shiftClick: true, newTab: false))

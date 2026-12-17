@@ -6,8 +6,8 @@
 public struct FrameLinkHover: Equatable, Sendable {
     /// The link shown, "" for none.
     public private(set) var link = ""
-    /// Whether that link is in a frame below the top one, where WebKitBrowser loads a click that asks for no tab, split
-    /// or Little Window (LinkPreview.Surface.webKitFrame).
+    /// Whether that link is in a frame below the top one, where WebKitBrowser loads a click that asks for no tab, split,
+    /// Little Window or Peek (LinkPreview.Surface.webKitFrame).
     public private(set) var inFrame = false
     private var frame = ""
 

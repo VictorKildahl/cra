@@ -1,0 +1,48 @@
+# promise: #1771
+# A ⇧⌘-clicked link on a pinned tab or a favorite opens in a Today tab in front, as in Arc 1.178 (measured 16 Dec 2026,
+# to the same host and to another). Cra opened a Peek on a Chromium page: Chromium makes the page a new tab in front
+# asks for, and a pinned tab's such page peeked as its pop-up does (PeekTrigger.popUpPeeks). The click's keys now tell
+# (PeekPage.clickAsksForTab, PeekTriggerTests.aShiftCommandClickAsksForATabNotAPeek); the click goes through the app's
+# event queue, as in link-option-click-split. A plain click's Peek stays (pinned-peek-keeps-referrer).
+budget rss=1000 stalls50=40
+pace 0.5
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=pinnedSource
+expect-log GET /page\.html\?n=pinnedSource
+wait 1.5
+cra://action/pinTab
+wait 1
+# A link over the whole page, so a click anywhere on it lands on the link. ⇧⌘ is 1<<17 | 1<<20.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=pinnedLink',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed pinned'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed pinned"
+cra://debug?clickAt=760,400&mods=1179648
+expect-log GET /page\.html\?n=pinnedLink
+wait 2
+cra://debug?peeks=pinned
+expect-log Cra peeks pinned: none
+cra://debug?selectedTab=pinned
+expect-log selected tab pinned: \S+n=pinnedLink$
+cra://debug?todayOrder=pinned
+expect-log today order pinned: .*\S+n=pinnedLink
+
+# A favorite: the same tab in front.
+cra://open?url=${PAGE}?n=favSource
+expect-log GET /page\.html\?n=favSource
+wait 1.5
+cra://action/favoriteTab
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=favLink',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed fav'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed fav"
+cra://debug?clickAt=760,400&mods=1179648
+expect-log GET /page\.html\?n=favLink
+wait 2
+cra://debug?peeks=fav
+expect-log Cra peeks fav: none
+cra://debug?selectedTab=fav
+expect-log selected tab fav: \S+n=favLink$
+cra://debug?todayOrder=fav
+expect-log today order fav: .*\S+n=favLink
+reject-log fault:

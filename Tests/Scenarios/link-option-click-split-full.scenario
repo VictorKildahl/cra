@@ -1,0 +1,55 @@
+# promise: #1771
+# An Option-clicked link in a split of four, Arc's limit, opens in a tab behind the page, below the split, and the window
+# says "Cannot Add New Pane", as in Arc 1.178 (measured 16 Dec 2026). Cra said that and opened nothing. The split keeps
+# its four panes and the pane clicked in stays in front. The decision is CraCore's
+# (SplitPaneOptionsTests.aFullSplitsLinkOpensInATabBehind); the clicks go through the app's event queue, as in
+# link-option-click-split and split-middle-click-pane, 100 pt in from the right edge, in the rightmost pane.
+budget rss=1200 stalls50=40
+pace 0.5
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=source
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+# Option-clicks (1<<19) make the split and add a pane after the rightmost each time: two, three, four.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=p2',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed p2'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed p2"
+cra://debug?clickAt=760,400&mods=524288
+expect-log n=p2 HTTP
+wait 1.5
+cra://debug?split=two
+expect-log split two: panes=\S+n=source \| \S+n=p2 selected=\S+n=p2 downloads=0$
+
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=p3',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed p3'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed p3"
+cra://debug?clickAt=1100,400&mods=524288
+expect-log n=p3 HTTP
+wait 1.5
+cra://debug?split=three
+expect-log split three: panes=\S+n=source \| \S+n=p2 \| \S+n=p3 selected=\S+n=p3 downloads=0$
+
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=p4',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed p4'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed p4"
+cra://debug?clickAt=1100,400&mods=524288
+expect-log n=p4 HTTP
+wait 1.5
+cra://debug?split=four
+expect-log split four: panes=\S+n=source \| \S+n=p2 \| \S+n=p3 \| \S+n=p4 selected=\S+n=p4 downloads=0$
+
+# The fifth: the message, and the link in a tab behind the page, below the split. Nothing downloads.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=behind',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed behind'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed behind"
+cra://debug?clickAt=1100,400&mods=524288
+expect-log split full: link in a tab behind
+expect-log n=behind HTTP
+wait 0.5
+cra://debug?toastShown=full
+expect-log toast shown full: yes 'Cannot Add New Pane'
+wait 1
+cra://debug?split=atLimit
+expect-log split atLimit: panes=\S+n=source \| \S+n=p2 \| \S+n=p3 \| \S+n=p4 selected=\S+n=p4 downloads=0$
+cra://debug?todayOrder=full
+expect-log today order full: .*\[\S+n=source \+ \S+n=p2 \+ \S+n=p3 \+ \S+n=p4\] \| \S+n=behind
+reject-log fault:

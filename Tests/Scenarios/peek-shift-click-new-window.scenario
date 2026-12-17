@@ -1,0 +1,33 @@
+# promise: #1771
+# A Shift-clicked link in a Peek opens in a new browser window in front, as in Arc 1.178 (measured 16 Dec 2026, also to
+# another site). Cra loaded it in the Peek: Chromium asks for a new window, and the Peek's page took it. The decision is
+# CraCore's (WindowLinkClickTests.aShiftClickInAPeekOpensANewWindow); the click goes through the app's event queue into
+# the Peek's window, over a link that fills its page.
+budget rss=1200 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=hub
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peeked'))","userGesture":true}
+expect-log peek: from
+expect-log GET /page\.html\?n=peeked
+wait 2
+cra://debug?peeks=open
+expect-log Cra peeks open: shown \S+n=peeked$
+cra://debug?browserWindows=before
+expect-log browser windows before: count=1$
+
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=peekLink',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed peek'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed peek"
+# ⇧ (1<<17).
+cra://debug?clickAt=300,300&target=little&mods=131072
+expect-log little window link: newWindow \(peek\)
+expect-log GET /page\.html\?n=peekLink
+wait 2
+cra://debug?browserWindows=shift
+expect-log browser windows shift: count=2$
+expect-log Cra browser windows shift: kind=normal .* open=\S+n=peekLink page=
+reject-log fault:

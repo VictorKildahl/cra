@@ -1,0 +1,36 @@
+# promise: #1771
+# A ⇧-clicked link in a Little Window opens a new browser window, as Arc 1.178's Little Arc does (#1771), and that window
+# is on the Little Window's own space, in its profile, not on the space the last browser window shows: a Little Window
+# moved to Random (the profile Hobbies) while the browser window shows Personal opens its ⇧-click on Random. Without the
+# space handed to the new window (AppDelegate.openNewWindow, 17 Dec 2026) it opened on Personal, signed in as Default.
+budget rss=1200 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Personal","emoji":"🏠","favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]}},{"id":"A0000000-0000-0000-0000-000000000002","title":"Random","emoji":"🎲","favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z","profileID":"B0000000-0000-0000-0000-000000000001","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]}}],"profiles":[{"id":"B0000000-0000-0000-0000-000000000001","name":"Hobbies"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://open?url=${PAGE}?n=main
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?externalURL=${PAGE}?n=little
+expect-log GET /page\.html\?n=little
+wait 3
+cra://debug?littleShown=start
+expect-log little shown start: windows=1 space=Personal profile=Default
+# "Focus on Random" picked in the Little Window (#316) moves it to that space.
+cra://debug?littleCommit=random
+expect-log little commit random: Focus on Random
+wait 2
+cra://debug?littleShown=moved
+expect-log little shown moved: windows=1 space=Random 
+
+cra://debug?browserWindows=before
+expect-log browser windows before: count=1$
+expect-log Cra browser windows before: kind=normal space=Personal
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=shiftLink',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed shift'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed shift"
+cra://debug?clickAt=200,200&target=little&mods=131072
+expect-log little window link: newWindow \(little window\)
+expect-log GET /page\.html\?n=shiftLink
+wait 2
+cra://debug?browserWindows=shift
+expect-log browser windows shift: count=2$
+expect-log Cra browser windows shift: kind=normal space=Random .* open=\S+n=shiftLink page=
+reject-log fault:
