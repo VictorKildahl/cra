@@ -208,17 +208,19 @@ extension AppDialog {
             if runningModal { NSApp.stopModal(withCode: result) }
             done?(result)
         }
+        // The panel sees a key before its field and the field's input method do.
         window.handleKey = { [weak self] event in
-            guard let self, event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty else { return false }
-            if event.keyCode == 53 {
-                if let index = actions.cancelIndex { select(index) }
+            guard let self else { return false }
+            let hasMarkedText = (event.window?.firstResponder as? NSTextInputClient)?.hasMarkedText() == true
+            switch actions.keyOutcome(keyCode: event.keyCode, modifiers: event.modifierFlags.rawValue, hasMarkedText: hasMarkedText) {
+            case .press(let index):
+                select(index)
                 return true
-            }
-            if event.keyCode == 36 || event.keyCode == 76 {
-                if let index = actions.defaultIndex { select(index) }
+            case .swallow:
                 return true
+            case nil:
+                return false
             }
-            return false
         }
         presentedWindow = window
         return window
