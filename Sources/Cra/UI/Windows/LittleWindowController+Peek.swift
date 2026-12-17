@@ -107,6 +107,7 @@ extension LittleWindowController {
     func parkPeek() {
         guard isPeek, !isParked, !closingPeek, let window, let parent = peekParent else { return }
         isParked = true
+        browser?.endCaptureFreeze()
         closeCapture()
         openingPeek = false
         transition?.remove()

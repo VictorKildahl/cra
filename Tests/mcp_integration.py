@@ -138,6 +138,16 @@ class Fixture(http.server.BaseHTTPRequestHandler):
                 '<div id="red-box"></div><div id="hidden-box"></div><div id="zero-box"></div>'
                 '<div class="dup"></div><div class="dup"></div>'
             )
+        if self.path == "/screenshot-visible-beyond":
+            page = (
+                '<!doctype html><meta charset="utf-8"><title>Visible beyond screenshot fixture</title>'
+                '<style>html,body{margin:0;padding:0;background:#111111}'
+                '#canvas{width:100%;background:#2266CC}#fill{width:100%;height:1400px;background:#2266CC}'
+                '#tall{width:240px;height:1400px;background:#2266CC}</style>'
+                '<div id="canvas"><button id="vis-btn" onclick="window.visClicks=(window.visClicks||0)+1" '
+                'style="position:absolute;left:40px;top:40px;width:120px;height:40px">Click</button>'
+                '<div id="fill"></div><div id="tall"></div></div>'
+            )
         if self.path == "/read-selector":
             many_links = (
                 '<a href="/hidden-before-1" style="display:none">Hidden Before 1</a>'
@@ -633,6 +643,59 @@ try:
     value(evaluate(client, tab, "window.scrollTo(0, 0); true"))
     value(client.tool("page_click", {"tabId": tab, "x": click_x, "y": click_y}))
     check("viewport x/y click still hits after fullPage and element screenshots", value(evaluate(client, tab, "document.querySelector('#out').textContent"))["result"]["value"] == "coord-preserved")
+    # On-screen shown tab fullPage, beyond-viewport selector, nativeResolution, and repeated 1/sec captures (#1834).
+    vis_tab = value(client.tool("tab_open", {"url": url + "/screenshot-visible-beyond"}))["tabId"]
+    eventually(lambda: any(t["id"] == vis_tab and t["loaded"] for t in tabs(client)))
+    value(client.tool("page_wait", {"tabId": vis_tab, "url": url + "/screenshot-visible-beyond"}))
+    value(client.tool("tab_show", {"tabId": vis_tab}))
+    vis_vp = client.tool("page_screenshot", {"tabId": vis_tab})["result"]
+    vis_vp_meta = json.loads(vis_vp["content"][1]["text"])
+    vis_btn = value(evaluate(client, vis_tab, "(() => { const r = document.querySelector('#vis-btn').getBoundingClientRect(); return {x: r.left + r.width / 2, y: r.top + r.height / 2, vw: document.documentElement.clientWidth, vh: document.documentElement.clientHeight}; })()"))["result"]["value"]
+    vis_click_x = vis_btn["x"] * vis_vp_meta["width"] / vis_btn["vw"]
+    vis_click_y = vis_btn["y"] * vis_vp_meta["height"] / vis_btn["vh"]
+    value(evaluate(client, vis_tab, "window.scrollTo(0, 500); true"))
+    eventually(lambda: value(evaluate(client, vis_tab, "window.scrollY"))["result"]["value"] >= 450)
+    vis_full = client.tool("page_screenshot", {"tabId": vis_tab, "fullPage": True, "format": "png"})["result"]
+    vis_full_w, vis_full_h, vis_full_px = decode_png(base64.b64decode(vis_full["content"][0]["data"]))
+    vis_full_rgb = vis_full_px(vis_full_w // 2, vis_full_h // 2)
+    vis_scroll_after = value(evaluate(client, vis_tab, "window.scrollY"))["result"]["value"]
+    check("on-screen fullPage PNG keeps scrollY and captures blue canvas",
+          not vis_full["isError"] and vis_scroll_after >= 450 and vis_full_h == 1280
+          and abs(vis_full_rgb[0] - 0x22) < 30 and abs(vis_full_rgb[1] - 0x66) < 30 and abs(vis_full_rgb[2] - 0xCC) < 30,
+          detail=(vis_full_w, vis_full_h, vis_scroll_after, vis_full_rgb))
+    vis_full_nat = client.tool("page_screenshot", {"tabId": vis_tab, "fullPage": True, "nativeResolution": True})["result"]
+    vis_nat_w, vis_nat_h, _ = decode_png(base64.b64decode(vis_full_nat["content"][0]["data"]))
+    check("on-screen nativeResolution fullPage returns valid tall PNG",
+          not vis_full_nat["isError"] and vis_nat_h >= 2800 and vis_nat_w >= 800,
+          detail=(vis_nat_w, vis_nat_h))
+    vis_sel = client.tool("page_screenshot", {"tabId": vis_tab, "selector": "#tall", "format": "png"})["result"]
+    vis_sel_w, vis_sel_h, vis_sel_px = decode_png(base64.b64decode(vis_sel["content"][0]["data"]))
+    vis_sel_rgb = vis_sel_px(vis_sel_w // 2, vis_sel_h // 2)
+    check("on-screen beyond-viewport selector PNG captures tall target",
+          not vis_sel["isError"] and vis_sel_h == 1280 and vis_sel_w < vis_sel_h
+          and abs(vis_sel_rgb[0] - 0x22) < 30 and abs(vis_sel_rgb[1] - 0x66) < 30 and abs(vis_sel_rgb[2] - 0xCC) < 30,
+          detail=(vis_sel_w, vis_sel_h, vis_sel_rgb))
+    vis_sel_nat = client.tool("page_screenshot", {"tabId": vis_tab, "selector": "#tall", "nativeResolution": True})["result"]
+    vis_sn_w, vis_sn_h, _ = decode_png(base64.b64decode(vis_sel_nat["content"][0]["data"]))
+    check("on-screen nativeResolution beyond-viewport selector returns valid PNG",
+          not vis_sel_nat["isError"] and vis_sn_h >= 1400 and vis_sn_w >= 240,
+          detail=(vis_sn_w, vis_sn_h))
+    loop_ok = True
+    for idx in range(3):
+        if idx > 0:
+            time.sleep(1.0)
+        shot_i = client.tool("page_screenshot", {"tabId": vis_tab, "fullPage": True})["result"]
+        if shot_i["isError"]:
+            loop_ok = False
+            break
+    check("repeated 1/sec on-screen fullPage captures succeed", loop_ok)
+    value(evaluate(client, vis_tab, "window.scrollTo(0, 0); true"))
+    eventually(lambda: value(evaluate(client, vis_tab, "window.scrollY"))["result"]["value"] == 0)
+    value(client.tool("page_click", {"tabId": vis_tab, "x": vis_click_x, "y": vis_click_y}))
+    check("on-screen viewport coordinate scale survives fullPage and beyond-viewport captures",
+          value(evaluate(client, vis_tab, "window.visClicks"))["result"]["value"] == 1)
+    value(client.tool("tab_show", {"tabId": tab}))
+    value(client.tool("tab_close", {"tabId": vis_tab}))
     # Scrolled-page element screenshot pixel verification: proves DOM.getBoxModel scroll offset is exact.
     scrolled_tab = value(client.tool("tab_open", {"url": url + "/screenshot-scrolled", "windowless": True}))["tabId"]
     eventually(lambda: any(t["id"] == scrolled_tab and t["loaded"] for t in tabs(client)))

@@ -355,6 +355,7 @@ final class PaneCardView: NSView {
     /// card and toolbar follow it.
     func retarget(to id: UUID) {
         tabID = id
+        PageCaptures.clearFreeze(in: webArea)
         (toolbarHost as? PaneToolbarView)?.paneTabID = id == ShellView.noTabID ? nil : id
         frozenWebBounds = nil
         videoAway = nil

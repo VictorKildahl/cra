@@ -461,6 +461,7 @@ enum BrowserManagerLifecycleTests {
         captureAfterAGonePageCase()
         failedReadingReadsAgainCase()
         uncommittedLoadSkipsCapturesCase()
+        await captureFreezeOverlayCase()
         pageColoursCase()
         await toolbarSampleCase()
         await toolbarLiveAppearanceCase()
@@ -4742,6 +4743,172 @@ enum BrowserManagerLifecycleTests {
         expect(priorDocError == nil, "explicit capture completes cleanly once Chromium answers")
         expect(captures() == 0 && queuedError == PageCaptureReadiness.message(for: .closed),
                "a queued capture whose page closed while waiting fails without calling Chromium")
+        manager.closeAll()
+    }
+
+    // promise: #1834
+    /// Beyond-viewport `Page.captureScreenshot` on a visible host freezes the viewport over the host view before
+    /// sending the clipped capture, tracks host resizes, keeps the overlay through the post-capture restore barrier
+    /// before releasing `PageCaptureQueue`, skips windowless/hidden/agent/alpha-0 hosts, and tears down on
+    /// hide, navigation, tab switch, or window close.
+    @MainActor
+    private static func captureFreezeOverlayCase() async {
+        @MainActor
+        func waitUntil(_ message: String, timeout: TimeInterval = 5.0, _ condition: () -> Bool) async {
+            let deadline = Date(timeIntervalSinceNow: timeout)
+            while !condition(), Date() < deadline {
+                try? await Task.sleep(for: .milliseconds(25))
+            }
+            expect(condition(), message)
+        }
+
+        let store = SidebarStore()
+        let hostRoot = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 400, height: 200),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.contentView = hostRoot
+        window.orderFront(nil)
+        defer { window.orderOut(nil) }
+
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: ManualScheduler())
+        manager.paneHost = { _ in hostRoot }
+        let id = store.createTab(url: "https://example.test/freeze").id
+        manager.show(id, focus: false)
+        let rt = manager.ensureRuntime(for: id)!
+        rt.snapshotWork?.cancel()
+        rt.snapshotWork = nil
+        rt.probeWork?.cancel()
+        rt.probeWork = nil
+        let browser = rt.browser
+        let view = browser.containerView
+        view.frame = hostRoot.bounds
+
+        var firstResult: String?
+        var queuedResult: String?
+        let beyondParams = #"{"format":"png","captureBeyondViewport":true,"clip":{"x":0,"y":0,"width":200,"height":800,"scale":1}}"#
+        browser.captureScreenshot(params: beyondParams) { result, _ in firstResult = result }
+        browser.captureScreenshot(params: #"{"format":"jpeg","captureBeyondViewport":false}"#) { result, _ in queuedResult = result }
+
+        expect(browser.replies.count == 1 && !PageCaptureFreeze.capturesBeyondViewport(paramsJSON: browser.replies[0].params),
+               "visible beyond-viewport capture first requests an unclipped viewport pre-snapshot")
+        expect(!browser.isCaptureFrozen && queuedResult == nil,
+               "queued capture waits while pre-snapshot runs")
+
+        browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x22, 0x66, 0xCC)))
+        await waitUntil("freeze overlay mounts above host view once pre-snapshot decodes") { browser.isCaptureFrozen }
+        expect(hostRoot.subviews.contains { $0 is PageCaptureFreezeView } && hostRoot.subviews.last is PageCaptureFreezeView,
+               "freeze view sits above the host container in superview")
+        expect(browser.replies.count == 1 && PageCaptureFreeze.capturesBeyondViewport(paramsJSON: browser.replies[0].params),
+               "clipped beyond-viewport capture runs only after the freeze overlay is mounted")
+
+        view.frame = NSRect(x: 0, y: 0, width: 420, height: 220)
+        let freezeView = hostRoot.subviews.first { $0 is PageCaptureFreezeView }!
+        expect(freezeView.frame == view.frame, "freeze overlay follows host container resize during capture")
+
+        browser.reply(to: "Page.captureScreenshot", with: #"{"data":"clipped-ok"}"#)
+        expect(firstResult == #"{"data":"clipped-ok"}"#, "clipped capture answer is delivered immediately")
+        expect(browser.isCaptureFrozen && queuedResult == nil && browser.replies.count == 1
+               && !PageCaptureFreeze.capturesBeyondViewport(paramsJSON: browser.replies[0].params),
+               "freeze overlay and PageCaptureQueue hold across the post-capture Viz restore barrier")
+
+        browser.reply(to: "Page.captureScreenshot", with: #"{"data":"barrier"}"#)
+        expect(!browser.isCaptureFrozen && !(hostRoot.subviews.contains { $0 is PageCaptureFreezeView }),
+               "freeze overlay removes cleanly once the restore barrier finishes")
+        expect(browser.replies.count == 1, "queued second capture starts after unfreeze releases the queue")
+        browser.reply(to: "Page.captureScreenshot", with: #"{"data":"second-ok"}"#)
+        expect(queuedResult == #"{"data":"second-ok"}"#, "queued capture completes normally")
+        expect(browser.replies.isEmpty, "first capture step drains all CDP requests")
+
+        // Pre-capture failure still executes the clipped capture without hanging.
+        var fallbackResult: String?
+        browser.captureScreenshot(params: beyondParams) { result, _ in fallbackResult = result }
+        browser.fail("Page.captureScreenshot", with: "pre-capture failed")
+        expect(!browser.isCaptureFrozen && browser.replies.count == 1
+               && PageCaptureFreeze.capturesBeyondViewport(paramsJSON: browser.replies[0].params),
+               "pre-capture error falls back cleanly to clipped capture")
+        browser.reply(to: "Page.captureScreenshot", with: #"{"data":"fallback-ok"}"#)
+        expect(fallbackResult == #"{"data":"fallback-ok"}"#, "clipped capture completes after pre-capture failure")
+        expect(browser.replies.isEmpty, "fallback step drains all CDP requests")
+
+        // Cleanup on navigation (!committed) and on host view hide.
+        browser.captureScreenshot(params: beyondParams) { _, _ in }
+        browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x22, 0x66, 0xCC)))
+        await waitUntil("freeze overlay active before navigation test") { browser.isCaptureFrozen }
+        manager.browser(browser, didChangeCommittedLoad: false)
+        expect(!browser.isCaptureFrozen, "navigation clears active freeze overlay immediately")
+        browser.reply(to: "Page.captureScreenshot", with: #"{"data":"after-nav"}"#)
+        expect(!browser.isCaptureFrozen && browser.replies.isEmpty, "navigation step drains all CDP requests")
+
+        // Cleanup when host view hides while capture is active.
+        browser.captureScreenshot(params: beyondParams) { _, _ in }
+        browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x22, 0x66, 0xCC)))
+        await waitUntil("freeze overlay active before hide test") { browser.isCaptureFrozen }
+        view.isHidden = true
+        expect(!browser.isCaptureFrozen, "hiding host view tears down freeze overlay immediately")
+        browser.reply(to: "Page.captureScreenshot", with: #"{"data":"after-hide"}"#)
+        expect(!browser.isCaptureFrozen && browser.replies.isEmpty, "hide step drains all CDP requests")
+        view.isHidden = false
+
+        // Parked Peek (alphaValue == 0) and agent/windowless browsers skip freeze completely.
+        window.alphaValue = 0
+        browser.captureScreenshot(params: beyondParams) { _, _ in }
+        expect(browser.replies.count == 1 && PageCaptureFreeze.capturesBeyondViewport(paramsJSON: browser.replies[0].params)
+               && !browser.isCaptureFrozen,
+               "alpha-0 parked window skips pre-capture and freeze")
+        browser.reply(to: "Page.captureScreenshot", with: #"{"data":"parked-ok"}"#)
+        expect(browser.replies.isEmpty, "parked Peek step drains all CDP requests")
+        window.alphaValue = 1
+
+        let agent = CraBrowser(frame: NSRect(x: 0, y: 0, width: 1280, height: 800), url: nil, delegate: nil, incognito: false, profilePath: nil)
+        agent.isAgent = true
+        agent.captureScreenshot(params: beyondParams) { _, _ in }
+        expect(agent.replies.count == 1 && PageCaptureFreeze.capturesBeyondViewport(paramsJSON: agent.replies[0].params)
+               && !agent.isCaptureFrozen,
+               "windowless agent browser skips pre-capture and freeze")
+        agent.reply(to: "Page.captureScreenshot", with: #"{"data":"agent-ok"}"#)
+        expect(agent.replies.isEmpty, "agent step drains all CDP requests")
+
+        // Restore barrier timeout (0.5 s) and PageCaptures.clearFreeze clean up any mounted freeze view.
+        var barrierTimeoutDone = false
+        browser.captureScreenshot(params: beyondParams) { _, _ in barrierTimeoutDone = true }
+        browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x22, 0x66, 0xCC)))
+        await waitUntil("freeze mounts before barrier timeout test") { browser.isCaptureFrozen }
+        browser.reply(to: "Page.captureScreenshot", with: #"{"data":"clipped-barrier-timeout"}"#)
+        expect(barrierTimeoutDone && browser.isCaptureFrozen, "clipped capture returns while restore barrier waits")
+        await waitUntil("restore barrier timeout unfreezes the host view even if barrier never replies") { !browser.isCaptureFrozen }
+        expect(!(hostRoot.subviews.contains { $0 is PageCaptureFreezeView }),
+               "restore barrier timeout removes the freeze view even if barrier never replies")
+        browser.reply(to: "Page.captureScreenshot", with: #"{"data":"late-barrier"}"#)
+        expect(!browser.isCaptureFrozen && browser.replies.isEmpty, "barrier timeout step drains all CDP requests")
+
+        // PageCaptures.clearFreeze removes any freeze view left attached to a container.
+        browser.captureScreenshot(params: beyondParams) { _, _ in }
+        browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x22, 0x66, 0xCC)))
+        await waitUntil("freeze mounts before clearFreeze test") { browser.isCaptureFrozen }
+        PageCaptures.clearFreeze(in: hostRoot)
+        expect(!(hostRoot.subviews.contains { $0 is PageCaptureFreezeView }),
+               "PageCaptures.clearFreeze drops any freeze subview attached to the container")
+        browser.endCaptureFreeze()
+        browser.reply(to: "Page.captureScreenshot", with: #"{"data":"after-clear"}"#)
+        expect(!browser.isCaptureFrozen && browser.replies.isEmpty, "clearFreeze step drains all CDP requests")
+
+        // Pre-capture timeout (2.0 s) still proceeds to the main beyond-viewport capture without wedging the queue.
+        var afterPreTimeout: String?
+        browser.captureScreenshot(params: beyondParams) { result, _ in afterPreTimeout = result }
+        expect(browser.replies.count == 1 && !PageCaptureFreeze.capturesBeyondViewport(paramsJSON: browser.replies[0].params),
+               "pre-capture starts before timeout fallback")
+        await waitUntil("pre-capture timeout falls through to the beyond-viewport capture", timeout: 6.0) { browser.replies.count >= 2 }
+        expect(browser.replies.count == 2 && PageCaptureFreeze.capturesBeyondViewport(paramsJSON: browser.replies[1].params),
+               "pre-capture timeout only appends the main beyond-viewport capture")
+        browser.reply(to: "Page.captureScreenshot", with: #"{"data":"late-pre"}"#)
+        browser.reply(to: "Page.captureScreenshot", with: #"{"data":"after-pre-timeout"}"#)
+        expect(afterPreTimeout == #"{"data":"after-pre-timeout"}"# && browser.replies.isEmpty,
+               "main capture finishes and drains all CDP requests after pre-capture timeout")
+
         manager.closeAll()
     }
 
