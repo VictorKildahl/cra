@@ -5,6 +5,11 @@
 
 cra://action/openLibrary
 wait 1.5
+
+# Both are 15 pt medium symbols: Arc 1.177's arrow and gift carry a medium stroke, not a regular one (#1898).
+cra://debug?glyphs=LibraryRailView&symbolSize=15
+expect-log Cra glyphs LibraryRailView: arrow\.left "Exit the Library \(Esc\)" \| gift "Share Cra with a friend"$
+expect-log Cra glyph weights LibraryRailView: medium \| medium$
 cra://debug?windowState=before
 expect-log window state before: main0 .* sheet=0
 cra://debug?libraryGift=1

@@ -2917,6 +2917,9 @@ Library button's hover list (downloads) and its click (the archive) showed diffe
   24 pt icon tile at x 130, title at x 164 in 14 pt, URL under it in 12 pt. Empty Downloads page: a download glyph,
   "Nothing here yet!", "Come back after you've found some cool stuff to save."
 - [O] bottom: a back arrow (32×32 at x 8, 8 pt above the bottom) leaves the Library; a gift button at x 73.
+- [O] In a 2x side-by-side of Arc 1.177 (PR #1898, 17 Dec 2026), the back arrow's shaft is about 7.7 px thick,
+  against 6.2 px for Cra's 15 pt regular `arrow.left` and 7.4 px for 15 pt medium; the gift carries matching ink.
+  Cra draws both 15 pt medium. Arc's two glyphs also look about 7 to 10 % larger than Cra's 15 pt (not measured live).
 - [O] reopening shows the page last used (left on Archived Tabs, reopened on Archived Tabs).
 - [O 60 fps] opening: the Library is in place within 2–3 frames, sliding in from a little to the left. Closing: it
   slides left and fades while the tab list fades back in, ~6 frames, the card edge easing from 417 to 347.
