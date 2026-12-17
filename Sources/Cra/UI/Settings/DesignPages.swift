@@ -326,6 +326,7 @@ struct DesignPagesPage: View {
 /// where Arc has them.
 struct DesignCommandBarPage: View {
     @Environment(SidebarStore.self) private var store
+    @State private var showsQuickActions = false
 
     var body: some View {
         @Bindable var store = store
@@ -364,8 +365,14 @@ struct DesignCommandBarPage: View {
                 SettingsSwitchRow("Only this space’s tabs",
                                   detail: "The command bar finds open tabs in the space you’re in, not in all your spaces.",
                                   isOn: $store.settings.commandBarCurrentSpaceOnly) { SettingsArt.commandBarCurrentSpace }
+                SettingsCardDivider()
+                // Discussion #1686, not in Arc: a short word typed in the command bar opens the address saved for it.
+                SettingsPlainRow("Quick Actions",
+                                 detail: "Short words that open an address. Type one in the command bar and press Return. They stay on this Mac.",
+                                 trailing: { Button("Edit…") { showsQuickActions = true } })
             }
         }
+        .sheet(isPresented: $showsQuickActions) { QuickActionsView().environment(store) }
     }
 }
 

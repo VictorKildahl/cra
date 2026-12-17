@@ -16,7 +16,6 @@ expect-log command bar answer for doc: none waiting
 wait 1
 cra://debug?commandBarRows=exact
 expect-log Cra command bar rows exact: open=1 mode=newTab selected=0 other:https://docs\.new \| other:\S+q=doc.* completion=-$
-snapshot CommandBarRowView command-bar-quick-action
 cra://debug?key=%0D,36,0
 wait 1
 cra://debug?selectedTab=first

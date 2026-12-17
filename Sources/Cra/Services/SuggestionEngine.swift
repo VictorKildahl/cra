@@ -209,7 +209,7 @@ final class SuggestionEngine {
         // An exact alias wins even over a named folder or an already open tab. Keep search one arrow away.
         if let url = store.quickActions.url(for: rawQuery) {
             let action = Suggestion(id: "quickAction", kind: .navigate, title: query, subtitle: url, url: url,
-                                    faviconKey: nil, symbol: "bolt.fill", trailing: "Quick Action", score: 0)
+                                    faviconKey: FaviconKey.sectionKey(for: url), symbol: "globe", trailing: "Quick Action", score: 0)
             items.removeAll { $0.id == typed.id }
             items.insert(contentsOf: [action, typed], at: 0)
             completion = nil
