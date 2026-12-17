@@ -252,6 +252,7 @@ enum StoreTests {
             { incognitoSpaceKeepsItsContext() },
             { newWindowsTakeTheLastSidebarChoice() },
             { rerouteTabKeepsOriginSelection() },
+            { quickActionsSurviveRelaunch() },
         ]
         var k = 1, n = 1
         if let i = arguments.firstIndex(of: "--rest") {
@@ -2940,6 +2941,19 @@ enum StoreTests {
         expect(suggested(nil) == ["https://example.com/home", "https://example.com/both"], "Default's bar: \(suggested(nil))")
         expect(store.history["https://example.com/both"]?.profiles == ["default", work.id.uuidString], "each profile once, in visit order")
         expect(store.history["https://example.com/both"]?.visitCount == 3, "visits still count across profiles")
+    }
+
+    @MainActor
+    private static func quickActionsSurviveRelaunch() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        expect(store.quickActions.destinations.isEmpty, "no presets")
+        expect(store.saveQuickAction(alias: "doc", url: "https://docs.new") == nil, "add an alias")
+        store.saveAll()
+        let reloaded = AppComposition(clock: ManualScheduler()).store
+        expect(reloaded.quickActions.url(for: "doc") == "https://docs.new", "quit saves a pending edit")
+        reloaded.removeQuickAction("doc")
+        reloaded.flushSaves()
+        expect(AppComposition(clock: ManualScheduler()).store.quickActions.destinations.isEmpty, "a removed alias stays gone")
     }
 
     // promise: #729

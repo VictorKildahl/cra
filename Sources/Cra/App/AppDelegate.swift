@@ -2880,6 +2880,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "focusPaneLeft", "focusPaneRight", "focusPaneUp", "focusPaneDown":
             if let direction = SplitPaneFocus.Direction(action: id) { main.focusSplitPane(direction) }
         case "settings": showSettingsWindow()
+        case "quickActions":
+            showSettingsWindow()
+            settingsController?.showQuickActions()
         // Arc's Share Arc opens "Share Arc with a friend" on the browser window; Cra's opens Share Cra with a Friend on a
         // normal one (a Little Window or an incognito window has no Library or Settings to share from).
         case "shareCra":
