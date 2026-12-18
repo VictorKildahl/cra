@@ -18,7 +18,7 @@ public enum LoadingIndicator {
         case waiting
         case loading
 
-        /// `committed`: the main frame's current navigation has a response (CEF's OnLoadStart).
+        /// `committed`: the main frame's current navigation has a response (CraBrowser's hasCommittedLoad).
         public init(isLoading: Bool, committed: Bool) {
             self = !isLoading ? .hidden : committed ? .loading : .waiting
         }

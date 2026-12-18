@@ -4,8 +4,8 @@ import Foundation
 ///
 /// An import from Arc, Dia or Chrome copies an extension's files into Extensions/<id>, which
 /// Chromium loads with --load-extension (location 8, COMMAND_LINE). Such a copy never updates,
-/// and before Cra's CEF fix a reload (`chrome.runtime.reload()`, chrome://extensions) turned it
-/// into an UNPACKED one (location 4), which Chromium turns off without developer mode. A copy
+/// and without Cra's fix (patches/extension-reload-location.patch) a reload (`chrome.runtime.reload()`,
+/// chrome://extensions) turns it into an UNPACKED one (location 4), which Chromium turns off without developer mode. A copy
 /// of a Web Store extension is installed again from the store in each profile it loads in, the
 /// way the store's "Add to Chrome" does (Cra.installFromWebStore): the signed CRX, location 1
 /// (INTERNAL), from the Web Store, updated by Chromium. Once a profile has that install on disk,

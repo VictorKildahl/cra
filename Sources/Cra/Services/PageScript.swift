@@ -1,6 +1,6 @@
 import Foundation
 
-/// Scripts that run in every page before its own (CraCEFRuntime.setDocumentStartScript), so Cra
+/// Scripts that run in every page before its own (CraEngineRuntime.setDocumentStartScript), so Cra
 /// can read what the page itself doesn't expose. Almost all of it runs in an isolated world the
 /// page can't see (Chrome extensions' content scripts work the same way); `window.__cra` exists
 /// only there:

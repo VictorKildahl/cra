@@ -5,11 +5,11 @@ cd "$(dirname "$0")/.."
 MANAGER_SOURCE="${1:-Sources/Cra/Services/BrowserManager.swift}"
 TEST_DIR="$(mktemp -d /tmp/cra-lifecycle-tests.XXXXXX)"
 trap 'rm -rf "$TEST_DIR"' EXIT
-xcrun swiftc -swift-version 5 -emit-module -emit-library -module-name CraCEF \
-  Tests/BrowserManagerSupport/CraCEF.swift -o "$TEST_DIR/libCraCEF.dylib" -Xlinker -install_name -Xlinker @rpath/libCraCEF.dylib \
-  -emit-module-path "$TEST_DIR/CraCEF.swiftmodule"
+xcrun swiftc -swift-version 5 -emit-module -emit-library -module-name CraEngine \
+  Tests/BrowserManagerSupport/CraEngine.swift -o "$TEST_DIR/libCraEngine.dylib" -Xlinker -install_name -Xlinker @rpath/libCraEngine.dylib \
+  -emit-module-path "$TEST_DIR/CraEngine.swiftmodule"
 jobs="${CRA_SWIFTC_JOBS:-$(sysctl -n hw.ncpu)}"
-xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} -j "$jobs" -I "$TEST_DIR" -L "$TEST_DIR" -lCraCEF \
+xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} -j "$jobs" -I "$TEST_DIR" -L "$TEST_DIR" -lCraEngine \
   -Xlinker -rpath -Xlinker @executable_path \
   Sources/Cra/Services/PageLoading.swift \
   Packages/CraCore/Sources/CraCore/FaviconKey.swift Packages/CraCore/Sources/CraCore/FaviconStoreCheck.swift Packages/CraCore/Sources/CraCore/FavoriteSelectionTint.swift Sources/Cra/Services/FaviconCache.swift Packages/CraCore/Sources/CraCore/TabCustomIcon.swift Packages/CraCore/Sources/CraCore/LinkRouting.swift Packages/CraCore/Sources/CraCore/PeekPage.swift Packages/CraCore/Sources/CraCore/PageTitleAfterLoad.swift Packages/CraCore/Sources/CraCore/LinkTabPlacement+Popups.swift \

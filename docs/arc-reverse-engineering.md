@@ -954,7 +954,7 @@ Over another app's full-screen Space (6 Nov, GitHub #206):
   every top-level window managed (Document PiP's had 37: canJoinAllSpaces, managed, participatesInCycle). Flags
   changed while the window is on screen take effect at the next Space switch. If the full-screen Space is already
   in front, they take effect only once the window is ordered again (`orderFrontRegardless`).
-- Cra (`CraCEFRuntime.floatOverFullScreenSpaces`): Chromium's recipe without `.managed` on its video PiP window
+- Cra (`CraEngineRuntime.floatOverFullScreenSpaces`): Chromium's recipe without `.managed` on its video PiP window
   (from `PictureInPictureChrome.style`) and its Document PiP window (found from the ownerless CraClient's
   OnAfterCreated), with canHide kept on so ⌘H still hides it. The window is ordered again when visible, and the
   overlay is a borderless non-activating NSPanel. Measured on a test copy with a full-screen stand-in app in
@@ -2151,8 +2151,8 @@ the bundled list and the request is third-party to the tab's top-level page (the
 listed domain and the two hosts are not the same site, eTLD+1 approximated without the PSL).
 Main-frame navigations and downloads always load; subframes (ad iframes) can be blocked. Every Cra
 tab, popup and Little Window, Alloy or Chrome-style, uses `CraClient`; DevTools does not. Matching
-lives in `Sources/CraCEF/CraContentBlocker.h` (lock-free: an immutable set behind an atomic
-pointer, plus an atomic switch), the API is `+[CraCEFRuntime setContentBlockingEnabled:]`,
+lives in `Sources/CraEngine/CraContentBlocker.h` (lock-free: an immutable set behind an atomic
+pointer, plus an atomic switch), the API is `+[CraEngineRuntime setContentBlockingEnabled:]`,
 `setBlockedDomains:`, `loadBlockedDomainsFromFile:completion:`, `shouldBlockRequestURL:onPageURL:`.
 
 The list is `resources/blocklist/domains.txt` (22,510 domains, copied into
@@ -2602,7 +2602,7 @@ Arc's popup this time, so geometry is not measured.
     them open popups (needs a CEF build; not in the CEF 154 codecs1 build).
   - `windows.create({type: "popup"})` used to become a Cra tab (StrayBrowserClient). Chrome gives tabbed windows
     `NSWindowStyleMaskFullSizeContentView` (BrowserNativeWidgetMac::PopulateCreateWindowParams) and popups a plain
-    titled window, so Cra now keeps the latter as Chrome's own window (`+[CraCEFRuntime isExtensionWindow:]`, ⌘W
+    titled window, so Cra now keeps the latter as Chrome's own window (`+[CraEngineRuntime isExtensionWindow:]`, ⌘W
     closes it). The window does not exist yet in OnAfterCreated (GetWindowHandle is nil); it does by OnBeforeBrowse.
   - Popups Cra did not open itself (shortcut, `openPopup()`) are found through `Target.setDiscoverTargets`: the
     target is created as `"other"` with no URL and gets the popup URL in `targetInfoChanged`; Chrome creates the

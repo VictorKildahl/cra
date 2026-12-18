@@ -1,5 +1,5 @@
 #!/bin/bash
-# Arc's short-handled magnifier (ArcGlassImage): real AppKit drawing into a bitmap, without CEF or windows.
+# Arc's short-handled magnifier (ArcGlassImage): real AppKit drawing into a bitmap, without Chromium or windows.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-arc-glass.XXXXXX")"

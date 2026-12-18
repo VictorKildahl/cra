@@ -32,14 +32,14 @@ says when the engine lacks a security fix Chrome stable has shipped (each CVE in
 through Chromium's commits) or stable is newer; a release needs every fix.
 
 Cra ran on CEF until 0.1.43; CEF builds, the CEF helper and the CEF scripts were removed in #1793. The bridge's
-module and header keep the name `CraCEF`.
+module and header keep the name `CraEngine`.
 
 ## Layout
 
 - `Sources/Cra` — the app: `App` (delegate, key bindings), `Services` (sidebar store,
   persistence, import, updates, extensions, live folders), `UI` (sidebar, command bar, split
   view, windows, settings, onboarding)
-- `Sources/CraCEF` — the bridge's header (`include/CraCEF.h`), which Swift sees; it is implemented inside
+- `Sources/CraEngine` — the bridge's header (`include/CraEngine.h`), which Swift sees; it is implemented inside
   Chrome's framework (`engine/chromium/cra`)
 - `engine/chromium` — the engine's layer, Chrome hooks, patches and branding
 - `Sources/Cra/Services/WebKit` — the WebKit page that DRM services open in
@@ -158,7 +158,7 @@ Harnesses compile through `scripts/harness-cache/xcrun`, first on their `PATH`, 
 identical compile made before (`build/harness-bin/`, kept between CI runs too): the same compiler and arguments, and
 the same bytes in every file and search folder they name. Most of a harness's time was compiling what it compiled last
 run. A compile that names a temporary folder its binary would keep is compiled every time, so a stand-in library
-(the harnesses' `CraCEF`) gets `-Xlinker -install_name -Xlinker @rpath/libCraCEF.dylib` and the binary
+(the harnesses' `CraEngine`) gets `-Xlinker -install_name -Xlinker @rpath/libCraEngine.dylib` and the binary
 `-Xlinker -rpath -Xlinker @executable_path`, not its `mktemp` folder. `CRA_HARNESS_CACHE=0` compiles everything.
 CraCore's library for the harnesses (`scripts/harness-cracore.sh`) builds incrementally, and the cache keys a Swift
 library beside its module by the module alone: CraCore's module stays byte for byte the same while only function
@@ -214,7 +214,7 @@ what one look costs (one claim on the file coordinator, about a millisecond) is 
 - `Tests/test-browser-manager.sh`, `scripts/test-floating-sidebar.sh`,
   `scripts/test-extension-popup-candidate.sh`, `scripts/test-extension-state.sh`: compile a
   few production files with `swiftc` against fakes (`Tests/BrowserManagerSupport` stands in
-  for CraCEF and the rest of the app). When the manager calls something new from the app, add
+  for CraEngine and the rest of the app). When the manager calls something new from the app, add
   a stub to `AppServices.swift`.
 - `scripts/test-site-icons.sh`: `SiteIconLoader` and `FaviconCache` against an HTTP server on
   127.0.0.1: a site that never answers, a dropped connection, redirects, the candidate limit, an
@@ -267,7 +267,7 @@ what one look costs (one claim on the file coordinator, about a millisecond) is 
 - `scripts/test-skipped-list.sh`: the import window's skipped list (`SkippedList`) off screen: 8,500
   rows open in under 2 s, built as they scroll in, and the list is as tall as its rows up to 280 pt.
 - `scripts/test-content-blocker.sh`: the engine's ad and tracker matching
-  (`Sources/CraCEF/CraContentBlocker.h`) on Cra's own list, through a C shim: sites' own hosts
+  (`Sources/CraEngine/CraContentBlocker.h`) on Cra's own list, through a C shim: sites' own hosts
   stay first party, and what a site needs to load isn't on the list (Reddit, #586).
 - `scripts/test-webkit-stores.sh`: `WebKitStores` in a process where nothing has started WebKit
   yet, as at launch: a deleted profile's WebKit data goes without crashing.
@@ -485,7 +485,7 @@ in a new Blank Window (`&at=x,y` picks the point, from the screen's top left).
 `cra://debug?blankMoveTo=<n>` picks the nth space in the Blank Window's "Move to…".
 `cra://debug?extensionInstallAsk=<name>` offers Cra's extension install sheet (#998) a made-up prompt, built as the
 engine's dictionary (`ExtensionInstallAsk.Key`) and shown over the front window by `AppDelegate.askExtensionInstall`,
-the same way as Chromium's own prompt from an engine with `cra-extension-install-prompt.patch` (CraCEF.h's
+the same way as Chromium's own prompt from an engine with `cra-extension-install-prompt.patch` (CraEngine.h's
 `browser:asksExtensionInstall:…`, which the page's window answers):
 `&lines=<line>|<line>` are what it can do, `&type=<kind>` and `&extras=<a>,<b>` try a prompt that stays Chromium's,
 and `&icon=<png>` is the extension's icon. Both log `extension install asked <name>: <state>` (or `left to Chromium`),

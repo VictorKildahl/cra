@@ -35,7 +35,7 @@ public struct MCPBlocker: Equatable, Sendable {
         self.detail = detail
     }
 
-    /// Each kind CraCEF's permission bits name (PermissionPrompt's list, plus camera, microphone and location), as a
+    /// Each kind CraEngine's permission bits name (PermissionPrompt's list, plus camera, microphone and location), as a
     /// fixed word an agent reads: never the page's own text.
     public static let permissionNames: [(kind: UInt, name: String)] = [
         (1, "camera"), (2, "microphone"), (4, "location"), (8, "notifications"),
@@ -48,8 +48,8 @@ public struct MCPBlocker: Equatable, Sendable {
         (1 << 27, "file_system"), (1 << 28, "auto_sign_in"),
     ]
 
-    /// What a permission request with CraCEF's `kinds` asks for, as permissionNames' words joined by commas
-    /// ("browser_permission" for a kind CraCEF can't name).
+    /// What a permission request with CraEngine's `kinds` asks for, as permissionNames' words joined by commas
+    /// ("browser_permission" for a kind CraEngine can't name).
     public static func permissionDetail(kinds: UInt) -> String {
         let names = permissionNames.filter { kinds & $0.kind != 0 }.map(\.name)
         let unnamed = kinds & ~permissionNames.reduce(0) { $0 | $1.kind } != 0

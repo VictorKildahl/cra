@@ -5,8 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d /tmp/cra-exception-diagnostics-tests.XXXXXX)"
 trap 'rm -rf "$TEST_DIR"' EXIT
-xcrun clang -c -fobjc-arc -I Sources/CraCEF/include Sources/CraCEF/ExceptionDiagnostics.m -o "$TEST_DIR/diagnostics.o"
-xcrun swiftc -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} -import-objc-header Sources/CraCEF/include/CraCEF.h \
+xcrun clang -c -fobjc-arc -I Sources/CraEngine/include Sources/CraEngine/ExceptionDiagnostics.m -o "$TEST_DIR/diagnostics.o"
+xcrun swiftc -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} -import-objc-header Sources/CraEngine/include/CraEngine.h \
   "$TEST_DIR/diagnostics.o" Tests/ExceptionDiagnosticsTests.swift \
   -o "$TEST_DIR/exception-diagnostics-tests"
 "$TEST_DIR/exception-diagnostics-tests"

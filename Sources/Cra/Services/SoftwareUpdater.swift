@@ -252,7 +252,7 @@ extension SoftwareUpdater {
     }
 
     /// Reads Cra.app's Info.plist on disk: every 30 s while active, when Cra comes forward, and at once when a page's
-    /// process ended (PerfCEF): one that can't start is how a replaced bundle shows itself first.
+    /// process ended (PerfEngine): one that can't start is how a replaced bundle shows itself first.
     func checkInstalledBundle() {
         guard let runningBundle else { return }
         let plist = Bundle.main.bundleURL.appendingPathComponent("Contents/Info.plist")

@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// MCP stays attached to the live page when another window adopts it into a new TabRuntime.
 @MainActor
@@ -171,9 +171,9 @@ final class TabRuntime {
     /// when it last loaded (ReaderArticle.probeScript, nil until it answers): the URL field offers Reader from there.
     var reader: NSView?
     var readerScore: Double?
-    /// Chrome-style hosting: the page's own window (nil until created, or for Alloy).
+    /// Chrome-style hosting: the page's own window (nil until created, or for an embedded page).
     var hostWindow: NSWindow? { browser.hostWindow }
-    /// The window the page shows in: its Chrome window over the card (CEF's Chrome-style hosting) or the Cra window
+    /// The window the page shows in: its Chrome window over the card (Chrome-style hosting) or the Cra window
     /// whose card holds its view (the Chromium engine, which has no window per page).
     var pageWindow: NSWindow? { hostWindow?.parent ?? hostWindow ?? browser.containerView.window }
     /// The page's views in its card: what EmbeddedPages moved out of its Chrome window (the page's input view last),
@@ -291,7 +291,7 @@ private struct PermissionRequest {
     let completion: (Bool) -> Void
 }
 
-/// Creates, shows, hides and tears down CEF browsers inside a container view.
+/// Creates, shows, hides and tears down pages (the engine's and WebKit's) inside a container view.
 @MainActor
 final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKitPageDelegate {
     let store: SidebarStore
@@ -334,7 +334,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     /// Tabs whose page tab sleeping closed and that haven't been shown since.
     private(set) var sleptTabs: Set<UUID> = []
-    /// Split view: the view a tab's Alloy-hosted Chromium view should live in.
+    /// Split view: the view a tab's embedded page view (its containerView) should live in.
     var paneHost: ((UUID) -> NSView?)?
     /// A page's view shown in its pane's card (the Chromium engine's, with no window of its own).
     var pageViewShown: ((NSView) -> Void)?
@@ -365,7 +365,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     private var waitingPermissions: [PermissionRequest] = []
     /// The request whose card is up.
     private var permissionSheet: (request: PermissionRequest, dialog: PermissionPopover)?
-    /// CEF's client holds its owner weakly; keep retired browsers alive until teardown finishes.
+    /// The bridge's page observer holds its CraBrowser weakly; keep retired browsers alive until teardown finishes.
     private var closingBrowsers: [ObjectIdentifier: CraBrowser] = [:]
     /// New tabs (a page's link, ⌘T, another app's link) that Air Traffic Control may still move while they
     /// redirect on their way to their first page (#868). A tab leaves once it moves or settles.
@@ -507,7 +507,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let history = incognito ? nil : PageHistoryStore.shared.load(tabID)
         let profilePath = store.profilePath(item: tabID)
         // The profile's spare page if there is one (SparePages): made ahead, so this click doesn't
-        // wait for CEF to make the page's window.
+        // wait for Chromium to make the page.
         let fill = PageEngines.spareFill(url: tab.url, incognito: incognito, history: history, tab: tabID)
         let browser = Perf.time(.pageCreate) { () -> CraBrowser in
             if source == nil, fill.canTake, let spare = SparePages.shared.take(profilePath: profilePath) {
@@ -601,7 +601,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         container.addSubview(v)
         runtimes[rt.tabID] = rt
         byBrowser[ObjectIdentifier(rt.browser)] = rt.tabID
-        // CEF creates the page window inside CraBrowser's init, before the tab is known here,
+        // On CEF the page's window was made inside CraBrowser's init, before the tab was known here,
         // so didCreateHostWindow could not place it: a background tab's window stayed shown.
         if rt.browser.hostWindow != nil { delegate?.browserManagerPageWindowsChanged(focus: false) }
         // A page of Chrome's framework that went quiet less than 2 s ago in the window it left: the rest of its
@@ -746,7 +746,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 continue
             }
             let v = rt.browser.containerView
-            // Alloy hosting only: the Chromium view moves into its pane. Chrome-style
+            // Embedded hosting only: the page's view moves into its pane. Chrome-style
             // pages live in their own windows; re-parenting their view makes Chrome
             // spawn stock windows.
             if rt.browser.hostWindow == nil, let host = paneHost?(id), v.superview !== host {
@@ -1041,7 +1041,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     func browserStartsHidden(_ browser: CraBrowser) -> Bool { makingBehind != nil }
 
     func unload(_ tabID: UUID) {
-        // CEF closes asynchronously. Retire ownership first so reopening the tab
+        // A page closes asynchronously. Retire ownership first so reopening the tab
         // creates a new browser, and late callbacks cannot mutate its replacement.
         if let dyingBrowser = runtimes[tabID]?.browser {
             dropPermissions(.tabGone) { $0.browser === dyingBrowser }
@@ -1157,7 +1157,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                     let refusal = Self.sleepRefusal(result)
                     guard refusal.isEmpty else { return self.keepAwake(rt, url, refusal, pass) }
                     // Chromium knows about calls, devices and capture that the page's own
-                    // world can't show; an older CEF without Cra's methods doesn't say.
+                    // world can't show; a WebKit page doesn't say.
                     rt.browser.sendDevToolsMethod("Cra.getFreezingState", params: "{}", completion: Self.replyOnMain { [weak self, weak rt] result, _ in
                         guard let self, let rt, self.stillSleepable(id, rt, url, navigationRevision, cutoff) else { return }
                         let refusal = TabSleepPolicy.refusal(freezingReasons: Self.freezingReasons(result))
@@ -1190,7 +1190,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// Where a finished pass's lines go: cra.log (a test reads them here).
     var sleepPassLogged: (TabSleepPolicy.PassLog) -> Void = { for line in $0.lines { CraLog.note(line) } }
 
-    /// Chrome's in-place discard (Cra.discard, which needs WebContentsDiscard). A CEF without it
+    /// Chrome's in-place discard (Cra.discard, which needs WebContentsDiscard). A page without it (a WebKit page)
     /// answers an error: the page closes instead, and its tab loads the URL again when shown.
     private func discard(_ id: UUID, _ rt: TabRuntime, _ url: String, _ policy: TabSleepPolicy, _ pass: SleepPass) {
         rt.browser.sendDevToolsMethod("Cra.discard", params: "{}", completion: Self.replyOnMain { [weak self, weak rt] result, error in
@@ -1226,7 +1226,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         })
     }
 
-    /// A hidden page whose process ran away (PerfCEF, past PerfRunawaySleep.bytes) sleeps at once,
+    /// A hidden page whose process ran away (PerfEngine, past PerfRunawaySleep.bytes) sleeps at once,
     /// without the probes a timer pass asks first, as Chrome's urgent discarding: a page holding
     /// gigabytes costs the whole Mac more than what it would keep. Shown pages, Picture in Picture
     /// and calls stay. Returns whether it was asked.
@@ -1480,7 +1480,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     /// The tab on screen whose page `view` (Chromium's page view or one inside it) belongs to:
-    /// in its pane's card (EmbeddedPages), in its own Chrome window, or in its Alloy container.
+    /// in its pane's card (EmbeddedPages), in its own Chrome window, or in its embedded container view.
     func visibleTabID(ofPageView view: NSView) -> UUID? {
         visibleTabIDs.first { id in
             guard let rt = runtimes[id] else { return false }
@@ -1539,7 +1539,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     ///
     /// A call goes first through Chrome's own automatic Picture in Picture
     /// (AutoPictureInPictureTabHelper, which Arc uses for Google Meet), driven by Cra's tab switch
-    /// since CEF has no tab strip for it to watch (`Cra.autoPictureInPicture`). A page that uses
+    /// as a tab strip drives it in Chrome (`Cra.autoPictureInPicture`). A page that uses
     /// the camera or microphone and registered an `enterpictureinpicture` media session handler
     /// has it run, and Chromium lets it open its Picture in Picture window without a gesture:
     /// Meet's "Automatic picture-in-picture" opens a Document Picture in Picture window of the
@@ -1796,9 +1796,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// tab). A window the page was still opening (the user came straight back) is closed once it
     /// Arc's Minimize on the Picture in Picture window: the video leaves the window and plays on
     /// in its tab, without going to it, and the sidebar's player has the tab with its Picture in
-    /// Picture button, which brings the video back out (#434). A tab without a card (on CEF the
-    /// card follows sound, so a muted video has none; the engine takes it away 2.5 s after the media
-    /// session ends, #411) gets one here, or Minimize would leave it with no way back but its tab.
+    /// Picture button, which brings the video back out (#434). A tab without a card (the engine takes
+    /// it away 2.5 s after the media session ends, #411; on a WebKit page the card follows sound, so a
+    /// muted video has none) gets one here, or Minimize would leave it with no way back but its tab.
     func minimizePictureInPicture(_ id: UUID) {
         guard let rt = runtimes[id], rt.browser.isInPictureInPicture else { return }
         log(id, "minimizes Picture in Picture, keeps playing")
@@ -1942,8 +1942,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// Chrome's framework says a page's sound as it is (WebContentsObserver::OnAudioStateChanged; the 2 s a tab's
     /// speaker stays are Chrome's tab strip's own, its RecentlyAudibleHelper), so a video of someone talking
     /// blinked the speaker in its row on and off with every pause. Its 2 s are kept here: the tab goes quiet 2 s
-    /// after its page did, unless the sound came back first. The bridge on CEF and a WebKit page hold their own;
-    /// Chrome's framework is the engine that reports the media session.
+    /// after its page did, unless the sound came back first. A WebKit page holds its own, and reports no media
+    /// session.
     private func holdAudible(_ rt: TabRuntime, audible: Bool) {
         guard rt.browser.reportsMediaSession else { return }
         rt.audibleQuiet?.cancel()
@@ -2547,7 +2547,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     func browser(_ browser: CraBrowser, didFinishLoadingURL url: String, title: String, statusCode: Int) {
-        // CEF ends the load of the page a discard just closed: nothing loaded, and nothing was visited (#214).
+        // Chromium ends the load of the page a discard just closed: nothing loaded, and nothing was visited (#214).
         guard let id = tabID(of: browser), runtimes[id]?.discarded != true else { return }
         let wasShowingLoad = browser.showsPageLoading
         browser.mainDocumentFinished()
@@ -2838,7 +2838,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         guard let id = tabID(of: browser) else { return }
         if fullscreen { fullscreenTabs.insert(id) } else { fullscreenTabs.remove(id) }
         guard fullscreen else { return pageLeftFullscreen(id, pageStays: true) }
-        // Only a page whose view Cra holds can move: CEF's Chrome-style pages live in Chrome's windows, and a WebKit
+        // Only a page whose view Cra holds can move: Chrome-style pages live in Chrome's windows, and a WebKit
         // page's full screen is WebKit's own window.
         let movable = browser.hostWindow == nil && !(browser is WebKitBrowser) && !(browser is NativePage)
         switch videoSpaces.page(id, fullscreen: true, setting: store.settings.fullscreenVideosOwnSpace, movable: movable, closing: windowCloses()) {
@@ -3533,12 +3533,12 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if let id = tabID(of: browser) { delegate?.browserManagerDevToolsTakeKeys(id) }
     }
 
-    /// CEF's window for the visible tab's DevTools, if any.
+    /// The window of the visible tab's DevTools view, if any.
     var visibleDevToolsWindow: NSWindow? { visibleTabID.flatMap { devToolsViews[$0]?.window } }
 
-    /// DevTools windows on screen, by tab: every pane's Chrome-style frontend (it docks
-    /// inside its own pane), and an Alloy frontend only for the focused tab (the shell
-    /// has one dock).
+    /// DevTools windows on screen, by tab: every pane's Chrome-style or engine page's frontend
+    /// (it docks inside its own pane, EmbeddedDevTools), and another embedded page's only for
+    /// the focused tab (the shell has one dock).
     var visibleDevToolsWindows: [UUID: NSWindow] {
         var out: [UUID: NSWindow] = [:]
         for id in visibleTabIDs {

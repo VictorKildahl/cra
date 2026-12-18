@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import Observation
 
 @MainActor
@@ -215,7 +215,7 @@ extension LiveFolderPluginStore {
                     pending.resolve(LiveFolderPluginResponse(status: 0, url: target, body: ""))
                     return
                 }
-                CraCEFRuntime.fetchPluginURL(target, headers: request.headers, profilePath: profile) { status, finalURL, _, body in
+                CraEngineRuntime.fetchPluginURL(target, headers: request.headers, profilePath: profile) { status, finalURL, _, body in
                     pending.resolve(LiveFolderPluginResponse(status: Int(status), url: finalURL, body: body))
                 }
             }

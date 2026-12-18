@@ -1,6 +1,6 @@
 import AppKit
-#if canImport(CraCEF)
-import CraCEF
+#if canImport(CraEngine)
+import CraEngine
 #endif
 import ObjectiveC
 

@@ -4,9 +4,9 @@ struct ExtensionProtocolTimeout: Error {
     let method: String
 }
 
-/// CEF may never reply after its renderer closes. Bound an asynchronous service call
+/// Chromium may never reply after its renderer closes. Bound an asynchronous service call
 /// and complete its continuation once; a late attach can still release its session.
-/// This main-queue deadline cannot interrupt a synchronous block inside the CEF bridge.
+/// This main-queue deadline cannot interrupt a synchronous block inside the bridge.
 @MainActor
 final class ExtensionProtocolReply<Value> {
     private var completion: ((Result<Value, Error>) -> Void)?

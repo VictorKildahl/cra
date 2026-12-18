@@ -512,7 +512,7 @@
 #299   Packages/CraCore/Tests/CraCoreTests/UnpackedCopiesTests.swift::importedCopyIsNamedAfterTheOriginalsID  4b08e525f482
 #299   Packages/CraCore/Tests/CraCoreTests/UnpackedCopiesTests.swift::onlyAnUnpackedInstallFromElsewhereCounts  488a8fe49c8e
 #299   Packages/CraCore/Tests/CraCoreTests/UnpackedCopiesTests.swift::theCopyStopsLoadingInThatProfileOnly  7878314f97fd
-#299   Tests/ExtensionStoreMigrationTests.swift::unpackedCopiesStepAside  e9a30c4a0209
+#299   Tests/ExtensionStoreMigrationTests.swift::unpackedCopiesStepAside  08285bc0b759
 #299   Tests/Scenarios/unpacked-extension-copy.scenario  efff14c35635
 #300   Packages/CraCore/Tests/CraCoreTests/ArcThemeImportTests.swift::noColourIsArcsColourlessTheme  ee495dc0d003
 #300   Packages/CraCore/Tests/CraCoreTests/SpaceColorPresetsTests.swift::padButtons  4e4cb24be35d
@@ -1405,7 +1405,7 @@
 #619   Tests/Scenarios/background-tab-video-queue.scenario  aa89da14fbb4
 #620   Packages/CraCore/Tests/CraCoreTests/ExtensionIncognitoTests.swift::allowedIDsReadAllowInIncognito  8ca862c5ef25
 #620   Packages/CraCore/Tests/CraCoreTests/ExtensionIncognitoTests.swift::incognitoListsOnlyAllowed  c7c2cb1e7de5
-#620   Tests/ExtensionStoreMigrationTests.swift::incognitoListsOnlyAllowed  dbcee588063f
+#620   Tests/ExtensionStoreMigrationTests.swift::incognitoListsOnlyAllowed  5f9a8c4da32b
 #620   Tests/Scenarios/incognito-extension-list.scenario  25db6fe8b583
 #620   Tests/Scenarios/incognito-space-profile.scenario  2e76ee02603e
 #620   Tests/StoreTests.swift::incognitoKeepsItsSpacesProfile  c9a5e854a829
@@ -2902,7 +2902,7 @@
 #1325  iOS/CraUITests/BrowserTests.swift::testAClosedTabOnAnotherPortShowsUnderTheEmptyField  35a18b7d650b
 #1328  Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::stopTheMadnessProInstalledGetsItsManifestWithoutAnImport  71ab414699ba
 #1328  Packages/CraCore/Tests/CraCoreTests/UnpackedCopiesTests.swift::anExtensionAnAppShipsLinksInPlace  f9117e2228da
-#1328  Tests/ExtensionStoreMigrationTests.swift::appBundledExtensionsLoadInPlace  c2dd99e680dc
+#1328  Tests/ExtensionStoreMigrationTests.swift::appBundledExtensionsLoadInPlace  340c00f85553
 #1330  Packages/CraCore/Tests/CraCoreTests/ArcThemePadTests.swift::arcsDotsAndWheel  63eee42be0a1
 #1330  Packages/CraCore/Tests/CraCoreTests/ArcThemePadTests.swift::clickOnADotOnlyTakesIt  20cb9a01c400
 #1330  Packages/CraCore/Tests/CraCoreTests/ArcThemePadTests.swift::editorFindsTheDotsInArcsFile  658e66500e95
@@ -3798,6 +3798,7 @@
 #1748  Packages/CraCore/Tests/CraCoreTests/SidebarHoverRevealTests.swift::coverStaysOnUntilTheButtonsHaveFadedOut  27d8bfa9126a
 #1748  Packages/CraCore/Tests/CraCoreTests/SidebarHoverRevealTests.swift::hidingWhenNothingIsOutChangesNothing  30835a80e7f3
 #1748  Tests/Scenarios/sidebar-hover-reveal-arc.scenario  738edbe7f6c7
+#1748  Tests/Scenarios/today-clear-lit-after-sidebar-return.scenario  23ee15d9bf94
 #1750  Packages/CraCore/Tests/CraCoreTests/SidebarButtonPressTests.swift::backAndForwardPushTheirArrowTheWayItPoints  6953dde86618
 #1750  Packages/CraCore/Tests/CraCoreTests/SidebarButtonPressTests.swift::draggedOffTheButtonTheFillGrowsBack  76ceb1a62db8
 #1750  Packages/CraCore/Tests/CraCoreTests/SidebarButtonPressTests.swift::itTakesTheReportersHundredFiftyMilliseconds  d609d5c11bec
@@ -4194,6 +4195,7 @@
 #2010  Packages/CraCore/Tests/CraCoreTests/CommandBarShortcutTests.swift::aSecondCommandTClosesTheBar  5b32e69e1973
 #2010  Packages/CraCore/Tests/CraCoreTests/CommandBarShortcutTests.swift::commandTOtherwiseOpensTheBar  071a94933052
 #2010  Tests/Scenarios/command-bar-second-cmd-t-closes.scenario  e3c82998715d
+#2021  Tests/Scenarios/settings-close-shortcut-no-tab.scenario  307cd72126be
 #2022  Packages/CraCore/Tests/CraCoreTests/TrafficLightLayoutTests.swift::onlyTheDockedSlideCarriesThem  1c4e28dce65a
 #2022  Packages/CraCore/Tests/CraCoreTests/TrafficLightLayoutTests.swift::theyKeepTheSidebarsDistance  8938a277ed6c
 #2022  Tests/Scenarios/sidebar-toggle-lights-slide.scenario  f8d5884ca188

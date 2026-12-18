@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// Arc's Previews card beside a Gmail, Google Calendar, Linear, Notion, Figma or Confluence
@@ -124,7 +124,7 @@ final class FavoritePreviewCard {
     // MARK: Content
 
     private func fetchMail(_ feed: String, profilePath: String?, for tile: NSView) {
-        CraCEFRuntime.fetchURL(feed, headers: nil, profilePath: profilePath) { status, _, _, body in
+        CraEngineRuntime.fetchURL(feed, headers: nil, profilePath: profilePath) { status, _, _, body in
             MainActor.assumeIsolated {
                 // Arc shows its "exhale" card whenever it has no unread mail to list, signed out
                 // included (seen on a space with no Google sign-in, 7 Nov 2026).

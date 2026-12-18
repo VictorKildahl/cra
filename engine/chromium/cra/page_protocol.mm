@@ -1,5 +1,4 @@
-// page_protocol.h says what this is. The Cra.* methods are the CEF patch's (scripts/cef-patches/
-// freezing-vote.patch), moved here; the ones that need Cra's other Chromium patches answer "not yet".
+// page_protocol.h says what this is. A method it doesn't know answers "not yet on Chrome's framework".
 
 #include "cra/page_protocol.h"
 
@@ -286,7 +285,7 @@ void AutoPictureInPicture(content::WebContents* contents,
 }
 
 // The page's media session as Chrome routes it: the actions its navigator.mediaSession handlers take, however
-// early the page set them (what CEF's MediaSessionImpl::ShouldRouteAction answered).
+// early the page set them.
 class MediaSessionWatch : public content::WebContentsUserData<MediaSessionWatch>,
                           public media_session::mojom::MediaSessionObserver {
  public:
@@ -591,7 +590,7 @@ using WebStoreDone = base::OnceCallback<void(base::DictValue result, std::string
 // Cra.installFromWebStore {"id","manifest"} (GitHub #203): installs a Chrome Web Store item in this page's profile
 // as the store's "Add to Chrome" does: WebstoreInstaller fetches the signed CRX, CrxInstaller checks the store's
 // signature, and it lands as INTERNAL and from the Web Store. No prompt: Cra asks only for extensions the person
-// chose to bring over. The CEF patch's code (freezing-vote.patch).
+// chose to bring over.
 void InstallInProfile(Profile* profile, const std::string* id, const base::DictValue* manifest, WebStoreDone done) {
   if (!id || !crx_file::id_util::IdIsValid(*id) || !manifest) {
     std::move(done).Run(base::DictValue(), "needs a valid extension id and its manifest");
@@ -741,8 +740,8 @@ void HandleCraMethod(content::WebContents* contents,
     // An extension's side panel page: like Chrome's, it has no tab (GitHub #265).
     extensions::SetViewType(contents, extensions::mojom::ViewType::kExtensionSidePanel);
   } else if (!HandleDebugMethod(contents, method, params, result, error)) {
-    // Cra.installFromWebStore and Cra.pauseMedia are asynchronous (PageSession::Send).
-    // need Cra's Chromium patches (scripts/cef-patches).
+    // Cra.installFromWebStore and Cra.pauseMedia are asynchronous (PageSession::Send). Any other method isn't one Cra
+    // answers on Chrome's framework.
     *error = "not yet on Chrome's framework: " + method;
   }
 }
@@ -976,7 +975,7 @@ void PageSession::AgentHostClosed(content::DevToolsAgentHost* host) {
   }
 }
 
-// Cra drives its own pages, as CEF's client did: Chrome's trusted-client checks are for remote clients.
+// Cra drives its own pages: Chrome's trusted-client checks are for remote clients.
 bool PageSession::IsTrusted() {
   return true;
 }

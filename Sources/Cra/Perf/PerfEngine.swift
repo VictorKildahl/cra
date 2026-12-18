@@ -1,15 +1,15 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// The performance recorder's app side, the one Perf file that sees Chromium (lint: perf-boundary):
-/// renderer trouble and failed loads from CraCEF, the visible tab's long tasks and frames from
+/// renderer trouble and failed loads from CraEngine, the visible tab's long tasks and frames from
 /// Cra's isolated world, tab counts from the windows, whether Cra is active and on screen, and
 /// the Settings switch.
 @MainActor
-enum PerfCEF {
+enum PerfEngine {
     /// From AppDelegate.bootstrapIfNeeded.
     static func install(app: AppDelegate) {
-        CraCEFRuntime.setProcessEventHandler { kind, detail, site in
+        CraEngineRuntime.setProcessEventHandler { kind, detail, site in
             switch kind {
             case "terminated":
                 Perf.count(.rendererTerminated, detail, site: site)
@@ -199,6 +199,7 @@ enum PerfCEF {
             guard last.map({ $0 != now }) ?? true else { return }
             last = now
             Perf.app(active: now.0, onScreen: now.1)
+            PerfRecorder.setPaused(!HitchMonitor.background && !now.0 && !now.1)
         }
         let center = NotificationCenter.default
         let marks: [(Notification.Name, String?)] = [

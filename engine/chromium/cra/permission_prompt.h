@@ -10,7 +10,7 @@
 
 namespace cra {
 
-// Asks Cra's app: the requesting origin and CraCEF.h's `kinds` bits; `answer` once decided.
+// Asks Cra's app: the requesting origin and CraEngine.h's `kinds` bits; `answer` once decided.
 using PermissionAsker = void (^)(NSString* origin, NSUInteger kinds, void (^answer)(BOOL allowed));
 // Chrome dropped the request before the app answered.
 using PermissionWithdrawn = void (^)(void);

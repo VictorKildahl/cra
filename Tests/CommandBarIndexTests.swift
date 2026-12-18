@@ -1,4 +1,4 @@
-import CraCEF
+import CraEngine
 import Foundation
 
 enum PageWatchCommand {
@@ -118,7 +118,7 @@ enum CommandBarIndexTests {
 
         // fetchHistory uses cached historyURLSet to exclude already-known history.json URLs.
         var doneCalled = false
-        CraCEFRuntime.stubHistoryRows = [
+        CraEngineRuntime.stubHistoryRows = [
             ["url": "https://github.com/org/repo", "title": "Repository", "visitCount": 20, "lastVisit": 1_800_000_000.0],
             ["url": "https://gitlab.com/older", "title": "Older GitLab", "visitCount": 3, "lastVisit": 1_800_000_000.0],
         ]

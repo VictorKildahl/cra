@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// Arc's Profiles tab (Arc 1.172.2, GitHub #372): a line on what a profile is, the list of profiles on the left
@@ -284,7 +284,7 @@ struct ProfilesPane: View {
     /// page has loaded in since launch).
     private func languages(profileID: UUID?) -> [String] {
         let path = store.profilePath(profile: profileID)
-        if let json = CraCEFRuntime.preference(BrowserLanguages.pref, forProfile: path) {
+        if let json = CraEngineRuntime.preference(BrowserLanguages.pref, forProfile: path) {
             return BrowserLanguages.codes(json)
         }
         let folder = path.map { URL(fileURLWithPath: $0) } ?? AppPaths.chromiumCache.appendingPathComponent("Default")

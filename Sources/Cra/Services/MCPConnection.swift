@@ -105,7 +105,7 @@ enum MCPConnection {
     }
 
     /// `Cra --cli`: one MCP session for one command, its answer on stdout (images as files), exit status 1 when it
-    /// failed. Runs before AppKit/CEF initialization, like the bridge. `path` is lazy so local-only commands
+    /// failed. Runs before AppKit/Chromium initialization, like the bridge. `path` is lazy so local-only commands
     /// (help, doctor) never create the data folder on disk.
     static func command(_ words: [String], path: @autoclosure () -> String, readOnlyPath: (() -> String)? = nil) -> Never {
         let environment = ProcessInfo.processInfo.environment
@@ -505,7 +505,7 @@ enum MCPConnection {
         }
     }
 
-    /// Runs before AppKit/CEF initialization. The client launches this mode as its MCP server. `start` gives Cra's
+    /// Runs before AppKit/Chromium initialization. The client launches this mode as its MCP server. `start` gives Cra's
     /// socket, or nil to answer the agent's handshake here and reach Cra with `connect` on its first tool call
     /// (MCPOnDemand, #1570): connectUnlessOnDemand and connectOrOpenCra, unless a test gives its own.
     static func bridge(path: String, start: ((String) throws -> Int32?)? = nil, connect: ((String) throws -> Int32)? = nil) -> Never {

@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// Arc's LiveCalendarClient for a Google Calendar favorite: a hidden page in the favorite's own
 /// profile reads today's events (CalendarPreview.fetchScript), then closes ("Live Calendar
@@ -51,11 +51,21 @@ final class LiveCalendarClient {
                 MainActor.assumeIsolated {
                     let s = LiveCalendarClient.shared
                     s.pollWatchedIfDue()
+                    if NSApp.isActive {
+                        NotificationCenter.default.post(name: LiveCalendarClient.changed, object: nil)
+                    }
+                }
+            }
+            t.tolerance = 5
+            RunLoop.main.add(t, forMode: .common)
+            timer = t
+            NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated {
+                    guard !LiveCalendarClient.shared.watched.isEmpty else { return }
+                    LiveCalendarClient.shared.pollWatchedIfDue()
                     NotificationCenter.default.post(name: LiveCalendarClient.changed, object: nil)
                 }
             }
-            RunLoop.main.add(t, forMode: .common)
-            timer = t
         }
     }
 

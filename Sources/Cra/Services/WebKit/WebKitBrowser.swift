@@ -1,6 +1,6 @@
 import AppKit
 import CoreImage
-import CraCEF
+import CraEngine
 import WebKit
 
 /// A page drawn by the Mac's WebKit instead of Chromium, for the sites in ProtectedMediaSites:
@@ -9,7 +9,7 @@ import WebKit
 ///
 /// It is a CraBrowser, so BrowserManager, split view, Little Windows, Peek, tab sleeping, the
 /// tab switcher, the sidebar player and Picture in Picture drive it exactly like a Chromium page:
-/// it hosts like Alloy (its view in `containerView`, no `hostWindow`), sends the same delegate
+/// it hosts embedded, as the engine's pages do (its view in `containerView`, no `hostWindow`), sends the same delegate
 /// callbacks, and answers the few DevTools Protocol methods Cra calls (`sendDevToolsMethod`) from
 /// WebKit's own API. What WebKit can't do answers an error, and each caller already has a path
 /// for that (a page Chromium can't discard closes instead, for one).
@@ -361,7 +361,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     /// (`audibleHold`), and they make a card (the Chromium engine's own pages default to uncontrollable).
     override var hasUncontrollableSound: Bool { false }
 
-    /// Once per change of the three, as CEF's OnLoadingStateChange (each of them is observed).
+    /// Once per change of the three, as the bridge reports a Chromium page's (each of them is observed).
     @MainActor
     private func reportLoading() {
         guard let web = webView, !closed else { return }
@@ -1169,7 +1169,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         return (try? JSONSerialization.data(withJSONObject: object)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
     }
 
-    /// Completions come on the main queue, a turn later, as CraCEF's do.
+    /// Completions come on the main queue, a turn later, as CraEngine's do.
     @MainActor
     private func reply(_ completion: @escaping (String?, String?) -> Void, _ result: String?, _ error: String?) {
         DispatchQueue.main.async { result != nil ? completion(result, nil) : completion(nil, error ?? "failed") }
@@ -1374,7 +1374,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
                 takeDown(web)
             }
             webView = nil
-            // Like CEF, -browserDidClose: comes once the page is gone, a turn later.
+            // As for a Chromium page, -browserDidClose: comes once the page is gone, a turn later.
             DispatchQueue.main.async { [self] in delegate?.browserDidClose(self) }
         }
     }
@@ -1528,7 +1528,7 @@ private final class ScriptMessageProxy: NSObject, WKScriptMessageHandler {
     }
 }
 
-/// The page view: tells its browser about focus and keys the way CEF's view does.
+/// The page view: tells its browser about focus and keys the way Chromium's page view does.
 final class CraWebView: WKWebView {
     weak var owner: WebKitBrowser?
     /// The ⌘-key WebKit is offering the page; WebKit sends it again if the page leaves it alone.

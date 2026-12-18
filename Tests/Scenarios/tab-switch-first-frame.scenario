@@ -1,6 +1,6 @@
-# A page shown by a tab switch draws its first frame at once, as on CEF. Cra's pages are views in Cra's
+# A page shown by a tab switch draws its first frame at once. Cra's pages are views in Cra's
 # windows, so each has a compositor of its own; Chrome made a new one on every show, and the page's
-# first animation frame came a display refresh late (8-13 ms after the show, against 0.4 ms on CEF).
+# first animation frame came a display refresh late (8-13 ms after the show).
 # It keeps it now while hidden (engine/chromium/patches/cra-page-compositor.patch). The fastest of
 # three shows, so one slow frame on a busy Mac doesn't fail it.
 requires screen

@@ -55,7 +55,7 @@ class CIChangesTests(unittest.TestCase):
                          {"app": False, "ios": False, "arch": False})
 
     def test_engine_bridge_and_build_scripts_build_intel(self):
-        for path in ("engine/chromium/cra/a.mm", "Sources/CraCEF/include/CraCEF.h", "scripts/build.sh", "Package.swift"):
+        for path in ("engine/chromium/cra/a.mm", "Sources/CraEngine/include/CraEngine.h", "scripts/build.sh", "Package.swift"):
             with self.subTest(path=path):
                 self.assertTrue(needs(path)["arch"])
                 self.assertTrue(needs(path)["app"])
@@ -81,7 +81,12 @@ class CIChangesTests(unittest.TestCase):
         # Intel on main too only when the change can differ by CPU; once a day main builds everything.
         self.assertNotIn("github.event_name == 'push'", jobs["build-intel"])
         self.assertIn("schedule:", ci[:ci.index("\njobs:\n")])
+        # ... in a concurrency group of its own, so a push to main never cancels it while it waits for a runner.
+        self.assertIn("github.event_name == 'schedule' && '-daily'", ci[:ci.index("\njobs:\n")])
         self.assertIn("arch\\((x86_64|arm64)\\)", jobs["changes"])
+        # The non-blocking launch checks run on main, where a failure is seen, not on every pull request.
+        for name in ("Smoke test", "Scenario"):
+            self.assertRegex(step(ci, name), r"if: github.event_name != 'pull_request'")
 
 
 if __name__ == "__main__":

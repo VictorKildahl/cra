@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// Pop-ups Chromium's pop-up blocker held back (BlockedPopups, engine/chromium/patches/blocked-popups.patch):
 /// Cra keeps the list per page for the toolbar's button and the sidebar's URL field, and opens a

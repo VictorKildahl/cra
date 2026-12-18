@@ -14,8 +14,10 @@ on:
 # On main a run finishes even when the next push comes (that one waits, and only the newest waiting push runs): a
 # cancelled run saves none of its caches, so the next one compiled the harnesses and CraCore again and took 9-12 min
 # (20 of 60 runs were cancelled on 7 Dec 2026). A pull request's newer push still cancels the older run.
+# The daily run has a group of its own: in main's, the next push's run took its place while it waited for a runner,
+# and every one of main's 20 push runs from 21:52 to 23:38 on 18 Dec 2026 was replaced that way before it started.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}${{ github.event_name == 'schedule' && '-daily' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -386,7 +388,10 @@ jobs:
 
       # Launches the app three times and quits it; fails on a crash, hang or crash report.
       # Not blocking until it has proved steady on the hosted runners.
+      # Smoke test and scenario: on main (every push and the daily run), not on a pull request. Neither blocks, so on a
+      # pull request they only took 2-3 min of a scarce macOS runner (129 s + 35 s on 18 Dec 2026) that nobody read.
       - name: Smoke test
+        if: github.event_name != 'pull_request'
         continue-on-error: true
         timeout-minutes: 5
         run: Tests/smoke-launch.sh build/Cra.app
@@ -396,6 +401,7 @@ jobs:
       # Budgets only as notes: they are a release build's numbers, and on this debug build the recorder's alone
       # failed every run (Tests/test_ci_workflow.py).
       - name: Scenario
+        if: github.event_name != 'pull_request'
         continue-on-error: true
         timeout-minutes: 5
         env:
@@ -403,7 +409,7 @@ jobs:
         run: scripts/scenario.sh sleep-tabs
 
       - name: Keep scenario logs
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           name: scenario-logs

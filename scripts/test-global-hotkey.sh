@@ -1,6 +1,6 @@
 #!/bin/bash
 # Cra's global shortcut (Open Little Window from any app) with Chrome's global-shortcut handler installed after it
-# (crash-global-hotkey-chrome-listener): real Carbon handlers and the event dispatcher, no CEF.
+# (crash-global-hotkey-chrome-listener): real Carbon handlers and the event dispatcher, no Chromium.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-global-hotkey.XXXXXX")"

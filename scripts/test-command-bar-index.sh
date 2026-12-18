@@ -4,9 +4,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-cmdbar-index.XXXXXX")"
 trap 'rm -rf "$TEST_DIR"' EXIT
-cat > "$TEST_DIR/CraCEFStub.swift" <<'EOF'
+cat > "$TEST_DIR/CraEngineStub.swift" <<'EOF'
 import Foundation
-public enum CraCEFRuntime {
+public enum CraEngineRuntime {
     nonisolated(unsafe) public static var stubHistoryRows: [[String: Any]] = []
     public static func loadState(ofProfile _: String?) -> Int { 0 }
     public static func preference(_: String, forProfile _: String?) -> String? { nil }
@@ -31,12 +31,12 @@ final class ExtensionStore {
     func setSharedOn(_: Entry, _: Bool) {}
 }
 EOF
-xcrun swiftc -swift-version 5 -emit-module -emit-library -module-name CraCEF \
-  "$TEST_DIR/CraCEFStub.swift" -o "$TEST_DIR/libCraCEF.dylib" -Xlinker -install_name -Xlinker @rpath/libCraCEF.dylib \
-  -emit-module-path "$TEST_DIR/CraCEF.swiftmodule"
+xcrun swiftc -swift-version 5 -emit-module -emit-library -module-name CraEngine \
+  "$TEST_DIR/CraEngineStub.swift" -o "$TEST_DIR/libCraEngine.dylib" -Xlinker -install_name -Xlinker @rpath/libCraEngine.dylib \
+  -emit-module-path "$TEST_DIR/CraEngine.swiftmodule"
 source scripts/harness-cracore.sh
 xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
-  -I "$TEST_DIR" -L "$TEST_DIR" -lCraCEF -Xlinker -rpath -Xlinker "$TEST_DIR" \
+  -I "$TEST_DIR" -L "$TEST_DIR" -lCraEngine -Xlinker -rpath -Xlinker "$TEST_DIR" \
   "${CRACORE[@]}" Sources/Cra/Perf/Perf.swift \
   Sources/Cra/Services/Import/*.swift \
   Sources/Cra/Services/SidebarStore.swift Sources/Cra/Services/SidebarIntegrity.swift Sources/Cra/Services/Persistence.swift \

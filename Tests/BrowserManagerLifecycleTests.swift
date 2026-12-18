@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import JavaScriptCore
 import Observation
 
@@ -28,7 +28,7 @@ enum BrowserManagerLifecycleTests {
     }
 
     /// A two-finger swipe back over a page asks for the tab its view belongs to (#370): the page's
-    /// own Alloy container, its Chrome window, or the views moved out of that window into a card.
+    /// own embedded container, its Chrome window, or the views moved out of that window into a card.
     // promise: #370
     @MainActor
     private static func pageViewTabCase(_ manager: BrowserManager, _ runtime: TabRuntime, tab: UUID) {
@@ -2350,7 +2350,7 @@ enum BrowserManagerLifecycleTests {
         }
     }
 
-    /// Discarded in place, or closed by a CEF that can't discard.
+    /// Discarded in place, or closed when Cra.discard answers an error.
     @MainActor
     private static func asleep(_ manager: BrowserManager, _ id: UUID) -> Bool {
         manager.runtime(for: id).map(\.discarded) ?? true
@@ -2541,7 +2541,7 @@ enum BrowserManagerLifecycleTests {
     }
 
     /// Pages made ahead (SparePages): a tab that needs a page takes its profile's spare, made
-    /// SparePage.refillDelay after the last page was made, instead of waiting for CEF's window.
+    /// SparePage.refillDelay after the last page was made, instead of waiting for one to be made.
     @MainActor
     private static func sparePagesCase() async {
         SparePages.shared.dropAll()
@@ -2653,8 +2653,8 @@ enum BrowserManagerLifecycleTests {
     // promise: #153
     /// Sleeping discards the page in place (#153): the runtime stays with Chromium's history and
     /// scroll position, showing the tab loads it now, and it holds none of the 10 recent places.
-    /// A call with camera and microphone off, or a device, keeps the page awake; a CEF without
-    /// Cra.discard closes the page as before.
+    /// A call with camera and microphone off, or a device, keeps the page awake; when
+    /// Cra.discard answers an error (CEF had none), the page closes as before.
     @MainActor
     private static func discardCase() async {
         let store = SidebarStore()
@@ -2777,7 +2777,7 @@ enum BrowserManagerLifecycleTests {
     }
 
     // promise: #214
-    /// CEF reports a load end for the page a discard just ended (#214). That page isn't there: the
+    /// A load end may come for the page a discard just ended (CEF sent one, #214). That page isn't there: the
     /// log says nothing, history gets no visit and no Web Store install starts. Loaded again on
     /// waking, it counts.
     @MainActor
@@ -3209,7 +3209,7 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
-    /// ⌥⌘I pressed again while CEF is still closing DevTools opens them once they are gone,
+    /// ⌥⌘I pressed again while Chromium is still closing DevTools opens them once they are gone,
     /// instead of closing them a second time. Console and Network switch panels on open DevTools.
     // promise: #138
     @MainActor
@@ -4507,10 +4507,9 @@ enum BrowserManagerLifecycleTests {
     }
 
     // promise: #434
-    /// A video in Picture in Picture whose tab has no player card (on CEF the card follows sound, so
-    /// a muted one has none; the engine drops it after the media session ends): Minimize makes it,
-    /// with the Picture in Picture button, or the video would be left with no way back but its tab
-    /// (#475, Peter Nielsen).
+    /// A video in Picture in Picture whose tab has no player card (the engine drops it after the media
+    /// session ends): Minimize makes it, with the Picture in Picture button, or the video would be left
+    /// with no way back but its tab (#475, Peter Nielsen).
     @MainActor
     private static func pictureInPictureMinimizeSilentCase() {
         let store = SidebarStore()

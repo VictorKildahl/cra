@@ -1,11 +1,11 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// Chrome's external protocol dialog for a page in either engine: a link, target=_blank link or
 /// window.open to another app's address (AppLinks) opens no tab. "Open Spotify?" comes up over
 /// the page that asked, and macOS opens the app, as in Arc (GitHub #207: Spotify's "Open in
 /// Desktop app" left a blank spotify: tab). A Chromium page's same-tab links keep Chrome's own
-/// dialog (CraCEF's OnProtocolExecution).
+/// dialog (CraEngine's OnProtocolExecution).
 @MainActor
 enum AppLinkPrompt {
     /// The app macOS opens `target` with. Scenarios make Cra that app for a scheme (`debugSchemesOwnedByCra`).
@@ -55,12 +55,12 @@ enum AppLinkPrompt {
         NSWorkspace.shared.open(target)
     }
 
-    /// Chromium's new tabs and windows (CraCEF's OnBeforePopup) and a page's own navigation to
+    /// Chromium's new tabs and windows (CraEngine's OnBeforePopup) and a page's own navigation to
     /// another app (the engine's HandleExternalProtocol) come here first. The page's own redirect
     /// gets Chrome's flood guard, as WebKit pages do: asked once per page load. Slack's
     /// "Launching…" page after a browser sign-in has no button to click, so it was dropped (#560).
     static func install() {
-        CraCEFRuntime.setAppLinkHandler { browser, url, userGesture in
+        CraEngineRuntime.setAppLinkHandler { browser, url, userGesture in
             MainActor.assumeIsolated {
                 handle(url, from: browser, userGesture: userGesture || mayAskWithoutClick(url, from: browser))
             }
@@ -174,10 +174,10 @@ enum AppLinkPrompt {
         let name = FileManager.default.displayName(atPath: app.path).replacingOccurrences(of: ".app", with: "")
         // What the engine knows about the origin that started it, while it asks (#785): Chrome's dialog names that
         // origin, and an origin the user always allowed opens the app without asking. An older engine says nothing.
-        let context = (CraCEFRuntime.self as AnyObject).responds(to: NSSelectorFromString("appLinkInitiatingOrigin"))
-        let origin = context ? CraCEFRuntime.appLinkInitiatingOrigin() : nil
-        let rememberable = context && CraCEFRuntime.appLinkOriginIsRememberable()
-        if kind == .asksFirst, context, CraCEFRuntime.appLinkAllowedWithoutAsking() {
+        let context = (CraEngineRuntime.self as AnyObject).responds(to: NSSelectorFromString("appLinkInitiatingOrigin"))
+        let origin = context ? CraEngineRuntime.appLinkInitiatingOrigin() : nil
+        let rememberable = context && CraEngineRuntime.appLinkOriginIsRememberable()
+        if kind == .asksFirst, context, CraEngineRuntime.appLinkAllowedWithoutAsking() {
             CraLog.note("page \(page) opens \(name) for \(scheme): always allowed")
             handOver(target, original: url)
             closeIfBlank(browser, scheme: scheme)
