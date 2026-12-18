@@ -1,4 +1,5 @@
 import AppKit
+import CraCore
 import SwiftUI
 
 /// Arc's UpdaterWindowController: a small window without a title that opens for Check for
@@ -8,7 +9,7 @@ import SwiftUI
 /// (y 209) in white 50%, and one 170 × 48 button at y 256, 38 above the bottom, radius 6
 /// (continuous, fitted to the corner's anti-aliasing), filled with UpdaterButtonBackgroundColor
 /// (white, black in dark mode), with a 13 pt bold label. The other states never showed on this
-/// Mac and follow the same layout.
+/// Mac. The offer adds a second column for the changelog.
 final class UpdaterWindowController: NSWindowController, NSWindowDelegate {
     private weak var updater: SoftwareUpdater?
 
@@ -46,13 +47,33 @@ struct UpdaterWindowView: View {
     }
 
     var body: some View {
+        HStack(spacing: 0) {
+            controls
+            if let release {
+                ReleaseNotesView(release: release, openNotes: updater.openReleaseNotes)
+                    .id(release.build)
+                    .padding(12)
+            }
+        }
+        .fixedSize()
+    }
+
+    private var release: SoftwareUpdater.Release? {
+        switch updater.phase {
+        case .found(let release, _): return release
+        case .readyToInstall: return updater.readyRelease ?? updater.offeredRelease
+        default: return nil
+        }
+    }
+
+    private var controls: some View {
         VStack(spacing: 0) {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
                 .frame(width: 64, height: 64)
                 .padding(10)
                 .padding(.top, 53)
-            Text(title)
+            Text("Cra")
                 .font(.system(size: 24, weight: .bold))
                 .frame(height: 30)
                 .padding(.top, 10)
@@ -68,14 +89,9 @@ struct UpdaterWindowView: View {
         .padding(.bottom, 38)
     }
 
-    private var title: String {
-        if case .found(let r, _) = updater.phase { return "Cra \(r.version)" }
-        return "Cra"
-    }
-
     private var subtitle: String {
-        if case .found = updater.phase { return "You have \(current)" }
-        return current
+        guard let release else { return current }
+        return "\(release.version) (\(release.build))"
     }
 
     @ViewBuilder private var content: some View {
@@ -86,15 +102,8 @@ struct UpdaterWindowView: View {
         case .upToDate:
             status("Your browser is up to date")
             UpdaterButton(title: "Close") { updater.dismissWindowAction() }
-        case .found(let r, let downloaded):
-            if let html = r.notesHTML, !html.isEmpty {
-                ReleaseNotesView(html: html)
-                    .padding(.top, 18)
-            } else {
-                status("A new version is available")
-            }
-            UpdaterButton(title: downloaded ? "Install and Relaunch" : "Download") { updater.installAndRelaunch() }
-            LaterButton(title: "Later") { updater.dismissWindowAction() }
+        case .found(_, let downloaded):
+            offer(downloaded: downloaded)
         case .downloading(let received, let expected):
             progress(expected > 0 ? Double(received) / Double(expected) : nil,
                      expected > 0 ? "\(Self.bytes(received)) of \(Self.bytes(expected))" : "Downloading…")
@@ -103,8 +112,12 @@ struct UpdaterWindowView: View {
             progress(nil, "Preparing update…")
             UpdaterButton(title: "Install and Relaunch") {}.disabled(true)
         case .readyToInstall:
-            status("Ready to Install")
-            UpdaterButton(title: "Install and Relaunch") { updater.installAndRelaunch() }
+            if release != nil {
+                offer(downloaded: true)
+            } else {
+                status("Ready to Install")
+                UpdaterButton(title: "Install and Relaunch") { updater.installAndRelaunch() }
+            }
         case .installing:
             progress(nil, "Installing update…")
             UpdaterButton(title: "Install and Relaunch") {}.disabled(true)
@@ -113,6 +126,13 @@ struct UpdaterWindowView: View {
             UpdaterButton(title: "Download Manually") { updater.openDownloadPage() }
             LaterButton(title: "Close") { updater.dismissWindowAction() }
         }
+    }
+
+    @ViewBuilder private func offer(downloaded: Bool) -> some View {
+        let action = downloaded ? "install" : "download"
+        status("You have v\(current). Would you like to \(action) v\(subtitle) now?")
+        UpdaterButton(title: downloaded ? "Install and Relaunch" : "Download") { updater.installAndRelaunch() }
+        LaterButton(title: "Remind me Later") { updater.dismissWindowAction() }
     }
 
     private func status(_ text: String) -> some View {
@@ -193,17 +213,57 @@ private struct LaterButton: View {
 /// Arc's ReleaseNotesView: the appcast item's HTML with Arc's style (-apple-system 12px,
 /// list rows 20px, links #458AFF).
 private struct ReleaseNotesView: View {
-    let html: String
+    let release: SoftwareUpdater.Release
+    let openNotes: () -> Void
+    @State private var changes: [String]?
 
     var body: some View {
-        ScrollView {
-            Text(Self.render(html))
+        VStack(alignment: .leading, spacing: 22) {
+            Text("New Version Available").font(.system(size: 15, weight: .bold))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 7) {
+                    if let html = release.notesHTML, !html.isEmpty {
+                        Text(Self.render(html))
+                    } else if let changes {
+                        if changes.isEmpty { Text("Release notes are unavailable.") }
+                        ForEach(changes.indices, id: \.self) { index in
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                Text("•")
+                                Text((try? AttributedString(markdown: changes[index],
+                                    options: .init(interpretedSyntax: .inlineOnly))) ?? AttributedString(changes[index]))
+                            }
+                        }
+                    } else {
+                        ProgressView().controlSize(.small).accessibilityLabel("Loading release notes")
+                    }
+                    Button("Full Release Notes", action: openNotes).buttonStyle(.link).padding(.top, 6)
+                }
+                .font(.system(size: 12))
+                .lineSpacing(4)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(10)
+            }
         }
-        .frame(width: 230, height: 150)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.05)))
+        .padding(.horizontal, 32)
+        .padding(.vertical, 22)
+        .frame(width: 398, height: 394)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .updaterButton))
+            .shadow(color: .black.opacity(0.15), radius: 6))
+        .task { await loadChanges() }
+    }
+
+    /// Production appcasts often have only a link. Fetch public text only while the offer is visible.
+    private func loadChanges() async {
+        guard release.notesHTML?.isEmpty != false else { return }
+        struct Notes: Decodable { let body: String }
+        guard let url = UpdateChangelog.url(version: release.version),
+              let (data, response) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 10)),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let notes = try? JSONDecoder().decode(Notes.self, from: data) else {
+            changes = []
+            return
+        }
+        changes = UpdateChangelog.changes(in: notes.body)
     }
 
     private static func render(_ html: String) -> AttributedString {
