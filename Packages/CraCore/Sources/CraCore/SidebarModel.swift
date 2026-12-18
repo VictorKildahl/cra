@@ -903,6 +903,10 @@ public struct AppSettings: Codable, Equatable {
     /// Settings ▸ Tabs ▸ "Show a toast when tabs are archived" (#1422, not in Arc, whose "Auto archived N tabs" always
     /// shows): off, archive passes say nothing (AutoArchiveNotice). On by default, as in Arc.
     public var autoArchiveToast: Bool = true
+    /// Settings ▸ Tabs & Links ▸ Behavior, not in Arc, whose toasts always show and stay 4.85 s: off, Copy URL and its
+    /// Markdown and Quote kinds copy without a toast.
+    public var copyURLToast: Bool = true
+    public var toastDuration: ToastDuration = .arc
     /// Tabs ▸ "Force tabs out of memory after:" (GitHub #153): on at Arc's 4 hours, like 0.1.28,
     /// which had no setting. Off, the clock closes no page. Keys of their own: the switch 0.1.22–0.1.27
     /// saved (tabSleepEnabled, tabSleep) must not turn this off on update.
@@ -1557,6 +1561,8 @@ extension AppSettings {
         keepInMenuBar = try c.decodeIfPresent(Bool.self, forKey: .keepInMenuBar) ?? false
         autoArchiveEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoArchiveEnabled) ?? true
         autoArchiveToast = (try? c.decodeIfPresent(Bool.self, forKey: .autoArchiveToast)) ?? true
+        copyURLToast = (try? c.decodeIfPresent(Bool.self, forKey: .copyURLToast)) ?? true
+        toastDuration = (try? c.decodeIfPresent(ToastDuration.self, forKey: .toastDuration)) ?? .arc
         tabSleepTimerEnabled = try c.decodeIfPresent(Bool.self, forKey: .tabSleepTimerEnabled) ?? true
         tabSleepAfter = (try? c.decodeIfPresent(TabSleepThreshold.self, forKey: .tabSleepAfter)) ?? .fourHours
         tabSleepOnMemoryPressure = try c.decodeIfPresent(Bool.self, forKey: .tabSleepOnMemoryPressure) ?? false

@@ -197,7 +197,7 @@ extension LittleWindowController {
             }
             // Under the page's keyboard lock (Arc): a press is the page's and offers the next; that one leaves.
             if event.isARepeat { return false }
-            switch keyboardLockEscape.press(at: event.timestamp, offerTime: ShinyToast.visibleFor) {
+            switch keyboardLockEscape.press(at: event.timestamp, offerTime: ShinyToast.offeredFor) {
             case .exitFullscreen:
                 CraLog.note("page notice: Esc again leaves full screen")
                 browser.exitFullscreen()
