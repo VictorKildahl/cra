@@ -303,6 +303,17 @@ extension AppDelegate {
             CraLog.note("new tab row point: \(Int(p.x)) \(Int(top - p.y))")
             return true
         }
+        // todayClearPoint=1 (#1748): where scenario.sh's `click today-clear` presses, the middle of the shown space's Clear
+        // above Today, shown while the pointer is in the sidebar: "today clear point: <x> <y>", top-left screen points.
+        if dict["todayClearPoint"] != nil {
+            guard let clear = ViewSnapshot.find("ClearButton", in: main.shell.sidebarHost.window), let w = clear.window,
+                  let top = NSScreen.screens.first?.frame.maxY else {
+                CraLog.note("today clear point: none"); return true
+            }
+            let p = w.convertPoint(toScreen: clear.convert(NSPoint(x: clear.bounds.midX, y: clear.bounds.midY), to: nil))
+            CraLog.note("today clear point: \(Int(p.x)) \(Int(top - p.y))")
+            return true
+        }
         // sidebarSliders=point (#1514): where scenario.sh's `click sidebar-sliders` presses, the middle of the sidebar's address
         // field's Site Control Center button: "sidebar sliders point: <x> <y>", top-left screen points.
         if dict["sidebarSliders"] == "point" {
