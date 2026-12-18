@@ -558,3 +558,9 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
   `ChromeMain` now returns `CHROME_RESULT_CODE_MISSING_DATA` first when a child process's
   `Versions/<v>/Resources/icudtl.dat` is gone. Scenarios `accessibility-tab-set-selection` (SIGSEGV on -6) and
   `helper-framework-gone` (both renderer helpers on SIGTRAP on -6) pass on -8.
+- 18 Dec 2026: **engine-159.0.8154.113-1**, Chrome 159.0.8154.113 for the security fixes of Chrome stable's 17 Dec
+  update (16 CVEs, CVE-2026-155242 critical; #1925), a newer build on the same branch, so the checkout was reused after
+  `git checkout -- .` put Chrome's own files back (the sync's tag checkout stops on files the patches changed;
+  `apply-patches.py` rebuilds them from Chrome's copies either way). Every patch applied unchanged, with -9's history
+  import, -10's and -11's changes; `blink-xr-camera-update-uaf.patch` still isn't on the branch and stays.
+  `scripts/check-engine-update.sh --check` passes.
