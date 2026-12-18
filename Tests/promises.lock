@@ -4045,6 +4045,9 @@
 #1911  Packages/CraCore/Tests/CraCoreTests/BoostPickerTests.swift::outlinesUndoBoostSize  2dda1b4c7735
 #1911  Tests/Scenarios/zap-boost-size-outline.scenario  1ae44a0cc81f
 #1913  Tests/StoreTests.swift::diaProfiles  65e36fb21675
+#1926  Packages/CraCore/Tests/CraCoreTests/MobileDuoSheetAndCardsTests.swift::aCardOnTheOpenDuoHasThePagesShape  112488ef13e9
+#1926  Packages/CraCore/Tests/CraCoreTests/MobileDuoSheetAndCardsTests.swift::theSuggestionsKeepClearOfTheStatusColumn  515c1c8c2b63
+#1926  iOS/CraUITests/SideRailTests.swift::testTheSearchSheetsSuggestionsKeepClearOfTheColumn  f164ba7cafba
 #1927  Tests/Scenarios/floating-sidebar-panels-close-with-window.scenario  1dbab52bd34e
 #1929  Packages/CraCore/Tests/CraCoreTests/TidyTabsTests.swift::aNameInsideAnExistingGroupsNameJoinsIt  0489073f8dfa
 #1929  Packages/CraCore/Tests/CraCoreTests/TidyTabsTests.swift::aNameThatFitsTwoGroupsMakesItsOwn  6693585c667c

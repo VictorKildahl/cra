@@ -879,11 +879,12 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
              over: MobileSearchMotion.accessorySpan(growsFromBar: !drawsSurface),
              from: fieldStart, to: morph)
         // Arc Search's note sits 187 pt below the sheet's top edge.
-        incognitoNote.frame = CGRect(x: 0, y: 187 - 12, width: bounds.width, height: 24)
+        incognitoNote.frame = CGRect(x: sideInsets.left, y: 187 - 12, width: max(0, bounds.width - sideInsets.left - sideInsets.right), height: 24)
         incognitoNote.alpha = morph
 
         let top = open.maxY + MobileSearchSheet.rowsTopGap
-        let listFrame = CGRect(x: 0, y: top, width: bounds.width, height: CGFloat(rowsInView) * MobileSearchSheet.rowHeight)
+        // Clear of the closed Duo's status column, as the field is (#1926).
+        let listFrame = MobileSearchSheet.listFrame(width: bounds.width, top: top, rows: rowsInView, sideInsets: sideInsets)
         if list.frame != listFrame {
             list.frame = listFrame
             showRows()
@@ -891,7 +892,7 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
         list.alpha = listOpenness
         for (index, row) in rowViews.enumerated() {
             row.frame = CGRect(x: 0, y: CGFloat(index) * MobileSearchSheet.rowHeight,
-                               width: bounds.width, height: MobileSearchSheet.rowHeight)
+                               width: listFrame.width, height: MobileSearchSheet.rowHeight)
         }
     }
 

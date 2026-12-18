@@ -114,11 +114,17 @@ public enum MobileTabCarousel {
     /// Where a card sits when it is `relative` cards right of the one in focus (negative: left of
     /// it; fractions while the row is being dragged). `alone`: the only tab, which Arc Search puts in the
     /// middle of the screen (#816); a card with neighbours sits left of centre. `centring` is the
-    /// row's `endCentring`.
+    /// row's `endCentring`. `page`: the page's size on a wide screen (the open Duo), whose cards take its shape (#1926);
+    /// nil keeps Arc Search's phone card.
     public static func placement(relative: CGFloat, in screen: CGSize, sideInsets: (left: CGFloat, right: CGFloat) = (0, 0),
-                                 alone: Bool = false, centring: CGFloat = 0) -> Placement {
+                                 alone: Bool = false, centring: CGFloat = 0, page: CGSize? = nil) -> Placement {
         let width = screen.width - sideInsets.left - sideInsets.right
-        let size = cardSize(in: CGSize(width: width, height: screen.height))
+        var size = cardSize(in: CGSize(width: width, height: screen.height))
+        // The open Duo's row is the widest iPhone's (#866), but its page is a landscape or a broad upright one: a phone's
+        // tall card didn't look like the page it stands for. It keeps the row's width and takes the page's shape.
+        if let page, page.width > 0, page.height > 0 {
+            size.height = (size.width * page.height / page.width).rounded()
+        }
         let middle = (width - size.width) / 2, leftOfCentre = width * 0.2112
         let focusLeft = sideInsets.left + (alone ? middle : leftOfCentre)
         let step = relative >= 0 ? pitch(in: screen, sideInsets: sideInsets) : width * 0.1858

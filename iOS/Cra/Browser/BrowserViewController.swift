@@ -934,6 +934,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             // The card that opens fills the page's view, under the bar too: the page it becomes
             // has its bottom there, from the first frame.
             if switcher.pageBottom != pageViewBottom { switcher.pageBottom = pageViewBottom }
+            if switcher.pageSize != restingPageViewFrame.size { switcher.pageSize = restingPageViewFrame.size }
         }
         // The bar and the page it covers are one layout, shared with the drag's own frames.
         layoutBarAndPage()
@@ -1940,6 +1941,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         switcher.delegate = self
         switcher.bandHeight = view.safeAreaInsets.top
         switcher.pageBottom = pageViewBottom
+        switcher.pageSize = restingPageViewFrame.size
         let tabs = store.rowTabs
         let selected = store.selected?.id
         // The row opens focused on the card behind the page: the one to its left, which is the
