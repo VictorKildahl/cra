@@ -843,9 +843,13 @@ extension AppDelegate {
         // windowPicture=<png path>: the front window as the window server shows it, sidebar and page included, for
         // before and after pictures (snapshot= draws layers alone and leaves out text, icons and glass). A process may
         // read its own windows without Screen Recording access.
-        // target=import: the import window instead (#1917).
+        // target=import: the import window instead (#1917); target=settings: the Settings window.
         if let out = dict["windowPicture"] {
-            let w = dict["target"] == "import" ? main.debugImportWindow : main.window
+            let w = switch dict["target"] {
+            case "import": main.debugImportWindow
+            case "settings": settingsWindow
+            default: main.window
+            }
             CraLog.note("window picture: \(WindowPicture.write(w, to: out))")
             return true
         }

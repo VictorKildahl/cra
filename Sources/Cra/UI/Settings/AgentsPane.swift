@@ -100,7 +100,7 @@ struct AgentsPane: View {
         if access.isLimited && !access.allowsAny(of: [nil] + store.profiles.map(\.id)) {
             SettingsFootnote("Agents can’t use any profile until you choose one.")
         } else if access.isLimited {
-            SettingsFootnote("Agents can’t see or use the tabs, history and site notes of the other profiles. Claude in Chrome is paused until All Profiles is checked again; agents connected to Cra keep working.")
+            SettingsFootnote("Agents can’t see the other profiles. Claude in Chrome pauses until All Profiles is on.")
         }
     }
 
@@ -113,13 +113,13 @@ struct AgentsPane: View {
         } else {
         SettingsFeatureCard {
             SettingsSwitchRow("Let agents run JavaScript in pages",
-                              detail: "A script can read anything a page holds, including passwords Cra fills in. Agents can also answer a local site’s requests with test data (localhost only).",
+                              detail: "Scripts can read anything on a page, passwords included.",
                               isOn: Binding(get: { server.allowsScripts }, set: { server.allowsScripts = $0 }), enabled: on) {
                 AgentsArt.scripts
             }
             SettingsCardDivider()
             SettingsSwitchRow("Let agents read your history",
-                              detail: "Agents can search the pages you visited in the profiles they can access, not only the tabs that are open.",
+                              detail: "Agents can search your history, not only open tabs.",
                               isOn: Binding(get: { server.allowsHistory }, set: { server.allowsHistory = $0 }), enabled: on) {
                 AgentsArt.history
             }
@@ -132,7 +132,7 @@ struct AgentsPane: View {
             SettingsCardDivider()
             // Discussion #862: agents think for seconds between steps.
             SettingsFeatureRow("Keep an agent on screen for",
-                               detail: "How long the agent’s pill, cursor and face stay after its last step, so they don’t come and go while it thinks.",
+                               detail: "How long the agent’s cursor and face stay after its last step.",
                                picture: { AgentsArt.linger }) {
                 Picker("Keep an agent on screen for", selection: Binding(get: { server.linger }, set: { server.linger = $0 })) {
                     ForEach(MCPAgentPresence.Linger.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -149,20 +149,20 @@ struct AgentsPane: View {
             SettingsCardDivider()
             // #1557 (msilikale05): off, agents work out of sight, as before.
             SettingsSwitchRow("Show what agents do",
-                              detail: "Pages an agent opens come to the front as tabs in the sidebar, so you see it work. Off, it works in pages you don’t see.",
+                              detail: "Pages an agent opens show as tabs, so you can watch it work.",
                               isOn: Binding(get: { server.showsWork }, set: { server.showsWork = $0 }), enabled: on) {
                 AgentsArt.showsWork
             }
             // Discussion #1123's marks (Toni Biočić), each its own setting, off until turned on: with them off, as before.
             SettingsCardDivider()
             SettingsSwitchRow("Show the pill only on pages the agent works in",
-                              detail: "Each page an agent works in gets its own pill. Other pages show nothing, not even the agent’s face.",
+                              detail: "Each page an agent works in gets its own pill.",
                               isOn: Binding(get: { server.pillPerPage }, set: { server.pillPerPage = $0 }), enabled: on) {
                 AgentsArt.pillPerPage
             }
             SettingsCardDivider()
             SettingsSwitchRow("Agent card in the sidebar",
-                              detail: "A card at the bottom of the sidebar says what the agent does while its page isn’t in front. Click it to go there.",
+                              detail: "A sidebar card shows what the agent is doing. Click it to go there.",
                               isOn: Binding(get: { server.agentCard }, set: { server.agentCard = $0 }), enabled: on) {
                 AgentsArt.agentCard
             }
@@ -189,7 +189,7 @@ struct AgentsPane: View {
                 }
             }
             SettingsFootnote(server.approvesAgents
-                             ? "Forgetting an agent clears its saved answer; while auto-approval is on, it can use Cra right away."
+                             ? "Forgetting an agent clears its saved answer."
                              : "An agent you forget asks again the next time it wants to use Cra.")
         }
     }

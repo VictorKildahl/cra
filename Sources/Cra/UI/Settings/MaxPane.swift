@@ -102,7 +102,7 @@ struct MaxPane: View {
                 SettingsCardDivider()
                 // Cra's own: the folder ⌘-clicked links make (Settings ▸ Links ▸ "Group links you ⌘-click") named by Max.
                 SettingsSwitchRow("Tidy Group Names",
-                                  detail: "Have the folders your ⌘-clicked links make named after their tabs, instead of Group 1, Group 2.",
+                                  detail: "Folders from ⌘-clicked links are named after their tabs.",
                                   isOn: $store.settings.tidyGroupNames, enabled: available) {
                     TidyGroupNamesPicture()
                 }
@@ -110,7 +110,7 @@ struct MaxPane: View {
                 // Cra's own, after Dia, beside Tidy Group Names: a group in Today on Open folders on cards gets an emoji
                 // (GroupEmoji).
                 SettingsSwitchRow("Add emoji to new tab groups",
-                                  detail: "When a tab group in Today first holds tabs from two or more sites, it gets an emoji picked from its tab titles. Works with Open folders on cards.",
+                                  detail: "New tab groups get an emoji from their tab titles.",
                                   isOn: $store.settings.groupEmoji, enabled: available) {
                     GroupEmojiPicture()
                 }
@@ -118,14 +118,14 @@ struct MaxPane: View {
                 // Cra's own, beside Tidy Group Names: a new group on Open folders on cards gets one of Dia's colors from its
                 // pages (GroupAutoColor).
                 SettingsSwitchRow("Add color to new tab groups",
-                                  detail: "When a tab group first holds tabs from two or more sites, it gets the group color that best fits its pages’ own colors and titles. Works with Open folders on cards.",
+                                  detail: "New tab groups get a color that fits their pages.",
                                   isOn: $store.settings.groupAutoColor, enabled: available) {
                     GroupAutoColorPicture()
                 }
                 SettingsCardDivider()
                 // Cra's own, after Safari's: pages checked in the background for what you described.
                 SettingsSwitchRow("Notify Me",
-                                  detail: "Tell Cra what to look for on a page and it checks in the background and notifies you. Pages load unseen, with your sign-ins. Checks run while Cra is open.",
+                                  detail: "Cra watches a page for you and tells you when it changes.",
                                   isOn: $store.settings.notifyMe, enabled: available) {
                     NotifyMePicture()
                 } below: {
@@ -137,7 +137,7 @@ struct MaxPane: View {
                 }
                 SettingsCardDivider()
                 SettingsSwitchRow("5-Second Previews",
-                                  detail: "Instant summaries appear when you hover over links on certain websites (Google results, X and Hacker News). Or hold Shift while hovering to preview any link.",
+                                  detail: "Hover links on Google, X and Hacker News for a summary, or any link with Shift held.",
                                   isOn: $store.settings.fiveSecondPreviews, enabled: available) {
                     FiveSecondPreviewsPicture()
                 }
