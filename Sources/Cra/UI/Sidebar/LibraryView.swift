@@ -811,7 +811,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         }
         // Media and Easels tiles grow under the pointer. The list starts that much higher
         // with its first row where it was, so the top row's tiles aren't cut off by the list's edge.
-        var room: CGFloat = page == .media && !rows.isEmpty ? MediaTile.hoverOverhang(side: MediaGridMetrics.tile(width: w)) : 0
+        var room: CGFloat = page == .media && !rows.isEmpty ? MediaTile.hoverOverhang(side: MediaGridMetrics.mediaTile(width: w)) : 0
         if case .easels? = rows.first { room = EaselTileHover.overhang(side: MediaGridMetrics.tile(width: w)) }
         let mediaGrid: Bool
         if case .media? = rows.first { mediaGrid = true } else { mediaGrid = false }
