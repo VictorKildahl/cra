@@ -3957,7 +3957,9 @@
 #1812  Packages/CraCore/Tests/CraCoreTests/FindBarLayoutTests.swift::theBarIsArcs32PointsWithEvenPadding  86c939c58da9
 #1812  Packages/CraCore/Tests/CraCoreTests/FindBarLayoutTests.swift::upAndDownKeysStepThroughTheMatches  7450e5ab00a3
 #1812  Tests/Scenarios/find-bar-arc-parts.scenario  d369fc8a37ca
+#1815  Packages/CraCore/Tests/CraCoreTests/SiteSettingsPageTests.swift::fromAPeekTheSitesSettingsOpenInANewTabAndLeaveThePeek  81474471fd0f
 #1815  Packages/CraCore/Tests/CraCoreTests/SiteSettingsPageTests.swift::theSitesSettingsOpenInAPeekForItsOrigin  b17c73a92816
+#1815  Tests/Scenarios/peek-site-settings-new-tab.scenario  637e0b09d708
 #1815  Tests/Scenarios/site-controls-settings-peek.scenario  bd294881d947
 #1817  Packages/CraCore/Tests/CraCoreTests/SplitRowSeparatorTests.swift::theLineIsAsTallAsTheIcons  aa43b517df13
 #1817  Tests/Scenarios/split-row-line.scenario  3d48cf2952c1
@@ -4069,10 +4071,12 @@
 #1910  Tests/StoreTests.swift::recentTabsPerWindow  39e10820d366
 #1911  Packages/CraCore/Tests/CraCoreTests/BoostPickerTests.swift::outlinesUndoBoostSize  2dda1b4c7735
 #1911  Tests/Scenarios/zap-boost-size-outline.scenario  1ae44a0cc81f
+#1912  Packages/CraCore/Tests/CraCoreTests/AppHiddenPagesTests.swift::aShownPageIsHiddenWhileCraIsHidden  c1d86bc1e55b
 #1912  Packages/CraCore/Tests/CraCoreTests/ObserveChangesTests.swift::externalRefreshesDoNotMultiplyObservers  54718746ca00
 #1912  Packages/CraCore/Tests/CraCoreTests/ObserveChangesTests.swift::rearmSwitchesDependenciesAndIgnoresStaleCallbacks  05dea97e9ed5
 #1912  Packages/CraCore/Tests/CraCoreTests/ObserveChangesTests.swift::scheduleCoalescesWithMutationsAndSynchronousSync  f57f06b17fb3
 #1912  Packages/CraCore/Tests/CraCoreTests/ObserveChangesTests.swift::visibilityPauseAndCatchUp  64b9c1aada3a
+#1912  Tests/Scenarios/app-hidden-pages-stop-drawing.scenario  d02f0b5d4235
 #1913  Tests/StoreTests.swift::diaProfiles  65e36fb21675
 #1916  Packages/CraCore/Tests/CraCoreTests/MobileDuoLayoutTests.swift::barWhenClosedIsSaved  e6772664605a
 #1916  Packages/CraCore/Tests/CraCoreTests/MobileDuoLayoutTests.swift::barWhenClosedKeepsTheRailOnlyOpen  39efcd6f38cf
