@@ -78,6 +78,8 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
     private var model: NowPlayingCardModel?
     private var transport: (leading: NowPlayingIsland.Transport, trailing: NowPlayingIsland.Transport) = (.previousTrack, .nextTrack)
     private var opened = false
+    /// The whole updates `apply` made (the colours set again, the card laid out) since cra://debug's last readout.
+    private var applies = 0
     var colors: NowPlayingColors { didSet { applyColors() } }
     var drawerOpen = false {
         didSet {
@@ -248,6 +250,7 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
         applyColors()
         tick(now: Date().timeIntervalSinceReferenceDate)
         needsLayout = true
+        applies += 1
     }
 
     /// The tab's icon drawn 16 pt with Yab's 5 pt corners, for the back-to-tab button.
@@ -476,10 +479,13 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
         return "\(fit.stacked ? "stacked" : "beside")/\(Int(fit.cover))\(fit.pipUnderClose ? "/pip-under" : "")"
     }
 
-    /// cra://debug's readout of the card: what it shows and its colour.
+    /// cra://debug's readout of the card: what it shows and its colour, and applies=<n>, its whole updates since the
+    /// last readout, which then counts from 0 again (as MemberCardHover's pictures=): a scenario reads what happened
+    /// between two readouts. A poll's read that moved only the time adds none.
     var debugReadout: String {
         let left = transport.leading, right = transport.trailing
-        return "island h=\(Int(frame.height.rounded())) open=\(opened ? 1 : 0) line=\"\(line.stringValue)\" art=\(model?.artwork.map { "\(Int($0.size.width))x\(Int($0.size.height))" } ?? "none") fill=\(colors.fillHex)\(fill.isGlass ? " glass" + (fill.ground == .behindWindow ? "" : "/\(fill.ground.rawValue)") : "") times=\(elapsed.isHidden ? "-" : elapsed.stringValue)/\(remaining.isHidden ? "-" : remaining.stringValue) buttons=\(left)/\(right) layout=\(layoutReadout) call=\(callReadout) cover=\(fill.coverReadout)"
+        defer { applies = 0 }
+        return "island h=\(Int(frame.height.rounded())) open=\(opened ? 1 : 0) line=\"\(line.stringValue)\" art=\(model?.artwork.map { "\(Int($0.size.width))x\(Int($0.size.height))" } ?? "none") fill=\(colors.fillHex)\(fill.isGlass ? " glass" + (fill.ground == .behindWindow ? "" : "/\(fill.ground.rawValue)") : "") times=\(elapsed.isHidden ? "-" : elapsed.stringValue)/\(remaining.isHidden ? "-" : remaining.stringValue) buttons=\(left)/\(right) layout=\(layoutReadout) call=\(callReadout) applies=\(applies) cover=\(fill.coverReadout)"
     }
 
     /// "none", or what the call's buttons show: "mic:on,camera:off", "-dimmed" where the page has no handler.
