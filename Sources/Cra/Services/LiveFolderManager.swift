@@ -257,7 +257,7 @@ extension LiveFolderManager {
                 if pendingRefresh.remove(id) != nil { refresh(id, force: true) }
             }
             do {
-                if configuration.signIn == nil {
+                if configuration.readsSignIn(force: force) {
                     var metadata = configuration
                     try await updateSignIn(&metadata, entry: entry)
                     guard acceptsResponse(id, context: context) else { return }
