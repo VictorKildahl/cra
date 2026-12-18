@@ -185,6 +185,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         LinkSummaryPreviewController.shared.bindEligibility(to: store)
         // Screenshots the system takes show up in the downloads list by themselves (Arc's Library button).
         ScreenshotWatcher.shared.start(store: store)
+        DownloadsFolderWatcher.shared.start(store: store)
         store.tidyTabTitlesChanged = { enabled in if !enabled { TidyTitlesService.shared.cancelAll() } }
         TidyTabsService.shared.titlesUnavailable = {
             TidyTitlesService.shared.cancelAll()
