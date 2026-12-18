@@ -2571,8 +2571,8 @@
 #1148  Tests/Scenarios/idn-address-unicode.scenario  66109473b45f
 #1149  Packages/CraCore/Tests/CraCoreTests/ReloadClickTests.swift::commandClickDuplicates  ee9d6b79a9d7
 #1149  Tests/Scenarios/reload-cmd-click-duplicate.scenario  75eec196ec03
-#1152  Packages/CraCore/Tests/CraCoreTests/SidebarDensityTests.swift::theSlidersGoALittlePastArcs  48f6045bae5d
-#1152  Tests/Scenarios/tab-size-past-arc.scenario  34195e62c149
+#1152  Packages/CraCore/Tests/CraCoreTests/SidebarDensityTests.swift::theSlidersGoALittlePastArcs  80dc319b4f44
+#1152  Tests/Scenarios/tab-size-past-arc.scenario  f792f15cb61d
 #1155  Tests/BrowserManagerLifecycleTests.swift::mainDocumentLoadingCase  74ff2e9c848a
 #1155  Tests/Scenarios/loading-bar-late-frame.scenario  2c045e201dc4
 #1157  Packages/CraCore/Tests/CraCoreTests/LittleExtensionsMenuTests.swift::aNarrowWindowKeepsThePopoverInside  a5aac0f67eb1
@@ -4045,6 +4045,16 @@
 #1911  Packages/CraCore/Tests/CraCoreTests/BoostPickerTests.swift::outlinesUndoBoostSize  2dda1b4c7735
 #1911  Tests/Scenarios/zap-boost-size-outline.scenario  1ae44a0cc81f
 #1913  Tests/StoreTests.swift::diaProfiles  65e36fb21675
+#1917  Packages/CraCore/Tests/CraCoreTests/ImportSourceListTests.swift::whatThisMacCanImportComesFirst  b6090cc3bd4f
+#1917  Tests/Scenarios/onboarding-import-list-order.scenario  082cbeff51e6
+#1919  Packages/CraCore/Tests/CraCoreTests/SidebarDensityTests.swift::favoritesAndSpaceNameGrowWithTheTextSize  cc186cac87be
+#1919  Tests/Scenarios/favorites-grow-with-text-size.scenario  ecb3af04f74e
+#1920  Packages/CraCore/Tests/CraCoreTests/HomeSpaceSitesTests.swift::aSpaceShowsItsOwnRowOrTheShared  a60443bee337
+#1920  Packages/CraCore/Tests/CraCoreTests/HomeSpaceSitesTests.swift::addingKeepsTheRowsRules  040776d55de6
+#1920  Packages/CraCore/Tests/CraCoreTests/HomeSpaceSitesTests.swift::noOwnRowWritesNothing  b41b3f63f042
+#1920  Packages/CraCore/Tests/CraCoreTests/HomeSpaceSitesTests.swift::savesLoadsAndShrugsOffHandEdits  d85b5f4981ed
+#1920  Packages/CraCore/Tests/CraCoreTests/HomeSpaceSitesTests.swift::theSwitchCopiesThenLetsGo  826632e8a4d9
+#1920  Tests/Scenarios/home-page-space-sites.scenario  a031c6c2712f
 #1926  Packages/CraCore/Tests/CraCoreTests/MobileDuoSheetAndCardsTests.swift::aCardOnTheOpenDuoHasThePagesShape  112488ef13e9
 #1926  Packages/CraCore/Tests/CraCoreTests/MobileDuoSheetAndCardsTests.swift::theSuggestionsKeepClearOfTheStatusColumn  515c1c8c2b63
 #1926  iOS/CraUITests/SideRailTests.swift::testTheSearchSheetsSuggestionsKeepClearOfTheColumn  f164ba7cafba
