@@ -4184,6 +4184,9 @@
 #2000  Packages/CraCore/Tests/CraCoreTests/ToolbarAddressTextTests.swift::onReadsTheWholeAddress  0578725a780a
 #2000  Tests/Scenarios/toolbar-full-url.scenario  fe1a1dd66130
 #2001  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarGeometryTests.swift::inFullScreenASlowApproachComesOutAsArcs  bbf7f5d05823
+#2005  Packages/CraCore/Tests/CraCoreTests/PeekLayoutTests.swift::theCardsShadowIsArcs  5937f0d720c1
+#2005  Tests/PeekDimPanelTests.swift::checkCardShadow  371ba64a097a
+#2005  Tests/Scenarios/peek-card-edge.scenario  b6637b8c7808
 #2006  Packages/CraCore/Tests/CraCoreTests/CommandBarPlacementTests.swift::itFollowsTheMiddle  87386a97cb18
 #2006  Packages/CraCore/Tests/CraCoreTests/CommandBarPlacementTests.swift::theTopIsWhereArcsIs  7f73d0b26581
 #2006  Tests/Scenarios/command-bar-place.scenario  9b3c4c84ee2d

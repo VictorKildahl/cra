@@ -714,6 +714,14 @@ extension AppDelegate {
         // Peek after that close attempt: whether it is still open, whether its page uses the camera or
         // microphone, and its Close button, round or Arc's red Confirm pill (#425).
         if let v = dict["peekWait"] { PeekSource.forcedWait = v == "off" ? nil : Double(v); return true }
+        // peekShadow=<label> (#2005): "peek shadow <label>: system=0|1 drawn=<w>x<h> off the card by …|none", whether the
+        // window server shadows the front window's Peek card, and the shadow its dim panel casts for it.
+        if let label = dict["peekShadow"] {
+            let peek = littleWindows.first { $0.isPeek && !$0.isParked && $0.peekParent === main }
+            let text = peek.map { p in "system=\(p.window?.hasShadow == true ? 1 : 0) drawn=\(p.dim?.shadowReadout ?? "none")" } ?? "no Peek"
+            CraLog.note("peek shadow \(label): \(text)")
+            return true
+        }
         // peekControls=<label>: "peek controls <label>: fill=… ink=…, …", the round buttons beside the Peek, top first (#1869).
         if let label = dict["peekControls"] {
             let peek = littleWindows.first { $0.isPeek && !$0.isParked && $0.peekParent === main }

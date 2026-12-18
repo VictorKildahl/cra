@@ -23,6 +23,7 @@ extension LittleWindowController {
                                onClick: { [weak self] in self?.attemptPeekClose(.background) },
                                onScroll: { [weak self] in self?.peekScrolled($0) })
         self.dim = dim
+        (window as? LittleWindow)?.onCardChange = { [weak self] in self?.syncPeekShadow() }
         pw.addChildWindow(dim, ordered: .above)
         dim.orderFront(nil)
         // Arc's Peek of an easel (Library ▸ Easels, 8 Nov 2026): no toolbar, the canvas on #0B0B0B,
@@ -84,6 +85,13 @@ extension LittleWindowController {
                 self.landPeek(t)
             }
         }
+    }
+
+    /// The card's shadow where the card is while it shows, none while it doesn't (#2005): its pictures carry their own
+    /// as it opens, closes or follows a swipe, while the card itself waits unseen.
+    func syncPeekShadow() {
+        guard let window, let dim else { return }
+        dim.castShadow(of: window.alphaValue > 0 ? window.frame : nil)
     }
 
     func landPeek(_ t: PeekTransition) {

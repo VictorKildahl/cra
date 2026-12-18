@@ -366,6 +366,13 @@ final class LittleWindow: NSPanel {
     /// waits on its tab out of sight (#242).
     var isParked = false
     override var canBecomeKey: Bool { !isParked && !CraWindow.stayBehindWhileComingForward }
+    /// A Peek's card casts its shadow from the dim panel behind it (#2005): told when the card moves, shows or hides.
+    var onCardChange: (() -> Void)?
+    override var alphaValue: CGFloat { didSet { onCardChange?() } }
+    override func setFrame(_ frameRect: NSRect, display flag: Bool) {
+        super.setFrame(frameRect, display: flag)
+        onCardChange?()
+    }
     /// A panel never becomes main; a titled window did, and the browser window's active look
     /// and the page's hover state follow the main window.
     override var canBecomeMain: Bool { styleMask.contains(.titled) && !CraWindow.stayBehindWhileComingForward }
