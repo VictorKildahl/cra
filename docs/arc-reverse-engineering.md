@@ -2944,6 +2944,10 @@ Library button's hover list (downloads) and its click (the archive) showed diffe
 - [O] reopening shows the page last used (left on Archived Tabs, reopened on Archived Tabs).
 - [O live, Arc 1.177, 18 Dec 2026] A high-rate recording of the Library Boost switch shows the knob
   sliding and the track changing tint together over roughly 150 ms in both directions.
+- [O, Arc 1.177, 17 Dec 2026, 2x] In Downloads at window heights 640, 850 and 1117 pt, the empty message's
+  icon starts 35 pt above the window midpoint and the title starts 32 pt below it. The icon matches the
+  regular 48 pt `arrow.down.circle`. The two description lines start 60 and 77 pt below the midpoint.
+  At 1x and 2x its fully covered pixels are about 25 % of the way from the dark background to white.
 - [O 60 fps] opening: the Library is in place within 2–3 frames, sliding in from a little to the left. Closing: it
   slides left and fades while the tab list fades back in, ~6 frames, the card edge easing from 417 to 347.
 - [O recording, Arc 1.177, 17 Dec 2026, 120 Hz] Entering empty Downloads from Easels fades in the
