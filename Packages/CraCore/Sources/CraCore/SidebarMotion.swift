@@ -21,4 +21,27 @@ public enum SidebarMotion {
         let s = (lo + hi) / 2
         return 3 * (1 - s) * (1 - s) * s * c.1 + 3 * (1 - s) * s * s * c.3 + s * s * s
     }
+
+    /// One ⌘S slide's frame-by-frame progress, timed from its first drawn frame (`SettleClock`, #1957).
+    /// A delay before the display link's first tick used to eat most or all of the 85 ms curve so Frame 1
+    /// jumped straight to 70–100 %. Anchoring to the first frame starts every slide at most one display
+    /// interval in (about 22 % at 120 Hz, 42 % at 60 Hz) so the whole curve plays smoothly.
+    public struct Slide: Sendable, Equatable {
+        public private(set) var clock: SettleClock
+        public let duration: TimeInterval
+
+        public init(started: TimeInterval, duration: TimeInterval = SidebarMotion.duration) {
+            self.clock = SettleClock(started: started)
+            self.duration = duration
+        }
+
+        /// Progress in `[0, 1)` for a display-link frame at `frame` (`targetTimestamp`) with refresh
+        /// `interval`, or `nil` once the slide has reached its end.
+        public mutating func progress(atFrame frame: TimeInterval, interval: TimeInterval) -> Double? {
+            guard duration > 0 else { return nil }
+            let t = clock.elapsed(atFrame: frame, interval: interval)
+            guard t < duration else { return nil }
+            return SidebarMotion.progress(at: t, duration: duration)
+        }
+    }
 }
