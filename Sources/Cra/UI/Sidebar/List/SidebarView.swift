@@ -691,20 +691,37 @@ final class SidebarView: NSView {
         return String(format: "%.1f", tabs.alphaValue * toggle.alphaValue)
     }
 
+    /// The shrink the space's content shows under a Library swipe (recede), identity at rest.
+    private var recedeTransform = CATransform3DIdentity
+    private static let recedeKey = "libraryRecede"
+
     /// The Library slides over one fading, receding Space layer, like the recording
     /// of Arc: even the part behind the Library's translucent UI is still fading.
+    /// The shrink is held by an animation, never set as the layer's own sublayerTransform: AppKit re-renders every
+    /// view under a backing layer whose scale changes (its suggested contents scale), so each step of a swipe redrew
+    /// every row's title and favicon, ~6 ms of a frame with a few dozen tabs. Core Animation scales what is drawn.
     private func recede(reveal r: CGFloat?, library: CGFloat = 0) {
         guard let layer = tabs.layer else { return }
         guard let r else {
-            layer.sublayerTransform = CATransform3DIdentity
+            recedeTransform = CATransform3DIdentity
+            layer.removeAnimation(forKey: Self.recedeKey)
             return
         }
         let s = LibrarySwipe.contentScale(reveal: r)
         let anchor = LibrarySwipe.contentAnchor(library: library, height: tabs.bounds.height)
         let origin = sublayerTransformOrigin(of: layer)
         let shift = CGPoint(x: (1 - s) * (anchor.x - origin.x), y: (1 - s) * (anchor.y - origin.y))
-        layer.sublayerTransform = CATransform3DConcat(CATransform3DMakeScale(s, s, 1),
-                                                      CATransform3DMakeTranslation(shift.x, shift.y, 0))
+        let t = CATransform3DConcat(CATransform3DMakeScale(s, s, 1), CATransform3DMakeTranslation(shift.x, shift.y, 0))
+        if !CATransform3DEqualToTransform(t, recedeTransform) || layer.animation(forKey: Self.recedeKey) == nil {
+            recedeTransform = t
+            let hold = CABasicAnimation(keyPath: "sublayerTransform")
+            hold.fromValue = NSValue(caTransform3D: t)
+            hold.toValue = hold.fromValue
+            hold.duration = 86_400
+            hold.isRemovedOnCompletion = false
+            hold.fillMode = .both
+            layer.add(hold, forKey: Self.recedeKey)
+        }
         let opacity = LibrarySwipe.contentAlpha(reveal: r, fade: ui.libraryContentFade)
         tabs.alphaValue = opacity
         tabs.isHidden = opacity == 0
@@ -716,10 +733,29 @@ final class SidebarView: NSView {
                 y: layer.bounds.minY + layer.anchorPoint.y * layer.bounds.height)
     }
 
+    /// Scenarios: the shrink the space's content shows on screen under a Library swipe, and how many of its drawn
+    /// layers AppKit has moved off the window's contents scale. A shrink set as the layer's own sublayerTransform
+    /// gave every row's title and icon a smaller one (2 × 0.97, …), and redrew them all, at every step of the swipe.
+    func debugRecedePixels() -> String {
+        guard let layer = tabs.layer else { return "no tab list" }
+        let shown = layer.presentation()?.sublayerTransform.m11 ?? layer.sublayerTransform.m11
+        let scale = window?.backingScaleFactor ?? 2
+        var drawn = 0, off = 0
+        func walk(_ v: NSView) {
+            if let l = v.layer, l.contents != nil {
+                drawn += 1
+                if abs(l.contentsScale - scale) > 0.001 { off += 1 }
+            }
+            v.subviews.forEach(walk)
+        }
+        walk(tabs)
+        return String(format: "shown=%.3f drawn=%d off-scale=%d", Double(shown), drawn, off)
+    }
+
     /// Scenarios (#942): where a swipe has the Library and the space's content, as a debug hook holds it.
     func debugLibraryReveal() -> String {
         guard let r = ui.libraryReveal else { return "none" }
-        let t = tabs.layer.map { CATransform3DGetAffineTransform($0.sublayerTransform) } ?? .identity
+        let t = CATransform3DGetAffineTransform(recedeTransform)
         let origin = tabs.layer.map(sublayerTransformOrigin(of:)) ?? .zero
         let host = libraryHost
         // Where the content shows its point (26, 100), a row's corner: through the layer's own transform.
