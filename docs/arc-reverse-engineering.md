@@ -2938,6 +2938,10 @@ Library button's hover list (downloads) and its click (the archive) showed diffe
   sliding and the track changing tint together over roughly 150 ms in both directions.
 - [O 60 fps] opening: the Library is in place within 2–3 frames, sliding in from a little to the left. Closing: it
   slides left and fades while the tab list fades back in, ~6 frames, the card edge easing from 417 to 347.
+- [O recording, Arc 1.177, 17 Dec 2026, 120 Hz] Entering empty Downloads from Easels fades in the
+  symbol, title and description together as they rise. The message is about 15 pt below its resting
+  position at 25 ms and 5 pt below at 100 ms. It reaches full contrast at about 130 ms, overshoots its
+  resting height by about 1.4 pt around 220 ms, and settles by 360 ms. The same rise plays as the Library opens.
 - [O live AX, Arc 1.172, 10 Nov 2026, #302] The Library is 417 pt whatever the tab sidebar's width: offline Arc
   with `sidebarWidth` 200 and 450 in StorableWindows.json, Library opened by AXPress on the sidebar's Home
   button; both read sidebar group 417, search field x 164 w 235, list scroll area x 124 w 281. So at 450 the

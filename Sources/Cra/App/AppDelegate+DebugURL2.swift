@@ -826,6 +826,14 @@ extension AppDelegate {
         // ⌘N's window from a window in full screen ("full screen: failed to enter, trying once more").
         if let v = dict["failFullScreenEntry"], let n = Int(v) { MainWindowController.failFullScreenEntryForTests = max(0, n); return true }
         if let spec = dict["snapshot"], let out = dict["out"] { ViewSnapshot.write(spec, in: main.window, to: out); return true }
+        // The visible Library empty message's presentation animation for the scenario.
+        if let label = dict["libraryEmptyAppearance"] {
+            let view = ViewSnapshot.find("LibraryEmptyView", in: main.window)
+            let active = view?.layer?.animation(forKey: "libraryEmptyAppearance") != nil
+            let look = view == nil ? "hidden" : active ? "animating" : "resting"
+            CraLog.note("library empty appearance \(label): \(look)")
+            return true
+        }
         // newTabRow=<label> (#788): "new tab row <label>: fill=… ink=… lifted=… hovered=…", how the sidebar's New Tab
         // row draws now (NewTabRowView.debugLook).
         if let label = dict["newTabRow"] {
