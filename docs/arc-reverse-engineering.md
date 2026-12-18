@@ -2749,6 +2749,14 @@ iconOffsetXAnimator, iconBounceAnimator, lazy g / vx0 / vy0 / projectileMotionDu
   in over ~0.18 s. Closes ~0.07 s after the pointer leaves: rows gone within ~0.05 s (bottom first), the fade
   out over ~0.13 s. Arc's own "View Library ⇧⌘L" tooltip shows meanwhile (beside the button, see "Space dock
   tooltip").
+- Not only Arc's own downloads ([O live] Arc 1.177.0, 18 Dec 2026, #1747; files made in ~/Downloads from Terminal,
+  the hover list read after each): whatever is at the top level of the Downloads folder joins the list, newest first
+  by the date it last changed (a file made just now but dated 2024 never showed; one created in 2024 and changed just
+  now showed as "4 seconds ago"). A folder shows as itself with a folder icon, the files in it don't. Names starting
+  with a dot and Chrome's `.crdownload` don't show; Firefox's `.part` and Safari's `.download` do. Library ▸ Downloads
+  doesn't list them, only the hover list. A file 12 hours old showed; the oldest that shows was not measured. Cra:
+  `DownloadsFolderFeed` (CraCore) and `DownloadsFolderWatcher`, the folder first read on the first hover or Library
+  opened, never at launch (#757); scenario `downloads-tray-folder-files`.
 - Cra: DownloadsTray / DownloadsTrayMask (sidebar), DownloadHistory (downloads.json). The mask must be a single
   GeometryReader gradient: fixed-height layers in it raised the sidebar's minimum height and the window grew.
 
