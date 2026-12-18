@@ -26,7 +26,7 @@ struct FrameLinkHoverTests {
         #expect(hover.report("", frame: "top", top: true) == "")
     }
 
-    /// A link in a frame below the top one says so, where WebKitBrowser loads a ⇧-click in that frame; the top frame's
+    /// A link in a frame below the top one says so, where WebKitBrowser loads a plain click in that frame; the top frame's
     /// doesn't, and the same address moving between them is told again (LinkPreview.Surface.webKitFrame).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
     func aLinkInAFrameSaysItIsNotInTheTopFrame() {

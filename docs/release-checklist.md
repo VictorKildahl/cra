@@ -12,6 +12,12 @@ built release app with a test profile. Note anything that fails in the release's
 
 ### Themes and window chrome
 
+- **Clear glass favorites (Ideas #290):** on macOS 26, Settings ▸ Design ▸ Sidebar ▸ Liquid Glass sidebar controls with
+  Glass style ▸ Clear, pin three tabs, drag a fourth over the tiles and away, drag one tile to another place, and narrow
+  and widen the sidebar: each tile's glass covers the whole tile every time, never part of it, and the open tile's ring
+  (a colourful icon's own colours, soft white otherwise) follows its edge. The `clear-glass-tile-sizes` scenario pins the
+  sizes the views take; how the glass draws needs the eye.
+
 - **#739:** with Settings ▸ Icon on Segments (check `defaults read dk.kildahl.cra appIcon`: a ready-made pick is
   drawn as it is, by design; a mark on another background follows the style as Segments does, #1399), System Settings ▸ Appearance ▸ Icon & widget style set to Dark, then Clear and Tinted,
   turns Cra's Dock icon dark, glassy and tinted like the other apps' (the Icon Composer icon, resources/AppIcon.icon,
@@ -505,6 +511,16 @@ built release app with a test profile. Note anything that fails in the release's
 
 ### Profiles, privacy, media and the engine
 
+- **#1793, the first release on Chrome's entitlements** (no hardened-runtime exception on the app, JIT on the Renderer
+  and GPU helpers only, library validation off on the plain helper only; `scripts/check-hardened-runtime.sh` stops a
+  signed build that claims more; on a Developer ID debug build a page's JavaScript ran, WebGL 2 drew and Google's
+  Widevine CDM 4.10.3112.0, put where the component updater leaves it, made MediaKeys in the plain helper).
+  On the notarized release app: a Touch ID passkey sign-in (webauthn.io), camera and microphone on a video call
+  (meet.google.com, granted in the site prompt and in System Settings), Shaka Player's Widevine demo playing in
+  Chromium, an extension's popup and options page, a print preview, and `spctl -a -vv /Applications/Cra.app` saying
+  "accepted, source=Notarized Developer ID". Then `codesign -d --entitlements - /Applications/Cra.app` lists no
+  `com.apple.security.cs` key.
+
 - **YouTube ads on Standard (X, 7 Dec 2026):** on a test profile with Settings ▸ Privacy on Standard (no Strict lists),
   signed out of YouTube, play a video, then click three suggested videos one after another: each starts at once with no
   ad, no spinner at 0:00 and no ad-blocker wall, and the Shorts feed shows no ad Short. Then on Strict the same. Pausing
@@ -556,6 +572,11 @@ built release app with a test profile. Note anything that fails in the release's
     (any popup that calls navigator.credentials.get), the click shows macOS's passkey sheet on the popup, and the
     popup stays open behind it until the sheet is answered or cancelled, as in Arc. It closed with the sheet in
     0.1.69. Needs the signed build: the sheet comes only with the web-browser passkey entitlement.
+  - In a Chromium tab, focus an empty HTTPS sign-in field marked `autocomplete="one-time-code"`.
+    Click AutoFill in the toast, or choose Edit → AutoFill Verification Code. Check the site in the
+    sheet, choose a suggestion from Messages if macOS offers one, then click Fill. Check the code
+    reaches that field. Cancel leaves it empty. Repeat in a Little Window. The command bar and
+    sidebar renames should show no code suggestions. Use a test account and keep codes out of recordings.
   - #188: the iCloud Passwords extension (Chrome Web Store) connects to the Passwords app: it asks for the
     6-digit code, then fills a saved password. Needs the user's iCloud account.
   - #1435: a click in a sign-in field that offers passkeys (`autocomplete="username webauthn"` with a conditional

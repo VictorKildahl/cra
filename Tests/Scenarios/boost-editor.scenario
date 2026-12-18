@@ -51,13 +51,26 @@ expect-log site controls pressed My Boost, Disabled
 wait 1
 cra://debug?boostType=x
 expect-log boost type: key=true first=true css=[hel]*x[lo]*$
-# promise: #1041
-# New Boost on a site that has one opens that Boost again rather than adding a second, as Arc 1.176's
-# does (measured 1 Dec 2026). The site controls still list the one Boost.
+# promise: #1857
+# A site may have several Boosts of its own, one on at a time (Victor, 17 Dec 2026). Until then New Boost on a
+# site that had one opened that Boost again, as Arc 1.176's does (#1041, measured 1 Dec 2026). Now it adds
+# "My Boost 2", the one on, and the site controls list both.
 cra://action/newBoost
 wait 1
+cra://debug?boostsRead=1
+expect-log boosts: My Boost@127\.0\.0\.1=off\|My Boost 2@127\.0\.0\.1=on$
 cra://debug?urlFieldHover=1
 cra://debug?urlFieldPress=siteControls
 expect-log url field press siteControls: pressed true, site control center shown
 cra://debug?siteControlsRead=1
-expect-log site controls: actions=.* boosts=My Boost, (Enabled|Disabled)$
+expect-log site controls: actions=.* boosts=My Boost, Disabled\|My Boost 2, Enabled$
+# Turning My Boost on from its row turns My Boost 2 off.
+cra://debug?siteControlsPress=My Boost, Disabled
+wait 1
+cra://debug?boostsRead=1
+expect-log boosts: My Boost@127\.0\.0\.1=on\|My Boost 2@127\.0\.0\.1=off$
+# The editor closed with nothing set in My Boost 2: it goes, and the site keeps the Boost it had.
+cra://debug?boostClose=1
+wait 1
+cra://debug?boostsRead=1
+expect-log boosts: My Boost@127\.0\.0\.1=on$

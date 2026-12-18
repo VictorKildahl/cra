@@ -113,13 +113,12 @@ public enum DownloadList {
     /// (MainWindowController's watchdog): nil while it may still be running. `partialBesideIt` is
     /// `<path>.crdownload`, `size` the file at `path` (nil when there is none).
     ///
-    /// No file means cancelled only on CEF, which cancels a download without a word when its tab
-    /// closes and writes straight to the file. The engine reports every cancel itself, and while a
-    /// download Safe Browsing may check runs it writes to "Unconfirmed <n>.crdownload" instead, so
-    /// neither file is there: a download that got no bytes for a few seconds read as Cancelled (#895).
-    public static func quietEnding(total: Int64, partialBesideIt: Bool, size: Int64?, chromiumEngine: Bool) -> Ending? {
+    /// No file doesn't mean cancelled: the engine reports every cancel itself, and while a download
+    /// Safe Browsing may check runs it writes to "Unconfirmed <n>.crdownload" instead, so neither file
+    /// is there: a download that got no bytes for a few seconds read as Cancelled (#895).
+    public static func quietEnding(total: Int64, partialBesideIt: Bool, size: Int64?) -> Ending? {
         if partialBesideIt { return nil }
-        guard let size else { return chromiumEngine ? nil : .cancelled }
+        guard let size else { return nil }
         return total > 0 && size >= total ? .complete : nil
     }
 

@@ -302,6 +302,7 @@ final class SidebarView: NSView {
     var debugPlayerLastHiddenFill: String { player.debugLastHiddenFill ?? "none" }
     /// cra://debug's readout of the player's cards, front first (Discussion #761).
     var debugPlayerCards: [String] { player.debugCards }
+    var debugPlayerTitles: [String] { player.debugTitles }
     /// cra://debug?agentCards=<label>: the agent cards in the player's stack, front first (Discussion #1123).
     var debugAgentCards: [String] { player.debugAgentCards }
     func debugClickAgentCard() { player.debugClickAgentCard() }
@@ -634,8 +635,6 @@ final class SidebarView: NSView {
         let host = libraryHost ?? makeLibraryHost(page)
         host.page = page
         host.alphaValue = 1
-        tabs.alphaValue = 1
-        tabs.isHidden = false
         // Neither page shows outside the column, under the card's inset.
         layer?.masksToBounds = true
         let base = ui.libraryRevealBase, library = ui.libraryRevealWidth
@@ -643,10 +642,11 @@ final class SidebarView: NSView {
         host.frame = NSRect(x: x, y: 0, width: library, height: bounds.height)
         host.railStretch = LibrarySwipe.railStretch(reveal: r, base: base, library: library)
         // Out to a hidden sidebar (base 0) there is no tab list under the Library.
-        tabs.isHidden = base <= 0
         if base > 0 {
             tabs.frame = NSRect(x: 0, y: 0, width: base, height: bounds.height)
             recede(reveal: r, library: library)
+        } else {
+            tabs.isHidden = true
         }
     }
 
@@ -699,23 +699,33 @@ final class SidebarView: NSView {
         }
         let s = LibrarySwipe.contentScale(reveal: r)
         let anchor = LibrarySwipe.contentAnchor(library: library, height: tabs.bounds.height)
-        let a = CGPoint(x: anchor.x - tabs.bounds.midX, y: anchor.y - tabs.bounds.midY)
+        let origin = sublayerTransformOrigin(of: layer)
+        let shift = CGPoint(x: (1 - s) * (anchor.x - origin.x), y: (1 - s) * (anchor.y - origin.y))
         layer.sublayerTransform = CATransform3DConcat(CATransform3DMakeScale(s, s, 1),
-                                                      CATransform3DMakeTranslation((1 - s) * a.x, (1 - s) * a.y, 0))
-        tabs.alphaValue = LibrarySwipe.contentAlpha(reveal: r)
+                                                      CATransform3DMakeTranslation(shift.x, shift.y, 0))
+        let opacity = LibrarySwipe.contentAlpha(reveal: r, fade: ui.libraryContentFade)
+        tabs.alphaValue = opacity
+        tabs.isHidden = opacity == 0
+    }
+
+    /// AppKit's backing layer can anchor its sublayers at a corner rather than the centre.
+    private func sublayerTransformOrigin(of layer: CALayer) -> CGPoint {
+        CGPoint(x: layer.bounds.minX + layer.anchorPoint.x * layer.bounds.width,
+                y: layer.bounds.minY + layer.anchorPoint.y * layer.bounds.height)
     }
 
     /// Scenarios (#942): where a swipe has the Library and the space's content, as a debug hook holds it.
     func debugLibraryReveal() -> String {
         guard let r = ui.libraryReveal else { return "none" }
         let t = tabs.layer.map { CATransform3DGetAffineTransform($0.sublayerTransform) } ?? .identity
+        let origin = tabs.layer.map(sublayerTransformOrigin(of:)) ?? .zero
         let host = libraryHost
         // Where the content shows its point (26, 100), a row's corner: through the layer's own transform.
-        let p = CGPoint(x: 26 - tabs.bounds.midX, y: 100 - tabs.bounds.midY).applying(t)
+        let p = CGPoint(x: 26 - origin.x, y: 100 - origin.y).applying(t)
         return String(format: "reveal %.2f: library x=%d tabs x=%d scale=%.3f alpha=%.2f row=(%.1f,%.1f) %@",
                       Double(r), Int((host?.frame.minX ?? 0).rounded()), Int(tabs.frame.minX.rounded()), Double(t.a),
                       Double(tabs.alphaValue),
-                      Double(p.x + tabs.bounds.midX), Double(p.y + tabs.bounds.midY), host?.railReadout ?? "no library")
+                      Double(p.x + origin.x), Double(p.y + origin.y), host?.railReadout ?? "no library")
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -1092,15 +1102,30 @@ final class SidebarTopBarView: NSView {
         }
         (chevron as? DevMenuChevron)?.tint = colors.textTertiary
         (chevron as? DevMenuChevron)?.hoverFill = colors.hoverFill
-        pill.glassOnlyWhenEditing = store.settings.sidebarGlassActiveOnly
-        pill.glassOpacity = compact ? SidebarControlGlass.opacity(in: store.settings) : nil
+        let clearGlass = SidebarControlGlass.isClear(in: store.settings)
+        pill.clearGlass = clearGlass
+        pill.glassOnlyWhenEditing = store.settings.sidebarGlassActiveOnly && !clearGlass
+        pill.glassOpacity = compact ? (clearGlass ? CGFloat(ClearGlass.controlStrength) : SidebarControlGlass.opacity(in: store.settings)) : nil
         pill.isHidden = !compact
         if !compact { pill.endEditing(commit: false) }
         if compact, let peek {
-            // The Peek's page, with Copy Link only: the pins and the Site Control Center are the tab's (PeekAddress).
+            // The Peek's page, with the tab's accessories acting on it, as in Arc (PeekAddress, #1891): its pins (the tab's
+            // profile's, which the Peek's page is in), Copy Link and the Site Control Center.
             let host = IDNDisplay.host(URL(string: peek.url)?.host ?? "")
             let text = host.isEmpty ? SuggestionEngine.humanURL(peek.url) : host.replacingOccurrences(of: "www.", with: "")
-            pill.show(text: text, url: peek.url, hasTab: !peek.url.isEmpty, colors: colors, active: active, pinned: [], tabID: peek.id,
+            let ext = ExtensionStore.shared
+            let profile = tab.map { store.profileDirectoryName(item: $0.id) }
+                ?? store.profileDirectoryName(space: store.focusedSpaceID(window: ui.windowID))
+            let incognito = tab.map { store.isIncognito(item: $0.id) } ?? store.isIncognito(space: store.focusedSpaceID(window: ui.windowID))
+            let entries = ext.entries(inProfile: profile, incognito: incognito)
+            let pinned = ext.pinnedIDs(inProfile: profile).compactMap { id in
+                entries.first { $0.extensionID == id }.map {
+                    (id, $0.name, ext.badged(ext.toolbarIcon(for: $0, profile: profile, tab: nil), ext.badge(for: $0, profile: profile, tab: nil),
+                                             tint: colors.textSecondary))
+                }
+            }
+            pill.pinsProfile = profile
+            pill.show(text: text, url: peek.url, hasTab: !peek.url.isEmpty, colors: colors, active: active, pinned: pinned, tabID: peek.id,
                       editInPlace: store.settings.editAddressInPlace, peek: true)
             pill.onTranslate = {}
         } else if compact {
@@ -1422,6 +1447,8 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     private let glassBackground = SidebarControlGlass()
     var glassOnlyWhenEditing = false
     var glassOpacity: CGFloat? { didSet { if glassOpacity != oldValue { refreshFill() } } }
+    /// Glass style ▸ Clear (ClearGlass): the field is the glass alone, lit while hovered or edited, with no fill under it.
+    var clearGlass = false { didSet { if clearGlass != oldValue { refreshFill() } } }
     /// The magnifier before "Search..." while there's no page (#1400).
     private let glass = SidebarFieldGlass()
     /// Arc's red crossed-out lock in the magnifier's place: an http page off this Mac (#1737).
@@ -1490,7 +1517,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         return m
     }
     private var model: (pinned: [(String, String, NSImage?)], active: Bool)?
-    /// The field shows a Peek's page (#648): Copy Link is its only accessory.
+    /// The field shows a Peek's page (#648): its accessories act on that page (#1891).
     private var showsPeek = false
 
     /// Arc's 12 pt continuous corner on the field; Settings ▸ Design ▸ Sidebar ▸ Tab size ▸ Corners scales it (CornerRoundness).
@@ -1679,6 +1706,12 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     private func refreshFill(hoverChanged: Bool = false) {
         let highlighted = hovering || field != nil
         let fade: SidebarHoverFade? = hoverChanged && window != nil ? .field : nil
+        if clearGlass, let glassOpacity {
+            SidebarHoverFade.fill(NSColor.clear.cgColor, on: layer)
+            let tint = ClearGlass.controlTint(highlighted ? .lit : .rest, dark: colors.isDark)
+            glassBackground.show(in: self, opacity: glassOpacity, dark: colors.isDark, tint: NSColor(tint))
+            return
+        }
         SidebarHoverFade.fill((highlighted ? colors.pillHoverFill : colors.pillFill).cgColor, on: layer, fade: fade)
         if let glassOpacity, !glassOnlyWhenEditing || field != nil {
             glassBackground.show(in: self, opacity: glassOpacity, dark: colors.isDark)

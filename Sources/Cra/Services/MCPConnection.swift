@@ -48,7 +48,7 @@ enum MCPConnection {
     /// A bounded newline reader retains any following messages from the same read (MCPLines).
     final class Reader {
         private var lines = MCPLines()
-        private var ready: [MCPLines.Piece] = []
+        private var ready: ArraySlice<MCPLines.Piece> = []
 
         /// The next message, or a skipped one over the limit; nil at the end of the input.
         func piece(_ fd: Int32) -> MCPLines.Piece? {
@@ -57,9 +57,11 @@ enum MCPConnection {
                 let n = Darwin.read(fd, &buffer, buffer.count)
                 if n < 0 && errno == EINTR { continue }
                 guard n > 0 else { return nil }
-                ready = lines.feed(Data(buffer.prefix(n)))
+                ready = lines.feed(Data(buffer.prefix(n)))[...]
             }
-            return ready.removeFirst()
+            let next = ready.removeFirst()
+            if ready.isEmpty { ready = [] }
+            return next
         }
 
         /// The next message; nil at the end of the input or at a line over the limit.

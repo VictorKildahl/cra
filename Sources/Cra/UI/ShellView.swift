@@ -51,10 +51,6 @@ final class ShellView: NSView {
     let resizeHandle = ResizeHandleView()
     /// The content area (card minus nothing): holds the pane cards and handles.
     let contentContainer = NSView()
-    let headerBannerView = HeaderOverrideBannerView()
-    let headerStripView = HeaderOverrideStripView()
-    private var headerBannerSummary: BrowserHeaders.BannerSummary?
-    private var headerBannerDismissed = false
     /// A Peek fades the page above this fill, even where the material skips blur under an opaque card. The fill
     /// is the card's own ground: it draws back with the card (#1826: it stayed the content area's full size, so
     /// the card looked as large as ever and only the page inside it shrank).
@@ -252,6 +248,8 @@ final class ShellView: NSView {
     /// moves with the Library's edge and past the window's instead of narrowing (LibraryWidth.page, #340).
     var pageBesideLibrary: () -> PageBesideLibrary? = { nil }
     struct PageBesideLibrary { var tabSidebar: CGFloat? }
+    /// The Library can dock temporarily after coming out over a page with the tab sidebar hidden.
+    var libraryOpenedFromHidden: () -> Bool = { false }
     /// The Library on its way in from a hidden sidebar (LibrarySwipe, "From a hidden sidebar"): the
     /// page card rides the Library's edge from where it rests. nil at rest.
     var libraryRevealFromHidden: (reveal: CGFloat, library: CGFloat)? { didSet { needsLayout = true } }
@@ -293,8 +291,10 @@ final class ShellView: NSView {
     /// (CraCore CardFill, #315), or a page in full screen.
     var fillsWindow: Bool { contentFullscreen || fills(sidebarVisible: sidebarVisible) }
     private func fills(sidebarVisible: Bool) -> Bool {
-        CardFill.fillsWindow(edgeToEdge: edgeToEdge, fullScreen: windowFullscreen, sidebarShown: sidebarVisible)
+        CardFill.fillsWindow(edgeToEdge: edgeToEdge, fullScreen: windowFullscreen, sidebarShown: cardHasDockedSidebar(sidebarVisible))
     }
+
+    private func cardHasDockedSidebar(_ visible: Bool) -> Bool { visible && !libraryOpenedFromHidden() }
     /// For `cra://debug?windowState`: how far the card sits from the window's left, bottom, right and
     /// top edges, its corner radius and whether it fills the window, e.g. `0,0,0,0 r0 fills=1`.
     var cardReadout: String {
@@ -723,10 +723,6 @@ final class ShellView: NSView {
         contentContainer.wantsLayer = true
         contentContainer.layer?.backgroundColor = NSColor.clear.cgColor
         addSubview(contentContainer)
-        headerBannerView.isHidden = true
-        headerStripView.isHidden = true
-        addSubview(headerBannerView)
-        addSubview(headerStripView)
         addSubview(loadingIndicator)
         parkingView.isHidden = true
         parkingView.autoresizesSubviews = false
@@ -875,12 +871,16 @@ final class ShellView: NSView {
             guard let f = target.frames[c.tabID] else { continue }
             c.frame = horizontal ? NSRect(x: f.minX, y: f.minY, width: 0, height: f.height) : NSRect(x: f.minX, y: f.maxY, width: f.width, height: 0)
             c.alphaValue = 0
-            c.frozenWebBounds = NSRect(x: 0, y: 0, width: f.width, height: max(0, f.height - barInset(c, panes: shownIDs.count, fullscreen: contentFullscreen)))
+            let th = barInset(c, panes: shownIDs.count, fullscreen: contentFullscreen)
+            let hh = c.headerBannerHeight(forCardSize: f.size, topBarInset: th)
+            c.frozenWebBounds = NSRect(x: 0, y: 0, width: f.width, height: max(0, f.height - th - hh - c.bottomBarHeight))
             c.layoutSubtreeIfNeeded()
         }
         for c in paneCards where oldFrames[c.tabID] != nil {
             guard let f = target.frames[c.tabID] else { continue }
-            c.frozenWebBounds = NSRect(x: 0, y: 0, width: f.width, height: max(0, f.height - barInset(c, panes: shownIDs.count, fullscreen: contentFullscreen)))
+            let th = barInset(c, panes: shownIDs.count, fullscreen: contentFullscreen)
+            let hh = c.headerBannerHeight(forCardSize: f.size, topBarInset: th)
+            c.frozenWebBounds = NSRect(x: 0, y: 0, width: f.width, height: max(0, f.height - th - hh - c.bottomBarHeight))
         }
         animatingPanes = true
         let webTargets = paneWebFrames(target)
@@ -1012,8 +1012,9 @@ final class ShellView: NSView {
         for c in paneCards where c.tabID != ShellView.noTabID {
             guard let f = layout.frames[c.tabID] else { continue }
             let th = barInset(c, panes: paneCards.count, fullscreen: contentFullscreen)
+            let hh = c.headerBannerHeight(forCardSize: f.size, topBarInset: th)
             let bh = c.bottomBarHeight
-            var web = NSRect(x: f.minX, y: f.minY + bh, width: f.width, height: max(0, f.height - th - bh))
+            var web = NSRect(x: f.minX, y: f.minY + bh, width: f.width, height: max(0, f.height - th - hh - bh))
             if c.tabID == focusedPaneID, devToolsVisible, !devToolsFrontendDocked, f.width > 640 {
                 web.size.width -= min(max(320, devToolsWidth), f.width * 0.7)
             }
@@ -1057,7 +1058,9 @@ final class ShellView: NSView {
         lastDropSlotMotion = duration
         for c in paneCards {
             guard let f = target.frames[c.tabID] else { continue }
-            c.frozenWebBounds = NSRect(x: 0, y: 0, width: f.width, height: max(0, f.height - barInset(c, panes: paneCards.count, fullscreen: contentFullscreen)))
+            let th = barInset(c, panes: paneCards.count, fullscreen: contentFullscreen)
+            let hh = c.headerBannerHeight(forCardSize: f.size, topBarInset: th)
+            c.frozenWebBounds = NSRect(x: 0, y: 0, width: f.width, height: max(0, f.height - th - hh - c.bottomBarHeight))
         }
         animatingPanes = true
         onAnimatePaneFrames?(paneWebFrames(target), duration, timing)
@@ -1525,7 +1528,7 @@ final class ShellView: NSView {
             : CGFloat(PageMargin.cardRadius(margin: pageMargin, windowRadius: windowFullscreen ? 0 : Double(windowRound),
                                             base: Double(CraMetrics.contentCornerRadius), roundness: cornerRoundness))
         return CGFloat(CardFill.cornerRadius(edgeToEdge: edgeToEdge, roundedCorners: edgeToEdgeRoundedCorners, fullScreen: windowFullscreen,
-                                             sidebarShown: sidebarVisible, radius: Double(round)))
+                                             sidebarShown: cardHasDockedSidebar(sidebarVisible), radius: Double(round)))
     }
     /// The same for the window as it stands, 0 while a page is in full screen.
     var paneCornerRadius: CGFloat { contentFullscreen ? 0 : cardRadius(sidebarVisible: sidebarVisible) }
@@ -1624,54 +1627,13 @@ final class ShellView: NSView {
             + " captures=\(live.count)[\(live.map { r($0.frame) }.joined(separator: ";"))] masked=\(backdropLayer?.mask != nil ? 1 : 0)"
     }
 
-    func updateHeaderOverrideBanner(summary: BrowserHeaders.BannerSummary?, dismissed: Bool) {
-        let changed = (headerBannerSummary != summary) || (headerBannerDismissed != dismissed)
-        headerBannerSummary = summary
-        headerBannerDismissed = dismissed
-        if let summary {
-            headerBannerView.configure(with: summary)
-            headerStripView.configure(with: summary)
-        }
-        if changed {
-            needsLayout = true
-            layoutSubtreeIfNeeded()
-        }
-    }
-
     func apply(_ f: Frames) {
         if !sidebarDetached { sidebarHost.frame = f.sidebar }
         if !resizeHandle.dragging {
             resizeHandle.frame = f.handle
             resizeHandle.isHidden = f.handle.isEmpty || !sidebarResizable
         }
-        var contentFrame = f.content
-        if let _ = headerBannerSummary {
-            if !headerBannerDismissed && contentFrame.width >= 120 && contentFrame.height >= HeaderOverrideBannerView.height + 40 {
-                let bannerH = HeaderOverrideBannerView.height
-                let gap: CGFloat = contentFullscreen ? 0 : 6
-                headerBannerView.frame = NSRect(x: contentFrame.minX, y: contentFrame.maxY - bannerH, width: contentFrame.width, height: bannerH)
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                headerBannerView.layer?.cornerRadius = min(f.cornerRadius, 10)
-                CATransaction.commit()
-                headerBannerView.isHidden = false
-                headerStripView.isHidden = true
-                contentFrame.size.height = max(0, contentFrame.height - bannerH - gap)
-            } else if headerBannerDismissed && contentFrame.width >= 120 && contentFrame.height >= HeaderOverrideStripView.height + 40 {
-                let stripH = HeaderOverrideStripView.height
-                let gap: CGFloat = contentFullscreen ? 0 : 2
-                headerStripView.frame = NSRect(x: contentFrame.minX, y: contentFrame.maxY - stripH, width: contentFrame.width, height: stripH)
-                headerBannerView.isHidden = true
-                headerStripView.isHidden = false
-                contentFrame.size.height = max(0, contentFrame.height - stripH - gap)
-            } else {
-                headerBannerView.isHidden = true
-                headerStripView.isHidden = true
-            }
-        } else {
-            headerBannerView.isHidden = true
-            headerStripView.isHidden = true
-        }
+        let contentFrame = f.content
         contentContainer.frame = contentFrame
         if hasPeekGround { peekGround.frame = contentFrame; syncPeekGroundFill(radius: f.cornerRadius) }
         if sidebarSide == .right { (window as? CraWindow)?.positionTrafficLights() }
@@ -1777,8 +1739,9 @@ final class ShellView: NSView {
         let focus = focusedCard
         let fb = focus?.bounds ?? .zero
         let th: CGFloat = toolbarVisible ? focus?.barInset ?? CraMetrics.toolbarHeight : 0
+        let hh: CGFloat = focus?.headerBannerInset ?? 0
         let bh = focus?.bottomBarHeight ?? 0
-        let bodyH = max(0, fb.height - th - bh)
+        let bodyH = max(0, fb.height - th - hh - bh)
         let selfDock = devToolsFrontendDocked
         let showDev = devToolsVisible && hasTab && focus != nil && (selfDock || fb.width > 640)
         let devW: CGFloat = showDev && !selfDock ? min(max(320, devToolsWidth), fb.width * 0.7) : 0
@@ -1904,7 +1867,8 @@ final class ShellView: NSView {
             var w = f.width
             if c.tabID == focusedPaneID, devToolsVisible, !devToolsFrontendDocked, f.width > 640 { w -= min(max(320, devToolsWidth), f.width * 0.7) }
             let toolbarH = barInset(c, panes: paneCards.count, fullscreen: fullscreen)
-            let page = convert(NSRect(x: target.content.minX + f.minX, y: target.content.minY + f.minY, width: w, height: max(0, f.height - toolbarH)), to: nil)
+            let bannerH = c.headerBannerHeight(forCardSize: f.size, topBarInset: toolbarH)
+            let page = convert(NSRect(x: target.content.minX + f.minX, y: target.content.minY + f.minY + c.bottomBarHeight, width: w, height: max(0, f.height - toolbarH - bannerH - c.bottomBarHeight)), to: nil)
             webTargets[c.tabID] = page
             c.frozenWebBounds = NSRect(x: 0, y: 0, width: w, height: page.height)
             c.frozenPageInWindow = page

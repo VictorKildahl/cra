@@ -1,6 +1,6 @@
 #!/bin/bash
 # Every test that runs without Chromium, a window server session or a profile: what CI runs
-# on each pull request. Seconds, and no vendor/cef needed.
+# on each pull request. Seconds, and no vendor/engine needed.
 #   scripts/test.sh           all of them
 #   scripts/test.sh core      only Packages/CraCore (swift test)
 # A new harness is one more `suite` line below.
@@ -27,6 +27,7 @@ suite "Shipped-issue tests" scripts/promises.py
 suite "Shipped-issue lock" python3 Tests/test_promises.py
 suite "Engine element checks" python3 Tests/test_element_checks.py
 suite "Engine patches apply again" python3 Tests/test_apply_patches.py
+suite "Engine strings say Cra in every language (#1768)" python3 Tests/test_rebrand_strings.py
 suite "Adaptive dark mode engine" python3 Tests/test_adaptive_dark_engine.py
 suite "Chromium filter worker and loader" Tests/test-filter-worker.sh
 suite "Filter list scriptlets (#845)" node --test Tests/ScriptletTests.js
@@ -134,8 +135,7 @@ if [ "${1:-}" != core ]; then
   suite "MCP transport" scripts/test-mcp-transport.sh
   suite "MCP bridge in an agent's sandbox (crash-mcp-bridge-sandboxed-launch)" scripts/test-mcp-bridge-launch.sh
   suite "MCP agent row" scripts/test-mcp-agent-row.sh
-  suite "CEF download" python3 Tests/test_cef_download.py
-  suite "CEF update check" python3 Tests/test_cef_update_check.py
+  suite "Release download" python3 Tests/test_release_download.py
   suite "Sponsors" python3 Tests/test_sponsors.py
   suite "CI retry of jobs no runner took" python3 Tests/test_ci_unstarted_jobs.py
   suite "Harness compile cache" scripts/test-harness-cache.sh

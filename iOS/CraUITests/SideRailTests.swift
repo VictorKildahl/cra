@@ -17,6 +17,28 @@ final class SideRailTests: BrowserTestCase {
             + "<h1>\(title)</h1><div/style=height:3000px></div>"
     }
 
+    // promise: #1926
+    /// The new tab sheet's suggestions keep to the left of the column, as its search field does: they ran across the
+    /// whole width, their ends under the column's clock and a live activity (adam-fox, public TestFlight 3954). The
+    /// address never loads (`.invalid`), so no network.
+    func testTheSearchSheetsSuggestionsKeepClearOfTheColumn() {
+        launch(["-CraOpenURL", "http://sitematch.invalid/", "-CraSearch", "NO"] + Self.columnArguments)
+        let plus = app.buttons["bar-search"]
+        XCTAssertTrue(plus.waitForExistence(timeout: 10))
+        sleep(2)
+        plus.tap()
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("sitem")
+        let row = app.descendants(matching: .any)["suggestion-0"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "the open page is offered")
+        let columnLeft = app.windows.firstMatch.frame.maxX - Self.column
+        XCTAssertLessThanOrEqual(field.frame.maxX, columnLeft + 0.5, "the field clear of the column: \(field.frame)")
+        XCTAssertLessThanOrEqual(row.frame.maxX, columnLeft + 0.5, "the row clear of the column: \(row.frame)")
+        XCTAssertGreaterThan(row.frame.width, 250, "the row still spans the sheet left of the column: \(row.frame)")
+        keep("search sheet beside the column")
+    }
+
     // promise: #1682
     /// The page ends where the rail starts and runs the screen's whole height; the tabs button, the plus and the
     /// menu stand one above the other in the rail, and the page's own right-hand button is clear of the column.

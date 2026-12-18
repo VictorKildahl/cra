@@ -29,11 +29,19 @@ struct ImportSource: Identifiable, Hashable {
         /// An import brings the addresses typed in it: a Chromium History's (#809), Firefox's and Zen's places.sqlite (#1341).
         var keepsTypedHistory: Bool { keepsChromiumHistory || self == .firefox || self == .zen }
 
-        /// The addresses typed in the source profile `folder` under `dataDir`, most typed first. Firefox and Zen
-        /// import their default profile alone, whatever the folder.
-        func typedHistory(dataDir: URL, folder: String) -> [ImportedTypedHistory.Row] {
-            if self == .firefox || self == .zen { return FirefoxImporter.typedHistory(root: dataDir) }
-            return keepsChromiumHistory ? ChromiumImporter.typedHistory(profile: dataDir.appendingPathComponent(folder, isDirectory: true)) : []
+        /// The addresses typed in the source profile `folder` under `dataDir`, most typed first, and the pages visited
+        /// in it, visited last first (#1761). Firefox and Zen import their default profile alone, whatever the folder.
+        func history(dataDir: URL, folder: String) -> (typed: [ImportedTypedHistory.Row], visited: [ImportedTypedHistory.Row]) {
+            if self == .firefox || self == .zen { return FirefoxImporter.history(root: dataDir) }
+            return keepsChromiumHistory ? ChromiumImporter.history(profile: dataDir.appendingPathComponent(folder, isDirectory: true)) : ([], [])
+        }
+
+        /// Copies every page visited in the source profile `folder` into `file` for the profile's Chromium history
+        /// (WholeHistoryImport, #1726); false when it keeps no history or it can't be read.
+        func copyWholeHistory(dataDir: URL, folder: String, to file: URL) -> Bool {
+            if self == .firefox || self == .zen { return FirefoxImporter.copyWholeHistory(root: dataDir, to: file) }
+            return keepsChromiumHistory
+                ? ChromiumImporter.copyWholeHistory(profile: dataDir.appendingPathComponent(folder, isDirectory: true), to: file) : false
         }
     }
 

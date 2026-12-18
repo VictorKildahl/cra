@@ -227,16 +227,21 @@ Order matters because each signature seals what is inside it:
 
 1. the engine's helpers inside `Cra Framework.framework/Versions/Current/Helpers`: each helper
    app (pages, GPU, utilities, alerts, and the Aperitif ones that link the framework at launch)
-   with `resources/CraHelper.entitlements`, then `chrome_crashpad_handler`, `app_mode_loader`
-   and `web_app_shortcut_copier`
+   with the file `scripts/helper-entitlements.sh` names for it, then `chrome_crashpad_handler`,
+   `app_mode_loader` and `web_app_shortcut_copier`
 2. the framework itself
 3. Sparkle's `Autoupdate` and `Updater.app`, then `Sparkle.framework` (its XPC services are
    removed: they are only for sandboxed apps)
 4. `Cra.app` with `resources/Cra.entitlements`
 
-The entitlements are the hardened-runtime exceptions Chromium needs (JIT, unsigned
-executable memory, library validation off, dyld environment variables), plus camera,
-microphone and location so sites can ask for them.
+The hardened-runtime exceptions are Chrome's own (`chrome/installer/mac/signing/parts.py`, #1793):
+JIT for the Renderer and GPU helpers and their Aperitif twins (`resources/CraHelperJIT.entitlements`),
+library validation off for the plain and Aperitif helpers, which load the Widevine CDM Google signs,
+as Arc and Dia sign theirs (`resources/CraHelperPlugin.entitlements`), and none for the app or the
+Alerts helpers. `resources/Cra.entitlements` carries camera, microphone, location and Apple events,
+so sites and scripts can ask for them. Until 1.0.1 every part carried CEF's cefclient set (JIT,
+unsigned executable memory, library validation off, DYLD environment variables); a build signed with
+an identity now stops at `scripts/check-hardened-runtime.sh` if any of that comes back.
 
 The helpers are Chrome's own and run in Chrome's macOS sandbox (seatbelt), as in Chrome:
 renderer, GPU, network, storage and audio processes are sandboxed, video capture is not.
@@ -431,7 +436,7 @@ ungoogled-chromium's and the branding in the tree. Publish both CPUs into one pr
 build of the same Chrome version.
 
 **A release ships an engine with every Chrome security fix.** Pushing a `vX.Y.Z` tag from Claude Code runs
-`scripts/check-cef-release-hook.sh` (the CEF-era name), which stops the push when `ENGINE_VERSION` lacks a security
+`scripts/check-engine-release-hook.sh`, which stops the push when `ENGINE_VERSION` lacks a security
 fix Chrome stable has shipped or the stable Mac build Google serves is newer, or when the pinned release lacks the
 arm64 or the Intel archive. The check reads each CVE in the Chrome Releases posts and looks for its bug in
 Chromium's commits, so an engine on a newer Beta branch is checked too (on 159.0.8154.13 Beta, the old number
@@ -445,9 +450,6 @@ that no longer applies is rebased in `engine/chromium/patches` (`apply.sh` names
 each CPU, the scenarios on the new build (`scripts/scenario.sh web-features` first), `publish-engine.sh` and the new
 pin. `build-chromium.sh apply` and `publish-engine.sh` stop when the new Chrome has a page hook
 (`WebContentsDelegate` method) that `Tests/web-features.tsv` doesn't map ([web-features.md](web-features.md)).
-
-`CRA_ENGINE=cef` still builds and releases on CEF (Cra's own CEF build: `scripts/build-cef.sh`,
-`scripts/cef-patches`, `scripts/publish-cef.sh`, `scripts/fetch-cef.sh`, and CEF's own release checks).
 
 ## Homebrew
 

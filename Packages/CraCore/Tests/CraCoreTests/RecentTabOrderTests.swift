@@ -9,6 +9,18 @@ struct RecentTabOrderTests {
 
     func at(_ s: TimeInterval) -> Date { t0.addingTimeInterval(s) }
 
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1910")) func eachWindowKeepsItsOwnRecentTabs() {
+        // Never shown in another window: the tab's own time, as before.
+        #expect(RecentTabOrder.lastActive(at(5), inWindow: nil, elsewhere: nil) == at(5))
+        #expect(RecentTabOrder.lastActive(at(5), inWindow: at(5), elsewhere: at(2)) == at(5))
+        // Shown in another window since this one showed it: this window's own time.
+        #expect(RecentTabOrder.lastActive(at(9), inWindow: at(3), elsewhere: at(9)) == at(3))
+        // Shown only in another window: not this window's recent tab.
+        #expect(RecentTabOrder.lastActive(at(9), inWindow: nil, elsewhere: at(9)) == nil)
+        // Stamped since outside any window (restored unselected): its own time again.
+        #expect(RecentTabOrder.lastActive(at(12), inWindow: nil, elsewhere: at(9)) == at(12))
+    }
+
     @Test func currentFirstThenNewestFirst() {
         let entries = [RecentTabOrder.Entry(id: a, lastActive: at(1)), .init(id: b, lastActive: at(3)), .init(id: c, lastActive: at(2))]
         #expect(RecentTabOrder.ordered(entries, current: a) == [a, b, c], "the tab on screen leads even when a background tab is newer")

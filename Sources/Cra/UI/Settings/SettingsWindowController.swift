@@ -84,6 +84,7 @@ final class SettingsNavigation {
     var shortcut: String?
     /// The first tab's Share Cra with a Friend sheet is up.
     var sharing = false
+    var quickActions = false
 
     // Search (Discussion #1089, not in Arc): the field takes the tabs' place and the results the pane's.
     var searching = false
@@ -137,6 +138,11 @@ final class SettingsWindowController: NSWindowController {
     }
 
     func show(_ place: SettingsPlace) { nav.show(place) }
+    func showQuickActions() {
+        nav.endSearch()
+        nav.show(SettingsPlace(.commandBar))
+        nav.quickActions = true
+    }
     /// Shortcuts with `action` chosen.
     func showShortcut(_ action: String) {
         nav.shortcut = action
@@ -206,8 +212,9 @@ final class SettingsWindowController: NSWindowController {
 }
 
 /// Takes neither the keyboard nor main while Cra comes forward for a press on Picture in Picture's window, as the
-/// browser windows do (#1411): AppKit raised it then, over the app the user was in. The covered one is out of sight
-/// meanwhile (BrowserWindowsBehind); this keeps AppKit from picking one that isn't, such as one on another Space.
+/// browser windows do (#1411): AppKit raised it then, over the app the user was in. The covered one goes back behind
+/// that app as the activation lands (BrowserWindowsBehind); this keeps AppKit from picking one that isn't covered, such
+/// as one on another Space.
 final class SettingsWindow: NSWindow {
     override var canBecomeKey: Bool { !CraWindow.stayBehindWhileComingForward && super.canBecomeKey }
     override var canBecomeMain: Bool { !CraWindow.stayBehindWhileComingForward && super.canBecomeMain }
@@ -215,7 +222,7 @@ final class SettingsWindow: NSWindow {
 
 /// The tabs over the pane of the chosen one.
 struct SettingsRoot: View {
-    let nav: SettingsNavigation
+    @Bindable var nav: SettingsNavigation
     let actions: SettingsActions
     let titleChanged: (SettingsTab) -> Void
     @Environment(SidebarStore.self) private var store
@@ -275,6 +282,7 @@ struct SettingsRoot: View {
             .padding(.trailing, 8)
         }
         .ignoresSafeArea(.container, edges: .top)
+        .sheet(isPresented: $nav.quickActions) { QuickActionsView().environment(store) }
         .onChange(of: nav.tab) { _, tab in titleChanged(tab) }
         // A name chosen on the first tab's card renames that tab, and the window's title with it (Discussion #1585).
         .onChange(of: store.settings.memberName) { _, _ in titleChanged(nav.tab) }
@@ -450,13 +458,14 @@ extension SettingsNavigation {
     private static let entriesWithoutMonochromeTint = SettingsIndex.entries.filter {
         $0.page != .sidebar || $0.title != "Monochrome tint on glass"
     }
-    private static let entriesWithoutGlassTweaks = entriesWithoutMonochromeTint.filter {
+    /// Clear glass has no opacity, active-only or monochrome tweaks of its own: they are Tinted's.
+    private static let entriesWithoutTintedTweaks = entriesWithoutMonochromeTint.filter {
         $0.page != .sidebar || !["Glass on active items only", "Glass opacity"].contains($0.title)
     }
-
     var results: [SettingsEntry] {
         let glassEnabled = store.settings.liquidGlassSidebarControls && SidebarControlGlass.isSupported
-        guard glassEnabled else { return SettingsSearch.results(for: query, in: Self.entriesWithoutGlassTweaks) }
+        guard glassEnabled else { return SettingsSearch.results(for: query, in: Self.entriesWithoutTintedTweaks) }
+        if store.settings.glassStyle == .clear { return SettingsSearch.results(for: query, in: Self.entriesWithoutTintedTweaks) }
         return SettingsSearch.results(for: query, in: store.settings.sidebarGlassActiveOnly ? SettingsIndex.entries : Self.entriesWithoutMonochromeTint)
     }
     var selectedResult: SettingsEntry? {

@@ -1,7 +1,7 @@
 import Foundation
 
 /// What an extension set on its toolbar action while running (chrome.action.setIcon, setTitle,
-/// setBadgeText), from Chromium's Extensions.actionUpdated (scripts/cef-patches/
+/// setBadgeText), from Chromium's Extensions.actionUpdated (engine/chromium/patches/
 /// extensions-action-updates.patch, GitHub #106). Empty values are ones it did not set.
 public struct ExtensionActionState: Equatable, Sendable {
     /// PNG bytes of the icon it set.

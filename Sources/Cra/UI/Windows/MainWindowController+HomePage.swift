@@ -65,7 +65,7 @@ extension MainWindowController {
                     if self.selectedTabID == self.homeTabID { self.homeTabID = nil }
                     self.loadInSelectedTab(url.absoluteString)
                 } else {
-                    self.store.createTab(url: url.absoluteString, window: self.windowID)
+                    self.store.createTab(url: url.absoluteString, window: self.windowID, fresh: true)
                 }
             }
         }
@@ -155,6 +155,7 @@ extension MainWindowController {
     func startHomeSearch() {
         guard homeSearchWaits else { return }
         guard homeShown else { homeSearchWaits = false; return }
+        takeKeysFromFloatingSidebar()
         // Not in a window behind another app's: opening the search brings Cra forward. A background test instance has no key
         // window and never comes forward.
         guard !commandBar.isOpen, !homeTabBarPending, let window, window.isVisible, window.isKeyWindow || HitchMonitor.background,
@@ -181,7 +182,7 @@ extension MainWindowController {
 
     /// ⌘T with Home Page chosen: a New Tab, selected; the bar opens on its box once the card shows it.
     func openHomeTab() {
-        let tab = store.createTab(url: "", window: windowID)
+        let tab = store.createTab(url: "", window: windowID, fresh: true)
         homeTabID = tab.id
         homeTabBarPending = true
         refresh()
@@ -213,6 +214,13 @@ extension MainWindowController {
         if homeShown, let window, window.isKeyWindow, keysAreFree(in: window) { window.makeFirstResponder(homePage) }
     }
 
+    /// A click in the floating sidebar makes its panel key. The browser window takes the keys back, so typing reaches the
+    /// home page's search, and the sidebar stays out. A field being edited in the sidebar keeps them.
+    func takeKeysFromFloatingSidebar() {
+        guard let window, let panel = floatingSidebar?.panelWindow, panel.isKeyWindow, !(panel.firstResponder is NSText) else { return }
+        window.makeKey()
+    }
+
     /// Nothing in `window` holds the keys but the window itself, the home page or what was its search's field.
     private func keysAreFree(in window: NSWindow) -> Bool {
         guard let responder = window.firstResponder, responder !== window else { return true }
@@ -226,7 +234,7 @@ extension MainWindowController {
     func openHomeSite(_ site: FrequentSites.Site, modifiers: NSEvent.ModifierFlags) {
         if commandBar.isOpen { commandBar.close() }
         if modifiers.contains(.command) {
-            store.createTab(url: site.url, select: false, window: windowID)
+            store.createTab(url: site.url, select: false, window: windowID, fresh: true)
             return
         }
         if selectedTab?.isEmptyTab == true {
@@ -234,7 +242,7 @@ extension MainWindowController {
             loadInSelectedTab(site.url)
             return
         }
-        store.createTab(url: site.url, window: windowID)
+        store.createTab(url: site.url, window: windowID, fresh: true)
     }
 
     /// cra://debug?homePage=<label> (scenario home-page): whether the window shows the page, on what, the bar and

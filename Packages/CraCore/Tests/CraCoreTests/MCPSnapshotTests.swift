@@ -416,4 +416,18 @@ struct MCPSnapshotTests {
         #expect(roleAndName.matches(name: "Add to Cart", role: "button"))
         #expect(!roleAndName.matches(name: "Add to Cart", role: "link"))
     }
+
+    @Test func estimatedJSONBytesMatchesSerializedRowSize() throws {
+        let rows: [[String: Any]] = [
+            ["role": "button", "name": "Submit/Save", "ref": "e-1234-1", "level": NSNumber(value: 1)],
+            ["role": "StaticText", "name": "Quote \"\\\n\t 标题 🦊\u{0001}"],
+            ["role": "checkbox", "name": "Agree", "ref": "e-1234-2", "checked": true, "disabled": false, "level": 2],
+            ["role": "Iframe", "name": "External", "frame": 1, "crossSite": "Content of another site"],
+        ]
+        for row in rows {
+            let actual = try JSONSerialization.data(withJSONObject: row).count
+            let estimated = MCPSnapshotBudget.estimatedJSONBytes(of: row)
+            #expect(estimated == actual)
+        }
+    }
 }

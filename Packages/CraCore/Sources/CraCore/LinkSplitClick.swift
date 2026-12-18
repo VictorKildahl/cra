@@ -3,8 +3,9 @@ import Foundation
 /// Option-click on a link opens it in Split View, beside the page it was clicked in, as in Arc
 /// ("Option + Click on any link or tab will open it in Split View", Arc's release notes of
 /// 16 Dec 2021; GitHub #298). ⌘⌥-click does too: Chromium 156 calls that click split view
-/// (`kNavigationPolicySplitView`, CEF_WOD_NEW_SPLIT_VIEW). ⇧ keeps its own meaning (Peek,
-/// Chrome's new window) and ⌃-click is a right-click on a Mac.
+/// (`kNavigationPolicySplitView`, CEF_WOD_NEW_SPLIT_VIEW). So does ⌥⇧⌘-click, as an Option-click, as in Arc 1.178
+/// (measured 16 Dec 2026 on a Today tab, a split, a frame and a pinned tab, #1771). ⇧ otherwise keeps its own meaning
+/// (Peek, Chrome's new window) and ⌃-click is a right-click on a Mac.
 ///
 /// Chromium itself treats an Option-click as "download the link" (Blink's
 /// `NavigationPolicyFromEventModifiers`), so a CEF page reports it as a download it wants to
@@ -19,10 +20,17 @@ public enum LinkSplitClick {
     private static let relevant: KeyChord.Modifiers = [.shift, .control, .option, .command]
 
     /// Whether a link to `url` clicked with these modifiers (AppKit's flags) opens in Split View:
-    /// ⌥ alone or ⌘⌥. Caps Lock, Fn and the numeric pad flag don't count.
+    /// ⌥ alone, ⌘⌥ or ⌥⇧⌘. Caps Lock, Fn and the numeric pad flag don't count.
     public static func opensSplit(_ url: String, modifiers: UInt) -> Bool {
         let keys = KeyChord.Modifiers(rawValue: modifiers).intersection(relevant)
-        return (keys == .option || keys == [.option, .command]) && panes(url)
+        return (keys == .option || keys == [.option, .command] || keys == [.option, .shift, .command]) && panes(url)
+    }
+
+    /// Whether a tab or a window Chromium asks for after a click is that click's Split View: the page's last click had
+    /// ⌥, ⌘⌥ or ⌥⇧⌘ (`clickModifiers`, AppKit's flags) `clickAge` seconds ago (-1: none in this page). Cra's code doesn't
+    /// say which disposition Chromium gives a ⌥⇧⌘-click (a tab in front, or its split view), so the click's keys decide (#1771).
+    public static func opensSplit(clickOf url: String, clickModifiers: UInt, clickAge: TimeInterval) -> Bool {
+        clickAge >= 0 && clickAge <= freshness && opensSplit(url, modifiers: clickModifiers)
     }
 
     /// Whether a download a CEF page asks for is an Option-click on a link to `url`, to open in

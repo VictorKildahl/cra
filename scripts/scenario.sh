@@ -95,8 +95,10 @@
 #   click toolbar-button <key>  a real click the same way on the focused page's toolbar button <key>, e.g. captureWindow (#1295)
 #   click sidebar-empty         a real click the same way on the docked sidebar's empty space, under its rows (#722)
 #   click sidebar-sliders       a real click the same way on the sidebar address field's Site Control Center button (#1514)
+#   click new-tab-row           a real click the same way on the middle of the sidebar's New Tab row, in the floating sidebar too
 #   click pane <n>              a real click the same way on the middle of the n-th split pane's page, from 1 (#1226)
 #   click pip                   a real click the same way on the Picture in Picture window, clear of its buttons (#1411)
+#   click pip-edge inside|outside  the pointer moved for real onto the PiP window's bottom edge zone, or out to Cra's window's middle (#1883)
 #   click row <id> [move]       a real click the same way on the middle of the sidebar row (or favorite) for that item; with `move`
 #                               the pointer only moves there, as a hand rests it on the row (#743)
 #   click member-card <x>,<y> [move]  the same at that point of Settings' member card (its flat 240 × 360 points, from
@@ -115,6 +117,10 @@
 #                               <text>, after selecting that row (#779)
 #   bare-helper <suffix>        runs the engine's "Cra Helper (<suffix>)" with no arguments, as macOS launches the
 #                               Alerts helper for a notification click after it quit; fails unless it exits 0 in 10 s
+#   helper-framework-gone <suffix>  runs the engine's "Cra Helper (<suffix>)" as a renderer (--type=renderer) while its
+#                               framework's versioned folder has lost its ICU data, as when Cra.app is replaced under
+#                               a helper that is starting (crash-helper-app-replaced); fails unless it exits in 10 s
+#                               without a signal. The scenario runs its own copy of the app, as replace-app does
 #   replace-app [chrome]        Cra.app replaced while Cra runs, as `brew upgrade --greedy` does: a scenario with this
 #                               line runs its own copy of the app (an APFS clone in its output folder), which goes,
 #                               and a copy of it one version on takes its place; with `chrome`, that copy's engine
@@ -321,7 +327,7 @@ fi
 NAME="${1:?usage: scripts/scenario.sh <name>|all|web-features|snapshots}"
 FILE="Tests/Scenarios/$NAME.scenario"
 [ -f "$FILE" ] || { echo "No scenario $FILE"; exit 2; }
-# The app's executable: Cra, or CraEngine for a build on Chrome's own framework (CRA_ENGINE=chromium).
+# The app's executable: Cra, or CraEngine for a test app of its own (scripts/build.sh with CRA_ENGINE_TEST=1).
 EXE="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist" 2>/dev/null || echo Cra)"
 [ -x "$EXE" ] || { echo "No Cra at $APP (scripts/build.sh; budgets are a release build's)"; exit 2; }
 if why=$(real_mac_reason "$FILE"); then
@@ -339,8 +345,9 @@ fi
 
 OUT="$ROOT/build/scenarios/$NAME${CRA_FLAGS:+-${CRA_FLAGS//[^a-z]/}}"
 rm -rf "$OUT" && mkdir -p "$OUT"
-# replace-app replaces the app it runs and info-plist-unreadable changes it, so that is a copy of the build.
-if grep -qE '^(replace-app|info-plist-unreadable)' "$FILE"; then
+# replace-app replaces the app it runs and info-plist-unreadable and helper-framework-gone change it, so that is a copy
+# of the build.
+if grep -qE '^(replace-app|info-plist-unreadable|helper-framework-gone)' "$FILE"; then
   if ! mkdir -p "$OUT/app" || ! cp -c -R "$APP" "$OUT/app/Cra.app"; then
     echo "No copy of $APP"; exit 2
   fi
@@ -901,16 +908,18 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         screen-top) ask="screenTop=point"; mark="screen top point:" ;;
         sidebar-empty) ask="sidebarEmpty=point"; mark="sidebar empty point:" ;;
         sidebar-sliders) ask="sidebarSliders=point"; mark="sidebar sliders point:" ;;
+        new-tab-row) ask="newTabRowPoint=1"; mark="new tab row point:" ;;
         pane) ask="paneMiddle=${3:-}"; mark="pane middle point:" ;;
         row) ask="rowPoint=${3:-}"; mark="row point:" ;;
         pip) ask="pipPoint=1"; mark="pip point:" ;;
+        pip-edge) ask="pipEdgePoint=${3:-inside}"; mark="pip edge point:" ;;
         member-card) ask="memberCardPoint=${3:-}"; mark="member card point:" ;;
         bar-delete) ask="commandBarDelete=${3:-}"; mark="command bar delete point:" ;;
         toolbar-button) ask="toolbarButton=${3:-}"; mark="toolbar button point:" ;;
         *) problem "click: unknown target ${2:-}"; continue ;;
       esac
       count=1; [ "${3:-}" = "double" ] && count=2
-      case "${2:-}" in row|member-card) [ "${4:-}" = "move" ] && count=0 ;; page-top|screen-top) [ "${3:-}" = "move" ] && count=0 ;; esac
+      case "${2:-}" in row|member-card) [ "${4:-}" = "move" ] && count=0 ;; page-top|screen-top) [ "${3:-}" = "move" ] && count=0 ;; pip-edge) count=0 ;; esac
       helper click click-build.log "$ROOT/scripts/hid-click/click.m" clang -fobjc-arc -framework AppKit
       [ -x "$OUT/click" ] || { problem "the click helper did not build (click-build.log)"; continue; }
       seen=$(cat "$DATA"/cra*.log 2>/dev/null | grep -c "$mark")
@@ -1019,6 +1028,23 @@ while IFS= read -r raw || [ -n "$raw" ]; do
           wait "$hp"; hs=$?
           echo "  $helper launched bare: exit $hs"
           [ "$hs" -eq 0 ] || problem "$helper launched bare exited $hs$([ "$hs" -gt 128 ] && echo " (signal $((hs - 128)))")"
+        fi
+      fi ;;
+    helper-framework-gone)
+      helper="Cra Helper (${line#helper-framework-gone })"
+      version="$APP/Contents/Frameworks/Cra Framework.framework/Versions/Current"
+      exe="$version/Helpers/$helper.app/Contents/MacOS/$helper"
+      icu="$version/Resources/icudtl.dat"
+      if [ ! -x "$exe" ] || [ ! -f "$icu" ]; then problem "no $helper or ICU data in the engine"
+      else
+        mv "$icu" "$icu.gone"
+        "$exe" --type=renderer >"$OUT/helper-framework-gone.log" 2>&1 & hp=$!
+        for _ in $(seq 1 50); do kill -0 "$hp" 2>/dev/null || break; sleep 0.2; done
+        if kill -0 "$hp" 2>/dev/null; then kill -9 "$hp" 2>/dev/null; wait "$hp" 2>/dev/null; hs=-1; else wait "$hp"; hs=$?; fi
+        mv "$icu.gone" "$icu"
+        echo "  $helper with its framework gone: exit $hs"
+        if [ "$hs" -lt 0 ]; then problem "$helper with its framework gone still runs after 10 s"
+        elif [ "$hs" -gt 128 ]; then problem "$helper with its framework gone ended on signal $((hs - 128))"
         fi
       fi ;;
     replace-app)

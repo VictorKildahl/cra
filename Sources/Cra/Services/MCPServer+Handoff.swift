@@ -33,6 +33,7 @@ extension MCPServer {
                 let hid = try handoffs.resume(tabID: id, owner: owner, handoffID: requestedID)
                 pages[id]?.clearAndPauseObservation()
                 if BrowserHeadersService.shared.hasActiveRules {
+                    BrowserHeadersService.shared.noteTabAttachmentsChanged()
                     Task { @MainActor in _ = await BrowserHeadersService.shared.syncSessionRules() }
                 }
                 let reply: [String: Any] = [
@@ -65,10 +66,6 @@ extension MCPServer {
         guard !keptSessionOwners.contains(owner) else {
             completion(MCPProtocol.content(MCPHandoffError.shortLivedSessionUnsupported.localizedDescription, failed: true)); return
         }
-        // CEF draws an agent page windowless for good: a window couldn't show it (CRA_ENGINE=cef builds only).
-        guard EngineFramework.isChromiumEngine else {
-            completion(MCPProtocol.content("Handoff needs Cra's Chromium engine; this build runs on CEF.", failed: true)); return
-        }
         guard allowsTab(id, owner: owner, app: app), let agent = agentTabs[id], agent.owner == owner,
               agent.browser.isCreated, !agent.browser.isClosed else {
             completion(MCPProtocol.content("Tab is not an active background page owned by this connection.", failed: true)); return
@@ -81,6 +78,7 @@ extension MCPServer {
         }
         pages[id]?.clearAndPauseObservation()
         if BrowserHeadersService.shared.hasActiveRules {
+            BrowserHeadersService.shared.noteTabAttachmentsChanged()
             Task { @MainActor in _ = await BrowserHeadersService.shared.syncSessionRules() }
         }
         let agentName = workingState.agentName(for: owner) ?? "Agent"

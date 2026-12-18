@@ -422,6 +422,9 @@ public struct Space: Identifiable, Codable, Equatable {
     public var searchEngine: String? = nil
     /// #1684, not in Arc: the picture behind the space's home page (HomeBackground); nil draws none, as before.
     public var homeBackground: HomeBackground? = nil
+    /// Discussion #1749, not in Arc: the tab container new tabs in this space open in (SpaceContainerRule.newTab); nil opens
+    /// them in none, as before. Only a space on Default uses it; missing from sidebar.json until one is picked.
+    public var defaultContainerID: UUID? = nil
 
     public init(id: UUID, title: String, emoji: String, theme: SpaceTheme, favoritesContainerID: UUID, pinnedContainerID: UUID,
                 todayContainerID: UUID, createdAt: Date, profileID: UUID? = nil, symbol: String? = nil, standaloneWindowID: UUID? = nil,
@@ -1075,6 +1078,15 @@ public struct AppSettings: Codable, Equatable {
     public var translucentSidebar: Bool = false
     /// Native Liquid Glass behind the sidebar’s Favorites and address field.
     public var liquidGlassSidebarControls: Bool = false
+    /// Settings ▸ Design ▸ Sidebar ▸ Glass style (not in Arc): Tinted, the glass as it shipped, or Clear (ClearGlass).
+    public var glassStyle: GlassStyle = .tinted
+    /// Settings ▸ Design ▸ Sidebar ▸ Selected tab glow (not in Arc): the open tab's row lit with a hairline and a glow
+    /// (SelectedTabLook). Off, Arc's row, by default.
+    public var selectedTabGlow: SelectedTabGlow = .off
+    /// Clear glass is on and macOS can draw it: the sidebar's controls wear it, and the tab rows wear none.
+    public func clearGlass(supported: Bool, reduceTransparency: Bool) -> Bool {
+        supported && liquidGlassSidebarControls && glassStyle == .clear && !reduceTransparency
+    }
     /// Limit the material to the selected sidebar item and the address field during in-place editing.
     public var sidebarGlassActiveOnly: Bool = false
     /// Use the selected tab's neutral fill for a Favorite wearing active-only glass.
@@ -1609,6 +1621,8 @@ extension AppSettings {
             .flatMap(AdaptiveDarkPolicy.normalizedSites)
         translucentSidebar = try c.decodeIfPresent(Bool.self, forKey: .translucentSidebar) ?? false
         liquidGlassSidebarControls = try c.decodeIfPresent(Bool.self, forKey: .liquidGlassSidebarControls) ?? false
+        glassStyle = (try? c.decodeIfPresent(GlassStyle.self, forKey: .glassStyle)) ?? .tinted
+        selectedTabGlow = (try? c.decodeIfPresent(SelectedTabGlow.self, forKey: .selectedTabGlow)) ?? .off
         sidebarGlassActiveOnly = try c.decodeIfPresent(Bool.self, forKey: .sidebarGlassActiveOnly) ?? false
         sidebarGlassMonochromeTint = try c.decodeIfPresent(Bool.self, forKey: .sidebarGlassMonochromeTint) ?? false
         sidebarGlassOpacity = Self.clampedSidebarGlassOpacity((try? c.decode(Double.self, forKey: .sidebarGlassOpacity)) ?? Self.defaultSidebarGlassOpacity)
@@ -1734,6 +1748,7 @@ extension Space {
         searchEngine = try c.decodeIfPresent(String.self, forKey: .searchEngine)
         // Not one Cra wrote (a hand edit): no picture, and the rest of the sidebar loads.
         homeBackground = (try? c.decodeIfPresent(HomeBackground.self, forKey: .homeBackground)) ?? nil
+        defaultContainerID = try? c.decodeIfPresent(UUID.self, forKey: .defaultContainerID)
         // Edit Space… → Save in 0.1.31 and older wrote 🌱 beside a space's symbol, and the sidebar
         // drew both stacked (#205). The symbol was the space's icon, so the emoji beside it goes.
         if symbol?.isEmpty == false { emoji = "" }

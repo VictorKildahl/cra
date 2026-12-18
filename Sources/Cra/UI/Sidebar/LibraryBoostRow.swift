@@ -89,9 +89,8 @@ final class BoostRowCell: NSView, NSTextFieldDelegate {
     }
 
     private func flip() {
-        guard var b = boost else { return }
-        b.enabled.toggle()
-        BoostStore.shared.update(b)
+        guard let b = boost else { return }
+        BoostStore.shared.setEnabled(b.id, !b.enabled)
     }
 
     // MARK: Rename (Arc: in place)

@@ -1,7 +1,7 @@
 import AppKit
 import CraCEF
 
-/// Pop-ups Chromium's pop-up blocker held back (BlockedPopups, scripts/cef-patches/blocked-popups.patch):
+/// Pop-ups Chromium's pop-up blocker held back (BlockedPopups, engine/chromium/patches/blocked-popups.patch):
 /// Cra keeps the list per page for the toolbar's button and the sidebar's URL field, and opens a
 /// pop-up as a new tab below the page, the way a link from it opens.
 extension BrowserManager {

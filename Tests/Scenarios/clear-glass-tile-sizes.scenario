@@ -1,0 +1,34 @@
+# Glass style ▸ Clear (ClearGlass): every favorite tile wears its own Liquid Glass, and the glass and the tile's other
+# layers stay the tile's size as tiles come in and as they slide aside for a drop and back (FavoriteTileView takes the
+# glass to its bounds at each layout, without animation). A tester saw the second tile's glass drawn half as wide as the
+# tile after the tiles had moved, where autoresizing had carried it; how the glass draws is a manual check
+# (docs/release-checklist.md), the sizes are pinned here.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "translucentSidebar": true, "liquidGlassSidebarControls": true, "glassStyle": "clear", "selectedTabGlow": "full"}
+pace 0.5
+cra://debug?windowSize=1280x800
+cra://debug?reduceTransparency=off
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1.5
+cra://action/favoriteTab
+wait 1
+cra://debug?favoriteLayers=one
+expect-log Cra favorite layers one: tile1 [0-9]+x[0-9]+ ok$
+cra://open?url=${PAGE}?icon=1
+wait 1.5
+cra://action/favoriteTab
+wait 1
+cra://debug?favoriteLayers=two
+expect-log Cra favorite layers two: tile1 [0-9]+x[0-9]+ ok, tile2 [0-9]+x[0-9]+ ok$
+cra://debug?favoriteSlot=0
+cra://debug?favoriteLayers=sliding
+expect-log Cra favorite layers sliding: tile1 [0-9]+x[0-9]+ ok, tile2 [0-9]+x[0-9]+ ok$
+wait 1
+cra://debug?favoriteLayers=slot
+expect-log Cra favorite layers slot: tile1 [0-9]+x[0-9]+ ok, tile2 [0-9]+x[0-9]+ ok$
+cra://debug?favoriteSlot=none
+wait 1
+cra://debug?favoriteLayers=closed
+expect-log Cra favorite layers closed: tile1 [0-9]+x[0-9]+ ok, tile2 [0-9]+x[0-9]+ ok$
+reject-log fault:

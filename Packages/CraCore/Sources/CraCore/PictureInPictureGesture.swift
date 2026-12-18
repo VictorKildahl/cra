@@ -37,6 +37,9 @@ public struct PictureInPictureGesture: Sendable {
 
     /// The edge or corner a point in the window (origin at its bottom left) is on.
     public static func edge(at p: CGPoint, in size: CGSize) -> Edge {
+        // Outside the window is no edge: the cursor there is the arrow (#1883: left of or below the window counted as its
+        // left or bottom edge, and a resize cursor came back after the pointer had left).
+        guard p.x >= 0, p.y >= 0, p.x <= size.width, p.y <= size.height else { return .none }
         let onLeft = p.x < grip, onRight = p.x > size.width - grip
         let onBottom = p.y < grip, onTop = p.y > size.height - grip
         guard onLeft || onRight || onTop || onBottom else { return .none }

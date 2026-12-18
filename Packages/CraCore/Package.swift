@@ -3,7 +3,7 @@ import PackageDescription
 
 // Cra's decisions that need no window and no Chromium: models, Arc import mapping, layout
 // arithmetic. A package of its own so `swift test --package-path Packages/CraCore` builds
-// and runs without vendor/cef (a target in the root package would build CEF first).
+// and runs without vendor/engine (a target in the root package would need the engine first).
 let package = Package(
     name: "CraCore",
     platforms: [.macOS(.v14), .iOS(.v17)],

@@ -1,7 +1,8 @@
 # promise: #1771
 # A link under the pointer in a Peek shows the link preview at the Peek's page's bottom left, as Arc's does, in a panel
 # that hangs on the Peek above its page. A held key says what that click does in a Peek: ⌘ a tab behind in the window,
-# ⇧⌘ a tab in front, which the Peek leaves for; ⇧ loads in the Peek and ⌥ is Chromium's download, so they name nothing.
+# ⇧⌘ a tab in front, which the Peek leaves for, ⇧ a new window and ⌥ Split View with the tab under the Peek, as in Arc
+# 1.178.
 # The browser window's own preview stays empty, and the Peek's goes as two fingers take the card. Before #1771 the Peek
 # dropped the page's link status: no preview.
 budget rss=900 stalls50=40
@@ -27,11 +28,11 @@ expect-log Cra link preview place peek-plain: child=yes corner=yes abovePage=yes
 cra://debug?linkPreview=behind
 expect-log Cra link preview behind: shown=no
 
-# ⇧ (1<<17): a Shift-click loads in the Peek.
+# ⇧ (1<<17): a new window.
 cra://debug?linkPreviewKeys=131072&target=little
 wait 0.5
 cra://debug?linkPreview=peek-shift&target=little
-expect-log Cra link preview peek-shift: shown=yes text=example\.com/hovered bright=-
+expect-log Cra link preview peek-shift: shown=yes text=Open https://example\.com/hovered in a new window bright=https://example\.com/hovered
 
 # ⌘ (1<<20): a tab behind, in the Peek's window.
 cra://debug?linkPreviewKeys=1048576&target=little
@@ -45,11 +46,11 @@ wait 0.5
 cra://debug?linkPreview=peek-command-shift&target=little
 expect-log Cra link preview peek-command-shift: shown=yes text=Open https://example\.com/hovered in a new tab and focus it bright=
 
-# ⌥ (1<<19): Chromium's download; a Peek has no split.
+# ⌥ (1<<19): Split View with the tab under the Peek.
 cra://debug?linkPreviewKeys=524288&target=little
 wait 0.5
 cra://debug?linkPreview=peek-option&target=little
-expect-log Cra link preview peek-option: shown=yes text=example\.com/hovered bright=-
+expect-log Cra link preview peek-option: shown=yes text=Open https://example\.com/hovered in Split View bright=https://example\.com/hovered
 
 cra://debug?linkPreviewKeys=0&target=little
 cra://debug?cdp=Input.dispatchMouseEvent&target=little&params={"type":"mouseMoved","x":20,"y":300}

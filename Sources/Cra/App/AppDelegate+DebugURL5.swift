@@ -16,6 +16,15 @@ extension AppDelegate {
             if let t { store.selectTab(t, window: target.windowID) } else { CraLog.note("selectTab: no tab \(v)") }
             return true
         }
+        // focusSpace=<title>&window=<n> (#1802): that browser window (oldest first) switches to the space, as a swipe in its
+        // sidebar does.
+        if let title = dict["focusSpace"] {
+            if let id = store.orderedSpaces.first(where: { $0.title == title })?.id {
+                let target = debugWindow(dict)
+                store.focusSpace(id, window: target.windowID)
+            } else { CraLog.note("focusSpace: no space \(title)") }
+            return true
+        }
         // pagesElsewhere=<label> (#1499): each browser window (oldest first), the pages it shows live and those it shows
         // as a blurred snapshot because another window has them: "pages elsewhere <label>: w0 live=n=one blurred=- | w1 …",
         // each page by its address's query.
@@ -224,6 +233,10 @@ extension AppDelegate {
         // updaterRelaunch=<button>: Install and Relaunch clicked in the updater window and <button> of its
         // question clicked, see SoftwareUpdater.debugRelaunchClick (X, 17 Nov 2026).
         if let button = dict["updaterRelaunch"] { SoftwareUpdater.shared.debugRelaunchClick(answer: button); return true }
+        // updaterOffer=<label>&phase=offer|checking: the updater window's size in that state (#1890).
+        if let label = dict["updaterOffer"] {
+            SoftwareUpdater.shared.debugUpdaterWindow(label: label, offer: dict["phase"] != "checking"); return true
+        }
         if let label = dict["downloadGuards"] {
             let quit: String = switch quitPrompt(source: .appMenu) {
             case .downloadsInProgress: "downloads in progress"
@@ -342,7 +355,12 @@ extension AppDelegate {
         // switcherKeysHeld=control: the next ⌃Tab finds ⌃ held, as a hand on it does, until the switcher closes (#1759).
         if let held = dict["switcherKeysHeld"] { TabSwitcher.debugKeysHeld = held == "control" ? .control : nil; return true }
         if dict["switcher"] == "state" { main.debugTabSwitcherState(); return true }
-        if let mode = dict["switcher"] { main.debugTabSwitcher(action: mode == "all" ? "recentTabAllSpaces" : "recentTab", held: mode == "held" ? .control : []); return true }
+        // window=<n> (oldest first, #1910): that browser window's switcher instead of the front one's.
+        if let mode = dict["switcher"] {
+            let target = dict["window"] != nil ? debugWindow(dict) : main!
+            target.debugTabSwitcher(action: mode == "all" ? "recentTabAllSpaces" : "recentTab", held: mode == "held" ? .control : [])
+            return true
+        }
         // modifierFlags=<bits>: keys held or let go, a flagsChanged event through the app's queue.
         if let bits = dict["modifierFlags"].flatMap(UInt.init), let w = main.window {
             TestGesture.flags(NSEvent.ModifierFlags(rawValue: bits), in: w)
@@ -456,7 +474,20 @@ extension AppDelegate {
                                                        "camera": .call(.camera)]
             if let action = actions[op], let id = np.entries.last?.id { main.browsers.performNowPlaying(id, action) }
             // open and fold: the stack as a hover opens and folds it.
-            if op == "open" || op == "fold" { (main.shell.sidebarHost as? SidebarView)?.debugSetPlayerOpen(op == "open") }
+            if op == "open" || op == "fold" {
+                (main.shell.sidebarHost as? SidebarView)?.debugSetPlayerOpen(op == "open")
+                // sample=<seconds>: the title rows again that long after, partway through: "… title alpha=… drop=… at=<ms>ms".
+                // A second command can't: the command file is read every 0.15 s, so both can run before a frame (#1818).
+                if let s = dict["sample"].flatMap(Double.init) {
+                    let start = CACurrentMediaTime()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + s) { [weak self] in
+                        let ms = Int(((CACurrentMediaTime() - start) * 1000).rounded())
+                        for t in (self?.main.shell.sidebarHost as? SidebarView)?.debugPlayerTitles ?? [] {
+                            NSLog("Cra nowPlaying%@ title %@ at=%dms", label, t, ms)
+                        }
+                    }
+                }
+            }
             // skip=<seconds> and seek=<seconds>: the island's skip buttons and progress bar (Discussion #761).
             if op == "skip", let s = dict["seconds"].flatMap(Double.init), let id = np.entries.last?.id { main.browsers.performNowPlaying(id, .skip(s)) }
             if op == "seek", let s = dict["seconds"].flatMap(Double.init), let id = np.entries.last?.id { main.browsers.performNowPlaying(id, .seek(s)) }
@@ -471,6 +502,8 @@ extension AppDelegate {
             }
             // The cards as drawn, front first: "Cra nowPlaying[<label>] card island h=30 open=0 line=… art=… tint=#… …".
             for c in (main.shell.sidebarHost as? SidebarView)?.debugPlayerCards ?? [] { NSLog("Cra nowPlaying%@ card %@", label, c) }
+            // The Arc cards' title rows as drawn, front first: "Cra nowPlaying[<label>] title alpha=…" (#1818).
+            for t in (main.shell.sidebarHost as? SidebarView)?.debugPlayerTitles ?? [] { NSLog("Cra nowPlaying%@ title %@", label, t) }
             for e in np.entries {
                 let host = CraLog.host(main.browsers.runtime(for: e.id)?.browser.currentURL ?? "")
                 // call=none, or the call's buttons: "call=mic:on,camera:off", "-dimmed" where the page has no handler (#1054).
@@ -599,6 +632,12 @@ extension AppDelegate {
             return true
         }
         if let n = dict["folderPreviewClick"].flatMap(Int.init) { FolderPreviewController.shared.preview?.debugClick(row: n); return true }
+        // folderPreviewSelected=<label>: "Cra folderPreview <label>: selected=<n>", the row ↑↓ and ↩ act on (#1879).
+        if let label = dict["folderPreviewSelected"] {
+            guard let preview = FolderPreviewController.shared.preview else { NSLog("Cra folderPreview %@: closed", label); return true }
+            NSLog("Cra folderPreview %@: selected=%d", label, preview.debugSelected)
+            return true
+        }
         if let label = dict["folderPreviewLit"] {
             guard let preview = FolderPreviewController.shared.preview else { NSLog("Cra folderPreview %@: closed", label); return true }
             NSLog("Cra folderPreview %@: lit=%@ top=%.0f", label, preview.debugLit.map(String.init).joined(separator: ","), preview.debugTop)
@@ -913,10 +952,71 @@ extension AppDelegate {
             return true
         }
         if let bannerAction = dict["headerBanner"] {
+            let targetOwners: Set<UUID>? = dict["tab"].flatMap(UUID.init(uuidString:)).map { tabID in
+                BrowserHeadersService.shared.bannerSummary(forTab: tabID)?.ownerIDs ?? []
+            }
             switch bannerAction {
-            case "dismiss": BrowserHeadersService.shared.dismissBanner()
-            case "expand": BrowserHeadersService.shared.expandBanner()
-            case "abort": BrowserHeadersService.shared.abortFromBanner()
+            case "dismiss": BrowserHeadersService.shared.dismissBanner(owners: targetOwners)
+            case "expand": BrowserHeadersService.shared.expandBanner(owners: targetOwners)
+            case "pause": BrowserHeadersService.shared.pauseOwners(targetOwners)
+            case "resume": BrowserHeadersService.shared.resumeOwners(targetOwners)
+            case "togglePause": BrowserHeadersService.shared.togglePause(owners: targetOwners)
+            case "abort": BrowserHeadersService.shared.abortFromBanner(owners: targetOwners)
+            case "state":
+                let windowsPayload: [[String: Any]] = mainWindows.map { win in
+                    let panesPayload: [[String: Any]] = win.shell.paneCards.map { card in
+                        let shown: String
+                        if !card.headerBannerView.isHidden {
+                            shown = "banner"
+                        } else if !card.headerStripView.isHidden {
+                            shown = "strip"
+                        } else {
+                            shown = "none"
+                        }
+                        var row: [String: Any] = [
+                            "tabId": card.tabID.uuidString,
+                            "shown": shown,
+                            "paused": card.headerBannerSummary?.isPaused == true,
+                            "inset": Int(card.headerBannerInset),
+                        ]
+                        if !card.headerBannerView.isHidden {
+                            row["text"] = card.headerBannerView.displayedText
+                        }
+                        if let sessions = card.headerBannerSummary?.sessionNames, !sessions.isEmpty {
+                            row["sessions"] = sessions
+                        }
+                        return row
+                    }
+                    return [
+                        "windowId": win.windowID.uuidString,
+                        "incognito": win.isIncognito,
+                        "panes": panesPayload,
+                    ]
+                }
+                let littlePayload: [[String: Any]] = littleWindows.map { lw in
+                    let shown: String
+                    if !lw.shell.headerBannerView.isHidden {
+                        shown = "banner"
+                    } else if !lw.shell.headerStripView.isHidden {
+                        shown = "strip"
+                    } else {
+                        shown = "none"
+                    }
+                    return [
+                        "isPeek": lw.isPeek,
+                        "incognito": lw.isIncognito,
+                        "shown": shown,
+                        "paused": lw.shell.headerBannerSummary?.isPaused == true,
+                    ]
+                }
+                let payload: [String: Any] = [
+                    "windows": windowsPayload,
+                    "littleWindows": littlePayload,
+                ]
+                if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
+                   let json = String(data: data, encoding: .utf8) {
+                    CraLog.note("headerBanner state: \(json)")
+                }
             default: break
             }
             return true

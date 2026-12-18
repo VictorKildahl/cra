@@ -101,6 +101,7 @@ public enum BoostZap {
     /// root over the page. Cra polls `takeExpression` for what the popover zapped.
     public static let script = """
     (()=>{if(window.__craZap)return;
+    \(BoostPicker.undoPageZoom)
     const host=document.createElement('cra-zap'),root=host.attachShadow({mode:'closed'});
     host.style.cssText='all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none';
     // Built from elements: a page that requires Trusted Types (YouTube, Gmail, Google Meet) refuses HTML as a plain
@@ -182,7 +183,7 @@ public enum BoostZap {
     const f=document.createElement('div');f.style.cssText='position:fixed;background:\(p3(highlight));border-radius:3px';tint.append(f)}
     [...hls.children].forEach((h,i)=>{const f=tint.children[i];if(i<els.length){const b=box(els[i]);show(h,b);show(f,b)}else h.style.display=f.style.display='none'})};
     let lit=0;
-    const draw=()=>{const e=held?held.el:over;if(!e||!e.isConnected){light([]);lit=0;pop.style.display='none';return}
+    const draw=()=>{unzoom(tint,host);const e=held?held.el:over;if(!e||!e.isConnected){light([]);lit=0;pop.style.display='none';return}
     const c=held&&held.cands[held.idx];const els=c&&held.idx>0?[...document.querySelectorAll(c.s)]:[e];light(els);lit=els.length;
     if(held){const b=box(e),w=Math.max(364,b.w+3),ph=91;let x=Math.min(Math.max(0,b.x-2),innerWidth-w),y=b.y+b.h+8;
     if(y+ph>innerHeight&&b.y-8-ph>=0)y=b.y-8-ph;pop.style.width=w+'px';show(pop,{x,y})}else pop.style.display='none'};

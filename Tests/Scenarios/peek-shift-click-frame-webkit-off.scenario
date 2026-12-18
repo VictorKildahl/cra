@@ -1,0 +1,50 @@
+# promise: #1771
+# With Settings ▸ Links ▸ Shift-click Peek off, a ⇧-clicked link in a frame of a page on Safari's engine loads in that
+# frame, as before #1771: no Peek opens, and no tab. From the top frame the same click opens a tab in front, Chrome's new
+# window. peek-shift-click-frame-webkit is the same click with the switch on. The decision is CraCore's
+# (PeekTriggerTests.aShiftClickNoPeekTakesOpensATabInFrontOnlyFromTheTopFrame). ${WEBKIT} pages run in WebKit, which takes
+# a posted click only in the key window (tab-group-link-end-webkit), so Cra comes to the front and the click goes through
+# the app's event queue, over a frame that fills the page and a link that fills the frame.
+requires screen
+# Cra has to come to the front to have a key window; a WebKit page only takes a click in one.
+env CRA_TEST_BACKGROUND=0
+budget rss=1200 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekOnShiftClick": false}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${WEBKIT}/page.html?n=top
+expect-log GET /page\.html\?n=top
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'engine '.concat('userAgentData' in navigator ? 'chromium' : 'webkit')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"engine webkit"
+cra://debug?activate=1
+wait 1
+cra://debug?todayOrder=before
+expect-log today order before: \S+n=top$
+
+# A frame over the whole page at page.html?n=inner, the same site's, and in it a link over the whole frame that notes the
+# click's keys in the top page.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(f=>(f.id='frame',f.src='page.html?n=inner',f.style.cssText='position:fixed;left:0;top:0;width:100vw;height:100vh;border:0;z-index:9',document.body.append(f),'placed frame'))(document.createElement('iframe'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed frame"
+expect-log GET /page\.html\?n=inner
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(d=>(a=>(a.href='${WEBKIT}/page.html?n=frameShift',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',a.onclick=e=>{window.k=(e.isTrusted?'trusted':'script')+(e.shiftKey?' shift':'')},d.body.append(a),'placed link'))(d.createElement('a')))(document.getElementById('frame').contentDocument)"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed link"
+cra://debug?peeks=before
+expect-log Cra peeks before: none$
+
+# ⇧ (1<<17): the frame loads the link; no Peek, and Today keeps its one tab, at the top page.
+cra://debug?clickAt=760,400&mods=131072
+expect-log GET /page\.html\?n=frameShift
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'click '+window.k"}
+expect-log Cra cdp Runtime.evaluate .*"value":"click trusted shift"
+cra://debug?peeks=shift
+expect-log Cra peeks shift: none$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'frame at '+document.getElementById('frame').contentWindow.location.search"}
+expect-log Cra cdp Runtime.evaluate .*"value":"frame at \?n=frameShift"
+cra://debug?todayOrder=shift
+expect-log today order shift: \S+n=top$
+reject-log peek: from
+reject-log fault:

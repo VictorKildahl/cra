@@ -1,15 +1,40 @@
-import Foundation
+import AppKit
 
-/// macOS's AutoFill heuristics stay out of Cra's own text fields. On macOS 26 a plain NSTextField that becomes first
-/// responder (the command bar on ⌘T or ⌘L, a rename in the sidebar) is asked whether it wants a one-time code
-/// delivered by Messages or Mail, and AppKit orders in an empty rounded panel at the caret that it takes away again a
-/// frame later: a box flashing over the command bar. None of Cra's fields is a sign-in form (a page's passwords and
-/// codes are Chromium's own), so the app turns the heuristics off before any window exists. A user's own
-/// `defaults write` of the key still wins over this registration.
+/// A plain text field can flash an empty code suggestion over the command bar or a sidebar rename.
+/// Opt those fields out when they ask for an editor. The process-wide NSAutoFillHeuristicsEnabled
+/// switch also silences fields explicitly marked .oneTimeCode.
+@MainActor
 enum AutoFillHeuristics {
-    static let defaultsKey = "NSAutoFillHeuristicsEnabled"
+    // Settings, alerts and sheets can use plain NSWindow instances. Intercept the public
+    // field editor entry point once, before any window can request an editor.
+    private static let installation: Void = {
+        guard let original = class_getInstanceMethod(NSWindow.self, #selector(NSWindow.fieldEditor(_:for:))),
+              let replacement = class_getInstanceMethod(NSWindow.self, #selector(NSWindow.craFieldEditor(_:for:))) else {
+            UserDefaults.standard.register(defaults: ["NSAutoFillHeuristicsEnabled": false])
+            return
+        }
+        method_exchangeImplementations(original, replacement)
+    }()
 
-    static func turnOff(in defaults: UserDefaults = .standard) {
-        defaults.register(defaults: [defaultsKey: false])
+    static func install() { _ = installation }
+
+    static func configure(_ object: Any?) {
+        guard let field = object as? NSTextField, field.contentType == nil, !(field is NSSecureTextField) else { return }
+        field.contentType = NSTextContentType(rawValue: "none")
+    }
+
+    static func codeField() -> NSTextField {
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        field.contentType = .oneTimeCode
+        field.placeholderString = "Verification code"
+        field.setAccessibilityLabel("Verification code")
+        return field
+    }
+}
+
+private extension NSWindow {
+    @objc dynamic func craFieldEditor(_ create: Bool, for object: Any?) -> NSText? {
+        AutoFillHeuristics.configure(object)
+        return craFieldEditor(create, for: object)
     }
 }

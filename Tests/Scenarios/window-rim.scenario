@@ -1,0 +1,38 @@
+# A see-through window draws the light line just inside its edge that macOS draws with the system's shadow (#1881). Cra
+# draws a see-through window's shadow itself on macOS 26 (#1068), and that shadow had no such line, so the window's edge
+# melted into a dark window or desktop behind it, where Arc's (and every other Mac app's) shows a 1 pt hairline. The line
+# goes where the system's shadow brings its own (macOS 27) and where there is no edge to draw (full screen), comes back
+# with the drawn shadow, and stays in power saving mode, which drops the shadow but not the edge. An opaque window (the
+# default theme here, or one not in use, window-opaque-when-flat) is on the system's shadow, which draws the line itself.
+# lift is the line as the window server composites the window: how much lighter its outermost pixel is than 4 pt in.
+# promise: #1881
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001", "A0000000-0000-0000-0000-000000000002"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"accent": "#FFFFFF", "appearance": "dark", "colors": ["#FFFFFF", "#FFFFFF"], "intensity": 0.82, "key": ["#FFFFFF"], "noise": 0.6, "solid": true, "vibrant": false}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-06T08:00:00Z"}, {"id": "A0000000-0000-0000-0000-000000000002", "title": "Work", "emoji": "\ud83d\udcbc", "theme": {"accent": "#FFFFFF", "appearance": "dark", "colors": ["#FFFFFF", "#FFFFFF"], "intensity": 0.82, "key": ["#FFFFFF"], "noise": 0.6, "solid": true, "vibrant": false}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000021", "pinnedContainerID": "C0000000-0000-0000-0000-000000000022", "todayContainerID": "C0000000-0000-0000-0000-000000000023", "createdAt": "2026-11-06T08:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000021", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000022", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000023", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://open?url=${PAGE}?n=rim
+expect-log loaded 127\.0\.0\.1
+cra://debug?windowSize=1400x900
+wait 2
+cra://debug?drawnShadow=start
+expect-log drawn shadow start: system=false drawn=(active|inactive) visible=true
+cra://debug?windowRim=start
+expect-log window rim start: drawn=true white=0\.(20|18|10) width=(1\.0|0\.5) radius=1\d fills=true top=true lift=([89]|[1-9]\d)$
+cra://debug?windowSize=1000x700
+wait 1
+cra://debug?windowRim=smaller
+expect-log window rim smaller: drawn=true white=0\.\d\d width=\d\.\d radius=1\d fills=true top=true lift=([89]|[1-9]\d)$
+cra://debug?shadowMacOS=27
+wait 1
+cra://debug?windowRim=on27
+expect-log window rim on27: drawn=false lift=(-\d+|[0-4])$
+cra://debug?shadowMacOS=0
+wait 1
+cra://debug?windowRim=back
+expect-log window rim back: drawn=true white=0\.\d\d width=\d\.\d radius=1\d fills=true top=true lift=([89]|[1-9]\d)$
+cra://debug?powerSaving=1
+wait 1
+cra://debug?windowRim=saving
+expect-log window rim saving: drawn=true white=0\.\d\d width=\d\.\d radius=1\d fills=true top=true lift=([89]|[1-9]\d)$
+cra://debug?powerSaving=0
+wait 1
+reject-log fault:

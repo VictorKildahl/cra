@@ -119,4 +119,14 @@ struct SpaceMenuLayoutTests {
             #expect(!SpaceMenuLayout.opensSpaceFirst(item, from: .library, spaceIsOpen: false), "\(item)")
         }
     }
+
+    /// Discussion #1749: a space on Default picks its default container from its menu, right after Set Profile; a space
+    /// on a profile, or with no containers left, has no such row.
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1749"))
+    func aSpaceOnDefaultOffersADefaultContainer() {
+        #expect(SpaceMenuLayout.sections(spaceCount: 3, containers: true)[0]
+            == [.changeIcon, .rename, .editTheme, .setProfile, .defaultContainer, .searchEngine])
+        #expect(!SpaceMenuLayout.sections(spaceCount: 3)[0].contains(.defaultContainer))
+        #expect(!SpaceMenuLayout.sections(spaceCount: 3, incognito: true, containers: true).joined().contains(.defaultContainer))
+    }
 }

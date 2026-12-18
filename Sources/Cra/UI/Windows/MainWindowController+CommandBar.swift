@@ -92,6 +92,7 @@ extension MainWindowController {
             if !HitchMonitor.background { NSApp.activate(ignoringOtherApps: true) }
             // ⌘T on the home page is a new tab's page: it plays in again, as one opened fresh does.
             if mode == .newTab, !homeSearchFromPage, group == nil { homePage.appear(first: true) }
+            takeKeysFromFloatingSidebar()
             homePage.beginSearch(commandBar)
             return
         }
@@ -297,13 +298,13 @@ extension MainWindowController {
             if entered { store.recordTyped(url: url, profile: store.profileID(space: destination.space(focused: focusedSpaceID))) }
             switch destination {
             case .selectedTab: loadInSelectedTab(url)
-            case .routed(let space): store.createTab(url: url, in: space, window: windowID)
+            case .routed(let space): store.createTab(url: url, in: space, window: windowID, fresh: true)
             case .newTab:
-                let tab = store.createTab(url: url, window: windowID)
+                let tab = store.createTab(url: url, window: windowID, fresh: true)
                 if !isStandalone { browsers.beginRedirectRouting(for: tab.id, space: focusedSpaceID) }
             case .group(let id):
                 let tab = store.createTab(url: url, in: store.spaceID(ofItem: id), parent: id, index: store.item(id)?.children.count,
-                                          window: windowID)
+                                          window: windowID, fresh: true)
                 if !isStandalone { browsers.beginRedirectRouting(for: tab.id, space: focusedSpaceID) }
             }
         }
@@ -391,7 +392,7 @@ extension MainWindowController {
     func openInBackground(_ s: Suggestion?, typed: String) -> Bool {
         guard let url = pageURL(s, typed: typed) else { return false }
         store.recordQuerySelection(query: commandBar.query, url: url)
-        let tab = store.createTab(url: url, select: false, window: windowID)
+        let tab = store.createTab(url: url, select: false, window: windowID, fresh: true)
         store.markUnread(tab.id, false)  // Arc saves these read, unlike a link opened in the background
         // Creating the page takes key from the bar; it takes key back and stays open, as while
         // opening (windowDidResignKey).

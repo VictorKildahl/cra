@@ -26,6 +26,13 @@ extension AppDelegate {
             for var b in BoostStore.shared.boosts where !BuiltInBoosts.isBuiltIn(b.id) { b.enabled = on == "1"; BoostStore.shared.update(b) }
             CraLog.note("boosts on: \(on)"); return true
         }
+        // boostsRead=1: the user's Boosts and their switches, "boosts: My Boost@example.com=on|…" (#1857).
+        if dict["boostsRead"] != nil {
+            let rows = BoostStore.shared.boosts.filter { !BuiltInBoosts.isBuiltIn($0.id) }.map { "\($0.name)@\($0.host)=\($0.enabled ? "on" : "off")" }
+            CraLog.note("boosts: \(rows.joined(separator: "|"))"); return true
+        }
+        // boostClose=1: the editor closed, as its close button does (#1857).
+        if dict["boostClose"] != nil { BoostEditorController.shared.close(); CraLog.note("boost editor closed"); return true }
         // boostFonts=1: how far each font cell's "Aa" sits from the cell's middle (#478).
         if dict["boostFonts"] != nil { BoostFontCell.debugMeasure(); return true }
         // portraitCapture=<label>: "portrait capture <label>: shown=… background=… watermark=… image=WxH", Capture in
@@ -445,7 +452,10 @@ extension AppDelegate {
             let key = NSApp.keyWindow
             let name = key == nil ? "none" : key === settingsWindow ? "settings" : mainWindows.contains { $0.window === key } ? "main"
                 : key?.title == "Picture in Picture" ? "pip" : NSStringFromClass(type(of: key!))
-            CraLog.note("key window \(label): \(name) active=\(NSApp.isActive ? 1 : 0)")
+            // in=w<n> (#1802): the browser window (oldest first) the keys are in, the key window itself or the one its page's
+            // window hangs from, "-" for none.
+            let owner = mainWindows.firstIndex { m in m.window != nil && (key === m.window || key?.parent === m.window) }
+            CraLog.note("key window \(label): \(name) active=\(NSApp.isActive ? 1 : 0) in=\(owner.map { "w\($0)" } ?? "-")")
             return true
         }
         if let label = dict["settingsTitle"] { CraLog.note("settings title \(label): \(settingsWindow?.title ?? "none")"); return true }
@@ -936,6 +946,27 @@ extension AppDelegate {
             let tiles = visibleFavoriteTiles()
             let rims = tiles.enumerated().compactMap { i, t in t.rimReadout.map { "tile\(i + 1) \($0)" } }
             NSLog("Cra favorite rims %@: %@", label, rims.isEmpty ? "none" : rims.joined(separator: ", "))
+            return true
+        }
+        // favoriteSlot=<n>|none: the focused space's tiles open drop slot n, as a tab dragged over them does, or close it.
+        if let slot = dict["favoriteSlot"] {
+            let space = store.focusedSpaceID(window: main.windowID)
+            FavoritesGridView.debugOpenSlot(space: space, slot: Int(slot))
+            NSLog("Cra favorite slot %@", slot)
+            return true
+        }
+        // favoriteLayers=<label>: each favorite tile's size and any view or layer in it at another size, in grid order.
+        if let label = dict["favoriteLayers"] {
+            let tiles = visibleFavoriteTiles()
+            NSLog("Cra favorite layers %@: %@", label, tiles.enumerated().map { "tile\($0 + 1) \($1.debugOddFrames)" }.joined(separator: ", "))
+            return true
+        }
+        // favoriteClear=<label>: under Glass style ▸ Clear, each open favorite tile's ring and wash, "tile1 ring=<icon|soft|none>
+        // wash=<alpha|none>", in grid order (ClearGlass, TileIcon).
+        if let label = dict["favoriteClear"] {
+            let tiles = visibleFavoriteTiles()
+            let open = tiles.enumerated().compactMap { i, t in t.debugClearSelection.map { "tile\(i + 1) \($0)" } }
+            NSLog("Cra favorite clear %@: %@", label, open.isEmpty ? "none" : open.joined(separator: ", "))
             return true
         }
         // favoriteFills=<label>: the open favorite tiles' fills (colour and opacity), in grid order (#1396).

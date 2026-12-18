@@ -148,8 +148,10 @@ struct SpaceColorPresetsTests {
         #expect(SpaceColorWheel.removing(from: one, wheel: .complimentary).isEmpty)
     }
 
-    /// Dragging any handle turns the set on its wheel: the others keep their turn from the first.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/632"), arguments: SpaceColorWheel.Wheel.allCases, 2...3)
+    /// Dragging any handle turns the set on its wheel: the others keep their turn from the first. Arc keeps a theme as
+    /// its first colour, how many and the wheel, so no colour moves on its own there either (#1852).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/632"), .bug("https://github.com/VictorKildahl/cra/issues/1852"),
+          arguments: SpaceColorWheel.Wheel.allCases, 2...3)
     func dragKeepsTheWheel(wheel: SpaceColorWheel.Wheel, count: Int) {
         let turns = SpaceColorWheel.offsets(wheel, count: count)
         let key = SpaceColorWheel.placed(Array(repeating: "#6CBAD9", count: count), handle: count - 1, hue: 100, saturation: 0.3, wheel: wheel)

@@ -1,0 +1,25 @@
+# promise: #1827
+# Expanding a Peek into a tab: the page lands in its card at once and the card bounces a little, out to
+# 101.4 % at 0.11 s and back by 0.24 s, as Arc 1.177 does (giladgd's recording at 44 fps, 16 Dec 2026). Cra
+# switched without any motion. Closing a Peek has its own motion and no bounce.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
+
+cra://open?url=${PAGE}?n=under
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=closed'))","userGesture":true}
+expect-log peek: from
+wait 1.5
+cra://action/closeTab
+wait 1
+reject-log Cra peek expand pop
+
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=expand'))","userGesture":true}
+wait 1.5
+cra://action/promoteLittleWindow
+expect-log Cra peek expand pop: peak=1\.0(0[5-9]|1[0-4])$
+expect-log Cra peek expand pop: settled=1\.000$
+cra://debug?peekShown=expanded
+expect-log Cra peek shown expanded: veiled=0 alpha=1\.00 inset=0\.0,0\.0 ground=none

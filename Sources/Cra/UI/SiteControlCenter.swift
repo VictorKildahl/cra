@@ -75,6 +75,8 @@ final class SiteControlCenterView: NSView {
     /// The tiles by extension ID, whose icons follow the extensions' own changes in place.
     private var extensionTiles: [String: SiteExtensionTile] = [:]
     var debugColours: String { colors.debugDescription }
+    /// The page the popover is for (a Peek's in the field, #1891), for cra.log.
+    var debugURL: String { url }
 
     init(url: String, secure: Bool, dark: Bool, themeColor: String? = nil, profile: String, incognito: Bool = false, tab: UUID?, protectedMedia: String? = nil,
          safariEngine: SafariEngineRow? = nil, actions: SiteControlCenterActions, store: SidebarStore) {
@@ -1214,6 +1216,7 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
         }
         walk(root)
         CraLog.note("site controls: actions=\(actions.joined(separator: "|")) boosts=\(rows.joined(separator: "|"))")
+        CraLog.note("site controls page \(label): \((root as? SiteControlCenterView)?.debugURL ?? "none")")
         // Each action button's scale and its fill after it (#1215: Arc's grow a little under the pointer).
         var scales: [String] = []
         func scalesOf(_ v: NSView) {

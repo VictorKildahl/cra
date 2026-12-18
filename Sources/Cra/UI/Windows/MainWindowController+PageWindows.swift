@@ -279,7 +279,7 @@ extension MainWindowController {
         // Arc's band reaches 60 pt from the card's top with its bar (#363): 28 pt under the toolbar.
         grabber.barHeight = { [weak card] in
             // A floating bar takes nothing from the page, so the band starts at the card's top.
-            card?.barInset ?? 0
+            (card?.barInset ?? 0) + (card?.headerBannerInset ?? 0)
         }
         grabber.fillsWindow = { [weak self] in self?.shell.fillsWindow ?? false }
         grabber.titleDoubleClick = { [weak window] in (window as? CraWindow)?.performTitleDoubleClickAction() }
@@ -1230,10 +1230,18 @@ extension MainWindowController {
     func browserManagerOpenedInBackground(_ tabID: UUID) { toastBackgroundTab(tabID) }
 
     /// Open Link in Split View (#257): the link opens as a pane beside the page it was clicked in,
-    /// as ⌥Return does from the command bar; a split of four says so, as Add Split View does.
+    /// as ⌥Return does from the command bar; a split of four says so, as Add Split View does, and opens the link in a tab
+    /// behind the page, as Arc 1.178 does (SplitPaneLimit.link, #1771).
     func browserManagerOpenLinkInSplit(_ url: String, fromTab tabID: UUID) {
         // cra:// is Cra's scripting scheme; a page must not drive it.
         if url.isEmpty || url.lowercased().hasPrefix("cra:") || store.item(tabID) == nil { return }
+        if SplitPaneLimit.link(into: store.paneTabIDs(for: tabID).count, morePanes: store.settings.splitMorePanes) == .tabBehind {
+            CraLog.note("split full: link in a tab behind")
+            browsers.openLinkTab(url, from: tabID, inBackground: true, pagesNewTab: true)
+            // After the tab's own toast, so the split's is the one that shows.
+            showToast("Cannot Add New Pane")
+            return
+        }
         guard store.openLinkInSplit(url, from: tabID, window: windowID) != nil else {
             showToast("Cannot Add New Pane")
             return
@@ -1457,6 +1465,29 @@ extension MainWindowController {
         let ground = shell.peekGroundInset.map { String(format: "%.1f,%.1f", $0.width, $0.height) } ?? "none"
         return String(format: "veiled=%d alpha=%.2f inset=%@ ground=%@ windows=%@", peekVeil.isOn ? 1 : 0, content.alphaValue, inset(content),
                       ground, pages.map { String(format: "%.2f@", $0.alphaValue) + inset($0.contentView) }.joined(separator: ","))
+    }
+
+    /// Expand from a Peek (#1827): the page, now the tab's, swells a little in its card and settles, Arc's slight
+    /// bounce. The readout lines give the card's scale near the peak and once it has settled.
+    func popExpandedPage() {
+        let content = shell.contentContainer
+        let center = CGPoint(x: content.bounds.midX, y: content.bounds.midY)
+        PeekTransition.pop(content, around: center)
+        if let window {
+            let screenCenter = window.convertPoint(toScreen: content.convert(center, to: nil))
+            let pages = browsers.runtimes.values.compactMap(\.hostWindow).filter { $0.parent === window && !EmbeddedPages.isHost($0) }
+            for page in pages {
+                guard let view = page.contentView else { continue }
+                PeekTransition.pop(view, around: view.convert(page.convertPoint(fromScreen: screenCenter), from: nil))
+            }
+        }
+        func shown() -> CGFloat { content.layer.map { CATransform3DGetAffineTransform(($0.presentation() ?? $0).sublayerTransform).a } ?? 1 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + PeekLayout.expandPopPeak) {
+            CraLog.note(String(format: "Cra peek expand pop: peak=%.3f", shown()))
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + PeekLayout.expandPopDuration + 0.2) {
+            CraLog.note(String(format: "Cra peek expand pop: settled=%.3f", shown()))
+        }
     }
 
     /// The page behind, its card's ground and any page windows to the Peek's look: on Arc's springs (`animated`), else

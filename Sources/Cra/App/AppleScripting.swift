@@ -123,7 +123,7 @@ final class AppleScriptWindowWrapper: NSObject {
         guard let controller else { return }
         let url = tab.pendingURL ?? ""
         if url.isEmpty { controller.openCommandBar(.newTab); return }
-        let item = controller.store.createTab(url: url, in: controller.focusedSpaceID, select: true, window: controller.windowID)
+        let item = controller.store.createTab(url: url, in: controller.focusedSpaceID, select: true, window: controller.windowID, fresh: true)
         tab.attach(item.id, window: self)
     }
 

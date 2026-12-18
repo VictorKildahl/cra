@@ -45,6 +45,14 @@ struct ToolbarCompositionTests {
         #expect(ToolbarComposition.urlPillGlyphWeight == ToolbarComposition.navigationGlyphWeight)
     }
 
+    /// The Little Window's puzzle piece and Copy Link take the address pill's medium, where they were regular and read
+    /// thinner than the main window's toolbar and sidebar (ikoshura, PR #1905).
+    @Test
+    func theLittleWindowsButtonsTakeTheAddressPillsWeight() {
+        #expect(ToolbarComposition.littleWindowGlyphWeight == .medium)
+        #expect(ToolbarComposition.littleWindowGlyphWeight == ToolbarComposition.urlPillGlyphWeight)
+    }
+
     typealias T = ToolbarComposition
 
     private func bar(_ kind: T.Kind, split: Bool = false, sidebar: Bool = false, focused: Bool = true, hovered: Bool = false,
@@ -255,8 +263,8 @@ struct ToolbarReaderTests {
         #expect(T.urlFieldAccessories(pinnedExtensions: [], fieldWidth: 224, reader: .offered) == [.copyURL, .extensions, .reader(open: false)])
         #expect(T.urlFieldAccessories(pinnedExtensions: [], fieldWidth: 224, reader: .open) == [.copyURL, .extensions, .reader(open: true)])
         #expect(T.urlFieldAccessories(pinnedExtensions: [], fieldWidth: 224) == [.copyURL, .extensions])
-        // A Peek's field keeps Copy Link alone: Reader is for the tab's own page.
-        #expect(PeekAddress.fieldAccessories(T.urlFieldAccessories(pinnedExtensions: [], fieldWidth: 224, reader: .offered)) == [.copyURL])
+        // A Peek's field leaves Reader out: it is for the tab's own page (#1891 keeps the rest).
+        #expect(PeekAddress.fieldAccessories(T.urlFieldAccessories(pinnedExtensions: [], fieldWidth: 224, reader: .offered)) == [.copyURL, .extensions])
     }
 }
 

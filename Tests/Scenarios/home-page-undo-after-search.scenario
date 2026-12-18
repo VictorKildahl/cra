@@ -1,0 +1,36 @@
+# promise: crash-command-bar-undo-after-close
+# ⌘Z after the home page's search closed (a 1.0.1 crash report). What was typed in the search is undone through the
+# window's undo manager, which doesn't keep its steps' target alive. The search closing with its text still in it (a
+# click elsewhere in the window, here the bar dismissed) freed it with its steps left behind, and ⌘Z in the window then
+# called into freed memory. (Escape empties the field first, which took the steps away.) The steps now go with the search, so ⌘Z finds nothing of it to undo.
+# The keys go in as typed ones through the app (the Edit menu's ⌘Z needs a key window), so this copy takes the screen.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false, "newTabOpens": "homePage"}
+cra://debug?windowSize=1280x800
+wait 3
+cra://debug?activate=1
+wait 1
+cra://debug?homePage=launch
+expect-log home page launch: shown=1 on=none .*bar=1 onBox=1 inPage=1
+cra://debug?key=g,5,0
+cra://debug?key=i,34,0
+cra://debug?key=t,17,0
+wait 1
+cra://debug?commandBarRows=typed
+expect-log command bar rows typed: open=1
+cra://debug?windowUndo=typed
+expect-log window undo typed: canUndo=1 action=Typing
+cra://dismiss
+wait 1
+cra://debug?homePage=closed
+expect-log home page closed: shown=1 on=none .* bar=0
+cra://debug?windowUndo=closed
+expect-log window undo closed: canUndo=0
+cra://debug?key=z,6,1048576
+wait 1
+cra://debug?key=z,6,1048576
+wait 1
+cra://debug?homePage=after
+expect-log home page after: shown=1

@@ -1,0 +1,23 @@
+# The round Close, Expand and Add to Split buttons beside a Peek take the browser's appearance, as Arc's do (#1869): with
+# View ▸ Appearance ▸ Light they are white with the space's colour for their glyphs (Arc in Light: fill 253,253,255, glyphs
+# the space's blue). Cra drew them dark navy with light glyphs in Light too. With Dark they are dark.
+# promise: #1869
+budget rss=1200 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "websiteAppearance": "light", "peekInEveryTab": true}
+cra://open?url=${PAGE}?n=under
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek'))","userGesture":true}
+expect-log peek: from
+wait 2
+cra://debug?peekControls=light
+expect-log peek controls light: fill=(F[C-F]){3} ink=([0-9A-D][0-9A-F]){3}, fill=(F[C-F]){3} ink=([0-9A-D][0-9A-F]){3}, fill=(F[C-F]){3} ink=([0-9A-D][0-9A-F]){3}$
+cra://debug?peekClose=light
+expect-log peek close light: open=1 .* fill=(F[C-F]){3} text=0
+cra://action/appearanceDark
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek2'))","userGesture":true}
+wait 2
+cra://debug?peekControls=dark
+expect-log peek controls dark: fill=([0-4][0-9A-F]){3} ink=([A-F][0-9A-F]){3}, fill=([0-4][0-9A-F]){3} ink=([A-F][0-9A-F]){3}, fill=([0-4][0-9A-F]){3} ink=([A-F][0-9A-F]){3}$
+reject-log fault:

@@ -1,0 +1,24 @@
+# promise: #1849
+# A Little Window's green button zooms it to fill the screen and keeps the page in it, as Little Arc's does: measured
+# in Arc 1.177.0 on 17 Dec 2026 (a link from another app, the green button pressed: the Little Arc grew from 1688x1044
+# to the screen's 1728x1084 with "Open in <space> ⌘O" still on it, and a second press put it back). The page moves
+# into the browser window with ⌘O or "Open in <space>" (little-window-open-in-keeps-page), not the green button.
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}}
+
+cra://open?url=${PAGE}?n=main
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?externalURL=${PAGE}?n=green
+wait 3
+cra://debug?littleShown=before
+expect-log little shown before: windows=1 space=Personal
+cra://debug?littleWindowZoom=green
+expect-log little window zoom green: clicked [0-9]+x[0-9]+ -> [0-9]+x[0-9]+ fills=1
+wait 1
+cra://debug?littleShown=after
+expect-log little shown after: windows=1 space=Personal
+cra://debug?selectedTab=main
+expect-log selected tab main: .*\?n=main$
+reject-log fault:

@@ -8,6 +8,15 @@ struct CookieBannersTests {
         #expect(CookieBanners.css.contains(selector))
     }
 
+    @Test func givesClicksBackWithScrolling() {
+        // A lock class can take the pointer too (Didomi's popup sets pointer-events: none on the body):
+        // with the banner hidden, the page must still take clicks.
+        let unlock = CookieBanners.css.components(separatedBy: "body.didomi-popup-open").dropFirst().first ?? ""
+        let rule = unlock.prefix { $0 != "}" }
+        #expect(rule.contains("overflow: auto !important"))
+        #expect(rule.contains("pointer-events: auto !important"))
+    }
+
     @Test func hidesOnlyIdsClassesAndAttributes() {
         // No bare element selectors: they would hide parts of every page.
         for s in CookieBanners.selectors {
