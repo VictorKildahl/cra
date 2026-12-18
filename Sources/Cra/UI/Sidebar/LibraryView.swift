@@ -1139,11 +1139,10 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
     /// An archived tab's hover buttons (Arc 1.172.1): the bin removes it from the archive, the
     /// curved arrow brings it back.
     private var remove: (() -> Void)?
-    private let binButton = NSImageView()
-    private let restoreButton = NSImageView()
+    private let binButton = LibraryRowAction(symbol: "trash", label: "Delete")
+    private let restoreButton = LibraryRowAction(symbol: "arrow.uturn.backward", label: "Restore")
     /// A download's ••• on hover (Arc 1.17x, #649): Arc's row menu from a click, as a right-click gives it.
-    private let moreButton = NSView()
-    private let moreGlyph = NSImageView()
+    private let moreButton = LibraryRowAction(symbol: "ellipsis", label: "More", weight: .semibold)
     private var listed: DownloadHistory.Listed?
     private var downAt: NSPoint?
     private var hovering = false { didSet { if hovering != oldValue { refreshHover(); needsLayout = true } } }
@@ -1166,26 +1165,7 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
         card.addSubview(progressBadge)
         card.addSubview(title)
         card.addSubview(detail)
-        for (b, symbol, label) in [(binButton, "trash", "Delete"), (restoreButton, "arrow.uturn.backward", "Restore")] {
-            b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)?.withSymbolConfiguration(.init(pointSize: 14, weight: .regular))
-            b.imageScaling = .scaleNone
-            b.isHidden = true
-            b.setAccessibilityElement(true)
-            b.setAccessibilityRole(.button)
-            b.setAccessibilityLabel(label)
-            card.addSubview(b)
-        }
-        moreButton.wantsLayer = true
-        moreButton.layer?.cornerRadius = 8
-        moreButton.layer?.cornerCurve = .continuous
-        moreButton.isHidden = true
-        moreButton.setAccessibilityElement(true)
-        moreButton.setAccessibilityRole(.button)
-        moreButton.setAccessibilityLabel("More")
-        moreGlyph.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 14, weight: .semibold))
-        moreGlyph.imageScaling = .scaleNone
-        moreButton.addSubview(moreGlyph)
-        card.addSubview(moreButton)
+        [binButton, restoreButton, moreButton].forEach(card.addSubview)
     }
 
     /// The download's menu, as the ••• and a right-click show it (DownloadRowMenu, Arc's Download Context Menu).
@@ -1294,6 +1274,9 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
     private func apply(ink: NSColor) {
         title.textColor = ink.withAlphaComponent(0.82)
         detail.textColor = ink.withAlphaComponent(0.55)
+        binButton.ink = ink
+        restoreButton.ink = ink
+        moreButton.ink = ink
         refreshHover()
         needsLayout = true
     }
@@ -1314,24 +1297,20 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
         let b = progressBadge.side
         progressBadge.frame = NSRect(x: tile.frame.midX - b / 2, y: tile.frame.midY - b / 2, width: b, height: b)
         icon.frame = NSRect(x: (t - 16) / 2, y: (t - 16) / 2, width: 16, height: 16)
-        // Arc's archived row on hover: the bin and the restore arrow 34 pt apart, 14 pt from the right.
+        // Arc gives the trailing action the same space on its right as above and below.
         let showsButtons = hovering && remove != nil && !isDownloadRow
+        let side = LibraryRowAction.side
+        let inset = (h - side) / 2
+        restoreButton.frame = NSRect(x: card.bounds.width - inset - side, y: inset, width: side, height: side)
+        binButton.frame = restoreButton.frame.offsetBy(dx: -34, dy: 0)
         binButton.isHidden = !showsButtons
         restoreButton.isHidden = !showsButtons
-        let ink: NSColor = colors.isDark ? .white : .black
-        binButton.contentTintColor = ink.withAlphaComponent(0.6)
-        restoreButton.contentTintColor = ink.withAlphaComponent(0.6)
-        restoreButton.frame = NSRect(x: card.bounds.width - 14 - 24, y: (h - 24) / 2, width: 24, height: 24)
-        binButton.frame = restoreButton.frame.offsetBy(dx: -34, dy: 0)
-        // Arc's download row on hover (#649's capture): a 32 × 30 pt ••• square 11 pt from the right.
+        // Downloads uses the same trailing slot for its menu (#649).
         let showsMore = hovering && isDownloadRow && listed != nil
+        moreButton.frame = restoreButton.frame
         moreButton.isHidden = !showsMore
-        moreButton.frame = NSRect(x: card.bounds.width - 11 - 32, y: (h - 30) / 2, width: 32, height: 30)
-        moreButton.layer?.backgroundColor = colors.hoverFill.cgColor
-        moreGlyph.contentTintColor = ink.withAlphaComponent(0.75)
-        moreGlyph.frame = moreButton.bounds
         // HStack(spacing: 10) ends in a Spacer, so the text stops 10 + 8 pt short of the edge.
-        let end = showsButtons ? binButton.frame.minX - 8 : showsMore ? moreButton.frame.minX - 8 : card.bounds.width - 18
+        let end = showsButtons ? binButton.frame.minX - 4 : showsMore ? moreButton.frame.minX - 8 : card.bounds.width - 18
         let tx = x + t + 10, tw = max(0, end - tx)
         // VStack(spacing: 1) of 17 + 15, centred.
         let top = (h - 33) / 2
@@ -1366,7 +1345,7 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
         defer { downAt = nil }
         guard downAt != nil, bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
         let p = card.convert(event.locationInWindow, from: nil)
-        if !binButton.isHidden, binButton.frame.insetBy(dx: -4, dy: -4).contains(p) { remove?(); return }
+        if !binButton.isHidden, binButton.frame.contains(p) { remove?(); return }
         // The ••• opens the row's menu where the click is, as Arc's does (#649).
         if !moreButton.isHidden, moreButton.frame.contains(p) {
             if let menu = downloadMenu() { NSMenu.popUpContextMenu(menu, with: event, for: self) }
@@ -1378,6 +1357,44 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
         context == .outsideApplication ? [.copy, .generic] : .copy
     }
+}
+
+/// A Library row reveals its actions on row hover. Only the action under the pointer gets a wash.
+private final class LibraryRowAction: NSImageView, PointerHovering {
+    static let side: CGFloat = 32
+    var ink = NSColor.black { didSet { if ink != oldValue { refresh() } } }
+    private(set) var pointerHovered = false { didSet { if pointerHovered != oldValue { refresh() } } }
+
+    init(symbol: String, label: String, weight: NSFont.Weight = .regular) {
+        super.init(frame: .zero)
+        image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)?.withSymbolConfiguration(.init(pointSize: 14, weight: weight))
+        imageScaling = .scaleNone
+        wantsLayer = true
+        layer?.cornerRadius = 8
+        layer?.cornerCurve = .continuous
+        isHidden = true
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(label)
+        refresh()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    private func refresh() {
+        // Arc 1.177: a 13% wash and brighter ink on top of the row's own hover shade.
+        SidebarHoverFade.fill(ink.withAlphaComponent(pointerHovered ? 0.13 : 0).cgColor, on: layer)
+        contentTintColor = ink.withAlphaComponent(pointerHovered ? 0.92 : 0.60)
+    }
+
+    // The row owns clicks and drags, including the download menu's event location.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func viewDidHide() { pointerHovered = false }
+    override func viewDidUnhide() { recheckPointer() }
+    override func updateTrackingAreas() { super.updateTrackingAreas(); trackPointer() }
+    override func mouseEntered(with event: NSEvent) { pointerHovered = true }
+    override func mouseExited(with event: NSEvent) { pointerHovered = false }
+    func pointerHoverChecked(_ inside: Bool) { pointerHovered = inside }
 }
 
 private final class LibraryEmptyView: NSView {

@@ -2928,6 +2928,11 @@ Library button's hover list (downloads) and its click (the archive) showed diffe
   A second 2x capture measures Arc's ink at 29×24 px for the arrow and 31×33 px for the gift. Cra's 16 pt medium
   symbols draw within one pixel of those bounds and put their vertical centres at the measured heights in Arc.
   The buttons keep their 32×32 pt frames.
+- [O live] Arc 1.177, 18 Dec 2026, 1x and 2x window captures on a dark theme: hovering a Downloads or Archived
+  Tabs row reveals its actions. Hovering More, Delete or Restore adds a 32 × 32 pt rounded wash to that action
+  alone. The 64/255 row brightens to 89/255 under the button (about 13% white). The glyph's brightest pixels go
+  from 178/255 to 242/255 (about 60% and 92% white over their respective backgrounds).
+  The trailing wash sits 12 pt from the right, top and bottom of the 56 pt card.
 - [O] reopening shows the page last used (left on Archived Tabs, reopened on Archived Tabs).
 - [O live, Arc 1.177, 18 Dec 2026] A high-rate recording of the Library Boost switch shows the knob
   sliding and the track changing tint together over roughly 150 ms in both directions.
