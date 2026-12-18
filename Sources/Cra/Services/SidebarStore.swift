@@ -4560,6 +4560,12 @@ extension SidebarStore {
 
     func offersContainers(item id: UUID) -> Bool { offersContainers(space: spaceID(ofItem: id)) }
 
+    /// Move to Container ▸ on this tab's menu: offered, dimmed with its reason (a space on a profile) or hidden.
+    func containerMenuRow(item id: UUID) -> SpaceContainerRule.MenuRow {
+        guard let sid = spaceID(ofItem: id), let s = spaces[sid] else { return .hidden }
+        return SpaceContainerRule.menuRow(spaceProfile: s.profileID, incognito: isIncognito(space: sid))
+    }
+
     /// The space's tabs in a container, in sidebar order: its favorites, pinned and Today tabs, in folders and splits too.
     func containerTabs(inSpace sid: UUID) -> [UUID] {
         guard let s = spaces[sid] else { return [] }
