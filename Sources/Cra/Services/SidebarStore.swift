@@ -55,10 +55,11 @@ final class SidebarStore {
     @ObservationIgnored private(set) var historyVersion = 0
     /// archive.json is by far the largest file; it is written only when the archive changed.
     @ObservationIgnored private var archiveChanged = false
+    @ObservationIgnored private var lastSavedPrefs: WindowPrefs?
 
     var prefs = WindowPrefs() {
         didSet {
-            prefsStore.save(prefs.withoutIncognito)
+            savePrefsIfChanged()
             notifyItemReaders(of: oldValue)
         }
     }
@@ -69,7 +70,7 @@ final class SidebarStore {
             if oldValue.askOnPage && !settings.askOnPage {
                 NotificationCenter.default.post(name: AskOnPage.disabledNotification, object: self)
             }
-            settingsStore.save(settings)
+            scheduleSettingsSave()
             changedHere()
             if settings.tidyDownloads != oldValue.tidyDownloads { tidyDownloadsChanged(settings.tidyDownloads) }
             if settings.tidyTabs != oldValue.tidyTabs { tidyTabsChanged(settings.tidyTabs) }
@@ -165,12 +166,12 @@ final class SidebarStore {
 
     // MARK: Persistence
 
-    private let sidebarFile = JSONStore<SidebarDocument>("sidebar.json")
-    private let archiveFile = JSONStore<[ArchivedItem]>("archive.json")
-    private let prefsStore = JSONStore<WindowPrefs>("windows.json")
+    private let sidebarFile = JSONStore<SidebarDocument>("sidebar.json", prettyPrinted: false)
+    private let archiveFile = JSONStore<[ArchivedItem]>("archive.json", prettyPrinted: false)
+    private let prefsStore = JSONStore<WindowPrefs>("windows.json", prettyPrinted: false)
     private let settingsStore = JSONStore<AppSettings>("settings.json")
-    private let historyFile = JSONStore<[HistoryEntry]>("history.json")
-    private let rankingFile = JSONStore<RankingData>("commandbar.json")
+    private let historyFile = JSONStore<[HistoryEntry]>("history.json", prettyPrinted: false)
+    private let rankingFile = JSONStore<RankingData>("commandbar.json", prettyPrinted: false)
 
     /// Every date the store stamps or compares (AppComposition passes the app's clock).
     @ObservationIgnored let clock: Scheduler
@@ -222,6 +223,7 @@ final class SidebarStore {
         }
         activeWindowID = prefs.windows[0].id
         lastNormalWindowID = prefs.windows.first { !isStandalone(window: $0.id) }?.id ?? activeWindowID
+        lastSavedPrefs = prefs.withoutIncognito
         splitSharedFavorites(doc.favoritesContainerID)
         // Lists as the setting has them, also in a file an older Cra or a hand edit wrote.
         settings.sharedFavorites ? shareFavorites() : unshareFavorites()
@@ -412,18 +414,56 @@ extension SidebarStore {
         for k in kids { copySubtree(k, into: it.id, copies: &copies) }
     }
 
+    func savePrefsIfChanged() {
+        let clean = prefs.withoutIncognito
+        guard clean != lastSavedPrefs else { return }
+        lastSavedPrefs = clean
+        schedulePrefsSave()
+    }
+
+    private func scheduleSidebarSave(delay: TimeInterval = 0.4) {
+        sidebarFile.save(delay: delay) { [unowned self] in self.document }
+    }
+
+    private func scheduleArchiveSave() {
+        archiveFile.save(delay: 0.4) { [unowned self] in self.archive }
+    }
+
+    private func schedulePrefsSave(delay: TimeInterval = 0.4) {
+        prefsStore.save(delay: delay) { [unowned self] in
+            let clean = self.prefs.withoutIncognito
+            self.lastSavedPrefs = clean
+            return clean
+        }
+    }
+
+    private func scheduleSettingsSave() {
+        settingsStore.save(delay: 0.4) { [unowned self] in self.settings }
+    }
+
+    private func scheduleHistorySave(delay: TimeInterval = 5) {
+        historyFile.save(delay: delay) { [unowned self] in Array(self.history.values) }
+    }
+
+    private func scheduleRankingSave(delay: TimeInterval = 0.4) {
+        rankingFile.save(delay: delay) { [unowned self] in self.ranking }
+    }
+
     func save() {
-        sidebarFile.save(document)
+        scheduleSidebarSave()
         if archiveChanged {
             archiveChanged = false
-            archiveFile.save(archive)
+            scheduleArchiveSave()
         }
     }
 
     func saveAll() {
+        archiveChanged = false
+        let cleanPrefs = prefs.withoutIncognito
+        lastSavedPrefs = cleanPrefs
         sidebarFile.saveNow(document)
         archiveFile.saveNow(archive)
-        prefsStore.saveNow(prefs.withoutIncognito)
+        prefsStore.saveNow(cleanPrefs)
         settingsStore.saveNow(settings)
         historyFile.saveNow(Array(history.values))
         rankingFile.saveNow(ranking)
@@ -1093,9 +1133,11 @@ extension SidebarStore {
             dates.append(clock.now)
             if dates.count > 10 { dates.removeFirst(dates.count - 10) }
             ranking.recentlySwitchedToTabs[id] = dates
-            rankingFile.save(ranking)
+            scheduleRankingSave()
+            touch()
+        } else {
+            revision &+= 1
         }
-        touch()
     }
 
     /// A tab on screen when this session began keeps the session's start as its last-active time once it is left, if
@@ -1176,7 +1218,7 @@ extension SidebarStore {
         // empty pane; the rows and the toolbar observe the tab themselves.
         if it.isEmptyTab != was.isEmptyTab { revision &+= 1 }
         // The document leaves incognito windows' tabs out, and the error page's title isn't saved.
-        if it.data != was.data { sidebarFile.save(document, delay: 2) }
+        if it.data != was.data, !isIncognito(item: id) { scheduleSidebarSave(delay: 2) }
         if otherSite { tabChangedSite(id) }
     }
 
@@ -1195,7 +1237,7 @@ extension SidebarStore {
         it.data = .tab(t)
         items[id] = it
         // Rows and the toolbar observe the tab; the window's layout doesn't change.
-        sidebarFile.save(document, delay: 2)
+        if !isIncognito(item: id) { scheduleSidebarSave(delay: 2) }
     }
 
     /// Only saved: nothing on screen reads it back until the tab's page is made again. Incognito
@@ -1205,7 +1247,7 @@ extension SidebarStore {
         t.themeColor = hex
         it.data = .tab(t)
         items[id] = it
-        sidebarFile.save(document, delay: 2)
+        scheduleSidebarSave(delay: 2)
     }
 
     func markUnread(_ id: UUID, _ unread: Bool = true) {
@@ -4386,7 +4428,7 @@ extension SidebarStore {
         if !title.isEmpty { e.title = title }
         history[url] = e
         trimHistory()
-        historyFile.save(Array(history.values), delay: 5)
+        scheduleHistorySave()
     }
 
     static let historyCap = 5000
@@ -4412,7 +4454,7 @@ extension SidebarStore {
     func retitleVisit(url: String, title: String) {
         guard let e = HistoryTitle.retitled(history[url], title: title) else { return }
         history[url] = e
-        historyFile.save(Array(history.values), delay: 5)
+        scheduleHistorySave()
     }
 
     /// History saved before #609 has no profiles, so every profile's bar suggested it: the profiles'
@@ -4429,7 +4471,7 @@ extension SidebarStore {
                     let changed = CommandBarProfileScope.attributing(Array(self.history.values), chromiumURLs: urls)
                     for e in changed { self.history[e.url] = e }
                     if !changed.isEmpty {
-                        self.historyFile.save(Array(self.history.values), delay: 5)
+                        self.scheduleHistorySave()
                         CraLog.note("history: \(changed.count) entries from before profiles took theirs from Chromium")
                     }
                 }
@@ -4461,7 +4503,7 @@ extension SidebarStore {
         e.visited(in: profile)
         e.typedCount = (e.typedCount ?? 0) + 1
         history[key] = e
-        historyFile.save(Array(history.values), delay: 5)
+        scheduleHistorySave()
     }
 
     func recordQuerySelection(query: String, url: String) {
@@ -4471,7 +4513,7 @@ extension SidebarStore {
         if ranking.queriesToSelected.count > ImportedCommandBarPicks.cap {
             if let k = ranking.queriesToSelected.keys.first { ranking.queriesToSelected[k] = nil }
         }
-        rankingFile.save(ranking)
+        scheduleRankingSave()
     }
 
     /// Picks an Arc import brought (ImportedCommandBarPicks, #1726), where Cra's own leave room, saved as the bar's own
@@ -4482,7 +4524,7 @@ extension SidebarStore {
         guard merged != ranking else { return 0 }
         let added = merged.queriesToSelected.count - ranking.queriesToSelected.count
         ranking = merged
-        rankingFile.save(ranking)
+        scheduleRankingSave()
         return added
     }
 
@@ -4491,6 +4533,7 @@ extension SidebarStore {
     func clearHistory(_ range: BrowsingDataClear.Range) {
         (history, ranking) = BrowsingDataClear.clearing(range, history: history, ranking: ranking)
         archive = BrowsingDataClear.keptArchive(archive, clearing: range)
+        archiveChanged = false
         historyFile.saveNow(Array(history.values))
         rankingFile.saveNow(ranking)
         archiveFile.saveNow(archive)
@@ -4509,7 +4552,7 @@ extension SidebarStore {
 
     func recordCommandUse(_ id: String) {
         ranking.commandUsage[id, default: 0] += 1
-        rankingFile.save(ranking)
+        scheduleRankingSave()
     }
 }
 
