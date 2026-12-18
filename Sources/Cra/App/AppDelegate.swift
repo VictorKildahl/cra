@@ -1237,6 +1237,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         // Links from other apps never land in an incognito window (Chrome does the same).
         useNormalWindow()
+        // #1930: and not in a window on a desktop the user has left while one is on the desktop they're on.
+        useNormalWindowOnShowingDesktop()
         // Arc's Air Traffic Control: the first matching route, else the default
         // ("Links from other apps open in Little Arc").
         switch store.settings.destination(forExternalURL: url) {
@@ -1527,6 +1529,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             store.activeWindowID = normal.windowID
         }
         return main
+    }
+
+    /// A link from another app (#1930): the normal window in use, unless it is on a macOS desktop the user has left and
+    /// another is on the one they're on (LinkWindow), so macOS doesn't switch desktops for it.
+    private func useNormalWindowOnShowingDesktop() {
+        guard let inUse = main, !inUse.isStandalone else { return }
+        var seen = Set<UUID>()
+        let windows = NSApp.orderedWindows.compactMap { w in mainWindows.first { $0.window === w } }
+            .filter { !$0.isStandalone && seen.insert($0.windowID).inserted }
+            .map { LinkWindow.Candidate(id: $0.windowID, onShowingDesktop: $0.isOnShowingDesktop) }
+        store.activeWindowID = LinkWindow.choose(inUse: inUse.windowID, windows: windows)
     }
 
     /// Settings ▸ Containers ▸ Clear Data… (#1535): Chrome's Delete browsing data in a new tab in that container, in a

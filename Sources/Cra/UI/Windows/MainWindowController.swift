@@ -582,6 +582,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// window is from another desktop; a test copy can't switch Spaces (#1459).
     var debugOffActiveSpace = false
 
+    /// On screen on a desktop (Mission Control Space) some display is showing, not one the user has left (#1930).
+    var isOnShowingDesktop: Bool { window.map { $0.isVisible && $0.isOnActiveSpace } == true && !debugOffActiveSpace }
+
     /// Where `cra://debug?coverWindow=park` took the window from.
     var debugParkedFrame: NSRect?
 

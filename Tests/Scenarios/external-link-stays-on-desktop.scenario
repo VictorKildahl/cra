@@ -1,0 +1,31 @@
+# promise: #1930
+# A Cra window on each of two macOS desktops, the one used last on a desktop the user has left (a test copy can't
+# switch desktops: mainOtherSpace marks it). A link from another app opens in the window on the desktop the user is
+# on, so macOS stays there, as in Chrome and Safari. Then, with the window in use showing, the link stays in it.
+budget rss=900 stalls50=30
+pace 0.5
+profile ${FIXTURES}/TwoProfiles
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"openExternalLinksInLittleWindow":false}
+
+cra://open?space=A0000000-0000-0000-0000-000000000002&url=${PAGE}?n=here
+wait 1
+cra://action/newWindow
+wait 1
+cra://open?space=A0000000-0000-0000-0000-000000000001&url=${PAGE}?n=left
+wait 1
+cra://debug?browserWindows=before
+expect-log Cra browser windows before: kind=normal space=Home .*open=\S*n=left .*active=1
+expect-log Cra browser windows before: kind=normal space=Work .*open=\S*n=here .*active=0
+
+cra://debug?mainOtherSpace=1
+cra://debug?externalURL=${PAGE}?n=link
+wait 1
+cra://debug?browserWindows=after
+expect-log Cra browser windows after: kind=normal space=Work .*open=\S*n=link .*active=1
+expect-log Cra browser windows after: kind=normal space=Home .*open=\S*n=left .*active=0
+reject-log Cra browser windows after: kind=normal space=Home .*open=\S*n=link
+
+cra://debug?externalURL=${PAGE}?n=again
+wait 1
+cra://debug?browserWindows=again
+expect-log Cra browser windows again: kind=normal space=Work .*open=\S*n=again .*active=1
