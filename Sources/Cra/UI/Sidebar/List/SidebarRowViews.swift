@@ -2024,13 +2024,20 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         }
         // Fade in the extra point of clearance up to the default glass setting.
         let inset = min(1, glass.alphaValue / 0.65)
-        let rect = fillRect.insetBy(dx: inset, dy: inset)
+        let frame = fillRect
+        let rect = frame.insetBy(dx: inset, dy: inset)
+        guard bezel.frame != frame || focusRing.frame != rect || developerBacking?.frame != rect
+                || bezel.opacity != Float(inset) else { return }
+        // During a resize the bezel and the two faces of the ring must follow the glass together.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         focusRing.frame = rect
         developerBacking?.frame = rect
-        bezel.frame = fillRect
+        bezel.frame = frame
         bezel.mask?.frame = bezel.bounds
         bezel.mask?.cornerRadius = min(12 + inset, bezel.bounds.height / 2)
         bezel.opacity = Float(inset)
+        CATransaction.commit()
     }
 
     var debugDeveloperRing: String {

@@ -102,7 +102,7 @@ protocol NowPlayingCard: NSView {
     /// The stack opened or folded (the island swaps its rest row for the open card).
     func setOpened(_ open: Bool, animated: Bool)
     /// Only playback cards that fit in the open tray need a glass surface.
-    func setControlGlass(visible: Bool)
+    func setControlGlass(visible: Bool, opacity: CGFloat?)
     /// Moves the progress row on while the card is open.
     func tick(now: TimeInterval)
     var debugReadout: String { get }
@@ -116,7 +116,7 @@ extension NowPlayingCard {
 
 extension NowPlayingCard {
     func setOpened(_ open: Bool, animated: Bool) {}
-    func setControlGlass(visible: Bool) {}
+    func setControlGlass(visible: Bool, opacity: CGFloat?) {}
     func tick(now: TimeInterval) {}
     var debugReadout: String { "arc h=\(Int(frame.height.rounded()))" }
 }
@@ -134,8 +134,6 @@ struct NowPlayingColors {
     private(set) var fill: NSColor
     private(set) var glass: NSColor?
     private(set) var floatingGlass: NSColor?
-    /// Liquid Glass on expanded playback controls, independent of the translucent sidebar.
-    var controlOpacity: CGFloat?
     let foreground: NSColor
     let title: NSColor
     let hover: NSColor
@@ -213,6 +211,13 @@ final class NowPlayingTrayView: NSView {
     /// tab can have a playing card too.
     private var agentKeys: [UUID: UUID] = [:]
     private var expanded = false
+    var sidebarVisible = false {
+        didSet { if expanded && sidebarVisible != oldValue { refreshControlGlass() } }
+    }
+    /// The opacity slider changes only the material, leaving the cards' palette alone.
+    var controlOpacity: CGFloat? {
+        didSet { if controlOpacity != oldValue { refreshControlGlass() } }
+    }
     /// Arc's cards or the island (Settings ▸ Tabs ▸ "Player with artwork", Discussion #761).
     private(set) var style: NowPlayingStyle = .arc
     private var layoutStyle: NowPlayingTrayLayout { style == .island ? NowPlayingIslandMetrics.tray : NowPlayingMetrics.tray }
@@ -282,10 +287,9 @@ final class NowPlayingTrayView: NSView {
     func setTheme(_ hex: String?, dark: Bool, tint: NowPlayingTint = .arc, ground: NSColor? = nil,
                   glass: (r: Double, g: Double, b: Double, a: Double)? = nil,
                   floatingGlass: (r: Double, g: Double, b: Double, a: Double)? = nil,
-                  controlOpacity: CGFloat?, retainingColorsFor incoming: Set<UUID> = []) {
+                  retainingColorsFor incoming: Set<UUID> = []) {
         colors = NowPlayingColors(themeColor: hex, dark: dark, tint: tint, ground: ground, glass: glass,
                                   floatingGlass: floatingGlass)
-        colors.controlOpacity = controlOpacity
         // The visibility observer may not have removed the returning tab's card yet.
         // Keep its old colours through the fade; surviving and newly made cards use the new palette.
         let onScreen = ui.nowPlaying.onScreen
@@ -560,7 +564,7 @@ final class NowPlayingTrayView: NSView {
         // The front card on top. Cards behind it show only their edge, and their buttons must not
         // take the hover meant for the front card's (tracking areas don't know what covers them).
         for (card, _, alpha) in frames.reversed() {
-            card.setControlGlass(visible: expanded && alpha > 0)
+            card.setControlGlass(visible: expanded && sidebarVisible && alpha > 0, opacity: controlOpacity)
             addSubview(card, positioned: .above, relativeTo: nil)
         }
         let front = frames.first?.0
@@ -595,6 +599,12 @@ final class NowPlayingTrayView: NSView {
     override func layout() {
         super.layout()
         place(animated: false)
+    }
+
+    private func refreshControlGlass() {
+        for card in cards.values {
+            card.setControlGlass(visible: expanded && sidebarVisible && card.alphaValue > 0, opacity: controlOpacity)
+        }
     }
 
     // MARK: Hover
@@ -867,8 +877,8 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
         }
     }
 
-    func setControlGlass(visible: Bool) {
-        fill.showsControlGlass = visible && model?.call == nil
+    func setControlGlass(visible: Bool, opacity: CGFloat?) {
+        fill.setControlGlass(visible: visible && model?.call == nil, opacity: opacity)
     }
 
     func apply(_ m: NowPlayingCardModel) {

@@ -14,6 +14,11 @@ cra://debug?nowPlaying=open
 until-log cra://debug?nowPlaying=state&label=expanded card island h=144 open=1 .*cover=full controls=glass@65$
 cra://debug?nowPlayingHits=glass
 expect-log island hits glass: cover=NowPlayingCoverView title=card artist=card times=card edge=card moves=0$
+# Keep the tray expanded across the slide so folding cannot mask an offscreen material.
+cra://action/toggleSidebar
+until-log cra://debug?nowPlaying=state&label=hidden card island h=144 open=1 .*cover=full$
+cra://action/toggleSidebar
+until-log cra://debug?nowPlaying=state&label=shown card island h=144 open=1 .*cover=full controls=glass@65$
 cra://debug?sidebarGlassOpacity=35
 until-log cra://debug?nowPlaying=state&label=dim card island h=144 open=1 .*cover=full controls=glass@35$
 # The glass follows the control setting on both sidebar materials.

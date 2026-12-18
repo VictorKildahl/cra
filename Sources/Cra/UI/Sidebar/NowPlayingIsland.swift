@@ -208,8 +208,8 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
 
     // MARK: Model
 
-    func setControlGlass(visible: Bool) {
-        fill.showsControlGlass = visible && model?.call == nil
+    func setControlGlass(visible: Bool, opacity: CGFloat?) {
+        fill.setControlGlass(visible: visible && model?.call == nil, opacity: opacity)
     }
 
     func apply(_ m: NowPlayingCardModel) {

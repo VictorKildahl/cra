@@ -25,8 +25,14 @@ final class NowPlayingFillView: NSView {
     private let controlGlass = SidebarControlGlass()
     private var reflection: CAGradientLayer?
     private var reflectionDark: Bool?
-    var showsControlGlass = false {
-        didSet { if showsControlGlass != oldValue { updateControlGlass() } }
+    private var showsControlGlass = false
+    private var controlOpacity: CGFloat?
+
+    func setControlGlass(visible: Bool, opacity: CGFloat?) {
+        guard showsControlGlass != visible || controlOpacity != opacity else { return }
+        showsControlGlass = visible
+        controlOpacity = opacity
+        updateControlGlass()
     }
 
     private var capture: CALayer?
@@ -137,11 +143,11 @@ final class NowPlayingFillView: NSView {
     // Keep the existing ground over the rows behind the player. The glass sits over that
     // ground and its tint, inside the click-through fill, below every button and label.
     private func updateControlGlass() {
-        guard controlGlass.background != nil || (showsControlGlass && colors.controlOpacity != nil) else { return }
+        guard controlGlass.background != nil || (showsControlGlass && controlOpacity != nil) else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        guard let opacity = colors.controlOpacity, !ReduceTransparency.shared.isOn else {
+        guard let opacity = controlOpacity, !ReduceTransparency.shared.isOn else {
             reflection?.removeFromSuperlayer()
             reflection = nil
             reflectionDark = nil
@@ -185,7 +191,7 @@ final class NowPlayingFillView: NSView {
         guard let reflection else { return }
         controlGlass.fit(to: bounds)
         let radius = superview?.layer?.cornerRadius ?? 0
-        if reflection.cornerRadius != radius, let opacity = colors.controlOpacity {
+        if reflection.cornerRadius != radius, let opacity = controlOpacity {
             controlGlass.show(in: self, opacity: opacity, dark: colors.isDark, cornerRadius: radius)
             reflection.cornerRadius = radius
         }
