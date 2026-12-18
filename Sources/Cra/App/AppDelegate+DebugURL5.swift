@@ -417,6 +417,12 @@ extension AppDelegate {
             CraLog.note("settings switches \(label): \(switches.count) macOS switches, \(switches.filter { $0.state == .on }.count) on")
             return true
         }
+        // maxReason=<label>: "max reason <label>: in view at 300-330 of 600, <why>", whether the open Max page shows why its
+        // switches can't turn on without scrolling (#1964); "none" while Apple Intelligence runs.
+        if let label = dict["maxReason"] {
+            CraLog.note(MaxReasonProbe.readout(label, height: settingsWindow?.contentView?.bounds.height ?? 0))
+            return true
+        }
         if let label = dict["webEngine"] {
             func views(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(views) }
             let menu = settingsWindow?.contentView.flatMap { root in

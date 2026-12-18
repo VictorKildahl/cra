@@ -4,8 +4,8 @@ import SwiftUI
 /// Arc's Max pane (Arc 1.171, Settings ▸ Max): one card, a row per feature with a picture in a
 /// white frame, its name, what it does and a switch, and a line under the card about where the
 /// data goes. Cra's features run on the Mac's own Apple Intelligence model, so that line says
-/// the model sends nothing (and, with Instant Links on, that its searches go to the search engine),
-/// or, while Apple Intelligence can't run, why and how to turn it on.
+/// the model sends nothing (and, with Instant Links on, that its searches go to the search engine).
+/// While Apple Intelligence can't run, "Enable Max" says why and how to turn it on (#1964).
 struct MaxPane: View {
     @Environment(SidebarStore.self) private var store
     private var service: TidyTabsService { TidyTabsService.shared }
@@ -30,7 +30,22 @@ struct MaxPane: View {
                                 Image(systemName: MaxPane.glyph).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
                                     .frame(width: 24, height: 24)
                                     .background(RoundedRectangle(cornerRadius: 5.5, style: .continuous).fill(Color(.sRGB, red: 0.22, green: 0.24, blue: 1)))
-                                Text("Enable Max").font(.system(size: 13))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Enable Max").font(.system(size: 13))
+                                    // Why the button and the switches below stay greyed, where they are pressed (#1964).
+                                    if let reason = MaxMasterSwitch.reason(service.status) {
+                                        Text(reason)
+                                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                            .maxReasonProbe(reason)
+                                        if service.status.canOpenSettings {
+                                            Button { service.openSystemSettings() } label: {
+                                                Text("Turn on Apple Intelligence in System Settings").font(.system(size: 11)).underline()
+                                            }
+                                            .buttonStyle(.link)
+                                        }
+                                    }
+                                }
                             }
                         } trailing: {
                             let on = MaxMasterSwitch.pressTurnsOn(features)
@@ -139,7 +154,7 @@ struct MaxPane: View {
                     if store.settings.notifyMe, available {
                         NotifyMeWatchList().padding(.top, 14)
                     }
-            MaxFooter(status: service.status, instantLinks: store.settings.instantLinks, chatGPT: store.settings.chatGPTInCommandBar) { service.openSystemSettings() }
+            MaxFooter(status: service.status, instantLinks: store.settings.instantLinks, chatGPT: store.settings.chatGPTInCommandBar)
                 .padding(.top, 14)
                 }
                 .padding(.horizontal, SettingsMetrics.paneInset)
@@ -158,20 +173,21 @@ struct MaxPane: View {
     }
 }
 
-/// Under the card, where Arc says Max sends data to its AI partners: what runs where, or why it
-/// can't and the way to System Settings ▸ Apple Intelligence & Siri.
+/// Under the card, where Arc says Max sends data to its AI partners: what runs where. Why Max can't run, and the way to
+/// System Settings ▸ Apple Intelligence & Siri, stand under "Enable Max" instead (#1964).
 private struct MaxFooter: View {
     let status: TidyTabsService.Status
     let instantLinks: Bool
     let chatGPT: Bool
-    let openSettings: () -> Void
 
     var body: some View {
         VStack(spacing: 3) {
-            Text(status.explanation)
-                .font(.system(size: 12)).foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            if let footnote = MaxMasterSwitch.footnote(status) {
+                Text(footnote)
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             // The searches Instant Links makes are the one thing that leaves the Mac.
             if status == .available, instantLinks {
                 Text("Instant Links sends what it searches for to your search engine, as a search would.")
@@ -185,12 +201,6 @@ private struct MaxFooter: View {
                     .font(.system(size: 12)).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-            }
-            if status.canOpenSettings {
-                Button(action: openSettings) {
-                    Text("Turn on Apple Intelligence in System Settings").font(.system(size: 12)).underline()
-                }
-                .buttonStyle(.link)
             }
         }
         .frame(maxWidth: .infinity)
@@ -502,4 +512,34 @@ private struct Flower: Shape {
         }
         return p
     }
+}
+
+/// Where the open Max page shows why its switches can't turn on, for `cra://debug?maxReason` (#1964): the reason sat under
+/// the card's eleven features, below the window's bottom edge, so the greyed switches looked broken.
+@MainActor
+enum MaxReasonProbe {
+    private(set) static var shown: (text: String, frame: CGRect)?
+    static func set(_ text: String, _ frame: CGRect) { shown = (text, frame) }
+    static func clear(_ text: String) { if shown?.text == text { shown = nil } }
+
+    /// "max reason <label>: in view|out of view|none, <text>", the reason's place in a page `height` points tall.
+    static func readout(_ label: String, height: CGFloat) -> String {
+        guard let shown else { return "max reason \(label): none" }
+        let place = shown.frame.minY >= 0 && shown.frame.maxY <= height ? "in view" : "out of view"
+        return "max reason \(label): \(place) at \(Int(shown.frame.minY))-\(Int(shown.frame.maxY)) of \(Int(height)), \(shown.text)"
+    }
+}
+
+private struct MaxReasonProbeModifier: ViewModifier {
+    let text: String
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { MaxReasonProbe.set(text, $0) }
+            .onDisappear { MaxReasonProbe.clear(text) }
+    }
+}
+
+extension View {
+    /// Records where this reason sits on the page for `MaxReasonProbe`.
+    func maxReasonProbe(_ text: String) -> some View { modifier(MaxReasonProbeModifier(text: text)) }
 }
