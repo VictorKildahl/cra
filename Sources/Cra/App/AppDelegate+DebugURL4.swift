@@ -236,6 +236,12 @@ extension AppDelegate {
             CraLog.note("library shown \(label): \(main.sidebarUI.libraryPage?.rawValue ?? "closed")")
             return true
         }
+        // libraryBoostSwitch=<label> (#1952): how many times a Boost row's switch has slid to its new state since launch.
+        // A switch that jumps (Reduce Motion, a row that was rebuilt) doesn't count.
+        if let label = dict["libraryBoostSwitch"] {
+            CraLog.note("library boost switch \(label): slides=\(BoostRowCell.debugSwitchSlides)")
+            return true
+        }
         // themeEditorShown=<label>: whether the theme editor (Edit Theme Color…) is open on the front window, and
         // for which space: "yes <title>" or "no".
         if let label = dict["themeEditorShown"] {

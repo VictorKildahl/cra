@@ -17,6 +17,9 @@ final class BoostRowCell: NSView, NSTextFieldDelegate {
     private let toggle = BoostSwitch()
     private var editor: NSTextField?
     private var boost: Boost?
+    /// Scenarios (cra://debug?libraryBoostSwitch): how many times a row's switch slid to its new state rather than
+    /// jumping there.
+    static var debugSwitchSlides = 0
     private var ink = NSColor.black
     private var hoverFill = NSColor.clear
     private var hovering = false { didSet { if hovering != oldValue { refresh() } } }
@@ -223,6 +226,7 @@ private final class BoostSwitch: NSView {
             layer?.removeAnimation(forKey: "backgroundColor")
         }
         if animate {
+            BoostRowCell.debugSwitchSlides += 1
             animateChange(on: knob, key: "position.x", from: oldX, to: knob.position.x)
             if let layer, let oldFill {
                 animateChange(on: layer, key: "backgroundColor", from: oldFill, to: fill)
