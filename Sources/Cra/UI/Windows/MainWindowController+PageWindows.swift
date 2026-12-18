@@ -556,7 +556,8 @@ extension MainWindowController {
     /// Masks a page that just grew from `from` to `to` (screen rects) down to the part it
     /// covered before, then opens the mask to the full page over the card's animation.
     private func revealPage(_ view: NSView, from: NSRect, to: NSRect, duration: TimeInterval, timing: CAMediaTimingFunction) {
-        guard duration > 0, let layer = view.layer else { return }
+        // A page cut corner by corner (#1819) keeps its mask; it shows at its full size at once.
+        guard duration > 0, let layer = view.layer, !LayerCorners.hasMask(layer) else { return }
         let shown = from.intersection(to)
         guard !shown.isEmpty, shown.width < to.width - 0.5 || shown.height < to.height - 0.5 else { return }
         let start = NSRect(x: shown.minX - to.minX, y: view.isFlipped ? to.maxY - shown.maxY : shown.minY - to.minY,
@@ -617,7 +618,12 @@ extension MainWindowController {
         let card = shell.contentContainer.frame
         let inset = min(shell.bounds.maxX - card.maxX, shell.bounds.maxY - card.maxY)
         let inside = layer.cornerRadius + inset >= windowRound - 0.5
-        return String(format: "pageRound=%.0f windowRound=%.0f inside=%d", layer.cornerRadius, windowRound, inside ? 1 : 0)
+        let base = String(format: "pageRound=%.0f windowRound=%.0f inside=%d", layer.cornerRadius, windowRound, inside ? 1 : 0)
+        // macOS 27 by a rounded screen corner (#1819): the corners one by one, top-left, top-right, bottom-left, bottom-right.
+        guard let c = shell.windowCorners, !c.isUniform else { return base }
+        let page = shell.cardRadii(for: card, uniform: layer.cornerRadius) ?? WindowCorners(uniform: Double(layer.cornerRadius))
+        func four(_ r: WindowCorners) -> String { String(format: "%.0f,%.0f,%.0f,%.0f", r.topLeft, r.topRight, r.bottomLeft, r.bottomRight) }
+        return base + " pageCorners=\(four(page)) windowCorners=\(four(c))"
     }
 
     /// Only the page corners that are card corners get rounded (a page docked beside
@@ -662,6 +668,12 @@ extension MainWindowController {
             if abs(page.maxX - body.maxX) < 0.5 { corners.insert(topRight) }
         }
         if layer.maskedCorners != corners { layer.maskedCorners = corners }
+        // On macOS 27 a card corner by a rounded screen corner rounds more, concentric with the window's (#1819).
+        if let radii = shell.cardRadii(for: body, uniform: radius) {
+            LayerCorners.apply(layer, radii: radii, corners: corners, flipped: cv.isFlipped)
+        } else if LayerCorners.hasMask(layer) {
+            layer.mask = nil
+        }
     }
 
     /// Edge to edge: a child window (page or DevTools) is not clipped by the main window, so
@@ -681,6 +693,12 @@ extension MainWindowController {
         }
         if layer.cornerRadius != radius { layer.cornerRadius = radius }
         if layer.maskedCorners != corners { layer.maskedCorners = corners }
+        // On macOS 27 each corner is the window's own there, rounder by a rounded screen corner (#1819).
+        if radius > 0, let windowCorners = shell.windowCorners, !windowCorners.isUniform {
+            LayerCorners.apply(layer, radii: windowCorners.meeting(rect, in: w, within: 0), corners: corners, flipped: flipped)
+        } else if LayerCorners.hasMask(layer) {
+            layer.mask = nil
+        }
     }
 
     /// Chromium lays its frameless window's content view out below a 22 pt title bar

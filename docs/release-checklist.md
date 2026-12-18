@@ -91,6 +91,13 @@ built release app with a test profile. Note anything that fails in the release's
 - **#400 (macOS 27 only):** a white page with DevTools docked right and set to dark, toolbar shown,
   Edge to edge on and off: no white shows at any corner of the page or DevTools. This Mac runs
   macOS 26, where the test stands in for 27 with AppKit's own window radius; ask the reporter to confirm.
+- **#1819 (macOS 27, PROLED MacBook Pro only):** push a Cra window into the screen's bottom-right corner, then the
+  bottom-left, at Arc's margin, a 3 pt margin and Edge to edge (with and without Rounded corners): the page's corner
+  there rounds with the window's, concentric with it, and the other three keep their round; nothing shows past the
+  window's corner, also in a split and with the sidebar docked (its card corner beside the sidebar stays as it was).
+  `cra://debug?windowState` adds `pageCorners=` and `windowCorners=` (top-left, top-right, bottom-left, bottom-right)
+  there. `WindowCornersTests` pins the decision; no Mac here runs macOS 27 or has those screen corners, so ask the
+  reporter (cryptoAlgorithm) to check it.
 - **#533 (macOS 27 only):** Cra alone on a second display playing a YouTube video with sound; click
   another app on the first display: the video keeps playing in its tab. Cover Cra's window with
   another app, or minimise it: the video goes to Picture in Picture. macOS 26 never called the window

@@ -3957,6 +3957,13 @@
 #1818  Packages/CraCore/Tests/CraCoreTests/SidebarPlayerCardsTests.swift::aVideoFromPictureInPictureKeepsItsCard  66cb5f62004d
 #1818  Tests/Scenarios/player-paused-tab-no-card.scenario  4803334c7b70
 #1818  Tests/Scenarios/player-title-row-fades.scenario  38939e2174b3
+#1819  Packages/CraCore/Tests/CraCoreTests/WindowCornersTests.swift::cornersAwayFromTheWindowsCornerKeepTheWindowsOwnRound  c5776be0d011
+#1819  Packages/CraCore/Tests/CraCoreTests/WindowCornersTests.swift::eachCornerIndependently  98b3edfaf9bd
+#1819  Packages/CraCore/Tests/CraCoreTests/WindowCornersTests.swift::edgeToEdgeTakesTheWindowsCorners  00600530b4e3
+#1819  Packages/CraCore/Tests/CraCoreTests/WindowCornersTests.swift::onlyTheCornerByTheScreensCornerRoundsMore  deb98cdf28e2
+#1819  Packages/CraCore/Tests/CraCoreTests/WindowCornersTests.swift::theWindowsOwnRoundIsItsLeast  8b8256ace9b1
+#1819  Packages/CraCore/Tests/CraCoreTests/WindowCornersTests.swift::windowsWithOneRadiusKeepTheCardAsItWas  aaf47cac1a4f
+#1819  Tests/Scenarios/page-corners-one-radius.scenario  5cc787665874
 #1820  Packages/CraCore/Tests/CraCoreTests/ProtectedMediaTests.swift::primeVideoPlaysInSafarisEngineUnlessTakenBackToChromium  8f0cfd64414f
 #1821  Packages/CraCore/Tests/CraCoreTests/FavoritesSharingTests.swift::copiesInEverySpaceBecomeOneTabWhenShared  755ff14e4fab
 #1821  Tests/Scenarios/favorites-shared-one-page.scenario  82ade8e543e4
