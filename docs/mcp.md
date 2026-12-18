@@ -283,6 +283,7 @@ personal data. Everything a page returns is marked untrusted.
 For shorter responses, pass `links=false` or `maxChars` (2–20,000 UTF-16 units) to `page_read` without a field ref.
 With `page_batch(compact=true)`, intermediate successes are omitted unless changes were explicitly requested. Failures and the last result are kept.
 Clients offering `capabilities.experimental["cra.payload"]` at initialization receive a `features` list there for enabled tools (`page_read.links`, `page_read.maxChars`, `page_batch.compact`).
+Paginated `page_read` results include `document` when available. Restart from zero if it changes between slices, even at the same URL.
 
 `page_read` with `selector` (mutually exclusive with `ref`, 1–2,048 UTF-8 bytes) scopes reading
 to one uniquely matched, renderable HTML container inside the main document's `<body>`, returning
