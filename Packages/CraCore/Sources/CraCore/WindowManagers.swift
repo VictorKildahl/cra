@@ -57,4 +57,16 @@ public enum WindowManagers {
     /// What such a window answers as its AXSubrole. yabai set the DevTools window, an AXDialog, to its 0.90 opacity
     /// and the empty Chrome window showed behind Cra's (#1008); AeroSpace keeps an AXUnknown window in no workspace.
     public static let unseenSubrole = "AXUnknown"
+
+    /// Whether yabai tiles a root, normal-level, movable window of `role` and `subrole` (`window_is_standard` in
+    /// src/window.c, `window_manager_create_and_add_window` in src/window_manager.c): only `AXStandardWindow` is
+    /// tiled unless a rule overrides it; `AXDialog` is still a real window (`yabaiSetsOpacity`) that yabai floats.
+    public static func yabaiTiles(role: String?, subrole: String?) -> Bool {
+        role == "AXWindow" && subrole == "AXStandardWindow"
+    }
+
+    /// What Cra's fixed-size Settings window answers as its AXSubrole (#1956): larger than yabai's 500×500
+    /// undersized threshold, so AppKit's default AXStandardWindow made yabai tile it into a BSP slot. Answering
+    /// AXDialog lets yabai auto-float it while keeping it a real window and holding it in AeroSpace's workspace.
+    public static let settingsSubrole = "AXDialog"
 }
