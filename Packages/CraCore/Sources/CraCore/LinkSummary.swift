@@ -169,7 +169,7 @@ public enum LinkSummaryFetchPolicy {
               parts.user == nil, parts.password == nil,
               LinkSummaryPolicy.canPreview(link: parsed), let host = parsed.host()?.lowercased() else { return nil }
         // Chromium accepts legacy hexadecimal and octal IPv4 forms. Reject ambiguous literals
-        // before CEF canonicalizes them to a private address after the initial host check.
+        // before Chromium canonicalizes them to a private address after the initial host check.
         let labels = host.trimmingCharacters(in: CharacterSet(charactersIn: ".")).split(separator: ".")
         let numeric = labels.allSatisfy { part in
             part.allSatisfy(\.isNumber) || (part.lowercased().hasPrefix("0x") && part.dropFirst(2).allSatisfy(\.isHexDigit))
@@ -480,7 +480,7 @@ public struct LinkSummaryRequest: Hashable, Sendable {
 
     public init(link: URL, profilePath: String?, httpsOnly: Bool, searchQuery: String?, language: String) {
         self.link = link
-        // CEF treats both nil and an empty profile path as its global Default context.
+        // The engine treats both nil and an empty profile path as the Default profile.
         self.profile = profilePath.flatMap { $0.isEmpty ? nil : .path($0) } ?? .default
         self.httpsOnly = httpsOnly
         self.searchQuery = searchQuery

@@ -1,9 +1,9 @@
 # Chromium engine: Cra on Chrome's own framework, without CEF
 
-Decided 13 Nov 2026. Cra moves from CEF to Chrome's own `//chrome:chrome_framework` with a thin layer of Cra's own
-code linked in. The Swift app and CraCore don't change: the layer is a second implementation of the bridge in
-`Sources/CraEngine/include/CraEngine.h`, in its own app build, and Cra switches over in one go once it does everything the
-CEF one does.
+Decided 13 Nov 2026, merged 15 Nov. Cra runs on Chrome's own `//chrome:chrome_framework` with a thin layer of Cra's
+own code linked in. The Swift app and CraCore drive it through the bridge in `Sources/CraEngine/include/CraEngine.h`,
+which the layer implements. Until the switch CEF implemented the same bridge; CEF builds were removed on 17 Dec 2026
+(#1793). Why, Steps and Before the switch ships are the plan as it was made; Status is the record.
 
 ## Why
 
@@ -24,11 +24,11 @@ CEF one does.
 - **The layer** (`engine/chromium/cra/`, copied into the tree as `//cra`): a `ChromeMainDelegate` and
   `ChromeContentBrowserClient` of Cra's own, the bridge's Objective-C classes, exported from the framework.
   `chrome/app/chrome_main.cc` takes Cra's delegate through one hook.
-- **Patches** (`engine/chromium/patches/`): the ones in `scripts/cef-patches` that change Chrome's own code come
-  along (extensions, fingerprinting, translate, keychain, freezing, live connections, spare pages, ...); the ones that
-  fix CEF become the layer's own code. Google's background services go with ungoogled-chromium's patches (BSD,
-  taken one by one); never Helium's (GPL-3.0; Cra is MIT). Chrome's security updaters stay on: CRLSet, PKI
-  metadata, Safe Browsing lists.
+- **Patches** (`engine/chromium/patches/`, applied in `series` order): Cra's changes to Chrome's own code
+  (extensions, fingerprinting, translate, keychain, freezing, live connections, spare pages, ...). The first were
+  ported from Cra's CEF patches; the ones that fixed CEF itself became the layer's own code. Google's background
+  services go with ungoogled-chromium's patches (BSD, taken one by one); never Helium's (GPL-3.0; Cra is MIT).
+  Chrome's security updaters stay on: CRLSet, PKI metadata, Safe Browsing lists.
 - **The hidden Browser's elements**: Chrome's views for a Browser are never seen, so Chrome's element tracker may
   not find them (its `BrowserView`, its toolbar's buttons). Chrome code that `CHECK`s it found one crashes Cra: Clear
   browsing data's Cancel did in 0.1.50 (`cra-browser-element-checks.patch`, scenario `clear-browsing-data-cancel`).
@@ -55,18 +55,17 @@ CEF let Cra drive Chromium: `CraEngineRuntime.initialize…` started it and `run
 framework `ChromeMain` owns the whole run, start to quit. So:
 
 - `Sources/Cra/App/main.swift` keeps its order. The part after `initialize…` (Chromium's handlers, the perf
-  recorder, `bootstrapIfNeeded`) moves into a block the bridge runs once Chromium is ready, and `runMessageLoop`
-  becomes `CraEngineMain`, which returns at quit; the CEF bridge runs the same block at once, so both engines take
-  the same main.swift.
+  recorder, `bootstrapIfNeeded`) moves into a block the bridge runs once Chromium is ready (`whenReady:`), and
+  `runMessageLoop` runs `CraEngineMain`, which returns at quit.
 - `CraApplication` subclasses Chrome's `BrowserCrApplication` and exists before `ChromeMain`, so Chrome uses it.
 - Chrome's `AppController` (NSApp's delegate) and main menu must not replace Cra's `AppDelegate` and menus: a hook
   in `ChromeBrowserMainPartsMac` skips them when Cra's parts are present.
 - The bridge's Objective-C classes live in the framework (`//cra`), exported in `framework.exports`; the SwiftPM
-  `CraEngine` target keeps `include/CraEngine.h` and, for this engine, only links Chrome's framework.
+  `CraEngine` target keeps `include/CraEngine.h` and only links Chrome's framework.
 
 ## Waiting on the bridge
 
-Fixes that need a signal CEF doesn't give Cra. Each is part of switching over, with its test.
+Fixes that needed a signal CEF didn't give Cra, made as part of switching over, each with its test.
 
 - **The sidebar player follows the media session (#411's follow-up), done on this branch 13 Nov 2026.** Arc's
   card holds the media session's status. The layer's `MediaSessionWatch` sends Chromium's `MediaSessionInfo`
@@ -80,9 +79,9 @@ Fixes that need a signal CEF doesn't give Cra. Each is part of switching over, w
     (`MediaSessionImpl::AddPlayer` clears its players), so the inactive state after a ding never removes a
     paused card.
 
-  On CEF and on WebKit pages the player still follows the audible state. Tests, locked to #411:
+  On WebKit pages the player still follows the audible state. Tests, locked to #411:
   `PlayerCardSessionTests`, the harness's `nowPlayingFollowsMediaSessionCase` and the scenario
-  `player-follows-session`, which runs only on the new engine (on CEF the ended card stays).
+  `player-follows-session`.
   Known difference from a plain reading of the issue: a page whose media session sets `playbackState`
   (YouTube) stays controllable through a ding, so its paused card shows playing during the ding, as Chrome's
   own media controls do.

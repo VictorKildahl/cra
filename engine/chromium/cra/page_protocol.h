@@ -1,6 +1,5 @@
-// A page's own DevTools protocol session, as CEF's SendDevToolsMessage gave the CEF bridge: what
-// -[CraBrowser sendDevToolsMethod:params:completion:] uses. Cra's own methods (Cra.*, which CEF answered in
-// scripts/cef-patches/freezing-vote.patch) are answered here, in the browser process, without the page.
+// A page's own DevTools protocol session: what -[CraBrowser sendDevToolsMethod:params:completion:] uses. Cra's
+// own methods (Cra.*) are answered here, in the browser process, without the page.
 #ifndef CRA_PAGE_PROTOCOL_H_
 #define CRA_PAGE_PROTOCOL_H_
 
@@ -93,7 +92,7 @@ class PageSession : public content::DevToolsAgentHostClient {
   scoped_refptr<content::DevToolsAgentHost> host_;
   ProtocolEvent events_;
   NSMutableDictionary<NSNumber*, ProtocolReply>* pending_;
-  int next_id_ = 100000;  // clear of ids Chromium's own clients use, as in the CEF bridge
+  int next_id_ = 100000;  // clear of ids Chromium's own clients use
   base::WeakPtrFactory<PageSession> weak_factory_{this};
 };
 

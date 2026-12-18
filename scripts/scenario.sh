@@ -357,8 +357,8 @@ if grep -qE '^(replace-app|info-plist-unreadable|helper-framework-gone)' "$FILE"
   # Made readable again by cleanup, so the copy can be looked at after the run.
   grep -q '^info-plist-unreadable$' "$FILE" && chmod 000 "$APP/Contents/Info.plist"
 fi
-# The physical path: /tmp is a link to /private/tmp, and CEF takes a profile's folder for one
-# outside root_cache_path through it (in-memory storage instead), so spaces on a profile need it.
+# The physical path: /tmp is a link to /private/tmp, and CEF took a profile's folder for one
+# outside root_cache_path through it (in-memory storage instead), so spaces on a profile needed it.
 # CRA_SCENARIO_DATA keeps the data folder for the next scenario (scripts/engine-migration.sh).
 if [ -n "${CRA_SCENARIO_DATA:-}" ]; then
   mkdir -p "$CRA_SCENARIO_DATA" && DATA="$(cd "$CRA_SCENARIO_DATA" && pwd -P)"
@@ -1134,7 +1134,7 @@ PY
   fi
 fi
 
-# A clean quit, within the CefShutdown watchdog.
+# A clean quit, within 20 s.
 if alive; then
   send "cra://debug?quit=1"
   for _ in $(seq 1 400); do alive || break; sleep 0.05; done

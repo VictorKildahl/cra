@@ -88,9 +88,9 @@ class Downloads : public ProfileManagerObserver,
     }
     item->AddObserver(this);
     // Chrome makes an item for every download in the profile's history as it starts, already finished: they
-    // aren't downloads of this session (CEF never reported them), and every one ran Cra's download flight
-    // (a profile with a hundred of them hung the app at launch). A new download starts in progress; an old one
-    // stays quiet until it runs again (resumed), and then reports through OnDownloadUpdated.
+    // aren't downloads of this session, and every one ran Cra's download flight (a profile with a hundred of them
+    // hung the app at launch). A new download starts in progress; an old one stays quiet until it runs again
+    // (resumed), and then reports through OnDownloadUpdated.
     if (item->GetState() == download::DownloadItem::IN_PROGRESS) {
       updated_(item, /*removed=*/false);
     } else {

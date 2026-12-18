@@ -586,7 +586,7 @@ final class PictureInPictureChrome {
     }
 
     /// Chromium's PiP widget: a floating NativeWidgetMac window titled
-    /// "Picture in Picture", neither one of ours nor CEF's CefNSWindow.
+    /// "Picture in Picture", not one of ours.
     private func chromiumWindow() -> NSWindow? {
         NSApp.windows.first { w in
             guard w.isVisible, w.level == .floating, overlays[ObjectIdentifier(w)] == nil, !(w is PictureInPictureOverlay) else { return false }

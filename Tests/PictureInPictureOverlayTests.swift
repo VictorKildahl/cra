@@ -5,7 +5,7 @@ import CraEngine
 /// a stand-in for Chromium's window, handed events made the way the window server makes them (a
 /// gesture CGEvent AppKit reads as a magnify, a continuous scroll with its phase) through the
 /// window's own `sendEvent`, so AppKit routes them to the view as it routes a trackpad's
-/// (`TestGesture`, which `cra://debug?pipPinch` uses too). No CEF: CraEngine and the rest of the
+/// (`TestGesture`, which `cra://debug?pipPinch` uses too). No Chromium: CraEngine and the rest of the
 /// app are stubbed (Tests/PictureInPictureSupport).
 @main
 enum PictureInPictureOverlayTests {

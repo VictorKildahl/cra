@@ -118,7 +118,7 @@ struct LinkHandlersView: View {
         reload()
     }
 
-    /// Every profile's sites, Default first. Empty on an engine without the list (CEF, or before #1103).
+    /// Every profile's sites, Default first. Empty on an engine without the list (before #1103).
     static func groups(store: SidebarStore) -> [Group] {
         guard CraEngineRuntime.responds(to: NSSelectorFromString("linkHandlersForProfile:")) else { return [] }
         let profiles: [(UUID?, String?)] = [(nil, nil)] + store.profiles.map { ($0.id, ExtensionStore.profilePath($0.directoryName)) }

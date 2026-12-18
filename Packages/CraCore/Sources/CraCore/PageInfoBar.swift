@@ -2,7 +2,7 @@ import Foundation
 
 /// One of Chrome's bars over a page ("<extension> started debugging this browser", GitHub #241), as the Chromium
 /// engine reports them (CraBrowser.infoBars): Cra draws them itself, since Chrome would draw them in its
-/// never-shown window. On CEF Chrome draws its own and none are reported.
+/// never-shown window.
 public struct PageInfoBar: Equatable, Sendable {
     public var id: Int
     public var message: String

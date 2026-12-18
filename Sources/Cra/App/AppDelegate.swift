@@ -498,7 +498,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    /// Saves, quits and starts again once this process is gone (the CEF profile is
+    /// Saves, quits and starts again once this process is gone (Chromium's profile is
     /// single-instance). A CRA_DATA_DIR instance is re-executed directly so it keeps
     /// its environment; an installed one goes through LaunchServices.
     func relaunch() {
@@ -1912,7 +1912,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "open":
             guard let url = q("url") else { break }
             // As for a link from another app (openExternalURL): its tab is what the window shows, so the bar
-            // that was waiting for a new tab goes. CEF's new page window took the bar's key and closed it anyway.
+            // that was waiting for a new tab goes. On CEF the new page's window took the bar's key and closed it anyway.
             if !background, !little, store.settings.startOnNewTab, let m = main, m.commandBar.isOpen, m.selectedTab == nil {
                 m.commandBar.close()
             }
@@ -2531,8 +2531,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
-    /// Keys the page let through (CEF OnKeyEvent). Anything we know runs here;
-    /// returning false lets CEF pass the key on to the menu bar (⌘Q, ⌘H…).
+    /// Keys the page let through (the bridge's KeyEvent). Anything we know runs here;
+    /// returning false lets the bridge pass the key on to the menu bar (⌘Q, ⌘H…).
     func handleUnhandledKey(_ event: NSEvent) -> Bool {
         if undoClosedTab(event) { return true }
         // Chromium's page view takes every key equivalent before the menu bar, ⌘ or not, and

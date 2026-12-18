@@ -1,5 +1,5 @@
 #!/bin/bash
-# Production preview lifecycle against controlled fetch/model boundaries, no CEF/model inference.
+# Production preview lifecycle against controlled fetch/model boundaries, no Chromium/model inference.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-link-summary-service.XXXXXX")"

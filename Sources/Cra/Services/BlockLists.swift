@@ -319,7 +319,7 @@ extension BlockLists {
                                             hiding: adRegions + builtInPageRules + sources.flatMap(\.hidingRules),
                                             rules: useNetwork ? DesktopNetworkRules.compile(domains: hosts, lines: lines) : [])
             // WebKit pages get the same network rules as content-blocker lists (WebKitContentBlocking). Chromium's
-            // limit of 30,000 isn't WebKit's, so they get the whole selection, on the CEF engine too.
+            // limit of 30,000 isn't WebKit's, so they get the whole selection.
             let webKitLists = WebKitContentRules.build(from: useNetwork ? candidate.rules : DesktopNetworkRules.compile(
                 domains: lines.isEmpty ? candidate.domains : CustomBlocklist.merged([base] + sources.map(\.plainDomains)), lines: lines))
             var active = candidate

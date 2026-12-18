@@ -135,6 +135,9 @@ and opening a site from 36 to 16 ms; and **tabs switch on the press**, as Arc do
 
 ### 2. A newer Chromium
 
+Done by 3: on Chrome's own framework Cra builds Chrome's stable tags itself, and `scripts/check-engine-update.sh`
+says when stable has a fix Cra lacks ([development.md](development.md)). The note from 13 Nov, when Cra was on CEF:
+
 13 Nov 2026: CEF has a 158 branch (8127, Chromium 158.0.8127.18, 10 Nov), still a beta engine; Cra takes
 stable CEF only (check-cef-update.sh, the release gate), so it waits for Chrome 158 stable unless Victor
 decides otherwise. Building it needs ~80 GB beside the 156 checkout (44 GB free that day; the plain
@@ -285,6 +288,9 @@ the edge, where a resting pointer sends nothing (`inFrontEventsBringTheMoves`; #
 timer).
 
 ### 3. Leave CEF (browser process, ~50 MB at 20 tabs; any Chromium version)
+
+Done: Cra runs on Chrome's own framework since 0.1.44, and CEF builds were removed on 17 Dec 2026 (#1793);
+[chromium-engine.md](chromium-engine.md) has the switch and its numbers. The plan as it was:
 
 Build Chrome's own framework with a thin Cra layer instead of CEF: one Chrome browser per profile
 and window instead of one per tab, no hidden toolbar per tab, and Cra picks its Chromium version

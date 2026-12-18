@@ -119,7 +119,7 @@ enum PageEngines {
     static func isInOwnFullscreen(_ browser: CraBrowser) -> Bool { (browser as? WebKitBrowser)?.isContentFullscreen == true }
 
     /// A page browser for `url` in the engine the rules pick. A popup host (`url` nil) takes its
-    /// opener's engine: WebKit can only hand a popup to a web view it made, CEF to a CraBrowser.
+    /// opener's engine: WebKit can only hand a popup to a web view it made, Chromium to a page of its own.
     /// `history`: the tab's saved back and forward list (PageHistory, #273); the page opens with
     /// it when it ends at `url` and that engine wrote it.
     /// `tab`: the tab the page is for, whose page may have been switched to WebKit for one video

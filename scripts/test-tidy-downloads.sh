@@ -1,5 +1,5 @@
 #!/bin/bash
-# Production download service and store with suspended inference; no CEF or windows.
+# Production download service and store with suspended inference; no Chromium or windows.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d /tmp/cra-tidy-downloads-tests.XXXXXX)"

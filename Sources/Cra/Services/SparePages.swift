@@ -2,14 +2,14 @@ import AppKit
 import CraEngine
 
 /// One Chromium page per profile made ahead, which the next tab that needs a page takes (SparePage
-/// in CraCore): the ~34 ms CEF spends making a page's window then falls between clicks, not on one.
-/// Shared by every window's BrowserManager. A spare has no delegate and no tab; its window stays
+/// in CraCore): the time Chromium spends making a page then falls between clicks, not on one.
+/// Shared by every window's BrowserManager. A spare has no delegate and no tab; it stays
 /// hidden and extensions don't see it (Cra.setSpare) until a tab takes it.
 @MainActor
 final class SparePages {
     static let shared = SparePages()
 
-    /// CRA_SPARE_PAGES=0 turns spares off (for measuring and for a CEF without Cra.setSpare).
+    /// CRA_SPARE_PAGES=0 turns spares off (for measuring).
     static let isEnabled = ProcessInfo.processInfo.environment["CRA_SPARE_PAGES"] != "0"
 
     private var spares: [String: CraBrowser] = [:]

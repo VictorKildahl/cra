@@ -141,7 +141,7 @@ CRA_EXPORT @interface CraSSLStatus : NSObject
 - (void)browser:(CraBrowser *)browser didUpdateDownload:(CraDownloadInfo *)download;
 /// Ask the user. `kinds` is a bitmask: 1 = camera, 2 = microphone,
 /// 4 = location, 8 = notifications, 16 = a type CraEngine has no bit for, and from
-/// 1 << 5 Chrome's other types (kPermissionKinds in engine/chromium/cra/permission_prompt.mm, worded by CraCore's
+/// 1 << 5 Chrome's other types (KindOf in engine/chromium/cra/permission_prompt.mm, worded by CraCore's
 /// PermissionPrompt).
 - (void)browser:(CraBrowser *)browser requestsPermissionForOrigin:(NSString *)origin kinds:(NSUInteger)kinds completion:(void (^)(BOOL allowed))completion;
 - (void)browserDidReceiveFocus:(CraBrowser *)browser;
@@ -288,7 +288,7 @@ CRA_EXPORT @interface CraSSLStatus : NSObject
 
 CRA_EXPORT @interface CraBrowser : NSObject
 @property (nonatomic, weak, nullable) id<CraBrowserDelegate> delegate;
-/// Embedded (Alloy) hosting: a plain NSView that owns the Chromium view. Put
+/// Embedded hosting: a plain NSView that owns the Chromium view. Put
 /// it in your hierarchy and size it; Chromium follows.
 @property (nonatomic, readonly) NSView *containerView;
 /// Chrome-style hosting (see +[CraEngineRuntime setChromeHosting:]): the page
@@ -544,7 +544,7 @@ CRA_EXPORT __attribute__((objc_runtime_name("CraCEFRuntime"))) @interface CraEng
 /// Experiment: a Chrome-style (extension-capable) Views window; the handler gets its NSWindow.
 + (void)spikeChromeWindowWithURL:(NSString *)url handler:(void (^)(NSWindow *))handler;
 /// Host pages as Chrome-style windows (Chrome extensions, Chrome's docked
-/// DevTools) instead of embedded Alloy views. Set before any browser exists.
+/// DevTools) instead of embedded views. Set before any browser exists.
 + (void)setChromeHosting:(BOOL)enabled;
 + (BOOL)chromeHosting;
 /// Whether pages can be made ahead for the next tab (SparePages).

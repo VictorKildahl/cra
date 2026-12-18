@@ -1,6 +1,6 @@
 #!/bin/bash
 # Docked child windows answer accessibility as parts of their parent window (#391); real
-# offscreen windows, no CEF, no accessibility permission, no input events.
+# offscreen windows, no Chromium, no accessibility permission, no input events.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d /tmp/cra-docked-ax-tests.XXXXXX)"

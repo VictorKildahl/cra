@@ -1,10 +1,9 @@
 import Foundation
 import CraEngine
 
-/// One preview page load. The engine stops at each redirect (`fetchPluginURL`, on CEF and on
-/// the Chromium engine alike); no next target is requested until LinkSummaryFetchPolicy has
-/// validated it, so a public link can't redirect the profile's cookies to a host on the Mac or
-/// the local network.
+/// One preview page load. The engine stops at each redirect (`fetchPluginURL`); no next target
+/// is requested until LinkSummaryFetchPolicy has validated it, so a public link can't redirect
+/// the profile's cookies to a host on the Mac or the local network.
 @MainActor
 final class LinkSummaryFetch {
     struct Page { var html: String; var url: URL }

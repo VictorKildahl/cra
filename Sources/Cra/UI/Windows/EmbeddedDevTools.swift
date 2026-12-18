@@ -3,8 +3,7 @@ import CraEngine
 
 /// A page's DevTools on the Chromium engine, laid out as Chrome lays them out in its own window: the frontend fills
 /// the page's area, docked on the side it picks, and the page lies over the room it leaves (DevToolsPlaceholder),
-/// so the frontend draws its own splitter, close button and dock menu (as on CEF, where the frontend docked over
-/// the area too, under the page's own window).
+/// so the frontend draws its own splitter, close button and dock menu.
 ///
 /// The page is a view in its card, and a window over the card would cover it, so the frontend comes into the card
 /// too, as a view under the page: one window, as in Chrome. Its views come out of the window the bridge keeps for
@@ -27,7 +26,7 @@ enum EmbeddedDevTools {
 
     private static let holders = NSMapTable<NSWindow, Holder>.weakToStrongObjects()
 
-    /// Whether `browser`'s DevTools go into its card: the engine's pages (the CEF bridge's are windows of their own).
+    /// Whether `browser`'s DevTools go into its card: the engine's pages (not WebKit's, nor a Chrome-style page's).
     static func applies(to browser: CraBrowser?) -> Bool {
         guard let browser else { return false }
         return browser.hostWindow == nil && !(browser is WebKitBrowser)

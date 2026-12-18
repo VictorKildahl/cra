@@ -1,6 +1,5 @@
 // Cra's permission prompt (chrome/browser/cra_permission_hook.h): Chrome's permission request manager makes one
-// for a page of Cra's instead of its bubble, and Cra's app asks (Arc's card over the page, GitHub #371), as the
-// CEF bridge's OnShowPermissionPrompt did.
+// for a page of Cra's instead of its bubble, and Cra's app asks (Arc's card over the page, GitHub #371).
 
 #include "cra/permission_prompt.h"
 
@@ -31,8 +30,8 @@ using permissions::RequestType;
 // The requests a Cra prompt is answering, while its Accept or Deny runs.
 const permissions::PermissionPrompt::Delegate* g_answering = nullptr;
 
-// Chrome's request types as CraEngine.h's `kinds` bits, the CEF bridge's kPermissionKinds: 1 camera, 2 microphone,
-// 4 location, 8 notifications, 16 a type with no bit, and from 1 << 5 Chrome's other types.
+// Chrome's request types as CraEngine.h's `kinds` bits: 1 camera, 2 microphone, 4 location, 8 notifications, 16 a
+// type with no bit, and from 1 << 5 Chrome's other types.
 NSUInteger KindOf(RequestType type) {
   switch (type) {
     case RequestType::kCameraStream:
@@ -98,7 +97,7 @@ NSUInteger KindOf(RequestType type) {
 // request waiting for good, so the page's promise never settled (GitHub #983), and counted it as ignored when the page
 // went: a few of those embargoed the site in the user's own tabs, which then read "denied" without anyone answering
 // (#982). The request is ignored at once (the page reads "default"), and the site's embargo record in the profile is
-// put back as it was, as the CEF bridge's CraIgnoreAgentPermission did.
+// put back as it was.
 void IgnoreForAgent(base::WeakPtr<permissions::PermissionPrompt::Delegate> requests) {
   if (!requests) {
     return;

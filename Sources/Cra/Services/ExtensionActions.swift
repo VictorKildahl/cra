@@ -84,7 +84,7 @@ final class ExtensionActions {
         } catch {
             placingOwnPopup = false
             NSLog("Cra: extension action %@ failed: %@", extensionID, String(describing: error))
-            // Off (CEF's TriggerAction patch says so too): nothing to fall back to.
+            // Off (Chromium's triggerAction says so too, below): nothing to fall back to.
             if case Failure.turnedOff = error { ExtensionStore.shared.reload(); return true }
             if case let Failure.protocolError(message) = error, message.contains("No enabled extension") {
                 ExtensionStore.shared.reload()
@@ -321,7 +321,7 @@ final class ExtensionActions {
     private var sidePanelRequestsAwaitingTabs: [ExtensionSidePanelRequest] = []
     private var resolvingPageTargets = false
 
-    /// Turns on Chromium's Extensions.actionUpdated (Cra's CEF patch): extensions' own icons
+    /// Turns on Chromium's Extensions.actionUpdated (extensions-action-updates.patch): extensions' own icons
     /// (chrome.action.setIcon), titles and badges, for every tab or for one, reach ExtensionStore.
     /// Chromium first reports what each extension has set so far.
     func watchActions(liveTabs: @escaping () -> [(tab: UUID, browser: CraBrowser)]) {

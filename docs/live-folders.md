@@ -95,10 +95,11 @@ session permissions and the provider API are documented in [Live folder plugins]
   navigated away from its PR stays in the folder; returning to an excluded PR removes it on the next
   refresh. A PR closed on GitHub was observed with a **Closed** subtitle and remained for at least a
   couple of minutes; its exact retention is still unknown. Cra keeps its existing closed-request delay.
-- Fetch: `+[CraEngineRuntime fetchPluginURL:headers:profilePath:completion:]`, a browser-side `CefURLRequest` on the
-  space's profile, so it carries that profile's cookies. The GitHub plugin runs one search per enabled
-  filter: `/pulls?q=…` with the JSON headers first, `/search?type=pullrequests` when that gives nothing it
-  can read. The reader accepts GitHub's JSON routes, embedded React data and the classic list.
+- Fetch: `+[CraEngineRuntime fetchPluginURL:headers:profilePath:completion:]`, a browser-side `SimpleURLLoader` on
+  the space's profile (`engine/chromium/cra/fetch.mm`), so it carries that profile's cookies. The GitHub
+  plugin runs one search per enabled filter: `/pulls?q=…` with the JSON headers first,
+  `/search?type=pullrequests` when that gives nothing it can read. The reader accepts GitHub's JSON
+  routes, embedded React data and the classic list.
   Whatever the answer carries, only open pull requests (drafts too) become items: a merged or closed
   one (`state`, `merged`, `mergedAt`, `closed`, or the classic list's merge/closed icon) is left out, so a
   pull request merged since the last refresh leaves after the 120 s grace (#523).

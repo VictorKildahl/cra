@@ -129,7 +129,7 @@ open class CraBrowser {
     /// "show" / "close" / "apply <action>", in the order Cra asked.
     public var devToolsRequests: [String] = []
     public func showDevTools() { hasDevTools = true; devToolsRequests.append("show") }
-    /// The frontend work asked of the next show (a panel, "inspect"); CEF clears it once done.
+    /// The frontend work asked of the next show (a panel, "inspect"); the engine clears it once done.
     public var devToolsAction: String?
     public func applyDevToolsAction() { devToolsRequests.append("apply \(devToolsAction ?? "")"); devToolsAction = nil }
     public func closeDevTools() { hasDevTools = false; devToolsRequests.append("close") }
@@ -197,7 +197,7 @@ open class CraBrowser {
         guard let index = replies.firstIndex(where: { $0.method == method }) else { fatalError("No pending \(method)") }
         replies.remove(at: index).completion(result, nil)
     }
-    /// Answers with a protocol error, as CEF does for a method it doesn't have.
+    /// Answers with a protocol error, as Chromium does for a method it doesn't have.
     public func fail(_ method: String, with error: String) {
         guard let index = replies.firstIndex(where: { $0.method == method }) else { fatalError("No pending \(method)") }
         replies.remove(at: index).completion(nil, error)

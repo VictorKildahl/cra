@@ -1,8 +1,8 @@
 import Foundation
 
 /// The search engine's own suggestions for what is typed. Arc takes them from Chromium's
-/// omnibox ("Chromium: Search Suggestion" / "Navigate Suggest"); CEF has no omnibox, so Cra
-/// asks the engine's suggest endpoint itself. They fill the command bar up to its five rows.
+/// omnibox ("Chromium: Search Suggestion" / "Navigate Suggest"); Cra's command bar isn't
+/// Chromium's omnibox, so Cra asks the engine's suggest endpoint itself. They fill the command bar up to its five rows.
 @MainActor
 final class SearchSuggestions {
     struct Item: Equatable {

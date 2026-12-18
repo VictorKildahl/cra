@@ -86,7 +86,8 @@ public struct TabSleepPolicy: Equatable, Sendable {
 
         public static func == (a: PassLog, b: PassLog) -> Bool { a.reason == b.reason && a.lines == b.lines }
 
-        /// A page the pass closed: discarded in place, or unloaded by a CEF that can't discard.
+        /// A page the pass closed: discarded in place, or unloaded when it wasn't (a split's copy, or Cra.discard
+        /// answered an error).
         public mutating func closed(host: String, hiddenFor: TimeInterval, discarded: Bool, processEnded: Bool) {
             pages.append((host, Int(max(hiddenFor, 0) / 60), discarded, processEnded))
         }

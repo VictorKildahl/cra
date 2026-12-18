@@ -1894,7 +1894,7 @@ extension FloatingSidebarTests {
     }
 }
 
-// Lightweight dependencies for compiling the production controller without CEF.
+// Lightweight dependencies for compiling the production controller without Chromium.
 // They provide layout/theme data only; lifecycle and animation code is not copied.
 /// cra.log, kept for the checks.
 enum CraLog {

@@ -69,7 +69,7 @@ enum PageProbe {
             let hidden = sequence(first: v, next: \.superview).contains { $0.isHidden }
             return "\(Int(v.frame.width))x\(Int(v.frame.height))\(hidden ? " hidden" : "")\(v.window == nil ? " no-window" : "")"
         }
-        // CEF's three views normally have the same size and visibility. Report that state
+        // A Chrome-style page's three views normally have the same size and visibility. Report that state
         // once (#597), but show each view if any differ.
         let readings = shown.dropFirst().allSatisfy { $0 == shown.first } ? shown.prefix(1) : shown[...]
         var s = "view=\(readings.joined(separator: ","))"

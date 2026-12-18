@@ -1,6 +1,5 @@
 # promise: #469
-# A frame belongs to this tab's card. On CEF the compositor and input view are siblings,
-# while the browser's placeholder stays hidden even when the page is on screen.
+# A frame belongs to this tab's card, and a parked tab's page draws in none.
 budget rss=900 stalls50=30
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
@@ -29,7 +28,7 @@ expect-log resumed \?n=first visible
 cra://debug?pageDrawn=back&tab=first
 expect-log page drawn back: inCard=1 drawn=1 view=0,0 [1-9][0-9]*x[1-9][0-9]* host=0,0 [0-9]+x[0-9]+
 
-# On CEF mouse events go to the input view above the compositor.
+# A click reaches the page through its view, as AppKit hit-tests it in the card.
 cra://debug?cdp=Runtime.evaluate&params={"expression":"window.__clicks=[];addEventListener('click',e=>window.__clicks.push(e.clientX+','+e.clientY));'listening'"}
 expect-log listening
 cra://debug?pageClick=back&x=100&y=100

@@ -447,7 +447,7 @@ extension ExtensionStore {
         folder == "Default" ? nil : AppPaths.chromiumCache.appendingPathComponent(folder, isDirectory: true).path
     }
 
-    /// Whether this engine can keep a shared extension installed (Chrome's management policy). CEF and engines from
+    /// Whether this engine can keep a shared extension installed (Chrome's management policy). Engines from
     /// before discussion #595 can't: Settings offers no sharing there.
     static var canShare: Bool { CraEngineRuntime.responds(to: #selector(CraEngineRuntime.setManagedExtensionIDs(_:))) }
 

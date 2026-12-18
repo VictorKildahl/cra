@@ -194,7 +194,7 @@ final class ExtensionsMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
             if CraEngineRuntime.responds(to: #selector(CraEngineRuntime.uninstallExtension(_:profilePath:))) {
                 uninstalled = CraEngineRuntime.uninstallExtension(e.extensionID, profilePath: ExtensionStore.profilePath(folder))
             } else if let page = page(), page.responds(to: #selector(CraBrowser.uninstallExtension(_:))) {
-                uninstalled = page.uninstallExtension(e.extensionID)   // CEF: one profile
+                uninstalled = page.uninstallExtension(e.extensionID)   // an older engine: one profile
             }
         }
         if !e.managedByChrome { ExtensionStore.shared.remove(e) }

@@ -1250,8 +1250,8 @@ extension AppDelegate {
         }
     }
 
-    /// Chromium puts its frames under the page's view. On CEF the compositor and input
-    /// view move into the card separately, leaving the browser's empty container behind.
+    /// Chromium puts its frames under the page's view, which the engine puts in the card
+    /// whole (its container view).
     private func pageDrawingReadout(for id: UUID?) -> String {
         guard let id, let runtime = main.browsers.runtime(for: id), let window = main.window,
               let pane = main.browsers.paneHost?(id), pane.window === window else { return "inCard=0 drawn=0" }

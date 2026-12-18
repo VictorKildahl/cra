@@ -226,7 +226,7 @@ extension LittleWindowController {
         func same(_ a: NSRect, _ b: NSRect) -> Bool {
             abs(a.minX - b.minX) < 1 && abs(a.minY - b.minY) < 1 && abs(a.width - b.width) < 1 && abs(a.height - b.height) < 1
         }
-        // The page's Chrome window (CEF), else its view in this window (the Chromium engine).
+        // The page's Chrome window (Chrome-style hosting), else its view in this window (the Chromium engine).
         let page: NSRect = {
             if let host = browser?.hostWindow { return host.parent === window ? host.frame : .zero }
             guard let view = browser?.containerView, view.window === window, !view.isHiddenOrHasHiddenAncestor else { return .zero }
@@ -235,8 +235,8 @@ extension LittleWindowController {
         var out = "peek=\(isPeek ? 1 : 0) parked=\(isParked ? 1 : 0) open=\(browser?.hasDevTools == true ? 1 : 0)"
         if let dev = browser?.devToolsWindow {
             let split = area.insetBy(dx: -1, dy: -1).contains(page) && (page.width < area.width - 1 || page.height < area.height - 1)
-            // Over the area with the page in its hole: Chrome's docked frontend in a window of its own (CEF), or in
-            // this window's card under the page's view (the engine, EmbeddedDevTools).
+            // Over the area with the page in its hole: Chrome's docked frontend in a window of its own (a Chrome-style
+            // page), or in this window's card under the page's view (the engine, EmbeddedDevTools).
             let holder = EmbeddedDevTools.holder(of: dev).flatMap { $0.window === window ? $0 : nil }
             let frame = holder.map { window.convertToScreen($0.convert($0.bounds, to: nil)) } ?? dev.frame
             let attached = holder != nil || dev.parent === window

@@ -28,7 +28,7 @@ until-log cra://debug?askOnPage=asked ask asked: enabled=true canAsk=true messag
 reject-log ask asked: .*height=48$
 
 # Find the complete verified plain quote and preserve the conversation. The found status is
-# from the current guarded DOM operation. CEF native Find clears window.getSelection(); the
+# from the current guarded DOM operation. Chromium's native Find clears window.getSelection(); the
 # separate full-literal native highlight/selection gate must remain open until observed.
 cra://debug?askFindQuote=1
 expect-log find generation=[0-9A-F-]+ identifier=[0-9]+ count=1 ordinal=1 final=true purpose=quote

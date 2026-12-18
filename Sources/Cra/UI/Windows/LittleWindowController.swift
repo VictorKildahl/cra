@@ -353,7 +353,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     var hasPage: Bool { !currentURL.isEmpty && currentURL != "about:blank" }
 
     /// `url` nil makes a popup host: the browser adopts the next window.open
-    /// CEF hands it (see `CraBrowserDelegate.browser:popupHostForURL:`).
+    /// Chromium hands it (see `CraBrowserDelegate.browser:popupHostForURL:`).
     /// `opener` is the page a link or popup came from; `fromTab` the tab a Peek came from, or a container's tab whose
     /// ⌥⌘-clicked link the window opens (#1751): it takes that tab's profile and container.
     /// `space` is the space a cra://open asked for (#168).
@@ -568,7 +568,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
 
     func attach(_ b: CraBrowser) {
         browser = b
-        // Embedded (Alloy) hosting: the Chromium view lives inside the page area.
+        // Embedded hosting: the page's view lives inside the page area.
         // Chrome-style hosting delivers a window later (-browser:didCreateHostWindow:).
         let v = b.containerView
         v.frame = shell.page.bounds
@@ -603,7 +603,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         w.backgroundColor = .clear
         ChromiumChildFullscreen.attach(w)
         w.contentView?.isHidden = false   // a background tab's page (MainWindowController hides it)
-        // CEF hands the page window over at its own small frame: shown during a Peek's open it
+        // CEF handed the page window over at its own small frame: shown during a Peek's open it
         // flashed as a black block in the corner.
         // A Peek waiting on its tab shows it when it is back (unparkPeek).
         if openingPeek || isParked || isCard { w.contentView?.isHidden = true }
