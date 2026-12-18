@@ -380,6 +380,7 @@ final class SidebarView: NSView {
             bannerHost.colors = colors
             let shown = theme.shown
             bannerHost.themeColor = shown.accent ?? shown.colors.first
+            bannerHost.themeColors = shown.colors
             // Under the translucent sidebar the player is glass too, whatever its tint: the sidebar's own layers at
             // its bottom over a capture of what is behind the window (NowPlayingTint.glassOverlay). In the auto-hiding
             // sidebar's panel, the panel's own layers over its material instead (#1114).
@@ -833,7 +834,9 @@ final class SidebarView: NSView {
         let dockH: CGFloat = 36
         dock.frame = NSRect(x: 10, y: b.height - 6 - dockH, width: b.width - 20, height: dockH)
         let bannerTop = b.height - 6 - dockH - 8 - bannerHeight
-        bannerHost.frame = NSRect(x: 0, y: bannerTop, width: b.width, height: bannerHeight)
+        // The update pill's view reaches up over the list by its open card's rise; only the pill takes room (#2002).
+        let overhang = UpdateBannerView.overhang
+        bannerHost.frame = NSRect(x: 0, y: bannerTop - overhang, width: b.width, height: bannerHeight + overhang)
         // The player rests where the list ends and takes that room from it; opened, it grows over the list.
         player.frame = NSRect(x: 0, y: th, width: b.width, height: max(0, bannerTop - th))
         let listBottom = bannerTop - player.restHeight

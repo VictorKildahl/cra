@@ -31,7 +31,7 @@ public enum UpdatedCardRow: String, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .whatsNew: "What’s new"
+        case .whatsNew: "See What’s New"
         case .star: "Star on GitHub"
         case .sponsor: "Sponsor Cra"
         }
@@ -53,10 +53,18 @@ public enum UpdatedCardRow: String, CaseIterable, Sendable {
         settings.space(forTypedURL: url)
     }
 
-    /// The card's height for its rows: the title band, then 31.7 pt a row (Arc's 102 pt card
-    /// with two).
+    /// The card's title (Arc's newer black card, #2002).
+    public static let cardTitle = "Update Complete!"
+    /// The title's band, its hairline, and how far apart the rows are (Arc's newer card: 80 pt with two rows, #2002).
+    public static let titleBand: Double = 24
+    public static let rowPitch: Double = 24
+    /// Where the first row's middle sits below the card's top.
+    public static let firstRowMiddle: Double = 40.5
+
+    /// The card's height for its rows: the title band and its hairline, 24 pt a row and a little room below them
+    /// (Arc's newer card is 80 pt with two). The white card with a heart Cra had before was 102 with two, 31.7 a row.
     public static func cardHeight(rows: Int) -> Double {
-        102 + Double(max(0, rows - 2)) * 31.7
+        32 + Double(max(0, rows)) * rowPitch
     }
 }
 
