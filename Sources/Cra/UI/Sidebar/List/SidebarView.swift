@@ -2263,14 +2263,16 @@ final class SpaceDockView: NSView {
         SidebarCreationMenuColors(ArcMenuTones(theme: store.focusedSpace(window: ui.windowID).theme.shown, dark: SystemAppearance.shared.isDark))
     }
 
-    /// For scenarios (#822): the colours the + menu opens with, as sRGB hex.
+    /// For scenarios (#822, #1971): the colours the + menu opens with, as sRGB hex.
     func debugCreationMenuColors() -> String {
         func hex(_ c: NSColor) -> String {
             let s = c.usingColorSpace(.sRGB) ?? c
-            return String(format: "#%02X%02X%02X", Int(s.redComponent * 255 + 0.5), Int(s.greenComponent * 255 + 0.5), Int(s.blueComponent * 255 + 0.5))
+            func byte(_ v: CGFloat) -> Int { min(255, max(0, Int(v * 255 + 0.5))) }
+            return String(format: "#%02X%02X%02X", byte(s.redComponent), byte(s.greenComponent), byte(s.blueComponent))
         }
         let c = creationMenuColors()
         return "fill=\(hex(c.fill)) ink=\(hex(c.ink)) disabled=\(hex(c.disabled)) dark=\(SystemAppearance.shared.isDark ? 1 : 0)"
+            + " shortcut=\(hex(c.shortcut))"
     }
 
     private func toggleCreationMenu() {

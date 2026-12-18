@@ -5,9 +5,11 @@ import Foundation
 /// from Arc 1.172.1's binary). Arc stores that palette per space (StorableSidebar.json
 /// `semanticColorPalette.appearanceBased`); each slot is the primary palette (shadedDark, midTone,
 /// tintedLight) or a mix of it with white or black, fitted to Arc's stored values (exact to 1/255
-/// except focus, hover and the light subtitle, within 9/255), and checked live on Arc's default blue
-/// space (dark scheme). Arc puts them on the page without touching its DOM (no inline style, no
-/// <style>); Cra adopts a stylesheet from its isolated world, which the page's markup doesn't show.
+/// except focus and hover, within 9/255), and checked live on Arc's default blue space (dark scheme).
+/// The light subtitle is white mixed 0.4 with shadedDark, exact on a gold and a blue space (#1971); an
+/// earlier fit (black mixed with tintedLight) only matched the gold one and turned pale spaces grey.
+/// Arc puts them on the page without touching its DOM (no inline style, no <style>); Cra adopts a
+/// stylesheet from its isolated world, which the page's markup doesn't show.
 public enum ArcThemeData {
     public struct Color: Equatable, Sendable {
         public var rgb: RGB
@@ -34,7 +36,7 @@ public enum ArcThemeData {
             ]
         }
         return [
-            ("title", Color(k.mixed(with: sd, 0.3))), ("subtitle", Color(k.mixed(with: tl, 0.782))),
+            ("title", Color(k.mixed(with: sd, 0.3))), ("subtitle", Color(w.mixed(with: sd, 0.4))),
             ("background", Color(w.mixed(with: sd, 0.105))), ("backgroundExtra", Color(w.mixed(with: sd, 0.01))),
             ("foregroundPrimary", Color(shaded)), ("foregroundSecondary", Color(mid)), ("foregroundTertiary", Color(tl)),
             ("focus", Color(w.mixed(with: sd, 0.523))), ("hover", Color(w.mixed(with: sd, 0.209))),
