@@ -30,6 +30,7 @@ final class PaneToolbarView: NSView {
         var canGoForward = false
         var isLoading = false
         var url = ""
+        var lead = ""
         var host = ""
         var path = ""
         var sidebarVisible = true
@@ -259,10 +260,11 @@ final class PaneToolbarView: NSView {
             let human = SuggestionEngine.humanURL(t.url)
             // The host as people read it: Cyrillic, not Punycode (IDNDisplay, #1148).
             m.host = AppSettings.siteKey(for: t.url).map(IDNDisplay.host) ?? human
-            // Arc shows the host only unless "Show Full URL" is on (#88).
-            m.path = store.settings.toolbarShowsFullURL && human.hasPrefix(m.host) ? String(human.dropFirst(m.host.count)) : ""
+            // Arc shows the host only unless "Show Full URL" is on (#88); then the whole address, scheme included (#2000).
+            let address = ToolbarAddressText.make(url: t.url, host: m.host, showsFullURL: store.settings.toolbarShowsFullURL)
+            (m.lead, m.host, m.path) = (address.lead, address.host, address.path)
             // An easel's bar shows its name (Arc 1.172.1).
-            if Easel.id(fromURL: t.url) != nil { m.host = item.displayTitle; m.path = "" }
+            if Easel.id(fromURL: t.url) != nil { m.lead = ""; m.host = item.displayTitle; m.path = "" }
         }
         m.protectedMedia = m.tabID.flatMap { ui.navState(for: $0).protectedMedia }
         m.translation = m.tabID.flatMap { ui.navState(for: $0).translation }
@@ -695,7 +697,7 @@ final class PaneToolbarView: NSView {
             placeholderLabel.isHidden = true
             // Arc's developer URL has no hover fill (it edits in place on a click).
             let urlHover = m.kind == .developer ? NSColor.clear : m.urlHover
-            urlButton.show(host: m.host, path: m.path, url: m.url, developer: m.kind == .developer,
+            urlButton.show(lead: m.lead, host: m.host, path: m.path, url: m.url, developer: m.kind == .developer,
                            fg: m.fg, fgDim: m.fgDim, hover: urlHover, copyHover: m.hover, tabID: m.tabID)
             urlButton.selection = m.selection
         case .noTab, .emptyPane:
@@ -1406,7 +1408,7 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
     /// What the address reads, for scenarios (#1148).
     var shownText: String { label.stringValue }
 
-    func show(host: String, path: String, url: String, developer: Bool, fg: NSColor, fgDim: NSColor, hover: NSColor,
+    func show(lead: String = "", host: String, path: String, url: String, developer: Bool, fg: NSColor, fgDim: NSColor, hover: NSColor,
               copyHover: NSColor, tabID: UUID? = nil) {
         self.developer = developer
         self.tabID = tabID
@@ -1435,7 +1437,8 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         } else {
             icon.image = SidebarSymbols.image("link", size: 12, weight: .medium)
             icon.contentTintColor = fgDim
-            let s = NSMutableAttributedString(string: host, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: fg])
+            let s = NSMutableAttributedString(string: lead, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: fgDim])
+            s.append(NSAttributedString(string: host, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: fg]))
             s.append(NSAttributedString(string: path, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: fgDim]))
             label.attributedStringValue = s
         }

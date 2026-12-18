@@ -1,0 +1,15 @@
+# promise: #2000
+# With Show Full URL on, the toolbar reads the whole address, scheme, port, path and query, and a Chromium page reads
+# under cra://. It read the command bar's short form (127.0.0.1:port/page.html?n=full, and "extensions" alone for
+# cra://extensions). Which runs it is split into is CraCore ToolbarAddressText (ToolbarAddressTextTests).
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "toolbarShowsFullURL": true}
+cra://open?url=${PAGE}?n=full
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?toolbarAddressEdit=shows
+expect-log toolbar address shows: http://127\.0\.0\.1:[0-9]+/[^ ]*\?n=full$
+cra://open?url=chrome://extensions
+wait 2
+cra://debug?toolbarAddressEdit=shows
+expect-log toolbar address shows: cra://extensions/?$
