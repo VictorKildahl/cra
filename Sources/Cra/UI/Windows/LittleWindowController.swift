@@ -164,6 +164,22 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     let actions = LittleWindowActions()
     let commandBar: CommandBarController
     var browser: CraBrowser?
+    /// The page's view this window hid as Cra hid, shown again as Cra unhides (#1912).
+    private weak var pageHiddenWithApp: NSView?
+
+    /// Hides the page's view as Cra hides, so it stops drawing and its document is hidden, and shows it again as Cra
+    /// unhides; a view something else hid in between stays as it is (AppHiddenPages, #1912).
+    private func appHiddenChanged(_ hidden: Bool) {
+        if hidden {
+            guard let v = browser?.containerView, !v.isHidden,
+                  AppHiddenPages.viewHidden(appHidden: true, inOwnSpace: false) else { return }
+            v.isHidden = true
+            pageHiddenWithApp = v
+        } else if let v = pageHiddenWithApp {
+            pageHiddenWithApp = nil
+            if v === browser?.containerView { v.isHidden = false }
+        }
+    }
     var handoff: AgentHandoffSession?
     private(set) var isHandoff = false
     /// The page (a video) is in element fullscreen; the shell drops the bar for it.
@@ -386,11 +402,13 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         // Tab (with Full Keyboard Access) reaches a Peek's bar buttons as they are now (ToolbarKeyboard).
         window.autorecalculatesKeyViewLoop = true
         if parent != nil {
-            // Arc's Peek is a card: no title bar or traffic lights, 8 pt corners, a shadow.
+            // Arc's Peek is a card: no title bar or traffic lights, 8 pt corners, a soft shadow with no line round it.
+            // The window server's shadow drew a black line round the card (and a white one inside it over a dark
+            // page), so the dim panel behind the card casts Arc's instead (PeekDimPanel.castShadow, #2005).
             shell.isPeek = true
             window.isOpaque = false
             window.backgroundColor = .clear
-            window.hasShadow = true
+            window.hasShadow = false
             let bar = PeekBarView(state: state)
             bar.onBack = { [weak self] in self?.browser?.goBack() }
             bar.onForward = { [weak self] in self?.browser?.goForward() }
@@ -478,6 +496,12 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         }
         NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.commandBarCraLeft() }
+        }
+        // Cra hidden (⌘H): the page stops drawing, as a browser window's do (AppHiddenPages, #1912).
+        for (name, hidden) in [(NSApplication.didHideNotification, true), (NSApplication.willUnhideNotification, false)] {
+            NotificationCenter.default.addObserver(forName: name, object: NSApp, queue: nil) { [weak self] _ in
+                MainActor.assumeIsolated { self?.appHiddenChanged(hidden) }
+            }
         }
         commandBar.onNoticeSettings = { [weak self] in self?.app.showSettingsWindow(on: SettingsPlace(.profiles)) }
         commandBar.onNoticeLearnMore = { [weak self] in self?.app.openInNormalWindow(MainWindowController.privacyPage) }

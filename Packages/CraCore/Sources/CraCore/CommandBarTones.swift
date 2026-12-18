@@ -4,7 +4,8 @@ import Foundation
 /// window's palette). Measured live on Arc 1.172.1 (9 Nov 2026, offline Arc, sRGB, Mac in Dark mode): the
 /// bar uses the semantic palette of its own appearance, dark over a light space too. The selected row is
 /// the palette's `focus` colour: (121,104,33) on a gold space, (70,77,219) on Arc's default theme, which
-/// both fit `focus` at 0.86 over the panel where it sits on the page (≈ 28 grey) within 8/255.
+/// both fit `focus` at 0.86 over the panel where it sits on the page (≈ 28 grey) within 3/255 since `focus` is Arc's own mix
+/// (#1971; 8/255 before).
 /// The info badge right of the empty field is filled with `backgroundExtra` ((17,13,0), (5,6,39)).
 public struct CommandBarTones: Equatable, Sendable {
     public var selection: ArcThemeData.Color

@@ -17,9 +17,13 @@ permissions:
   pull-requests: write
   statuses: write
 
-# Two signatures at once would both rewrite cla.json.
+# Two signatures at once would both rewrite cla.json, so signatures wait for each other. A check or a recheck only reads
+# it and waits only for its own pull request's runs: GitHub keeps one waiting run per group and cancels the one before,
+# so with one group for all, five rechecks posted in a row cancelled four of them (18 Dec 2026).
 concurrency:
-  group: cla
+  group: >-
+    cla-${{ github.event_name == 'issue_comment' && contains(github.event.comment.body, 'I hereby sign the CLA')
+    && 'sign' || format('pr-{0}', github.event.pull_request.number || github.event.issue.number) }}
   cancel-in-progress: false
 
 jobs:

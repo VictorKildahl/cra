@@ -7,6 +7,9 @@ on:
     paths-ignore: ['**.md', 'docs/**', 'LICENSE']
   pull_request:
     paths-ignore: ['**.md', 'docs/**', 'LICENSE']
+  # Once a day main runs every job, the Intel build among them, whatever changed (a run with no base runs everything).
+  schedule:
+    - cron: '17 3 * * *'
 
 # On main a run finishes even when the next push comes (that one waits, and only the newest waiting push runs): a
 # cancelled run saves none of its caches, so the next one compiled the harnesses and CraCore again and took 9-12 min
@@ -44,7 +47,9 @@ jobs:
           if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             all >> "$GITHUB_OUTPUT"; exit 0
           fi
-          git diff --name-only "$BASE" HEAD | tee /dev/stderr | scripts/ci-changes.sh >> "$GITHUB_OUTPUT"
+          # Code for one CPU only (#if arch(…)) in any file builds Intel too.
+          ARCH_CODE=$(git diff -G'arch\((x86_64|arm64)\)' --name-only "$BASE" HEAD | head -1)
+          git diff --name-only "$BASE" HEAD | tee /dev/stderr | ARCH_CODE="$ARCH_CODE" scripts/ci-changes.sh >> "$GITHUB_OUTPUT"
 
   test:
     name: Tests
@@ -407,11 +412,12 @@ jobs:
 
   build-intel:
     name: Build Cra.app (Intel)
-    # Every release ships an Intel copy too (scripts/release.sh), cross-compiled on this runner. On main after every
-    # change to the app; on a pull request only when it touches what can build on one CPU and not the other (Swift and
-    # resources build the same for both), which saves a scarce macOS runner on most pull requests.
+    # Every release ships an Intel copy too (scripts/release.sh), cross-compiled on this runner. Only when a change
+    # touches what can build on one CPU and not the other (the engine, its bridge, the build scripts, #if arch(…)):
+    # Swift and resources build the same for both. The daily scheduled run builds it whatever changed, so a break
+    # shows within a day and long before a release.
     needs: changes
-    if: needs.changes.outputs.app == 'true' && (github.event_name == 'push' || needs.changes.outputs.arch == 'true')
+    if: needs.changes.outputs.app == 'true' && needs.changes.outputs.arch == 'true'
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7

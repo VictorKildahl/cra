@@ -111,6 +111,12 @@ for either app use the same issue forms, which ask which app it is.
    have caught comes with that test ([docs/development.md](docs/development.md#tests)).
 4. Don't touch the release pipeline, signing or the engine pin unless that's the point of
    the PR. Releases are cut by the maintainer.
+5. A speed-up says how much: the number before and after, on the same data, and how it was
+   measured. Without one a review can't weigh it against what it changes.
+6. Link the issue as "For #123". An issue stays open until the release that ships its fix,
+   and the maintainer closes it then, so "Fixes #123" gets edited out before merging.
+7. Sign the [CLA](CLA.md) once: the bot asks on your first PR. Post its sentence alone in a
+   comment of its own; a comment with anything else in it doesn't count.
 
 [docs/reviewing.md](docs/reviewing.md) lists what a review checks, so you can check it first.
 
