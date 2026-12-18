@@ -252,6 +252,7 @@ public enum MCPAgentSetup {
             var line = raw.trimmingCharacters(in: .whitespaces)
             guard line.hasPrefix("[") else { return nil }
             line = tomlUncommented(line).trimmingCharacters(in: .whitespaces)
+            guard line.hasSuffix("]") else { return nil }
             let inner = line.trimmingCharacters(in: CharacterSet(charactersIn: "[] "))
             let name = inner.split(separator: ".").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " \"'")) }.joined(separator: ".")
             return (index, name)
@@ -298,17 +299,21 @@ public enum MCPAgentSetup {
     /// The table's key lines other than `dropping`, a multi-line array value skipped whole.
     private static func tomlKeysKept(_ body: [String], dropping: Set<String>) -> [String] {
         var kept: [String] = []
-        var skippingArray = false
+        var skippedArray: String?
         for line in body {
-            if skippingArray {
-                if line.contains("]") { skippingArray = false }
+            if var buffer = skippedArray {
+                buffer += "\n" + line
+                skippedArray = tomlArrayClosed(buffer) ? nil : buffer
                 continue
             }
-            let key = line.split(separator: "=", maxSplits: 1).first?.trimmingCharacters(in: CharacterSet(charactersIn: " \t\"'")) ?? ""
-            if line.contains("="), dropping.contains(key) {
-                let value = line.split(separator: "=", maxSplits: 1).last.map(String.init) ?? ""
-                skippingArray = value.contains("[") && !value.contains("]")
-                continue
+            let parts = tomlUncommented(line).split(separator: "=", maxSplits: 1)
+            if parts.count == 2 {
+                let key = parts[0].trimmingCharacters(in: CharacterSet(charactersIn: " \t\"'"))
+                if dropping.contains(key) {
+                    let value = String(parts[1]).trimmingCharacters(in: .whitespaces)
+                    if value.hasPrefix("["), !tomlArrayClosed(value) { skippedArray = value }
+                    continue
+                }
             }
             kept.append(line)
         }
@@ -319,7 +324,7 @@ public enum MCPAgentSetup {
     private static func tomlValue(_ key: String, in body: String) -> String? {
         let lines = body.components(separatedBy: "\n")
         for (i, line) in lines.enumerated() {
-            let parts = line.split(separator: "=", maxSplits: 1)
+            let parts = tomlUncommented(line).split(separator: "=", maxSplits: 1)
             guard parts.count == 2, parts[0].trimmingCharacters(in: CharacterSet(charactersIn: " \t\"'")) == key else { continue }
             var value = String(parts[1]).trimmingCharacters(in: .whitespaces)
             var next = i + 1
@@ -334,10 +339,16 @@ public enum MCPAgentSetup {
     private static func tomlArrayClosed(_ value: String) -> Bool {
         var scanner = Substring(value)
         scanner.removeFirst()
+        var depth = 1
         while let c = scanner.first {
             if c == "\"" || c == "'" { guard tomlTakeString(&scanner) != nil else { return false }; continue }
-            if c == "]" { return true }
+            if c == "#" { scanner = scanner.drop { $0 != "\n" }; continue }
             scanner.removeFirst()
+            if c == "[" { depth += 1 }
+            else if c == "]" {
+                depth -= 1
+                if depth == 0 { return true }
+            }
         }
         return false
     }

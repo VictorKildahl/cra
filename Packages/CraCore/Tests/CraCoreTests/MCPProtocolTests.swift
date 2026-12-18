@@ -536,11 +536,15 @@ struct MCPProtocolTests {
 
         let wait = try #require(MCPProtocol.tools.first { $0["name"] as? String == "page_wait" })
         let waitProps = try #require((wait["inputSchema"] as? [String: Any])?["properties"] as? [String: [String: Any]])
+        #expect(waitProps["text"]?["type"] as? String == "string")
         #expect(waitProps["notText"]?["type"] as? String == "string")
         #expect(waitProps["title"]?["type"] as? String == "string")
-        #expect(MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "notText": "Loading...", "title": "Dashboard"]))
+        #expect(waitProps["url"]?["type"] as? String == "string")
+        #expect(MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "text": "Ready", "notText": "Loading...", "title": "Dashboard", "url": "https://example.com/"]))
+        #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "text": ""]) == "text must not be empty.")
         #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "notText": ""]) == "notText must not be empty.")
         #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "title": ""]) == "title must not be empty.")
+        #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "url": ""]) == "url must not be empty.")
     }
 
     @Test func schemaMaxLengthMatchesValidatorAcrossAllTools() throws {
