@@ -131,7 +131,8 @@ final class ExtensionActions {
         let popup = NSApp.windows.first(where: { candidate in
             guard !before.visible.contains(ObjectIdentifier(candidate)),
                   let owner = sourceHost?.parent ?? candidate.parent?.parent,
-                  ExtensionPopupPlacement.window(owner.frame, holds: anchor) else { return false }
+                  // A Peek's page: its card, or the browser window it floats over, where its pins are (#1975).
+                  ExtensionPopupPlacement.windows(sequence(first: owner, next: \.parent).map(\.frame), hold: anchor) else { return false }
             return ExtensionPopupCandidate.matches(candidate, owner: owner, sourceHost: sourceHost,
                                                    isPageHost: CraCEFRuntime.isPageWindow)
         })

@@ -2062,7 +2062,11 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         guard let i = shownItems.firstIndex(of: item) else { return false }
         switch accessories[i] {
         case let b as SidebarGlyphButton: b.action()
-        case let b as ToolbarGlyphButton: b.action()
+        case let b as ToolbarGlyphButton:
+            // A pinned extension's popup hangs from the button pressed, found under the pointer: here it's this one.
+            MainWindowController.scenarioPressedButton = b.window.map { $0.convertToScreen(b.convert(b.bounds, to: nil)) }
+            b.action()
+            MainWindowController.scenarioPressedButton = nil
         default: return false
         }
         return true

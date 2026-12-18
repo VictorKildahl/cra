@@ -245,8 +245,11 @@ extension MainWindowController {
     /// sidebar's grid (also in the floating sidebar's panel), so a popup hangs from the same
     /// place wherever the button was clicked (GitHub #8).
     static func extensionButtonUnderPointer() -> NSRect? {
-        buttonFrameUnderPointer { $0 is ToolbarGlyphButton }
+        scenarioPressedButton ?? buttonFrameUnderPointer { $0 is ToolbarGlyphButton }
     }
+
+    /// For scenarios: the button a scenario's press stands for, while its action runs. The pointer isn't on it then (#1975).
+    static var scenarioPressedButton: NSRect?
 
     /// The button under the pointer (screen rect): the one just clicked.
     private static func buttonFrameUnderPointer(_ isButton: (NSView) -> Bool) -> NSRect? {
@@ -783,7 +786,9 @@ extension MainWindowController {
 
     func debugURLFieldPress(_ name: String) {
         let reader = ToolbarComposition.Item.reader(open: selectedTabID.map { sidebarUI.navState(for: $0).reader } == .open)
-        let item: ToolbarComposition.Item = name == "copyURL" ? .copyURL : name == "reader" ? reader : .extensions
+        // pin:<id>: the extension's pinned button in the field (#1975).
+        let item: ToolbarComposition.Item = name.hasPrefix("pin:") ? .pinnedExtension(String(name.dropFirst(4)))
+            : name == "copyURL" ? .copyURL : name == "reader" ? reader : .extensions
         let pressed = (shell.sidebarHost as? SidebarView)?.debugURLFieldPress(item) == true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
             CraLog.note("url field press \(name): pressed \(pressed), site control center \(self?.siteControlCenter.isShown == true ? "shown" : "not shown")")
