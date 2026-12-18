@@ -1107,6 +1107,18 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
     }
 
+    /// Immediately asks Chromium's browser process to reclaim memory under macOS memory pressure.
+    @discardableResult
+    func reclaimMemoryNow() -> Bool {
+        guard let carrier = runtimes.values.first(where: { $0.browser.isCreated && !$0.browser.isClosed })?.browser else { return false }
+        memoryReclaimWork?.cancel()
+        memoryReclaimWork = nil
+        carrier.sendDevToolsMethod("Cra.reclaimMemory", params: "{}") { _, error in
+            if let error { CraLog.note("memory reclaim: \(error)") }
+        }
+        return true
+    }
+
     /// Delivers DevTools results on the next main-queue turn, where the tab and its runtime are owned.
     private static func replyOnMain(_ handle: @escaping @MainActor @Sendable (String?, String?) -> Void) -> @Sendable (String?, String?) -> Void {
         { result, error in DispatchQueue.main.async { handle(result, error) } }

@@ -272,4 +272,13 @@ struct TabSleepPolicyTests {
         #expect(!TabSleepPolicy.dropsHiddenThumbnails(.normal))
         #expect(!TabSleepPolicy.dropsHiddenThumbnails(.unknown))
     }
+
+    /// Escalating from warning to critical memory pressure runs immediately instead of waiting out the warning cooldown.
+    @Test func criticalEscalationOverridesWarningCooldown() {
+        let justSwept = now.addingTimeInterval(-5)
+        #expect(TabSleepPolicy.sweepsForPressure(.critical, enabled: true, lastSweep: justSwept, lastLevel: .warning, now: now))
+        #expect(!TabSleepPolicy.sweepsForPressure(.warning, enabled: true, lastSweep: justSwept, lastLevel: .warning, now: now))
+        #expect(!TabSleepPolicy.sweepsForPressure(.critical, enabled: true, lastSweep: now.addingTimeInterval(-20), lastLevel: .critical, now: now))
+        #expect(!TabSleepPolicy.sweepsForPressure(.critical, enabled: false, lastSweep: justSwept, lastLevel: .warning, now: now))
+    }
 }

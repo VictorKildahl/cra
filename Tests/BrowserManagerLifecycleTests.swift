@@ -415,6 +415,7 @@ enum BrowserManagerLifecycleTests {
         await failedPageSleepsWithoutItsErrorTitleCase()
         pageHistoryUnchangedCase()
         pageHistoryForgetCase()
+        reclaimMemoryNowCancelsDelayedReclaimCase()
         await discardedPageLoadCase()
         await discardedPageColoursCase()
         await sleepCountsCase()
@@ -2774,6 +2775,25 @@ enum BrowserManagerLifecycleTests {
         expect(!FileManager.default.fileExists(atPath: file.path), "the list's file is gone, the waiting save never wrote it")
         expect(!FileManager.default.fileExists(atPath: file.appendingPathExtension("bak").path), "its .bak too")
         expect(pages.load(id) == nil, "the tab has no list to open with")
+    }
+
+    @MainActor
+    private static func reclaimMemoryNowCancelsDelayedReclaimCase() {
+        let clock = ManualScheduler()
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        expect(!manager.reclaimMemoryNow(), "reclaimMemoryNow returns false without a live carrier")
+
+        let tab = store.createTab(url: "https://example.com").id
+        let rt = manager.ensureRuntime(for: tab)!
+        manager.scheduleMemoryReclaim(after: 10)
+        expect(manager.reclaimMemoryNow(), "reclaimMemoryNow finds a live carrier")
+        let reclaimCount = { rt.browser.replies.filter { $0.method == "Cra.reclaimMemory" }.count }
+        expect(reclaimCount() == 1, "reclaimMemoryNow sends Cra.reclaimMemory immediately")
+
+        clock.advance(by: 20)
+        expect(reclaimCount() == 1, "reclaimMemoryNow cancels the pending delayed reclaim")
+        manager.closeAll()
     }
 
     // promise: #214
