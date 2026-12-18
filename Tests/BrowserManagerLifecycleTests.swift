@@ -4426,6 +4426,7 @@ enum BrowserManagerLifecycleTests {
     /// leaves the video in its window, with automatic Picture in Picture on or off: a click on the tab, meant or not,
     /// no longer undoes the user's own pop-out. Only the one Cra opened on leaving the tab comes home, as Chrome's
     /// automatic Picture in Picture does. Arc 1.168 closed both.
+    // promise: #2017
     @MainActor
     private static func userPictureInPictureStaysOnReturnCase() async {
         let store = SidebarStore()
