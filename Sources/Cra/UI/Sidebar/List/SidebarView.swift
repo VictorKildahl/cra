@@ -1562,6 +1562,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
 
     /// Arc's 12 pt continuous corner on the field; Settings ▸ Design ▸ Sidebar ▸ Tab size ▸ Corners scales it (CornerRoundness).
     static let arcCorner: CGFloat = 12
+    private static let accessoryCorner: CGFloat = 9
     private static let all = NSHashTable<SidebarURLPill>.weakObjects()
 
     /// Corners changed in Settings: every field takes the new corner at its next layout.
@@ -1914,6 +1915,11 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         for v in accessories.reversed() {
             right -= 28
             v.frame = NSRect(x: right, y: (h - 28) / 2, width: 28, height: 28)
+            if let button = v as? ToolbarGlyphButton {
+                button.cornerRadius = Self.accessoryCorner
+            } else {
+                v.layer?.cornerRadius = Self.accessoryCorner
+            }
         }
         let x = textLeading
         let box = CGFloat(SidebarAddressField.glassBox), centre = CGFloat(SidebarAddressField.glassCentre)
