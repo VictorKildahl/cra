@@ -372,6 +372,8 @@ final class SidebarGlyphButton: NSView {
     var hoverFillFrame: NSRect? { didSet { if hoverFillFrame != oldValue { needsLayout = true } } }
     /// Back and Forward push their arrow the way it points while held (#1750).
     var pressKind = SidebarButtonPress.Kind.other
+    /// The address field scales its hover fill and glyph about the same centre.
+    var scalesOnPress = false
 
     init(symbol: String, size: CGFloat, height: CGFloat? = nil, iconSize: CGFloat, weight: NSFont.Weight = .medium, help: String,
          optionHelp: String? = nil, colors: SidebarColors, hoverFade: SidebarHoverFade? = nil, action: @escaping () -> Void) {
@@ -586,7 +588,7 @@ final class SidebarGlyphButton: NSView {
     private func setPressed(_ on: Bool, animated: Bool = true) {
         let on = on && enabled
         guard on != pressFill.pressed else { return }
-        pressFill.press(on, animated: animated && window != nil)
+        pressFill.press(on, animated: animated && window != nil, scaling: scalesOnPress ? layer : nil)
         guard pressKind != .other, let g = glyph.layer else { return }
         nudged = on ? SidebarButtonPress.nudge(pressKind) : 0
         SidebarPressFill.move(g, keyPath: "transform.translation.x", to: nudged, animated: animated && window != nil)
