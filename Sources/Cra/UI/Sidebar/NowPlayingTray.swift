@@ -214,7 +214,7 @@ final class NowPlayingTrayView: NSView {
     /// The island's progress rows move on while the stack is open.
     private var ticker: Timer?
     private var hoverWork: DispatchWorkItem?
-    private var observation = 0
+    private let observation = ObservationGate()
     private var drawerID: UUID?
     private var colors = NowPlayingColors(themeColor: nil, dark: true)
     /// The actual last fill of a media card fading out because its page is shown.
@@ -236,7 +236,7 @@ final class NowPlayingTrayView: NSView {
         expanded = false
         drawerID = nil
         stopTicking()
-        observe()
+        observe(rearm: true)
         onCountChange?()
     }
 
@@ -297,13 +297,9 @@ final class NowPlayingTrayView: NSView {
                                        Int((g.greenComponent * 255).rounded()), Int((g.blueComponent * 255).rounded()), g.alphaComponent)
     }
 
-    private func observe() {
-        // A style switch observes again at once (the island also follows the artwork); the observation it
-        // replaced may still fire once, and then does nothing.
-        observation &+= 1
-        let generation = observation
+    private func observe(rearm: Bool = false) {
         var agents: [MCPAgentPresence.AgentCard] = []
-        let shown = withObservationTracking { () -> [(NowPlaying.Entry, NowPlayingCardModel)] in
+        let shown = observation.track({ () -> [(NowPlaying.Entry, NowPlayingCardModel)] in
             // Agent cards join the stack (Discussion #1123): a tab an agent works in, while its page isn't on screen.
             let onScreen = ui.nowPlaying.onScreen
             let stack = MCPAgentPresence.cardStack(media: [], agents: ui.agentCards, onScreen: onScreen,
@@ -330,12 +326,7 @@ final class NowPlayingTrayView: NSView {
                 }
                 return (e, model)
             }
-        } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self, self.observation == generation else { return }
-                self.observe()
-            }
-        }
+        }, rearm: rearm) { [weak self] in self?.observe() }
         apply(shown, agents: agents)
     }
 

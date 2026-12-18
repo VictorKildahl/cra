@@ -29,8 +29,14 @@ let pipeDescriptorsAtLaunch = DevToolsPipeDescriptors.reserve()
 // macOS let this copy load Cra Framework (crash-update-relaunch-library-denied).
 if ProcessInfo.processInfo.environment[UpdatePrewarm.environmentKey] == "1" { exit(StagedUpdateFiles.prewarmStatus()) }
 
-if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--mcp" {
-    MCPConnection.bridge(path: CommandLine.arguments[2])
+switch MCPCommandLine.bridgeLaunch(arguments: CommandLine.arguments) {
+case .connect(let path):
+    MCPConnection.bridge(path: path)
+case .usage(let message):
+    _ = MCPConnection.write(Data((message + "\n").utf8), to: STDERR_FILENO)
+    exit(MCPCommandLine.Exit.usage.rawValue)
+case .notBridge:
+    break
 }
 // The agent tools from a shell, one command per connection (MCPCommandLine), on the browser's own socket.
 if CommandLine.arguments.count >= 2, CommandLine.arguments[1] == "--cli" {

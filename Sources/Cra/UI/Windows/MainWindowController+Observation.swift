@@ -491,14 +491,16 @@ extension MainWindowController {
     }
 
     /// For test hooks: a menu's rows, "|" between rows, "──" for a separator, "▸" after a submenu,
-    /// " (off)" after a dimmed row, " ⌥" after a row ⌥ shows in place of the one before it.
+    /// " (off)" after a dimmed row, " ⌥" after a row ⌥ shows in place of the one before it, a row's subtitle in “ ” after it.
     static func menuReadout(_ menu: NSMenu, icons: Bool = false) -> String {
         menu.items.map { item -> String in
             if item.isSeparatorItem { return "──" }
             if let swatches = item.view as? GroupColorSwatches { return swatches.debugReadout }
             let icon = icons && item.requestsVisibleImage ? "[icon]" : ""
             let title = icon + item.title + (item.submenu != nil ? " ▸" : "")
-            return title + (item.isEnabled ? "" : " (off)") + (item.isAlternate ? " ⌥" : "")
+            var subtitle = ""
+            if #available(macOS 14.4, *), let s = item.subtitle, !s.isEmpty { subtitle = " “\(s)”" }
+            return title + (item.isEnabled ? "" : " (off)") + (item.isAlternate ? " ⌥" : "") + subtitle
         }.joined(separator: "|")
     }
 

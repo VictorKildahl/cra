@@ -84,6 +84,23 @@ extension AppDelegate {
         }
         // Opens what normally needs a pointer or a held key, for screenshots.
         if let v = dict["downloads"] { main.sidebarUI.downloadsListOpen = v == "1"; return true }
+        // downloadsHover=1|0: the pointer on the Library button or off it, as its tracking area tells the downloads list (#1747).
+        if let v = dict["downloadsHover"] {
+            main.sidebarUI.libraryHovered = v == "1"
+            main.sidebarUI.downloadsHoverChanged()
+            return true
+        }
+        // downloadsFolderFile=<name>: a file (a folder for a name ending in "/") in a test run's Downloads folder, as another
+        // app leaves one; =-<name> deletes it (#1747). downloadsHide=<name>: Hide from Cra on the hover list's row of that name.
+        if let name = dict["downloadsFolderFile"] { DownloadsFolderWatcher.writeTestFile(named: name); return true }
+        if let name = dict["downloadsHide"] {
+            guard let row = DownloadHistory.shared.recent().first(where: { $0.name == name }) else {
+                CraLog.note("downloads hide \(name): no such row"); return true
+            }
+            DownloadHistory.shared.hide(row)
+            CraLog.note("downloads hide \(name): hidden")
+            return true
+        }
         // downloadDestination=cancel: the downloads CRA_TEST_HOLD_DOWNLOAD_DESTINATION held answered as
         // a save panel's Cancel is (#491); =save&path=<file>: as a panel that saved there (#1091).
         if dict["downloadDestination"] == "cancel" { DownloadDestinations.debugAnswerHeld(nil); return true }
@@ -179,10 +196,12 @@ extension AppDelegate {
             CraLog.note("library downloads \(label): \(rows.joined(separator: " | "))")
             return true
         }
-        // downloadsList=<label>: the hover list's rows, oldest first, screenshots marked (Arc's Library button).
+        // downloadsList=<label>: the hover list's rows, oldest first, screenshots and the Downloads folder's files marked
+        // (Arc's Library button); &incognito=1: an incognito window's.
         if let label = dict["downloadsList"] {
-            let rows = DownloadHistory.shared.recent().map { row -> String in
+            let rows = DownloadHistory.shared.recent(incognito: dict["incognito"] == "1").map { row -> String in
                 if case .finished(let e) = row, DownloadHistory.shared.isScreenshot(e) { return "screenshot:" + row.name }
+                if case .finished(let e) = row, DownloadHistory.shared.isFolderFile(e) { return "folder:" + row.name }
                 return row.name
             }
             CraLog.note("downloads list \(label): \(rows.joined(separator: " | "))")
@@ -512,6 +531,25 @@ extension AppDelegate {
                     CraLog.note(String(format: "player volume%@ slider=%@ tab=%.2f", label, level, np.entries.last?.volume ?? -1))
                 } else { CraLog.note("player volume: no control") }
                 return true
+            }
+            // watch=<seconds>: every change in the cards as drawn over that time, read every 10 ms, then "… watch done":
+            // "Cra nowPlaying[<label>] watch cards=<n> <front card> at=<ms>ms". A card that comes and goes between two
+            // commands (the command file is read every 0.15 s) shows here: the one a tab left playing showed until its
+            // Picture in Picture opened (#1818).
+            if let s = dict["watch"].flatMap(Double.init) {
+                let start = CACurrentMediaTime()
+                var last: [String]? = nil
+                func look() {
+                    let ms = Int(((CACurrentMediaTime() - start) * 1000).rounded())
+                    let cards = (main.shell.sidebarHost as? SidebarView)?.debugPlayerCards ?? []
+                    if cards != last {
+                        last = cards
+                        NSLog("Cra nowPlaying%@ watch cards=%d %@ at=%dms", label, cards.count, cards.first.map { "card " + $0 } ?? "", ms)
+                    }
+                    guard CACurrentMediaTime() - start < s else { return NSLog("Cra nowPlaying%@ watch done", label) }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { look() }
+                }
+                look()
             }
             // skip=<seconds> and seek=<seconds>: the island's skip buttons and progress bar (Discussion #761).
             if op == "skip", let s = dict["seconds"].flatMap(Double.init), let id = np.entries.last?.id { main.browsers.performNowPlaying(id, .skip(s)) }
@@ -957,10 +995,8 @@ extension AppDelegate {
             return true
         }
         if let f = dict["folderPreview"] {
-            if let id = UUID(uuidString: f) { SpaceListView.debugFolderPreview(id, ui: main.sidebarUI) } else {
-                FolderPreviewController.shared.preview?.debugPointer(onRow: -1)
-                FolderPreviewController.shared.close()
-            }
+            if let id = UUID(uuidString: f) { SpaceListView.debugFolderPreview(id, ui: main.sidebarUI) }
+            else { FolderPreviewController.shared.debugClose() }
             return true
         }
         if let t = dict["expandFolder"] {
@@ -1267,6 +1303,12 @@ extension AppDelegate {
         // trackpad ticks so far.
         if let r = dict["libraryReveal"] {
             main.debugLibraryReveal(CGFloat(Double(r) ?? 0), lift: r == "lift")
+            return true
+        }
+        // libraryRevealPixels=<label>: the shrink the space's content shows under the Library swipe held there, and how
+        // many of its drawn layers are off the window's contents scale (each one redrawn at every step of a swipe).
+        if let label = dict["libraryRevealPixels"] {
+            CraLog.note("library reveal pixels \(label): " + ((main.shell.sidebarHost as? SidebarView)?.debugRecedePixels() ?? "no sidebar"))
             return true
         }
         // swipePages=<label>: "swipe pages <label>: spacesAndLibrary|libraryOnly|none", what a sideways swipe over the

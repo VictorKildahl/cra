@@ -185,6 +185,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         LinkSummaryPreviewController.shared.bindEligibility(to: store)
         // Screenshots the system takes show up in the downloads list by themselves (Arc's Library button).
         ScreenshotWatcher.shared.start(store: store)
+        DownloadsFolderWatcher.shared.start(store: store)
         store.tidyTabTitlesChanged = { enabled in if !enabled { TidyTitlesService.shared.cancelAll() } }
         TidyTabsService.shared.titlesUnavailable = {
             TidyTitlesService.shared.cancelAll()
@@ -2699,7 +2700,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "newLittleWindow": openLittleWindow(url: "")
         case "closeLittleWindows": closeLittleWindows()
         case "promoteLittleWindow", "littleWindowOpenInMenu": break  // only meaningful while a little window is key
-        case "newTab": main.openCommandBar(.newTab)
+        case "newTab":
+            // A second ⌘T closes the ⌘T bar, as Arc's does (#2010; CommandBarShortcut.newTabClosesBar).
+            if CommandBarShortcut.newTabClosesBar(openMode: main.commandBar.isOpen ? main.commandBar.mode : nil,
+                                                  overPage: !main.commandBarOnHome && !main.commandBar.compact) {
+                CraLog.note("command bar: ⌘T again, the bar closes")
+                main.commandBar.close()
+            } else {
+                main.openCommandBar(.newTab)
+            }
         case "newWindow": openNewWindow()
         case "newIncognitoWindow": openNewWindow(incognito: true)
         case "newBlankWindow": openNewWindow(blank: true)

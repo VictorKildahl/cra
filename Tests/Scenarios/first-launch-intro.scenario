@@ -1,0 +1,13 @@
+# promise: #1877
+# A new Mac: the intro plays over the onboarding cover, silent, starts once its window is up, runs
+# its 5.1 s and hands off to the cover by itself. Quit before onboarding is done, the next launch goes straight to the cover: it plays once.
+fresh
+wait 2
+expect-log first launch intro: plays$
+expect-log first launch intro: on screen$
+wait 7
+expect-log first launch intro: ended$
+reject-log first launch intro: skipped
+relaunch
+wait 3
+expect-log first launch intro: not shown, played before$

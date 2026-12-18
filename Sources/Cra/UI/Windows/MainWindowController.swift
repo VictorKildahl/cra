@@ -2079,6 +2079,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         return "findBarParts \(label): \(bar.partsReadout)"
     }
 
+    /// For `cra://debug?findBarLook=<label>`: FindBarView.lookReadout (#1812).
+    func debugFindBarLook(_ label: String) -> String {
+        guard overlay.findVisible, let bar = shell.findHost as? FindBarView else { return "findBarLook \(label): no bar" }
+        let corner = bar.window.flatMap { WindowColourProbe.ownPixel($0, x: 1, y: -2) } ?? "-"
+        return "findBarLook \(label): \(bar.lookReadout(corner: corner))"
+    }
+
     /// For `cra://debug?findBarHover=<previous|next|close|none>`: the pointer over that button, as its tracking area says.
     func debugFindBarHover(_ name: String) {
         (shell.findHost as? FindBarView)?.debugHover(["previous", "next", "close"].firstIndex(of: name))
@@ -2142,6 +2149,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var debugImportWindow: NSWindow? { importWindow?.window }
     func debugImportList() -> String { importWindow?.debugShowSources() ?? "no import window" }
     func debugImportDefaultBrowserStep(_ action: String) -> String { importWindow?.debugDefaultBrowserStep(action) ?? "no import window" }
+
+    /// The first launch's intro over the onboarding cover, while it plays (#1877).
+    var importIntro: FirstLaunchIntroPlayer? { importWindow?.intro }
 
     /// Close whatever transient UI is up (used by cra://dismiss for scripting).
     func dismissTransientUI() {

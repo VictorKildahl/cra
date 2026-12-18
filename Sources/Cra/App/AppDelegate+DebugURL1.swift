@@ -334,6 +334,9 @@ extension AppDelegate {
         // findBarParts=<label>: what the bar shows after its field (nothing, notFound, count=1/27), its arrows' centres,
         // the ✕'s, the empty field's text, border, shadow and the field's caret (location+length).
         if let label = dict["findBarParts"] { CraLog.note(debugWindow(dict).debugFindBarParts(label)); return true }
+        // findBarLook=<label>: the bar's shadow (its panel's or its layer's), its window's pixel just inside the bottom
+        // leading corner (AA 00: nothing drawn outside the card) and the ↑ arrow's box (#1812).
+        if let label = dict["findBarLook"] { CraLog.note(debugWindow(dict).debugFindBarLook(label)); return true }
         // chromiumDialogs=1: the Chromium dialogs showing and where (#349); chromiumDialogs=<button>: that
         // read, then the button with that title pressed (#484).
         // chromiumDialogMove=x,y: the dialog showing moved there, as Chromium moved one off every screen on
@@ -809,6 +812,12 @@ extension AppDelegate {
         if let v = dict["sidebarFollowsPage"] { store.settings.sidebarFollowsPage = v == "on"; return true }
         // reduceTransparency=on|off|system: stands in for System Settings ▸ Accessibility ▸ Display ▸ Reduce transparency.
         if let v = dict["reduceTransparency"] { ReduceTransparency.shared.force(v == "system" ? nil : v == "on"); return true }
+        // intro=skip: Escape pressed during the first launch intro (#1877).
+        if let v = dict["intro"] {
+            guard let intro = main.importIntro else { CraLog.note("first launch intro: none playing"); return true }
+            if v == "skip" { intro.skip() }
+            return true
+        }
         // reduceMotion=on|off|system: stands in for System Settings ▸ Accessibility ▸ Display ▸ Reduce motion.
         if let v = dict["reduceMotion"] { ReduceMotion.force(v == "system" ? nil : v == "on"); return true }
         // nowPlayingTint=arc|theme: Settings ▸ Tabs ▸ "Player in the space's colour" switched (Ideas #366).

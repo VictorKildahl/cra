@@ -102,7 +102,7 @@ final class CommandBarView: NSView {
     func deleteSelectedSuggestion() { controller.delete() }
     /// cra://debug?commandBarDelete (#779): the n-th row's ✕ in screen points.
     func debugDeletePoint(_ i: Int) -> NSPoint? { rows.indices.contains(i) ? rows[i].deletePoint : nil }
-    private var syncQueued = false
+    private let observation = ObservationGate()
     private var attached = false
     /// Arc's address panel from the sidebar (#663): a 45 pt input row, 13 pt type, titles only.
     private var compact = false
@@ -281,16 +281,11 @@ final class CommandBarView: NSView {
     }
 
     private func scheduleSync() {
-        guard !syncQueued else { return }
-        syncQueued = true
-        DispatchQueue.main.async { [weak self] in self?.sync() }
+        observation.schedule { [weak self] in self?.sync() }
     }
 
     private func sync() {
-        syncQueued = false
-        withObservationTracking { apply() } onChange: { [weak self] in
-            Task { @MainActor in self?.scheduleSync() }
-        }
+        observation.track({ apply() }) { [weak self] in self?.sync() }
     }
 
     /// Colours turned into CGColors resolve against the current drawing appearance, which is the

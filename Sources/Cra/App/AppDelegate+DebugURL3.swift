@@ -146,6 +146,13 @@ extension AppDelegate {
             w.setFrameTopLeftPoint(NSPoint(x: w.frame.minX, y: visible.maxY))
             return true
         }
+        // windowAtEdge=left|right: the window against that edge of its screen; at the right a Spaces page card's theme
+        // editor has no room on the card's right (#1984).
+        if let edge = dict["windowAtEdge"], let w = main.window, let visible = w.screen?.visibleFrame {
+            w.setFrameOrigin(NSPoint(x: edge == "right" ? visible.maxX - w.frame.width : visible.minX, y: w.frame.minY))
+            CraLog.note("window at the screen's \(edge): \(Int(w.frame.minX))–\(Int(w.frame.maxX)) of \(Int(visible.minX))–\(Int(visible.maxX))")
+            return true
+        }
         // macOS' appearance as the app sees it (light, dark, or system to undo): Auto space
         // themes switch halves without changing the Mac's own setting (#155).
         if let v = dict["systemAppearance"] {

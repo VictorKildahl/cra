@@ -33,4 +33,16 @@ struct WindowManagersTests {
         #expect(!WindowManagers.keepsOutOfSight(alpha: 1, ignoresMouse: false, docked: false))
         #expect(!WindowManagers.keepsOutOfSight(alpha: 0, ignoresMouse: true, docked: true))
     }
+
+    /// Settings is fixed-size and larger than yabai's 500×500 undersized threshold, so AppKit's default
+    /// AXStandardWindow caused yabai to tile it into a BSP slot (#1956). Answering AXDialog lets yabai
+    /// auto-float it while keeping it a real window and keeping AeroSpace's workspace placement.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1956"))
+    func settingsWindowIsFloatedByYabaiAsADialog() {
+        #expect(WindowManagers.yabaiTiles(role: "AXWindow", subrole: "AXStandardWindow"), "AppKit's default subrole gets tiled")
+        #expect(!WindowManagers.yabaiTiles(role: "AXWindow", subrole: WindowManagers.settingsSubrole), "yabai floats AXDialog automatically")
+        #expect(WindowManagers.yabaiSetsOpacity(role: "AXWindow", subrole: WindowManagers.settingsSubrole), "still tracked as a real window")
+        #expect(WindowManagers.workspaceHolds(subrole: WindowManagers.settingsSubrole), "AeroSpace still keeps it on its workspace")
+        #expect(!WindowManagers.handles(.init(subrole: WindowManagers.settingsSubrole, canMove: true, canResize: false)))
+    }
 }

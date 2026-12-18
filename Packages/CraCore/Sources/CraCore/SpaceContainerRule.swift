@@ -8,6 +8,23 @@ public enum SpaceContainerRule {
     /// Whether a space offers containers (Move to Container ▸ and what a tab opens in): on Default only, never incognito.
     public static func offers(spaceProfile: UUID?, incognito: Bool) -> Bool { spaceProfile == nil && !incognito }
 
+    /// Move to Container ▸ on a tab's menu: offered in a space on Default; dimmed in a space on a profile, with the reason
+    /// under it, so a person on a profile space sees why it does nothing (Macstein23 on Discord, 18 Dec 2026: "the second
+    /// one will not give me the option"); not there in incognito, which has no containers to point to.
+    public enum MenuRow: Equatable, Sendable {
+        case offered
+        case dimmed(reason: String)
+        case hidden
+    }
+
+    /// The reason a space on a profile dims Move to Container ▸, one short line.
+    public static let profileSpaceReason = "Only in spaces on the Default profile"
+
+    public static func menuRow(spaceProfile: UUID?, incognito: Bool) -> MenuRow {
+        if incognito { return .hidden }
+        return offers(spaceProfile: spaceProfile, incognito: false) ? .offered : .dimmed(reason: profileSpaceReason)
+    }
+
     /// The container a new tab keeps where it opens: its own in a space on Default, none in a space on a profile, where its
     /// pages load in the space's profile (a link or pop-up opened from a container's tab into a profile space, a Little
     /// Window sent there). A tab that moves there goes by `arrival`.

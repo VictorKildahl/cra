@@ -1,0 +1,77 @@
+# promise: #1747
+# Hovering the Library button lists what else is in the Downloads folder too, whichever app put it there, as Arc 1.177.0
+# does (measured 18 Dec 2026, DownloadsFolderFeed): files and folders at its top level, newest by when they last
+# changed, not a dotted name or Chrome's unfinished download. Only the hover list: Library ▸ Downloads keeps to Cra's
+# own downloads. The folder is first read when the list may show, never at launch (#757). A run's Downloads folder is
+# its own (CRA_TEST_DOWNLOADS_DIR), never the real one.
+home
+budget rss=600 stalls50=5
+cra://debug?downloadsFolderFile=report.pdf
+wait 0.3
+cra://debug?downloadsFolderFile=Photos/
+wait 0.3
+cra://debug?downloadsFolderFile=.hidden.txt
+cra://debug?downloadsFolderFile=movie.part
+wait 0.3
+cra://debug?downloadsFolderFile=big.zip.crdownload
+wait 1
+cra://debug?downloadsList=launch
+expect-log downloads list launch: $
+reject-log downloads folder in the list
+
+# The pointer on the Library button: the folder is read and the list opens with its files, oldest at the top.
+cra://debug?downloadsHover=1
+expect-log downloads folder in the list: 3
+wait 0.5
+cra://debug?downloadsList=hover
+expect-log downloads list hover: folder:report\.pdf \| folder:Photos \| folder:movie\.part$
+cra://debug?downloadsTray=open
+expect-log downloads tray open: open=true
+cra://debug?downloadsList=incognito&incognito=1
+expect-log downloads list incognito: $
+cra://debug?libraryDownloads=page
+expect-log library downloads page: $
+
+# Added, removed and hidden while Cra runs: the list follows the folder, and a file hidden stays off it.
+cra://debug?downloadsFolderFile=new.txt
+until-log cra://debug?downloadsList=added downloads list added: .*folder:new\.txt$
+expect-log downloads list added: folder:report\.pdf \| folder:Photos \| folder:movie\.part \| folder:new\.txt$
+cra://debug?downloadsFolderFile=-Photos/
+until-log cra://debug?downloadsList=removed downloads list removed: folder:report\.pdf \| folder:movie\.part \| folder:new\.txt$
+cra://debug?downloadsHide=report.pdf
+expect-log downloads hide report.pdf: hidden
+cra://debug?downloadsFolderFile=later.txt
+until-log cra://debug?downloadsList=hid downloads list hid: .*folder:later\.txt$
+expect-log downloads list hid: folder:movie\.part \| folder:new\.txt \| folder:later\.txt$
+
+# The list open with no pointer on the button (as a download opens it): a file arriving doesn't close it.
+cra://debug?downloadsHover=0
+cra://debug?downloads=1
+wait 0.5
+cra://debug?downloadsFolderFile=while-open.txt
+until-log cra://debug?downloadsList=open downloads list open: .*folder:while-open\.txt$
+wait 1
+cra://debug?downloadsTray=still
+expect-log downloads tray still: open=true
+cra://debug?downloadsFolderFile=-while-open.txt
+until-log cra://debug?downloadsList=closed downloads list closed: folder:movie\.part \| folder:new\.txt \| folder:later\.txt$
+cra://debug?downloads=0
+
+# A download of Cra's own lands in the same folder: one row, the download's, not a second one from the folder.
+cra://open?url=file://${FIXTURES}/Pages/downloads.html
+expect-log loaded file:
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":36,"y":56,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":36,"y":56,"button":"left","clickCount":1}
+expect-log Download finished from a data: address
+until-log cra://debug?downloadsList=mine downloads list mine: .*\| tree_01\.3mf$
+wait 1
+cra://debug?downloadsList=once
+expect-log downloads list once: folder:movie\.part \| folder:new\.txt \| folder:later\.txt \| tree_01\.3mf$
+# Hidden, Cra's download stays off the list though its file is still in the folder.
+cra://debug?downloadsHide=tree_01.3mf
+expect-log downloads hide tree_01\.3mf: hidden
+cra://debug?downloadsFolderFile=last.txt
+until-log cra://debug?downloadsList=after downloads list after: .*folder:last\.txt$
+reject-log downloads list after: .*tree_01
+reject-log folder:tree_01
+reject-log fault:

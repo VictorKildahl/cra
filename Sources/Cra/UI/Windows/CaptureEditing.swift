@@ -9,6 +9,8 @@ protocol CaptureEditing: NSView {
     func focus()
     /// Puts the drawing into the capture and closes, as a click on the dark page around the card does.
     func finish()
+    /// The capture ended or was replaced. Its temporary pictures can go now.
+    func discard()
 }
 
 @MainActor
