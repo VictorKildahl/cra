@@ -292,6 +292,7 @@ enum BrowserManagerLifecycleTests {
         await tabFaviconsCase()
         sameFaviconStoresNothingCase()
         unchangedFaviconCase()
+        toolbarSamplerDecodeCase()
         let store = SidebarStore()
         let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
         let observer = Observer()
@@ -980,6 +981,41 @@ enum BrowserManagerLifecycleTests {
         manager.browser(softBrowser, didLoadFavicon: softRelaid, forURL: "https://soft-icon.test/favicon.ico")
         expect(zip(softKeys, softHeld).allSatisfy { cache.storedImage($0) === $1 },
                "an icon with soft edges in another bitmap layout keeps the icon already held")
+    }
+
+    @MainActor
+    private static func toolbarSamplerDecodeCase() {
+        func pngData(header: (Int, Int, Int), below: (Int, Int, Int)) -> Data {
+            let w = 800, h = 400
+            let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            func fill(_ c: (Int, Int, Int), _ rect: CGRect) {
+                ctx.setFillColor(red: CGFloat(c.0) / 255, green: CGFloat(c.1) / 255, blue: CGFloat(c.2) / 255, alpha: 1)
+                ctx.fill(rect)
+            }
+            fill(below, CGRect(x: 0, y: 0, width: w, height: h))
+            fill(header, CGRect(x: 0, y: h - 128, width: w, height: 128))
+            let data = NSMutableData()
+            let dest = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil)!
+            CGImageDestinationAddImage(dest, ctx.makeImage()!, nil)
+            CGImageDestinationFinalize(dest)
+            return data as Data
+        }
+
+        let darkHeader = ToolbarSampler.decode(png: pngData(header: (0x0D, 0x11, 0x17), below: (0xFF, 0xFF, 0xFF)),
+                                               scale: 2, scrollbarWidth: 0, canvas: "#FFFFFF")
+        expect(darkHeader?.hex == "#0D1117" && darkHeader?.painted == true,
+               "non-canvas header decodes exact hex and reports painted without full-frame scan")
+
+        let whiteHeaderColoredBody = ToolbarSampler.decode(png: pngData(header: (0xFF, 0xFF, 0xFF), below: (0xEA, 0xD3, 0xBE)),
+                                                           scale: 2, scrollbarWidth: 0, canvas: "#FFFFFF")
+        expect(whiteHeaderColoredBody?.hex == "#FFFFFF" && whiteHeaderColoredBody?.painted == true,
+               "canvas-matching header over painted body detects painted frame")
+
+        let blankCanvas = ToolbarSampler.decode(png: pngData(header: (0xFF, 0xFF, 0xFF), below: (0xFF, 0xFF, 0xFF)),
+                                                scale: 2, scrollbarWidth: 0, canvas: "#FFFFFF")
+        expect(blankCanvas?.hex == "#FFFFFF" && blankCanvas?.painted == false,
+               "all-canvas frame reports unpainted so canvas retry runs")
     }
 
     /// A 32 px icon whose alpha runs from clear to opaque, in an unpremultiplied alpha-last bitmap.
