@@ -528,6 +528,31 @@ extension SettingsArt {
         }
     }
 
+    /// The album cover and the expanded card share the same colours.
+    static var nowPlayingGradient: some View {
+        let t = ArtTint.mauve
+        let wash = LinearGradient(colors: [ArtTint.peach.theme, ArtTint.rose.theme, ArtTint.lavender.theme, ArtTint.sky.theme],
+                                  startPoint: .topLeading, endPoint: .bottomTrailing)
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t, rows: 2) {
+                ArtLines(count: 5, width: 36).padding(.leading, 4).padding(.top, 4)
+            }
+            .at(9, 5)
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 3, style: .continuous).fill(wash)
+                    .overlay(Color.white.opacity(0.28).clipShape(RoundedRectangle(cornerRadius: 3)))
+                RoundedRectangle(cornerRadius: 1.4).fill(wash).frame(width: 8, height: 8).at(3, 3)
+                Capsule().fill(t.ink).frame(width: 14, height: 1.6).at(13, 4)
+                Capsule().fill(t.ink.opacity(0.5)).frame(width: 9, height: 1.2).at(13, 8)
+                Capsule().fill(t.ink.opacity(0.4)).frame(width: 25, height: 1).at(3, 13)
+                Image(systemName: "play.fill").font(.system(size: 5)).foregroundStyle(t.ink).at(13, 16)
+            }
+            .frame(width: 31, height: 23)
+            .shadow(color: .black.opacity(0.18), radius: 1.5, y: 1)
+            .at(10, 26)
+        }
+    }
+
     /// The island player at the bottom of the sidebar: a bar with a tab row's corners in the player's own white, its
     /// artwork, a line of title and level bars (Discussion #761).
     static var nowPlayingIsland: some View {

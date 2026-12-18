@@ -2377,17 +2377,34 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     // MARK: Island player (Discussion #761)
 
-    /// Only the island player shows what plays (title, artist, artwork, time): Arc's cards read nothing more.
-    private var readsMedia: Bool { store.settings.nowPlayingStyle == .island }
-
-    /// Reads the page's media session and playing media element in PageScript's isolated world (every engine),
-    /// and starts loading the artwork the island shows through the page's own network (NowPlayingArtwork).
+    /// The island always reads the playback clock. Expanded compact cards only ask for artwork.
     func refreshMediaInfo(_ id: UUID) {
-        guard readsMedia, let browser = runtimes[id]?.browser else { return }
-        browser.evaluate(inIsolatedWorld: PageScript.world, params: Self.evaluateParams(NowPlayingMedia.script, userGesture: false)) { [weak self] result, _ in
+        guard let runtime = runtimes[id] else { return }
+        let compact = store.settings.nowPlayingStyle == .arc
+        let request: UUID?
+        if compact {
+            guard store.settings.nowPlayingArtworkGradient, let np = nowPlaying,
+                  let token = np.compactArtwork.beginRead(id),
+                  np.shown.contains(where: { $0.id == id && $0.call == nil }) else { return }
+            request = token
+        } else {
+            request = nil
+        }
+        let script = compact ? NowPlayingMedia.artworkScript : NowPlayingMedia.script
+        runtime.browser.evaluate(inIsolatedWorld: PageScript.world, params: Self.evaluateParams(script, userGesture: false)) { [weak self, weak runtime] result, _ in
             DispatchQueue.main.async {
-                guard let self, let np = self.nowPlaying, np.entries.contains(where: { $0.id == id }) else { return }
+                guard let self, let np = self.nowPlaying, let runtime, self.runtimes[id] === runtime,
+                      np.entries.contains(where: { $0.id == id }) else { return }
                 let read = Self.stringResult(result).flatMap(NowPlayingMedia.parse)
+                if let request {
+                    let url = read?.artworkURL(forPixels: NowPlayingArtwork.pixels)
+                    guard self.store.settings.nowPlayingStyle == .arc, self.store.settings.nowPlayingArtworkGradient,
+                          np.shown.contains(where: { $0.id == id && $0.call == nil }),
+                          np.compactArtwork.receive(url, for: id, request: request), let url else { return }
+                    NowPlayingArtwork.shared.load(url, through: runtime.browser, paletteOnly: true)
+                    return
+                }
+                guard self.store.settings.nowPlayingStyle == .island else { return }
                 let now = self.clock.now.timeIntervalSinceReferenceDate
                 var media = read
                 np.update(id) { e in
@@ -2396,24 +2413,27 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                     e.media = media
                     e.mediaReadAt = now
                 }
-                if let url = media?.artworkURL(forPixels: NowPlayingArtwork.pixels), let browser = self.runtimes[id]?.browser {
-                    NowPlayingArtwork.shared.load(url, through: browser)
+                if let url = media?.artworkURL(forPixels: NowPlayingArtwork.pixels) {
+                    NowPlayingArtwork.shared.load(url, through: runtime.browser)
                 }
             }
         }
         scheduleMediaPoll()
     }
 
-    /// While the island shows cards, what they play is read again every 2 s: a playlist moves on, a page seeks,
-    /// the rate changes. In between the island moves the time on itself (NowPlayingClock). Nothing is read while
-    /// Arc's cards are chosen or no card shows.
+    /// Read again every 2 s for playlist changes and seeks. Only cards still requesting
+    /// media will schedule another poll through refreshMediaInfo.
     private func scheduleMediaPoll() {
-        guard mediaPoll == nil, readsMedia, nowPlaying?.shown.isEmpty == false else { return }
+        guard mediaPoll == nil, nowPlaying?.shown.isEmpty == false else { return }
         mediaPoll = clock.after(2) { [weak self] in
             guard let self else { return }
             self.mediaPoll = nil
-            guard self.readsMedia, let np = self.nowPlaying else { return }
-            for e in np.shown { self.refreshMediaInfo(e.id) }
+            guard let np = self.nowPlaying else { return }
+            if self.store.settings.nowPlayingStyle == .island {
+                for e in np.shown { self.refreshMediaInfo(e.id) }
+            } else {
+                for id in np.compactArtwork.visible { self.refreshMediaInfo(id) }
+            }
         }
     }
 

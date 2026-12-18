@@ -578,6 +578,12 @@ extension AppDelegate {
             // skip=<seconds> and seek=<seconds>: the island's skip buttons and progress bar (Discussion #761).
             if op == "skip", let s = dict["seconds"].flatMap(Double.init), let id = np.entries.last?.id { main.browsers.performNowPlaying(id, .skip(s)) }
             if op == "seek", let s = dict["seconds"].flatMap(Double.init), let id = np.entries.last?.id { main.browsers.performNowPlaying(id, .seek(s)) }
+            if store.settings.nowPlayingStyle == .arc, store.settings.nowPlayingArtworkGradient {
+                let artwork = np.compactArtwork
+                let images = artwork.urls.values.filter { NowPlayingArtwork.shared.picture($0)?.image != nil }.count
+                let clocks = np.entries.filter { $0.mediaReadAt != 0 }.count
+                CraLog.note("compact artwork\(label) requested=\(artwork.visible.count) images=\(images) clocks=\(clocks)")
+            }
             // What the island read: "Cra nowPlaying[<label>] media <host> title="…" artist="…" pos=… dur=… art=<WxH|loading|failed|none>".
             for e in np.entries where store.settings.nowPlayingStyle == .island {
                 let host = CraLog.host(main.browsers.runtime(for: e.id)?.browser.currentURL ?? "")

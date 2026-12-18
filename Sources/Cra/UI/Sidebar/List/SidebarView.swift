@@ -261,6 +261,9 @@ final class SidebarView: NSView {
                 self.newSpacePlus.show(overscroll: pull)
             }
         }
+        // Hiding the docked sidebar slides it outside the window without hiding or resizing its tray.
+        NotificationCenter.default.addObserver(player, selector: #selector(NowPlayingTrayView.visibilityChanged),
+                                               name: NSView.frameDidChangeNotification, object: self)
         player.onCountChange = { [weak self] in self?.needsLayout = true }
         ui.observeLibraryReveal { [weak self] in self?.applyLibraryReveal() }
         observe()

@@ -1,8 +1,9 @@
 import AppKit
 import CraEngine
+import ImageIO
 import Observation
 
-/// The island player's artwork (Discussion #761): the picture a page's media session names, loaded through
+/// The sidebar player's artwork (Discussion #761): the picture a page's media session names, loaded through
 /// that page's own network session (DevTools' Network.loadNetworkResource, read back as a stream), so it goes
 /// where the page's own requests go: no cookies sent, the page's proxy and profile. A `data:` picture is decoded
 /// here. A WebKit page has no DevTools session: its picture is fetched as its icon is, with no cookies (#2045,
@@ -12,17 +13,19 @@ final class NowPlayingArtwork {
     static let shared = NowPlayingArtwork()
 
     /// The artwork is drawn 48 pt wide, so a Retina display wants about this many pixels.
-    static let pixels = 112
+    nonisolated static let pixels = 112
     private static let limit = 24
-    private static let maxBytes = NowPlayingArtworkRoute.maxBytes
+    nonisolated private static let maxBytes = NowPlayingArtworkRoute.maxBytes
 
     struct Picture {
-        let image: NSImage
+        let image: NSImage?
+        let palette: CGImage
     }
 
     private(set) var pictures: [String: Picture] = [:]
     @ObservationIgnored private var order: [String] = []
-    @ObservationIgnored private var loading: Set<String> = []
+    /// An island requesting an in-flight compact cover also needs its thumbnail.
+    @ObservationIgnored private var loading: [String: Bool] = [:]
     @ObservationIgnored private var failed: Set<String> = []
 
     func picture(_ url: String?) -> Picture? { url.flatMap { pictures[$0] } }
@@ -30,22 +33,21 @@ final class NowPlayingArtwork {
     /// cra://debug's readout: "WxH" of the loaded picture, "loading", "failed" or "none".
     func debugState(_ url: String?) -> String {
         guard let url else { return "none" }
-        if let p = pictures[url] { return "\(Int(p.image.size.width))x\(Int(p.image.size.height))" }
-        return loading.contains(url) ? "loading" : failed.contains(url) ? "failed" : "none"
+        if let image = pictures[url]?.image { return "\(Int(image.size.width))x\(Int(image.size.height))" }
+        return loading[url] != nil ? "loading" : failed.contains(url) ? "failed" : "none"
     }
 
-    func load(_ url: String, through browser: CraBrowser) {
-        guard pictures[url] == nil, !loading.contains(url), !failed.contains(url) else { return }
+    func load(_ url: String, through browser: CraBrowser, paletteOnly: Bool = false) {
+        if let picture = pictures[url], paletteOnly || picture.image != nil { return }
+        if loading[url] != nil {
+            if !paletteOnly { loading[url] = true }
+            return
+        }
+        guard !failed.contains(url), loading.count < Self.limit else { return }
         let webKit = browser as? WebKitBrowser
         let route = NowPlayingArtworkRoute.route(for: url, pageHasDevTools: webKit == nil)
-        switch route {
-        case .decode: return finish(url, Self.decodeDataURL(url))
-        case .none:
-            failed.insert(url)
-            return
-        case .pageNetwork, .direct: break
-        }
-        loading.insert(url)
+        guard route != .none else { return }
+        loading[url] = !paletteOnly
         Task { @MainActor [weak browser, weak webKit] in
             var data: Data?
             if route == .direct, let webKit, let address = URL(string: url) {
@@ -53,24 +55,81 @@ final class NowPlayingArtwork {
             } else if route == .pageNetwork, let browser {
                 data = await Self.fetch(url, through: browser)
             }
-            self.loading.remove(url)
-            self.finish(url, data)
+            let decoded = await decoder.decode(data, inline: route == .decode ? url : nil)
+            let wantsImage = loading.removeValue(forKey: url) == true
+            guard let decoded else {
+                if failed.count >= Self.limit { failed.removeAll() }
+                failed.insert(url)
+                return
+            }
+            // Results are keyed by the requested URL. A card which has since changed
+            // tracks looks up only its new URL, even when the old fetch finishes last.
+            let image = wantsImage ? NSImage(cgImage: decoded.thumbnail, size: .zero) : nil
+            pictures[url] = Picture(image: image, palette: decoded.palette)
+            order.removeAll { $0 == url }
+            order.append(url)
+            while order.count > Self.limit { pictures[order.removeFirst()] = nil }
         }
     }
 
-    private func finish(_ url: String, _ data: Data?) {
-        guard let data, let image = NSImage(data: data), image.isValid, image.size.width > 0 else {
-            failed.insert(url)
-            return
+    private let decoder = Decoder()
+
+    /// Serialize ImageIO work outside the main actor. Some formats still need to
+    /// decompress the original to make a thumbnail, so bound source pixels too.
+    private actor Decoder {
+        func decode(_ data: Data?, inline: String?) -> (thumbnail: CGImage, palette: CGImage)? {
+            guard let bytes = data ?? inline.flatMap(NowPlayingArtwork.decodeDataURL), bytes.count <= maxBytes,
+                  let thumbnail = thumbnail(bytes),
+                  let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let context = CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 8,
+                                          space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            else { return nil }
+            context.interpolationQuality = .high
+            context.draw(thumbnail, in: CGRect(x: 0, y: 0, width: 2, height: 2))
+            guard let palette = context.makeImage() else { return nil }
+            return (thumbnail, palette)
         }
-        pictures[url] = Picture(image: image)
-        order.append(url)
-        while order.count > Self.limit { pictures[order.removeFirst()] = nil }
+
+        private func thumbnail(_ bytes: Data) -> CGImage? {
+            guard let source = CGImageSourceCreateWithData(bytes as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+                  CGImageSourceGetType(source) != nil else { return drawCover(bytes) }
+            guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                  let width = properties[kCGImagePropertyPixelWidth] as? Int, width > 0,
+                  let height = properties[kCGImagePropertyPixelHeight] as? Int, height > 0,
+                  width <= (4096 * 4096) / height else { return nil }
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceShouldCacheImmediately: true,
+                kCGImageSourceThumbnailMaxPixelSize: min(pixels, max(width, height))
+            ]
+            return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        }
+
+        /// AppKit also understands vector covers (SVG) that ImageIO cannot identify.
+        /// Draw directly into the thumbnail on this actor. Only the small CGImage leaves it.
+        private func drawCover(_ bytes: Data) -> CGImage? {
+            guard let image = NSImage(data: bytes), image.isValid else { return nil }
+            let size = image.size
+            guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else { return nil }
+            let scale = min(1, CGFloat(pixels) / max(size.width, size.height))
+            let width = max(1, Int((size.width * scale).rounded()))
+            let height = max(1, Int((size.height * scale).rounded()))
+            guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                          space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            else { return nil }
+            NSGraphicsContext.saveGraphicsState()
+            defer { NSGraphicsContext.restoreGraphicsState() }
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+            image.draw(in: CGRect(x: 0, y: 0, width: width, height: height))
+            return context.makeImage()
+        }
     }
 
     // MARK: Loading
 
-    private static func decodeDataURL(_ url: String) -> Data? {
+    nonisolated private static func decodeDataURL(_ url: String) -> Data? {
         guard url.count <= maxBytes * 2, let comma = url.firstIndex(of: ",") else { return nil }
         let header = url[..<comma], body = String(url[url.index(after: comma)...])
         return header.hasSuffix(";base64") ? Data(base64Encoded: body) : body.removingPercentEncoding.map { Data($0.utf8) }

@@ -28,6 +28,40 @@ import Testing
 
     // MARK: What the page says
 
+    @Test func compactArtworkReadsOnlyTheCover() throws {
+        let context = try #require(JSContext())
+        context.evaluateScript("""
+        var navigator = { mediaSession: { metadata: { title: 'Title', artwork: [{src:'cover.png', sizes:'112x112'}] } } };
+        var document = { querySelector: () => null };
+        """)
+        let json = try #require(context.evaluateScript(NowPlayingMedia.artworkScript)?.toString())
+        let read = try #require(NowPlayingMedia.parse(json))
+        #expect(read == NowPlayingMedia(artwork: [.init(src: "cover.png", sizes: "112x112")]))
+    }
+
+    @Test func compactArtworkBoundsTheReplyBeforeItLeavesThePage() throws {
+        let context = try #require(JSContext())
+        context.evaluateScript("""
+        var location = {href: 'https://example.org/'};
+        function URL(src) { this.href = src; }
+        var large = 'data:image/png;base64,' + 'A'.repeat(1024 * 1024);
+        var art = [{src: large}, {src: 'cover.png', sizes: '112x112 ' + '1'.repeat(65536)}];
+        var navigator = {mediaSession: {metadata: {artwork: art}}};
+        var document = {querySelector: () => ({content: large})};
+        """)
+        func read() throws -> NowPlayingMedia {
+            let json = try #require(context.evaluateScript(NowPlayingMedia.artworkScript)?.toString())
+            let bytes = json.utf8.count
+            #expect(bytes < 1024)
+            return try #require(NowPlayingMedia.parse(json))
+        }
+        #expect(try read().artworkURL(forPixels: 112) == "cover.png")
+        context.evaluateScript("art.length = 0")
+        #expect(try read().artwork.isEmpty)
+        context.evaluateScript("document.querySelector = () => ({content: 'https://example.org/cover.png'})")
+        #expect(try read().artworkURL(forPixels: 112) == "https://example.org/cover.png")
+    }
+
     @Test func readsTheMediaSessionAndTheElement() throws {
         let json = #"{"title":"  Slow Tides ","artist":"Harbour Lights","album":"Low Season","artwork":[{"src":"https://x.test/a96.png","sizes":"96x96"},{"src":"https://x.test/a512.png","sizes":"512x512"}],"position":72.5,"duration":234,"rate":1,"paused":false}"#
         let m = try #require(NowPlayingMedia.parse(json))
