@@ -18,7 +18,7 @@ struct SidebarColors: Equatable {
     var pillFill = NSColor.clear
     var pillHoverFill = NSColor.clear
     var countBadgeFill = NSColor.clear
-    /// Settings ▸ Design ▸ Sidebar ▸ Selected tab glow: the open row's fill, hairline and glow; nil for Arc's row.
+    /// Settings ▸ Design ▸ Sidebar ▸ Selected tab glow: the hairline and glow around the palette fill, nil for Off.
     var selectedTab: SelectedTabLook?
 
     init() {}
@@ -26,7 +26,6 @@ struct SidebarColors: Equatable {
     init(_ p: SpacePalette, glow: SelectedTabGlow) {
         self.init(p)
         selectedTab = SelectedTabLook.look(glow, dark: p.isDark)
-        if let selectedTab { selectedFill = NSColor(selectedTab.fill) }
     }
 
     init(_ p: SpacePalette) {
@@ -1462,7 +1461,9 @@ class SidebarRowView: NSView {
     var debugDrawnLook: String {
         let drawn = fillLayer.backgroundColor
         func same(_ c: NSColor) -> Bool { drawn.map { CFEqual($0, c.cgColor) } ?? (c.alphaComponent == 0) }
-        let f = boxed ? "box" : same(colors.selectedFill) ? "selected" : same(colors.pickedFill) ? "picked"
+        // Check the drawn fill against the palette so a glow override cannot pass as the normal selection.
+        let selected = list.map { same(NSColor($0.palette.selectedFill)) } ?? false
+        let f = boxed ? "box" : selected ? "selected" : same(colors.pickedFill) ? "picked"
             : same(colors.hoverFill) ? "hover" : same(.clear) ? "clear" : "other"
         let lifted = shadowLayer.map { !$0.isHidden && $0.shadowOpacity > 0 } ?? false
         return "fill=\(f) lifted=\(lifted ? 1 : 0) panel=\(floatingSidebarPanel != nil ? "floating" : "docked")"
