@@ -10,6 +10,10 @@ until-log cra://debug?sidebarControlMaterials=inactive&row=n=dev inactive: tab=f
 cra://debug?sidebarGlassOpacity=100
 cra://debug?selectTab=n=dev
 until-log cra://debug?sidebarControlMaterials=full&row=n=dev full: (tab=glass@100 .*supported=true developer=under-glass[+]bezel[+]refraction@0[.]5|tab=flat .*supported=false developer=solid)$
+cra://debug?sidebarGlassOpacity=35
+until-log cra://debug?sidebarControlMaterials=dim&row=n=dev dim: (tab=glass@35 .*supported=true developer=under-glass[+]bezel[+]refraction@0[.]269[0-9]+|tab=flat .*supported=false developer=solid)$
+cra://debug?sidebarGlassOpacity=65
+until-log cra://debug?sidebarControlMaterials=restored&row=n=dev restored: (tab=glass@65 .*supported=true developer=under-glass[+]bezel[+]refraction@0[.]5|tab=flat .*supported=false developer=solid)$
 cra://debug?reduceTransparency=on
 until-log cra://debug?sidebarControlMaterials=reduced&row=n=dev reduced: tab=flat .*developer=solid$
 cra://debug?reduceTransparency=off

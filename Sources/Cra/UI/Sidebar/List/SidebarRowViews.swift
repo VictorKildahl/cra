@@ -843,10 +843,12 @@ final class FocusRingLayer: CALayer {
 
     // The two faces of the glass displace the same stripe by different amounts.
     private(set) var refraction: CGFloat = 0
+    private var drawnBounds: CGRect?
 
     func setRefraction(_ points: CGFloat) {
         guard developer, refraction != points else { return }
         refraction = points
+        drawnBounds = nil
         dashes.fillColor = points > 0 ? NSColor.black.cgColor : nil
         dashes.strokeColor = points > 0 ? nil : NSColor.black.cgColor
         setNeedsLayout()
@@ -964,24 +966,30 @@ final class FocusRingLayer: CALayer {
 
     override func layoutSublayers() {
         super.layoutSublayers()
+        // Changes to the bezel or host can request layout without changing either stripe path.
+        if developer {
+            guard drawnBounds != bounds else { return }
+            drawnBounds = bounds
+        }
         let rect = bounds.insetBy(dx: 1, dy: 1)
         let r = developer ? min(radius, rect.width / 2, rect.height / 2) : radius - 1
         let path = CGPath(roundedRect: rect, cornerWidth: r, cornerHeight: r, transform: nil)
-        for l in [yellow, dashes] {
-            l.frame = bounds
-            l.path = path
-        }
+        yellow.frame = bounds
+        yellow.path = path
+        dashes.frame = bounds
         if developer, rect.width > 0 {
             let count = rect.width < 210 ? 60 : rect.width < 346 ? 80 : 100
             if refraction > 0, r > 1 {
                 dashes.lineDashPattern = nil
                 dashes.path = refractedDashes(in: rect, radius: r, count: count)
+                return
             } else {
                 let edge = 2 * rect.width + 2 * rect.height - 8 * r + 2 * .pi * r
                 let d = NSNumber(value: Double(edge) / Double(count))
                 dashes.lineDashPattern = [d, d]
             }
         }
+        dashes.path = path
     }
 }
 
@@ -1974,6 +1982,9 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     private func refreshDeveloperRing() {
         let glass = focusRing?.developer == true ? selectionGlass?.background : nil
         guard glass != nil || developerBacking != nil else { return }
+        // A hover refresh doesn't change the two faces of a selected developer ring.
+        let bend = 0.5 * min(1, (glass?.alphaValue ?? 0) / 0.65)
+        if glass != nil, developerBacking != nil, focusRing?.refraction == bend { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
@@ -2000,9 +2011,6 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
             developerBezel?.removeFromSuperlayer()
             developerBezel = nil
         }
-        // Keep the flat ring at zero, reaching the full displacement with the bezel.
-        let strength = min(1, (glass?.alphaValue ?? 0) / 0.65)
-        let bend = 0.5 * strength
         developerBacking?.setRefraction(0.35 * bend)
         focusRing?.setGlassAccent(glass != nil, bend: bend)
         layoutFocusRing()
