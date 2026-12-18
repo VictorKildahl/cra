@@ -1126,9 +1126,17 @@ extension AppDelegate {
             }
             if let down = event(.leftMouseDown) { receiver.mouseDown(with: down) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                // The glyph's ink on a line of its own (#1750: nearly opaque while held).
+                func ink() -> String {
+                    (t.view as? SidebarGlyphButton)?.debugGlyphInk ?? (t.view as? LibraryButtonView)?.debugGlyphInk ?? "-"
+                }
                 CraLog.note("button press \(name) held: " + t.readout())
+                CraLog.note("button press \(name) ink held: \(ink())")
                 if let up = event(.leftMouseUp) { receiver.mouseUp(with: up) }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { CraLog.note("button press \(name) let go: " + t.readout()) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    CraLog.note("button press \(name) let go: " + t.readout())
+                    CraLog.note("button press \(name) ink let go: \(ink())")
+                }
             }
             return true
         }
