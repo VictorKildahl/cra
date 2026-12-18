@@ -174,8 +174,16 @@ public struct ProtectedMediaSites: Equatable, Sendable {
     /// The sites the user took back to Chromium with the Safari's Engine switch
     /// (`ProtectedMediaChoices.kept`): they stay Chromium's while `defaultEngine` is WebKit.
     public private(set) var chromiumHosts: [String]
+    private struct ParsedHost: Equatable, Sendable {
+        let entry: String
+        let path: String?
+    }
+
     /// Lower-cased hosts without a leading dot, some with a path ("amazon.com/gp/video").
     public private(set) var hosts: [String]
+    /// Pre-split entries indexed by host for O(labels) lookup on every navigation start/redirect.
+    private let parsedHostsByHost: [String: [ParsedHost]]
+    private let chromiumHostSet: Set<String>
     /// The sites whose protected videos move one page at a time.
     public private(set) var mixedSites: [MixedMediaSite]
 
@@ -186,7 +194,9 @@ public struct ProtectedMediaSites: Equatable, Sendable {
                 defaultEngine: PageEngine = .chromium, chromiumHosts: [String] = []) {
         self.isEnabled = isEnabled
         self.defaultEngine = defaultEngine
-        self.chromiumHosts = chromiumHosts.compactMap(Self.normalizedHost).map { Self.split($0).host }
+        let normalizedChromium = chromiumHosts.compactMap(Self.normalizedHost).map { Self.split($0).host }
+        self.chromiumHosts = normalizedChromium
+        self.chromiumHostSet = Set(normalizedChromium)
         var mixed = Self.defaultMixedSites
         for host in mixedHosts.compactMap(Self.normalizedHost) where !mixed.contains(where: { $0.host == host }) {
             mixed.append(MixedMediaSite(host: host))
@@ -194,8 +204,16 @@ public struct ProtectedMediaSites: Equatable, Sendable {
         mixedSites = mixed
         let removed = Set(removedHosts.compactMap(Self.normalizedHost))
         var seen = Set<String>()
-        hosts = (Self.defaultHosts + extraHosts).compactMap(Self.normalizedHost)
+        let resolvedHosts = (Self.defaultHosts + extraHosts).compactMap(Self.normalizedHost)
             .filter { !removed.contains($0) && seen.insert($0).inserted }
+        hosts = resolvedHosts
+        var byHost: [String: [ParsedHost]] = [:]
+        byHost.reserveCapacity(resolvedHosts.count)
+        for entry in resolvedHosts {
+            let (h, p) = Self.split(entry)
+            byHost[h, default: []].append(ParsedHost(entry: entry, path: p))
+        }
+        parsedHostsByHost = byHost
     }
 
     /// The rules with the user's own choices on them (protected-media.json): the sites they added and
@@ -214,19 +232,34 @@ public struct ProtectedMediaSites: Equatable, Sendable {
     /// Whether `url` is WebKit's by the Web engine setting alone: a web page, the setting WebKit, and
     /// its site not one the user keeps in Chromium.
     public func opensInWebKitByDefault(_ url: String) -> Bool {
-        guard defaultEngine == .webKit, let host = Self.webHost(of: url) else { return false }
-        return !chromiumHosts.contains { host == $0 || host.hasSuffix("." + $0) }
+        guard defaultEngine == .webKit, let (host, _) = Self.webHostAndPath(of: url) else { return false }
+        var suffix = host[...]
+        while true {
+            if chromiumHostSet.contains(String(suffix)) { return false }
+            guard let dot = suffix.firstIndex(of: ".") else { return true }
+            suffix = suffix[suffix.index(after: dot)...]
+        }
     }
 
     /// The listed entry `url` falls under, or nil (also while off).
     public func listedHost(for url: String) -> String? {
-        guard isEnabled, let host = Self.webHost(of: url) else { return nil }
-        let path = URLComponents(string: url.trimmingCharacters(in: .whitespaces))?.path.lowercased() ?? ""
-        return hosts.first { entry in
-            let (h, p) = Self.split(entry)
-            guard host == h || host.hasSuffix("." + h) else { return false }
-            guard let p else { return true }
-            return path == p || path.hasPrefix(p + "/")
+        guard isEnabled, let (host, rawPath) = Self.webHostAndPath(of: url) else { return nil }
+        var loweredPath: String?
+        var suffix = host[...]
+        while true {
+            if let candidates = parsedHostsByHost[String(suffix)] {
+                for candidate in candidates {
+                    guard let p = candidate.path else { return candidate.entry }
+                    let path = loweredPath ?? {
+                        let v = rawPath.lowercased()
+                        loweredPath = v
+                        return v
+                    }()
+                    if path == p || path.hasPrefix(p + "/") { return candidate.entry }
+                }
+            }
+            guard let dot = suffix.firstIndex(of: ".") else { return nil }
+            suffix = suffix[suffix.index(after: dot)...]
         }
     }
 
@@ -324,13 +357,21 @@ public struct ProtectedMediaSites: Equatable, Sendable {
         return .webKit
     }
 
+    /// The host and path of an http(s) URL, parsed once; nil for any other scheme.
+    private static func webHostAndPath(of url: String) -> (host: String, path: String)? {
+        let trimmed = url.trimmingCharacters(in: .whitespaces)
+        guard trimmed.prefix(7).caseInsensitiveCompare("http://") == .orderedSame
+                || trimmed.prefix(8).caseInsensitiveCompare("https://") == .orderedSame,
+              let c = URLComponents(string: trimmed),
+              let host = c.host?.lowercased(), !host.isEmpty else { return nil }
+        let cleanHost = host.hasSuffix(".") ? String(host.dropLast()) : host
+        return (cleanHost, c.path)
+    }
+
     /// The host of an http(s) URL, lower-cased; nil for any other scheme (about:, chrome:,
     /// file:, data:, view-source:), which only Chromium shows.
     static func webHost(of url: String) -> String? {
-        guard let c = URLComponents(string: url.trimmingCharacters(in: .whitespaces)),
-              let scheme = c.scheme?.lowercased(), scheme == "https" || scheme == "http",
-              let host = c.host?.lowercased(), !host.isEmpty else { return nil }
-        return host.hasSuffix(".") ? String(host.dropLast()) : host
+        webHostAndPath(of: url)?.host
     }
 
     /// "Open.Spotify.com", " spotify.com ", ".spotify.com" → "spotify.com"; a URL gives its host;
