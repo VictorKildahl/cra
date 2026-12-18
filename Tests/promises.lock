@@ -986,7 +986,7 @@
 #490   Packages/CraCore/Tests/CraCoreTests/AskOnPageTests.swift::theCardKeepsTheSpacesSaturation  9a2fea86634b
 #490   Packages/CraCore/Tests/CraCoreTests/AskOnPageTests.swift::theColourlessDefaultAsksInArcsBlue  2643c19c95b2
 #490   Packages/CraCore/Tests/CraCoreTests/ThemeTonesTests.swift::arcPalettesFollowTheColoursSaturation  97f12ede4f23
-#490   Packages/CraCore/Tests/CraCoreTests/ThemeTonesTests.swift::greensOfDifferentSaturationGetTheirOwnSelection  577c40ad2567
+#490   Packages/CraCore/Tests/CraCoreTests/ThemeTonesTests.swift::greensOfDifferentSaturationGetTheirOwnSelection  a67cf23cd954
 #491   Packages/CraCore/Tests/CraCoreTests/DownloadListTests.swift::stuckDownloadDoesNotHoldTheBin  8c802f518e5c
 #491   Packages/CraCore/Tests/CraCoreTests/ModelFixtureTests.swift::webStoreRefusalsLoadAsRecorded  f644bcb44c99
 #491   Packages/CraCore/Tests/CraCoreTests/WebStoreInstallsTests.swift::aRefusedCopyIsNotAskedForAgain  e7fbd2feb226
@@ -4141,7 +4141,9 @@
 #1964  Packages/CraCore/Tests/CraCoreTests/MaxMasterSwitchTests.swift::withAppleIntelligenceTheFooterSaysWhereItRuns  46843aca2f6f
 #1964  Tests/Scenarios/settings-max-reason.scenario  3806a08b4a86
 #1971  Packages/CraCore/Tests/CraCoreTests/ArcMenuTonesTests.swift::lightShortcutsTakeTheSpacesDarkestShade  7675588693d1
+#1971  Packages/CraCore/Tests/CraCoreTests/ArcThemeDataTests.swift::focusAndHoverAreArcsStoredMixes  644924e9a95a
 #1971  Packages/CraCore/Tests/CraCoreTests/ArcThemeDataTests.swift::lightSubtitleIsWhiteMixedWithShadedDark  d1cea3ee7091
+#1971  Tests/Scenarios/arc-theme-data-focus-hover.scenario  b1815eb43203
 #1971  Tests/Scenarios/plus-menu-shortcut-light.scenario  29e95bb3e9f5
 #1972  Packages/CraCore/Tests/CraCoreTests/PickedTabsMenuTests.swift::aFolderAmongThePicksGetsArcsRows  62a28fb538ce
 #1972  Packages/CraCore/Tests/CraCoreTests/PickedTabsMenuTests.swift::shareTakesAPickedFolderWhole  249654fb2ff8
