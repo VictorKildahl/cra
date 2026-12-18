@@ -263,7 +263,9 @@ final class CaptureView: NSView {
     private var capturedPNG: Data?
     /// The edited capture, shown where the capture stays lit.
     private let editedLayer = CALayer()
-    private(set) var editor: (any CaptureEditing)?
+    /// Keep the original pixels, objects and undo history for Edit again. Only an open editor takes keys.
+    private var retainedEditor: (any CaptureEditing)?
+    var editor: (any CaptureEditing)? { retainedEditor?.superview == nil ? nil : retainedEditor }
 
     // The lens: where it is, where it is going, and how much of it shows.
     private var lens: CGRect?
@@ -369,6 +371,7 @@ final class CaptureView: NSView {
     }
 
     func stop() {
+        discardEditor()
         link?.invalidate()
         link = nil
         settleRefresh?.cancel()
@@ -667,6 +670,7 @@ final class CaptureView: NSView {
 
     /// A new capture: nothing edited on it yet.
     private func took(_ image: CGImage, png: Data) {
+        discardEditor()
         capturedImage = image
         capturedPNG = png
         CATransaction.begin()
@@ -678,20 +682,26 @@ final class CaptureView: NSView {
 
     // MARK: Edit (#851)
 
+    private func discardEditor() {
+        retainedEditor?.discard()
+        retainedEditor = nil
+    }
+
     /// Arc's Edit row: the capture opens in Arc's image editor over the page; a click on the dark page around it
     /// brings the capture back, with what was drawn, and the menu stays to copy, save or send it.
     func openEditor() {
-        guard editor == nil, case .captured = mode, let image = capturedImage, let e = CaptureEditors.make(bounds, image) else { return }
+        guard editor == nil, case .captured = mode, let image = capturedImage,
+              let e = retainedEditor ?? CaptureEditors.make(bounds, image) else { return }
+        retainedEditor = e
+        e.frame = bounds
         e.autoresizingMask = [.width, .height]
         e.onDone = { [weak self] edited in self?.edited(edited) }
         addSubview(e)
-        editor = e
         e.layoutSubtreeIfNeeded()
         e.focus()
     }
 
     private func edited(_ image: CGImage) {
-        editor = nil
         guard image !== capturedImage, let png = Self.png(image) else { actionsMenu?.focus(); return }
         capturedImage = image
         capturedPNG = png

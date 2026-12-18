@@ -108,6 +108,7 @@ enum EaselCanvasTests {
         resizeLikeArc()
         endlessCanvas()
         captureEditor()
+        reopenCaptureEditor()
         makeSpace()
         window.close()
         print("Easel canvas: selection, movement, editing and deletion passed")
@@ -459,6 +460,40 @@ enum EaselCanvasTests {
         sheet.cut(nil)
         precondition(sheet.document.items.count == 3 && sheet.picked.isEmpty, "Cut removes every picked item")
         print("Easel canvas: several items picked, moved, layered, copied and deleted together (#580)")
+    }
+
+    @MainActor
+    static func reopenCaptureEditor() {
+        let image = CGContext(data: nil, width: 400, height: 300, bitsPerComponent: 8, bytesPerRow: 0,
+                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 800, height: 600),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let editor = CaptureEditorView(frame: window.contentView!.bounds, image: image)
+        var results: [CGImage] = []
+        editor.onDone = { results.append($0) }
+        func open() {
+            window.contentView!.addSubview(editor)
+            editor.layoutSubtreeIfNeeded()
+            editor.focus()
+        }
+        open()
+        let box = Easel.Item(kind: .rectangle, frame: .init(x: 20, y: 20, width: 100, height: 80))
+        editor.sheet.insert(box)
+        editor.finish()
+        open()
+        let sheet = editor.sheet
+        func mouse(_ type: NSEvent.EventType) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: sheet.convert(NSPoint(x: 70, y: 60), to: nil), modifierFlags: [],
+                               timestamp: 1, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)!
+        }
+        sheet.mouseDown(with: mouse(.leftMouseDown))
+        sheet.mouseUp(with: mouse(.leftMouseUp))
+        precondition(sheet.picked == [box.id], "the rectangle can still be selected")
+        sheet.undo(nil)
+        editor.finish()
+        precondition(results.count == 2 && results[0] !== image && results[1] === image, "Undo after reopening returns the original capture")
     }
 
     /// Arc's image editor for a capture (Capture ▸ Edit, #851): the capture in a card in the middle at a point per
