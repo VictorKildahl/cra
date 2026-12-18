@@ -11282,14 +11282,28 @@ enum StoreTests {
         sqlite3_close(skipDB)
         expect(untouched == 1, "marker skips SQLite scan on subsequent launches")
 
-        // Removing the marker (as a new cookie import does) runs repair again.
-        try fm.removeItem(at: marker)
+        // A new cookie import takes the marker away, so repair runs again.
+        CredentialImport.cookiesImported(profileDir: dir)
+        expect(!fm.fileExists(atPath: marker.path), "a cookie import takes the marker away")
         CredentialImport.repairImportedCookies(profileDir: dir)
         var rerunDB: OpaquePointer?
         expect(sqlite3_open_v2(dbURL.path, &rerunDB, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, "reopen after marker removal")
         let repaired = SQLite.rows(rerunDB, "SELECT 1 FROM cookies WHERE has_cross_site_ancestor = 0").count
         sqlite3_close(rerunDB)
         expect(repaired == 0 && fm.fileExists(atPath: marker.path), "removing marker allows repair to run and recreate marker")
+
+        // A table with nothing to repair is marked too, so the next launch doesn't scan it.
+        let clean = fm.temporaryDirectory.appendingPathComponent("cra-cookie-clean-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: clean) }
+        try fm.createDirectory(at: clean, withIntermediateDirectories: true)
+        var cleanDB: OpaquePointer?
+        expect(sqlite3_open_v2(clean.appendingPathComponent("Cookies").path, &cleanDB, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil) == SQLITE_OK,
+               "create clean Cookies db")
+        expect(sqlite3_exec(cleanDB, schema + "UPDATE cookies SET has_cross_site_ancestor = 1;", nil, nil, nil) == SQLITE_OK, "seed clean row")
+        sqlite3_close(cleanDB)
+        CredentialImport.repairImportedCookies(profileDir: clean)
+        expect(fm.fileExists(atPath: clean.appendingPathComponent(CredentialImport.cookiesRepairedMarker).path),
+               "marker written for a Cookies table with nothing to repair")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

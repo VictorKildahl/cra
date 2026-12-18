@@ -337,9 +337,7 @@ enum CredentialImport {
             }
             let cookiesOK = cookies.isEmpty || insertCookies(cookies, into: cookiesDB, key: key)
             let loginsOK = logins.isEmpty || insertLogins(logins, into: loginsDB)
-            if !cookies.isEmpty && cookiesOK {
-                try? FileManager.default.removeItem(at: dir.appendingPathComponent(cookiesRepairedMarker))
-            }
+            if !cookies.isEmpty && cookiesOK { cookiesImported(profileDir: dir) }
             if cookiesOK { pending.cookies.removeAll { ($0.profile ?? "Default") == folder } }
             if loginsOK { pending.logins.removeAll { ($0.profile ?? "Default") == folder } }
             if !cookiesOK || !loginsOK { NSLog("Cra: imported passwords/cookies for \(folder) stay pending (cookies \(cookiesOK), logins \(loginsOK))") }
@@ -444,6 +442,11 @@ enum CredentialImport {
     }
 
     static let cookiesRepairedMarker = ".cookies-repaired"
+
+    /// Cookies were just written into this profile: the next launch checks them again (repairImportedCookies).
+    static func cookiesImported(profileDir: URL) {
+        try? FileManager.default.removeItem(at: profileDir.appendingPathComponent(cookiesRepairedMarker))
+    }
 
     /// Earlier imports wrote unpartitioned cookies with has_cross_site_ancestor = 0.
     /// Chromium's UPDATE and DELETE never match those rows, so a fresh sign-in sat next
