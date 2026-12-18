@@ -137,8 +137,9 @@ private struct SourceStep: View {
                        subtitle: "Import once and stay in your flow. Your spaces, tabs, folders and extensions come with you.", c: c)
             let cols = [GridItem(.fixed(ImportMetrics.card.width), spacing: ImportMetrics.gap),
                         GridItem(.fixed(ImportMetrics.card.width))]
-            // Three rows of cards fit; more browsers scroll under a soft edge.
-            ImportList(bottom: 8) {
+            // Three rows of cards fit, and a fourth shows its top past the soft edge, so the list reads as one that
+            // scrolls (#1917).
+            ImportList(bottom: 8, rise: ImportMetrics.sourceListRise) {
                 LazyVGrid(columns: cols, alignment: .leading, spacing: ImportMetrics.gap) {
                     ForEach(model.listedSources) { s in
                         BrowserCard(source: s, model: model, c: c)

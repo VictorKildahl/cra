@@ -843,7 +843,15 @@ extension AppDelegate {
         // windowPicture=<png path>: the front window as the window server shows it, sidebar and page included, for
         // before and after pictures (snapshot= draws layers alone and leaves out text, icons and glass). A process may
         // read its own windows without Screen Recording access.
-        if let out = dict["windowPicture"] { CraLog.note("window picture: \(WindowPicture.write(main.window, to: out))"); return true }
+        // target=import: the import window instead (#1917).
+        if let out = dict["windowPicture"] {
+            let w = dict["target"] == "import" ? main.debugImportWindow : main.window
+            CraLog.note("window picture: \(WindowPicture.write(w, to: out))")
+            return true
+        }
+        // importList=<label> (#1917): the import window goes to its browser step and logs the cards in order, "*" after
+        // the ones that can be imported.
+        if let label = dict["importList"] { CraLog.note("import list \(label): \(main.debugImportList())"); return true }
         // newTabRow=<label> (#788): "new tab row <label>: fill=… ink=… lifted=… hovered=…", how the sidebar's New Tab
         // row draws now (NewTabRowView.debugLook).
         if let label = dict["newTabRow"] {

@@ -183,12 +183,15 @@ final class ImportFlowModel {
 }
 
 extension ImportFlowModel {
-    /// What the browser step shows: every browser Cra imports from in ImportSourceList's order, the
-    /// ones with nothing to bring over dimmed in their place.
+    /// What the browser step shows: every browser Cra imports from in ImportSourceList's order, the ones this Mac
+    /// has something to bring over from first and the rest after them, dimmed (#1917).
     var listedSources: [ImportSource] {
         let byID = Dictionary(uniqueKeysWithValues: ImportSource.allCases.map { ($0.id, $0) })
-        return ImportSourceList.ordered(ImportSource.allCases.map(\.id)).compactMap { byID[$0] }
+        return ImportSourceList.ordered(ImportSource.allCases.map(\.id), importable: Set(sources.map(\.id))).compactMap { byID[$0] }
     }
+
+    /// For scenarios (#1917): the browser step's cards in order, "*" after the ones that can be imported.
+    var debugListedSources: String { listedSources.map { $0.id + (sources.contains($0) ? "*" : "") }.joined(separator: ",") }
 
     /// Nothing to offer once Cra already opens links and sits in the Dock.
     static var offersDefaultBrowserStep: Bool {
@@ -735,6 +738,11 @@ extension ImportFlowModel {
 final class ImportWindowController: NSWindowController, NSWindowDelegate {
     static let size = NSSize(width: 928, height: 544)
     private let model: ImportFlowModel
+    /// For scenarios (#1917): the browser step's cards in order, after going to that step as Get Started does.
+    func debugShowSources() -> String {
+        model.step = .source
+        return model.debugListedSources
+    }
     private let onClosed: () -> Void
 
     init(store: SidebarStore, favicons: FaviconCache, firstRun: Bool,

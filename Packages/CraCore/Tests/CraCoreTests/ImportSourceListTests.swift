@@ -22,6 +22,18 @@ struct ImportSourceListTests {
                 "a browser the order doesn't know yet goes after the known ones, still before the file")
     }
 
+    /// What this Mac can import from comes first, in the same order, then the rest dimmed, the file last (#1917):
+    /// Chrome alone sat in the fourth row, under the fade, and the list didn't look as if it scrolled.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1917"))
+    func whatThisMacCanImportComesFirst() {
+        let listed = ImportSourceList.ordered(Self.all, importable: ["chrome", "safari", "brave", "bookmarks-file"])
+        #expect(Array(listed.prefix(3)) == ["safari", "chrome", "brave"])
+        #expect(Array(listed.dropFirst(3).prefix(4)) == ["arc", "dia", "zen", "edge"], "the rest keep the order after them")
+        #expect(listed.last == "bookmarks-file")
+        #expect(Set(listed) == Set(Self.all))
+        #expect(ImportSourceList.ordered(Self.all, importable: []) == Self.expected, "nothing to import: the plain order")
+    }
+
     static let arc = "company.thebrowser.Browser", dia = "company.thebrowser.dia", chrome = "com.google.Chrome", safari = "com.apple.Safari"
     static let fallbacks = [arc, dia, chrome, safari]
     static func neighbours(_ defaultBrowser: String?, _ installed: Set<String>) -> (left: String?, right: String?) {
