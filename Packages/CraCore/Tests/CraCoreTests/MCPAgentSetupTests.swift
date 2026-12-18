@@ -249,4 +249,27 @@ struct MCPAgentSetupTests {
         #expect(MCPAgentSetup.combined([.current, .unreadable]) == .unreadable)
         #expect(MCPAgentSetup.combined([]) == .absent)
     }
+
+    @Test func copiedConfigurationUsesEntryNameAndUnescapedSlashes() throws {
+        let releaseText = MCPAgentSetup.configurationJSON(for: cra)
+        #expect(!releaseText.contains("\\/"))
+        #expect(releaseText.contains("/Applications/Cra.app/Contents/MacOS/Cra"))
+        #expect(releaseText.contains(cra.args[1]))
+        let releaseServers = try #require(try json(Data(releaseText.utf8))["mcpServers"] as? [String: Any])
+        let releaseEntry = try #require(releaseServers["cra"] as? [String: Any])
+        #expect(releaseEntry["command"] as? String == cra.command)
+        #expect(releaseEntry["args"] as? [String] == cra.args)
+
+        let dev = MCPServerEntry(name: "cra-dev",
+                                 command: "/Applications/Cra Dev.app/Contents/MacOS/Cra",
+                                 args: ["--mcp", "/tmp/cra-dev/mcp.sock"])
+        let devText = MCPAgentSetup.configurationJSON(for: dev)
+        #expect(!devText.contains("\\/"))
+        #expect(devText.contains("/Applications/Cra Dev.app/Contents/MacOS/Cra"))
+        let devServers = try #require(try json(Data(devText.utf8))["mcpServers"] as? [String: Any])
+        #expect(devServers["cra"] == nil)
+        let devEntry = try #require(devServers["cra-dev"] as? [String: Any])
+        #expect(devEntry["command"] as? String == dev.command)
+        #expect(devEntry["args"] as? [String] == dev.args)
+    }
 }

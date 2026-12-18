@@ -128,6 +128,16 @@ public enum MCPAgentSetup {
         return states.allSatisfy { $0 == .current } ? .current : .outdated
     }
 
+    /// The `mcpServers` JSON snippet copied by Settings ▸ AI ▸ Agents ▸ Copy MCP Configuration.
+    public static func configurationJSON(for entry: MCPServerEntry) -> String {
+        let config: [String: Any] = ["mcpServers": [entry.name: [
+            "command": entry.command,
+            "args": entry.args
+        ]]]
+        let data = try! JSONSerialization.data(withJSONObject: config, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        return String(decoding: data, as: UTF8.self)
+    }
+
     // MARK: Reading and editing a file
 
     public static func state(of entry: MCPServerEntry, in data: Data?, format: MCPConfigFormat) -> MCPEntryState {

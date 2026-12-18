@@ -90,7 +90,7 @@ final class MCPTransfers {
     }
 
     func run(_ name: String, arguments: [String: Any]) throws -> [String: Any] {
-        guard let browser, browser.isAgent else { throw failure("Download tools require a background tab opened by this connection.") }
+        guard let browser, browser.isAgent else { throw failure("Download tools require a windowless tab opened by this connection.") }
         if name == "page_download" {
             guard downloads.count < 8, !downloads.values.contains(where: { $0.state == "in_progress" }) else {
                 throw failure("One download at a time and eight downloads per agent tab are supported.")
@@ -198,7 +198,7 @@ final class MCPTransfers {
         var result: [String: Any] {
             var result: [String: Any] = ["downloadId": id.uuidString, "status": state, "canStartNext": browser?.isClosed == false && browser?.agentDownloadReady == true, "receivedBytes": bytes, "totalBytes": total, "suggestedName": suggestedName]
             if state == "completed" { result["path"] = file.path }
-            if state == "timed_out" { result["recovery"] = "This agent tab timed out. Call tab_close on this tabId to release its slot, then open a new background tab." }
+            if state == "timed_out" { result["recovery"] = "This agent tab timed out. Call tab_close on this tabId to release its slot, then open a new windowless tab." }
             else if state == "cancelled", browser?.agentDownloadReady == false { result["recovery"] = "Cancellation is settling. Poll canStartNext or close this tab and open another." }
             return result
         }

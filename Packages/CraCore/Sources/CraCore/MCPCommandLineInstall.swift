@@ -1,14 +1,23 @@
 import Foundation
 
-/// Settings ▸ Agents ▸ Command line and `cra install`: what goes where. `~/.local/bin/cra` is a two-line script that
+/// Settings ▸ AI ▸ Agents ▸ Command line and `cra install`: what goes where. `~/.local/bin/cra` is a two-line script that
 /// runs this Cra with `--cli` (agents' shells don't load aliases, so the alias docs/mcp.md gave didn't reach them), and
 /// the skill (MCPCommandLine.skill) goes into each agent's skills folder. Ardia keeps `~/.local/bin/ardia` linked the
 /// same way. Files someone else wrote, with no marker of ours, are left alone.
 public enum MCPCommandLineInstall {
     /// The script's second line: ours, so Cra may rewrite it.
-    public static let scriptMarker = "# Written by Cra (Settings ▸ Agents ▸ Command line). Cra rewrites this file."
+    public static let scriptMarker = "# Written by Cra (Settings ▸ AI ▸ Agents ▸ Command line). Cra rewrites this file."
+    /// Earlier markers written by older Cra versions, still recognized as ours so Cra upgrades them cleanly.
+    public static let legacyScriptMarkers: [String] = [
+        "# Written by Cra (Settings ▸ Agents ▸ Command line). Cra rewrites this file.",
+    ]
     /// The skill's first line after its front matter.
     public static let skillMarker = "<!-- Written by Cra."
+
+    /// Whether `text` carries the current or a legacy Cra script marker.
+    public static func hasScriptMarker(_ text: String) -> Bool {
+        text.contains(scriptMarker) || legacyScriptMarkers.contains { text.contains($0) }
+    }
 
     /// The folder the command goes in, under the home folder.
     public static let binFolder = ".local/bin"
@@ -23,18 +32,18 @@ public enum MCPCommandLineInstall {
         return "#!/bin/sh\n\(scriptMarker)\nexec \(quoted) --cli \"$@\"\n"
     }
 
-    /// The command on disk: absent, current (runs this Cra), outdated (ours, another location) or unreadable (not ours).
+    /// The command on disk: absent, current (runs this Cra), outdated (ours, another location or older marker) or unreadable (not ours).
     public static func scriptState(_ existing: Data?, executable: String) -> MCPEntryState {
         guard let existing else { return .absent }
         let text = String(decoding: existing, as: UTF8.self)
         if text == script(executable: executable) { return .current }
-        return text.contains(scriptMarker) ? .outdated : .unreadable
+        return hasScriptMarker(text) ? .outdated : .unreadable
     }
 
     /// The Cra a script of ours runs, nil for a file that isn't ours.
     public static func target(of script: Data) -> String? {
         let text = String(decoding: script, as: UTF8.self)
-        guard text.contains(scriptMarker), let line = text.split(separator: "\n").first(where: { $0.hasPrefix("exec '") }),
+        guard hasScriptMarker(text), let line = text.split(separator: "\n").first(where: { $0.hasPrefix("exec '") }),
               line.hasSuffix(" --cli \"$@\"") else { return nil }
         let quoted = line.dropFirst("exec ".count).dropLast(" --cli \"$@\"".count)
         guard quoted.hasPrefix("'"), quoted.hasSuffix("'"), quoted.count >= 2 else { return nil }
@@ -42,10 +51,11 @@ public enum MCPCommandLineInstall {
     }
 
     /// At launch: whether this Cra rewrites the installed command. Only a script of ours whose Cra is gone (moved,
-    /// renamed, deleted), so a second copy (a build from a worktree, an older Cra) never takes the command over.
+    /// renamed, deleted) or that already targets this executable with an older marker, so a second copy (a build from
+    /// a worktree, an older Cra) never takes the command over.
     public static func repoints(_ script: Data?, executable: String, exists: (String) -> Bool) -> Bool {
         guard let script, scriptState(script, executable: executable) == .outdated, let target = target(of: script) else { return false }
-        return !exists(target)
+        return target == executable || !exists(target)
     }
 
     /// A test copy refreshes nothing at launch, unless its agents' home is a made-up one (CRA_AGENT_CONFIG_HOME).
