@@ -1,0 +1,34 @@
+# promise: #1939
+# The floating sidebar's ••• (the narrow header's popover) keeps the sidebar out while it is open, as Arc's does
+# (ikoshura's videos) and as a popover from it does (#1487): the sidebar went as the pointer left it and took the
+# ••• along. Once the ••• closes (Esc, a pick, a click elsewhere) the pointer decides again.
+budget rss=1000 stalls50=35
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false}
+# Narrow enough for the header's ••• (SidebarHeaderLayout.narrowBelow, 212 pt).
+seed windows.json {"sidebarWidth":200}
+cra://open?url=${PAGE}?n=more-keeps
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=1
+wait 1
+cra://debug?floatingSidebar=state:shown
+expect-log floating sidebar shown: out$
+cra://debug?sidebarMore=open&open=1
+expect-log sidebar more open: .* opened=1$
+cra://debug?floatingSidebar=pointerAway
+wait 1
+cra://debug?floatingSidebar=state:away
+expect-log floating sidebar away: out$
+cra://debug?sidebarMore=away&state=1
+expect-log sidebar more away: .* shown=1 siteControls=0 windows=1$
+cra://debug?key=%1B,53,0&target=floating
+wait 1
+cra://debug?sidebarMore=closed&state=1
+expect-log sidebar more closed: .* shown=0 siteControls=0 windows=1$
+cra://debug?floatingSidebar=pointerAway
+wait 1
+cra://debug?floatingSidebar=state:gone
+expect-log floating sidebar gone: in$
+reject-log fault:

@@ -1,0 +1,34 @@
+# While the open tab's row is scrolled past an edge of the sidebar's list, Arc shows a white disc with an arrow pointing
+# at it, 28 pt, centred 7 pt inside that edge; it grows about 7 % under the pointer and shrinks about 7 % pressed, its tip
+# is the tab's title, and a click hides it at once and scrolls the tab in, in about 0.2 s. Cra showed Dia's dark capsule
+# with the tab's favicon, no tip, and scrolled in 0.45 s (GitHub #1747). The selected tab goes past the top of a short
+# window's list; the button shows at the top, Arc's disc, under each pointer state, and its click brings the tab back.
+# promise: #1747
+home
+budget rss=900 stalls50=40
+pace 0.3
+cra://debug?windowSize=900x480
+repeat 20 cra://open?url=${PAGE}?n=jump${i}
+expect-log n=jump20 HTTP
+wait 2
+pace 0.5
+cra://debug?selectTab=n=jump20
+wait 1
+cra://debug?listScroll=end
+wait 1
+cra://debug?listRow=n=jump20&label=away
+expect-log list row away: top=-[0-9]+
+cra://debug?jumpButton=rest
+expect-log jump button rest: edge=top disc 28pt scale 1\.000 fill #EDEDF0 tip=Fixture jump20
+cra://debug?jumpButton=hover&jumpHover=1
+expect-log jump button hover: edge=top disc 28pt scale 1\.07[0-9]
+cra://debug?jumpButton=press&jumpHover=1&jumpPress=1
+expect-log jump button press: edge=top disc 28pt scale 0\.92[0-9]
+cra://debug?jumpButton=click&jumpClick=1
+expect-log jump button click: clicked edge=none
+wait 1
+cra://debug?listRow=n=jump20&label=back
+expect-log list row back: top=[0-9]+
+cra://debug?jumpButton=after
+expect-log jump button after: edge=none
+reject-log fault:

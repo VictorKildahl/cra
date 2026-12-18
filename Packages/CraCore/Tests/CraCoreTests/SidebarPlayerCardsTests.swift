@@ -15,6 +15,44 @@ import CraCore
         #expect(SidebarPlayerCards.shown([1, 2, 3], onScreen: [], pictureInPicture: [3], playerOn: false).isEmpty)
     }
 
+    /// #1818, Arc: a tab gets its card as it leaves the window's panes while playing, or when it starts playing out of
+    /// sight. One left while paused gets none. A card it has stays while paused (paused from the card, or by ✕ on its
+    /// Picture in Picture), until the tab is on screen again; leaving it then asks again.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1818"))
+    func aTabLeftPausedGetsNoCard() {
+        // 1 plays and 2 is paused, both on screen: no cards.
+        var carded = SidebarPlayerCards.carded(Set<Int>(), listed: [1, 2], playing: [1], onScreen: [1, 2])
+        #expect(carded.isEmpty)
+        // Both leave the panes: only the one playing gets its card.
+        carded = SidebarPlayerCards.carded(carded, listed: [1, 2], playing: [1], onScreen: [])
+        #expect(carded == [1])
+        #expect(SidebarPlayerCards.shown([1, 2], onScreen: [], pictureInPicture: [], playerOn: true, carded: carded) == [1])
+        // Paused from its card, it keeps it.
+        carded = SidebarPlayerCards.carded(carded, listed: [1, 2], playing: [], onScreen: [])
+        #expect(carded == [1])
+        // 2 starts playing out of sight (a playlist's next track): its card comes.
+        carded = SidebarPlayerCards.carded(carded, listed: [1, 2], playing: [2], onScreen: [])
+        #expect(carded == [1, 2])
+        // 1 back on screen, then left paused: no card again.
+        carded = SidebarPlayerCards.carded(carded, listed: [1, 2], playing: [2], onScreen: [1])
+        #expect(carded == [2])
+        carded = SidebarPlayerCards.carded(carded, listed: [1, 2], playing: [2], onScreen: [])
+        #expect(carded == [2])
+        // A tab no longer listed (dismissed, closed) has none.
+        #expect(SidebarPlayerCards.carded(carded, listed: [1], playing: [], onScreen: []).isEmpty)
+    }
+
+    /// #1818: a video left while playing goes to Picture in Picture, which shows no card; closed with ✕ (which pauses it)
+    /// or the minimize button, its card shows, paused or playing.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1818"))
+    func aVideoFromPictureInPictureKeepsItsCard() {
+        var carded = SidebarPlayerCards.carded(Set<Int>(), listed: [1], playing: [1], onScreen: [1])
+        carded = SidebarPlayerCards.carded(carded, listed: [1], playing: [1], onScreen: [])
+        #expect(SidebarPlayerCards.shown([1], onScreen: [], pictureInPicture: [1], playerOn: true, carded: carded).isEmpty)
+        carded = SidebarPlayerCards.carded(carded, listed: [1], playing: [], onScreen: [])
+        #expect(SidebarPlayerCards.shown([1], onScreen: [], pictureInPicture: [], playerOn: true, carded: carded) == [1])
+    }
+
     /// The setting is on for settings saved before it, and an off switch comes back off.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1317"))
     func settingDefaultsOnAndRoundTrips() throws {

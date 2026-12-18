@@ -1,0 +1,33 @@
+# promise: #1760
+# The sidebar's rows hold still under a dragged tab, as Arc's do (giladgd, #1760, Arc and Cra recorded side by side):
+# Arc's line shows where the tab lands and nothing moves until it is dropped. Cra moved the two rows beside the line
+# 3 pt apart, and the row under the pointer took its hover, its fill and its ✕, which cut its title shorter
+# (SidebarDragStill). Off "Open folders on cards", the sidebar as Arc's. Once the tab is dropped, rows hover again.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "folderCards": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"\ud83c\udfe0","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-11T09:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-11T09:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-11T09:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000004","E0000000-0000-0000-0000-000000000005"],"isUnread":false,"createdAt":"2026-12-11T09:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","title":"A","children":[],"isUnread":false,"createdAt":"2026-12-11T09:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=a","savedTitle":"A"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","title":"B","children":[],"isUnread":false,"createdAt":"2026-12-11T09:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=b","savedTitle":"B"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","title":"C","children":[],"isUnread":false,"createdAt":"2026-12-11T09:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=c","savedTitle":"C"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000013","title":"D","children":[],"isUnread":false,"createdAt":"2026-12-11T09:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=d","savedTitle":"D"}}}},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000013","title":"E","children":[],"isUnread":false,"createdAt":"2026-12-11T09:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=e","savedTitle":"E"}}}}]}
+wait 3
+# E held over B's lower part: Arc's line between B and C, and no row moves.
+cra://debug?reorder=still&drag=E0000000-0000-0000-0000-000000000005&path=E0000000-0000-0000-0000-000000000002:0.9&hold=0&keep=1
+expect-log reorder still: ticks=[0-9]+ places=insert 2$
+wait 0.5
+cra://debug?dragGap=still
+expect-log drag gap still: none line=shown$
+cra://debug?dragRest=still
+expect-log drag rest still: nudged=none hover=none$
+# The pointer on C's middle while it drags: C keeps its look, no fill, no ✕.
+cra://debug?hover=TabRowView,2
+wait 0.3
+cra://debug?dragRest=over
+expect-log drag rest over: nudged=none hover=none$
+cra://debug?dragDrop=still
+expect-log drag drop still: insert 2$
+wait 0.5
+cra://debug?todayOrder=still
+expect-log today order still: \S*n=a \| \S*n=b \| \S*n=e \| \S*n=c \| \S*n=d$
+# Dropped: the pointer's row, E where C was, takes its hover again.
+cra://debug?hover=TabRowView,2
+wait 0.3
+cra://debug?dragRest=after
+expect-log drag rest after: nudged=none hover=E$
+reject-log fault:

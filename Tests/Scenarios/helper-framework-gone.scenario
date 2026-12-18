@@ -1,0 +1,9 @@
+# promise: crash-helper-app-replaced
+# Cra.app replaced while Cra runs, a helper starting as the old copy goes: its binary runs, but its framework's
+# versioned folder has lost its files. It stopped on Chrome's checks on its bundle and ICU data (helper crash reports
+# on 1.0.1's release day); it now exits quietly ("a critical file is missing"), and Cra offers the restart into the
+# new copy (app-replaced-while-running).
+helper-framework-gone Renderer
+helper-framework-gone Aperitif Renderer
+cra://open?url=${PAGE}?n=after
+expect-log GET /page\.html\?n=after

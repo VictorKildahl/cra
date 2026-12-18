@@ -1,0 +1,28 @@
+# promise: #1910
+# Each window keeps its own recent tabs, as Arc does (it saves `itemLastActiveDates` per window in StorableWindows.json):
+# ⌃Tab in one window lists the tabs that window showed, so a tap goes back to its own previous tab and doesn't take
+# the tab another window showed since. Before the fix every window shared one order, and the first window listed the
+# second window's tabs ahead of its own.
+budget rss=900 stalls50=20   # two windows
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+cra://open?url=${PAGE}?n=1
+wait 1
+cra://open?url=${PAGE}?n=2
+wait 2
+cra://action/newWindow
+wait 3
+cra://dismiss
+wait 1
+cra://open?url=${PAGE}?n=3
+wait 1
+cra://open?url=${PAGE}?n=4
+wait 1
+cra://debug?selectTab=n=1&window=1
+wait 1
+cra://debug?selectTab=n=4&window=1
+wait 2
+cra://debug?switcher=1&window=0
+expect-log tab switcher: 2 cards: Fixture 2, Fixture 1$
+reject-log tab switcher: \d cards: Fixture 2, Fixture 4
+cra://debug?switcher=1&window=1
+expect-log tab switcher: \d cards: Fixture 4, Fixture 1, Fixture 3(, Fixture 2)?$

@@ -36,7 +36,7 @@ extension MainWindowController {
         // The hop from windowDidResize does not wait for AppKit's layout, and the page's frame is set only when its card
         // is laid out (PaneCardView.layout): a toast placed on the frame from before the resize stayed there.
         shell.layoutSubtreeIfNeeded()
-        if peekVeil.isOn { applyPeekVeil(duration: 0) }
+        if peekVeil.isOn { applyPeekVeil(animated: false) }
         toast.follow(page: shell.webContainer.convert(shell.webContainer.bounds, to: nil), in: window)
     }
 
@@ -131,6 +131,7 @@ extension MainWindowController {
 
     func windowDidResignKey(_ notification: Notification) {
         if (notification.object as? NSWindow) === window {
+            browsers.clearLinkStatus()
             if let host = browsers.visibleRuntime?.hostWindow { ChromiumPageFocus.blur(host) }
             leaveIfCovered()
             startCoverageRecheck()
@@ -783,6 +784,7 @@ extension MainWindowController {
         sidePanel.closeAll()
         for p in peeks { p.closeWindow() }
         closeVideoSpaces()
+        for rt in browsers.runtimes.values { rt.browser.endCaptureFreeze() }
         browsers.closeAll()
         guard let window else { return }
         // Out of full screen first: a full-screen window ordered out leaves its Space behind.
@@ -965,6 +967,7 @@ extension MainWindowController {
         sidePanel.closeAll()
         for p in peeks { p.closeWindow() }
         closeVideoSpaces()
+        for rt in browsers.runtimes.values { rt.browser.endCaptureFreeze() }
         // A page another window shows behind its blurred stand-in moves there with its history
         // and state; closed with this window, that window loaded it again from scratch.
         for id in Array(browsers.runtimes.keys) {

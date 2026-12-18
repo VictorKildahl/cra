@@ -1603,14 +1603,108 @@ try:
           hdr_detail)
     other_client = Client("preapproved-agent")
     try:
-        # A sidebar tab in the same profile, as the user's own tabs are, not a windowless page.
-        other_tab = value(other_client.tool("tab_open", url=url + "/index.html?hdr=other"))["tabId"]
+        # Split the affected tab with an unrelated agent's tab in the same window, and open both a 2nd normal
+        # window and a Little Window so we verify per-pane / per-window banner scoping end to end.
+        other_tab = value(other_client.tool("tab_open", url=url + "/index.html?hdr=other", splitWith=hdr_tab, select=True))["tabId"]
         value(other_client.tool("page_wait", tabId=other_tab, url=url + "/index.html?hdr=other"))
         other_echo = value(other_client.tool("page_evaluate", tabId=other_tab, expression="fetch('/api/headers-echo?step=other').then(r => r.json())"))["result"]["value"]
         other_resp = value(other_client.tool("page_evaluate", tabId=other_tab, expression="fetch('/api/headers-echo?step=other2').then(r => r.headers.get('x-origin-resp'))"))["result"]["value"]
         check("browser_headers rules stay scoped to the owning session's tabs",
               "x-canary-env" not in other_echo.get("headers", {}) and other_resp == "original",
               (other_echo, other_resp))
+
+        def read_banner_state():
+            marker = "headerBanner state: "
+            before_lines = (folder / "browser.log").read_text(errors="replace").splitlines()
+            before_count = sum(1 for ln in before_lines if marker in ln)
+            command("cra://debug?headerBanner=state")
+            def next_state():
+                lines = [ln for ln in (folder / "browser.log").read_text(errors="replace").splitlines() if marker in ln]
+                if len(lines) <= before_count:
+                    return None
+                return json.loads(lines[-1].split(marker, 1)[1])
+            return eventually(next_state)
+
+        command("cra://action/newWindow")
+        command(f"cra://debug?externalURL={url}/index.html?hdr=little")
+        scoped_state = eventually(lambda: (lambda s: s if len(s.get("windows", [])) >= 2 and len(s.get("littleWindows", [])) >= 1 else None)(read_banner_state()))
+        split_win = next((w for w in scoped_state["windows"] if any(p["tabId"] == hdr_tab for p in w["panes"])), None)
+        other_wins = [w for w in scoped_state["windows"] if w is not split_win]
+        hdr_pane = next((p for p in (split_win or {}).get("panes", []) if p["tabId"] == hdr_tab), None)
+        other_pane = next((p for p in (split_win or {}).get("panes", []) if p["tabId"] == other_tab), None)
+        check("header override banner scopes strictly to the affected split pane, never unrelated panes, windows, or Little Windows",
+              hdr_pane is not None and hdr_pane.get("shown") == "banner" and hdr_pane.get("paused") is False and hdr_pane.get("inset") == 34
+              and other_pane is not None and other_pane.get("shown") == "none" and other_pane.get("inset") == 0
+              and all(p.get("shown") == "none" for w in other_wins for p in w.get("panes", []))
+              and all(lw.get("shown") == "none" for lw in scoped_state.get("littleWindows", [])),
+              scoped_state)
+
+        # Close extra Little Window and 2nd normal window before continuing.
+        command("cra://action/closeTab")
+        command("cra://action/closeWindow")
+        eventually(lambda: len(read_banner_state().get("windows", [])) == 1)
+
+        # Pause header overrides for hdr_tab: strips DNR immediately, persists across reload, respects Pause on new `set`, and resumes cleanly.
+        command(f"cra://debug?headerBanner=pause&tab={hdr_tab}")
+        paused_state = eventually(lambda: (lambda s: s if any(p["tabId"] == hdr_tab and p.get("paused") is True for w in s["windows"] for p in w["panes"]) else None)(read_banner_state()))
+        paused_pane = next(p for w in paused_state["windows"] for p in w["panes"] if p["tabId"] == hdr_tab)
+        paused_list = value(client.tool("browser_headers", action="list"))
+        check("pausing header overrides switches banner to paused state and reports paused in list",
+              paused_pane.get("shown") == "banner" and paused_pane.get("paused") is True
+              and "paused" in (paused_pane.get("text") or "").lower()
+              and paused_list.get("paused") is True and paused_list.get("ruleCount") == 1,
+              (paused_pane, paused_list))
+
+        paused_echo = eventually(lambda: (lambda r: r if "x-canary-env" not in r.get("body", {}).get("headers", {}) and r.get("resp") == "original" else None)(
+            js(hdr_tab, "fetch('/api/headers-echo?step=paused-1').then(async r => ({body: await r.json(), resp: r.headers.get('x-origin-resp')}))")))
+        check("pausing header overrides immediately stops modifying request and response headers",
+              paused_echo is not None, paused_echo)
+
+        value(client.tool("page_history", tabId=hdr_tab, action="reload"))
+        value(client.tool("page_wait", tabId=hdr_tab, url=url + "/index.html?hdr=1"))
+        after_reload = js(hdr_tab, "fetch('/api/headers-echo?step=paused-reload').then(async r => ({body: await r.json(), resp: r.headers.get('x-origin-resp')}))")
+        after_reload_state = read_banner_state()
+        after_reload_pane = next(p for w in after_reload_state["windows"] for p in w["panes"] if p["tabId"] == hdr_tab)
+        after_reload_list = value(client.tool("browser_headers", action="list"))
+        check("paused header overrides persist across page reload without false conflicts",
+              "x-canary-env" not in after_reload.get("body", {}).get("headers", {})
+              and after_reload.get("resp") == "original"
+              and after_reload_pane.get("paused") is True
+              and after_reload_list.get("paused") is True
+              and not after_reload_list.get("conflicts"),
+              (after_reload, after_reload_pane, after_reload_list))
+
+        set_while_paused = value(client.tool(
+            "browser_headers",
+            action="set",
+            id="e2e-while-paused",
+            domains=["*"],
+            requestHeaders={"X-While-Paused": "saved-paused"},
+        ))
+        paused_after_set = js(hdr_tab, "fetch('/api/headers-echo?step=paused-set').then(r => r.json())")
+        check("browser_headers set while paused saves rule without overriding user pause",
+              set_while_paused.get("applied") is False and set_while_paused.get("paused") is True
+              and "x-while-paused" not in paused_after_set.get("headers", {}),
+              (set_while_paused, paused_after_set))
+
+        command(f"cra://debug?headerBanner=dismiss&tab={hdr_tab}")
+        dismissed_paused = eventually(lambda: (lambda s: s if any(p["tabId"] == hdr_tab and p.get("shown") == "strip" and p.get("paused") is True for w in s["windows"] for p in w["panes"]) else None)(read_banner_state()))
+        command(f"cra://debug?headerBanner=expand&tab={hdr_tab}")
+        expanded_paused = eventually(lambda: (lambda s: s if any(p["tabId"] == hdr_tab and p.get("shown") == "banner" and p.get("paused") is True for w in s["windows"] for p in w["panes"]) else None)(read_banner_state()))
+        check("dismiss and expand preserve paused state on the scoped pane",
+              dismissed_paused is not None and expanded_paused is not None, (dismissed_paused, expanded_paused))
+
+        command(f"cra://debug?headerBanner=resume&tab={hdr_tab}")
+        eventually(lambda: any(p["tabId"] == hdr_tab and p.get("paused") is False for w in read_banner_state()["windows"] for p in w["panes"]))
+        resumed_echo = eventually(lambda: (lambda r: r if r.get("body", {}).get("headers", {}).get("x-canary-env") == "canary-e2e"
+                                           and r.get("body", {}).get("headers", {}).get("x-while-paused") == "saved-paused"
+                                           and r.get("resp") == "overridden" else None)(
+            js(hdr_tab, "fetch('/api/headers-echo?step=resumed').then(async r => ({body: await r.json(), resp: r.headers.get('x-origin-resp')}))")))
+        resumed_list = value(client.tool("browser_headers", action="list"))
+        check("resuming header overrides re-enables all stored rules immediately",
+              resumed_echo is not None and resumed_list.get("paused") is None, (resumed_echo, resumed_list))
+        value(client.tool("browser_headers", action="clear", id="e2e-while-paused"))
+
         value(other_client.tool("tab_close", tabId=other_tab))
     finally:
         other_client.close()
@@ -2138,6 +2232,87 @@ try:
     again = Client()
     check("the stopped agent can connect again", isinstance(value(again.tool("tabs_list")), list))
     again.close(); bystander.close()
+
+    # Issue #1833: an agent that opens a fresh MCP connection for each tool call must keep its face,
+    # sidebar card and space face steady across connections for `linger`, without blinking on and off;
+    # Take Over still clears them at once.
+    c_open = Client()
+    ephemeral_tab = value(c_open.tool("tab_open", url=url + "/agent.html?ephemeral"))["tabId"]
+    c_open.close()
+    command("cra://debug?mcpSidebarMark=spaceFace")
+    command("cra://debug?mcpAgentCard=on")
+    eventually(lambda: "mcp agent card: on" in (folder / "browser.log").read_text(errors="replace"))
+    log_before_ephemeral = len((folder / "browser.log").read_text(errors="replace"))
+    c_wait = Client()
+    value(c_wait.tool("page_wait", tabId=ephemeral_tab))
+    c_wait.close()
+    eventually(lambda: "mcp faces: 1 tab" in (folder / "browser.log").read_text(errors="replace")[log_before_ephemeral:])
+    c_click = Client()
+    value(c_click.tool("page_click", tabId=ephemeral_tab, selector="#bottom"))
+    c_click.close()
+    for step in (
+        lambda c: c.tool("page_screenshot", tabId=ephemeral_tab),
+        lambda c: c.tool("page_history", tabId=ephemeral_tab, action="reload"),
+        lambda c: c.tool("page_screenshot", tabId=ephemeral_tab),
+    ):
+        time.sleep(0.25)
+        conn = Client()
+        res = step(conn)
+        assert "result" in res and not res["result"]["isError"], res
+        conn.close()
+    time.sleep(0.4)
+    ephemeral_log = (folder / "browser.log").read_text(errors="replace")[log_before_ephemeral:]
+    check("ephemeral per-call connections keep the tab face without blinking off",
+          "mcp faces: 1 tab" in ephemeral_log and "mcp faces: 0 tabs" not in ephemeral_log,
+          [l for l in ephemeral_log.splitlines() if "mcp faces:" in l])
+    command("cra://debug?spaceDock=ephemeral")
+    check("ephemeral per-call connections keep the space dock face",
+          eventually(lambda: any("space dock ephemeral:" in l and "+agent@" in l
+                                 for l in (folder / "browser.log").read_text(errors="replace")[log_before_ephemeral:].splitlines())))
+    command("cra://debug?agentCards=ephemeral")
+    check("ephemeral per-call connections keep the sidebar card",
+          eventually(lambda: "agent cards ephemeral: 'cra-agent is" in (folder / "browser.log").read_text(errors="replace")[log_before_ephemeral:]))
+    log_before_takeover = len((folder / "browser.log").read_text(errors="replace"))
+    command("cra://debug?mcpPill=takeover")
+    check("Take Over clears lingering ephemeral faces immediately",
+          eventually(lambda: "mcp faces: 0 tabs" in (folder / "browser.log").read_text(errors="replace")[log_before_takeover:], 3))
+    command("cra://debug?agentCards=ephemeral-takeover")
+    check("Take Over clears lingering ephemeral cards immediately",
+          eventually(lambda: "agent cards ephemeral-takeover: none" in (folder / "browser.log").read_text(errors="replace")[log_before_takeover:], 3))
+
+    # Forget while an ephemeral session is lingering must clear face, pill, and card immediately.
+    log_before_forget = len((folder / "browser.log").read_text(errors="replace"))
+    c_forget = Client("preapproved-agent")
+    value(c_forget.tool("page_click", tabId=ephemeral_tab, selector="#bottom"))
+    c_forget.close()
+    eventually(lambda: "mcp faces: 1 tab" in (folder / "browser.log").read_text(errors="replace")[log_before_forget:])
+    command("cra://debug?mcpForget=preapproved-agent")
+    check("Forget clears lingering ephemeral faces immediately",
+          eventually(lambda: "mcp faces: 0 tabs" in (folder / "browser.log").read_text(errors="replace")[log_before_forget:], 3))
+    command("cra://debug?agentCards=ephemeral-forget")
+    check("Forget clears lingering ephemeral cards immediately",
+          eventually(lambda: "agent cards ephemeral-forget: none" in (folder / "browser.log").read_text(errors="replace")[log_before_forget:], 3))
+    command("cra://debug?mcpPillLook=ephemeral-forget")
+    check("Forget clears lingering pill immediately",
+          eventually(lambda: "mcp pill look ephemeral-forget: none" in (folder / "browser.log").read_text(errors="replace")[log_before_forget:], 3))
+    check("Forget removes the agent from saved approvals", eventually(lambda: saved_agent("preapproved-agent") is None))
+
+    # Natural disconnect of a windowless tab never leaves orphan faces or cards.
+    log_before_wl = len((folder / "browser.log").read_text(errors="replace"))
+    c_wl = Client()
+    wl_tab = value(c_wl.tool("tab_open", url=url + "/agent.html?wl-ephemeral", windowless=True))["tabId"]
+    value(c_wl.tool("page_wait", tabId=wl_tab))
+    value(c_wl.tool("page_click", tabId=wl_tab, selector="#bottom"))
+    c_wl.close()
+    check("windowless ephemeral disconnect clears its card, pill, and leaves no orphan tab face",
+          eventually(lambda: (
+              command("cra://debug?agentCards=wl-ephemeral") is None
+              and command("cra://debug?mcpPillLook=wl-ephemeral") is None
+              and "agent cards wl-ephemeral: none" in (folder / "browser.log").read_text(errors="replace")[log_before_wl:]
+              and "mcp pill look wl-ephemeral: none" in (folder / "browser.log").read_text(errors="replace")[log_before_wl:]
+          ), 5)
+          and "mcp faces: 1 tab" not in (folder / "browser.log").read_text(errors="replace")[log_before_wl:])
+
     command("cra://debug?mcpApprovesAgents=on")
     command("cra://debug?quit=1")
     check("Cra quits cleanly after saving MCP settings", process.wait(timeout=20) == 0)

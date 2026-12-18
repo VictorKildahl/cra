@@ -242,6 +242,8 @@ extension LittleWindowController {
     }
     func browser(_ browser: CraBrowser, didUpdateDownload download: CraDownloadInfo) {
         (peekParent ?? app.main).browserManager(download: download)
+        // Little Arc's card over the page (#1928). A Peek closes for a link that only downloads (below).
+        if !isPeek { downloadCard.report(download) }
         // A link that only downloads: its Peek, blank, closes as the download starts, as Arc's does (#1756).
         guard PeekDownload.closesPeek(isPeek: isPeek, closing: closingPeek, pageCommitted: browser.hasCommittedLoad) else { return }
         CraLog.note("peek: its link only downloads, the blank Peek closes (#1756)")
@@ -272,6 +274,13 @@ extension LittleWindowController {
                  completion: @escaping (Bool) -> Void) -> (() -> Void)? {
         guard let window else { return nil }
         return app.askExtensionInstall(prompt, icon: icon, over: window, acceptDelay: acceptDelay, answer: completion)
+    }
+
+    /// Chromium's "Save password?" for this window's page (#1513): Arc's sheet over this window, as over a main one.
+    func browser(_ browser: CraBrowser, asksPasswordSave prompt: [String: Any],
+                 completion: @escaping (Int) -> Void) -> (() -> Void)? {
+        guard let window else { return nil }
+        return app.askPasswordSave(prompt, over: window) { completion($0.rawValue) }
     }
 
     func browserDidReceiveFocus(_ browser: CraBrowser) {

@@ -1,0 +1,9 @@
+# Arc's progress badge on the Library button fades as the file lands on the bin, finished or not. Cra's popped a check
+# in for 1.2 s when the download finished with a file (GitHub #1747). The badge goes through a running download that
+# finishes with a file, and shows no check.
+# promise: #1747
+home
+budget rss=600 stalls50=5
+wait 1
+cra://debug?downloadBadge=finished
+expect-log download badge finished: finished with no check

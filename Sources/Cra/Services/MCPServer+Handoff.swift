@@ -33,6 +33,7 @@ extension MCPServer {
                 let hid = try handoffs.resume(tabID: id, owner: owner, handoffID: requestedID)
                 pages[id]?.clearAndPauseObservation()
                 if BrowserHeadersService.shared.hasActiveRules {
+                    BrowserHeadersService.shared.noteTabAttachmentsChanged()
                     Task { @MainActor in _ = await BrowserHeadersService.shared.syncSessionRules() }
                 }
                 let reply: [String: Any] = [
@@ -65,10 +66,6 @@ extension MCPServer {
         guard !keptSessionOwners.contains(owner) else {
             completion(MCPProtocol.content(MCPHandoffError.shortLivedSessionUnsupported.localizedDescription, failed: true)); return
         }
-        // CEF draws an agent page windowless for good: a window couldn't show it (CRA_ENGINE=cef builds only).
-        guard EngineFramework.isChromiumEngine else {
-            completion(MCPProtocol.content("Handoff needs Cra's Chromium engine; this build runs on CEF.", failed: true)); return
-        }
         guard allowsTab(id, owner: owner, app: app), let agent = agentTabs[id], agent.owner == owner,
               agent.browser.isCreated, !agent.browser.isClosed else {
             completion(MCPProtocol.content("Tab is not an active background page owned by this connection.", failed: true)); return
@@ -81,9 +78,10 @@ extension MCPServer {
         }
         pages[id]?.clearAndPauseObservation()
         if BrowserHeadersService.shared.hasActiveRules {
+            BrowserHeadersService.shared.noteTabAttachmentsChanged()
             Task { @MainActor in _ = await BrowserHeadersService.shared.syncSessionRules() }
         }
-        let agentName = agentNames[owner] ?? "Agent"
+        let agentName = workingState.agentName(for: owner) ?? "Agent"
         let space = app.store.spaceOrder.first { app.store.profilePath(space: $0) == agent.browser.profilePath }
         let session = AgentHandoffSession(
             tabID: id,
@@ -106,8 +104,8 @@ extension MCPServer {
         let controller = app.makeHandoffLittleWindow(adopting: agent.browser, handoff: session, space: space)
         handoffWindows[id] = controller
         let cardText = reason.map { "\(agentName): \($0)" } ?? "\(agentName) needs a hand"
-        cards[id] = MCPAgentPresence.AgentCard(tab: id, agent: agentName, text: cardText, at: Date())
-        working[id] = (owner, .distantFuture)
+        workingState.noteWorking(tab: id, session: owner, name: agentName, until: .distantFuture)
+        workingState.setCard(MCPAgentPresence.AgentCard(tab: id, agent: agentName, text: cardText, at: Date()), session: owner)
         showWorking()
         let reply: [String: Any] = [
             "tabId": id.uuidString,
@@ -178,9 +176,11 @@ extension MCPServer {
     }
 
     private func clearHandoffCard(_ id: UUID) {
-        working.removeValue(forKey: id)
-        cards.removeValue(forKey: id)
+        workingState.removeTab(id)
         showWorking()
+        for window in app?.mainWindows ?? [] {
+            window.dismissAgentPresence(dismissPerPageTabs: [id], hideCursorTabs: [id])
+        }
     }
 
     func debugHandoff(action: String, tab: UUID?) -> String {

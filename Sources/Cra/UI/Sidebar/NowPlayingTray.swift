@@ -48,8 +48,14 @@ enum NowPlayingMetrics {
 
     static let tray = NowPlayingTrayLayout(collapsedHeight: collapsedHeight, expandedHeight: expandedHeight, drawerHeight: drawerHeight,
                                            gap: gap, peek: peek, peekInset: peekInset, inset: inset, ghostRow: true,
-                                           openDuration: 0.2, openCurve: (0.15, 0.85, 0.3, 1), closeDuration: 0.2,
-                                           closeCurve: (0.15, 0.85, 0.3, 1), hoverDelay: 0)
+                                           // #1818: Arc opens and folds in 0.2 s on one curve (PlayerCardMotion, fitted to giladgd's
+                                           // recording); (0.15, 0.85, 0.3, 1) was there in two frames.
+                                           openDuration: PlayerCardMotion.duration, openCurve: arcCurve,
+                                           closeDuration: PlayerCardMotion.duration, closeCurve: arcCurve, hoverDelay: 0)
+    private static var arcCurve: (Float, Float, Float, Float) {
+        let c = PlayerCardMotion.curve
+        return (Float(c.x1), Float(c.y1), Float(c.x2), Float(c.y2))
+    }
 }
 
 /// How the tray stacks and moves one style's cards (Arc's, or the island's, Discussion #761): Arc's stack either
@@ -208,7 +214,7 @@ final class NowPlayingTrayView: NSView {
     /// The island's progress rows move on while the stack is open.
     private var ticker: Timer?
     private var hoverWork: DispatchWorkItem?
-    private var observation = 0
+    private let observation = ObservationGate()
     private var drawerID: UUID?
     private var colors = NowPlayingColors(themeColor: nil, dark: true)
     /// The actual last fill of a media card fading out because its page is shown.
@@ -230,7 +236,7 @@ final class NowPlayingTrayView: NSView {
         expanded = false
         drawerID = nil
         stopTicking()
-        observe()
+        observe(rearm: true)
         onCountChange?()
     }
 
@@ -239,6 +245,10 @@ final class NowPlayingTrayView: NSView {
 
     /// cra://debug's readout of each card, front first.
     var debugCards: [String] { order.reversed().compactMap { cards[$0]?.debugReadout } }
+    /// The Arc cards' title rows, front first: "alpha=<0…1, as drawn now>" (#1818).
+    var debugTitles: [String] {
+        order.reversed().compactMap { (cards[$0] as? NowPlayingCardView)?.debugTitle }
+    }
 
     init(store: SidebarStore, ui: SidebarUIState, favicons: FaviconCache) {
         self.store = store
@@ -287,13 +297,9 @@ final class NowPlayingTrayView: NSView {
                                        Int((g.greenComponent * 255).rounded()), Int((g.blueComponent * 255).rounded()), g.alphaComponent)
     }
 
-    private func observe() {
-        // A style switch observes again at once (the island also follows the artwork); the observation it
-        // replaced may still fire once, and then does nothing.
-        observation &+= 1
-        let generation = observation
+    private func observe(rearm: Bool = false) {
         var agents: [MCPAgentPresence.AgentCard] = []
-        let shown = withObservationTracking { () -> [(NowPlaying.Entry, NowPlayingCardModel)] in
+        let shown = observation.track({ () -> [(NowPlaying.Entry, NowPlayingCardModel)] in
             // Agent cards join the stack (Discussion #1123): a tab an agent works in, while its page isn't on screen.
             let onScreen = ui.nowPlaying.onScreen
             let stack = MCPAgentPresence.cardStack(media: [], agents: ui.agentCards, onScreen: onScreen,
@@ -320,12 +326,7 @@ final class NowPlayingTrayView: NSView {
                 }
                 return (e, model)
             }
-        } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self, self.observation == generation else { return }
-                self.observe()
-            }
-        }
+        }, rearm: rearm) { [weak self] in self?.observe() }
         apply(shown, agents: agents)
     }
 
@@ -712,6 +713,48 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
             needsLayout = true
         }
     }
+    /// Whether the title row shows (#1818): nil until the tray first places the card.
+    private var titleShown: Bool?
+
+    /// #1818, Arc: the title row (the tab's title, Picture in Picture and ✕) rides the card's top edge as it grows, coming
+    /// out from behind the controls row as it fades in, and goes back behind it fading out as the card folds
+    /// (PlayerCardMotion). It was all there, lit and in place, the moment the card began to grow.
+    func setOpened(_ open: Bool, animated: Bool) {
+        guard titleShown != open else { return }
+        titleShown = open
+        let rows: [NSView] = [titleRow, pip, close]
+        let alpha: CGFloat = open ? 1 : 0
+        for r in rows { r.layer?.removeAnimation(forKey: Self.rideKey) }
+        guard animated else { rows.forEach { $0.alphaValue = alpha }; return }
+        let m = NowPlayingMetrics.tray
+        let c = open ? m.openCurve : m.closeCurve
+        let timing = CAMediaTimingFunction(controlPoints: c.0, c.1, c.2, c.3)
+        let duration = open ? m.openDuration : m.closeDuration
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = duration
+            ctx.timingFunction = timing
+            rows.forEach { $0.animator().alphaValue = alpha }
+        }
+        // Down is -y unless the content is flipped. The ride is additive, so a layout during it keeps the row's place.
+        let drop = CGFloat(PlayerCardMotion.titleDrop(openHeight: Double(NowPlayingMetrics.expandedHeight),
+                                                      restingHeight: Double(NowPlayingMetrics.collapsedHeight), progress: 0))
+        let down = content.isFlipped ? drop : -drop
+        for r in rows {
+            guard let layer = r.layer else { continue }
+            let ride = CABasicAnimation(keyPath: "position.y")
+            ride.isAdditive = true
+            ride.fromValue = open ? down : 0
+            ride.toValue = open ? 0 : down
+            ride.duration = duration
+            ride.timingFunction = timing
+            // Folded, the row stays down until it is shown again (out of sight by then).
+            ride.fillMode = .forwards
+            ride.isRemovedOnCompletion = open
+            layer.add(ride, forKey: Self.rideKey)
+        }
+    }
+    private static let rideKey = "playerTitleRide"
+
     var contentHidden: Bool {
         get { content.isHidden }
         set { if content.isHidden != newValue { content.isHidden = newValue } }
@@ -874,6 +917,13 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
         // The title row is above the visible part of a resting card.
         guard frame.contains(point) else { return nil }
         return super.hitTest(point)
+    }
+
+    var debugTitle: String {
+        let shown = titleRow.layer?.presentation()?.opacity ?? Float(titleRow.alphaValue)
+        // How far below its own place the row is drawn now: on the card's top edge while the card grows (#1818).
+        let drop = titleRow.layer.map { l in ((l.presentation() ?? l).position.y - l.position.y) * (content.isFlipped ? 1 : -1) } ?? 0
+        return String(format: "alpha=%.2f drop=%.1f", shown, drop == 0 ? 0 : drop)  // never "-0.0"
     }
 
     var debugReadout: String {

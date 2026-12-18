@@ -4,6 +4,29 @@ import AppKit
 enum FloatingSidebarTests {
     private static var checks = 0
 
+    /// A video on Safari's engine coming back from the system's Picture in Picture window (utility level) comes back
+    /// under the floating sidebar: its panels go above that window meanwhile, then back (#1844).
+    // promise: #1844
+    @MainActor
+    private static func liftsOverPictureInPicture(window: NSWindow, sidebar: FloatingSidebarController, panel: NSWindow) {
+        let panels = window.childWindows ?? []
+        let normal = panel.level
+        sidebar.craInFront = { true }
+        sidebar.liftOverPictureInPicture(true)
+        expect(panels.allSatisfy { $0.level.rawValue > PictureInPictureReturn.systemWindowLevel },
+               "the sidebar and its shadow go over the system's Picture in Picture window while the video comes back")
+        sidebar.liftOverPictureInPicture(true)
+        sidebar.liftOverPictureInPicture(false)
+        expect(panels.allSatisfy { $0.level == normal }, "and back to their level once it is home, however often asked")
+        sidebar.liftOverPictureInPicture(true)
+        NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
+        expect(panel.level == normal, "another app coming forward ends it at once")
+        sidebar.craInFront = { false }
+        sidebar.liftOverPictureInPicture(true)
+        expect(panel.level == normal, "with another app in front the sidebar never goes over its windows")
+        sidebar.craInFront = { true }
+    }
+
     @MainActor
     static func main() {
         geometry()
@@ -50,6 +73,7 @@ enum FloatingSidebarTests {
         buttonsOutliveTheirWindow()
         arcsReveal(window: window, sidebar: sidebar, panel: panel)
         clicksFocusTheWindow(panel: panel, window: window)
+        liftsOverPictureInPicture(window: window, sidebar: sidebar, panel: panel)
 
         sidebar.hide(animated: true)
         expect(!sidebar.isShown && shell.sidebarDetached, "animated hide remains in flight before completion")
@@ -166,6 +190,7 @@ enum FloatingSidebarTests {
         sidebar.keyWindow = { nil }
         sidebar.install()
         expect(!sidebar.isPolling, "an inactive app installs no pointer timer")
+        aSheetSendsTheSidebarAway(window: window, sidebar: sidebar)
         anExposedEdgeRevealsWithoutFocus(sidebar: sidebar)
         theDocksBarDoesNotCoverTheEdge(window: window, sidebar: sidebar)
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
@@ -352,6 +377,56 @@ enum FloatingSidebarTests {
         expect(sidebar.isShown, "once the capture is done the edge brings it out again")
         sidebar.hide(animated: false)
         sidebar.capturing = { false }
+        sidebar.now = { ProcessInfo.processInfo.systemUptime }
+    }
+
+    // promise: #1841
+    /// The reporter's steps: the floating sidebar out, then ⌘Q. Arc's slides away under Quit's sheet, the scrim covers
+    /// the window, and the edge brings nothing out until the sheet is answered. A question asked from the sidebar itself
+    /// (Delete Live Folder) keeps it out under the dim, as #1519 locked.
+    @MainActor
+    private static func aSheetSendsTheSidebarAway(window: NSWindow, sidebar: FloatingSidebarController) {
+        final class Sheet: NSPanel, SidebarAskedSheet { var askedFromSidebar = false }
+        func spin() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+        func makeSheet(fromSidebar: Bool) -> Sheet {
+            let sheet = Sheet(contentRect: NSRect(x: 0, y: 0, width: 260, height: 180), styleMask: [.titled], backing: .buffered, defer: false)
+            sheet.isReleasedWhenClosed = false
+            sheet.askedFromSidebar = fromSidebar
+            return sheet
+        }
+        var clock: TimeInterval = 2900
+        sidebar.now = { clock }
+        sidebar.keyWindow = { window }
+        let edge = CGPoint(x: 3, y: sidebar.shell.bounds.midY)
+        func sample(_ p: CGPoint, at t: TimeInterval) {
+            clock = t
+            sidebar.pointerSample(at: p)
+        }
+        sidebar.show()
+        drainAnimations()
+        let quit = makeSheet(fromSidebar: false)
+        window.beginSheet(quit)
+        spin()
+        drainAnimations()
+        expect(sidebar.sheetUp && !sidebar.isShown, "Quit's sheet sends the floating sidebar away")
+        sample(CGPoint(x: 400, y: edge.y), at: 2900)
+        for (i, y) in [edge.y, edge.y + 5, edge.y + 10, edge.y + 15].enumerated() { sample(CGPoint(x: edge.x, y: y), at: 2901 + Double(i) * 0.3) }
+        sidebar.edgeHovered()
+        expect(!sidebar.isShown && !sidebar.staged, "the edge brings nothing out while the sheet is up")
+        window.endSheet(quit)
+        spin()
+        expect(!sidebar.sheetUp, "answered")
+        sample(CGPoint(x: edge.x, y: edge.y + 20), at: 2903)
+        sample(CGPoint(x: edge.x, y: edge.y + 20), at: 2903.3)
+        expect(sidebar.isShown, "once the sheet is answered the edge brings it out again")
+        let delete = makeSheet(fromSidebar: true)
+        window.beginSheet(delete)
+        spin()
+        expect(sidebar.sheetUp && sidebar.isShown, "a question asked from the sidebar keeps it out under the dim (#1519)")
+        window.endSheet(delete)
+        spin()
+        sidebar.hide(animated: false)
+        sidebar.keyWindow = { nil }
         sidebar.now = { ProcessInfo.processInfo.systemUptime }
     }
 
@@ -1760,6 +1835,14 @@ extension FloatingSidebarTests {
                "a window's own pixel is its opaque red fill, alpha included (got \(own ?? "nil"))")
         let shown = WindowColourProbe.shownPixel(middleOf: probe)
         expect(shown == nil || shown?.count == 6, "the screen's pixel there is RRGGBB (got \(shown ?? "nil"))")
+        let points = WindowColourProbe.fivePoints(in: probe.contentView!, inset: 6)
+        expect(points.count == 5 && WindowColourProbe.colours(in: probe.contentView!, at: []) == nil,
+               "fivePoints produces five samples and empty points returns nil")
+        let multi = WindowColourProbe.colours(in: probe.contentView!, at: points)
+        expect(multi == nil || (multi?.count == 5 && multi?.allSatisfy {
+            $0.range(of: "^(F[0-9A-F]|E[0-9A-F])[0-4][0-9A-F][0-4][0-9A-F]$", options: .regularExpression) != nil
+        } == true),
+               "multi-point probe reads the window's true colour even off screen (got \(multi?.joined(separator: ",") ?? "nil"))")
         probe.orderOut(nil)
     }
 

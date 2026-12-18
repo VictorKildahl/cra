@@ -106,11 +106,23 @@ public enum LibrarySwipe {
     /// How much the space's content has shrunk at reveal `r`: 0.9 with the Library in.
     public static func contentScale(reveal r: CGFloat) -> CGFloat { 1 - 0.1 * min(1, max(0, r)) }
 
-    /// The space's content's opacity at reveal `r`: whole until the Library is 5 % in, gone at 57.5 %.
-    public static func contentAlpha(reveal r: CGFloat) -> CGFloat {
-        min(1, max(0, 1 - (r - contentFade.lowerBound) / (contentFade.upperBound - contentFade.lowerBound)))
+    public enum ContentFade { case swipe, button }
+
+    private static let contentFadeEnd: CGFloat = 0.5
+
+    /// Both fades finish halfway through. The swipe follows the early samples from #942 and
+    /// uses the remaining reveal from 35 % to 50 % to finish fading out.
+    public static func contentAlpha(reveal r: CGFloat, fade: ContentFade = .swipe) -> CGFloat {
+        let remaining = max(0, contentFadeEnd - r)
+        if fade == .button { return min(1, remaining / contentFadeEnd) }
+
+        let start: CGFloat = 0.05, tailStart: CGFloat = 0.35
+        let measuredSpan: CGFloat = 0.525
+        let early = 1 - max(0, r - start) / measuredSpan
+        let atTailStart = 1 - (tailStart - start) / measuredSpan
+        let tail = atTailStart * remaining / (contentFadeEnd - tailStart)
+        return max(0, min(early, tail))
     }
-    public static let contentFade: ClosedRange<CGFloat> = 0.05...0.575
 
     /// The point the space's content shrinks toward, in the sidebar column (y down): the Library's width across,
     /// the column's middle down.
@@ -127,7 +139,8 @@ public enum LibrarySwipe {
     /// The outgoing Space controls recede as one row. The Library has a
     /// separate row at its own, sliding origin; it is not the Space row moving back.
     public static func dockedWindowControls(reveal r: CGFloat, base: CGFloat, library: CGFloat,
-                                            side: SidebarSide, windowWidth: CGFloat, detached: Bool = false)
+                                            side: SidebarSide, windowWidth: CGFloat, detached: Bool = false,
+                                            fade: ContentFade = .swipe)
         -> (offset: CGFloat, opacity: CGFloat) {
         let x = libraryX(reveal: r, base: base, library: library)
         if detached {
@@ -138,7 +151,7 @@ public enum LibrarySwipe {
 
         let width = sidebarWidth(reveal: r, base: base, library: library)
         let origin = side == .left ? 0 : windowWidth - width
-        if let spaceOpacity = spaceTitleOpacity(reveal: r, base: base) {
+        if let spaceOpacity = spaceTitleOpacity(reveal: r, base: base, fade: fade) {
             // The real buttons are hidden while the preview is drawn under the Library.
             return (origin, spaceOpacity)
         }
@@ -147,9 +160,10 @@ public enum LibrarySwipe {
         return (origin + x, base == 0 && r <= 0 ? 0 : opacity)
     }
 
-    /// The outgoing row and tabs use the same reveal, in either swipe direction.
-    public static func spaceTitleOpacity(reveal r: CGFloat, base: CGFloat) -> CGFloat? {
-        base > 0 && r < contentFade.upperBound ? contentAlpha(reveal: r) : nil
+    /// The outgoing row and tabs use the same fade, in either direction.
+    public static func spaceTitleOpacity(reveal r: CGFloat, base: CGFloat,
+                                         fade: ContentFade = .swipe) -> CGFloat? {
+        base > 0 && r < contentFadeEnd ? contentAlpha(reveal: r, fade: fade) : nil
     }
 
     /// How far the Library's rail stretches back toward the column's leading edge at reveal `r`. Past the Library
@@ -197,9 +211,10 @@ public enum LibrarySwipe {
         floatingShown && onFirstSpace
     }
 
-    /// How far the floating sidebar has gone back toward the window's edge at reveal `r`.
-    public static func floatingRetreat(reveal r: CGFloat, library: CGFloat) -> CGFloat {
-        max(0, r) * library / 1.5
+    /// Keep the measured pace when it takes the whole floating sidebar offscreen.
+    /// On a wider sidebar, use the distance it needs to clear the window by the time the Library lands.
+    public static func floatingRetreat(reveal r: CGFloat, library: CGFloat, hideTravel: CGFloat) -> CGFloat {
+        max(0, r) * max(library / 1.5, hideTravel)
     }
 
     /// The page card's leading edge at reveal `r`: against the Library's edge, and never nearer

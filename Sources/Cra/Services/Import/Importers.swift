@@ -882,27 +882,84 @@ extension SidebarStore {
 
     /// After an import (#809): what was typed in the source browser's profiles (Chromium History's typed
     /// counts, Firefox's and Zen's typed visits, #1341) goes into history.json on the Cra profiles their
-    /// spaces landed on, so ⌘T completes a site's name as it did there. The Histories are read off the main thread; `done` hears how many entries changed.
+    /// spaces landed on, so ⌘T completes a site's name as it did there; the pages visited there last go with them,
+    /// without a typed count, so ⌘T's history rows know them as the other browser's did (ImportedVisitHistory, #1761).
+    /// The Histories are read off the main thread; `done` hears how many entries changed.
     func importTypedHistory(userData: URL, sources: [ImportHistorySource], kind: ImportSource.Kind = .chromium,
                             done: (@MainActor (Int) -> Void)? = nil) {
         // A folder name read from the other browser's files is only ever one folder under `userData`.
         let sources = sources.filter { !$0.folder.isEmpty && !$0.folder.contains("/") && $0.folder != "." && $0.folder != ".." }
         guard !sources.isEmpty else { done?(0); return }
+        Self.wholeHistory.copying += 1
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let rows = sources.map { (source: $0, rows: kind.typedHistory(dataDir: userData, folder: $0.folder)) }
+            let rows = sources.map { (source: $0, rows: kind.history(dataDir: userData, folder: $0.folder)) }
+            defer {
+                // Then the whole history, for the profiles' Chromium history (#1726): after `done`, so nothing about the
+                // import waits for it, a file per source profile that the engine takes in on its history thread.
+                defer { DispatchQueue.main.async { Self.wholeHistory.copying -= 1 } }
+                let folder = AppPaths.file(WholeHistoryImport.folder)
+                try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                var copied = 0
+                for source in sources {
+                    let job = WholeHistoryImport.Job(profile: source.profile)
+                    if kind.copyWholeHistory(dataDir: userData, folder: source.folder, to: folder.appendingPathComponent(job.fileName)) { copied += 1 }
+                }
+                if copied > 0 { DispatchQueue.main.async { [weak self] in self?.takeWholeHistory() } }
+            }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
-                var changed = 0
+                var changed = 0, visited = 0
                 for (source, rows) in rows {
-                    let entries = ImportedTypedHistory.merging(rows, into: self.history, profile: source.profile)
+                    let entries = ImportedTypedHistory.merging(rows.typed, into: self.history, profile: source.profile)
                     self.adoptHistory(entries)
                     changed += entries.count
+                    // After the typed ones, so a page both typed and visited keeps its typed count.
+                    let pages = ImportedVisitHistory.merging(rows.visited, into: self.history, profile: source.profile)
+                    self.adoptHistory(pages)
+                    visited += pages.count
                 }
                 if changed > 0 { CraLog.note("import: \(changed) typed addresses into history") }
+                if visited > 0 { CraLog.note("import: \(visited) visited pages into history") }
+                changed += visited
                 done?(changed)
             }
         }
     }
+
+    /// Hands the next whole-history file of the data folder to the engine (WholeHistoryImport, #1726), and the one after
+    /// once it's in, one at a time; a file stays until the engine has every row, so one left by a quit goes in at the
+    /// next launch (`atLaunch` also clears copies a quit cut short before it). Files for a profile that's gone are removed.
+    func takeWholeHistory(atLaunch: Bool = false) {
+        let handoff = Self.wholeHistory
+        guard !handoff.taking, let engine = handoff.engine else { return }
+        let fm = FileManager.default
+        let folder = AppPaths.file(WholeHistoryImport.folder)
+        let names = (try? fm.contentsOfDirectory(atPath: folder.path)) ?? []
+        // An import begun at once (the first launch's) may still be writing its copy: a half-written one is a quit's only
+        // while nothing is copying.
+        if atLaunch && handoff.copying == 0 {
+            for name in names where name.hasSuffix(".part") { try? fm.removeItem(at: folder.appendingPathComponent(name)) }
+        }
+        let jobs = WholeHistoryImport.jobs(fileNames: names, knownProfiles: Set(profiles.map(\.id)))
+        for name in jobs.drop { try? fm.removeItem(at: folder.appendingPathComponent(name)) }
+        guard let job = jobs.run.first else { return }
+        handoff.taking = true
+        let file = folder.appendingPathComponent(job.fileName)
+        engine(file, WholeHistoryImport.engineQuery, profilePath(profile: job.profile)) { [weak self] added in
+            guard let self else { return }
+            handoff.taking = false
+            guard WholeHistoryImport.finished(engineAnswer: added) else {
+                CraLog.note("import: the whole history goes into the profile's Chromium history at the next launch")
+                return
+            }
+            try? fm.removeItem(at: file)
+            CraLog.note(added >= 0 ? "import: \(added) pages into the profile's Chromium history" : "import: a whole history the engine couldn't read")
+            self.takeWholeHistory()
+        }
+    }
+
+    /// What hands whole-history files to the engine, held here and not in the store's @Observable body.
+    static let wholeHistory = WholeHistoryHandoff()
 
     /// The Cra profile a source profile becomes: one already there of the same name is reused, so
     /// importing again (or rebuilding from Arc) doesn't add "Work" twice.
@@ -931,4 +988,16 @@ extension SidebarStore {
         }
         return map
     }
+}
+
+/// The engine's side of WholeHistoryImport (#1726), for SidebarStore.takeWholeHistory.
+@MainActor
+final class WholeHistoryHandoff {
+    /// Imports a whole-history file into a profile's Chromium history (CraCEFRuntime.importHistory): the file, the
+    /// query to read it with, the profile's path, and what the engine answers. Set by the app; the store tests stand in.
+    var engine: ((_ file: URL, _ query: String, _ profilePath: String?, _ done: @escaping @MainActor (Int) -> Void) -> Void)?
+    /// A file is with the engine.
+    var taking = false
+    /// Imports still writing their copies.
+    var copying = 0
 }

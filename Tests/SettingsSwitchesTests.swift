@@ -6,10 +6,13 @@ import SwiftUI
 @main
 struct SettingsSwitchesTests {
     @MainActor static func main() {
+        // A scripted Cra measures its rows (SettingsRowSizes.measuring); read once, so set before any row draws.
+        setenv("CRA_COMMAND_FILE", "/dev/null", 1)
         _ = NSApplication.shared
         NSApp.finishLaunching()
         settingsSwitchesAreMacOSSwitches()
         settingsLabelsCountTheirLines()
+        settingsRowsThatDontFitAreNamed()
     }
 
     /// Runs the main run loop until `done` holds, so SwiftUI's geometry and disappear callbacks get their turn.
@@ -54,6 +57,52 @@ struct SettingsSwitchesTests {
         precondition(SettingsLabelLines.lines.isEmpty, "labels left on an empty page: \(SettingsLabelLines.lines)")
         window.orderOut(nil)
         print("Settings labels: one line beside a slider, two when squeezed, gone when the page closes, passed")
+    }
+
+    /// Settings rows say what they do in a line or two and leave no room round their picture (X DM to Victor,
+    /// 18 Dec 2026: Tab size was "lots of dead space, and lots of text"). Drawn at a card's width, a short row fits; Tab
+    /// size's old description and its three sliders don't; a plain row of three lines doesn't. Closing the page forgets them.
+    @MainActor static func settingsRowsThatDontFitAreNamed() {
+        precondition(SettingsRowSizes.measuring, "a scripted Cra measures its rows")
+        var on = false, value = 40.0
+        let slider = { (name: String) in
+            SettingsPointsSlider(name, value: Binding(get: { value }, set: { value = $0 }), range: 28...44, clamp: { $0 })
+        }
+        let view = VStack(spacing: 0) {
+            SettingsSwitchRow("Short", detail: "The sidebar and window turn to glass.",
+                              isOn: Binding(get: { on }, set: { on = $0 })) { Color.blue }
+            SettingsFeatureRow("Tab size",
+                               detail: "Height: how tall tabs and folders are in the sidebar, from 28 to 44 pt (Arc’s is 40). Text size: how large their names are, from 11 to 16 pt (Arc’s is 14). Lower fits more before the sidebar scrolls. Corners: how round tabs, favorites, folders, the address field and the page are, from square to round; at 100% every corner is Arc’s. The window’s own corners and menus stay as macOS draws them.",
+                               picture: { Color.green },
+                               trailing: { VStack(spacing: 6) { slider("Height"); slider("Text"); slider("Corners") } })
+            SettingsToggleRow("Plain", detail: String(repeating: "A plain row says far more than it needs to. ", count: 6),
+                              isOn: Binding(get: { on }, set: { on = $0 }))
+        }
+        let host = NSHostingView(rootView: AnyView(view.frame(width: 556)))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 556, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host
+        window.orderFront(nil)
+        host.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+        // The switch case's "Row" stays on its own window; only this case's rows count.
+        let mine: Set<String> = ["Short", "Tab size", "Plain"]
+        func rows() -> [SettingsRowSize] { SettingsRowSizes.rows.values.filter { mine.contains($0.title) } }
+        func problems() -> [String] { SettingsRowFit.problems(in: rows()) }
+        spin { rows().count == 3 && rows().allSatisfy { $0.text > 0 } }
+        let found = problems()
+        precondition(!found.contains { $0.hasPrefix("Short:") }, "a short row fits: \(found)")
+        precondition(found.contains { $0.hasPrefix("Tab size:") && $0.contains("lines of text") }, "Tab size’s old text: \(found)")
+        precondition(found.contains { $0.hasPrefix("Tab size: text") }, "Tab size taller than its picture: \(found)")
+        precondition(found.contains { $0.hasPrefix("Tab size: control") }, "Tab size’s sliders taller than its picture: \(found)")
+        precondition(found.contains { $0.hasPrefix("Plain:") && $0.hasSuffix("at most 1") }, "a long plain row: \(found)")
+
+        host.rootView = AnyView(EmptyView())
+        host.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+        spin { rows().isEmpty }
+        precondition(rows().isEmpty, "rows left on an empty page: \(rows().map(\.title))")
+        window.orderOut(nil)
+        print("Settings rows: a short row fits, Tab size's old text and sliders and a long plain row are named, passed")
     }
 
     // promise: #1772 #1788

@@ -1,4 +1,5 @@
 import AppIntents
+import CraCore
 import SwiftUI
 import WidgetKit
 
@@ -64,15 +65,22 @@ struct SearchWidgetView: View {
             switch family {
             case .systemMedium: medium
             case .accessoryCircular:
-                Image(systemName: "magnifyingglass").font(.system(size: 20, weight: .semibold)).widgetURL(WidgetLink.search)
+                Self.mark(.lockCircular).frame(width: 34, height: 34).widgetURL(WidgetLink.search)
             case .accessoryRectangular:
-                Label("Search", systemImage: "magnifyingglass").font(.headline).widgetURL(WidgetLink.search)
+                Label { Text(MobileWidgetLook.label(.lockRectangular) ?? "") } icon: { Self.mark(.lockRectangular).frame(width: 20, height: 20) }
+                    .font(.headline).widgetURL(WidgetLink.search)
             default: small
             }
         }
         .containerBackground(for: .widget) {
             if family == .systemSmall || family == .systemMedium { Self.gradient } else { Color.clear }
         }
+    }
+
+    /// Cra's mark as the family shows it (MobileWidgetLook, #1949): its outline on the Lock Screen, which iOS tints.
+    static func mark(_ family: MobileWidgetLook.Family) -> some View {
+        let outline = MobileWidgetLook.glyph(family) == .mark(outline: true)
+        return Image("WidgetMark").renderingMode(outline ? .template : .original).resizable().scaledToFit()
     }
 
     /// Arc Search's widget, from 60fps.design's "Add Widget" clip: deep indigo at the top left
@@ -122,7 +130,7 @@ struct SearchWidgetView: View {
         GeometryReader { geo in
             let side = geo.size.width
             ZStack(alignment: .topLeading) {
-                Image("WidgetMark").resizable().scaledToFit()
+                Self.mark(.small)
                     .frame(width: side * 0.17, height: side * 0.17)
                     .position(x: side * 0.2, y: side * 0.28)
                 capsule(height: side * 0.26, text: side * 0.1)
@@ -145,7 +153,7 @@ struct SearchWidgetView: View {
             let height = geo.size.height
             let width = geo.size.width
             ZStack(alignment: .topLeading) {
-                Image("WidgetMark").resizable().scaledToFit()
+                Self.mark(.medium)
                     .frame(width: height * 0.17, height: height * 0.17)
                     .position(x: height * 0.2, y: height * 0.28)
                 Link(destination: WidgetLink.search) {

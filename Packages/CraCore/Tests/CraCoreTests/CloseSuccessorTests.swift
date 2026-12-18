@@ -1,4 +1,5 @@
 import CraCore
+import Foundation
 import Testing
 
 /// The tab shown after a close (Arc 1.171, GitHub #105; walking further back than Arc, #1443). The cases are the runs on
@@ -6,6 +7,25 @@ import Testing
 struct CloseSuccessorTests {
     // Today, top to bottom; S is pinned.
     let today = ["C", "B", "A", "D"]
+
+    @Test func sidebarOrderTakesTheRowBelowThenAbove() {
+        let rows = ["A", "B", "C", "D"]
+        #expect(CloseSuccessor.inSidebarOrder(closing: "A", list: rows) == "B")
+        #expect(CloseSuccessor.inSidebarOrder(closing: "B", list: rows) == "C")
+        #expect(CloseSuccessor.inSidebarOrder(closing: "D", list: rows) == "C")
+        #expect(CloseSuccessor.inSidebarOrder(closing: "A", list: ["A"]) == nil)
+        #expect(CloseSuccessor.inSidebarOrder(closing: "hidden", list: rows) == nil)
+    }
+
+    @Test func sidebarOrderIsOffByDefaultAndSaved() throws {
+        var settings = AppSettings()
+        #expect(!settings.followSidebarOrderOnClose)
+        let older = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(!older.followSidebarOrderOnClose)
+        settings.followSidebarOrderOnClose = true
+        let saved = try JSONEncoder().encode(settings)
+        #expect(try JSONDecoder().decode(AppSettings.self, from: saved).followSidebarOrderOnClose)
+    }
 
     func next(_ closing: String, before: [String], loaded: Set<String>, list: [String]? = nil) -> String? {
         CloseSuccessor.next(closing: closing, shownBefore: before, counts: loaded.contains, list: list ?? today)

@@ -1,0 +1,25 @@
+# promise: #1911
+# Boost's Size zooms the page with CSS (html { zoom }), and Zap's outline and the code panel's
+# eyedropper outline sat inside that zoom: they were drawn at the page's coordinates times the
+# size, off the element under the pointer (1.0.1, x.com at a larger Size). Both outlines now
+# undo the page's zoom, so they line up with the element at any Size, as with Cra's own zoom.
+budget rss=700 stalls50=10
+cra://open?url=${PAGE}?n=zapsize
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{const s=document.createElement('style');s.textContent='html { zoom: 1.5 !important; }';document.head.append(s);const b=document.createElement('button');b.id='target';b.textContent='Target';b.style.cssText='position:absolute;left:300px;top:200px;width:120px;height:40px';document.body.append(b);return 'sized'})()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"sized"
+cra://action/newBoost
+wait 1
+cra://debug?boostZap=1
+expect-log zap on: shelf under the page
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{const t=document.getElementById('target');t.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,clientX:10,clientY:10}));const r=t.getBoundingClientRect(),want=[r.left-4,r.top-4,r.width+8,r.height+8].map(Math.round),got=JSON.parse(window.__craZap.state()).highlight;return 'zap-outline '+(JSON.stringify(got)===JSON.stringify(want)?'on-target':'off '+JSON.stringify(got)+' want '+JSON.stringify(want))})()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"zap-outline on-target"
+cra://debug?boostZap=0
+wait 1
+cra://debug?boostPick=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{const t=document.getElementById('target');t.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));const r=t.getBoundingClientRect(),want=[r.left,r.top,r.width,r.height].map(Math.round),o=[...[...document.documentElement.children].pop().children].find(d=>d.style.borderStyle==='solid'),g=o?o.getBoundingClientRect():null,got=g?[g.left,g.top,g.width,g.height].map(Math.round):null;return 'pick-outline '+(JSON.stringify(got)===JSON.stringify(want)?'on-target':'off '+JSON.stringify(got)+' want '+JSON.stringify(want))})()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"pick-outline on-target"
+cra://debug?boostPick=0

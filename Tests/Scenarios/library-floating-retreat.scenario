@@ -1,0 +1,35 @@
+# The Library comes in under the floating sidebar. The last part of the slide must
+# move the old sidebar past the window edge before the panel is detached.
+requires screen
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"sidebarSide":"left","edgeToEdgeContent":false,"pageMargin":10}
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=library-floating-retreat
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/toggleSidebar
+wait 0.5
+cra://debug?floatingSidebar=hold
+wait 0.5
+cra://debug?hiddenLibraryReveal=0.98
+# The 328 pt floating sidebar rests 5 pt inside the edge. At 98% of the reveal its
+# body has already cleared the edge, with the remaining travel taking care of the shadow.
+expect-log hidden library reveal 0\.98: library x=-8 w=417 page x=409 floating back=342
+cra://debug?hiddenLibraryReveal=lift
+wait 0.8
+expect-log library swipe from the hidden sidebar: lands docked 417 pt wide
+cra://action/openLibrary
+wait 0.8
+
+cra://debug?fullscreen=1
+wait 4
+cra://debug?windowState=fullscreen-retreat
+expect-log window state fullscreen-retreat: main0 fullscreen=1 .* lightsHidden=1
+cra://debug?floatingSidebar=hold
+wait 0.5
+cra://debug?hiddenLibraryReveal=0.98
+expect-log hidden library reveal 0\.98: library x=-8 w=417 page x=409 floating back=342
+cra://debug?hiddenLibraryReveal=lift
+wait 0.8
+expect-log library swipe from the hidden sidebar: lands docked 417 pt wide
+cra://debug?fullscreen=0
+wait 2

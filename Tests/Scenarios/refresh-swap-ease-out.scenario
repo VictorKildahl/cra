@@ -1,0 +1,13 @@
+# promise: #1733
+# ↻ ⇄ ✕ swaps as in giladgd's Arc 1.177 recording: the old glyph shrinks to 0.7 and fades as the new one grows from
+# 0.7 and fades in, easing out over 150 ms. Cra's 90 ms ease-in-out was over before Arc's had properly begun.
+budget rss=700 stalls50=10
+cra://open?url=${PAGE}?n=swap
+wait 3
+cra://debug?refreshSwap=before&reset=1
+expect-log refresh swap before: none$
+# A slow load turns ↻ into ✕ after its first half second.
+cra://navigate?url=${PAGE}?delay=3
+wait 1.5
+cra://debug?refreshSwap=stop
+expect-log refresh swap stop: 0\.15 0\.0,0\.0,0\.58,1\.0$

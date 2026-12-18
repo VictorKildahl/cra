@@ -1,0 +1,20 @@
+# A space's own picture of one colour takes the theme's ink, as a symbol does (Change Space Icon… ▸ Image ▸ Tint with
+# theme); one of several colours keeps them, and the switch turns either way. Choosing an emoji after a tinted picture
+# leaves only the emoji in the dock: the picture went on showing behind it while the tint was what changed.
+pace 0.5
+cra://debug?windowSize=1280x800
+cra://debug?spaceIconImage=${FIXTURES}/SpaceIcons/one-colour.svg
+expect-log space icon image: tinted=true$
+cra://debug?spaceDockPictures=one
+expect-log space dock pictures one: image picture tinted$
+cra://debug?spaceIconImage=${FIXTURES}/SpaceIcons/two-colour.svg
+expect-log space icon image: tinted=false$
+cra://debug?spaceDockPictures=two
+expect-log space dock pictures two: image picture$
+cra://debug?spaceIconImage=${FIXTURES}/SpaceIcons/two-colour.svg&tint=1
+expect-log space icon image: tinted=true$
+cra://debug?spaceDockPictures=switched
+expect-log space dock pictures switched: image picture tinted$
+cra://debug?spaceEmoji=🍎
+cra://debug?spaceDockPictures=emoji
+expect-log space dock pictures emoji: 🍎$

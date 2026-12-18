@@ -1,0 +1,10 @@
+# The empty Downloads message follows the Library's midpoint as its window grows.
+budget rss=700 stalls50=10
+cra://debug?windowSize=1100x640
+cra://open?url=${PAGE}?n=library-empty-layout
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/viewDownloads
+expect-log library covers the tab list
+snapshot LibraryEmptyView library-empty-downloads-short
+cra://debug?windowSize=1100x850
+snapshot LibraryEmptyView library-empty-downloads-tall

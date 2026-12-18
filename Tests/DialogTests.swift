@@ -102,6 +102,7 @@ enum DialogTests {
 
         checkShareWarning(over: parent)
         checkExtensionInstallSheet(over: parent)
+        checkPasswordSaveSheet(over: parent)
 
         let confirmation = AppDialog(title: "Quit Cra?", actions: [DialogAction("Quit"), .cancel])
         RunLoop.current.perform(inModes: [.modalPanel]) {
@@ -447,6 +448,48 @@ enum DialogTests {
         expect(pixels(install([]), palette.arrow) > 40, "the arrow is drawn in Arc's #575B6B")
     }
 
+    // promise: #1513
+    /// Arc's save-password sheet: "Save password for <host>?" over the key tile, Never on this site at the left, No (Esc)
+    /// and Save (Return) at the right. Return saves, Escape is No, Never on this site blocks the site, and the window
+    /// closing under it (or Chromium taking the prompt back) is no answer; each answers once. A window with a sheet up
+    /// leaves the prompt to Chromium.
+    @MainActor
+    private static func checkPasswordSaveSheet(over parent: NSWindow) {
+        let prompts = PasswordSavePrompts()
+        var answers: [PasswordSavePrompt.Answer] = []
+        expect(prompts.readout() == "none", "no sheet reads none")
+        guard let dialog = prompts.offer(PasswordSavePrompt(host: "the-internet.herokuapp.com"), over: parent, answer: { answers.append($0) }) else {
+            fatalError("a save prompt shows Cra's sheet")
+        }
+        let window = sheet(over: parent)
+        expect(dialog.title == "Save password for the-internet.herokuapp.com?" && dialog.message == "That way, it’ll be auto-filled next time"
+               && dialog.icon == .passwordKey, "the sheet says Arc's words over the key tile")
+        expect(prompts.readout().contains("buttons=Never on this site|No|Save"), "Never on this site at the left, Save last: \(prompts.readout())")
+        expect(dialog.actions.key(at: 0) == "↩" && dialog.actions.key(at: 1) == "ESC", "Save takes Return and No Escape")
+        expect(prompts.offer(PasswordSavePrompt(host: "b.test"), over: parent) { answers.append($0) } == nil,
+               "a second prompt while a sheet is up is left to Chromium")
+        window.sendEvent(key(36, window: window))
+        expect(answers == [.save] && parent.attachedSheet == nil && prompts.readout() == "none", "Return saves")
+
+        _ = prompts.offer(PasswordSavePrompt(host: "a.test"), over: parent) { answers.append($0) }
+        let escaped = sheet(over: parent)
+        escaped.sendEvent(key(53, window: escaped))
+        expect(answers == [.save, .notNow], "Escape is No")
+        prompts.offer(PasswordSavePrompt(host: "a.test"), over: parent) { answers.append($0) }?.select(2)
+        expect(answers == [.save, .notNow, .never], "Never on this site blocks the site")
+        prompts.offer(PasswordSavePrompt(host: "a.test"), over: parent) { answers.append($0) }?.close()
+        expect(answers == [.save, .notNow, .never, .dismissed] && parent.attachedSheet == nil,
+               "taken back by Chromium, the sheet goes with no answer")
+
+        let other = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 900, height: 700), styleMask: [.titled, .closable],
+                             backing: .buffered, defer: false)
+        other.isReleasedWhenClosed = false
+        other.orderBack(nil)
+        _ = prompts.offer(PasswordSavePrompt(host: "a.test"), over: other) { answers.append($0) }
+        other.close()
+        expect(answers == [.save, .notNow, .never, .dismissed, .dismissed], "closing the window under the sheet is no answer, once")
+    }
+
     @MainActor
     private static func snapshots(in directory: String) throws {
         let examples: [(String, AppDialog)] = [
@@ -466,7 +509,8 @@ enum DialogTests {
             ("extension-install", ExtensionInstallPrompts.sheet(for: ExtensionInstallAsk(name: "Snake"), icon: nil)),
             ("extension-install-permissions", ExtensionInstallPrompts.sheet(for: ExtensionInstallAsk(name: "Claude", permissions: [
                 .init("Access the page debugger backend"), .init("Read and change all your data on all websites"), .init("Display notifications"),
-                .init("Manage your downloads")]), icon: nil))
+                .init("Manage your downloads")]), icon: nil)),
+            ("password-save", PasswordSavePrompts.sheet(for: PasswordSavePrompt(host: "the-internet.herokuapp.com")))
         ]
         let folder = URL(fileURLWithPath: directory, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

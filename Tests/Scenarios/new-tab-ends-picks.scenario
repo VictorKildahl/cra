@@ -1,0 +1,22 @@
+# promise: #1931
+# Tabs picked with ⌘-click or ⇧-click end when another tab opens, as in Arc: the new tab's row takes the selection's
+# fill. They stayed picked, and the sidebar drew the picks instead of the open tab, so the new tab showed no selection.
+# Today lists the newest tab first: three (open), two, one. pickedCopy picks through the sidebar's own pick logic.
+budget rss=700 stalls50=10
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://open?url=${PAGE}?n=two
+cra://open?url=${PAGE}?n=three
+wait 2
+cra://debug?pickedCopy=c3&label=pick
+wait 1
+expect-log picked copy pick: \S*n=three⏎\S*n=one picks=2$
+cra://debug?picks=picked
+expect-log picks picked: 2 \S*n=one, \S*n=three$
+
+cra://open?url=${PAGE}?n=new
+wait 2
+cra://debug?picks=after
+expect-log picks after: 0$
+cra://debug?browserWindows=after
+expect-log Cra browser windows after: kind=normal .*open=\S*n=new 

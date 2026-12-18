@@ -1,0 +1,15 @@
+# promise: #1917
+# The import window's browser step lists what this Mac can import from first, in Victor's order (Arc, Dia, Zen,
+# Safari, then the biggest browsers), and the browsers with nothing to bring over after them, dimmed; the bookmarks
+# file stays last. A fourth row of cards shows past the soft bottom edge, so the list reads as one that scrolls
+# (simon-ami: a Mac's only browser sat in the fourth row, under the fade). The fixture Arc is always importable.
+fresh
+budget rss=600 stalls50=10
+wait 3
+cra://debug?importList=order
+expect-log import list order: ([a-z-]+\*,)+([a-z-]+,)*bookmarks-file\*?$
+expect-log import list order: arc\*,
+wait 1
+cra://debug?windowPicture=${DATA}/import-list.png&target=import
+expect-log window picture: [0-9]+x[0-9]+$
+reject-log fault:

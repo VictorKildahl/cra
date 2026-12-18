@@ -23,6 +23,14 @@ enum ChromiumDialogs {
     }
     private static let framed = NSHashTable<NSWindow>.weakObjects()
     private static var patched = false
+    /// How many placements answering a window's move ran inside each other, at most, since the last readout
+    /// (cra://debug?chromiumDialogBubble).
+    /// A placement moves the window, and the move asks for a placement again: only the outer one places it. A window
+    /// that was a dialog over Cra's window and then a toolbar bubble on the page was sent back and forth between the
+    /// two places, each move answering the other's, until Cra ran out of stack (crash-chromium-dialog-bubble-ping-pong,
+    /// 0.1.71). The last placement of an outside move wins.
+    private static var placingDepth = 0
+    private static var deepestPlacing = 0
 
     static func start(owner: @escaping () -> NSWindow?, page: @escaping (NSWindow) -> NSRect?, browser: @escaping (NSWindow, NSWindow) -> CraBrowser? = { _, _ in nil }) {
         self.owner = owner
@@ -72,6 +80,38 @@ enum ChromiumDialogs {
         return "Chromium dialog moved to \(Int(origin.x)),\(Int(origin.y))"
     }
 
+    /// For cra://debug?chromiumDialogBubble=1 (crash-chromium-dialog-bubble-ping-pong): one of Chromium's windows that
+    /// showed as a dialog over Cra's window, then as a toolbar bubble on the page (no title bar, a title, a child of the
+    /// page's window), then moved, as Chromium moves one. In 0.1.71 crash reports the two placements sent such a window
+    /// back and forth, each move answering the other's, until Cra ran out of stack.
+    /// "Chromium dialog bubble: depth=<n> framed=<0|1> bubble=<0|1>", n being how many placements ran inside each other.
+    static func debugDialogTurnsBubble(done: @escaping (String) -> Void) {
+        guard let cls = NSClassFromString(ChromiumDialog.windowClass) as? NSWindow.Type, let owner = owner() else {
+            return done("Chromium dialog bubble: no window")
+        }
+        let w = cls.init(contentRect: NSRect(x: 0, y: 0, width: 320, height: 160), styleMask: [.titled, .fullSizeContentView],
+                         backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        w.orderFront(nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            MainActor.assumeIsolated {
+                defer { w.orderOut(nil); w.parent?.removeChildWindow(w) }
+                guard let host = NSApp.windows.first(where: { $0.parent === owner && $0.isVisible && CraCEFRuntime.isPageWindow($0) }) else {
+                    return done("Chromium dialog bubble: no page window")
+                }
+                let wasFramed = framed.contains(w)
+                w.parent?.removeChildWindow(w)
+                w.styleMask = [.borderless]
+                w.title = "Bubble"
+                deepestPlacing = 0
+                host.addChildWindow(w, ordered: .above)
+                w.orderFront(nil)
+                w.setFrameOrigin(NSPoint(x: w.frame.minX + 12, y: w.frame.minY))
+                done("Chromium dialog bubble: depth=\(deepestPlacing) framed=\(wasFramed ? 1 : 0) bubble=\(w.parent === host ? 1 : 0)")
+            }
+        }
+    }
+
     private static func button(_ title: String, in element: Any?, depth: Int) -> NSAccessibilityProtocol? {
         guard depth < 40, let e = element as? NSAccessibilityProtocol else { return nil }
         if e.accessibilityRole() == .button, e.accessibilityTitle() == title || e.accessibilityLabel() == title { return e }
@@ -101,7 +141,10 @@ enum ChromiumDialogs {
         for name in [NSWindow.didResizeNotification, NSWindow.didMoveNotification] {
             NotificationCenter.default.addObserver(forName: name, object: w, queue: .main) { note in
                 MainActor.assumeIsolated {
-                    guard let w = note.object as? NSWindow, let parent = w.parent else { return }
+                    guard placingDepth == 0, let w = note.object as? NSWindow, let parent = w.parent else { return }
+                    placingDepth += 1
+                    defer { placingDepth -= 1 }
+                    deepestPlacing = max(deepestPlacing, placingDepth)
                     place(w, over: parent)
                 }
             }
@@ -151,7 +194,10 @@ enum ChromiumDialogs {
             [NSWindow.didResizeNotification, NSWindow.didMoveNotification].map { name in
                 NotificationCenter.default.addObserver(forName: name, object: w, queue: .main) { note in
                     MainActor.assumeIsolated {
-                        guard let w = note.object as? NSWindow, w.isVisible else { return }
+                        guard placingDepth == 0, let w = note.object as? NSWindow, w.isVisible else { return }
+                        placingDepth += 1
+                        defer { placingDepth -= 1 }
+                        deepestPlacing = max(deepestPlacing, placingDepth)
                         placeBubble(w)
                     }
                 }

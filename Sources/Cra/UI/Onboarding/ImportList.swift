@@ -16,6 +16,8 @@ enum ImportMetrics {
     static let artX: CGFloat = 451
     static let card = CGSize(width: 215, height: 80)
     static let gap: CGFloat = 10
+    /// The browser step's list starts this much higher than the others (#1917).
+    static let sourceListRise: CGFloat = 18
 }
 
 /// A scrolling list in the import window. Its first row starts at `ImportMetrics.listTop`, below
@@ -25,6 +27,9 @@ enum ImportMetrics {
 struct ImportList<Content: View>: View {
     /// Room below the last row; the list grows by as much, into the bottom fade.
     var bottom: CGFloat = 12
+    /// How much higher it starts, into the room under the subtitle, growing by as much (#1917: the browser step,
+    /// so a fourth row of cards shows past the fade and the list reads as one that scrolls).
+    var rise: CGFloat = 0
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -32,9 +37,9 @@ struct ImportList<Content: View>: View {
             content.padding(.top, ScrollFade.top).padding(.bottom, bottom)
         }
         .scrollIndicators(.never)
-        .frame(width: ImportMetrics.columnWidth, height: ImportMetrics.listHeight + bottom, alignment: .topLeading)
+        .frame(width: ImportMetrics.columnWidth, height: ImportMetrics.listHeight + bottom + rise, alignment: .topLeading)
         .mask(ScrollFade())
-        .offset(y: ImportMetrics.listTop - ScrollFade.top)
+        .offset(y: ImportMetrics.listTop - ScrollFade.top - rise)
     }
 }
 

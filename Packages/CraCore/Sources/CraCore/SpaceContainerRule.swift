@@ -40,6 +40,23 @@ public enum SpaceContainerRule {
         return spaces.first { $0.profile == nil }?.id
     }
 
+    /// The space's default container (Discussion #1749, YamauchiT, Victor 17 Dec 2026): one still in the list, in a space
+    /// on Default. A space on a profile already keeps its sign-ins apart, and incognito its own off-the-record profile, so
+    /// neither has one; a removed container leaves the space with none.
+    public static func defaultContainer(_ spaceDefault: UUID?, spaceProfile: UUID?, incognito: Bool,
+                                        in containers: [TabContainer]) -> UUID? {
+        guard offers(spaceProfile: spaceProfile, incognito: incognito) else { return nil }
+        return TabContainerRule.container(of: spaceDefault, in: containers)?.id
+    }
+
+    /// The container a new tab opens in (Discussion #1749). One opened from another tab (a link, a pop-up, Peek, a
+    /// duplicate) stays in that tab's container, or none if it has none, so a tab moved out of the default keeps its links
+    /// out too. A tab from nothing (`fresh`: ⌘T, the command bar, a link from another app, a link dropped on the sidebar)
+    /// opens in the space's default container. Move to Container ▸ still moves any one tab.
+    public static func newTab(inherited: UUID?, fresh: Bool, spaceDefault: UUID?) -> UUID? {
+        fresh ? inherited ?? spaceDefault : inherited
+    }
+
     /// The title of the space on Default made when there is none (every space on a profile).
     public static let newSpaceTitle = "Containers"
 

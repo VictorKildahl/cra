@@ -251,4 +251,32 @@ struct FloatingSidebarGeometryTests {
         let besideTheWindow = off.sample(CGPoint(x: -80, y: 400), in: bounds, sidebarWidth: 264, at: 0.03)
         #expect(overThePage == .away && besideTheWindow == .away)
     }
+
+    /// In full screen a hand that brings the pointer to the edge slowly brings the sidebar out as a quick one does, 0.1 s
+    /// after it reaches the 5 pt strip, and one that stops 6 pt or more in brings nothing out: Arc 1.178.1 in full screen
+    /// with its sidebar hidden (18 Dec 2026, pointer driven 1 pt every 60 ms and 0.5 pt every 80 ms to the edge, and to
+    /// rest at 3, 5, 6, 8, 10, 12 and 20 pt) came out at 0, 3 and 5 pt and never from 6 pt on. Cra 1.0.2 did the same on
+    /// the same moves, 101–102 ms after the strip (#2001).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2001"), arguments: [(1.0, 0.06, 0.0), (0.5, 0.08, 0.0), (1.0, 0.06, 3.0),
+                                                                            (1.0, 0.06, 5.0), (1.0, 0.06, 6.0), (1.0, 0.06, 8.0)])
+    func inFullScreenASlowApproachComesOutAsArcs(step: Double, every: Double, stopsAt: Double) {
+        let screen = CGRect(x: 0, y: 0, width: 1728, height: 1084)
+        var dwell = FloatingSidebarRevealDwell()
+        dwell.wait = FloatingSidebarGeometry.revealWait(atOnce: false)
+        var t = 0.0, x = 40.0, enteredStrip: Double?, cameOut: Double?
+        func look() {
+            let inStrip = FloatingSidebarGeometry.shouldReveal(at: CGPoint(x: x, y: 617), in: screen, edgeToEdge: true)
+            if inStrip, enteredStrip == nil { enteredStrip = t }
+            if dwell.sample(inStrip: inStrip, at: t), cameOut == nil { cameOut = t }
+        }
+        while x > stopsAt { look(); t += every; x = max(stopsAt, x - step) }
+        // Then it rests there for 1.5 s, looked at 30 times a second.
+        for _ in 0..<45 { look(); t += 1.0 / 30 }
+        if stopsAt <= 5 {
+            let out = try! #require(cameOut), entered = try! #require(enteredStrip)
+            #expect(out - entered >= 0.1 && out - entered < 0.1 + every + 0.001, "out \(out - entered) s after the strip")
+        } else {
+            #expect(cameOut == nil, "resting \(stopsAt) pt in brings nothing out, as in Arc")
+        }
+    }
 }

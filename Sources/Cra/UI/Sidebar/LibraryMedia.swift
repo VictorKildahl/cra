@@ -79,22 +79,26 @@ final class MediaScanner {
     }
 }
 
-/// Arc's Media grid (measured at 2x on Arc 1.172.1): tiles 138 pt square, 10 pt apart in two
-/// columns from 7 pt in, a faint fill (darker under the pointer) with 10 pt corners; the picture
-/// fitted inside 12 pt in, framed in 4 pt of white with a soft shadow.
-/// Arc 1.172.1's grid (Victor's Arc, 8 Nov 2026, 2x stills): in a 305 pt column the tiles are 132 pt,
-/// 12 pt from the left, 16 pt apart, rows 8 pt apart.
+/// Arc 1.177's Media grid: in a 304 pt column the 132 pt tiles sit 12 pt in on each side,
+/// with 16 pt between columns and 8 pt between rows. The picture's 4 pt rim sits outside its 13 pt inset.
 enum MediaGridMetrics {
     static let gap: CGFloat = 16
     static let inset: CGFloat = 12
     static let trailing: CGFloat = 13
     static let rowGap: CGFloat = 8
-    static func tile(width: CGFloat) -> CGFloat { max(60, ((width - inset - trailing - gap) / 2).rounded(.down)) }
+    static let bottomPadding: CGFloat = 4
+    /// The Media scroll area starts on the rail's divider, one point to the left of the list.
+    static let viewportOffset: CGFloat = 1
+    static func tile(width: CGFloat, trailing: CGFloat = MediaGridMetrics.trailing) -> CGFloat {
+        max(60, ((width - inset - trailing - gap) / 2).rounded(.down))
+    }
     static func rowHeight(width: CGFloat) -> CGFloat { tile(width: width) + rowGap }
+    static func mediaTile(width: CGFloat) -> CGFloat { tile(width: width.rounded(), trailing: inset) }
     /// The thumbnail's pixel size to ask for.
     static let tile: CGFloat = 138
-    static let padding: CGFloat = 12
+    static let padding: CGFloat = 13
     static let frame: CGFloat = 4
+    static let rimRadius: CGFloat = 2
 }
 
 final class MediaRowCell: NSView {
@@ -123,43 +127,53 @@ final class MediaRowCell: NSView {
     override func layout() {
         super.layout()
         let m = MediaGridMetrics.self
-        let w = m.tile(width: bounds.width)
+        // Use the viewport's width, as the row-height delegate does. AppKit can inset the cell by a fraction of a point.
+        let w = m.mediaTile(width: enclosingScrollView?.bounds.width ?? bounds.width)
         for (i, t) in tiles.enumerated() {
             t.frame = NSRect(x: m.inset + CGFloat(i) * (w + m.gap), y: 0, width: w, height: w)
         }
     }
+
+    func thumbnailFrame(for file: MediaLibrary.File) -> NSRect? {
+        tiles.lazy.compactMap { $0.thumbnailFrame(for: file) }.first
+    }
 }
 
 final class MediaTile: NSView, NSDraggingSource {
+    private static let hoverScale: CGFloat = 1.05
+
+    static func hoverOverhang(side: CGFloat) -> CGFloat { (side * (hoverScale - 1) / 2).rounded(.up) + 1 }
+
     var open: (MediaLibrary.File, NSRect?) -> Void = { _, _ in }
     var contextMenu: (MediaLibrary.File) -> NSMenu? = { _ in nil }
 
     override func menu(for event: NSEvent) -> NSMenu? { file.flatMap(contextMenu) }
     private var file: MediaLibrary.File?
     private var ink: NSColor = .white
+    private let rim = CALayer()
     private let picture = CALayer()
     /// Arc marks a video with a white ▶ over its picture.
     private let play = NSImageView()
-    private var hovering = false { didSet { refresh() } }
+    private var hovering = false { didSet { if hovering != oldValue { refresh(animated: true) } } }
     private var downAt: NSPoint?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.cornerRadius = 10
+        layer?.cornerRadius = 12
         layer?.cornerCurve = .continuous
-        picture.borderColor = NSColor.white.cgColor
-        picture.borderWidth = MediaGridMetrics.frame
-        picture.backgroundColor = NSColor.white.cgColor
-        picture.contentsGravity = .resizeAspectFill
-        picture.masksToBounds = false
-        picture.shadowColor = NSColor.black.cgColor
-        picture.shadowOpacity = 0.18
-        picture.shadowRadius = 3
-        picture.shadowOffset = CGSize(width: 0, height: -1)
+        // The rim sits outside the fitted picture, so it leaves the whole thumbnail visible.
+        rim.backgroundColor = NSColor.white.cgColor
+        rim.cornerRadius = MediaGridMetrics.rimRadius
+        rim.shadowColor = NSColor.black.cgColor
+        rim.shadowOpacity = 0.18
+        rim.shadowRadius = 3
+        rim.shadowOffset = CGSize(width: 0, height: -1)
+        layer?.addSublayer(rim)
+        picture.contentsGravity = .resizeAspect
         layer?.addSublayer(picture)
         play.image = NSImage(systemSymbolName: "play.fill", accessibilityDescription: "Video")?
-            .withSymbolConfiguration(.init(pointSize: 22, weight: .regular))
+            .withSymbolConfiguration(.init(pointSize: 24, weight: .regular))
         play.contentTintColor = .white
         play.imageScaling = .scaleNone
         play.wantsLayer = true
@@ -177,7 +191,7 @@ final class MediaTile: NSView, NSDraggingSource {
         toolTip = file.name
         guard file != self.file else { refresh(); return }
         self.file = file
-        play.isHidden = !["mov", "mp4", "m4v"].contains((file.path as NSString).pathExtension.lowercased())
+        play.isHidden = !MediaLibrary.isVideo(file.path)
         picture.contents = nil
         if let image = MediaScanner.shared.thumbnail(file, size: MediaGridMetrics.tile, done: { [weak self] image in
             guard self?.file == file else { return }
@@ -190,8 +204,39 @@ final class MediaTile: NSView, NSDraggingSource {
         needsLayout = true
     }
 
-    private func refresh() {
-        layer?.backgroundColor = ink.withAlphaComponent(hovering ? 0.08 : 0.04).cgColor
+    private func refresh(animated: Bool = false) {
+        guard let layer else { return }
+        let fill = ink.withAlphaComponent(hovering ? 0.13 : 0.04).cgColor
+        let current = layer.presentation()
+        if animated && !ReduceMotion.isOn {
+            let tint = CABasicAnimation(keyPath: "backgroundColor")
+            tint.fromValue = current?.backgroundColor ?? layer.backgroundColor
+            tint.toValue = fill
+            tint.duration = EaselTileHover.duration
+            tint.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(tint, forKey: "media-hover-tint")
+
+            // Scale about the middle without moving AppKit's layer anchor or the tile's hit target.
+            let s = hovering ? Self.hoverScale : 1
+            let x = bounds.width * (0.5 - layer.anchorPoint.x) * (1 - s)
+            let y = bounds.height * (0.5 - layer.anchorPoint.y) * (1 - s)
+            let scale = CABasicAnimation(keyPath: "transform")
+            scale.fromValue = NSValue(caTransform3D: current?.transform ?? CATransform3DIdentity)
+            scale.toValue = NSValue(caTransform3D: CATransform3DScale(CATransform3DMakeTranslation(x, y, 0), s, s, 1))
+            scale.duration = EaselTileHover.duration
+            scale.timingFunction = tint.timingFunction
+            scale.fillMode = .forwards
+            scale.isRemovedOnCompletion = !hovering
+            layer.add(scale, forKey: "media-hover-scale")
+        } else if animated {
+            layer.removeAnimation(forKey: "media-hover-tint")
+            layer.removeAnimation(forKey: "media-hover-scale")
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.zPosition = hovering ? 1 : 0
+        layer.backgroundColor = fill
+        CATransaction.commit()
     }
 
     override func layout() {
@@ -204,7 +249,9 @@ final class MediaTile: NSView, NSDraggingSource {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         picture.frame = NSRect(x: box.midX - w / 2, y: box.midY - h / 2, width: w, height: h)
-        picture.shadowPath = CGPath(rect: picture.bounds, transform: nil)
+        rim.frame = picture.frame.insetBy(dx: -MediaGridMetrics.frame, dy: -MediaGridMetrics.frame)
+        rim.shadowPath = CGPath(roundedRect: rim.bounds, cornerWidth: MediaGridMetrics.rimRadius,
+                                cornerHeight: MediaGridMetrics.rimRadius, transform: nil)
         CATransaction.commit()
         play.frame = NSRect(x: box.midX - 16, y: box.midY - 16, width: 32, height: 32)
     }
@@ -232,11 +279,27 @@ final class MediaTile: NSView, NSDraggingSource {
     override func mouseUp(with event: NSEvent) {
         defer { downAt = nil }
         guard downAt != nil, let file, bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
-        open(file, window.map { $0.convertToScreen(convert(picture.frame, to: nil)) })
+        let frame = picture.frame
+        let scale = layer?.presentation()?.transform.m11 ?? 1
+        let thumb = NSRect(x: bounds.midX + (frame.minX - bounds.midX) * scale,
+                           y: bounds.midY + (frame.minY - bounds.midY) * scale,
+                           width: frame.width * scale, height: frame.height * scale)
+        open(file, window.map { $0.convertToScreen(convert(thumb, to: nil)) })
     }
 
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
         context == .outsideApplication ? .copy : [.copy, .generic]
+    }
+
+    func thumbnailFrame(for file: MediaLibrary.File) -> NSRect? {
+        guard self.file == file, !isHiddenOrHasHiddenAncestor, let window, visibleRect.intersects(picture.frame) else { return nil }
+        var rect = picture.frame
+        if let layer = layer?.presentation() {
+            let x = bounds.minX + layer.anchorPoint.x * bounds.width
+            let y = bounds.minY + layer.anchorPoint.y * bounds.height
+            rect = rect.offsetBy(dx: -x, dy: -y).applying(layer.affineTransform()).offsetBy(dx: x, dy: y)
+        }
+        return window.convertToScreen(convert(rect, to: nil))
     }
 }
 

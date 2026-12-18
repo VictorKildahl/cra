@@ -45,9 +45,14 @@ extension Space {
         set {
             emoji = newValue.emoji
             symbol = newValue.symbol
+            // Another picture (or none) starts in its own colours; the caller tints it after (SpaceIconTint).
+            if iconImage != newValue.image { iconImageTinted = nil }
             iconImage = newValue.image
         }
     }
+
+    /// The picture is drawn in the theme's ink, as a symbol is.
+    public var tintsIconImage: Bool { iconImage?.isEmpty == false && iconImageTinted == true }
 
     /// The name as a menu lists it: the emoji first when there is one, so a space with a symbol,
     /// a picture or no icon (a dot in the dock) has no gap in front of its name.

@@ -4,8 +4,8 @@ import Foundation
 /// per shortcut in Settings ▸ Shortcuts (GitHub #374). The raw values are Arc's own
 /// (`overrideWebView`, `promptAfterConsumedByWebView`, `low`), as keybindings.json stores them.
 ///
-/// Cra hears a key twice around the page (Sources/CraCEF/CraCEF.mm): before the page sees it
-/// (CEF's OnPreKeyEvent), and again if the page left it alone (OnKeyEvent). Prefer Cra takes it
+/// Cra hears a key twice around the page (engine/chromium/cra/bridge.mm, patches/cra-keys.patch): before the
+/// page sees it (as CEF's OnPreKeyEvent gave it), and again if the page left it alone (OnKeyEvent). Prefer Cra takes it
 /// at the first point; Prefer Websites only at the second; Use Both gives the page the first press
 /// and takes the next one when the page kept the first (UseBothPresses).
 public enum ShortcutPriority: String, CaseIterable, Codable, Hashable, Sendable {
@@ -59,6 +59,8 @@ public enum ShortcutPriority: String, CaseIterable, Codable, Hashable, Sendable 
         // ⌥⌘V: a page that has the keys never hands it back, so Cra takes it first (#610), except while
         // the page's own text field has them: the page gets it then (Sheets' Paste format only, #1217, PasteAndGo).
         "pasteAndGo",
+        // The focus moves between a split's panes while a page's field has the keys too; outside a split the page gets them.
+        "focusPaneLeft", "focusPaneRight", "focusPaneUp", "focusPaneDown",
     ] + (1...9).flatMap { ["item\($0)", "space\($0)", "moveTabToSpace\($0)"] })
 }
 

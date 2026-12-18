@@ -1,0 +1,17 @@
+diff --git a/content/browser/renderer_host/render_widget_host_view_mac.mm b/content/browser/renderer_host/render_widget_host_view_mac.mm
+--- a/content/browser/renderer_host/render_widget_host_view_mac.mm
++++ b/content/browser/renderer_host/render_widget_host_view_mac.mm
+@@ -846,6 +846,13 @@
+     } else {
+       [NSApp updateWindows];
+     }
++  } else if (has_focus && !text_input_manager->GetActiveWidget()) {
++    // Cra: the focused field went with no other taking its place (a click on
++    // the page beside it). Its lock on macOS Secure Input goes with it, as
++    // Zen's does; it stayed until the tab or app changed, and global
++    // shortcuts that read the keyboard did nothing meanwhile (GitHub
++    // VictorKildahl/cra#1865).
++    SetTextInputActive(false);
+   }
+ }
+ 

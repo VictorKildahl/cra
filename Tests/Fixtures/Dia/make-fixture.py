@@ -3,7 +3,10 @@
 does it (SQLCipher 4, raw key from the Safe Storage secret "cra-test-secret"). The Work space's
 folder is only in the -wal, as Dia's recent edits often are. Needs the sqlite3 and openssl CLIs.
 StorableProfileContainers.json and User Data/Profile 1/Bookmarks, written by hand, are the files
-Dia kept before 1.55."""
+Dia kept before 1.55.
+
+With --profiles it writes ../DiaProfiles instead (GitHub #1913): a Dia with two profiles, Profile 1 (a
+copy of this fixture's) and Profile 3 with one "Side" space, named in a Local State as Dia does."""
 import base64, hashlib, hmac, os, shutil, sqlite3, subprocess, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -81,10 +84,10 @@ def build(path, wal_path):
     db.close()
     shutil.move(path + ".snap", path)
 
-def key():
+def key(label=LABEL):
     root = hashlib.pbkdf2_hmac("sha1", SECRET, b"saltysalt", 1003, 16)
-    prk = hmac.new(hmac.new(SALT_KEY, LABEL, hashlib.sha256).digest(), root, hashlib.sha256).digest()
-    return hmac.new(prk, LABEL + b"\x01", hashlib.sha256).digest()
+    prk = hmac.new(hmac.new(SALT_KEY, label, hashlib.sha256).digest(), root, hashlib.sha256).digest()
+    return hmac.new(prk, label + b"\x01", hashlib.sha256).digest()
 
 def encrypt_page(page, first, k):
     iv = os.urandom(16)
@@ -110,5 +113,35 @@ def main():
                 f.write(w[off:off + 24] + encrypt_page(w[off + 24:off + 24 + PAGE], pno == 1, k))
                 off += 24 + PAGE
 
+def build_side(path):
+    subprocess.run(["sqlite3", path, ".filectrl reserve_bytes %d" % RESERVE, SCHEMA], check=True)
+    db = sqlite3.connect(path)
+    db.execute("INSERT INTO spaces VALUES ('side','Side','2026-10-05 08:00:00.000','2026-10-05 08:00:00.000','neutral')")
+    t = Tree(db)
+    pinned, _ = t.node("pinned_container", None, 0, "side")
+    t.tab(pinned, 0, "side", ("https://example.com/side", "Side page", None))
+    db.commit(); db.close()
+
+def profiles():
+    """Tests/Fixtures/DiaProfiles: Dia's first profile (Profile 1) and a second one (Profile 3)."""
+    import json, sys
+    root = os.path.join(os.path.dirname(HERE), "DiaProfiles", "User Data")
+    first = os.path.join(root, "Profile 1")
+    os.makedirs(first, exist_ok=True)
+    for name in ("tabs.db", "tabs.db-wal"): shutil.copy(os.path.join(OUT, name), os.path.join(first, name))
+    side = os.path.join(root, "Profile 3")
+    os.makedirs(side, exist_ok=True)
+    k = key(b"profile/Profile 3/tabs")
+    with tempfile.TemporaryDirectory() as tmp:
+        plain = os.path.join(tmp, "tabs.db")
+        build_side(plain)
+        raw = open(plain, "rb").read()
+        with open(os.path.join(side, "tabs.db"), "wb") as f:
+            for i in range(len(raw) // PAGE): f.write(encrypt_page(raw[i * PAGE:(i + 1) * PAGE], i == 0, k))
+    state = {"profile": {"info_cache": {"Profile 1": {"name": "Personal"}, "Profile 3": {"name": "Side Project"}},
+                         "profiles_order": ["Profile 1", "Profile 3"]}}
+    with open(os.path.join(root, "Local State"), "w") as f: json.dump(state, f, indent=2); f.write("\n")
+
 if __name__ == "__main__":
-    main()
+    import sys
+    profiles() if "--profiles" in sys.argv else main()

@@ -43,15 +43,15 @@ extension SecureDNS {
         let to = servers.joined(separator: ", ")
         switch mode {
         case "": return ""
-        case "off": return "Hostnames are looked up in plain text by the network’s own resolver."
+        case "off": return "Lookups go in plain text to the network’s resolver."
         case "secure":
-            if servers.isEmpty { return "No provider is set, so hostnames can’t be looked up. Choose one above." }
-            return "Hostnames are looked up over an encrypted connection to \(to). If it can’t be reached, pages don’t load."
+            if servers.isEmpty { return "No provider set, so pages can’t load. Choose one." }
+            return "Encrypted through \(to). If it’s down, pages don’t load."
         default:
             if servers.isEmpty {
-                return "System DNS uses the network’s own resolver, encrypted when it supports it. Names only a work network knows keep working."
+                return "System DNS uses the network’s own resolver, encrypted when it can."
             }
-            return "Hostnames are looked up over an encrypted connection to \(to) when it answers, else by the network’s own resolver."
+            return "Encrypted through \(to) when it answers, else the network’s resolver."
         }
     }
 }

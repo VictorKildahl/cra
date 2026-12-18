@@ -1,0 +1,45 @@
+# Japanese typed in Rename Space…: the Return that confirms an input method's word goes to the field and the dialog
+# stays up, and the next Return renames, as in any macOS text field. Esc while a word is still being composed cancels
+# the composing, not the dialog. The dialog's panel sees a key before its field and the input method do, so without
+# the fix (DialogActions.keyOutcome taking Return and Esc whatever the field held, run 17 Dec 2026) the first Return
+# pressed Rename with the word unconfirmed and the round fails on "dialog field marked-return: no dialog". The word is
+# marked through the field editor, as an input method marks it (cra://debug?dialogMark=), and the keys go to the
+# dialog's sheet as typed ones.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=dialog-input-method
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?renameSpaceFromDock=1
+wait 0.5
+cra://debug?dialogField=open
+expect-log dialog field open: Rename “Personal” input=Personal selected=all$
+cra://debug?dialogMark=しごと
+expect-log dialog mark: Rename “Personal” input=Personal selected=none field="しごと" marked=1$
+cra://debug?key=%0D,36,0&target=sheet
+wait 0.5
+cra://debug?dialogField=marked-return
+expect-log dialog field marked-return: Rename “Personal” input=しごと
+# Nothing marked now: Return renames.
+cra://debug?key=%0D,36,0&target=sheet
+wait 0.5
+cra://debug?dialogField=renamed
+expect-log dialog field renamed: no dialog$
+cra://debug?renameSpaceFromDock=1
+wait 0.5
+cra://debug?dialogField=reopened
+expect-log dialog field reopened: Rename “しごと” input=しごと selected=all$
+# Esc while a word is marked stays in the field. The input method drops the word on it (confirmed as nothing here),
+# and the next Esc cancels the dialog.
+cra://debug?dialogMark=しごと
+expect-log dialog mark: Rename “しごと” input=しごと selected=none field="しごと" marked=1$
+cra://debug?key=%1B,53,0&target=sheet
+wait 0.5
+cra://debug?dialogField=marked-esc
+expect-log dialog field marked-esc: Rename “しごと”
+cra://debug?dialogMark=commit&text=
+expect-log dialog mark: Rename “しごと” .* field="" marked=0$
+cra://debug?key=%1B,53,0&target=sheet
+wait 0.5
+cra://debug?dialogField=cancelled
+expect-log dialog field cancelled: no dialog$
+reject-log fault:

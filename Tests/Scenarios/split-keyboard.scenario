@@ -1,0 +1,53 @@
+# View ▸ Add Right Split (⇧⌘↑) and Add Bottom Split (⇧⌘↓): the new pane opens right beside the focused one, not at the
+# end as Add Split View's does, so a layout such as one pane beside two stacked needs no drag and no menu. Where the pane
+# goes is CraCore's (SplitBesideTests).
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "splitStacks": true}
+
+cra://debug?windowSize=1400x900
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/addRightSplit
+cra://navigate?url=${PAGE}?n=two
+expect-log GET /page.html\?n=two
+wait 1
+cra://debug?paneFrames=right
+expect-log pane frames right: horizontal 0,0,(\d+)x(\d+) \| \d+,0,\1x\2 columns=- rows=-$
+
+# Below the focused right pane: one on the left at full height, two stacked on the right.
+cra://action/addBottomSplit
+cra://navigate?url=${PAGE}?n=three
+expect-log GET /page.html\?n=three
+wait 1
+cra://debug?paneFrames=below
+expect-log pane frames below: stacks 0,0,\d+x\d+ \| (\d+),0,(\d+)x\d+ \| \1,\d+,\2x\d+ columns=- rows=-$
+
+# ⌃⌘ and an arrow, as real key presses: left to the first pane, right back to the stacked pane it left, up in the stack,
+# and no further at the top.
+cra://key?chars=left&ctrl=1&cmd=1
+wait 1
+cra://debug?split=left
+expect-log split left: panes=.* selected=\S+n=one 
+cra://key?chars=right&ctrl=1&cmd=1
+wait 1
+cra://debug?split=back
+expect-log split back: panes=.* selected=\S+n=three 
+cra://key?chars=up&ctrl=1&cmd=1
+wait 1
+cra://debug?split=up
+expect-log split up: panes=.* selected=\S+n=two 
+cra://key?chars=up&ctrl=1&cmd=1
+wait 1
+cra://debug?split=edge
+expect-log split edge: panes=.* selected=\S+n=two 
+
+# Right of the first pane: a column between it and the stack.
+cra://key?chars=left&ctrl=1&cmd=1
+wait 1
+cra://key?chars=up&shift=1&cmd=1
+cra://navigate?url=${PAGE}?n=four
+expect-log GET /page.html\?n=four
+wait 1
+cra://debug?paneFrames=between
+expect-log pane frames between: stacks 0,0,\d+x(\d+) \| \d+,0,\d+x\1 \| (\d+),0,(\d+)x\d+ \| \2,\d+,\3x\d+ columns=- rows=-$
+reject-log fault:

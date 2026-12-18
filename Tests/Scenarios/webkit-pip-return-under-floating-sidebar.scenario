@@ -1,0 +1,50 @@
+# A video on Safari's engine coming back from Picture in Picture with the floating sidebar out: it comes back under the
+# sidebar. That Picture in Picture is the system's own window, at the utility level; coming back, macOS grows it to the
+# video's place in the page and keeps it there until WebKit takes the video back, and it was drawn over the floating
+# sidebar (a child window at the normal level) for that moment. The sidebar's panels now go one level above it from
+# the back-to-tab press until the page has its video again, at most 2 s, and only with Cra in front
+# (PictureInPictureReturn). The readout samples, every 50 ms for 3 s, whether the system's window is over the sidebar
+# where they meet (#1844).
+# promise: #1844
+requires screen
+# Cra has to come to the front to have a key window, and the lift is only for Cra in front.
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1200x800
+cra://open?url=${WEBKIT}/media.html?n=pip
+expect-log loaded localhost \(HTTP 200\)
+wait 2
+cra://debug?activate=1
+wait 1
+# The video fills the page's width, so on its way back it meets the sidebar.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(v=>(Object.assign(v.style,{width:'100vw',height:'60vh'}),v.play().then(()=>'playing')))(document.querySelector('video'))","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"playing"
+cra://action/toggleSidebar
+wait 1
+cra://action/pictureInPicture
+expect-log enters Picture in Picture
+wait 3
+
+# The sidebar out, then the system window's back-to-tab button (↖), as WebKit reports it (the press alone moves
+# nothing: the real button's WebKit then takes the video back).
+cra://debug?floatingSidebar=hold
+expect-log floating sidebar out: a scenario
+wait 1
+cra://debug?floatingSidebarPiP=back
+cra://debug?pipBackToTab=1
+expect-log Picture in Picture: back to tab
+# What WebKit does next once the page shows: it takes the video back, and macOS grows its window into the page.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(document.exitPictureInPicture(),'returning')"}
+expect-log leaves Picture in Picture
+wait 4
+expect-log floating sidebar pip back: samples=[1-9][0-9]* seen=[1-9][0-9]* covered=0 level=20
+expect-log floating sidebar: over Picture in Picture while the video comes back \(level 20\)
+expect-log floating sidebar: back to level 0
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(v=>(v.pause(),'home:'+v.webkitPresentationMode))(document.querySelector('video'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"home:inline"
+
+reject-log refuses Picture in Picture
+reject-log WebKit page process ended
+reject-log fault:

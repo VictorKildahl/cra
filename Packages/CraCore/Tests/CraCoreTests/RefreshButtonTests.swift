@@ -90,4 +90,14 @@ struct RefreshButtonTests {
         #expect(end == .init(glyph: .ignoreCacheReload, spin: .anticlockwise, recheck: nil))
         #expect(t.update(key: "b", isLoading: true, ignoresCache: true, developerMode: true, now: t0.addingTimeInterval(5)).spin == nil)
     }
+
+    /// giladgd's Arc 1.177 recording (16 Dec, 43 fps): ↻ to ✕ is 58 % done 34 ms in, 84 % at 57 ms, 91 % at 81 ms and
+    /// settles by about 150 ms, an ease-out; Cra's 90 ms ease-in-out was over before Arc's had properly begun (#1733).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1733"))
+    func theGlyphSwapEasesOutOver150ms() {
+        #expect(RefreshButton.swapDuration == 0.15)
+        #expect(RefreshButton.swapScale == 0.7)
+        // Ease-out: no slow start, so most of the change is in the first half.
+        #expect(RefreshButton.swapCurve == [0, 0, 0.58, 1])
+    }
 }

@@ -16,6 +16,11 @@ final class PaneCardView: NSView {
     /// Chrome's bars over the page, which Cra draws for the Chromium engine (PageInfoBar): above the page, which
     /// gets the rest of the web area.
     let infoBarStrip = InfoBarStrip()
+    /// Per-pane MCP `browser_headers` override banner and collapsed 6 pt strip.
+    let headerBannerView = HeaderOverrideBannerView()
+    let headerStripView = HeaderOverrideStripView()
+    private(set) var headerBannerSummary: BrowserHeaders.BannerSummary?
+    private(set) var headerBannerDismissed = false
     /// Hairline under the toolbar when the pane has no page (Arc draws it on the tinted card).
     private let hairline = NSView()
     /// The card behind the toolbar, in the toolbar's colour. A card with a page paints nothing else:
@@ -48,6 +53,35 @@ final class PaneCardView: NSView {
     var toolbarIsFloating: Bool { floatsToolbar && showToolbar && hasPage }
     /// What the bar takes from the top of the card: its height, or nothing while it floats or is hidden.
     var barInset: CGFloat { showToolbar && !toolbarIsFloating ? toolbarHeight : 0 }
+    /// What this pane's header override banner (or collapsed strip) takes from the top of its card for a given size.
+    func headerBannerHeight(forCardSize size: NSSize, topBarInset: CGFloat) -> CGFloat {
+        guard headerBannerSummary != nil, hasPage, tabID != ShellView.noTabID else { return 0 }
+        let available = max(0, size.height - topBarInset - bottomBarHeight)
+        if !headerBannerDismissed, size.width >= 120, available >= HeaderOverrideBannerView.height + 40 {
+            return HeaderOverrideBannerView.height
+        }
+        if headerBannerDismissed, size.width >= 120, available >= HeaderOverrideStripView.height + 40 {
+            return HeaderOverrideStripView.height
+        }
+        return 0
+    }
+    var headerBannerInset: CGFloat { headerBannerHeight(forCardSize: bounds.size, topBarInset: barInset) }
+
+    func updateHeaderOverrideBanner(summary: BrowserHeaders.BannerSummary?, dismissed: Bool) {
+        let oldInset = headerBannerInset
+        let changed = (headerBannerSummary != summary) || (headerBannerDismissed != dismissed)
+        headerBannerSummary = summary
+        headerBannerDismissed = dismissed
+        if let summary {
+            headerBannerView.configure(with: summary)
+            headerStripView.configure(with: summary)
+        }
+        if changed || headerBannerInset != oldInset {
+            needsLayout = true
+            onToolbarHeightChange?()
+            layoutSubtreeIfNeeded()
+        }
+    }
     /// A line under the floating bar, which has the page behind it instead of an edge of its own.
     private let floatingEdge = NSView()
     var toolbarHeight: CGFloat = CraMetrics.toolbarHeight {
@@ -90,7 +124,18 @@ final class PaneCardView: NSView {
             ring.layer?.cornerRadius = cornerRadius
             needsLayout = true
             syncShadow()
+            applyCornerRadii()
         }
+    }
+    /// The card's corners one by one where the window's differ (macOS 27, a window by a rounded screen corner, #1819):
+    /// the corner there stays concentric with the window's. nil up to macOS 26, where `cornerRadius` is every corner.
+    var cornerRadii: WindowCorners? {
+        didSet { if cornerRadii != oldValue { applyCornerRadii() } }
+    }
+
+    private func applyCornerRadii() {
+        guard let layer, cornerRadii != nil || LayerCorners.hasMask(layer) else { return }
+        LayerCorners.apply(layer, radii: cornerRadii ?? WindowCorners(uniform: Double(cornerRadius)), flipped: isFlipped)
     }
     /// The page's fill as the window's blur sees it (#1402): its frame in this card, a corner radius at least the card's
     /// (the fill sits inside the card's round), and whether it hides what is behind it. A card without a page, a page of
@@ -355,6 +400,7 @@ final class PaneCardView: NSView {
     /// card and toolbar follow it.
     func retarget(to id: UUID) {
         tabID = id
+        PageCaptures.clearFreeze(in: webArea)
         (toolbarHost as? PaneToolbarView)?.paneTabID = id == ShellView.noTabID ? nil : id
         frozenWebBounds = nil
         videoAway = nil
@@ -392,6 +438,11 @@ final class PaneCardView: NSView {
         addSubview(elsewhereView)
         addSubview(webArea)
         addSubview(infoBarStrip)
+        headerBannerView.isHidden = true
+        headerStripView.isHidden = true
+        headerStripView.fillsEdgeToEdge = true
+        addSubview(headerBannerView)
+        addSubview(headerStripView)
         addSubview(toolbarBackground)
         addSubview(hairline)
         addSubview(floatingEdge)
@@ -454,6 +505,11 @@ final class PaneCardView: NSView {
         })
     }
 
+    /// `cra://debug?paneBars`: the bar's height and how far below the card's top edge the page starts (#1829).
+    var debugBarReadout: String {
+        String(format: "bar=%.0f page=%.0f", toolbarInSight ? toolbarHost.frame.height : 0, bounds.height - webArea.frame.maxY)
+    }
+
     /// Whether the bar can be seen: shown, and inside the card (not put away above it).
     var toolbarInSight: Bool { !toolbarHost.isHidden && bounds.intersects(toolbarHost.frame) }
 
@@ -468,6 +524,7 @@ final class PaneCardView: NSView {
     }
 
     override func layout() {
+        applyCornerRadii()
         super.layout()
         let b = bounds
         let floating = toolbarIsFloating
@@ -486,7 +543,22 @@ final class PaneCardView: NSView {
         hairline.frame = NSRect(x: 0, y: b.height - th - 1, width: b.width, height: 1)
         hairline.isHidden = hasPage || tabID == ShellView.noTabID || homeView != nil || th == 0
         let bh = bottomBarHeight
-        webArea.frame = NSRect(x: 0, y: bh, width: b.width, height: max(0, b.height - th - bh))
+        let hh = headerBannerInset
+        let bannerTop = b.height - th
+        if hh > 0 && !headerBannerDismissed {
+            headerBannerView.frame = NSRect(x: 0, y: bannerTop - hh, width: b.width, height: hh)
+            headerBannerView.isHidden = false
+            headerStripView.isHidden = true
+        } else if hh > 0 && headerBannerDismissed {
+            headerStripView.frame = NSRect(x: 0, y: bannerTop - hh, width: b.width, height: hh)
+            headerBannerView.isHidden = true
+            headerStripView.isHidden = false
+        } else {
+            headerBannerView.isHidden = true
+            headerStripView.isHidden = true
+        }
+        let topInset = th + hh
+        webArea.frame = NSRect(x: 0, y: bh, width: b.width, height: max(0, b.height - topInset - bh))
         homeView?.frame = webArea.frame
         bottomBar?.frame = NSRect(x: 0, y: 0, width: b.width, height: bh)
         // The page window rounds the card's corners itself. Its stand-in fill keeps 1 pt clear of
@@ -494,14 +566,14 @@ final class PaneCardView: NSView {
         // page's curve, so the page's edge pixels only ever blend with the gradient behind the card.
         // Between the corners it meets the card's edges (PageFill).
         let rounded = cornerRadius > 0
-        let fills = PageFill.frames(page: webArea.frame, cornerRadius: cornerRadius, toolbar: th > 0)
+        let fills = PageFill.frames(page: webArea.frame, cornerRadius: cornerRadius, toolbar: topInset > 0)
         let fill = fills.round
         pageBackground.frame = fill
         pageSides.isHidden = fills.sides == nil
         pageSides.frame = fills.sides ?? .zero
         pageBackground.layer?.cornerRadius = rounded ? cornerRadius : 0
-        pageBackground.layer?.maskedCorners = th == 0 ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
-                                                      : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        pageBackground.layer?.maskedCorners = topInset == 0 ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+                                                            : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
         elsewhereView.frame = fill
         videoAway?.frame = fill
         elsewhereCard?.frame = fill

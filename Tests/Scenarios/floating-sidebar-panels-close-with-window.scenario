@@ -1,0 +1,48 @@
+# promise: #1927
+# A browser window closed after its floating sidebar came out took its sidebar's panels with it only to orderOut:
+# hidden, not closed, the panel and its shadow lived on. On macOS 27 a hidden window still keeps its Space, so a
+# full-screen window closed that way left a black, empty Space behind that Mission Control couldn't close (EzraNz
+# listed the Space's windows: the 283 pt sidebar panel and the title-bar strip). The panels now close with the
+# window: no floating sidebar panel is left once the second window is gone, closed in a window or in full screen
+# (where it leaves full screen first, FullScreenWindowClose). It takes over a Space, so it runs only with
+# CRA_SCENARIO_SCREEN=1 (CI).
+requires screen
+budget rss=800 stalls50=10   # a window goes into full screen and closes there
+cra://open?url=${PAGE}?n=first
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/newWindow
+wait 2
+cra://open?url=${PAGE}?n=second
+wait 2
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+expect-log floating sidebar out: a scenario
+wait 1
+cra://debug?floatingPanels=out
+expect-log Cra floating panels out: live=2 visible=2$
+cra://debug?floatingSidebar=release
+cra://action/closeWindow
+wait 3
+cra://debug?floatingPanels=closed
+expect-log Cra floating panels closed: live=0 visible=0$
+
+# The same from full screen: New Window goes full screen on a Space of its own (#528), its sidebar comes out.
+cra://action/newWindow
+wait 2
+cra://open?url=${PAGE}?n=third
+wait 2
+cra://debug?fullscreen=1
+wait 4
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?floatingPanels=fullscreen
+expect-log Cra floating panels fullscreen: live=2 visible=[0-2]$
+cra://debug?floatingSidebar=release
+cra://action/closeWindow
+wait 5
+cra://debug?floatingPanels=fullscreen-closed
+expect-log Cra floating panels fullscreen-closed: live=0 visible=0$

@@ -537,13 +537,14 @@ final class ExtensionPopupWindow: NSWindow {
     }
 
     /// How `window` stands to this popup, for ExtensionPopupFocus: the popup (this frame or Chrome's bubble), a child
-    /// window of the bubble, a sheet on it (macOS's passkey sheet for the popup's page), or the app-modal dialog in
-    /// front (the page's alert, confirm or prompt).
+    /// window of the bubble, a sheet on it or on a sheet on it (macOS's passkey prompt for the popup's page), or the
+    /// app-modal dialog in front (the page's alert, confirm or prompt).
     private func focus(_ window: NSWindow) -> ExtensionPopupFocus.Window {
         let onPopup = { (other: NSWindow?) in other != nil && (other === self.bubble || other === self) }
+        let sheetChain = ExtensionPopupFocus.sheetChain(from: window, sheetParent: { $0.sheetParent })
         return .init(isPopup: onPopup(window), isChildOfPopup: onPopup(window.parent),
-                     isModalDialog: NSApp.modalWindow === window, isSheetOnPopup: onPopup(window.sheetParent),
-                     isSheetOnPopupsWindow: window.sheetParent != nil && window.sheetParent === parent,
+                     isModalDialog: NSApp.modalWindow === window, isSheetOnPopup: sheetChain.contains { onPopup($0) },
+                     isSheetOnPopupsWindow: parent != nil && sheetChain.contains { $0 === parent },
                      classBundle: Self.classBundle(window), title: window.title)
     }
 

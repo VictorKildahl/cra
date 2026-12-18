@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made up for Tests/test_rebrand_strings.py, in the shape of Chrome's chrome/app/chromium_strings.grd. -->
+<grit base_dir="." latest_public_release="0" current_release="1" source_lang_id="en" enc_check="möl">
+  <outputs>
+    <output filename="grit/branded_strings.h" type="rc_header" />
+  </outputs>
+  <translations>
+    <file path="resources/chromium_strings_da.xtb" lang="da" />
+    <file path="resources/chromium_strings_ja.xtb" lang="ja" />
+  </translations>
+  <release seq="1" allow_pseudo="false">
+    <messages fallback_to_english="true">
+      <part file="settings_chromium_strings.grdp" />
+      <message name="IDS_PRODUCT_NAME" desc="The Chromium application name">
+        Chromium
+      </message>
+      <message name="IDS_ABOUT_VERSION_COPYRIGHT" desc="Copyright information on the about pages">
+        Copyright <ph name="YEAR">{0,date,y}<ex>2016</ex></ph> The Chromium Authors. All rights reserved.
+      </message>
+      <message name="IDS_CROS_ONLY" desc="Shown on ChromiumOS.">
+        ChromiumOS is up to date.
+      </message>
+      <message name="IDS_NO_NAME" desc="Text without the product name.">
+        Open in new tab
+      </message>
+    </messages>
+  </release>
+</grit>

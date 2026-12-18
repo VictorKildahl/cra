@@ -1,0 +1,50 @@
+# promise: #1771
+# A ⇧⌘- or ⌥⇧⌘-clicked link in a Little Window on Safari's engine loads in the window, as on Chromium
+# (little-window-click-keys) and in Arc 1.178's Little Arc (measured 16 Dec 2026). WebKit asked for a tab in front, and
+# a second Little Window opened in front, while the link preview named nothing for those keys. The decision is CraCore's
+# (WindowLinkClickTests.aLittleWindowLoadsATabInFrontOnEitherEngine). ${WEBKIT} pages run in WebKit, which takes a posted
+# click only in the key window (tab-group-link-end-webkit), so Cra comes to the front and the clicks go through the app's
+# event queue, over a link that fills the page.
+requires screen
+# Cra has to come to the front to have a key window; a WebKit page only takes a click in one.
+env CRA_TEST_BACKGROUND=0
+budget rss=1200 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "defaultLinkDestination": {"littleWindow": {}}}
+cra://open?url=${PAGE}?n=main
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?externalURL=${WEBKIT}/page.html?n=little
+expect-log GET /page\.html\?n=little
+wait 3
+cra://debug?littleKey=0
+wait 1
+cra://debug?littleFocus=front
+expect-log little focus front: active=1 key=little0
+cra://debug?littleShown=front
+expect-log little shown front: windows=1
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'engine '.concat('userAgentData' in navigator ? 'chromium' : 'webkit')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"engine webkit"
+
+# ⇧⌘ (1<<17 | 1<<20): loads in this window.
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${WEBKIT}/page.html?n=shiftCommandLink',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed shift command'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed shift command"
+cra://debug?clickAt=200,200&target=little&mods=1179648
+expect-log little window link: loadsHere \(little window\)
+expect-log GET /page\.html\?n=shiftCommandLink
+wait 2
+cra://debug?littleShown=shiftCommand
+expect-log little shown shiftCommand: windows=1
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'at '+location.search"}
+expect-log "value":"at \?n=shiftCommandLink"
+
+# ⌥⇧⌘ (1<<19 | 1<<17 | 1<<20): the same.
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${WEBKIT}/page.html?n=optionShiftCommandLink',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed option shift command'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed option shift command"
+cra://debug?clickAt=200,200&target=little&mods=1703936
+expect-log GET /page\.html\?n=optionShiftCommandLink
+wait 2
+cra://debug?littleShown=optionShiftCommand
+expect-log little shown optionShiftCommand: windows=1
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'at '+location.search"}
+expect-log "value":"at \?n=optionShiftCommandLink"
+reject-log fault:

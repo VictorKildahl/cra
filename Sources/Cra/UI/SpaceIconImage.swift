@@ -1,4 +1,5 @@
 import AppKit
+import CraCore
 import ImageIO
 import UniformTypeIdentifiers
 
@@ -40,8 +41,8 @@ enum SpaceIconImage {
         return rep.representation(using: .png, properties: [:])
     }
 
-    /// The icon at `points` square, in full colour (never a template, so no tint reaches it).
-    static func image(_ data: Data, points: CGFloat) -> NSImage? {
+    /// The icon at `points` square: in full colour, or a template the caller tints (`template`, Space.iconImageTinted).
+    static func image(_ data: Data, points: CGFloat, template: Bool = false) -> NSImage? {
         let key = data as NSData
         let base: NSImage
         if let hit = cache.object(forKey: key) { base = hit } else {
@@ -51,8 +52,54 @@ enum SpaceIconImage {
         }
         guard let copy = base.copy() as? NSImage else { return nil }
         copy.size = NSSize(width: points, height: points)
-        copy.isTemplate = false
+        copy.isTemplate = template
         return copy
+    }
+
+    /// A space's new picture: tinted with the theme when it is of one colour (Space.iconImageTinted).
+    static func setPicture(_ data: Data, space id: UUID, in store: SidebarStore) {
+        guard var s = store.space(id) else { return }
+        s.icon = .image(data)
+        s.iconImageTinted = tintsByDefault(data) ? true : nil
+        store.updateSpace(s)
+    }
+
+    private static let oneColour = NSCache<NSData, NSNumber>()
+
+    /// Whether a new picture starts tinted: of one colour (SpaceIconTint). Remembered per picture, as the dock asks on
+    /// every refresh while a space is being made.
+    static func tintsByDefault(_ data: Data) -> Bool {
+        let key = data as NSData
+        if let hit = oneColour.object(forKey: key) { return hit.boolValue }
+        let one = isOneColor(data)
+        oneColour.setObject(NSNumber(value: one), forKey: key)
+        return one
+    }
+
+    /// `image` in one colour, for a view that can't tint a template (a layer's contents).
+    static func inked(_ image: NSImage, _ color: NSColor) -> NSImage {
+        NSImage(size: image.size, flipped: false) { rect in
+            image.draw(in: rect)
+            color.set()
+            rect.fill(using: .sourceAtop)
+            return true
+        }
+    }
+
+    /// Whether the stored picture is of one colour (SpaceIconTint). Callers ask `tintsByDefault`, which remembers.
+    private static func isOneColor(_ data: Data) -> Bool {
+        guard isStoredPicture(data), let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return false }
+        let w = image.width, h = image.height
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buf -> Bool in
+            guard let ctx = CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        return drawn && SpaceIconTint.isOneColor(rgba: pixels)
     }
 
     /// Whether `data` is what `normalized` stores: a PNG no bigger than a few times its square. The
@@ -71,7 +118,9 @@ enum SpaceIconImage {
     /// the symbol's size; a picture fills its square, so it is drawn a quarter larger, about what an
     /// emoji of that size covers.
     static func glyph(for space: Space, points: CGFloat, weight: NSFont.Weight = .medium) -> NSImage? {
-        if let data = space.iconImage, !data.isEmpty { return image(data, points: (points * 1.25).rounded()) }
+        if let data = space.iconImage, !data.isEmpty {
+            return image(data, points: (points * 1.25).rounded(), template: space.tintsIconImage)
+        }
         return space.symbol.flatMap { SidebarSymbols.spaceImage($0, size: points, weight: weight) }
     }
 

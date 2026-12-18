@@ -21,6 +21,16 @@ void SearchHistory(Profile* profile, NSString* text, NSInteger max_count, Histor
 // the profile has no history service or `url` isn't a valid address.
 bool DeleteHistoryURL(Profile* profile, NSString* url);
 
+// Brings another browser's whole history into `profile`'s, as Arc's import fills its profiles' Chromium history
+// (GitHub #1726, #1761): each row `query` returns from the SQLite file at `database` (a copy of that browser's
+// History or places.sqlite) is url, title, visit_count, typed_count, last_visit_time in Chromium's microseconds since
+// 1601, newest first. A batch per turn of the history thread, so ⌘T's searches run between them and nothing waits on
+// the import. A page the history has already is left as it is, so an import run again, or resumed after a quit, adds
+// nothing twice. `done` on the main queue with the pages added, or -1 when the profile has no history service or the
+// file can't be read; never, when Cra quits before the last batch.
+using HistoryImportDone = void (^)(NSInteger added);
+void ImportHistory(Profile* profile, NSString* database, NSString* query, HistoryImportDone done);
+
 }  // namespace cra
 
 #endif  // CRA_HISTORY_H_

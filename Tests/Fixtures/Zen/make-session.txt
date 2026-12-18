@@ -1,0 +1,10 @@
+Tests/Fixtures/Zen is a made-up Zen profile in Zen's own format (Zen 1.25.1b, ZenSessionManager.sys.mjs and
+ZenSpaceManager.mjs in its omni.ja): three workspaces, the last two with a default container, each with a
+pinned tab, Essentials in no workspace with the container they belong to, and "separate Essentials" on in
+prefs.js. zen-sessions.json is the session as JSON. Zen reads zen-sessions.jsonlz4, which is mozLz4:
+"mozLz40\0", the size as a little-endian uint32, then one LZ4 block. To rebuild it after changing the JSON,
+from abc.default-release (a block of literals only is valid LZ4):
+
+python3 -c 'import struct; d=open("zen-sessions.json","rb").read(); n=len(d)-15;
+e=bytes([0xF0])+bytes([255]*(n//255))+bytes([n%255]);
+open("zen-sessions.jsonlz4","wb").write(b"mozLz40\0"+struct.pack("<I",len(d))+e+d)'

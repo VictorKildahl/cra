@@ -15,6 +15,7 @@
 		C0A0000000000000000001F3 /* Ionicons.txt in Resources */ = {isa = PBXBuildFile; fileRef = C0A0000000000000000001F1 /* Ionicons.txt */; };
 		C0A0000000000000000000B1 /* CraShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C0A0000000000000000000B0 /* CraShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		C0A0000000000000000000B9 /* CraCore in Frameworks */ = {isa = PBXBuildFile; productRef = C0A0000000000000000000B8 /* CraCore */; };
+		C0A0000000000000000000C3 /* CraCore in Frameworks */ = {isa = PBXBuildFile; productRef = C0A0000000000000000000C2 /* CraCore */; };
 		C0A0000000000000000000A1 /* CraWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C0A0000000000000000000A0 /* CraWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		C0A0000000000000000000C0 /* CraCore in Frameworks */ = {isa = PBXBuildFile; productRef = C0A0000000000000000000C1 /* CraCore */; };
 /* End PBXBuildFile section */
@@ -115,6 +116,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C0A0000000000000000000C3 /* CraCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -234,6 +236,9 @@
 				C0A0000000000000000000A5 /* CraWidgets */,
 			);
 			name = CraWidgets;
+			packageProductDependencies = (
+				C0A0000000000000000000C2 /* CraCore */,
+			);
 			productName = CraWidgets;
 			productReference = C0A0000000000000000000A0 /* CraWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
@@ -693,6 +698,10 @@
 		C0A0000000000000000000C1 /* CraCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = C0A000000000000000000032 /* XCLocalSwiftPackageReference "../Packages/CraCore" */;
+			productName = CraCore;
+		};
+		C0A0000000000000000000C2 /* CraCore */ = {
+			isa = XCSwiftPackageProductDependency;
 			productName = CraCore;
 		};
 /* End XCSwiftPackageProductDependency section */

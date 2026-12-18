@@ -16,6 +16,9 @@ struct SpaceIconPicker: View {
     let onPick: (String) -> Void
     let onPickSymbol: (String) -> Void
     var onPickImage: (Data) -> Void = { _ in }
+    /// The picture takes the theme's ink, as a symbol does (Space.iconImageTinted), and the switch that changes it.
+    var currentImageTinted = false
+    var onTintImage: ((Bool) -> Void)? = nil
     let onRemove: () -> Void
     /// The Icon tab's grid before anything is typed, and what draws a cell that isn't an SF Symbol: a folder's opens on
     /// Arc's folder glyphs (FolderIconPick.pickerSuggestions), as Arc's folder picker does.
@@ -65,7 +68,7 @@ struct SpaceIconPicker: View {
                 SpaceSymbolGrid(current: currentSymbol, query: $symbolQuery, searchFocused: $searchFocused,
                                 suggestions: symbolSuggestions, artwork: symbolArtwork, suggested: suggested, onPick: onPickSymbol)
             } else {
-                SpaceImageTab(current: currentImage, onPick: onPickImage)
+                SpaceImageTab(current: currentImage, tinted: currentImageTinted, onPick: onPickImage, onTint: onTintImage)
             }
             if let footer {
                 Divider()
@@ -470,9 +473,12 @@ extension SFSymbolCatalog {
 /// tile. It is scaled down once and kept in the space, so the original file can go.
 struct SpaceImageTab: View {
     let current: Data?
+    var tinted = false
     let onPick: (Data) -> Void
+    var onTint: ((Bool) -> Void)? = nil
     @State private var targeted = false
     @State private var failed = false
+    @State private var tintOn: Bool?
 
     var body: some View {
         VStack(spacing: 12) {
@@ -481,8 +487,8 @@ struct SpaceImageTab: View {
                     .strokeBorder(targeted ? Color.accentColor : Color.primary.opacity(0.25),
                                   style: StrokeStyle(lineWidth: targeted ? 2 : 1, dash: current == nil ? [5, 4] : []))
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.05)))
-                if let current, let image = SpaceIconImage.image(current, points: 64) {
-                    Image(nsImage: image)
+                if let current, let image = SpaceIconImage.image(current, points: 64, template: tintOn ?? tinted) {
+                    Image(nsImage: image).foregroundStyle(.primary)
                 } else {
                     VStack(spacing: 6) {
                         Image(systemName: "photo.badge.plus").font(.system(size: 22, weight: .regular)).foregroundStyle(.secondary)
@@ -506,7 +512,13 @@ struct SpaceImageTab: View {
                 failed = false
                 SpaceIconImage.choose(completion: onPick)
             }
-            Text(failed ? "That file isn't a picture Cra can read." : "Shown in full colour when the space is open, faded when it isn't.")
+            if current != nil, let onTint {
+                // In the theme's ink, as the symbols are; a one-colour picture starts that way.
+                Toggle("Tint with theme", isOn: Binding(get: { tintOn ?? tinted }, set: { tintOn = $0; onTint($0) }))
+                    .toggleStyle(.checkbox).font(.system(size: 12))
+            }
+            Text(failed ? "That file isn't a picture Cra can read."
+                 : (tintOn ?? tinted) ? "Drawn in the theme's colour, as the symbols are." : "Shown in full colour when the space is open, faded when it isn't.")
                 .font(.system(size: 11))
                 .foregroundStyle(failed ? Color.red : Color.secondary)
                 .multilineTextAlignment(.center)

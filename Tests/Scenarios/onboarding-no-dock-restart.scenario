@@ -1,0 +1,18 @@
+# promise: #1962
+# The onboarding's default browser step without Dia's Add to Dock row, which was ticked by default and on Continue
+# rewrote the Dock's preferences and ran `killall Dock`: on macOS 26 the Dock didn't come back (no Dock, wallpaper or
+# ⌘Tab). Continue on the step, with nothing ticked that asks macOS, now only moves on to Privacy.
+# (DockTilesTests.craNeverRewritesOrRestartsTheDock keeps every Dock write and restart out of the code.)
+fresh
+budget rss=600 stalls50=10
+wait 3
+cra://debug?importDefaultBrowser=show
+expect-log import default browser show: step=defaultBrowser applying=false error=none$
+wait 1
+cra://debug?windowPicture=${DATA}/default-browser-step.png&target=import
+expect-log window picture: [0-9]+x[0-9]+$
+cra://debug?importDefaultBrowser=continue
+wait 1
+cra://debug?importDefaultBrowser=read
+expect-log import default browser read: step=privacy applying=false error=none$
+reject-log fault:

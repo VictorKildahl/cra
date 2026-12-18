@@ -75,6 +75,23 @@ struct ThemeTonesTests {
         #expect(TooltipTones(theme: theme, darkAppearance: true) == TooltipTones(theme: darkTheme, darkAppearance: true))
     }
 
+    /// A Peek's round buttons are white with the space's colour in a light appearance, as Arc's, not the dark ones (#1869).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1869")) func peekButtonsFollowTheBrowsersAppearance() {
+        let theme = SpaceTheme(colors: ["#8389FF", "#8389FF"], intensity: 0.5, noise: 0, appearance: "light", vibrant: false, accent: "#8389FF")
+        let light = PeekControlTones(theme: theme, darkAppearance: false, systemDark: false)
+        #expect(light.ink == theme.shadedDark)
+        #expect(light.fill == RGB.white.mixed(with: theme.shadedDark, 0.01))
+        // The reporter's Arc: shadedDark about (33, 42, 251) gives a fill of (253, 253, 255).
+        let measured = RGB.white.mixed(with: RGB(33 / 255, 42 / 255, 251 / 255), 0.01)
+        #expect(abs(measured.r * 255 - 253) <= 1 && abs(measured.g * 255 - 253) <= 1 && abs(measured.b * 255 - 255) <= 1)
+        let dark = PeekControlTones(theme: theme, darkAppearance: true, systemDark: true)
+        #expect(dark.fill == TooltipTones(theme: theme, darkAppearance: true).fill)
+        #expect(dark.ink == LittleStripTones(target: theme, systemDark: true).spaceName)
+        func lum(_ c: RGB) -> Double { 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b }
+        #expect(lum(light.fill) > 0.97)
+        #expect(lum(dark.fill) < 0.2)
+    }
+
     /// Arc's shadedDark sits at 10 % luminance in the theme's hue; greys stay grey. Since #490 the hue
     /// and saturation kept are the colour's Display P3 HSL ones, as Arc keeps them (they were sRGB HSB
     /// hue at full saturation, which painted every green the same).
@@ -131,7 +148,9 @@ struct ThemeTonesTests {
         let rows = ["#7AA982", "#226149", "#34E895"].map { CommandBarTones(theme: SpaceTheme(colors: [$0], intensity: 1, noise: 0, appearance: "light"), dark: true).selection.rgb }
         #expect(rows[0] != rows[1] && rows[1] != rows[2] && rows[0] != rows[2])
         let sage = SpaceTheme.hsl(rows[0]), vivid = SpaceTheme.hsl(rows[2])
-        #expect(sage.s < 0.35 && vivid.s > 0.9)
+        // 0.75, not 0.9, since #1971 gave focus Arc's own mix (0.805, not 0.842): the vivid row's saturation now
+        // hangs on Cra's shadedDark for that green alone.
+        #expect(sage.s < 0.35 && vivid.s > 0.75)
     }
 
     /// Arc's colourless default theme keeps the palette Arc stores for it (no colour rebuilds it):

@@ -5,6 +5,9 @@ public enum SidebarHoverTiming {
     /// The URL field, the sidebar's buttons and the favorites.
     public static let control: Double = 0.15
 
+    /// A tab row’s buttons, measured on Arc 1.177 at 1x and 2x.
+    public static let tabRowButton: Double = 0.1
+
     /// The Space dock's fill and icon. Arc 1.177 (Risengan, eight pointer entries and exits on an inactive Space at
     /// 2x and 120 Hz, PR #1694): 10 to 90 % of the fade in about 140 ms either way, settled about 200 ms after the
     /// pointer left and 235 ms after it came.

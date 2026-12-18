@@ -384,8 +384,3 @@ enum WebKitStores {
     }
     static func clear(_ clear: BrowsingDataClear.WebKitClear, profilePath: String?) {}
 }
-
-/// The engine Cra runs on (Sources/Cra/App/EngineFramework.swift): the Chromium engine here.
-enum EngineFramework {
-    static let isChromiumEngine = true
-}

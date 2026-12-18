@@ -4,10 +4,12 @@ import Foundation
 /// semantic palette as CSS variables (`--arc-palette-title` … `--arc-palette-minContrastColor`, names
 /// from Arc 1.172.1's binary). Arc stores that palette per space (StorableSidebar.json
 /// `semanticColorPalette.appearanceBased`); each slot is the primary palette (shadedDark, midTone,
-/// tintedLight) or a mix of it with white or black, fitted to Arc's stored values (exact to 1/255
-/// except focus, hover and the light subtitle, within 9/255), and checked live on Arc's default blue
-/// space (dark scheme). Arc puts them on the page without touching its DOM (no inline style, no
-/// <style>); Cra adopts a stylesheet from its isolated world, which the page's markup doesn't show.
+/// tintedLight) or a mix of it with white or black, fitted to Arc's stored values (exact to 1/255), and
+/// checked live on Arc's default blue space (dark scheme). The light subtitle, focus and hover and the dark
+/// focus and hover are exact on a gold and a blue space (#1971, Arc 1.178.1); earlier fits matched one gold
+/// space only, the subtitle turning pale spaces grey and focus and hover off by up to 10/255.
+/// Arc puts them on the page without touching its DOM (no inline style, no <style>); Cra adopts a
+/// stylesheet from its isolated world, which the page's markup doesn't show.
 public enum ArcThemeData {
     public struct Color: Equatable, Sendable {
         public var rgb: RGB
@@ -29,15 +31,16 @@ public enum ArcThemeData {
                 ("title", Color(w.mixed(with: sd, 0.157))), ("subtitle", Color(k.mixed(with: tl, 0.5))),
                 ("background", Color(k.mixed(with: sd, 0.3))), ("backgroundExtra", Color(k.mixed(with: sd, 0.15))),
                 ("foregroundPrimary", Color(tl)), ("foregroundSecondary", Color(mid)), ("foregroundTertiary", Color(shaded)),
-                ("focus", Color(w.mixed(with: sd, 0.842), 0.81)), ("hover", Color(w.mixed(with: sd, 0.762), 0.48)),
+                // Dark focus and hover mix in 0.65 / 0.8075 and 0.35 / 0.48 of shadedDark: Arc's stored values to every digit.
+                ("focus", Color(w.mixed(with: sd, 0.65 / 0.8075), 0.8075)), ("hover", Color(w.mixed(with: sd, 0.35 / 0.48), 0.48)),
                 ("cutoutColor", Color(sd)), ("maxContrastColor", Color(tl)), ("minContrastColor", Color(sd)),
             ]
         }
         return [
-            ("title", Color(k.mixed(with: sd, 0.3))), ("subtitle", Color(k.mixed(with: tl, 0.782))),
+            ("title", Color(k.mixed(with: sd, 0.3))), ("subtitle", Color(w.mixed(with: sd, 0.4))),
             ("background", Color(w.mixed(with: sd, 0.105))), ("backgroundExtra", Color(w.mixed(with: sd, 0.01))),
             ("foregroundPrimary", Color(shaded)), ("foregroundSecondary", Color(mid)), ("foregroundTertiary", Color(tl)),
-            ("focus", Color(w.mixed(with: sd, 0.523))), ("hover", Color(w.mixed(with: sd, 0.209))),
+            ("focus", Color(w.mixed(with: sd, 0.5))), ("hover", Color(w.mixed(with: sd, 0.2))),
             ("cutoutColor", Color(tl)), ("maxContrastColor", Color(sd)), ("minContrastColor", Color(tl)),
         ]
     }

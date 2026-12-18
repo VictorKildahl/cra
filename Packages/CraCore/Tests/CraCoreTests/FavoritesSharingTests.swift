@@ -146,4 +146,29 @@ struct FavoritesSharingTests {
         #expect(try JSONDecoder().decode(SidebarDocument.self, from: data).profileFavorites == doc.profileFavorites)
         #expect(SidebarDocument.fresh().profileFavorites == nil, "files without shared favorites don't change")
     }
+
+    /// #1830: copies of a favorite in several Spaces become one when Favorites are shared, and the custom icon (or
+    /// name, or tile colour) the person gave one copy stays on the one that is kept, the first Space's first. A
+    /// look of the kept copy's own wins. Arc's one list shows the icon in every Space on the profile.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1830"))
+    func aCopysCustomIconStaysWhenTheCopiesBecomeOne() {
+        var plain = SidebarItem.tab("https://mail.example", title: "Gmail", parent: nil)
+        var picked = SidebarItem.tab("https://mail.example", title: "Gmail", parent: nil)
+        picked.title = "Mail"
+        if case .tab(var t) = picked.data { t.customIconKey = "custom:envelope"; t.tileColor = "#334455"; picked.data = .tab(t) }
+        let merged = FavoritesSharing.merged(kept: plain, dropped: picked)
+        #expect(merged.id == plain.id && merged.title == "Mail")
+        if case .tab(let t) = merged.data { #expect(t.customIconKey == "custom:envelope" && t.tileColor == "#334455") } else { Issue.record("not a tab") }
+
+        if case .tab(var t) = plain.data { t.customIconKey = "custom:own"; plain.data = .tab(t) }
+        if case .tab(let t) = FavoritesSharing.merged(kept: plain, dropped: picked).data { #expect(t.customIconKey == "custom:own") }
+
+        let sp = Self.ids(3), c = Self.ids(3), f = Self.ids(3)
+        let plan = FavoritesSharing.share([
+            S(spaceID: sp[0], profileID: nil, containerID: c[0], items: [E(id: f[0], key: "tab https://mail.example")]),
+            S(spaceID: sp[1], profileID: nil, containerID: c[1], items: [E(id: f[1], key: "tab https://mail.example")]),
+            S(spaceID: sp[2], profileID: nil, containerID: c[2], items: [E(id: f[2], key: "tab https://mail.example")]),
+        ], lists: [])
+        #expect(plan.duplicateOrder == [f[1], f[2]], "in sidebar order, so the second Space's look comes before the third's")
+    }
 }
