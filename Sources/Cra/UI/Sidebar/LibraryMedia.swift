@@ -133,6 +133,10 @@ final class MediaRowCell: NSView {
             t.frame = NSRect(x: m.inset + CGFloat(i) * (w + m.gap), y: 0, width: w, height: w)
         }
     }
+
+    func thumbnailFrame(for file: MediaLibrary.File) -> NSRect? {
+        tiles.lazy.compactMap { $0.thumbnailFrame(for: file) }.first
+    }
 }
 
 final class MediaTile: NSView, NSDraggingSource {
@@ -245,6 +249,17 @@ final class MediaTile: NSView, NSDraggingSource {
 
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
         context == .outsideApplication ? .copy : [.copy, .generic]
+    }
+
+    func thumbnailFrame(for file: MediaLibrary.File) -> NSRect? {
+        guard self.file == file, !isHiddenOrHasHiddenAncestor, let window, visibleRect.intersects(picture.frame) else { return nil }
+        var rect = picture.frame
+        if let layer = layer?.presentation() {
+            let x = bounds.minX + layer.anchorPoint.x * bounds.width
+            let y = bounds.minY + layer.anchorPoint.y * bounds.height
+            rect = rect.offsetBy(dx: -x, dy: -y).applying(layer.affineTransform()).offsetBy(dx: x, dy: y)
+        }
+        return window.convertToScreen(convert(rect, to: nil))
     }
 }
 
