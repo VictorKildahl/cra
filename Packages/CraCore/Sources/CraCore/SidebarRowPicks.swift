@@ -72,4 +72,40 @@ public enum SidebarRowPicks {
     public static func acted(_ picks: Set<UUID>, order: [UUID], folders: (UUID) -> [UUID]) -> [UUID] {
         order.filter { id in picks.contains(id) && !folders(id).contains(where: picks.contains) }
     }
+
+
+    /// How a row draws while rows are picked.
+    public enum Look: Equatable, Sendable {
+        /// The open tab's white (the palette's selected fill), lifted.
+        case open
+        /// A picked row that isn't the open tab: Arc's pick fill (`fill`).
+        case picked
+        /// Neither: clear, or the hover fill under the pointer.
+        case plain
+    }
+
+    /// How a row draws: `picked` among the picks, `open` the open tab, `picking` while any row is picked. Arc 1.178.1
+    /// draws picked rows with its pick fill and keeps the open tab white (Victor decided 18 Dec 2026 to match Arc; every
+    /// pick drew the open tab's white). Cra's ⌘ on the open tab lets it go, and it then draws as a row not picked.
+    public static func look(picked: Bool, open: Bool, picking: Bool) -> Look {
+        guard picking else { return open ? .open : .plain }
+        return picked ? (open ? .open : .picked) : .plain
+    }
+
+    /// A pick fill: black (`white` false) or white at `alpha` over the sidebar.
+    public struct Fill: Equatable, Sendable {
+        public var white: Bool
+        public var alpha: Double
+
+        public init(white: Bool, alpha: Double) {
+            self.white = white
+            self.alpha = alpha
+        }
+    }
+
+    /// A picked row's fill, `dark` over a dark sidebar. Arc 1.178.1, read from the raw bytes of window captures on 18 Dec
+    /// 2026 (the same pixels before and after the pick): over a light theme 10.0 % black on every channel, over a dark
+    /// one about 10 % white (each channel +21 over 37/37/55, 0.096 to 0.100). The pointer over a picked row changes
+    /// nothing in either; a row not picked darkens 4.7 % under it (light).
+    public static func fill(dark: Bool) -> Fill { .init(white: dark, alpha: 0.1) }
 }

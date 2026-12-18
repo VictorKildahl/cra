@@ -738,6 +738,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             case .tab:
                 guard let tab = item.tab else { return nil }
                 let selected = row.selected, pinned = row.pinned
+                let pickLook = SidebarRowPicks.look(picked: picks.contains(item.id), open: selected && !placeholder, picking: !picks.isEmpty)
                 let navigatedAway = pinned && tab.url != tab.savedURL && !tab.savedURL.isEmpty
                 // An easel's row has an easel glyph, not a favicon (Arc's EaselCellView).
                 let (img, flip) = Easel.id(fromURL: tab.url) != nil && tab.customIconKey == nil
@@ -765,7 +766,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                     renameText: item.title ?? title, subtitle: subtitle,
                     icon: img, flipIcon: flip, liveIcon: liveIcon,
                     editing: renaming == item.id, selected: selected,
-                    highlighted: picks.isEmpty ? selected && !placeholder : picks.contains(item.id),
+                    highlighted: pickLook == .open, picked: pickLook == .picked,
                     glassOpacity: selected ? glassOpacity : nil,
                     capturing: capturing.contains(item.id), shared: shared.contains(item.id),
                     canShareInstead: shareInstead.contains(item.id), agent: agents.contains(item.id),

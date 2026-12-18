@@ -44,6 +44,11 @@ struct SidebarColors: Equatable {
 
     /// SidebarIconButton's glyph tone outside the header (no active state).
     var glyph: NSColor { isDark ? NSColor.white.withAlphaComponent(0.55) : NSColor.black.withAlphaComponent(0.26) }
+    /// The fill of a picked row that isn't the open tab (#1972): Arc's (SidebarRowPicks.fill), the same under the pointer.
+    var pickedFill: NSColor {
+        let f = SidebarRowPicks.fill(dark: isDark)
+        return (f.white ? NSColor.white : NSColor.black).withAlphaComponent(f.alpha)
+    }
     /// The space header's title and a tab group's name, dimmer than other secondary text: white 0.45
     /// on dark themes (1 Nov), black 0.46 on light ones (Arc 1.172.1 at 1x, 9 Nov, GitHub #293).
     var sectionTitle: NSColor {
@@ -1183,12 +1188,13 @@ class SidebarRowView: NSView {
         layer.add(spring, forKey: "bounce")
     }
 
-    /// cra://debug?rowLook (#831): what the row draws now, read from its layers, "fill=<selected|hover|clear|box|other>
+    /// cra://debug?rowLook (#831): what the row draws now, read from its layers, "fill=<selected|picked|hover|clear|box|other>
     /// lifted=<0|1> panel=<floating|docked>".
     var debugDrawnLook: String {
         let drawn = fillLayer.backgroundColor
         func same(_ c: NSColor) -> Bool { drawn.map { CFEqual($0, c.cgColor) } ?? (c.alphaComponent == 0) }
-        let f = boxed ? "box" : same(colors.selectedFill) ? "selected" : same(colors.hoverFill) ? "hover" : same(.clear) ? "clear" : "other"
+        let f = boxed ? "box" : same(colors.selectedFill) ? "selected" : same(colors.pickedFill) ? "picked"
+            : same(colors.hoverFill) ? "hover" : same(.clear) ? "clear" : "other"
         let lifted = shadowLayer.shadowOpacity > 0
         return "fill=\(f) lifted=\(lifted ? 1 : 0) panel=\(window is FloatingSidebarPanel ? "floating" : "docked")"
     }
@@ -1595,7 +1601,10 @@ struct TabRowModel: Equatable {
     var liveIcon: NSImage?
     var editing: Bool
     var selected: Bool
+    /// The open tab's white (SidebarRowPicks.Look.open).
     var highlighted: Bool
+    /// Picked with ⌘/⇧-click and not the open tab (#1972): Arc's pick fill.
+    var picked: Bool = false
     var glassOpacity: CGFloat?
     var capturing: Bool
     /// A call shares the tab (TabSharing): Arc's yellow ring on the row.
@@ -1879,6 +1888,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     override func baseFill() -> NSColor {
         guard let m = model else { return .clear }
         if m.highlighted { return colors.selectedFill }
+        if m.picked { return colors.pickedFill }
         // A tab that can go back fills only the hovered region (regionLayer), as Arc does.
         return isHovered && !canReset ? colors.hoverFill : .clear
     }
@@ -2017,7 +2027,8 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
             regionLayer.frame = CGRect(x: fill.minX, y: fill.minY, width: Self.iconRegionWidth, height: fill.height)
             regionLayer.maskedCorners = m.highlighted ? [.layerMinXMinYCorner, .layerMinXMaxYCorner]
                 : [.layerMinXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMinYCorner, .layerMaxXMaxYCorner]
-        } else if !m.highlighted {
+        } else if !m.highlighted && !m.picked {
+            // A picked row keeps its fill under the pointer, as in Arc (#1972).
             regionLayer.frame = CGRect(x: fill.minX + Self.bodyRegionInset, y: fill.minY,
                                        width: max(0, fill.width - Self.bodyRegionInset), height: fill.height)
             regionLayer.maskedCorners = [.layerMinXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMinYCorner, .layerMaxXMaxYCorner]
@@ -2512,7 +2523,7 @@ struct FolderRowModel: Equatable {
     var icon = GroupIcon.folder
     var iconImage: NSImage? = nil
     var iconFlip = false
-    /// Picked with ⌘/⇧-click (#1972): Arc draws the picked folder's fill.
+    /// Picked with ⌘/⇧-click (#1972): Arc's pick fill (SidebarRowPicks.fill), as on a picked tab.
     var picked = false
 }
 
@@ -2613,7 +2624,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     var iconRect: NSRect { favicon?.frame ?? glyph.frame }
     var debugTurnAnimation: CAAnimation? { glyph.debugTurnAnimation }
     override func baseFill() -> NSColor {
-        if model?.picked == true { return colors.selectedFill }
+        if model?.picked == true { return colors.pickedFill }
         return isHovered ? colors.hoverFill : .clear
     }
     override var previewFolderID: UUID? {
