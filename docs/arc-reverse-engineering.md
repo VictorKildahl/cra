@@ -2919,6 +2919,9 @@ Library button's hover list (downloads) and its click (the archive) showed diffe
 - [O, Arc 1.177, 17 Dec 2026, 2x] The search prompt starts 44 pt into the field and matches 14 pt medium text.
   The magnifier and Filter circle occupy 30×29 and 30×30 px of ink respectively, matching 15 pt SF Symbols within
   one pixel. In the 73 pt Filter button, the label's ink ends about 10.5 pt from the trailing edge on both pages.
+- [O live, Arc 1.177, 18 Dec 2026, 2x] A Boost card follows the same 8 pt side insets as the Downloads and
+  Archived Tabs cards. The 44 pt icon tile sits 6 pt from the card's leading edge. The 36 × 24 pt switch sits
+  10 pt from its trailing edge, with the 18 pt knob inset by 3 pt.
 - [O] bottom: a back arrow (32×32 at x 8, 8 pt above the bottom) leaves the Library; a gift button at x 73.
 - [O] In a 2x side-by-side of Arc 1.177 (PR #1898, 17 Dec 2026), the back arrow's shaft is about 7.7 px thick,
   against 6.2 px for Cra's 15 pt regular `arrow.left` and 7.4 px for 15 pt medium; the gift carries matching ink.
