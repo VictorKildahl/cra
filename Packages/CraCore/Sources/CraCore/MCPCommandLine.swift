@@ -99,8 +99,8 @@ public enum MCPCommandLine {
                cra install        cra on your PATH (~/.local/bin) and its skill where agents find it
 
         cra is Cra --cli (/Applications/Cra.app/Contents/MacOS/Cra --cli) until Settings ▸ AI ▸ Agents ▸ Command line installs it.
-        It uses the running Cra, with Settings ▸ AI ▸ Agents ▸ "Allow local agents to control Cra" on.
-        Numbers, true/false and JSON arrays are read by the tool's argument types.
+        It uses the running Cra, with Settings ▸ AI ▸ Agents ▸ Allow local agents to control Cra on.
+        Numbers, true/false, JSON arrays (or comma-separated lists) and JSON objects are read by the tool's argument types.
         Example: cra tab_open url=https://example.com
                  cra page_read tabId=<id from tab_open>
         Commands one after another share a session for 30 seconds: the windowless pages, split panes and console logs
@@ -111,6 +111,7 @@ public enum MCPCommandLine {
                  --timeout S     seconds to wait for Cra's answer (default 630)
                  --no-wait       fail at once while Cra asks the user to allow cra (it waits up to 90 s)
                  --version       this Cra's version
+                 -h, --help      this help, or one tool's arguments (-h <tool>)
         Exit status: 0 done, 1 the tool failed or Cra refused, 2 a mistake in the command, 3 Cra isn't reachable.
         """
 
@@ -625,8 +626,8 @@ public enum MCPCommandLine {
 
         `\(c)` runs one of Cra's agent tools against the user's running Cra and prints the answer: JSON text, or the path
         of a saved image. `\(c) tools` lists the tools, `\(c) help <tool>` shows a tool's arguments and
-        `\(c) schema <tool>` its full JSON schema. Arguments are
-        `name=value` words (numbers, true/false and JSON arrays are typed for you) or one JSON object.
+        `\(c) schema <tool>` its full JSON schema. Arguments are `name=value` words (numbers, true/false, JSON/comma arrays,
+        JSON objects) or one JSON object.
 
         ## A task
 
@@ -646,26 +647,28 @@ public enum MCPCommandLine {
 
         - `tab_open` prints the `tabId` every page tool takes. `tabs_list` lists the user's tabs; the one they're looking
           at is `active`. `tabs_search query=mail` finds one.
-        - `page_snapshot` gives refs (`e12`) to click, type and fill. Each action prints what changed, so another
-          snapshot is rarely needed.
+        - `page_snapshot` gives refs (`e12`) to click, type and fill; narrow big pages with `viewport=true`, `compact=true`,
+          `maxElements`, or `rootRef`. Each action prints what changed, so another snapshot is rarely needed.
         - Several steps in one command:
 
         ```sh
         \(c) page_batch '{"tabId": "<id>", "steps": [{"tool": "page_fill", "arguments": {"ref": "e7", "text": "ana@example.com"}}, {"tool": "page_press", "arguments": {"key": "Enter"}}]}'
         ```
 
-        - A page's JavaScript dialog (alert, confirm, prompt) stops the page tools on that tab until answered:
-          `\(c) page_dialog tabId=<id> action=accept` (or `action=dismiss`, `promptText=...`).
+        - A page's JavaScript dialog (alert, confirm, prompt) stops page tools on that tab until answered:
+          `\(c) page_dialog tabId=<id> action=accept` (or `action=dismiss`, `promptText=...`). Native prompts (`permission`,
+          `bubble`, `external_app`) report read-only as `blocker` in `tabs_list` and action replies; `page_dialog` doesn't
+          handle them.
         - Long text or JSON the shell would mangle goes on stdin: `\(c) page_fill -` reads one JSON object.
         - `tab_open windowless=true` makes a hidden page outside the sidebar (needed for `page_download`).
-        - `page_console` and `page_network` show what the page logged and loaded.
+        - `page_console` and `page_network` show logs and requests; `page_mock` stubs or fails loopback HTTP(S) (`localhost`,
+          `127.0.0.1`, `::1`) when Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages is on.
 
         ## Sessions
 
-        Commands run one after another share a session for 30 seconds after each (override with `--keep S` or
-        `CRA_SESSION_KEEP`, up to 1800 seconds; `0` ends it immediately): the windowless pages, split panes and
-        console logs they started stay. Give independent work its own session, list with `sessions`, extend with
-        `keepalive`, or end an idle kept session with `close`:
+        Commands share a session for 30 s after each (`--keep S` or `CRA_SESSION_KEEP`, max 1800 s; `0` ends now),
+        keeping windowless pages, split panes and console logs. Isolate work with `--session`, or manage via `sessions`,
+        `keepalive` and `close`:
 
         ```sh
         \(c) --session research --keep 300 tab_open url=https://example.com windowless=true
@@ -676,9 +679,9 @@ public enum MCPCommandLine {
 
         ## Answers
 
-        - Exit 0: done, the answer on stdout. 1: the tool failed or Cra refused (the reason on stderr). 2: a mistake in
-          the command. 3: Cra isn't reachable: ask the user to open Cra and turn on Settings ▸ AI ▸ Agents ▸ Allow local
-          agents to control Cra.
+        - Exit 0: done (stdout). 1: tool failed or Cra refused (stderr). 2: bad command. 3: Cra unreachable (`\(c) doctor --mcp`
+          runs passive preflight without opening Cra) - ask the user to open Cra and turn on Settings ▸ AI ▸ Agents ▸ Allow
+          local agents to control Cra.
         - The first command asks the user to allow it in Cra and waits up to 90 seconds for their answer. If it then
           fails with "Cra is asking the user to allow", tell the user and run it again once they have.
         - `\(c) --json <tool> ...` prints one JSON object: `{"ok": true, "result": ..., "images": [...]}` or
@@ -692,7 +695,7 @@ public enum MCPCommandLine {
         """
     }
 
-    /// Full JSON schema (`name`, `description`, `inputSchema`) for one tool in `MCPProtocol.tools`.
+    /// Full JSON schema (`name`, `description`, `inputSchema`, `annotations`) for one tool in `MCPProtocol.tools`.
     public static func schemaText(for name: String, pretty: Bool = false) -> String {
         guard let tool = MCPProtocol.tools.first(where: { $0["name"] as? String == name }) else { return "{}" }
         let options: JSONSerialization.WritingOptions = pretty

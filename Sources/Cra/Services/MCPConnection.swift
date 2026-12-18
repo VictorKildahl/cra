@@ -136,7 +136,10 @@ enum MCPConnection {
             let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
             finish([.text("\(MCPCommandLineSetup.command) \(version)")], .ok)
         case .install:
-            let report = MCPCommandLineSetup.install()
+            let agentsOn: Bool? = Bundle.main.bundleURL.pathExtension == "app" && Bundle.main.bundleIdentifier != nil
+                ? UserDefaults.standard.bool(forKey: "mcpEnabled")
+                : nil
+            let report = MCPCommandLineSetup.install(agentsEnabled: agentsOn)
             finish([.text(report.message)], report.ok ? .ok : .failed)
         case .doctorMCP:
             let report = doctor(path: readOnlyPath?() ?? path(), environment: environment)
