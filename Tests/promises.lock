@@ -4069,6 +4069,10 @@
 #1910  Tests/StoreTests.swift::recentTabsPerWindow  39e10820d366
 #1911  Packages/CraCore/Tests/CraCoreTests/BoostPickerTests.swift::outlinesUndoBoostSize  2dda1b4c7735
 #1911  Tests/Scenarios/zap-boost-size-outline.scenario  1ae44a0cc81f
+#1912  Packages/CraCore/Tests/CraCoreTests/ObserveChangesTests.swift::externalRefreshesDoNotMultiplyObservers  54718746ca00
+#1912  Packages/CraCore/Tests/CraCoreTests/ObserveChangesTests.swift::rearmSwitchesDependenciesAndIgnoresStaleCallbacks  05dea97e9ed5
+#1912  Packages/CraCore/Tests/CraCoreTests/ObserveChangesTests.swift::scheduleCoalescesWithMutationsAndSynchronousSync  f57f06b17fb3
+#1912  Packages/CraCore/Tests/CraCoreTests/ObserveChangesTests.swift::visibilityPauseAndCatchUp  64b9c1aada3a
 #1913  Tests/StoreTests.swift::diaProfiles  65e36fb21675
 #1916  Packages/CraCore/Tests/CraCoreTests/MobileDuoLayoutTests.swift::barWhenClosedIsSaved  e6772664605a
 #1916  Packages/CraCore/Tests/CraCoreTests/MobileDuoLayoutTests.swift::barWhenClosedKeepsTheRailOnlyOpen  39efcd6f38cf
