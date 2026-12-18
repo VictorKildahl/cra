@@ -827,6 +827,8 @@ struct MCPCommandLineTests {
         // Doctor permissionDenied guidance mentions mcp.sock.lock as well.
         let denied = MCPCommandLine.Doctor.diagnose(probe: .permissionDenied("Lock file permissions too broad."))
         #expect(denied.next.contains("mcp.sock.lock"))
+    }
+
     @Test func jsonObjectArgumentsValidateLocallyLikeNameValue() throws {
         // Valid JSON values across every schema type (omitting optional arguments included).
         let open = try call(["tab_open", #"{"url":"https://example.com","width":1280,"deviceScaleFactor":2,"select":true,"windowless":false}"#])
