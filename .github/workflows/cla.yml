@@ -46,8 +46,9 @@ jobs:
             [Contributor License Agreement](https://github.com/VictorKildahl/cra/blob/main/CLA.md).
             It transfers the copyright in your work to Cra's owner, so all of Cra has one
             owner, and gives you a licence to keep using your own work however you like.
-            You sign once, and it covers every contribution you've sent. To sign, post this
-            as a comment here:
+            You sign once, and it covers every contribution you've sent. To sign, post the
+            sentence below as a new comment here, exactly as written and with nothing else in
+            the comment (the bot skips a comment with any other text in it):
           custom-allsigned-prcomment: Everyone on this pull request has signed the CLA. Thank you!
           signed-commit-message: "$contributorName signed the CLA in $owner/$repo#$pullRequestNo"
           create-file-commit-message: Start the CLA signatures file
