@@ -97,6 +97,32 @@ struct CommandBarScoreTests {
             #expect(narrowed == full, "narrowed \(prev) -> \(next) matches full scan")
         }
     }
+
+    /// The bar searches only the last keystroke's hits when `canNarrow` says it may: a row that matches the longer
+    /// query but not the shorter one would be missing from the list. Checked on 20,000 random rows, each with queries
+    /// grown one character at a time from its own text and from random letters, against the real scorer.
+    @Test func narrowingNeverLosesARow() {
+        var rng = SplitMix(seed: 1996)
+        let alphabet = Array("abcdefghij klmnop-./:_0123456789".utf8)
+        func word(_ n: Int) -> String { String(decoding: (0..<n).map { _ in alphabet[Int(rng.next() % UInt64(alphabet.count))] }, as: UTF8.self) }
+        var narrowed = 0
+        for _ in 0..<20_000 {
+            let title = word(Int(rng.next() % 40)), url = word(Int(rng.next() % 50)), host = word(Int(rng.next() % 12))
+            let k = key(title, url, host)
+            let source = [title, url, host][Int(rng.next() % 3)]
+            let start = source.isEmpty ? 0 : Int(rng.next() % UInt64(source.count))
+            for full in [String(source.dropFirst(start).prefix(8)), word(1 + Int(rng.next() % 7))] {
+                var previous = ""
+                for q in (1...max(1, full.count)).map({ String(full.prefix($0)) }) {
+                    defer { previous = q }
+                    guard CommandBarScore.canNarrow(from: previous, to: q), CommandBarScore.score(q, k) > 0 else { continue }
+                    narrowed += 1
+                    #expect(CommandBarScore.score(previous, k) > 0, "\"\(q)\" matches \(title) | \(url) | \(host) but \"\(previous)\" doesn't")
+                }
+            }
+        }
+        #expect(narrowed > 1_000, "the queries reached the narrowing path")
+    }
 }
 
 /// A small seeded generator, so the random pairs are the same every run.
