@@ -386,14 +386,40 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             guard let newcomer = note.object as? CraBrowser else { return }
             MainActor.assumeIsolated { self?.anotherVideoEnteredPictureInPicture(newcomer) }
         }
+        // Cra hidden (⌘H): the shown pages stop drawing, as Chrome's do, and draw again as Cra comes back, before its
+        // windows are on screen (#1912).
+        appHideObservers = [(NSApplication.didHideNotification, true), (NSApplication.willUnhideNotification, false)].map { name, hidden in
+            NotificationCenter.default.addObserver(forName: name, object: NSApp, queue: nil) { [weak self] _ in
+                MainActor.assumeIsolated { self?.appHiddenChanged(hidden) }
+            }
+        }
     }
 
     deinit {
-        for observer in [documentObserver, pictureInPictureObserver].compactMap({ $0 }) { NotificationCenter.default.removeObserver(observer) }
+        for observer in ([documentObserver, pictureInPictureObserver] + appHideObservers).compactMap({ $0 }) {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
 
     private var documentObserver: NSObjectProtocol?
     private var pictureInPictureObserver: NSObjectProtocol?
+    private var appHideObservers: [NSObjectProtocol?] = []
+    /// Cra is hidden (⌘H) and the shown pages' views with it (AppHiddenPages, #1912).
+    private(set) var pagesHiddenWithApp = false
+
+    /// Hides the shown pages' views as Cra hides, as a background tab's are, so they stop drawing and their documents are
+    /// hidden; shows them again as Cra unhides (AppHiddenPages, #1912).
+    private func appHiddenChanged(_ hidden: Bool) {
+        guard hidden != pagesHiddenWithApp else { return }
+        pagesHiddenWithApp = hidden
+        var changed = 0
+        for id in visibleTabIDs {
+            guard let v = runtimes[id]?.browser.containerView else { continue }
+            let hide = AppHiddenPages.viewHidden(appHidden: hidden, inOwnSpace: videoSpaces.contains(id))
+            if v.isHidden != hide { v.isHidden = hide; changed += 1 }
+        }
+        CraLog.note("pages \(hidden ? "hidden with Cra" : "shown as Cra unhides"): \(changed) of \(visibleTabIDs.count) shown")
+    }
     /// A tab's video went into Picture in Picture; the object is its CraBrowser. Every window's BrowserManager hears it.
     static let videoEnteredPictureInPicture = Notification.Name("CraVideoEnteredPictureInPicture")
 
@@ -725,7 +751,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             v.frame = v.superview?.bounds ?? container.bounds
             fitPageView(rt)
             if rt.browser.hostWindow == nil { pageViewShown?(v) }
-            v.isHidden = false
+            // Shown while Cra is hidden (a link from another app, an agent), it waits for Cra to show too (#1912).
+            v.isHidden = AppHiddenPages.viewHidden(appHidden: pagesHiddenWithApp, inOwnSpace: false)
             shown.append(id)
         }
         for (id, other) in runtimes where !newSet.contains(id) && !videoSpaces.contains(id) {
@@ -2722,7 +2749,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             v.frame = host.bounds
             fitPageView(rt)
             pageViewShown?(v)
-            v.isHidden = false
+            v.isHidden = AppHiddenPages.viewHidden(appHidden: pagesHiddenWithApp, inOwnSpace: false)
             log(id, "page back in its tab from its own Space")
         } else {
             container.addSubview(v)
