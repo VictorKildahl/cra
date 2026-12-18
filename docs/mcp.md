@@ -280,6 +280,10 @@ Editable values and their accessibility children are left out of snapshots, and 
 descriptions never include a field's value. Labels and other page text can still hold
 personal data. Everything a page returns is marked untrusted.
 
+For shorter responses, pass `links=false` or `maxChars` (2–20,000 UTF-16 units) to `page_read` without a field ref.
+With `page_batch(compact=true)`, intermediate successes are omitted unless changes were explicitly requested. Failures and the last result are kept.
+Clients offering `capabilities.experimental["cra.payload"]` at initialization receive a `features` list there for enabled tools (`page_read.links`, `page_read.maxChars`, `page_batch.compact`).
+
 `page_read` with `selector` (mutually exclusive with `ref`, 1–2,048 UTF-8 bytes) scopes reading
 to one uniquely matched, renderable HTML container inside the main document's `<body>`, returning
 its paginated `innerText` (keeping UTF-16 `offset`, `nextOffset`, truncation, and document-change
