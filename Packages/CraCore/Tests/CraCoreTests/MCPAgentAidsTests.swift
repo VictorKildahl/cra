@@ -17,6 +17,15 @@ struct MCPAgentAidsTests {
         #expect(MCPChanges.diff(before: before, after: before).isEmpty)
     }
 
+    @Test func detectsOnlyRelativeReorderingOfSurvivors() {
+        let a = E(ref: "a", role: "button", name: "A")
+        let b = E(ref: "b", role: "button", name: "B")
+        let c = E(ref: "c", role: "button", name: "C")
+        #expect(MCPChanges.diff(before: [a, b], after: [b, a])["reordered"] as? Bool == true)
+        #expect(MCPChanges.diff(before: [a, b], after: [a, c, b])["reordered"] == nil)
+        #expect(MCPChanges.diff(before: [a, b, c], after: [a, c])["reordered"] == nil)
+    }
+
     @Test func longRunsFold() {
         let options = (0..<48).map { E(ref: "o\($0)", role: "option", name: "Item \($0)", state: $0 == 3 ? "selected=true" : "") }
         let added = MCPChanges.diff(before: [], after: [E(ref: "b", role: "button", name: "Open")] + options)["added"] as? [String]

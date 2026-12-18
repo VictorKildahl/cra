@@ -61,6 +61,39 @@ public struct MCPSnapshotBudget {
         }
         return "\(prefix) Pass offset=\(nextOffset) to continue (page changes can shift offsets), or narrow it with \(narrow)"
     }
+
+    /// Pure-Swift UTF-8 JSON byte size for a snapshot row dictionary, avoiding per-row
+    /// `JSONSerialization.data` allocations inside hot accessibility tree loops.
+    public static func estimatedJSONBytes(of row: [String: Any]) -> Int {
+        guard !row.isEmpty else { return 2 }
+        var total = 2 + (row.count - 1) // {} and commas
+        for (key, value) in row {
+            total += jsonStringBytes(key) + 1 + jsonValueBytes(value) // "key":value
+        }
+        return total
+    }
+
+    private static func jsonStringBytes(_ string: String) -> Int {
+        var bytes = 2 // surrounding quotes
+        for scalar in string.unicodeScalars {
+            switch scalar.value {
+            case 0x22, 0x2F, 0x5C, 0x08, 0x0C, 0x0A, 0x0D, 0x09: bytes += 2 // \", \\, \b, \f, \n, \r, \t
+            case 0x00..<0x20: bytes += 6 // \u00XX
+            default: bytes += UTF8.width(scalar)
+            }
+        }
+        return bytes
+    }
+
+    private static func jsonValueBytes(_ value: Any) -> Int {
+        if let string = value as? String { return jsonStringBytes(string) }
+        if let number = value as? NSNumber {
+            if CFGetTypeID(number) == CFBooleanGetTypeID() { return number.boolValue ? 4 : 5 }
+            return number.stringValue.utf8.count
+        }
+        if value is NSNull { return 4 }
+        return (try? JSONSerialization.data(withJSONObject: value).count) ?? 4
+    }
 }
 
 /// Reversible row-array encoding for `page_snapshot` with `compact=true`.
