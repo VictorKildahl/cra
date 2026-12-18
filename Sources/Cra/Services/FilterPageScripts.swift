@@ -1,3 +1,4 @@
+import CraCore
 import CraEngine
 import Foundation
 
@@ -10,6 +11,7 @@ import Foundation
 @MainActor
 enum FilterPageScripts {
     static let scriptlets = bundled("scriptlets")
+    static let hostGate = bundled("scriptlet-host-gate")
     static let procedural = bundled("procedural")
 
     private static func bundled(_ name: String) -> String {
@@ -30,8 +32,19 @@ enum FilterPageScripts {
     /// run). Unchanged scripts aren't installed again.
     static func install(table json: String?) {
         let table = json ?? (try? String(contentsOf: keptURL, encoding: .utf8)) ?? ""
-        let runs = !scriptlets.isEmpty && table.hasPrefix("{")
-        let main = runs ? PageScript.mainWorld + "\n;(" + scriptlets + ")(" + table + ", globalThis);" : PageScript.mainWorld
+        let runs = !scriptlets.isEmpty && table.hasPrefix("{") && table != "{}"
+        let main: String
+        if runs {
+            // Host gate for targeted tables (up to 24 host keys, no global rules) so non-matching frames skip
+            // running the 43 KB scriptlets runtime (and JavaScriptCore skips compiling it).
+            if let hostGate = ScriptletTable.hostGateExpression(for: table, gate: Self.hostGate) {
+                main = PageScript.mainWorld + "\n;if(" + hostGate + "){(" + scriptlets + ")(" + table + ", globalThis);}"
+            } else {
+                main = PageScript.mainWorld + "\n;(" + scriptlets + ")(" + table + ", globalThis);"
+            }
+        } else {
+            main = PageScript.mainWorld
+        }
         if let json {
             let url = keptURL
             DispatchQueue.global(qos: .utility).async { try? json.write(to: url, atomically: true, encoding: .utf8) }

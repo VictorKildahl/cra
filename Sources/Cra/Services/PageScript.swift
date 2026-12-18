@@ -247,7 +247,7 @@ enum PageScript {
         if (node instanceof Element) visit(node);
         if (node.childElementCount) for (const element of node.querySelectorAll('*')) visit(element);
       };
-      const inspectRoot = root => {
+      const inspectRoot = (root, deferShadows = false) => {
         const hasVideo = root instanceof Document
           ? root.getElementsByTagName('video').length > 0
           : !!root.querySelector('video');
@@ -256,10 +256,16 @@ enum PageScript {
           scan(root);
         } else {
           capture(root);
-          if (root.childElementCount) {
+          const scanShadows = () => {
+            if (roots.has(root) || !root.childElementCount) return;
             for (const element of root.querySelectorAll('*')) {
               if (element.shadowRoot && !roots.has(element.shadowRoot)) inspectRoot(element.shadowRoot);
             }
+          };
+          if (deferShadows && root === document) {
+            setTimeout(() => { scanShadows(); report(); }, 0);
+          } else {
+            scanShadows();
           }
         }
       };
@@ -291,7 +297,7 @@ enum PageScript {
         capture(document);
       }
       // Declarative shadow roots (<template shadowrootmode>) the parser has yet to reach never pass through attachShadow.
-      if (document.readyState === 'loading') addEventListener('DOMContentLoaded', () => { inspectRoot(document); report(); }, {once: true});
+      if (document.readyState === 'loading') addEventListener('DOMContentLoaded', () => { inspectRoot(document, true); report(); }, {once: true});
       addEventListener('pagehide', () => { players.clear(); report(); });
       addEventListener('pageshow', e => { if (e.persisted) { inspectRoot(document); report(); } });
       if (!topFrame) {

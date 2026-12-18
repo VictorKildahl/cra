@@ -375,6 +375,7 @@ enum BrowserManagerLifecycleTests {
         linkPreviewClearsCase()
         themeDataCase()
         adoptedStyleCase()
+        adoptBatchOrderCase()
         pageStyleRefreshCase()
         await canvasFallbackAfterBoostOffCase()
         keptLightCase()
@@ -2185,6 +2186,89 @@ enum BrowserManagerLifecycleTests {
         expect(rt.browser.boostTint == "0.7,0.125,0.27,0.5,0.108,0.838", "and the engine its colours, drawn around images (#602)")
         BrowserManager.boostFor = nil
         manager.closeAll()
+    }
+
+    /// Batching stylesheet adoption on commit leaves the exact same adopted sheets, in the exact same order,
+    /// as adopting element hiding, theme, boost, and cookie-banner CSS one by one.
+    @MainActor
+    private static func adoptBatchOrderCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        defer { BlockLists.shared.styles = [:]; BlockLists.shared.procedurals = [:]; BrowserManager.boostFor = nil; manager.closeAll() }
+
+        func evalSheets(_ expressions: [String]) -> [[String]] {
+            let ctx = JSContext()!
+            ctx.evaluateScript("""
+            var window = this;
+            class CSSStyleSheet { constructor() { this.text = ''; } replaceSync(c) { this.text = c; } }
+            var document = { adoptedStyleSheets: [] };
+            function snapshot() {
+                var names = ['__craListFilters', '__craArcTheme', '__craBoost', '__craCookieBanners'];
+                return document.adoptedStyleSheets.map(function(s) {
+                    var name = names.find(function(n) { return window[n] === s; }) || '?';
+                    return [name, s.text];
+                });
+            }
+            """)
+            for expr in expressions { ctx.evaluateScript(expr) }
+            let result = ctx.evaluateScript("snapshot()")!.toArray() as? [[String]] ?? []
+            return result
+        }
+        func separateAdopt(_ name: String, _ css: String) -> String {
+            let literal = String(data: try! JSONSerialization.data(withJSONObject: [css]), encoding: .utf8)!
+            return "(()=>{let s=window.\(name);if(!s){s=window.\(name)=new CSSStyleSheet();"
+                + "document.adoptedStyleSheets=[...document.adoptedStyleSheets,s];}s.replaceSync(\(literal)[0]);})()"
+        }
+        func expression(from params: String) -> String? {
+            guard let data = params.data(using: .utf8),
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+            return obj["expression"] as? String
+        }
+
+        let hiding = ".ad-banner { display: none !important; }"
+        let layeredHiding = "@layer cra-list-filters {\n" + hiding + "\n}"
+        let theme = ":root { --arc-palette-title: #211A00FF; }"
+        let cookies = "#onetrust-banner-sdk { display: none !important; }"
+        let boost = "h1 { color: red }"
+
+        store.settings.shareThemeWithWebsites = true
+        store.settings.blockCookieBanners = true
+        BlockLists.shared.styles["batch.test"] = hiding
+        let id = store.createTab(url: "https://batch.test/a").id
+        let rt = manager.ensureRuntime(for: id)!
+        rt.browser.navigate(to: "https://batch.test/a")
+        manager.browser(rt.browser, didChangeCommittedLoad: true)
+
+        let threeBatch = rt.browser.isolatedParams.filter { $0.contains("adoptedStyleSheets") }
+        expect(threeBatch.count == 1, "theme, element hiding, and cookie-banner CSS adopt in one batch")
+        let actualThree = evalSheets(threeBatch.compactMap(expression))
+        let expectedThree = evalSheets([
+            separateAdopt("__craListFilters", layeredHiding),
+            separateAdopt("__craArcTheme", theme),
+            separateAdopt("__craCookieBanners", cookies),
+        ])
+        expect(actualThree == expectedThree, "batched sheets match separate adopts in order and text")
+
+        BrowserManager.boostFor = { url, _ in url.contains("batch.test") ? (css: boost, js: "", tint: nil) : nil }
+        let beforeFour = rt.browser.isolatedParams.count
+        manager.browser(rt.browser, didChangeCommittedLoad: true)
+        let fourBatch = rt.browser.isolatedParams.dropFirst(beforeFour).filter { $0.contains("adoptedStyleSheets") }
+        expect(fourBatch.count == 1, "adding a boost still adopts in one batch")
+        let actualFour = evalSheets(fourBatch.compactMap(expression))
+        let expectedFour = evalSheets([
+            separateAdopt("__craListFilters", layeredHiding),
+            separateAdopt("__craArcTheme", theme),
+            separateAdopt("__craBoost", boost),
+            separateAdopt("__craCookieBanners", cookies),
+        ])
+        expect(actualFour == expectedFour, "batched sheets with a boost match separate adopts in order and text")
+
+        // Updating an already-adopted sheet keeps its slot instead of duplicating or reordering.
+        let updatedHiding = ".other-ad { display: none !important; }"
+        let reapplied = evalSheets(fourBatch.compactMap(expression) + [separateAdopt("__craListFilters", "@layer cra-list-filters {\n" + updatedHiding + "\n}")])
+        expect(reapplied.map { $0[0] } == ["__craListFilters", "__craArcTheme", "__craBoost", "__craCookieBanners"]
+               && reapplied[0][1].contains(updatedHiding),
+               "updating a sheet after batch adoption keeps its original slot")
     }
 
     // promise: #1739
