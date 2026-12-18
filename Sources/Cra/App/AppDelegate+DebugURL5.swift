@@ -233,6 +233,10 @@ extension AppDelegate {
         // updaterRelaunch=<button>: Install and Relaunch clicked in the updater window and <button> of its
         // question clicked, see SoftwareUpdater.debugRelaunchClick (X, 17 Nov 2026).
         if let button = dict["updaterRelaunch"] { SoftwareUpdater.shared.debugRelaunchClick(answer: button); return true }
+        // updaterOffer=<label>&phase=offer|checking: the updater window's size in that state (#1890).
+        if let label = dict["updaterOffer"] {
+            SoftwareUpdater.shared.debugUpdaterWindow(label: label, offer: dict["phase"] != "checking"); return true
+        }
         if let label = dict["downloadGuards"] {
             let quit: String = switch quitPrompt(source: .appMenu) {
             case .downloadsInProgress: "downloads in progress"
