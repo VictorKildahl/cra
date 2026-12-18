@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import ObjectiveC
 import QuickLookThumbnailing
 import SwiftUI
@@ -710,7 +710,7 @@ extension MainWindowController {
     }
 
     /// Shows the visible tabs' DevTools windows (each split pane keeps its own) and hides
-    /// the other tabs'. Chrome-style pages get Chrome's dockable frontend (see CraCEF's
+    /// the other tabs'. Chrome-style pages get Chrome's dockable frontend (see CraEngine's
     /// DevToolsClient): its window spans the pane's body under the page, which is laid
     /// over the placeholder it reports. Alloy pages keep the shell's own split with CEF's
     /// window on the right, for the focused tab only.

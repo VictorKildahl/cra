@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// Peek: the window over its parent, and swiping it away (#944).

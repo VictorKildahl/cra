@@ -1,11 +1,11 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// PageWindowStart's AppKit side (the rule is CraCore's): Cra's windows as they are now, handed to
 /// the bridge, which moves each new page window there before Chromium shows it (#354).
 extension PageWindowStart {
     @MainActor static func install() {
-        CraCEFRuntime.setPageWindowStartHandler { size in
+        CraEngineRuntime.setPageWindowStartHandler { size in
             MainActor.assumeIsolated { frame(size, among: windows) ?? .zero }
         }
     }

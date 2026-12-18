@@ -1,4 +1,4 @@
-import CraCEF
+import CraEngine
 import Foundation
 
 extension CraBrowser {
@@ -14,9 +14,9 @@ extension CraBrowser {
         delegate?.browser(self, requestsNewTabWithURL: url, inBackground: false)
     }
 
-    /// Sends the page menu's View Page Source and View Frame Source here (CraCEF's OnContextMenuCommand).
+    /// Sends the page menu's View Page Source and View Frame Source here (CraEngine's OnContextMenuCommand).
     static func installViewSourceHandler() {
-        CraCEFRuntime.setViewSourceHandler { browser, url in
+        CraEngineRuntime.setViewSourceHandler { browser, url in
             MainActor.assumeIsolated { browser.viewSource(of: url) }
         }
     }

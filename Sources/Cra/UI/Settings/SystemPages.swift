@@ -1,4 +1,4 @@
-import CraCEF
+import CraEngine
 import SwiftUI
 
 // Settings ▸ System: Cra on this Mac, in pages down the left (Pacct's mockups, Discord #general, 11 Dec 2026): About
@@ -29,7 +29,7 @@ struct SystemAboutPage: View {
                         .buttonStyle(.plain)
                         .help("Copy the Cra version")
                         .editorPointer(.link)
-                        Text(EngineVersion.label(chromium: CraCEFRuntime.chromiumVersion()))
+                        Text(EngineVersion.label(chromium: CraEngineRuntime.chromiumVersion()))
                             .font(.system(size: 12)).foregroundStyle(.secondary)
                         Text(AppPaths.supportDir.path).font(.system(size: 11)).foregroundStyle(.secondary)
                             .textSelection(.enabled)

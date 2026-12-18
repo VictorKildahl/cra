@@ -1,6 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// What a view answers AppKit's title bar gesture with, `_opaqueRectForWindowMoveWhenInTitlebar`: the part a double click
@@ -957,7 +957,7 @@ extension AppDelegate {
                 let above = place(w).flatMap { s in place(main?.window).map { s < $0 } } ?? false
                 CraLog.note("window order \(label): settingsOver=\(over(w)) mainOver=\(over(main?.window)) settingsAboveMain=\(flag(above))")
             }
-            for (i, w) in NSApp.windows.filter({ CraCEFRuntime.isExtensionWindow($0) }).enumerated() {
+            for (i, w) in NSApp.windows.filter({ CraEngineRuntime.isExtensionWindow($0) }).enumerated() {
                 CraLog.note("window state \(label): extension\(i) visible=\(flag(w.isVisible)) onSpace=\(flag(w.isOnActiveSpace)) "
                     + "auxiliary=\(flag(w.collectionBehavior.contains(.fullScreenAuxiliary))) "
                     + "movesToActiveSpace=\(flag(w.collectionBehavior.contains(.moveToActiveSpace))) "

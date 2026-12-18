@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// The agent's cursor over its tab (AgentCursor): told where the pointer goes and when it presses.
 /// While the user is on the tab (isWatched), the pointer glides slowly enough to follow and rests

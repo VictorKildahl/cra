@@ -256,7 +256,7 @@ from another site isn't seen (above), and Little Windows and Peeks don't prompt.
 
 `WebKitBrowser` (`Sources/Cra/Services/WebKit/`) is a `CraBrowser` subclass backed by a
 `WKWebView`. It hosts the way Alloy pages do: its view sits in `containerView`, which split view
-places in the pane, and it has no `hostWindow`. It sends the same delegate callbacks as CraCEF.
+places in the pane, and it has no `hostWindow`. It sends the same delegate callbacks as CraEngine.
 It also answers the DevTools Protocol methods Cra calls from WebKit's own API:
 
 | Cra calls | WebKit page |
@@ -273,7 +273,7 @@ PageScript's scripts run in WebKit as user scripts, in the page world and in a `
 world. With them come Cra's typed-text and long-task tracking, the sidebar player's media session
 buttons (through a wrapper around `setActionHandler` that only WebKit pages get; Chromium routes a
 page's handlers itself) and its volume. A small addition in the `cra` world reports what Chromium
-tells CraCEF natively: media playing, Picture in Picture and link hovers (the status bubble).
+tells CraEngine natively: media playing, Picture in Picture and link hovers (the status bubble).
 WebKit's `_isPlayingAudio` drives the speaker when this macOS has it.
 
 Cookies and storage live in WebKit, one persistent `WKWebsiteDataStore` per Cra profile and one

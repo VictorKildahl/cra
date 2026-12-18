@@ -82,7 +82,7 @@ public struct ContainerExtensions: Codable, Equatable, Sendable {
         return installed != before
     }
 
-    /// The extensions Chrome keeps installed in each folder (CraCEFRuntime.setManagedExtensionIDs): `base`, the shared
+    /// The extensions Chrome keeps installed in each folder (CraEngineRuntime.setManagedExtensionIDs): `base`, the shared
     /// extensions by folder (SharedExtensions.managedIDs), and in each container folder among `folders` what it gets
     /// from the profiles (`wanted`).
     public static func managedIDs(base: [String: [String]], wanted: Set<String>, folders: [String]) -> [String: [String]] {
@@ -94,7 +94,7 @@ public struct ContainerExtensions: Codable, Equatable, Sendable {
         return byFolder
     }
 
-    /// Whose chrome.storage each extension uses (CraCEFRuntime.setSharedExtensionStorage): `base`, the shared ones
+    /// Whose chrome.storage each extension uses (CraEngineRuntime.setSharedExtensionStorage): `base`, the shared ones
     /// (SharedExtensions.storageHomes), with the container folders among `folders` added. A shared extension's
     /// containers use its home's data; one nobody shared uses the first of `profiles` (Default first) that has it, so
     /// with 1Password installed apart in two profiles the containers are signed in as Default's. `installedIn`: the

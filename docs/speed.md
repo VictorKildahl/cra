@@ -255,7 +255,7 @@ removal watch for nested frames was added, which only runs in a frame with a pla
 Tried in the same rounds and taken out, as their rows didn't separate from main's (3 interleaved `bench.sh` rounds, and
 5 of `MODES="latency launch"`): the performance watchdog sleeping while the run loop does (the command-file poll wakes
 the loop 6.7 times a second, and every wake woke the watchdog too), timer tolerance and no main-actor hop in
-`LiveScheduler`, skipping PerfCEF's page and process-site reads while nothing changed, one page-window pass per switch
+`LiveScheduler`, skipping PerfEngine's page and process-site reads while nothing changed, one page-window pass per switch
 instead of one more for a page that joins it, and making a new window's command bar, tab switcher, toast and find
 panels on first use (new window → first paint read 123–138 ms against 93–123).
 
@@ -290,7 +290,7 @@ Build Chrome's own framework with a thin Cra layer instead of CEF: one Chrome br
 and window instead of one per tab, no hidden toolbar per tab, and Cra picks its Chromium version
 instead of waiting for CEF's branches.
 
-- **Shape**: a second implementation of the CraCEF bridge (`Sources/CraCEF/include/`) on
+- **Shape**: a second implementation of the CraEngine bridge (`Sources/CraEngine/include/`) on
   `//chrome:chrome_framework`, so the Swift app doesn't change, in its own app build, switched over
   in one go once it does everything the CEF one does. The two can't share a process (each is a whole
   Chromium).

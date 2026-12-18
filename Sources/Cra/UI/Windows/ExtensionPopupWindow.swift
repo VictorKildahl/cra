@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// Arc's BrowserExtensionWindow: an extension's popup in a small titled window under the
 /// toolbar (close button only, transparent title bar) that can be dragged away, after

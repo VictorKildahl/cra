@@ -26,12 +26,12 @@ final class PerfRecorder: @unchecked Sendable {
     nonisolated(unsafe) private static var appInfo = (cra: "", chromium: "", onboarding: false)
 
     /// Called on the main thread every sample: the app counts tabs and reads the visible page's
-    /// long tasks and frames (PerfCEF), then reports back through `tabs(_:)`, `userIdle`,
+    /// long tasks and frames (PerfEngine), then reports back through `tabs(_:)`, `userIdle`,
     /// `pageLongTasks` and `pageFrames`.
     nonisolated(unsafe) static var mainSampler: (@MainActor (PerfRecorder) -> Void)?
 
     /// Called on the main thread when one process runs away (PerfRunawayWatch): the app names it
-    /// and the pages with a frame in it in cra.log (PerfCEF).
+    /// and the pages with a frame in it in cra.log (PerfEngine).
     nonisolated(unsafe) static var runawayHandler: (@MainActor ([PerfRunaway]) -> Void)?
 
     let config: Config

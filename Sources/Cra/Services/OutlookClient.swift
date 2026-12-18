@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// Arc's Outlook Mail and Outlook Calendar previews with the page's own sign-in (GitHub #376;
 /// CraCore OutlookPreview): a hidden page opens the account's Outlook in the favorite's profile,

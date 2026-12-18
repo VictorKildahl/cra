@@ -55,7 +55,7 @@ class CIChangesTests(unittest.TestCase):
                          {"app": False, "ios": False, "arch": False})
 
     def test_engine_bridge_and_build_scripts_build_intel(self):
-        for path in ("engine/chromium/cra/a.mm", "Sources/CraCEF/include/CraCEF.h", "scripts/build.sh", "Package.swift"):
+        for path in ("engine/chromium/cra/a.mm", "Sources/CraEngine/include/CraEngine.h", "scripts/build.sh", "Package.swift"):
             with self.subTest(path=path):
                 self.assertTrue(needs(path)["arch"])
                 self.assertTrue(needs(path)["app"])

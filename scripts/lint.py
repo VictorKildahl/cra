@@ -42,7 +42,7 @@ gains a finding fails, one that loses one is reported so the baseline can come d
       A resources/app-icons PNG that isn't 512×512 px. The generator once followed the display's
       scale and wrote 256 px icons on a 1x screen, which the Dock would draw blurry.
   core-platform-import
-      Packages/CraCore importing AppKit, Cocoa, SwiftUI, UIKit or CraCEF. The core is models and
+      Packages/CraCore importing AppKit, Cocoa, SwiftUI, UIKit or CraEngine. The core is models and
       decisions that build and test without a window or Chromium (#51); what needs one stays in
       the app, with the pure part in CraCore (Shortcut over KeyChord, FaviconCache over FaviconKey).
   legacy-notifications-in-app
@@ -92,8 +92,8 @@ gains a finding fails, one that loses one is reported so the baseline can come d
       it forgets would compile, and its commands would never run.
   perf-boundary
       The performance recorder stays removable (#91, docs/performance.md): outside its two folders
-      only the files in PERF_CALLERS reach it, and inside Sources/Cra/Perf only PerfCEF.swift sees
-      Chromium (CraCEF), so the facade and recorder compile in the test harnesses.
+      only the files in PERF_CALLERS reach it, and inside Sources/Cra/Perf only PerfEngine.swift sees
+      Chromium (CraEngine), so the facade and recorder compile in the test harnesses.
 """
 import collections
 import os
@@ -107,7 +107,7 @@ BASELINE = os.path.join(ROOT, "Tests", "lint-baseline.txt")
 
 LAYER_SET = re.compile(r"\b(?!layer\b)(\w*[Ll]ayer)\.(backgroundColor|borderColor|colors|opacity|shadowColor|fillColor|strokeColor)\s*=")
 FUNC_START = re.compile(r"^\s*(?:@\w+\s+)*(?:(?:private|fileprivate|internal|public|override|static|final|class|nonisolated|convenience|required|@objc)\s+)*(func\s|init[(?!])")
-CORE_IMPORT = re.compile(r"^\s*(?:@\w+\s+)*import\s+(?:(?:struct|class|enum|protocol|func|var|let|typealias)\s+)?(AppKit|Cocoa|SwiftUI|UIKit|CraCEF)\b")
+CORE_IMPORT = re.compile(r"^\s*(?:@\w+\s+)*import\s+(?:(?:struct|class|enum|protocol|func|var|let|typealias)\s+)?(AppKit|Cocoa|SwiftUI|UIKit|CraEngine)\b")
 PERF_DIRS = ("Perf/",)
 PERF_CORE = os.path.join("Packages", "CraCore", "Sources", "CraCore", "Perf") + os.sep
 PERF_CALLERS = {"App/main.swift", "App/AppDelegate.swift", *(f"App/AppDelegate+DebugURL{n}.swift" for n in range(1, 7)),
@@ -281,7 +281,7 @@ def findings():
             if rel.startswith(PERF_DIRS):
                 if NETWORK.search(line):
                     hit("perf-no-network", rel, i)
-                if CORE_IMPORT.match(line) and re.search(r"\bCraCEF\b", line) and rel != "Perf/PerfCEF.swift":
+                if CORE_IMPORT.match(line) and re.search(r"\bCraEngine\b", line) and rel != "Perf/PerfEngine.swift":
                     hit("perf-boundary", rel, i)
             elif rel not in PERF_CALLERS and PERF_NAME.search(line):
                 hit("perf-boundary", rel, i)

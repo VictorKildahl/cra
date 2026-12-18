@@ -1,4 +1,4 @@
-// The bridge on Chrome's own framework: Sources/CraCEF/include/CraCEF.h (copied here as cra/CraCEF.h by
+// The bridge on Chrome's own framework: Sources/CraEngine/include/CraEngine.h (copied here as cra/CraEngine.h by
 // engine/chromium/apply.sh), the same surface Cra's Swift app drives on CEF. docs/chromium-engine.md has
 // the plan; step 3 fills this in method by method.
 //
@@ -9,12 +9,12 @@
 //
 // What isn't done yet does nothing and returns an empty answer. Each such method says "Not yet".
 
-// CraCEF.h's properties are synthesized as the CEF bridge has them; Chrome's own code spells it out.
+// CraEngine.h's properties are synthesized as the CEF bridge has them; Chrome's own code spells it out.
 #pragma clang diagnostic ignored "-Wobjc-missing-property-synthesis"
 
 #define CRA_APPLICATION_SUPERCLASS BrowserCrApplication
 #import "chrome/browser/chrome_browser_application_mac.h"
-#import "cra/CraCEF.h"
+#import "cra/CraEngine.h"
 
 #include "cra/adaptive_dark_policy.h"
 #include "cra/bridge.h"
@@ -304,7 +304,7 @@ NSMutableArray<void (^)(void)>* g_ready_blocks = nil;
 // start-up to Cra's quit.
 ScopedKeepAlive* g_keep_alive = nullptr;
 
-// The app's handlers (CraCEF.h says what each is for).
+// The app's handlers (CraEngine.h says what each is for).
 CraBrowser* _Nullable (^g_extension_tab_handler)(NSString*, NSString* _Nullable, BOOL, CraBrowser* _Nullable) = nil;
 void (^g_stray_page_handler)(NSString*, NSString* _Nullable) = nil;
 void (^g_process_event_handler)(NSString*, NSString*, NSString* _Nullable) = nil;
@@ -3521,7 +3521,7 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
   if (!g_bundled_network_rules_expected.load() || !cra_blocker::Enabled().load()) {
     return NO;
   }
-  [CraCEFRuntime synchronizeBundledNetworkFilter];
+  [CraEngineRuntime synchronizeBundledNetworkFilter];
   constexpr char id[] = "nddccjlgchhhajchaphmkffkclfmcemb";
   Profile* profile = Profile::FromBrowserContext(_contents->GetBrowserContext())->GetOriginalProfile();
   auto* registry = extensions::ExtensionRegistry::Get(profile);
@@ -4710,9 +4710,9 @@ class HeldTaskRunner : public base::TaskRunner {
 
 }  // namespace
 
-#pragma mark - CraCEFRuntime
+#pragma mark - CraEngineRuntime
 
-@implementation CraCEFRuntime
+@implementation CraEngineRuntime
 
 + (BOOL)initializeWithCachePath:(NSString*)cachePath
                userAgentProduct:(NSString*)product
@@ -4888,10 +4888,6 @@ class HeldTaskRunner : public base::TaskRunner {
 
 + (NSString*)chromiumVersion {
   return NS(std::string(version_info::GetVersionNumber()));
-}
-
-+ (NSString*)cefVersion {
-  return @"";
 }
 
 + (void)setExtensionPaths:(NSArray<NSString*>*)paths profiles:(NSString*)profiles {
@@ -5826,7 +5822,7 @@ void DropFirstResponderAfterResigningException() {
       [delegate applicationShouldTerminate:self] == NSTerminateCancel) {
     return;
   }
-  [CraCEFRuntime closeAllBrowsersAndQuit];
+  [CraEngineRuntime closeAllBrowsersAndQuit];
 }
 
 // A page's "Leave site?" stopped the quit: Cra keeps working as before ⌘Q (#1090). The spares the quit dropped

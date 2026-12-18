@@ -1,6 +1,6 @@
 import AppKit
 import CoreImage
-import CraCEF
+import CraEngine
 import WebKit
 
 /// A page drawn by the Mac's WebKit instead of Chromium, for the sites in ProtectedMediaSites:
@@ -1169,7 +1169,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         return (try? JSONSerialization.data(withJSONObject: object)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
     }
 
-    /// Completions come on the main queue, a turn later, as CraCEF's do.
+    /// Completions come on the main queue, a turn later, as CraEngine's do.
     @MainActor
     private func reply(_ completion: @escaping (String?, String?) -> Void, _ result: String?, _ error: String?) {
         DispatchQueue.main.async { result != nil ? completion(result, nil) : completion(nil, error ?? "failed") }

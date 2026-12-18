@@ -95,7 +95,7 @@ session permissions and the provider API are documented in [Live folder plugins]
   navigated away from its PR stays in the folder; returning to an excluded PR removes it on the next
   refresh. A PR closed on GitHub was observed with a **Closed** subtitle and remained for at least a
   couple of minutes; its exact retention is still unknown. Cra keeps its existing closed-request delay.
-- Fetch: `+[CraCEFRuntime fetchPluginURL:headers:profilePath:completion:]`, a browser-side `CefURLRequest` on the
+- Fetch: `+[CraEngineRuntime fetchPluginURL:headers:profilePath:completion:]`, a browser-side `CefURLRequest` on the
   space's profile, so it carries that profile's cookies. The GitHub plugin runs one search per enabled
   filter: `/pulls?q=…` with the JSON headers first, `/search?type=pullrequests` when that gives nothing it
   can read. The reader accepts GitHub's JSON routes, embedded React data and the classic list.
@@ -161,7 +161,7 @@ GitLab as the source: the same folder row, menus, dialogs, refresh schedule and 
 - GitLab… asks for the instance in Arc's text-input dialog; empty means `https://gitlab.com`. Self-managed
   addresses keep their port and subpath (`GitLabLiveClient.serverURL`). One folder per instance per space,
   named "Merge Requests" (Arc's GitHub one is "Pull Requests").
-- Requests go through `+[CraCEFRuntime fetchURL:…]` on the space's profile, like GitHub's: GitLab takes its
+- Requests go through `+[CraEngineRuntime fetchURL:…]` on the space's profile, like GitHub's: GitLab takes its
   session cookie on `GET /api/v4`, so no token. `/api/v4/user` for the user id, then one paged
   `/api/v4/merge_requests?state=opened` per filter: `scope=created_by_me` (My Merge Requests),
   `scope=all&reviewer_id=<id>` (Review Requests), `scope=assigned_to_me` (Assigned to Me). All three on by

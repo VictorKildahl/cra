@@ -9,7 +9,7 @@ public protocol CraBrowserDelegate: AnyObject {
     func browser(_ browser: CraBrowser, didChangeURL url: String)
     func browser(_ browser: CraBrowser, didChangeTitle title: String)
     func browser(_ browser: CraBrowser, didChangeLoading loading: Bool, canGoBack: Bool, canGoForward: Bool)
-    /// CraCEF.h's optional browserStartsHidden: (#552).
+    /// CraEngine.h's optional browserStartsHidden: (#552).
     func browserStartsHidden(_ browser: CraBrowser) -> Bool
 }
 
@@ -19,12 +19,12 @@ extension CraBrowserDelegate {
 }
 public final class CraDownloadInfo { public init() {} }
 
-/// CraCEF.h's media session states (#411).
+/// CraEngine.h's media session states (#411).
 @objc public enum CraMediaSessionState: Int { case inactive, active, ducking, suspended }
 
 /// The runtime switches BrowserManager's helpers read.
 @MainActor
-public enum CraCEFRuntime {
+public enum CraEngineRuntime {
     public static func responds(to _: Selector) -> Bool { false }
     public static var hosting = true
     public static func chromeHosting() -> Bool { hosting }

@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// MCP stays attached to the live page when another window adopts it into a new TabRuntime.
 @MainActor
@@ -1226,7 +1226,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         })
     }
 
-    /// A hidden page whose process ran away (PerfCEF, past PerfRunawaySleep.bytes) sleeps at once,
+    /// A hidden page whose process ran away (PerfEngine, past PerfRunawaySleep.bytes) sleeps at once,
     /// without the probes a timer pass asks first, as Chrome's urgent discarding: a page holding
     /// gigabytes costs the whole Mac more than what it would keep. Shown pages, Picture in Picture
     /// and calls stay. Returns whether it was asked.

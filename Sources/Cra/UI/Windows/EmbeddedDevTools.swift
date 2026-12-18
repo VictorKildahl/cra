@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// A page's DevTools on the Chromium engine, laid out as Chrome lays them out in its own window: the frontend fills
 /// the page's area, docked on the side it picks, and the page lies over the room it leaves (DevToolsPlaceholder),

@@ -1,5 +1,5 @@
 // Third-party ad and tracker blocking: the domain matching behind
-// +[CraCEFRuntime setContentBlockingEnabled:]. Plain C++ with no CEF or Cocoa
+// +[CraEngineRuntime setContentBlockingEnabled:]. Plain C++ with no CEF or Cocoa
 // dependency so it can be tested on its own.
 //
 // A request is blocked when its host, or any parent domain of it, is on the

@@ -1,4 +1,4 @@
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// Settings ▸ Links ▸ Websites…: the sites each profile let open a kind of link (Gmail for email links, GitHub #1103),
@@ -120,10 +120,10 @@ struct LinkHandlersView: View {
 
     /// Every profile's sites, Default first. Empty on an engine without the list (CEF, or before #1103).
     static func groups(store: SidebarStore) -> [Group] {
-        guard CraCEFRuntime.responds(to: NSSelectorFromString("linkHandlersForProfile:")) else { return [] }
+        guard CraEngineRuntime.responds(to: NSSelectorFromString("linkHandlersForProfile:")) else { return [] }
         let profiles: [(UUID?, String?)] = [(nil, nil)] + store.profiles.map { ($0.id, ExtensionStore.profilePath($0.directoryName)) }
         return profiles.compactMap { id, path in
-            let sites = LinkHandlerSites.ordered(CraCEFRuntime.linkHandlers(forProfile: path).compactMap(LinkHandlerSites.Site.init(row:)))
+            let sites = LinkHandlerSites.ordered(CraEngineRuntime.linkHandlers(forProfile: path).compactMap(LinkHandlerSites.Site.init(row:)))
             guard !sites.isEmpty else { return nil }
             let name = ProfileNames.name(of: id, profiles: store.profiles, defaultProfileName: store.defaultProfileName)
             return Group(id: path ?? "Default", name: name, profilePath: path, sites: sites)
@@ -131,8 +131,8 @@ struct LinkHandlersView: View {
     }
 
     static func remove(_ site: LinkHandlerSites.Site, profilePath: String?) -> Bool {
-        guard CraCEFRuntime.responds(to: NSSelectorFromString("removeLinkHandler:url:blocked:profilePath:")) else { return false }
-        let removed = CraCEFRuntime.removeLinkHandler(site.scheme, url: site.url, blocked: site.blocked, profilePath: profilePath)
+        guard CraEngineRuntime.responds(to: NSSelectorFromString("removeLinkHandler:url:blocked:profilePath:")) else { return false }
+        let removed = CraEngineRuntime.removeLinkHandler(site.scheme, url: site.url, blocked: site.blocked, profilePath: profilePath)
         CraLog.note("link handlers: \(removed ? "removed" : "couldn't remove") \(site.host) for \(site.scheme):\(site.blocked ? " (turned down)" : "")")
         return removed
     }

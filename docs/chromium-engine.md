@@ -2,7 +2,7 @@
 
 Decided 13 Nov 2026. Cra moves from CEF to Chrome's own `//chrome:chrome_framework` with a thin layer of Cra's own
 code linked in. The Swift app and CraCore don't change: the layer is a second implementation of the bridge in
-`Sources/CraCEF/include/CraCEF.h`, in its own app build, and Cra switches over in one go once it does everything the
+`Sources/CraEngine/include/CraEngine.h`, in its own app build, and Cra switches over in one go once it does everything the
 CEF one does.
 
 ## Why
@@ -51,7 +51,7 @@ CEF one does.
 
 ## Start-up (step 3's first piece)
 
-CEF let Cra drive Chromium: `CraCEFRuntime.initialize…` started it and `runMessageLoop` ran the loop. In Chrome's
+CEF let Cra drive Chromium: `CraEngineRuntime.initialize…` started it and `runMessageLoop` ran the loop. In Chrome's
 framework `ChromeMain` owns the whole run, start to quit. So:
 
 - `Sources/Cra/App/main.swift` keeps its order. The part after `initialize…` (Chromium's handlers, the perf
@@ -62,7 +62,7 @@ framework `ChromeMain` owns the whole run, start to quit. So:
 - Chrome's `AppController` (NSApp's delegate) and main menu must not replace Cra's `AppDelegate` and menus: a hook
   in `ChromeBrowserMainPartsMac` skips them when Cra's parts are present.
 - The bridge's Objective-C classes live in the framework (`//cra`), exported in `framework.exports`; the SwiftPM
-  `CraCEF` target keeps `include/CraCEF.h` and, for this engine, only links Chrome's framework.
+  `CraEngine` target keeps `include/CraEngine.h` and, for this engine, only links Chrome's framework.
 
 ## Waiting on the bridge
 
@@ -170,7 +170,7 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
   Cra) with the bridge, `engine/chromium/cra/bridge.mm`, inside Chrome's framework; `CRA_APP=… scripts/scenario.sh`
   runs scenarios on it. A framework relink after a change to the layer takes ~2 min.
   - Start-up: Cra makes NSApp (`CraApplication`, a `BrowserCrApplication`), its delegate and menus, then
-    `runMessageLoop` runs `ChromeMain`; `+[CraCEFRuntime whenReady:]` runs main.swift's after-start part in
+    `runMessageLoop` runs `ChromeMain`; `+[CraEngineRuntime whenReady:]` runs main.swift's after-start part in
     `PostBrowserStart`. Chrome skips its AppController and main menu (`cra::g_embedder_owns_app`), the bridge holds
     the keep-alive AppController would, and quitting is Chrome's `CloseAllBrowsersAndQuit`.
   - Pages: a hidden Browser per profile holds them as background tabs behind a blank active one, so Chrome never
@@ -182,7 +182,7 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     a plain `makeKeyWindow` doesn't in an inactive app), sleep-tabs (tab sleep not in the bridge yet).
   - Next: the methods the scenarios need, in the order of step 3; extensions see a blank active tab until Cra's
     selected page is Chrome's active tab without Chrome taking its view.
-- 13 Nov 2026, evening: the bridge covers most of CraCEF.h. On top of start-up and pages: each page's DevTools
+- 13 Nov 2026, evening: the bridge covers most of CraEngine.h. On top of start-up and pages: each page's DevTools
   protocol session with Cra.* (freezing, discard, history, translate, automatic PiP, spare, side panel), the
   browser DevTools pipe, the CEF bridge's switches and features, keys (Cra's shortcuts before and after the page,
   never Chrome's), favicons, theme and background colours, find, zoom, SSL status, element fullscreen and the

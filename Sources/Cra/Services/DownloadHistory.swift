@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import Observation
 import QuickLookThumbnailing
 
@@ -127,7 +127,7 @@ extension DownloadHistory {
 
     /// Pauses, resumes or cancels a download still in progress; Chromium's next report shows it.
     func control(_ id: UInt32, _ action: CraDownloadControl) {
-        guard CraCEFRuntime.controlDownload(id, action: action) else {
+        guard CraEngineRuntime.controlDownload(id, action: action) else {
             CraLog.note("download control: no download in progress by that id")
             return
         }

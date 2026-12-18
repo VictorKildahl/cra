@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// Which engine draws a page, and the factory every page browser comes from
 /// (ProtectedMediaSites has the rules; docs/protected-media.md the why).
@@ -168,7 +168,7 @@ enum PageEngines {
     static func savesHistory(_ browser: CraBrowser) -> Bool { !(browser is NativePage) }
 
     /// Whether a navigation `browser` is about to make has to happen in the other engine.
-    /// Chromium asks for every main-frame request (CraCEF's OnBeforeBrowse); WebKit only for
+    /// Chromium asks for every main-frame request (CraEngine's OnBeforeBrowse); WebKit only for
     /// addresses Cra loads (-loadURL:), never for the page's own navigations.
     /// `tab`: the page's tab; a page switched to WebKit for one video stays for that video's address.
     static func handoffTarget(from browser: CraBrowser, to url: String, method: String, tab: UUID? = nil) -> PageEngine? {

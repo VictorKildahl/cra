@@ -1,8 +1,8 @@
 import AppKit
-import CraCEF
+import CraEngine
 import Foundation
 
-/// Compiles production LiveCalendarClient.swift and HiddenPage against the deterministic CraCEF
+/// Compiles production LiveCalendarClient.swift and HiddenPage against the deterministic CraEngine
 /// test double: verifies that closing a hidden page triggers the memory-reclaim hook once, and
 /// that background calendar polling skips while the Mac is idle and catches up when input resumes.
 @MainActor

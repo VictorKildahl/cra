@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import CryptoKit
 import Observation
 
@@ -122,17 +122,17 @@ extension ExtensionStore {
     static let shared: ExtensionStore = {
         let store = ExtensionStore()
         // An install, switch or removal in chrome://extensions or the Web Store (main queue).
-        CraCEFRuntime.setExtensionSettingsChangeHandler { [weak store] in
+        CraEngineRuntime.setExtensionSettingsChangeHandler { [weak store] in
             MainActor.assumeIsolated { store?.reload() }
         }
         return store
     }()
 
-    /// CraCEF loads the same folder (it also honours CRA_DATA_DIR).
+    /// CraEngine loads the same folder (it also honours CRA_DATA_DIR).
     nonisolated static var directory: URL { AppPaths.supportDir.appendingPathComponent("Extensions", isDirectory: true) }
 
     /// The folders --load-extension loads at start-up, in name order, and the switch that says
-    /// which profiles load each (CraCEFRuntime.setExtensionPaths).
+    /// which profiles load each (CraEngineRuntime.setExtensionPaths).
     nonisolated static func loadList(profileIsFree: Bool = true) -> (paths: [String], profiles: String?) {
         let fm = FileManager.default
         // Before Chromium starts: a copy the store already installed in a profile must not load
@@ -442,14 +442,14 @@ extension ExtensionStore {
 
     static var profileFolders: [String] { profileFoldersSource() }
 
-    /// Chromium's path for a profile folder (nil for Default), as CraCEFRuntime takes it.
+    /// Chromium's path for a profile folder (nil for Default), as CraEngineRuntime takes it.
     nonisolated static func profilePath(_ folder: String) -> String? {
         folder == "Default" ? nil : AppPaths.chromiumCache.appendingPathComponent(folder, isDirectory: true).path
     }
 
     /// Whether this engine can keep a shared extension installed (Chrome's management policy). CEF and engines from
     /// before discussion #595 can't: Settings offers no sharing there.
-    static var canShare: Bool { CraCEFRuntime.responds(to: #selector(CraCEFRuntime.setManagedExtensionIDs(_:))) }
+    static var canShare: Bool { CraEngineRuntime.responds(to: #selector(CraEngineRuntime.setManagedExtensionIDs(_:))) }
 
     nonisolated static func loadShared() -> SharedExtensions {
         guard let data = try? Data(contentsOf: sharedFile) else { return SharedExtensions() }
@@ -475,11 +475,11 @@ extension ExtensionStore {
     func pushManagedExtensions() {
         guard Self.canShare else { return }
         let folders = Self.profileFolders
-        CraCEFRuntime.setManagedExtensionIDs(ContainerExtensions.managedIDs(base: shares.managedIDs(allProfiles: folders),
+        CraEngineRuntime.setManagedExtensionIDs(ContainerExtensions.managedIDs(base: shares.managedIDs(allProfiles: folders),
                                                                             wanted: containerWanted.has, folders: folders))
         // Shares that use one profile's data (discussion #595's follow-up): the engine routes their chrome.storage.
         if Self.canShareData {
-            CraCEFRuntime.setSharedExtensionStorage(containerStorageHomes(folders: folders)
+            CraEngineRuntime.setSharedExtensionStorage(containerStorageHomes(folders: folders)
                 .mapValues { ["home": $0.home, "profiles": $0.profiles] as [String: Any] })
         }
     }
@@ -487,7 +487,7 @@ extension ExtensionStore {
     /// Whether this engine shares an extension's data between profiles and has its one switch: engines from before
     /// the follow-up on discussion #595 keep each profile's own data, and Settings says so.
     static var canShareData: Bool {
-        CraCEFRuntime.responds(to: #selector(CraCEFRuntime.setSharedExtensionStorage(_:)))
+        CraEngineRuntime.responds(to: #selector(CraEngineRuntime.setSharedExtensionStorage(_:)))
     }
 
     /// The extensions a profile's extensions.settings holds, of any install location.
@@ -526,7 +526,7 @@ extension ExtensionStore {
 
     /// Every profile that has loaded, after a change in Settings. One that hasn't follows when it loads.
     func reconcileLoadedProfiles() {
-        for profile in Self.profileFolders where CraCEFRuntime.loadState(ofProfile: Self.profilePath(profile)) == 2 {
+        for profile in Self.profileFolders where CraEngineRuntime.loadState(ofProfile: Self.profilePath(profile)) == 2 {
             reconcileShared(profile: profile)
         }
     }
@@ -536,8 +536,8 @@ extension ExtensionStore {
         // The policy has let go of it there already (saveShared): Chrome would refuse otherwise.
         pushManagedExtensions()
         var removed = false
-        if CraCEFRuntime.responds(to: #selector(CraCEFRuntime.uninstallExtension(_:profilePath:))) {
-            removed = CraCEFRuntime.uninstallExtension(id, profilePath: Self.profilePath(profile))
+        if CraEngineRuntime.responds(to: #selector(CraEngineRuntime.uninstallExtension(_:profilePath:))) {
+            removed = CraEngineRuntime.uninstallExtension(id, profilePath: Self.profilePath(profile))
         } else if let browser, browser.responds(to: #selector(CraBrowser.uninstallExtension(_:))) {
             removed = browser.uninstallExtension(id)
         }
@@ -566,10 +566,10 @@ extension ExtensionStore {
             }
             self?.reload()
         }
-        if CraCEFRuntime.responds(to: #selector(CraCEFRuntime.installWebStoreExtension(_:manifest:profilePath:completion:))) {
+        if CraEngineRuntime.responds(to: #selector(CraEngineRuntime.installWebStoreExtension(_:manifest:profilePath:completion:))) {
             sharedAsked.insert("\(profile)/\(id)")
             CraLog.note("shared extension \(id): installing from the Web Store in \(profile)")
-            CraCEFRuntime.installWebStoreExtension(id, manifest: String(decoding: data, as: UTF8.self),
+            CraEngineRuntime.installWebStoreExtension(id, manifest: String(decoding: data, as: UTF8.self),
                                                    profilePath: Self.profilePath(profile)) { error in finish(error) }
         } else if let browser, let params = try? JSONSerialization.data(withJSONObject: ["id": id, "manifest": manifest]) {
             sharedAsked.insert("\(profile)/\(id)")
@@ -622,12 +622,12 @@ extension ExtensionStore {
     /// chrome://extensions turns them all (SharedExtensions.followSwitch).
     private func applySharedSwitch(_ id: String, changed: Set<String> = []) {
         guard Self.canShareData, shares.isShared(id), let e = entries.first(where: { $0.extensionID == id }) else { return }
-        let loaded = Self.profileFolders.filter { CraCEFRuntime.loadState(ofProfile: Self.profilePath($0)) == 2 }
+        let loaded = Self.profileFolders.filter { CraEngineRuntime.loadState(ofProfile: Self.profilePath($0)) == 2 }
         var next = shares
         let result = next.followSwitch(id, offIn: e.disabledProfiles, changed: changed, loaded: loaded, allProfiles: Self.profileFolders)
         saveShared(next)
         for (profile, on) in result.apply.sorted(by: { $0.key < $1.key }) {
-            let done = CraCEFRuntime.setExtensionEnabled(id, enabled: on, profilePath: Self.profilePath(profile))
+            let done = CraEngineRuntime.setExtensionEnabled(id, enabled: on, profilePath: Self.profilePath(profile))
             CraLog.note("shared extension \(id): \(on ? "on" : "off") in \(profile)\(done ? "" : " failed")")
         }
     }
@@ -845,7 +845,7 @@ extension ExtensionStore {
     /// once it has shut down.
     static func liveExtensionSettings(inProfile name: String) -> [String: Any]? {
         let dir = AppPaths.chromiumCache.appendingPathComponent(name, isDirectory: true)
-        guard let json = CraCEFRuntime.extensionSettings(forProfile: name == "Default" ? nil : dir.path) else { return nil }
+        guard let json = CraEngineRuntime.extensionSettings(forProfile: name == "Default" ? nil : dir.path) else { return nil }
         return try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
     }
 

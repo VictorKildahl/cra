@@ -1,6 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// cra://debug, part 1 of 6 (AppDelegate.handleInternalURL runs them in order). One long case,
@@ -162,7 +162,7 @@ extension AppDelegate {
                 DarkWebsitesSetting.apply(store: store)
                 let everywhere = DarkWebsitesSetting.engineSupportsAdaptiveDark
                     ? String(DarkWebsitesSetting.plan(store.settings).dark && DarkWebsitesSetting.plan(store.settings).everywhere)
-                    : CraCEFRuntime.preference(DarkWebsites.pref, forProfile: nil) ?? "none"
+                    : CraEngineRuntime.preference(DarkWebsites.pref, forProfile: nil) ?? "none"
                 CraLog.note("dark websites setting: \(store.settings.darkenWebsites ? "on" : "off") pref=\(everywhere)")
             }
             return true
@@ -181,7 +181,7 @@ extension AppDelegate {
             return true
         }
         if let name = dict["chromePref"] {
-            CraLog.note("chrome pref \(name): " + (CraCEFRuntime.preference(name, forProfile: nil) ?? "none"))
+            CraLog.note("chrome pref \(name): " + (CraEngineRuntime.preference(name, forProfile: nil) ?? "none"))
             return true
         }
         if let v = dict["httpsOnly"] {
@@ -717,8 +717,8 @@ extension AppDelegate {
         // every other app's global shortcuts), whether Chromium holds it for a page's password field, and
         // whether Cra is the app in front (#511).
         if let label = dict["secureInput"] {
-            let held = CraCEFRuntime.responds(to: NSSelectorFromString("holdsSecureInput"))
-                ? (CraCEFRuntime.holdsSecureInput ? "1" : "0") : "?"
+            let held = CraEngineRuntime.responds(to: NSSelectorFromString("holdsSecureInput"))
+                ? (CraEngineRuntime.holdsSecureInput ? "1" : "0") : "?"
             CraLog.note("secure input \(label): system=\(IsSecureEventInputEnabled() ? 1 : 0) held=\(held) "
                 + "active=\(NSApp.isActive ? 1 : 0)")
             return true

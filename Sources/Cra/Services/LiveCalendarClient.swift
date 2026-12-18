@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// Arc's LiveCalendarClient for a Google Calendar favorite: a hidden page in the favorite's own
 /// profile reads today's events (CalendarPreview.fetchScript), then closes ("Live Calendar

@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import UniformTypeIdentifiers
 
 /// Captured browser ownership, not a URL cache key. Reloading the same address changes the revision.

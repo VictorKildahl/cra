@@ -1,6 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// cra://debug, part 4 of 6 (AppDelegate.handleInternalURL runs them in order). One long case,
@@ -538,18 +538,18 @@ extension AppDelegate {
         }
         // pageWindows=<label>: the page windows Chromium has shown, how many it showed away from every
         // Cra window on screen, and how many macOS animates in and out (#354).
-        if let label = dict["pageWindows"] { CraLog.note("page windows \(label): \(CraCEFRuntime.pageWindowsReadout)"); return true }
+        if let label = dict["pageWindows"] { CraLog.note("page windows \(label): \(CraEngineRuntime.pageWindowsReadout)"); return true }
         // hostBrowserView=<label>: whether Chrome finds the browser element of each profile's hidden Browser, which
         // its Settings looked for; hostBrowserViewHidden=1|0 takes it away (and back), as on the Mac where Clear
         // browsing data's Cancel crashed Cra 0.1.50 (crash-clear-browsing-data-cancel).
-        if let label = dict["hostBrowserView"] { CraLog.note("host browser view \(label): \(CraCEFRuntime.pageHostBrowserViewReadout)"); return true }
+        if let label = dict["hostBrowserView"] { CraLog.note("host browser view \(label): \(CraEngineRuntime.pageHostBrowserViewReadout)"); return true }
         // hostPaintsActive=<label>: whether each hidden Browser paints as active, so Chrome's bubbles on it (Google's
         // "Continue as") draw their buttons enabled while Cra's window is key (#1595).
-        if let label = dict["hostPaintsActive"] { CraLog.note("host paints active \(label): \(CraCEFRuntime.pageHostPaintsActiveReadout)"); return true }
-        if let hidden = dict["hostBrowserViewHidden"] { CraCEFRuntime.setPageHostBrowserViewsHidden(hidden == "1"); return true }
+        if let label = dict["hostPaintsActive"] { CraLog.note("host paints active \(label): \(CraEngineRuntime.pageHostPaintsActiveReadout)"); return true }
+        if let hidden = dict["hostBrowserViewHidden"] { CraEngineRuntime.setPageHostBrowserViewsHidden(hidden == "1"); return true }
         // rendererReuse=1: a renderer process started inside the notice that the one before it ended
         // (crash-extensions-renderer-reused-on-exit); its steps go to Chrome's log.
-        if dict["rendererReuse"] == "1" { CraCEFRuntime.reuseRendererInsideExitNotice(); return true }
+        if dict["rendererReuse"] == "1" { CraEngineRuntime.reuseRendererInsideExitNotice(); return true }
         // appWindows=<label>: every window of Cra's on screen, front to back, by class, size and parent: what
         // a page's feature put up when no other readout knows its window (the share picker, web features).
         if let label = dict["appWindows"] {

@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// Pause All Media (GitHub #438; CraCore's MediaPause decides which pages and what to say): the
 /// command bar's command and AppleScript's `pause media`. Each page is asked with Cra.pauseMedia

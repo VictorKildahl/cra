@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// What a page holds, asked from the page itself: a blank tab tells apart a navigation that
 /// never committed (about:blank), a page Chromium thinks is hidden, one that has content but

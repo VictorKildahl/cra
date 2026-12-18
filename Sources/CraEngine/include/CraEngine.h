@@ -1,5 +1,5 @@
-// CraCEF: the Objective-C surface Swift uses to drive Chromium, implemented inside Chrome's own framework
-// (engine/chromium/cra/bridge, docs/chromium-engine.md). The name stays from when CEF implemented it too.
+// CraEngine: the Objective-C surface Swift uses to drive Chromium, implemented inside Chrome's own framework
+// (engine/chromium/cra/bridge, docs/chromium-engine.md).
 // Everything here runs on the main thread.
 #import <Cocoa/Cocoa.h>
 
@@ -140,7 +140,7 @@ CRA_EXPORT @interface CraSSLStatus : NSObject
 - (BOOL)browser:(CraBrowser *)browser handleUnhandledKeyEvent:(NSEvent *)event;
 - (void)browser:(CraBrowser *)browser didUpdateDownload:(CraDownloadInfo *)download;
 /// Ask the user. `kinds` is a bitmask: 1 = camera, 2 = microphone,
-/// 4 = location, 8 = notifications, 16 = a type CraCEF has no bit for, and from
+/// 4 = location, 8 = notifications, 16 = a type CraEngine has no bit for, and from
 /// 1 << 5 Chrome's other types (kPermissionKinds in engine/chromium/cra/permission_prompt.mm, worded by CraCore's
 /// PermissionPrompt).
 - (void)browser:(CraBrowser *)browser requestsPermissionForOrigin:(NSString *)origin kinds:(NSUInteger)kinds completion:(void (^)(BOOL allowed))completion;
@@ -291,7 +291,7 @@ CRA_EXPORT @interface CraBrowser : NSObject
 /// Embedded (Alloy) hosting: a plain NSView that owns the Chromium view. Put
 /// it in your hierarchy and size it; Chromium follows.
 @property (nonatomic, readonly) NSView *containerView;
-/// Chrome-style hosting (see +[CraCEFRuntime setChromeHosting:]): the page
+/// Chrome-style hosting (see +[CraEngineRuntime setChromeHosting:]): the page
 /// lives in its own frameless Chrome window, delivered through
 /// -browser:didCreateHostWindow:. Attach it as a child window and size it.
 @property (nonatomic, readonly, nullable) NSWindow *hostWindow;
@@ -318,7 +318,7 @@ CRA_EXPORT @interface CraBrowser : NSObject
 @property (nonatomic, readonly, nullable) NSWindow *devToolsWindow;
 /// Anything you want to hang on the browser (Swift stores the tab id).
 @property (nonatomic, strong, nullable) id userInfo;
-/// Runs in the shared off-the-record profile (+[CraCEFRuntime endIncognitoSession]).
+/// Runs in the shared off-the-record profile (+[CraEngineRuntime endIncognitoSession]).
 @property (nonatomic, readonly) BOOL isIncognito;
 /// Windowless agent page. Shares a normal profile, never creates an AppKit window.
 @property (nonatomic, readonly) BOOL isAgent;
@@ -536,7 +536,10 @@ CRA_EXPORT @interface CraBrowser : NSObject
 - (void)close;
 @end
 
-CRA_EXPORT @interface CraCEFRuntime : NSObject
+// Chrome's framework exports this class as CraCEFRuntime, its name when CEF implemented the bridge: the engine
+// pinned in scripts/fetch-engine.sh was built with it. Drop objc_runtime_name (and the name in
+// engine/chromium/apply-patches.py's CLASSES) together with an engine build, in the same change as its pin.
+CRA_EXPORT __attribute__((objc_runtime_name("CraCEFRuntime"))) @interface CraEngineRuntime : NSObject
 /// Call once, after NSApplication exists, before creating browsers.
 /// Experiment: a Chrome-style (extension-capable) Views window; the handler gets its NSWindow.
 + (void)spikeChromeWindowWithURL:(NSString *)url handler:(void (^)(NSWindow *))handler;
@@ -733,8 +736,6 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 /// Its steps go to Chrome's log ("renderer reuse: …").
 + (void)reuseRendererInsideExitNotice;
 + (NSString *)chromiumVersion;
-/// Empty: the engine isn't CEF. Kept for the bridge's ABI; nothing in the app asks.
-+ (NSString *)cefVersion;
 /// YES when the browser-level DevTools pipe is up (it needs fds 3/4 free at start-up).
 + (BOOL)hasBrowserDevTools;
 /// Browser-level DevTools protocol call (Target.*, Extensions.*) over the private pipe.

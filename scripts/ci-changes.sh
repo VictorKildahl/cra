@@ -15,5 +15,5 @@ yn() { "$@" && echo true || echo false; }
 echo "app=$(yn hasOther '^(Tests/|Packages/CraCore/Tests/|iOS/|docs/|.*\.md$)')"
 echo "ios=$(yn hasIos '^(iOS/|Packages/CraCore/|resources/blocklist/|scripts/ios-weak-imports\.sh|scripts/check-weak-imports\.sh|scripts/ci-changes\.sh|\.github/workflows/ci\.yml)')"
 archAny() { [ -n "${ARCH_CODE:-}" ] || archPath; }
-archPath() { has '^(engine/|Sources/CraCEF/|scripts/build\.sh|scripts/fetch-engine\.sh|scripts/fetch-sparkle\.sh|scripts/ci-changes\.sh|Package\.swift|Package\.resolved|\.github/workflows/ci\.yml)'; }
+archPath() { has '^(engine/|Sources/CraEngine/|scripts/build\.sh|scripts/fetch-engine\.sh|scripts/fetch-sparkle\.sh|scripts/ci-changes\.sh|Package\.swift|Package\.resolved|\.github/workflows/ci\.yml)'; }
 echo "arch=$(yn archAny)"

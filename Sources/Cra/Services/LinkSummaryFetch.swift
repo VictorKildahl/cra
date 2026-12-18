@@ -1,5 +1,5 @@
 import Foundation
-import CraCEF
+import CraEngine
 
 /// One preview page load. The engine stops at each redirect (`fetchPluginURL`, on CEF and on
 /// the Chromium engine alike); no next target is requested until LinkSummaryFetchPolicy has
@@ -28,7 +28,7 @@ final class LinkSummaryFetch {
             // The engine request can't be stopped from here; cancelling drops its answer.
             final class Live { var value = true }
             let live = Live()
-            CraCEFRuntime.fetchPluginURL(url.absoluteString, headers: ["Accept": "text/html,application/xhtml+xml"],
+            CraEngineRuntime.fetchPluginURL(url.absoluteString, headers: ["Accept": "text/html,application/xhtml+xml"],
                                          profilePath: profile) { status, finalURL, mime, body in
                 MainActor.assumeIsolated {
                     guard live.value else { return }

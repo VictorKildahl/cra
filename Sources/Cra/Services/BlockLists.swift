@@ -1,4 +1,4 @@
-import CraCEF
+import CraEngine
 import Foundation
 import Observation
 
@@ -111,8 +111,8 @@ extension BlockLists {
                 if pausedHosts.sorted() == paused { FilterPageScripts.install(table: json) }
             }
         }
-        if CraCEFRuntime.responds(to: NSSelectorFromString("setContentBlockingPausedHosts:")) {
-            CraCEFRuntime.setContentBlockingPausedHosts(hosts.sorted())
+        if CraEngineRuntime.responds(to: NSSelectorFromString("setContentBlockingPausedHosts:")) {
+            CraEngineRuntime.setContentBlockingPausedHosts(hosts.sorted())
         }
         hidingChanged?()
         publish()
@@ -403,8 +403,8 @@ extension BlockLists {
     /// Chromium has swapped rules atomically. A superseded acknowledgement cannot change the engine.
     private func confirm(_ revision: String, key: [String], hasNetworkRules: Bool, filters: AcceptedFilters, fallback: [String], notice: String?) {
         networkFailure = notice
-        if !hasNetworkRules && CraCEFRuntime.responds(to: NSSelectorFromString("synchronizeBundledNetworkFilter")) {
-            CraCEFRuntime.synchronizeBundledNetworkFilter()
+        if !hasNetworkRules && CraEngineRuntime.responds(to: NSSelectorFromString("synchronizeBundledNetworkFilter")) {
+            CraEngineRuntime.synchronizeBundledNetworkFilter()
             queue.async {
                 guard ChromiumFilterLists.isCurrent(revision) else { return }
                 Self.chromiumOwnsDomains = false
@@ -468,7 +468,7 @@ extension BlockLists {
     /// Only called on the publication queue.
     nonisolated private static func setNativeDomains(_ domains: [String]) {
         guard domains != lastDomains else { return }
-        CraCEFRuntime.setBlockedDomains(domains)
+        CraEngineRuntime.setBlockedDomains(domains)
         lastDomains = domains
     }
 
