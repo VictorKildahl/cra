@@ -932,7 +932,7 @@ final class SidebarTopBarView: NSView {
         b.action()
         return true
     }
-    private var syncQueued = false
+    private let observation = ObservationGate()
 
     var preferredHeight: CGFloat { CraMetrics.titleAreaHeight + (compact ? 2 + pill.height + 8 : 0) }
 
@@ -972,14 +972,7 @@ final class SidebarTopBarView: NSView {
     }
 
     private func sync() {
-        syncQueued = false
-        withObservationTracking { apply() } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self, !self.syncQueued else { return }
-                self.syncQueued = true
-                self.sync()
-            }
-        }
+        observation.track({ apply() }) { [weak self] in self?.sync() }
     }
 
     private func button(_ key: String, symbol: String, help: String, size: CGFloat, height: CGFloat, iconSize: CGFloat,
@@ -2206,7 +2199,7 @@ final class SpaceDockView: NSView {
     private var reorder: (id: UUID, from: Int, to: Int, start: NSPoint, moved: Bool, dragX: CGFloat)?
     /// How often the held cell was taken out and added back to bring it in front (scenarios, #1764).
     private var frontMoves = 0
-    private var syncQueued = false
+    private let observation = ObservationGate()
     /// The new space's item while Arc's Create a Space page is up; not a space of the store's.
     private static let pendingID = UUID()
     private var creating = false
@@ -2303,13 +2296,12 @@ final class SpaceDockView: NSView {
     }
 
     private func sync() {
-        syncQueued = false
         var spaces: [Space] = []
         var pending: SpaceCreationDraft?
         var agentTabs: Set<UUID> = []
         var agentNames: [UUID: String] = [:]
         var spaceFaces = false
-        withObservationTracking {
+        observation.track({
             // Settings ▸ AI ▸ Agents ▸ Mark in the sidebar ▸ Face on the space (Discussion #1123): a face on each space an agent
             // works in.
             spaceFaces = MCPServer.shared.sidebarMark == .spaceFace
@@ -2326,13 +2318,7 @@ final class SpaceDockView: NSView {
             // keeps the + in a Blank Window).
             spaces = store.isStandalone(window: ui.windowID) || store.hidesSpaceIcons(f) ? [] : store.orderedSpaces
             pending = ui.spaceCreation
-        } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self, !self.syncQueued else { return }
-                self.syncQueued = true
-                self.sync()
-            }
-        }
+        }) { [weak self] in self?.sync() }
         library.colors = colors
         plus.colors = colors
         // Arc's dock while a space is being made: no Library or "+" button, and one more item at
