@@ -821,6 +821,11 @@ extension AppDelegate {
         // ⌘N's window from a window in full screen ("full screen: failed to enter, trying once more").
         if let v = dict["failFullScreenEntry"], let n = Int(v) { MainWindowController.failFullScreenEntryForTests = max(0, n); return true }
         if let spec = dict["snapshot"], let out = dict["out"] { ViewSnapshot.write(spec, in: main.window, to: out); return true }
+        if let label = dict["mediaTileScale"], let tile = ViewSnapshot.find("MediaTile", in: main.window), let layer = tile.layer {
+            let scale = (layer.presentation() ?? layer).transform.m11
+            CraLog.note(String(format: "media tile %@: scale=%.2f", label, scale))
+            return true
+        }
         // newTabRow=<label> (#788): "new tab row <label>: fill=… ink=… lifted=… hovered=…", how the sidebar's New Tab
         // row draws now (NewTabRowView.debugLook).
         if let label = dict["newTabRow"] {

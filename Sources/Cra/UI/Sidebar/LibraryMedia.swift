@@ -131,6 +131,10 @@ final class MediaRowCell: NSView {
 }
 
 final class MediaTile: NSView, NSDraggingSource {
+    private static let hoverScale: CGFloat = 1.05
+
+    static func hoverOverhang(side: CGFloat) -> CGFloat { (side * (hoverScale - 1) / 2).rounded(.up) + 1 }
+
     var open: (MediaLibrary.File, NSRect?) -> Void = { _, _ in }
     var contextMenu: (MediaLibrary.File) -> NSMenu? = { _ in nil }
 
@@ -140,7 +144,7 @@ final class MediaTile: NSView, NSDraggingSource {
     private let picture = CALayer()
     /// Arc marks a video with a white ▶ over its picture.
     private let play = NSImageView()
-    private var hovering = false { didSet { refresh() } }
+    private var hovering = false { didSet { if hovering != oldValue { refresh(animated: true) } } }
     private var downAt: NSPoint?
 
     override init(frame: NSRect) {
@@ -190,8 +194,39 @@ final class MediaTile: NSView, NSDraggingSource {
         needsLayout = true
     }
 
-    private func refresh() {
-        layer?.backgroundColor = ink.withAlphaComponent(hovering ? 0.08 : 0.04).cgColor
+    private func refresh(animated: Bool = false) {
+        guard let layer else { return }
+        let fill = ink.withAlphaComponent(hovering ? 0.13 : 0.04).cgColor
+        let current = layer.presentation()
+        if animated && !ReduceMotion.isOn {
+            let tint = CABasicAnimation(keyPath: "backgroundColor")
+            tint.fromValue = current?.backgroundColor ?? layer.backgroundColor
+            tint.toValue = fill
+            tint.duration = EaselTileHover.duration
+            tint.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(tint, forKey: "media-hover-tint")
+
+            // Scale about the middle without moving AppKit's layer anchor or the tile's hit target.
+            let s = hovering ? Self.hoverScale : 1
+            let x = bounds.width * (0.5 - layer.anchorPoint.x) * (1 - s)
+            let y = bounds.height * (0.5 - layer.anchorPoint.y) * (1 - s)
+            let scale = CABasicAnimation(keyPath: "transform")
+            scale.fromValue = NSValue(caTransform3D: current?.transform ?? CATransform3DIdentity)
+            scale.toValue = NSValue(caTransform3D: CATransform3DScale(CATransform3DMakeTranslation(x, y, 0), s, s, 1))
+            scale.duration = EaselTileHover.duration
+            scale.timingFunction = tint.timingFunction
+            scale.fillMode = .forwards
+            scale.isRemovedOnCompletion = !hovering
+            layer.add(scale, forKey: "media-hover-scale")
+        } else if animated {
+            layer.removeAnimation(forKey: "media-hover-tint")
+            layer.removeAnimation(forKey: "media-hover-scale")
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.zPosition = hovering ? 1 : 0
+        layer.backgroundColor = fill
+        CATransaction.commit()
     }
 
     override func layout() {
@@ -232,7 +267,12 @@ final class MediaTile: NSView, NSDraggingSource {
     override func mouseUp(with event: NSEvent) {
         defer { downAt = nil }
         guard downAt != nil, let file, bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
-        open(file, window.map { $0.convertToScreen(convert(picture.frame, to: nil)) })
+        let frame = picture.frame
+        let scale = layer?.presentation()?.transform.m11 ?? 1
+        let thumb = NSRect(x: bounds.midX + (frame.minX - bounds.midX) * scale,
+                           y: bounds.midY + (frame.minY - bounds.midY) * scale,
+                           width: frame.width * scale, height: frame.height * scale)
+        open(file, window.map { $0.convertToScreen(convert(thumb, to: nil)) })
     }
 
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
