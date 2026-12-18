@@ -1,5 +1,5 @@
 #!/bin/bash
-# The production grouping adapter and SDK schema, without CEF or an app window.
+# The production grouping adapter and SDK schema, without Chromium or an app window.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d /tmp/cra-tidy-tabs-model.XXXXXX)"

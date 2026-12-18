@@ -97,7 +97,7 @@ final class ShellView: NSView {
     private var handles: [SplitDraggerHandleView] = []
     /// The split's dividers, for scenarios.
     var dividerHandles: [SplitDraggerHandleView] { handles }
-    /// Keeps Alloy-hosted Chromium views that no pane shows right now.
+    /// Keeps embedded page views that no pane shows right now.
     let parkingView = NSView()
     /// DevTools dock on the right of the focused page, like Chrome's default.
     let devToolsHost = NSView()
@@ -1913,8 +1913,10 @@ final class ShellView: NSView {
         let timing = CAMediaTimingFunction(controlPoints: Float(c.0), Float(c.1), Float(c.2), Float(c.3))
         if freeze { onAnimatePaneFrames?(webTargets, duration, timing) }
         // Real frames each display frame: a layer animation left the toolbar and page at their final size.
+        // Timed from its first drawn frame (SidebarMotion.Slide / SettleClock, #1957) so a stall before the
+        // display link's first tick doesn't skip past the 85 ms slide and snap in a frame or two.
         sidebarSlide = SidebarSlide(fromSidebar: sidebarHost.frame, toSidebar: target.sidebar, fromContent: contentContainer.frame,
-                                    toContent: target.content, start: CACurrentMediaTime(), duration: duration,
+                                    toContent: target.content, motion: SidebarMotion.Slide(started: CACurrentMediaTime(), duration: duration),
                                     visible: visible, floating: floating, fullscreen: fullscreen)
         guard duration > 0, window != nil else { return finishSidebarSlide() }
         if sidebarSlideLink == nil {
@@ -1923,15 +1925,15 @@ final class ShellView: NSView {
             sidebarSlideLink = link
         }
         // A display link stops when the window leaves the screen; the slide still ends.
-        let id = sidebarSlide!.start
+        let id = sidebarSlide!.motion.clock.started
         DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.25) { [weak self] in
-            if self?.sidebarSlide?.start == id { self?.finishSidebarSlide() }
+            if self?.sidebarSlide?.motion.clock.started == id { self?.finishSidebarSlide() }
         }
     }
 
     private struct SidebarSlide {
         let fromSidebar: NSRect, toSidebar: NSRect, fromContent: NSRect, toContent: NSRect
-        let start: CFTimeInterval, duration: TimeInterval
+        var motion: SidebarMotion.Slide
         let visible: Bool, floating: Bool, fullscreen: Bool
     }
 
@@ -1953,10 +1955,11 @@ final class ShellView: NSView {
     var onSidebarSlideFrame: (() -> Void)?
 
     @objc private func stepSidebarSlide(_ link: CADisplayLink) {
-        guard let s = sidebarSlide else { return finishSidebarSlide() }
-        let t = link.targetTimestamp - s.start
-        guard t < s.duration else { return finishSidebarSlide() }
-        let p = SidebarMotion.progress(at: t, duration: s.duration)
+        guard var s = sidebarSlide else { return finishSidebarSlide() }
+        guard let p = s.motion.progress(atFrame: link.targetTimestamp, interval: link.duration) else {
+            return finishSidebarSlide()
+        }
+        sidebarSlide = s
         let content = SidebarSlidePage.frame(from: s.fromContent, to: s.toContent, progress: p)
         if !sidebarDetached { sidebarHost.frame = SidebarSlidePage.frame(from: s.fromSidebar, to: s.toSidebar, progress: p) }
         contentContainer.frame = content
@@ -1992,10 +1995,17 @@ final class ShellView: NSView {
     /// The completed slide's page drift, so a transition-specific readout can identify its own slide.
     private(set) var lastSidebarSlidePageDrift: Int?
 
+    private static let samplesSidebarSlide: Bool = {
+        let env = ProcessInfo.processInfo.environment
+        return env["CRA_COMMAND_FILE"] != nil || env["CRA_SLIDE_LOG"] != nil
+    }()
+
     private func startSlideReadout() {
         slideSampler?.invalidate()
-        slidingPage = SidebarSlidePage()
+        slideSampler = nil
         lastSidebarSlidePageDrift = nil
+        guard Self.samplesSidebarSlide else { slidingPage = nil; return }
+        slidingPage = SidebarSlidePage()
         let timer = Timer(timeInterval: 1.0 / 240, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.sampleSlidingPage() }
         }

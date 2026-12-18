@@ -3,7 +3,7 @@ import Testing
 
 /// Chromium's application locale follows macOS the way Chrome's and Arc's do (#167).
 struct ChromiumLocaleTests {
-    /// The folder names in CEF 156's Resources: one per locale plus gendered variants.
+    /// The folder names in Chromium 156's Resources, as CEF 156 shipped them: one per locale plus gendered variants.
     static let cef: [String] = {
         let locales = ["af", "am", "ar", "bg", "bn", "ca", "cs", "da", "de", "el", "en", "en_GB", "es", "es_419",
                        "et", "fa", "fi", "fil", "fr", "gu", "he", "hi", "hr", "hu", "id", "it", "ja", "kn", "ko",

@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// Page translation (#310): Chromium detects the language and Cra keeps its state per page for Arc's
 /// translate button and popover, and runs their actions through Cra.* methods

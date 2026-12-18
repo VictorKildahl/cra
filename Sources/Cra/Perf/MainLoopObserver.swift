@@ -42,6 +42,8 @@ final class MainLoopObserver: @unchecked Sendable {
     /// the work under it.
     private let lock = os_unfair_lock_t.allocate(capacity: 1)
     private let state = UnsafeMutablePointer<Shared>.allocate(capacity: 1)
+    private let wakeCondition = NSCondition()
+    private var paused = false
     private var observers: [CFRunLoopObserver] = []
     /// Main thread only: callbacks until the next timed one.
     private var untilTimed = MainLoopObserver.timedEvery
@@ -113,11 +115,24 @@ final class MainLoopObserver: @unchecked Sendable {
         thread.start()
     }
 
-    /// The observer goes and the watchdog ends within half a second.
+    /// Parks the 2 Hz watchdog while Cra is hidden in the background so it causes zero wakeups.
+    func setPaused(_ paused: Bool) {
+        wakeCondition.lock()
+        let changed = self.paused != paused
+        self.paused = paused
+        if !paused && changed { wakeCondition.broadcast() }
+        wakeCondition.unlock()
+    }
+
+    /// The observer goes and the watchdog ends immediately.
     func stop() {
         for o in observers { CFRunLoopObserverInvalidate(o); CFRunLoopRemoveObserver(CFRunLoopGetMain(), o, .commonModes) }
         observers = []
         withLock { $0.stopped = true; $0.passStart = 0 }
+        wakeCondition.lock()
+        paused = false
+        wakeCondition.broadcast()
+        wakeCondition.unlock()
     }
 
     /// What was measured since the last call.
@@ -182,7 +197,18 @@ final class MainLoopObserver: @unchecked Sendable {
 
     private func watch() {
         while true {
-            usleep(500_000)
+            wakeCondition.lock()
+            while paused && !withLock({ $0.stopped }) {
+                wakeCondition.wait()
+            }
+            if withLock({ $0.stopped }) {
+                wakeCondition.unlock()
+                return
+            }
+            _ = wakeCondition.wait(until: Date(timeIntervalSinceNow: 0.5))
+            let skip = paused
+            wakeCondition.unlock()
+            if skip { continue }
             let start = cpuClock()
             let (passStart, stopped, reported, slow, launch) = withLock {
                 ($0.passStart, $0.stopped, $0.reportedPass, $0.reportedSlow, $0.launching)

@@ -10,7 +10,7 @@ import AppKit
 /// widget activation without checking that the window really is key, and `windowDidResignKey`
 /// into deactivation unless the window still is key. So Cra calls them when a page takes or
 /// loses focus. Only one host is active at a time. If the engine stops taking these calls at
-/// face value (a CEF update, or the move off CEF), the `extension-*-context` scenarios fail.
+/// face value (a Chromium update), the `extension-*-context` scenarios fail.
 enum ChromiumPageFocus {
     private static weak var focusedHost: NSWindow?
     private static var changingFocus = false

@@ -1,4 +1,4 @@
-import CraCEF
+import CraEngine
 import Foundation
 import Observation
 
@@ -23,7 +23,7 @@ final class InstalledApps {
         var found: [App] = []
         for folder in Set(folders) {
             let path = ExtensionStore.profilePath(folder)
-            for row in CraCEFRuntime.installedApps(forProfile: path) {
+            for row in CraEngineRuntime.installedApps(forProfile: path) {
                 guard let id = row["id"] as? String, let name = row["name"] as? String,
                       let start = row["startURL"] as? String, let scope = row["scope"] as? String else { continue }
                 found.append(App(app: InstalledWebApp(id: id, name: name, startURL: start, scope: scope, profile: folder),
@@ -44,12 +44,12 @@ final class InstalledApps {
     }
 
     func open(_ app: App) {
-        let opened = CraCEFRuntime.launchApp(app.app.id, profilePath: app.profilePath)
+        let opened = CraEngineRuntime.launchApp(app.app.id, profilePath: app.profilePath)
         CraLog.note("installed apps: \(opened ? "opened" : "couldn't open") \(app.app.name)")
     }
 
     func remove(_ app: App) {
-        CraCEFRuntime.uninstallApp(app.app.id, profilePath: app.profilePath) { [weak self] removed in
+        CraEngineRuntime.uninstallApp(app.app.id, profilePath: app.profilePath) { [weak self] removed in
             MainActor.assumeIsolated {
                 CraLog.note("installed apps: \(removed ? "removed" : "couldn't remove") \(app.app.name)")
                 self?.reload()
@@ -63,7 +63,7 @@ final class InstalledApps {
     /// A link clicked in an app's window to another place than the app's own pages: by the setting (WebAppLinks), it
     /// stays, or leaves the app the way a link from any other app reaches Cra, through Air Traffic Control.
     static func installLinkHandler(settings: @escaping () -> AppSettings, open: @escaping (String) -> Void) {
-        CraCEFRuntime.setInstalledAppLinkHandler { url, scope, _ in
+        CraEngineRuntime.setInstalledAppLinkHandler { url, scope, _ in
             MainActor.assumeIsolated {
                 let destination = WebAppLinks.destination(for: url, scope: scope, policy: settings().appLinks, newTab: false)
                 CraLog.note("app link: \(url) from an app scoped \(scope) → \(destination == .cra ? "Cra" : "the app")")

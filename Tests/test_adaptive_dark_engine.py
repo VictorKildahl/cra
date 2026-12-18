@@ -13,7 +13,7 @@ PATCH = ROOT / "engine/chromium/patches/cra-adaptive-dark-mode.patch"
 SERIES = ROOT / "engine/chromium/patches/series"
 HOOKS = ROOT / "engine/chromium/hooks/cra_engine_hooks.h"
 BRIDGE = ROOT / "engine/chromium/cra/bridge.mm"
-CEF_HEADER = ROOT / "Sources/CraCEF/include/CraCEF.h"
+CEF_HEADER = ROOT / "Sources/CraEngine/include/CraEngine.h"
 
 CPP_HARNESS = r'''
 #include <cassert>

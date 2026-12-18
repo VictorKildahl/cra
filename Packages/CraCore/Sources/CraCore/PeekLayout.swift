@@ -19,6 +19,22 @@ public enum PeekLayout {
     public static let widthFraction: CGFloat = 0.8
     public static let verticalInset: CGFloat = 12
     public static let cornerRadius: CGFloat = 8
+    /// The card's shadow, the card's own and the open and close pictures' (#2005): Arc's card has a soft shadow and no
+    /// edge line. Measured from the reporter's Arc 1.178 crops at 1x, on a dark page and a light one: the page 14.5–16 %
+    /// darker at the card's edge beside it and below it, then 11, 8, 6, 4, 2.5 and 1 % a point further out each, a
+    /// Gaussian of σ 3.5 pt at 33 % with no drop. The window server's shadow, which the card had, drew a black line
+    /// round it (a white one inside it over a dark page), 30 % below it and reached 15 pt out.
+    public static let shadowRadius: CGFloat = 4
+    public static let shadowOpacity: Float = 0.33
+    public static let shadowDrop: CGFloat = 0
+
+    /// How much the card's shadow darkens the page `d` points out from a straight edge of the card, far from its
+    /// corners: Core Animation spreads a shadow as a Gaussian of σ 0.94 × its radius at its full opacity, as Cra's own
+    /// card measured on a 2x screen over the dim (at 0.4: 18, 14, 11, 7.8, 5.2, 3.1 % at 0.5 to 5.5 pt).
+    public static func shadowDarkness(outside d: Double) -> Double {
+        let sigma = 0.94 * Double(shadowRadius)
+        return Double(shadowOpacity) * 0.5 * erfc((d + Double(shadowDrop)) / (sigma * 2.0.squareRoot()))
+    }
     public static let barHeight: CGFloat = 32
     public static let buttonSize = CGSize(width: 34, height: 33)
     public static let buttonGap: CGFloat = 13

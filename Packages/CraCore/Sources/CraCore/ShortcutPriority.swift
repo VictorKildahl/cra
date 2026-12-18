@@ -5,8 +5,8 @@ import Foundation
 /// (`overrideWebView`, `promptAfterConsumedByWebView`, `low`), as keybindings.json stores them.
 ///
 /// Cra hears a key twice around the page (engine/chromium/cra/bridge.mm, patches/cra-keys.patch): before the
-/// page sees it (as CEF's OnPreKeyEvent gave it), and again if the page left it alone (OnKeyEvent). Prefer Cra takes it
-/// at the first point; Prefer Websites only at the second; Use Both gives the page the first press
+/// page sees it (the delegate's handleKeyEvent), and again if the page left it alone (handleUnhandledKeyEvent).
+/// Prefer Cra takes it at the first point; Prefer Websites only at the second; Use Both gives the page the first press
 /// and takes the next one when the page kept the first (UseBothPresses).
 public enum ShortcutPriority: String, CaseIterable, Codable, Hashable, Sendable {
     case preferCra = "overrideWebView"
@@ -70,8 +70,8 @@ public enum ShortcutPriority: String, CaseIterable, Codable, Hashable, Sendable 
 /// a toast ("Press ⌘W again to Close Tab"), and the next press of that shortcut while the offer stands
 /// is Cra's, taken before the page sees it.
 ///
-/// Chromium has no signal for a key the page used; a key it didn't use comes back through CEF's
-/// OnKeyEvent right after the renderer answers, so a press that hasn't come back by `answerTime`
+/// Chromium has no signal for a key the page used; a key it didn't use comes back through the delegate's
+/// handleUnhandledKeyEvent right after the renderer answers, so a press that hasn't come back by `answerTime`
 /// counts as kept. If a slow page's answer comes later after all, Cra still runs the shortcut then
 /// and drops the offer (`pageLeft`).
 public struct UseBothPresses: Equatable, Sendable {

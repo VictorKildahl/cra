@@ -2,7 +2,7 @@ import AppKit
 import ObjectiveC
 
 /// Docked page and DevTools windows stay square however AppKit asks for their corners (GitHub
-/// #400). Real windows, drawn off screen and read back through the window server; no CEF.
+/// #400). Real windows, drawn off screen and read back through the window server; no Chromium.
 @main
 enum ChromiumWindowCornersTests {
     private static var checks = 0
@@ -90,7 +90,7 @@ enum ChromiumWindowCornersTests {
         override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
     }
 
-    /// Made titled like CEF makes it; docked strips it the way `DevToolsWindowChrome.dock` does.
+    /// Made titled; docked strips it the way `DevToolsWindowChrome.dock` does.
     @MainActor
     private static func window(docked: Bool) -> NSWindow {
         let w = OffscreenWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 150),

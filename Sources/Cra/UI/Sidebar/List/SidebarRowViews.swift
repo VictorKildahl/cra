@@ -4127,7 +4127,10 @@ final class DividerRowView: SidebarRowView {
 
         private var pointerIsOn: Bool {
             guard !isHiddenOrHasHiddenAncestor, let w = window else { return false }
-            return visibleRect.contains(convert(w.mouseLocationOutsideOfEventStream, from: nil))
+            // Inside its bounds as well: AppKit gives this button a visible rect far larger than itself (328 × 420 pt for
+            // its 33 × 14 in a docked sidebar), so a pointer anywhere in the sidebar lit it as it came back (#1748).
+            let p = convert(w.mouseLocationOutsideOfEventStream, from: nil)
+            return bounds.contains(p) && visibleRect.contains(p)
         }
 
         // Hidden once faded out, not removed: shown again under the pointer, it lights at once.

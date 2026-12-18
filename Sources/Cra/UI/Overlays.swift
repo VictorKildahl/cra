@@ -233,10 +233,9 @@ final class FindBarView: NSView, NSTextFieldDelegate {
         self.onFind = onFind
         self.onClose = onClose
         super.init(frame: .zero)
-        // Arc's card has no border and casts a soft shadow onto the page (the panel's own shadow where it has one).
+        // Arc's card has no border and casts a soft shadow onto the page: the panel's own (viewDidMoveToWindow).
         wantsLayer = true
         layer?.shadowColor = NSColor.black.cgColor
-        layer?.shadowOpacity = 0.25
         layer?.shadowRadius = 6
         layer?.shadowOffset = CGSize(width: 0, height: -2)
         addSubview(card)
@@ -260,11 +259,12 @@ final class FindBarView: NSView, NSTextFieldDelegate {
         notFound.attributedStringValue = NSAttributedString(string: FindBarLayout.notFound, attributes: [
             .font: NSFont.systemFont(ofSize: 10, weight: .medium), .kern: 0.6, .foregroundColor: Self.notFoundColor])
         addSubview(notFound)
-        // Arc's ✕ is a 10 pt cross with a semibold stroke (Arc 1.176.1); its ↑ ↓ arrows are 12 pt tall, medium.
+        // Arc's ✕ is a 10 pt cross with a semibold stroke (Arc 1.176.1); its ↑ ↓ arrows are drawn (FindBarLayout.Arrow, #1812).
         for (symbol, label, weight, run) in [("arrow.up", "Previous", NSFont.Weight.medium, { [weak self] in self.map { $0.onFind($0.overlay.findQuery, false) } }),
                                              ("arrow.down", "Next", .medium, { [weak self] in self.map { $0.onFind($0.overlay.findQuery, true) } }),
                                              ("xmark", "Close", .semibold, { [weak self] in self?.onClose() })] as [(String, String, NSFont.Weight, () -> Void)] {
             let b = FindBarButton(symbol: symbol, label: label, weight: weight, onPress: run)
+            if symbol != "xmark" { b.image = Self.arrowImage(up: symbol == "arrow.up") }
             buttons.append(b)
             addSubview(b)
         }
@@ -295,7 +295,30 @@ final class FindBarView: NSView, NSTextFieldDelegate {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        // In its own bar-sized panel the window server's shadow is the bar's. A layer shadow there filled the panel's
+        // corners outside the card's rounded ones, and the window's shadow then took that near-square shape: a dark
+        // rectangle behind the bar (#1812).
+        layer?.shadowOpacity = window is FindBarPanel ? 0 : 0.25
         if overlay.findVisible, !isHidden { window?.makeFirstResponder(field) }
+    }
+
+    /// Arc's ↑ or ↓ (FindBarLayout.Arrow), a template the button tints.
+    static func arrowImage(up: Bool) -> NSImage {
+        let image = NSImage(size: FindBarLayout.Arrow.box, flipped: false) { _ in
+            let path = NSBezierPath()
+            for s in FindBarLayout.Arrow.strokes(up: up) {
+                path.move(to: s.from)
+                path.line(to: s.to)
+            }
+            path.lineWidth = FindBarLayout.Arrow.line
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+            NSColor.black.setStroke()
+            path.stroke()
+            return true
+        }
+        image.isTemplate = true
+        return image
     }
 
     func controlTextDidChange(_ obj: Notification) {
@@ -369,7 +392,16 @@ extension FindBarView {
         let editor = window?.firstResponder as? NSTextView
         let caret = editor.map { "\($0.selectedRange().location)+\($0.selectedRange().length)" } ?? "-"
         return "\(shown) \(arrows) close=\(Int(buttons[2].frame.midX)) placeholder=\(field.placeholderString ?? "") "
-            + "border=\(Int(card.layer?.borderWidth ?? 0)) shadow=\(layer?.shadowOpacity ?? 0 > 0 ? 1 : 0) caret=\(caret)"
+            + "border=\(Int(card.layer?.borderWidth ?? 0)) shadow=\(layer?.shadowOpacity ?? 0 > 0 || (window is FindBarPanel && window?.hasShadow == true) ? 1 : 0) caret=\(caret)"
+    }
+
+    /// For `cra://debug?findBarLook=`: whose shadow the bar has (the panel's, the window server's, or its layer's), its
+    /// window's own pixel just inside the bottom leading corner, outside the card's rounded one ("RRGGBBAA", AA 00 where
+    /// nothing is drawn, read by the caller), and the ↑ arrow's box in points (#1812).
+    func lookReadout(corner: String) -> String {
+        let panelShadow = window is FindBarPanel && window?.hasShadow == true
+        let arrow = buttons[0].image.map { String(format: "%.2fx%.2f", $0.size.width, $0.size.height) } ?? "-"
+        return "panelShadow=\(panelShadow ? 1 : 0) layerShadow=\((layer?.shadowOpacity ?? 0) > 0 ? 1 : 0) corner=\(corner) arrow=\(arrow)"
     }
 
     /// For `cra://debug?findBar=`: the ✕'s square and whether its hover fill shows.

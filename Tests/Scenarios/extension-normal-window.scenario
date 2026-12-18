@@ -6,7 +6,7 @@
 # and the window closes. It closed a window with nothing in it too, so the extension's id named no window:
 # windows.get and tabs.create on it failed and windows.getAll never listed it (engine -27 answered
 # get-missing-listed-false-tab-error-query-0-remove-error-removed-true, onRemoved from Cra's own close). Now a
-# window with only a blank page stays, unseen, as on the CEF bridge, and works as in Chrome until the extension
+# window with only a blank page stays, unseen, and works as in Chrome until the extension
 # closes it. A normal window on a page becomes a Cra tab (`back` reads it as the selected tab). Its window used to
 # close (adopted-closed), so an extension that found its tab by the window's id (Trezor Connect's) found none (#1269).
 # Now the window stays, unseen, and lists that tab, whose id is the page's own, until the tab closes. The page leaves

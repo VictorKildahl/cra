@@ -1,5 +1,5 @@
 #!/bin/bash
-# Production sidebar lifecycle and shared hit geometry; no CEF/profile/input events.
+# Production sidebar lifecycle and shared hit geometry; no Chromium/profile/input events.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d /tmp/cra-sidebar-tests.XXXXXX)"

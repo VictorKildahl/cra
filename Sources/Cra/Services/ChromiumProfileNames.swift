@@ -1,4 +1,4 @@
-import CraCEF
+import CraEngine
 import CraCore
 import Foundation
 
@@ -23,15 +23,15 @@ enum ChromiumProfileNames {
         let profiles: [(id: UUID?, path: String?)] = [(nil, nil)] + store.profiles.map {
             ($0.id, AppPaths.chromiumCache.appendingPathComponent($0.directoryName, isDirectory: true).path)
         }
-        for (id, path) in profiles where CraCEFRuntime.loadState(ofProfile: path) == 2 {
+        for (id, path) in profiles where CraEngineRuntime.loadState(ofProfile: path) == 2 {
             write(name: store.profileName(id), profilePath: path)
         }
     }
 
     private static func write(name: String, profilePath path: String?) {
         for (pref, json) in ProfileNames.chromiumPrefs(name: name)
-        where !same(CraCEFRuntime.preference(pref, forProfile: path), json) {
-            if !CraCEFRuntime.setPreference(pref, json: json, forProfile: path) {
+        where !same(CraEngineRuntime.preference(pref, forProfile: path), json) {
+            if !CraEngineRuntime.setPreference(pref, json: json, forProfile: path) {
                 CraLog.note("profile names: Chromium refused \(pref) for a profile")
             }
         }

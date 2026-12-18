@@ -4,7 +4,7 @@ import Foundation
 /// path), and what the store asks of the engine (shared extensions, discussion #595). An uninstall takes the extension
 /// out of that profile's settings, as Chromium does.
 @MainActor
-@objc public final class CraCEFRuntime: NSObject {
+@objc public final class CraEngineRuntime: NSObject {
     public static var settingsByProfile: [String: String] = [:]
     /// What setManagedExtensionIDs last got.
     public static var managed: [String: [String]] = [:]

@@ -27,7 +27,7 @@ public enum LinkHandlerSites {
             self.blocked = blocked
         }
 
-        /// From a row of CraCEFRuntime.linkHandlersForProfile; nil when it lacks the scheme or the address.
+        /// From a row of CraEngineRuntime.linkHandlersForProfile; nil when it lacks the scheme or the address.
         public init?(row: [String: Any]) {
             guard let scheme = row["scheme"] as? String, !scheme.isEmpty,
                   let url = row["url"] as? String, !url.isEmpty else { return nil }

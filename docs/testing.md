@@ -108,12 +108,12 @@ a finding fails, and when one loses a finding the baseline comes down
 - `raw-observation-tracking`: `withObservationTracking` outside CraCore's
   `observeChanges(of:apply:)`. A struct copied out before the closure is never tracked.
 - `importer-without-fixture`: an `…Importer` with no profile under `Tests/Fixtures`.
-- `core-platform-import`: `Packages/CraCore` importing AppKit, Cocoa, SwiftUI, UIKit or CraCEF
+- `core-platform-import`: `Packages/CraCore` importing AppKit, Cocoa, SwiftUI, UIKit or CraEngine
   ([CLAUDE.md](../CLAUDE.md) has the layers).
 - `perf-no-network`: networking under either Perf folder. The performance recorder never sends
   anything ([performance.md](performance.md)).
-- `perf-boundary`: the recorder reached from a file outside its list, or `CraCEF` imported in
-  `Sources/Cra/Perf` anywhere but `PerfCEF.swift`, so it stays removable and testable.
+- `perf-boundary`: the recorder reached from a file outside its list, or `CraEngine` imported in
+  `Sources/Cra/Perf` anywhere but `PerfEngine.swift`, so it stays removable and testable.
 
 ## Faults
 

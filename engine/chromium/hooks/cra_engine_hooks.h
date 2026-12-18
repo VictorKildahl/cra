@@ -116,10 +116,10 @@ inline bool g_test_copy = false;
 using IsCraPageHook = bool (*)(const content::WebContents* contents);
 inline IsCraPageHook g_is_cra_page = nullptr;
 
-// Cra's ad and tracker blocking (Settings): whether a subresource or subframe request from `frame` is stopped,
-// as the CEF bridge decides (CraContentBlocker.h). A frame's navigation has no `frame` (Chromium proxies it with
-// no process); `top_frame` is then the origin of the page it navigates in, from the navigation's isolation info,
-// or null. Top-level navigations never come here (patches/cra-content-blocking.patch).
+// Cra's ad and tracker blocking (Settings): whether a subresource or subframe request from `frame` is stopped, as
+// CraContentBlocker.h decides. A frame's navigation has no `frame` (Chromium proxies it with no process); `top_frame`
+// is then the origin of the page it navigates in, from the navigation's isolation info, or null. Top-level
+// navigations never come here (patches/cra-content-blocking.patch).
 using BlockRequestHook = bool (*)(const GURL& url,
                                   const content::GlobalRenderFrameHostId& frame,
                                   const url::Origin* top_frame);
@@ -157,9 +157,9 @@ inline RelaunchHook g_relaunch = nullptr;
 
 // A link a page of Cra's opens anywhere but in its own tab (a target=_blank or ⌘-click link, a Shift-click,
 // window.open, Chrome's split view click): Cra may open it its own way instead (a Peek, a Little Window, a split
-// pane, another app), and then Chrome makes no tab (true), as the CEF bridge's OnBeforePopup and
-// OnOpenURLFromTab did (patches/cra-links.patch). `keeps_opener`: the new page is one its opener holds on to
-// (window.open without noopener), which a Little Window keeps a pop-up rather than load in place (#1335).
+// pane, another app), and then Chrome makes no tab (true, patches/cra-links.patch). `keeps_opener`: the new
+// page is one its opener holds on to (window.open without noopener), which a Little Window keeps a pop-up rather
+// than load in place (#1335).
 using LinkOpenHook = bool (*)(content::WebContents* source,
                               const GURL& url,
                               WindowOpenDisposition disposition,
@@ -178,12 +178,12 @@ using ExternalProtocolHook = bool (*)(content::WebContents* contents,
 inline ExternalProtocolHook g_external_protocol = nullptr;
 
 // Cra's navigation throttles, for its pages' own navigations: a link that opens in a Peek, a page Cra shows in
-// its WebKit engine (the CEF bridge's OnBeforeBrowse).
+// its WebKit engine.
 using NavigationThrottlesHook = void (*)(content::NavigationThrottleRegistry& registry);
 inline NavigationThrottlesHook g_navigation_throttles = nullptr;
 
 // A download a page of Cra's starts: Cra may take it instead (an Option-clicked link opens in Split View, as in
-// Arc, GitHub #298; the CEF bridge's CanDownload). True: no download.
+// Arc, GitHub #298). True: no download.
 using DownloadInterceptHook = bool (*)(content::WebContents* contents, const GURL& url);
 inline DownloadInterceptHook g_download_intercept = nullptr;
 
