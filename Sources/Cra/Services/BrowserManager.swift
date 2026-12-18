@@ -931,7 +931,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 let image = shot.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
                     .flatMap { $0["data"] as? String }.flatMap { Data(base64Encoded: $0) }.flatMap { Self.thumbnail(fromViewport: $0, aspect: aspect) }
                 DispatchQueue.main.async {
-                    if let image, let rt, self?.runtimes[id] === rt {
+                    // A tab put to sleep while its capture decoded keeps no thumbnail.
+                    if let image, let rt, self?.runtimes[id] === rt, !rt.discarded {
                         rt.snapshot = image
                         rt.snapshotNavigation = navigation
                         rt.snapshotCapturedAt = self?.clock.now
