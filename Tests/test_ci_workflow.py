@@ -81,6 +81,8 @@ class CIChangesTests(unittest.TestCase):
         # Intel on main too only when the change can differ by CPU; once a day main builds everything.
         self.assertNotIn("github.event_name == 'push'", jobs["build-intel"])
         self.assertIn("schedule:", ci[:ci.index("\njobs:\n")])
+        # ... in a concurrency group of its own, so a push to main never cancels it while it waits for a runner.
+        self.assertIn("github.event_name == 'schedule' && '-daily'", ci[:ci.index("\njobs:\n")])
         self.assertIn("arch\\((x86_64|arm64)\\)", jobs["changes"])
         # The non-blocking launch checks run on main, where a failure is seen, not on every pull request.
         for name in ("Smoke test", "Scenario"):
