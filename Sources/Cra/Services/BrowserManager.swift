@@ -1639,10 +1639,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
     }
 
-    /// Back on the tab: the video comes home. Arc closes its Picture in Picture
-    /// window whenever the tab it came from is in front again, however it was
-    /// opened (observed on 1.168: the window went away the moment its source
-    /// window became key).
+    /// Back on the tab: the video Cra put in Picture in Picture on leaving comes home, as Chrome's automatic
+    /// Picture in Picture does. One the user opened (the page's button, the sidebar player's) stays in its window
+    /// until they close it or press Back to Tab, so a click on its tab, meant or not, doesn't undo it. Arc 1.168
+    /// closed the window whenever the tab it came from was in front again, however it was opened.
     ///
     /// A video Cra asked for on leaving comes out even when Cra never heard its window open (#1061: after
     /// a few switches YouTube stayed on "Playing in picture-in-picture" with a black player, its window up
@@ -1653,7 +1653,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let asked = rt.askedPictureInPictureOnLeave
         rt.askedPictureInPictureOnLeave = false
         if rt.browser.isInPictureInPicture {
-            rt.browser.exitPictureInPicture()
+            if rt.autoPictureInPicture { rt.browser.exitPictureInPicture() }
         } else if asked {
             takeBackUnheardPictureInPicture(rt)
         }
@@ -2084,6 +2084,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let browser = rt.browser
         let webKit = browser is WebKitBrowser
         if automatic, !webKit { rt.askedPictureInPictureOnLeave = true }
+        // The user's own ask: the window it opens is theirs, even after a leave that found no video to take.
+        if !automatic { rt.pendingAutoPictureInPicture = false }
         func evaluate(_ request: Bool, then: @escaping (String?) -> Void) {
             let script = PictureInPictureRequest.script(engine: webKit ? .webKit : .chromium, automatic: automatic, request: request)
             let params: [String: Any] = ["expression": script, "returnByValue": true, "awaitPromise": true, "userGesture": request]
