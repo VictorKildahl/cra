@@ -210,7 +210,7 @@ final class SpaceListView: NSView, NSDraggingSource {
     private let jumpPill = SidebarJumpPill()
     /// The jump button's click is scrolling the open tab in (#1747).
     private var jumpScrolling = false
-    private var syncQueued = false
+    private let observation = ObservationGate()
     private var synced = false
     private var laidOutWidth: CGFloat = -1
     private weak var hovered: SidebarRowView?
@@ -490,17 +490,12 @@ final class SpaceListView: NSView, NSDraggingSource {
     // MARK: Model
 
     private func scheduleSync() {
-        guard !syncQueued else { return }
-        syncQueued = true
-        DispatchQueue.main.async { [weak self] in self?.sync() }
+        observation.schedule { [weak self] in self?.sync() }
     }
 
     private func sync() {
-        syncQueued = false
         let t0 = DispatchTime.now().uptimeNanoseconds
-        let built = withObservationTracking { build() } onChange: { [weak self] in
-            Task { @MainActor in self?.scheduleSync() }
-        }
+        let built = observation.track({ build() }) { [weak self] in self?.sync() }
         let t1 = DispatchTime.now().uptimeNanoseconds
         if let built { apply(built) }
         let t2 = DispatchTime.now().uptimeNanoseconds

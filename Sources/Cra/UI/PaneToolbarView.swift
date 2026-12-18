@@ -13,7 +13,7 @@ final class PaneToolbarView: NSView {
     /// Between Arc's 32 pt right-hand boxes: a 36 pt pitch.
     static let rightGap: CGFloat = 4
     /// Split view: the pane's tab (nil = the window's selected tab).
-    var paneTabID: UUID? { didSet { if paneTabID != oldValue { sync() } } }
+    var paneTabID: UUID? { didSet { if paneTabID != oldValue { sync(rearm: true) } } }
     private let store: SidebarStore
     private let ui: SidebarUIState
     private let actions: SidebarActions
@@ -95,7 +95,7 @@ final class PaneToolbarView: NSView {
     /// Where the address starts when it takes the room between the button groups (edited in place): the panel over a
     /// normal bar types from there, not from the centred host (ToolbarAddressPanel).
     private var wideAddressStart: CGFloat = 0
-    private var syncQueued = false
+    private let observation = ObservationGate()
     private var buttons: [String: ToolbarGlyphButton] = [:]
     /// Left group, then trailing items, as laid out.
     private var left: [ToolbarGlyphButton] = []
@@ -196,17 +196,8 @@ final class PaneToolbarView: NSView {
 
     // MARK: Model
 
-    private func scheduleSync() {
-        guard !syncQueued else { return }
-        syncQueued = true
-        DispatchQueue.main.async { [weak self] in self?.sync() }
-    }
-
-    private func sync() {
-        syncQueued = false
-        var m = withObservationTracking { build() } onChange: { [weak self] in
-            Task { @MainActor in self?.scheduleSync() }
-        }
+    private func sync(rearm: Bool = false) {
+        var m = observation.track({ build() }, rearm: rearm) { [weak self] in self?.sync() }
         let refresh = refreshTracker.update(key: m.tabID?.uuidString ?? "", isLoading: m.isLoading,
                                             ignoresCache: m.reloadIgnoresCache, developerMode: m.developerMode, now: Date())
         m.refreshGlyph = refresh.glyph
