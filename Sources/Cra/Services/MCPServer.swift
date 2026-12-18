@@ -935,11 +935,7 @@ extension MCPServer {
         let meta = result["_meta"] as? [String: Any]
         if meta?[MCPProtocol.askingKey] as? Bool == true { return result }
         guard let notice = BrowserHeadersService.shared.consumePendingNotice(for: owner) else { return result }
-        var updated = result
-        var content = (updated["content"] as? [[String: Any]]) ?? []
-        content.append(["type": "text", "text": notice])
-        updated["content"] = content
-        return updated
+        return MCPProtocol.attachingNotice(notice, to: result)
     }
 
     private func perform(_ name: String, arguments: [String: Any], owner: UUID, agentName: String? = nil, canContinue: @escaping () -> Bool,
