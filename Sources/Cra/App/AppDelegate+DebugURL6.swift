@@ -616,7 +616,12 @@ extension AppDelegate {
             // Cra's own additions (Startpage) are in the picker though Chromium's table lacks them.
             if let e = SearchEngines.shared.keywords(profilePath: nil).first(where: { $0.keyword == keyword })
                 ?? SearchEngine.beyondChromium.map({ ChromiumSearchEngine($0) }).first(where: { $0.keyword == keyword }) {
-                SearchEngines.shared.setDefault(e, profileID: profile, store: store)
+                // As the picker does: an extension that sets the engine waits for its sheet, which turnOff=1 answers (#1987).
+                let current = SearchEngines.shared.defaultEngine(profilePath: store.profilePath(profile: profile), legacy: store.settings.searchEngine)
+                if let blocker = SearchEngines.shared.pick(e, current: current.keyword, profileID: profile, store: store),
+                   dict["turnOff"] == "1" {
+                    SearchEngines.shared.turnOff(blocker, andPick: e, profileID: profile, store: store)
+                }
             }
             return true
         }
