@@ -794,10 +794,11 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         let fx: CGFloat = 44
         field.frame = NSRect(x: fx - SidebarText.inset, y: (36 - fh) / 2, width: max(0, searchBox.bounds.width - fx - 12) + 2 * SidebarText.inset, height: fh)
         // Arc leaves room between the search and the first item (Arc 1.172.1, 8 Nov 2026, 2x stills):
-        // 10.5 pt to a boost's card, 15 pt to the first media tile's; a day header brings its own.
+        // 10.5 pt to a boost's card, 14 pt to a Media tile and 15 pt to an Easel; day headers have their own gap.
         let gap: CGFloat
         switch rows.first {
-        case .media?, .easels?: gap = 15
+        case .media?: gap = 14
+        case .easels?: gap = 15
         case .header?, nil: gap = 0
         default: gap = 10
         }
@@ -812,10 +813,14 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         // with its first row where it was, so the top row's tiles aren't cut off by the list's edge.
         var room: CGFloat = 0
         if case .easels? = rows.first { room = EaselTileHover.overhang(side: MediaGridMetrics.tile(width: w)) }
-        scroll.frame = NSRect(x: 0, y: top + gap - room, width: w, height: max(0, bounds.height - top - gap + room))
-        if scroll.contentInsets.top != room {
+        let mediaGrid: Bool
+        if case .media? = rows.first { mediaGrid = true } else { mediaGrid = false }
+        let bottomInset: CGFloat = mediaGrid ? 0 : 12
+        scroll.frame = NSRect(x: mediaGrid ? -MediaGridMetrics.viewportOffset : 0, y: top + gap - room,
+                              width: w, height: max(0, bounds.height - top - gap + room))
+        if scroll.contentInsets.top != room || scroll.contentInsets.bottom != bottomInset {
             let atTop = scroll.contentView.bounds.minY <= -scroll.contentInsets.top + 0.5
-            scroll.contentInsets.top = room
+            scroll.contentInsets = NSEdgeInsets(top: room, left: 0, bottom: bottomInset, right: 0)
             if atTop {
                 scroll.contentView.scroll(to: NSPoint(x: 0, y: -room))
                 scroll.reflectScrolledClipView(scroll.contentView)
@@ -977,7 +982,10 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         if case .header = rows[row] { return 40 }
         // The list's own width: the table may not have its width yet when this is first asked.
-        if case .media = rows[row] { return MediaGridMetrics.rowHeight(width: bounds.width) }
+        if case .media = rows[row] {
+            let m = MediaGridMetrics.self
+            return m.mediaTile(width: bounds.width) + (row == rows.count - 1 ? m.bottomPadding : m.rowGap)
+        }
         if case .easels = rows[row] { return MediaGridMetrics.rowHeight(width: bounds.width) }
         return 56
     }
