@@ -720,6 +720,13 @@ extension AppDelegate {
             CraLog.note("peek controls \(label): " + (peek?.controls?.tonesReadout() ?? "no Peek"))
             return true
         }
+        // peekButtons=<label>: "peek buttons <label>: left|right", the side of the card the round buttons are on.
+        if let label = dict["peekButtons"] {
+            let peek = littleWindows.first { $0.isPeek && !$0.isParked && $0.peekParent === main }
+            let side = peek?.controls.map { $0.frame.maxX <= main.peekFrame().minX ? "left" : "right" }
+            CraLog.note("peek buttons \(label): \(side ?? "no Peek")")
+            return true
+        }
         if let label = dict["peekClose"] {
             guard let peek = littleWindows.first(where: { $0.isPeek && !$0.isParked && $0.peekParent === main }) else {
                 CraLog.note("peek close \(label): no Peek"); return true

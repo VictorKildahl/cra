@@ -146,6 +146,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .tabs, page: .views, section: "", title: "Peek at links to other sites in every tab", detail: "Today’s tabs open other sites’ links in a Peek too.", marked: true),
         SettingsEntry(tab: .tabs, page: .views, section: "", title: "⌘-click Expand opens in the tab", detail: "⌘-click Expand to open the page in the tab you peeked from.", marked: true),
         SettingsEntry(tab: .tabs, page: .views, section: "", title: "Hide the Peek toolbar until you need it", detail: "The Peek’s toolbar slides in when the pointer reaches the top.", marked: true),
+        SettingsEntry(tab: .tabs, page: .views, section: "", title: "Show Peek buttons on the left", detail: "Close, Expand and Add to Split sit left of the Peek.", marked: true),
         SettingsEntry(tab: .tabs, page: .views, section: "", title: "Split View", detail: "", marked: true),
         SettingsEntry(tab: .tabs, page: .views, section: "Split View", title: "Middle-click a link in a split to add a pane", detail: "Middle-click a link in a split to open a new pane.", marked: true),
         SettingsEntry(tab: .tabs, page: .views, section: "Split View", title: "More than four panes in a split", detail: "Up to … panes in a split, not Arc’s four.", marked: true),

@@ -44,7 +44,7 @@ extension LittleWindowController {
         }
         let controls = PeekControlsPanel(buttons: buttons)
         self.controls = controls
-        controls.place(parent.peekButtonFrames(), theme: parent.focusedSpace.theme)
+        controls.place(parent.peekButtonFrames(), side: parent.peekButtonsSide, theme: parent.focusedSpace.theme)
         controls.alphaValue = 0
         window.alphaValue = 0
         window.setFrame(parent.peekFrame(), display: false)
@@ -186,7 +186,7 @@ extension LittleWindowController {
         guard let window, let parent = peekParent, let pw = parent.window, !closingPeek else { return }
         dim?.reposition(covering: parent.peekDismissArea(), of: pw)
         window.setFrame(parent.peekFrame(), display: true)
-        controls?.place(parent.peekButtonFrames(), theme: parent.focusedSpace.theme)
+        controls?.place(parent.peekButtonFrames(), side: parent.peekButtonsSide, theme: parent.focusedSpace.theme)
     }
 
     /// Arc closes a Peek the way it opened, backwards: into the link it came from, where the page

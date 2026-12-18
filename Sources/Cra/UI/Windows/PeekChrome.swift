@@ -128,9 +128,10 @@ final class PeekControlsPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
-    /// `frames`: each button's screen frame, top first.
-    func place(_ frames: [NSRect], theme: SpaceTheme) {
+    /// `frames`: each button's screen frame, top first, on `side` of the card.
+    func place(_ frames: [NSRect], side: SidebarSide, theme: SpaceTheme) {
         self.frames = frames
+        for v in views { v.growsLeft = side == .left }
         layoutFrames(wide: hold != nil)
         // In the browser's appearance, as Arc's: white with the space's colour in Light (#1869).
         let tones = PeekControlTones(theme: theme, darkAppearance: SystemAppearance.shared.isDark,
@@ -145,6 +146,8 @@ final class PeekControlsPanel: NSPanel {
         let margin: CGFloat = 8  // room for the buttons' shadows
         var placed = frames
         if wide, let i = controls.firstIndex(of: .close), i < placed.count {
+            // Left of the card the pill grows away from it, leftward.
+            if views[i].growsLeft { placed[i].origin.x -= views[i].pillWidth - placed[i].width }
             placed[i].size.width = views[i].pillWidth
         }
         let all = placed.reduce(NSRect.null) { $0.union($1) }.insetBy(dx: -margin, dy: -margin)
@@ -194,6 +197,8 @@ final class PeekControlsPanel: NSPanel {
 /// its centre on Arc's press spring, the pointer lifts `face` and deepens its shadow on the hover
 /// spring. Close also widens into Arc's red Confirm pill while a close waits (GitHub #425): `face`
 /// grows from its left edge, its glyph stays put and "Confirm" slides in after it, inside `clip`.
+/// Left of the card (`growsLeft`) the face is drawn mirrored, so the pill grows from its right edge with
+/// "Confirm" before the glyph; the glyphs and the text are mirrored back to read the right way.
 final class PeekControlButton: NSView {
     private let run: () -> Void
     private let symbol: String
@@ -213,6 +218,13 @@ final class PeekControlButton: NSView {
     private var fill = NSColor.black
     private var ink = NSColor.white
     private var keyRelease: DispatchWorkItem?
+    /// The button sits left of the card: its Confirm pill grows leftward, away from the card.
+    var growsLeft = false {
+        didSet { if growsLeft != oldValue { needsLayout = true } }
+    }
+    /// The hover lift `face` has now, under its mirror.
+    private var lift = CATransform3DIdentity
+    private var mirror: CATransform3D { growsLeft ? CATransform3DMakeScale(-1, 1, 1) : CATransform3DIdentity }
 
     private static let labelFont = NSFont.systemFont(ofSize: PeekCloseHold.textSize, weight: .medium)
     private static let labelWidth = ceil((PeekCloseHold.text as NSString).size(withAttributes: [.font: labelFont]).width)
@@ -300,8 +312,9 @@ final class PeekControlButton: NSView {
         scaler.position = CGPoint(x: bounds.midX, y: bounds.midY)
         let r = roundFrame
         let width = faceWidth(hold)
+        face.transform = CATransform3DConcat(mirror, lift)
         face.bounds = CGRect(x: 0, y: 0, width: width, height: r.height)
-        face.position = CGPoint(x: 0, y: r.midY)
+        face.position = CGPoint(x: growsLeft ? bounds.width : 0, y: r.midY)
         face.cornerRadius = r.height / 2
         face.shadowPath = Self.capsule(width: width, height: r.height)
         clip.bounds = face.bounds
@@ -310,7 +323,11 @@ final class PeekControlButton: NSView {
         for l in [glyph, holdGlyph] {
             l.bounds = r
             l.position = CGPoint(x: r.midX, y: r.midY)
+            l.transform = mirror
         }
+        // Mirrored about its right edge, the text keeps the span it has unmirrored and reads the right way.
+        label.anchorPoint = CGPoint(x: growsLeft ? 1 : 0, y: 0.5)
+        label.transform = mirror
         let size = label.preferredFrameSize()
         label.bounds = CGRect(origin: .zero, size: size)
         label.position = CGPoint(x: PeekCloseHold.textMinX(button: r.size) + (hold == nil ? Self.labelHiddenShift : 0), y: r.midY)
@@ -421,10 +438,10 @@ final class PeekControlButton: NSView {
     /// there from where it is on screen.
     private func show(_ new: PeekControlLook, spring: PeekControlLook.Spring?) {
         let scale = CATransform3DMakeScale(new.scale, new.scale, 1)
-        let lift = CATransform3DMakeTranslation(0, new.lift, 0)  // the layer's y is up
+        lift = CATransform3DMakeTranslation(0, new.lift, 0)  // the layer's y is up
         animate([
             (scaler, "transform", NSValue(caTransform3D: scale)),
-            (face, "transform", NSValue(caTransform3D: lift)),
+            (face, "transform", NSValue(caTransform3D: CATransform3DConcat(mirror, lift))),
             (face, "shadowOpacity", Float(new.shadowOpacity)),
             (face, "shadowRadius", new.shadowRadius),
         ], spring: spring)

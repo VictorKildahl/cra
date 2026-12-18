@@ -80,6 +80,14 @@ struct LinksPane: View {
                         SettingsSwitchRow("Hide the Peek toolbar until you need it",
                                           detail: "The Peek’s toolbar slides in when the pointer reaches the top.",
                                           isOn: $store.settings.autoHidePeekToolbar) { SettingsArt.autoHidePeekToolbar }
+                        SettingsCardDivider()
+                        // Not in Arc: Close, Expand and Add to Split left of the card, by the traffic lights (PeekLayout.buttons).
+                        SettingsSwitchRow("Show Peek buttons on the left",
+                                          detail: "Close, Expand and Add to Split sit left of the Peek.",
+                                          isOn: Binding(get: { store.settings.peekButtonsSide == .left },
+                                                        set: { store.settings.peekButtonsSide = $0 ? .left : .right })) {
+                            SettingsArt.peekButtonsOnLeft
+                        }
                     }
                     .padding(.top, 20)
 

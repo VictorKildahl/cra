@@ -230,12 +230,14 @@ public enum PeekLayout {
     }
 
     /// The button column beside `frame`: scaled like the page, its top `buttonTop` under the frame's
-    /// top and its left edge `buttonGap` (scaled) right of the frame, as in Arc.
+    /// top and its left edge `buttonGap` (scaled) right of the frame, as in Arc. A column left of the card
+    /// keeps its right edge that far left of the frame.
     public static func column(_ column: CGRect, card: CGRect, frame: CGRect) -> CGRect {
         let s = card.width > 0 ? frame.width / card.width : 1
         let w = column.width * s, h = column.height * s
         let top = frame.maxY - (card.maxY - column.maxY)
-        return CGRect(x: frame.maxX + (column.minX - card.maxX) * s, y: top - h, width: w, height: h)
+        let x = column.maxX <= card.minX ? frame.minX - (card.minX - column.minX) * s : frame.maxX + (column.minX - card.maxX) * s
+        return CGRect(x: x, y: top - h, width: w, height: h)
     }
 
     /// Where a link is (`fraction` of the page's view, y down, as a page script measures it) in
@@ -450,17 +452,19 @@ public enum PeekLayout {
                       width: w, height: max(0, area.height - 2 * verticalInset))
     }
 
-    /// The column's buttons, top first, beside `card`.
-    public static func buttons(beside card: CGRect) -> [CGRect] {
-        (0..<buttonCount).map { i in
+    /// The column's buttons, top first, beside `card`: right of it as in Arc, or `side` .left, as far left of it
+    /// (Settings ▸ Links ▸ "Show Peek buttons on the left", not in Arc: near the window's traffic lights).
+    public static func buttons(beside card: CGRect, side: SidebarSide = .right) -> [CGRect] {
+        let x = side == .left ? card.minX - buttonGap - buttonSize.width : card.maxX + buttonGap
+        return (0..<buttonCount).map { i in
             let top = card.maxY - buttonTop - CGFloat(i) * buttonPitch
-            return CGRect(x: card.maxX + buttonGap, y: ((top - buttonSize.height) * 2).rounded() / 2,
+            return CGRect(x: x, y: ((top - buttonSize.height) * 2).rounded() / 2,
                           width: buttonSize.width, height: buttonSize.height)
         }
     }
 
     /// The column itself: all the buttons in one frame.
-    public static func column(beside card: CGRect) -> CGRect {
-        buttons(beside: card).reduce(CGRect.null) { $0.union($1) }
+    public static func column(beside card: CGRect, side: SidebarSide = .right) -> CGRect {
+        buttons(beside: card, side: side).reduce(CGRect.null) { $0.union($1) }
     }
 }
