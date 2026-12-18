@@ -834,6 +834,12 @@ extension AppDelegate {
             CraLog.note("library empty appearance \(label): \(look)")
             return true
         }
+        // mediaTileScale=<label>: the first Media tile's drawn scale (library-media-hover).
+        if let label = dict["mediaTileScale"], let tile = ViewSnapshot.find("MediaTile", in: main.window), let layer = tile.layer {
+            let scale = (layer.presentation() ?? layer).transform.m11
+            CraLog.note(String(format: "media tile %@: scale=%.2f", label, scale))
+            return true
+        }
         // newTabRow=<label> (#788): "new tab row <label>: fill=… ink=… lifted=… hovered=…", how the sidebar's New Tab
         // row draws now (NewTabRowView.debugLook).
         if let label = dict["newTabRow"] {
