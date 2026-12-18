@@ -43,6 +43,16 @@ extension LittleWindowController {
         NotificationCenter.default.removeObserver(self, name: BrowserHeadersService.didChangeNotification, object: nil)
         madeLinkPreview?.close()
         endPeek()
+        // Every window still hanging on it goes, as a browser window's do (tearDown). The engine's page window is one
+        // pageWindows misses (the page has no hostWindow there): a closed window kept it as a child, and when Chromium
+        // later showed or let go of that page window, AppKit put its parent back on screen, a blank Little Window behind
+        // the browser window that stayed for as long as Cra ran. One more for each Little Window or Peek closed that way.
+        if let window {
+            for child in window.childWindows ?? [] {
+                window.removeChildWindow(child)
+                child.orderOut(nil)
+            }
+        }
         if browser == nil { app.removeLittleWindow(self) }
     }
 

@@ -601,6 +601,15 @@ extension AppDelegate {
         }
         // favoritesGrids=<label> (#1077): how many Favorites grids live and how often they have synced.
         if let label = dict["favoritesGrids"] { CraLog.note("favorites grids \(label): \(FavoritesGridView.debugCounts)"); return true }
+        // littleWindows=<label>: the Little Windows and Peeks Cra lists, and closed ones still alive: "listed=<n> closed=<m>
+        // closedOnScreen=<k>". A closed one kept the engine's page window as a child, and AppKit put it back on screen,
+        // blank, for as long as Cra ran: one more for each closed that way (Discord, 18 Dec 2026: typing and clicking
+        // laggier the longer Cra is open).
+        if let label = dict["littleWindows"] {
+            let closed = NSApp.windows.filter { w in w is LittleWindow && !littleWindows.contains { $0.window === w } }
+            CraLog.note("little windows \(label): listed=\(littleWindows.count) closed=\(closed.count) closedOnScreen=\(closed.filter(\.isVisible).count)")
+            return true
+        }
         // Settings ▸ Profiles' search engine picker, by keyword; profile=<id> is that profile's card, else Default's (#1057).
         if let keyword = dict["searchEngine"] {
             let profile = dict["profile"].flatMap(UUID.init(uuidString:))
