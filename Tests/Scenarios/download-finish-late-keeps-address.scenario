@@ -1,0 +1,18 @@
+# promise: #1948
+# A download whose "finished" report from the engine comes late keeps its address. Under an engine
+# build's load Chromium's report came more than 5 s after the file was in place, so the window's
+# watchdog ended the download from the file first (#895), with a report it made itself that had no
+# address: "Download finished from a unknown: address", and Tidy Downloads got no address to name the
+# file by. downloadFinishLate holds Chromium's report back 10 s, as that load did.
+home
+budget rss=600 stalls50=5
+cra://debug?downloadFinishLate=10
+cra://open?url=file://${FIXTURES}/Pages/downloads.html
+expect-log loaded file:
+wait 1
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":36,"y":56,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":36,"y":56,"button":"left","clickCount":1}
+expect-log Download finished from a data: address
+reject-log Download finished from a unknown: address
+cra://debug?downloadState=late
+expect-log download state late: .* finished=1$

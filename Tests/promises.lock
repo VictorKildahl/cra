@@ -4103,6 +4103,8 @@
 #1944  Packages/CraCore/Tests/CraCoreTests/SpaceDeletionTests.swift::onlyASpaceWithSomethingInItAsks  743cf872681c
 #1944  Packages/CraCore/Tests/CraCoreTests/SpaceDeletionTests.swift::sharedFavoritesDontCount  37fd4dc47b38
 #1944  Tests/Scenarios/delete-empty-space.scenario  49c95f43c4a5
+#1948  Tests/Scenarios/download-finish-late-keeps-address.scenario  d94bb3100411
+#1948  Tests/TidyDownloadsServiceTests.swift::quietRowKeepsAddress  61219602dc65
 #1949  Packages/CraCore/Tests/CraCoreTests/MobileWidgetLookTests.swift::everyWidgetShowsCrasMark  37237dbbad95
 #1949  Packages/CraCore/Tests/CraCoreTests/MobileWidgetLookTests.swift::theLockScreenShowsTheMarksOutline  b978c136ea56
 #1950  iOS/CraUITests/BrowserTests.swift::testAClosedPhoneTabSwipedLeftLeavesTheList  46bea754646a

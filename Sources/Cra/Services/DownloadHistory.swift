@@ -84,6 +84,7 @@ extension DownloadHistory {
                                                     percent: percent, updated: now)
         l.incognito = incognito
         if let host = URL(string: url)?.host, !host.isEmpty { l.host = host }
+        if !url.isEmpty { l.url = url }
         if l.sampleAt == .distantPast {
             (l.sampleBytes, l.sampleAt) = (received, now)
         } else if let speed = DownloadRow.speed(fromBytes: l.sampleBytes, at: l.sampleAt, toBytes: received, at: now) {

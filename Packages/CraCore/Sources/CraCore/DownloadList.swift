@@ -54,6 +54,9 @@ public enum DownloadList {
         public var incognito = false
         /// The host of the download's address: a cancelled row names its site, as Arc's does (#1747).
         public var host: String?
+        /// The download's address, as Chromium last reported it: the watchdog's ending of a download Chromium went quiet
+        /// about carries it, so Tidy Downloads still has it (#1948).
+        public var url = ""
 
         public init(id: UInt32, name: String, path: String, started: Date, received: Int64, total: Int64, percent: Int, updated: Date) {
             self.id = id

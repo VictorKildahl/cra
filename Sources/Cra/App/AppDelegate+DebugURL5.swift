@@ -90,6 +90,8 @@ extension AppDelegate {
         if dict["downloadDestination"] == "save", let path = dict["path"] {
             DownloadDestinations.debugAnswerHeld(URL(fileURLWithPath: path)); return true
         }
+        // downloadFinishLate=<seconds>: Chromium's "finished" reports reach the windows that much later (#1948).
+        if let v = dict["downloadFinishLate"].flatMap(TimeInterval.init) { MainWindowController.debugFinishLate = v; return true }
         // What a running download's menu does (pause, resume, cancel), to the newest one in
         // progress; `downloadState` logs how the rows read (#272).
         if let v = dict["download"] {

@@ -1545,7 +1545,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
     }
 
+    /// `cra://debug?downloadFinishLate=<seconds>`: Chromium's report that a download finished reaches the window that much
+    /// later, as under an engine build's load, so the watchdog ends the download from its file first (#1948).
+    static var debugFinishLate: TimeInterval = 0
+    /// A report Cra makes (the watchdog's) or hands on late itself, not one straight from Chromium.
+    private var reportFromCra = false
+
     func browserManager(download: CraDownloadInfo) {
+        if Self.debugFinishLate > 0, download.state == .complete, !reportFromCra {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.debugFinishLate) { [weak self] in
+                guard let self else { return }
+                self.reportFromCra = true
+                self.browserManager(download: download)
+                self.reportFromCra = false
+            }
+            return
+        }
         let sourceTab = browsers.downloadSourceTab
         let sourceBrowser = sourceTab.flatMap { browsers.runtime(for: $0)?.browser }
         if download.state == .removed {
@@ -1666,13 +1681,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             let state: CraDownloadState = ending == .complete ? .complete : .cancelled
             let info = CraDownloadInfo()
             info.identifier = t.id
+            // Its address too: under load Chromium's own "finished" came after this one, which had none (#1948).
+            info.url = t.url
             info.fullPath = t.path
             info.suggestedName = t.name
             info.totalBytes = t.total
             info.receivedBytes = size ?? 0
             info.percent = state == .complete ? 100 : t.percent
             info.state = state
+            reportFromCra = true
             browserManager(download: info)
+            reportFromCra = false
         }
     }
 
