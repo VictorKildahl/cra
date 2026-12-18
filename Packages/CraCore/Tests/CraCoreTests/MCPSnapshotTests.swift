@@ -430,4 +430,23 @@ struct MCPSnapshotTests {
             #expect(estimated == actual)
         }
     }
+
+    @Test func truncatedHintMentionsAllNarrowingOptions() throws {
+        var elementCapped = MCPSnapshotBudget(maxElements: 1)
+        let firstAccepted = elementCapped.accept(rowBytes: 50)
+        let secondAccepted = elementCapped.accept(rowBytes: 50)
+        #expect(firstAccepted && !secondAccepted)
+        let elementHint = try #require(elementCapped.hint)
+
+        var byteCapped = MCPSnapshotBudget()
+        let oversizedAccepted = byteCapped.accept(rowBytes: 120_001)
+        #expect(!oversizedAccepted)
+        let byteHint = try #require(byteCapped.hint)
+
+        for hint in [elementHint, byteHint] {
+            for option in ["rootRef", "selector", "viewport", "interactive", "query", "maxElements", "compact"] {
+                #expect(hint.contains(option), "Truncated hint missing \(option): \(hint)")
+            }
+        }
+    }
 }

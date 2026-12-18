@@ -55,7 +55,7 @@ public struct MCPSnapshotBudget {
             let noun = skipped == 1 ? "element" : "elements"
             return "Offset \(offset) is past the end of the \(skipped) matching \(noun) (page changes can shift results). Read again from offset=0."
         }
-        let narrow = "interactive=true (controls and headings) or query (words of a name)."
+        let narrow = "rootRef or selector, viewport=true, interactive=true (controls and headings), query (words matching a name or role), maxElements, or compact=true."
         guard let nextOffset else {
             return "\(prefix) The next element alone exceeds the limit, so pagination cannot continue. Narrow it with \(narrow)"
         }
