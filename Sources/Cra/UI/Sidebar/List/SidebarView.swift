@@ -1495,10 +1495,9 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     private let lock = NSImageView()
     private var textLeading = CGFloat(SidebarAddressField.addressLeading)
     private let tip: ArcTooltipAnchorView
-    private var accessories: [NSView] = []
+    private var accessories: [(item: ToolbarComposition.Item, view: NSView)] = []
     private let accessoryStrip = SidebarAddressAccessoryStrip()
-    /// What each of `accessories` is, in order.
-    private(set) var shownItems: [ToolbarComposition.Item] = []
+    var shownItems: [ToolbarComposition.Item] { accessoryStrip.takesPointer ? accessories.map(\.item) : [] }
     private var hovering = false { didSet { if hovering != oldValue { refreshFill(hoverChanged: true) } } }
     private var colors = SidebarColors()
     private var hasTab = false
@@ -1772,7 +1771,6 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     /// (while they leave the address room), Copy Link, then the Site Control Center's sliders,
     /// which show with no extension installed too (#226).
     private func refreshAccessories(animated: Bool) {
-        shownItems = []
         // A Boost turned on or off changes the site controls button (#1769).
         if !watchingBoosts {
             // Once per field: a Boost turned on or off redraws the button (its first call is this one).
@@ -1787,67 +1785,86 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             showAccessoryStrip(false, animated: animated)
             return
         }
-        removeAccessories()
         pinsInField = PinnedExtensionGrid.fitsInURLField(count: m.pinned.count, fieldWidth: bounds.width)
         let icons = Dictionary(m.pinned.map { ($0.0, $0.2) }, uniquingKeysWith: { a, _ in a })
         let items = ToolbarComposition.urlFieldAccessories(pinnedExtensions: m.pinned.map(\.0), fieldWidth: bounds.width, reader: reader)
-        for item in showsPeek ? PeekAddress.fieldAccessories(items) : items {
+        let previous = accessories
+        // Reader and Site Control Center refresh the header from their actions. Keep the buttons attached
+        // so their hover fill and release animation survive the refresh.
+        accessories = (showsPeek ? PeekAddress.fieldAccessories(items) : items).compactMap { item in
+            let existing = previous.first { old in
+                if case .reader = item, case .reader = old.item { return true }
+                return old.item == item
+            }?.view
+            let view: NSView
             switch item {
             case .pinnedExtension(let id):
-                let b = ToolbarGlyphButton()
+                let b = existing as? ToolbarGlyphButton ?? ToolbarGlyphButton()
                 // Arc's pinned extension buttons have no tooltip (#106), unless they can't run here.
                 let state = ExtensionStore.shared.pinButton(id, protectedMedia: protectedMedia, help: "")
                 b.configure(symbol: nil, image: icons[id] ?? nil, help: state.help,
                             enabled: state.enabled, width: 28, iconSize: 16, tint: colors.textSecondary)
                 b.action = { actions.runExtension(id) }
-                // Arc's menu for the pinned extension (#695).
                 b.menuProvider = { [weak self] in
                     ExtensionStore.shared.entries.first { $0.extensionID == id }.map {
                         ExtensionsMenu.actionMenu(for: $0, profile: self?.pinsProfile ?? "Default", open: { actions.openURL($0) })
                     }
                 }
-                accessories.append(b)
+                view = b
             case .copyURL:
-                let copy = SidebarGlyphButton(symbol: "link", size: 28, height: 28, iconSize: 14, weight: accessoryWeight, help: "Copy URL (⇧⌘C)", colors: colors) {}
+                let copy = glyphAccessory(existing, symbol: "link", size: 14, help: "Copy URL (⇧⌘C)")
                 // Arc confirms a click here in place as well as with the toast; ⇧⌘C only toasts (#361).
                 copy.action = { [weak copy] in
                     actions.performAction("copyURL")
                     copy?.playCopyCheck(glyphSize: 14)
                 }
                 copy.active = m.active
-                accessories.append(copy)
+                view = copy
             case .reader(let open):
                 let tab = tabID
-                let r = SidebarGlyphButton(symbol: open ? "doc.plaintext.fill" : "doc.plaintext", size: 28, height: 28, iconSize: 14, weight: accessoryWeight,
-                                           help: open ? "Hide Reader (⌥⌘R)" : "Show Reader (⌥⌘R)", colors: colors) { actions.toggleReader(tab) }
+                let r = glyphAccessory(existing, symbol: open ? "doc.plaintext.fill" : "doc.plaintext", size: 14,
+                                       help: open ? "Hide Reader (⌥⌘R)" : "Show Reader (⌥⌘R)")
+                r.action = { actions.toggleReader(tab) }
                 r.active = m.active
-                accessories.append(r)
+                view = r
             case .extensions:
                 // A Boost of the user's own on for the site: Arc's filled squircle and its sparks (#1769).
                 let boosted = BoostSparks.lit(url: url, boosts: BoostStore.shared.boosts, isBuiltIn: BuiltInBoosts.isBuiltIn)
-                let e = SidebarGlyphButton(symbol: boosted ? SidebarSymbols.siteControlsBoosted : SidebarSymbols.siteControls, size: 28, height: 28,
-                                           iconSize: CGFloat(SiteControlsGlyph.box), weight: accessoryWeight, help: "Site Control Center", colors: colors) { actions.showExtensionsMenu() }
+                let e = glyphAccessory(existing, symbol: boosted ? SidebarSymbols.siteControlsBoosted : SidebarSymbols.siteControls,
+                                       size: CGFloat(SiteControlsGlyph.box), help: "Site Control Center")
+                e.action = { actions.showExtensionsMenu() }
                 e.active = m.active
-                if boosted {
-                    // Arc's boosted glyph is near white on a dark space, brighter than its plain one.
-                    e.tint = colors.monoGlyph
-                    e.showSparks(true, color: colors.monoGlyph)
+                let tint = boosted ? colors.monoGlyph : nil
+                if e.tint != tint {
+                    e.tint = tint
+                    e.showSparks(boosted, color: colors.monoGlyph)
                 }
-                accessories.append(e)
+                view = e
             default:
-                continue
+                return nil
             }
-            shownItems.append(item)
+            return (item, view)
         }
-        for v in accessories {
-            (v as? SidebarGlyphButton)?.hoverFade = .button
-            accessoryStrip.addSubview(v)
-        }
+        for (_, view) in previous where !accessories.contains(where: { $0.view === view }) { view.removeFromSuperview() }
+        for (_, view) in accessories where view.superview == nil { accessoryStrip.addSubview(view) }
+        needsLayout = true
         showAccessoryStrip(true, animated: animated)
     }
 
+    private func glyphAccessory(_ existing: NSView?, symbol: String, size: CGFloat, help: String) -> SidebarGlyphButton {
+        if let button = existing as? SidebarGlyphButton {
+            button.colors = colors
+            // A refresh should also leave the copy confirmation's in-flight symbol alone.
+            if !button.showsSymbol(symbol) { button.setSymbol(symbol, iconSize: size, weight: accessoryWeight, help: help) }
+            return button
+        }
+        let button = SidebarGlyphButton(symbol: symbol, size: 28, height: 28, iconSize: size, weight: accessoryWeight,
+                                        help: help, colors: colors, hoverFade: .button) {}
+        return button
+    }
+
     private func removeAccessories() {
-        accessories.forEach { $0.removeFromSuperview() }
+        accessories.forEach { $0.view.removeFromSuperview() }
         accessories.removeAll()
         needsLayout = true
     }
@@ -1912,7 +1929,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         accessoryStrip.frame = bounds
         // Arc 1.171 (4 Nov): one every 28 pt, the last centred 19 pt in from the end.
         var right = bounds.width - 5
-        for v in accessories.reversed() {
+        for (_, v) in accessories.reversed() {
             right -= 28
             v.frame = NSRect(x: right, y: (h - 28) / 2, width: 28, height: 28)
             if let button = v as? ToolbarGlyphButton {
@@ -1989,14 +2006,14 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     /// Scenarios (#1742): the glyph the site controls button draws and its size, "-" while it isn't shown.
     var debugSiteControlsGlyph: String {
         guard let i = shownItems.firstIndex(of: .extensions), i < accessories.count,
-              let b = accessories[i] as? SidebarGlyphButton else { return "-" }
+              let b = accessories[i].view as? SidebarGlyphButton else { return "-" }
         let size = b.subviews.compactMap { ($0 as? NSImageView)?.image?.size }.first ?? .zero
         return "\(b.debugSymbol) \(Int(size.width))x\(Int(size.height))" + b.debugSparks
     }
 
     var debugSiteControlsTip: String {
         guard let i = shownItems.firstIndex(of: .extensions), i < accessories.count,
-              let b = accessories[i] as? SidebarGlyphButton else { return "-" }
+              let b = accessories[i].view as? SidebarGlyphButton else { return "-" }
         return b.debugTip
     }
 
@@ -2102,7 +2119,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     /// Runs the shown button's own action, as a click on it would (scenario hook, #226).
     func debugPress(_ item: ToolbarComposition.Item) -> Bool {
         guard let i = shownItems.firstIndex(of: item) else { return false }
-        switch accessories[i] {
+        switch accessories[i].view {
         case let b as SidebarGlyphButton: b.action()
         case let b as ToolbarGlyphButton:
             // A pinned extension's popup hangs from the button pressed, found under the pointer: here it's this one.
