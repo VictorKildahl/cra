@@ -27,7 +27,7 @@ cra://debug?nowPlaying=state&label=resting
 expect-log Cra nowPlaying\[resting\] card island h=30 open=0 .* applies=0 cover=
 expect-log Cra nowPlaying\[resting\] layouts=0$
 
-# Opened, the times are right at once, and they move on: a count that never moved fails here.
+# Opened, the times are right at once, and the count moves as the card grows: a count that never moved fails here.
 cra://debug?nowPlaying=open&label=opening
 expect-log Cra nowPlaying\[opening\] card island h=[0-9]+ open=1 .* times=0:[0-9]{2}/-1:[0-9]{2} buttons=
 wait 2

@@ -308,8 +308,8 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
     }
 
     /// The progress row from the clock, moved on to `now` (the tray ticks it while the card is open). A label's new
-    /// text lays out the main window, so a time is set only when it changed, and at rest, where the open part is faded
-    /// out, not at all: the poll's read every 2 s would lay the window out for nothing. setOpened sets it as it opens.
+    /// text lays out the main window, so a text is set only when it changed, and a running time not at all at rest, where
+    /// the open part is faded out: the poll's read every 2 s would lay the window out for nothing. setOpened sets it.
     func tick(now: TimeInterval) {
         func show(_ s: String, in label: NSTextField) { if label.stringValue != s { label.stringValue = s } }
         switch model?.call != nil ? .hidden : NowPlayingIsland.progress(model?.clock, at: now) {
@@ -684,8 +684,6 @@ final class NowPlayingBarsView: NSView {
     }
 }
 
-/// The open island's progress bar: a 5 pt capsule (ink 12 %, filled to where it is at 78 %), dragged or
-/// clicked anywhere within 7 pt above and below it to seek; the seek goes out when the press ends.
 /// The open card's times, which count their layout passes for the card's (`layouts`).
 final class NowPlayingClockLabel: NSTextField {
     var onLayout: () -> Void = {}
@@ -696,6 +694,8 @@ final class NowPlayingClockLabel: NSTextField {
     }
 }
 
+/// The open island's progress bar: a 5 pt capsule (ink 12 %, filled to where it is at 78 %), dragged or
+/// clicked anywhere within 7 pt above and below it to seek; the seek goes out when the press ends.
 final class NowPlayingIslandScrubber: NSView {
     var colors: (track: NSColor, fill: NSColor) = (.clear, .clear) { didSet { needsDisplay = true } }
     var fraction: Double = 0 { didSet { if dragging == nil, fraction != oldValue { needsDisplay = true } } }

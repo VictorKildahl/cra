@@ -219,6 +219,8 @@ final class NowPlayingTrayView: NSView {
     private var colors = NowPlayingColors(themeColor: nil, dark: true)
     /// The actual last fill of a media card fading out because its page is shown.
     private(set) var debugLastHiddenFill: String?
+    /// What `expanded` was when place last ran: a fold right after an open still replaces the open's animation.
+    private var placedExpanded = false
     /// The tray's layout passes since cra://debug's last count (debugLayouts).
     private var layouts = 0
     /// The number of cards changed: the sidebar gives the list more or less room.
@@ -575,6 +577,8 @@ final class NowPlayingTrayView: NSView {
                 card.contentHidden = !expanded && card !== front
             }
         }
+        let turned = expanded != placedExpanded
+        placedExpanded = expanded
         if expanded { hideBehind() }
         guard animated, window != nil else {
             for (card, f, a) in frames { card.frame = f; card.alphaValue = a }
@@ -582,8 +586,11 @@ final class NowPlayingTrayView: NSView {
             return
         }
         // An animator lays the tray out as it ends, and with it the main window, also for a value the card already
-        // has: the poll's read every 2 s moves no card. The opacity reads back as a Float's.
-        let moves = frames.map { card, f, a in (frame: card.frame != f, alpha: abs(card.alphaValue - a) > 0.001) }
+        // has: the poll's read every 2 s moves no card. The opacity reads back as a Float's. An open or a fold
+        // animates every card, as before: a card whose frame still reads the old one may be on its way already.
+        let moves = frames.map { card, f, a in
+            (frame: turned || card.frame != f, alpha: turned || abs(card.alphaValue - a) > 0.001)
+        }
         guard moves.contains(where: { $0.frame || $0.alpha }) else { return }
         NSAnimationContext.runAnimationGroup { ctx in
             let curve = expanded ? m.openCurve : m.closeCurve
