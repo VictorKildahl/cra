@@ -16,6 +16,18 @@ struct SpaceContainerRuleTests {
         #expect(!SpaceContainerRule.offers(spaceProfile: nil, incognito: true))
     }
 
+    /// Macstein23 on Discord, 18 Dec 2026: in a space on a profile the menu showed no Move to Container, so containers
+    /// looked broken there. The row stays, dimmed, with why under it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1749"))
+    func aProfileSpaceDimsMoveToContainerAndSaysWhy() {
+        #expect(SpaceContainerRule.menuRow(spaceProfile: nil, incognito: false) == .offered)
+        #expect(SpaceContainerRule.menuRow(spaceProfile: profile, incognito: false)
+                == .dimmed(reason: "Only in spaces on the Default profile"))
+        // Incognito has no containers to point to: no row.
+        #expect(SpaceContainerRule.menuRow(spaceProfile: nil, incognito: true) == .hidden)
+        #expect(SpaceContainerRule.menuRow(spaceProfile: profile, incognito: true) == .hidden)
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1749"))
     func aTabInAProfileSpaceTakesItsProfile() {
         // A link from a Work tab stays in Work in a space on Default…

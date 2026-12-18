@@ -507,10 +507,14 @@ extension MainWindowController {
             ConnectionSecurity.Status(secureConnection: $0.secureConnection, certStatus: $0.certStatus, contentStatus: $0.contentStatus)
         })
         if ssl?.certificates.isEmpty == false { actions.showCertificate = { [weak self, weak page] in page.map { self?.showCertificate(of: $0) } } }
+        let fromPeek = peek != nil
         actions.siteSettings = { [weak self] in
             guard let self, let page = SiteSettingsPage.url(for: url) else { return }
-            // In a Peek over the page, as Arc does (#1815), not a tab of its own.
-            if SiteSettingsPage.opensInPeek { self.app.openPeek(url: page, over: self, fromTab: self.selectedTabID) } else { self.openTab(page) }
+            // In a Peek over the page, as Arc does (#1815), not a tab of its own. A Peek's own popover opens them in a new
+            // tab instead, so the Peek isn't replaced and waits on its tab (#1815).
+            if SiteSettingsPage.opensInPeek(fromPeek: fromPeek) {
+                self.app.openPeek(url: page, over: self, fromTab: self.selectedTabID)
+            } else { self.openTab(page) }
         }
         actions.learnAboutProtectedMedia = { [weak self] in self?.openTab(Self.protectedMediaHelp) }
         actions.pressSafariEngine = { [weak self] row in self?.pressSafariEngine(row, for: url) }

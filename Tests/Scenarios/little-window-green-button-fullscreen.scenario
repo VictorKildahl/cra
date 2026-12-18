@@ -1,0 +1,34 @@
+# promise: #1849
+# With the browser window in full screen, a Little Window's green button moves its page there, as a tab selected in
+# that window, as Little Arc's does into a full-screen Arc window (Cleedek's recording of Arc, 18 Dec 2026: a link from
+# another app, the green button, and the page is the new tab in the full-screen window). Out of full screen the button
+# still zooms the Little Window (little-window-green-button-zooms). Before, it zoomed it here too.
+# It takes over a Space, so it runs only with CRA_SCENARIO_SCREEN=1 (CI).
+requires screen
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}}
+
+cra://open?url=${PAGE}?n=main
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?fullscreen=1
+wait 3
+cra://debug?fullscreen=state&label=before
+expect-log fullscreen before: window=1
+cra://debug?externalURL=${PAGE}?n=green
+wait 3
+cra://debug?littleShown=before
+expect-log little shown before: windows=1 space=Personal
+cra://debug?littleWindowZoom=green
+expect-log little window: green button moves it into the full-screen browser window
+wait 2
+cra://debug?littleShown=after
+expect-log little shown after: windows=0
+cra://debug?selectedTab=after
+expect-log selected tab after: .*\?n=green$
+cra://debug?fullscreen=state&label=after
+expect-log fullscreen after: window=1
+cra://debug?fullscreen=0
+wait 3
+reject-log fault:

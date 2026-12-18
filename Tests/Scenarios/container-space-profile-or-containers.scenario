@@ -30,9 +30,9 @@ cra://debug?rowContainer=routed&row=n=routed
 expect-log row container routed: none bar=none folder=Profile [0-9A-F-]+$
 cra://debug?cdp=Runtime.evaluate&params={"expression":"'routed cookie: ['+document.cookie+']'"}
 expect-log routed cookie: \[\]
-# Acme's tab menu has no Move to Container ▸, and nothing puts its tab in one.
+# Acme's tab menu has Move to Container dimmed, with why under it (Macstein23, 18 Dec), and nothing puts its tab in one.
 cra://debug?tabMenu=1&label=acme
-expect-log tab menu acme: .*\|Duplicate\|Move to ▸\|Move to Folder ▸\|
+expect-log tab menu acme: .*\|Duplicate\|Move to ▸\|Move to Container \(off\) “Only in spaces on the Default profile”\|Move to Folder ▸\|
 cra://debug?rowContainer=refused&row=n=routed&move=Work
 expect-log row container refused: none bar=none folder=Profile [0-9A-F-]+$
 cra://debug?containerSpaces=routed

@@ -71,6 +71,21 @@ public enum CommandBarScore {
     /// The score for lowercased query `q`: 0 when nothing matches.
     public static func score(_ q: String, _ key: Key) -> Double { score(Query(q), key) }
 
+    /// Whether hits for `q` (rows with score > 0) can serve as a narrowing seed for subsequent prefix extensions.
+    public static func isNarrowable(_ q: String) -> Bool {
+        !q.isEmpty && !q.contains(" ") && q.utf8.allSatisfy(Key.printable)
+    }
+
+    /// Whether every row that matches `current` (score > 0) must already have matched `previous` (score > 0),
+    /// so `current` can narrow `previous`'s hits instead of rescanning the whole index. Crossing from fewer than
+    /// 3 characters to 3 or more turns fuzzy matching on and cannot narrow.
+    public static func canNarrow(from previous: String, to current: String) -> Bool {
+        guard !previous.isEmpty, current.hasPrefix(previous) else { return false }
+        if current == previous { return true }
+        guard isNarrowable(previous), isNarrowable(current) else { return false }
+        return previous.count >= 3 || current.count < 3
+    }
+
     public static func score(_ query: Query, _ key: Key) -> Double {
         if key.ascii, query.ascii { return asciiScore(query.bytes, key) }
         return unicodeScore(query, key)

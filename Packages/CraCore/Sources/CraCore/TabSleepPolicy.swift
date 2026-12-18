@@ -71,6 +71,12 @@ public struct TabSleepPolicy: Equatable, Sendable {
         return now.timeIntervalSince(lastSweep) >= (passes - 0.5) * passInterval
     }
 
+    /// Whether memory pressure drops caches that come back on their own: the tab switcher's thumbnails of the tabs not
+    /// on screen (#2030) and the decoded favicons beyond the last 64 used (#2028). Only at critical: macOS reports
+    /// warning often on an 8 GB Mac, and the switcher then showed every hidden tab's card empty, and each sidebar
+    /// rebuild read its icons from disk again on the main thread.
+    public static func dropsCachesUnderPressure(_ pressure: PerfSystemSample.Pressure) -> Bool { pressure == .critical }
+
     /// What one pass closed, as one line per way of closing in cra.log (#237: a sweep of twelve
     /// pages wrote twelve identical lines). Hosts only, as everywhere in the log.
     public struct PassLog: Equatable, Sendable {

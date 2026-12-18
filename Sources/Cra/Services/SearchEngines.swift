@@ -16,6 +16,8 @@ final class SearchEngines {
     static let settingsPage = "chrome://settings/searchEngines"
 
     private var keywordCache: [String: (modified: Date, engines: [ChromiumSearchEngine])] = [:]
+    private var keywordRefreshInFlight: Set<String> = []
+    private var keywordRefreshCallbacks: [String: [@MainActor () -> Void]] = [:]
     /// Profiles whose older Cra engine setting went to Chromium this run (once, whatever came of it).
     private var migrated: Set<String> = []
 
@@ -230,6 +232,50 @@ final class SearchEngines {
         guard let engines = Self.readKeywords(file) else { return cached?.engines ?? [] }
         keywordCache[file.path] = (modified, engines)
         return engines
+    }
+
+    /// Returns cached keywords without blocking the main thread on SQLite, refreshing off-thread when Web Data changed.
+    func cachedKeywords(profilePath: String?, onRefresh: (@MainActor () -> Void)? = nil) -> [ChromiumSearchEngine] {
+        let file = keywordsFile(profilePath: profilePath)
+        refreshKeywordsAsync(file: file, onRefresh: onRefresh)
+        return keywordCache[file.path]?.engines ?? []
+    }
+
+    /// Preloads or refreshes the profile's Web Data keywords off the main thread.
+    func warmKeywords(profilePath: String?, onRefresh: (@MainActor () -> Void)? = nil) {
+        refreshKeywordsAsync(file: keywordsFile(profilePath: profilePath), onRefresh: onRefresh)
+    }
+
+    private func refreshKeywordsAsync(file: URL, onRefresh: (@MainActor () -> Void)?) {
+        let path = file.path
+        if let onRefresh { keywordRefreshCallbacks[path, default: []].append(onRefresh) }
+        guard !keywordRefreshInFlight.contains(path) else { return }
+        keywordRefreshInFlight.insert(path)
+        let cachedModified = keywordCache[path]?.modified
+        DispatchQueue.global(qos: .userInitiated).async {
+            let modified = Self.modificationDate(file)
+            let updated: (Date, [ChromiumSearchEngine])?
+            if let modified, modified != cachedModified, let engines = Self.readKeywords(file) {
+                updated = (modified, engines)
+            } else {
+                updated = nil
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.keywordRefreshInFlight.remove(path)
+                let callbacks = self.keywordRefreshCallbacks.removeValue(forKey: path) ?? []
+                if let (modified, engines) = updated {
+                    let previous = self.keywordCache[path]
+                    let cachedDate = previous?.modified ?? .distantPast
+                    if cachedDate.isAtOrBefore(modified) {
+                        self.keywordCache[path] = (modified, engines)
+                        if previous?.engines != engines {
+                            for callback in callbacks { callback() }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// Chromium batches keyword writes for up to five seconds. A bar opened in that gap can

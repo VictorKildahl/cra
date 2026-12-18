@@ -263,4 +263,14 @@ struct TabSleepPolicyTests {
         #expect(shown == Set(others.map(\.id)))
         #expect(TabSleepPolicy.timer(.fourHours).candidates(kept + others, visible: [kept[0].id], protectedRecent: 3, now: now) == [])
     }
+
+    /// Caches that come back on their own (the switcher's thumbnails of hidden tabs, PR #2030; decoded favicons, PR #2028)
+    /// go only at critical pressure: at warning, which an 8 GB Mac reports often, every hidden tab's card in the switcher
+    /// would have shown empty and every sidebar rebuild read its icons from disk.
+    @Test func onlyCriticalPressureDropsCaches() {
+        #expect(TabSleepPolicy.dropsCachesUnderPressure(.critical))
+        #expect(!TabSleepPolicy.dropsCachesUnderPressure(.warning))
+        #expect(!TabSleepPolicy.dropsCachesUnderPressure(.normal))
+        #expect(!TabSleepPolicy.dropsCachesUnderPressure(.unknown))
+    }
 }

@@ -218,6 +218,18 @@ final class SettingsWindowController: NSWindowController {
 final class SettingsWindow: NSWindow {
     override var canBecomeKey: Bool { !CraWindow.stayBehindWhileComingForward && super.canBecomeKey }
     override var canBecomeMain: Bool { !CraWindow.stayBehindWhileComingForward && super.canBecomeMain }
+
+    /// Fixed-size dialog larger than yabai's 500×500 undersized threshold: AppKit reports a main-capable
+    /// NSWindow as AXStandardWindow, so yabai tiled it into a BSP slot (#1956). Answering AXDialog lets
+    /// yabai auto-float it while keeping it a real window and keeping AeroSpace's workspace placement.
+    /// Clients ask by attribute name, which NSWindow answers without its getter, so both answer alike.
+    override func accessibilitySubrole() -> NSAccessibility.Subrole? {
+        NSAccessibility.Subrole(rawValue: WindowManagers.settingsSubrole)
+    }
+    override func accessibilityAttributeValue(_ attribute: NSAccessibility.Attribute) -> Any? {
+        if attribute == .subrole { return WindowManagers.settingsSubrole }
+        return super.accessibilityAttributeValue(attribute)
+    }
 }
 
 /// The tabs over the pane of the chosen one.
