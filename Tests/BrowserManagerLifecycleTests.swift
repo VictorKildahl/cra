@@ -280,6 +280,7 @@ enum BrowserManagerLifecycleTests {
 
     @MainActor
     static func main() async {
+        commandPeriodFromPageCase()
         mainDocumentLoadingCase()
         fullscreenVideoOwnSpaceCase()
         downloadSourceAdoptionCase()
@@ -1836,6 +1837,40 @@ enum BrowserManagerLifecycleTests {
             old.browser.reply(to: "Page.captureScreenshot", with: "{\"data\":\"\(pixels)\"}")
         }
         expect(manager.runtime(for: id)?.snapshot == nil, "a late thumbnail cannot overwrite the replacement page's snapshot")
+        manager.closeAll()
+    }
+
+    // promise: #1955
+    /// Chrome hands a page's ⌘. back as a plain Esc it makes itself, before the page and after it: the app gets the ⌘.
+    /// the window saw go down, so a shortcut on ⌘. runs and full screen doesn't take it for Exit. A real Esc stays Esc.
+    @MainActor
+    private static func commandPeriodFromPageCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let observer = Observer()
+        manager.delegate = observer
+        let browser = manager.ensureRuntime(for: store.createTab(url: "https://example.test/keys").id)!.browser
+        func key(_ chars: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags, at time: TimeInterval) -> NSEvent {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: time, windowNumber: 0, context: nil,
+                             characters: chars, charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code)!
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        let chromeEscape = key("\u{1b}", 53, [], at: 0)
+        BrowserManager.lastKeyDown = key(".", 47, .command, at: now)
+        _ = manager.browser(browser, handleKeyEvent: chromeEscape)
+        _ = manager.browser(browser, handleUnhandledKeyEvent: chromeEscape)
+        expect(observer.handledKeys.map(\.keyCode) == [47, 47] && observer.handledKeys.allSatisfy { $0.modifierFlags.contains(.command) },
+               "⌘. over a page reaches the app as ⌘., before the page and after it")
+        observer.handledKeys = []
+        let realEscape = key("\u{1b}", 53, [], at: now)
+        BrowserManager.lastKeyDown = realEscape
+        _ = manager.browser(browser, handleKeyEvent: realEscape)
+        expect(observer.handledKeys.map(\.keyCode) == [53], "a real Esc stays Esc")
+        observer.handledKeys = []
+        BrowserManager.lastKeyDown = key(".", 47, .command, at: now - 30)
+        _ = manager.browser(browser, handleUnhandledKeyEvent: chromeEscape)
+        expect(observer.handledKeys.map(\.keyCode) == [53], "an Esc long after a ⌘. is its own")
+        BrowserManager.lastKeyDown = nil
         manager.closeAll()
     }
 
@@ -5695,8 +5730,9 @@ private final class Observer: BrowserManagerDelegate {
     func browserManagerTabSharingChanged() {}
     func browserManagerDevToolsPageBoundsChanged() {}
     func browserManagerPageWindowsChanged(focus: Bool) { onPageWindowsChanged?() }
-    func browserManagerHandleKey(_ event: NSEvent) -> Bool { false }
-    func browserManagerHandleUnhandledKey(_ event: NSEvent) -> Bool { false }
+    var handledKeys: [NSEvent] = []
+    func browserManagerHandleKey(_ event: NSEvent) -> Bool { handledKeys.append(event); return false }
+    func browserManagerHandleUnhandledKey(_ event: NSEvent) -> Bool { handledKeys.append(event); return false }
     func browserManagerFocusedBrowser(_ tabID: UUID) {}
     func browserManagerPageClosedTab(_ tabID: UUID) { closedTabs.append(tabID) }
     var translationToasts: [String] = []

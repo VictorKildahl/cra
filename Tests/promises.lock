@@ -4097,6 +4097,10 @@
 #1949  Packages/CraCore/Tests/CraCoreTests/MobileWidgetLookTests.swift::everyWidgetShowsCrasMark  37237dbbad95
 #1949  Packages/CraCore/Tests/CraCoreTests/MobileWidgetLookTests.swift::theLockScreenShowsTheMarksOutline  b978c136ea56
 #1950  iOS/CraUITests/BrowserTests.swift::testAClosedPhoneTabSwipedLeftLeavesTheList  46bea754646a
+#1955  Packages/CraCore/Tests/CraCoreTests/CommandPeriodKeyTests.swift::aPlainEscForCommandPeriodIsCommandPeriod  1ec29441cf20
+#1955  Packages/CraCore/Tests/CraCoreTests/CommandPeriodKeyTests.swift::aRealEscStaysEsc  b79f15b0d646
+#1955  Tests/BrowserManagerLifecycleTests.swift::commandPeriodFromPageCase  2b9960567a88
+#1955  Tests/Scenarios/window-fullscreen-command-period.scenario  e54791ee4f38
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

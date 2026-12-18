@@ -3453,12 +3453,30 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     func browser(_ browser: CraBrowser, handleKeyEvent event: NSEvent) -> Bool {
-        delegate?.browserManagerHandleKey(event) ?? false
+        delegate?.browserManagerHandleKey(pressedKey(event, beforePage: true)) ?? false
     }
 
     func browser(_ browser: CraBrowser, handleUnhandledKeyEvent event: NSEvent) -> Bool {
-        delegate?.browserManagerHandleUnhandledKey(event) ?? false
+        delegate?.browserManagerHandleUnhandledKey(pressedKey(event, beforePage: false)) ?? false
     }
+
+    /// The key the user pressed for a page's key (CommandPeriodKey, #1955): Chrome reports ⌘. as a plain Esc it made
+    /// itself, before the page and after it, later than AppKit's own event, so the last key the app saw go down tells:
+    /// a ⌘. a moment ago makes that Esc the ⌘., and a real Esc pressed since is itself.
+    private func pressedKey(_ event: NSEvent, beforePage: Bool) -> NSEvent {
+        func press(_ e: NSEvent) -> KeyChord.Press? {
+            guard e.type == .keyDown, let chars = e.charactersIgnoringModifiers, !chars.isEmpty else { return nil }
+            return KeyChord.Press(characters: chars, keyCode: e.keyCode, modifiers: e.modifierFlags.intersection(.deviceIndependentFlagsMask).rawValue)
+        }
+        guard let reported = press(event), let last = Self.lastKeyDown, last !== event,
+              CommandPeriodKey.isItsEscape(fromPage: reported, pressed: press(last),
+                                           pressedAgo: ProcessInfo.processInfo.systemUptime - last.timestamp) else { return event }
+        if beforePage { CraLog.note("page key: ⌘. reported as Esc, kept as ⌘.") }
+        return last
+    }
+
+    /// The last key a Cra window saw go down, before the page had it (CraWindow.sendEvent, #1955).
+    static var lastKeyDown: NSEvent?
 
     func browser(_ browser: CraBrowser, didUpdateDownload download: CraDownloadInfo) {
         // The delegate reads it during the call: Tidy Downloads names the file from that tab.
