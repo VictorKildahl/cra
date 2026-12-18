@@ -34,6 +34,15 @@ extension AppDelegate {
         }
         if let mode = dict["coverWindow"] { main.debugCoverWindow(mode); return true }
         if let mode = dict["missionControl"] { main.debugMissionControl(mode); return true }
+        // littleDownload=<label>[&hover=1|0][&cancel=1] (#1928): the newest Little Window's download card, after the pointer
+        // goes over it or off it, or its ✕ is pressed.
+        if let label = dict["littleDownload"] {
+            guard let w = littleWindows.last else { CraLog.note("little download \(label): no Little Window"); return true }
+            if let hover = dict["hover"] { w.downloadCard.debugHover(hover == "1") }
+            let pressed = dict["cancel"] == "1" ? (w.downloadCard.debugPressCancel() ? " cancel pressed" : " no cancel") : ""
+            CraLog.note("little download \(label):\(pressed) \(w.downloadCard.readout(page: w.debugPageOnScreen))")
+            return true
+        }
         // littleBreakNextShow=hide|size: the next Little Window to come up leaves its page hidden or laid out at its
         // grow-in's start, as #848's white Little Window; littlePage=<label>: what Cra sees of the newest Little
         // Window's page (LittlePageHealth's verdict and PageProbe's line).

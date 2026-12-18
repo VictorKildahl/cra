@@ -272,6 +272,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     private var tooltip: LittleTooltipPanel?
     var tooltipTimer: Timer?
     let toast = ShinyToast()
+    /// Little Arc's download card over the page's bottom left corner (#1928).
+    private(set) lazy var downloadCard = LittleDownloadCardPanel(window: { [weak self] in self?.window }, page: { [weak self] in self?.findPage?.rect })
     /// Find in page over this window's page (⌘F, #577); in a Peek, Ask on Page's card as in its browser
     /// window, in that window's space's colour (#1097).
     private(set) lazy var finder = LittleFindBar(window: { [weak self] in self?.window }, browser: { [weak self] in self?.browser },
@@ -551,6 +553,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         shell.onPageFrame = { [weak self] rect in
             self?.positionHostWindow(rect)
             self?.finder.refit()
+            self?.downloadCard.refit()
             self?.madeLinkPreview?.refit()
         }
         finder.pageChanged()
@@ -982,6 +985,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     func promote(to spaceID: UUID?) {
         guard let b = browser, hasPage else { return }
         closeCapture()
+        downloadCard.close()
         (b as? EaselBrowser)?.usePageLook()
         closePopup()
         commandBar.close()
@@ -1127,6 +1131,9 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
 
     /// The page's area on screen, and how much of its top the floating bar covers while it is out:
     /// the find bar hangs under it then, as in a browser window (#405).
+    /// The page's area on screen, for scenarios (#1928).
+    var debugPageOnScreen: NSRect? { findPage?.rect }
+
     private var findPage: (rect: NSRect, cover: CGFloat)? {
         guard let window, !shell.page.frame.isEmpty else { return nil }
         let page = shell.page.frame

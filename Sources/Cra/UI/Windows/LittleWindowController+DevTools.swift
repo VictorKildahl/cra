@@ -242,6 +242,8 @@ extension LittleWindowController {
     }
     func browser(_ browser: CraBrowser, didUpdateDownload download: CraDownloadInfo) {
         (peekParent ?? app.main).browserManager(download: download)
+        // Little Arc's card over the page (#1928). A Peek closes for a link that only downloads (below).
+        if !isPeek { downloadCard.report(download) }
         // A link that only downloads: its Peek, blank, closes as the download starts, as Arc's does (#1756).
         guard PeekDownload.closesPeek(isPeek: isPeek, closing: closingPeek, pageCommitted: browser.hasCommittedLoad) else { return }
         CraLog.note("peek: its link only downloads, the blank Peek closes (#1756)")
