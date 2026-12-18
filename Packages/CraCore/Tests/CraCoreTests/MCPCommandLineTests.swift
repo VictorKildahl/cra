@@ -542,4 +542,98 @@ struct MCPCommandLineTests {
         #expect(!MCPProtocol.tools.contains { ($0["name"] as? String ?? "").hasPrefix("_cra/") })
     }
 
+    @Test func jsonObjectArgumentsValidateLocallyLikeNameValue() throws {
+        // Valid JSON values across every schema type (omitting optional arguments included).
+        let open = try call(["tab_open", #"{"url":"https://example.com","width":1280,"deviceScaleFactor":2,"select":true,"windowless":false}"#])
+        #expect(open["url"] as? String == "https://example.com")
+        #expect(open["width"] as? Int == 1280)
+        #expect(open["deviceScaleFactor"] as? Int == 2)
+        #expect(open["select"] as? Bool == true)
+        #expect(open["windowless"] as? Bool == false)
+
+        let click = try call(["page_click", #"{"tabId":"ABC","x":10.5,"y":20}"#])
+        #expect(click["x"] as? Double == 10.5 && click["y"] as? Int == 20)
+
+        let scroll = try call(["page_scroll", #"{"tabId":"ABC","dy":-200,"dx":0}"#])
+        #expect(scroll["dy"] as? Int == -200 && scroll["dx"] as? Int == 0)
+
+        let upload = try call(["page_upload", #"{"tabId":"ABC","paths":["/tmp/a.png","/tmp/b.png"]}"#])
+        #expect(upload["paths"] as? [String] == ["/tmp/a.png", "/tmp/b.png"])
+
+        let headers = try call(["browser_headers", #"{"action":"set","domains":["*.example.com"],"requestHeaders":{"X-Add":"1","X-Remove":null}}"#])
+        #expect((headers["requestHeaders"] as? [String: Any])?["X-Add"] as? String == "1")
+        #expect((headers["requestHeaders"] as? [String: Any])?["X-Remove"] is NSNull)
+
+        #expect(try call(["tabs_list", "{}"]).isEmpty)
+
+        // Unknown keys (with and without typo suggestion) and missing required arguments.
+        #expect(failure(["page_read", #"{"tabId":"ABC","ofset":10}"#])?.hasPrefix("page_read has no argument ofset. Did you mean offset?") == true)
+        #expect(failure(["page_read", #"{"tabId":"ABC","zzzzzz":10}"#])?.hasPrefix("page_read has no argument zzzzzz.\n") == true)
+        #expect(failure(["tabs_list", #"{"extra":true}"#])?.hasPrefix("tabs_list has no argument extra.\n") == true)
+        #expect(failure(["page_read", "{}"])?.hasPrefix("page_read needs tabId.") == true)
+        #expect(failure(["page_read", #"{"offset":10}"#])?.hasPrefix("page_read needs tabId.") == true)
+
+        // NSNumber Bool-vs-number separation and basic type checks (including null).
+        #expect(failure(["tab_open", #"{"url":"https://a","select":1}"#]) == "select must be true or false.")
+        #expect(failure(["tab_open", #"{"url":"https://a","select":0}"#]) == "select must be true or false.")
+        #expect(failure(["tab_open", #"{"url":"https://a","select":"true"}"#]) == "select must be true or false.")
+        #expect(failure(["tab_open", #"{"url":"https://a","select":null}"#]) == "select must be true or false.")
+
+        #expect(failure(["page_read", #"{"tabId":"ABC","offset":true}"#]) == "offset must be a whole number.")
+        #expect(failure(["page_read", #"{"tabId":"ABC","offset":false}"#]) == "offset must be a whole number.")
+        #expect(failure(["page_read", #"{"tabId":"ABC","offset":1.5}"#]) == "offset must be a whole number.")
+        #expect(failure(["page_read", #"{"tabId":"ABC","offset":1e100}"#]) == "offset must be a whole number.")
+        #expect(failure(["page_read", #"{"tabId":"ABC","offset":"10"}"#]) == "offset must be a whole number.")
+        #expect(failure(["page_read", #"{"tabId":"ABC","offset":null}"#]) == "offset must be a whole number.")
+
+        #expect(failure(["page_click", #"{"tabId":"ABC","x":true,"y":10}"#]) == "x must be a number.")
+        #expect(failure(["page_click", #"{"tabId":"ABC","x":false,"y":10}"#]) == "x must be a number.")
+        #expect(failure(["page_click", #"{"tabId":"ABC","x":"10.5","y":10}"#]) == "x must be a number.")
+        #expect(failure(["page_click", #"{"tabId":"ABC","x":null,"y":10}"#]) == "x must be a number.")
+
+        #expect(failure(["page_read", #"{"tabId":123}"#]) == "tabId must be text.")
+        #expect(failure(["page_read", #"{"tabId":true}"#]) == "tabId must be text.")
+        #expect(failure(["page_read", #"{"tabId":null}"#]) == "tabId must be text.")
+        #expect(failure(["page_read", #"{"tabId":["ABC"]}"#]) == "tabId must be text.")
+
+        #expect(failure(["page_upload", #"{"tabId":"ABC","paths":"/tmp/a.png"}"#]) == "paths must be a JSON array.")
+        #expect(failure(["page_upload", #"{"tabId":"ABC","paths":{}}"#]) == "paths must be a JSON array.")
+        #expect(failure(["page_upload", #"{"tabId":"ABC","paths":null}"#]) == "paths must be a JSON array.")
+
+        #expect(failure(["page_mock", #"{"tabId":"ABC","action":"set","headers":[]}"#]) == "headers must be a JSON object.")
+        #expect(failure(["page_mock", #"{"tabId":"ABC","action":"set","headers":"{}"}"#]) == "headers must be a JSON object.")
+        #expect(failure(["page_mock", #"{"tabId":"ABC","action":"set","headers":null}"#]) == "headers must be a JSON object.")
+    }
+
+    @Test func stdinJSONArgumentsValidateLocally() throws {
+        func stdinFailure(_ words: [String], _ input: String) -> String? {
+            guard case .failure(let failure) = MCPCommandLine.invocation(words, environment: [:], stdin: { input }) else { return nil }
+            return failure.message
+        }
+
+        let valid = try MCPCommandLine.invocation(["page_snapshot", "-"], environment: [:], stdin: { #"{"tabId":"ABC","interactive":true,"offset":0}"# }).get()
+        #expect(valid.command == .call("page_snapshot", arguments: #"{"interactive":true,"offset":0,"tabId":"ABC"}"#))
+
+        #expect(stdinFailure(["page_read", "-"], "[1, 2]") == "The arguments aren't a JSON object.")
+        #expect(stdinFailure(["page_read", "-"], "tabId=ABC") == "The arguments aren't a JSON object.")
+        #expect(stdinFailure(["page_read", "-"], "{}")?.hasPrefix("page_read needs tabId.") == true)
+        #expect(stdinFailure(["page_read", "-"], #"{"tabId":"ABC","unknownKey":1}"#)?.hasPrefix("page_read has no argument unknownKey.") == true)
+        #expect(stdinFailure(["page_read", "-"], #"{"tabId":"ABC","offset":true}"#) == "offset must be a whole number.")
+        #expect(stdinFailure(["page_read", "-"], #"{"tabId":"ABC","offset":1.5}"#) == "offset must be a whole number.")
+        #expect(stdinFailure(["page_snapshot", "-"], #"{"tabId":"ABC","interactive":1}"#) == "interactive must be true or false.")
+        #expect(stdinFailure(["page_read", "-"], #"{"tabId":null}"#) == "tabId must be text.")
+    }
+
+    @Test func bridgeLaunchArgumentsGuardMalformedMCPEntry() {
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "/tmp/mcp.sock"]) == .connect(socketPath: "/tmp/mcp.sock"))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp"]) == .usage(MCPCommandLine.bridgeUsage))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", ""]) == .usage(MCPCommandLine.bridgeUsage))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--mcp", "/tmp/a.sock", "/tmp/b.sock"]) == .usage(MCPCommandLine.bridgeUsage))
+        #expect(MCPCommandLine.bridgeLaunch(arguments: []) == .notBridge)
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra"]) == .notBridge)
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--cli", "tools"]) == .notBridge)
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "ext+container:name=Work&url=https://example.com"]) == .notBridge)
+        #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--other", "--mcp"]) == .notBridge)
+    }
+
 }

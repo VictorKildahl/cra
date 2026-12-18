@@ -225,15 +225,26 @@ public enum MCPCommandLine {
         let properties = schema["properties"] as? [String: [String: Any]] ?? [:]
         var arguments: [String: Any] = [:]
         // `-`: one JSON object on stdin, for long text and JSON a shell would mangle.
-        if rest == ["-"] {
+        let fromStdin = rest == ["-"]
+        if fromStdin {
             guard let input = stdin(), !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 return .failure(Failure(message: "No arguments on stdin. `-` reads one JSON object: echo '{\"tabId\": \"…\"}' | cra \(first) -"))
             }
             rest = [input.trimmingCharacters(in: .whitespacesAndNewlines)]
         }
-        if rest.count == 1, rest[0].hasPrefix("{") {
+        if fromStdin || (rest.count == 1 && rest[0].hasPrefix("{")) {
             guard let object = try? JSONSerialization.jsonObject(with: Data(rest[0].utf8)) as? [String: Any] else {
                 return .failure(Failure(message: "The arguments aren't a JSON object."))
+            }
+            for key in object.keys.sorted() {
+                guard let property = properties[key] else {
+                    let guess = nearest(key, among: Array(properties.keys)).map { " Did you mean \($0)?" } ?? ""
+                    return .failure(Failure(message: "\(first) has no argument \(key).\(guess)\n\n" + usage(first)))
+                }
+                let type = property["type"] as? String ?? "string"
+                guard matchesJSONType(object[key]!, as: type) else {
+                    return .failure(Failure(message: "\(key) must be \(article(type, json: true))."))
+                }
             }
             arguments = object
         } else {
@@ -413,12 +424,34 @@ public enum MCPCommandLine {
         }
     }
 
-    private static func article(_ type: String) -> String {
+    /// Whether a value parsed by `JSONSerialization` matches the schema's JSON type.
+    /// `CFBooleanGetTypeID()` separates JSON booleans from numbers, which Foundation both bridges to `NSNumber`.
+    static func matchesJSONType(_ value: Any, as type: String) -> Bool {
+        switch type {
+        case "boolean":
+            guard let number = value as? NSNumber else { return false }
+            return CFGetTypeID(number) == CFBooleanGetTypeID()
+        case "integer":
+            guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return false }
+            return Int(exactly: number) != nil
+        case "number":
+            guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return false }
+            return number.doubleValue.isFinite
+        case "array":
+            return value is [Any]
+        case "object":
+            return value is [String: Any]
+        default:
+            return value is String
+        }
+    }
+
+    private static func article(_ type: String, json: Bool = false) -> String {
         switch type {
         case "integer": return "a whole number"
         case "number": return "a number"
         case "boolean": return "true or false"
-        case "array": return "a JSON array or a comma-separated list"
+        case "array": return json ? "a JSON array" : "a JSON array or a comma-separated list"
         case "object": return "a JSON object"
         default: return "text"
         }
@@ -780,5 +813,27 @@ public enum MCPCommandLine {
         }
         words.append(((parts.last ?? "") as NSString).deletingPathExtension)
         return words
+    }
+
+    // MARK: Bridge launch (`Cra --mcp <socket-path>`)
+
+    /// How `main.swift` handles `--mcp` launch arguments (`CommandLine.arguments`).
+    public enum BridgeLaunch: Equatable, Sendable {
+        /// Not a `--mcp` invocation; continue normal startup.
+        case notBridge
+        /// Valid `Cra --mcp <socket-path>`; connect the stdio bridge to that socket.
+        case connect(socketPath: String)
+        /// Malformed `--mcp` invocation (missing, empty, or extra arguments); print usage and exit 2.
+        case usage(String)
+    }
+
+    public static let bridgeUsage = "Usage: Cra --mcp <socket-path>"
+
+    /// Inspects `CommandLine.arguments` for `Cra --mcp`: rejects missing, empty, or extra arguments
+    /// instead of falling through to launch the desktop GUI.
+    public static func bridgeLaunch(arguments: [String]) -> BridgeLaunch {
+        guard arguments.count >= 2, arguments[1] == "--mcp" else { return .notBridge }
+        guard arguments.count == 3, !arguments[2].isEmpty else { return .usage(bridgeUsage) }
+        return .connect(socketPath: arguments[2])
     }
 }

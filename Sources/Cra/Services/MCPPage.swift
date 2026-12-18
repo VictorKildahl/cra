@@ -2049,6 +2049,11 @@ final class MCPPage {
     }
 
     private func wait(_ arguments: [String: Any], cdp: MCPCDP) async throws -> [String: Any] {
+        for key in ["text", "notText", "title", "url"] {
+            if let value = arguments[key] as? String, value.isEmpty {
+                throw MCPCDP.Failure(message: "\(key) must not be empty.")
+            }
+        }
         // A failed/cancelled wait must not permanently fence subsequent inspection of this tab.
         defer { pendingNavigation = nil }
         let literal = String(decoding: try JSONSerialization.data(withJSONObject: arguments), as: UTF8.self)

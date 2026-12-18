@@ -355,8 +355,10 @@ public enum MCPProtocol {
             }
         }
         if name == "page_wait" {
+            if let text = arguments["text"] as? String, text.isEmpty { return "text must not be empty." }
             if let notText = arguments["notText"] as? String, notText.isEmpty { return "notText must not be empty." }
             if let title = arguments["title"] as? String, title.isEmpty { return "title must not be empty." }
+            if let url = arguments["url"] as? String, url.isEmpty { return "url must not be empty." }
         }
         if name == "page_console" {
             if arguments["id"] != nil,

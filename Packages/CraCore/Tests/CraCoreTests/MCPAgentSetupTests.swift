@@ -184,6 +184,62 @@ struct MCPAgentSetupTests {
         #expect(MCPAgentSetup.state(of: entry, in: file, format: .codexTOML) == .current)
     }
 
+    @Test func codexUpdateSkipsClosingBracketsInsideStringLiteralsAndComments() throws {
+        let old = Data(#"""
+        [mcp_servers.cra]
+        command = "/tmp/cra/[wip/Cra"
+        args = [
+          "--mcp", # ignore ] in comment
+          '/tmp/cra/[literal]/mcp.sock',
+          "/tmp/cra/\"[escaped]\"\\]/mcp.sock",
+        ]
+        startup_timeout_sec = 20
+
+        [profiles.fast]
+        model = "x"
+        """#.utf8)
+        #expect(MCPAgentSetup.state(of: cra, in: old, format: .codexTOML) == .outdated)
+        let data = try MCPAgentSetup.adding(cra, to: old, format: .codexTOML)
+        #expect(String(decoding: data, as: UTF8.self) == """
+        [mcp_servers.cra]
+        command = "/Applications/Cra.app/Contents/MacOS/Cra"
+        args = ["--mcp", "\(cra.args[1])"]
+        startup_timeout_sec = 20
+
+        [profiles.fast]
+        model = "x"
+
+        """)
+        #expect(MCPAgentSetup.state(of: cra, in: data, format: .codexTOML) == .current)
+
+        // First line of a multi-line array containing `]` inside a string literal (and nested brackets) still skips to its real `]`.
+        let inlineStart = Data(#"""
+        [mcp_servers.cra]
+        command = "/Old/Cra"
+        args = ["/tmp/cra/[first]/mcp.sock",
+          ["nested"],
+          '--second',
+        ]
+        enabled = true
+
+        [mcp_servers.other]
+        command = "npx"
+        """#.utf8)
+        #expect(MCPAgentSetup.state(of: cra, in: inlineStart, format: .codexTOML) == .outdated)
+        let updated = try MCPAgentSetup.adding(cra, to: inlineStart, format: .codexTOML)
+        #expect(String(decoding: updated, as: UTF8.self) == """
+        [mcp_servers.cra]
+        command = "/Applications/Cra.app/Contents/MacOS/Cra"
+        args = ["--mcp", "\(cra.args[1])"]
+        enabled = true
+
+        [mcp_servers.other]
+        command = "npx"
+
+        """)
+        #expect(MCPAgentSetup.state(of: cra, in: updated, format: .codexTOML) == .current)
+    }
+
     @Test func codexRemovesTheTableAndItsSubtables() throws {
         let file = Data("""
         model = "x"
