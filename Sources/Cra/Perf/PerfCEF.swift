@@ -199,6 +199,7 @@ enum PerfCEF {
             guard last.map({ $0 != now }) ?? true else { return }
             last = now
             Perf.app(active: now.0, onScreen: now.1)
+            PerfRecorder.setPaused(!HitchMonitor.background && !now.0 && !now.1)
         }
         let center = NotificationCenter.default
         let marks: [(Notification.Name, String?)] = [

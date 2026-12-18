@@ -51,6 +51,7 @@ final class PerfRecorder: @unchecked Sendable {
     private let recordingStart = Perf.now()
     private var observer: MainLoopObserver?
     private var timer: DispatchSourceTimer?
+    private var timerSuspended = false
     private var processes = PerfProcessTable()
     private var processSampler = PerfProcessSampler()
     private var runaways = PerfRunawayWatch()
@@ -153,12 +154,38 @@ final class PerfRecorder: @unchecked Sendable {
         queue.async { [weak self] in self?.sampleProcesses() }
     }
 
+    /// Pauses periodic sampling, blackbox writes and the 2 Hz watchdog while Cra is hidden in the background.
+    static func setPaused(_ paused: Bool) {
+        shared?.setPaused(paused)
+    }
+
+    func setPaused(_ paused: Bool) {
+        observer?.setPaused(paused)
+        queue.async { [weak self] in self?.setTimerPaused(paused) }
+    }
+
+    private func setTimerPaused(_ paused: Bool) {
+        guard !stopped, let timer, paused != timerSuspended else { return }
+        if paused {
+            timer.suspend()
+            timerSuspended = true
+        } else {
+            timerSuspended = false
+            timer.resume()
+        }
+    }
+
     private func stop(clean: Bool) {
         guard !stopped else { return }
         stopped = true
         observer?.stop()
-        timer?.cancel()
         queue.sync {
+            if timerSuspended {
+                timer?.resume()
+                timerSuspended = false
+            }
+            timer?.cancel()
+            timer = nil
             guard writesFiles else { return }
             if clean {
                 pullObserver()
@@ -166,7 +193,7 @@ final class PerfRecorder: @unchecked Sendable {
                 history.lastSession = PerfPreviousSession(id: sessionID, launch: session.launch, startedAt: startedAt,
                                                           craVersion: session.craVersion, abnormal: false, endedAt: Date())
                 write(history, to: files.history, pretty: false)
-                write(buildReport(), to: files.blackBox)
+                write(buildReport(), to: files.blackBox, pretty: false)
             }
             try? FileManager.default.removeItem(at: files.marker)
         }
@@ -359,7 +386,7 @@ final class PerfRecorder: @unchecked Sendable {
         measured(\.filesNs) {
             pullObserver()
             history.record(lock.withLock { state.historySample() }, at: Date())
-            if writesFiles, samples % config.blackBoxEvery == 0 { write(buildReport(), to: files.blackBox) }
+            if writesFiles, samples % config.blackBoxEvery == 0 { write(buildReport(), to: files.blackBox, pretty: false) }
             if writesFiles, samples % config.historyEvery == 0 { write(history, to: files.history, pretty: false) }
         }
         if let sampler = Self.mainSampler {
