@@ -3447,6 +3447,9 @@ AX reads of Arc's windows, 1x window captures, and HID clicks while the Mac was 
   frontend for the panel or the picker once it reports `loadCompleted`, as DevToolsWindow::DoAction does.
 - [O] Sidebar: a Today tab on a developer-mode host (example.com) shows the host under its title; one on
   another host (httpbin.org) shows nothing.
+- [O live, Arc 1.177, 18 Dec 2026, 1x and 2x] With the same local page in both apps, the top of
+  the host's ink starts 17 pt below the title's in Arc (16.5 pt at 2x). Before the fix, the
+  measured offset in Cra was 18 pt (17.5 pt at 2x). Cra centers the two adjacent line boxes.
 
 ## Live sidebar blur (1 Nov 2026, issue #37)
 
