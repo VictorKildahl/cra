@@ -32,10 +32,14 @@ enum PerfCEF {
             guard let app else { return }
             let start = MainLoopObserver.threadCPU()
             samples += 1
-            if samples % 12 == 1 { readProcessSites(app, recorder) }
+            let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput) >= 60
+            if samples % 12 == 1, NSApp.isActive, !idle { readProcessSites(app, recorder) }
             recorder.tabs(tabCounts(app))
-            recorder.userIdle(CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput) >= 60)
-            if let browser = app.main?.currentBrowser, browser.isCreated, !browser.isClosed { readPage(browser, recorder) }
+            recorder.userIdle(idle)
+            if NSApp.isActive, !idle, app.main?.browsers.windowCovered != true,
+               let browser = app.main?.currentBrowser, browser.isCreated, !browser.isClosed, !browser.isLoading {
+                readPage(browser, recorder)
+            }
             recorder.addMainThreadCost(ns: MainLoopObserver.threadCPU() &- start)
         }
         observeApp(app)

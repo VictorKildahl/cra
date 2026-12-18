@@ -46,8 +46,9 @@ final class LiveScheduler: Scheduler {
         // handle is weak so it isn't kept alive by its own timer, and a handle nobody kept still
         // runs: only cancel() stops the work (a dropped `after` used to never fire).
         timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: repeats) { [weak handle] _ in
-            Task { @MainActor in if handle?.isCancelled != true { work() } }
+            MainActor.assumeIsolated { if handle?.isCancelled != true { work() } }
         }
+        timer?.tolerance = repeats ? min(interval * 0.2, 10) : min(interval * 0.1, 1)
         return handle
     }
 }

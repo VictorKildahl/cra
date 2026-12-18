@@ -242,23 +242,30 @@ extension SoftwareUpdater {
         runningBundle = (info?["CFBundleShortVersionString"] as? String).flatMap { short in
             (info?["CFBundleVersion"] as? String).map { InstalledBundle.Version(short: short, build: $0) }
         }
-        bundleCheck = clock.every(30) { [weak self] in self?.checkInstalledBundle() }
+        bundleCheck = clock.every(30) { [weak self] in
+            guard NSApp.isActive else { return }
+            self?.checkInstalledBundle()
+        }
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkInstalledBundle() }
         }
     }
 
-    /// Reads Cra.app's Info.plist on disk: every 30 s, when Cra comes forward, and at once when a page's
+    /// Reads Cra.app's Info.plist on disk: every 30 s while active, when Cra comes forward, and at once when a page's
     /// process ended (PerfCEF): one that can't start is how a replaced bundle shows itself first.
     func checkInstalledBundle() {
         guard let runningBundle else { return }
         let plist = Bundle.main.bundleURL.appendingPathComponent("Contents/Info.plist")
-        let onDisk = (try? Data(contentsOf: plist)).flatMap(InstalledBundle.Version.init(infoPlist:))
-        let version = InstalledBundle.replacement(running: runningBundle, onDisk: onDisk)
-        guard version != replacedBy else { return }
-        replacedBy = version
-        if let version {
-            CraLog.note("updater: Cra.app on disk is \(version) (\(onDisk?.build ?? "")), not this copy; restart offered")
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let onDisk = (try? Data(contentsOf: plist)).flatMap(InstalledBundle.Version.init(infoPlist:))
+            let version = InstalledBundle.replacement(running: runningBundle, onDisk: onDisk)
+            DispatchQueue.main.async {
+                guard let self, version != self.replacedBy else { return }
+                self.replacedBy = version
+                if let version {
+                    CraLog.note("updater: Cra.app on disk is \(version) (\(onDisk?.build ?? "")), not this copy; restart offered")
+                }
+            }
         }
     }
 

@@ -1992,10 +1992,17 @@ final class ShellView: NSView {
     /// The completed slide's page drift, so a transition-specific readout can identify its own slide.
     private(set) var lastSidebarSlidePageDrift: Int?
 
+    private static let samplesSidebarSlide: Bool = {
+        let env = ProcessInfo.processInfo.environment
+        return env["CRA_COMMAND_FILE"] != nil || env["CRA_SLIDE_LOG"] != nil
+    }()
+
     private func startSlideReadout() {
         slideSampler?.invalidate()
-        slidingPage = SidebarSlidePage()
+        slideSampler = nil
         lastSidebarSlidePageDrift = nil
+        guard Self.samplesSidebarSlide else { slidingPage = nil; return }
+        slidingPage = SidebarSlidePage()
         let timer = Timer(timeInterval: 1.0 / 240, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.sampleSlidingPage() }
         }
