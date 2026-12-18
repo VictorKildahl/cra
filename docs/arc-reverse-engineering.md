@@ -3192,6 +3192,10 @@ Request from a Cra user (DM, 31 Oct): "the split tabs being pinned, I also need 
   magnifier match Arc's to the pixel at 2x. Left as Cra's choice: typing or arrowing keeps it open after the
   pointer leaves (not observed in Arc); picking a tab in a closed folder leaves the folder closed without
   showing the tab under it (Arc keeps a closed folder's open tab visible; Cra's 29 Oct work on that isn't on main).
+- [O live, Arc 1.177, 18 Dec 2026] In 2x captures over a neutral #606062 page, the two settled rim pixels
+  measured grey levels 61 and 81. The search divider measured 59. Cra drew the same edges at 79 and 102
+  and the divider at 70. Dark mode now draws those three details at about 62, 82 and 59 in that setup.
+  The divider also measured 59 in both apps at 1x after the change.
 
 ## Solid themes, list scroller, now playing, many spaces (Arc 1.171, 31 Oct 2026, offline Arc, issues #28 #30–#33)
 

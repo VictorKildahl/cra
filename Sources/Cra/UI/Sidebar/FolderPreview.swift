@@ -461,7 +461,6 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
         empty.isHidden = true
         addSubview(empty)
         // Two half-point rims: a grey outline, a faint light line inside it.
-        highlight.strokeColor = NSColor(white: 1, alpha: 0.2).cgColor
         for rim in [outline, highlight] {
             rim.fillColor = nil
             rim.lineWidth = 0.5
@@ -485,6 +484,7 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
             shade.layer?.backgroundColor = FolderPreviewColors.shade.cgColor
             line.layer?.backgroundColor = FolderPreviewColors.hairline.cgColor
             outline.strokeColor = FolderPreviewColors.edge.cgColor
+            highlight.strokeColor = FolderPreviewColors.highlight.cgColor
         }
     }
 
@@ -662,6 +662,11 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let fill = shade.layer?.backgroundColor.flatMap { NSColor(cgColor: $0) }
             CraLog.note("folder preview tones \(label): fill=\(tone(fill)) text=\(tone(field.textColor))")
+            func ink(_ color: CGColor?) -> String {
+                guard let color, let rgb = NSColor(cgColor: color)?.usingColorSpace(.sRGB) else { return "none" }
+                return "\(Int((rgb.redComponent * 255).rounded()))/\(Int((rgb.alphaComponent * 100).rounded()))"
+            }
+            CraLog.note("folder preview trim \(label): edge=\(ink(outline.strokeColor)) highlight=\(ink(highlight.strokeColor)) separator=\(ink(line.layer?.backgroundColor))")
         }
     }
 
