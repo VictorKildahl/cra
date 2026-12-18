@@ -161,6 +161,17 @@ extension AppDelegate {
         if dict["floatingSidebar"] == "retitle" { main.floatingSidebar?.debugRetitle(); return true }
         // floatingSidebar=pressZoom: its green button pressed, as a click does (#1175).
         if dict["floatingSidebar"] == "pressZoom" { main.floatingSidebar?.trafficLights?.debugPressZoom(); return true }
+        // floatingSidebar=cancelOperation: Esc as AppKit gives it to the sidebar's panel when the panel has the keyboard
+        // (after a click in it), cancelOperation: then keyDown:; a test copy behind other apps never has a key window (#1938).
+        if dict["floatingSidebar"] == "cancelOperation", let panel = main.floatingSidebar?.panelWindow {
+            panel.cancelOperation(nil)
+            if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                        windowNumber: panel.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+                                        isARepeat: false, keyCode: 53) {
+                panel.keyDown(with: e)
+            }
+            return true
+        }
         if dict["floatingSidebar"] == "release" { main.floatingSidebar?.heldOut = false; return true }
         // floatingPanels=<label>: the floating sidebar panels (sidebar and shadow) Cra still holds, in every window,
         // hidden or not: "floating panels <label>: live=<n> visible=<n>" (#1927: a closed window's stayed alive).

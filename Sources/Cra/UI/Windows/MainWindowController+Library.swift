@@ -309,9 +309,10 @@ extension MainWindowController {
                                               revealedByKey: FloatingSidebarKeepOut.revealHolds(since: self?.floatingRevealedAt, now: Date(),
                                                                                                 pointer: f?.pointer ?? NSEvent.mouseLocation,
                                                                                                 panelFrame: f?.panelWindow?.frame),
-                                              // A popover from it (Change Space Icon…'s picker) lies partly beside it (#1487).
+                                              // A popover from it (Change Space Icon…'s picker) lies partly beside it (#1487), and so
+                                              // does the narrow header's ••• (#1939, Arc keeps the sidebar out until it closes).
                                               popoverOpen: f?.panelWindow?.childWindows?.contains {
-                                                  $0.isVisible && NSStringFromClass(type(of: $0)) == "_NSPopoverWindow"
+                                                  $0.isVisible && ($0 is SidebarMorePanel || NSStringFromClass(type(of: $0)) == "_NSPopoverWindow")
                                               } == true,
                                               // A sheet on the window (Delete Live Folder's confirmation) keeps it under the dim (#1519).
                                               sheetOpen: f?.sheetUp == true)

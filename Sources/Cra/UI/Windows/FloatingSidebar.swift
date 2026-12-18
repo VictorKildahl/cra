@@ -1787,6 +1787,22 @@ final class FloatingSidebarPanel: FloatingSidebarPanelBase {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
+    /// Esc with the panel key (after any click in the sidebar) is the browser window's, as it is with the sidebar docked
+    /// (#1938): NSPanel's own cancelOperation: closes the panel by its close button, which is the browser window's
+    /// (FloatingTrafficLights), so Esc on the ••• or the site control center closed the whole window. macOS 27 sends
+    /// the window's Esc to keyDown: and no longer turns it into cancelOperation: (CraWindow), so both come here.
+    override func cancelOperation(_ sender: Any?) {
+        if let parent { parent.cancelOperation(sender) }
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53, event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock).isEmpty {
+            cancelOperation(nil)
+            return
+        }
+        super.keyDown(with: event)
+    }
+
     /// The panel carries the browser window's traffic lights (FloatingTrafficLights), so they answer for that window, as
     /// Apple's apps draw it: in colour while it is the window in use and grey while it isn't, whether or not the sidebar
     /// has the keyboard. They were grey until an empty click in the sidebar made the panel key and turned them red

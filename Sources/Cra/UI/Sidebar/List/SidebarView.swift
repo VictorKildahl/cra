@@ -57,6 +57,8 @@ final class SidebarView: NSView {
     var debugMoreRows: [String] { topBar.debugMoreRows }
     /// Opens the narrow header's ••• as a click does; false when the header isn't narrow (no •••).
     func debugOpenMore() -> Bool { topBar.debugOpenMore() }
+    /// Scenarios (#1938): whether the narrow header's ••• is open.
+    var debugMoreShown: Bool { topBar.debugMoreShown }
     /// Scenarios (#1671): where the header's button for <key> (back, forward, reload, toggle…) is, a screen rect.
     func debugHeaderButtonFrameOnScreen(_ key: String) -> NSRect? { topBar.debugButtonFrameOnScreen(key) }
 
@@ -1280,6 +1282,8 @@ final class SidebarTopBarView: NSView {
         guard let b = buttons[key], !b.isHiddenOrHasHiddenAncestor, let window else { return nil }
         return window.convertToScreen(b.convert(b.bounds, to: nil))
     }
+
+    var debugMoreShown: Bool { morePanel != nil }
 
     func debugOpenMore() -> Bool {
         guard buttons["more"] != nil else { return false }
