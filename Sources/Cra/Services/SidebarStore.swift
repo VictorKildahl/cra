@@ -44,13 +44,15 @@ final class SidebarStore {
 
     private(set) var archive: [ArchivedItem] = [] {
         didSet {
-            archiveChanged = true
+            archiveChanged = true; archiveVersion &+= 1
             // An entry that leaves the archive (overflow, Remove, Clear, browsing data, auto-archive passes) takes its
             // "closed while unselected" mark with it (#1133).
             if !closedWhileUnselected.isEmpty { closedWhileUnselected.formIntersection(archive.lazy.map(\.id)) }
         }
     }
 
+    @ObservationIgnored private(set) var archiveVersion = 0
+    @ObservationIgnored private(set) var historyVersion = 0
     /// archive.json is by far the largest file; it is written only when the archive changed.
     @ObservationIgnored private var archiveChanged = false
 
@@ -80,7 +82,7 @@ final class SidebarStore {
 
     @ObservationIgnored var fiveSecondPreviewsChanged: (Bool) -> Void = { _ in }
 
-    private(set) var history: [String: HistoryEntry] = [:]
+    private(set) var history: [String: HistoryEntry] = [:] { didSet { historyVersion &+= 1 } }
 
     private(set) var ranking = RankingData()
 
@@ -164,15 +166,10 @@ final class SidebarStore {
     // MARK: Persistence
 
     private let sidebarFile = JSONStore<SidebarDocument>("sidebar.json")
-
     private let archiveFile = JSONStore<[ArchivedItem]>("archive.json")
-
     private let prefsStore = JSONStore<WindowPrefs>("windows.json")
-
     private let settingsStore = JSONStore<AppSettings>("settings.json")
-
     private let historyFile = JSONStore<[HistoryEntry]>("history.json")
-
     private let rankingFile = JSONStore<RankingData>("commandbar.json")
 
     /// Every date the store stamps or compares (AppComposition passes the app's clock).

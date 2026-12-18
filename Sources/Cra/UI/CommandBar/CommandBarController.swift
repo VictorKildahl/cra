@@ -144,9 +144,11 @@ extension CommandBarController {
 
     func open(mode: CommandBarMode, prefill: String?, group: UUID? = nil) {
         openings += 1
-        engine.resetIndex()
-        // Its keys are built off the main thread while the bar comes up (#617).
-        engine.prepareIndex()
+        let hasPrefill = !(prefill?.trimmingCharacters(in: .whitespaces).isEmpty ?? true)
+        engine.beginSession(spaceShown: spaceShown, prepareAsync: !hasPrefill) { [weak self] in
+            guard let self, self.isOpen else { return }
+            self.relist()
+        }
         searchEngineWatcher?.cancel()
         searchEngineWatcher = engine.watchSearchEngines { [weak self] in self?.relist() }
         self.mode = mode
@@ -595,7 +597,7 @@ extension CommandBarController {
         scope = nil
         searchEngineWatcher?.cancel()
         searchEngineWatcher = nil
-        engine.resetIndex()
+        engine.endSession()
         onClose()
     }
 }

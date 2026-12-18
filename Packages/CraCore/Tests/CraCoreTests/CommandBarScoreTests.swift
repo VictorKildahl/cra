@@ -70,6 +70,33 @@ struct CommandBarScoreTests {
         #expect(CommandBarScore.score("café", accented) == 100 && CommandBarScore.score("crè", accented) == 85)
         #expect(CommandBarScore.score("line", key("first\r\nline", "", "")) == CommandBarScore.stringScore("line", key("first\r\nline", "", "")))
     }
+
+    @Test func canNarrowPreservesEveryMatch() {
+        #expect(CommandBarScore.canNarrow(from: "g", to: "g"))
+        #expect(CommandBarScore.canNarrow(from: "g", to: "gi"))
+        // Crossing from <3 to >=3 turns fuzzy matching on and cannot reuse prior hits.
+        #expect(!CommandBarScore.canNarrow(from: "gi", to: "git"))
+        #expect(CommandBarScore.canNarrow(from: "git", to: "gith"))
+        #expect(CommandBarScore.canNarrow(from: "gith", to: "github"))
+        #expect(!CommandBarScore.canNarrow(from: "git", to: "git hub"))
+        #expect(!CommandBarScore.canNarrow(from: "git hub", to: "git hubx"))
+        #expect(!CommandBarScore.canNarrow(from: "café", to: "caféx"))
+
+        let corpus = [
+            key("GitHub - Build software", "github.com/home", "github.com"),
+            key("g-i-t fuzzy title", "example.com/1", "example.com"),
+            key("React Hooks Guide", "react.dev/hooks", "react.dev"),
+            key("GitLab Pipelines", "gitlab.com/ci", "www.gitlab.com"),
+            key("Café Crème", "cafe.example/menu", "cafe.example"),
+        ]
+        for (prev, next) in [("g", "gi"), ("git", "gith"), ("gith", "githu"), ("rea", "reac")] {
+            #expect(CommandBarScore.canNarrow(from: prev, to: next))
+            let prevHits = corpus.indices.filter { CommandBarScore.score(prev, corpus[$0]) > 0 }
+            let narrowed = prevHits.filter { CommandBarScore.score(next, corpus[$0]) > 0 }
+            let full = corpus.indices.filter { CommandBarScore.score(next, corpus[$0]) > 0 }
+            #expect(narrowed == full, "narrowed \(prev) -> \(next) matches full scan")
+        }
+    }
 }
 
 /// A small seeded generator, so the random pairs are the same every run.
