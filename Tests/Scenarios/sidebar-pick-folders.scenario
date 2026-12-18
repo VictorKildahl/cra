@@ -20,9 +20,12 @@ cra://debug?clickRow=F0000000-0000-0000-0000-000000000002&mods=1048576
 wait 0.5
 cra://debug?picks=play
 expect-log picks play: 3 folder:Play, folder:Work, \S*n=t1$
-# A picked folder's row draws the picks' fill, as a picked tab's does; a row not picked draws none.
+# A picked folder's row draws Arc's pick fill, as a picked tab's does, and the open tab keeps its white (Victor decided
+# 18 Dec to match Arc: picks drew the open tab's white); a row not picked draws none.
 cra://debug?rowLook=F0000000-0000-0000-0000-000000000001&label=work
-expect-log row look work: fill=selected 
+expect-log row look work: fill=picked 
+cra://debug?rowLook=B0000000-0000-0000-0000-000000000101&label=open
+expect-log row look open: fill=selected 
 cra://debug?rowLook=B0000000-0000-0000-0000-000000000002&label=two
 expect-log row look two: fill=clear 
 # The same menu on a picked folder as on a picked tab: Arc's for tabs with folders among them.
@@ -69,5 +72,7 @@ cra://debug?clickRow=B0000000-0000-0000-0000-000000000001&mods=1048576
 wait 0.5
 cra://debug?picks=delete
 expect-log picks delete: 2 folder:Play, \S*n=t2$
+cra://debug?rowLook=B0000000-0000-0000-0000-000000000102&label=pickedtab
+expect-log row look pickedtab: fill=picked 
 cra://debug?folderMenu=1&keep=1&label=delete&run=Delete
 expect-log folder menu delete ran Delete: pinned: n=p2 n=p1 - today: n=t1 open: n=p1$

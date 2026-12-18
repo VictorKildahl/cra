@@ -1,0 +1,9 @@
+# The site address and the title form a compact pair inside a developer-mode tab's ring.
+budget rss=750 stalls50=15
+port 47124
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true}
+cra://open?url=${WEBKIT}/page.html?n=subtitle-spacing
+expect-log loaded localhost \(HTTP 200\)
+cra://debug?developerRow=subtitle-spacing
+expect-log developer row subtitle-spacing: row=40 subtitle=shown inside=1 ring=1$
+snapshot TabRowView sidebar-tab-subtitle-spacing

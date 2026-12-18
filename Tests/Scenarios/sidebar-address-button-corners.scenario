@@ -1,0 +1,13 @@
+# The address button hover fill has the measured corner curve.
+budget rss=750 stalls50=15
+port 47124
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false}
+cra://debug?windowSize=1100x580
+cra://open?url=${PAGE}?n=address-feedback
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?urlFieldHover=1
+expect-log url field: copyURL siteControls$
+cra://debug?hoverPointer=301,64
+cra://debug?hovered=site-control-center
+expect-log hovered site-control-center: .*SidebarGlyphButton@301,64
+snapshot SidebarURLPill sidebar-address-button-corners

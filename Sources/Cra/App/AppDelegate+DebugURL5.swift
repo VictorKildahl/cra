@@ -84,6 +84,23 @@ extension AppDelegate {
         }
         // Opens what normally needs a pointer or a held key, for screenshots.
         if let v = dict["downloads"] { main.sidebarUI.downloadsListOpen = v == "1"; return true }
+        // downloadsHover=1|0: the pointer on the Library button or off it, as its tracking area tells the downloads list (#1747).
+        if let v = dict["downloadsHover"] {
+            main.sidebarUI.libraryHovered = v == "1"
+            main.sidebarUI.downloadsHoverChanged()
+            return true
+        }
+        // downloadsFolderFile=<name>: a file (a folder for a name ending in "/") in a test run's Downloads folder, as another
+        // app leaves one; =-<name> deletes it (#1747). downloadsHide=<name>: Hide from Cra on the hover list's row of that name.
+        if let name = dict["downloadsFolderFile"] { DownloadsFolderWatcher.writeTestFile(named: name); return true }
+        if let name = dict["downloadsHide"] {
+            guard let row = DownloadHistory.shared.recent().first(where: { $0.name == name }) else {
+                CraLog.note("downloads hide \(name): no such row"); return true
+            }
+            DownloadHistory.shared.hide(row)
+            CraLog.note("downloads hide \(name): hidden")
+            return true
+        }
         // downloadDestination=cancel: the downloads CRA_TEST_HOLD_DOWNLOAD_DESTINATION held answered as
         // a save panel's Cancel is (#491); =save&path=<file>: as a panel that saved there (#1091).
         if dict["downloadDestination"] == "cancel" { DownloadDestinations.debugAnswerHeld(nil); return true }
@@ -179,10 +196,12 @@ extension AppDelegate {
             CraLog.note("library downloads \(label): \(rows.joined(separator: " | "))")
             return true
         }
-        // downloadsList=<label>: the hover list's rows, oldest first, screenshots marked (Arc's Library button).
+        // downloadsList=<label>: the hover list's rows, oldest first, screenshots and the Downloads folder's files marked
+        // (Arc's Library button); &incognito=1: an incognito window's.
         if let label = dict["downloadsList"] {
-            let rows = DownloadHistory.shared.recent().map { row -> String in
+            let rows = DownloadHistory.shared.recent(incognito: dict["incognito"] == "1").map { row -> String in
                 if case .finished(let e) = row, DownloadHistory.shared.isScreenshot(e) { return "screenshot:" + row.name }
+                if case .finished(let e) = row, DownloadHistory.shared.isFolderFile(e) { return "folder:" + row.name }
                 return row.name
             }
             CraLog.note("downloads list \(label): \(rows.joined(separator: " | "))")

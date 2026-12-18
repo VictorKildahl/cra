@@ -2399,11 +2399,16 @@ the arm64 slice. [O] = observed, [I] = inferred.
 - [O] Row 2: the URL pill spans x 8…338 (8 pt in from both sides of a 347 pt sidebar), y 46…81 (36 pt), corner
   radius ≈10, fill ≈5% black over the light theme. It shows only the host ("youtube.com", no lock or globe):
   AX static text at x 20, 13 pt regular (ink 77 pt wide, the width of SF 13 regular). Favorites start at y 90.
+- [O live, Arc 1.177, 18 Dec 2026, 1x and 2x] Copy URL and Site Control Center have 28 pt
+  hover fills. The 2x outline fits a 9 pt continuous corner.
 - [O] Glyph tones, light theme: app in the background, every header glyph ≈22% black. App active (Victor's
   screenshot), enabled glyphs ≈59% black, disabled ← → ≈24%, host text ≈87%.
 - [O] Victor's screenshot of the active window shows accessories at the pill's right end: pinned extensions
   (1Password, a purple "D"), a link glyph and a slider-square glyph, about 29 pt apart, the last ~19 pt from the
   pill's edge. In the background capture none of them exist in the AX tree.
+- [O live, Arc 1.177, 18 Dec 2026] While held, Site Control Center's 2x glyph shrinks from about
+  32 to 30 px with its hover fill. Copy URL at 1x shrinks from 15 to 14 px, while its fill goes
+  from 28 to 26 pt. The press scales the whole drawing about the button's centre.
 - [I] They appear while the header is hovered: the binary has `isHeaderViewHovered`, `isSidebarHovered`,
   `CopyLinkContentView` and `SiteControlCenter*` types (`Arc.SidebarHeaderView`, `URLField`,
   `shouldDisplayURLField`). Their show/hide timing was not recorded, and the dark theme was not measured.
@@ -2744,6 +2749,14 @@ iconOffsetXAnimator, iconBounceAnimator, lazy g / vx0 / vy0 / projectileMotionDu
   in over ~0.18 s. Closes ~0.07 s after the pointer leaves: rows gone within ~0.05 s (bottom first), the fade
   out over ~0.13 s. Arc's own "View Library ⇧⌘L" tooltip shows meanwhile (beside the button, see "Space dock
   tooltip").
+- Not only Arc's own downloads ([O live] Arc 1.177.0, 18 Dec 2026, #1747; files made in ~/Downloads from Terminal,
+  the hover list read after each): whatever is at the top level of the Downloads folder joins the list, newest first
+  by the date it last changed (a file made just now but dated 2024 never showed; one created in 2024 and changed just
+  now showed as "4 seconds ago"). A folder shows as itself with a folder icon, the files in it don't. Names starting
+  with a dot and Chrome's `.crdownload` don't show; Firefox's `.part` and Safari's `.download` do. Library ▸ Downloads
+  doesn't list them, only the hover list. A file 12 hours old showed; the oldest that shows was not measured. Cra:
+  `DownloadsFolderFeed` (CraCore) and `DownloadsFolderWatcher`, the folder first read on the first hover or Library
+  opened, never at launch (#757); scenario `downloads-tray-folder-files`.
 - Cra: DownloadsTray / DownloadsTrayMask (sidebar), DownloadHistory (downloads.json). The mask must be a single
   GeometryReader gradient: fixed-height layers in it raised the sidebar's minimum height and the window grew.
 
@@ -3447,6 +3460,9 @@ AX reads of Arc's windows, 1x window captures, and HID clicks while the Mac was 
   frontend for the panel or the picker once it reports `loadCompleted`, as DevToolsWindow::DoAction does.
 - [O] Sidebar: a Today tab on a developer-mode host (example.com) shows the host under its title; one on
   another host (httpbin.org) shows nothing.
+- [O live, Arc 1.177, 18 Dec 2026, 1x and 2x] With the same local page in both apps, the top of
+  the host's ink starts 17 pt below the title's in Arc (16.5 pt at 2x). Before the fix, the
+  measured offset in Cra was 18 pt (17.5 pt at 2x). Cra centers the two adjacent line boxes.
 
 ## Live sidebar blur (1 Nov 2026, issue #37)
 
