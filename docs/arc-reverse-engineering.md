@@ -2916,6 +2916,12 @@ Library button's hover list (downloads) and its click (the archive) showed diffe
   "Search Downloads…"), Filter button 73×36 at x 336; day headers ("Today", 13 pt semibold, x 124); rows 56 pt apart:
   24 pt icon tile at x 130, title at x 164 in 14 pt, URL under it in 12 pt. Empty Downloads page: a download glyph,
   "Nothing here yet!", "Come back after you've found some cool stuff to save."
+- [O AX and 2x capture, Arc 1.177, 18 Dec 2026] Media: a 304 pt column has 132 pt tiles with 12 pt side
+  margins, 16 pt between columns and 8 pt between rows. The first tile starts 14 pt below Search. A full-width
+  picture is 106 pt wide, with a white 4 pt rim outside it. The video triangle has about 18×20 pt of ink.
+  The tile contour matches a continuous 12 pt corner at 2x, and the rim rounds by about 2 pt.
+  In a 1282×837 window the viewport runs from x 112 to 416 and y 56 to the bottom. The grid leaves 4 pt
+  above the first tile and after the last row, with the 8 pt gap only between rows.
 - [O, Arc 1.177, 17 Dec 2026, 2x] The search prompt starts 44 pt into the field and matches 14 pt medium text.
   The magnifier and Filter circle occupy 30×29 and 30×30 px of ink respectively, matching 15 pt SF Symbols within
   one pixel. In the 73 pt Filter button, the label's ink ends about 10.5 pt from the trailing edge on both pages.
