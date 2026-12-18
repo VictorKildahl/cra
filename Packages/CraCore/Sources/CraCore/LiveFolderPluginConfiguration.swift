@@ -59,3 +59,10 @@ public struct LiveFolderPluginConfiguration: Codable, Equatable {
         return group.choices.first(where: { $0.enabledByDefault == true })?.id ?? group.choices.first?.id
     }
 }
+
+extension LiveFolderPluginConfiguration {
+    /// Whether a refresh asks the plugin for its sign-in link and labels first. Once they're known a routine poll skips
+    /// the call; a forced refresh (the folder's settings or filters just changed) asks again, since the labels depend
+    /// on them: a GitLab server's address, a GitHub enterprise's name.
+    public func readsSignIn(force: Bool) -> Bool { signIn == nil || force }
+}

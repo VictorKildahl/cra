@@ -446,7 +446,9 @@ extension SidebarDocument {
                 s.timeLastActiveAt = nil
                 s.focusTabID = nil
                 doc.items[i].data = .split(s)
-            case .folder, .container: break
+            case .folder:
+                doc.items[i].liveFolder?.lastFetch = nil
+            case .container: break
             }
         }
         return doc
