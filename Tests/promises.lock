@@ -4045,6 +4045,7 @@
 #1911  Packages/CraCore/Tests/CraCoreTests/BoostPickerTests.swift::outlinesUndoBoostSize  2dda1b4c7735
 #1911  Tests/Scenarios/zap-boost-size-outline.scenario  1ae44a0cc81f
 #1913  Tests/StoreTests.swift::diaProfiles  65e36fb21675
+#1927  Tests/Scenarios/floating-sidebar-panels-close-with-window.scenario  1dbab52bd34e
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

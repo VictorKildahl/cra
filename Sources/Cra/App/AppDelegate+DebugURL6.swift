@@ -162,6 +162,13 @@ extension AppDelegate {
         // floatingSidebar=pressZoom: its green button pressed, as a click does (#1175).
         if dict["floatingSidebar"] == "pressZoom" { main.floatingSidebar?.trafficLights?.debugPressZoom(); return true }
         if dict["floatingSidebar"] == "release" { main.floatingSidebar?.heldOut = false; return true }
+        // floatingPanels=<label>: the floating sidebar panels (sidebar and shadow) Cra still holds, in every window,
+        // hidden or not: "floating panels <label>: live=<n> visible=<n>" (#1927: a closed window's stayed alive).
+        if let label = dict["floatingPanels"] {
+            let panels = NSApp.windows.filter { $0 is FloatingSidebarPanelBase }
+            NSLog("Cra floating panels %@: live=%ld visible=%ld", label, panels.count, panels.filter(\.isVisible).count)
+            return true
+        }
         // floatingSidebar=pointerAway: the pointer left it, as the poll would find, so it goes unless something
         // keeps it out (FloatingSidebarKeepOut: its address being edited, #691).
         if dict["floatingSidebar"] == "pointerAway" { main.floatingSidebar?.requestAutomaticHide(); return true }
