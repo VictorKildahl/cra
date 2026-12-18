@@ -735,6 +735,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     var creationDone: ((UUID) -> Void)?
 
+    /// The Create Space pressed on the page that is up, while its animation plays: only the end of that
+    /// press's animation makes the space, and leaving the page makes it at once.
+    var creationCommit: UUID?
+
     // A swipe back on the page (SpaceCreationSwipe).
     var creationSwiping = false
 

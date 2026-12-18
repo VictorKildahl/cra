@@ -1319,9 +1319,14 @@ extension MainWindowController {
         (shell.sidebarHost as? SidebarView)?.closeSpaceCreationPopovers()
     }
 
-    /// Cancel, Escape, or another space picked: the space it was opened on comes back as it was.
+    /// Cancel, Escape, or another space picked: the space it was opened on comes back as it was. Once
+    /// Create Space was pressed the page is past that: the space is made, and the window stays where it is.
     func cancelSpaceCreation() {
         guard sidebarUI.spaceCreation != nil else { return }
+        if let commit = creationCommit {
+            CraLog.note("space creation left during Create Space: the space is made, and the window does not switch to it")
+            return finishSpaceCreation(commit, focus: false)
+        }
         closeCreationPanels()
         if let origin = creationOrigin { store.endThemePreview(forSpace: origin, keep: false) }
         creationOrigin = nil
@@ -1335,15 +1340,21 @@ extension MainWindowController {
     /// Create Space: Arc's animation plays, then the space is made in this window, on the draft's
     /// theme and profile, and shown.
     func commitSpaceCreation() {
-        guard let draft = sidebarUI.spaceCreation, draft.canCreate, creationOrigin != nil else { return }
+        guard let draft = sidebarUI.spaceCreation, draft.canCreate, creationOrigin != nil, creationCommit == nil else { return }
         closeCreationPanels()
-        guard let sidebar = shell.sidebarHost as? SidebarView else { return finishSpaceCreation() }
-        sidebar.playSpaceCreation(icon: draft.icon) { [weak self] in self?.finishSpaceCreation() }
+        let commit = UUID()
+        creationCommit = commit
+        guard let sidebar = shell.sidebarHost as? SidebarView else { return finishSpaceCreation(commit) }
+        sidebar.playSpaceCreation(icon: draft.icon) { [weak self] in self?.finishSpaceCreation(commit) }
     }
 
-    private func finishSpaceCreation() {
-        guard let draft = sidebarUI.spaceCreation, let origin = creationOrigin else { return }
+    /// `commit`'s space is made: at the end of its animation, shown in this window, or when the page is
+    /// left before that end (`focus` false). The late end of an earlier Create Space's animation, whose
+    /// space was made as its page was left, makes nothing: not a page opened since.
+    private func finishSpaceCreation(_ commit: UUID, focus: Bool = true) {
+        guard commit == creationCommit, let draft = sidebarUI.spaceCreation, let origin = creationOrigin else { return }
         let done = creationDone
+        creationCommit = nil
         store.endThemePreview(forSpace: origin, keep: false)
         creationOrigin = nil
         creationDone = nil
@@ -1352,10 +1363,11 @@ extension MainWindowController {
                                    theme: draft.theme, focus: false).id
         if let profile = draft.profile { store.setProfile(profile, forSpace: id) }
         store.setSearchEngine(draft.searchEngine, forSpace: id)
-        // In this window, whichever one is active.
-        store.focusSpace(id, window: windowID)
+        // In this window, whichever one is active; left for another space, the page in front takes the keys back.
+        if focus { store.focusSpace(id, window: windowID) }
         store.windowsMakingSpace.remove(windowID)
         sidebarUI.spaceCreation = nil
+        if !focus { currentBrowser?.setFocused(true) }
         CraLog.note("space creation made \"\(draft.createdTitle)\" on \(draft.profile == nil ? "Default" : "a profile"), theme \(draft.themeChosen ? "chosen" : "as opened"), search \(store.space(id)?.searchEngine ?? "default")")
         done?(id)
     }
