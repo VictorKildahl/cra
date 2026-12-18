@@ -209,9 +209,16 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
     // MARK: Model
 
     func apply(_ m: NowPlayingCardModel) {
-        guard m != model else { return }
+        let change = NowPlayingIsland.change(from: model, to: m)
+        guard change != .none else { return }
         let old = model
         model = m
+        // The poll's read every 2 s moved only the time: the progress row follows, and the colours and the window's
+        // layout stay as they are.
+        guard change == .all else {
+            tick(now: Date().timeIntervalSinceReferenceDate)
+            return
+        }
         let name = NowPlayingIsland.title(m.media, tabTitle: m.title)
         title.stringValue = name
         artist.stringValue = m.media?.artist ?? ""

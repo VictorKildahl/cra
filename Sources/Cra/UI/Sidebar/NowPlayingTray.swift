@@ -671,7 +671,7 @@ final class NowPlayingTrayView: NSView {
     }
 }
 
-struct NowPlayingCardModel: Equatable {
+struct NowPlayingCardModel: Equatable, NowPlayingIslandModel {
     var title: String
     var icon: NSImage?
     var playing: Bool
