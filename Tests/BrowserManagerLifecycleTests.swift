@@ -1017,6 +1017,8 @@ enum BrowserManagerLifecycleTests {
                                                 scale: 2, scrollbarWidth: 0, canvas: "#FFFFFF")
         expect(blankCanvas?.hex == "#FFFFFF" && blankCanvas?.painted == false,
                "all-canvas frame reports unpainted so canvas retry runs")
+    }
+
     private static func snapshotMemoryAndFreshnessCase() async {
         let clock = ManualScheduler()
         let store = SidebarStore()
