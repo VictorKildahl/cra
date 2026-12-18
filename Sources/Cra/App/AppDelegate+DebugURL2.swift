@@ -852,6 +852,13 @@ extension AppDelegate {
         // importList=<label> (#1917): the import window goes to its browser step and logs the cards in order, "*" after
         // the ones that can be imported.
         if let label = dict["importList"] { CraLog.note("import list \(label): \(main.debugImportList())"); return true }
+        // importDefaultBrowser=show|continue|read (#1962): the onboarding's default browser step, its Continue with
+        // nothing ticked that asks macOS (the press that restarted the Dock before), then
+        // "import default browser <action>: step=… applying=… error=…".
+        if let action = dict["importDefaultBrowser"] {
+            CraLog.note("import default browser \(action): \(main.debugImportDefaultBrowserStep(action))")
+            return true
+        }
         // newTabRow=<label> (#788): "new tab row <label>: fill=… ink=… lifted=… hovered=…", how the sidebar's New Tab
         // row draws now (NewTabRowView.debugLook).
         if let label = dict["newTabRow"] {

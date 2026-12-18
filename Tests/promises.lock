@@ -4110,6 +4110,9 @@
 #1955  Packages/CraCore/Tests/CraCoreTests/CommandPeriodKeyTests.swift::aRealEscStaysEsc  b79f15b0d646
 #1955  Tests/BrowserManagerLifecycleTests.swift::commandPeriodFromPageCase  2b9960567a88
 #1955  Tests/Scenarios/window-fullscreen-command-period.scenario  e54791ee4f38
+#1962  Packages/CraCore/Tests/CraCoreTests/DockTilesTests.swift::craIsInTheDockWhenATileHasItsBundleID  d43d21e2b63a
+#1962  Packages/CraCore/Tests/CraCoreTests/DockTilesTests.swift::craNeverRewritesOrRestartsTheDock  512cc75543a8
+#1962  Tests/Scenarios/onboarding-no-dock-restart.scenario  6f449d8ef99a
 #1964  Packages/CraCore/Tests/CraCoreTests/MaxMasterSwitchTests.swift::enableMaxSaysWhyMaxCantTurnOn  24162dc51003
 #1964  Packages/CraCore/Tests/CraCoreTests/MaxMasterSwitchTests.swift::withAppleIntelligenceTheFooterSaysWhereItRuns  46843aca2f6f
 #1964  Tests/Scenarios/settings-max-reason.scenario  5025255116b0

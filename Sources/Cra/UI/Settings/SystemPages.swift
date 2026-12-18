@@ -10,7 +10,6 @@ import SwiftUI
 struct SystemAboutPage: View {
     let actions: SettingsActions
     @Environment(SidebarStore.self) private var store
-    @State private var error: String?
     private let system = SystemIntegration.shared
     private static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
 
@@ -83,13 +82,12 @@ struct SystemAboutPage: View {
             // before quitting) and Advanced (window dragging) rows with Dia's onboarding Dock question.
             SettingsHeader("Opening and quitting").padding(.top, 20)
             SettingsFeatureCard {
+                // Read only: Cra never rewrites or restarts the Dock (#1962), so the Dock's own Keep in Dock adds it.
                 SettingsPlainRow("Dock",
-                                 detail: system.isInDock ? "Cra is in the Dock." : "Keep Cra in the Dock to open it with one click.",
+                                 detail: system.isInDock ? "Cra is in the Dock." : DockTiles.keepInDockHint,
                                  trailing: {
                     if system.isInDock {
                         Label("In the Dock", systemImage: "checkmark.circle.fill").font(.system(size: 13)).foregroundStyle(.secondary)
-                    } else {
-                        Button("Add to Dock") { if !system.addToDock() { error = "Cra could not be added to the Dock." } }
                     }
                 })
                 SettingsCardDivider()
@@ -112,7 +110,6 @@ struct SystemAboutPage: View {
                                   detail: "⌘Q closes Cra’s windows and pages but leaves it running in the menu bar, so \(newLittleWindow) opens a Little Window at once. Quit it from the menu bar.",
                                   isOn: $store.settings.keepInMenuBar)
             }
-            if let error { SettingsFootnote(error).foregroundStyle(.red) }
 
             // Arc's Advanced buttons.
             HStack(spacing: 16) {

@@ -198,7 +198,6 @@ extension SettingsIndex {
         SettingsEntry(tab: .system, page: .about, section: "Updates", title: "Download Cra …", detail: "", marked: false),
         SettingsEntry(tab: .system, page: .about, section: "", title: "Opening and quitting", detail: "", marked: true),
         SettingsEntry(tab: .system, page: .about, section: "Opening and quitting", title: "Dock", detail: "", marked: true),
-        SettingsEntry(tab: .system, page: .about, section: "Opening and quitting", title: "Add to Dock", detail: "", marked: false),
         SettingsEntry(tab: .system, page: .about, section: "Opening and quitting", title: "Allow window dragging from the top of webpages", detail: "A drag near the top of a page moves the window, as in Arc.", marked: true),
         SettingsEntry(tab: .system, page: .about, section: "Opening and quitting", title: "Warn before quitting", detail: "", marked: true),
         SettingsEntry(tab: .system, page: .about, section: "Opening and quitting", title: "Keep Cra in the menu bar", detail: "⌘Q closes Cra’s windows and pages but leaves it running in the menu bar, so … opens a Little Window at once. Quit it from the menu bar.", marked: true),

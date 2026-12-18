@@ -78,8 +78,8 @@ struct StepHeader: View {
     }
 }
 
-/// Dia's NewDefaultBrowserView: three DefaultBrowserCheckboxRows (title and
-/// subtitle over the rebrand row background) under a two-line title.
+/// Dia's NewDefaultBrowserView: its DefaultBrowserCheckboxRows (title and subtitle over the rebrand row background)
+/// under a two-line title, without Dia's Add to Dock row, which restarted the Dock (#1962).
 private struct DefaultBrowserStep: View {
     @Bindable var model: ImportFlowModel
     let c: ImportColors
@@ -99,11 +99,6 @@ private struct DefaultBrowserStep: View {
                               toggle: { model.setAsDefault.toggle() }) {
                     RowTitle(title: "Set Cra as default browser",
                              caption: system.isDefaultBrowser ? "Cra already opens your links" : "Open links and web pages in Cra by default", c: c)
-                }
-                SelectableRow(c: c, checked: system.isInDock || model.addToDock, disabled: system.isInDock,
-                              toggle: { model.addToDock.toggle() }) {
-                    RowTitle(title: "Add Cra to Dock",
-                             caption: system.isInDock ? "Cra is already in your Dock" : "Quick access to Cra whenever you need it", c: c)
                 }
                 SelectableRow(c: c, checked: model.launchAtLogin, toggle: { model.launchAtLogin.toggle() }) {
                     RowTitle(title: "Open Cra at login", caption: "Automatically open Cra when you sign in", c: c)
