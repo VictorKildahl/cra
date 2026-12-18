@@ -2406,6 +2406,9 @@ the arm64 slice. [O] = observed, [I] = inferred.
 - [O] Victor's screenshot of the active window shows accessories at the pill's right end: pinned extensions
   (1Password, a purple "D"), a link glyph and a slider-square glyph, about 29 pt apart, the last ~19 pt from the
   pill's edge. In the background capture none of them exist in the AX tree.
+- [O live, Arc 1.177, 18 Dec 2026] While held, Site Control Center's 2x glyph shrinks from about
+  32 to 30 px with its hover fill. Copy URL at 1x shrinks from 15 to 14 px, while its fill goes
+  from 28 to 26 pt. The press scales the whole drawing about the button's centre.
 - [I] They appear while the header is hovered: the binary has `isHeaderViewHovered`, `isSidebarHovered`,
   `CopyLinkContentView` and `SiteControlCenter*` types (`Arc.SidebarHeaderView`, `URLField`,
   `shouldDisplayURLField`). Their show/hide timing was not recorded, and the dark theme was not measured.

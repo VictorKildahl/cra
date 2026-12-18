@@ -1310,6 +1310,7 @@ final class SidebarTopBarView: NSView {
     }
 
     func debugPressTarget(_ key: String) -> (view: NSView, readout: () -> String)? {
+        if key == "address-site-controls" { return pill.debugSiteControlsPressTarget() }
         guard let b = buttons[key], !b.isHiddenOrHasHiddenAncestor else { return nil }
         return (b, { b.debugPressReadout })
     }
@@ -2003,6 +2004,12 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         click()
     }
 
+    func debugSiteControlsPressTarget() -> (view: NSView, readout: () -> String)? {
+        guard let button = accessoryStrip.subviews.compactMap({ $0 as? SidebarGlyphButton })
+            .first(where: { $0.debugTip == "Site Control Center" }) else { return nil }
+        return (button, { String(format: "button=%.2f", Double(button.layer?.transform.m11 ?? 1)) })
+    }
+
     /// Scenarios (#1742): the glyph the site controls button draws and its size, "-" while it isn't shown.
     var debugSiteControlsGlyph: String {
         guard let i = shownItems.firstIndex(of: .extensions), i < accessories.count,
@@ -2136,6 +2143,12 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
 private final class SidebarAddressAccessoryStrip: NSView {
     var takesPointer = false
     override var isFlipped: Bool { true }
+
+    override func didAddSubview(_ subview: NSView) {
+        super.didAddSubview(subview)
+        (subview as? SidebarGlyphButton)?.scalesOnPress = true
+        (subview as? ToolbarGlyphButton)?.scalesOnPress = true
+    }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard takesPointer, let hit = super.hitTest(point), hit !== self else { return nil }

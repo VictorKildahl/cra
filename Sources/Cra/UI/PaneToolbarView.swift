@@ -1051,6 +1051,8 @@ final class ToolbarGlyphButton: NSView {
     private var hover = NSColor.white.withAlphaComponent(0.1)
     private var iconBox: NSSize?
     var cornerRadius: CGFloat = 7 { didSet { layer?.cornerRadius = cornerRadius } }
+    /// Pinned extensions use the address field's press when they appear in the sidebar.
+    var scalesOnPress = false
     /// The fill while not hovered (the sidebar's pinned extension grid draws its cells like tiles).
     var restFill: NSColor = .clear { didSet { refreshFill() } }
     /// The height an extension icon is centred in, from the bottom (the toolbar sets its button height;
@@ -1175,6 +1177,11 @@ final class ToolbarGlyphButton: NSView {
 
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
+    private func scaleForPress(_ on: Bool) {
+        guard scalesOnPress, let layer else { return }
+        SidebarPressFill.scaleButton(layer, pressed: on, animated: window != nil)
+    }
+
     override func mouseDown(with event: NSEvent) {
         receivedMouseDown = true
         if hold.down(event, enabled: enabled, secondary: secondaryAction.map { f in { [weak self] in if let self { f(self) } } }) {
@@ -1183,12 +1190,19 @@ final class ToolbarGlyphButton: NSView {
         }
         contextClick = event.modifierFlags.contains(.control) && menuProvider != nil
         if contextClick, let menu = menuProvider?() { NSMenu.popUpContextMenu(menu, with: event, for: self) }
-        if !contextClick, turnsOnPress, enabled { imageView.pressTurn(true) }
+        if !contextClick, enabled {
+            scaleForPress(true)
+            if turnsOnPress { imageView.pressTurn(true) }
+        }
     }
     override func mouseDragged(with event: NSEvent) {
-        if !contextClick, turnsOnPress, enabled { imageView.pressTurn(bounds.contains(convert(event.locationInWindow, from: nil))) }
+        guard !contextClick, enabled else { return }
+        let inside = bounds.contains(convert(event.locationInWindow, from: nil))
+        scaleForPress(inside)
+        if turnsOnPress { imageView.pressTurn(inside) }
     }
     override func mouseUp(with event: NSEvent) {
+        scaleForPress(false)
         if turnsOnPress { imageView.pressTurn(false) }
         let pressedHere = receivedMouseDown
         receivedMouseDown = false
