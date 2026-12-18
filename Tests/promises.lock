@@ -4078,6 +4078,7 @@
 #1944  Tests/Scenarios/delete-empty-space.scenario  49c95f43c4a5
 #1949  Packages/CraCore/Tests/CraCoreTests/MobileWidgetLookTests.swift::everyWidgetShowsCrasMark  37237dbbad95
 #1949  Packages/CraCore/Tests/CraCoreTests/MobileWidgetLookTests.swift::theLockScreenShowsTheMarksOutline  b978c136ea56
+#1950  iOS/CraUITests/BrowserTests.swift::testAClosedPhoneTabSwipedLeftLeavesTheList  46bea754646a
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

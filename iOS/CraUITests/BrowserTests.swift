@@ -3888,6 +3888,37 @@ final class FavoriteOrderTests: BrowserTestCase {
         XCTAssertFalse(app.scrollViews["suggestion-list"].staticTexts["Inbox"].exists)
     }
 
+    /// The phone's own closed tabs under the empty search field swipe away the same way (#1950: the reporter's rows
+    /// were pages closed on the phone, where #1407's test swipes the Mac's): Remove takes the row out and the next
+    /// closed tab moves up into its place.
+    // promise: #1950
+    func testAClosedPhoneTabSwipedLeftLeavesTheList() throws {
+        let data = FileManager.default.temporaryDirectory.appendingPathComponent("Cra-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: data) }
+        let now = Date()
+        let open = MobileTab(url: Self.page("First"), title: "First", lastActive: now)
+        let closed = [MobileTab(url: "https://haul.invalid/", title: "Your haul", lastActive: now.addingTimeInterval(-60)),
+                      MobileTab(url: "https://econ.invalid/", title: "ECON", lastActive: now.addingTimeInterval(-120))]
+        try JSONEncoder().encode(MobileTabsDocument(tabs: [open], selected: open.id, archived: closed))
+            .write(to: data.appendingPathComponent("tabs.json"))
+        try Data(#"{"hasSearched":true}"#.utf8).write(to: data.appendingPathComponent("settings.json"))
+        app.launchArguments = ["-CraDataDir", data.path, "-CraSearch", "NO"]
+        app.launch()
+        waitForPage("First")
+        app.buttons["bar-search"].tap()
+        let row = { (n: Int) in self.app.descendants(matching: .any)["suggestion-\(n)"] }
+        XCTAssertTrue(row(0).staticTexts["Your haul"].waitForExistence(timeout: 10), "the newest closed tab first")
+        XCTAssertTrue(row(1).staticTexts["ECON"].exists)
+        row(0).swipeLeft()
+        let delete = app.buttons["favorite-delete"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 3) && delete.isHittable, "swiped left, the closed tab shows Remove")
+        keep("closed tab swiped")
+        delete.tap()
+        XCTAssertTrue(row(0).staticTexts["ECON"].waitForExistence(timeout: 3), "the next closed tab moves up")
+        XCTAssertFalse(app.scrollViews["suggestion-list"].staticTexts["Your haul"].exists, "swiped away")
+    }
+
     /// A pinned site swiped open closes as another is dragged to a new place: its row takes the other site as the
     /// rows make room, and kept open it showed Remove on a site never swiped, a tap from unpinning it.
     func testAFavoriteSwipedOpenClosesWhenAnotherIsDragged() throws {
