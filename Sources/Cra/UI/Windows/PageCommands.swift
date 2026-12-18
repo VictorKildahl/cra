@@ -15,6 +15,15 @@ protocol PageCommandHost: AnyObject {
     /// The page's colour as its toolbar takes it (a CSS hex), for Capture in Portrait Mode's Use Website Color.
     var commandPageColor: String? { get }
     func showCommandToast(_ text: String, action: ShinyToast.Action?)
+    var store: SidebarStore { get }
+}
+
+extension PageCommandHost {
+    /// Copy URL's toast and its Markdown and Quote kinds', unless Settings turns it off (`AppSettings.copyURLToast`).
+    func showCopiedURLToast(_ text: String, action: ShinyToast.Action? = nil) {
+        guard store.settings.copyURLToast else { return }
+        showCommandToast(text, action: action)
+    }
 }
 
 /// Share…, Copy URL as Quote, Save Page As, the two page captures and Jump to Selection, on the
@@ -50,7 +59,7 @@ enum PageCommands {
                 guard let quote = CleanURL.quote(text, url: url) else { host?.showCommandToast("Select Text to Copy as a Quote", action: nil); return }
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(quote, forType: .string)
-                host?.showCommandToast("Copied URL as Quote", action: nil)
+                host?.showCopiedURLToast("Copied URL as Quote")
             }
         }
     }

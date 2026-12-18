@@ -71,7 +71,7 @@ extension MainWindowController {
                                                   libraryShown: libraryInOrComing, pageShown: browsers.visibleTabID != nil,
                                                   transitioning: fullScreenTransitioning, editingText: !inLibrary && ownFieldHasKeys,
                                                   hintShown: toast.isShown && toast.keyCap?.after == WindowFullscreenEscape.againText)
-        switch windowFullscreenEscape.press(at: event.timestamp, offerTime: ShinyToast.visibleFor, isRepeat: event.isARepeat,
+        switch windowFullscreenEscape.press(at: event.timestamp, offerTime: ShinyToast.offeredFor, isRepeat: event.isARepeat,
                                             origin: origin, window: shown) {
         case .notMine:
             return false

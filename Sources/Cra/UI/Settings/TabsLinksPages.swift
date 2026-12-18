@@ -56,6 +56,21 @@ struct BehaviorPage: View {
                                   detail: "After tabs you haven’t used are archived, a toast says how many, and clicking it opens the Archive. Off, tabs are still archived, without the toast. On, as in Arc.",
                                   isOn: $store.settings.autoArchiveToast)
                 SettingsCardDivider()
+                // Not in Arc: Arc's "Copied Current URL" always shows.
+                SettingsToggleRow("Show a toast when you copy a page’s URL",
+                                  detail: "Copy URL (⇧⌘C), Copy URL as Markdown and Copy URL as Quote say so in a toast. Off, they still copy, without the toast. On, as in Arc.",
+                                  isOn: $store.settings.copyURLToast)
+                SettingsCardDivider()
+                // Not in Arc: Arc's toasts stay 4.85 s (ToastDuration).
+                SettingsPlainRow("How long toasts stay",
+                                 detail: "Toasts that wait for an answer stay until you close them, and ones that ask you to press a key again stay at least 2 seconds. Swipe or drag a toast with a button up to send it away sooner. 5 seconds, as in Arc.",
+                                 trailing: {
+                                     Picker("How long toasts stay", selection: $store.settings.toastDuration) {
+                                         ForEach(ToastDuration.allCases) { Text($0.label).tag($0) }
+                                     }
+                                     .labelsHidden().fixedSize()
+                                 })
+                SettingsCardDivider()
                 // Discussion #1807: read through a batch of links without returning to the page that opened them.
                 SettingsToggleRow("Follow sidebar order when closing tabs",
                                   detail: "When you close the current Today tab, switch to the tab below it. At the bottom of the list, switch to the one above.",

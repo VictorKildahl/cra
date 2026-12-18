@@ -288,7 +288,7 @@ extension LittleWindowController {
         case "copyURL": copyURL()
         case "copyURLMarkdown":
             copy("[\(browser?.currentTitle ?? state.title)](\(currentURL))")
-            showToast("Copied URL as Markdown")
+            showCopiedURLToast("Copied URL as Markdown")
         case "viewSource": browser?.viewSource()
         case "devTools": runDevTools(.toggle)
         case "jsConsole": runDevTools(.console)
@@ -354,7 +354,7 @@ extension LittleWindowController {
     /// ⇧⌘C and the link button: Arc's toast over the window's top-right corner, as in a browser window.
     func copyURL() {
         copy(currentURL)
-        showToast("Copied Current URL", action: .share(currentURL))
+        showCopiedURLToast("Copied Current URL", action: .share(currentURL))
     }
 
     /// The toast sits 8 pt under the window's top, over the toolbar (Arc's Little Arc).

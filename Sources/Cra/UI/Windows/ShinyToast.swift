@@ -26,6 +26,8 @@ final class ShinyToast {
         /// On a toast that stays: this button is its answer, so the toast goes with it (without
         /// its `onClose`, which is the ✕'s). Why? leaves the toast up.
         var answers = false
+        /// The toast offers a second press of its keys (Use Both), so it stays `offeredFor`.
+        var offersPress = false
 
         /// Arc's Share glyph on "Copied Current URL" (Arc 1.171, browser windows and Little Arc):
         /// the macOS share menu for the address, from the button.
@@ -50,8 +52,12 @@ final class ShinyToast {
     /// Room around the pill in its panel, so the spring's overshoot isn't clipped.
     static let margin: CGFloat = 8
     static let font = NSFont.systemFont(ofSize: 14, weight: .semibold)
+    /// Settings' "How long toasts stay"; the app sets it at launch.
+    static var duration: () -> ToastDuration = { .arc }
     /// How long the toast stays up after the last message.
-    static let visibleFor: TimeInterval = 4.85
+    static var visibleFor: TimeInterval { duration().seconds }
+    /// The same for a toast that offers a second press, and how long that press counts.
+    static var offeredFor: TimeInterval { duration().offerSeconds }
     static let buttonFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
     static let buttonHeight: CGFloat = 26
     static let buttonPadding: CGFloat = 10
@@ -107,6 +113,7 @@ final class ShinyToast {
     static let closeSize: CGFloat = 26
     static let closeGap: CGFloat = 6
     private var hide: DispatchWorkItem?
+    private var swipe = ToastSwipe()
     private var action: Action?
     /// The whole toast is a button (Arc's "New Tab Created" opens its tab, #543): a click anywhere on it
     /// runs this. Arc 1.173.1 (20 Nov 2026, live): the pointing hand over it and no change to its fill; after
@@ -189,6 +196,9 @@ final class ShinyToast {
         view.onHover = { [weak self] inside in self?.hovered(inside) }
         view.onClick = { [weak self] point in self?.clicked(at: point) }
         view.onMove = { [weak self] point in self?.moved(to: point) }
+        view.onScroll = { [weak self] event in self?.scrolled(event) }
+        view.onPress = { [weak self] in self?.swipe.begin() }
+        view.onDrag = { [weak self] dx, up in self?.dragged(dx: dx, up: up) }
     }
 
     var isShown: Bool { panel.parent != nil }
@@ -438,12 +448,14 @@ final class ShinyToast {
         guard !persistent else { hide = nil; return }
         let work = DispatchWorkItem { [weak self] in self?.dismiss() }
         hide = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.visibleFor, execute: work)
+        let time = keyCap != nil || action?.offersPress == true ? Self.offeredFor : Self.visibleFor
+        DispatchQueue.main.asyncAfter(deadline: .now() + time, execute: work)
     }
 
     /// The pointer on a toast with a button holds it up; leaving starts its time again.
     private func hovered(_ inside: Bool) {
-        guard isShown, action != nil || accessory != nil || persistent || onTap != nil else { return }
+        // ignoresMouseEvents: it is on its way out, and starting its time again would fade it twice.
+        guard isShown, !panel.ignoresMouseEvents, action != nil || accessory != nil || persistent || onTap != nil else { return }
         if persistent {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -482,9 +494,28 @@ final class ShinyToast {
         CATransaction.commit()
     }
 
+    /// Two fingers up send a timed toast away; one that stays goes only by its buttons.
+    private func scrolled(_ event: NSEvent) {
+        guard isShown, !persistent else { return }
+        switch event.phase {
+        case .mayBegin: return
+        case .began: swipe.begin()
+        case .changed: break
+        default: return swipe.end()
+        }
+        if swipe.move(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY, inverted: event.isDirectionInvertedFromDevice) { dismiss() }
+    }
+
+    /// Dragged up with the button held: the same distance, the same toasts as the swipe.
+    private func dragged(dx: CGFloat, up: CGFloat) {
+        guard isShown, !persistent else { return }
+        if swipe.move(dx: dx, dy: up, inverted: false) { dismiss() }
+    }
+
     /// `point` in the content view: the button runs its action and the toast goes.
     private func clicked(at point: NSPoint) {
-        guard isShown else { return }
+        // The button let go after a drag sent the toast away presses nothing.
+        guard isShown, !panel.ignoresMouseEvents else { return }
         let local = pillPoint(point)
         if let accessory, !accessoryPill.isHidden, accessoryPill.frame.insetBy(dx: -4, dy: -2).contains(local) {
             dismiss()
@@ -640,6 +671,10 @@ private final class ToastView: NSView {
     var onClick: (NSPoint) -> Void = { _ in }
     /// The pointer over the pill, in this view (the ✕ fills only under it).
     var onMove: (NSPoint) -> Void = { _ in }
+    var onScroll: (NSEvent) -> Void = { _ in }
+    var onPress: () -> Void = {}
+    var onDrag: (_ dx: CGFloat, _ up: CGFloat) -> Void = { _, _ in }
+    private var dragPoint = NSPoint.zero
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -665,6 +700,15 @@ private final class ToastView: NSView {
         guard !handRect.isEmpty else { return }
         (handRect.contains(convert(event.locationInWindow, from: nil)) ? NSCursor.pointingHand : NSCursor.arrow).set()
     }
-    override func mouseDown(with event: NSEvent) {}
+    override func scrollWheel(with event: NSEvent) { onScroll(event) }
+    override func mouseDown(with event: NSEvent) {
+        dragPoint = event.locationInWindow
+        onPress()
+    }
+    override func mouseDragged(with event: NSEvent) {
+        let p = event.locationInWindow
+        onDrag(p.x - dragPoint.x, p.y - dragPoint.y)
+        dragPoint = p
+    }
     override func mouseUp(with event: NSEvent) { onClick(convert(event.locationInWindow, from: nil)) }
 }

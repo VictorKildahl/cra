@@ -1,0 +1,16 @@
+# Settings ▸ Tabs & Links ▸ Behavior ▸ "Show a toast when you copy a page's URL" off: ⇧⌘C still copies, and no toast shows.
+# ToastSettingsTests pins that it is on by default.
+budget rss=900 stalls50=20
+env CRA_TEST_PASTEBOARD=cra.scenario.copy-url-toast-off
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "copyURLToast": false}
+pace 0.5
+
+cra://open?url=${PAGE}?n=tab
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/copyURL
+cra://debug?toastShown=off
+expect-log toast shown off: no$
+cra://debug?pasteboard=off
+expect-log pasteboard off: http://127\.0\.0\.1:[0-9]+/page\.html\?n=tab$
+reject-log fault:
