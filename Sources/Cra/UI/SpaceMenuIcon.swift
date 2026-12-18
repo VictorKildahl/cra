@@ -7,7 +7,7 @@ enum SpaceMenuIcon {
 
     static func image(for space: Space, size: CGFloat = 13) -> NSImage? {
         if let data = space.iconImage, !data.isEmpty {
-            return SpaceIconImage.image(data, points: ceil(size * 16 / 13), template: space.tintsIconImage)
+            return SpaceIconImage.menuPicture(data, points: ceil(size * 16 / 13))
         }
         return image(emoji: space.emoji, symbol: space.symbol, size: size)
     }

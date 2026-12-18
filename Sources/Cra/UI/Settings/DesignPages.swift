@@ -69,6 +69,12 @@ struct DesignSidebarPage: View {
                                        .labelsHidden().fixedSize()
                                    })
                 SettingsCardDivider()
+                // Not in Arc: optically matches emojis, SF symbols and custom space pictures across the dock and header
+                // (SpaceIconSize). Off by default.
+                SettingsSwitchRow("Normalize space icon sizes",
+                                  detail: "Matches the visual size of emojis, symbols and custom images across the space dock and header, trimming extra padding and balancing heavy shapes.",
+                                  isOn: $store.settings.normalizeSpaceIconSize) { SettingsArt.normalizeSpaceIconSize }
+                SettingsCardDivider()
                 // Ideas #366, not in Arc: the space's colours thin over a glass (SidebarGlass).
                 SettingsSwitchRow("Translucent sidebar",
                                   detail: "The sidebar and the window around your pages turn to glass, so what’s behind the window shows through, darkened on a dark theme. The floating sidebar lets the page under it show through, and the now-playing player turns to glass with it.",

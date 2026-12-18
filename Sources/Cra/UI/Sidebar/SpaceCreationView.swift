@@ -406,8 +406,16 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
             image = NSImage(systemSymbolName: s, accessibilityDescription: nil)?
                 .withSymbolConfiguration(.init(pointSize: side * 0.8, weight: .medium).applying(.init(hierarchicalColor: .black)))
         case .image(let d):
-            // In black like the symbol, when the space will draw it in the theme's ink.
-            image = NSImage(data: d).map { SpaceIconImage.tintsByDefault(d) ? SpaceIconImage.inked($0, .black) : $0 }
+            // One-colour pictures take black on the white creation card; multicolour pictures keep their colours.
+            image = SpaceIconImage.picture(d, points: side, open: true, ink: .black, dark: false)
+            if image?.isTemplate == true, let img = image {
+                image = NSImage(size: img.size, flipped: false) { rect in
+                    img.draw(in: rect)
+                    NSColor.black.set()
+                    rect.fill(using: .sourceAtop)
+                    return true
+                }
+            }
         case .none: break
         }
         card.frame = rest
@@ -545,9 +553,9 @@ final class SpaceCreationIconButton: NSView {
             symbol.image = NSImage(systemSymbolName: s, accessibilityDescription: nil)
             symbol.isHidden = false
         case .image(let d):
-            // A template, tinted as the symbols are, when the space will draw it in the theme's ink.
+            // One-colour pictures stay templates so they take the theme's ink; multicolour pictures keep their colours.
             symbol.image = NSImage(data: d)
-            symbol.image?.isTemplate = SpaceIconImage.tintsByDefault(d)
+            symbol.image?.isTemplate = SpaceIconImage.tintStyle(for: d, open: true) == .template
             symbol.isHidden = false
         case .none: break
         }

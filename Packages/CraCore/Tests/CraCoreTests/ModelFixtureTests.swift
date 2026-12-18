@@ -49,12 +49,22 @@ struct ModelFixtureTests {
     }
 
     @Test(arguments: ["sidebar.json", "sidebar-legacy.json", "sidebar-stacked-icon.json", "sidebar-auto-theme.json",
-                     "sidebar-plugin-folder.json", "sidebar-image-icon.json", "sidebar-folder-system-symbol.json",
-                     "sidebar-folder-emoji.json"])
+                     "sidebar-plugin-folder.json", "sidebar-image-icon.json", "sidebar-image-icon-tinted.json",
+                     "sidebar-folder-system-symbol.json", "sidebar-folder-emoji.json"])
     func sidebarLoadsAsRecorded(name: String) throws {
         let (loaded, recorded) = try Self.load(name, as: SidebarDocument.self)
         #expect(loaded == recorded)
         #expect(try Self.roundTrips(loaded))
+    }
+
+    /// Older sidebar.json files that carry `iconImageTinted` still load cleanly and drop the obsolete key on save
+    /// (every space picture now follows the single open-colour / closed-ink rule).
+    @Test func legacyIconImageTintedLoadsAndDropsOnSave() throws {
+        let (loaded, recorded) = try Self.load("sidebar-image-icon-tinted.json", as: SidebarDocument.self)
+        #expect(loaded == recorded)
+        let saved = try #require(String(data: Self.encoder.encode(loaded), encoding: .utf8))
+        #expect(!saved.contains("iconImageTinted"))
+        #expect(loaded.spaces.first?.iconImage != nil)
     }
 
     /// sidebar.json as Cra 0.1.37 reads it: a live folder's `source` is github or gitlab, and any

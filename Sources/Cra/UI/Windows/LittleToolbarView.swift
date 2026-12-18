@@ -529,11 +529,12 @@ final class LittleSpacesPopup: NSView, NSTextFieldDelegate {
             emoji.alignment = .center
             emoji.frame = NSRect(x: -SidebarText.inset, y: (ts - 15) / 2 + 1, width: ts + 2 * SidebarText.inset, height: 15)
             tile.addSubview(emoji)
-            if let image = SpaceIconImage.glyph(for: s, points: 11) {
+            let icon = LittleMoveMenu.iconColor(onTile: fill)
+            let darkTile = (0.299 * icon.r + 0.587 * icon.g + 0.114 * icon.b) > 0.5
+            if let image = SpaceIconImage.glyph(for: s, points: 11, ink: NSColor(icon), dark: darkTile) {
                 let glyph = NSImageView(frame: NSRect(x: 0, y: 0, width: ts, height: ts))
                 glyph.image = image
                 glyph.imageScaling = .scaleNone
-                let icon = LittleMoveMenu.iconColor(onTile: fill)
                 glyph.contentTintColor = NSColor(icon)
                 iconColors.append(String(format: "%@:%@/#%02X%02X%02X", s.title, fill, Int((icon.r * 255).rounded()),
                                          Int((icon.g * 255).rounded()), Int((icon.b * 255).rounded())))

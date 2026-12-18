@@ -1,20 +1,38 @@
-# A space's own picture of one colour takes the theme's ink, as a symbol does (Change Space Icon… ▸ Image ▸ Tint with
-# theme); one of several colours keeps them, and the switch turns either way. Choosing an emoji after a tinted picture
-# leaves only the emoji in the dock: the picture went on showing behind it while the tint was what changed.
+# One-colour space pictures always take the theme's ink as a template (open or closed) so dark themes stay legible;
+# multicolour pictures show their own colours while their space is open and render as a two-shade duotone while closed
+# so their internal structure survives. Choosing an emoji after a picture leaves only the emoji in the dock.
 pace 0.5
 cra://debug?windowSize=1280x800
+# One-colour picture: template both open and closed.
 cra://debug?spaceIconImage=${FIXTURES}/SpaceIcons/one-colour.svg
-expect-log space icon image: tinted=true$
-cra://debug?spaceDockPictures=one
-expect-log space dock pictures one: image picture tinted$
+expect-log space icon image: closed=template$
+cra://debug?spaceDockPictures=one-open
+expect-log space dock pictures one-open: image picture tinted$
+cra://action/newSpace
+wait 1
+cra://debug?spaceCreation=type:Other
+cra://debug?spaceCreation=create
+expect-log space creation made "Other"
+cra://debug?spaceDockPictures=one-closed
+expect-log space dock pictures one-closed: image picture tinted, 
+cra://action/space1
+wait 1
+cra://debug?spaceDockPictures=one-reopened
+expect-log space dock pictures one-reopened: image picture tinted, 
+# Multicolour picture: own colours while open, duotone while closed, own colours again on return.
 cra://debug?spaceIconImage=${FIXTURES}/SpaceIcons/two-colour.svg
-expect-log space icon image: tinted=false$
-cra://debug?spaceDockPictures=two
-expect-log space dock pictures two: image picture$
-cra://debug?spaceIconImage=${FIXTURES}/SpaceIcons/two-colour.svg&tint=1
-expect-log space icon image: tinted=true$
-cra://debug?spaceDockPictures=switched
-expect-log space dock pictures switched: image picture tinted$
+expect-log space icon image: closed=duotone$
+cra://debug?spaceDockPictures=two-open
+expect-log space dock pictures two-open: image picture, 
+cra://action/space2
+wait 1
+cra://debug?spaceDockPictures=two-closed
+expect-log space dock pictures two-closed: image picture duotone, 
+cra://action/space1
+wait 1
+cra://debug?spaceDockPictures=two-reopened
+expect-log space dock pictures two-reopened: image picture, 
+# Choosing an emoji after a picture leaves only the emoji in the dock.
 cra://debug?spaceEmoji=🍎
 cra://debug?spaceDockPictures=emoji
-expect-log space dock pictures emoji: 🍎$
+expect-log space dock pictures emoji: 🍎, 

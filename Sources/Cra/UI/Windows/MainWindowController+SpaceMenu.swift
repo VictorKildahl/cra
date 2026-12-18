@@ -3,38 +3,40 @@ import SwiftUI
 
 /// What Arc's space menu opens (the header's ••• and its right-click menu).
 extension MainWindowController {
-    /// Change Space Icon…: Arc's picker in a popover pointing up at the header's icon.
+    /// Change Space Icon…: the reworked Emoji / Icon / Image picker in an NSPopover anchored to the space icon in the
+    /// header, dock or Library ▸ Spaces card. Picking an emoji or symbol closes it; picking a picture keeps it open on
+    /// the Image studio so the Closed / Open preview shows right away.
     func showSpaceIconPicker(space: Space, anchor: NSView) {
         let popover = NSPopover()
         popover.behavior = .transient
-        let id = space.id, store = self.store
+        let id = space.id, store = self.store, ui = self.sidebarUI
         let set: (SpaceIcon) -> Void = { [weak popover] icon in
             guard var s = store.space(id) else { return }
             s.icon = icon
             store.updateSpace(s)
             popover?.performClose(nil)
         }
-        // A new picture of one colour takes the theme's ink (Space.iconImageTinted); the Image tab's switch changes it.
-        let pickImage: (Data) -> Void = { [weak popover] data in
-            SpaceIconImage.setPicture(data, space: id, in: store)
-            popover?.performClose(nil)
-        }
-        let picker = SpaceIconPicker(current: space.emoji, currentSymbol: space.symbol, currentImage: space.iconImage,
-                                     onPick: { set(.emoji($0)) }, onPickSymbol: { set(.symbol($0)) },
-                                     onPickImage: pickImage, currentImageTinted: space.tintsIconImage,
-                                     onTintImage: { on in
-                                         guard var s = store.space(id) else { return }
-                                         s.iconImageTinted = on ? true : nil
-                                         store.updateSpace(s)
-                                     },
-                                     onRemove: { set(.none) })
+        let picker = SpaceIconPopoverContent(spaceID: id, store: store, ui: ui,
+                                             onPick: { set(.emoji($0)) },
+                                             onPickSymbol: { set(.symbol($0)) },
+                                             onPickImage: { data in
+                                                 guard var s = store.space(id) else { return }
+                                                 s.icon = .image(data)
+                                                 store.updateSpace(s)
+                                             },
+                                             onChoosingImage: { [weak popover] choosing in
+                                                 // Keep the popover open while the modal NSOpenPanel runs.
+                                                 popover?.behavior = choosing ? .applicationDefined : .transient
+                                             },
+                                             onRemove: { set(.none) })
         // A fixed size: NSPopover placed itself for the hosting view's first, larger size and then
         // shrank toward its bottom-left corner, which left it 52 pt low with the arrow off-centre.
+        let size = SpaceIconPicker.spaceSize
         let host = NSHostingController(rootView: picker)
         host.sizingOptions = []
-        host.preferredContentSize = NSSize(width: 272, height: 272)
+        host.preferredContentSize = size
         popover.contentViewController = host
-        popover.contentSize = NSSize(width: 272, height: 272)
+        popover.contentSize = size
         guard let content = anchor.window?.contentView else { return }
         var rect = anchor.convert((anchor as? SpaceHeaderView)?.iconRect ?? anchor.bounds, to: content)
         // From the dock (#339) Arc opens it above the bar, its arrow pointing down at the icon.
@@ -494,5 +496,38 @@ final class StyleEditorPanel: NSPanel {
         parentObserver = nil
         parent?.removeChildWindow(self)
         super.close()
+    }
+}
+
+/// Live-observed wrapper for `SpaceIconPicker` inside Change Space Icon…'s `NSPopover`, so picking or dropping a
+/// picture updates the Closed / Open preview stage live without closing the popover.
+private struct SpaceIconPopoverContent: View {
+    let spaceID: UUID
+    let store: SidebarStore
+    let ui: SidebarUIState
+    let onPick: (String) -> Void
+    let onPickSymbol: (String) -> Void
+    let onPickImage: (Data) -> Void
+    let onChoosingImage: (Bool) -> Void
+    let onRemove: () -> Void
+
+    private var space: Space? { store.space(spaceID) }
+    /// The window's currently active space palette, so the preview blends smoothly with the sidebar behind the popover.
+    private var activePalette: SpacePalette {
+        ui.shownPalette(of: store.focusedSpace(window: ui.windowID))
+    }
+
+    var body: some View {
+        SpaceIconPicker(current: space?.emoji ?? "",
+                        currentSymbol: space?.symbol,
+                        currentImage: space?.iconImage,
+                        onPick: onPick,
+                        onPickSymbol: onPickSymbol,
+                        onPickImage: onPickImage,
+                        onChoosingImage: onChoosingImage,
+                        onRemove: onRemove,
+                        canRemove: space.map { $0.icon != .none } ?? false,
+                        palette: activePalette,
+                        normalizeImageSize: store.settings.normalizeSpaceIconSize)
     }
 }

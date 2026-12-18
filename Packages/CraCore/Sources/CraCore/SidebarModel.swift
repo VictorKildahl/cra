@@ -407,11 +407,9 @@ public struct Space: Identifiable, Codable, Equatable {
     /// An SF Symbol from the Icon tab of Arc's icon picker, shown instead of `emoji` (then empty).
     public var symbol: String? = nil
     /// A picture the user gave as the space's icon (PNG bytes, already scaled small), shown instead
-    /// of `emoji` and `symbol` (then empty). Not in Arc.
+    /// of `emoji` and `symbol` (then empty). Shown in its own colours while the space is open, and in the theme's ink
+    /// (template or duotone, SpaceIconTint) while closed. Not in Arc.
     public var iconImage: Data? = nil
-    /// Drawn as a template, in the theme's ink as a symbol is (SpaceIconTint); nil draws `iconImage` in its
-    /// own colours. Kept beside the picture, so changing the picture (`icon`) clears it.
-    public var iconImageTinted: Bool? = nil
     /// The largest `iconImage` a sidebar.json may carry. The app stores a 96 px PNG, at most ~37 KB.
     public static let maxIconImageBytes = 256 * 1024
     /// The Blank Window this space belongs to (Arc: a `standalone` sidebar container keyed by its
@@ -1142,6 +1140,9 @@ public struct AppSettings: Codable, Equatable {
     /// Settings ▸ Design ▸ Sidebar ▸ Tab size ▸ Corners (Cra's own, not in Arc, Ideas #1755): Cra's own corners as a share of Arc's,
     /// in whole percent, 0 (square) to 200 (CornerRoundness). Arc's 100 by default.
     public var cornerRoundness: Double = CornerRoundness.arcPercent
+    /// Settings ▸ Design ▸ Sidebar ▸ "Normalize space icon sizes" (not in Arc), off by default: optically matches
+    /// the visual size of emojis, symbols and custom images across the space dock and header (SpaceIconSize).
+    public var normalizeSpaceIconSize: Bool = false
     /// Settings ▸ Tabs ▸ "Fit more in a narrow sidebar" (Discussions #988, tronic1983; not in Arc), off by default:
     /// four favorites per row, pinned extensions closer together and every space's icon in the dock (TabSize.narrow).
     public var narrowSidebar: Bool = false
@@ -1638,6 +1639,7 @@ extension AppSettings {
         tabHeight = (try? c.decodeIfPresent(Double.self, forKey: .tabHeight)) ?? sidebarDensity.tabHeight
         tabTextSize = (try? c.decodeIfPresent(Double.self, forKey: .tabTextSize)) ?? TabSize.arcText
         cornerRoundness = (try? c.decodeIfPresent(Double.self, forKey: .cornerRoundness)) ?? CornerRoundness.arcPercent
+        normalizeSpaceIconSize = try c.decodeIfPresent(Bool.self, forKey: .normalizeSpaceIconSize) ?? false
         narrowSidebar = try c.decodeIfPresent(Bool.self, forKey: .narrowSidebar) ?? false
         favoritesPerRow = FavoritesLayout.clampedPerRow((try? c.decodeIfPresent(Int.self, forKey: .favoritesPerRow)) ?? FavoritesLayout.arcPerRow)
         stretchLastFavoritesRow = (try? c.decodeIfPresent(Bool.self, forKey: .stretchLastFavoritesRow)) ?? false
@@ -1745,7 +1747,6 @@ extension Space {
         // A picture is a small PNG the app made (SpaceIconImage). Bytes far past that size came from
         // somewhere else (a hand-edited or synced file) and are dropped rather than decoded.
         iconImage = try c.decodeIfPresent(Data.self, forKey: .iconImage).flatMap { $0.count <= Space.maxIconImageBytes ? $0 : nil }
-        iconImageTinted = try c.decodeIfPresent(Bool.self, forKey: .iconImageTinted)
         standaloneWindowID = try c.decodeIfPresent(UUID.self, forKey: .standaloneWindowID)
         searchEngine = try c.decodeIfPresent(String.self, forKey: .searchEngine)
         // Not one Cra wrote (a hand edit): no picture, and the rest of the sidebar loads.

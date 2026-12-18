@@ -2307,6 +2307,7 @@ final class SpaceDockView: NSView {
         var agentTabs: Set<UUID> = []
         var agentNames: [UUID: String] = [:]
         var spaceFaces = false
+        var normalizeIcons = false
         withObservationTracking {
             // Settings ▸ AI ▸ Agents ▸ Mark in the sidebar ▸ Face on the space (Discussion #1123): a face on each space an agent
             // works in.
@@ -2324,6 +2325,7 @@ final class SpaceDockView: NSView {
             // keeps the + in a Blank Window).
             spaces = store.isStandalone(window: ui.windowID) || store.hidesSpaceIcons(f) ? [] : store.orderedSpaces
             pending = ui.spaceCreation
+            normalizeIcons = store.settings.normalizeSpaceIconSize
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self, !self.syncQueued else { return }
@@ -2356,9 +2358,8 @@ final class SpaceDockView: NSView {
                 return c
             }()
             // A dot until a theme is chosen, then the picked icon (SpaceCreationDraft.dockMark).
-            // A picture is tinted as it will be once the space is made (SidebarStore.createSpace).
             c.show(icon: pending.themeChosen ? pending.icon : .none, title: "Create Space",
-                   tinted: pending.icon.image.map(SpaceIconImage.tintsByDefault) ?? false)
+                   normalizeSize: normalizeIcons)
         }
         for s in spaces {
             let c = cells[s.id] ?? {
@@ -2367,7 +2368,7 @@ final class SpaceDockView: NSView {
                 addSubview(c)
                 return c
             }()
-            c.show(icon: s.icon, title: s.title, tinted: s.tintsIconImage)
+            c.show(icon: s.icon, title: s.title, normalizeSize: normalizeIcons)
         }
         // The spaces an agent works in wear its face, its tip naming the agents and how many of the space's tabs.
         let withAgents = MCPAgentPresence.spacesWithAgents(agentTabs, spaceOf: { store.spaceID(ofItem: $0) })
@@ -2723,18 +2724,26 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
     /// its own colours while it is.
     private let picture = NSImageView()
     /// What `picture` shows: a picture and whether it's drawn in the ink. nil while it shows none.
-    private struct ShownPicture: Equatable { let data: Data; let tinted: Bool }
-    private var shownPicture: ShownPicture?
-    /// The picture is drawn as a template in the ink (Space.iconImageTinted).
-    private var pictureTinted = false
+    private var shownPicture: SpaceIconTint.Drawn?
+    /// Settings ▸ Design ▸ Sidebar ▸ Normalize space icon sizes (SpaceIconSize).
+    private var normalizeSize = false
+    private var symbolNormalized = false
+    private var symbolPoints: CGFloat = 0
+    private var pictureNormalized = false
+    private var picturePoints: CGFloat = 0
+    private var pictureInkRGBA: UInt32 = 0
+    private var pictureDark = false
     /// Arc's dot, outside `emojiHolder` so its own ink sets how faint it is.
     private let dot = CALayer()
     private var icon = SpaceIcon.none
     private var mark = SpaceDockMark.dot(diameter: SpaceDock.dotDiameter)
-    /// What the cell shows for cra://debug?spaceDockPictures: its mark, then " picture" while the picture shows and
-    /// " tinted" when it's drawn in the ink.
+    /// What the cell shows for cra://debug?spaceDockPictures: its mark, then " picture", " picture tinted"
+    /// (one-colour template) or " picture duotone" (closed multicolour in the theme's ink).
     var pictureLabel: String {
-        markLabel + (picture.superview != nil && !picture.isHidden ? " picture" + (picture.image?.isTemplate == true ? " tinted" : "") : "")
+        guard picture.superview != nil, !picture.isHidden else { return markLabel }
+        if picture.image?.isTemplate == true { return markLabel + " picture tinted" }
+        if shownPicture?.style == .duotone { return markLabel + " picture duotone" }
+        return markLabel + " picture"
     }
 
     /// What the cell draws, for the dock's debug readout: the emoji, the symbol's name or `dot8`.
@@ -2788,8 +2797,8 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    func show(icon: SpaceIcon, title: String, tinted: Bool) {
-        pictureTinted = tinted
+    func show(icon: SpaceIcon, title: String, normalizeSize: Bool = false) {
+        self.normalizeSize = normalizeSize
         self.icon = icon
         self.title = title
         setAccessibilityLabel(title)
@@ -2836,7 +2845,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         emojiHolder.isHidden = { if case .dot = mark { return true } else { return false } }()
         dot.isHidden = !emojiHolder.isHidden
         symbol.contentTintColor = colors.textPrimary
-        // A tinted picture takes the symbol's ink (Space.iconImageTinted).
+        // A closed space's one-colour picture takes the symbol's ink (SpaceIconTint).
         picture.contentTintColor = colors.textPrimary
         let fade: SidebarHoverFade? = animated && !squeezed && window != nil && swipeInk == nil && !ReduceMotion.isOn ? .space : nil
         refreshInk(fade: fade)
@@ -2939,21 +2948,43 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
     }
 
     private func showSymbol(_ name: String?) {
-        guard symbolName != name else { return }
+        let target: CGFloat = normalizeSize ? SpaceIconSize.dockTarget(cellWidth: bounds.width > 0 ? bounds.width : SpaceDock.cellWidth) : 0
+        guard symbolName != name || symbolNormalized != normalizeSize || symbolPoints != target else { return }
         symbolName = name
-        // Arc's planet, pizza and skull come from Ionicons (#944); an SF Symbol takes the view's configuration.
-        symbol.image = name.flatMap { IoniconSpaceGlyph.image(forSymbol: $0, pointSize: 11) ?? NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
+        symbolNormalized = normalizeSize
+        symbolPoints = target
+        if normalizeSize {
+            symbol.symbolConfiguration = nil
+            symbol.image = name.flatMap { SpaceIconImage.normalizedSymbol($0, points: target, weight: .medium) }
+        } else {
+            // Arc's planet, pizza and skull come from Ionicons (#944); an SF Symbol takes the view's configuration.
+            symbol.image = name.flatMap { IoniconSpaceGlyph.image(forSymbol: $0, pointSize: 11) ?? NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
+        }
         symbol.isHidden = name == nil
         // Down to fit a narrow sidebar's cell (#988); Arc's cells are wider than any icon, so it draws as is there.
         if symbol.superview == nil { symbol.imageScaling = .scaleProportionallyDown; emojiHolder.addSubview(symbol) }
     }
 
     private func showPicture(_ data: Data?) {
-        // The picture and its tint are one thing drawn: either changing draws it again.
-        let shown = data.map { ShownPicture(data: $0, tinted: pictureTinted) }
-        guard shownPicture != shown else { return }
+        // One-colour pictures stay templates (open or closed); multicolour pictures show own colours while open
+        // (`selected`) and duotone while closed.
+        let target: CGFloat = normalizeSize ? SpaceIconSize.dockTarget(cellWidth: bounds.width > 0 ? bounds.width : SpaceDock.cellWidth) : 16
+        let shown = data.map { SpaceIconTint.Drawn(data: $0, style: SpaceIconImage.tintStyle(for: $0, open: selected)) }
+        let style = shown?.style
+        let inkRGBA = style == .duotone ? SpaceIconImage.inkRGBA(colors.textPrimary) : 0
+        let dark = style == .duotone ? colors.isDark : false
+        guard shownPicture != shown || pictureNormalized != normalizeSize || picturePoints != target
+            || pictureInkRGBA != inkRGBA || pictureDark != dark else { return }
+        if shownPicture != shown { SpaceIconImage.fadeTint(of: picture, from: shownPicture, to: shown) }
         shownPicture = shown
-        picture.image = shown.flatMap { SpaceIconImage.image($0.data, points: 16, template: $0.tinted) }
+        pictureNormalized = normalizeSize
+        picturePoints = target
+        pictureInkRGBA = inkRGBA
+        pictureDark = dark
+        picture.image = shown.flatMap {
+            SpaceIconImage.picture($0.data, points: target, open: selected, ink: colors.textPrimary,
+                                   dark: colors.isDark, normalized: normalizeSize)
+        }
         picture.isHidden = data == nil
         if picture.superview == nil { picture.imageScaling = .scaleProportionallyDown; emojiHolder.addSubview(picture) }
     }
@@ -2973,13 +3004,25 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         // narrow sidebar's dock (#988) keeps icons in narrower cells, drawn smaller, the emoji let out past the cell's
         // edges so the label doesn't clip its ink.
         let size = SpaceDock.iconSize(cellWidth: bounds.width)
-        if emoji.font?.pointSize != size { emoji.font = .systemFont(ofSize: size) }
+        let emojiSize: CGFloat = if normalizeSize, !emoji.stringValue.isEmpty {
+            SpaceIconImage.normalizedEmojiFontSize(for: emoji.stringValue, target: SpaceIconSize.dockTarget(cellWidth: bounds.width))
+        } else {
+            size
+        }
+        if emoji.font?.pointSize != emojiSize { emoji.font = .systemFont(ofSize: emojiSize) }
         let h = emoji.intrinsicContentSize.height
         let out: CGFloat = bounds.width < SpaceDock.openCellWidth ? 2 : 0
         emoji.frame = emoji.frameHoldingInk(NSRect(x: -out, y: (bounds.height - h) / 2, width: bounds.width + 2 * out, height: h))
         symbol.frame = bounds
         picture.frame = bounds
-        symbol.symbolConfiguration = .init(pointSize: size - 2, weight: .medium)
+        if normalizeSize {
+            symbol.symbolConfiguration = nil
+            let target = SpaceIconSize.dockTarget(cellWidth: bounds.width)
+            if symbolName != nil, symbolPoints != target { showSymbol(symbolName) }
+            if shownPicture != nil, picturePoints != target { showPicture(shownPicture?.data) }
+        } else {
+            symbol.symbolConfiguration = .init(pointSize: size - 2, weight: .medium)
+        }
         if case .dot(let d) = mark {
             dot.bounds = CGRect(x: 0, y: 0, width: d, height: d)
             dot.cornerRadius = d / 2

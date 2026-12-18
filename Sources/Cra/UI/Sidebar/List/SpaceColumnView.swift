@@ -267,11 +267,21 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
         let wasCollapsed = collapsed
         withObservationTracking {
             guard let space = store.space(spaceID) else { return }
+            let normalize = store.settings.normalizeSpaceIconSize
             emoji.stringValue = space.emoji
-            symbol.image = SpaceIconImage.glyph(for: space, points: 13)
+            let emojiSize: CGFloat = if normalize, !space.emoji.isEmpty {
+                SpaceIconImage.normalizedEmojiFontSize(for: space.emoji, target: SpaceIconSize.headerTarget)
+            } else {
+                14
+            }
+            if emoji.font?.pointSize != emojiSize { emoji.font = .systemFont(ofSize: emojiSize) }
+            // The header's space is the open one, so its picture shows in its own colours.
+            colors = SidebarColors(ui.shownPalette(of: space))
+            symbol.image = SpaceIconImage.glyph(for: space, points: normalize ? SpaceIconSize.headerTarget : 13,
+                                                open: true, ink: colors.textSecondary, dark: colors.isDark,
+                                                normalized: normalize)
             title.stringValue = space.title
             blank = space.standaloneWindowID != nil
-            colors = SidebarColors(ui.shownPalette(of: space))
             collapsed = store.isPinnedCollapsed(spaceID)
             hasPinned = store.item(space.pinnedContainerID)?.children.isEmpty == false
             hide = store.hidesSpaceHeader(spaceID)

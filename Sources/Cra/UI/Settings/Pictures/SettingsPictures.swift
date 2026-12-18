@@ -603,6 +603,30 @@ extension SettingsArt {
         }
     }
 
+    /// Settings ▸ Design ▸ Sidebar ▸ Normalize space icon sizes: dock icons optically balanced on one baseline.
+    static var normalizeSpaceIconSize: some View {
+        let t = ArtTint.mint
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t) {
+                ArtTabRow(favicon: blue, title: 0.7, selected: true)
+                ArtTabRow(favicon: red, title: 0.5)
+                Spacer(minLength: 0)
+                HStack(spacing: 5) {
+                    Spacer(minLength: 0)
+                    ArtSymbol(name: "bolt.fill", size: 5.8, color: t.ink.opacity(0.65), weight: .semibold)
+                    RoundedRectangle(cornerRadius: 1.4, style: .continuous)
+                        .fill(t.ink.opacity(0.85))
+                        .frame(width: 4.8, height: 4.8)
+                    ArtSymbol(name: "triangle.fill", size: 5.5, color: t.ink.opacity(0.65), weight: .semibold)
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 2)
+                .background(RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Color.white.opacity(0.28)))
+            }
+            .at(18, 3)
+        }
+    }
+
     static var spaceHeader: some View {
         let t = ArtTint.mauve
         return ArtCanvas(tint: t) {
