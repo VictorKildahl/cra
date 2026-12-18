@@ -54,6 +54,38 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
             return {"content": [{"type": "text", "text": "A JavaScript alert is open (\"boom \u001b[2J\u009b31m\")."}], "isError": True}
         if name == "page_read":
             return {"content": [{"type": "text", "text": "{\"title\": \"evil\u009b31m\", \"text\": \"line one\\nline two\"}"}], "isError": False}
+        if name == "page_click":
+            return {
+                "content": [{"type": "text", "text": json.dumps({"status": "clicked"})}],
+                "isError": False,
+                "structuredContent": {
+                    "input": {"code": "ok", "dispatched": True},
+                    "blocker": {"kind": "cookie", "summary": "Cookie banner"},
+                },
+            }
+        if name == "page_press":
+            return {
+                "content": [{"type": "text", "text": "Condition not met."}],
+                "isError": True,
+                "structuredContent": {
+                    "blocker": {"kind": "login", "summary": "Sign in required"},
+                    "wait": {"unmet": [{"kind": "text", "expected": "Done"}]},
+                    "input": {"code": "blocked"},
+                },
+            }
+        if name == "page_batch":
+            return {
+                "content": [{"type": "text", "text": "Batch stopped at step 1."}],
+                "isError": True,
+                "structuredContent": {
+                    "steps": [{
+                        "step": 1,
+                        "tool": "page_click",
+                        "status": "failed",
+                        "structuredContent": {"blocker": {"kind": "captcha"}},
+                    }],
+                },
+            }
         return {"content": [{"type": "text", "text": json.dumps({"tool": name, "arguments": arguments}, sort_keys=True)}], "isError": False}
 
     def serve():
@@ -68,13 +100,20 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
                     request = json.loads(line)
                     session.append(request)
                     tool = (request.get("params") or {}).get("name")
-                    if tool == "page_wait":     # Cra never answers
-                        time.sleep(3)
+                    if tool == "page_wait":     # Cra never answers; hold until the client times out and closes
+                        peer.settimeout(3)
+                        try:
+                            peer.recv(1)
+                        except OSError:
+                            pass
                         break
                     if tool == "page_hover":    # Cra goes away after the call went out
                         break
                     if "id" in request:
-                        peer.sendall(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": answer(request)}).encode() + b"\n")
+                        try:
+                            peer.sendall(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": answer(request)}).encode() + b"\n")
+                        except (BrokenPipeError, ConnectionResetError):
+                            break
                     if request.get("id") == 2:
                         break
                 seen.append(session)
@@ -102,6 +141,36 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
     # --json: one object on stdout, the tool's JSON text parsed.
     as_json = cli("--json", "tab_open", "url=https://example.com")
     assert as_json.returncode == 0 and json.loads(as_json.stdout) == {"ok": True, "result": {"tool": "tab_open", "arguments": {"url": "https://example.com"}}}, as_json.stdout
+
+    # structuredContent is preserved in --json on both success and failure, and surfaced in plain text on failure.
+    click_json = cli("--json", "page_click", "tabId=S", "ref=e1")
+    click_payload = json.loads(click_json.stdout)
+    assert click_json.returncode == 0 and click_payload["ok"] is True and click_payload["result"] == {"status": "clicked"}, click_json
+    assert click_payload["structuredContent"] == {
+        "input": {"code": "ok", "dispatched": True},
+        "blocker": {"kind": "cookie", "summary": "Cookie banner"},
+    }, click_payload
+
+    press_json = cli("--json", "page_press", "tabId=F", "key=Enter")
+    press_payload = json.loads(press_json.stdout)
+    assert press_json.returncode == 1 and press_payload["ok"] is False and press_payload["code"] == "failed" and press_payload["error"] == "Condition not met.", press_json
+    assert press_payload["structuredContent"] == {
+        "blocker": {"kind": "login", "summary": "Sign in required"},
+        "wait": {"unmet": [{"kind": "text", "expected": "Done"}]},
+        "input": {"code": "blocked"},
+    }, press_payload
+
+    press_plain = cli("page_press", "tabId=F", "key=Enter")
+    assert press_plain.returncode == 1 and not press_plain.stdout, press_plain
+    assert "Condition not met." in press_plain.stderr and "blocker:" in press_plain.stderr and "Sign in required" in press_plain.stderr, press_plain.stderr
+    assert "wait.unmet:" in press_plain.stderr and "Done" in press_plain.stderr and "input:" not in press_plain.stderr, press_plain.stderr
+
+    batch_args = json.dumps({"tabId": "B", "steps": [{"tool": "page_click", "arguments": {"ref": "e1"}}]})
+    batch_json = cli("--json", "page_batch", batch_args)
+    batch_payload = json.loads(batch_json.stdout)
+    assert batch_json.returncode == 1 and batch_payload["ok"] is False and batch_payload["structuredContent"]["steps"][0]["structuredContent"]["blocker"]["kind"] == "captcha", batch_json
+    batch_plain = cli("page_batch", batch_args)
+    assert batch_plain.returncode == 1 and "step 1 (page_click) failed" in batch_plain.stderr and "captcha" in batch_plain.stderr, batch_plain
 
     # An image goes to a private file of its own; its path is printed.
     shot = cli("page_screenshot", "tabId=T")
@@ -148,6 +217,8 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
     started = time.monotonic()
     slow = cli("--timeout", "1", "page_wait", "tabId=A")
     assert slow.returncode == 1 and "didn't answer within 1 s" in slow.stderr and time.monotonic() - started < 8, slow
+    subsec = cli("--timeout", "0.5", "page_wait", "tabId=A")
+    assert subsec.returncode == 1 and "didn't answer within 0.5 s" in subsec.stderr, subsec
     # A Cra that closes the connection after the call: the tool may have run, so not "unreachable".
     dropped = cli("page_hover", "tabId=A", "x=1", "y=1")
     assert dropped.returncode == 1 and "may or may not have run" in dropped.stderr, dropped
@@ -189,6 +260,12 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
     assert cli("--keep", "-1", "tools").returncode == 2
     version = cli("--version")
     assert version.returncode == 0 and version.stdout.startswith("cra "), version
+    version_extra = cli("--version", "extra")
+    assert version_extra.returncode == 2 and not version_extra.stdout and version_extra.stderr, version_extra
+    for bad_json_args in (["--json", "--bad"], ["--json", "tools", "extra"], ["--json", "--version", "extra"], ["--json", "--session"]):
+        bad_json = cli(*bad_json_args)
+        bad_payload = json.loads(bad_json.stdout)
+        assert bad_json.returncode == 2 and not bad_json.stderr and bad_payload["ok"] is False and bad_payload["code"] == "usage" and bad_payload["error"], (bad_json_args, bad_json)
     assert cli("help", "page_read").stdout.startswith("cra page_read")
     assert "Usage: cra" in cli().stdout
     skill = cli("skill")
@@ -230,6 +307,7 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
     fake_sock_path = str(doc_dir / "mcp.sock")
     fake_listener = socket.socket(socket.AF_UNIX)
     fake_listener.bind(fake_sock_path)
+    os.chmod(fake_sock_path, 0o600)
     fake_listener.listen(1)
     fake_listener.setblocking(False)
     try:
@@ -241,6 +319,17 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
         assert doc_json.returncode == 0 and payload["ok"] is True and payload["result"]["status"] == "preflight_passed", doc_json
         assert payload["result"]["passiveOnly"] is True and "live_connection" in payload["result"]["notChecked"], payload
         assert folder not in doc_json.stdout and "reachable" not in payload["result"], payload
+        # Broad socket permissions fail passive preflight.
+        os.chmod(fake_sock_path, 0o644)
+        doc_broad_sock = subprocess.run([binary, "--cli-at", fake_sock_path, "doctor", "--mcp"], capture_output=True, timeout=5, text=True)
+        os.chmod(fake_sock_path, 0o600)
+        assert doc_broad_sock.returncode == 3 and "permission_denied" in doc_broad_sock.stderr and folder not in doc_broad_sock.stderr, doc_broad_sock
+        # Unsafe lock file fails passive preflight without touching it.
+        fake_lock_path = doc_dir / "mcp.sock.lock"
+        os.symlink("/tmp/other.lock", fake_lock_path)
+        doc_bad_lock = subprocess.run([binary, "--cli-at", fake_sock_path, "doctor", "--mcp"], capture_output=True, timeout=5, text=True)
+        assert doc_bad_lock.returncode == 3 and "permission_denied" in doc_bad_lock.stderr and "lock file" in doc_bad_lock.stderr and os.path.islink(fake_lock_path), doc_bad_lock
+        os.unlink(fake_lock_path)
         # Non-blocking accept proves doctor made zero socket connections.
         try:
             conn, _ = fake_listener.accept()
