@@ -1,0 +1,22 @@
+# A Manifest V2 extension's blocking webRequest listener keeps answering for minutes: 35 requests it cancels over
+# 70 s each come back blocked in under a second. uBlock Origin holds every request of its profile in such a
+# listener on its background page, so a background page Chromium froze (InfiniteTabsFreezing is on in Cra and
+# thaws a frozen page only 5 s a minute) would stall every page of the profile, as #1903, #1776 and #1766
+# describe. It doesn't happen: an extension host's WebContents starts visible, so neither the freezing policy
+# nor the freezer touches it. This pins that, as the reports' first suspect.
+budget rss=600 stalls50=5
+extension ${FIXTURES}/ManifestV2Extension
+cra://open?url=${PAGE}?n=mv2
+expect-log loaded 127\.0\.0\.1
+wait 2
+# Every 2 s for 70 s the page asks for an address the listener cancels and tells the fixture server how long
+# the answer took. Frozen, the listener answers only in the 5 s thaw each minute: a probe waits up to 55 s.
+# (No & or + in the expression: they would end or change the debug URL's parameter.)
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{let i=0;const t=setInterval(()=>{i=i-(-1);const n=i,s=performance.now();fetch('page.html?cra-mv2-probe-'.concat(n)).then(()=>'loaded',()=>'blocked').then(r=>fetch('page.html?probe-'.concat(n,'-',r,'-ms',Math.round(performance.now()-s))));if(n>=35)clearInterval(t)},2000);return 'probing'})()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"probing"
+wait 75
+# The last probes came back, each blocked and in well under a second.
+expect-log GET /page\.html\?probe-3[0-5]-blocked-ms
+reject-log GET /page\.html\?probe-[0-9]+-loaded
+reject-log GET /page\.html\?probe-[0-9]+-blocked-ms([1-9][0-9]{3}|[0-9]{5,}) HTTP
+reject-log fault:
