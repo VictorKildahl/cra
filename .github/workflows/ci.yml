@@ -16,6 +16,36 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Which macOS jobs this push or pull request needs, read on a cheap Linux runner. The macOS runners are scarce: jobs ran
+  # 5-14 min but waited 10-50 (once 125) for a runner, and every run took four of them (18 Dec 2026). A job left out
+  # reports "skipped", which passes a required check. Anything it can't tell (a new branch, a base it can't fetch)
+  # runs everything.
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      app: ${{ steps.diff.outputs.app }}
+      ios: ${{ steps.diff.outputs.ios }}
+      arch: ${{ steps.diff.outputs.arch }}
+    steps:
+      # History and trees only: the diff needs the paths, not the files' bytes.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - name: Files changed
+        id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          all() { echo "app=true"; echo "ios=true"; echo "arch=true"; }
+          if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            all >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          git diff --name-only "$BASE" HEAD | tee /dev/stderr | scripts/ci-changes.sh >> "$GITHUB_OUTPUT"
+
   test:
     name: Tests
     # No Chromium download: Packages/CraCore and the harnesses compile only the files they test.
@@ -200,6 +230,8 @@ jobs:
 
   iphone:
     name: Build the iPhone app
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
     # No Chromium and no signing: the app, its widgets and share extension for the simulator.
     # Its UI tests (docs/ios.md) take over ten minutes and run on a Mac, not here.
     runs-on: xcode-27
@@ -265,6 +297,8 @@ jobs:
 
   build:
     name: Build Cra.app
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     # Same runner as release.yml, so CI builds what ships.
     runs-on: xcode-27
     steps:
@@ -373,7 +407,11 @@ jobs:
 
   build-intel:
     name: Build Cra.app (Intel)
-    # Every release ships an Intel copy too (scripts/release.sh), cross-compiled on this runner.
+    # Every release ships an Intel copy too (scripts/release.sh), cross-compiled on this runner. On main after every
+    # change to the app; on a pull request only when it touches what can build on one CPU and not the other (Swift and
+    # resources build the same for both), which saves a scarce macOS runner on most pull requests.
+    needs: changes
+    if: needs.changes.outputs.app == 'true' && (github.event_name == 'push' || needs.changes.outputs.arch == 'true')
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7
