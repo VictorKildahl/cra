@@ -491,6 +491,26 @@ struct SettingsSyncTests {
         #expect(muted.withoutActivity() != switched.withoutActivity())
     }
 
+    /// Identical live-folder polls only advance `liveFolder.lastFetch`, which `withoutActivity()` strips so
+    /// CloudKit sync does not treat a no-op refresh as a dirty document.
+    @Test func withoutActivityStripsLiveFolderLastFetch() {
+        var folder = SidebarItem.folder("Pull Requests", parent: nil)
+        var live = LiveFolderData()
+        live.lastFetch = t0
+        folder.liveFolder = live
+        let first = SidebarDocument(spaceOrder: [], spaces: [], items: [folder])
+
+        var polled = first
+        polled.items[0].liveFolder?.lastFetch = t0.addingTimeInterval(60)
+        #expect(polled != first)
+        #expect(polled.withoutActivity() == first.withoutActivity())
+        #expect(polled.withoutActivity().items[0].liveFolder?.lastFetch == nil)
+
+        var failed = polled
+        failed.items[0].liveFolder?.lastError = .network
+        #expect(failed.withoutActivity() != polled.withoutActivity())
+    }
+
     // MARK: An easel file on this Mac, as a write sends it
 
     @Test func anEaselReadNowIsSent() {
