@@ -311,9 +311,12 @@ extension MainWindowController {
                                                                                                 panelFrame: f?.panelWindow?.frame),
                                               // A popover from it (Change Space Icon…'s picker) lies partly beside it (#1487), and so
                                               // does the narrow header's ••• (#1939, Arc keeps the sidebar out until it closes).
-                                              popoverOpen: f?.panelWindow?.childWindows?.contains {
-                                                  $0.isVisible && ($0 is SidebarMorePanel || NSStringFromClass(type(of: $0)) == "_NSPopoverWindow")
-                                              } == true,
+                                              // With the sidebar in the window (FloatingSidebarController.inWindow) the popover
+                                              // hangs from the window instead, over the sidebar's frame.
+                                              popoverOpen: FloatingSidebarKeepOut.popoverHangs(
+                                                  fromPanel: Self.popoverFrames(f?.panelWindow),
+                                                  fromWindow: FloatingSidebarController.inWindow ? Self.popoverFrames(self?.window) : [],
+                                                  panelFrame: f?.panelWindow?.frame),
                                               // A sheet on the window (Delete Live Folder's confirmation) keeps it under the dim (#1519).
                                               sheetOpen: f?.sheetUp == true)
             if keep.revealedByKey == false { self?.floatingRevealedAt = nil }
@@ -329,7 +332,8 @@ extension MainWindowController {
         }
         f.didHide = { [weak self, weak f] in
             // A folder's preview hanging from it goes with it, not back with the next reveal (#1527).
-            FolderPreviewController.shared.hostGoesAway(f?.panelWindow)
+            // It hangs from the window the sidebar is drawn in: its panel, or the browser window with the sidebar in it.
+            FolderPreviewController.shared.hostGoesAway(f?.contentRoot?.window ?? f?.panelWindow)
             self?.floatingOpenedByKey = false
             self?.floatingRevealedAt = nil
         }
@@ -1463,4 +1467,17 @@ extension MainWindowController {
         // Clicks and shortcuts that switch spaces later start from rest.
         DispatchQueue.main.async { [weak self] in self?.sidebarUI.spaceSettleVelocity = 0 }
     }
+}
+
+extension MainWindowController {
+    /// The frames of the popovers shown from `window` (its `_NSPopoverWindow` children), for FloatingSidebarKeepOut.
+    static func popoverFrames(_ window: NSWindow?) -> [CGRect] {
+        (window?.childWindows ?? []).filter { $0.isVisible && ($0 is SidebarMorePanel || NSStringFromClass(type(of: $0)) == "_NSPopoverWindow") }.map(\.frame)
+    }
+}
+
+/// With the floating sidebar drawn in the browser window (FloatingSidebarController.inWindow), a sheet asked from its panel
+/// hangs on that window and still counts as asked from the sidebar, which stays out under the dim (#1519).
+extension FloatingSidebarPanelBase: DialogHostingPanel {
+    var dialogHost: NSWindow? { inWindowHost?.window }
 }

@@ -25,6 +25,7 @@ enum DialogTests {
         checkKeyBadges()
         checkReturnGlyphAtEveryScale()
         checkLightSheet()
+        checkPanelDrawnInAnotherWindow()
         let parent = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 900, height: 700),
                               styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         parent.isReleasedWhenClosed = false
@@ -170,6 +171,26 @@ enum DialogTests {
         RunLoop.current.perform(inModes: [.modalPanel]) { MainActor.assumeIsolated { errorWindow.sendEvent(key(53, window: errorWindow)) } }
         expect(error.runModal(over: nil) == .alertFirstButtonReturn, "Escape acknowledges a one-button error")
         print("Dialogs: \(checks) checks passed")
+    }
+
+    /// A panel whose content is drawn in another window (the floating sidebar in the browser window) hangs a sheet asked
+    /// from it on that window, and the sheet still counts as asked from the sidebar, which keeps it out under the dim
+    /// (#1519). Asked over the window, it hung there as any sheet does and sent the sidebar away (#1841's rule).
+    @MainActor
+    private static func checkPanelDrawnInAnotherWindow() {
+        let browser = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 900, height: 700),
+                               styleMask: [.titled], backing: .buffered, defer: false)
+        browser.isReleasedWhenClosed = false
+        let panel = DrawnElsewherePanel(contentRect: NSRect(x: 0, y: 0, width: 260, height: 600), styleMask: [.borderless],
+                                        backing: .buffered, defer: false)
+        panel.drawnIn = browser
+        expect(DialogPanel.host(for: panel) === browser, "a panel drawn in the browser window hands its sheets to that window")
+        let sheet = DialogPanel(over: panel, content: Text("Delete?"))
+        expect(sheet.askedFromSidebar, "a sheet asked from a panel drawn in the window counts as asked from the sidebar")
+        let plain = DialogPanel(over: browser, content: Text("Quit?"))
+        expect(!plain.askedFromSidebar, "a sheet asked over the window itself doesn't")
+        panel.drawnIn = nil
+        expect(DialogPanel.host(for: panel) === panel, "drawn in no other window, the panel keeps its own sheets")
     }
 
     @MainActor
@@ -580,4 +601,10 @@ enum DialogTests {
         }
         return nil
     }
+}
+
+/// A panel drawn in another window, as the floating sidebar's is in the browser window (checkPanelDrawnInAnotherWindow).
+private final class DrawnElsewherePanel: NSPanel, DialogHostingPanel {
+    weak var drawnIn: NSWindow?
+    var dialogHost: NSWindow? { drawnIn }
 }

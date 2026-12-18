@@ -1796,7 +1796,8 @@ final class ShellView: NSView {
         if showDev, selfDock, let pr = frontendPageRect { webInContainer = contentContainer.convert(pr, from: nil) }
         let wb = overlayParent === contentContainer ? webInContainer : NSRect(origin: .zero, size: webInContainer.size)
         if overlayParent === contentContainer {
-            for h in [statusHost, findHost] where contentContainer.subviews.last !== h {
+            // A find bar in its own panel (CRA_SIDEBAR_IN_WINDOW, moveFindBar) stays there.
+            for h in [statusHost, findHost] where (h.superview == nil || h.superview === contentContainer) && contentContainer.subviews.last !== h {
                 contentContainer.addSubview(h, positioned: .above, relativeTo: nil)
             }
         }
@@ -1851,6 +1852,17 @@ final class ShellView: NSView {
         overlayParent = view
         statusHost.removeFromSuperview()
         view.addSubview(statusHost)
+        findHost.removeFromSuperview()
+        findHost.isHidden = false
+        findHost.autoresizingMask = [.width, .height]
+        findHost.frame = findBar.contentView!.bounds
+        findBar.contentView!.addSubview(findHost)
+        needsLayout = true
+    }
+
+    /// In the window (FloatingSidebarController.inWindow): only the find bar goes into its panel. The link preview stays over the
+    /// page in the window, where pages have lived since EmbeddedPages, so no strip of a window rides on the page for it.
+    func moveFindBar(to findBar: NSPanel) {
         findHost.removeFromSuperview()
         findHost.isHidden = false
         findHost.autoresizingMask = [.width, .height]

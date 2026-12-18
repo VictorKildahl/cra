@@ -1326,7 +1326,9 @@ enum FloatingSidebarTests {
     /// The view that slides inside the sidebar panel.
     @MainActor
     private static func shell_slider(_ panel: NSWindow) -> NSView? {
-        panel.contentView?.subviews.first
+        // With the sidebar drawn in the browser window (FloatingSidebarController.inWindow), its content is in the host.
+        let content = (panel as? FloatingSidebarPanelBase)?.inWindowHost?.subviews.first ?? panel.contentView
+        return content?.subviews.first
     }
 
     /// Lets the slide and spring play out: 0.6 s, then on a loaded machine (CI's runner, where Core Animation ran late and a

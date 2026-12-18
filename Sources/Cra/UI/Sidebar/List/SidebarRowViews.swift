@@ -1196,7 +1196,7 @@ class SidebarRowView: NSView {
         let f = boxed ? "box" : same(colors.selectedFill) ? "selected" : same(colors.pickedFill) ? "picked"
             : same(colors.hoverFill) ? "hover" : same(.clear) ? "clear" : "other"
         let lifted = shadowLayer.shadowOpacity > 0
-        return "fill=\(f) lifted=\(lifted ? 1 : 0) panel=\(window is FloatingSidebarPanel ? "floating" : "docked")"
+        return "fill=\(f) lifted=\(lifted ? 1 : 0) panel=\(floatingSidebarPanel != nil ? "floating" : "docked")"
     }
 
     var debugDrawnFillCorner: CGFloat { fillLayer.cornerRadius }

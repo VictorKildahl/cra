@@ -623,7 +623,7 @@ extension MainWindowController {
             return
         }
         let anchor = shell.sidebarHost
-        guard let panel = side.panelWindow, anchor.window === panel,
+        guard let panel = side.panelWindow, anchor.floatingSidebarPanel === panel,
               let menu = SpaceMenu.make(spaceID: focusedSpaceID, store: store, ui: sidebarUI,
                                         actions: sidebarActions, anchor: anchor),
               let row = menu.items.firstIndex(where: { $0.title == "Edit Theme Color…" }) else {
@@ -653,7 +653,7 @@ extension MainWindowController {
         }
         window?.contentView.map(collect)
         // The floating sidebar's list is in its own panel (#1487).
-        floatingSidebar?.panelWindow?.contentView.map(collect)
+        floatingSidebar?.contentRoot.map(collect)
         guard let menu = lists.first?.listMenu() else { CraLog.note("list menu \(label): no list"); return }
         CraLog.note("list menu \(label): \(Self.menuReadout(menu))")
         guard let run, let index = menu.items.firstIndex(where: { $0.title == run }) else { return }

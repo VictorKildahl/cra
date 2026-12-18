@@ -628,7 +628,7 @@ enum SpaceMenu {
                      from origin: SpaceMenuLayout.Origin = .header, rename: (() -> Void)? = nil) -> NSMenu? {
         guard let space = store.space(id) else { return nil }
         let isOpen = store.focusedSpaceID(window: ui.windowID) == id
-        let m = SpaceContextMenu(sidebar: anchor.window as? FloatingSidebarPanel)
+        let m = SpaceContextMenu(sidebar: anchor.floatingSidebarPanel)
         m.autoenablesItems = false
         let containers = SpaceContainerRule.offers(spaceProfile: space.profileID, incognito: store.isIncognito(space: id))
             && !store.tabContainers.isEmpty
@@ -684,7 +684,7 @@ enum SpaceMenu {
                 ui.renamingID = store.newFolder(inSpace: id)?.id
             }
         case .liveFolders:
-            SidebarMenus.addLiveFolderPlugins(to: MenuItems.submenu(m, "Live Folders"), space: id, store: store, window: anchor.window)
+            SidebarMenus.addLiveFolderPlugins(to: MenuItems.submenu(m, "Live Folders"), space: id, store: store, window: anchor.sheetWindow)
         case .export:
             let into = TabGroupEdits.containerName(cards: store.settings.folderCards)
             let title = SpaceMenuTitle.named(space.title, prefix: "Export “", suffix: "” into \(into)")
