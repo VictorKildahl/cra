@@ -2082,7 +2082,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// For `cra://debug?findBarLook=<label>`: FindBarView.lookReadout (#1812).
     func debugFindBarLook(_ label: String) -> String {
         guard overlay.findVisible, let bar = shell.findHost as? FindBarView else { return "findBarLook \(label): no bar" }
-        return "findBarLook \(label): \(bar.lookReadout)"
+        let corner = bar.window.flatMap { WindowColourProbe.ownPixel($0, x: 1, y: -2) } ?? "-"
+        return "findBarLook \(label): \(bar.lookReadout(corner: corner))"
     }
 
     /// For `cra://debug?findBarHover=<previous|next|close|none>`: the pointer over that button, as its tracking area says.

@@ -397,10 +397,9 @@ extension FindBarView {
 
     /// For `cra://debug?findBarLook=`: whose shadow the bar has (the panel's, the window server's, or its layer's), its
     /// window's own pixel just inside the bottom leading corner, outside the card's rounded one ("RRGGBBAA", AA 00 where
-    /// nothing is drawn), and the ↑ arrow's box in points (#1812).
-    var lookReadout: String {
+    /// nothing is drawn, read by the caller), and the ↑ arrow's box in points (#1812).
+    func lookReadout(corner: String) -> String {
         let panelShadow = window is FindBarPanel && window?.hasShadow == true
-        let corner = window.flatMap { WindowColourProbe.ownPixel($0, x: 1, y: -2) } ?? "-"
         let arrow = buttons[0].image.map { String(format: "%.2fx%.2f", $0.size.width, $0.size.height) } ?? "-"
         return "panelShadow=\(panelShadow ? 1 : 0) layerShadow=\((layer?.shadowOpacity ?? 0) > 0 ? 1 : 0) corner=\(corner) arrow=\(arrow)"
     }

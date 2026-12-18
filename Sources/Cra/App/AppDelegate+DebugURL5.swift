@@ -522,15 +522,17 @@ extension AppDelegate {
             if let s = dict["watch"].flatMap(Double.init) {
                 let start = CACurrentMediaTime()
                 var last: [String]? = nil
-                Timer.scheduledTimer(withTimeInterval: 0.01, repeats: true) { [weak self] timer in
+                func look() {
                     let ms = Int(((CACurrentMediaTime() - start) * 1000).rounded())
-                    let cards = (self?.main.shell.sidebarHost as? SidebarView)?.debugPlayerCards ?? []
+                    let cards = (main.shell.sidebarHost as? SidebarView)?.debugPlayerCards ?? []
                     if cards != last {
                         last = cards
                         NSLog("Cra nowPlaying%@ watch cards=%d %@ at=%dms", label, cards.count, cards.first.map { "card " + $0 } ?? "", ms)
                     }
-                    if CACurrentMediaTime() - start >= s { timer.invalidate(); NSLog("Cra nowPlaying%@ watch done", label) }
+                    guard CACurrentMediaTime() - start < s else { return NSLog("Cra nowPlaying%@ watch done", label) }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { look() }
                 }
+                look()
             }
             // skip=<seconds> and seek=<seconds>: the island's skip buttons and progress bar (Discussion #761).
             if op == "skip", let s = dict["seconds"].flatMap(Double.init), let id = np.entries.last?.id { main.browsers.performNowPlaying(id, .skip(s)) }
