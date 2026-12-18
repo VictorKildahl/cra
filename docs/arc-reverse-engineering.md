@@ -6182,7 +6182,8 @@ Observed live in Arc 1.173.1 (90936), Chromium 157.0.8103.79, with window record
   inside. The download arrow is finer than its ring. The pen doubles back twice inside the canvas,
   even when it shrinks. The brush sits at 45° and swings about the hole in its handle. Its bristles
   trail the band on the return. Both sparks have rounded tips. When the archive lid lifts, the box
-  has a rounded top edge level with the ends of its sides.
+  has a rounded top edge level with the ends of its sides. In the first and last frames the sides
+  run straight into the lid. Cra rounds the upper corners as the rim comes into view.
 - Cra uses the system symbols `photo`, `arrow.down.circle`, `scribble`, `paintbrush`, `sparkle` and
   `archivebox` as visual references. The Core Graphics drawings round the inside of a frame separately
   from the outside. Cra approximates the flex of the bristles by turning them behind the band.

@@ -106,6 +106,8 @@ public enum LibraryRailIcons {
         public var strokeWidth: CGFloat
         /// Lines that change form with the frame, in place of `strokes`.
         public var shape: (@Sendable (Double) -> CGPath)?
+        /// A moving contour shared by the strokes and the filled silhouette. Filling closes the contour.
+        public var contour: (@Sendable (Double) -> CGPath)?
         /// Filled shapes in the primary colour, including the borders of hollow panels.
         public var fills: CGPath?
         /// How much wider than its lines the piece's hiding is: the gap it leaves in what it crosses.
@@ -121,7 +123,8 @@ public enum LibraryRailIcons {
         /// How much of it shows, 0...1.
         public var opacity: Track?
 
-        public init(silhouette: CGPath? = nil, strokes: CGPath? = nil, shape: (@Sendable (Double) -> CGPath)? = nil, fills: CGPath? = nil,
+        public init(silhouette: CGPath? = nil, strokes: CGPath? = nil, shape: (@Sendable (Double) -> CGPath)? = nil,
+                    contour: (@Sendable (Double) -> CGPath)? = nil, fills: CGPath? = nil,
                     strokeWidth: CGFloat = lineWidth, gap: CGFloat = 0, parent: Int? = nil, pivot: CGPoint = .zero,
                     rotation: Track? = nil, dx: Track? = nil, dy: Track? = nil,
                     scale: Track? = nil, opacity: Track? = nil) {
@@ -129,6 +132,7 @@ public enum LibraryRailIcons {
             self.strokes = strokes
             self.strokeWidth = strokeWidth
             self.shape = shape
+            self.contour = contour
             self.fills = fills
             self.gap = gap
             self.parent = parent
@@ -141,7 +145,7 @@ public enum LibraryRailIcons {
         }
 
         /// Its lines at `frame`.
-        public func lines(at frame: Double) -> CGPath? { shape?(frame) ?? strokes }
+        public func lines(at frame: Double) -> CGPath? { contour?(frame) ?? shape?(frame) ?? strokes }
 
         /// Where the piece is at `frame`, without its parent's move.
         public func transform(at frame: Double) -> CGAffineTransform {
@@ -216,9 +220,10 @@ public enum LibraryRailIcons {
         let solid = primary.copy(alpha: 1) ?? primary
         let places = all.indices.map { transform(of: $0, in: all, at: frame) }
         let shown = all.map { CGFloat(min(1, max(0, $0.opacity?.value(at: frame) ?? 1))) }
+        let contours = all.map { $0.contour?(frame) }
         if let secondary {
             for (i, part) in all.enumerated() where shown[i] > 0 {
-                guard let outline = part.silhouette else { continue }
+                guard let outline = contours[i] ?? part.silhouette else { continue }
                 ctx.saveGState()
                 ctx.concatenate(places[i])
                 ctx.setAlpha(shown[i])
@@ -233,14 +238,15 @@ public enum LibraryRailIcons {
         ctx.beginTransparencyLayer(auxiliaryInfo: nil)
         defer { ctx.endTransparencyLayer() }
         for (i, part) in all.enumerated() where shown[i] > 0 {
-            let strokes = part.lines(at: frame)
+            let strokes = contours[i] ?? part.lines(at: frame)
+            let outline = contours[i] ?? part.silhouette
             // A parent can carry just a transform, as the brush does.
-            guard strokes != nil || part.fills != nil || part.silhouette != nil else { continue }
+            guard strokes != nil || part.fills != nil || outline != nil else { continue }
             ctx.saveGState()
             ctx.concatenate(places[i])
             ctx.setLineCap(.round)
             ctx.setLineJoin(.round)
-            if let outline = part.silhouette {
+            if let outline {
                 ctx.setBlendMode(.clear)
                 let width = part.strokeWidth + 2 * part.gap
                 ctx.setLineWidth(width)
@@ -522,17 +528,26 @@ public enum LibraryRailIcons {
     /// together.
     static let archive: [Part] = {
         let lid = CGRect(x: 7.7, y: 8.8, width: 20.6, height: 5.65)
-        let body = CGMutablePath()
         let left: CGFloat = 10.2, right: CGFloat = 25.8, top: CGFloat = 14, bottom: CGFloat = 26.6, r: CGFloat = 2
-        // The rim closes the same two corners as the sides so they never protrude above it.
-        let first = CGPoint(x: left + r, y: top), last = CGPoint(x: right - r, y: top)
-        body.move(to: first)
-        body.addArc(tangent1End: CGPoint(x: left, y: top), tangent2End: CGPoint(x: left, y: bottom), radius: r)
-        body.addArc(tangent1End: CGPoint(x: left, y: bottom), tangent2End: CGPoint(x: right, y: bottom), radius: r)
-        body.addArc(tangent1End: CGPoint(x: right, y: bottom), tangent2End: CGPoint(x: right, y: top), radius: r)
-        body.addArc(tangent1End: CGPoint(x: right, y: top), tangent2End: last, radius: r)
-        let closed = body.mutableCopy() ?? CGMutablePath()
-        closed.closeSubpath()
+        let rim = Track(keys: [even(14, 0.07), even(17, 1), even(33, 1), even(35, 0)])
+        // The sides meet the seated lid squarely. The upper corners round out as its rim comes into view.
+        let shoulder: @Sendable (Double) -> CGFloat = { frame in r * rim.value(at: frame) }
+        let body: @Sendable (Double) -> CGPath = { frame in
+            let radius = shoulder(frame)
+            let path = CGMutablePath()
+            path.move(to: CGPoint(x: left + radius, y: top))
+            if radius > 0 {
+                path.addArc(tangent1End: CGPoint(x: left, y: top), tangent2End: CGPoint(x: left, y: bottom), radius: radius)
+            }
+            path.addArc(tangent1End: CGPoint(x: left, y: bottom), tangent2End: CGPoint(x: right, y: bottom), radius: r)
+            path.addArc(tangent1End: CGPoint(x: right, y: bottom), tangent2End: CGPoint(x: right, y: top), radius: r)
+            if radius > 0 {
+                path.addArc(tangent1End: CGPoint(x: right, y: top), tangent2End: CGPoint(x: right - radius, y: top), radius: radius)
+            } else {
+                path.addLine(to: CGPoint(x: right, y: top))
+            }
+            return path
+        }
         // Arc's slot sags 2.5 units in the middle at frame 11 and is straight again by 21.
         let sag = Track(keys: [key(1, 0), key(11, 2.5 * unit), key(21, 0)])
         let slot: @Sendable (Double) -> CGPath = { frame in
@@ -542,11 +557,13 @@ public enum LibraryRailIcons {
             return p
         }
         return [
-            Part(silhouette: closed, strokes: body, strokeWidth: 1.55,
+            Part(contour: body, strokeWidth: 1.55,
                  dy: moved([key(11, 79.05, (0.15, 0.41), (0.34, 1)), key(21, 63.25, (0.33, 0), (0.62, 0.55)), key(27, 79.05)])),
             // The box's rim, which shows while the lid is off it (Arc keeps it at 7 % under the resting lid).
-            Part(strokes: lines([[first, last]]), strokeWidth: 1.55, parent: 0,
-                 opacity: Track(keys: [even(14, 0.07), even(17, 1), even(33, 1), even(35, 0)])),
+            Part(shape: { frame in
+                let radius = shoulder(frame)
+                return lines([[CGPoint(x: left + radius, y: top), CGPoint(x: right - radius, y: top)]])
+            }, strokeWidth: 1.55, parent: 0, opacity: rim),
             Part(shape: slot, strokeWidth: 1.55,
                  dy: moved([key(1, 65, (0.38, 0), (0.44, 1)), key(11, 74.04, (0.43, 0), (0.73, -0.57)), key(16, 72.42, (0.34, 0.28), (0.7, 0.79)),
                             key(21, 61.03, (0.22, -1.27), (0.34, 1.22)), key(35, 65)])),
