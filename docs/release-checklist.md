@@ -115,6 +115,11 @@ built release app with a test profile. Note anything that fails in the release's
 
 ### Boosts
 
+- **Library Boost switch:** hover a Boost and switch it off and on. The knob and track move and change
+  colour together over 150 ms. Reverse a click in mid-flight to check that the knob starts where it is.
+  With Reduce Motion on, both update immediately. `library-boost-switch` checks that the two states
+  save while the Library stays open; the recorded frames check the motion.
+
 - **#478:** open a Boost on a page of dark and light text, tint it, then drag the small wheel handle
   away from the big one: only the small handle moves, dark pixels change hue and light ones keep the
   big handle's hue. Drag the big handle afterwards: the offset between them stays. The connector

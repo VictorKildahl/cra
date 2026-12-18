@@ -2929,6 +2929,8 @@ Library button's hover list (downloads) and its click (the archive) showed diffe
   symbols draw within one pixel of those bounds and put their vertical centres at the measured heights in Arc.
   The buttons keep their 32×32 pt frames.
 - [O] reopening shows the page last used (left on Archived Tabs, reopened on Archived Tabs).
+- [O live, Arc 1.177, 18 Dec 2026] A high-rate recording of the Library Boost switch shows the knob
+  sliding and the track changing tint together over roughly 150 ms in both directions.
 - [O 60 fps] opening: the Library is in place within 2–3 frames, sliding in from a little to the left. Closing: it
   slides left and fades while the tab list fades back in, ~6 frames, the card edge easing from 417 to 347.
 - [O live AX, Arc 1.172, 10 Nov 2026, #302] The Library is 417 pt whatever the tab sidebar's width: offline Arc

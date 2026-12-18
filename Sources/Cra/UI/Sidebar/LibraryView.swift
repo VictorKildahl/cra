@@ -430,11 +430,12 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         case download(DownloadHistory.Listed)
         case archived(ArchivedItem)
 
-        /// The row as ListRefresh names it: a header by its text, a download by its id. Other rows rebuild the list.
+        /// A key for rows whose content can refresh without replacing their view.
         var refreshKey: String? {
             switch self {
             case .header(let label): return "h:" + label
             case .download(let e): return "d:" + e.id
+            case .boost(let boost): return "b:" + boost.id.uuidString
             default: return nil
             }
         }
@@ -684,8 +685,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         needsLayout = true
         empty.isHidden = !out.isEmpty || (page == .media && !store.settings.mediaLibraryEnabled)
         scroll.isHidden = out.isEmpty
-        // A running download's progress keeps its rows: they show the new numbers in place, so the hovered
-        // row keeps its view and its speed tip (#1172). A rebuild took every row out of the window.
+        // Progress tips and Boost switch animations need their visible rows to survive model updates.
         if inPlace { refreshVisibleRows() } else { table.reloadData() }
         refresh()
     }
@@ -693,14 +693,29 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
     private func refreshVisibleRows() {
         let visible = table.rows(in: table.visibleRect)
         for i in visible.location..<(visible.location + visible.length) where rows.indices.contains(i) {
-            guard case .download(let e) = rows[i], let v = table.view(atColumn: 0, row: i, makeIfNecessary: false) as? LibraryItemCell else { continue }
-            v.showDownload(e, colors: colors)
+            let view = table.view(atColumn: 0, row: i, makeIfNecessary: false)
+            switch (rows[i], view) {
+            case (.download(let entry), let cell as LibraryItemCell):
+                cell.showDownload(entry, colors: colors)
+            case (.boost(let boost), let cell as BoostRowCell):
+                configure(cell, for: boost)
+            default: break
+            }
         }
         Self.debugInPlaceRefreshes += 1
     }
 
     /// For scenarios (#1172): how many reloads refreshed the rows in place.
     static var debugInPlaceRefreshes = 0
+
+    private func configure(_ cell: BoostRowCell, for boost: Boost) {
+        cell.show(boost, icon: boostIcon(boost), ink: colors.isDark ? .white : .black,
+                  hoverFill: colors.hoverFill, tint: switchTint, knob: switchKnob)
+        cell.open = { [store, actions] in
+            _ = store.createTab(url: "https://\(boost.host)/", select: true)
+            actions.closeLibrary()
+        }
+    }
 
     private func refresh() {
         let ink: NSColor = colors.isDark ? .white : .black
@@ -958,13 +973,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         case .boost(let b):
             let v = tableView.makeView(withIdentifier: .init("boost"), owner: nil) as? BoostRowCell ?? BoostRowCell()
             v.identifier = .init("boost")
-            v.show(b, icon: boostIcon(b), ink: colors.isDark ? .white : .black,
-                   hoverFill: colors.hoverFill, tint: switchTint, knob: switchKnob)
-            v.open = { [store, actions] in
-                // Opens the site, where the boost shows.
-                _ = store.createTab(url: "https://\(b.host)/", select: true)
-                actions.closeLibrary()
-            }
+            configure(v, for: b)
             return v
         case .easels(let entries):
             let v = tableView.makeView(withIdentifier: .init("easels"), owner: nil) as? EaselRowCell ?? EaselRowCell()
