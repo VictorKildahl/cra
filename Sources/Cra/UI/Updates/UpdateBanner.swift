@@ -1,22 +1,15 @@
 import AppKit
 
-/// Arc's software-update sidebar banners (SidebarBanner `updateAvailable` and `updateSummary`),
-/// above the space dock. Built from TidBITS's screenshots of Arc's banners (May 2023, at 4 px per
-/// point) and Arc 1.171's bundle (ARC_SidebarBanner's update-heart-animation timing, the state's
-/// fields: title, release notes, referral and video rows):
+/// Arc's software-update sidebar banners, above the space dock, in Arc's newer design (#2002, UpdatePill, read from the
+/// reporter's recordings of Arc):
 ///
-/// - Ready ("An update is ready!" / "Click to restart", and "New Cra Version Available"): a
-///   56 pt card, title 13 pt semibold and subtitle 11 pt at 10 pt in, a 40 × 37 pt heart with a
-///   download arrow knocked out of it, 10 pt from the right edge. The arrow lifts, dips and springs
-///   back while a heart-shaped ripple grows to 129 % and fades (Arc's 2 s timing); it plays when
-///   the card appears and loops while it's hovered.
-/// - Updated ("Cra updated!"): a 102 pt card, title 14 pt medium with twinkling sparkles, an ✕,
-///   and rows 31.7 pt apart with an icon on a faint 21 pt tile, 13 pt text and a drawn arrow:
-///   What's new, Sponsor Cra, Star on GitHub (until it's clicked, in Arc's referral row's place).
-///   It pops in with a slight tilt that settles.
+/// - Ready: a "New Cra Version Available" pill that opens upward under the pointer into a black card with an
+///   Automatic Updates checkbox and a Restart and Update button in the space's colours, where the pill was.
+/// - Updated: a black "Update Complete!" card with an ✕ and rows 24 pt apart: See What's New, Sponsor Cra, Star on
+///   GitHub (until it's clicked, in Arc's referral row's place).
 ///
-/// Cards are white at 82 % over light spaces (a faint white over dark ones); the heart, icons and
-/// sparkles take the space's colour. The heart and arrow are Cra's own drawing.
+/// They replaced Arc 1.171's white cards (a heart with a download arrow, "Cra updated!" with tiles and arrows). The
+/// sharing card (Cra's own) keeps that white card's look.
 @MainActor
 final class UpdateBannerView: NSView {
     private enum Kind: Equatable {
@@ -28,14 +21,20 @@ final class UpdateBannerView: NSView {
     /// What the banner says, or nil when there is nothing to say.
     static var isShown: Bool { kind != nil }
 
-    /// Room the sidebar gives the banner (8 pt above the card).
+    /// Room the sidebar gives the banner (8 pt above the card): for the update pill, only the pill's (#2002).
     static var preferredHeight: CGFloat {
         switch kind {
-        case .ready?: return 8 + ReadyCard.height
+        case .ready?: return 8 + UpdatePill.pillHeight
         case .updated(let rows)?: return 8 + UpdatedCard.height(rows: rows.count)
         case .sharing?: return 8 + SharingCard.height
         case nil: return 0
         }
+    }
+
+    /// How far the banner reaches up over the list past its room: the open update card's rise over the pill (#2002).
+    static var overhang: CGFloat {
+        if case .ready? = kind { return UpdatePill.cardHeight - UpdatePill.pillHeight }
+        return 0
     }
 
     private static var kind: Kind? {
@@ -52,6 +51,8 @@ final class UpdateBannerView: NSView {
     var colors = SidebarColors() { didSet { if colors != oldValue { refresh() } } }
     /// The space's colour (its accent), for the heart, icons and sparkles.
     var themeColor: String? { didSet { if themeColor != oldValue { refresh() } } }
+    /// The space's theme stops, for the update pill's button (#2002).
+    var themeColors: [String] = [] { didSet { if themeColors != oldValue { refresh() } } }
     private var shown: Kind?
     private var card: BannerCard?
 
@@ -77,7 +78,7 @@ final class UpdateBannerView: NSView {
         guard let kind else { return }
         let c: BannerCard
         switch kind {
-        case let .ready(title, subtitle): c = ReadyCard(title: title, subtitle: subtitle)
+        case .ready: c = ReadyCard()
         case .updated(let rows): c = UpdatedCard(rows: rows)
         case .sharing: c = SharingCard()
         }
@@ -91,20 +92,28 @@ final class UpdateBannerView: NSView {
     }
 
     private func refresh() {
-        card?.apply(BannerPalette(colors: colors, themeColor: themeColor))
+        card?.apply(BannerPalette(colors: colors, themeColor: themeColor, themeColors: themeColors))
     }
 
     override func layout() {
         super.layout()
         guard let card else { return }
         let h = (card as? UpdatedCard)?.height ?? (card is SharingCard ? SharingCard.height : ReadyCard.height)
-        card.frame = NSRect(x: 8, y: 8, width: max(0, bounds.width - 16), height: h)
+        // On the banner's bottom edge: the update pill's view is as tall as its open card, over the list (#2002).
+        card.frame = NSRect(x: 8, y: bounds.height - h, width: max(0, bounds.width - 16), height: h)
     }
 
+    /// Only the card takes clicks; the update pill's view, only where the pill or the open card is (#2002).
     override func hitTest(_ point: NSPoint) -> NSView? {
-        guard let card, card.frame.contains(convert(point, from: superview)) else { return nil }
-        return super.hitTest(point)
+        card?.hitTest(convert(point, from: superview))
     }
+
+    /// For `cra://debug?updatePill`: the pill's state, or why there is none.
+    var debugPill: String { (card as? ReadyCard)?.debugReadout ?? "none" }
+    /// For `cra://debug?updatePill=open|close`: as the pointer coming onto it or leaving it would.
+    func debugSetPill(open: Bool) { (card as? ReadyCard)?.setOpen(open, animated: true) }
+    /// For `cra://debug?updatedCard`: each row's middle below the card's top.
+    var debugUpdatedRows: String { (card as? UpdatedCard)?.debugRows ?? "none" }
 }
 
 /// Colours a banner card takes from its space.
@@ -121,9 +130,15 @@ struct BannerPalette {
     let heart: NSColor
     let tile: NSColor
     let dark: Bool
+    /// The update pill's button: the space's theme stops at full strength (UpdatePill.buttonColors, #2002).
+    let buttonColors: [NSColor]
+    let buttonTextDark: Bool
 
-    init(colors: SidebarColors, themeColor: String?) {
+    init(colors: SidebarColors, themeColor: String?, themeColors: [String] = []) {
         dark = colors.isDark
+        let stops = UpdatePill.buttonColors(stops: themeColors.compactMap { HexColor.components($0) }.map { ($0.r, $0.g, $0.b) })
+        buttonColors = stops.map { NSColor(srgbRed: $0.0, green: $0.1, blue: $0.2, alpha: 1) }
+        buttonTextDark = UpdatePill.buttonTextIsDark(colors: stops)
         let c = HexColor.components(themeColor ?? "") ?? (0.55, 0.45, 0.75)
         let (h, s, measured) = SpaceTheme.hsb(c.r, c.g, c.b)
         func hsb(_ s: Double, _ v: Double, _ a: CGFloat = 1) -> NSColor {
@@ -174,6 +189,14 @@ class BannerCard: NSView {
     var hovering = false { didSet { if hovering != oldValue { hoverChanged() } } }
     let close = NSImageView()
     private let backdrop = CAGradientLayer()
+    /// The white card's fill and clip (the sharing card's); the update pill and Arc's black card draw their own (#2002).
+    var drawsBackdrop = true {
+        didSet {
+            backdrop.isHidden = !drawsBackdrop
+            layer?.masksToBounds = drawsBackdrop
+            layer?.cornerRadius = drawsBackdrop ? 11 : 0
+        }
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -255,207 +278,352 @@ class BannerCard: NSView {
 
 // MARK: - Ready to update
 
+/// Arc's newer update pill (#2002, UpdatePill): "New Cra Version Available" in a pill above the space dock that opens
+/// upward under the pointer into a black card, with the Automatic Updates checkbox and a Restart and Update button in
+/// the space's own colours where the pill was, and closes into the pill when the pointer leaves it. The view is as
+/// tall as the open card; the sidebar keeps only the pill's room, so the open card lies over the list's last rows,
+/// and closed, the empty part above the pill takes no clicks and no hover.
 @MainActor
 final class ReadyCard: BannerCard {
-    static let height: CGFloat = 56
-    private let title = NSTextField.sidebarLabel(size: 13, weight: .semibold)
-    private let subtitle = NSTextField.sidebarLabel(size: 11)
-    private let heart = UpdateHeartView()
+    static var height: CGFloat { UpdatePill.cardHeight }
+    private let shape = CALayer()
+    private let title = NSTextField.sidebarLabel(size: 12, weight: .medium)
+    private let divider = CALayer()
+    let checkbox = UpdateCheckbox()
+    let button = UpdateGradientButton()
+    private(set) var isOpen = false
+    private var dark = true
+    /// The open and close (UpdatePill.springResponse): a curve that runs a little past the end and back.
+    private static let curve = CAMediaTimingFunction(controlPoints: 0.3, 1.25, 0.45, 1)
 
-    init(title: String, subtitle: String) {
+    init() {
         super.init(frame: .zero)
-        self.title.stringValue = title
-        self.subtitle.stringValue = subtitle
-        for v in [self.title, self.subtitle, heart] as [NSView] { addSubview(v) }
+        drawsBackdrop = false
+        shape.cornerRadius = UpdatePill.cardRadius
+        shape.cornerCurve = .continuous
+        shape.borderWidth = 1
+        layer?.addSublayer(shape)
+        title.stringValue = UpdatePill.title
+        title.alignment = .center
+        title.lineBreakMode = .byTruncatingTail
+        divider.backgroundColor = NSColor.white.withAlphaComponent(0.08).cgColor
+        addSubview(title)
+        addSubview(checkbox)
+        addSubview(button)
+        layer?.addSublayer(divider)
         close.isHidden = true
-        addSubview(close, positioned: .above, relativeTo: nil)
+        checkbox.onToggle = { on in
+            SoftwareUpdater.shared.automaticallyUpdates = on
+            CraLog.note("update pill: Automatic Updates \(on ? "on" : "off")")
+        }
+        button.title = UpdatePill.button
+        button.onPress = {
+            CraLog.note("update pill: Restart and Update")
+            if let notice = SoftwareUpdater.shared.notice { SoftwareUpdater.shared.act(on: notice) }
+        }
+        setOpen(false, animated: false)
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     override func apply(_ p: BannerPalette) {
         super.apply(p)
-        title.textColor = p.title
-        subtitle.textColor = p.secondary
-        heart.color = p.heart
+        dark = p.dark
+        button.colors = p.buttonColors
+        button.darkText = p.buttonTextDark
+        paint()
+    }
+
+    /// The pill's look closed (a faint fill of the sidebar's text colour with a lighter rim), Arc's black card open.
+    private func paint() {
+        let pillFill = dark ? NSColor.white.withAlphaComponent(0.1) : NSColor.black.withAlphaComponent(0.06)
+        let pillRim = dark ? NSColor.white.withAlphaComponent(0.08) : NSColor.black.withAlphaComponent(0.05)
+        let card = NSColor(srgbRed: 0.016, green: 0.016, blue: 0.03, alpha: 0.98)
+        shape.backgroundColor = (isOpen ? card : pillFill).cgColor
+        shape.borderColor = (isOpen ? NSColor.white.withAlphaComponent(0.06) : pillRim).cgColor
+        title.textColor = isOpen || dark ? NSColor.white.withAlphaComponent(0.92) : (palette?.title ?? .labelColor)
+        checkbox.isOn = SoftwareUpdater.shared.automaticallyUpdates
+    }
+
+    private func place() {
+        let w = bounds.width
+        let r = isOpen ? UpdatePill.card(width: w) : UpdatePill.pill(width: w)
+        shape.frame = r
+        // The title rides the top of the shape: in the pill's middle closed, in the card's title band open.
+        let lh = title.intrinsicContentSize.height
+        let band = isOpen ? UpdatePill.titleBand : UpdatePill.pillHeight
+        title.frame = NSRect(x: 10, y: r.minY + (band - lh) / 2, width: max(0, w - 20), height: lh)
+        divider.frame = CGRect(x: 0, y: UpdatePill.titleBand, width: w, height: 1)
+        let cs = checkbox.fittingSize
+        checkbox.frame = NSRect(x: ((w - cs.width) / 2).rounded(), y: (UpdatePill.titleBand + UpdatePill.button(width: w).minY - cs.height) / 2,
+                                width: cs.width, height: cs.height)
+        button.frame = UpdatePill.button(width: w)
     }
 
     override func layout() {
         super.layout()
-        let w = bounds.width
-        heart.frame = NSRect(x: w - 10 - 40, y: (Self.height - 37) / 2, width: 40, height: 37)
-        let tw = max(0, heart.frame.minX - 6 - 10)
-        title.frame = NSRect(x: 10 - SidebarText.inset, y: 11.5, width: tw + 2 * SidebarText.inset, height: 17)
-        subtitle.frame = NSRect(x: 10 - SidebarText.inset, y: 30.5, width: tw + 2 * SidebarText.inset, height: 15)
-        close.frame = NSRect(x: w - 18, y: 4, width: 14, height: 14)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        place()
+        CATransaction.commit()
     }
 
-    override func appear() {
-        super.appear()
-        heart.play(after: 0.25)
+    /// Opens or closes, with the pill's spring, or at once.
+    func setOpen(_ open: Bool, animated: Bool) {
+        guard open != isOpen || !animated else { return }
+        isOpen = open
+        let duration = animated ? UpdatePill.springResponse : 0
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(duration)
+        CATransaction.setAnimationTimingFunction(Self.curve)
+        CATransaction.setDisableActions(!animated)
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = duration
+            ctx.timingFunction = Self.curve
+            ctx.allowsImplicitAnimation = animated
+            place()
+            paint()
+            divider.opacity = open ? 1 : 0
+            for v in [checkbox, button] as [NSView] { (animated ? v.animator() : v).alphaValue = open ? 1 : 0 }
+        }
+        CATransaction.commit()
+        if !open { button.pressed = false }
+        CraLog.note("update pill \(open ? "opens" : "closes")")
     }
 
-    override func hoverChanged() {
-        super.hoverChanged()
-        close.isHidden = !hovering
-        heart.loops = hovering
+    /// Closed, only the pill takes the pointer; open, the whole card.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let p = convert(point, from: superview)
+        guard (isOpen ? UpdatePill.card(width: bounds.width) : UpdatePill.pill(width: bounds.width)).contains(p) else { return nil }
+        return super.hitTest(point)
     }
 
-    override func mouseUp(with event: NSEvent) {
-        guard bounds.contains(convert(event.locationInWindow, from: nil)), !handleClose(event) else { return }
-        if let notice = SoftwareUpdater.shared.notice { SoftwareUpdater.shared.act(on: notice) }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for t in trackingAreas where t.owner === self { removeTrackingArea(t) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
+                                       owner: self, userInfo: nil))
+    }
+
+    private func follow(_ event: NSEvent?) {
+        let p = event.map { convert($0.locationInWindow, from: nil) }
+        let open = UpdatePill.open(pointer: p, width: bounds.width, isOpen: isOpen)
+        if open != isOpen { setOpen(open, animated: true) }
+    }
+
+    override func mouseEntered(with event: NSEvent) { follow(event) }
+    override func mouseMoved(with event: NSEvent) { follow(event) }
+    override func mouseExited(with event: NSEvent) { follow(nil) }
+
+    /// For `cra://debug?updatePill`: open or closed, the shape's size, the button's frame, the switch and its colours.
+    var debugReadout: String {
+        let s = shape.frame, b = button.frame
+        return String(format: "%@ shape %.0fx%.0f button %.0f,%.0f %.0fx%.0f automatic %@ colours %@ text %@",
+                      isOpen ? "open" : "closed", s.width, s.height, b.minX, b.minY, b.width, b.height,
+                      checkbox.isOn ? "on" : "off", button.colors.map(Self.hex).joined(separator: ","), button.darkText ? "dark" : "white")
+    }
+
+    private static func hex(_ c: NSColor) -> String {
+        let s = c.usingColorSpace(.sRGB) ?? .gray
+        return String(format: "#%02X%02X%02X", Int((s.redComponent * 255).rounded()), Int((s.greenComponent * 255).rounded()),
+                      Int((s.blueComponent * 255).rounded()))
     }
 }
 
-/// A heart with a download arrow knocked out of it, and a heart-shaped ripple. Drawn in Arc's
-/// 247 × 229 design box; the motion is Arc's update-heart-animation (60 fps, 120 frames): the arrow
-/// lifts 10 units by frame 15, dips 17.5 below rest by frame 45 and is home by 80; the ripple grows
-/// from 100 % to 129 % and fades from 80 % to 0 between frames 26 and 107.
+/// Arc's "Automatic Updates" checkbox on the open update card: a 12 pt box and the label, grey until the pointer is on
+/// it. A click toggles it.
 @MainActor
-final class UpdateHeartView: NSView {
-    private let heart = CAShapeLayer()
-    private let ripple = CAShapeLayer()
-    private static let box = CGSize(width: 247, height: 229)
-    private static let cycle: CFTimeInterval = 2
-    private var looping = false
-    var color = NSColor.systemPurple { didSet { heart.fillColor = color.cgColor; ripple.fillColor = color.cgColor } }
-    var loops = false {
-        didSet {
-            guard loops != oldValue else { return }
-            if loops, !looping { play(after: 0) }
-        }
-    }
+final class UpdateCheckbox: NSView {
+    var isOn = false { didSet { if isOn != oldValue { needsDisplay = true } } }
+    var onToggle: (Bool) -> Void = { _ in }
+    private let label = NSTextField.sidebarLabel(size: 12)
+    private var hovering = false { didSet { if hovering != oldValue { refresh() } } }
+    private static let box: CGFloat = 12, gap: CGFloat = 6
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        wantsLayer = true
-        for l in [ripple, heart] {
-            l.fillRule = .evenOdd
-            l.actions = ["path": NSNull(), "bounds": NSNull(), "position": NSNull()]
-            layer?.addSublayer(l)
-        }
-        ripple.opacity = 0
+        label.stringValue = UpdatePill.checkbox
+        addSubview(label)
+        refresh()
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     override var isFlipped: Bool { true }
 
-    /// The heart, top cleft at (123.5, 38), point at (123.5, 229).
-    private static func heartPath() -> CGMutablePath {
-        let p = CGMutablePath()
-        p.move(to: CGPoint(x: 123.5, y: 229))
-        p.addCurve(to: CGPoint(x: 0, y: 72), control1: CGPoint(x: 62, y: 184), control2: CGPoint(x: 0, y: 136))
-        p.addCurve(to: CGPoint(x: 66, y: 0), control1: CGPoint(x: 0, y: 30), control2: CGPoint(x: 28, y: 0))
-        p.addCurve(to: CGPoint(x: 123.5, y: 36), control1: CGPoint(x: 94, y: 0), control2: CGPoint(x: 114, y: 16))
-        p.addCurve(to: CGPoint(x: 181, y: 0), control1: CGPoint(x: 133, y: 16), control2: CGPoint(x: 153, y: 0))
-        p.addCurve(to: CGPoint(x: 247, y: 72), control1: CGPoint(x: 219, y: 0), control2: CGPoint(x: 247, y: 30))
-        p.addCurve(to: CGPoint(x: 123.5, y: 229), control1: CGPoint(x: 247, y: 136), control2: CGPoint(x: 185, y: 184))
-        p.closeSubpath()
-        return p
+    /// The label's own width: a sidebar label's frame reaches SidebarText.inset past its text on each side.
+    private var labelWidth: CGFloat { ceil(label.attributedStringValue.size().width) + 2 * SidebarText.inset }
+
+    override var fittingSize: NSSize {
+        NSSize(width: Self.box + Self.gap + labelWidth - 2 * SidebarText.inset, height: max(Self.box, label.intrinsicContentSize.height))
     }
 
-    /// A rounded down arrow, `dy` units below its resting place, stem and head merged into one
-    /// shape. Measured from Arc's banner at 4 px per point: a 2.75 pt stroke, the stem's cap at
-    /// 10.5 pt and the tip at 26.5 pt down a 36.75 pt heart, arms ending 6.2 pt either side.
-    private static func arrowPath(dy: CGFloat) -> CGPath {
-        let stem = CGMutablePath(), head = CGMutablePath()
-        stem.move(to: CGPoint(x: 123.5, y: 73 + dy))
-        stem.addLine(to: CGPoint(x: 123.5, y: 150 + dy))
-        head.move(to: CGPoint(x: 85, y: 123.5 + dy))
-        head.addLine(to: CGPoint(x: 123.5, y: 155 + dy))
-        head.addLine(to: CGPoint(x: 162, y: 123.5 + dy))
-        let w: CGFloat = 17
-        return stem.copy(strokingWithWidth: w, lineCap: .round, lineJoin: .round, miterLimit: 4)
-            .union(head.copy(strokingWithWidth: w, lineCap: .round, lineJoin: .round, miterLimit: 4))
-    }
-
-    private func transform() -> CGAffineTransform {
-        let s = min(bounds.width / Self.box.width, bounds.height / Self.box.height)
-        let x = (bounds.width - Self.box.width * s) / 2, y = (bounds.height - Self.box.height * s) / 2
-        return CGAffineTransform(translationX: x, y: y).scaledBy(x: s, y: s)
-    }
-
-    private func heartWithArrow(_ dy: CGFloat) -> CGPath {
-        let p = Self.heartPath().subtracting(Self.arrowPath(dy: dy))
-        var t = transform()
-        return p.copy(using: &t) ?? p
-    }
-
-    /// The ripple: a band along the heart's edge (the heart minus a 75 % heart).
-    private func ripplePath() -> CGPath {
-        let p = Self.heartPath()
-        var inner = CGAffineTransform(translationX: 123.5, y: 114.5).scaledBy(x: 0.75, y: 0.75).translatedBy(x: -123.5, y: -114.5)
-        if let i = Self.heartPath().copy(using: &inner) { p.addPath(i) }
-        var t = transform()
-        return p.copy(using: &t) ?? p
+    private func refresh() {
+        label.textColor = NSColor.white.withAlphaComponent(hovering ? 0.85 : 0.6)
+        needsDisplay = true
     }
 
     override func layout() {
         super.layout()
-        for l in [heart, ripple] { l.frame = bounds }
-        heart.path = heartWithArrow(0)
-        ripple.path = ripplePath()
-        let t = transform()
-        ripple.anchorPoint = CGPoint(x: (123.5 * t.a + t.tx) / max(1, bounds.width), y: (114.5 * t.d + t.ty) / max(1, bounds.height))
-        ripple.frame = bounds
+        let lh = label.intrinsicContentSize.height
+        label.frame = NSRect(x: Self.box + Self.gap - SidebarText.inset, y: (bounds.height - lh) / 2, width: labelWidth, height: lh)
     }
 
-    /// One 2 s cycle; while `loops` is set it starts the next when this one ends.
-    func play(after delay: CFTimeInterval) {
-        looping = true
-        layoutSubtreeIfNeeded()
-        let begin = CACurrentMediaTime() + delay
-        let frame: (Double) -> NSNumber = { NSNumber(value: $0 / 120) }
-
-        let arrow = CAKeyframeAnimation(keyPath: "path")
-        arrow.values = [heartWithArrow(0), heartWithArrow(-10), heartWithArrow(17.5), heartWithArrow(0), heartWithArrow(0)]
-        arrow.keyTimes = [frame(0), frame(15), frame(45), frame(80), frame(120)]
-        arrow.timingFunctions = [CAMediaTimingFunction(controlPoints: 0.333, 0, 0.288, 1),
-                                 CAMediaTimingFunction(controlPoints: 0.522, 0, 0.29, 1),
-                                 CAMediaTimingFunction(controlPoints: 0.333, 0, 0.066, 1),
-                                 CAMediaTimingFunction(name: .linear)]
-        arrow.duration = Self.cycle
-        arrow.beginTime = begin
-        heart.add(arrow, forKey: "arrow")
-
-        let scale = CAKeyframeAnimation(keyPath: "transform.scale")
-        scale.values = [1, 1, 1.29, 1.29]
-        scale.keyTimes = [frame(0), frame(26), frame(107), frame(120)]
-        scale.timingFunctions = [CAMediaTimingFunction(name: .linear), CAMediaTimingFunction(controlPoints: 0.245, 0, 0.671, 1),
-                                 CAMediaTimingFunction(name: .linear)]
-        let fade = CAKeyframeAnimation(keyPath: "opacity")
-        fade.values = [0.8, 0.8, 0, 0]
-        fade.keyTimes = scale.keyTimes
-        fade.timingFunctions = [CAMediaTimingFunction(name: .linear), CAMediaTimingFunction(controlPoints: 0.167, 0, 0.357, 1),
-                                CAMediaTimingFunction(name: .linear)]
-        let group = CAAnimationGroup()
-        group.animations = [scale, fade]
-        group.duration = Self.cycle
-        group.beginTime = begin
-        ripple.add(group, forKey: "ripple")
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay + Self.cycle) { [weak self] in
-            guard let self else { return }
-            self.looping = false
-            if self.loops, self.window != nil { self.play(after: 0) }
+    override func draw(_ dirtyRect: NSRect) {
+        let r = NSRect(x: 0.5, y: (bounds.height - Self.box) / 2 + 0.5, width: Self.box - 1, height: Self.box - 1)
+        let box = NSBezierPath(roundedRect: r, xRadius: 3, yRadius: 3)
+        if isOn {
+            NSColor.white.withAlphaComponent(0.9).setFill()
+            box.fill()
+            let tick = NSBezierPath()
+            tick.move(to: NSPoint(x: r.minX + 2.6, y: r.midY + 0.2))
+            tick.line(to: NSPoint(x: r.minX + 4.8, y: r.midY + 2.4))
+            tick.line(to: NSPoint(x: r.maxX - 2.4, y: r.midY - 2.4))
+            tick.lineWidth = 1.6
+            tick.lineCapStyle = .round
+            tick.lineJoinStyle = .round
+            NSColor.black.setStroke()
+            tick.stroke()
+        } else {
+            NSColor.white.withAlphaComponent(hovering ? 0.7 : 0.5).setStroke()
+            box.lineWidth = 1
+            box.stroke()
         }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for t in trackingAreas where t.owner === self { removeTrackingArea(t) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseUp(with event: NSEvent) {
+        guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+        isOn.toggle()
+        onToggle(isOn)
+    }
+}
+
+/// Arc's Restart and Update button: the space's colours drifting slowly across it, white text, and a press that
+/// shrinks it about its middle. Its label is drawn in the same layer as the colours, so the press shrinks both.
+@MainActor
+final class UpdateGradientButton: NSView {
+    var title = "" { didSet { text.string = title } }
+    var colors: [NSColor] = [] { didSet { if colors != oldValue { paint() } } }
+    var darkText = false { didSet { if darkText != oldValue { paint() } } }
+    var onPress: () -> Void = {}
+    var pressed = false {
+        didSet {
+            guard pressed != oldValue else { return }
+            let s = pressed ? UpdatePill.pressScale : 1
+            CATransaction.begin()
+            CATransaction.setAnimationDuration(pressed ? 0.1 : 0.2)
+            body.transform = CATransform3DMakeScale(s, s, 1)
+            CATransaction.commit()
+        }
+    }
+    private let body = CALayer()
+    private let gradient = CAGradientLayer()
+    private let text = CATextLayer()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        body.cornerRadius = UpdatePill.buttonRadius
+        body.cornerCurve = .continuous
+        body.masksToBounds = true
+        gradient.startPoint = CGPoint(x: 0, y: 0.45)
+        gradient.endPoint = CGPoint(x: 1, y: 0.55)
+        gradient.actions = ["bounds": NSNull(), "position": NSNull(), "colors": NSNull()]
+        text.font = NSFont.systemFont(ofSize: 12, weight: .medium)
+        text.fontSize = 12
+        text.alignmentMode = .center
+        text.truncationMode = .end
+        text.actions = ["bounds": NSNull(), "position": NSNull(), "contents": NSNull(), "foregroundColor": NSNull()]
+        body.addSublayer(gradient)
+        body.addSublayer(text)
+        layer?.addSublayer(body)
+        paint()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+
+    private func paint() {
+        let c = colors.isEmpty ? [NSColor.systemPurple, NSColor.systemPink] : colors
+        // Three widths of colour, so the drift always covers the button.
+        gradient.colors = (c + c + [c[0]]).map(\.cgColor)
+        text.foregroundColor = (darkText ? NSColor.black.withAlphaComponent(0.85) : NSColor.white).cgColor
+    }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        body.bounds = CGRect(origin: .zero, size: bounds.size)
+        body.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        gradient.frame = CGRect(x: -bounds.width, y: 0, width: bounds.width * 3, height: bounds.height)
+        let lh: CGFloat = 15
+        text.frame = CGRect(x: 6, y: (bounds.height - lh) / 2, width: max(0, bounds.width - 12), height: lh)
+        text.contentsScale = window?.backingScaleFactor ?? 2
+        CATransaction.commit()
+        drift()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        text.contentsScale = window?.backingScaleFactor ?? 2
+        if window == nil { gradient.removeAnimation(forKey: "drift") } else { drift() }
+    }
+
+    /// The colours drift a width to one side and back, slowly, as Arc's do.
+    private func drift() {
+        guard window != nil, bounds.width > 0, gradient.animation(forKey: "drift") == nil,
+              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        let a = CABasicAnimation(keyPath: "transform.translation.x")
+        a.fromValue = -bounds.width * 0.8
+        a.toValue = bounds.width * 0.8
+        a.duration = 4
+        a.autoreverses = true
+        a.repeatCount = .infinity
+        a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        gradient.add(a, forKey: "drift")
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func mouseDown(with event: NSEvent) { pressed = true }
+    override func mouseDragged(with event: NSEvent) { pressed = bounds.contains(convert(event.locationInWindow, from: nil)) }
+    override func mouseUp(with event: NSEvent) {
+        let inside = bounds.contains(convert(event.locationInWindow, from: nil))
+        pressed = false
+        if inside { onPress() }
     }
 }
 
 // MARK: - Updated
 
+/// Arc's newer "Update Complete!" card (#2002): black, the title centred on a 24 pt band with an ✕ and a hairline under
+/// it, and Cra's rows 24 pt apart (See What's New, Sponsor Cra, Star on GitHub until it's clicked), grey until the
+/// pointer is on them. Faint sparkles twinkle round the title, as in the recording.
 @MainActor
 final class UpdatedCard: BannerCard {
     static func height(rows: Int) -> CGFloat { CGFloat(UpdatedCardRow.cardHeight(rows: rows)) }
     var height: CGFloat { Self.height(rows: rows.count) }
-    private let title = NSTextField.sidebarLabel(size: 14, weight: .medium)
+    private let title = NSTextField.sidebarLabel(size: 12, weight: .semibold)
+    private let divider = CALayer()
     private let sparkles = SparklesView()
-    private let rows: [BannerRow]
+    private let rows: [UpdatedRowView]
 
     init(rows kinds: [UpdatedCardRow]) {
         rows = kinds.map { kind in
-            BannerRow(symbol: kind.symbol, text: kind.title) {
+            UpdatedRowView(symbol: kind.symbol, text: kind.title) {
                 let u = SoftwareUpdater.shared
                 switch kind {
                 case .whatsNew: u.openReleaseNotes()
@@ -465,11 +633,18 @@ final class UpdatedCard: BannerCard {
             }
         }
         super.init(frame: .zero)
-        title.stringValue = "Cra updated!"
-        // Arc's ✕ here is larger and lighter than the ready card's hover one.
-        close.image = SidebarSymbols.image("xmark", size: 12, weight: .regular)
-        addSubview(title)
+        drawsBackdrop = false
+        layer?.backgroundColor = NSColor(srgbRed: 0.008, green: 0.008, blue: 0.02, alpha: 0.98).cgColor
+        layer?.cornerRadius = UpdatePill.cardRadius
+        layer?.cornerCurve = .continuous
+        layer?.masksToBounds = true
+        title.stringValue = UpdatedCardRow.cardTitle
+        title.alignment = .center
+        divider.backgroundColor = NSColor.white.withAlphaComponent(0.1).cgColor
+        close.image = SidebarSymbols.image("xmark", size: 10, weight: .medium)
+        layer?.addSublayer(divider)
         addSubview(sparkles)
+        addSubview(title)
         for r in rows { addSubview(r) }
         addSubview(close, positioned: .above, relativeTo: nil)
     }
@@ -478,46 +653,46 @@ final class UpdatedCard: BannerCard {
 
     override func apply(_ p: BannerPalette) {
         super.apply(p)
-        title.textColor = p.title
-        sparkles.color = p.accent
-        for r in rows { r.apply(p) }
+        title.textColor = NSColor.white.withAlphaComponent(0.95)
+        sparkles.color = NSColor.white.withAlphaComponent(0.7)
+        close.contentTintColor = NSColor.white.withAlphaComponent(hovering ? 0.55 : 0.35)
+    }
+
+    override func hoverChanged() {
+        super.hoverChanged()
+        close.contentTintColor = NSColor.white.withAlphaComponent(hovering ? 0.55 : 0.35)
     }
 
     override func layout() {
         super.layout()
-        let w = bounds.width
-        let text = ceil(title.attributedStringValue.size().width)
-        let tw = min(text, max(0, w - 12 - 34))
-        title.frame = NSRect(x: 12 - SidebarText.inset, y: 18.5 - 9, width: tw + 2 * SidebarText.inset, height: 18)
-        // The big sparkle's centre sits 6.4 pt past the title's last glyph, the small ones around it.
-        let ink = min(tw, title.attributedStringValue.boundingRect(with: .zero, options: .usesDeviceMetrics).maxX)
-        sparkles.frame = NSRect(x: 4, y: 2, width: min(w - 36, ink + 18.4), height: 36)
-        close.frame = NSRect(x: w - 17 - 7, y: 19 - 7, width: 14, height: 14)
+        let w = bounds.width, band = CGFloat(UpdatedCardRow.titleBand)
+        let lh = title.intrinsicContentSize.height
+        title.frame = NSRect(x: 24, y: (band - lh) / 2, width: max(0, w - 48), height: lh)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        divider.frame = CGRect(x: 0, y: band, width: w, height: 1)
+        CATransaction.commit()
+        sparkles.frame = NSRect(x: w / 2 - 70, y: 0, width: 140, height: band)
+        close.frame = NSRect(x: w - 8 - 14, y: (band - 14) / 2, width: 14, height: 14)
         for (i, r) in rows.enumerated() {
-            r.frame = NSRect(x: 4, y: 49.4 + CGFloat(i) * 31.7 - 15, width: w - 8, height: 30)
+            let mid = CGFloat(UpdatedCardRow.firstRowMiddle + Double(i) * UpdatedCardRow.rowPitch)
+            r.frame = NSRect(x: 0, y: mid - 12, width: w, height: 24)
         }
     }
 
-    /// Pops in with a slight tilt that settles (Arc's banner is caught tilted mid-entrance).
+    /// Fades in and settles from a touch smaller.
     override func appear() {
         guard let layer else { return }
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = 0
-        fade.duration = 0.2
-        let pop = CASpringAnimation(keyPath: "transform")
-        var from = CATransform3DMakeScale(0.9, 0.9, 1)
-        from = CATransform3DRotate(from, -0.05, 0, 0, 1)
-        pop.fromValue = NSValue(caTransform3D: from)
-        pop.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-        pop.mass = 1
-        pop.stiffness = 220
-        pop.damping = 16
-        pop.duration = pop.settlingDuration
-        // Scale and turn about the card's centre.
-        layer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
-        layer.position = CGPoint(x: frame.midX, y: frame.midY)
-        layer.add(fade, forKey: "fade")
-        layer.add(pop, forKey: "pop")
+        let grow = CABasicAnimation(keyPath: "transform.scale")
+        grow.fromValue = 0.96
+        grow.toValue = 1
+        let group = CAAnimationGroup()
+        group.animations = [fade, grow]
+        group.duration = 0.3
+        group.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1)
+        layer.add(group, forKey: "appear")
         sparkles.start()
     }
 
@@ -527,6 +702,87 @@ final class UpdatedCard: BannerCard {
     }
 
     override func mouseUp(with event: NSEvent) { _ = handleClose(event) }
+
+    /// For `cra://debug?updatedCard`: each row's middle below the card's top.
+    var debugRows: String { rows.map { String(format: "%.1f", Double($0.frame.midY)) }.joined(separator: ",") }
+}
+
+/// A row of the "Update Complete!" card: an icon 9 pt in and its label 27 pt in, grey, white under the pointer with a
+/// light sweeping across the label, as in Arc's recording. The whole row is the link.
+@MainActor
+final class UpdatedRowView: NSView {
+    private let icon = NSImageView()
+    private let label = NSTextField.sidebarLabel(size: 12)
+    private let sweep = CAGradientLayer()
+    private let action: () -> Void
+    private(set) var hovering = false { didSet { if hovering != oldValue { refresh() } } }
+
+    init(symbol: String, text: String, action: @escaping () -> Void) {
+        self.action = action
+        super.init(frame: .zero)
+        wantsLayer = true
+        icon.image = SidebarSymbols.image(symbol, size: 12, weight: .medium)
+        icon.imageScaling = .scaleNone
+        label.stringValue = text
+        label.wantsLayer = true
+        addSubview(icon)
+        addSubview(label)
+        sweep.colors = [NSColor.white.withAlphaComponent(0).cgColor, NSColor.white.cgColor, NSColor.white.withAlphaComponent(0).cgColor]
+        sweep.startPoint = CGPoint(x: 0, y: 0.5)
+        sweep.endPoint = CGPoint(x: 1, y: 0.5)
+        sweep.opacity = 0
+        refresh()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+
+    private func refresh() {
+        let c = NSColor.white.withAlphaComponent(hovering ? 0.95 : 0.55)
+        icon.contentTintColor = c
+        label.textColor = c
+        guard hovering, let l = label.layer, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        // A band of light crosses the label once as the pointer comes onto it.
+        if sweep.superlayer == nil { l.addSublayer(sweep) }
+        sweep.compositingFilter = "overlayBlendMode"
+        sweep.frame = CGRect(x: -l.bounds.width * 0.5, y: 0, width: l.bounds.width * 0.5, height: l.bounds.height)
+        let a = CABasicAnimation(keyPath: "position.x")
+        a.fromValue = -l.bounds.width * 0.25
+        a.toValue = l.bounds.width * 1.25
+        let o = CAKeyframeAnimation(keyPath: "opacity")
+        o.values = [0, 0.7, 0.7, 0]
+        o.keyTimes = [0, 0.2, 0.8, 1]
+        let g = CAAnimationGroup()
+        g.animations = [a, o]
+        g.duration = 0.6
+        g.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        sweep.add(g, forKey: "sweep")
+    }
+
+    override func layout() {
+        super.layout()
+        let h = bounds.height
+        icon.frame = NSRect(x: 9 - 2, y: (h - 16) / 2, width: 16, height: 16)
+        let lh = label.intrinsicContentSize.height
+        let lw = min(ceil(label.attributedStringValue.size().width) + 2 * SidebarText.inset, max(0, bounds.width - 27 - 8))
+        label.frame = NSRect(x: 27 - SidebarText.inset, y: (h - lh) / 2, width: lw, height: lh)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for t in trackingAreas where t.owner === self { removeTrackingArea(t) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseUp(with event: NSEvent) {
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { action() }
+    }
 }
 
 // MARK: - Help improve Cra
