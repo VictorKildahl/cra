@@ -3398,6 +3398,27 @@ final class SuggestionScrollTests: BrowserTestCase {
     }
 }
 
+final class SuggestionSteadyTests: BrowserTestCase {
+    // promise: #1940
+    /// With the engine slow to answer (two seconds here), a keystroke keeps the completions that still fit the text
+    /// instead of emptying them until it answers, and a backspace shows the answer for the shorter text at once.
+    func testTheCompletionsStayWhileTheEngineAnswers() {
+        launch(["-CraFakeSuggestions", "YES", "-CraFakeSuggestionsDelay", "2"])
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.typeText("oven")
+        let fits = app.staticTexts["ovens 1"]
+        XCTAssertTrue(fits.waitForExistence(timeout: 8), "the engine's answer for oven")
+        field.typeText("s")
+        usleep(500_000)
+        XCTAssertTrue(fits.exists, "ovens 1 still fits ovens: it stays while the engine is asked")
+        keep("suggestions stay while typing")
+        XCTAssertTrue(app.staticTexts["ovenss 1"].waitForExistence(timeout: 6), "the answer for ovens")
+        field.typeText(XCUIKeyboardKey.delete.rawValue)
+        XCTAssertTrue(fits.waitForExistence(timeout: 1), "oven's answer again at once, not asked again")
+    }
+}
+
 final class AppLinkTests: BrowserTestCase {
     /// With links going to native apps (the default), a tapped link that no app claims still
     /// loads in Cra. Needs the network for example.com.

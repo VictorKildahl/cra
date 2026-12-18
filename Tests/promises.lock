@@ -4062,6 +4062,12 @@
 #1931  Packages/CraCore/Tests/CraCoreTests/PicksAfterOpenTests.swift::openingAPickedTabKeepsThem  74f52a604e1d
 #1931  Packages/CraCore/Tests/CraCoreTests/PicksAfterOpenTests.swift::theSameOpenTabKeepsThem  d7c35d913bb6
 #1931  Tests/Scenarios/new-tab-ends-picks.scenario  867a0c2194ac
+#1940  Packages/CraCore/Tests/CraCoreTests/MobileCompletionFlowTests.swift::aKeystrokeKeepsTheCompletionsThatStillFit  186f231eaa75
+#1940  Packages/CraCore/Tests/CraCoreTests/MobileCompletionFlowTests.swift::anAnswerKeepsShownCompletionsInTheirRows  bc5324eeef34
+#1940  Packages/CraCore/Tests/CraCoreTests/MobileCompletionFlowTests.swift::emptyTextShowsNothing  71bb3172267b
+#1940  Packages/CraCore/Tests/CraCoreTests/MobileCompletionFlowTests.swift::textTypedBeforeIsAnsweredWithoutAsking  12e2982f7aef
+#1940  Packages/CraCore/Tests/CraCoreTests/MobileCompletionFlowTests.swift::theCacheKeepsTheNewestAnswers  1f1b4b839af6
+#1940  iOS/CraUITests/BrowserTests.swift::testTheCompletionsStayWhileTheEngineAnswers  599d762456c2
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

@@ -25,6 +25,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     let store: TabStore
     let settings: MobileSettingsStore
     let suggestions = SuggestionService()
+    /// What the engine's completions show while the user types: steady rows, answers kept for the session (#1940).
+    private var completionFlow = MobileCompletionFlow()
     let favicons = FaviconStore()
     lazy var favorites = FavoritesStore(directory: LaunchOptions.dataDirectory)
 
@@ -1489,11 +1491,16 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         let engine = settings.value.search
         // Incognito keeps what is typed on the phone until Go, and leaves the phone's own pages out.
         let sites = incognitoSearch ? [] : knownSites()
-        showSuggestions(typed: text, completions: [], sites: sites)
-        guard !incognitoSearch else { return }
+        guard !incognitoSearch else { return showSuggestions(typed: text, completions: [], sites: sites) }
+        // The completions that still fit stay until the engine answers, and text typed before is answered at once (#1940).
+        let key = suggestions.key(for: text, engine: engine)
+        let now = completionFlow.typed(text, key: key)
+        showSuggestions(typed: text, completions: now.shown, sites: sites)
+        guard now.ask, let key else { return suggestions.cancel() }
         suggestions.completions(for: text, engine: engine) { [weak self, weak sheet] found in
             guard let self, let sheet, self.isSearching, sheet.text == text else { return }
-            self.showSuggestions(typed: text, completions: found, sites: self.incognitoSearch ? [] : self.knownSites())
+            let shown = self.completionFlow.answered(found, typed: text, key: key)
+            self.showSuggestions(typed: text, completions: shown, sites: self.incognitoSearch ? [] : self.knownSites())
         }
     }
 
