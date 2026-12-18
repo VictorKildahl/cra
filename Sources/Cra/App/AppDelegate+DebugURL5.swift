@@ -496,6 +496,23 @@ extension AppDelegate {
                     }
                 }
             }
+            // nowPlaying=volume: drive the visible controls through AppKit and read the player model after the action.
+            if op == "volume" {
+                let controls = (main.shell.sidebarHost.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityProtocol }
+                if let button = controls.first(where: { $0.accessibilityRole() == .button && $0.accessibilityLabel() == "Adjust Tab Volume" }),
+                   dict["action"] == "press" {
+                    CraLog.note("player volume\(label) press=\(button.accessibilityPerformPress())")
+                } else if let slider = controls.first(where: { $0.accessibilityRole() == .slider && $0.accessibilityLabel() == "Volume" }) {
+                    switch dict["action"] {
+                    case "up": _ = slider.accessibilityPerformIncrement()
+                    case "down": _ = slider.accessibilityPerformDecrement()
+                    default: if let value = dict["value"].flatMap(Double.init) { slider.setAccessibilityValue(NSNumber(value: value)) }
+                    }
+                    let level = slider.accessibilityValueDescription() ?? "?"
+                    CraLog.note(String(format: "player volume%@ slider=%@ tab=%.2f", label, level, np.entries.last?.volume ?? -1))
+                } else { CraLog.note("player volume: no control") }
+                return true
+            }
             // skip=<seconds> and seek=<seconds>: the island's skip buttons and progress bar (Discussion #761).
             if op == "skip", let s = dict["seconds"].flatMap(Double.init), let id = np.entries.last?.id { main.browsers.performNowPlaying(id, .skip(s)) }
             if op == "seek", let s = dict["seconds"].flatMap(Double.init), let id = np.entries.last?.id { main.browsers.performNowPlaying(id, .seek(s)) }
