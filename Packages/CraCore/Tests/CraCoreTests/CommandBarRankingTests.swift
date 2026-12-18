@@ -167,4 +167,34 @@ struct CommandBarRankingTests {
         #expect(CommandBarRanking.leadingSpace("weather", in: [nil, "Finance"], spaceTitle: { $0 }) == nil)
         #expect(CommandBarRanking.leadingSpace("finan", in: [String?](), spaceTitle: { $0 }) == nil)
     }
+
+    @Test func topScoredBoundsAndDeduplicatesByKey() {
+        var collector = CommandBarRanking.TopScored<String>(capacity: 3)
+        var built = 0
+        func add(_ key: String, _ score: Double, _ label: String) {
+            collector.consider(key: key, score: score) {
+                built += 1
+                return label
+            }
+        }
+        add("a", 80, "a1")
+        add("b", 90, "b1")
+        add("c", 90, "c1")
+        // Lower than current minimum (80): rejected without invoking builder closure.
+        add("d", 70, "d1")
+        #expect(built == 3)
+        // Higher score replaces lowest item; ties preserve first-seen order (b1 before c1).
+        add("e", 95, "e1")
+        #expect(collector.items == ["e1", "b1", "c1"])
+        // Duplicate key with lower score is ignored without building; higher score upgrades in place.
+        let builtBefore = built
+        add("c", 85, "c-low")
+        #expect(built == builtBefore)
+        add("c", 98, "c-high")
+        #expect(collector.items == ["c-high", "e1", "b1"])
+        // Repeated duplicate URLs never crowd out distinct items.
+        for i in 0..<20 { add("c", 97 + Double(i) * 0.01, "c-dup-\(i)") }
+        #expect(collector.items.count == 3)
+        #expect(collector.items[1] == "e1" && collector.items[2] == "b1")
+    }
 }

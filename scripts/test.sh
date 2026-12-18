@@ -111,6 +111,7 @@ if [ "${1:-}" != core ]; then
   suite "Sparkle fetch lock" scripts/test-fetch-sparkle.sh
   suite "Feed counts kept on promote" scripts/test-feed-counts.sh
   suite "Command bar glyph" scripts/test-command-bar-glyph.sh
+  suite "Command bar index" scripts/test-command-bar-index.sh
   suite "Command bar address selection" scripts/test-field-editor-selection.sh
   suite "Command bar typing undo" scripts/test-field-typing-undo.sh
   suite "No AutoFill panel over fields" scripts/test-autofill-heuristics.sh
