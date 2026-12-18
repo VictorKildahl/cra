@@ -4099,6 +4099,7 @@ extension SidebarStore {
     func deleteSpace(_ id: UUID) {
         guard spaceOrder.count > 1, spaceOrder.contains(id), let space = spaces[id] else { return }
         invalidateTidySpace(id)
+        let shownNext = SpaceDeletion.spaceShownAfterDeleting(id, in: spaceOrder)
         // A profile's favorites stay with the profile (Arc).
         let shared = isProfileList(space.favoritesContainerID)
         let favorites = shared ? [] : [space.favoritesContainerID]
@@ -4114,7 +4115,7 @@ extension SidebarStore {
         var windows = prefs.windows
         for i in windows.indices {
             windows[i].selectedTabPerSpace[id] = nil
-            if windows[i].focusedSpaceID == id { windows[i].focusedSpaceID = spaceOrder.first }
+            if windows[i].focusedSpaceID == id { windows[i].focusedSpaceID = shownNext ?? spaceOrder.first }
         }
         prefs.windows = windows
         touch()

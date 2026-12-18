@@ -3025,6 +3025,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             a.runModal(over: window)
             return
         }
+        // Arc deletes an empty space without asking (#1944): only one with tabs or folders to archive asks.
+        let count = { (id: UUID) in self.store.item(id)?.children.count ?? 0 }
+        guard SpaceDeletion.asksFirst(pinned: count(space.pinnedContainerID), today: count(space.todayContainerID),
+                                      favorites: count(space.favoritesContainerID), sharedFavorites: store.settings.sharedFavorites) else {
+            store.deleteSpace(space.id)
+            return
+        }
         let a = AppDialog(title: "Delete your “\(space.title)” Space?",
                           message: "This will archive all the tabs and folders inside it.",
                           actions: [DialogAction("Delete", role: .destructive), .cancel])

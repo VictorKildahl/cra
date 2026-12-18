@@ -583,6 +583,11 @@ extension AppDelegate {
             CraLog.note("page host tab animations \(label): \(count)")
             return true
         }
+        // spaceList=<label> (#1944): "space list <label>: <titles in order>", what Delete Space left.
+        if let label = dict["spaceList"] {
+            CraLog.note("space list \(label): \(store.spaceOrder.compactMap { store.space($0)?.title }.joined(separator: ","))")
+            return true
+        }
         // currentSpace=<label>: the window's space and the profile its pages use, so a scenario set up with spaces on
         // other profiles shows it really ran there (#621's scenarios ran on Default while their seed didn't load).
         if let label = dict["currentSpace"] {
