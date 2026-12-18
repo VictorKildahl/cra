@@ -1,0 +1,29 @@
+# promise: #2021
+# ⌘W with Settings in front closes Settings also when the browser window behind it has no tab selected
+# (a new window from ⌘N). The File menu hides Close Tab there (#279), a hidden menu item doesn't match its
+# key, and only the browser window and the command bar's panel got ⌘W back through the key monitor (#644):
+# in Settings ⌘W did nothing. The key is posted to the Settings window itself, as a typed ⌘W reaches it.
+# "close tab: settings" says Cra's Close Tab closed it, not AppKit's fallback to the window's close button.
+budget rss=900 stalls50=20
+pace 0.3
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://open?url=${PAGE}?n=kept
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+
+# A new, empty window: Close Tab is hidden in the File menu.
+cra://action/newWindow
+wait 2
+cra://debug?settingsPane=general
+wait 1
+cra://debug?windowState=open
+expect-log window state open: settings visible=1 front=1
+cra://debug?key=w,13,1048576&target=settings
+wait 1.5
+cra://debug?windowState=closed
+expect-log window state closed: settings visible=0
+expect-log close tab: settings
+# Settings took the key: both browser windows are still there.
+cra://debug?browserWindows=after
+expect-log browser windows after: count=2

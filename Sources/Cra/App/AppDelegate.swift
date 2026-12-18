@@ -2187,15 +2187,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // bar's window: in a window with no tab the File menu hides Close Tab and the panel has no close
             // button of its own, so ⌘W went nowhere (#644).
             let fromBar = window === self.main?.openCommandPanel
+            // Settings, likewise, gets ⌘W from here only: over a window with no tab the hidden Close Tab matched
+            // nothing and Settings stayed open (#2021). Its other keys stay its own (⌘F, its fields' ⌘A…).
+            let fromSettings = window === self.settingsWindow
             // Clicking Clear can leave the keyboard in the floating sidebar's separate panel.
             // Route undo to its owning browser, not to whichever browser was last key.
             if let panel = window as? FloatingSidebarPanel {
                 guard let owner = self.mainWindows.first(where: { $0.floatingSidebar?.panelWindow === panel }) else { return event }
                 return self.undoClosedTab(event, in: owner) ? nil : event
             }
-            guard window.windowController is MainWindowController || window === self.main.window || fromBar else { return event }
-            if !fromBar, self.undoClosedTab(event) { return nil }
-            guard let action = self.bindings.action(for: event), !fromBar || action.id == "closeTab" else { return event }
+            let onlyCloseTab = fromBar || fromSettings
+            guard window.windowController is MainWindowController || window === self.main.window || onlyCloseTab else { return event }
+            if !onlyCloseTab, self.undoClosedTab(event) { return nil }
+            guard let action = self.bindings.action(for: event), !onlyCloseTab || action.id == "closeTab" else { return event }
             // Let the menu bar take it first (normal path); only act when it cannot. A row the menu hides
             // still matches its key and runs nothing: Close Tab with no tab selected, where ⌘W is the
             // window's (FileMenu.shows, #644).
@@ -2683,7 +2687,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Settings in front closes on ⌘W, not the tab in the browser window behind it. With a
         // sheet up (an open panel) nothing closes: the sheet is answered first.
         if ["closeTab", "closeWindow"].contains(id), settingsInFront {
-            if let settings = settingsWindow, settings.attachedSheet == nil { settings.performClose(nil) }
+            if let settings = settingsWindow, settings.attachedSheet == nil {
+                CraLog.note("close tab: settings")
+                settings.performClose(nil)
+            }
             return
         }
         // Every page in every window, whichever window is key (#438).
