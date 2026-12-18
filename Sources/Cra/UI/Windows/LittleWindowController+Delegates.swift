@@ -23,6 +23,7 @@ extension LittleWindowController {
             pendingHandoff.onCancel()
         }
         if let b = browser {
+            b.endCaptureFreeze()
             b.containerView.isHidden = true
             // Its DevTools close with the page, an undocked window of theirs too.
             for w in pageWindows { sender.removeChildWindow(w); w.orderOut(nil) }
@@ -35,10 +36,23 @@ extension LittleWindowController {
         guard (notification.object as? NSWindow) === window else { return }
         fullScreenHost = nil  // closed in its video's full screen, macOS can still report it leaving: it stays closed
         handBackFocus()  // closes that skip windowShouldClose: the page's own window.close()
+        browser?.endCaptureFreeze()
         closeCapture()
+        downloadCard.close()
         stopBarLook()
         NotificationCenter.default.removeObserver(self, name: BrowserHeadersService.didChangeNotification, object: nil)
+        madeLinkPreview?.close()
         endPeek()
+        // Every window still hanging on it goes, as a browser window's do (tearDown). The engine's page window is one
+        // pageWindows misses (the page has no hostWindow there): a closed window kept it as a child, and when Chromium
+        // later showed or let go of that page window, AppKit put its parent back on screen, a blank Little Window behind
+        // the browser window that stayed for as long as Cra ran. One more for each Little Window or Peek closed that way.
+        if let window {
+            for child in window.childWindows ?? [] {
+                window.removeChildWindow(child)
+                child.orderOut(nil)
+            }
+        }
         if browser == nil { app.removeLittleWindow(self) }
     }
 
@@ -268,6 +282,11 @@ extension LittleWindowController {
         pageStyle.addressChanged(to: url, in: browser, settings: pageStyleSettings)
         state.url = url == "about:blank" ? "" : url
         peekParent?.syncPeekAddress()
+        // The badge on the tab it came from shows the page it's on now, as Arc's (#1767).
+        if browser === self.browser, let parent = peekParent, let tab = peekSourceTab, let badge = parent.sidebarUI.peekBadges[tab] {
+            let key = PeekBadgeIcon.key(afterGoingTo: url, current: badge.iconKey)
+            if key != badge.iconKey { parent.sidebarUI.peekBadges[tab] = .init(iconKey: key) }
+        }
         // The card's blank page went somewhere by itself: show it.
         if isCard, hasPage { expandCard() }
     }
@@ -297,6 +316,7 @@ extension LittleWindowController {
 
     func browser(_ browser: CraBrowser, didChangeCommittedLoad committed: Bool) {
         if !committed {
+            browser.endCaptureFreeze()
             browser.mainDocumentStarted()
             pageStyle.loadStarted()
             state.isLoading = browser.showsPageLoading
@@ -324,6 +344,7 @@ extension LittleWindowController {
 
     func browser(_ browser: CraBrowser, didFinishLoadingURL url: String, title: String, statusCode: Int) {
         browser.mainDocumentFinished()
+        app.watchVerificationFields(in: browser)
         state.isLoading = browser.showsPageLoading
         peekParent?.syncPeekAddress()
         guard !isIncognito else { return }
@@ -352,5 +373,11 @@ extension LittleWindowController {
         }
         shell.page.layer?.backgroundColor = (hex.isEmpty ? CraBrowser.pageCanvasColor : NSColor(Color(hex: hex))).cgColor
     }
-    func browser(_ browser: CraBrowser, didChangeStatusMessage message: String) {}
+    /// The link under the pointer: the link preview, as a browser window's tab shows it (#1771). Not while a Peek waits out
+    /// of sight or closes.
+    func browser(_ browser: CraBrowser, didChangeStatusMessage message: String) {
+        guard browser === self.browser else { return }
+        let link = isParked || closingPeek ? "" : message
+        if link.isEmpty { madeLinkPreview?.show("") } else { linkPreview.show(link) }
+    }
 }

@@ -5,6 +5,15 @@ import Testing
 /// Settings ▸ General ▸ Pages ▸ "Dark websites" (GitHub Discussion #751, not in Arc): Chromium's force dark, on only
 /// while the switch is on and websites are dark, as Blink would darken light pages in a light browser too.
 struct DarkWebsitesTests {
+    /// #1831: with Dark websites off, Cra wrote false into the force-dark pref, over Chromium's default, which is what
+    /// chrome://flags' "Auto Dark Mode for Web Contents" turns on, so the flag stopped darkening pages. Off now puts
+    /// the pref back to that default; on still sets it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1831"))
+    func offLeavesChromiumsDefaultSoTheFlagStillDarkens() {
+        #expect(DarkWebsites.prefChange(false) == .reset)
+        #expect(DarkWebsites.prefChange(true) == .set("true"))
+    }
+
     @Test func darkensOnlyWhileWebsitesAreDark() {
         #expect(DarkWebsites.pref == "webkit.webprefs.force_dark_mode_enabled")
         // Automatic follows the Mac.

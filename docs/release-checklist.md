@@ -12,6 +12,12 @@ built release app with a test profile. Note anything that fails in the release's
 
 ### Themes and window chrome
 
+- **Clear glass favorites (Ideas #290):** on macOS 26, Settings ▸ Design ▸ Sidebar ▸ Liquid Glass sidebar controls with
+  Glass style ▸ Clear, pin three tabs, drag a fourth over the tiles and away, drag one tile to another place, and narrow
+  and widen the sidebar: each tile's glass covers the whole tile every time, never part of it, and the open tile's ring
+  (a colourful icon's own colours, soft white otherwise) follows its edge. The `clear-glass-tile-sizes` scenario pins the
+  sizes the views take; how the glass draws needs the eye.
+
 - **#739:** with Settings ▸ Icon on Segments (check `defaults read dk.kildahl.cra appIcon`: a ready-made pick is
   drawn as it is, by design; a mark on another background follows the style as Segments does, #1399), System Settings ▸ Appearance ▸ Icon & widget style set to Dark, then Clear and Tinted,
   turns Cra's Dock icon dark, glassy and tinted like the other apps' (the Icon Composer icon, resources/AppIcon.icon,
@@ -85,6 +91,13 @@ built release app with a test profile. Note anything that fails in the release's
 - **#400 (macOS 27 only):** a white page with DevTools docked right and set to dark, toolbar shown,
   Edge to edge on and off: no white shows at any corner of the page or DevTools. This Mac runs
   macOS 26, where the test stands in for 27 with AppKit's own window radius; ask the reporter to confirm.
+- **#1819 (macOS 27, PROLED MacBook Pro only):** push a Cra window into the screen's bottom-right corner, then the
+  bottom-left, at Arc's margin, a 3 pt margin and Edge to edge (with and without Rounded corners): the page's corner
+  there rounds with the window's, concentric with it, and the other three keep their round; nothing shows past the
+  window's corner, also in a split and with the sidebar docked (its card corner beside the sidebar stays as it was).
+  `cra://debug?windowState` adds `pageCorners=` and `windowCorners=` (top-left, top-right, bottom-left, bottom-right)
+  there. `WindowCornersTests` pins the decision; no Mac here runs macOS 27 or has those screen corners, so ask the
+  reporter (cryptoAlgorithm) to check it.
 - **#533 (macOS 27 only):** Cra alone on a second display playing a YouTube video with sound; click
   another app on the first display: the video keeps playing in its tab. Cover Cra's window with
   another app, or minimise it: the video goes to Picture in Picture. macOS 26 never called the window
@@ -108,6 +121,11 @@ built release app with a test profile. Note anything that fails in the release's
   and `close-fullscreen-window-space` (the macOS 27 way forced) stand in; ask the reporter.
 
 ### Boosts
+
+- **Library Boost switch:** hover a Boost and switch it off and on. The knob and track move and change
+  colour together over 150 ms. Reverse a click in mid-flight to check that the knob starts where it is.
+  With Reduce Motion on, both update immediately. `library-boost-switch` checks that the two states
+  save while the Library stays open; the recorded frames check the motion.
 
 - **#478:** open a Boost on a page of dark and light text, tint it, then drag the small wheel handle
   away from the big one: only the small handle moves, dark pixels change hue and light ones keep the
@@ -505,6 +523,16 @@ built release app with a test profile. Note anything that fails in the release's
 
 ### Profiles, privacy, media and the engine
 
+- **#1793, the first release on Chrome's entitlements** (no hardened-runtime exception on the app, JIT on the Renderer
+  and GPU helpers only, library validation off on the plain helper only; `scripts/check-hardened-runtime.sh` stops a
+  signed build that claims more; on a Developer ID debug build a page's JavaScript ran, WebGL 2 drew and Google's
+  Widevine CDM 4.10.3112.0, put where the component updater leaves it, made MediaKeys in the plain helper).
+  On the notarized release app: a Touch ID passkey sign-in (webauthn.io), camera and microphone on a video call
+  (meet.google.com, granted in the site prompt and in System Settings), Shaka Player's Widevine demo playing in
+  Chromium, an extension's popup and options page, a print preview, and `spctl -a -vv /Applications/Cra.app` saying
+  "accepted, source=Notarized Developer ID". Then `codesign -d --entitlements - /Applications/Cra.app` lists no
+  `com.apple.security.cs` key.
+
 - **YouTube ads on Standard (X, 7 Dec 2026):** on a test profile with Settings ▸ Privacy on Standard (no Strict lists),
   signed out of YouTube, play a video, then click three suggested videos one after another: each starts at once with no
   ad, no spinner at 0:00 and no ad-blocker wall, and the Shorts feed shows no ad Short. Then on Strict the same. Pausing
@@ -556,6 +584,11 @@ built release app with a test profile. Note anything that fails in the release's
     (any popup that calls navigator.credentials.get), the click shows macOS's passkey sheet on the popup, and the
     popup stays open behind it until the sheet is answered or cancelled, as in Arc. It closed with the sheet in
     0.1.69. Needs the signed build: the sheet comes only with the web-browser passkey entitlement.
+  - In a Chromium tab, focus an empty HTTPS sign-in field marked `autocomplete="one-time-code"`.
+    Click AutoFill in the toast, or choose Edit → AutoFill Verification Code. Check the site in the
+    sheet, choose a suggestion from Messages if macOS offers one, then click Fill. Check the code
+    reaches that field. Cancel leaves it empty. Repeat in a Little Window. The command bar and
+    sidebar renames should show no code suggestions. Use a test account and keep codes out of recordings.
   - #188: the iCloud Passwords extension (Chrome Web Store) connects to the Passwords app: it asks for the
     6-digit code, then fills a saved password. Needs the user's iCloud account.
   - #1435: a click in a sign-in field that offers passkeys (`autocomplete="username webauthn"` with a conditional

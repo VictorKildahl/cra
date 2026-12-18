@@ -1,0 +1,28 @@
+# promise: #2006
+# ⌘T's bar opens where Arc's does (giladgd, #2006): its top 168.5 pt above the window's middle (CraCore
+# CommandBarPlacement), 173.5 pt below the top of the reporter's 684 pt window, at any height and whatever it lists.
+# Cra 1.0.2 put it at 138, half a five-row bar plus 40 pt above the middle. The panel's frame lands on whole points, so
+# it reads within half a point of Arc's.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false}
+cra://open?url=${PAGE}?n=one
+wait 2
+cra://debug?windowSize=1325x684
+wait 2
+cra://action/newTab
+wait 1
+cra://debug?commandBarPlace=684
+expect-log command bar place 684: top 17[34]\.[05] below the window's top, 16[89]\.[05] above its middle, height \d
+# A query with fewer rows keeps the field where it was.
+cra://commandbar?query=zqxzqxzq
+wait 1
+cra://debug?commandBarPlace=typed
+expect-log command bar place typed: top 17[34]\.[05] below the window's top, 16[89]\.[05] above its middle
+cra://action/closeTab
+wait 1
+cra://debug?windowSize=1325x900
+wait 2
+cra://action/newTab
+wait 1
+cra://debug?commandBarPlace=900
+expect-log command bar place 900: top 28[12]\.[05] below the window's top, 16[89]\.[05] above its middle

@@ -21,6 +21,7 @@
 #include "cra/CraContentBlocker.h"
 #include "cra/downloads.h"
 #include "cra/extension_install_prompt.h"
+#include "cra/password_prompt.h"
 #include "cra/fetch.h"
 #include "cra/history.h"
 #include "cra/web_apps.h"
@@ -44,6 +45,8 @@
 #include "base/no_destructor.h"
 #include "base/command_line.h"
 #include "base/functional/bind.h"
+#include "base/feature_list.h"
+#include "third_party/blink/public/common/features.h"
 #include "third_party/blink/public/common/web_preferences/web_preferences.h"
 #include "base/functional/callback_helpers.h"
 #include "base/json/json_reader.h"
@@ -80,6 +83,7 @@
 #include "chrome/browser/devtools/devtools_window.h"
 #include "chrome/browser/cra_engine_hooks.h"
 #include "chrome/browser/cra_extension_install_hook.h"
+#include "chrome/browser/cra_password_prompt_hook.h"
 #include "chrome/browser/cra_permission_hook.h"
 #include "chrome/browser/lifetime/application_lifetime.h"
 #include "chrome/browser/lifetime/application_lifetime_desktop.h"
@@ -401,6 +405,12 @@ bool AdaptsWebContents(content::WebContents* contents) {
   }
   const GURL& url = AdaptiveDarkPageUrl(contents);
   return cra::adaptive_dark::Adapts(CurrentAdaptiveDarkPolicy(), url.scheme(), url.host());
+}
+
+// What the page's force-dark preference holds (cra-adaptive-dark-mode.patch): Cra's plan, or chrome://flags'
+// "Auto Dark Mode for Web Contents" (#enable-force-dark), which darkens every page as in Chrome (#1831).
+bool ForcesDarkWebContents(content::WebContents* contents) {
+  return AdaptsWebContents(contents) || base::FeatureList::IsEnabled(blink::features::kForceWebContentsDarkMode);
 }
 
 // A page Cra is closing (-[CraBrowser close]): its "Leave site?" is answered Leave without showing (#705).
@@ -1415,6 +1425,27 @@ bool AskExtensionInstall(std::unique_ptr<ExtensionInstallPromptShowParams>& show
       });
 }
 
+// Chrome's "Save password?" for a page of Cra's (patches/cra-password-save-prompt.patch): the app asks in Arc's sheet
+// over the page's window when it takes the prompt (#1513). A page that isn't Cra's, every other password bubble, and
+// an app older than the hook get Chrome's bubble.
+bool AskPasswordSave(content::WebContents* contents, bool user_action) {
+  CraBrowser* browser = BrowserFor(contents);
+  if (![browser.delegate respondsToSelector:@selector(browser:asksPasswordSave:completion:)]) {
+    return false;
+  }
+  CraBrowser* __weak weak = browser;
+  return cra::TakePasswordPrompt(
+      contents, user_action,
+      ^cra::PasswordPromptWithdraw(content::WebContents*, NSDictionary<NSString*, id>* prompt,
+                                   void (^answer)(NSInteger)) {
+        CraBrowser* page = weak;
+        if (!page) {
+          return nil;
+        }
+        return [page.delegate browser:page asksPasswordSave:prompt completion:answer];
+      });
+}
+
 // Element fullscreen (patches/cra-fullscreen-status.patch): Cra's window shows it, as from CEF's
 // OnFullscreenModeChange; the page then lays out at its new size.
 bool PageFullscreen(content::WebContents* contents, bool enter) {
@@ -1911,6 +1942,14 @@ class StrayWindows : public BrowserCollectionObserver, public TabStripModelObser
       [g_host_windows removeObject:window];
       window.excludedFromWindowsMenu = NO;
       window.sharingType = NSWindowSharingReadOnly;
+      // Through the widget, not the window: a worker's DevTools (chrome://extensions ▸ Inspect views ▸ service worker)
+      // can't dock, so Chrome showed it while it was still made (DevToolsWindow::ScheduleShow), before this, at the
+      // alpha 0 MakeHostWindow gave it. Showing before its first frame, Chrome kept that 0 to put back when the frame
+      // came (kAlphaInsteadOfCATransaction), over the 1 set on the window here: the window took the keys and was
+      // never seen (GitHub #1823). The widget's opacity is the one Chrome puts back.
+      if (views::Widget* widget = views::Widget::GetWidgetForNativeWindow(gfx::NativeWindow(window))) {
+        widget->SetOpacity(1.f);
+      }
       window.alphaValue = 1;
       window.ignoresMouseEvents = NO;
       return;
@@ -2437,6 +2476,8 @@ void RunReadyBlocks() {
   g_download_path = &DownloadPath;
   g_permission_prompt = &MakeCraPrompt;
   g_extension_install_prompt = &AskExtensionInstall;
+  g_password_prompt = &AskPasswordSave;
+  g_password_prompt_close = &cra::ClosePasswordPrompt;
   g_page_fullscreen = &PageFullscreen;
   g_page_is_fullscreen = &PageIsFullscreen;
   g_target_url = &TargetURL;
@@ -2626,6 +2667,7 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   BOOL _pendingFocus;
   // The saved back and forward list the page opens with (GitHub #273), until it has gone in.
   NSDictionary<NSString*, id>* _pendingHistory;
+  __weak CraBrowser* _duplicateSource;
   // An extension's side panel page (initWithFrame:extensionSidePanelURL:…).
   BOOL _sidePanel;
   // A spare page's contents, made ahead and kept out of the tab strip (so out of extensions' sight) until a tab
@@ -2690,6 +2732,18 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
 - (instancetype)initSpareWithFrame:(NSRect)frame profilePath:(NSString*)profilePath {
   _isSpare = YES;
   return [self initWithFrame:frame url:@"" delegate:nil incognito:NO profilePath:profilePath history:nil];
+}
+
+- (instancetype)initWithFrame:(NSRect)frame
+                          url:(NSString*)url
+                     delegate:(id<CraBrowserDelegate>)delegate
+                    incognito:(BOOL)incognito
+                  profilePath:(NSString*)profilePath
+                  duplicating:(CraBrowser*)source {
+  // Set before the designated init: it makes the page itself when the profile is already loaded
+  // (createPageInProfile:), which is where the source's state is copied.
+  _duplicateSource = source;
+  return [self initWithFrame:frame url:url delegate:delegate incognito:incognito profilePath:profilePath history:nil];
 }
 
 - (instancetype)initWithFrame:(NSRect)frame
@@ -2771,6 +2825,15 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
     return;
   }
   std::unique_ptr<content::WebContents> made = content::WebContents::Create(params);
+  CraBrowser* source = _duplicateSource;
+  _duplicateSource = nil;
+  if (source && source->_contents && source->_contents->GetBrowserContext() == profile &&
+      source->_contents->GetLastCommittedURL() == GURL(UTF8(_pendingURL))) {
+    // As in WebContentsImpl::Clone, CopyStateFrom clones each session storage namespace
+    // independently. Keep Cra's initial visibility and install the copy before any load.
+    made->GetController().CopyStateFrom(&source->_contents->GetController(), /*needs_reload=*/true);
+    _pendingURL = nil;
+  }
   [self applyCanvasBaseTo:made.get()];
   if (_sidePanel) {
     extensions::SetViewType(made.get(), extensions::mojom::ViewType::kExtensionSidePanel);
@@ -2790,6 +2853,10 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   host->browser()->GetTabStripModel()->AppendWebContents(std::move(made), /*foreground=*/false);
   g_adding_own_page = false;
   [self contentsCreated:contents];
+  if (!_pendingURL && contents->GetController().NeedsReload()) {
+    contents->GetController().LoadIfNecessary();
+    return;
+  }
   if (_pendingHistory) {
     NSDictionary* history = _pendingHistory;
     _pendingHistory = nil;
@@ -5206,6 +5273,32 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
                          : g_browser_process->profile_manager()->GetProfileByPath(ProfileDir(profilePath));
   cra::SearchHistory(profile, text, maxCount, completion);
 }
++ (void)importHistoryFrom:(NSString*)database
+                    query:(NSString*)query
+              profilePath:(NSString*)profilePath
+               completion:(void (^)(NSInteger))completion {
+  void (^done)(NSInteger) = [completion copy];
+  // -2: not now (the engine isn't up, or Cra is quitting), so the app keeps the file for its next launch.
+  if (!g_ready || g_quitting) {
+    done(-2);
+    return;
+  }
+  base::FilePath dir = ProfileDir(profilePath);
+  ProfileManager* profiles = g_browser_process->profile_manager();
+  if (Profile* profile = profiles->GetProfileByPath(dir)) {
+    cra::ImportHistory(profile, database, query, done);
+    return;
+  }
+  LoadingProfiles().insert(dir);
+  profiles->CreateProfileAsync(dir, base::BindOnce(^(Profile* loaded) {
+                                 LoadingProfiles().erase(dir);
+                                 if (!loaded || g_quitting) {
+                                   done(g_quitting ? -2 : -1);
+                                   return;
+                                 }
+                                 cra::ImportHistory(loaded, database, query, done);
+                               }));
+}
 + (BOOL)deleteHistoryURL:(NSString*)url profilePath:(NSString*)profilePath {
   Profile* profile = (!g_ready || g_quitting)
                          ? nullptr
@@ -5299,7 +5392,7 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
     }
   }
   for (content::WebContents* contents : open) {
-    const bool adapts = AdaptsWebContents(contents);
+    const bool adapts = ForcesDarkWebContents(contents);
     if (contents->GetOrCreateWebPreferences().force_dark_mode_enabled != adapts) {
       contents->OnWebPreferencesChanged();
     }

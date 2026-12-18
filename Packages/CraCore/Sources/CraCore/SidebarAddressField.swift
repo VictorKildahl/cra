@@ -18,6 +18,9 @@ public struct SidebarAddressField: Equatable, Sendable {
     /// Arc sets the placeholder in medium and a page's address in regular, both 13 pt (PR #1451, measured on its
     /// field: the placeholder's strokes as wide as Cra's in medium, a fifth wider than in regular).
     public var textIsMedium: Bool { showsGlass }
+    /// From the field's left edge to a page's address: Arc's first letter sits one pixel right of where Cra had it in
+    /// @giladgd's captures of the two side by side at 1x (#1763; it was 12).
+    public static let addressLeading = 13.0
     /// From the field's left edge to the glass's middle.
     public static let glassCentre = 17.5
 
@@ -32,7 +35,7 @@ public struct SidebarAddressField: Equatable, Sendable {
 
     /// Arc slides the text and magnifier when the magnifier comes or goes (a space with a page and an empty one,
     /// GitHub #1492), measured frame by frame on the reporter's 60 fps recording: no fade, the new text starts where
-    /// the old one stood and moves the 22 pt between the two leadings, ease-out, the magnifier riding along and
+    /// the old one stood and moves the 21 pt between the two leadings (22 before #1763 put a page's address at 13), ease-out, the magnifier riding along and
     /// clipped at the field's edge. The link and slider buttons come and go at once.
     public static let slideDuration = 0.11
 
@@ -74,6 +77,6 @@ public struct SidebarAddressField: Equatable, Sendable {
 
     public static func reads(address: String, hasPage: Bool, searching: Bool = false, insecure: Bool) -> SidebarAddressField {
         guard hasPage, !searching else { return SidebarAddressField(text: placeholder, showsGlass: true, textLeading: 34) }
-        return SidebarAddressField(text: address, showsGlass: false, textLeading: insecure ? 34 : 12, showsInsecureLock: insecure)
+        return SidebarAddressField(text: address, showsGlass: false, textLeading: insecure ? 34 : addressLeading, showsInsecureLock: insecure)
     }
 }

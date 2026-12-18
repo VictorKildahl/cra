@@ -236,6 +236,20 @@ struct HomeExtrasTests {
         }
     }
 
+    /// The search bar's buttons are Cra's DialogButtons (Victor, 17 Dec 2026): Go keeps its own width, and the chip that
+    /// keeps only its arrow is as wide as that button is.
+    @Test func dialogButtonsKeepTheirOwnWidths() {
+        func row(_ w: CGFloat) -> RiseLayout.ButtonRow {
+            RiseLayout.buttonRow(barWidth: w, chip: 140, scopes: [], mic: 30, go: 74, goMinimum: 0, compactChip: 38)
+        }
+        #expect(row(652) == .init(scopes: 0, chipCompact: false, mic: true, goWidth: 74))
+        // 140 + 8 + 74 + 38 = 260 fits 289; 38 + 8 + 74 + 38 = 158 fits 187, not 186.
+        #expect(row(289) == .init(scopes: 0, chipCompact: false, mic: true, goWidth: 74))
+        #expect(row(288).chipCompact)
+        #expect(row(187) == .init(scopes: 0, chipCompact: true, mic: true, goWidth: 74))
+        #expect(row(186) == .init(scopes: 0, chipCompact: true, mic: false, goWidth: 74))
+    }
+
 
     @Test func extrasStackUnderTheSitesAndStopWhereTheyNoLongerFit() {
         let tops = RiseLayout.stack(heights: [20, 60, 40, 20], top: 100, bottom: 200, gap: 10)

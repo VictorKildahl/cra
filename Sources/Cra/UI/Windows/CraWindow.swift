@@ -189,6 +189,9 @@ final class CraWindow: NSWindow {
         case .leftMouseUp: if stripPress.keeps(.release) { return }
         default: break
         }
+        // The key pressed, for the Esc Chrome makes of a page's ⌘. (CommandPeriodKey, #1955): a page's key comes
+        // here past the app's key monitors.
+        if event.type == .keyDown { BrowserManager.lastKeyDown = event }
         // ⌘. while an agent's pill is up here: Take Over (AgentPill). Here, because a key for the
         // page goes from Chrome's application straight to this window: no local key monitor
         // sees it, and the page would make it Escape before the menu's Stop Loading.
@@ -209,6 +212,9 @@ final class CraWindow: NSWindow {
         // ⌃Space's ring with the address in the sidebar has the keys; a press ends it and goes on (#1387).
         if [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type),
            (windowController as? MainWindowController)?.keyRingTakes(event) == true { return }
+        // ⌃⌘ and an arrow moves the focus between a split's panes. Here, before the page: with a text field of the page's
+        // focused its view asks macOS's text input about the key first, which knows no such command and beeps.
+        if event.type == .keyDown, (windowController as? MainWindowController)?.app.movesPaneFocusBeforePage(event) == true { return }
         if stripTakesPress {
             if event.clickCount == 2 { performTitleDoubleClickAction() } else { performDrag(with: event) }
             return

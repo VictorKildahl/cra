@@ -204,4 +204,107 @@ struct BrowserHeadersTests {
         #expect(store.removeRule(id: "bad", ownerID: owner) == true)
         #expect(store.rules(for: owner).map(\.id) == ["good"])
     }
+
+    @Test func scopedBannerSummaryAndPauseStateIsolateOwnersAndFormatCompactCopy() {
+        var store = BrowserHeaders.Store()
+        let ownerA = UUID()
+        let ownerB = UUID()
+        let ownerUnrelated = UUID()
+
+        _ = store.set(
+            arguments: [
+                "id": "staging",
+                "domains": ["api.example.com"],
+                "requestHeaders": ["x-env": "staging", "x-region": "us"],
+            ],
+            ownerID: ownerA,
+            agentName: "Cra CLI",
+            sessionName: "s1"
+        )
+        _ = store.set(
+            arguments: [
+                "id": "canary",
+                "domains": ["*"],
+                "requestHeaders": ["x-canary": "1", "x-debug": "on", "x-trace": "abc"],
+            ],
+            ownerID: ownerB,
+            agentName: "Cra CLI",
+            sessionName: "s2"
+        )
+
+        // Unrelated tabs / empty owner set never get a banner summary.
+        #expect(store.bannerSummary(for: [], pausedOwners: [], conflicts: []) == nil)
+        #expect(store.bannerSummary(for: [ownerUnrelated], pausedOwners: [], conflicts: []) == nil)
+
+        // Scoped to ownerA only sees ownerA's rules and session name.
+        let sumA = store.bannerSummary(for: [ownerA], pausedOwners: [ownerB], conflicts: [])
+        #expect(sumA?.ownerIDs == [ownerA])
+        #expect(sumA?.ruleCount == 1)
+        #expect(sumA?.sessionNames == ["s1"])
+        #expect(sumA?.agentDisplayLabel == "Cra CLI (s1)")
+        #expect(sumA?.compactScopeLabel == "s1")
+        #expect(sumA?.isPaused == false)
+        #expect(sumA?.headerNames == ["x-env", "x-region"])
+        #expect(sumA?.bannerText(for: .full) == "Headers modified on this tab: x-env, x-region · Cra CLI (s1)")
+        #expect(sumA?.bannerText(for: .compactDismiss) == "Headers: x-env, x-region · s1")
+        #expect(sumA?.bannerText(for: .compactAll) == "x-env +1")
+        #expect(sumA?.bannerToolTip.contains("Status: Active") == true)
+        #expect(sumA?.stripToolTip.contains("Active header overrides") == true)
+
+        // Scoped to paused ownerB suppresses conflicts, hides from activeRules and visibleHeaders, and formats paused copy.
+        let conflictB = BrowserHeaders.Conflict(
+            target: .request,
+            headerName: "x-canary",
+            expected: .set("1"),
+            actual: nil,
+            url: "https://example.com/",
+            ruleID: "canary",
+            ownerID: ownerB
+        )
+        let pausedB = store.bannerSummary(for: [ownerB], pausedOwners: [ownerB], conflicts: [conflictB])
+        #expect(pausedB?.ownerIDs == [ownerB])
+        #expect(pausedB?.isPaused == true)
+        #expect(pausedB?.hasConflict == false)
+        #expect(pausedB?.conflictSummary == nil)
+        #expect(pausedB?.bannerText(for: .full) == "Headers paused on this tab: x-canary, x-debug, x-trace · Cra CLI (s2)")
+        #expect(pausedB?.bannerText(for: .compactDismiss) == "Paused: x-canary, x-debug +1 · s2")
+        #expect(pausedB?.bannerText(for: .compactAll) == "x-canary +2")
+        #expect(pausedB?.bannerToolTip.contains("Status: Paused") == true)
+        #expect(pausedB?.stripToolTip.contains("Paused — header overrides suspended") == true)
+
+        // Resumed ownerB surfaces conflict again.
+        let resumedB = store.bannerSummary(for: [ownerB], pausedOwners: [], conflicts: [conflictB])
+        #expect(resumedB?.isPaused == false)
+        #expect(resumedB?.hasConflict == true)
+        #expect(resumedB?.bannerText(for: .full).contains("Header conflict") == true)
+        #expect(resumedB?.bannerText(for: .compactDismiss) == "Conflict: x-canary, x-debug +1 · s2")
+        #expect(resumedB?.bannerText(for: .compactAll) == "Conflict: x-canary +2")
+        #expect(resumedB?.bannerToolTip.contains("Conflict:") == true)
+
+        // activeRules, hasActiveRules, visibleHeaders, listPayload, and prunedOwners respect pausedOwners.
+        #expect(store.activeRules(excludingPaused: [ownerB]).map(\.id) == ["staging"])
+        #expect(store.activeRules(excludingPaused: [ownerA, ownerB]).isEmpty)
+        #expect(store.hasActiveRules(forAny: [ownerB], excludingPaused: [ownerB]) == false)
+        #expect(store.hasActiveRules(forAny: [ownerA, ownerB], excludingPaused: [ownerB]) == true)
+        #expect(store.visibleHeaders(forURL: "https://api.example.com/v1", owners: [ownerB], excludingPaused: [ownerB]) == .empty)
+        #expect(store.visibleHeaders(forURL: "https://api.example.com/v1", owners: [ownerA], excludingPaused: [ownerB]).request == ["x-env", "x-region"])
+
+        let pausedList = store.listPayload(for: ownerB, conflicts: [conflictB], isPaused: true)
+        #expect(pausedList["paused"] as? Bool == true)
+        #expect(pausedList["conflicts"] == nil)
+        let activeList = store.listPayload(for: ownerB, conflicts: [conflictB], isPaused: false)
+        #expect(activeList["paused"] == nil)
+        #expect((activeList["conflicts"] as? [[String: Any]])?.count == 1)
+
+        #expect(store.prunedOwners([ownerA, ownerB, ownerUnrelated]) == [ownerA, ownerB])
+
+        // Layout tiers and pause/resume notices.
+        #expect(BrowserHeaders.bannerLayoutTier(width: 500) == .full)
+        #expect(BrowserHeaders.bannerLayoutTier(width: 420) == .full)
+        #expect(BrowserHeaders.bannerLayoutTier(width: 320) == .compactDismiss)
+        #expect(BrowserHeaders.bannerLayoutTier(width: 260) == .compactDismiss)
+        #expect(BrowserHeaders.bannerLayoutTier(width: 200) == .compactAll)
+        #expect(BrowserHeaders.formatNotice(.pausedByUser).contains("paused"))
+        #expect(BrowserHeaders.formatNotice(.resumedByUser).contains("resumed"))
+    }
 }

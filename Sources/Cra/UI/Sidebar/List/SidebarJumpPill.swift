@@ -1,59 +1,44 @@
 import AppKit
 
-/// Dia's "back to the open tab" pill (TabList.TabOverflowIndicatorView, its geometry from
-/// TabOverflowGeometryTracker): while the selected tab's row is scrolled out of the list, a
-/// dark capsule with its favicon and an arrow pointing at it sits 7 pt inside the list edge
-/// the tab is past. A click scrolls the tab to the middle of the list.
-///
-/// Measured on a Dia capture (2x): a 51 × 28 pt capsule, fill #1F1C1C, a 0.5 pt light inner
-/// edge (~10 % white) inside a 0.5 pt dark outer edge (~45 % black), no larger shadow;
-/// 10.5 pt in, the 16 pt favicon, 7 pt, a thin 9 pt arrow in #ADACAC, 10.5 pt out. A split
-/// shows its tabs' favicons as a small facepile (Dia's `facepile`).
+/// Arc's button back to the open tab (CraCore's SidebarJumpButton, #1747): while the selected tab's row is scrolled
+/// wholly past an edge of the list, a white disc with an arrow pointing at it stands centred 7 pt inside that edge. It
+/// grows under the pointer and shrinks while pressed, its tip is the tab's title, and a click hides it and scrolls the
+/// tab into view. Cra drew Dia's dark capsule with the tab's favicons here until #1747.
 @MainActor
 final class SidebarJumpPill: NSView {
     enum Edge { case top, bottom }
 
-    static let inset: CGFloat = 7
-    private static let height: CGFloat = 28
-    private static let padding: CGFloat = 10.5
-    private static let icon: CGFloat = 16
-    /// Each further favicon of a split overlaps the one before by this much.
-    private static let overlap: CGFloat = 5
-    private static let fill = NSColor(srgbRed: 0x1F / 255, green: 0x1C / 255, blue: 0x1C / 255, alpha: 1)
-    private static let fillHover = NSColor(srgbRed: 0x2A / 255, green: 0x27 / 255, blue: 0x27 / 255, alpha: 1)
+    static let inset = CGFloat(SidebarJumpButton.inset)
+    static let side = CGFloat(SidebarJumpButton.diameter)
+    private static func color(_ hex: UInt32) -> NSColor {
+        let c = SidebarJumpButton.components(hex)
+        return NSColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: 1)
+    }
 
     var onClick: () -> Void = {}
     private(set) var edge: Edge?
-    private let body = NSView()
-    private let innerEdge = CAShapeLayer()
-    private var icons: [SidebarFaviconView] = []
-    private let arrow = NSImageView()
-    /// What the favicons show: their keys and whether each image had loaded.
-    private var shownIcons: [String] = []
-    private var hovering = false { didSet { if hovering != oldValue { refreshFill() } } }
+    /// The disc, a plain layer so it scales about its centre (the view's own layer stays put for AppKit).
+    private let disc = CALayer()
+    private let arrow = CALayer()
+    private let tipAnchor = ArcTooltipAnchorView(frame: .zero)
+    private var hovering = false { didSet { if hovering != oldValue { refreshScale() } } }
+    private var pressing = false { didSet { if pressing != oldValue { refreshScale() } } }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         isHidden = true
-        body.wantsLayer = true
-        if let l = body.layer {
-            l.cornerRadius = Self.height / 2
-            l.cornerCurve = .continuous
-            l.borderWidth = 0.5
-            l.borderColor = NSColor.black.withAlphaComponent(0.45).cgColor
-            innerEdge.fillColor = nil
-            innerEdge.strokeColor = NSColor.white.withAlphaComponent(0.1).cgColor
-            innerEdge.lineWidth = 0.5
-            l.addSublayer(innerEdge)
-        }
-        addSubview(body)
-        arrow.imageScaling = .scaleNone
-        arrow.contentTintColor = NSColor(srgbRed: 0xAD / 255, green: 0xAC / 255, blue: 0xAC / 255, alpha: 1)
-        body.addSubview(arrow)
+        disc.backgroundColor = Self.color(SidebarJumpButton.fill).cgColor
+        disc.cornerRadius = Self.side / 2
+        disc.actions = ["position": NSNull(), "bounds": NSNull(), "transform": NSNull()]
+        arrow.contentsGravity = .center
+        arrow.actions = ["position": NSNull(), "bounds": NSNull(), "contents": NSNull()]
+        disc.addSublayer(arrow)
+        layer?.addSublayer(disc)
+        tipAnchor.autoresizingMask = [.width, .height]
+        addSubview(tipAnchor)
         setAccessibilityRole(.button)
         setAccessibilityLabel("Scroll to the open tab")
-        refreshFill()
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -61,34 +46,39 @@ final class SidebarJumpPill: NSView {
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
 
-    /// The pill's size for these many favicons.
-    static func size(icons n: Int) -> NSSize {
-        let iconsW = icon + CGFloat(max(0, n - 1)) * (icon - overlap)
-        return NSSize(width: ceil(padding + iconsW + 7 + 7 + padding), height: height)
-    }
+    /// The button's size.
+    static var size: NSSize { NSSize(width: side, height: side) }
 
-    /// Shows the pill at `edge` with these favicons, or hides it (nil).
-    func show(edge newEdge: Edge?, icons items: [(image: NSImage?, flip: Bool, key: String?)], animated: Bool) {
-        if let newEdge {
-            if Self.signature(items) != shownIcons { setIcons(items) }
-            arrow.image = SidebarSymbols.image(newEdge == .top ? "arrow.up" : "arrow.down", size: 10.5, weight: .light)
-        }
+    /// The tip the button shows: the open tab's title.
+    var tip: String? { tipAnchor.text.isEmpty ? nil : tipAnchor.text }
+
+    /// Shows the button at `edge` with the tab's title as its tip, or hides it (nil).
+    func show(edge newEdge: Edge?, title: String?, animated: Bool) {
+        tipAnchor.text = SidebarJumpButton.tip(tabTitle: title) ?? ""
+        if let newEdge { setArrow(newEdge) }
         guard newEdge != edge else { return }
         let appearing = edge == nil
         edge = newEdge
         needsLayout = true
-        if let newEdge {
+        if newEdge != nil {
             isHidden = false
             alphaValue = 1
-            guard animated, appearing, let layer = body.layer else { return }
-            // In from the edge it points at: fade in while sliding 4 pt, sprung.
+            guard animated, appearing else { return }
+            let layer = disc
+            // In from the edge it points at, sprung: Arc's disc rises 4 pt as it scales up past its size and settles.
             layoutSubtreeIfNeeded()
             let fade = CABasicAnimation(keyPath: "opacity")
             fade.fromValue = 0
             fade.toValue = 1
-            fade.duration = 0.18
+            fade.duration = 0.12
             layer.add(fade, forKey: "fade")
-            let move = CASpringAnimation(perceptualDuration: 0.32, bounce: 0.2)
+            let grow = CASpringAnimation(perceptualDuration: 0.25, bounce: 0.3)
+            grow.keyPath = "transform.scale"
+            grow.fromValue = 0.75
+            grow.toValue = 1
+            grow.duration = grow.settlingDuration
+            layer.add(grow, forKey: "grow")
+            let move = CASpringAnimation(perceptualDuration: 0.25, bounce: 0.3)
             move.keyPath = "sublayerTransform"
             move.fromValue = CATransform3DMakeTranslation(0, newEdge == .top ? -4 : 4, 0)
             move.toValue = CATransform3DIdentity
@@ -112,54 +102,66 @@ final class SidebarJumpPill: NSView {
         }
     }
 
-    private func setIcons(_ items: [(image: NSImage?, flip: Bool, key: String?)]) {
-        icons.forEach { $0.removeFromSuperview() }
-        // Mono glyphs flip to white on the dark pill.
-        var dark = SidebarColors()
-        dark.isDark = true
-        dark.textTertiary = NSColor.white.withAlphaComponent(0.5)
-        icons = items.prefix(3).map { item in
-            let v = SidebarFaviconView(size: Self.icon)
-            v.show(item.image, flip: item.flip, colors: dark)
-            body.addSubview(v)
-            return v
-        }
-        shownIcons = Self.signature(items)
-        let size = Self.size(icons: icons.count)
-        setFrameSize(size)
-        needsLayout = true
+    private func setArrow(_ edge: Edge) {
+        let config = NSImage.SymbolConfiguration(pointSize: CGFloat(SidebarJumpButton.arrowSize), weight: .semibold)
+            .applying(.init(paletteColors: [Self.color(SidebarJumpButton.arrow)]))
+        guard let image = NSImage(systemSymbolName: edge == .top ? "arrow.up" : "arrow.down", accessibilityDescription: nil)?
+            .withSymbolConfiguration(config) else { return }
+        let scale = window?.backingScaleFactor ?? 2
+        arrow.contentsScale = image.recommendedLayerContentsScale(scale)
+        arrow.contents = image.layerContents(forContentsScale: arrow.contentsScale)
     }
 
-    private static func signature(_ items: [(image: NSImage?, flip: Bool, key: String?)]) -> [String] {
-        items.map { "\($0.key ?? "-")|\($0.image.map { ObjectIdentifier($0).hashValue } ?? 0)|\($0.flip)" }
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        if let edge { setArrow(edge) }
     }
 
-    private func refreshFill() {
-        body.layer?.backgroundColor = (hovering ? Self.fillHover : Self.fill).cgColor
-        for v in icons.dropFirst() {
-            v.layer?.borderColor = (hovering ? Self.fillHover : Self.fill).cgColor
-        }
+    /// Hidden at once, as Arc's disc goes on the click that scrolls.
+    private func hideNow() {
+        edge = nil
+        isHidden = true
+        hovering = false
+        pressing = false
+    }
+
+    private func refreshScale() {
+        let layer = disc
+        let s = SidebarJumpButton.scale(hovered: hovering, pressed: pressing)
+        let from = (layer.presentation()?.value(forKeyPath: "transform.scale") as? CGFloat) ?? CGFloat(s)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.setValue(s, forKeyPath: "transform.scale")
+        CATransaction.commit()
+        guard !ReduceMotion.isOn else { return }
+        let a = CABasicAnimation(keyPath: "transform.scale")
+        a.fromValue = from
+        a.toValue = s
+        a.duration = pressing ? SidebarJumpButton.pressDuration : SidebarJumpButton.hoverDuration
+        a.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.add(a, forKey: "scale")
     }
 
     override func layout() {
         super.layout()
-        body.frame = bounds
+        // A plain layer's anchor is its middle: it scales about its centre.
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let r = body.bounds.insetBy(dx: 0.75, dy: 0.75)
-        innerEdge.path = CGPath(roundedRect: r, cornerWidth: r.height / 2, cornerHeight: r.height / 2, transform: nil)
+        let s = Self.side
+        disc.bounds = CGRect(x: 0, y: 0, width: s, height: s)
+        disc.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        arrow.frame = disc.bounds
         CATransaction.commit()
-        var x = Self.padding
-        for (i, v) in icons.enumerated() {
-            v.frame = NSRect(x: x, y: (bounds.height - Self.icon) / 2, width: Self.icon, height: Self.icon)
-            if i > 0 {
-                v.layer?.borderWidth = 1.5
-                v.layer?.borderColor = (hovering ? Self.fillHover : Self.fill).cgColor
-            }
-            x += Self.icon - Self.overlap
-        }
-        let arrowX = Self.padding + (Self.icon + CGFloat(max(0, icons.count - 1)) * (Self.icon - Self.overlap)) + 7
-        arrow.frame = NSRect(x: arrowX, y: 0, width: 7, height: bounds.height)
+        tipAnchor.frame = bounds
+    }
+
+    /// For `cra://debug?jumpButton=…` (#1747): the disc's size and scale for each pointer state, and its tip.
+    func debugReadout(hover: Bool, press: Bool) -> String {
+        hovering = hover
+        pressing = press
+        let scale = disc.value(forKeyPath: "transform.scale") as? CGFloat ?? 1
+        return String(format: "edge=%@ disc %.0fpt scale %.3f fill #%06X tip=%@", edge.map { $0 == .top ? "top" : "bottom" } ?? "none",
+                      Double(Self.side), Double(scale), SidebarJumpButton.fill, tip ?? "none")
     }
 
     // MARK: Pointer
@@ -172,11 +174,28 @@ final class SidebarJumpPill: NSView {
 
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
-    override func hitTest(_ point: NSPoint) -> NSView? { edge == nil || isHidden ? nil : super.hitTest(point).map { _ in self } }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard edge != nil, !isHidden, let superview else { return nil }
+        // Only the disc, not the square around it.
+        let p = convert(point, from: superview)
+        return hypot(p.x - bounds.midX, p.y - bounds.midY) <= Self.side / 2 ? self : nil
+    }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseDown(with event: NSEvent) {}
+    override func mouseDown(with event: NSEvent) { pressing = true }
     override func mouseUp(with event: NSEvent) {
-        if bounds.contains(convert(event.locationInWindow, from: nil)) { onClick() }
+        pressing = false
+        guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+        click()
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        click()
+        return true
+    }
+
+    func click() {
+        hideNow()
+        onClick()
     }
 }
 

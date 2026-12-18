@@ -71,11 +71,16 @@ final class FloatingSidebarGround: NSView {
 
     /// For cra.log and the readout: 1 while the base is under the capture.
     var baseReadout: Int { layer?.backgroundColor == nil ? 0 : 1 }
+    /// When the last reveal put the base back, and how long into that reveal it was gone, fade included (#1689).
+    private var baseHeldAt: CFTimeInterval?
+    private(set) var baseGoneAfter: Double?
 
     /// The panel is coming out: the base goes back under a live capture, which may not have drawn yet.
     func holdBase() {
         baseGeneration &+= 1
         baseSettled = false
+        baseHeldAt = CACurrentMediaTime()
+        baseGoneAfter = nil
         guard let drawn else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -84,7 +89,7 @@ final class FloatingSidebarGround: NSView {
         CATransaction.commit()
     }
 
-    /// The panel is out: the base fades once its capture has had `SidebarBackdrop.floatingGroundBaseHold` to draw.
+    /// The panel is coming out: the base fades once its capture has had `SidebarBackdrop.floatingGroundBaseHold` to draw.
     func releaseBase() {
         let generation = baseGeneration
         DispatchQueue.main.asyncAfter(deadline: .now() + SidebarBackdrop.floatingGroundBaseHold) { [weak self] in
@@ -98,6 +103,7 @@ final class FloatingSidebarGround: NSView {
     /// Takes the base away, over `fade` seconds (0: at once).
     func settleBase(fade: Double) {
         baseSettled = true
+        if let held = baseHeldAt { baseGoneAfter = CACurrentMediaTime() - held + max(0, fade) }
         guard let layer, let from = layer.backgroundColor else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)

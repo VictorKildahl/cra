@@ -48,43 +48,48 @@ struct BehaviorPage: View {
             SettingsFeatureCard {
                 // #154: Arc's favorites, one set per profile.
                 SettingsToggleRow("Share Favorites across Spaces",
-                                  detail: "Spaces on the same profile show the same Favorites, as in Arc. Turning it on combines their Favorites; turning it off gives each Space its own copy.",
+                                  detail: "Spaces on the same profile share their Favorites.",
                                   isOn: Binding(get: { store.settings.sharedFavorites }, set: { store.setFavoritesShared($0) }))
                 SettingsCardDivider()
                 // GitHub #1422, not in Arc: Arc's "Auto archived N tabs" toast always shows (AutoArchiveNotice).
                 SettingsToggleRow("Show a toast when tabs are archived",
-                                  detail: "After tabs you haven’t used are archived, a toast says how many, and clicking it opens the Archive. Off, tabs are still archived, without the toast. On, as in Arc.",
+                                  detail: "A toast says how many tabs were archived.",
                                   isOn: $store.settings.autoArchiveToast)
+                SettingsCardDivider()
+                // Discussion #1807: read through a batch of links without returning to the page that opened them.
+                SettingsToggleRow("Follow sidebar order when closing tabs",
+                                  detail: "Closing a Today tab opens the one below it.",
+                                  isOn: $store.settings.followSidebarOrderOnClose)
                 SettingsCardDivider()
                 // GitHub #601, not in Arc: Arc's ⇧⌘T switches to the space of the tab closed last.
                 SettingsToggleRow("Reopen tabs from this Space only",
-                                  detail: "Restore Last Closed Tab (⇧⌘T) brings back the tab you closed last in the Space you’re in, instead of switching to another Space.",
+                                  detail: "⇧⌘T reopens tabs from the Space you’re in.",
                                   isOn: $store.settings.reopenClosedTabCurrentSpaceOnly)
                 SettingsCardDivider()
                 // Not in Arc: Arc's ⇧⌘T and ⌘Z select whatever they bring back (ReopenClosedTab.Decision.selects).
                 SettingsToggleRow("Reopen tabs without switching to them",
-                                  detail: "Restore Last Closed Tab (⇧⌘T) and ⌘Z put a tab you closed while on another tab back in its place, and you stay where you are. A tab you closed while on it opens again. Off, as in Arc, every tab they bring back opens.",
+                                  detail: "⇧⌘T and ⌘Z reopen a tab without switching to it.",
                                   isOn: $store.settings.reopenClosedTabKeepsSelection)
                 SettingsCardDivider()
                 // GitHub #1015, not in Arc: Arc's first click from behind another app only brings it forward (PageFirstClick).
                 SettingsToggleRow("Switch tabs from behind other apps",
-                                  detail: "While another app is in front, one click on a tab in the sidebar brings Cra forward and opens that tab. Off, as in Arc, that click only brings Cra forward and the next one opens the tab.",
+                                  detail: "One click on a tab brings Cra forward and opens it.",
                                   isOn: $store.settings.switchTabsFromBehind)
                 SettingsCardDivider()
                 // Not in Arc (#1526): Arc 1.177's ⌃Tab lists every Space's recent tabs (TabSwitcherScope); this was Cra's ⌃Tab before.
                 SettingsToggleRow("⌃Tab stays in the current Space",
-                                  detail: "The tab switcher (⌃Tab) lists only recent tabs from the Space you’re in. ⌃⌥Tab still lists every Space’s. Off, as in Arc, ⌃Tab lists recent tabs from every Space and goes to the Space of the one you pick.",
+                                  detail: "⌃Tab lists recent tabs from this Space only.",
                                   isOn: $store.settings.recentTabsInCurrentSpace)
                 SettingsCardDivider()
                 // Not in Arc (#1526): Arc 1.177 shows a switcher pick from another Space only as selected (TabSwitcherRing).
                 SettingsToggleRow("Ring tabs the tab switcher brings from another Space",
-                                  detail: "A tab you pick with ⌃Tab or ⌃⌥Tab from another Space gets a yellow-and-black ring, so you can see where you landed. It goes when you select another tab. Off, as in Arc, the tab only shows as selected.",
+                                  detail: "A tab ⌃Tab brings from another Space gets a ring.",
                                   isOn: $store.settings.tabSwitcherRingsAcrossSpaces)
                 SettingsCardDivider()
                 // Not in Arc (asked on X, Victor 2 and 5 Dec 2026; Favorites #1715, 15 Dec): Arc draws every tab alike
                 // (UnloadedTabFade). A tick per kind, as Agents ▸ Profiles picks several.
                 SettingsPlainRow("Fade tabs that aren’t loaded",
-                                 detail: "A Favorite or tab whose page isn’t open, because it hasn’t loaded since you opened Cra or was freed from memory, shows its icon and name faded. It loads when you open it. Off, as in Arc, every tab looks the same.",
+                                 detail: "Tabs that aren’t loaded show faded.",
                                  trailing: {
                                      let choice = UnloadedTabFadeChoice(store.settings)
                                      Menu(choice.title) {
@@ -100,17 +105,17 @@ struct BehaviorPage: View {
                 SettingsCardDivider()
                 // Not in Arc (Zen's; asked on X, Victor 5 Dec 2026): Arc keeps each pinned tab where it was (PinnedLaunchReset).
                 SettingsToggleRow("Reset pinned tabs when Cra opens",
-                                  detail: "Every pinned tab and Favorite starts on its pinned page each time you open Cra, wherever you had browsed to in it. Off, as in Arc, each opens on the page you left it on.",
+                                  detail: "Pinned tabs start on their pinned page when Cra opens.",
                                   isOn: $store.settings.resetPinnedTabsOnLaunch)
                 SettingsCardDivider()
                 // Not in Arc (asked by a Zen user, GitHub #1283): Arc loads a pinned tab when it's first opened (PinnedLaunchLoad).
                 SettingsToggleRow("Load pinned tabs when Cra opens",
-                                  detail: "Every pinned tab and Favorite loads in the background as soon as you open Cra, so its page is ready when you go to it. Off, as in Arc, each loads the first time you open it.",
+                                  detail: "Pinned tabs load in the background when Cra opens.",
                                   isOn: $store.settings.loadPinnedTabsOnLaunch)
                 SettingsCardDivider()
                 // Not in Arc (GitHub #1560): Arc's renamed pinned tab keeps its name on every page (RenamedTabTitle).
                 SettingsToggleRow("Renamed pinned tabs show the page you’re on",
-                                  detail: "A pinned tab you renamed shows the title of the page it’s on once you browse away from its pinned page, and its name again when you go back. Off, as in Arc, it keeps its name wherever you browse.",
+                                  detail: "A renamed pinned tab shows the page’s title once you browse away.",
                                   isOn: $store.settings.renamedPinnedTabsShowPage)
             }
 
@@ -125,7 +130,7 @@ struct BehaviorPage: View {
                 SettingsCardDivider()
                 // Not in Arc (GitHub #1103): the sites a profile let open email and other links.
                 SettingsPlainRow("Websites that open links",
-                                 detail: "Sites like Gmail that you let open email and other links, instead of an app on your Mac.") {
+                                 detail: "Sites like Gmail that open email links instead of an app.") {
                     Button("Websites…") { showsLinkHandlers = true }
                 }
                 SettingsCardDivider()
@@ -150,7 +155,7 @@ struct BehaviorPage: View {
             SettingsFeatureCard {
                 // Discord #ideas (9 Dec 2026), not in Arc: Arc takes the whole window full screen with the video.
                 SettingsSwitchRow("Full-screen videos in their own Space",
-                                  detail: "A video you make full screen gets a Space of its own, and the browser window stays where it was. Swipe with three fingers or press ⌃← or ⌃→ to go between them. Its tab says where it is. Esc, the player’s exit button or closing the tab brings the video back.",
+                                  detail: "A full-screen video gets its own Space; the window stays put.",
                                   isOn: $store.settings.fullscreenVideosOwnSpace) { SettingsArt.fullscreenVideosOwnSpace }
             }
             // Arc's Advanced ▸ the third card's first switch.
@@ -202,31 +207,31 @@ struct NewTabsPage: View {
                 SettingsCardDivider()
                 // Not in Arc (GitHub #1649): Arc's New Folder puts the folder at the end of Pinned.
                 SettingsSwitchRow("New folders at the top",
-                                  detail: "A new folder goes above your pinned tabs instead of below them. Off, as in Arc, it goes at the end of Pinned.",
+                                  detail: "New folders go above your pinned tabs.",
                                   isOn: $store.settings.newFoldersAtTop) { SettingsArt.newFoldersAtTop }
                 SettingsCardDivider()
                 SettingsSwitchRow("New Tab button above tabs",
-                                  detail: "The + New Tab row sits at the top of the tab list, where you can always reach it.",
+                                  detail: "The + New Tab row sits at the top of the tab list.",
                                   isOn: $store.settings.newTabButtonAtTop) { SettingsArt.newTabButtonAtTop }
                 SettingsCardDivider()
                 SettingsSwitchRow("Switch to links opened in new tabs",
-                                  detail: "“Open Link in New Tab” brings the new tab to the front. Off, the page you’re reading stays in front, as in Arc. ⌘-click opens a link behind the page and ⇧⌘-click switches to it either way.",
+                                  detail: "“Open Link in New Tab” brings the new tab to the front.",
                                   isOn: $store.settings.openLinksInForeground) { SettingsArt.switchToLinksInNewTabs }
                 SettingsCardDivider()
                 // Not in Arc's settings (GitHub #532), on by default: Arc puts a link's tab below its source.
                 SettingsSwitchRow("Open background tabs below the current tab",
-                                  detail: "A link you ⌘-click or middle-click opens below the tab you’re reading, after the tabs it opened before and the tabs those opened, instead of with your other new tabs. From a pinned tab or a favorite, the first link opens with your new tabs and the next ones line up after it until another tab opens there.",
+                                  detail: "⌘-clicked links open below the tab you’re reading.",
                                   isOn: $store.settings.backgroundTabsBelowCurrent) { SettingsArt.backgroundTabsBelowCurrent }
                 SettingsCardDivider()
                 // Not in Arc, off by default: Dia's "⌘-clicking links creates tab groups" (LinkGroupFolder).
                 SettingsSwitchRow("Group links you ⌘-click",
-                                  detail: "⌘-clicking or middle-clicking a link in a Today tab puts that tab and the new one in a folder, and more links from it join the folder. From a pinned tab or a favorite, which stays where it is, the second link puts the first and itself in a folder in Today. Once only one tab is left, the folder goes away. Rename the folder to keep it.",
+                                  detail: "⌘-clicking a link puts both tabs in a folder.",
                                   isOn: $store.settings.groupCommandClickedLinks) { SettingsArt.groupCommandClickedLinks }
                 SettingsCardDivider()
                 // Not in Arc, off by default, after Dia: a link ⌥⇧-clicked in a tab of a group opens in the group,
                 // where new tabs go, with no Peek (GroupLinkClick).
                 SettingsSwitchRow("⌥⇧-click opens tab in group",
-                                  detail: "⌥⇧-clicking a link in a tab of a group, pinned groups too, opens it as a tab in that group, behind the page, instead of a Peek. It goes at the group’s top or bottom, as “New tabs at the top” says. Outside a group, ⌥⇧-click does what ⇧-click does.",
+                                  detail: "⌥⇧-click opens a link in the tab’s group, not a Peek.",
                                   isOn: $store.settings.optionShiftClickOpensTabInGroup) { SettingsArt.optionShiftClickOpensTabInGroup }
             }
         }

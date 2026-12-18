@@ -58,6 +58,12 @@ final class TabSwitcherView: UIView, UIGestureRecognizerDelegate {
     /// before iOS 26). A card that fills the screen stops there, under the bar too, so the page it
     /// becomes is exactly where the card was.
     var pageBottom: CGFloat? { didSet { setNeedsLayout() } }
+    /// The page's view at full size. On a wide screen (the open Duo) the cards take its shape (#1926).
+    var pageSize: CGSize? { didSet { setNeedsLayout() } }
+    /// The page shape the cards take: only on a wide screen; phones and iPads keep their own cards.
+    private var cardPage: CGSize? {
+        MobileScreenClass.of(size: bounds.size, isPad: traitCollection.userInterfaceIdiom == .pad) == .wide ? pageSize : nil
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -238,7 +244,7 @@ final class TabSwitcherView: UIView, UIGestureRecognizerDelegate {
         for (index, card) in cards.enumerated() {
             let relative = CGFloat(index) - position
             let placement = MobileTabCarousel.placement(relative: relative, in: screen, sideInsets: sideInsets,
-                                                        alone: cards.count == 1, centring: centring)
+                                                        alone: cards.count == 1, centring: centring, page: cardPage)
             var frame = placement.frame
             frame = frame.insetBy(dx: frame.width * (1 - placement.scale) / 2, dy: frame.height * (1 - placement.scale) / 2)
             if row.isThrown(card.tabID) {

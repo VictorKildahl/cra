@@ -25,6 +25,23 @@ public struct FolderMoveTarget: Equatable, Sendable {
     public var title: String { Self.titlePrefix + path.joined(separator: " / ") }
     public static let titlePrefix = "Pin to "
 
+    /// How well the command bar's typed text `query` (lower case) finds this row: 80 when it starts the folder's own
+    /// name, 68 when it starts a later word of it, 70 when it's the row's own words, "pin to" and then the start of the
+    /// name or of the path after it ("pin to rel", "pin to work / bl"; #1832). 0 otherwise: a parent's name doesn't
+    /// find the folders inside it, and "pin" alone (Pin Tab's word) doesn't list every folder, though "pin to" does.
+    public func score(query: String) -> Double {
+        guard !query.isEmpty else { return 0 }
+        let name = name.lowercased()
+        if name.hasPrefix(query) { return 80 }
+        if name.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains(where: { $0.hasPrefix(query) }) { return 68 }
+        let prefix = Self.titlePrefix.lowercased()
+        let typed = query.hasSuffix(" ") ? query : query + " "
+        guard typed.hasPrefix(prefix) else { return 0 }
+        let rest = String(typed.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+        if rest.isEmpty || name.hasPrefix(rest) { return 70 }
+        return path.joined(separator: " / ").lowercased().hasPrefix(rest) ? 70 : 0
+    }
+
     /// How deep the folder sits in its space's pinned section: 0 at the top, 1 inside a folder, and so on.
     public var depth: Int { max(0, path.count - 2) }
 

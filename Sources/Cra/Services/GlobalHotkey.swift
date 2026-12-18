@@ -5,19 +5,26 @@ import Carbon.HIToolbox
 /// from every app, full-screen ones included, while the setting is on. A Carbon hot key, as Arc's
 /// GlobalHotkeyManager uses: it needs no Accessibility permission and sees no other key presses.
 /// While Cra is in front the hot key takes the press before the menu does; both open a Little Window.
+///
+/// Chrome has hot keys of its own (an extension's global command) and, once one is registered, an
+/// application event handler that takes every hot key press without looking at whose it is: installed
+/// after Cra's, it got Cra's press first, so no Little Window opened and Chrome stopped on a CHECK for a
+/// key it never registered (crash-global-hotkey-chrome-listener, 1.0.0). Cra's handler sits on the
+/// event dispatcher instead, which AppKit hands every press to before the dispatcher passes it on to
+/// the application: Cra's own key stops there, any other goes on to Chrome.
 @MainActor
 final class GlobalHotkey {
     private let run: () -> Void
     private var ref: EventHotKeyRef?
     private var handler: EventHandlerRef?
     private var registered: (chord: KeyChord, code: UInt32)?
-    private static let signature: OSType = 0x4352_4C57  // "CRLW"
+    static let signature: OSType = 0x4352_4C57  // "CRLW"
 
     init(run: @escaping () -> Void) {
         self.run = run
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         let me = Unmanaged.passUnretained(self).toOpaque()
-        InstallEventHandler(GetApplicationEventTarget(), { _, event, context in
+        InstallEventHandler(GetEventDispatcherTarget(), { _, event, context in
             guard let event, let context else { return OSStatus(eventNotHandledErr) }
             var id = EventHotKeyID()
             GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
@@ -27,6 +34,20 @@ final class GlobalHotkey {
             MainActor.assumeIsolated { hotkey.run() }
             return noErr
         }, 1, &spec, me, &handler)
+    }
+
+    /// A press of Cra's hot key as AppKit hands one on, to the event dispatcher, without the keyboard
+    /// (cra://debug?globalHotkey=press): what a real press reaches, Chrome's handler included.
+    func debugPress() {
+        var event: EventRef?
+        CreateEvent(nil, OSType(kEventClassKeyboard), UInt32(kEventHotKeyPressed), GetCurrentEventTime(),
+                    EventAttributes(kEventAttributeNone), &event)
+        guard let event else { return }
+        var id = EventHotKeyID(signature: Self.signature, id: 1)
+        SetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                          MemoryLayout<EventHotKeyID>.size, &id)
+        SendEventToEventTarget(event, GetEventDispatcherTarget())
+        ReleaseEvent(event)
     }
 
     /// Registers `chord` (nil: none), replacing what was registered.

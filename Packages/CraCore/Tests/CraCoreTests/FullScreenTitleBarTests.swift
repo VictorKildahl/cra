@@ -36,4 +36,14 @@ struct FullScreenTitleBarTests {
         #expect(FullScreenTitleBar.transparent(windowFullScreen: false, pageFullscreen: true))
         #expect(FullScreenTitleBar.transparent(windowFullScreen: false, pageFullscreen: false))
     }
+
+    /// A site on Safari's engine goes full screen in WebKit's own window, which the backing on Cra's window never
+    /// reached (EzraNz, 1.0.1, Twitch): that window's bar gets it too, only while WebKit is all the way in.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1651"))
+    func webKitsOwnFullScreenWindowIsBackedOnceIn() {
+        #expect(FullScreenTitleBar.backed(webKitFullscreen: .inFullscreen), "in WebKit's full screen: backed")
+        for state in [WebKitFullscreenClose.State.out, .entering, .exiting] {
+            #expect(!FullScreenTitleBar.backed(webKitFullscreen: state), "not during WebKit's zoom, nor out: \(state)")
+        }
+    }
 }

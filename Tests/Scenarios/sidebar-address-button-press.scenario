@@ -1,0 +1,10 @@
+# The sidebar address button scales its entire drawing while held.
+budget rss=750 stalls50=15
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false}
+cra://open?url=${PAGE}?n=address-button-press
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?urlFieldHover=1
+expect-log url field: copyURL siteControls$
+cra://debug?buttonPress=address-site-controls
+expect-log button press address-site-controls held: button=0\.93$
+expect-log button press address-site-controls let go: button=1\.00$

@@ -1,0 +1,92 @@
+# promise: #1771
+# A link inside a frame of the page shows the link preview, on both engines. Chromium reports any frame's link. A page on
+# Safari's engine (${WEBKIT}) reported only its top frame's (WebKitBrowser's page script), so a frame's link showed no
+# preview before #1771; now each frame reports its own, and the frame's leaving or its page going clears it. Held keys
+# name what WebKit does with a click in a frame: ⇧ and ⌥⇧ peek, as in the top frame and in Arc 1.178, where they loaded
+# in the frame and named nothing (LinkPreview.Surface.webKitFrame, PeekTrigger.webKitAsks; peek-shift-click-frame-webkit).
+# The script takes the pointer's own events only: a mouseover the frame's script fires on its link leaves the preview as
+# it is. WebKit takes the pointer only in the key window, so Cra comes to the front, and the pointer's moves reach the
+# page's web view as AppKit hands them over (pagePointer), not through a page script.
+requires screen
+# Cra has to come to the front to have a key window; a WebKit page only takes the pointer in one.
+env CRA_TEST_BACKGROUND=0
+budget rss=1200 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+# Chromium: the pointer on the frame's link, 270 px down the page.
+cra://open?url=${ORIGIN}/link-hover-frame.html
+expect-log GET /link-hover\.html
+wait 2
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseMoved","x":120,"y":270}
+wait 1
+cra://debug?linkPreview=chromium-frame
+expect-log Cra link preview chromium-frame: shown=yes text=example\.com/hovered bright=-
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseMoved","x":20,"y":100}
+wait 1
+cra://debug?linkPreview=chromium-off
+expect-log Cra link preview chromium-off: shown=no
+
+# Safari's engine, Cra in front.
+cra://open?url=${WEBKIT}/link-hover-frame.html
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'engine '.concat('userAgentData' in navigator ? 'chromium' : 'webkit')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"engine webkit"
+cra://debug?activate=1
+wait 1
+# Where a move stops when the frame's link shows nothing: the point hits that link (else the fixture's layout), a link
+# of the top document shows (else no move reaches the page; "to=" names who took it), and cra.log's "webkit hover"
+# lines say what each frame's script reported and whether it went on to the preview.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"under(120,270)"}
+expect-log Cra cdp Runtime.evaluate .*"value":"under IFRAME > A#link"
+cra://debug?pagePointer=webkit-top&x=650&y=70
+expect-log page pointer webkit-top: moved to 650,70 key=1 first=[01] to=WK
+wait 1
+cra://debug?linkPreview=webkit-top
+expect-log Cra link preview webkit-top: shown=yes text=example\.com/top bright=-
+cra://debug?pagePointer=webkit-on&x=120&y=270
+expect-log page pointer webkit-on: moved to 120,270 key=1
+wait 1
+cra://debug?linkPreview=webkit-frame
+expect-log Cra link preview webkit-frame: shown=yes text=example\.com/hovered bright=-
+# ⇧ (1<<17) and ⌥⇧ (1<<19 | 1<<17): a Shift-click on a frame's link peeks, as in the top frame, where WebKit loaded it in
+# the frame and the preview named nothing; ⌘ (1<<20) is a tab behind, as from the tab.
+cra://debug?linkPreviewKeys=131072
+wait 0.5
+cra://debug?linkPreview=webkit-frame-shift
+expect-log Cra link preview webkit-frame-shift: shown=yes text=Open https://example\.com/hovered in Peek bright=https://example\.com/hovered
+cra://debug?linkPreviewKeys=655360
+wait 0.5
+cra://debug?linkPreview=webkit-frame-option-shift
+expect-log Cra link preview webkit-frame-option-shift: shown=yes text=Open https://example\.com/hovered in Peek bright=https://example\.com/hovered
+cra://debug?linkPreviewKeys=1048576
+wait 0.5
+cra://debug?linkPreview=webkit-frame-command
+expect-log Cra link preview webkit-frame-command: shown=yes text=Open https://example\.com/hovered in a new tab bright=https://example\.com/hovered
+cra://debug?linkPreviewKeys=0
+wait 0.5
+cra://debug?pagePointer=webkit-off&x=20&y=100
+wait 1
+cra://debug?linkPreview=webkit-off
+expect-log Cra link preview webkit-off: shown=no
+
+# The frame's script fakes the pointer coming onto its link: no preview.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"fakeFrameLinkHover()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"faked"
+wait 1
+cra://debug?linkPreview=webkit-fake
+expect-log Cra link preview webkit-fake: shown=no
+
+# The pointer back on the frame's link, then the frame loads another page, as a click on the link does: the old page's
+# link goes with it, where it stayed until the pointer found another link.
+cra://debug?pagePointer=webkit-again&x=120&y=270
+wait 1
+cra://debug?linkPreview=webkit-again
+expect-log Cra link preview webkit-again: shown=yes text=example\.com/hovered bright=-
+cra://debug?cdp=Runtime.evaluate&params={"expression":"frameLoadsAnotherPage()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"loading"
+expect-log GET /page\.html\?n=frame
+wait 1
+cra://debug?linkPreview=webkit-frame-left
+expect-log Cra link preview webkit-frame-left: shown=no
+reject-log fault:

@@ -409,6 +409,9 @@ public struct Space: Identifiable, Codable, Equatable {
     /// A picture the user gave as the space's icon (PNG bytes, already scaled small), shown instead
     /// of `emoji` and `symbol` (then empty). Not in Arc.
     public var iconImage: Data? = nil
+    /// Drawn as a template, in the theme's ink as a symbol is (SpaceIconTint); nil draws `iconImage` in its
+    /// own colours. Kept beside the picture, so changing the picture (`icon`) clears it.
+    public var iconImageTinted: Bool? = nil
     /// The largest `iconImage` a sidebar.json may carry. The app stores a 96 px PNG, at most ~37 KB.
     public static let maxIconImageBytes = 256 * 1024
     /// The Blank Window this space belongs to (Arc: a `standalone` sidebar container keyed by its
@@ -419,6 +422,11 @@ public struct Space: Identifiable, Codable, Equatable {
     public var searchEngine: String? = nil
     /// #1684, not in Arc: the picture behind the space's home page (HomeBackground); nil draws none, as before.
     public var homeBackground: HomeBackground? = nil
+    /// #1920, not in Arc: the space's own sites on its home page (HomeSpaceSites); nil shows the shared row, as before.
+    public var homeSites: HomeSpaceSites? = nil
+    /// Discussion #1749, not in Arc: the tab container new tabs in this space open in (SpaceContainerRule.newTab); nil opens
+    /// them in none, as before. Only a space on Default uses it; missing from sidebar.json until one is picked.
+    public var defaultContainerID: UUID? = nil
 
     public init(id: UUID, title: String, emoji: String, theme: SpaceTheme, favoritesContainerID: UUID, pinnedContainerID: UUID,
                 todayContainerID: UUID, createdAt: Date, profileID: UUID? = nil, symbol: String? = nil, standaloneWindowID: UUID? = nil,
@@ -689,6 +697,9 @@ public struct AppSettings: Codable, Equatable {
     /// there (`ToolbarAutoHide.peekFloats`). Its own switch: the Little Window's doesn't reach a Peek.
     public var autoHidePeekToolbar: Bool = false
     public var hasSeenImportPrompt: Bool = false
+    /// The first launch's intro (FirstLaunchIntro, GitHub #1877) has played on this Mac: it plays once, even when
+    /// that launch quit before onboarding was done.
+    public var introPlayed: Bool = false
     /// Arc's per-site Developer Mode (⌃D): the toolbar shows the full URL in
     /// monospace with the developer icons, and the nav buttons move to the sidebar.
     public var developerHosts: Set<String> = []
@@ -990,6 +1001,8 @@ public struct AppSettings: Codable, Equatable {
     /// settings.json from before #716 had the switch off for everyone, by the old default: without this
     /// mark it is turned on once, to Arc's behaviour.
     public var commandBarScopeMigrated: Bool = true
+    /// Discussion #1807: closing a Today tab follows the visible rows before links or recent tabs.
+    public var followSidebarOrderOnClose: Bool = false
     /// GitHub #601, not in Arc: ⇧⌘T reopens the tab closed last in the window's space and stays
     /// there (`ReopenClosedTab.next(isInCurrentSpace:)`). Off is Arc's, which switches to the space
     /// the tab closed last was in.
@@ -1070,6 +1083,15 @@ public struct AppSettings: Codable, Equatable {
     public var translucentSidebar: Bool = false
     /// Native Liquid Glass behind the sidebar’s Favorites and address field.
     public var liquidGlassSidebarControls: Bool = false
+    /// Settings ▸ Design ▸ Sidebar ▸ Glass style (not in Arc): Tinted, the glass as it shipped, or Clear (ClearGlass).
+    public var glassStyle: GlassStyle = .tinted
+    /// Settings ▸ Design ▸ Sidebar ▸ Selected tab glow (not in Arc): the open tab's row lit with a hairline and a glow
+    /// (SelectedTabLook). Off, Arc's row, by default.
+    public var selectedTabGlow: SelectedTabGlow = .off
+    /// Clear glass is on and macOS can draw it: the sidebar's controls wear it, and the tab rows wear none.
+    public func clearGlass(supported: Bool, reduceTransparency: Bool) -> Bool {
+        supported && liquidGlassSidebarControls && glassStyle == .clear && !reduceTransparency
+    }
     /// Limit the material to the selected sidebar item and the address field during in-place editing.
     public var sidebarGlassActiveOnly: Bool = false
     /// Use the selected tab's neutral fill for a Favorite wearing active-only glass.
@@ -1460,6 +1482,7 @@ extension AppSettings {
         autoHideLittleWindowToolbar = try c.decodeIfPresent(Bool.self, forKey: .autoHideLittleWindowToolbar) ?? false
         autoHidePeekToolbar = try c.decodeIfPresent(Bool.self, forKey: .autoHidePeekToolbar) ?? false
         hasSeenImportPrompt = try c.decodeIfPresent(Bool.self, forKey: .hasSeenImportPrompt) ?? false
+        introPlayed = try c.decodeIfPresent(Bool.self, forKey: .introPlayed) ?? false
         developerHosts = try c.decodeIfPresent(Set<String>.self, forKey: .developerHosts) ?? []
         disabledDefaultDeveloperHosts = try c.decodeIfPresent(Set<String>.self, forKey: .disabledDefaultDeveloperHosts) ?? []
         ignoreCacheHosts = try c.decodeIfPresent(Set<String>.self, forKey: .ignoreCacheHosts) ?? []
@@ -1576,6 +1599,7 @@ extension AppSettings {
         if try c.decodeIfPresent(Bool.self, forKey: .commandBarScopeMigrated) == true {
             commandBarCurrentSpaceOnly = try c.decodeIfPresent(Bool.self, forKey: .commandBarCurrentSpaceOnly) ?? true
         }
+        followSidebarOrderOnClose = try c.decodeIfPresent(Bool.self, forKey: .followSidebarOrderOnClose) ?? false
         reopenClosedTabCurrentSpaceOnly = try c.decodeIfPresent(Bool.self, forKey: .reopenClosedTabCurrentSpaceOnly) ?? false
         commandBarRecentRows = (try? c.decodeIfPresent(Int.self, forKey: .commandBarRecentRows)) ?? CommandBarRowWindow.visibleRows
         commandBarRows = (try? c.decodeIfPresent(Int.self, forKey: .commandBarRows)) ?? CommandBarRowWindow.maxSuggestions
@@ -1603,6 +1627,8 @@ extension AppSettings {
             .flatMap(AdaptiveDarkPolicy.normalizedSites)
         translucentSidebar = try c.decodeIfPresent(Bool.self, forKey: .translucentSidebar) ?? false
         liquidGlassSidebarControls = try c.decodeIfPresent(Bool.self, forKey: .liquidGlassSidebarControls) ?? false
+        glassStyle = (try? c.decodeIfPresent(GlassStyle.self, forKey: .glassStyle)) ?? .tinted
+        selectedTabGlow = (try? c.decodeIfPresent(SelectedTabGlow.self, forKey: .selectedTabGlow)) ?? .off
         sidebarGlassActiveOnly = try c.decodeIfPresent(Bool.self, forKey: .sidebarGlassActiveOnly) ?? false
         sidebarGlassMonochromeTint = try c.decodeIfPresent(Bool.self, forKey: .sidebarGlassMonochromeTint) ?? false
         sidebarGlassOpacity = Self.clampedSidebarGlassOpacity((try? c.decode(Double.self, forKey: .sidebarGlassOpacity)) ?? Self.defaultSidebarGlassOpacity)
@@ -1723,10 +1749,13 @@ extension Space {
         // A picture is a small PNG the app made (SpaceIconImage). Bytes far past that size came from
         // somewhere else (a hand-edited or synced file) and are dropped rather than decoded.
         iconImage = try c.decodeIfPresent(Data.self, forKey: .iconImage).flatMap { $0.count <= Space.maxIconImageBytes ? $0 : nil }
+        iconImageTinted = try c.decodeIfPresent(Bool.self, forKey: .iconImageTinted)
         standaloneWindowID = try c.decodeIfPresent(UUID.self, forKey: .standaloneWindowID)
         searchEngine = try c.decodeIfPresent(String.self, forKey: .searchEngine)
         // Not one Cra wrote (a hand edit): no picture, and the rest of the sidebar loads.
         homeBackground = (try? c.decodeIfPresent(HomeBackground.self, forKey: .homeBackground)) ?? nil
+        homeSites = (try? c.decodeIfPresent(HomeSpaceSites.self, forKey: .homeSites)) ?? nil
+        defaultContainerID = try? c.decodeIfPresent(UUID.self, forKey: .defaultContainerID)
         // Edit Space… → Save in 0.1.31 and older wrote 🌱 beside a space's symbol, and the sidebar
         // drew both stacked (#205). The symbol was the space's icon, so the emoji beside it goes.
         if symbol?.isEmpty == false { emoji = "" }

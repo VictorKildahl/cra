@@ -316,6 +316,24 @@ struct MCPSessionKeeperTests {
         #expect(closedA == .closed && !keeper.isKept(a))
     }
 
+    @Test func endAllEndsOnlyIdleKeptSessionsMatchingPredicate() {
+        var keeper = MCPSessionKeeper()
+        let keptA = keeper.open()
+        _ = keeper.join(keptA, key: testKey("k1", clientName: "Cra CLI", signer: "team:A", launcher: "1:1.0"), now: start)
+        _ = keeper.closeSession(keptA, stopped: false, now: start, grace: 60)
+
+        let openA = keeper.open()
+        _ = keeper.join(openA, key: testKey("k2", clientName: "Cra CLI", signer: "team:A", launcher: "1:1.0"), now: start)
+
+        let keptB = keeper.open()
+        _ = keeper.join(keptB, key: testKey("k3", clientName: "Cra CLI", signer: "team:B", launcher: "2:1.0"), now: start)
+        _ = keeper.closeSession(keptB, stopped: false, now: start, grace: 60)
+
+        let ended = keeper.endAll { $0.caller.signer == "team:A" }
+        #expect(ended == [keptA])
+        #expect(!keeper.isKept(keptA) && keeper.isKept(keptB))
+    }
+
     @Test func privateControlWeakCaptureHasNoRetainCycle() {
         weak var weakSession: MCPSession?
         do {
@@ -327,5 +345,18 @@ struct MCPSessionKeeperTests {
             }
         }
         #expect(weakSession == nil)
+    }
+
+    @Test func sessionNameReturnsNamedSessionAndNilForDefaultOrUnknown() {
+        var keeper = MCPSessionKeeper()
+        let named = keeper.open()
+        _ = keeper.join(named, key: testKey("s2"), now: start)
+        let unnamed = keeper.open()
+        _ = keeper.join(unnamed, key: testKey(""), now: start)
+        let unknown = UUID()
+
+        #expect(keeper.sessionName(for: named) == "s2")
+        #expect(keeper.sessionName(for: unnamed) == nil)
+        #expect(keeper.sessionName(for: unknown) == nil)
     }
 }

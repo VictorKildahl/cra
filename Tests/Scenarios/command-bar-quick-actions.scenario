@@ -1,0 +1,60 @@
+# A late answer for the prefix can't replace the alias. The engine never gets the alias itself.
+arg --host-resolver-rules=MAP * ~NOTFOUND
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"searchSuggestions":true,"websiteAppearance":"light"}
+seed quick-actions.json {"doc":"https://docs.new","team":"https://example.com/team"}
+wait 2
+cra://debug?commandBarHold=1
+cra://commandbar?query=do
+wait 1
+cra://debug?commandBarRows=prefix
+reject-log Cra command bar rows prefix: .*other:https://docs\.new
+cra://commandbar?query=doc
+cra://debug?commandBarAnswer=documents&for=do
+expect-log command bar answer for do: in
+cra://debug?commandBarAnswer=documents
+expect-log command bar answer for doc: none waiting
+wait 1
+cra://debug?commandBarRows=exact
+expect-log Cra command bar rows exact: open=1 mode=newTab selected=0 other:https://docs\.new \| other:\S+q=doc.* completion=-$
+cra://debug?key=%0D,36,0
+wait 1
+cra://debug?selectedTab=first
+expect-log selected tab first: https://docs\.new
+
+# Even with the same destination open behind another tab, Return opens a second copy.
+cra://open?url=https://example.com/team
+wait 1
+cra://debug?key=t,17,1048576
+wait 1
+cra://debug?key=d,2,0
+cra://debug?key=o,31,0
+cra://debug?key=c,8,0
+cra://debug?key=%0D,36,0
+wait 1
+cra://debug?browserWindows=again
+expect-log Cra browser windows again: .*tabs=\[.*https://docs\.new/?.* https://docs\.new/?.*\] open=https://docs\.new
+
+cra://commandbar?query=doc
+cra://debug?commandBarMove=1
+cra://debug?commandBarReturn=search
+wait 1
+cra://debug?selectedTab=search
+expect-log selected tab search: \S+q=doc
+cra://commandbar?query=doc
+cra://debug?commandBarScope=enter
+expect-log command bar scope enter: Google Docs,
+cra://commandbar?query=team
+cra://debug?commandBarRows=site
+expect-log Cra command bar rows site: .*selected=0 other:https://docs\.google\.com/document/u/0/\?q=team
+cra://dismiss
+
+cra://commandbar?query=doc%20notes
+cra://debug?commandBarRows=phrase
+expect-log Cra command bar rows phrase: .*selected=0 other:\S+q=doc(%20|\+)notes
+cra://commandbar?query=quick%20actions
+cra://debug?commandBarRows=manage
+expect-log Cra command bar rows manage: .*selected=0 other:Quick Actions…
+cra://debug?commandBarReturn=manage
+wait 1
+cra://debug?settingsTitle=manage
+expect-log settings title manage: Design

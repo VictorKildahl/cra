@@ -83,4 +83,14 @@ struct LittleWindowRaiseTests {
         #expect(stack.first?.bounds == CGRect(x: 150, y: 150, width: 400, height: 300))
         #expect(LittleWindowRaise.othersOver(10, in: info, pid: Self.cra) == 1)
     }
+
+    /// The floating sidebar's panels take their window to the front only from the window in use with nothing of another
+    /// app's over it: a press on Picture in Picture leaves the browser window key behind the other app's window (#1909).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1909"))
+    func sidebarPanelsGoToTheFrontOnlyFromAWindowInFront() {
+        #expect(LittleWindowRaise.sidebarPanelsToFront(windowInUse: true, othersOver: 0))
+        #expect(!LittleWindowRaise.sidebarPanelsToFront(windowInUse: true, othersOver: 1))
+        #expect(!LittleWindowRaise.sidebarPanelsToFront(windowInUse: false, othersOver: 0))
+        #expect(!LittleWindowRaise.sidebarPanelsToFront(windowInUse: false, othersOver: 2))
+    }
 }

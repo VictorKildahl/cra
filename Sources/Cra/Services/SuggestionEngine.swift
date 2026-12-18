@@ -206,7 +206,14 @@ final class SuggestionEngine {
             items.insert(contentsOf: ranked, at: exact ? 0 : min(items.count, 2))
             if exact { completion = nil }
         }
-        if store.settings.searchSuggestions {
+        // An exact alias wins even over a named folder or an already open tab. Keep search one arrow away.
+        if let url = store.quickActions.url(for: rawQuery) {
+            let action = Suggestion(id: "quickAction", kind: .navigate, title: query, subtitle: url, url: url,
+                                    faviconKey: FaviconKey.sectionKey(for: url), symbol: "globe", trailing: "Quick Action", score: 0)
+            items.removeAll { $0.id == typed.id }
+            items.insert(contentsOf: [action, typed], at: 0)
+            completion = nil
+        } else if store.settings.searchSuggestions {
             let at = items.firstIndex(where: \.loose) ?? items.count
             if at < Self.maxRows {
                 items.insert(contentsOf: searchSuggestions(query, after: items).prefix(Self.maxRows - at), at: at)
@@ -420,10 +427,24 @@ final class SuggestionEngine {
     }
 
     /// Arc's Delete Suggestion (#779): a visited page's row leaves the bar's profile's history, Cra's and Chromium's.
-    /// false for a row that isn't a visited page's (CraCore SuggestionDeletion).
+    /// An archived tab's row leaves the archive, with every archived copy of its page this bar suggests, and its page
+    /// leaves the history the same way, so nothing brings it back (#779 follow-up). false for any other row
+    /// (CraCore SuggestionDeletion).
     @discardableResult
     func delete(_ s: Suggestion) -> Bool {
-        guard !incognito, let url = SuggestionDeletion.page(rowID: s.id) else { return false }
+        guard !incognito else { return false }
+        let url: String
+        if let page = SuggestionDeletion.page(rowID: s.id) {
+            url = page
+        } else if let archived = SuggestionDeletion.archivedTab(rowID: s.id),
+                  let page = store.archive.first(where: { $0.id == archived })?.item.tab?.url {
+            let suggested = store.archive.filter { suggests($0, on: barProfile) }.compactMap { e in e.item.tab.map { (id: e.id, url: $0.url) } }
+            store.removeFromArchive(SuggestionDeletion.archivedCopies(of: archived, in: suggested))
+            url = page
+            CraLog.note("command bar deleted an archived tab")
+        } else {
+            return false
+        }
         store.deleteHistoryPage(url, profile: barProfile)
         let deleted = CraCEFRuntime.deleteHistoryURL(url, profilePath: store.profilePath(profile: barProfile))
         CraLog.note("command bar deleted a visited page\(deleted ? "" : " (Chromium's history not loaded)")")
@@ -494,7 +515,7 @@ final class SuggestionEngine {
     /// Asks the search engine about `rawQuery`; `done` runs when its answer is in, to list again.
     func fetchSearchSuggestions(for rawQuery: String, done: @escaping @MainActor () -> Void) {
         let query = rawQuery.trimmingCharacters(in: .whitespaces)
-        guard store.settings.searchSuggestions, !query.isEmpty, !query.contains("://") else { return }
+        guard store.settings.searchSuggestions, !query.isEmpty, !query.contains("://"), store.quickActions.url(for: rawQuery) == nil else { return }
         remote.fetch(query, engine: searchEngine, done: done)
     }
 
@@ -749,14 +770,13 @@ final class SuggestionEngine {
             }
         }
         // Arc's "Pin to <space> / <folder path>" (#1040): every folder of every space, nested ones too, found by the start
-        // of a word in its own name (not its path, so "Blandet" doesn't list every folder inside it). Group on cards.
+        // of a word in its own name (not its path, so "Blandet" doesn't list every folder inside it), or by the row's own
+        // words, "pin to rel" (#1832; FolderMoveTarget.score). Group on cards.
         if currentTabID != nil {
             let kind = TabGroupEdits.containerName(cards: store.settings.folderCards)
             let spaces = incognito ? [] : store.orderedSpaces
             for target in FolderMoveTarget.all(in: spaces, children: { self.store.children(of: $0) }) {
-                let name = target.name.lowercased()
-                let m: Double = name.hasPrefix(q) ? 80
-                    : name.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains { $0.hasPrefix(q) } ? 68 : 0
+                let m = target.score(query: q)
                 if m > 0 {
                     out.append((Suggestion(id: "folder:\(target.folderID)", kind: .moveToFolder(target.folderID), title: target.title,
                                            subtitle: kind, url: nil, faviconKey: nil, symbol: "folder", trailing: nil, score: m - 5, spaceID: target.spaceID), 0))

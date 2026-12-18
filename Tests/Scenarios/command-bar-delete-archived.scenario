@@ -1,0 +1,48 @@
+# promise: #779
+# MotasR's follow-up on #779 (17 Dec 2026): a page deleted from history with the ✕ still came back in ⌘T as an archived
+# tab, whose row had no ✕. An archived tab's row has Arc's ✕ now: it removes the tab from the archive (as the Library's
+# Remove from Archive does) with every archived copy of the same page, and takes the page out of the profile's history,
+# so ⌘T lists it no more, not as an archived tab and not as a visited page, also after Cra restarts. Another archived
+# page stays.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false}
+seed history.json [{"url":"https://northwind.example.com/reports","title":"Northwind Reports","lastVisit":"2026-11-19T08:00:00Z","visitCount":4}]
+seed archive.json [{"archivedAt":"2026-11-20T08:00:00Z","reason":"auto","sourceSpaceID":"A0000000-0000-0000-0000-000000000009","wasPinned":false,"item":{"id":"E0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-19T08:00:00Z","data":{"tab":{"_0":{"url":"https://northwind.example.com/reports","savedURL":"https://northwind.example.com/reports","savedTitle":"Northwind Reports","faviconKey":"northwind.example.com"}}}}},{"archivedAt":"2026-11-18T08:00:00Z","reason":"auto","sourceSpaceID":"A0000000-0000-0000-0000-000000000009","wasPinned":false,"item":{"id":"E0000000-0000-0000-0000-000000000002","children":[],"isUnread":false,"createdAt":"2026-11-17T08:00:00Z","data":{"tab":{"_0":{"url":"https://northwind.example.com/reports","savedURL":"https://northwind.example.com/reports","savedTitle":"Northwind Reports","faviconKey":"northwind.example.com"}}}}},{"archivedAt":"2026-11-20T08:00:00Z","reason":"auto","sourceSpaceID":"A0000000-0000-0000-0000-000000000009","wasPinned":false,"item":{"id":"E0000000-0000-0000-0000-000000000003","children":[],"isUnread":false,"createdAt":"2026-11-19T08:00:00Z","data":{"tab":{"_0":{"url":"https://northwind.example.com/invoices","savedURL":"https://northwind.example.com/invoices","savedTitle":"Northwind Invoices","faviconKey":"northwind.example.com"}}}}}]
+cra://open?url=${PAGE}?n=start
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://commandbar?query=northwind
+wait 2
+cra://debug?commandBarRows=before
+expect-log Cra command bar rows before: .*history:https://northwind\.example\.com/reports
+expect-log Cra command bar rows before: .*archived:https://northwind\.example\.com/invoices
+# The visited page's ✕, as the reporter did: its archived tab takes the row's place.
+cra://debug?commandBarDeleteRow=northwind.example.com/reports
+expect-log command bar deleted northwind\.example\.com/reports: yes$
+wait 1
+cra://debug?commandBarRows=history
+expect-log Cra command bar rows history: open=1 .*archived:https://northwind\.example\.com/reports
+# Its ✕ now takes the archived tab, and its copy, away too.
+cra://debug?commandBarDeleteRow=northwind.example.com/reports
+expect-log command bar deleted an archived tab
+wait 1
+cra://debug?commandBarRows=deleted
+expect-log Cra command bar rows deleted: open=1 .*archived:https://northwind\.example\.com/invoices
+reject-log Cra command bar rows deleted: .*northwind\.example\.com/reports
+cra://dismiss
+cra://commandbar?query=northwind
+wait 2
+cra://debug?commandBarRows=reopened
+expect-log Cra command bar rows reopened: open=1 .*northwind\.example\.com/invoices
+reject-log Cra command bar rows reopened: .*northwind\.example\.com/reports
+cra://dismiss
+relaunch
+cra://open?url=${PAGE}?n=again
+wait 2
+cra://commandbar?query=northwind
+wait 2
+# The relaunched Cra's own log: the bar is open with rows, none of them the deleted page.
+cra://debug?commandBarIcon=northwind.example.com/reports
+expect-log command bar icon northwind\.example\.com/reports: none in [1-9]
+cra://dismiss
+reject-log fault:

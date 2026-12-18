@@ -47,6 +47,24 @@ final class CommandBarView: NSView {
     private var shownRows = 0
     /// cra://debug?commandBarIcon (#755): the n-th row's favicon as it is drawn.
     func debugRowIcon(_ i: Int) -> String { rows.indices.contains(i) && !rows[i].isHidden ? rows[i].debugIcon : "none" }
+    /// The selected row's colour as last drawn, which the field's selection takes too (#1759).
+    private var shownHighlight: NSColor?
+    /// cra://debug?commandBarType (#1759): the field's type and selection, and the n-th row's type and arrow, as drawn.
+    func debugType(_ i: Int) -> String {
+        let field = text.field.font.map(Self.describe) ?? "none"
+        let selection = shownHighlight.map { text.debugSelection(row: $0) } ?? "none"
+        let row = rows.indices.contains(i) && !rows[i].isHidden ? rows[i].debugType : "none"
+        return "field=\(field) selection=\(selection) \(row)"
+    }
+
+    /// "13 medium": a font's size and weight, as the type rules name them.
+    static func describe(_ font: NSFont) -> String {
+        let traits = font.fontDescriptor.object(forKey: .traits) as? [NSFontDescriptor.TraitKey: Any]
+        let w = (traits?[.weight] as? CGFloat) ?? 0
+        let names: [(NSFont.Weight, String)] = [(.regular, "regular"), (.medium, "medium"), (.semibold, "semibold"), (.bold, "bold")]
+        let name = names.min { abs($0.0.rawValue - w) < abs($1.0.rawValue - w) }?.1 ?? "?"
+        return "\(Int(font.pointSize)) \(name)"
+    }
     /// cra://debug?commandBarPill: the n-th row's space pill as it is drawn (CommandBarSpaceRow).
     func debugRowPill(_ i: Int) -> String { rows.indices.contains(i) && !rows[i].isHidden ? rows[i].debugPill : "none" }
     /// cra://debug?commandBarShown (#805): the rows in view, as drawn: listed, first in view, and each row
@@ -84,7 +102,7 @@ final class CommandBarView: NSView {
     func deleteSelectedSuggestion() { controller.delete() }
     /// cra://debug?commandBarDelete (#779): the n-th row's ✕ in screen points.
     func debugDeletePoint(_ i: Int) -> NSPoint? { rows.indices.contains(i) ? rows[i].deletePoint : nil }
-    private var syncQueued = false
+    private let observation = ObservationGate()
     private var attached = false
     /// Arc's address panel from the sidebar (#663): a 45 pt input row, 13 pt type, titles only.
     private var compact = false
@@ -263,16 +281,11 @@ final class CommandBarView: NSView {
     }
 
     private func scheduleSync() {
-        guard !syncQueued else { return }
-        syncQueued = true
-        DispatchQueue.main.async { [weak self] in self?.sync() }
+        observation.schedule { [weak self] in self?.sync() }
     }
 
     private func sync() {
-        syncQueued = false
-        withObservationTracking { apply() } onChange: { [weak self] in
-            Task { @MainActor in self?.scheduleSync() }
-        }
+        observation.track({ apply() }) { [weak self] in self?.sync() }
     }
 
     /// Colours turned into CGColors resolve against the current drawing appearance, which is the
@@ -321,6 +334,8 @@ final class CommandBarView: NSView {
         // colour of its rows (Arc's rows take theirs from the theme's palette, CommandBar.SuggestionsView).
         let highlight: NSColor
         if case .site(let site) = scope, let hex = site.color { highlight = NSColor(hex: hex) } else { highlight = Self.ink(tones.selection.rgb, tones.selection.alpha) }
+        shownHighlight = highlight
+        text.setSelectionFill(highlight)
         // Not in Arc (#457, off by default): the site's colour fills the bar until its search ends. The wash
         // still plays on Tab and fades into it.
         shownFill = if c.isOpen, case .site(let site) = scope {
@@ -865,7 +880,7 @@ final class CommandBarRowView: NSView {
         arrowBox.wantsLayer = true
         arrowBox.layer?.cornerRadius = 4
         arrowBox.layer?.cornerCurve = .continuous
-        arrow.image = SidebarSymbols.image("arrow.right", size: 17, weight: .medium)
+        arrow.image = ArcArrowImage.image
         arrow.imageScaling = .scaleNone
         label.lineBreakMode = .byTruncatingTail
         trailing.textColor = .secondaryLabelColor
@@ -902,10 +917,21 @@ final class CommandBarRowView: NSView {
         return "lead=\(label.stringValue) tile=\(tile) pill=\(glyph) \(pillName.stringValue) gap=\(pill.frame.minX - titleEnd) height=\(pill.frame.height)"
     }
 
+    /// cra://debug?commandBarType (#1759): the title's and the trailing words' type, and the tile's arrow.
+    var debugType: String {
+        let title = label.attributedStringValue.length > 0
+            ? (label.attributedStringValue.attribute(.font, at: 0, effectiveRange: nil) as? NSFont).map(CommandBarView.describe) ?? "none" : "none"
+        let end = trailing.stringValue.isEmpty ? "none" : trailing.font.map(CommandBarView.describe) ?? "none"
+        let ink = CommandBarType.Arrow.inkSize
+        let tile = arrow.isHidden ? "none" : arrow.image === ArcArrowImage.image
+            ? String(format: "arc %.1fx%.1f", ink.width, ink.height) : "symbol"
+        return "title=\(title) trailing=\(end) arrow=\(tile)"
+    }
+
     var debugIcon: String { "tile=\(iconBox.isHidden || icon.isHidden ? 0 : 1) tinted=\(icon.contentTintColor != nil && icon.image?.isTemplate == true ? 1 : 0)" }
 
     /// `compact`: Arc's address panel from the sidebar (#663), 13 pt titles without their address.
-    /// `deletable`: a visited page's row, which shows Arc's ✕ while selected (#779).
+    /// `deletable`: a visited page's or an archived tab's row, which shows Arc's ✕ while selected (#779).
     func show(_ s: Suggestion, icon image: NSImage?, selected: Bool, highlight: NSColor, space: Space?, dark: Bool, compact: Bool = false,
               deletable: Bool = false) {
         if let o = shown, o.0 == s, o.1 === image, o.2 == selected, o.3 == highlight, o.4 == space, o.5 == dark, o.6 == compact,
@@ -932,7 +958,7 @@ final class CommandBarRowView: NSView {
             emoji.isHidden = true
             icon.isHidden = false
             iconBox.isHidden = false
-            icon.image = SidebarSymbols.image("arrow.right", size: 17, weight: .medium)
+            icon.image = ArcArrowImage.image
             icon.imageScaling = .scaleNone
             icon.contentTintColor = selected ? highlight.withAlphaComponent(1) : (dark ? NSColor.white.withAlphaComponent(0.72) : NSColor.labelColor.withAlphaComponent(0.65))
             iconBox.layer?.backgroundColor = (selected ? NSColor.white : NSColor.labelColor.withAlphaComponent(0.05)).cgColor
@@ -949,7 +975,9 @@ final class CommandBarRowView: NSView {
             icon.imageScaling = .scaleNone
             icon.contentTintColor = selected ? .white : ink
         }
-        let size: CGFloat = compact ? CGFloat(SidebarAddressPanel.fontSize) : 14
+        // Arc's rows: 13 pt medium, the address panel's too (#1759).
+        let size: CGFloat = compact ? CGFloat(SidebarAddressPanel.fontSize) : CommandBarType.titleSize
+        let weight = NSFont.Weight(CommandBarType.titleWeight)
         let spaceName = s.pillName
         spaceIcon.image = space.flatMap { SpaceMenuIcon.image(for: $0, size: spaceName == nil ? 13 : 11) }
         spaceIcon.contentTintColor = spaceIcon.image?.isTemplate == true ? ink : nil
@@ -957,14 +985,14 @@ final class CommandBarRowView: NSView {
             // White at 13 % on the selected row (measured); unselected, the tiles' faint fill (not measured).
             pill.layer?.backgroundColor = (selected ? NSColor.white.withAlphaComponent(CommandBarSpaceRow.selectedPillWhite)
                                                     : NSColor.labelColor.withAlphaComponent(0.07)).cgColor
-            pillName.font = .systemFont(ofSize: size, weight: .semibold)
+            pillName.font = .systemFont(ofSize: size, weight: weight)
             pillName.textColor = ink
             pillName.stringValue = spaceName
         }
         let t = NSMutableAttributedString(string: spaceName == nil ? s.title : CommandBarSpaceRow.lead,
-                                          attributes: [.font: NSFont.systemFont(ofSize: size, weight: .semibold), .foregroundColor: ink])
+                                          attributes: [.font: NSFont.systemFont(ofSize: size, weight: weight), .foregroundColor: ink])
         let detail = compact ? "" : Self.detail(s)
-        t.append(NSAttributedString(string: detail, attributes: [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: secondaryInk]))
+        t.append(NSAttributedString(string: detail, attributes: [.font: NSFont.systemFont(ofSize: size), .foregroundColor: secondaryInk]))
         // These rows embed the Space name in a path or in the archive details. Keep its icon with
         // that text when the label truncates; the trailing "Restore" command has its own meaning.
         if let image = spaceIcon.image {
@@ -989,13 +1017,9 @@ final class CommandBarRowView: NSView {
         }
         label.attributedStringValue = t
         let isTab = s.tabID != nil
-        if isTab {
-            trailing.font = .systemFont(ofSize: size, weight: .semibold)
-            trailing.stringValue = space?.title ?? "Switch to Tab"
-        } else {
-            trailing.font = .systemFont(ofSize: 13, weight: .medium)
-            trailing.stringValue = spaceName == nil ? s.trailing ?? "" : ""
-        }
+        // "Switch to Tab" was 14 pt semibold, a tab's space too; Arc's is 13 pt medium as a command's shortcut (#1759).
+        trailing.font = .systemFont(ofSize: CommandBarType.trailingSize, weight: NSFont.Weight(CommandBarType.trailingWeight))
+        trailing.stringValue = isTab ? space?.title ?? "Switch to Tab" : spaceName == nil ? s.trailing ?? "" : ""
         // Arc's "Ask ChatGPT" row has the arrow tile too (#828).
         let arrowed = isTab || s.id == "askChatGPT"
         arrowBox.isHidden = !arrowed

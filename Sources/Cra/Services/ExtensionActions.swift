@@ -131,7 +131,8 @@ final class ExtensionActions {
         let popup = NSApp.windows.first(where: { candidate in
             guard !before.visible.contains(ObjectIdentifier(candidate)),
                   let owner = sourceHost?.parent ?? candidate.parent?.parent,
-                  ExtensionPopupPlacement.window(owner.frame, holds: anchor) else { return false }
+                  // A Peek's page: its card, or the browser window it floats over, where its pins are (#1975).
+                  ExtensionPopupPlacement.windows(sequence(first: owner, next: \.parent).map(\.frame), hold: anchor) else { return false }
             return ExtensionPopupCandidate.matches(candidate, owner: owner, sourceHost: sourceHost,
                                                    isPageHost: CraCEFRuntime.isPageWindow)
         })
@@ -343,7 +344,7 @@ final class ExtensionActions {
 
     /// Gets each side panel request with the Cra tab it is for (nil: no Cra tab, e.g. the panel
     /// page itself or a Little Window). Chromium sends them while action updates are on
-    /// (scripts/cef-patches/extension-side-panels.patch).
+    /// (engine/chromium/patches/extension-side-panels.patch).
     var sidePanelHandler: ((ExtensionSidePanelRequest, UUID?) -> Void)?
 
     private func sidePanelRequested(_ params: String) {

@@ -1,0 +1,12 @@
+# promise: crash-accessibility-tab-set-selection
+# An assistive app sets a text range as the value of a page's role=tab element. Chromium turns that into a selection
+# that names no node, and Cra crashed reading the missing node (a 1.0.0 crash report). The selection now selects
+# nothing and Cra keeps running.
+cra://open?url=${ORIGIN}/aria-tabs.html
+expect-log GET /aria-tabs\.html
+wait 2
+cra://debug?axTabValue=1
+expect-log page tab value: set on
+wait 2
+cra://open?url=${PAGE}?n=after
+expect-log GET /page\.html\?n=after

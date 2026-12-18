@@ -1,0 +1,29 @@
+# ⌃⌘ and an arrow while a page's text field has the keyboard: the window takes the key before the page's view has it. The
+# view asked macOS's text input about it first, which beeped, and only then moved the focus. With no split the page gets it.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://debug?windowSize=1400x900
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?key=%EF%9C%82,123,11796480&page=1&heard=alone
+expect-log page key alone: page$
+cra://action/addRightSplit
+cra://navigate?url=${PAGE}?n=two
+expect-log GET /page.html\?n=two
+wait 1
+cra://debug?splitPanes=field&eval=(function()%7Bvar%20i%3Ddocument.createElement('textarea')%3Bdocument.body.prepend(i)%3Bi.focus()%3Breturn%20document.activeElement.tagName%7D)()
+expect-log split pane field 0: .*TEXTAREA
+expect-log split pane field 1: .*TEXTAREA
+wait 1
+cra://debug?key=%EF%9C%82,123,11796480&page=1&heard=left
+expect-log page key left: window$
+wait 1
+cra://debug?split=left
+expect-log split left: panes=.* selected=\S+n=one 
+cra://debug?key=%EF%9C%83,124,11796480&page=1&heard=right
+expect-log page key right: window$
+wait 1
+cra://debug?split=right
+expect-log split right: panes=.* selected=\S+n=two 
+reject-log fault:

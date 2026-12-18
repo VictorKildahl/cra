@@ -13,12 +13,13 @@ wait 2
 cra://debug?urlFieldEdit=shows
 expect-log url field shows: мысдобройодежды\.рф$
 cra://debug?urlFieldEdit=fade
-expect-log url field fade: fade=113-129 room=131$
+# The fixture is plain http, so the field leads with the red lock (#1737, 22 pt), which the room leaves out.
+expect-log url field fade: fade=91-107 room=109$
 # Hovered, the link and slider buttons come in: the fade ends 2 pt short of the link button.
 cra://debug?urlFieldHover=1
 wait 1
 cra://debug?urlFieldEdit=fade
-expect-log url field fade: fade=57-73 room=75$
+expect-log url field fade: fade=35-51 room=53$
 wait 3
 
 cra://open?url=${PAGE}?n=short

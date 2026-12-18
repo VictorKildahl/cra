@@ -20,4 +20,51 @@ import Testing
         let result = under * (1 - dim.alpha) + dim.white * dim.alpha
         #expect(abs(result - seen) < 0.01)
     }
+
+    /// #1841 (ikoshura): the outline is the panel's layer border, drawn over the cover, so it stayed bright under the dim.
+    /// Its grey over the cover must look as the white outline would under the dim, over any colour the sidebar shows.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1841"), arguments: [true, false])
+    func theOutlineDimsWithTheSidebar(dark: Bool) {
+        let dim = FloatingSidebarUnderSheet.dim(dark: dark)
+        let grey = FloatingSidebarUnderSheet.dimmedEdgeWhite(dark: dark)
+        #expect(grey < 0.9, "no longer the bright white outline")
+        for edge in [0.12, 0.3, 0.5] {
+            for under in [0.0, 0.35, 0.8] {
+                let outlineThenDim = (edge + under * (1 - edge)) * (1 - dim.alpha) + dim.white * dim.alpha
+                let dimThenOutline = grey * edge + (under * (1 - dim.alpha) + dim.white * dim.alpha) * (1 - edge)
+                #expect(abs(outlineThenDim - dimThenOutline) < 0.0001)
+            }
+        }
+    }
+
+    /// Arc (the reporter's capture on #1841): ⌘Q's sheet sends the floating sidebar away and the scrim covers the
+    /// window; a question asked from the sidebar keeps it out under the dim, as #1519 locked.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1841")) func aSheetNotAskedFromTheSidebarSendsItAway() {
+        #expect(FloatingSidebarUnderSheet.hidesSidebar(askedFromSidebar: false))
+        #expect(!FloatingSidebarUnderSheet.hidesSidebar(askedFromSidebar: true), "Delete Live Folder from the sidebar (#1519)")
+    }
+
+    /// Arc's stays away at the edge while the sheet is up, and the pointer brings it out again once it is answered.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1841")) func theEdgeWaitsForTheSheet() {
+        #expect(!FloatingSidebarGeometry.pointerMayReveal(capturing: false, sheetOpen: true))
+        #expect(FloatingSidebarGeometry.pointerMayReveal(capturing: false, sheetOpen: false))
+    }
+
+    @MainActor final class Sheet: SidebarAskedSheet {
+        let askedFromSidebar: Bool
+        init(_ asked: Bool) { askedFromSidebar = asked }
+    }
+
+    /// willBeginSheet comes before the window's attachedSheet is set: the dialog being hung answers then, so the
+    /// sidebar goes as the sheet starts and not once it has slid in (#1841 follow-up, ikoshura).
+    @MainActor
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1841")) func theSheetBeingHungAnswersBeforeItIsAttached() {
+        let fromSidebar = Sheet(true), quit = Sheet(false)
+        var during: [Bool?] = []
+        SheetBeginning.hanging(fromSidebar) { during.append(SheetBeginning.askedFromSidebar) }
+        SheetBeginning.hanging(quit) { during.append(SheetBeginning.askedFromSidebar) }
+        #expect(during == [true, false])
+        #expect(SheetBeginning.current == nil, "only while it is being hung")
+        #expect(SheetBeginning.askedFromSidebar == nil, "a sheet hung some other way is answered later by attachedSheet")
+    }
 }

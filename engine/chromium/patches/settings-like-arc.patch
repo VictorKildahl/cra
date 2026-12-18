@@ -1,0 +1,68 @@
+Cra: chrome://settings leaves out what Arc's arc://settings leaves out (#1768).
+Appearance keeps Mode (Cra's View > Appearance, #630), Font size, Customize
+fonts, Page zoom and the rows after them: the theme, toolbar, home button,
+bookmarks bar, tab strip, side panel and hover card rows set Chrome's own
+window, which Cra never shows. Downloads drops "Show downloads when they're
+done": Chrome's download bubble, which Cra turns off (profile_prefs.mm).
+
+diff --git a/chrome/browser/resources/settings/appearance_page/appearance_page.html.ts b/chrome/browser/resources/settings/appearance_page/appearance_page.html.ts
+--- a/chrome/browser/resources/settings/appearance_page/appearance_page.html.ts
++++ b/chrome/browser/resources/settings/appearance_page/appearance_page.html.ts
+@@ -10,6 +10,10 @@
+   return html`<!--_html_template_start_-->
+ <settings-section page-title="$i18n{appearancePageTitle}">
+   <div route-path="default">
++    <!-- Cra: as Arc, no theme or toolbar rows, nor the bookmarks bar, tab strip, side panel and hover card rows below
++         Mode: they set Chrome's own window, which Cra never shows (#1768). Mode stays: it is Cra's View > Appearance
++         (#630). Hidden, not removed: the page's code still finds them, and search skips them. -->
++    <div id="craThemeRows" hidden>
+     <div class="settings-row first" id="themeRow"
+         ?hidden="${!this.pageVisibility_.setTheme}">
+       <cr-link-row id="openTheme" class="first"
+@@ -60,6 +64,7 @@
+           $i18n{resetToDefault}
+         </cr-button>
+       ` : ''}
++    </div>
+     </div>
+     <div id="colorSchemeModeRow" class="cr-row"
+         ?hidden="${!this.showColorSchemeMode_()}">
+@@ -78,6 +83,7 @@
+         `)}
+       </select>
+     </div>
++    <div id="craChromeWindowRows" hidden>
+     <div class="hr"
+         ?hidden="${!this.showHr_(
+             this.pageVisibility_.setTheme, this.pageVisibility_.homeButton)}">
+@@ -294,6 +300,7 @@
+       </div>
+     ` : ''}
+ 
++    </div>
+ <if expr="is_linux">
+     <div class="hr" ?hidden="${!this.pageVisibility_.bookmarksBar}"></div>
+     <settings-toggle-button ?hidden="${!this.showCustomChromeFrame_}"
+@@ -301,7 +308,8 @@
+         label="$i18n{showWindowDecorations}" inverted>
+     </settings-toggle-button>
+ </if>
+-    <div class="cr-row">
++    <!-- Cra: the line under Mode, which the hidden rows drew. -->
++    <div class="cr-row hr">
+       <div class="flex cr-padded-text" aria-hidden="true">
+         $i18n{fontSize}
+       </div>
+diff --git a/chrome/browser/resources/settings/downloads_page/downloads_page.html.ts b/chrome/browser/resources/settings/downloads_page/downloads_page.html.ts
+--- a/chrome/browser/resources/settings/downloads_page/downloads_page.html.ts
++++ b/chrome/browser/resources/settings/downloads_page/downloads_page.html.ts
+@@ -46,7 +46,8 @@
+     </div>
+   ` : ''}
+   ${this.downloadBubblePartialViewControlledByPref_ ? html`
+-    <settings-toggle-button id="showDownloadsToggle" class="hr"
++    <!-- Cra: no Show downloads when they're done, as Arc: Chrome's download bubble never shows in Cra (#1768). -->
++    <settings-toggle-button id="showDownloadsToggle" class="hr" hidden
+         pref-key="download_bubble.partial_view_enabled"
+         label="$i18n{showDownloadsWhenFinished}">
+     </settings-toggle-button>

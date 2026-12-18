@@ -1,0 +1,28 @@
+# promise: #1882
+# Another app's window over Cra's browser window, a video in Picture in Picture, and a real click on that window: Cra
+# comes forward and the browser window stays where it was the whole time, behind the other app's window and on screen.
+# Before, it was taken out of sight while the activation landed, so the part the other app didn't cover went away for a
+# moment. The order watch samples the window server's list every couple of milliseconds across the press (5 s from just before the click).
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1200x800
+cra://open?url=file://${FIXTURES}/Pages/video.html
+expect-log loaded file:
+wait 1
+cra://debug?activate=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('v').requestPictureInPicture().then(()=>'pip:open')","awaitPromise":true,"userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"pip:open"
+wait 1
+cover
+cra://debug?yieldTo=${COVER}
+wait 2
+
+cra://debug?pipOrderWatch=press
+click pip
+expect-log pip: a press on the window brings Cra forward \(#741\)
+wait 5
+expect-log pip order watch press: samples=[1-9][0-9]* absent=0 above=0

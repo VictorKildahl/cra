@@ -1,0 +1,25 @@
+# Arc's downloads list shows a running download with the Library button's progress badge where the file's
+# picture goes and a ✕ at the right that cancels it; a cancelled one shows neither. Cra showed the file type's
+# icon on every unfinished row and had no ✕: cancelling took the row's menu (GitHub #1747). ${TRICKLE} keeps a
+# download running; the list opens, the running row has the badge and the ✕, the ✕ cancels it, and the
+# cancelled row has no picture and no ✕.
+# promise: #1747
+home
+budget rss=600 stalls50=5
+cra://open?url=${TRICKLE}/trickle.bin
+wait 2
+cra://debug?downloadState=started&until=progress
+expect-log download state started: running=true
+cra://debug?downloads=1
+wait 1
+cra://debug?downloadsTray=running&running=1
+expect-log downloads tray running: open=true .* live row: picture=badge 24pt cancel=shown
+cra://debug?downloadsTray=cancelling&running=cancel
+expect-log downloads tray cancelling: open=true .* live row: pressed picture=badge 24pt cancel=shown
+wait 1
+cra://debug?downloadState=cancelled
+expect-log download state cancelled: running=false progress=none rows=\["Cancelled"\]
+cra://debug?downloadsTray=cancelled&running=1
+expect-log downloads tray cancelled: open=true .* live row: picture=none cancel=none
+cra://debug?downloads=0
+reject-log fault:

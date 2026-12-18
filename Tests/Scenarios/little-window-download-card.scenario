@@ -1,0 +1,30 @@
+# promise: #1928
+# A download started in a Little Window shows Little Arc's card over the page's bottom left corner (cysazi's video of
+# Arc beside Cra): Library ▸ Downloads' row on a dark card, Arc's progress badge, the name and, under the pointer only,
+# the ✕ that cancels it. Cra showed nothing in the Little Window. ${TRICKLE} keeps the download running; the ✕ cancels
+# it and the card goes.
+home
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}}
+pace 0.5
+cra://open?url=${PAGE}?n=main
+wait 2
+cra://debug?externalURL=${PAGE}?n=little
+wait 3
+cra://debug?littleDownload=before
+expect-log little download before: shown=0$
+cra://debug?cdp=Runtime.evaluate&target=little&params={"expression":"(a=>(a.href='${TRICKLE}/trickle.bin',document.body.append(a),a.click(),'clicked'))(document.createElement('a'))","userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"clicked"
+wait 2
+cra://debug?littleDownload=running
+expect-log little download running: shown=1 name=trickle\.bin size=288x56 inset=24,24 picture=badge 36pt cancel=none$
+cra://debug?littleDownload=hovered&hover=1
+expect-log little download hovered: shown=1 name=trickle\.bin .* picture=badge 36pt cancel=shown$
+cra://debug?littleDownload=off&hover=0
+expect-log little download off: shown=1 .* cancel=none$
+cra://debug?littleDownload=cancelling&hover=1&cancel=1
+expect-log little download cancelling: cancel pressed shown=[01]
+wait 1
+cra://debug?littleDownload=cancelled
+expect-log little download cancelled: shown=0$
+reject-log fault:

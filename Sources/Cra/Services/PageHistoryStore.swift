@@ -39,7 +39,7 @@ final class PageHistoryStore {
             return
         }
         latest[id] = history
-        now ? file(id).saveNow(history) : file(id).save(history)
+        if now { file(id).saveNow(history) } else { file(id).save(history) }
     }
 
     /// Drops tab `id`'s list, its file and .bak, and any save still waiting to write it.

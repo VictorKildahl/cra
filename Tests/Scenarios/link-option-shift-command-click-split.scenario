@@ -1,0 +1,64 @@
+# promise: #1771
+# ⌥⇧⌘-click on a link opens it in Split View beside the page, as an Option-click does, as in Arc 1.178 (measured
+# 16 Dec 2026 on a Today tab, a split, a frame and a pinned tab): on a Today tab, from a link in a frame, and on a pinned
+# tab, where Cra opened a Peek. The link preview says "in Split View" while ⌥⇧⌘ is held. Before, Cra opened a tab in
+# front (Chromium's ⇧⌘), and the preview said "in a new tab and focus it". The clicks go through the app's event queue,
+# as in link-option-click-split; the decision is CraCore's (LinkSplitClickTests.optionShiftCommandSplitsAsOptionDoes).
+budget rss=900 stalls50=40
+pace 0.5
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/link-hover.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseMoved","x":120,"y":70}
+wait 1
+# ⌥⇧⌘ (1<<19 | 1<<17 | 1<<20).
+cra://debug?linkPreviewKeys=1703936
+wait 0.5
+cra://debug?linkPreview=option-shift-command
+expect-log Cra link preview option-shift-command: shown=yes text=Open https://example\.com/hovered in Split View bright=https://example\.com/hovered
+cra://debug?linkPreviewKeys=0
+
+# A Today tab: a link over the whole page, so a click anywhere on it lands on the link.
+cra://open?url=${PAGE}?n=source
+expect-log GET /page\.html\?n=source
+wait 1.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=splitLink',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed"
+cra://debug?clickAt=760,400&mods=1703936
+wait 2
+cra://debug?split=today
+expect-log split today: panes=\S+n=source \| \S+n=splitLink selected=\S+n=splitLink downloads=0$
+cra://debug?peeks=today
+expect-log Cra peeks today: none
+
+# A link in a frame of the page: the same split, with the page's own tab.
+cra://open?url=${PAGE}?n=frameSource
+expect-log GET /page\.html\?n=frameSource
+wait 1.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(f=>(f.srcdoc='<a href=\"${PAGE}?n=frameLink\" style=\"position:fixed;inset:0;background:pink\">link</a>',f.style.cssText='position:fixed;inset:0;z-index:9;border:0;width:100%;height:100%',document.body.append(f),'framed'))(document.createElement('iframe'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"framed"
+wait 1
+cra://debug?clickAt=760,400&mods=1703936
+wait 2
+cra://debug?split=frame
+expect-log split frame: panes=\S+n=frameSource \| \S+n=frameLink selected=\S+n=frameLink downloads=0$
+
+# A pinned tab, whose links Cra peeks: Split View all the same.
+cra://open?url=${PAGE}?n=pinnedSource
+expect-log GET /page\.html\?n=pinnedSource
+wait 1.5
+cra://action/pinTab
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=pinnedLink',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed pinned'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed pinned"
+cra://debug?clickAt=760,400&mods=1703936
+wait 2
+cra://debug?peeks=pinned
+expect-log Cra peeks pinned: none
+cra://debug?split=pinned
+expect-log split pinned: panes=\S+n=pinnedSource \| \S+n=pinnedLink selected=\S+n=pinnedLink downloads=0$
+reject-log fault:

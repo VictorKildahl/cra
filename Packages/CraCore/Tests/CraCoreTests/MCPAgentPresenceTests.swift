@@ -322,6 +322,21 @@ struct MCPAgentPresenceTests {
         #expect(pill.go(to: inbox) == "face: Claude Code is clicking “Result”")
     }
 
+    @Test func clearingASessionDropsItsRecordedPillSteps() {
+        let s1 = UUID(), s2 = UUID(), t1 = UUID(), t2 = UUID()
+        func at(_ t: TimeInterval) -> Date { Date(timeIntervalSinceReferenceDate: t) }
+        var tabs = MCPAgentPresence.PillTabs<String>()
+        #expect(tabs.step(.init(session: s1, tab: t1, at: at(1), words: "A"), watched: [t1], linger: 10) == .full)
+        #expect(tabs.step(.init(session: s2, tab: t2, at: at(2), words: "B"), watched: [t1], linger: 10) == nil)
+        tabs.clear(session: s1)
+        #expect(tabs.shown == nil)
+        // Switching to s2's tab still surfaces s2's step cleanly.
+        let follow = tabs.follow(shown: [t2], before: [t1], watched: [t2], at: at(3), linger: 10)
+        #expect(follow?.look == .full && follow?.newStep?.session == s2)
+        tabs.removeTabs([t2])
+        #expect(tabs.shown == nil)
+    }
+
     /// Settings ▸ AI ▸ Agents ▸ "Show the pill only on pages the agent works in" on (Discussion #1123): a pill per tab the
     /// agent works in, drawn only while that tab is on screen; a page the agent doesn't work in shows nothing, and a
     /// step that names no tab has no pill. Off, #579's look above.

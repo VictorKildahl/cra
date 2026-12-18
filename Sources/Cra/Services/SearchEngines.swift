@@ -67,6 +67,43 @@ final class SearchEngines {
         }
     }
 
+    /// Settings' pick of `engine` for the profile whose engine is now `current` (a keyword). An extension that sets the
+    /// profile's engine (the Kagi Search extension from Arc's import) keeps Chromium from taking it: then nothing is set
+    /// and that extension comes back, for Settings to ask whether to turn it off (`turnOff(_:andPick:)`), as Chrome's
+    /// settings page offers "Turn off" (#1987). Nil once the pick is set.
+    func pick(_ engine: ChromiumSearchEngine, current: String, profileID: UUID?, store: SidebarStore) -> ExtensionStore.Entry? {
+        if let blocker = controllingExtension(profileID: profileID, store: store),
+           ExtensionSearchControl.mustTurnOff(controller: blocker.extensionID, current: current, picked: engine.keyword) {
+            CraLog.note("search engine: \(blocker.extensionID) sets it, so \(engine.keyword) waits to turn it off")
+            return blocker
+        }
+        setDefault(engine, profileID: profileID, store: store)
+        return nil
+    }
+
+    /// The turned-on extension whose search engine a loaded profile uses, if any (#1987).
+    func controllingExtension(profileID: UUID?, store: SidebarStore) -> ExtensionStore.Entry? {
+        let folder = store.profilePath(profile: profileID).map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Default"
+        guard let settings = ExtensionStore.liveExtensionSettings(inProfile: folder) else { return nil }
+        let extensions = ExtensionStore.shared.entries(inProfile: folder)
+        guard let id = ExtensionSearchControl.controller(settings: settings, enabled: Set(extensions.map(\.extensionID))) else { return nil }
+        return extensions.first { $0.extensionID == id }
+    }
+
+    /// Turns `blocker` off in the profile, in every profile it is shared with when it is shared (one switch turns
+    /// them all), then makes `engine` the profile's default (#1987).
+    func turnOff(_ blocker: ExtensionStore.Entry, andPick engine: ChromiumSearchEngine, profileID: UUID?, store: SidebarStore) {
+        let path = store.profilePath(profile: profileID)
+        let extensions = ExtensionStore.shared
+        if ExtensionStore.canShareData, extensions.shares.isShared(blocker.extensionID) {
+            extensions.setSharedOn(blocker, false)
+        } else if !CraCEFRuntime.setExtensionEnabled(blocker.extensionID, enabled: false, profilePath: path) {
+            return CraLog.note("search engine: \(blocker.extensionID) couldn't be turned off")
+        }
+        CraLog.note("search engine: turned \(blocker.extensionID) off for \(engine.keyword)")
+        setDefault(engine, profileID: profileID, store: store)
+    }
+
     /// Kagi's private session link on the profile's Kagi engine, or off it when `token` is nil (#1284). Chromium takes
     /// the engine's own row back with the new address (same GUID), so the token stays with Kagi when another engine is
     /// picked for a while, and lives only in the profile's Chromium files. False when the profile doesn't search Kagi.

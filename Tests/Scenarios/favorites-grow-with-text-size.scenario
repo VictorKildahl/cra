@@ -1,0 +1,23 @@
+# promise: #1919
+# Settings ▸ Tabs ▸ Text size past Arc's 14 pt grows the favorite tiles, their icons and the space's name under them
+# with the tab titles (matteo845, Victor on Discord; not in Arc). Moved while Cra runs, they take the new size at once:
+# 16 pt makes the 47 pt tile 54, its 16 pt icon 18 and the 13 pt name 15. Arc's size and smaller keep Arc's. Before,
+# only the titles grew.
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=home
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/favoriteTab
+wait 1
+cra://open?url=${PAGE}?n=one
+wait 2
+cra://debug?favoritesScale=arc
+expect-log favorites scale arc: tile=47 icon=16 name=13$
+cra://debug?tabTextSize=16
+wait 1
+cra://debug?favoritesScale=large
+expect-log favorites scale large: tile=54 icon=18 name=15$
+cra://debug?tabTextSize=12
+wait 1
+cra://debug?favoritesScale=small
+expect-log favorites scale small: tile=47 icon=16 name=13$

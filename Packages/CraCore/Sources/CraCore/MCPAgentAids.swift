@@ -45,15 +45,20 @@ public enum MCPChanges {
     /// mark the comparison incomplete.
     public static func diff(before: [Element], after: [Element], limit: Int = 40,
                             beforeTruncated: Bool = false, afterTruncated: Bool = false) -> [String: Any] {
-        let old = Dictionary(before.map { ($0.ref, $0) }, uniquingKeysWith: { first, _ in first })
-        let new = Set(after.map(\.ref))
+        let old = Dictionary(before.enumerated().lazy.map { ($0.element.ref, $0) }, uniquingKeysWith: { first, _ in first })
+        let new = Set(after.lazy.map(\.ref))
+        var lastIndex = -1
+        var reordered = false
         var added: [Element] = []
         var changed: [String] = []
         for element in after {
-            guard let was = old[element.ref] else {
+            guard let (index, was) = old[element.ref] else {
                 if !beforeTruncated { added.append(element) }
                 continue
             }
+            // Insertions and removals alone preserve the order of surviving refs.
+            if index < lastIndex { reordered = true }
+            lastIndex = index
             if was != element {
                 var parts: [String] = []
                 if was.name != element.name { parts.append("name was \"\(was.name)\"") }
@@ -64,6 +69,7 @@ public enum MCPChanges {
         }
         let removed = afterTruncated ? [] : before.filter { !new.contains($0.ref) }.map { $0.role + " \"" + $0.name + "\" " + $0.ref }
         var result: [String: Any] = [:]
+        if reordered { result["reordered"] = true }
         if !added.isEmpty { result["added"] = capped(fold(added), limit) }
         if !changed.isEmpty { result["changed"] = capped(changed, limit) }
         if !removed.isEmpty { result["removed"] = removed.count > 5 ? ["\(removed.count) elements"] + Array(removed.prefix(3)) : removed }

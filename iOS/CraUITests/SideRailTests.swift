@@ -17,6 +17,28 @@ final class SideRailTests: BrowserTestCase {
             + "<h1>\(title)</h1><div/style=height:3000px></div>"
     }
 
+    // promise: #1926
+    /// The new tab sheet's suggestions keep to the left of the column, as its search field does: they ran across the
+    /// whole width, their ends under the column's clock and a live activity (adam-fox, public TestFlight 3954). The
+    /// address never loads (`.invalid`), so no network.
+    func testTheSearchSheetsSuggestionsKeepClearOfTheColumn() {
+        launch(["-CraOpenURL", "http://sitematch.invalid/", "-CraSearch", "NO"] + Self.columnArguments)
+        let plus = app.buttons["bar-search"]
+        XCTAssertTrue(plus.waitForExistence(timeout: 10))
+        sleep(2)
+        plus.tap()
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("sitem")
+        let row = app.descendants(matching: .any)["suggestion-0"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "the open page is offered")
+        let columnLeft = app.windows.firstMatch.frame.maxX - Self.column
+        XCTAssertLessThanOrEqual(field.frame.maxX, columnLeft + 0.5, "the field clear of the column: \(field.frame)")
+        XCTAssertLessThanOrEqual(row.frame.maxX, columnLeft + 0.5, "the row clear of the column: \(row.frame)")
+        XCTAssertGreaterThan(row.frame.width, 250, "the row still spans the sheet left of the column: \(row.frame)")
+        keep("search sheet beside the column")
+    }
+
     // promise: #1682
     /// The page ends where the rail starts and runs the screen's whole height; the tabs button, the plus and the
     /// menu stand one above the other in the rail, and the page's own right-hand button is clear of the column.
@@ -130,6 +152,31 @@ final class SideRailTests: BrowserTestCase {
         pick("Side Column", on: row, page: "Layout")
         XCTAssertEqual(web.frame.maxX, railLeft, accuracy: 0.5, "the rail is back: \(web.frame)")
         XCTAssertEqual(menu.frame.midX, railLeft + Self.column / 2, accuracy: 0.5, "the menu in the rail")
+    }
+
+    // promise: #1916
+    /// App Settings ▸ Duo Layout ▸ Bar When Closed, on the closed screen (the fake column is the closed Duo's):
+    /// the bar along the bottom and the page the full width, where the column would cut the page short. The open
+    /// screen keeps the rail (MobileDuoLayoutTests.barWhenClosedKeepsTheRailOnlyOpen). Kept in settings.json.
+    func testBarWhenClosedGivesTheClosedScreenTheBar() throws {
+        let data = FileManager.default.temporaryDirectory.appendingPathComponent("cra-duo-open-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: data) }
+        app.launchArguments = ["-CraDataDir", data.path, "-CraOpenURL", Self.page("Closed"), "-CraSearch", "NO"] + Self.columnArguments
+        app.launch()
+        waitForPage("Closed")
+        let window = app.windows.firstMatch.frame
+        let web = app.webViews.firstMatch
+        XCTAssertEqual(web.frame.maxX, window.maxX - Self.column, accuracy: 0.5, "Side Column until picked")
+
+        pick("Bar When Closed", on: openDuoLayout(), page: "Closed")
+        XCTAssertEqual(web.frame.maxX, window.maxX, accuracy: 0.5, "closed: the page has the full width: \(web.frame)")
+        let menu = app.buttons["bar-menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(menu.frame.minY, window.maxY - 120, "closed: the menu in the bar at the bottom: \(menu.frame)")
+        keep("bar when closed, closed screen")
+        let saved = try JSONDecoder().decode(MobileSettings.self, from: Data(contentsOf: data.appendingPathComponent("settings.json")))
+        XCTAssertEqual(saved.duoLayout, .barWhenClosed)
     }
 
     /// Not a promise: it skips off the Duo. The decision is locked by MobileSideRailTests.theStatusTextTakesTheRailsInk.

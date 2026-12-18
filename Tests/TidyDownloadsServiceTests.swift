@@ -169,7 +169,27 @@ enum TidyDownloadsServiceTests {
         try await rejectedAnswers(root)
         try await storeLifetime(root)
         stalledDownloadTimeLeft()
-        print("Tidy Downloads lifecycle/filesystem/undo: 32 cases passed")
+        quietRowKeepsAddress()
+        print("Tidy Downloads lifecycle/filesystem/undo: 33 cases passed")
+    }
+
+    // promise: #1948
+    /// A running row keeps the address Chromium reported, for the watchdog's ending of a download Chromium went quiet
+    /// about: under an engine build's load that ending came first, with no address, so Tidy Downloads had none and the
+    /// window logged "Download finished from a unknown: address" (download-finish-late-keeps-address.scenario).
+    private static func quietRowKeepsAddress() {
+        let history = DownloadHistory.shared
+        let id: UInt32 = 0x1948
+        func report(url: String) {
+            history.report(id: id, name: "a.txt", path: "/tmp/a.txt", received: 5, total: 5, percent: 100,
+                           complete: false, cancelled: false, failed: false, url: url)
+        }
+        report(url: "data:text/plain,hello")
+        report(url: "")
+        let row = history.live.first { $0.id == id }
+        precondition(row?.url == "data:text/plain,hello", "a running row keeps its address: \(row?.url ?? "no row")")
+        history.report(id: id, name: "a.txt", path: "/tmp/a.txt", received: 5, total: 5, percent: 100,
+                       complete: true, cancelled: false, failed: false)
     }
 
     // promise: crash-download-stalled-time-left

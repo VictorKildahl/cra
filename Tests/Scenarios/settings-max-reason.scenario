@@ -1,0 +1,16 @@
+# promise: #1964
+# Settings ▸ AI ▸ Max on a Mac whose Apple Intelligence doesn't give apps its model (CRA_TIDY_FAKE_MODEL=not-offered, as
+# on macOS 27.3 in mainland China, #538): every Max switch and the Enable Max button stay greyed, and the page has to say
+# why where they are. It said so only under the card's eleven features, below the window's bottom edge, so the reporter
+# saw switches that wouldn't turn on and no reason (#1964).
+budget rss=600 stalls50=10
+env CRA_TIDY_FAKE_MODEL=not-offered
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=max-reason
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?settingsPane=max
+wait 2
+cra://debug?maxReason=open
+expect-log max reason open: in view at .*, Apple doesn’t offer its model to apps on this Mac yet
+reject-log fault:

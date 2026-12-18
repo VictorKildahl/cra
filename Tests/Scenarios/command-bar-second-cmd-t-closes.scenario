@@ -1,0 +1,50 @@
+# promise: #2010
+# A second ⌘T closes the ⌘T bar, as in Arc 1.178.2 (measured 18 Dec 2026: ⌘T over a page opens the bar, ⌘T again and
+# it's gone, the page as before). Cra opened it again, so Escape was the only key that closed it.
+# cra://action/newTab is what File ▸ New Tab… (⌘T) runs. ⌘L's bar is unchanged: ⌘T over it opens the ⌘T bar.
+budget rss=900 stalls50=20
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://open?url=${PAGE}?n=behind
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1.5
+
+# ⌘T opens the bar over the page.
+cra://action/newTab
+wait 1
+cra://debug?commandBarRows=first
+expect-log Cra command bar rows first: open=1 mode=newTab
+
+# ⌘T again closes it, and the page behind is still the open tab.
+cra://action/newTab
+wait 1
+cra://debug?commandBarRows=second
+expect-log Cra command bar rows second: open=0
+expect-log command bar: ⌘T again, the bar closes$
+cra://debug?browserWindows=second
+expect-log browser windows second: kind=normal .*tabs=\[\S*n=behind\] open=\S*n=behind
+
+# A third ⌘T opens it again, with something typed a fourth still closes it.
+cra://action/newTab
+wait 1
+cra://debug?commandBarRows=third
+expect-log Cra command bar rows third: open=1 mode=newTab
+cra://commandbar?query=half typed
+wait 1
+cra://action/newTab
+wait 1
+cra://debug?commandBarRows=fourth
+expect-log Cra command bar rows fourth: open=0
+
+# ⌘L's bar: ⌘T over it opens the ⌘T bar, as before.
+cra://action/editURL
+wait 1
+cra://debug?commandBarRows=edit
+expect-log Cra command bar rows edit: open=1 mode=editURL
+cra://action/newTab
+wait 1
+cra://debug?commandBarRows=edit-then-t
+expect-log Cra command bar rows edit-then-t: open=1 mode=newTab
+cra://dismiss
+reject-log fault:

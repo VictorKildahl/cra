@@ -14,6 +14,26 @@ extension AppDelegate {
             main.debugHiddenLibraryReveal(CGFloat(Double(r) ?? 0), lift: r == "lift")
             return true
         }
+        // globalHotkey=press: Cra's global shortcut (Open Little Window from any app) pressed, as AppKit hands the press on,
+        // with Chrome's own global-shortcut handler there when an extension has a global command
+        // (crash-global-hotkey-chrome-listener).
+        if dict["globalHotkey"] == "press" {
+            CraLog.note("global hotkey press: \(globalHotkey == nil ? "no handler" : "sent")")
+            globalHotkey?.debugPress()
+            return true
+        }
+        // axTabValue=1: an assistive app sets a text range as the value of the shown page's first role=tab element
+        // (crash-accessibility-tab-set-selection): "page tab value: set on <title>|no tab".
+        if dict["axTabValue"] == "1" {
+            PageAccessibilityProbe.setRangeOnFirstTab { CraLog.note($0) }
+            return true
+        }
+        // refreshSwap=<label>[&reset=1]: the last ↻ ⇄ ✕ swap's duration and timing curve, or "none" since a reset (#1733).
+        if let label = dict["refreshSwap"] {
+            if dict["reset"] == "1" { SymbolSwapLog.last = "none" }
+            CraLog.note("refresh swap \(label): \(SymbolSwapLog.last)")
+            return true
+        }
         // refreshButton=<label>[&menuClick=<x>,<y>|none][&height=1]: the sidebar header's ↻ and the toolbar's, the turns the
         // double-headed ↻ has made so far, and where Developer Mode's ⌄ would open its menu for a press at that point of
         // it (its own coordinates, as AppKit gives them) or for one from Accessibility, and the header ↻'s height (#1733).
@@ -71,6 +91,37 @@ extension AppDelegate {
             main.testFloatingSpaceMenu(step: step)
             return true
         }
+        // floatingSidebarPiP=<label> (#1844): for 3 s, every 50 ms, whether another app's window at the system Picture in
+        // Picture window's level is over the floating sidebar's panel where they meet. "floating sidebar pip <label>:
+        // samples=<n> seen=<with that window up> covered=<with it over the sidebar> level=<the panel's, highest>".
+        if let label = dict["floatingSidebarPiP"] {
+            let pid = Int(ProcessInfo.processInfo.processIdentifier)
+            var samples = 0, seen = 0, covered = 0, level = Int.min
+            func sample() {
+                guard let panel = main.floatingSidebar?.panelWindow, panel.windowNumber > 0 else { return }
+                samples += 1
+                level = max(level, panel.level.rawValue)
+                let n = CGWindowID(panel.windowNumber)
+                func bounds(_ w: [String: Any]) -> CGRect? {
+                    (w[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0 as CFDictionary) }
+                }
+                func isSystemPiP(_ w: [String: Any]) -> Bool {
+                    (w[kCGWindowLayer as String] as? Int) == PictureInPictureReturn.systemWindowLevel && (w[kCGWindowOwnerPID as String] as? Int) != pid
+                }
+                let all = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+                if all.contains(where: isSystemPiP) { seen += 1 }
+                let own = (CGWindowListCopyWindowInfo(.optionIncludingWindow, n) as? [[String: Any]])?.first.flatMap(bounds) ?? .zero
+                let above = CGWindowListCopyWindowInfo(.optionOnScreenAboveWindow, n) as? [[String: Any]] ?? []
+                if above.contains(where: { isSystemPiP($0) && (bounds($0)?.intersects(own) ?? false) }) { covered += 1 }
+            }
+            for i in 0..<60 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.05) { sample() }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.05) {
+                CraLog.note("floating sidebar pip \(label): samples=\(samples) seen=\(seen) covered=\(covered) level=\(level == Int.min ? 0 : level)")
+            }
+            return true
+        }
         // floatingSidebar=1 out, =0 away, =hold out and kept there whatever the pointer does (#424).
         // =release lets the pointer decide again without sending it away; =state:<step> logs it (#531).
         if let f = dict["floatingSidebar"], f.hasPrefix("state") { main.debugFloatingSidebarState(String(f.dropFirst(6))); return true }
@@ -110,7 +161,25 @@ extension AppDelegate {
         if dict["floatingSidebar"] == "retitle" { main.floatingSidebar?.debugRetitle(); return true }
         // floatingSidebar=pressZoom: its green button pressed, as a click does (#1175).
         if dict["floatingSidebar"] == "pressZoom" { main.floatingSidebar?.trafficLights?.debugPressZoom(); return true }
+        // floatingSidebar=cancelOperation: Esc as AppKit gives it to the sidebar's panel when the panel has the keyboard
+        // (after a click in it), cancelOperation: then keyDown:; a test copy behind other apps never has a key window (#1938).
+        if dict["floatingSidebar"] == "cancelOperation", let panel = main.floatingSidebar?.panelWindow {
+            panel.cancelOperation(nil)
+            if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                        windowNumber: panel.windowNumber, context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+                                        isARepeat: false, keyCode: 53) {
+                panel.keyDown(with: e)
+            }
+            return true
+        }
         if dict["floatingSidebar"] == "release" { main.floatingSidebar?.heldOut = false; return true }
+        // floatingPanels=<label>: the floating sidebar panels (sidebar and shadow) Cra still holds, in every window,
+        // hidden or not: "floating panels <label>: live=<n> visible=<n>" (#1927: a closed window's stayed alive).
+        if let label = dict["floatingPanels"] {
+            let panels = NSApp.windows.filter { $0 is FloatingSidebarPanelBase }
+            NSLog("Cra floating panels %@: live=%ld visible=%ld", label, panels.count, panels.filter(\.isVisible).count)
+            return true
+        }
         // floatingSidebar=pointerAway: the pointer left it, as the poll would find, so it goes unless something
         // keeps it out (FloatingSidebarKeepOut: its address being edited, #691).
         if dict["floatingSidebar"] == "pointerAway" { main.floatingSidebar?.requestAutomaticHide(); return true }
@@ -139,6 +208,20 @@ extension AppDelegate {
         // floatingSidebarBase=<label> (#1689): whether the opaque base is under the floating sidebar's capture.
         if let label = dict["floatingSidebarBase"] {
             CraLog.note("floating sidebar base \(label): \(main.floatingSidebar?.groundBaseReadout ?? "no controller")")
+            return true
+        }
+        // webkitFullscreenBar=<label> (#1651): the WebKit page in front in its own full screen: whether WebKit has it in a
+        // window of its own, whether that window is in full screen, and whether its bar has Cra's opaque backing behind
+        // the lights (FullScreenTitleBarBacking.readout: opaque, clear or none; "-" without such a window).
+        if let label = dict["webkitFullscreenBar"] {
+            let w = (main.currentBrowser as? WebKitBrowser)?.ownFullscreenWindow
+            let full = w?.styleMask.contains(.fullScreen) == true ? 1 : 0
+            CraLog.note("webkit fullscreen bar \(label): own window=\(w == nil ? 0 : 1) fullscreen=\(full) backing=\(w.map { FullScreenTitleBarBacking.readout($0) } ?? "-")")
+            return true
+        }
+        // floatingSidebarBaseTiming=<label> (#1689): how far into the last reveal the base was gone, its fade included.
+        if let label = dict["floatingSidebarBaseTiming"] {
+            CraLog.note("floating sidebar base timing \(label): \(main.floatingSidebar?.groundBaseTimingReadout ?? "no controller")")
             return true
         }
         if let label = dict["floatingSidebarGround"] {
@@ -202,9 +285,11 @@ extension AppDelegate {
             return true
         }
         // pagePixel=<label>&x=<css px>&y=<css px>: the current page's colour there as drawn, a one-pixel
-        // DevTools capture, logged as sRGB r/g/b (boost-tint, #602).
+        // DevTools capture, logged as sRGB r/g/b (boost-tint, #602). full=1 takes it as Capture Full Page does
+        // (captureBeyondViewport: WebKit's PDF of the page, #1857).
         if let label = dict["pagePixel"], let x = dict["x"].flatMap(Double.init), let y = dict["y"].flatMap(Double.init) {
-            let params = "{\"format\":\"png\",\"clip\":{\"x\":\(x),\"y\":\(y),\"width\":1,\"height\":1,\"scale\":1}}"
+            let beyond = dict["full"] == "1" ? "\"captureBeyondViewport\":true," : ""
+            let params = "{\"format\":\"png\",\(beyond)\"clip\":{\"x\":\(x),\"y\":\(y),\"width\":1,\"height\":1,\"scale\":1}}"
             main.currentBrowser?.captureScreenshot(params: params) { result, error in
                 guard let json = result?.data(using: .utf8),
                       let object = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
@@ -322,9 +407,12 @@ extension AppDelegate {
         }
         if let method = dict["cdp"] {
             // target=little: the newest Little Window's (or Peek's) page; tab=<id>: that tab's page; window=<n>: that
-            // browser window (oldest first) instead of the one in use, as for a page in a window behind.
+            // browser window (oldest first) instead of the one in use, as for a page in a window behind. pane=<n>: the
+            // selected split's pane n, from 0 at the left, as split= lists them, focused or not (#1771).
             let target: MainWindowController = dict["window"].flatMap(Int.init).flatMap { mainWindows.indices.contains($0) ? mainWindows[$0] : nil } ?? main
-            let tab = dict["tab"].flatMap(UUID.init(uuidString:)).flatMap { target.browsers.runtime(for: $0)?.browser }
+            let panes = target.selectedTab.map { store.paneTabIDs(for: $0.id) } ?? []
+            let pane = dict["pane"].flatMap(Int.init).flatMap { panes.indices.contains($0) ? panes[$0] : nil }
+            let tab = (dict["tab"].flatMap(UUID.init(uuidString:)) ?? pane).flatMap { target.browsers.runtime(for: $0)?.browser }
             let b = dict["target"] == "little" ? littleWindows.last?.browser : tab ?? target.currentBrowser
             b?.sendDevToolsMethod(method, params: dict["params"] ?? "{}") { result, error in
                 CraLog.note("Cra cdp \(method) → \(result ?? "error: \(error ?? "?")")")
@@ -339,7 +427,8 @@ extension AppDelegate {
             return true
         }
         // glyphs=<View[,n]>: the sidebar glyph buttons in that view (as `snapshot` finds it), each as
-        // its symbol and tip: a live folder's key or warning (#521). press=1 then clicks the first.
+        // its symbol and tip: a live folder's key or warning (#521). symbolSize=<pt> also reports the weight
+        // for regular, medium and semibold SF Symbols of that size. press=1 then clicks the first.
         // click=1 clicks the first at its middle through the event queue, as clickAt's click, so the
         // app's mouse-down monitors see it as well (a Spaces card's brush with its theme editor open).
         if let spec = dict["glyphs"] {
@@ -350,10 +439,24 @@ extension AppDelegate {
             }
             if let view = ViewSnapshot.find(spec, in: main.window) { walk(view) }
             CraLog.note("Cra glyphs \(spec): \(buttons.map(\.debugReadout).joined(separator: " | "))")
+            if let pointSize = dict["symbolSize"].flatMap(Double.init), pointSize.isFinite, pointSize > 0 {
+                let namedWeights: [(String, NSFont.Weight)] = [("regular", .regular), ("medium", .medium), ("semibold", .semibold)]
+                let configurations = namedWeights.map { name, weight in
+                    (name, NSImage.SymbolConfiguration(pointSize: CGFloat(pointSize), weight: weight))
+                }
+                let weights = buttons.map { button in
+                    configurations.first { button.debugSymbolConfiguration == $0.1 }?.0 ?? "other"
+                }
+                CraLog.note("Cra glyph weights \(spec): \(weights.joined(separator: " | "))")
+            }
             if dict["press"] == "1" { buttons.first?.action() }
             if dict["click"] == "1", let b = buttons.first, let w = b.window {
                 let r = b.convert(b.bounds, to: nil)
                 TestGesture.click(at: NSPoint(x: r.midX, y: r.midY), in: w)
+            }
+            if let label = dict["closeAlignment"] {
+                let offsets = buttons.compactMap { $0.debugCloseAlignment() }
+                CraLog.note("Cra close alignment \(label): " + offsets.joined(separator: " | "))
             }
             return true
         }
@@ -498,13 +601,27 @@ extension AppDelegate {
         }
         // favoritesGrids=<label> (#1077): how many Favorites grids live and how often they have synced.
         if let label = dict["favoritesGrids"] { CraLog.note("favorites grids \(label): \(FavoritesGridView.debugCounts)"); return true }
+        // littleWindows=<label>: the Little Windows and Peeks Cra lists, and closed ones still alive: "listed=<n> closed=<m>
+        // closedOnScreen=<k>". A closed one kept the engine's page window as a child, and AppKit put it back on screen,
+        // blank, for as long as Cra ran: one more for each closed that way (Discord, 18 Dec 2026: typing and clicking
+        // laggier the longer Cra is open).
+        if let label = dict["littleWindows"] {
+            let closed = NSApp.windows.filter { w in w is LittleWindow && !littleWindows.contains { $0.window === w } }
+            CraLog.note("little windows \(label): listed=\(littleWindows.count) closed=\(closed.count) closedOnScreen=\(closed.filter(\.isVisible).count)")
+            return true
+        }
         // Settings ▸ Profiles' search engine picker, by keyword; profile=<id> is that profile's card, else Default's (#1057).
         if let keyword = dict["searchEngine"] {
             let profile = dict["profile"].flatMap(UUID.init(uuidString:))
             // Cra's own additions (Startpage) are in the picker though Chromium's table lacks them.
             if let e = SearchEngines.shared.keywords(profilePath: nil).first(where: { $0.keyword == keyword })
                 ?? SearchEngine.beyondChromium.map({ ChromiumSearchEngine($0) }).first(where: { $0.keyword == keyword }) {
-                SearchEngines.shared.setDefault(e, profileID: profile, store: store)
+                // As the picker does: an extension that sets the engine waits for its sheet, which turnOff=1 answers (#1987).
+                let current = SearchEngines.shared.defaultEngine(profilePath: store.profilePath(profile: profile), legacy: store.settings.searchEngine)
+                if let blocker = SearchEngines.shared.pick(e, current: current.keyword, profileID: profile, store: store),
+                   dict["turnOff"] == "1" {
+                    SearchEngines.shared.turnOff(blocker, andPick: e, profileID: profile, store: store)
+                }
             }
             return true
         }
@@ -608,6 +725,22 @@ extension AppDelegate {
                                     acceptDelay: ExtensionInstallDialogText.acceptDelay) { _ in }
             return true
         }
+        // passwordSaveAsk=<host>[&username=<name>]: a made-up "Save password?", as the engine's dictionary, offered over
+        // the front window as the engine's is (#1513); logs the sheet at once, or that Chromium keeps the prompt, and later
+        // its answer. passwordSave=<label>: the sheet now.
+        if let host = dict["passwordSaveAsk"] {
+            guard let window = main.window else {
+                CraLog.note("password save asked: left to Chromium")
+                return true
+            }
+            _ = askPasswordSave([PasswordSavePrompt.Key.host: host, PasswordSavePrompt.Key.username: dict["username"] ?? ""],
+                                over: window) { _ in }
+            return true
+        }
+        if let label = dict["passwordSave"] {
+            CraLog.note("password save \(label): \(passwordSavePrompts.readout())")
+            return true
+        }
         if let label = dict["extensionInstall"] {
             CraLog.note("extension install \(label): \(extensionInstallPrompts.readout())")
             return true
@@ -635,6 +768,12 @@ extension AppDelegate {
                 let on = sheet === window ? "browser" : sheet === panel ? "panel" : sheet == nil ? "none" : "other"
                 CraLog.note("dialog over floating \(label): on=\(on) frame kept=\(window.frame == before ? 1 : 0)")
             }
+            return true
+        }
+        // verificationSheet=<code>: the AutoFill Verification Code sheet's field holds <code> and its Fill is pressed, as
+        // typing a code and Return does (a test copy's sheet never takes the keys). Logs "verification sheet: field=0|1".
+        if let code = dict["verificationSheet"] {
+            CraLog.note("verification sheet: field=\(debugFillVerificationSheet(code) ? 1 : 0)")
             return true
         }
         // answerDialog=<button>: presses that button of the open dialog sheet and logs its title and
@@ -677,6 +816,22 @@ extension AppDelegate {
             CraLog.note("dialog field \(label): \(dialog.debugField)")
             return true
         }
+        // dialogMark=<text>: an input method's text not yet confirmed (marked, underlined) in the open dialog's field, as
+        // Japanese typing sets it; dialogMark=commit&text=<text> confirms it as the input method does on Return.
+        if let input = dict["dialogMark"] {
+            guard let dialog = AppDialog.presented, let editor = dialog.window?.firstResponder as? NSTextView else {
+                CraLog.note("dialog mark: no field"); return true
+            }
+            if input == "commit" {
+                editor.insertText(dict["text"] ?? "", replacementRange: editor.markedRange())
+            } else {
+                let length = (input as NSString).length
+                editor.setMarkedText(input, selectedRange: NSRange(location: length, length: 0),
+                                     replacementRange: editor.hasMarkedText() ? editor.markedRange() : editor.selectedRange())
+            }
+            CraLog.note("dialog mark: \(dialog.debugField) field=\(editor.string.debugDescription) marked=\(editor.hasMarkedText() ? 1 : 0)")
+            return true
+        }
         // listMenu=<label>[&run=<row>]: the open space's menu from its list's empty part, see testListMenu.
         if let label = dict["listMenu"] {
             main.testListMenu(label: label, run: dict["run"])
@@ -690,9 +845,11 @@ extension AppDelegate {
             target.testSpaceMenu(label: label)
             return true
         }
-        // tabMenu=<n>[&label=][&run=<row>]: the n-th listed tab's menu, see testTabMenu (#600).
+        // tabMenu=<n>[&label=][&run=<row>][&keep=1]: the n-th listed tab's menu, see testTabMenu (#600); keep=1 with the
+        // picks kept (#1972).
         if let n = dict["tabMenu"].flatMap(Int.init) {
-            main.testTabMenu(n, label: dict["label"] ?? "\(n)", run: dict["run"], icons: dict["icons"] == "1", show: dict["show"].flatMap(Double.init))
+            main.testTabMenu(n, label: dict["label"] ?? "\(n)", run: dict["run"], icons: dict["icons"] == "1", show: dict["show"].flatMap(Double.init),
+                             keepPicks: dict["keep"] == "1")
             return true
         }
         // splitMenu=<n>[&label=][&run=<row>]: the n-th split row's menu, from the top (#600).
@@ -700,9 +857,9 @@ extension AppDelegate {
             main.testTabMenu(n, label: dict["label"] ?? "\(n)", run: dict["run"], split: true)
             return true
         }
-        // folderMenu=<n>[&label=][&run=<row>]: the n-th visible folder's menu (#662).
+        // folderMenu=<n>[&label=][&run=<row>][&keep=1]: the n-th visible folder's menu (#662); keep=1 with the picks kept (#1972).
         if let n = dict["folderMenu"].flatMap(Int.init) {
-            main.testTabMenu(n, label: dict["label"] ?? "\(n)", run: dict["run"], folder: true)
+            main.testTabMenu(n, label: dict["label"] ?? "\(n)", run: dict["run"], folder: true, keepPicks: dict["keep"] == "1")
             return true
         }
         // groupMenu=<n>[&label=][&run=<row>]: the n-th visible Tidy Tabs header's menu.
@@ -833,10 +990,11 @@ extension AppDelegate {
             return true
         }
         // dropSplit=<text>[&link=1][&name=<link text>]&x=<0…1>&y=<0…1>: the tab whose URL holds the
-        // text (or a page's link to it) let go over the panes, at that fraction from their top left (#419).
+        // text (or a page's link to it) let go over the panes, at that fraction from their top left (#419). With
+        // held=1 it's only held there and taken away again: how the room for it slides open and shut (#1828).
         if let text = dict["dropSplit"] {
             main.splitDrop.test(text, link: dict["link"] != nil, name: dict["name"],
-                                x: Double(dict["x"] ?? "") ?? 0.5, y: Double(dict["y"] ?? "") ?? 0.5)
+                                x: Double(dict["x"] ?? "") ?? 0.5, y: Double(dict["y"] ?? "") ?? 0.5, hover: dict["held"] == "1")
             return true
         }
         // agentDownloadCancelEarly=<label>&url=<page>&file=<address>: an agent page (MCP's windowless tab) starts a

@@ -59,4 +59,19 @@ struct ExtensionPopupFocusTests {
         #expect(!ExtensionPopupFocus.keepsPopup(for: .init(classBundle: "dk.kildahl.cra")))
         #expect(!ExtensionPopupFocus.keepsPopup(for: .init(classBundle: "org.chromium.Chromium.framework")))
     }
+
+    /// Cra 1.0.0's log: macOS's passkey prompt (NSWindow.ViewBridge.rendezvous) hangs as a sheet on an AppKit sheet on
+    /// the popup. Every window up the chain counts, nearest first, so the prompt finds the popup two looks up.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1498"))
+    func aSheetOnASheetReachesThePopup() {
+        final class Node { var sheetParent: Node?; init(_ p: Node? = nil) { sheetParent = p } }
+        let popup = Node(), holder = Node(popup), prompt = Node(holder)
+        let chain = ExtensionPopupFocus.sheetChain(from: prompt, sheetParent: { $0.sheetParent })
+        #expect(chain.count == 2 && chain[0] === holder && chain[1] === popup)
+        #expect(ExtensionPopupFocus.sheetChain(from: popup, sheetParent: { $0.sheetParent }).isEmpty)
+        // A chain that loops ends instead of spinning.
+        let a = Node(), b = Node(a)
+        a.sheetParent = b
+        #expect(ExtensionPopupFocus.sheetChain(from: a, sheetParent: { $0.sheetParent }).count == 2)
+    }
 }

@@ -269,6 +269,35 @@ import Testing
         }
     }
 
+    /// Sample along the diagonal from the top right of the opening. The outside stays rounded
+    /// and the inside turns before the straight edges meet, even on the small cards.
+    @Test(arguments: [(LibraryRailIcon.media, 29.7, 14.2), (.easels, 26.6, 13.2), (.spaces, 27.2, 11.5)])
+    func bothEdgesOfTheFrameAreRounded(_ icon: LibraryRailIcon, _ right: Double, _ top: Double) {
+        let b = Bitmap(scale: 16)
+        I.draw(icon, frame: 1, in: b.ctx, primary: Self.white, secondary: nil)
+        #expect(b.pixel(right - 0.2, top + 0.2)[3] > 200)
+        #expect(b.pixel(right - 0.6, top + 0.6)[3] < 30)
+        for panel in I.parts(icon).compactMap(\.silhouette) {
+            let corner = panel.boundingBoxOfPath.origin
+            #expect(!panel.contains(corner))
+            #expect(panel.contains(CGPoint(x: corner.x + 0.95, y: corner.y + 0.95)))
+        }
+    }
+
+    /// The shaft is finer than the ring. At the middle of the canvas the pen doubles back twice.
+    @Test func fineDetailsStayLegible() {
+        let arrow = Bitmap(scale: 8)
+        I.draw(.downloads, frame: 1, in: arrow.ctx, primary: Self.white, secondary: nil)
+        func width(from x: Double) -> Int {
+            (0..<32).count { arrow.pixel(x + Double($0) / 8, 17)[3] > 127 }
+        }
+        #expect(width(from: 16) < width(from: 6))
+        let easel = Bitmap(scale: 8)
+        I.draw(.easels, frame: 1, in: easel.ctx, primary: Self.white, secondary: nil)
+        let pen = (0..<88).map { easel.pixel(18, 14 + Double($0) / 8)[3] > 127 }
+        #expect(zip(pen, pen.dropFirst()).count { !$0.0 && $0.1 } == 3)
+    }
+
     /// The front card hides the back card's line under it, with nothing filling it; picked, it is
     /// filled with the second colour there.
     @Test func aPieceInFrontHidesTheLinesBehindIt() {
@@ -421,17 +450,56 @@ import Testing
         #expect(sag(1) == 0 && sag(11) > 0.5 && sag(21) == 0)
     }
 
-    /// The rim under a lifted lid is drawn, and not while the lid is on.
-    @Test func theBoxShowsItsRimWhileItsLidIsOff() {
-        let lifted = Bitmap()
-        I.draw(.archive, frame: 24, in: lifted.ctx, primary: Self.white, secondary: Self.navy)
+    /// The band joins the handle to the bristles, even at the ends of the swing.
+    @Test(arguments: [1.0, 14, 27, 45]) func brushStaysInOnePiece(_ frame: Double) {
+        let b = Bitmap()
+        I.draw(.boosts, frame: frame, in: b.ctx, primary: Self.white, secondary: nil)
+        let brush = I.transform(of: 1, in: I.parts(.boosts), at: frame)
+        // Follow the hole, the seam and the two ends of the band as the brush swings.
+        for (x, y) in [(7.8, 27.45), (14.2, 21.05), (9.1, 18.3), (17.0, 26.15)] {
+            let p = CGPoint(x: x, y: y).applying(brush)
+            #expect(b.pixel(p.x, p.y)[3] > 180)
+        }
+    }
+
+    /// At rest there is daylight between the brush and each spark. The small spark sits
+    /// above the broad tip and the large one is clear of its right edge.
+    @Test func brushLeavesRoomForBothSparks() {
+        let b = Bitmap(scale: 8)
+        I.draw(.boosts, frame: 1, in: b.ctx, primary: Self.white, secondary: nil)
+        for (x, y) in [(18.9, 11.6), (22.6, 14.5)] {
+            #expect(b.pixel(x, y)[3] > 220)
+            #expect(b.pixel(x - 1.4, y + 1.4)[3] < 30)
+        }
+    }
+
+    /// At either end of the animation there is no rounded shoulder under the lid.
+    @Test(arguments: [1.0, 35]) func theSeatedLidMeetsStraightSides(_ frame: Double) {
+        let box = Bitmap(scale: 8)
+        I.draw(.archive, frame: frame, in: box.ctx, primary: Self.white, secondary: Self.navy)
+        for x in [9.625, 26.375] {
+            #expect(box.pixel(x, 14.875) == [255, 255, 255, 255])
+        }
+    }
+
+    /// With the lid lifted, the sides are rounded into the visible rim.
+    @Test(arguments: [24.0, 27]) func theBoxShowsItsRimWhileItsLidIsOff(_ frame: Double) {
+        let lifted = Bitmap(scale: 8)
+        I.draw(.archive, frame: frame, in: lifted.ctx, primary: Self.white, secondary: Self.navy)
         let parts = I.parts(.archive)
-        let rim = CGPoint(x: 18, y: 15.5).applying(I.transform(of: 1, in: parts, at: 24))
+        let rim = CGPoint(x: 18, y: 14).applying(I.transform(of: 1, in: parts, at: frame))
         #expect(lifted.pixel(rim.x, rim.y) == [255, 255, 255, 255])
-        // The gap between the lid and the box shows what is under the icon.
-        let lidBottom = CGPoint(x: 18, y: 14.0 + 0.875).applying(I.transform(of: 3, in: parts, at: 24))
-        #expect(rim.y - lidBottom.y > 1.5)
-        #expect(lifted.pixel(18, (rim.y - 0.875 + lidBottom.y) / 2)[3] == 0)
+        // The lid just clears the rim at 24. By 27 the box is back down and the opening widest.
+        let lid = parts[3].silhouette!.boundingBoxOfPath
+        let lidBottom = CGPoint(x: lid.midX, y: lid.maxY).applying(I.transform(of: 3, in: parts, at: frame))
+        let gap = rim.y - parts[1].strokeWidth / 2 - lidBottom.y
+        #expect(gap > (frame == 24 ? 0.25 : 1.75))
+        #expect(lifted.pixel(18, lidBottom.y + gap / 2)[3] == 0)
+        if frame == 27 {
+            for x in [10.2, 25.8] {
+                #expect(lifted.pixel(x, rim.y - 1.5)[3] == 0)
+            }
+        }
     }
 
     /// A piece in front leaves a gap in the lines it crosses and none in what fills them: the brush cuts
@@ -441,13 +509,21 @@ import Testing
         I.draw(.boosts, frame: 1, in: b.ctx, primary: Self.white, secondary: Self.navy)
         var clear = 0, total = 0
         for y in stride(from: 6.0, through: 30, by: 0.25) { for x in stride(from: 6.0, through: 30, by: 0.25) {
-            // Inside the tile's silhouette at rest, well away from its edge.
+            // Inside the tile's silhouette at rest, clear of the cutout under the handle.
             let p = CGPoint(x: x, y: y).applying(I.transform(of: 0, in: I.parts(.boosts), at: 1).inverted())
-            guard CGRect(x: 7.3, y: 7.4, width: 20.6, height: 20.6).insetBy(dx: 2.5, dy: 2.5).contains(p) else { continue }
+            guard CGRect(x: 10, y: 10, width: 15, height: 13).contains(p) else { continue }
             total += 1
             if b.pixel(x, y)[3] < 250 { clear += 1 }
         } }
         #expect(total > 500)
         #expect(clear == 0)
+    }
+
+    @Test(arguments: [1, 2]) func theTileLeavesTheNotchBelowTheBrushClear(_ scale: Int) {
+        for frame in [I.hoverStart, LibraryRailIcon.boosts.selectionEnd] {
+            let b = Bitmap(scale: scale)
+            I.draw(.boosts, frame: frame, in: b.ctx, primary: Self.white, secondary: Self.navy)
+            #expect(b.pixel(13.25, 27.25)[3] < 8)
+        }
     }
 }

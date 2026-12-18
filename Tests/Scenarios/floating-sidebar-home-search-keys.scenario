@@ -1,0 +1,36 @@
+# With New tab opens ▸ Home Page and the sidebar hidden, a click in the floating sidebar makes its panel key. The home
+# page's search must still get the keys, both after New Tab and after the last tab is closed. Each click is a real one.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "newTabOpens": "homePage"}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-30T18:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": ["B0000000-0000-0000-0000-000000000101"], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "B0000000-0000-0000-0000-000000000101", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=one", "savedURL": "http://127.0.0.1/page.html?n=one", "savedTitle": "One"}}}}]}
+pace 0.5
+wait 2
+cra://debug?mainFrame=0,0,800,700
+wait 1
+cra://debug?activate=1
+wait 1
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000101
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+# The sidebar's New Tab row clicked.
+click new-tab-row
+wait 1.5
+cra://debug?keys=new-tab
+expect-log keys new-tab: window, to Cra.CommandFieldEditor
+# The last tab closed from the sidebar: its row clicked, then its ✕ (closeRow). A cra://action would raise the window first.
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000101
+wait 1
+click row B0000000-0000-0000-0000-000000000101
+wait 1
+cra://debug?keys=row-before-close
+expect-log keys row-before-close: floating sidebar
+cra://debug?closeRow=B0000000-0000-0000-0000-000000000101
+wait 1.5
+cra://debug?keys=closed
+expect-log keys closed: window, to Cra.CommandFieldEditor
+reject-log fault:

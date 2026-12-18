@@ -14,9 +14,20 @@ extension MainWindowController {
             store.updateSpace(s)
             popover?.performClose(nil)
         }
+        // A new picture of one colour takes the theme's ink (Space.iconImageTinted); the Image tab's switch changes it.
+        let pickImage: (Data) -> Void = { [weak popover] data in
+            SpaceIconImage.setPicture(data, space: id, in: store)
+            popover?.performClose(nil)
+        }
         let picker = SpaceIconPicker(current: space.emoji, currentSymbol: space.symbol, currentImage: space.iconImage,
                                      onPick: { set(.emoji($0)) }, onPickSymbol: { set(.symbol($0)) },
-                                     onPickImage: { set(.image($0)) }, onRemove: { set(.none) })
+                                     onPickImage: pickImage, currentImageTinted: space.tintsIconImage,
+                                     onTintImage: { on in
+                                         guard var s = store.space(id) else { return }
+                                         s.iconImageTinted = on ? true : nil
+                                         store.updateSpace(s)
+                                     },
+                                     onRemove: { set(.none) })
         // A fixed size: NSPopover placed itself for the hosting view's first, larger size and then
         // shrank toward its bottom-left corner, which left it 52 pt low with the arrow off-centre.
         let host = NSHostingController(rootView: picker)
@@ -115,10 +126,24 @@ extension MainWindowController {
         let inset = (top: CGFloat(12), bottom: CGFloat(19), side: CGFloat(13.5))
         // From a Spaces page card Arc puts it flush with the card's right edge. Beside the sidebar otherwise, also one out
         // over the page while it is hidden, which it covered from the window's edge (#1144).
+        // Kept on the screen: a card near its right edge put the editor past it, out of reach, so it then stands to the
+        // card's left (#1984).
         let floatingEdge = floatingSidebar?.isShown == true ? floatingSidebar?.panelWindow?.frame.maxX : nil
-        let x = (anchor.flatMap { v in v.window.map { $0.convertToScreen(v.convert(v.bounds, to: nil)).maxX } }
+        let cardFrame = anchor.flatMap { v in v.window.map { $0.convertToScreen(v.convert(v.bounds, to: nil)) } }
+        let screen = (anchor?.window?.screen ?? window.screen)?.visibleFrame
+        let x = (cardFrame.map { card in
+            screen.map { ThemeEditorPlacement.besideCard(cardMinX: card.minX, cardMaxX: card.maxX, panelWidth: size.width, side: inset.side,
+                                                         screenMinX: $0.minX, screenMaxX: $0.maxX) } ?? card.maxX
+        }
             ?? floatingEdge
             ?? window.frame.minX + (shell.sidebarVisible ? shell.sidebarWidth : 0)).rounded()
+        if let card = cardFrame {
+            let side = x >= card.maxX.rounded() ? "right of" : x + size.width <= card.minX.rounded() ? "left of" : "over"
+            let onScreen = screen.map { x + inset.side >= $0.minX && x + size.width - inset.side <= $0.maxX } ?? true
+            CraLog.note("theme editor beside a Spaces card: \(side) the card, \(onScreen ? "on the screen" : "past the screen's edge")"
+                        + " (card \(Int(card.minX))–\(Int(card.maxX)), editor \(Int(x + inset.side))–\(Int(x + size.width - inset.side))"
+                        + (screen.map { ", screen \(Int($0.minX))–\(Int($0.maxX))" } ?? "") + ")")
+        }
         // Beside the sidebar its card's middle stands at the height of the click that opened it, inside the window, as
         // Arc's (#1196); it was always at the top. From a key or a command, and from a Spaces page card, at the top.
         let cardTop = anchor == nil

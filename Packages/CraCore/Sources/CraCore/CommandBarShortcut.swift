@@ -29,4 +29,24 @@ public enum CommandBarShortcut {
         !openedBar && closesBar(openBefore: openBefore, openAfter: openAfter, tabBefore: tabBefore, tabAfter: tabAfter,
                                 spaceChanged: spaceChanged)
     }
+
+    /// Whether ⌘T closes the open bar instead of opening it: a second ⌘T closes the ⌘T bar, as in Arc 1.178.2
+    /// (measured 18 Dec 2026, #2010). Cra opened it again, so only Escape closed it. `openMode` is the open bar's mode,
+    /// nil with none open; `overPage` whether it is Arc's bar in the middle of the window. The home page's search with
+    /// New tab opens ▸ Home Page (Dia's New Tab, whose ⌘T is the page's) and the panel typing in the sidebar opened stay
+    /// as they were, and so does ⌘T over ⌘L's bar, which opens the ⌘T one (not measured in Arc).
+    public static func newTabClosesBar(openMode: CommandBarMode?, overPage: Bool) -> Bool {
+        openMode == .newTab && overPage
+    }
+
+    /// The tab switcher's shortcuts: ⌃Tab, ⌃⇧Tab and their every-space forms.
+    public static let switcherActions: Set<String> = ["recentTab", "recentTabBackward", "recentTabAllSpaces",
+                                                      "recentTabAllSpacesBackward"]
+
+    /// Whether a shortcut closes the open bar as soon as it is pressed, before it runs (#1759, giladgd: in Arc ⌃Tab
+    /// closes the ⌘T bar). The tab switcher's do: while ⌃ is held the switcher is up and the tab changes only when ⌃ is
+    /// let go, after `closesBar` has looked, so the bar stayed open under the switcher and then over the tab it chose.
+    public static func closesBarAtOnce(action: String, openBefore: Bool) -> Bool {
+        openBefore && switcherActions.contains(action)
+    }
 }

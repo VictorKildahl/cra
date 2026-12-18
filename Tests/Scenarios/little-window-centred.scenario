@@ -1,0 +1,21 @@
+# A Little Window from another app opens in the middle of the screen, as Little Arc does, also while a Peek waits over a
+# tab (#1871). Every Little Window counted for the 24 pt cascade, Peeks included, so the only Little Window on screen
+# opened down and right of the middle. A second one on screen still steps the next down and right, so it doesn't hide it.
+# promise: #1871
+budget rss=1200 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "peekInEveryTab": true}
+cra://open?url=${PAGE}?n=under
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek'))","userGesture":true}
+expect-log peek: from
+wait 1.5
+cra://debug?externalURL=${PAGE}?n=little
+wait 3
+cra://debug?littlePlace=first
+expect-log little place first: dx=0 dy=0 size=
+cra://debug?externalURL=${PAGE}?n=second
+wait 3
+cra://debug?littlePlace=second
+expect-log little place second: dx=24 dy=24 size=
+reject-log fault:

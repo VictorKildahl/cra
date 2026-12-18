@@ -82,7 +82,7 @@ final class DownloadProgressBadgeView: NSView {
     }
 
     /// `progress` of the downloads still running, nil once none is; `finished` when the last one
-    /// ended with a file (the check), not failed or cancelled (the badge just goes).
+    /// ended with a file. Arc's badge goes either way, with no check (DownloadBin.marksFinish, #1747).
     /// A row's badge (#1172): drawn at `progress` at once, without the bin's entrance, as the list redraws its rows.
     func set(progress: Double) {
         guard let layer else { return }
@@ -97,6 +97,9 @@ final class DownloadProgressBadgeView: NSView {
         CATransaction.commit()
         shown = progress
     }
+
+    /// For `cra://debug?downloadBadge=…` (#1747): whether the finished check shows.
+    var showsCheck: Bool { check.opacity > 0 && (layer?.opacity ?? 0) > 0 }
 
     func show(progress: Double?, finished: Bool) {
         guard let layer else { return }
@@ -123,7 +126,8 @@ final class DownloadProgressBadgeView: NSView {
         }
         guard shown != nil else { return }
         shown = nil
-        guard finished else { fadeOut(after: 0); return }
+        // Arc's badge just goes as the file lands, with no check (#1747).
+        guard DownloadBin.marksFinish(finished: finished) else { fadeOut(after: 0); return }
         // Done: the ring fills and fades, the arrow gives way to a check that scales in.
         CATransaction.begin()
         CATransaction.setAnimationDuration(reduce ? 0 : 0.2)

@@ -162,6 +162,28 @@ public enum SplitDropProposal {
         hypot(max(r.minX - p.x, 0, p.x - r.maxX), max(r.minY - p.y, 0, p.y - r.maxY))
     }
 
+    /// Where Add Right Split and Add Bottom Split put their new pane.
+    public enum Side: Equatable, Sendable { case right, bottom }
+
+    /// The place right beside the pane at `index`, on its `side`, for a pane added from the keyboard (Arc's Add Right
+    /// Split and Add Bottom Split): what dropping a page on that edge of the pane does. Along the split it is a pane, or
+    /// in a stacked split a whole line, after the pane's own; across it the new pane is stacked with the pane. Nil when
+    /// the split is full, or when it can't stack (`stacking`, as in `propose`) and the side needs it.
+    /// - `lines`: the split's stacks when it shows them, as in `propose`.
+    public static func beside(_ index: Int, on side: Side, ids: [UUID], orientation: SplitOrientation, paneLimit: Int,
+                              stacking: Bool, lines: [[UUID]]? = nil) -> Target? {
+        guard ids.indices.contains(index), ids.count < paneLimit else { return nil }
+        let wanted: SplitOrientation = side == .right ? .horizontal : .vertical
+        // A lone page has no direction yet: the side gives the split its own.
+        if ids.count == 1 { return .insert(Insert(index: 1, orientation: wanted)) }
+        guard wanted == orientation else { return stacking ? .stack(Stack(index: index, after: true)) : nil }
+        var after = index + 1
+        if let lines, let l = lines.firstIndex(where: { $0.contains(ids[index]) }) {
+            after = lines.prefix(l + 1).reduce(0) { $0 + $1.count }
+        }
+        return .insert(Insert(index: after, orientation: orientation))
+    }
+
     /// What the drop region says with Links ▸ "Stack panes in a split" on (Arc's region says nothing), so the
     /// new places are easy to find: where the page goes among `panes` panes laid out `orientation`, or
     /// "Replace Tab" on a pane it takes the place of.

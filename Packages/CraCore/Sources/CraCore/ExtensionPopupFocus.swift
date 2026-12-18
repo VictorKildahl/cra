@@ -40,6 +40,20 @@ public enum ExtensionPopupFocus {
         }
     }
 
+    /// The windows `window` hangs from as a sheet, nearest first. macOS's passkey prompt is a sheet on a sheet: an
+    /// AppKit window hangs on the popup, and the prompt itself (a ViewBridge window, whose class reports Cra's bundle)
+    /// hangs on that one, so one look up found no popup and the prompt closed it (#1498, Cra 1.0.0's log). `limit` stops
+    /// a chain that loops.
+    public static func sheetChain<W: AnyObject>(from window: W, sheetParent: (W) -> W?, limit: Int = 8) -> [W] {
+        var chain: [W] = []
+        var next = sheetParent(window)
+        while let w = next, chain.count < limit, !chain.contains(where: { $0 === w }) {
+            chain.append(w)
+            next = sheetParent(w)
+        }
+        return chain
+    }
+
     /// macOS's credential prompts (the passkey sheet, iCloud Keychain's) and the view service windows that host them.
     public static func isSystemCredentialPrompt(classBundle: String) -> Bool {
         classBundle.hasPrefix("com.apple.AuthenticationServices") || classBundle == "com.apple.ViewBridge"

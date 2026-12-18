@@ -1,0 +1,24 @@
+# promise: #1831
+# chrome://flags ▸ Auto Dark Mode for Web Contents (#enable-force-dark) darkens every page again, as in Chrome, with
+# Cra's own Dark websites off. From engine -30 Cra's per-page plan set each page's force-dark preference by itself,
+# so the flag was overruled and pages stayed white. The flag is what the switch below turns on at launch.
+budget rss=700 stalls50=10
+arg --enable-features=WebContentsForceDark
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "darkenWebsites": false}
+cra://debug?darkWebsites=state
+expect-log dark websites setting: off pref=false$
+cra://open?url=${ORIGIN}/dark-websites-light.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+# The white page drawn dark by the flag.
+cra://debug?pagePixel=flag&x=20&y=20
+expect-log Cra page pixel flag: [0-4]?[0-9]/[0-4]?[0-9]/[0-4]?[0-9]$
+# Dark websites on and off again: Cra's per-page plan is now in the engine (engine -3: the plan or the flag), and the
+# flag still darkens the page.
+cra://debug?darkWebsites=on
+expect-log adaptive dark mode: dark=1 everywhere=1
+cra://debug?darkWebsites=off
+expect-log adaptive dark mode: dark=[01] everywhere=0
+wait 2
+cra://debug?pagePixel=flag-after-plan&x=20&y=20
+expect-log Cra page pixel flag-after-plan: [0-4]?[0-9]/[0-4]?[0-9]/[0-4]?[0-9]$

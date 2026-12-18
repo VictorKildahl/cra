@@ -65,10 +65,10 @@ struct PeekVeilTests {
     }
 
     @Test func pageFadesAndShrinksUnlessEdgeToEdge() {
-        #expect(PeekLayout.backdrop(veiled: true, edgeToEdge: false) == .init(alpha: PeekLayout.pageAlpha, scale: PeekLayout.pageScale))
-        #expect(PeekLayout.backdrop(veiled: true, edgeToEdge: true) == .init(alpha: PeekLayout.pageAlpha, scale: 1))
-        #expect(PeekLayout.backdrop(veiled: false, edgeToEdge: false) == .init(alpha: 1, scale: 1))
-        #expect(PeekLayout.pageScale < 1 && PeekLayout.pageScale > 0.95)
+        #expect(PeekLayout.backdrop(veiled: true, edgeToEdge: false) == .init(alpha: PeekLayout.pageAlpha, inset: PeekLayout.pageInset))
+        #expect(PeekLayout.backdrop(veiled: true, edgeToEdge: true) == .init(alpha: PeekLayout.pageAlpha, inset: 0))
+        #expect(PeekLayout.backdrop(veiled: false, edgeToEdge: false) == .init(alpha: 1, inset: 0))
+        #expect(PeekLayout.pageInset > 0 && PeekLayout.pageInset < 20)
     }
 
     /// The scale holds `center` still and pulls the corners in around it, whatever the anchor.

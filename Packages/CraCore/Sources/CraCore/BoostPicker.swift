@@ -58,9 +58,20 @@ public enum BoostPicker {
         return try? JSONDecoder().decode(Pick.self, from: Data(json.utf8))
     }
 
+    /// `unzoom(...els)`: gives overlays appended to `<html>` the page's own pixels back. Boost's
+    /// Size zooms the page with CSS (`html { zoom }`), and an overlay inside that zoom drew a
+    /// `getBoundingClientRect()` box at its coordinates times the size, off the element (#1911).
+    /// A probe measures how much `<html>` scales what's in it; the overlays get the inverse.
+    public static let undoPageZoom = """
+    const unzoom=(...els)=>{const p=document.createElement('div');p.style.cssText='all:initial;position:fixed;width:1000px;height:0';
+    document.documentElement.append(p);const k=p.getBoundingClientRect().width/1000;p.remove();
+    for(const e of els)e.style.zoom=k>0&&Math.abs(k-1)>1e-3?String(1/k):''};
+    """
+
     /// Turns the picker on (once per page).
     public static let script = """
     (()=>{if(window.__craPick)return;
+    \(undoPageZoom)
     const esc=CSS.escape,ok=c=>/^[A-Za-z_-][\\w-]*$/.test(c)&&c.length<=32&&(c.match(/\\d/g)||[]).length<=2;
     const count=s=>{try{return document.querySelectorAll(s).length}catch(e){return 0}};
     const page=e=>!e||e===document.body||e===document.documentElement;
@@ -77,7 +88,7 @@ public enum BoostPicker {
     for(const s of c){const n=count(s);if(n>1&&n<=100)return [s,n]}return [thisSel(e),1]};
     const box=document.createElement('div');box.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:2147483647';
     document.documentElement.append(box);let over=null,held=null,shown=null;
-    const draw=()=>{box.replaceChildren();if(!over)return;const [rs]=relSel(over);let all=[];try{all=[...document.querySelectorAll(rs)]}catch(e){}
+    const draw=()=>{box.replaceChildren();if(!over)return;unzoom(box);const [rs]=relSel(over);let all=[];try{all=[...document.querySelectorAll(rs)]}catch(e){}
     if(!all.includes(over))all.push(over);for(const el of all.slice(0,101)){const r=el.getBoundingClientRect(),d=document.createElement('div'),me=el===over;
     d.style.cssText='position:fixed;box-sizing:border-box;border-radius:3px;left:'+r.left+'px;top:'+r.top+'px;width:'+r.width+'px;height:'+r.height+'px;'+
     (me?'border:2px solid #ff6a3d;background:rgba(255,106,61,.18)':'border:1.5px dashed #ff6a3d;background:rgba(255,106,61,.08)');box.append(d)}};

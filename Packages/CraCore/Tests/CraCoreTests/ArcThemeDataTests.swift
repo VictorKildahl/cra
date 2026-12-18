@@ -28,6 +28,18 @@ struct ArcThemeDataTests {
         #expect(Self.channelGap(ours, full) <= 9, "\(slot): \(ours) vs Arc's \(full)")
     }
 
+    /// #1971: Arc's light `subtitle` is white mixed 0.4 with shadedDark on every space (Victor's Arc 1.178.1,
+    /// StorableSidebar.json 18 Dec 2026: a gold and a blue space, both exact to 1/255), not black mixed with tintedLight.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1971"), arguments: [
+        (RGB(0.4369, 0.3362, -0.0802), RGB(0.9136, 0.7032, -0.2314), RGB(0.9890, 0.9306, 0.7378), "#C6BB91FF"),
+        (RGB(0.1224, 0.1661, 1.0259), RGB(0.5139, 0.5381, 1.0143), RGB(0.9261, 0.9298, 1.0022), "#A5AAFFFF"),
+    ])
+    func lightSubtitleIsWhiteMixedWithShadedDark(sd: RGB, mid: RGB, tl: RGB, arc: String) throws {
+        let ours = try #require(ArcThemeData.palette(shadedDark: sd, shaded: mid, midTone: mid, tintedLight: tl, dark: false)
+            .first { $0.0 == "subtitle" }).1.css
+        #expect(Self.channelGap(ours, arc) <= 1, "light subtitle: \(ours) vs Arc's \(arc)")
+    }
+
     @Test func declaresEveryNameArcUses() {
         let css = ArcThemeData.declarations(palette: ArcThemeData.palette(shadedDark: Self.sd, shaded: Self.mid, midTone: Self.mid, tintedLight: Self.tl, dark: false),
                                             gradient: ["#F8D558", "#A4F454"])

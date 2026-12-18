@@ -25,7 +25,9 @@ extension MainWindowController {
             _ = PowerSource.shared.lowBattery
             _ = BrowserHeadersService.shared.store
             _ = BrowserHeadersService.shared.conflicts
-            _ = BrowserHeadersService.shared.bannerDismissed
+            _ = BrowserHeadersService.shared.pausedOwners
+            _ = BrowserHeadersService.shared.dismissedOwners
+            _ = BrowserHeadersService.shared.attachmentRevision
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.refresh()
@@ -58,8 +60,34 @@ extension MainWindowController {
             drawnShadow?.hide()
         }
         if kind != .system, w.hasShadow { w.hasShadow = false }
+        // The light line inside the edge comes with the system's shadow; without it the window draws its own (#1881).
+        let rim = windowRim ?? WindowRimLayer(window: w)
+        windowRim = rim
+        rim.show(WindowRim.drawn(kind: kind, fullScreen: w.styleMask.contains(.fullScreen) || fullScreenTransitioning),
+                 active: shell.windowActive)
         // The loading bar holds still in a window behind while power saving is active (LoadingIndicator.animates).
         shell.loadingIndicator.powerSaving = saving
+    }
+
+    /// Updates each visible pane card's scoped header override banner strictly for the rules affecting that tab.
+    func syncHeaderOverrideBanners() {
+        let svc = BrowserHeadersService.shared
+        for card in shell.paneCards {
+            let summary = isIncognito ? nil : svc.bannerSummary(forTab: card.tabID)
+            let dismissed = summary.map { svc.isBannerDismissed(for: $0.ownerIDs) } ?? false
+            if let owners = summary?.ownerIDs {
+                card.headerBannerView.onDismiss = { BrowserHeadersService.shared.dismissBanner(owners: owners) }
+                card.headerBannerView.onTogglePause = { BrowserHeadersService.shared.togglePause(owners: owners) }
+                card.headerBannerView.onAbort = { BrowserHeadersService.shared.abortFromBanner(owners: owners) }
+                card.headerStripView.onExpand = { BrowserHeadersService.shared.expandBanner(owners: owners) }
+            } else {
+                card.headerBannerView.onDismiss = nil
+                card.headerBannerView.onTogglePause = nil
+                card.headerBannerView.onAbort = nil
+                card.headerStripView.onExpand = nil
+            }
+            card.updateHeaderOverrideBanner(summary: summary, dismissed: dismissed)
+        }
     }
 
     func refresh() { refresh(focusPageOnSelectionChange: true) }
@@ -88,6 +116,7 @@ extension MainWindowController {
             SidebarDensitySetting.current = store.settings.tabSize
             SpaceListView.densityChanged()
             FavoritesGridView.densityChanged()
+            SpaceHeaderView.densityChanged()
             SpaceDockView.densityChanged()
             NowPlayingIslandCardView.densityChanged()
             SidebarURLPill.densityChanged()
@@ -111,6 +140,8 @@ extension MainWindowController {
            !TabSwitcherRing.stays(on: ringed, isTab: store.item(ringed)?.isTab == true, selected: selected) {
             sidebarUI.keyboardFocusID = nil
         }
+        // ⌘T's new tab, a link or ⌃Tab opened another tab: the ⌘/⇧-click picks end, as in Arc, and its row is drawn selected.
+        sidebarUI.endPicks(ifAnotherTabOpened: selected)
         // Split view: the selected tab's split decides which panes are on screen.
         let panes = store.visiblePaneTabIDs(in: focusedSpaceID, window: windowID)
         let split = selected.flatMap { store.splitContaining($0) }
@@ -180,10 +211,7 @@ extension MainWindowController {
         sidePanel.followSelectedTab()
         // One pill per window (#579): the whole pill only over the agent's tab, from the moment it is in front.
         followAgentPill()
-        shell.updateHeaderOverrideBanner(
-            summary: isIncognito ? nil : BrowserHeadersService.shared.bannerSummary,
-            dismissed: BrowserHeadersService.shared.bannerDismissed
-        )
+        syncHeaderOverrideBanners()
         shell.layoutContentChildren()
         floatingSidebar?.finishMaterialHandoff(to: space.id)
         // A pill per page (#1123), after the layout: each agent tab's pill over its pane as the panes now lie, or away.
@@ -270,13 +298,18 @@ extension MainWindowController {
     /// space's own. Returns whether it changed.
     @discardableResult
     func syncPageTint() -> Bool {
-        var tint: SidebarUIState.PageTintState?
-        if store.settings.sidebarFollowsPage, let tab = selectedTabID,
-           let hex = ToolbarColor.hex(reported: browsers.runtime(for: tab)?.themeColor, remembered: store.item(tab)?.tab?.themeColor) {
-            tint = .init(spaceID: focusedSpaceID, color: hex)
+        var fronts: [UUID: (reported: String?, remembered: String?)] = [:]
+        if store.settings.sidebarFollowsPage {
+            // The spaces a swipe pages through each show their own front page's colour, not only this one (#1850).
+            for space in store.pagedSpaces(window: windowID) {
+                let tab = space.id == focusedSpaceID ? selectedTabID : store.selectedTabID(in: space.id, window: windowID)
+                guard let tab else { continue }
+                fronts[space.id] = (browsers.runtime(for: tab)?.themeColor, store.item(tab)?.tab?.themeColor)
+            }
         }
-        guard sidebarUI.pageTint != tint else { return false }
-        sidebarUI.pageTint = tint
+        let tints = PageTint.colors(enabled: store.settings.sidebarFollowsPage, fronts: fronts)
+        guard sidebarUI.pageTints != tints else { return false }
+        sidebarUI.pageTints = tints
         return true
     }
 
@@ -448,6 +481,7 @@ extension MainWindowController {
               let row = window?.contentView.flatMap(rows(in:))?.first(where: { $0.model?.id == first })
         else { CraLog.note("picked menu \(label): no row"); return }
         sidebarUI.multiSelection = Set(listed.prefix(count))
+        sidebarUI.openWhenPicked = selectedTabID
         guard let menu = row.contextMenu(at: .zero) else { CraLog.note("picked menu \(label): no menu"); return }
         CraLog.note("picked menu \(label): \(Self.menuReadout(menu))")
         let rows = menu.items + menu.items.flatMap { $0.submenu?.items ?? [] }
@@ -476,7 +510,7 @@ extension MainWindowController {
     /// from a group's swatches (Open folders on cards), as a click on it does; `run=Color custom` presses the ring after
     /// them, which opens its picker beside the group.
     func testTabMenu(_ n: Int, label: String, run: String?, icons: Bool = false, split: Bool = false, folder: Bool = false, group: Bool = false,
-                     show: TimeInterval? = nil) {
+                     show: TimeInterval? = nil, keepPicks: Bool = false) {
         let kind = group ? "group menu" : folder ? "folder menu" : split ? "split menu" : "tab menu"
         func rows(in v: NSView) -> [SidebarRowView] {
             if let r = v as? TabRowView, !split, !folder, !group { return [r] }
@@ -503,7 +537,8 @@ extension MainWindowController {
             row = listed.indices.contains(n - 1) ? found.first { ($0 as? TabRowView)?.model?.id == listed[n - 1] } : nil
         }
         guard let row else { CraLog.note("\(kind) \(label): no row \(n)"); return }
-        sidebarUI.clearPicks()
+        // keep=1: the menu of picked rows, as a right-click on one of them opens it (#1972).
+        if !keepPicks { sidebarUI.clearPicks() }
         // A folder's or a group's menu opens as a right-click at the row's middle opens it, so the row keeps where its
         // menu opened (SidebarRowView.menuPoint), which the ring's picker's Back opens it at again.
         let menu: NSMenu?
@@ -791,6 +826,7 @@ extension MainWindowController {
             if soundPlaying != ui.soundPlayingTabIDs { ui.soundPlayingTabIDs = soundPlaying }
         }
         syncTabSharing()
+        MCPServer.shared.syncWindowMarks(self)
         let b = browsers.visibleRuntime?.browser
         let canGoBack = canNavigateBack(browsers.visibleTabID, b)
         if sidebarUI.canGoBack != canGoBack { sidebarUI.canGoBack = canGoBack }

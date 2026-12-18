@@ -1,0 +1,31 @@
+# promise: #1987
+# Settings ▸ Search engine while an extension sets the profile's engine, as the Kagi Search extension from Arc's import
+# does: picking another engine did nothing, since Chromium refuses a pick while the extension's own engine is the
+# default (GitHub #1987). Now the pick asks to turn the extension off, as Chrome's settings page offers, and Turn Off
+# turns it off and applies the pick. The fixture extension (Cra Search Override Fixture) makes its own engine the
+# default. The decision is ExtensionSearchControl (ExtensionSearchControlTests); this is the wiring.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?installExtension=${FIXTURES}/SearchOverrideExtension
+relaunch
+pace 0.5
+cra://open?url=${PAGE}?n=home
+expect-log GET /page\.html\?n=home
+wait 2
+cra://debug?suggest=cra%20fixture
+expect-log Cra suggest cra fixture .*search=https://search\.cra-fixture\.example/search\?q=cra%20fixture
+
+# Picking Google asks first, and nothing changes until the answer (Cancel leaves it so).
+cra://debug?searchEngine=google.com
+expect-log search engine: \S+ sets it, so google\.com waits to turn it off
+wait 1
+cra://debug?suggest=cra%20asked
+expect-log Cra suggest cra asked .*search=https://search\.cra-fixture\.example/search\?q=cra%20asked
+
+# Turn Off: the extension goes off and Google is the engine.
+cra://debug?searchEngine=google.com&turnOff=1
+expect-log search engine: turned \S+ off for google\.com
+wait 1
+cra://debug?suggest=cra%20google
+expect-log Cra suggest cra google .*search=\S*google\.com/search\?q=cra%20google
+reject-log the profile refused

@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Cra Global Command Fixture",
+  "version": "1.0",
+  "description": "Made up for scripts/scenario.sh: a command in Global scope (⌘⇧9 from any app), which makes Chrome listen for hot keys of its own next to Cra's Open Little Window shortcut (crash-global-hotkey-chrome-listener).",
+  "commands": {
+    "global-hello": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+9"
+      },
+      "description": "Say hello from any app",
+      "global": true
+    }
+  }
+}

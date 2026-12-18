@@ -25,7 +25,21 @@ async function discardTab(n) {
   }
 }
 
+// What Surfingkeys does for r and x (#1854): take its own tab's index into chrome.tabs.query's list of its window.
+// Answers `index <label>: at=<n of the tab at that place> query=<n of the tab query({index}) finds> contiguous=<1|0>`.
+async function indexCheck(label, sender) {
+  const tabs = await chrome.tabs.query({ windowId: sender.tab.windowId });
+  const n = (t) => (t?.url ? new URL(t.url).searchParams.get('n') : 'missing');
+  const byIndex = await chrome.tabs.query({ windowId: sender.tab.windowId, index: sender.tab.index });
+  const contiguous = tabs.every((t, i) => t.index === i) ? 1 : 0;
+  return `index ${label}: at=${n(tabs[sender.tab.index])} query=${n(byIndex[0])} contiguous=${contiguous}`;
+}
+
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (message?.type === 'index' && sender.tab) {
+    indexCheck(message.label, sender).then(reply, (error) => reply(`index ${message.label}: error ${error.message}`));
+    return true;
+  }
   if (message?.type === 'discard') {
     discardTab(message.n).then(reply, (error) => reply(`discard ${message.n}: error ${error.message}`));
     return true;
