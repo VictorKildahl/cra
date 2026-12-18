@@ -1007,6 +1007,9 @@ final class SpaceListView: NSView, NSDraggingSource {
                 continue
             }
             v.isLeaving = true
+            // A row closed from its own ✕ never gets a press (the button takes it), and its view fades out instead of
+            // being retired: its card goes now, not when the pointer next clicks elsewhere.
+            TabHoverCardController.shared.cancel(v)
             gone.append(v)
         }
         let moved = rows[near].contains { row in oldRows[row.key].map { $0.frame != row.frame } ?? false }
