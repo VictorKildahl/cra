@@ -531,9 +531,10 @@ final class PeekTransition {
         CATransaction.setDisableActions(true)
         group.frame = view.bounds
         shadow.shadowColor = NSColor.black.cgColor
-        shadow.shadowOpacity = 0.35
-        shadow.shadowRadius = 14
-        shadow.shadowOffset = CGSize(width: 0, height: -6)
+        // The card's own shadow (#2005), so the real card takes over from its picture without a change.
+        shadow.shadowOpacity = PeekLayout.shadowOpacity
+        shadow.shadowRadius = PeekLayout.shadowRadius
+        shadow.shadowOffset = CGSize(width: 0, height: -PeekLayout.shadowDrop)
         clip.cornerRadius = PeekLayout.cornerRadius
         clip.cornerCurve = .continuous
         clip.masksToBounds = true

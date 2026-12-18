@@ -1,5 +1,5 @@
 #!/bin/bash
-# Folder emblems: real AppKit layer projection and bitmap pixels, without CEF or visible windows.
+# Folder emblems: real AppKit layer projection and bitmap pixels, without Chromium or visible windows.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-folder-glyph.XXXXXX")"

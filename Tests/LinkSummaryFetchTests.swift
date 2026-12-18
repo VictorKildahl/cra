@@ -1,5 +1,5 @@
 import Foundation
-import CraCEF
+import CraEngine
 
 @MainActor enum LinkSummaryFetchTests {
     private static let seed = URL(string: "https://example.com/start")!
@@ -82,22 +82,22 @@ import CraCEF
     /// The default transport is the engine's restricted fetch: it must not follow a redirect itself,
     /// so a public page's 302 to the local network is refused before a second request.
     private static func engineTransport(_ expect: (Bool, String) -> Void) async {
-        CraCEFRuntime.requests = []
-        CraCEFRuntime.answer = { url in
+        CraEngineRuntime.requests = []
+        CraEngineRuntime.answer = { url in
             url == seed.absoluteString ? (302, "http://192.168.1.1/admin", "", "") : (200, url, "text/html", html)
         }
         expect(await LinkSummaryFetch().load(request()) == nil, "a redirect to the local network gives no page")
-        expect(CraCEFRuntime.requests.map(\.url) == [seed.absoluteString], "the local address is never requested")
-        CraCEFRuntime.requests = []
-        CraCEFRuntime.answer = { url in
+        expect(CraEngineRuntime.requests.map(\.url) == [seed.absoluteString], "the local address is never requested")
+        CraEngineRuntime.requests = []
+        CraEngineRuntime.answer = { url in
             url == seed.absoluteString ? (301, "https://example.com/moved", "", "") : (200, url, "text/html; charset=utf-8", html)
         }
         let page = await LinkSummaryFetch().load(request())
         expect(page?.url == URL(string: "https://example.com/moved") && page?.html == html, "a public redirect is followed hop by hop")
-        expect(CraCEFRuntime.requests.map(\.url) == [seed.absoluteString, "https://example.com/moved"]
-               && CraCEFRuntime.requests.allSatisfy { $0.profile == "/profiles/A" && $0.accept == "text/html,application/xhtml+xml" },
+        expect(CraEngineRuntime.requests.map(\.url) == [seed.absoluteString, "https://example.com/moved"]
+               && CraEngineRuntime.requests.allSatisfy { $0.profile == "/profiles/A" && $0.accept == "text/html,application/xhtml+xml" },
                "each hop asks for HTML in the tab's profile")
-        CraCEFRuntime.answer = { (0, $0, "", "") }
+        CraEngineRuntime.answer = { (0, $0, "", "") }
     }
 
     private static func cancellationRaces(_ expect: (Bool, String) -> Void) async {

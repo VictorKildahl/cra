@@ -255,6 +255,7 @@ enum StoreTests {
             { recentTabsInAllSpacesGoBack() },
             { recentCardsKeepSplitsWhole() },
             { try repairImportedCookiesMarkerSkipsSubsequentScans() },
+            { trimHistoryBatchesDownToTarget() },
             { incognitoSpaceKeepsItsContext() },
             { newWindowsTakeTheLastSidebarChoice() },
             { rerouteTabKeepsOriginSelection() },
@@ -11304,6 +11305,29 @@ enum StoreTests {
         CredentialImport.repairImportedCookies(profileDir: clean)
         expect(fm.fileExists(atPath: clean.appendingPathComponent(CredentialImport.cookiesRepairedMarker).path),
                "marker written for a Cookies table with nothing to repair")
+    }
+
+    @MainActor
+    private static func trimHistoryBatchesDownToTarget() {
+        let clock = ManualScheduler()
+        let store = AppComposition(clock: clock).store
+        for i in 0..<SidebarStore.historyCap {
+            clock.advance(by: 1)
+            store.recordVisit(url: "https://example.test/page/\(i)", title: "Page \(i)", profile: nil)
+        }
+        expect(store.history.count == SidebarStore.historyCap, "history reaches cap cleanly (\(store.history.count))")
+        clock.advance(by: 1)
+        store.recordVisit(url: "https://example.test/page/overflow", title: "Overflow", profile: nil)
+        expect(store.history.count == SidebarStore.historyTrimTarget,
+               "crossing cap trims in one batch to \(SidebarStore.historyTrimTarget) (\(store.history.count))")
+        expect(store.history["https://example.test/page/0"] == nil, "oldest entries are evicted")
+        expect(store.history["https://example.test/page/overflow"] != nil, "newest entry is retained")
+        for i in 0..<100 {
+            clock.advance(by: 1)
+            store.recordVisit(url: "https://example.test/after/\(i)", title: "After \(i)", profile: nil)
+        }
+        expect(store.history.count == SidebarStore.historyTrimTarget + 100,
+               "subsequent navigations do not re-trim until cap is exceeded again (\(store.history.count))")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

@@ -1,5 +1,5 @@
 #!/bin/bash
-# The production store, AppComposition and importers on a manual clock; no CEF or AppKit windows.
+# The production store, AppComposition and importers on a manual clock; no Chromium or AppKit windows.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d /tmp/cra-store-tests.XXXXXX)"

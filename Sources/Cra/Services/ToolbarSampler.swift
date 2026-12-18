@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// Reads a page's toolbar colour off its pixels (ToolbarSample: the top-right corner, as Arc does, #629).
 ///

@@ -5,7 +5,7 @@ or a Sparkle update relaunch each cost one more update even when the lists
 updated an hour before. SBLocalDatabaseManager keeps the time of the last
 successful update as the modification time of "CraListsUpdated" in the Safe
 Browsing folder, and the first update after a launch waits until a day after
-it (Sources/CraCEF/CraSafeBrowsingUpdate.h decides, copied to cra/ by
+it (Sources/CraEngine/CraSafeBrowsingUpdate.h decides, copied to cra/ by
 apply.sh). An unknown time, one in the future (the clock went back), a store
 just reset or never updated each mean Chrome's own 1-5 minutes. Updates while
 Cra runs stay a day apart (safe-browsing-update-interval.patch); errors back

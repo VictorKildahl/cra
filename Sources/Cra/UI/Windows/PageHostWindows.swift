@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import ObjectiveC
 
 /// PageHostStrip's AppKit side (CraCore has the rule, GitHub #346). On the engine each profile has
@@ -25,16 +25,16 @@ enum PageHostWindows {
                 MainActor.assumeIsolated { changed(window) }
             })
         }
-        for w in NSApp.windows where CraCEFRuntime.isPageWindow(w) { fit(w) }
+        for w in NSApp.windows where CraEngineRuntime.isPageWindow(w) { fit(w) }
     }
 
     /// The window moved or resized: a page host itself (the bridge just laid it over a Cra window),
     /// or a Cra window with one riding on it.
     private static func changed(_ window: NSWindow) {
-        if CraCEFRuntime.isPageWindow(window) {
+        if CraEngineRuntime.isPageWindow(window) {
             fit(window)
         } else {
-            for child in window.childWindows ?? [] where CraCEFRuntime.isPageWindow(child) { fit(child) }
+            for child in window.childWindows ?? [] where CraEngineRuntime.isPageWindow(child) { fit(child) }
         }
     }
 
@@ -48,7 +48,7 @@ enum PageHostWindows {
         guard let method = class_getInstanceMethod(NSWindow.self, sel) else { return }
         let original = unsafeBitCast(method_getImplementation(method), to: AttachIMP.self)
         let block: @convention(block) (NSWindow, NSWindow?, Int) -> Void = { parent, child, place in
-            if let child, PageHostMove.ordersOutBeforeJoining(isPageHost: CraCEFRuntime.isPageWindow(child),
+            if let child, PageHostMove.ordersOutBeforeJoining(isPageHost: CraEngineRuntime.isPageWindow(child),
                                                               hasParent: child.parent != nil, onScreen: child.isVisible) {
                 CraLog.note("page host window \(child.windowNumber) joins window \(parent.windowNumber) from off screen")
                 child.orderOut(nil)
@@ -63,7 +63,7 @@ enum PageHostWindows {
     /// "page host edges <label>: top=8 left=8 right=8 free=1" (one such part per strip, joined by "; "), or "none".
     static func edgesReadout(_ label: String) -> String {
         let parts = NSApp.windows.compactMap { host -> String? in
-            guard CraCEFRuntime.isPageWindow(host), host.isVisible, let window = host.parent else { return nil }
+            guard CraEngineRuntime.isPageWindow(host), host.isVisible, let window = host.parent else { return nil }
             let s = host.frame, w = window.frame
             let free = PageHostStrip.leavesResizeEdgesFree(s, in: w) ? 1 : 0
             return "top=\(Int(w.maxY - s.maxY)) left=\(Int(s.minX - w.minX)) right=\(Int(w.maxX - s.maxX)) free=\(free)"

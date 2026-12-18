@@ -1,4 +1,4 @@
-import CraCEF
+import CraEngine
 import Foundation
 
 /// The filter lists' page scripts (#845): their scriptlets run in every frame's own world before the page's
@@ -39,7 +39,7 @@ enum FilterPageScripts {
         guard main != installed else { return }
         installed = main
         mainWorld = main
-        CraCEFRuntime.setDocumentStartScript(main, isolatedScript: PageScript.isolatedWorld, world: PageScript.world)
+        CraEngineRuntime.setDocumentStartScript(main, isolatedScript: PageScript.isolatedWorld, world: PageScript.world)
         WebKitContentBlocking.shared.scriptsChanged()
         if json != nil { CraLog.note("filter page scripts: scriptlets \(runs ? "on" : "off"), \(table.utf8.count / 1024) KB") }
     }

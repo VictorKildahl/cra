@@ -28,7 +28,7 @@ private final class Counter {
 struct ObserveChangesTests {
     /// Why observeChanges exists: watching one field of the struct fires on any settings write.
     /// The HTTPS-only observer re-applied Chromium's preference on every write, including the
-    /// ones during CefShutdown (#36).
+    /// ones during shutdown on CEF (CefShutdown, #36).
     @Test func plainTrackingFiresOnAnUnrelatedSettingsWrite() {
         final class Fired: @unchecked Sendable { var value = false }
         let store = Store(), fired = Fired()

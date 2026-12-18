@@ -1,8 +1,8 @@
-// CraCEF.h: child windows attach with AppKit's exceptions caught (crash-pip-attach-exception,
-// crash-child-window-attach-exception). Built by both engines' CraCEF target and by
+// CraEngine.h: child windows attach with AppKit's exceptions caught (crash-pip-attach-exception,
+// crash-child-window-attach-exception). Built by both engines' CraEngine target and by
 // scripts/test-docked-window-accessibility.sh, so it keeps to Foundation and AppKit.
 
-#import "CraCEF.h"
+#import "CraEngine.h"
 
 // What the patched addChildWindow caught last on this thread, for CraAttachChildWindow to answer. The thread's
 // dictionary holds it, so it lives the same under ARC and manual retain counts.

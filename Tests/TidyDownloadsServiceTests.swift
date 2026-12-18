@@ -324,7 +324,7 @@ enum TidyDownloadsServiceTests {
         let f = try DownloadFixture(root), path = try f.file(), old = f.finish(path: path)
         await f.model.waitForRequests()
         // The exact production boundary both save-panel handlers use releases the destination
-        // only after retirement/barrier. CEF performs its own approved replacement afterward.
+        // only after retirement/barrier. Chromium performs its own approved replacement afterward.
         let chosen: URL? = await withCheckedContinuation { continuation in
             DownloadDestinations.prepare(URL(fileURLWithPath: path), replacing: false, service: f.service) { continuation.resume(returning: $0) }
         }

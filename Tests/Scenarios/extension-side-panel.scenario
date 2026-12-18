@@ -1,7 +1,7 @@
 # promise: #265
 # An extension whose toolbar button opens Chrome's side panel (openPanelOnActionClick), as
-# MetaMask's does by default. Chrome's own panel never shows in CEF, so the click did nothing,
-# in Cra as in Arc; Cra now shows the panel beside the page. A second click closes it, and so
+# MetaMask's does by default. Cra never shows Chrome's own panel, so the click did nothing there,
+# as in Arc; Cra now shows the panel beside the page. A second click closes it, and so
 # does the panel's close button (sidePanel=close), after which a click opens it again.
 # The panel is not a tab to its extension, as in Chrome (#265): tabs.getCurrent() gives
 # undefined, the worker sees no sender.tab on its messages and ports, and runtime.getContexts()

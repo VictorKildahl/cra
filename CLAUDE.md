@@ -11,11 +11,11 @@ SwiftUI, tests that fail without the fix) and how. This file holds the layer rul
 | Layer | Where | Imports |
 |---|---|---|
 | Core | `Packages/CraCore` | Foundation, CoreGraphics, Observation |
-| App | `Sources/Cra` | CraCore, AppKit, SwiftUI, CraCEF |
-| Bridge | `engine/chromium/cra` (built into Chrome's framework) | Chrome and content (Objective-C++), seen by Swift through `Sources/CraCEF/include/CraCEF.h` |
+| App | `Sources/Cra` | CraCore, AppKit, SwiftUI, CraEngine |
+| Bridge | `engine/chromium/cra` (built into Chrome's framework) | Chrome and content (Objective-C++), seen by Swift through `Sources/CraEngine/include/CraEngine.h` |
 | iPhone | `iOS/Cra` (+ `iOS/CraWidgets`, `iOS/CraShare`) | CraCore, UIKit, SwiftUI, WebKit |
 
-CraCore never imports AppKit, Cocoa, SwiftUI, UIKit or CraCEF. `scripts/lint.py`
+CraCore never imports AppKit, Cocoa, SwiftUI, UIKit or CraEngine. `scripts/lint.py`
 (`core-platform-import`) fails the build when it does. CraCore is a package of its own, so
 `swift test --package-path Packages/CraCore` runs without `vendor/engine`. Every app file sees it
 through `Sources/Cra/App/CraCoreExports.swift`.

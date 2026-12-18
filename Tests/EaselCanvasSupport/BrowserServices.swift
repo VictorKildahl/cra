@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 @MainActor
 protocol NativePage: AnyObject {

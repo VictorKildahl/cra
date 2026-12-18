@@ -30,6 +30,15 @@ public enum CommandBarShortcut {
                                 spaceChanged: spaceChanged)
     }
 
+    /// Whether ⌘T closes the open bar instead of opening it: a second ⌘T closes the ⌘T bar, as in Arc 1.178.2
+    /// (measured 18 Dec 2026, #2010). Cra opened it again, so only Escape closed it. `openMode` is the open bar's mode,
+    /// nil with none open; `overPage` whether it is Arc's bar in the middle of the window. The home page's search with
+    /// New tab opens ▸ Home Page (Dia's New Tab, whose ⌘T is the page's) and the panel typing in the sidebar opened stay
+    /// as they were, and so does ⌘T over ⌘L's bar, which opens the ⌘T one (not measured in Arc).
+    public static func newTabClosesBar(openMode: CommandBarMode?, overPage: Bool) -> Bool {
+        openMode == .newTab && overPage
+    }
+
     /// The tab switcher's shortcuts: ⌃Tab, ⌃⇧Tab and their every-space forms.
     public static let switcherActions: Set<String> = ["recentTab", "recentTabBackward", "recentTabAllSpaces",
                                                       "recentTabAllSpacesBackward"]

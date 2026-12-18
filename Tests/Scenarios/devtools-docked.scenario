@@ -1,7 +1,6 @@
-# DevTools on the Chromium engine work as they did on CEF (and as in Chrome): the frontend docks in
-# the card, inside the main window, and the page sits where it leaves room, so the frontend has its
-# close button, its dock menu and its splitter; its keys are the page's, so ⌥⌘I closes them from
-# inside DevTools too. Up to engine -17 the frontend was a window of its own beside the page, over the
+# DevTools work as in Chrome: the frontend docks in the card, inside the main window, and the page sits
+# where it leaves room, so the frontend has its close button, its dock menu and its splitter; its keys
+# are the page's, so ⌥⌘I closes them from inside DevTools too. Up to engine -17 the frontend was a window of its own beside the page, over the
 # shell's white dock, and believed itself undocked: no close button, no dock menu, the page squeezed
 # by the shell's split, and ⌥⌘I typed in it went to Chrome's hidden DevTools window instead of Cra.
 budget rss=900 stalls50=40

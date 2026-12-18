@@ -63,4 +63,22 @@ struct CommandBarShortcutTests {
             #expect(!CommandBarShortcut.closesBarAtOnce(action: id, openBefore: true))
         }
     }
+
+    /// ⌘T with the ⌘T bar open over the page closes it, as Arc 1.178.2's second ⌘T does (#2010). Cra opened it again.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2010"))
+    func aSecondCommandTClosesTheBar() {
+        #expect(CommandBarShortcut.newTabClosesBar(openMode: .newTab, overPage: true))
+    }
+
+    /// Everything else ⌘T does stays as it was: it opens the bar when none is open, over a ⌘L bar it opens the ⌘T one
+    /// (not measured in Arc), and a bar that isn't Arc's bar over the page keeps it: the home page's search with New tab
+    /// opens ▸ Home Page (Dia's New Tab, where ⌘T is the page's), and the bar typing in the sidebar opened.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2010"))
+    func commandTOtherwiseOpensTheBar() {
+        #expect(!CommandBarShortcut.newTabClosesBar(openMode: nil, overPage: true))
+        #expect(!CommandBarShortcut.newTabClosesBar(openMode: nil, overPage: false))
+        #expect(!CommandBarShortcut.newTabClosesBar(openMode: .editURL, overPage: true))
+        #expect(!CommandBarShortcut.newTabClosesBar(openMode: .newTab, overPage: false))
+        #expect(!CommandBarShortcut.newTabClosesBar(openMode: .editURL, overPage: false))
+    }
 }

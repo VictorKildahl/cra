@@ -4,7 +4,7 @@ import Foundation
 /// of its own: it asks the space's profile's Chromium history (ArcCore's `searchHistory:` with a text,
 /// a maximum and a matching algorithm). Cra's bar searched only history.json, which keeps the newest
 /// 5,000 pages, so most of a long history never came up. Now each keystroke also asks the profile's
-/// Chromium history (CraCEFRuntime.searchHistory), and the pages history.json doesn't have are ranked
+/// Chromium history (CraEngineRuntime.searchHistory), and the pages history.json doesn't have are ranked
 /// with its rows. The engine keeps that history whole: it no longer deletes visits after 90 days
 /// (engine/chromium/patches/cra-history-no-expiry.patch).
 public enum ChromiumHistorySearch {

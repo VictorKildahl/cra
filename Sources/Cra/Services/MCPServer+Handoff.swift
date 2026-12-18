@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 extension MCPServer {
     var waitingHandoffTabs: Set<UUID> { handoffs.waitingTabs() }

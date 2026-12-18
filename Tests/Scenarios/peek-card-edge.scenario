@@ -1,0 +1,30 @@
+# promise: #2005
+# A Peek's card has Arc's soft shadow and no line round it (giladgd, #2005). The window server's shadow drew a black line
+# round the card, and a white one inside it over a dark page; the card now casts its shadow from the dim panel behind
+# it (PeekLayout.shadowRadius, shadowOpacity, shadowDrop), on the card's own frame wherever the window takes it, and
+# none while the card is out of sight in a swipe.
+budget rss=1200 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "peekInEveryTab": true}
+cra://open?url=${PAGE}?n=under
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek'))","userGesture":true}
+expect-log peek: from
+wait 2
+cra://debug?peekShadow=open
+expect-log peek shadow open: system=0 drawn=\d+x\d+ off the card by -?0\.0,-?0\.0 radius 4\.0 opacity 0\.33 drop 0\.0$
+# The window grows: the card and its shadow move together.
+cra://debug?windowSize=1300x860
+wait 2
+cra://debug?peekShadow=resized
+expect-log peek shadow resized: system=0 drawn=\d+x\d+ off the card by -?0\.0,-?0\.0 radius 4\.0
+# Mid-swipe the card's picture moves and the card waits unseen: no shadow left where the card was.
+cra://debug?peekSwipe=away&fingers=right&points=90&lift=0
+wait 0.5
+cra://debug?peekShadow=swiping
+expect-log peek shadow swiping: system=0 drawn=none$
+cra://debug?peekSwipe=back&fingers=left&points=90&begin=0
+wait 1.5
+cra://debug?peekShadow=back
+expect-log peek shadow back: system=0 drawn=\d+x\d+ off the card by -?0\.0,-?0\.0
+reject-log fault:

@@ -1,6 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// cra://debug, part 2 of 6 (AppDelegate.handleInternalURL runs them in order). One long case,
@@ -281,7 +281,7 @@ extension AppDelegate {
         // chromiumHistory=<word>: what the Default profile's Chromium history (HistoryTabHelper's) holds for the
         // pages whose address has that word, as "address ⟨title⟩ visits=n", newest first.
         if let word = dict["chromiumHistory"] {
-            CraCEFRuntime.searchHistory(word, profilePath: nil, maxCount: 20) { rows in
+            CraEngineRuntime.searchHistory(word, profilePath: nil, maxCount: 20) { rows in
                 let pages = rows.map { "\($0["url"] as? String ?? "?") ⟨\($0["title"] as? String ?? "")⟩ visits=\($0["visitCount"] as? Int ?? -1)" }
                 CraLog.note("chromium history \(word): \(pages.isEmpty ? "none" : pages.joined(separator: " | "))")
             }
@@ -549,7 +549,7 @@ extension AppDelegate {
             let profile = dict["profile"] ?? store.profileDirectoryName(space: main.focusedSpace.id)
             if let e = ExtensionStore.shared.entries.first(where: { $0.extensionID == id }) { ExtensionsMenu.remove(e, profile: profile) }
             // Chromium's own record of the profile's extensions, and Cra's list.
-            let chromium = CraCEFRuntime.extensionSettings(forProfile: ExtensionStore.profilePath(profile))?.contains(id) == true
+            let chromium = CraEngineRuntime.extensionSettings(forProfile: ExtensionStore.profilePath(profile))?.contains(id) == true
             let cra = ExtensionStore.shared.entries.contains { $0.extensionID == id }
             CraLog.note("extension remove \(id.prefix(8)): in chromium=\(chromium ? 1 : 0) in cra=\(cra ? 1 : 0)")
             return true
@@ -558,28 +558,28 @@ extension AppDelegate {
         // or not the profile has it (crash-extension-remove-other-profile).
         if let id = dict["engineUninstall"] {
             let profile = dict["profile"] ?? "Default"
-            let removed = CraCEFRuntime.responds(to: #selector(CraCEFRuntime.uninstallExtension(_:profilePath:)))
-                && CraCEFRuntime.uninstallExtension(id, profilePath: ExtensionStore.profilePath(profile))
+            let removed = CraEngineRuntime.responds(to: #selector(CraEngineRuntime.uninstallExtension(_:profilePath:)))
+                && CraEngineRuntime.uninstallExtension(id, profilePath: ExtensionStore.profilePath(profile))
             CraLog.note("engine uninstall \(id.prefix(8)) from \(profile): removed=\(removed ? 1 : 0)")
             return true
         }
         // freeWhileZoneMoves=1: a system block freed while the system zone is out of the zone table, as at load
         // (crash-allocator-zone-swap-race).
         if dict["freeWhileZoneMoves"] != nil {
-            let result = CraCEFRuntime.responds(to: #selector(CraCEFRuntime.debugFreeWhileDefaultZoneMoves)) ? CraCEFRuntime.debugFreeWhileDefaultZoneMoves() : "unknown"
+            let result = CraEngineRuntime.responds(to: #selector(CraEngineRuntime.debugFreeWhileDefaultZoneMoves)) ? CraEngineRuntime.debugFreeWhileDefaultZoneMoves() : "unknown"
             CraLog.note("free while zone moves: \(result)")
             return true
         }
         // fileStreamCloseDropped=1: a file stream's close task deleted unrun, as at quit (crash-quit-file-guard).
         if dict["fileStreamCloseDropped"] != nil {
-            let result = CraCEFRuntime.responds(to: #selector(CraCEFRuntime.debugFileStreamCloseDropped)) ? CraCEFRuntime.debugFileStreamCloseDropped() : "unknown"
+            let result = CraEngineRuntime.responds(to: #selector(CraEngineRuntime.debugFileStreamCloseDropped)) ? CraEngineRuntime.debugFileStreamCloseDropped() : "unknown"
             CraLog.note("file stream close dropped: \(result)")
             return true
         }
         // pageHostTabAnimations=<label>: tab animations started in Chrome's (never shown) page-host windows since launch
         // (crash-tab-close-animation).
         if let label = dict["pageHostTabAnimations"] {
-            let count = CraCEFRuntime.responds(to: #selector(CraCEFRuntime.pageHostTabAnimations)) ? "\(CraCEFRuntime.pageHostTabAnimations())" : "unknown"
+            let count = CraEngineRuntime.responds(to: #selector(CraEngineRuntime.pageHostTabAnimations)) ? "\(CraEngineRuntime.pageHostTabAnimations())" : "unknown"
             CraLog.note("page host tab animations \(label): \(count)")
             return true
         }
@@ -843,11 +843,13 @@ extension AppDelegate {
         // windowPicture=<png path>: the front window as the window server shows it, sidebar and page included, for
         // before and after pictures (snapshot= draws layers alone and leaves out text, icons and glass). A process may
         // read its own windows without Screen Recording access.
-        // target=import: the import window instead (#1917); target=settings: the Settings window.
+        // target=import: the import window instead (#1917); target=settings: the Settings window; target=find: the find
+        // bar's own panel (#1812).
         if let out = dict["windowPicture"] {
             let w = switch dict["target"] {
             case "import": main.debugImportWindow
             case "settings": settingsWindow
+            case "find": main.findPanel
             default: main.window
             }
             CraLog.note("window picture: \(WindowPicture.write(w, to: out))")

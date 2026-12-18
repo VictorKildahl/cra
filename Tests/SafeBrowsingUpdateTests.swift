@@ -1,6 +1,6 @@
 import Foundation
 
-/// When the first Safe Browsing list update after a launch goes out (Sources/CraCEF/CraSafeBrowsingUpdate.h, built
+/// When the first Safe Browsing list update after a launch goes out (Sources/CraEngine/CraSafeBrowsingUpdate.h, built
 /// into Chrome's framework by safe-browsing-launch-update.patch). Every Cra shares one API key's daily quota.
 @main
 enum SafeBrowsingUpdateTests {
