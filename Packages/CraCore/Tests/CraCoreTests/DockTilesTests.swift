@@ -69,4 +69,9 @@ struct DockTilesTests {
         #expect(DockTiles.bundleID(of: ["tile-data": "not a dictionary"]) == nil)
         #expect(DockTiles.keepInDockHint.contains("Options ▸ Keep in Dock"), "the Dock's own way, not Cra's")
     }
+
+    /// About's Dock row shows the hint under its name, one line in Settings (SettingsRowFit).
+    @Test func keepInDockHintIsOneShortLine() {
+        #expect(DockTiles.keepInDockHint.count <= 75, "\(DockTiles.keepInDockHint)")
+    }
 }

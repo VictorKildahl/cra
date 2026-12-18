@@ -39,4 +39,12 @@ import Testing
         for status in all { #expect(status.canOpenSettings == fixable.contains(status), "\(status)") }
         #expect(Set(all.map(\.explanation)).count == all.count, "each status says something of its own")
     }
+
+    /// "Enable Max" shows the reason under its name, one line in Settings (SettingsRowFit).
+    @Test func everyExplanationIsOneShortLine() {
+        for status in [Status.available, .off, .preparing, .needsAppleSilicon, .needsAppleSiliconCopy,
+                       .notOfferedToApps, .needsNewerMacOS, .unavailable] {
+            #expect(status.explanation.count <= 75, "\(status): \(status.explanation)")
+        }
+    }
 }

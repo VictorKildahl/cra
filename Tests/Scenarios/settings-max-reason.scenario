@@ -12,5 +12,5 @@ wait 1
 cra://debug?settingsPane=max
 wait 2
 cra://debug?maxReason=open
-expect-log max reason open: in view at .*, Max features run on the Apple Intelligence model that apps use, which Apple doesn’t offer on this Mac yet
+expect-log max reason open: in view at .*, Apple doesn’t offer its model to apps on this Mac yet
 reject-log fault:

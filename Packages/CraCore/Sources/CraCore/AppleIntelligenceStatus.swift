@@ -48,13 +48,13 @@ public enum AppleIntelligenceStatus: Equatable, Sendable {
     /// What Settings ▸ Max says under its features.
     public var explanation: String {
         switch self {
-        case .available: return "Max features run on Apple Intelligence on this Mac, so the model sends nothing anywhere."
-        case .off: return "Max features run on Apple Intelligence, which is off on this Mac."
-        case .preparing: return "Apple Intelligence is still downloading. Max features turn on once it’s ready."
-        case .needsAppleSilicon: return "Max features run on Apple Intelligence, which needs a Mac with Apple silicon."
-        case .needsAppleSiliconCopy: return "Max features run on Apple Intelligence, which the Intel copy of Cra can’t use. Install Cra for Apple silicon from crabrowser.app."
-        case .notOfferedToApps: return "Max features run on the Apple Intelligence model that apps use, which Apple doesn’t offer on this Mac yet. In some regions, Apple Intelligence doesn’t include it."
-        case .needsNewerMacOS: return "Max features run on Apple Intelligence, which needs macOS 26 or later."
+        case .available: return "Runs on Apple Intelligence on this Mac. Nothing leaves it."
+        case .off: return "Apple Intelligence is off on this Mac."
+        case .preparing: return "Apple Intelligence is still downloading."
+        case .needsAppleSilicon: return "Apple Intelligence needs a Mac with Apple silicon."
+        case .needsAppleSiliconCopy: return "This Intel copy of Cra can’t use it. Get Cra for Apple silicon."
+        case .notOfferedToApps: return "Apple doesn’t offer its model to apps on this Mac yet."
+        case .needsNewerMacOS: return "Apple Intelligence needs macOS 26 or later."
         case .unavailable: return "Apple Intelligence isn’t available right now."
         }
     }

@@ -4117,7 +4117,7 @@
 #1962  Tests/Scenarios/onboarding-no-dock-restart.scenario  6f449d8ef99a
 #1964  Packages/CraCore/Tests/CraCoreTests/MaxMasterSwitchTests.swift::enableMaxSaysWhyMaxCantTurnOn  24162dc51003
 #1964  Packages/CraCore/Tests/CraCoreTests/MaxMasterSwitchTests.swift::withAppleIntelligenceTheFooterSaysWhereItRuns  46843aca2f6f
-#1964  Tests/Scenarios/settings-max-reason.scenario  5025255116b0
+#1964  Tests/Scenarios/settings-max-reason.scenario  3806a08b4a86
 #1971  Packages/CraCore/Tests/CraCoreTests/ArcMenuTonesTests.swift::lightShortcutsTakeTheSpacesDarkestShade  7675588693d1
 #1971  Packages/CraCore/Tests/CraCoreTests/ArcThemeDataTests.swift::lightSubtitleIsWhiteMixedWithShadedDark  d1cea3ee7091
 #1971  Tests/Scenarios/plus-menu-shortcut-light.scenario  29e95bb3e9f5
