@@ -78,13 +78,18 @@ public enum FolderShareLink {
     /// puts the picks in a folder link of their own with that title, so the site's page opens it as
     /// it opens a shared folder. Each pick shares the page
     /// it is on now, as Copy URLs does (without trackers), under the name the sidebar shows; a pick
-    /// that isn't a web page is left out.
-    public static func picked(_ items: [SidebarItem]) -> Folder {
-        let links: [Node] = items.compactMap { item in
+    /// that isn't a web page is left out. A picked folder (#1972) goes in as a folder of its own, as Share Folder… shares
+    /// it (`children`), and counts as one item.
+    public static func picked(_ items: [SidebarItem], children: (UUID) -> [SidebarItem] = { _ in [] }) -> Folder {
+        let nodes: [Node] = items.compactMap { item in
+            if item.isFolder {
+                let inner = nodes(under: item.id, children: children)
+                return inner.isEmpty ? nil : .folder(title: clip(item.title ?? "") ?? "Folder", items: inner)
+            }
             guard let tab = item.tab, let url = webURL(CleanURL.withoutTrackers(tab.liveItemURL ?? tab.url)) else { return nil }
             return .link(title: clip(item.displayTitle) ?? URL(string: url)?.host ?? url, url: url)
         }
-        return Folder(title: "\(links.count) Items", items: links)
+        return Folder(title: "\(nodes.count) Items", items: nodes)
     }
 
     // MARK: The link

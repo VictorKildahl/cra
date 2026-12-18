@@ -2512,6 +2512,8 @@ struct FolderRowModel: Equatable {
     var icon = GroupIcon.folder
     var iconImage: NSImage? = nil
     var iconFlip = false
+    /// Picked with ⌘/⇧-click (#1972): Arc draws the picked folder's fill.
+    var picked = false
 }
 
 final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
@@ -2610,7 +2612,10 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     override var fillLeading: CGFloat { CGFloat(model?.depth ?? 0) * CraMetrics.indent }
     var iconRect: NSRect { favicon?.frame ?? glyph.frame }
     var debugTurnAnimation: CAAnimation? { glyph.debugTurnAnimation }
-    override func baseFill() -> NSColor { isHovered ? colors.hoverFill : .clear }
+    override func baseFill() -> NSColor {
+        if model?.picked == true { return colors.selectedFill }
+        return isHovered ? colors.hoverFill : .clear
+    }
     override var previewFolderID: UUID? {
         guard let m = model, !m.expanded, !m.editing, m.tabCount > 0 else { return nil }
         return m.id
@@ -2813,6 +2818,12 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
             list.store.setExpanded(m.id, FolderPeek.clickOpens(expanded: m.expanded), window: list.ui.windowID)
             return
         }
+        // ⌘ and ⇧ pick the folder with tabs and other folders, as in Arc; it stays open or closed (#1972).
+        if !m.live, let range = SidebarRowPicks.picks(command: event.modifierFlags.contains(.command), shift: event.modifierFlags.contains(.shift)) {
+            toggledAt = nil
+            list.ui.pick(m.id, range: range, in: list.store)
+            return
+        }
         // The pair's first click toggled this folder only if it came within the double-click interval.
         let firstToggled = toggledAt.map { event.timestamp - $0 <= NSEvent.doubleClickInterval } ?? false
         // Only a quick pair on the name renames (#1087): two slower clicks open and close the folder.
@@ -2874,6 +2885,8 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
 
     override func contextMenu(at point: NSPoint) -> NSMenu? {
         guard let m = model, let list, let item = list.store.item(m.id) else { return nil }
+        // One of several picks: the menu for all of them, as on a picked tab (#1972).
+        if list.closeGroup(for: m.id).count > 1 { return SidebarMenus.picked(list.ui.group(for: m.id, in: list.store), clicked: m.id, list: list) }
         return item.isLiveFolder ? SidebarMenus.liveFolder(item, list: list) : SidebarMenus.folder(item, list: list)
     }
 

@@ -670,9 +670,12 @@ extension AppDelegate {
             }
             return true
         }
-        // picks=<label>: "picks <label>: <n>[ <url>, …]", the tabs picked with ⌘/⇧-click now, by address (PicksAfterDrop).
+        // picks=<label>: "picks <label>: <n>[ <url>, …]", the tabs picked with ⌘/⇧-click now, by address (PicksAfterDrop),
+        // and a picked folder as "folder:<name>" (#1972).
         if let label = dict["picks"] {
-            let urls = main.sidebarUI.multiSelection.compactMap { store.item($0)?.tab?.url }.sorted()
+            let urls = main.sidebarUI.multiSelection.compactMap { id in
+                store.item(id).flatMap { $0.isFolder ? "folder:\($0.title ?? "")" : $0.tab?.url }
+            }.sorted()
             CraLog.note("picks \(label): \(urls.count)" + (urls.isEmpty ? "" : " " + urls.joined(separator: ", ")))
             return true
         }

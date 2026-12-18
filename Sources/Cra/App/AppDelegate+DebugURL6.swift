@@ -831,9 +831,11 @@ extension AppDelegate {
             target.testSpaceMenu(label: label)
             return true
         }
-        // tabMenu=<n>[&label=][&run=<row>]: the n-th listed tab's menu, see testTabMenu (#600).
+        // tabMenu=<n>[&label=][&run=<row>][&keep=1]: the n-th listed tab's menu, see testTabMenu (#600); keep=1 with the
+        // picks kept (#1972).
         if let n = dict["tabMenu"].flatMap(Int.init) {
-            main.testTabMenu(n, label: dict["label"] ?? "\(n)", run: dict["run"], icons: dict["icons"] == "1", show: dict["show"].flatMap(Double.init))
+            main.testTabMenu(n, label: dict["label"] ?? "\(n)", run: dict["run"], icons: dict["icons"] == "1", show: dict["show"].flatMap(Double.init),
+                             keepPicks: dict["keep"] == "1")
             return true
         }
         // splitMenu=<n>[&label=][&run=<row>]: the n-th split row's menu, from the top (#600).
@@ -841,9 +843,9 @@ extension AppDelegate {
             main.testTabMenu(n, label: dict["label"] ?? "\(n)", run: dict["run"], split: true)
             return true
         }
-        // folderMenu=<n>[&label=][&run=<row>]: the n-th visible folder's menu (#662).
+        // folderMenu=<n>[&label=][&run=<row>][&keep=1]: the n-th visible folder's menu (#662); keep=1 with the picks kept (#1972).
         if let n = dict["folderMenu"].flatMap(Int.init) {
-            main.testTabMenu(n, label: dict["label"] ?? "\(n)", run: dict["run"], folder: true)
+            main.testTabMenu(n, label: dict["label"] ?? "\(n)", run: dict["run"], folder: true, keepPicks: dict["keep"] == "1")
             return true
         }
         // groupMenu=<n>[&label=][&run=<row>]: the n-th visible Tidy Tabs header's menu.

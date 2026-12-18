@@ -734,7 +734,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                     liveBusy: refreshing.contains(item.id), liveWarning: item.liveFolder.flatMap(LiveFolderText.warning),
                     liveHelp: LiveFolderText.refreshHelp(item.liveFolder), liveIcon: item.liveFolder.flatMap { LiveFolderPluginStore.shared.entry(for: $0)?.icon },
                     symbol: look.pick, replacesFolder: look.replacesFolder, cards: cards, color: row.color,
-                    icon: icon.icon, iconImage: icon.image, iconFlip: icon.flip))
+                    icon: icon.icon, iconImage: icon.image, iconFlip: icon.flip, picked: picks.contains(item.id)))
             case .tab:
                 guard let tab = item.tab else { return nil }
                 let selected = row.selected, pinned = row.pinned
@@ -3211,7 +3211,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         let pinnedFrame = restRows == nil ? self.pinnedFrame : restPinnedFrame
         let todayFrame = restRows == nil ? self.todayFrame : restTodayFrame
         let group = ui.group(for: id, in: store)
-        let isTab = store.item(id)?.isTab == true
+        // A picked folder among the dragged rows makes no split (#1972): only tabs go into one.
+        let isTab = store.item(id)?.isTab == true && group.allSatisfy { store.item($0)?.isTab == true }
         let combines = id != SidebarListDrop.link
         let half = CraMetrics.rowSpacing / 2
         var target: SidebarListDrop.Target?
@@ -3226,7 +3227,8 @@ final class SpaceListView: NSView, NSDraggingSource {
             let middle = (0.25..<0.75).contains(f)
             let before = SidebarListDrop.Target.insert(parent: parent, index: r.index)
             let after = SidebarListDrop.Target.insert(parent: parent, index: r.index + 1)
-            if group.contains(rid) || isInside(rid, id) {
+            // Inside a dragged folder too, a picked one's as well (#1972).
+            if group.contains(rid) || group.contains(where: { isInside(rid, $0) }) {
                 target = nil
                 overOwn = true
             } else if item.isFolder {
@@ -3279,7 +3281,7 @@ final class SpaceListView: NSView, NSDraggingSource {
 
         // Dropping next to itself, or a folder into itself, changes nothing.
         if case .insert(let parent, let index)? = target {
-            if parent == id || isInside(parent, id) {
+            if group.contains(where: { parent == $0 || isInside(parent, $0) }) {
                 target = nil
             } else if group.count == 1, store.item(id)?.parentID == parent, let old = store.item(parent)?.children.firstIndex(of: id), index == old || index == old + 1 {
                 target = nil

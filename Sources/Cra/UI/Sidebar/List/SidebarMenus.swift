@@ -333,12 +333,15 @@ enum SidebarMenus {
         let store = list.store, ui = list.ui, actions = list.actions
         let menu = menu()
         let tabs = ids.compactMap { id in store.item(id)?.tab.map { (id, $0) } }
+        let folders = ids.filter { store.item($0)?.isFolder == true }
+        // Copy Links and Share take a picked folder's tabs too (#1972).
+        let links = ids.flatMap { id in store.item(id)?.isFolder == true ? store.tabs(under: id).compactMap(\.tab) : store.item(id)?.tab.map { [$0] } ?? [] }
         let picks = PickedTabsMenu.Picks(count: ids.count, anyEasel: tabs.contains { Easel.id(fromURL: $0.1.url) != nil },
                                          clickedInToday: !store.isPinned(clicked),
                                          allMuted: !tabs.isEmpty && tabs.allSatisfy { $0.1.muted },
                                          anySound: tabs.contains { $0.1.muted || ui.audibleTabIDs.contains($0.0) },
                                          anyInSplit: ids.contains { store.splitContaining($0) != nil },
-                                         paneLimit: store.splitPaneLimit, cards: store.settings.folderCards)
+                                         paneLimit: store.splitPaneLimit, cards: store.settings.folderCards, anyFolder: !folders.isEmpty)
         for (i, section) in PickedTabsMenu.shown(for: picks).enumerated() {
             if i > 0 { menu.addItem(.separator()) }
             for row in section {
@@ -346,14 +349,14 @@ enum SidebarMenus {
                 switch row {
                 case "copyLinks":
                     // What ⇧⌘C copies with tabs picked (#322): each link without trackers, one per line.
-                    add(menu, title) {
-                        copy(CleanURL.links(tabs.map { $0.1.url }))
+                    add(menu, title, enabled: !links.isEmpty) {
+                        copy(CleanURL.links(links.map(\.url)))
                         actions.showToast("Copied item links")
                     }
                 case "share":
                     // Arc's Share N Items… copied an arc.net folder link ("Copied Folder URL"); Cra's link
                     // carries the picks after its #, as Share Folder… does (FolderShareLink, #357).
-                    let link = FolderShareLink.url(for: FolderShareLink.picked(ids.compactMap(store.item)))
+                    let link = FolderShareLink.url(for: FolderShareLink.picked(ids.compactMap(store.item)) { store.children(of: $0) })
                     add(menu, title, enabled: link != nil) {
                         guard let link else { return }
                         confirmShare(over: list.window) {
@@ -403,11 +406,14 @@ enum SidebarMenus {
                     }
                 case "archive":
                     // Arc archives every pick, pinned ones too, without asking; a Today tab goes as ⌘W does, and on cards
-                    // takes a group whose last tab it is, as ⌘W over the picks does.
+                    // takes a group whose last tab it is, as ⌘W over the picks does. With folders picked it is Delete: each
+                    // folder goes as its Delete Folder does, its tabs archived (#1972).
                     add(menu, title) {
                         let open = store.selectedTabID(window: ui.windowID)
                         let cards = store.settings.folderCards
-                        for id in ids.filter({ $0 != open }) + ids.filter({ $0 == open }) {
+                        for id in folders { store.deleteFolder(id) }
+                        let tabIDs = ids.filter { !folders.contains($0) && store.item($0) != nil }
+                        for id in tabIDs.filter({ $0 != open }) + tabIDs.filter({ $0 == open }) {
                             if store.isPinned(id) {
                                 store.archiveTab(id, reason: .manual)
                             } else if cards {

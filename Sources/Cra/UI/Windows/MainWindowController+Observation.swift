@@ -510,7 +510,7 @@ extension MainWindowController {
     /// from a group's swatches (Open folders on cards), as a click on it does; `run=Color custom` presses the ring after
     /// them, which opens its picker beside the group.
     func testTabMenu(_ n: Int, label: String, run: String?, icons: Bool = false, split: Bool = false, folder: Bool = false, group: Bool = false,
-                     show: TimeInterval? = nil) {
+                     show: TimeInterval? = nil, keepPicks: Bool = false) {
         let kind = group ? "group menu" : folder ? "folder menu" : split ? "split menu" : "tab menu"
         func rows(in v: NSView) -> [SidebarRowView] {
             if let r = v as? TabRowView, !split, !folder, !group { return [r] }
@@ -537,7 +537,8 @@ extension MainWindowController {
             row = listed.indices.contains(n - 1) ? found.first { ($0 as? TabRowView)?.model?.id == listed[n - 1] } : nil
         }
         guard let row else { CraLog.note("\(kind) \(label): no row \(n)"); return }
-        sidebarUI.clearPicks()
+        // keep=1: the menu of picked rows, as a right-click on one of them opens it (#1972).
+        if !keepPicks { sidebarUI.clearPicks() }
         // A folder's or a group's menu opens as a right-click at the row's middle opens it, so the row keeps where its
         // menu opened (SidebarRowView.menuPoint), which the ring's picker's Back opens it at again.
         let menu: NSMenu?

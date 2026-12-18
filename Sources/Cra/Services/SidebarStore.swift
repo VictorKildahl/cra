@@ -789,24 +789,34 @@ extension SidebarStore {
     /// sight are rows too, the same FolderPeek.shown as the sidebar (#1031); off, a closed
     /// folder adds none, as before.
     func listedTabIDs(in spaceID: UUID, window: UUID? = nil) -> [UUID] {
+        pickableRows(in: spaceID, window: window).filter { !$0.folder }.map(\.id)
+    }
+
+    /// The rows a ⌘/⇧-click picks (SidebarRowPicks, #1972), in sidebar order: `listedTabIDs`' tab rows and the folder rows
+    /// of Pinned and Today, open or closed. A live folder isn't one: its tabs are the service's.
+    func pickableRows(in spaceID: UUID, window: UUID? = nil) -> [SidebarRowPicks.Row] {
         guard let space = spaces[spaceID] else { return [] }
-        var out: [UUID] = []
+        var out: [SidebarRowPicks.Row] = []
         let showsLoaded = settings.showLoadedTabsInClosedFolders
-        func walk(_ id: UUID) {
+        func walk(_ id: UUID, pinned: Bool) {
             for c in children(of: id) {
                 if c.isTab {
-                    out.append(c.id)
-                } else if c.isFolder, isExpanded(c.id, window: window) {
-                    walk(c.id)
-                } else if c.isFolder, showsLoaded {
+                    out.append(.init(id: c.id, pinned: pinned))
+                    continue
+                }
+                guard c.isFolder else { continue }
+                if !c.isLiveFolder { out.append(.init(id: c.id, pinned: pinned, folder: true)) }
+                if isExpanded(c.id, window: window) {
+                    walk(c.id, pinned: pinned)
+                } else if showsLoaded {
                     out += FolderPeek.shown(peeked: peekedTabs(in: c.id, window: window).map(\.id), showsLoaded: true, isLoaded: hasPage) {
                         tabs(under: c.id).map(\.id)
-                    }
+                    }.map { .init(id: $0, pinned: pinned) }
                 }
             }
         }
-        walk(space.pinnedContainerID)
-        walk(space.todayContainerID)
+        walk(space.pinnedContainerID, pinned: true)
+        walk(space.todayContainerID, pinned: false)
         return out
     }
 
@@ -2849,8 +2859,8 @@ extension SidebarStore {
         }
     }
 
-    /// The folders an item sits in, outermost first.
-    private func folderChain(of id: UUID) -> [UUID] {
+    /// The folders an item sits in, outermost first (SidebarRowPicks.acted, #1972).
+    func folderChain(of id: UUID) -> [UUID] {
         var out: [UUID] = []
         var p = items[id]?.parentID
         while let pid = p, let parent = items[pid] {
