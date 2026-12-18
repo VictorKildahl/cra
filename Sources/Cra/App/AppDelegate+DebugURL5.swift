@@ -940,10 +940,8 @@ extension AppDelegate {
             return true
         }
         if let f = dict["folderPreview"] {
-            if let id = UUID(uuidString: f) { SpaceListView.debugFolderPreview(id, ui: main.sidebarUI) } else {
-                FolderPreviewController.shared.preview?.debugPointer(onRow: -1)
-                FolderPreviewController.shared.close()
-            }
+            if let id = UUID(uuidString: f) { SpaceListView.debugFolderPreview(id, ui: main.sidebarUI) }
+            else { FolderPreviewController.shared.debugClose() }
             return true
         }
         if let t = dict["expandFolder"] {

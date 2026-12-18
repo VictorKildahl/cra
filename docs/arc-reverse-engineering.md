@@ -3175,6 +3175,10 @@ Request from a Cra user (DM, 31 Oct): "the split tabs being pinned, I also need 
 - [O live] Timing: the folder row turns hovered, the preview starts 0.45 s later and is in after ~90 ms (opacity
   plus scale from ~0.85 about the middle of its left edge); leaving folder and preview fades it out within
   ~40 ms over ~80 ms.
+- [O live, Arc 1.177, 18 Dec 2026] Repeated 2x captures on a 120 Hz display, aligned to the pointer event,
+  put the visible motion near 100 ms in each direction. At each sampled frame, scale follows
+  `0.8 + 0.2 × opacity` around the midpoint of the left edge. An ease-in-out curve fits both directions.
+  The animation starts around 430 ms after entering the folder and 125 ms after leaving it, including render latency.
 - [O live] Geometry (2x captures, sidebar 300): 240 pt wide, 4 pt right of the sidebar, centred on the folder
   row and kept 18 pt inside the window (so a folder near the top gets a preview at y 18); height
   53 + 45 × rows, at most 320 (6+ rows scroll; one row = 98). 10 pt corners, 0.5 pt grey (~58) outline and a 0.5 pt
