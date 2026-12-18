@@ -61,6 +61,7 @@ final class BoostRowCell: NSView, NSTextFieldDelegate {
     override var isFlipped: Bool { true }
 
     func show(_ b: Boost, icon image: NSImage?, ink: NSColor, hoverFill: NSColor, tint: NSColor, knob: NSColor) {
+        let sameBoost = boost?.id == b.id
         boost = b
         self.ink = ink
         self.hoverFill = hoverFill
@@ -71,7 +72,7 @@ final class BoostRowCell: NSView, NSTextFieldDelegate {
         title.textColor = ink.withAlphaComponent(0.85)
         detail.stringValue = b.host
         detail.textColor = ink.withAlphaComponent(0.5)
-        toggle.set(on: b.enabled, tint: tint, knob: knob, ink: ink)
+        toggle.set(on: b.enabled, tint: tint, knob: knob, ink: ink, sameBoost: sameBoost)
         setAccessibilityLabel("\(b.name), \(b.host)\(b.enabled ? "" : ", off")")
         refresh()
         needsLayout = true
@@ -200,16 +201,48 @@ private final class BoostSwitch: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func set(on: Bool, tint: NSColor, knob color: NSColor, ink: NSColor) {
+    func set(on: Bool, tint: NSColor, knob color: NSColor, ink: NSColor, sameBoost: Bool) {
+        let changed = self.on != on
+        let animate = changed && sameBoost && window != nil && !isHiddenOrHasHiddenAncestor && !ReduceMotion.isOn
+        let oldX = knob.presentation()?.position.x ?? knob.position.x
+        let oldFill = layer?.presentation()?.backgroundColor ?? layer?.backgroundColor
         self.on = on
-        layer?.backgroundColor = (on ? tint : ink.withAlphaComponent(0.16)).cgColor
+        let fill = (on ? tint : ink.withAlphaComponent(0.16)).cgColor
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer?.backgroundColor = fill
         knob.backgroundColor = color.cgColor
-        setAccessibilityValue(on)
+        CATransaction.commit()
         needsLayout = true
+        if !bounds.isEmpty { layoutSubtreeIfNeeded() }
+        if changed || !sameBoost {
+            knob.removeAnimation(forKey: "position.x")
+            layer?.removeAnimation(forKey: "backgroundColor")
+        }
+        if animate {
+            animateChange(on: knob, key: "position.x", from: oldX, to: knob.position.x)
+            if let layer, let oldFill {
+                animateChange(on: layer, key: "backgroundColor", from: oldFill, to: fill)
+            }
+        }
+        setAccessibilityValue(on)
+    }
+
+    private func animateChange(on layer: CALayer, key: String, from: Any, to: Any) {
+        let animation = CABasicAnimation(keyPath: key)
+        animation.fromValue = from
+        animation.toValue = to
+        animation.duration = 0.15
+        animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        layer.add(animation, forKey: key)
     }
 
     override func layout() {
         super.layout()
+        guard !bounds.isEmpty else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
         layer?.cornerRadius = bounds.height / 2
         let d = bounds.height - 4
         knob.cornerRadius = d / 2
