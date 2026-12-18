@@ -4141,6 +4141,7 @@
 #2000  Packages/CraCore/Tests/CraCoreTests/ToolbarAddressTextTests.swift::anAddressWithoutTheHostReadsWhole  fe72d5160756
 #2000  Packages/CraCore/Tests/CraCoreTests/ToolbarAddressTextTests.swift::offReadsTheHostOnly  f66e3e9c5957
 #2000  Packages/CraCore/Tests/CraCoreTests/ToolbarAddressTextTests.swift::onReadsTheWholeAddress  0578725a780a
+#2000  Tests/Scenarios/toolbar-full-url.scenario  fe1a1dd66130
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
