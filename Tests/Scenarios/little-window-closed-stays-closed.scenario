@@ -1,3 +1,4 @@
+# promise: #2007
 # A closed Little Window kept the engine's page window as a child. When Chromium later showed or let go of that page
 # window, AppKit put the closed window back on screen: a blank Little Window behind the browser window, alive for as long
 # as Cra ran, with its views and its full-size window for the window server to draw. One more for each Little Window or
