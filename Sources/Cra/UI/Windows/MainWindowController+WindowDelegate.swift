@@ -97,6 +97,7 @@ extension MainWindowController {
         updateFullscreenLayout(.becameKey)
         if let host = browsers.visibleRuntime?.hostWindow { ChromiumPageFocus.focus(host) }
         refreshMaterialActive()
+        drawnShadow?.place()
         raiseOverlayPanelsIfBack()
         // Cra came forward for a press on Picture in Picture's window only (#741): this window is still behind the app in
         // use, and an automatic Picture in Picture's video stays out.
@@ -132,6 +133,7 @@ extension MainWindowController {
     func windowDidResignKey(_ notification: Notification) {
         if (notification.object as? NSWindow) === window {
             if let host = browsers.visibleRuntime?.hostWindow { ChromiumPageFocus.blur(host) }
+            drawnShadow?.place()
             leaveIfCovered()
             startCoverageRecheck()
         }
