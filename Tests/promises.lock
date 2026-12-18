@@ -4134,6 +4134,8 @@
 #1972  Tests/Scenarios/sidebar-pick-folders.scenario  b4ceb28209ec
 #1975  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupPlacementTests.swift::aPeeksPageHangsItsPopupFromTheBrowserWindowBehindIt  3564999dc3a0
 #1975  Tests/Scenarios/peek-pin-popup.scenario  379bd18b41b2
+#1984  Packages/CraCore/Tests/CraCoreTests/ThemeEditorRevealTests.swift::besideACardItStaysOnTheScreen  11934855a4fb
+#1984  Tests/Scenarios/theme-editor-spaces-card-on-screen.scenario  c0ee29902504
 #1987  Packages/CraCore/Tests/CraCoreTests/ExtensionSearchControlTests.swift::kagiSearchExtensionSetsTheEngine  2bd365070486
 #1987  Packages/CraCore/Tests/CraCoreTests/ExtensionSearchControlTests.swift::onlyEnabledLatestWins  2498aa44e6a8
 #1987  Tests/Scenarios/search-engine-extension-turn-off.scenario  a84579851614
