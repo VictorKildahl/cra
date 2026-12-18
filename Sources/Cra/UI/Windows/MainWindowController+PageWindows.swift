@@ -1513,8 +1513,10 @@ extension MainWindowController {
         applyPeekVeil(animated: false)
     }
 
-    /// cra://debug?peekShown: the page behind a Peek as it is set now (the peek-backdrop scenario): its fade, and how far
-    /// the card and its ground sit in at the sides and at the top and bottom ("inset=9.0,9.0", #1826).
+    /// cra://debug?peekShown: the page behind a Peek as it is set now (the peek-backdrop scenario): its fade, how far
+    /// the card sits in at the sides and at the top and bottom ("inset=9.0,9.0", #1826), and the holes the window's
+    /// blur has under its cards (ShellView.refreshBackdropCutout): none while the page is faded, so it fades over the
+    /// window's own backdrop.
     func peekBackdropShown() -> String {
         func inset(_ v: NSView?) -> String {
             let i = v?.layer.map(PeekTransition.inset(of:)) ?? .zero
@@ -1523,9 +1525,8 @@ extension MainWindowController {
         let content = shell.contentContainer
         // Pages in their own windows (DevTools docked, or CRA_EMBED_PAGES=0); embedded ones go with the content.
         let pages = browsers.runtimes.values.compactMap(\.hostWindow).filter { $0.parent === window && !EmbeddedPages.isHost($0) }
-        let ground = shell.peekGroundInset.map { String(format: "%.1f,%.1f", $0.width, $0.height) } ?? "none"
-        return String(format: "veiled=%d alpha=%.2f inset=%@ ground=%@ windows=%@", peekVeil.isOn ? 1 : 0, content.alphaValue, inset(content),
-                      ground, pages.map { String(format: "%.2f@", $0.alphaValue) + inset($0.contentView) }.joined(separator: ","))
+        return String(format: "veiled=%d alpha=%.2f inset=%@ holes=%d windows=%@", peekVeil.isOn ? 1 : 0, content.alphaValue, inset(content),
+                      shell.backdropHoles.count, pages.map { String(format: "%.2f@", $0.alphaValue) + inset($0.contentView) }.joined(separator: ","))
     }
 
     /// Expand from a Peek (#1827): the page, now the tab's, swells a little in its card and settles, Arc's slight
@@ -1551,18 +1552,23 @@ extension MainWindowController {
         }
     }
 
-    /// The page behind, its card's ground and any page windows to the Peek's look: on Arc's springs (`animated`), else
-    /// at once (a Peek parked or ended, the window resized: the inset holds at 9 pt whatever the size).
+    /// The page behind and any page windows to the Peek's look: on Arc's springs (`animated`), else at once (a Peek
+    /// parked or ended, the window resized: the inset holds at 9 pt whatever the size).
+    ///
+    /// The page fades over the window's own backdrop, the theme as the sidebar shows it, as in Arc 1.178.2: a Peek over
+    /// a black and white page in a yellow space showed 8A8166 and D4D4B5, 30 % of the page over C5B892, the window's
+    /// tan around the card (C8B28D). Cra laid an opaque fill of the theme's first colour under it, which is that colour
+    /// at full strength (a bright yellow there, where the sidebar shows tan or, in dark mode, olive grey).
     func applyPeekVeil(animated: Bool) {
         let look = PeekLayout.backdrop(veiled: peekVeil.isOn, edgeToEdge: shell.fillsWindow)
         let spring = animated ? PeekLayout.backdropSpring(veiled: peekVeil.isOn) : nil
         let content = shell.contentContainer
         let scale = look.scale(of: content.bounds.size)
-        let ground = sidebarUI.shownPalette(of: focusedSpace).gradientColors.first ?? .gray
-        shell.setPeekGround(peekVeil.isOn ? NSColor(ground) : nil, scale: scale, spring: spring)
         let center = CGPoint(x: content.bounds.midX, y: content.bounds.midY)
         PeekTransition.scaleBackdrop(content, around: center, to: scale, spring: spring)
         PeekTransition.fadeBackdrop(content, to: look.alpha, spring: spring)
+        // The blur skips the cards' opaque fills (#1402); faded, they show what is under them, so it covers them again.
+        shell.refreshBackdropCutout()
         // Not a window drawing for releaseHiddenFrames: a child below this one, it stays transparent.
         let pages = browsers.runtimes.filter { !releasingFrames.contains($0.key) }.values.compactMap(\.hostWindow).filter { $0.parent === window }
         if let window {

@@ -51,47 +51,6 @@ final class ShellView: NSView {
     let resizeHandle = ResizeHandleView()
     /// The content area (card minus nothing): holds the pane cards and handles.
     let contentContainer = NSView()
-    /// A Peek fades the page above this fill, even where the material skips blur under an opaque card. The fill
-    /// is the card's own ground: it draws back with the card (#1826: it stayed the content area's full size, so
-    /// the card looked as large as ever and only the page inside it shrank).
-    private let peekGround = NSView()
-    private let peekGroundFill = CALayer()
-    private var peekGroundRelease: DispatchWorkItem?
-    var hasPeekGround: Bool { !peekGround.isHidden }
-
-    func setPeekGround(_ color: NSColor?, scale: CGSize = CGSize(width: 1, height: 1), spring: PeekControlLook.Spring?) {
-        peekGroundRelease?.cancel()
-        peekGroundRelease = nil
-        if let color {
-            peekGround.frame = contentContainer.frame
-            syncPeekGroundFill()
-            peekGroundFill.backgroundColor = color.withAlphaComponent(1).cgColor
-            peekGround.isHidden = false
-        } else if let spring {
-            let release = DispatchWorkItem { [weak self] in self?.peekGround.isHidden = true }
-            peekGroundRelease = release
-            DispatchQueue.main.asyncAfter(deadline: .now() + PeekTransition.settles(spring), execute: release)
-        } else {
-            peekGround.isHidden = true
-        }
-        PeekTransition.scaleBackdrop(peekGround, around: CGPoint(x: peekGround.bounds.midX, y: peekGround.bounds.midY),
-                                     to: scale, spring: spring)
-    }
-
-    private func syncPeekGroundFill(radius: CGFloat? = nil) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        peekGroundFill.frame = peekGround.bounds
-        peekGroundFill.cornerRadius = radius ?? paneCornerRadius
-        CATransaction.commit()
-    }
-
-    /// `cra://debug?peekShown`: how far the card's ground behind a Peek draws in at its sides and at its top and bottom,
-    /// e.g. "9.0,9.0" (#1826); nil without one.
-    var peekGroundInset: CGSize? {
-        guard hasPeekGround, let layer = peekGround.layer else { return nil }
-        return PeekTransition.inset(of: layer)
-    }
     /// Pane cards in pane order (one card, `noTabID`, when nothing is selected).
     private(set) var paneCards: [PaneCardView] = []
     private var handles: [SplitDraggerHandleView] = []
@@ -724,10 +683,6 @@ final class ShellView: NSView {
         vibrancyLift.isHidden = true
         addSubview(vibrancyLift)
         addSubview(backgroundHost)
-        peekGround.wantsLayer = true
-        peekGround.isHidden = true
-        peekGround.layer?.addSublayer(peekGroundFill)
-        addSubview(peekGround)
         contentContainer.wantsLayer = true
         contentContainer.layer?.backgroundColor = NSColor.clear.cgColor
         addSubview(contentContainer)
@@ -1664,7 +1619,6 @@ final class ShellView: NSView {
         }
         let contentFrame = f.content
         contentContainer.frame = contentFrame
-        if hasPeekGround { peekGround.frame = contentFrame; syncPeekGroundFill(radius: f.cornerRadius) }
         if sidebarSide == .right { (window as? CraWindow)?.positionTrafficLights() }
         placeLoadingIndicator(over: contentFrame)
         cardCornerRadius = f.cornerRadius
@@ -1998,7 +1952,6 @@ final class ShellView: NSView {
         let content = SidebarSlidePage.frame(from: s.fromContent, to: s.toContent, progress: p)
         if !sidebarDetached { sidebarHost.frame = SidebarSlidePage.frame(from: s.fromSidebar, to: s.toSidebar, progress: p) }
         contentContainer.frame = content
-        if hasPeekGround { peekGround.frame = content; syncPeekGroundFill() }
         loadingIndicator.frame = loadingIndicatorFrame(over: content)
         layoutContentChildren()
         (window as? CraWindow)?.positionTrafficLights()
