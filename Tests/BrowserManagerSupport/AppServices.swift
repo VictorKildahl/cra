@@ -373,6 +373,8 @@ final class WebKitBrowser: CraBrowser {
     /// Another tab's video went into Picture in Picture (#1309): how many times this page was asked to take its back.
     var leftPictureInPicture = 0
     func leavePictureInPicture() { leftPictureInPicture += 1 }
+    /// The island player's artwork (#2045): the real page fetches it without cookies; here there is nothing to fetch.
+    func fetchArtwork(_ url: URL) async -> Data? { nil }
 }
 /// WebKit's stores (Sources/Cra/Services/WebKit/WebKitStores.swift): here only what was copied in.
 @MainActor

@@ -4196,6 +4196,10 @@
 #2010  Packages/CraCore/Tests/CraCoreTests/CommandBarShortcutTests.swift::commandTOtherwiseOpensTheBar  071a94933052
 #2010  Tests/Scenarios/command-bar-second-cmd-t-closes.scenario  e3c82998715d
 #2021  Tests/Scenarios/settings-close-shortcut-no-tab.scenario  307cd72126be
+#2045  Packages/CraCore/Tests/CraCoreTests/NowPlayingArtworkRouteTests.swift::aDirectDownloadKeepsOnlyA2xxPictureUnder4MB  f81cf95503bd
+#2045  Packages/CraCore/Tests/CraCoreTests/NowPlayingArtworkRouteTests.swift::aWebKitPagesCoverIsFetchedDirectly  906938727e4d
+#2045  Packages/CraCore/Tests/CraCoreTests/NowPlayingArtworkRouteTests.swift::onlyWebAddressesAreFetched  8834d8ef98fb
+#2045  Tests/Scenarios/player-island-webkit.scenario  846ccb725914
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
