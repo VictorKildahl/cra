@@ -155,6 +155,7 @@ extension MainWindowController {
     func startHomeSearch() {
         guard homeSearchWaits else { return }
         guard homeShown else { homeSearchWaits = false; return }
+        takeKeysFromFloatingSidebar()
         // Not in a window behind another app's: opening the search brings Cra forward. A background test instance has no key
         // window and never comes forward.
         guard !commandBar.isOpen, !homeTabBarPending, let window, window.isVisible, window.isKeyWindow || HitchMonitor.background,
@@ -211,6 +212,13 @@ extension MainWindowController {
         // The keys back to the page, unless a click gave them to something else in the window (the sidebar's address
         // edited in place, a rename): the search closing must not take them from it (review, 11 Dec 2026).
         if homeShown, let window, window.isKeyWindow, keysAreFree(in: window) { window.makeFirstResponder(homePage) }
+    }
+
+    /// A click in the floating sidebar makes its panel key. The browser window takes the keys back, so typing reaches the
+    /// home page's search, and the sidebar stays out. A field being edited in the sidebar keeps them.
+    func takeKeysFromFloatingSidebar() {
+        guard let window, let panel = floatingSidebar?.panelWindow, panel.isKeyWindow, !(panel.firstResponder is NSText) else { return }
+        window.makeKey()
     }
 
     /// Nothing in `window` holds the keys but the window itself, the home page or what was its search's field.
