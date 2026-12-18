@@ -2936,6 +2936,9 @@ Library button's hover list (downloads) and its click (the archive) showed diffe
   the 417 pt Library and Arc never has to shrink it. Cra's window goes down to 640 pt: below 926 its Library gives
   way so the page keeps 509, down to 320 pt (a 207 pt list), and follows the window while it resizes (franvz9, #302).
 - [U] Whether Arc lets the Library's edge be dragged (not tried; Cra keeps it fixed). The open animation's exact curve.
+- [O recording, Arc 1.177, 18 Dec 2026] The Media preview grows out of the selected thumbnail and returns to
+  it on close. A still photo takes about 210 ms to open and about 160 ms to close, with the window dimming
+  and undimming during the transition.
 - Esc (`LibraryCloseSource.escape`) leaves the Library in Arc, tried live on Spaces and the other pages.
 - [O] Arc 1.175.0, 3 Dec 2026 (Blank Window, Library on Boosts, a localhost page counting the Esc presses it gets):
   with the page beside the Library holding the keys, Esc goes to the page and the Library stays open, also when the
