@@ -1019,6 +1019,7 @@ enum BrowserManagerLifecycleTests {
                "all-canvas frame reports unpainted so canvas retry runs")
     }
 
+    @MainActor
     private static func snapshotMemoryAndFreshnessCase() async {
         let clock = ManualScheduler()
         let store = SidebarStore()
