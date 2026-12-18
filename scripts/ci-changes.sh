@@ -3,7 +3,8 @@
 # on stdin and prints app=, ios= and arch= true/false lines for $GITHUB_OUTPUT. Tested by Tests/test_ci_workflow.py.
 #   app   the Mac app: anything but tests, the iPhone app and text
 #   ios   the iPhone app builds from iOS/, CraCore and the blocklist (iOS/Cra.xcodeproj)
-#   arch  what can build on one CPU and not the other: the engine, its bridge, the build scripts, the package
+#   arch  what can build on one CPU and not the other: the engine, its bridge, the build scripts, the package, and
+#         a diff that adds or removes #if arch(x86_64|arm64) anywhere (the workflow passes such a file in $ARCH_CODE)
 set -u
 changed=$(cat)
 has() { [ -n "$changed" ] && grep -qE "$1" <<< "$changed"; }
@@ -13,4 +14,6 @@ hasIos() { [ -n "$changed" ] && grep -vE '^Packages/CraCore/Tests/' <<< "$change
 yn() { "$@" && echo true || echo false; }
 echo "app=$(yn hasOther '^(Tests/|Packages/CraCore/Tests/|iOS/|docs/|.*\.md$)')"
 echo "ios=$(yn hasIos '^(iOS/|Packages/CraCore/|resources/blocklist/|scripts/ios-weak-imports\.sh|scripts/check-weak-imports\.sh|scripts/ci-changes\.sh|\.github/workflows/ci\.yml)')"
-echo "arch=$(yn has '^(engine/|Sources/CraCEF/|scripts/build\.sh|scripts/fetch-engine\.sh|scripts/fetch-sparkle\.sh|scripts/ci-changes\.sh|Package\.swift|Package\.resolved|\.github/workflows/ci\.yml)')"
+archAny() { [ -n "${ARCH_CODE:-}" ] || archPath; }
+archPath() { has '^(engine/|Sources/CraCEF/|scripts/build\.sh|scripts/fetch-engine\.sh|scripts/fetch-sparkle\.sh|scripts/ci-changes\.sh|Package\.swift|Package\.resolved|\.github/workflows/ci\.yml)'; }
+echo "arch=$(yn archAny)"

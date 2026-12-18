@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """What .github/workflows/ci.yml runs on a debug build."""
 from pathlib import Path
+import os
 import re
 import subprocess
 import unittest
@@ -25,10 +26,12 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertRegex(scenario, r"CRA_BUDGETS: report")
 
 
-def needs(*paths):
-    """What scripts/ci-changes.sh says a change to `paths` needs: {"app": bool, "ios": bool, "arch": bool}."""
+def needs(*paths, arch_code=""):
+    """What scripts/ci-changes.sh says a change to `paths` needs: {"app": bool, "ios": bool, "arch": bool}.
+    `arch_code` is a file whose diff touches #if arch(…), as the workflow finds it."""
+    env = {**os.environ, "ARCH_CODE": arch_code}
     out = subprocess.run([str(ROOT / "scripts/ci-changes.sh")], input="".join(p + "\n" for p in paths),
-                         capture_output=True, text=True, check=True).stdout
+                         capture_output=True, text=True, check=True, env=env).stdout
     return {k: v == "true" for k, v in (line.split("=", 1) for line in out.split())}
 
 
@@ -57,6 +60,9 @@ class CIChangesTests(unittest.TestCase):
                 self.assertTrue(needs(path)["arch"])
                 self.assertTrue(needs(path)["app"])
 
+    def test_code_for_one_cpu_builds_intel(self):
+        self.assertTrue(needs("Sources/Cra/Services/Hardware.swift", arch_code="Sources/Cra/Services/Hardware.swift")["arch"])
+
     def test_the_workflow_itself_runs_everything(self):
         self.assertEqual(needs(".github/workflows/ci.yml"), {"app": True, "ios": True, "arch": True})
         self.assertEqual(needs("scripts/ci-changes.sh"), {"app": True, "ios": True, "arch": True})
@@ -72,6 +78,10 @@ class CIChangesTests(unittest.TestCase):
         self.assertIn("needs.changes.outputs.ios", jobs["iphone"])
         self.assertIn("needs.changes.outputs.app", jobs["build"])
         self.assertIn("needs.changes.outputs.arch", jobs["build-intel"])
+        # Intel on main too only when the change can differ by CPU; once a day main builds everything.
+        self.assertNotIn("github.event_name == 'push'", jobs["build-intel"])
+        self.assertIn("schedule:", ci[:ci.index("\njobs:\n")])
+        self.assertIn("arch\\((x86_64|arm64)\\)", jobs["changes"])
 
 
 if __name__ == "__main__":
