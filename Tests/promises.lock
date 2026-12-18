@@ -3798,6 +3798,7 @@
 #1748  Packages/CraCore/Tests/CraCoreTests/SidebarHoverRevealTests.swift::coverStaysOnUntilTheButtonsHaveFadedOut  27d8bfa9126a
 #1748  Packages/CraCore/Tests/CraCoreTests/SidebarHoverRevealTests.swift::hidingWhenNothingIsOutChangesNothing  30835a80e7f3
 #1748  Tests/Scenarios/sidebar-hover-reveal-arc.scenario  738edbe7f6c7
+#1748  Tests/Scenarios/today-clear-lit-after-sidebar-return.scenario  23ee15d9bf94
 #1750  Packages/CraCore/Tests/CraCoreTests/SidebarButtonPressTests.swift::backAndForwardPushTheirArrowTheWayItPoints  6953dde86618
 #1750  Packages/CraCore/Tests/CraCoreTests/SidebarButtonPressTests.swift::draggedOffTheButtonTheFillGrowsBack  76ceb1a62db8
 #1750  Packages/CraCore/Tests/CraCoreTests/SidebarButtonPressTests.swift::itTakesTheReportersHundredFiftyMilliseconds  d609d5c11bec
