@@ -502,6 +502,9 @@ extension AppDelegate {
             }
             // The cards as drawn, front first: "Cra nowPlaying[<label>] card island h=30 open=0 line=… art=… tint=#… …".
             for c in (main.shell.sidebarHost as? SidebarView)?.debugPlayerCards ?? [] { NSLog("Cra nowPlaying%@ card %@", label, c) }
+            // The player's layout passes since the last count: "Cra nowPlaying[<label>] layouts=<n>", the tray's and each
+            // island card's, its times too. A poll's read that changes nothing on screen adds none.
+            if let sidebar = main.shell.sidebarHost as? SidebarView { NSLog("Cra nowPlaying%@ layouts=%d", label, sidebar.debugPlayerLayouts) }
             // The Arc cards' title rows as drawn, front first: "Cra nowPlaying[<label>] title alpha=…" (#1818).
             for t in (main.shell.sidebarHost as? SidebarView)?.debugPlayerTitles ?? [] { NSLog("Cra nowPlaying%@ title %@", label, t) }
             for e in np.entries {
