@@ -867,16 +867,19 @@ extension AppDelegate {
             CraLog.note("peek close \(label): \(peek.peekCloseReadout())")
             return true
         }
-        // peekSwipe=<label>&fingers=right|left[&points=n][&begin=0][&lift=0]: two fingers across the page around the
-        // front window's Peek, `n` points (default 100) in 10 pt steps, touching down first and letting go at the end
-        // unless told not to; then the swipe's readout (#944). peekSwipeLook=<label>: the readout alone.
+        // peekSwipe=<label>&fingers=right|left[&points=n][&begin=0][&lift=0][&speed=pt/s][&rest=s]: two fingers across
+        // the page around the front window's Peek, `n` points (default 100) in 10 pt steps at `speed` (default 600 pt/s),
+        // touching down first and letting go `rest` seconds after the last step (default 0) unless told not to; then the
+        // swipe's readout (#944, #1826). peekSwipeLook=<label>: the readout alone.
         if let label = dict["peekSwipe"] ?? dict["peekSwipeLook"] {
             guard let peek = littleWindows.first(where: { $0.isPeek && !$0.isParked && $0.peekParent === main }) else {
                 CraLog.note("peek swipe \(label): no Peek"); return true
             }
             if dict["peekSwipe"] != nil {
                 peek.debugSwipe(label, fingersRight: dict["fingers"] != "left", points: dict["points"].flatMap(Double.init).map { CGFloat($0) } ?? 100,
-                                begin: dict["begin"] != "0", lift: dict["lift"] != "0")
+                                begin: dict["begin"] != "0", lift: dict["lift"] != "0",
+                                speed: dict["speed"].flatMap(Double.init).map { CGFloat($0) } ?? 600,
+                                rest: dict["rest"].flatMap(Double.init) ?? 0)
             } else {
                 CraLog.note("peek swipe \(label): \(peek.swipeReadout())")
             }

@@ -815,11 +815,11 @@ final class PeekTransition {
     private(set) var swipeMoment: PeekLayout.Moment?
 
 
-    /// Back to its place from `progress` on Arc's curve; `done` once it is there.
-    func settle(from progress: Double, done: @escaping () -> Void) {
+    /// Back to its place from `tug` on Arc's curve; `done` once it is there.
+    func settle(from tug: CGFloat, done: @escaping () -> Void) {
         let d = PeekSwipe.settleDuration
         let rest = columnFrame
-        run(Self.samples(d) { PeekSwipe.moment(card: self.cardFrame, column: rest, at: PeekSwipe.settling(from: progress, at: $0)) },
+        run(Self.samples(d) { PeekSwipe.moment(card: self.cardFrame, column: rest, tug: PeekSwipe.settling(from: tug, at: $0)) },
             duration: d, keepEnd: true, lead: 0, done: done)
         swipeMoment = nil
     }

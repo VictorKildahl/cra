@@ -264,6 +264,9 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     var peekSource: PeekSource?
     /// Two fingers on the page around the card (#944).
     var swipe = PeekSwipe()
+    /// cra://debug?peekSwipe=: the time its made-up scroll events carry, which AppKit's own can't (#1826).
+    var debugSwipeClock: TimeInterval?
+    var debugSwipeLast: TimeInterval = 0
     /// What the swipe shows: nothing yet, its picture being made, the picture following the fingers, or the
     /// picture on its way back to the card's place.
     enum SwipeLook { case none, picturing(UUID), following(PeekTransition), settling }
