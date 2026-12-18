@@ -502,6 +502,7 @@ final class SidebarGlyphButton: NSView {
     /// cra://debug?glyphs=: the symbol it shows and its tip, as `symbol "tip"`.
     var debugReadout: String { "\(shownSymbol ?? "none") \"\(tip?.text ?? "")\"" }
     var debugSymbolConfiguration: NSImage.SymbolConfiguration? { glyph.image?.symbolConfiguration }
+    func showsSymbol(_ symbol: String) -> Bool { shownSymbol == symbol }
     /// cra://debug?groupHeaders=: the symbol it shows, with the stroked close mark as "xmark" or "minus".
     var debugSymbol: String {
         if let separateMark, !separateMark.isHidden { return "separate" }
