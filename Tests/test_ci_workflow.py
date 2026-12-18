@@ -82,6 +82,9 @@ class CIChangesTests(unittest.TestCase):
         self.assertNotIn("github.event_name == 'push'", jobs["build-intel"])
         self.assertIn("schedule:", ci[:ci.index("\njobs:\n")])
         self.assertIn("arch\\((x86_64|arm64)\\)", jobs["changes"])
+        # The non-blocking launch checks run on main, where a failure is seen, not on every pull request.
+        for name in ("Smoke test", "Scenario"):
+            self.assertRegex(step(ci, name), r"if: github.event_name != 'pull_request'")
 
 
 if __name__ == "__main__":
