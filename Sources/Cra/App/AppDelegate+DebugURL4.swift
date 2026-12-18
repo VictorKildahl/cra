@@ -77,6 +77,12 @@ extension AppDelegate {
             CraLog.note("command bar answer for \(dict["for"] ?? main.commandBar.query): \(delivered ? "in" : "none waiting")")
             return true
         }
+        // commandBarPlace=<label> (#2006): "command bar place <label>: top <d> below the window's top, <d> above its middle,
+        // height <h>", the open bar's panel in its window; "closed" while it isn't open.
+        if let label = dict["commandBarPlace"] {
+            CraLog.note("command bar place \(label): \(main.debugCommandBarPlace)")
+            return true
+        }
         if let label = dict["commandBarShown"] {
             CraLog.note("command bar shown \(label): \(main.debugCommandBarShown)")
             return true

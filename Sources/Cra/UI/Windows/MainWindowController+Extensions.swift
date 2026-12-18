@@ -290,6 +290,13 @@ extension MainWindowController {
     func debugCommandBarPill(_ i: Int) -> String { commandHost?.debugRowPill(i) ?? "none" }
     /// cra://debug?commandBarType (#1759): the open bar's field and n-th row as drawn.
     func debugCommandBarType(_ i: Int) -> String { commandHost?.debugType(i) ?? "none" }
+    /// cra://debug?commandBarPlace (#2006): the open bar's panel in its window, from the window's top and middle.
+    var debugCommandBarPlace: String {
+        guard let window, commandPanel.isVisible else { return "closed" }
+        let p = commandPanel.frame, w = window.frame
+        func f(_ v: CGFloat) -> String { String(format: "%.1f", Double(v)) }
+        return "top \(f(w.maxY - p.maxY)) below the window's top, \(f(p.maxY - w.midY)) above its middle, height \(f(p.height))"
+    }
     /// cra://debug?commandBarShown (#805): which of the open bar's rows are in view.
     var debugCommandBarShown: String { commandHost?.debugShown ?? "none" }
     /// cra://debug?commandBarMove=<n>&commandBarShown (#1236): the same, laid out on the turn of the step.
