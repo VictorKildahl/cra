@@ -723,8 +723,11 @@ extension AppDelegate {
         // keys=<label>: which window has the keyboard and what in it takes typed keys (#424).
         if let label = dict["keys"] {
             let key = NSApp.keyWindow
-            let kind = key == nil ? "none" : key === main.window ? "window"
-                : key === main.floatingSidebar?.panelWindow ? "floating sidebar" : "other"
+            // With the sidebar drawn in the window (CRA_FLAGS=sidebar=window) its fields are in the browser window: what
+            // takes the keys there is the sidebar's when it is in the sidebar's host.
+            let inSidebar = key === main.window && (key?.firstResponder as? NSView)?.floatingSidebarPanel != nil
+            let kind = key == nil ? "none" : inSidebar || key === main.floatingSidebar?.panelWindow ? "floating sidebar"
+                : key === main.window ? "window" : "other"
             let to = key?.firstResponder.map { NSStringFromClass(type(of: $0)) } ?? "nothing"
             CraLog.note("keys \(label): \(kind), to \(to)\(NSApp.isActive ? "" : " (Cra inactive)")")
             return true

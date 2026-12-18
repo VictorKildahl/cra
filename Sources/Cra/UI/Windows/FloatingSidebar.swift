@@ -907,7 +907,7 @@ final class FloatingSidebarController {
 
     /// The shadow's panel and the sidebar's, bottom first, while they are on the window.
     var attachedPanels: [NSWindow] {
-        // In the window (CRA_SIDEBAR_IN_WINDOW) there are none: ordered in, the empty panels caught every click over the sidebar.
+        // In the window (CRA_FLAGS=sidebar=window) there are none: ordered in, the empty panels caught every click over the sidebar.
         guard !Self.inWindow, let panel, attached(panel) else { return [] }
         return [shadowPanel, panel].compactMap { $0 }
     }
@@ -1691,21 +1691,28 @@ final class FloatingSidebarController {
     /// Whether the panel's buttons draw in colour while the sidebar is out (#1321): `yes` or `no`, `-` while it isn't out.
     var lightsColourReadout: String {
         guard isShown, let p = panel else { return "-" }
+        // In the window, the window's own buttons while they stand in for the panel's (windowLightsStandIn).
+        if windowLightsStandIn { return WindowLights.drawActive(window) ? "yes" : "no" }
         return WindowLights.drawActive(p) && p.keyAppearance() ? "yes" : "no"
     }
 
     /// The panel's own buttons while the sidebar is out (#1205): each "hidden" or its alpha, "+" while it is still in
     /// the sidebar's row and "!" once AppKit took it back into the panel's title bar; then the close button's centre
     /// from the sidebar's top left, in points. "none" while the sidebar isn't out.
+    /// With the sidebar drawn in the window (usesWindowLights) the window's own buttons stand in for the panel's while they
+    /// are in its row (FloatingLightsWindow.floatingLightsShift): those are read, "+" while each is inside the sidebar.
     var lightsReadout: String {
         guard isShown, let p = panel, let lights = trafficLights else { return "none" }
-        let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { p.standardWindowButton($0) }
-        let states = buttons.map { b in
-            (b.isHiddenOrHasHiddenAncestor ? "hidden" : String(format: "%.1f", b.alphaValue)) + (b.superview === lights ? "+" : "!")
-        }
-        guard let close = buttons.first, let holder = close.window else { return states.joined(separator: ",") }
-        let c = holder.convertToScreen(close.convert(close.bounds, to: nil))
+        let types: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
         let s = (slider.window ?? p).convertToScreen(slider.convert(slider.bounds, to: nil))
+        let standIn = windowLightsStandIn
+        let buttons = types.compactMap { standIn ? window.standardWindowButton($0) : p.standardWindowButton($0) }
+        func onScreen(_ b: NSButton) -> CGRect? { b.window.map { $0.convertToScreen(b.convert(b.bounds, to: nil)) } }
+        let states = buttons.map { b in
+            let inRow = standIn ? onScreen(b).map { s.contains(CGPoint(x: $0.midX, y: $0.midY)) } ?? false : b.superview === lights
+            return (b.isHiddenOrHasHiddenAncestor ? "hidden" : String(format: "%.1f", b.alphaValue)) + (inRow ? "+" : "!")
+        }
+        guard let close = buttons.first, let c = onScreen(close) else { return states.joined(separator: ",") }
         return states.joined(separator: ",") + String(format: "@%.0f,%.0f", c.midX - s.minX, s.maxY - c.midY)
     }
 
@@ -1748,6 +1755,8 @@ final class FloatingSidebarController {
             lights.isHidden = full || usesWindowLights
             CraLog.note("floating sidebar: buttons \(full ? "hidden for full screen" : "back for the window")")
         }
+        // In the window its lights are the window's own: back to the system's in full screen, into its row again after.
+        showWindowLights(isShown)
         p.setFrame(panelFrame, display: true)
         shadowPanel?.setFrame(shadowPanelFrame, display: true)
         clipToWindow()
@@ -2031,16 +2040,14 @@ final class SheetCoverView: NSView {
     override func menu(for event: NSEvent) -> NSMenu? { nil }
 }
 
-// MARK: - The floating sidebar inside the browser window (CRA_SIDEBAR_IN_WINDOW)
+// MARK: - The floating sidebar inside the browser window (CRA_FLAGS=sidebar=window)
 
-/// Off unless CRA_SIDEBAR_IN_WINDOW=1 (#1927). Pages have lived in the browser window's own view tree since EmbeddedPages (0.1.17),
-/// so the sidebar can float over them there, as Arc's does, instead of in two child panels. With
-/// CRA_SIDEBAR_IN_WINDOW=1 or `defaults write dk.kildahl.cra floatingSidebarInWindow -bool YES`, each panel's content
-/// moves into a view on top of the window's content and follows the panel's frame; the panels are never ordered in, so
-/// they never join a Space. Everything else (pointer, slide, shadow, ground) runs as before.
+/// Off unless CRA_FLAGS=sidebar=window (FeatureFlags, #1927). Pages have lived in the browser window's own view tree since
+/// EmbeddedPages (0.1.17), so the sidebar can float over them there, as Arc's does, instead of in two child panels. With it
+/// on, each panel's content moves into a view on top of the window's content and follows the panel's frame; the panels are
+/// never ordered in, so they never join a Space. Everything else (pointer, slide, shadow, ground) runs as before.
 extension FloatingSidebarController {
-    static let inWindow: Bool = ProcessInfo.processInfo.environment["CRA_SIDEBAR_IN_WINDOW"] == "1"
-        || UserDefaults.standard.bool(forKey: "floatingSidebarInWindow")
+    static let inWindow = FeatureFlags.current.sidebar == .window
 
     private func host(of p: NSWindow?) -> FloatingSidebarInWindowHost? { (p as? FloatingSidebarPanelBase)?.inWindowHost }
 
@@ -2088,6 +2095,11 @@ extension FloatingSidebarController {
     /// row: macOS tracks those as usual. The sidebar on the right keeps the copies for now.
     fileprivate var usesWindowLights: Bool { Self.inWindow && side == .left }
 
+    /// For the readouts: the window's own lights are the sidebar's now, out in its top row, not at the window's corner.
+    var windowLightsStandIn: Bool {
+        isShown && usesWindowLights && !windowFullScreen() && (window as? FloatingLightsWindow)?.floatingLightsShift != nil
+    }
+
     /// `back`: how far a Library swipe has pushed the card back (retreat), which takes its lights with it as the panel took
     /// its own.
     fileprivate func showWindowLights(_ out: Bool, back: CGFloat = 0) {
@@ -2115,7 +2127,7 @@ extension FloatingSidebarController {
     }
 }
 
-/// A floating sidebar panel's content, in the browser window (CRA_SIDEBAR_IN_WINDOW). Clicks reach it only while its panel takes them,
+/// A floating sidebar panel's content, in the browser window (CRA_FLAGS=sidebar=window). Clicks reach it only while its panel takes them,
 /// and never its empty room beside the sidebar.
 final class FloatingSidebarInWindowHost: NSView {
     weak var panel: NSWindow?
@@ -2135,7 +2147,6 @@ final class FloatingSidebarInWindowHost: NSView {
         return hit === self || hit === subviews.first ? nil : hit
     }
 }
-
 
 extension NSView {
     /// The window a sheet asked from this view goes over: the floating sidebar's panel when the view is in it, which hands

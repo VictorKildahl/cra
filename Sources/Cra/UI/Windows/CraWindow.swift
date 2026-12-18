@@ -261,10 +261,25 @@ final class CraWindow: NSWindow, FloatingLightsWindow {
         }
     }
 
-    /// The frame's hover area for the close and minimize buttons (Option and the ×, − and + on hover) is laid out once,
-    /// where AppKit put the buttons, and never follows them. Rebuilt with the same settings round where they are now.
-    /// In the window (CRA_SIDEBAR_IN_WINDOW): AppKit builds the lights' hover area once, where the buttons sit docked, so moved buttons only lit for a
-    /// pointer above them. `_updateMouseTracking` rebuilds it from where the buttons are now.
+    /// The frame's hover area for the lights (Option, and the ×, − and + on hover) is laid out once, where AppKit put the
+    /// buttons, and never follows them: moved buttons only lit for a pointer where they used to be.
+    ///
+    /// In the window (CRA_FLAGS=sidebar=window), where the window's own lights stand in for the floating sidebar's,
+    /// `_updateMouseTracking` rebuilds it from where the buttons are now. It runs once they have stopped moving, not on
+    /// every frame of the sidebar's slide.
+    private func refitLightsHoverOnceStill() {
+        lightsHoverRefit?.cancel()
+        let refit = DispatchWorkItem { [weak self] in
+            self?.lightsHoverRefit = nil
+            self?.refitLightsHover()
+        }
+        lightsHoverRefit = refit
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.lightsStillAfter, execute: refit)
+    }
+    private var lightsHoverRefit: DispatchWorkItem?
+    /// Longer than a frame of the slide, so the slide's moves count as one.
+    private static let lightsStillAfter: TimeInterval = 0.1
+
     private func refitLightsHover() {
         guard let frame = contentView?.superview else { return }
         let sel = NSSelectorFromString("_updateMouseTracking")
@@ -445,8 +460,8 @@ final class CraWindow: NSWindow, FloatingLightsWindow {
                 moved = true
             }
         }
-        // In the window: the hover goes with them (refitLightsHover).
-        if moved, FloatingSidebarController.inWindow { refitLightsHover() }
+        // In the window: the hover goes with them once they stop (refitLightsHoverOnceStill).
+        if moved, FloatingSidebarController.inWindow { refitLightsHoverOnceStill() }
     }
 }
 
@@ -458,4 +473,3 @@ enum SidebarSwipeTick {
     /// Those asked for after the fingers lifted, which a Force Touch trackpad can't play (#1392).
     static var lifted = 0
 }
-

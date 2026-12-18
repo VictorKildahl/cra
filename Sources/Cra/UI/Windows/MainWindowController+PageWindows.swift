@@ -14,7 +14,7 @@ extension MainWindowController {
     private func ensureOverlayPanel() {
         guard overlayPanel == nil, let window else { return }
         if FloatingSidebarController.inWindow {
-            // In the window (CRA_SIDEBAR_IN_WINDOW): no overlay panel; the link preview stays in the window (ShellView.moveFindBar).
+            // In the window (CRA_FLAGS=sidebar=window): no overlay panel; the link preview stays in the window (ShellView.moveFindBar).
             guard findPanel == nil else { return }
             let find = FindBarPanel()
             shell.moveFindBar(to: find)

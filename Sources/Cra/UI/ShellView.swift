@@ -1796,7 +1796,7 @@ final class ShellView: NSView {
         if showDev, selfDock, let pr = frontendPageRect { webInContainer = contentContainer.convert(pr, from: nil) }
         let wb = overlayParent === contentContainer ? webInContainer : NSRect(origin: .zero, size: webInContainer.size)
         if overlayParent === contentContainer {
-            // A find bar in its own panel (CRA_SIDEBAR_IN_WINDOW, moveFindBar) stays there.
+            // A find bar in its own panel (CRA_FLAGS=sidebar=window, moveFindBar) stays there.
             for h in [statusHost, findHost] where (h.superview == nil || h.superview === contentContainer) && contentContainer.subviews.last !== h {
                 contentContainer.addSubview(h, positioned: .above, relativeTo: nil)
             }
