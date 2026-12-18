@@ -208,6 +208,10 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
 
     // MARK: Model
 
+    func setControlGlass(visible: Bool) {
+        fill.showsControlGlass = visible && model?.call == nil
+    }
+
     func apply(_ m: NowPlayingCardModel) {
         guard m != model else { return }
         let old = model

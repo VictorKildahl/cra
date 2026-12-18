@@ -1,0 +1,49 @@
+# Both player styles keep the existing ground and add the sidebar control material only while open.
+requires macos 26 NSGlassEffectView is available from macOS 26
+budget rss=900 stalls50=30
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"nowPlayingStyle":"island","nowPlayingTint":"theme","translucentSidebar":false,"liquidGlassSidebarControls":true,"sidebarGlassActiveOnly":true}
+arg --mute-audio
+cra://debug?reduceTransparency=off
+cra://open?url=${ORIGIN}/now-playing.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"returnByValue":true,"expression":"play()"}
+expect-log "value":"song:playing"
+cra://open?url=${PAGE}?n=other
+until-log cra://debug?nowPlaying=state&label=rest card island h=30 open=0 .*cover=full$
+cra://debug?nowPlaying=open
+until-log cra://debug?nowPlaying=state&label=expanded card island h=144 open=1 .*cover=full controls=glass@65$
+cra://debug?nowPlayingHits=glass
+expect-log island hits glass: cover=NowPlayingCoverView title=card artist=card times=card edge=card moves=0$
+cra://debug?sidebarGlassOpacity=35
+until-log cra://debug?nowPlaying=state&label=dim card island h=144 open=1 .*cover=full controls=glass@35$
+# The glass follows the control setting on both sidebar materials.
+cra://debug?translucentSidebar=on
+until-log cra://debug?nowPlaying=state&label=translucent card island h=144 open=1 .*cover=full controls=glass@35$
+cra://debug?translucentSidebar=off
+until-log cra://debug?nowPlaying=state&label=opaque card island h=144 open=1 .*cover=full controls=glass@35$
+cra://debug?sidebarGlassOpacity=0
+until-log cra://debug?nowPlaying=state&label=zero-glass card island h=144 open=1 .*cover=full$
+cra://debug?translucentSidebar=on
+until-log cra://debug?nowPlaying=state&label=translucent-plain card island h=144 open=1 .*cover=full$
+cra://debug?translucentSidebar=off
+cra://debug?sidebarGlassOpacity=35
+cra://debug?reduceTransparency=on
+until-log cra://debug?nowPlaying=state&label=reduced card island h=144 open=1 .*cover=full$
+cra://debug?reduceTransparency=off
+until-log cra://debug?nowPlaying=state&label=restored card island h=144 open=1 .*cover=full controls=glass@35$
+cra://debug?nowPlaying=fold
+until-log cra://debug?nowPlaying=state&label=folded card island h=30 open=0 .*cover=full$
+cra://debug?nowPlaying=open
+until-log cra://debug?nowPlaying=state&label=reopened card island h=144 open=1 .*cover=full controls=glass@35$
+cra://debug?nowPlaying=fold
+until-log cra://debug?nowPlaying=state&label=rest-again card island h=30 open=0 .*cover=full$
+cra://debug?nowPlayingStyle=arc
+until-log cra://debug?nowPlaying=state&label=compact card arc h=33 cover=full$
+cra://debug?nowPlaying=open
+until-log cra://debug?nowPlaying=state&label=compact-open card arc h=66 cover=full controls=glass@35$
+# Clear uses the same fixed strength as the address field, even at zero Tinted opacity.
+cra://debug?glassStyle=clear
+cra://debug?sidebarGlassOpacity=0
+until-log cra://debug?nowPlaying=state&label=clear card arc h=66 cover=full controls=glass@50$
+cra://debug?glassStyle=tinted
+until-log cra://debug?nowPlaying=state&label=zero card arc h=66 cover=full$

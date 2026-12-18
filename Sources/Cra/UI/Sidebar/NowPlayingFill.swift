@@ -22,6 +22,13 @@ final class NowPlayingFillView: NSView {
     /// What the card stands on now (cra://debug's card readout).
     private(set) var ground: NowPlayingTint.GlassGround = .fill
     var isGlass: Bool { ground != .fill }
+    private let controlGlass = SidebarControlGlass()
+    private var reflection: CAGradientLayer?
+    private var reflectionDark: Bool?
+    var showsControlGlass = false {
+        didSet { if showsControlGlass != oldValue { updateControlGlass() } }
+    }
+
     private var capture: CALayer?
     private var tint: CALayer?
     private var captureUnavailable = false
@@ -105,6 +112,7 @@ final class NowPlayingFillView: NSView {
         let frame = groundFrame
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        if showsControlGlass { fitControlGlass() }
         for l in [capture, tint].compactMap({ $0 }) where l.frame != frame { l.frame = frame }
         CATransaction.commit()
         // The overlay and material move only once the card has outgrown them, never as it opens or folds.
@@ -124,6 +132,73 @@ final class NowPlayingFillView: NSView {
         addSubview(m, positioned: .below, relativeTo: overlay)
         material = m
         return m
+    }
+
+    // Keep the existing ground over the rows behind the player. The glass sits over that
+    // ground and its tint, inside the click-through fill, below every button and label.
+    private func updateControlGlass() {
+        guard controlGlass.background != nil || (showsControlGlass && colors.controlOpacity != nil) else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        guard let opacity = colors.controlOpacity, !ReduceTransparency.shared.isOn else {
+            reflection?.removeFromSuperlayer()
+            reflection = nil
+            reflectionDark = nil
+            controlGlass.remove()
+            return
+        }
+        guard showsControlGlass else {
+            // Folding happens on every hover exit. Detach the material for reuse, as tab selections do.
+            controlGlass.background?.removeFromSuperview()
+            reflection?.removeFromSuperlayer()
+            return
+        }
+        let radius = superview?.layer?.cornerRadius ?? 0
+        controlGlass.show(in: self, opacity: opacity, dark: colors.isDark, cornerRadius: radius)
+        guard let glass = controlGlass.background else { return }
+        glass.layer?.zPosition = 1
+
+        let wash = reflection ?? CAGradientLayer()
+        if reflection == nil {
+            wash.zPosition = 0.5
+            wash.startPoint = CGPoint(x: 0, y: 1)
+            wash.endPoint = CGPoint(x: 0.85, y: 0)
+            wash.cornerCurve = .continuous
+            wash.borderWidth = 0.75
+            reflection = wash
+        }
+        if wash.superlayer == nil { layer?.addSublayer(wash) }
+        wash.opacity = Float(opacity)
+        if reflectionDark != colors.isDark {
+            reflectionDark = colors.isDark
+            let ink = colors.isDark ? NSColor.white : NSColor.black
+            let stops: [CGFloat] = colors.isDark ? [0.18, 0.045, 0, 0.06] : [0.01, 0.05, 0.10, 0.035]
+            wash.colors = stops.map { ink.withAlphaComponent($0).cgColor }
+            wash.borderColor = NSColor.white.withAlphaComponent(colors.isDark ? 0.4 : 0.85).cgColor
+        }
+        wash.cornerRadius = radius
+        fitControlGlass()
+    }
+
+    private func fitControlGlass() {
+        guard let reflection else { return }
+        controlGlass.fit(to: bounds)
+        let radius = superview?.layer?.cornerRadius ?? 0
+        if reflection.cornerRadius != radius, let opacity = colors.controlOpacity {
+            controlGlass.show(in: self, opacity: opacity, dark: colors.isDark, cornerRadius: radius)
+            reflection.cornerRadius = radius
+        }
+        if reflection.frame != bounds { reflection.frame = bounds }
+    }
+
+    private var controlGlassReadout: String {
+        guard let view = controlGlass.background, view.superview != nil else {
+            return reflection?.superlayer == nil ? "" : " controls=misaligned"
+        }
+        guard view.superview === self, view.frame == bounds, reflection?.frame == bounds,
+              reflection?.superlayer === layer else { return " controls=misaligned" }
+        return " controls=glass@\(Int((view.alphaValue * 100).rounded()))"
     }
 
     private func refresh() {
@@ -156,6 +231,7 @@ final class NowPlayingFillView: NSView {
             tint.isHidden = ground == .fill || ground == .flat || ground == .floatingMaterial
             tint.opacity = ground == .desktopTint ? 1 : 0.05
         }
+        updateControlGlass()
         CATransaction.commit()
     }
 
@@ -169,8 +245,8 @@ final class NowPlayingFillView: NSView {
             return "\(name):\(size(view.frame))@\(Int(view.frame.minY.rounded()))"
         }
         let cover = short.isEmpty ? "full" : short.joined(separator: ",") + "/\(size(bounds))"
-        guard let material, !material.isHidden else { return cover }
-        return cover + " material=\(size(material.frame))"
+        guard let material, !material.isHidden else { return cover + controlGlassReadout }
+        return cover + " material=\(size(material.frame))" + controlGlassReadout
     }
 
     /// The glass overlay's size while shown, e.g. "612x833", or nil while hidden.

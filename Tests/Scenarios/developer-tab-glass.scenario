@@ -10,6 +10,11 @@ until-log cra://debug?sidebarControlMaterials=inactive&row=n=dev inactive: tab=f
 cra://debug?sidebarGlassOpacity=100
 cra://debug?selectTab=n=dev
 until-log cra://debug?sidebarControlMaterials=full&row=n=dev full: (tab=glass@100 .*supported=true developer=under-glass[+]bezel[+]refraction@0[.]5|tab=flat .*supported=false developer=solid)$
+# Clear leaves tab rows flat, even with Selected tab glow. Tinted restores refraction.
+cra://debug?selectedTabGlow=full
+cra://debug?glassStyle=clear
+until-log cra://debug?sidebarControlMaterials=clear&row=n=dev clear: tab=flat .*developer=solid$
+cra://debug?glassStyle=tinted
 cra://debug?sidebarGlassOpacity=35
 until-log cra://debug?sidebarControlMaterials=dim&row=n=dev dim: (tab=glass@35 .*supported=true developer=under-glass[+]bezel[+]refraction@0[.]269[0-9]+|tab=flat .*supported=false developer=solid)$
 cra://debug?sidebarGlassOpacity=65

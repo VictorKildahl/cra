@@ -101,6 +101,8 @@ protocol NowPlayingCard: NSView {
     func apply(_ m: NowPlayingCardModel)
     /// The stack opened or folded (the island swaps its rest row for the open card).
     func setOpened(_ open: Bool, animated: Bool)
+    /// Only playback cards that fit in the open tray need a glass surface.
+    func setControlGlass(visible: Bool)
     /// Moves the progress row on while the card is open.
     func tick(now: TimeInterval)
     var debugReadout: String { get }
@@ -114,6 +116,7 @@ extension NowPlayingCard {
 
 extension NowPlayingCard {
     func setOpened(_ open: Bool, animated: Bool) {}
+    func setControlGlass(visible: Bool) {}
     func tick(now: TimeInterval) {}
     var debugReadout: String { "arc h=\(Int(frame.height.rounded()))" }
 }
@@ -131,6 +134,8 @@ struct NowPlayingColors {
     private(set) var fill: NSColor
     private(set) var glass: NSColor?
     private(set) var floatingGlass: NSColor?
+    /// Liquid Glass on expanded playback controls, independent of the translucent sidebar.
+    var controlOpacity: CGFloat?
     let foreground: NSColor
     let title: NSColor
     let hover: NSColor
@@ -277,9 +282,10 @@ final class NowPlayingTrayView: NSView {
     func setTheme(_ hex: String?, dark: Bool, tint: NowPlayingTint = .arc, ground: NSColor? = nil,
                   glass: (r: Double, g: Double, b: Double, a: Double)? = nil,
                   floatingGlass: (r: Double, g: Double, b: Double, a: Double)? = nil,
-                  retainingColorsFor incoming: Set<UUID> = []) {
+                  controlOpacity: CGFloat?, retainingColorsFor incoming: Set<UUID> = []) {
         colors = NowPlayingColors(themeColor: hex, dark: dark, tint: tint, ground: ground, glass: glass,
                                   floatingGlass: floatingGlass)
+        colors.controlOpacity = controlOpacity
         // The visibility observer may not have removed the returning tab's card yet.
         // Keep its old colours through the fade; surviving and newly made cards use the new palette.
         let onScreen = ui.nowPlaying.onScreen
@@ -553,7 +559,10 @@ final class NowPlayingTrayView: NSView {
         }
         // The front card on top. Cards behind it show only their edge, and their buttons must not
         // take the hover meant for the front card's (tracking areas don't know what covers them).
-        for (card, _, _) in frames.reversed() { addSubview(card, positioned: .above, relativeTo: nil) }
+        for (card, _, alpha) in frames.reversed() {
+            card.setControlGlass(visible: expanded && alpha > 0)
+            addSubview(card, positioned: .above, relativeTo: nil)
+        }
         let front = frames.first?.0
         let second = frames.count > 1 ? frames[1].0 : nil
         let hideBehind = { [expanded] in
@@ -856,6 +865,10 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
             b.tint = on ? colors.foreground : colors.disabled
             b.setHelp(on ? help : "")
         }
+    }
+
+    func setControlGlass(visible: Bool) {
+        fill.showsControlGlass = visible && model?.call == nil
     }
 
     func apply(_ m: NowPlayingCardModel) {
