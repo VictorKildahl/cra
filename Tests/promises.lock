@@ -4137,6 +4137,10 @@
 #1987  Packages/CraCore/Tests/CraCoreTests/ExtensionSearchControlTests.swift::kagiSearchExtensionSetsTheEngine  2bd365070486
 #1987  Packages/CraCore/Tests/CraCoreTests/ExtensionSearchControlTests.swift::onlyEnabledLatestWins  2498aa44e6a8
 #1987  Tests/Scenarios/search-engine-extension-turn-off.scenario  a84579851614
+#2000  Packages/CraCore/Tests/CraCoreTests/ToolbarAddressTextTests.swift::aChromePageReadsUnderCra  608457d46ca2
+#2000  Packages/CraCore/Tests/CraCoreTests/ToolbarAddressTextTests.swift::anAddressWithoutTheHostReadsWhole  fe72d5160756
+#2000  Packages/CraCore/Tests/CraCoreTests/ToolbarAddressTextTests.swift::offReadsTheHostOnly  f66e3e9c5957
+#2000  Packages/CraCore/Tests/CraCoreTests/ToolbarAddressTextTests.swift::onReadsTheWholeAddress  0578725a780a
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

@@ -261,14 +261,8 @@ final class PaneToolbarView: NSView {
             // The host as people read it: Cyrillic, not Punycode (IDNDisplay, #1148).
             m.host = AppSettings.siteKey(for: t.url).map(IDNDisplay.host) ?? human
             // Arc shows the host only unless "Show Full URL" is on (#88); then the whole address, scheme included (#2000).
-            if store.settings.toolbarShowsFullURL {
-                let full = ChromePageAddress.display(t.url)
-                if let site = full.range(of: m.host, range: (full.range(of: "://")?.upperBound ?? full.startIndex)..<full.endIndex) {
-                    (m.lead, m.path) = (String(full[..<site.lowerBound]), String(full[site.upperBound...]))
-                } else {
-                    m.host = full
-                }
-            }
+            let address = ToolbarAddressText.make(url: t.url, host: m.host, showsFullURL: store.settings.toolbarShowsFullURL)
+            (m.lead, m.host, m.path) = (address.lead, address.host, address.path)
             // An easel's bar shows its name (Arc 1.172.1).
             if Easel.id(fromURL: t.url) != nil { m.lead = ""; m.host = item.displayTitle; m.path = "" }
         }
