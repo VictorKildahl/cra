@@ -2565,6 +2565,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if !picks.isEmpty {
             owner.sidebarUI.clearPicks(anchor: store.selectedTabID(window: owner.windowID))
             owner.sidebarUI.multiSelection = picks
+            owner.sidebarUI.openWhenPicked = store.selectedTabID(window: owner.windowID)
         }
         if case .peek(let url, let tabID)? = outcome {
             owner.closedPeek = nil

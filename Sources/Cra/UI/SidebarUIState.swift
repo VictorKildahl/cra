@@ -230,6 +230,9 @@ final class SidebarUIState {
     /// Where the next ⇧-click range starts.
     var selectionAnchor: UUID?
 
+    /// The open tab at the last ⌘/⇧-click pick: another tab opened since ends the picks (PicksAfterOpen, #1931).
+    var openWhenPicked: UUID?
+
     /// A sidebar drag over the space's list and what releasing it would do.
     var listDrop: SidebarListDrop?
 }
@@ -284,6 +287,7 @@ extension SidebarUIState {
         let order = store.listedTabIDs(in: store.focusedSpaceID(window: windowID), window: windowID)
         let open = store.selectedTabID(window: windowID)
         if multiSelection.isEmpty, let open, order.contains(open) { multiSelection = [open] }
+        openWhenPicked = open
         if range, let a = order.firstIndex(of: selectionAnchor ?? open ?? id), let b = order.firstIndex(of: id) {
             multiSelection.formUnion(order[min(a, b)...max(a, b)])
         } else {
@@ -299,6 +303,12 @@ extension SidebarUIState {
         guard multiSelection.count > 1, multiSelection.contains(id) else { return [id] }
         let space = store.spaceID(ofItem: id) ?? store.focusedSpaceID(window: windowID)
         return store.listedTabIDs(in: space, window: windowID).filter { multiSelection.contains($0) }
+    }
+
+    /// `open` is now the open tab: the picks end when it is another tab than at the last pick, not one of them (#1931).
+    func endPicks(ifAnotherTabOpened open: UUID?) {
+        guard !PicksAfterOpen.stay(picks: multiSelection, open: open, openWhenPicked: openWhenPicked) else { return }
+        clearPicks(anchor: open)
     }
 
     func clearPicks(anchor: UUID? = nil) {

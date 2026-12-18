@@ -139,6 +139,8 @@ extension MainWindowController {
            !TabSwitcherRing.stays(on: ringed, isTab: store.item(ringed)?.isTab == true, selected: selected) {
             sidebarUI.keyboardFocusID = nil
         }
+        // ⌘T's new tab, a link or ⌃Tab opened another tab: the ⌘/⇧-click picks end, as in Arc, and its row is drawn selected.
+        sidebarUI.endPicks(ifAnotherTabOpened: selected)
         // Split view: the selected tab's split decides which panes are on screen.
         let panes = store.visiblePaneTabIDs(in: focusedSpaceID, window: windowID)
         let split = selected.flatMap { store.splitContaining($0) }
@@ -478,6 +480,7 @@ extension MainWindowController {
               let row = window?.contentView.flatMap(rows(in:))?.first(where: { $0.model?.id == first })
         else { CraLog.note("picked menu \(label): no row"); return }
         sidebarUI.multiSelection = Set(listed.prefix(count))
+        sidebarUI.openWhenPicked = selectedTabID
         guard let menu = row.contextMenu(at: .zero) else { CraLog.note("picked menu \(label): no menu"); return }
         CraLog.note("picked menu \(label): \(Self.menuReadout(menu))")
         let rows = menu.items + menu.items.flatMap { $0.submenu?.items ?? [] }
