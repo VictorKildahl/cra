@@ -81,6 +81,7 @@ final class DrawnWindowShadow {
                                        windowOnSpaceInFront: owner.isOnActiveSpace, shadowOnSpaceInFront: panel.isOnActiveSpace) {
         case .under:
             if panel.level != owner.level { panel.level = owner.level }
+            Self.syncSubLevel(of: panel, to: owner)
             panel.order(.below, relativeTo: owner.windowNumber)
         case .out:
             if panel.isVisible { panel.orderOut(nil) }
@@ -124,12 +125,20 @@ final class DrawnWindowShadow {
         let whole = look.frame(around: owner.frame)
         let frame = Self.frame(around: owner, look: look)
         let layout = CGRect(origin: .zero, size: whole.size)
-        guard panel.frame != frame || picture?.frame != layout else { return }
+        guard panel.frame != frame || picture?.frame != layout else {
+            if panel.parent !== owner, Self.syncSubLevel(of: panel, to: owner) {
+                panel.order(.below, relativeTo: owner.windowNumber)
+            }
+            return
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         picture?.frame = layout
         panel.setFrame(frame, display: false)
         CATransaction.commit()
+        if panel.parent !== owner, Self.syncSubLevel(of: panel, to: owner) {
+            panel.order(.below, relativeTo: owner.windowNumber)
+        }
     }
 
     /// The shadow's window round `owner`, stopped at the bottom of the menu bar of the screen it is on: any window that
@@ -215,6 +224,31 @@ final class DrawnWindowShadow {
         p.contentView = view
         panel = p
         return p
+    }
+
+    /// Matches `panel`'s WindowServer sub-level to `owner`'s so `order(.below, relativeTo:)` can actually
+    /// place the shadow below `owner` when a tiling WM (e.g. yabai) lowers tiled windows to a negative
+    /// sub-level (`LAYER_BELOW`, -20) while leaving unmanaged shadow panels at 0. Returns true when changed.
+    private static let subLevelAPI: (cid: Int32, get: @convention(c) (Int32, UInt32) -> Int32,
+                                     set: @convention(c) (Int32, UInt32, Int32) -> CGError)? = {
+        let any = UnsafeMutableRawPointer(bitPattern: -2) // RTLD_DEFAULT
+        guard let main = dlsym(any, "CGSMainConnectionID"),
+              let get = dlsym(any, "CGSGetWindowSubLevel"),
+              let set = dlsym(any, "CGSSetWindowSubLevel") else { return nil }
+        let cid = unsafeBitCast(main, to: (@convention(c) () -> Int32).self)()
+        return (cid,
+                unsafeBitCast(get, to: (@convention(c) (Int32, UInt32) -> Int32).self),
+                unsafeBitCast(set, to: (@convention(c) (Int32, UInt32, Int32) -> CGError).self))
+    }()
+
+    @discardableResult
+    private static func syncSubLevel(of panel: NSWindow, to owner: NSWindow) -> Bool {
+        guard let api = subLevelAPI, owner.windowNumber > 0, panel.windowNumber > 0 else { return false }
+        let ownerSub = api.get(api.cid, UInt32(owner.windowNumber))
+        let shadowSub = api.get(api.cid, UInt32(panel.windowNumber))
+        guard let target = DrawnShadowPlacement.targetSubLevel(owner: ownerSub, shadow: shadowSub) else { return false }
+        _ = api.set(api.cid, UInt32(panel.windowNumber), target)
+        return true
     }
 
     /// The window's corner radius as AppKit draws it (16 pt on macOS 26), read where AppKit answers.

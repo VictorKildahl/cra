@@ -293,6 +293,7 @@ enum BrowserManagerLifecycleTests {
         sameFaviconStoresNothingCase()
         unchangedFaviconCase()
         toolbarSamplerDecodeCase()
+        await snapshotMemoryAndFreshnessCase()
         let store = SidebarStore()
         let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
         let observer = Observer()
@@ -1016,6 +1017,62 @@ enum BrowserManagerLifecycleTests {
                                                 scale: 2, scrollbarWidth: 0, canvas: "#FFFFFF")
         expect(blankCanvas?.hex == "#FFFFFF" && blankCanvas?.painted == false,
                "all-canvas frame reports unpainted so canvas retry runs")
+    private static func snapshotMemoryAndFreshnessCase() async {
+        let clock = ManualScheduler()
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        defer { manager.closeAll() }
+        let a = store.createTab(url: "https://example.test/snap-a").id
+        let b = store.createTab(url: "https://example.test/snap-b").id
+        manager.show(a, focus: false)
+        let ra = manager.runtime(for: a)!
+
+        // Large 2560x1600 JPEG viewport downscales cleanly to thumbnail scale.
+        let ctx = CGContext(data: nil, width: 2560, height: 1600, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.setFillColor(red: 0.2, green: 0.4, blue: 0.6, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: 2560, height: 1600))
+        let jpeg = NSMutableData()
+        let dest = CGImageDestinationCreateWithData(jpeg, "public.jpeg" as CFString, 1, nil)!
+        CGImageDestinationAddImage(dest, ctx.makeImage()!, [kCGImageDestinationLossyCompressionQuality: 0.6] as CFDictionary)
+        CGImageDestinationFinalize(dest)
+        let encoded = (jpeg as Data).base64EncodedString()
+        await withCheckedContinuation { continuation in
+            manager.captureSnapshot(a) { continuation.resume() }
+            ra.browser.reply(to: "Page.captureScreenshot", with: "{\"data\":\"\(encoded)\"}")
+        }
+        let thumb = TabSwitcherMetrics.thumbnail
+        expect(ra.snapshot != nil && (ra.snapshot?.size.width ?? 0) <= thumb.width * 2 + 1
+               && (ra.snapshot?.size.height ?? 0) <= thumb.height * 2 + 1,
+               "large viewport screenshot decodes down to thumbnail dimensions")
+
+        // Switching away and back within the freshness window does not schedule a redundant snapshot.
+        manager.show(b, focus: false)
+        let rb = manager.runtime(for: b)!
+        let bWork = rb.snapshotWork
+        manager.show(a, focus: false)
+        expect(bWork?.isCancelled == true && rb.snapshotWork == nil, "leaving a tab cancels its pending snapshot work")
+        expect(ra.snapshotWork == nil, "returning to a tab with a fresh snapshot skips redundant capture")
+
+        // Advancing past freshness schedules a refresh on show.
+        manager.show(b, focus: false)
+        clock.advance(by: 35)
+        manager.show(a, focus: false)
+        expect(ra.snapshotWork != nil, "returning after snapshot expires schedules a fresh capture")
+        ra.snapshotWork?.cancel()
+        ra.snapshotWork = nil
+
+        // clearHiddenSnapshots clears hidden tabs while keeping the visible tab's snapshot.
+        rb.snapshot = ra.snapshot
+        manager.clearHiddenSnapshots()
+        expect(ra.snapshot != nil && rb.snapshot == nil, "clearHiddenSnapshots keeps visible snapshot and drops hidden ones")
+
+        // Discarding a hidden tab clears its snapshot and pending snapshotWork.
+        manager.show(b, focus: false)
+        expect(manager.sleepRunaway(a), "hidden tab starts runaway discard")
+        await finishSleep(ra.browser)
+        expect(ra.discarded && ra.snapshot == nil && ra.snapshotWork == nil,
+               "discarding a tab clears its snapshot and cancels pending snapshot work")
     }
 
     /// A 32 px icon whose alpha runs from clear to opaque, in an unpremultiplied alpha-last bitmap.

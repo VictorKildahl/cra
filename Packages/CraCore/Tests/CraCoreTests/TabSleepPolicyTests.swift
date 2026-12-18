@@ -263,4 +263,13 @@ struct TabSleepPolicyTests {
         #expect(shown == Set(others.map(\.id)))
         #expect(TabSleepPolicy.timer(.fourHours).candidates(kept + others, visible: [kept[0].id], protectedRecent: 3, now: now) == [])
     }
+
+    /// The tab switcher's thumbnails of hidden tabs go only at critical pressure: at warning, which an 8 GB Mac reports
+    /// often, every hidden tab's card in the switcher would have shown empty (PR #2030).
+    @Test func onlyCriticalPressureTakesHiddenThumbnails() {
+        #expect(TabSleepPolicy.dropsHiddenThumbnails(.critical))
+        #expect(!TabSleepPolicy.dropsHiddenThumbnails(.warning))
+        #expect(!TabSleepPolicy.dropsHiddenThumbnails(.normal))
+        #expect(!TabSleepPolicy.dropsHiddenThumbnails(.unknown))
+    }
 }
