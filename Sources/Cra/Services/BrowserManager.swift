@@ -1770,6 +1770,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if let np = nowPlaying, np.pictureInPicture.contains(id) != active {
             if active { np.pictureInPicture.insert(id) } else { np.pictureInPicture.remove(id) }
         }
+        awaitPictureInPicture(id, false)
         log(id, active ? "enters Picture in Picture" : "leaves Picture in Picture")
         // WebKit's video goes to the system's own Picture in Picture window, with its own controls.
         if browser is WebKitBrowser {
@@ -2106,11 +2107,22 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// Which video, and what a page's `disablePictureInPicture` means to the ask, is
     /// `PictureInPictureRequest`'s: Netflix's player sets it, and on a WebKit page the video is taken
     /// all the same. An ask that opens nothing says why in the log.
+    /// #1818: a tab whose automatic Picture in Picture is being asked for has no card in the sidebar player until the
+    /// window opens, the page turns it down or SidebarPlayerCards.pictureInPictureWait has passed.
+    private func awaitPictureInPicture(_ id: UUID, _ waiting: Bool) {
+        guard let np = nowPlaying, np.awaitingPictureInPicture.contains(id) != waiting else { return }
+        if waiting { np.awaitingPictureInPicture.insert(id) } else { np.awaitingPictureInPicture.remove(id) }
+    }
+
     private func requestPictureInPicture(_ id: UUID, automatic: Bool) {
         guard let rt = runtimes[id] else { return }
         let browser = rt.browser
         let webKit = browser is WebKitBrowser
         if automatic, !webKit { rt.askedPictureInPictureOnLeave = true }
+        if automatic {
+            awaitPictureInPicture(id, true)
+            clock.after(SidebarPlayerCards.pictureInPictureWait) { [weak self] in self?.awaitPictureInPicture(id, false) }
+        }
         func evaluate(_ request: Bool, then: @escaping (String?) -> Void) {
             let script = PictureInPictureRequest.script(engine: webKit ? .webKit : .chromium, automatic: automatic, request: request)
             let params: [String: Any] = ["expression": script, "returnByValue": true, "awaitPromise": true, "userGesture": request]
@@ -2128,6 +2140,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             let answer = PictureInPictureRequest.Answer(raw)
             let follows = webKit ? WebKitPictureInPicture.followsPageAnswer(raw, automatic: automatic)
                                  : PictureInPictureRequest.step(after: answer) == .frames
+            // The page's own video has answered, or there is none (a page of sound alone, #1818): the card shows now.
+            // A player in an iframe, which the engine's request below may still open, keeps its card meanwhile.
+            if automatic { self?.awaitPictureInPicture(id, false) }
             if follows { browser?.requestPictureInPicture(automatic: automatic); return }
             if let line = PictureInPictureRequest.logLine(answer, automatic: automatic) { self?.log(id, line) }
         }
