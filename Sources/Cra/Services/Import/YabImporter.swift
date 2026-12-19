@@ -206,6 +206,15 @@ enum YabImporter {
         return FileManager.default.fileExists(atPath: path) ? name : nil
     }
 
+    /// Yab's own history.json into `file` for the profile's Chromium history (WholeHistoryImport, #2108): it goes back
+    /// further than Yab's Chromium history and holds what Yab brought in from other browsers. False when there is none
+    /// or nothing could be written.
+    static func copyOwnHistory(supportDir dir: URL, to file: URL) -> Bool {
+        guard let data = try? Data(contentsOf: dir.appendingPathComponent("history.json")) else { return false }
+        let pages = WholeHistoryImport.yabPages(data)
+        return !pages.isEmpty && SQLite.write(pages, to: file)
+    }
+
     /// The names Yab shows for its Chromium profile folders: the space whose sign-ins each holds,
     /// or "Shared" for the one the other spaces use.
     static func profileNames(supportDir dir: URL) -> [String: String] {
