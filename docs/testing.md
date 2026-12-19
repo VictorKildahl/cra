@@ -202,6 +202,12 @@ macOS, so the fuzzer mutates the fixtures itself with a fixed seed; a crash leav
 in `build/fuzz/crash-input`. One job builds the release app and the eight scenario jobs share
 it; each runs its off-screen scenarios three at a time (`CRA_LANES=3`).
 
+On a pull request, CI's debug build also runs the scenarios the change adds or edits, and for MCP
+code (`Sources/Cra/Services/MCP*`, CraCore's `MCP*`, `Sources/CraCLI/`) the real-app suites
+`Tests/mcp_integration.py`, `mcp_extended.py`, `mcp_agent.py` and `mcp_cli.py`
+(`scripts/ci-changes.sh` picks them). Neither blocks yet; their results are in the build job's
+summary, so a reviewer reads them there before running them again on a Mac.
+
 On GitHub's runners the scenarios run with `CRA_BUDGETS=report`: budgets (stalls, memory, the
 recorder's cost) and snapshot differences go in the job summary but don't fail the job, because
 they were set on a Mac and a runner VM measures differently (macOS 26.7.2 draws system symbols a
