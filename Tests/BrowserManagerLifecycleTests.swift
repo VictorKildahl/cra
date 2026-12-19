@@ -477,6 +477,7 @@ enum BrowserManagerLifecycleTests {
         await sleepCase("malformed or missing replies cannot authorize sleeping", reply: nil) { _, _ in }
         await pageProbeCase()
         await pageEngineCase()
+        await temporaryEngineCase()
         await protectedVideoCase()
         closedVideoStateCase()
         await widevineFailureCase()
@@ -1606,6 +1607,48 @@ enum BrowserManagerLifecycleTests {
         expect(manager.runtime(for: restored)?.browser.startedHidden == false, "a restored tab selected later starts shown")
         manager.closeAll()
         SparePages.shared.dropAll()
+    }
+
+    @MainActor
+    private static func temporaryEngineCase() async {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let url = "https://example.test/temporary"
+        let tab = store.createTab(url: url).id
+        let other = store.createTab(url: url + "-other").id
+        manager.show([tab, other], focused: tab, focus: false)
+        let sibling = manager.runtime(for: other)!.browser
+        let saved = PageEngines.choices
+        manager.choosePageEngine(.webKit, for: tab, at: url)
+        await drainMainQueue()
+        let page = manager.runtime(for: tab)!.browser
+        expect(page is WebKitBrowser && page.currentURL == url, "this page reopened in WebKit")
+        expect(manager.visibleTabID == tab && manager.runtime(for: other)?.browser === sibling, "the split stayed in place")
+        expect(PageEngines.engine(for: url, tab: other) == .chromium, "the same URL elsewhere keeps its own engine")
+        manager.choosePageEngine(.webKit, for: tab, at: url)
+        expect(manager.runtime(for: tab)?.browser === page, "selecting the current engine does not reload")
+        manager.choosePageEngine(.chromium, for: tab, at: url)
+        await drainMainQueue()
+        expect(!(manager.runtime(for: tab)?.browser is WebKitBrowser), "the page can move back")
+        let background = store.createTab(url: url + "/background").id
+        manager.choosePageEngine(.webKit, for: background, at: url + "/background")
+        expect(manager.runtime(for: background) == nil, "an unloaded tab stays unloaded")
+        let awake = manager.ensureRuntime(for: background)!.browser
+        expect(awake is WebKitBrowser, "the selected engine is used on wake")
+        manager.choosePageEngine(.chromium, for: background, at: url)
+        expect(manager.runtime(for: background)?.browser === awake, "a stale menu cannot replace another page")
+        manager.choosePageEngine(.chromium, for: background, at: url + "/background")
+        expect(manager.visibleTabID == tab && manager.runtime(for: other)?.browser === sibling, "a background switch leaves focus alone")
+        let netflix = "https://www.netflix.com/browse"
+        let movie = store.createTab(url: netflix).id
+        manager.show([movie], focused: movie, focus: false)
+        manager.choosePageEngine(.chromium, for: movie, at: netflix)
+        await drainMainQueue()
+        let chrome = manager.runtime(for: movie)!.browser
+        expect(!(chrome is WebKitBrowser), "this page takes precedence over the site")
+        expect(!manager.browser(chrome, handsOffNavigationToURL: netflix, method: "GET"), "the initial GET stays in Chromium")
+        expect(PageEngines.choices == saved, "neither switch writes a site preference")
+        manager.closeAll()
     }
 
     /// DRM services open in WebKit (ProtectedMediaSites); a popup keeps its opener's engine; a

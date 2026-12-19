@@ -673,7 +673,8 @@ enum SpaceMenu {
         case .defaultContainer:
             addDefaultContainers(to: MenuItems.submenu(m, "Default Container"), space: space, store: store)
         case .searchEngine:
-            addSearchEngines(to: MenuItems.submenu(m, "Search Engine"), space: space, store: store)
+            let tab = store.focusedSpaceID(window: ui.windowID) == id ? store.selectedTabID(window: ui.windowID) : nil
+            addEngines(to: m, tab: tab, space: space, store: store, actions: actions)
         case .newFolder where store.settings.folderCards:
             // On Open folders on cards Dia's New Group: an empty Group N at the top of the space's Today.
             MenuItems.add(m, action: "newFolder", title: TabGroupEdits.commandName("newFolder", name: "New Folder", cards: true),
@@ -723,6 +724,24 @@ extension SpaceMenu {
                 store.setDefaultContainer(c.id, forSpace: space.id)
             }
         }
+    }
+
+    /// The Space menu targets its selected page. A tab menu always targets the clicked row.
+    static func addEngines(to menu: NSMenu, tab: UUID?, space: Space, store: SidebarStore, actions: SidebarActions) {
+        guard let page = tab.flatMap(actions.pageEngine) else {
+            addSearchEngines(to: MenuItems.submenu(menu, "Search Engine"), space: space, store: store)
+            return
+        }
+        let engines = MenuItems.submenu(menu, "Engines")
+        engines.addItem(.sectionHeader(title: "Web Engine for This Page"))
+        for item in WebEngineMenu.items {
+            MenuItems.add(engines, item.title, on: page.current == item.engine, image: WebEngineMenu.logo(item.logo)) {
+                page.choose(item.engine)
+            }
+        }
+        engines.addItem(.separator())
+        engines.addItem(.sectionHeader(title: "Search Engine for This Space"))
+        addSearchEngines(to: engines, space: space, store: store)
     }
 
     /// GitHub #306, not in Arc: the engine the command bar searches in this space, in the Set Profile
