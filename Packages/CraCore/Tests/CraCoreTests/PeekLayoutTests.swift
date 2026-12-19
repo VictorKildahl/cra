@@ -23,6 +23,19 @@ struct PeekLayoutTests {
         #expect(PeekLayout.column(beside: card) == CGRect(x: 1603, y: buttons[2].minY, width: 34, height: buttons[0].maxY - buttons[2].minY))
     }
 
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2034")) func thePageFadesOverTheThemeAsTheWindowShowsIt() {
+        // A translucent theme (Victor's #F8D558, drawn at 0.425 over the window's dark material): the page fades over
+        // that muted colour, as Arc's does, not over the raw yellow at full strength, which tinted it yellow.
+        let victor = RGB(248 / 255.0, 213 / 255.0, 88 / 255.0)
+        let ground = PeekGround.color(top: victor, opacity: 0.425, material: 0.2)
+        #expect(abs(ground.r * 255 - 134.7) < 0.5 && abs(ground.g * 255 - 119.9) < 0.5 && abs(ground.b * 255 - 66.7) < 0.5)
+        // Arc 1.171's pixels (233/240/254 at 30 % → 178/172/151) put its ground near 154/143/107: muted, not 248/213/88.
+        func off(_ c: RGB) -> Double { abs(c.r * 255 - 154) + abs(c.g * 255 - 143) + abs(c.b * 255 - 107) }
+        #expect(off(ground) < 90 && off(victor) > 180)
+        // An opaque theme is its colour.
+        #expect(PeekGround.color(top: victor, opacity: 1, material: 0.2) == victor)
+    }
+
     @Test func clicksNearTheEdgeResizeLikeArc() {
         // Arc 1.172.1, a 1100 × 760 pt window: 1–3 pt inside an edge resize and keep the Peek, 4 pt
         // in closes it.

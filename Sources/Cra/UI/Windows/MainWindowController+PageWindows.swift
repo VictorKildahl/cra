@@ -1514,7 +1514,8 @@ extension MainWindowController {
     }
 
     /// cra://debug?peekShown: the page behind a Peek as it is set now (the peek-backdrop scenario): its fade, and how far
-    /// the card and its ground sit in at the sides and at the top and bottom ("inset=9.0,9.0", #1826).
+    /// the card and its ground sit in at the sides and at the top and bottom ("inset=9.0,9.0", #1826), and the colour it
+    /// fades over ("fill=#RRGGBB", #2034).
     func peekBackdropShown() -> String {
         func inset(_ v: NSView?) -> String {
             let i = v?.layer.map(PeekTransition.inset(of:)) ?? .zero
@@ -1524,8 +1525,9 @@ extension MainWindowController {
         // Pages in their own windows (DevTools docked, or CRA_EMBED_PAGES=0); embedded ones go with the content.
         let pages = browsers.runtimes.values.compactMap(\.hostWindow).filter { $0.parent === window && !EmbeddedPages.isHost($0) }
         let ground = shell.peekGroundInset.map { String(format: "%.1f,%.1f", $0.width, $0.height) } ?? "none"
-        return String(format: "veiled=%d alpha=%.2f inset=%@ ground=%@ windows=%@", peekVeil.isOn ? 1 : 0, content.alphaValue, inset(content),
-                      ground, pages.map { String(format: "%.2f@", $0.alphaValue) + inset($0.contentView) }.joined(separator: ","))
+        return String(format: "veiled=%d alpha=%.2f inset=%@ ground=%@ windows=%@ fill=%@", peekVeil.isOn ? 1 : 0, content.alphaValue, inset(content),
+                      ground, pages.map { String(format: "%.2f@", $0.alphaValue) + inset($0.contentView) }.joined(separator: ","),
+                      shell.peekGroundHex ?? "none")
     }
 
     /// Expand from a Peek (#1827): the page, now the tab's, swells a little in its card and settles, Arc's slight
@@ -1558,8 +1560,7 @@ extension MainWindowController {
         let spring = animated ? PeekLayout.backdropSpring(veiled: peekVeil.isOn) : nil
         let content = shell.contentContainer
         let scale = look.scale(of: content.bounds.size)
-        let ground = sidebarUI.shownPalette(of: focusedSpace).gradientColors.first ?? .gray
-        shell.setPeekGround(peekVeil.isOn ? NSColor(ground) : nil, scale: scale, spring: spring)
+        shell.setPeekGround(peekVeil.isOn ? NSColor(sidebarUI.shownPalette(of: focusedSpace).peekGround) : nil, scale: scale, spring: spring)
         let center = CGPoint(x: content.bounds.midX, y: content.bounds.midY)
         PeekTransition.scaleBackdrop(content, around: center, to: scale, spring: spring)
         PeekTransition.fadeBackdrop(content, to: look.alpha, spring: spring)

@@ -54,6 +54,9 @@ struct SpacePalette {
     /// The sidebar's colour at the bottom of the tab list, opaque, as it shows over its material: what a
     /// now-playing card in the theme's colour is laid over (NowPlayingTint.theme, Ideas #366).
     var playerGround: Color = .clear
+    /// The theme's top colour as the window shows it over its material, opaque: what the page behind a Peek fades over
+    /// (PeekGround, #2034). The raw first colour at full strength tinted it under a translucent theme.
+    var peekGround: Color = .gray
     /// Added to every channel of the gradient as drawn: an opaque theme in a window that isn't in front, as Arc's
     /// (OpaqueThemeInactive, #1401). Set per window by `shown(windowActive:)`; 0 everywhere else.
     var inactiveShift = 0.0
@@ -230,6 +233,10 @@ extension SpaceTheme {
             solid: overMaterial
         )
         palette.playerGround = playerGround
+        let top = NSColor(stops[0]).usingColorSpace(.sRGB) ?? .gray
+        let peek = PeekGround.color(top: RGB(Double(top.redComponent), Double(top.greenComponent), Double(top.blueComponent)),
+                                    opacity: alphaTop, material: material)
+        palette.peekGround = Color(.sRGB, red: peek.r, green: peek.g, blue: peek.b, opacity: 1)
         palette.overlay = overlay
         palette.texture = texture
         palette.themeIntensity = intensity
