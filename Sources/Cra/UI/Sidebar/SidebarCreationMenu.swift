@@ -79,7 +79,7 @@ enum SidebarCreationSymbol: String {
         case .boost:
             badge = "sparkle"
             box = NSRect(x: 3, y: 0, width: 22, height: 24)
-            mark = NSRect(x: 2, y: 13, width: 10, height: 10)
+            mark = NSRect(x: 1.5, y: 13.5, width: 10, height: 10)
         case .split:
             badge = "plus"
             box = NSRect(x: 0, y: 2, width: 24, height: 20)
@@ -96,7 +96,10 @@ enum SidebarCreationSymbol: String {
         }
         let image = NSImage(size: NSSize(width: 24, height: 24), flipped: false) { _ in
             draw(base, fitting: box)
-            if self == .split { mark.insetBy(dx: 0.5, dy: 1).fill(using: .clear) }
+            if self == .split {
+                // Centre the opening on the visible SF plus inside its image bounds.
+                mark.insetBy(dx: 0.5, dy: 1).offsetBy(dx: 0, dy: -0.5).fill(using: .clear)
+            }
             draw(accent, fitting: mark)
             return true
         }
