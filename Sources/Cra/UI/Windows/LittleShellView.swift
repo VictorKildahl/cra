@@ -626,6 +626,8 @@ final class LittleHandoffBannerView: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         label.lineBreakMode = .byTruncatingTail
+        label.usesSingleLineMode = true
+        label.cell?.truncatesLastVisibleLine = true
         label.maximumNumberOfLines = 1
         addSubview(label)
 
@@ -704,11 +706,14 @@ final class LittleHandoffBannerView: NSView {
         CATransaction.commit()
 
         if let presentation = lastPresentation {
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.lineBreakMode = .byTruncatingTail
             let text = NSMutableAttributedString(
                 string: presentation.origin,
                 attributes: [
                     .font: NSFont.systemFont(ofSize: 11.5, weight: .bold),
                     .foregroundColor: originFg,
+                    .paragraphStyle: paragraph,
                 ]
             )
             text.append(NSAttributedString(
@@ -716,6 +721,7 @@ final class LittleHandoffBannerView: NSView {
                 attributes: [
                     .font: NSFont.systemFont(ofSize: 11, weight: .medium),
                     .foregroundColor: fg,
+                    .paragraphStyle: paragraph,
                 ]
             ))
             if let quotedReason = presentation.quotedReason {
@@ -724,6 +730,7 @@ final class LittleHandoffBannerView: NSView {
                     attributes: [
                         .font: NSFont.systemFont(ofSize: 11, weight: .regular),
                         .foregroundColor: reasonFg,
+                        .paragraphStyle: paragraph,
                     ]
                 ))
             }
