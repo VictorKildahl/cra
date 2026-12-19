@@ -200,6 +200,7 @@ enum FloatingSidebarTests {
         aSheetSendsTheSidebarAway(window: window, sidebar: sidebar)
         anExposedEdgeRevealsWithoutFocus(sidebar: sidebar)
         theDocksBarDoesNotCoverTheEdge(window: window, sidebar: sidebar)
+        theLogSaysWhyTheEdgeBringsNothingOut(window: window, sidebar: sidebar)
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
         expect(sidebar.isPolling, "becoming active starts the pointer timer")
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
@@ -349,8 +350,6 @@ enum FloatingSidebarTests {
         sidebar.waitForPointerToMove(from: edge)
         for t in [900.0, 900.2, 900.5, 901.5] { sample(edge, at: t) }
         expect(!sidebar.isShown && !sidebar.staged, "a pointer resting in the strip as the sidebar goes brings nothing out")
-        // promise: #2001
-        expect(sidebar.lastEdgeNote == "waits for the pointer to move", "the log says why the edge brings nothing out")
         sample(CGPoint(x: edge.x + 0.4, y: edge.y), at: 902)
         expect(!sidebar.isShown && sidebar.stillPointer != nil, "less than a point is the same place")
         sample(CGPoint(x: edge.x, y: edge.y + 3), at: 903)
@@ -637,6 +636,40 @@ enum FloatingSidebarTests {
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
     }
 
+    // promise: #2001
+    /// In one reporter's full screen the edge never brought the hidden sidebar out, and their diagnostics said nothing
+    /// about it. A push that brings nothing out now says why once: a window over the strip, a pointer that waits to move.
+    @MainActor
+    private static func theLogSaysWhyTheEdgeBringsNothingOut(window: NSWindow, sidebar: FloatingSidebarController) {
+        let bounds = sidebar.shell.bounds
+        var clock: TimeInterval = 7000
+        sidebar.now = { clock }
+        sidebar.keyWindow = { window }
+        sidebar.shell.sidebarSide = .left
+        sidebar.hide(animated: false)
+        let edge = CGPoint(x: bounds.minX + 2, y: bounds.midY), middle = CGPoint(x: bounds.midX, y: bounds.midY)
+        var covered = true
+        func sample(_ p: CGPoint) {
+            clock += 0.3
+            sidebar.pointerSample(at: p, isOverWindow: !covered, coveredBy: "Some App (layer 3)")
+        }
+        sample(middle)
+        sample(edge)
+        expect(!sidebar.isShown && !sidebar.staged, "a covered edge brings nothing out (#82)")
+        expect(sidebar.lastEdgeNote == "covered by Some App (layer 3)", "the log names what covers the edge")
+        sample(middle)
+        covered = false
+        sidebar.waitForPointerToMove(from: edge)
+        sample(edge)
+        expect(!sidebar.isShown, "a pointer resting where the sidebar went brings nothing out (#635)")
+        expect(sidebar.lastEdgeNote == "waits for the pointer to move", "the log says the edge waits for the pointer to move")
+        sample(CGPoint(x: edge.x, y: edge.y + 3))
+        sample(CGPoint(x: edge.x, y: edge.y + 3))
+        expect(sidebar.isShown, "moved, it comes out")
+        sidebar.hide(animated: false)
+        sidebar.now = { ProcessInfo.processInfo.systemUptime }
+    }
+
     // promise: #1528
     /// With the Dock hidden on the sidebar's side, pushing the pointer to the screen's edge brings the Dock up over the
     /// strip. Arc's sidebar still comes out, under the Dock; Cra's saw the Dock's window under the pointer, counted the
@@ -677,8 +710,6 @@ enum FloatingSidebarTests {
         expect(!look([dockBar, other, window.windowNumber]), "another app's window under the Dock still covers the edge (#82)")
         expect(!look([missionControl, window.windowNumber]), "the Dock's other windows (Mission Control) still cover the edge")
         expect(!look([other, window.windowNumber]), "another app's window covers the edge (#82)")
-        // promise: #2001
-        expect(sidebar.lastEdgeNote?.hasPrefix("covered by ") == true, "the log says a window covers the edge")
         // The real look: the browser window is no Dock's bar, nor is a window number that names no window.
         expect(window.windowNumber > 0 && !FloatingSidebarController.isDockBar(window.windowNumber), "Cra's own window is not the Dock's bar")
         expect(!FloatingSidebarController.isDockBar(0), "no window is not the Dock's bar")
