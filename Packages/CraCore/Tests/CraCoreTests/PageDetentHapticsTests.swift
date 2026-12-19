@@ -165,4 +165,17 @@ struct PageDetentHapticsTests {
         #expect(broken == false)
         #expect(haptics.page == 0)
     }
+
+    /// Turning off Settings' "Haptic feedback when switching spaces" silences space-switch ticks, while keeping the
+    /// confirmation tap when the new-space `+` ring past the last space fills or empties (#2052), as Arc distinguishes
+    /// switching between existing spaces from creating a new one.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2052"))
+    func newSpaceRingStillTicksWhenSpaceSwitchHapticsAreOff() {
+        #expect(SidebarSwipeHaptic.spaceSwitch.shouldPerform(spaceSwitchHaptics: true))
+        #expect(!SidebarSwipeHaptic.spaceSwitch.shouldPerform(spaceSwitchHaptics: false),
+                "space-switch haptics stay silent when the setting is off")
+        #expect(SidebarSwipeHaptic.newSpaceRing.shouldPerform(spaceSwitchHaptics: true))
+        #expect(SidebarSwipeHaptic.newSpaceRing.shouldPerform(spaceSwitchHaptics: false),
+                "the new-space confirmation ring must still tap when space-switch haptics are off")
+    }
 }

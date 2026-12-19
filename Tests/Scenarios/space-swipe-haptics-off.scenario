@@ -1,7 +1,8 @@
-# promise: #1392
+# promise: #1392 #2052
 # Settings' "Haptic feedback when switching spaces" off (#1392, not in Arc): a Force Touch trackpad can't tick once
 # the fingers are off it, so a flick's tick came and went; the reporter turns them off. The swipe still changes the
-# space, but neither its page detent nor the new-space ring ticks. Cra ticked whatever the switch said before.
+# space without ticking, while the new-space "+" ring past the last space keeps its confirmation tap as it fills and
+# empties (#2052; Arc taps on both in docs/arc-parity.md, while Arc 1.177 switches spaces without a tap).
 budget rss=700 stalls50=10
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "hapticFeedbackOnSpaceSwipe": false}
 seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
@@ -17,10 +18,12 @@ cra://debug?themeShown=last
 expect-log Cra theme shown last: space=Work
 cra://debug?swipeTicks=space
 expect-log swipe ticks space: 0$
-# Past the last space: the ring fills, then empties.
+# Past the last space: the ring fills, then empties, keeping its tap even with space-switch haptics off (#2052).
 cra://debug?newSpacePull=30
 expect-log new space plus: 30\.0 pt out, .*activated=1
+cra://debug?swipeTicks=ringFilled
+expect-log swipe ticks ringFilled: 1$
 cra://debug?newSpacePull=0
 expect-log new space plus: 0\.0 pt out
 cra://debug?swipeTicks=ring
-expect-log swipe ticks ring: 0$
+expect-log swipe ticks ring: 2$
