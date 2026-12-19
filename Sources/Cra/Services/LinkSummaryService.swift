@@ -4,10 +4,9 @@ import Foundation
 import FoundationModels
 #endif
 
-/// 5-Second Previews on the Mac's own Apple Intelligence model (FoundationModels, macOS 26): the
+/// 5-Second Previews on the selected Max provider (FoundationModels, macOS 26): the
 /// page behind a link, fetched only once its card is asked for, summarized into Arc's answer card.
-/// Chromium fetches the page in the tab's own profile, as a click would load it. The text and the
-/// answer stay on the Mac.
+/// Chromium fetches the page in the tab's own profile, as a click would load it.
 @MainActor
 final class LinkSummaryService {
     static let shared = LinkSummaryService()
@@ -255,6 +254,11 @@ final class LinkSummaryService {
             return answer
         }
         #if canImport(FoundationModels)
+        if #available(macOS 26.0, *), MaxProvider.external {
+            let a = try await MaxProvider.answer(HoverCardAnswer.self, LinkSummaryPrompt.instructions, input.prompt)
+            return LinkSummaryPrompt.Answer(blocked: a.blocked, userQuestion: a.userQuestion, quickSummary: a.quickSummary,
+                                            details: a.details.map { .init(label: $0.label, icon: $0.icon, info: $0.info) })
+        }
         if #available(macOS 26.0, *) { return try await LinkSummaryModel.respond(input, partial: partial) }
         #endif
         throw CocoaError(.featureUnsupported)

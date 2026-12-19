@@ -3,10 +3,10 @@ import Foundation
 import FoundationModels
 #endif
 
-/// Max ▸ Tidy Group Names on the Mac's Apple Intelligence model: a folder that ⌘-clicked links make ("Group 1") gets a
+/// Max ▸ Tidy Group Names on the selected Max provider: a folder that ⌘-clicked links make ("Group 1") gets a
 /// short name from its tabs (LinkGroupNames decides when, and what a usable answer is). It waits a moment after the
 /// group changes, so the link's page has its title, asks once per set of tabs, and writes the name with
-/// `SidebarStore.nameLinkGroup`, which keeps the folder a link group. Nothing leaves the Mac.
+/// `SidebarStore.nameLinkGroup`, which keeps the folder a link group.
 @MainActor
 final class TidyGroupNamesService {
     static let shared = TidyGroupNamesService()
@@ -121,13 +121,17 @@ final class TidyGroupNamesService {
     }
 }
 
-/// The call to the Mac's own model: one fresh session per group, a one-field answer.
+/// The call to the selected Max provider: one fresh session per group, a one-field answer.
 @MainActor
 enum TidyGroupNamesModel {
     static func respond(instructions: String, prompt: String) async throws -> String {
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *) {
             try Task.checkCancellation()
+            if MaxProvider.external {
+                let a = try await MaxProvider.answer(TidyGroupNameAnswer.self, instructions, prompt)
+                return a.name
+            }
             let session = LanguageModelSession(instructions: instructions)
             let result = try await session.respond(to: prompt, generating: TidyGroupNameAnswer.self,
                                                    options: GenerationOptions(sampling: .greedy, maximumResponseTokens: 32))

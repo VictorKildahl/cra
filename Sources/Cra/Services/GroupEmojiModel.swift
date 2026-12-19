@@ -10,13 +10,16 @@ protocol GroupEmojiModel {
     func emoji(titles: [String]) async -> String?
 }
 
-/// The Mac's own Apple Intelligence model, as Tidy Tab Titles asks it: one fresh session, greedy, and the answer's first
-/// emoji (`GroupEmoji.emoji(in:)`). Nothing leaves the Mac.
-struct AppleIntelligenceGroupEmoji: GroupEmojiModel {
+/// Keep only the first emoji returned by the selected Max provider.
+struct MaxGroupEmoji: GroupEmojiModel {
     func emoji(titles: [String]) async -> String? {
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *) {
             do {
+                if MaxProvider.external {
+                    let a = try await MaxProvider.answer(GroupEmojiAnswer.self, GroupEmoji.instructions, GroupEmoji.prompt(titles: titles))
+                    return GroupEmoji.emoji(in: a.emoji)
+                }
                 let session = LanguageModelSession(instructions: GroupEmoji.instructions)
                 let answer = try await session.respond(to: GroupEmoji.prompt(titles: titles), generating: GroupEmojiAnswer.self,
                     options: GenerationOptions(sampling: .greedy, maximumResponseTokens: GroupEmoji.responseTokenLimit))

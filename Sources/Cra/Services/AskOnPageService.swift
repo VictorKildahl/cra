@@ -130,7 +130,7 @@ extension AskOnPageService {
         switch failure {
         case .unreadablePage: return AskOnPagePrompt.unreadable
         case .inputTooLong: return "This question is too long. Try a shorter question."
-        case .unavailable: return "Apple Intelligence isn’t available right now."
+        case .unavailable: return "Max isn’t available right now."
         case .timedOut: return "Sorry, the answer took too long. Try again."
         default: return AskOnPagePrompt.failed
         }
@@ -321,7 +321,7 @@ extension AskOnPageService {
     }
 }
 
-/// The production on-device adapter: guided native fields, without a generated-markup parser.
+/// The production Max adapter: guided native fields, without a generated-markup parser.
 @MainActor
 enum AskOnPageLocalModel {
     /// How many times in a row the test model copied the request back.
@@ -329,6 +329,7 @@ enum AskOnPageLocalModel {
     static var isAvailable: Bool {
         if TidyTabsService.fakeModel { return true }
         #if canImport(FoundationModels)
+        if MaxProvider.external { return MaxProvider.selected.executable != nil }
         if #available(macOS 26.0, *), case .available = SystemLanguageModel.default.availability { return true }
         #endif
         return false
@@ -341,8 +342,8 @@ enum AskOnPageLocalModel {
     static var tokenCount: AskOnPagePrompt.TokenCount {
         { instructions, prompt in
             try Task.checkCancellation()
-            // Deterministic UI fixture only: no tokenizer or on-device model is invoked.
-            if TidyTabsService.fakeModel { return (instructions.utf8.count + prompt.utf8.count + 2) / 3 + 256 }
+            // The fixture and external providers do not use the Apple tokenizer.
+            if TidyTabsService.fakeModel || MaxProvider.external { return (instructions.utf8.count + prompt.utf8.count + 2) / 3 + 256 }
             #if canImport(FoundationModels)
             if #available(macOS 26.0, *) {
                 if #available(macOS 26.4, *) {
@@ -429,6 +430,13 @@ enum AskOnPageLocalModel {
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *) {
             do {
+                if MaxProvider.external {
+                    let history = fitted.turns.map { "Question: \($0.question)\nAnswer: \($0.answer)\n" }.joined()
+                    let summary = fitted.form == .summary
+                    let schema = summary ? AskOnPageGeneratedSummary.generationSchema : AskOnPageGeneratedAnswer.generationSchema
+                    let raw = try await MaxProvider.content(schema, fitted.instructions, history + fitted.prompt)
+                    return try summary ? completeSummary(from: raw) : completeDraft(from: raw)
+                }
                 if fitted.form == .plain {
                     // Plain text after a refusal (#584): the guardrails Apple gives text-to-text work such as
                     // answering about an article, which apply only to text answers, not to typed ones.

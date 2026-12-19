@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// Max ▸ Notify Me (Cra's own, after Safari's): pages checked on a schedule for what the person described, on the
-/// Mac's Apple Intelligence model. Every minute the clock asks for the watch owed a check (`PageWatches.next`); its
+/// selected Max provider. Every minute the clock asks for the watch owed a check (`PageWatches.next`); its
 /// page loads unseen in the watch's profile, its text is compared with the snapshot in plain code, and only a
 /// changed page goes to the model. A match notifies, and so does a watch that keeps failing, once. One check runs at
 /// a time, and nothing runs with the setting off

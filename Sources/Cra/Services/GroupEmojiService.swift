@@ -3,11 +3,11 @@ import Foundation
 
 /// Settings ▸ Max ▸ "Add emoji to new tab groups" (GroupEmoji decides): after each change to the sidebar or the settings,
 /// and when a tab goes to another site, it looks for a group in Today that now first holds tabs from two or more sites,
-/// asks the Mac's Apple Intelligence model for one emoji from the group's tab titles, and saves it as the group's icon, as
+/// asks the selected Max provider for one emoji from the group's tab titles, and saves it as the group's icon, as
 /// Change Icon… saves an emoji. Groups in an incognito window are left alone, as Tidy Tabs leaves them.
 @MainActor
 final class GroupEmojiService {
-    static let shared = GroupEmojiService(model: TidyTabsService.fakeModel ? FakeGroupEmoji() : AppleIntelligenceGroupEmoji())
+    static let shared = GroupEmojiService(model: TidyTabsService.fakeModel ? FakeGroupEmoji() : MaxGroupEmoji())
 
     /// A page reports its title after its address: the titles are read this long after the group first holds two sites.
     static let delay: TimeInterval = 2
