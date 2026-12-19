@@ -58,8 +58,15 @@ struct BehaviorPage: View {
                 SettingsCardDivider()
                 // Discussion #1807: read through a batch of links without returning to the page that opened them.
                 SettingsToggleRow("Follow sidebar order when closing tabs",
-                                  detail: "Closing a Today tab opens the one below it.",
-                                  isOn: $store.settings.followSidebarOrderOnClose)
+                                  detail: "Choose whether closing a Today tab opens the one above or below it.",
+                                  isOn: $store.settings.followSidebarOrderOnClose) {
+                    if store.settings.followSidebarOrderOnClose {
+                        SettingsInlinePicker(label: "Prefer the tab", selection: $store.settings.sidebarCloseDirection) {
+                            Text("Above").tag(CloseSuccessor.Direction.above)
+                            Text("Below").tag(CloseSuccessor.Direction.below)
+                        }
+                    }
+                }
                 SettingsCardDivider()
                 // GitHub #601, not in Arc: Arc's ⇧⌘T switches to the space of the tab closed last.
                 SettingsToggleRow("Reopen tabs from this Space only",
