@@ -119,3 +119,4 @@ cra-helper-framework-gone.patch
 cra-feature-observer-after-performance-manager.patch
 cra-password-save-prompt.patch
 cra-paint-holding.patch
+cra-dark-site-own-theme.patch
