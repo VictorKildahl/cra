@@ -1265,6 +1265,12 @@ extension AppDelegate {
             }
             return true
         }
+        // barsShown=<label>: whether the window lays out its pages' bars (the toolbar, or the developer bar on a Developer
+        // Mode site with the toolbar hidden) and the focused pane's bar's height: 40 for the developer bar (#2142).
+        if let label = dict["barsShown"] {
+            CraLog.note("bars shown \(label): \(main.shell.panesShowBars ? 1 : 0) height=\(Int(main.shell.focusedCard?.toolbarHeight ?? 0))")
+            return true
+        }
         // developerBar=<label>: the focused pane's developer bar: its glyph, the hover it shows with the pointer on it, the
         // URL's font size and its tooltip (#1731).
         if let label = dict["developerBar"] {
