@@ -192,4 +192,14 @@ struct LiveFolderPluginTests {
         }
         #expect(throws: LiveFolderPluginError.self) { try manifest(apiVersion: 2).validate() }
     }
+
+    /// A routine poll skips the plugin's sign-in call once its link and labels are known (PR #2027); a forced refresh,
+    /// after the folder's settings or filters changed, asks again, since the labels follow them (a GitLab server).
+    @Test func signInIsReadOnceAndAgainWhenSettingsChange() {
+        var config = LiveFolderPluginConfiguration(id: "cra.gitlab", settings: ["server": "https://gitlab.example"], filters: [], sessionOrigins: [])
+        #expect(config.readsSignIn(force: false))
+        config.signIn = .init(title: "Sign in to GitLab", url: "https://gitlab.example/users/sign_in")
+        #expect(!config.readsSignIn(force: false))
+        #expect(config.readsSignIn(force: true))
+    }
 }

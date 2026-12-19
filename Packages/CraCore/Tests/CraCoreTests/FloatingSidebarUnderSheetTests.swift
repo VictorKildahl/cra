@@ -44,6 +44,13 @@ import Testing
         #expect(!FloatingSidebarUnderSheet.hidesSidebar(askedFromSidebar: true), "Delete Live Folder from the sidebar (#1519)")
     }
 
+    /// Arc keeps the sidebar out over a blank window with no tab whatever the sheet; with a tab open it goes (#1977).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1977")) func aBlankWindowKeepsItUnderASheet() {
+        #expect(!FloatingSidebarUnderSheet.hidesSidebar(askedFromSidebar: false, heldOpen: true))
+        #expect(!FloatingSidebarUnderSheet.hidesSidebar(askedFromSidebar: true, heldOpen: true))
+        #expect(FloatingSidebarUnderSheet.hidesSidebar(askedFromSidebar: false, heldOpen: false))
+    }
+
     /// Arc's stays away at the edge while the sheet is up, and the pointer brings it out again once it is answered.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1841")) func theEdgeWaitsForTheSheet() {
         #expect(!FloatingSidebarGeometry.pointerMayReveal(capturing: false, sheetOpen: true))

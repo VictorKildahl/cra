@@ -1,0 +1,5 @@
+#632   Packages/CraCore/Tests/CraCoreTests/SpaceColorPresetsTests.swift::dragKeepsTheWheel  c508ed8d955b
+#632   Packages/CraCore/Tests/CraCoreTests/SpaceColorPresetsTests.swift::eachPageAddsColoursOnArcsWheel  0720894ebafe
+#632   Packages/CraCore/Tests/CraCoreTests/SpaceColorPresetsTests.swift::removeAndAddFollowArcsWheel  eaf76faa3f2d
+#632   Packages/CraCore/Tests/CraCoreTests/SpaceColorPresetsTests.swift::wheelIsSaved  731297878198
+#632   Tests/Scenarios/theme-editor-wheel.scenario  1649f939bb4c

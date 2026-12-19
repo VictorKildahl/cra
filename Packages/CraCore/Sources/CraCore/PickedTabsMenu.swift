@@ -23,6 +23,11 @@ import Foundation
 /// keeps the folder on arc.net and says "Copied Folder URL"; Cra's link carries it after its #
 /// (FolderShareLink.picked). Copy Links copies what ⇧⌘C does with tabs picked, every link one per
 /// line (#322). Rows are identifiers; `title` names them.
+///
+/// A folder among the picks (#1972; Arc 1.178.1, read over AX on 18 Dec 2026 with two pinned tabs and two closed
+/// folders picked, the same menu on a folder's row and a tab's): Copy Links, Share 4 Items… | Open in Split View
+/// (dimmed), Move to ▸, New Folder with 4 Items | Delete. Delete deletes the folders, archiving their tabs, as Delete
+/// Folder does, and archives the tabs.
 public enum PickedTabsMenu {
     public static let sections: [[String]] = [
         ["copyLinks", "share"],
@@ -53,10 +58,13 @@ public enum PickedTabsMenu {
         /// Settings ▸ Tabs ▸ "Open folders on cards": the row that makes Arc's folder makes Dia's group
         /// (`TabGroupEdits.newGroup(with:)`) and says so.
         public var cards: Bool
+        /// Whether a folder is among the picks (#1972): Arc leaves out the tab-only rows, dims Open in Split View and
+        /// ends in Delete.
+        public var anyFolder: Bool
 
         public init(count: Int, anyEasel: Bool = false, clickedInToday: Bool = true, allMuted: Bool = false,
                     anySound: Bool = false, anyInSplit: Bool = false, paneLimit: Int = PickedTabsMenu.maxPanes,
-                    cards: Bool = false) {
+                    cards: Bool = false, anyFolder: Bool = false) {
             self.count = count
             self.anyEasel = anyEasel
             self.clickedInToday = clickedInToday
@@ -65,24 +73,25 @@ public enum PickedTabsMenu {
             self.anyInSplit = anyInSplit
             self.paneLimit = paneLimit
             self.cards = cards
+            self.anyFolder = anyFolder
         }
     }
 
     public static func shows(_ id: String, for picks: Picks) -> Bool {
         switch id {
-        case "changeIcon", "mute", "duplicate": !picks.anyEasel
-        case "archiveBelow": !picks.anyEasel && picks.clickedInToday
-        case "openInSplitView": picks.count >= 2 && !picks.anyInSplit
+        case "changeIcon", "mute", "duplicate": !picks.anyEasel && !picks.anyFolder
+        case "archiveBelow": !picks.anyEasel && !picks.anyFolder && picks.clickedInToday
+        case "openInSplitView": picks.anyFolder || picks.count >= 2 && !picks.anyInSplit
         default: true
         }
     }
 
     /// Arc dims Change Icon… and Archive Tabs Below for several tabs, Open in Split View past four
-    /// panes, and Mute with nothing to mute.
+    /// panes or with a folder picked, and Mute with nothing to mute.
     public static func isEnabled(_ id: String, for picks: Picks) -> Bool {
         switch id {
         case "changeIcon", "archiveBelow": false
-        case "openInSplitView": picks.count <= picks.paneLimit
+        case "openInSplitView": !picks.anyFolder && picks.count <= picks.paneLimit
         case "mute": picks.anySound || picks.allMuted
         default: true
         }
@@ -98,8 +107,8 @@ public enum PickedTabsMenu {
         case "openInSplitView": "Open in Split View"
         case "duplicate": "Duplicate"
         case "moveTo": "Move to"
-        case "newFolder": picks.cards ? "New Group with \(n) \(picks.anyEasel ? "Items" : "Tabs")" : "New Folder with \(n) Items"
-        case "archive": picks.anyEasel ? "Archive Items" : "Archive Tabs"
+        case "newFolder": picks.cards ? "New Group with \(n) \(picks.anyEasel || picks.anyFolder ? "Items" : "Tabs")" : "New Folder with \(n) Items"
+        case "archive": picks.anyFolder ? "Delete" : picks.anyEasel ? "Archive Items" : "Archive Tabs"
         case "archiveBelow": "Archive Tabs Below"
         default: id
         }

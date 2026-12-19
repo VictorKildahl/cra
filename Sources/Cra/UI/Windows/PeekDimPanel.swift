@@ -34,13 +34,52 @@ final class PeekDimPanel: NSPanel {
         shade.layer?.cornerCurve = .continuous
         shade.autoresizingMask = [.width, .height]
         contentView = shade
+        cardShadow.shadowColor = NSColor.black.cgColor
+        cardShadow.shadowOpacity = PeekLayout.shadowOpacity
+        cardShadow.shadowRadius = PeekLayout.shadowRadius
+        cardShadow.shadowOffset = CGSize(width: 0, height: -PeekLayout.shadowDrop)
+        cardShadow.isHidden = true
+        shade.layer?.addSublayer(cardShadow)
         roundCorners(of: parent)
+    }
+
+    /// The Peek card's shadow, cast here behind it rather than by the window server, whose shadow drew a line round
+    /// the card that Arc's has none of (#2005). Only its shape draws: the layer itself is clear.
+    private let cardShadow = CALayer()
+    private var shadowCard: NSRect?
+
+    /// The card's frame on screen while it shows, nil while it doesn't.
+    func castShadow(of card: NSRect?) {
+        shadowCard = card
+        placeShadow()
+    }
+
+    private func placeShadow() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        guard let card = shadowCard, card.width > 0, card.height > 0 else { cardShadow.isHidden = true; return }
+        let local = NSRect(x: card.minX - frame.minX, y: card.minY - frame.minY, width: card.width, height: card.height)
+        let r = min(PeekLayout.cornerRadius, card.width / 2, card.height / 2)
+        cardShadow.frame = local
+        cardShadow.shadowPath = CGPath(roundedRect: CGRect(origin: .zero, size: local.size), cornerWidth: r, cornerHeight: r, transform: nil)
+        cardShadow.isHidden = false
+    }
+
+    /// cra://debug?peekShadow (#2005): the shadow cast for the card, from the card's own frame.
+    var shadowReadout: String {
+        guard let card = shadowCard, !cardShadow.isHidden else { return "none" }
+        let f = cardShadow.frame
+        let dx = f.minX + frame.minX - card.minX, dy = f.minY + frame.minY - card.minY
+        return String(format: "%.0fx%.0f off the card by %.1f,%.1f radius %.1f opacity %.2f drop %.1f", f.width, f.height, dx, dy,
+                      cardShadow.shadowRadius, cardShadow.shadowOpacity, -cardShadow.shadowOffset.height)
     }
 
     /// Follows the browser window as it moves or resizes under the Peek, and its sidebar.
     func reposition(covering area: NSRect, of parent: NSWindow) {
         if frame != area { setFrame(area, display: true) }
         roundCorners(of: parent)
+        placeShadow()
     }
 
     /// Only the corners on the window's own edge are rounded; beside the sidebar it is straight.

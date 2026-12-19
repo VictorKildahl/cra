@@ -24,3 +24,25 @@ struct MaxMasterSwitchTests {
         #expect(!MaxMasterSwitch.isEmphasised([true, true]))
     }
 }
+
+/// Settings ▸ AI ▸ Max greys the Enable Max button and every switch that needs Apple Intelligence while the Mac's model can't
+/// run. It said why only under the card's features, below the window's bottom edge, so the switches just looked broken
+/// (#1964, macOS 27.3). The reason now stands under "Enable Max", where people press, and the footer no longer repeats it.
+struct MaxReasonTests {
+    static let unavailable: [AppleIntelligenceStatus] = [.off, .preparing, .needsAppleSilicon, .needsAppleSiliconCopy,
+                                                         .notOfferedToApps, .needsNewerMacOS, .unavailable]
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1964"))
+    func enableMaxSaysWhyMaxCantTurnOn() {
+        for status in Self.unavailable {
+            #expect(MaxMasterSwitch.reason(status) == status.explanation, "\(status)")
+            #expect(MaxMasterSwitch.footnote(status) == nil, "\(status): said once, at the top")
+        }
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1964"))
+    func withAppleIntelligenceTheFooterSaysWhereItRuns() {
+        #expect(MaxMasterSwitch.reason(.available) == nil)
+        #expect(MaxMasterSwitch.footnote(.available) == AppleIntelligenceStatus.available.explanation)
+    }
+}

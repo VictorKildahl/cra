@@ -1,0 +1,6 @@
+#1407  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aSwipedAwayPageComesBackWhenUsedAgain  a399b42147bf
+#1407  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aSwipedAwayRowLeavesTheList  9bd2fdc76f13
+#1407  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::clearHistoryForgetsTheSwipedAwayPages  b9efaf0bfe05
+#1407  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::onlyTheNewestSwipesAreKept  09040787578f
+#1407  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::swipedAwayPagesAreSavedWithTheSettings  e5cd54f43a0f
+#1407  iOS/CraUITests/BrowserTests.swift::testARecentTabSwipedLeftLeavesTheList  6771fd6ad371

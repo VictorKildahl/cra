@@ -46,7 +46,9 @@
 #                               Tests/Snapshots/<name>.png (CRA_SNAPSHOT_RECORD=1 records it)
 #   fresh                       no seeded settings: onboarding shows, as on a new Mac
 #   seed <file> <json>          that data-folder file before launch (a seeded settings.json
-#                               replaces the default one)
+#                               replaces the default one). CraCore's ScenarioSeedTests decodes each
+#                               seeded data file as Cra does, on every pull request; one broken on
+#                               purpose goes after a `# seed-unreadable` line
 #   env <NAME=value>            passed to Cra
 #   arg <--switch=value>        on Cra's command line, for Chromium (the first launch only: a
 #                               relaunch drops it)
@@ -96,6 +98,8 @@
 #   click sidebar-empty         a real click the same way on the docked sidebar's empty space, under its rows (#722)
 #   click sidebar-sliders       a real click the same way on the sidebar address field's Site Control Center button (#1514)
 #   click new-tab-row           a real click the same way on the middle of the sidebar's New Tab row, in the floating sidebar too
+#   click today-clear [move]   a real click the same way on the shown space's Clear above Today (it shows while the
+#                               pointer is in the sidebar); with `move`, on the New Tab row too, the pointer only moves there (#1748)
 #   click pane <n>              a real click the same way on the middle of the n-th split pane's page, from 1 (#1226)
 #   click pip                   a real click the same way on the Picture in Picture window, clear of its buttons (#1411)
 #   click pip-edge inside|outside  the pointer moved for real onto the PiP window's bottom edge zone, or out to Cra's window's middle (#1883)
@@ -355,8 +359,8 @@ if grep -qE '^(replace-app|info-plist-unreadable|helper-framework-gone)' "$FILE"
   # Made readable again by cleanup, so the copy can be looked at after the run.
   grep -q '^info-plist-unreadable$' "$FILE" && chmod 000 "$APP/Contents/Info.plist"
 fi
-# The physical path: /tmp is a link to /private/tmp, and CEF takes a profile's folder for one
-# outside root_cache_path through it (in-memory storage instead), so spaces on a profile need it.
+# The physical path: /tmp is a link to /private/tmp, and CEF took a profile's folder for one
+# outside root_cache_path through it (in-memory storage instead), so spaces on a profile needed it.
 # CRA_SCENARIO_DATA keeps the data folder for the next scenario (scripts/engine-migration.sh).
 if [ -n "${CRA_SCENARIO_DATA:-}" ]; then
   mkdir -p "$CRA_SCENARIO_DATA" && DATA="$(cd "$CRA_SCENARIO_DATA" && pwd -P)"
@@ -909,6 +913,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         sidebar-empty) ask="sidebarEmpty=point"; mark="sidebar empty point:" ;;
         sidebar-sliders) ask="sidebarSliders=point"; mark="sidebar sliders point:" ;;
         new-tab-row) ask="newTabRowPoint=1"; mark="new tab row point:" ;;
+        today-clear) ask="todayClearPoint=1"; mark="today clear point:" ;;
         pane) ask="paneMiddle=${3:-}"; mark="pane middle point:" ;;
         row) ask="rowPoint=${3:-}"; mark="row point:" ;;
         pip) ask="pipPoint=1"; mark="pip point:" ;;
@@ -919,7 +924,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         *) problem "click: unknown target ${2:-}"; continue ;;
       esac
       count=1; [ "${3:-}" = "double" ] && count=2
-      case "${2:-}" in row|member-card) [ "${4:-}" = "move" ] && count=0 ;; page-top|screen-top) [ "${3:-}" = "move" ] && count=0 ;; pip-edge) count=0 ;; esac
+      case "${2:-}" in row|member-card) [ "${4:-}" = "move" ] && count=0 ;; page-top|screen-top|new-tab-row|today-clear) [ "${3:-}" = "move" ] && count=0 ;; pip-edge) count=0 ;; esac
       helper click click-build.log "$ROOT/scripts/hid-click/click.m" clang -fobjc-arc -framework AppKit
       [ -x "$OUT/click" ] || { problem "the click helper did not build (click-build.log)"; continue; }
       seen=$(cat "$DATA"/cra*.log 2>/dev/null | grep -c "$mark")
@@ -1131,7 +1136,7 @@ PY
   fi
 fi
 
-# A clean quit, within the CefShutdown watchdog.
+# A clean quit, within 20 s.
 if alive; then
   send "cra://debug?quit=1"
   for _ in $(seq 1 400); do alive || break; sleep 0.05; done

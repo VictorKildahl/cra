@@ -1,5 +1,5 @@
 #!/bin/bash
-# ⌘Z in the command bar undoes what was typed past its inline completion (#809): a real NSTextField off screen, no CEF.
+# ⌘Z in the command bar undoes what was typed past its inline completion (#809): a real NSTextField off screen, no Chromium.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-field-typing-undo.XXXXXX")"

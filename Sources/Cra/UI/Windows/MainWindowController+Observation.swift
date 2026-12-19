@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import ObjectiveC
 import QuickLookThumbnailing
 import SwiftUI
@@ -244,13 +244,29 @@ extension MainWindowController {
                                          (self.window as? CraWindow)?.trafficLightsHidden = !self.lastSidebarVisible
                                      })
             } else {
-                (window as? CraWindow)?.trafficLightsHidden = !lastSidebarVisible
-                // Anchoring while the sidebar floats: bring it home first so it slides from there.
-                if lastSidebarVisible { floatingSidebar?.prepareForAnchoring() }
                 // Hidden in a window with no tab, the sidebar is held open over it (#483): the shell lays
                 // out for a floating sidebar, so its flags match the panel the sidebar is about to be in.
                 let heldOpen = sidebarPresentation.mode == .heldOpen
-                shell.animateSidebar(visible: lastSidebarVisible, floating: heldOpen, fullscreen: shell.contentFullscreen, width: shell.sidebarWidth)
+                // ⌘S between docked and hidden: the window's buttons ride the slide in the sidebar's top row, as the
+                // icons under them do, instead of fading where they rest (#2022). Into the floating panel, or with a
+                // page in full screen, they fade as before.
+                let rides = TrafficLightLayout.windowButtonsRideSlide(sidebarFloats: heldOpen, pageFullScreen: shell.contentFullscreen)
+                let craWindow = window as? CraWindow
+                if !rides { craWindow?.trafficLightsHidden = !lastSidebarVisible }
+                // Anchoring while the sidebar floats: bring it home first so it slides from there.
+                if lastSidebarVisible { floatingSidebar?.prepareForAnchoring() }
+                // Sliding out they go once it has taken them out of the window; a slide back in before then keeps them.
+                let hideAfterSlide: (() -> Void)? = rides && !lastSidebarVisible ? { [weak self] in
+                    guard let self, !self.lastSidebarVisible else { return }
+                    (self.window as? CraWindow)?.setTrafficLightsHidden(true, fading: false)
+                } : nil
+                shell.animateSidebar(visible: lastSidebarVisible, floating: heldOpen, fullscreen: shell.contentFullscreen, width: shell.sidebarWidth,
+                                     completion: hideAfterSlide)
+                // Sliding in they show at once, now that the slide has them at the window's edge with the sidebar.
+                if rides, lastSidebarVisible {
+                    craWindow?.setTrafficLightsHidden(false, fading: false)
+                    craWindow?.positionTrafficLights()
+                }
             }
             floatingSidebar?.sidebarVisibilityChanged()
         }
@@ -491,14 +507,16 @@ extension MainWindowController {
     }
 
     /// For test hooks: a menu's rows, "|" between rows, "──" for a separator, "▸" after a submenu,
-    /// " (off)" after a dimmed row, " ⌥" after a row ⌥ shows in place of the one before it.
+    /// " (off)" after a dimmed row, " ⌥" after a row ⌥ shows in place of the one before it, a row's subtitle in “ ” after it.
     static func menuReadout(_ menu: NSMenu, icons: Bool = false) -> String {
         menu.items.map { item -> String in
             if item.isSeparatorItem { return "──" }
             if let swatches = item.view as? GroupColorSwatches { return swatches.debugReadout }
             let icon = icons && item.requestsVisibleImage ? "[icon]" : ""
             let title = icon + item.title + (item.submenu != nil ? " ▸" : "")
-            return title + (item.isEnabled ? "" : " (off)") + (item.isAlternate ? " ⌥" : "")
+            var subtitle = ""
+            if #available(macOS 14.4, *), let s = item.subtitle, !s.isEmpty { subtitle = " “\(s)”" }
+            return title + (item.isEnabled ? "" : " (off)") + (item.isAlternate ? " ⌥" : "") + subtitle
         }.joined(separator: "|")
     }
 
@@ -510,7 +528,7 @@ extension MainWindowController {
     /// from a group's swatches (Open folders on cards), as a click on it does; `run=Color custom` presses the ring after
     /// them, which opens its picker beside the group.
     func testTabMenu(_ n: Int, label: String, run: String?, icons: Bool = false, split: Bool = false, folder: Bool = false, group: Bool = false,
-                     show: TimeInterval? = nil) {
+                     show: TimeInterval? = nil, keepPicks: Bool = false) {
         let kind = group ? "group menu" : folder ? "folder menu" : split ? "split menu" : "tab menu"
         func rows(in v: NSView) -> [SidebarRowView] {
             if let r = v as? TabRowView, !split, !folder, !group { return [r] }
@@ -537,7 +555,8 @@ extension MainWindowController {
             row = listed.indices.contains(n - 1) ? found.first { ($0 as? TabRowView)?.model?.id == listed[n - 1] } : nil
         }
         guard let row else { CraLog.note("\(kind) \(label): no row \(n)"); return }
-        sidebarUI.clearPicks()
+        // keep=1: the menu of picked rows, as a right-click on one of them opens it (#1972).
+        if !keepPicks { sidebarUI.clearPicks() }
         // A folder's or a group's menu opens as a right-click at the row's middle opens it, so the row keeps where its
         // menu opened (SidebarRowView.menuPoint), which the ring's picker's Back opens it at again.
         let menu: NSMenu?
@@ -622,7 +641,7 @@ extension MainWindowController {
             return
         }
         let anchor = shell.sidebarHost
-        guard let panel = side.panelWindow, anchor.window === panel,
+        guard let panel = side.panelWindow, anchor.floatingSidebarPanel === panel,
               let menu = SpaceMenu.make(spaceID: focusedSpaceID, store: store, ui: sidebarUI,
                                         actions: sidebarActions, anchor: anchor),
               let row = menu.items.firstIndex(where: { $0.title == "Edit Theme Color…" }) else {
@@ -652,7 +671,7 @@ extension MainWindowController {
         }
         window?.contentView.map(collect)
         // The floating sidebar's list is in its own panel (#1487).
-        floatingSidebar?.panelWindow?.contentView.map(collect)
+        floatingSidebar?.contentRoot.map(collect)
         guard let menu = lists.first?.listMenu() else { CraLog.note("list menu \(label): no list"); return }
         CraLog.note("list menu \(label): \(Self.menuReadout(menu))")
         guard let run, let index = menu.items.firstIndex(where: { $0.title == run }) else { return }

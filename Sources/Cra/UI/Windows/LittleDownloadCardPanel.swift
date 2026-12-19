@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// Little Arc's download card (#1928, CraCore LittleDownloadCard): a download this Little Window's page started shows
 /// over the page's bottom left corner as Library ▸ Downloads' row on a dark card, Arc's progress badge, its name, how far

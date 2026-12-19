@@ -16,6 +16,7 @@ enum ThemeNoiseTests {
         textureIsTwoXOnAnyScreen()
         sameGrainAsTheDrawnPattern()
         blendAndOpacityPerTheme()
+        zeroNoiseHidesAndClearsFilter()
         print("Theme noise: \(checks) checks passed")
     }
 
@@ -118,6 +119,23 @@ enum ThemeNoiseTests {
         check(abs(noise.alphaValue - 0.05) < 1e-6, "dark opacity")
         check(noise.layer?.compositingFilter as? String == "screenBlendMode", "dark screens")
         check(noise.hitTest(NSPoint(x: 5, y: 5)) == nil, "clicks pass through")
+    }
+
+    @MainActor
+    private static func zeroNoiseHidesAndClearsFilter() {
+        let noise = ThemeNoiseView(frame: NSRect(x: 0, y: 0, width: 20, height: 20))
+        noise.apply(noise: 1, isDark: false)
+        check(!noise.isHidden && noise.layer?.compositingFilter as? String == "multiplyBlendMode", "visible with blend at noise 1")
+        noise.apply(noise: 0, isDark: false)
+        check(noise.isHidden, "hidden at noise 0")
+        check(noise.alphaValue == 0, "zero opacity at noise 0")
+        check(noise.layer?.compositingFilter == nil, "compositing filter cleared at noise 0")
+        noise.apply(noise: 0.5, isDark: true)
+        check(!noise.isHidden && noise.layer?.compositingFilter as? String == "screenBlendMode", "restores blend when noise > 0")
+        noise.setBlendActive(false, isDark: true)
+        check(noise.isHidden && noise.layer?.compositingFilter == nil, "setBlendActive(false) hides and clears dark blend filter")
+        noise.setBlendActive(true, isDark: true)
+        check(!noise.isHidden && noise.layer?.compositingFilter as? String == "screenBlendMode", "setBlendActive(true) restores dark blend filter")
     }
 
     private static func pixels(_ size: NSSize, _ scale: CGFloat, _ draw: (CGContext) -> Void) -> [UInt8] {

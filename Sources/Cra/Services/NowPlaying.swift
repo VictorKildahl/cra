@@ -48,6 +48,9 @@ final class NowPlaying {
     /// since. A tab left paused has none, as in Arc.
     private(set) var carded: Set<UUID> = []
     var pictureInPicture: Set<UUID> = []
+    /// Tabs left playing whose automatic Picture in Picture was asked for and hasn't opened or been turned down yet: no
+    /// card meanwhile, so it doesn't flash up before the window opens (SidebarPlayerCards, #1818).
+    var awaitingPictureInPicture: Set<UUID> = []
     /// Settings ▸ Tabs ▸ "Sidebar player" (#1317, not in Arc). Off, no card shows; the entries are still kept, so
     /// the tabs' speakers and Picture in Picture work as before and the cards are back when it's on again.
     var playerOn = true
@@ -56,7 +59,7 @@ final class NowPlaying {
     /// Oldest first, as Arc stacks them (the newest is the front card).
     var shown: [Entry] {
         let ids = Set(SidebarPlayerCards.shown(entries.map(\.id), onScreen: onScreen, pictureInPicture: pictureInPicture, playerOn: playerOn,
-                                               carded: carded))
+                                               carded: carded, awaitingPictureInPicture: awaitingPictureInPicture))
         return entries.filter { ids.contains($0.id) }
     }
 

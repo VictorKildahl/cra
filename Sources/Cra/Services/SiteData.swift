@@ -1,9 +1,9 @@
-import CraCEF
+import CraEngine
 import Foundation
 
 extension CraBrowser {
     /// View ▸ Developer ▸ View Source (⌥⌘U): the page's view-source: in a new tab in front, for a
-    /// Chromium page and a WebKit one alike. CEF's own CefFrame::ViewSource() opened no tab in Cra,
+    /// Chromium page and a WebKit one alike. On CEF, CefFrame::ViewSource() opened no tab in Cra,
     /// so the command did nothing (#348).
     func viewSource() { viewSource(of: currentURL) }
 
@@ -14,9 +14,9 @@ extension CraBrowser {
         delegate?.browser(self, requestsNewTabWithURL: url, inBackground: false)
     }
 
-    /// Sends the page menu's View Page Source and View Frame Source here (CraCEF's OnContextMenuCommand).
+    /// Sends the page menu's View Page Source and View Frame Source here (CraEngine's OnContextMenuCommand).
     static func installViewSourceHandler() {
-        CraCEFRuntime.setViewSourceHandler { browser, url in
+        CraEngineRuntime.setViewSourceHandler { browser, url in
             MainActor.assumeIsolated { browser.viewSource(of: url) }
         }
     }

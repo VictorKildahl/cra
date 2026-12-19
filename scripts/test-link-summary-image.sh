@@ -1,5 +1,5 @@
 #!/bin/bash
-# Real preview image transport through a controlled loopback proxy; no CEF, model or visible app.
+# Real preview image transport through a controlled loopback proxy; no Chromium, model or visible app.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-link-summary-image.XXXXXX")"

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Actual Tidy Tabs lifecycle and store with controlled inference; no CEF, model or native UI.
+# Actual Tidy Tabs lifecycle and store with controlled inference; no Chromium, model or native UI.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-tidy-tabs-service.XXXXXX")"

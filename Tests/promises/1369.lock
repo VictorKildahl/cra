@@ -1,0 +1,4 @@
+#1369  Packages/CraCore/Tests/CraCoreTests/IncognitoClosedTabsTests.swift::eachIncognitoWindowReopensItsOwnClosedTabsNewestFirst  7cadfbf79f47
+#1369  Packages/CraCore/Tests/CraCoreTests/IncognitoClosedTabsTests.swift::theListKeepsTheNewestAndOnlyTabsOfAWindow  5d45f119914b
+#1369  Tests/Scenarios/incognito-reopen-closed-tab.scenario  ccfcd9a417be
+#1369  Tests/StoreTests.swift::incognitoReopensItsClosedTabs  fed6d31de3c1

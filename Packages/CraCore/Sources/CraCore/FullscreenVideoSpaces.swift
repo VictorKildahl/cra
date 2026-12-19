@@ -27,8 +27,8 @@ public struct FullscreenVideoSpaces: Equatable, Sendable {
     public func contains(_ tab: UUID) -> Bool { tabs.contains(tab) }
 
     /// A page went in or out of its own full screen. `movable`: Cra holds the page's view and can move it to another
-    /// window (the Chromium engine's pages; a Safari-engine page's full screen is already WebKit's own window, and CEF's
-    /// Chrome-style pages live in Chrome's). `closing`: the browser window is closing or going to the menu bar.
+    /// window (Chromium pages; a Safari-engine page's full screen is already WebKit's own window, and a Chrome-style
+    /// page lives in Chrome's). `closing`: the browser window is closing or going to the menu bar.
     public mutating func page(_ tab: UUID, fullscreen: Bool, setting: Bool, movable: Bool, closing: Bool) -> Step {
         if fullscreen {
             if tabs.contains(tab) { return .stay }

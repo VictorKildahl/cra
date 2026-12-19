@@ -1,0 +1,12 @@
+#1401  Packages/CraCore/Tests/CraCoreTests/OpaqueThemeInactiveTests.swift::aBlankWindowDrawsArcsColourlessTheme  a0502a242cb7
+#1401  Packages/CraCore/Tests/CraCoreTests/OpaqueThemeInactiveTests.swift::aFaintThemeLiftsFurtherThanAFullOne  105029f6c6fe
+#1401  Packages/CraCore/Tests/CraCoreTests/OpaqueThemeInactiveTests.swift::anActiveWindowOrASeeThroughThemeKeepsItsColours  a47d39af383b
+#1401  Packages/CraCore/Tests/CraCoreTests/OpaqueThemeInactiveTests.swift::anInactiveDarkWindowGoesDarker  9a9d320dd018
+#1401  Packages/CraCore/Tests/CraCoreTests/OpaqueThemeInactiveTests.swift::anInactiveLightWindowLiftsEveryChannelAlike  0d34437f2368
+#1401  Packages/CraCore/Tests/CraCoreTests/OpaqueThemeInactiveTests.swift::arcsColourlessThemeKeepsItsLift  133d18c20454
+#1401  Packages/CraCore/Tests/CraCoreTests/OpaqueThemeInactiveTests.swift::theColoursDontChangeTheLift  3fffe03e63c8
+#1401  Packages/CraCore/Tests/CraCoreTests/OpaqueThemeInactiveTests.swift::theShiftStaysInRange  a7f3a6df3a66
+#1401  Packages/CraCore/Tests/CraCoreTests/OpaqueThemeLightTests.swift::theColourlessThemeReadsAsArcs  9c90aa0ff30a
+#1401  Packages/CraCore/Tests/CraCoreTests/OpaqueThemeLightTests.swift::theGreysShareIsTheInactiveLiftOverItsRise  c615a2c76b9f
+#1401  Tests/Scenarios/theme-inactive-intensity.scenario  2f22623f8eb8
+#1401  Tests/Scenarios/theme-inactive-opaque.scenario  72dec35ea619

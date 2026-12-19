@@ -1,0 +1,9 @@
+#520   Packages/CraCore/Tests/CraCoreTests/PeekEscapeTests.swift::aDoubleEscClosesBeforeThePill  3820f996a84c
+#520   Packages/CraCore/Tests/CraCoreTests/PeekEscapeTests.swift::aHeldEscStaysThePages  7cd39f0d9613
+#520   Packages/CraCore/Tests/CraCoreTests/PeekEscapeTests.swift::aPillThatCameUpMeanwhileIsntReplaced  c3e42855e7d9
+#520   Packages/CraCore/Tests/CraCoreTests/PeekEscapeTests.swift::afterThePillGivesUpTheNextEscIsThePagesAgain  6ccf529bc09d
+#520   Packages/CraCore/Tests/CraCoreTests/PeekEscapeTests.swift::anEscThePageKeepsAsksAndTheNextOneCloses  99345edfff78
+#520   Packages/CraCore/Tests/CraCoreTests/PeekEscapeTests.swift::anEscThePageLeavesAloneIsThePages  60f919c0e5f6
+#520   Packages/CraCore/Tests/CraCoreTests/PeekEscapeTests.swift::theEscAPeekActsOnIsAPlainEsc  79ea88bd0384
+#520   Tests/Scenarios/peek-escape-closes.scenario  2bcc9e92751c
+#520   Tests/Scenarios/peek-escape-page-uses-it.scenario  89763d066ff8

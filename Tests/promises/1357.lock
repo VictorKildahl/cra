@@ -1,0 +1,4 @@
+#1357  Packages/CraCore/Tests/CraCoreTests/ToolbarAddressPlacementTests.swift::aLongAddressMovesOnlyAsFarAsTheButtonsNeed  107c7f20197d
+#1357  Packages/CraCore/Tests/CraCoreTests/ToolbarAddressPlacementTests.swift::anAddressFillingTheRoomTakesAllOfIt  fc7016c738b4
+#1357  Packages/CraCore/Tests/CraCoreTests/ToolbarAddressPlacementTests.swift::theAddressIsCentredOnTheBarNotBetweenTheButtons  f40a67857c29
+#1357  Tests/Scenarios/toolbar-address-centre.scenario  cfee345bb259

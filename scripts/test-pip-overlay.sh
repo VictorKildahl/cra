@@ -1,14 +1,14 @@
 #!/bin/bash
-# Picture in Picture overlay under trackpad events: the real overlay window and view over a stand-in for Chromium's window (transparent, click-through), events routed by AppKit, no CEF (#534, #573).
+# Picture in Picture overlay under trackpad events: the real overlay window and view over a stand-in for Chromium's window (transparent, click-through), events routed by AppKit, no Chromium (#534, #573).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-pip-overlay.XXXXXX")"
 trap 'rm -rf "$TEST_DIR"' EXIT
 source scripts/harness-cracore.sh
-xcrun swiftc -swift-version 5 -emit-module -emit-library -module-name CraCEF \
-  Tests/PictureInPictureSupport/CraCEF.swift -o "$TEST_DIR/libCraCEF.dylib" -Xlinker -install_name -Xlinker @rpath/libCraCEF.dylib \
-  -emit-module-path "$TEST_DIR/CraCEF.swiftmodule"
-xcrun swiftc -swift-version 5 -parse-as-library -D CRA_PIP_OVERLAY_HARNESS ${CRA_TEST_SWIFTC_FLAGS:-} "${CRACORE[@]}" -I "$TEST_DIR" -L "$TEST_DIR" -lCraCEF \
+xcrun swiftc -swift-version 5 -emit-module -emit-library -module-name CraEngine \
+  Tests/PictureInPictureSupport/CraEngine.swift -o "$TEST_DIR/libCraEngine.dylib" -Xlinker -install_name -Xlinker @rpath/libCraEngine.dylib \
+  -emit-module-path "$TEST_DIR/CraEngine.swiftmodule"
+xcrun swiftc -swift-version 5 -parse-as-library -D CRA_PIP_OVERLAY_HARNESS ${CRA_TEST_SWIFTC_FLAGS:-} "${CRACORE[@]}" -I "$TEST_DIR" -L "$TEST_DIR" -lCraEngine \
   Sources/Cra/UI/PictureInPicture/PictureInPictureChrome.swift Sources/Cra/UI/PictureInPicture/PictureInPictureControls.swift \
   Sources/Cra/UI/PictureInPicture/ChromiumPictureInPictureSeal.swift Sources/Cra/Services/TestGesture.swift \
   Tests/PictureInPictureSupport/AppServices.swift Tests/PictureInPictureOverlayTests.swift \

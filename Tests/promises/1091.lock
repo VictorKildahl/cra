@@ -1,0 +1,4 @@
+#1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::aFileWithoutALastFolderSavesAsBefore  e7a59359d0f1
+#1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::aRemovedLastFolderFallsBackToTheProfilesFolder  a0810c7bed71
+#1091  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::theSavePanelOpensWhereTheLastFileWasSaved  687a681a68c5
+#1091  Tests/Scenarios/download-save-panel-last-folder.scenario  df5ce2011528

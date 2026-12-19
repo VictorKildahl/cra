@@ -237,7 +237,7 @@ Expected failures on the **open and half-open** Duo:
 
 These lists record the research expectations, not exemptions in the harness. Other failures
 need hierarchy or `simctl` screenshot evidence to distinguish a harness miss from a Cra bug.
-Locked test bodies and `Tests/promises.lock` stay unchanged.
+Locked test bodies and `Tests/promises/` stay unchanged.
 
 ## App Store
 

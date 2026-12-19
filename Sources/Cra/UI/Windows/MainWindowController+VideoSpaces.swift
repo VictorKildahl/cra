@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// Settings ▸ Advanced ▸ "Full-screen videos in their own Space" (FullscreenVideoSpaces, Discord #ideas 9 Dec 2026, not

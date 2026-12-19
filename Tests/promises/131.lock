@@ -1,0 +1,10 @@
+#131   Packages/CraCore/Tests/CraCoreTests/ExtensionProfilesTests.swift::arcSpaceProfiles  c9cf90d32a72
+#131   Packages/CraCore/Tests/CraCoreTests/ExtensionProfilesTests.swift::commandLineFollowsTheLoadExtensionOrder  eb3441dc88ab
+#131   Packages/CraCore/Tests/CraCoreTests/ExtensionProfilesTests.swift::importedExtensionsGoWhereTheirProfilesWent  689676ea4e95
+#131   Packages/CraCore/Tests/CraCoreTests/ExtensionProfilesTests.swift::importedPinsSeedOnlyNewLists  c959ca5560a7
+#131   Packages/CraCore/Tests/CraCoreTests/ExtensionProfilesTests.swift::rebuildKeepsExtensionsInProfilesMadeInCra  02966012603d
+#131   Packages/CraCore/Tests/CraCoreTests/ExtensionProfilesTests.swift::rebuildMatchesSpacesByName  5db767db6157
+#131   Tests/Scenarios/space-profiles.scenario  9ca615fdf045
+#131   Tests/StoreTests.swift::arcProfiles  5e32237de12a
+#131   Tests/StoreTests.swift::newProfileDatabases  02fece3b6212
+#131   Tests/StoreTests.swift::rebuildFromArc  616b2788438a

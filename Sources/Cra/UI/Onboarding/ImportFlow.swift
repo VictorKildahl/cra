@@ -105,8 +105,6 @@ final class ImportFlowModel {
     // Default browser step: Dia's NewDefaultBrowserViewModel options.
     var setAsDefault = true
 
-    var addToDock = true
-
     var launchAtLogin = false
 
     private(set) var applyingSystemOptions = false
@@ -164,6 +162,9 @@ final class ImportFlowModel {
     /// First launch: the flow is the onboarding, so it cannot be closed, only skipped or finished.
     let firstRun: Bool
 
+    /// The first launch's intro over the cover (#1877), while it plays.
+    private(set) var intro: FirstLaunchIntroPlayer?
+
     let onClose: () -> Void
 
     private let onFinish: (ImportOutcome) -> Void
@@ -177,8 +178,23 @@ final class ImportFlowModel {
         self.onFinish = onFinish
         step = firstRun ? .cover : .source
         setAsDefault = !system.isDefaultBrowser
-        addToDock = !system.isInDock
         launchAtLogin = system.launchesAtLogin
+        if firstRun { startIntro() }
+    }
+
+    /// Once per Mac, before the cover; never with Reduce Motion on.
+    private func startIntro() {
+        let start = FirstLaunchIntro.start(firstRun: firstRun, played: store.settings.introPlayed,
+                                           reduceMotion: ReduceMotion.isOn)
+        switch start {
+        case .plays: CraLog.note("first launch intro: plays")
+        case .notFirstLaunch: return
+        case .alreadyPlayed: CraLog.note("first launch intro: not shown, played before")
+        case .reduceMotion: CraLog.note("first launch intro: not shown, Reduce motion is on")
+        }
+        guard start == .plays else { return }
+        store.settings.introPlayed = true
+        intro = FirstLaunchIntroPlayer { [weak self] _ in self?.intro = nil }
     }
 }
 
@@ -193,11 +209,11 @@ extension ImportFlowModel {
     /// For scenarios (#1917): the browser step's cards in order, "*" after the ones that can be imported.
     var debugListedSources: String { listedSources.map { $0.id + (sources.contains($0) ? "*" : "") }.joined(separator: ",") }
 
-    /// Nothing to offer once Cra already opens links and sits in the Dock.
+    /// Nothing to offer once Cra already opens links.
     static var offersDefaultBrowserStep: Bool {
         let s = SystemIntegration.shared
-        s.refresh()
-        return !(s.isDefaultBrowser && s.isInDock)
+        s.refreshDefaultBrowser()
+        return !s.isDefaultBrowser
     }
 
     func finish() {
@@ -214,8 +230,10 @@ extension ImportFlowModel {
 
     func continueFromCover() { go(Self.offersDefaultBrowserStep ? .defaultBrowser : .privacy) }
 
-    /// Applies the ticked options in Dia's order (the default browser prompt
-    /// first, then Dock and login item), then moves on.
+    /// Applies the ticked options in Dia's order (the default browser prompt first, then the login item), then moves on.
+    /// Dia's "Add to Dock" row isn't here: it rewrote the Dock's preferences and restarted the Dock, which on macOS 26
+    /// could leave the Mac with no Dock, wallpaper or ⌘Tab (#1962). Cra is in the Dock while it runs, and the Dock's
+    /// own Options ▸ Keep in Dock keeps it there.
     func continueFromDefaultBrowser(applying: Bool = true) {
         guard !applyingSystemOptions else { return }
         Task { @MainActor in
@@ -224,7 +242,6 @@ extension ImportFlowModel {
                 applyingSystemOptions = true
                 systemError = nil
                 if setAsDefault && !system.isDefaultBrowser { await system.makeDefaultBrowser() }
-                if addToDock && !system.isInDock && !system.addToDock() { systemError = "Cra could not be added to the Dock." }
                 if launchAtLogin != system.launchesAtLogin, let err = system.setLaunchAtLogin(launchAtLogin) { systemError = err }
                 applyingSystemOptions = false
                 // A refusal is worth reading before the step goes away.
@@ -743,6 +760,20 @@ final class ImportWindowController: NSWindowController, NSWindowDelegate {
         model.step = .source
         return model.debugListedSources
     }
+    /// For scenarios (#1962): "show" goes to the default browser step, "continue" presses its Continue with nothing
+    /// ticked that asks macOS (the default browser prompt, a login item change), the press that restarted the Dock, and
+    /// "read" says which step is up.
+    func debugDefaultBrowserStep(_ action: String) -> String {
+        switch action {
+        case "show": model.step = .defaultBrowser
+        case "continue":
+            model.setAsDefault = false
+            model.launchAtLogin = model.system.launchesAtLogin
+            model.continueFromDefaultBrowser()
+        default: break
+        }
+        return "step=\(model.step) applying=\(model.applyingSystemOptions) error=\(model.systemError ?? "none")"
+    }
     private let onClosed: () -> Void
 
     init(store: SidebarStore, favicons: FaviconCache, firstRun: Bool,
@@ -773,6 +804,8 @@ final class ImportWindowController: NSWindowController, NSWindowDelegate {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    var intro: FirstLaunchIntroPlayer? { model.intro }
+
     func show(over parent: NSWindow?) {
         guard let window else { return }
         if let p = parent {
@@ -783,6 +816,8 @@ final class ImportWindowController: NSWindowController, NSWindowDelegate {
         }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        // The intro's clock starts once its window is up, so a slow first launch doesn't eat its start.
+        model.intro?.begin()
     }
 
     func windowWillClose(_ notification: Notification) { onClosed() }

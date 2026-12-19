@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import Foundation
 
 /// Every Page.captureScreenshot Cra sends goes through here, one at a time on each page (CraCore's PageCaptureQueue).

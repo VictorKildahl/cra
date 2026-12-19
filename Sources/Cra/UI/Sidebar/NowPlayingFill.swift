@@ -66,7 +66,7 @@ final class NowPlayingFillView: NSView {
             center.addObserver(self, selector: #selector(fullScreenSettled), name: NSWindow.didExitFullScreenNotification, object: window)
         }
         fullScreen = window?.styleMask.contains(.fullScreen) ?? false
-        floating = window is FloatingSidebarPanel
+        floating = floatingSidebarPanel != nil
         refresh()
     }
 

@@ -1,0 +1,6 @@
+#139   Packages/CraCore/Tests/CraCoreTests/SidebarCloseTests.swift::commandW  7dbc0ee8396c
+#139   Packages/CraCore/Tests/CraCoreTests/SidebarCloseTests.swift::splitRows  54f8abac7a61
+#139   Packages/CraCore/Tests/CraCoreTests/SidebarCloseTests.swift::tabRows  4a5bf2b97c09
+#139   Packages/CraCore/Tests/CraCoreTests/SidebarModelTests.swift::returningHomeShowsTheHomesNameAndIcon  42a76c8e9cff
+#139   Packages/CraCore/Tests/CraCoreTests/SidebarModelTests.swift::sidebarSubtitle  879c6c151d6d
+#139   Tests/Scenarios/pinned-row-close-buttons.scenario  f4dfebe1b35d

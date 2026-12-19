@@ -16,4 +16,16 @@ public enum MaxMasterSwitch {
 
     /// Arc fills the button in blue except when it turns Max off.
     public static func isEmphasised(_ features: [Bool]) -> Bool { pressTurnsOn(features) }
+
+    /// What the "Enable Max" row says under its name: nothing while Apple Intelligence runs, otherwise why the button and
+    /// every switch below it stay greyed. The reason stood only under the card's features, below the window's bottom
+    /// edge, so the switches just looked broken (#1964).
+    public static func reason(_ status: AppleIntelligenceStatus) -> String? {
+        status == .available ? nil : status.explanation
+    }
+
+    /// The line under the features card: where Max runs while it can. A reason it can't is said once, at the top.
+    public static func footnote(_ status: AppleIntelligenceStatus) -> String? {
+        status == .available ? status.explanation : nil
+    }
 }

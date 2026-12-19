@@ -1,0 +1,4 @@
+#1404  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::floatingCoverIsOpaqueUnlessGlassIsEnabled  778f28ceb672
+#1404  Tests/FloatingSidebarTests.swift::backdropReconcilesAfterPageHandoff  24cc271f7ea6
+#1404  Tests/FloatingSidebarTests.swift::opaqueCoverSurvivesPaletteChanges  eebf992d69f6
+#1404  Tests/Scenarios/floating-sidebar-opacity.scenario  2563880c26a9

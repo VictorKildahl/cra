@@ -6,6 +6,33 @@ struct ImportFlowView: View {
 
     var body: some View {
         let c = ImportColors(dark: scheme == .dark)
+        Group {
+            if let intro = model.intro {
+                // The first launch's intro over the cover (#1877): the cover's words wait under it and come in as the
+                // intro's mark lands in the cover's own mark's place.
+                TimelineView(.animation) { context in
+                    let frame = intro.frame(at: context.date)
+                    ZStack(alignment: .topLeading) {
+                        c.background
+                        flow(c)
+                            .environment(\.coverReveal, frame.cover)
+                            .disabled(frame.cover.button < 1)
+                        FirstLaunchIntroView(player: intro, frame: frame, c: c)
+                    }
+                }
+            } else {
+                flow(c)
+            }
+        }
+        .frame(width: ImportWindowController.size.width, height: ImportWindowController.size.height)
+        .ignoresSafeArea()
+        // Back from System Settings with Full Disk Access on: read the picked browser again.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            model.recheckFullDiskAccess()
+        }
+    }
+
+    private func flow(_ c: ImportColors) -> some View {
         ZStack(alignment: .topLeading) {
             c.background
             if model.step == .outro {
@@ -46,11 +73,6 @@ struct ImportFlowView: View {
             }
         }
         .frame(width: ImportWindowController.size.width, height: ImportWindowController.size.height)
-        .ignoresSafeArea()
-        // Back from System Settings with Full Disk Access on: read the picked browser again.
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            model.recheckFullDiskAccess()
-        }
     }
 }
 
@@ -78,8 +100,8 @@ struct StepHeader: View {
     }
 }
 
-/// Dia's NewDefaultBrowserView: three DefaultBrowserCheckboxRows (title and
-/// subtitle over the rebrand row background) under a two-line title.
+/// Dia's NewDefaultBrowserView: its DefaultBrowserCheckboxRows (title and subtitle over the rebrand row background)
+/// under a two-line title, without Dia's Add to Dock row, which restarted the Dock (#1962).
 private struct DefaultBrowserStep: View {
     @Bindable var model: ImportFlowModel
     let c: ImportColors
@@ -99,11 +121,6 @@ private struct DefaultBrowserStep: View {
                               toggle: { model.setAsDefault.toggle() }) {
                     RowTitle(title: "Set Cra as default browser",
                              caption: system.isDefaultBrowser ? "Cra already opens your links" : "Open links and web pages in Cra by default", c: c)
-                }
-                SelectableRow(c: c, checked: system.isInDock || model.addToDock, disabled: system.isInDock,
-                              toggle: { model.addToDock.toggle() }) {
-                    RowTitle(title: "Add Cra to Dock",
-                             caption: system.isInDock ? "Cra is already in your Dock" : "Quick access to Cra whenever you need it", c: c)
                 }
                 SelectableRow(c: c, checked: model.launchAtLogin, toggle: { model.launchAtLogin.toggle() }) {
                     RowTitle(title: "Open Cra at login", caption: "Automatically open Cra when you sign in", c: c)

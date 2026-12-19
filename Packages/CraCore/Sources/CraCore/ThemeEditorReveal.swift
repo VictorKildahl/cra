@@ -74,6 +74,19 @@ public enum ThemeEditorPlacement {
         guard let click else { return margin }
         return min(lowest, max(margin, click - cardHeight / 2))
     }
+
+    /// Where the editor's panel stands beside a Spaces page card (`cardMinX`…`cardMaxX` on screen): its left edge flush
+    /// with the card's right edge, as Arc's, even past the window's edge (offline Arc 1.163, 1 Nov 2026). The card it
+    /// holds is `side` in from each of the panel's edges, room for its shadow, which may go past the screen.
+    /// A card near the screen's right edge put the editor past it, out of reach (#1984): then the panel's right edge
+    /// is flush with the card's left edge, so the card it colours stays in sight; with no room there either it is kept
+    /// on the screen, its left edge first.
+    public static func besideCard(cardMinX: CGFloat, cardMaxX: CGFloat, panelWidth: CGFloat, side: CGFloat,
+                                  screenMinX: CGFloat, screenMaxX: CGFloat) -> CGFloat {
+        if cardMaxX + panelWidth - side <= screenMaxX { return cardMaxX }
+        if cardMinX - panelWidth + side >= screenMinX { return cardMinX - panelWidth }
+        return max(screenMinX - side, min(cardMaxX, screenMaxX + side - panelWidth))
+    }
 }
 
 /// The theme editor's card over the window: blurred, the page behind it showing through, as Arc's (#942).

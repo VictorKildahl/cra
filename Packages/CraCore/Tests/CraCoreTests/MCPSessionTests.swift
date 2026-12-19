@@ -152,4 +152,12 @@ struct MCPSessionTests {
         #expect(bytes.count < MCPProtocol.messageLimit)
         #expect(try (JSONSerialization.jsonObject(with: bytes) as? [String: Any])?["error"] != nil)
     }
+
+    @Test func initializeInstructionsMentionReadOnlyNativeBlocker() throws {
+        let result = try #require(try initialize(MCPSession())["result"] as? [String: Any])
+        let instructions = try #require(result["instructions"] as? String)
+        #expect(instructions.contains("blocker"))
+        #expect(instructions.contains("read-only"))
+        #expect(instructions.contains("cannot be answered with page_dialog"))
+    }
 }

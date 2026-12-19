@@ -1,0 +1,3 @@
+#380   Packages/CraCore/Tests/CraCoreTests/PeekExpandTests.swift::commandClickLoadsInTheSourceTabOnlyWhenTurnedOn  fc0ceb5cb908
+#380   Packages/CraCore/Tests/CraCoreTests/PeekExpandTests.swift::offByDefault  c73dab54bddc
+#380   Tests/Scenarios/peek-expand-in-tab.scenario  e12b76e33b6c

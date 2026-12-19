@@ -34,17 +34,36 @@ final class SidebarPressFill {
     }
 
     /// Held (`on`) or let go: the fill shrinks to SidebarButtonPress.fillScale or grows back, from wherever it is now.
-    func press(_ on: Bool, animated: Bool = true) {
+    func press(_ on: Bool, animated: Bool = true, scaling target: CALayer? = nil) {
         guard on != pressed else { return }
         pressed = on
-        Self.move(layer, keyPath: "transform.scale", to: SidebarButtonPress.scale(pressed: on), animated: animated)
+        if let target {
+            Self.scaleButton(target, pressed: on, animated: animated)
+        } else {
+            Self.move(layer, keyPath: "transform.scale", to: SidebarButtonPress.scale(pressed: on), animated: animated)
+        }
     }
 
-    /// Sets `keyPath` (a transform's scale or translation) to `value`, easing there over SidebarButtonPress.duration from
-    /// what shows now; at once with Reduce Motion on.
+    /// The backing layer keeps its anchor. Translate the transform so the button scales about its centre.
+    static func scaleButton(_ layer: CALayer, pressed: Bool, animated: Bool) {
+        let scale = CGFloat(SidebarButtonPress.scale(pressed: pressed))
+        let x = (0.5 - layer.anchorPoint.x) * layer.bounds.width
+        let y = (0.5 - layer.anchorPoint.y) * layer.bounds.height
+        let target = CATransform3DMakeAffineTransform(
+            CGAffineTransform(translationX: x * (1 - scale), y: y * (1 - scale)).scaledBy(x: scale, y: scale))
+        guard !CATransform3DEqualToTransform(layer.transform, target) else { return }
+        let shown = layer.presentation()?.transform ?? layer.transform
+        animate(layer, keyPath: "transform", from: NSValue(caTransform3D: shown), to: NSValue(caTransform3D: target), animated: animated)
+    }
+
+    /// Sets a transform's scale or translation, easing there from what shows now.
     static func move(_ layer: CALayer, keyPath: String, to value: Double, animated: Bool) {
         let shown = (layer.presentation()?.value(forKeyPath: keyPath) as? NSNumber)?.doubleValue
             ?? (layer.value(forKeyPath: keyPath) as? NSNumber)?.doubleValue ?? value
+        animate(layer, keyPath: keyPath, from: NSNumber(value: shown), to: NSNumber(value: value), animated: animated)
+    }
+
+    private static func animate(_ layer: CALayer, keyPath: String, from shown: NSObject, to value: NSObject, animated: Bool) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.setValue(value, forKeyPath: keyPath)

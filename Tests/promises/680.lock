@@ -1,0 +1,8 @@
+#680   Packages/CraCore/Tests/CraCoreTests/EaselResizeTests.swift::aDraggedWidthStays  d79840edd63e
+#680   Packages/CraCore/Tests/CraCoreTests/EaselResizeTests.swift::aShapeResizesFromAnEdge  2aa0d1be75f3
+#680   Packages/CraCore/Tests/CraCoreTests/EaselResizeTests.swift::aTextBoxTakesItsWidthFromADrag  e5887d543664
+#680   Packages/CraCore/Tests/CraCoreTests/EaselResizeTests.swift::edgesGrabAlongTheirWholeLength  fed21f801f2a
+#680   Packages/CraCore/Tests/CraCoreTests/EaselResizeTests.swift::onlyTheCornersHaveDots  0a63cd1290d3
+#680   Packages/CraCore/Tests/CraCoreTests/EaselResizeTests.swift::picturesShapesAndTextResize  7cfe766b4a77
+#680   Tests/EaselCanvasTests.swift::resizeLikeArc  ff3c93986c44
+#680   Tests/Scenarios/easel-undo.scenario  d3b84fe62a39

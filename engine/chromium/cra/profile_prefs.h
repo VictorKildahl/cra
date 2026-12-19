@@ -1,6 +1,5 @@
-// Chrome's preferences as Cra's app sets and reads them (the CEF bridge's request-context preferences): the
-// settings Cra applies to every profile as it loads, secure DNS in Local State, single prefs as JSON, and the
-// changes the app listens for.
+// Chrome's preferences as Cra's app sets and reads them: the settings Cra applies to every profile as it loads,
+// secure DNS in Local State, single prefs as JSON, and the changes the app listens for.
 #ifndef CRA_PROFILE_PREFS_H_
 #define CRA_PROFILE_PREFS_H_
 

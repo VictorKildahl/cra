@@ -1,0 +1,17 @@
+#829   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aLinkCanGoToOneOfTheMacsSpaces  25176644c842
+#829   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::thePlacesSayTheyAreOnTheIPhone  6beac92ad82c
+#829   Packages/CraCore/Tests/CraCoreTests/PhonePinsTests.swift::aMacsHandledListKeepsWhatItAndManifestsHandled  b4411f302505
+#829   Packages/CraCore/Tests/CraCoreTests/PhonePinsTests.swift::aPinGoesIntoItsFolderOrElseTheSpace  ea54f2ab41a8
+#829   Packages/CraCore/Tests/CraCoreTests/PhonePinsTests.swift::aPinLandsAtTheEndOfTheSpacesPinnedTabsAsTheRequestsTab  3c0a5f1a16cf
+#829   Packages/CraCore/Tests/CraCoreTests/PhonePinsTests.swift::aRequestIsHandledOnceAndSomeWithNothingToDo  d0df05b19910
+#829   Packages/CraCore/Tests/CraCoreTests/PhonePinsTests.swift::anUnpinArchivesOnlyAPinnedTab  97ef642298c9
+#829   Packages/CraCore/Tests/CraCoreTests/PhonePinsTests.swift::onlyAPhonesOwnNamesAreRead  a4e239c7f619
+#829   Packages/CraCore/Tests/CraCoreTests/PhonePinsTests.swift::theFileAndTheManifestRead  3640a707a357
+#829   Packages/CraCore/Tests/CraCoreTests/PhonePinsTests.swift::thePhoneShowsItsPinsWhileTheyWait  8ea54313e5f4
+#829   Packages/CraCore/Tests/CraCoreTests/PhonePinsTests.swift::thePinMenuListsSpacesAndFoldersWithWhereThePageIs  e67bfe3e54a8
+#829   Packages/CraCore/Tests/CraCoreTests/PhonePinsTests.swift::unpinningAWaitingPinTakesItBackAndAsksAMacToo  8331bdade16b
+#829   Tests/StoreTests.swift::syncCarriesOutPinsFromThePhone  9505f332c3d4
+#829   iOS/CraUITests/BrowserTests.swift::testALinkSavedToAMacSpaceIsPinnedThere  20d5a5dec80a
+#829   iOS/CraUITests/BrowserTests.swift::testPinningAPageToAFolderOfTheMacsSpace  93b1f624b378
+#829   iOS/CraUITests/BrowserTests.swift::testPinningAPageToTheMacsSpace  12cd18675724
+#829   iOS/CraUITests/BrowserTests.swift::testTheShareSheetSavesThroughTheExtension  39dec993a4b6

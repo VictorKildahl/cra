@@ -1,0 +1,9 @@
+#154   Packages/CraCore/Tests/CraCoreTests/FavoritesSharingTests.swift::aProfilesListIsReused  56b12941287c
+#154   Packages/CraCore/Tests/CraCoreTests/FavoritesSharingTests.swift::eachProfileGetsOneListOfItsSpacesFavorites  5ef6f88b9e36
+#154   Packages/CraCore/Tests/CraCoreTests/FavoritesSharingTests.swift::keys  c19e757f0423
+#154   Packages/CraCore/Tests/CraCoreTests/FavoritesSharingTests.swift::listsRoundTrip  fae9338a3816
+#154   Packages/CraCore/Tests/CraCoreTests/FavoritesSharingTests.swift::offAndOnAgainChangesNothing  f7af2a60b7bf
+#154   Packages/CraCore/Tests/CraCoreTests/FavoritesSharingTests.swift::settingIsOffUntilTurnedOn  bec1ff33d052
+#154   Packages/CraCore/Tests/CraCoreTests/FavoritesSharingTests.swift::sharedListsStayPut  c4b4ba09fce7
+#154   Packages/CraCore/Tests/CraCoreTests/FavoritesSharingTests.swift::twoOfAPageInOneSpaceBothStay  95492abd0d48
+#154   Tests/StoreTests.swift::sharedFavorites  db5eca7d0a92

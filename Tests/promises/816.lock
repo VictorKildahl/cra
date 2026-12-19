@@ -1,0 +1,5 @@
+#816   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aLoneCardSitsInTheMiddle  b7c3dcd36125
+#816   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::onlyTheCardInFocusShowsItsTitle  5eacdc53a690
+#816   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theFocusedTitleStopsBeforeTheCardInFront  77639a7af889
+#816   iOS/CraUITests/TabSwitcherIconTests.swift::testALoneCardSitsInTheMiddle  40558cdec54c
+#816   iOS/CraUITests/TabSwitcherIconTests.swift::testOnlyTheFocusedCardIsTitledAndItsTitleStopsBeforeTheNextCard  619b7c856869

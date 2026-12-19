@@ -102,6 +102,9 @@ extension MainWindowController {
         for c in shell.paneCards where c !== card && c.homeView != nil { c.homeView = nil; c.homeDim = nil }
         let wasShown = homeShown
         homeShown = card != nil
+        if homeShown != wasShown {
+            CraLog.note("home page \(homeShown ? "shown" : "gone"): panes=\(panes.count) tab=\(lone?.tab?.url.isEmpty == false ? "page" : lone == nil ? "none" : "empty")")
+        }
         guard let card else {
             // The page went (a site loaded, another space): its search goes with it.
             if wasShown, homePage.searching, commandBar.isOpen { commandBar.close() }

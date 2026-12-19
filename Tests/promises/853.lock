@@ -1,0 +1,5 @@
+#853   Packages/CraCore/Tests/CraCoreTests/SiteDataClearingTests.swift::cookiesAndCacheStayArcs  afbb441d841c
+#853   Packages/CraCore/Tests/CraCoreTests/SiteDataClearingTests.swift::noSiteNoPlan  c2bd7cf77807
+#853   Packages/CraCore/Tests/CraCoreTests/SiteDataClearingTests.swift::siteDataClearsTheWholeOriginOnly  677e518daa0b
+#853   Packages/CraCore/Tests/CraCoreTests/SiteDataClearingTests.swift::siteMenuRow  4f27515a2cc7
+#853   Tests/Scenarios/clear-site-data.scenario  386eed987c2e

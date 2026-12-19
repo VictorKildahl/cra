@@ -1,7 +1,7 @@
 # Minimize, then back out from the sidebar player: a muted video in Picture in Picture is
 # minimized, its card in the sidebar player has the Picture in Picture button, and that button
 # brings the window back (#475, Peter Nielsen; the window's Minimize is #434). Minimize makes the
-# card when the page has none (the card follows the media session, or the sound on CEF, #411);
+# card when the page has none (the card follows the media session, #411);
 # here the engine's session has already made one, and the browser manager harness's
 # pictureInPictureMinimizeSilentCase covers a tab without one.
 # promise: #434

@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import ObjectiveC
 import QuickLookThumbnailing
 import SwiftUI
@@ -13,6 +13,20 @@ extension MainWindowController {
 
     private func ensureOverlayPanel() {
         guard overlayPanel == nil, let window else { return }
+        if FloatingSidebarController.inWindow {
+            // In the window (CRA_FLAGS=sidebar=window): no overlay panel; the link preview stays in the window (ShellView.moveFindBar).
+            guard findPanel == nil else { return }
+            let find = FindBarPanel()
+            shell.moveFindBar(to: find)
+            let ask = askOnPage.view
+            ask.frame = find.contentView!.bounds
+            ask.autoresizingMask = [.width, .height]
+            ask.isHidden = true
+            find.contentView!.addSubview(ask)
+            findPanel = find
+            if overlay.findVisible { window.addChildWindow(find, ordered: .above) }
+            return
+        }
         func clearPanel() -> NSPanel {
             let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
                                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -200,7 +214,7 @@ extension MainWindowController {
                 }
                 if w.isVisible {
                     w.orderOut(nil)
-                    // A new background page starts in CEF's 10 pt window. Let it lay out at
+                    // On CEF a new background page started in a 10 pt window. Let it lay out at
                     // the pane size before autofocus can scroll its player off the top.
                     let pane = shell.webContainer
                     if w.parent == nil, !pane.bounds.isEmpty {
@@ -383,7 +397,8 @@ extension MainWindowController {
             if !rt.infoBars.isEmpty { card.needsLayout = true }
             guard card.infoBarStrip.height != before else { continue }
             card.needsLayout = true
-            // The line EmbeddedPages writes when Chromium's own bar moves the page down on CEF (#241).
+            // The line EmbeddedPages writes when Chromium's own bar moves a Chrome-style page down (#241),
+            // which the debugger-infobar scenario reads.
             CraLog.note("page view: Chromium insets top=\(Int(card.infoBarStrip.height)) left=0 bottom=0 right=0")
         }
     }
@@ -556,7 +571,8 @@ extension MainWindowController {
     /// Masks a page that just grew from `from` to `to` (screen rects) down to the part it
     /// covered before, then opens the mask to the full page over the card's animation.
     private func revealPage(_ view: NSView, from: NSRect, to: NSRect, duration: TimeInterval, timing: CAMediaTimingFunction) {
-        guard duration > 0, let layer = view.layer else { return }
+        // A page cut corner by corner (#1819) keeps its mask; it shows at its full size at once.
+        guard duration > 0, let layer = view.layer, !LayerCorners.hasMask(layer) else { return }
         let shown = from.intersection(to)
         guard !shown.isEmpty, shown.width < to.width - 0.5 || shown.height < to.height - 0.5 else { return }
         let start = NSRect(x: shown.minX - to.minX, y: view.isFlipped ? to.maxY - shown.maxY : shown.minY - to.minY,
@@ -617,7 +633,12 @@ extension MainWindowController {
         let card = shell.contentContainer.frame
         let inset = min(shell.bounds.maxX - card.maxX, shell.bounds.maxY - card.maxY)
         let inside = layer.cornerRadius + inset >= windowRound - 0.5
-        return String(format: "pageRound=%.0f windowRound=%.0f inside=%d", layer.cornerRadius, windowRound, inside ? 1 : 0)
+        let base = String(format: "pageRound=%.0f windowRound=%.0f inside=%d", layer.cornerRadius, windowRound, inside ? 1 : 0)
+        // macOS 27 by a rounded screen corner (#1819): the corners one by one, top-left, top-right, bottom-left, bottom-right.
+        guard let c = shell.windowCorners, !c.isUniform else { return base }
+        let page = shell.cardRadii(for: card, uniform: layer.cornerRadius) ?? WindowCorners(uniform: Double(layer.cornerRadius))
+        func four(_ r: WindowCorners) -> String { String(format: "%.0f,%.0f,%.0f,%.0f", r.topLeft, r.topRight, r.bottomLeft, r.bottomRight) }
+        return base + " pageCorners=\(four(page)) windowCorners=\(four(c))"
     }
 
     /// Only the page corners that are card corners get rounded (a page docked beside
@@ -662,6 +683,12 @@ extension MainWindowController {
             if abs(page.maxX - body.maxX) < 0.5 { corners.insert(topRight) }
         }
         if layer.maskedCorners != corners { layer.maskedCorners = corners }
+        // On macOS 27 a card corner by a rounded screen corner rounds more, concentric with the window's (#1819).
+        if let radii = shell.cardRadii(for: body, uniform: radius) {
+            LayerCorners.apply(layer, radii: radii, corners: corners, flipped: cv.isFlipped)
+        } else if LayerCorners.hasMask(layer) {
+            layer.mask = nil
+        }
     }
 
     /// Edge to edge: a child window (page or DevTools) is not clipped by the main window, so
@@ -681,6 +708,12 @@ extension MainWindowController {
         }
         if layer.cornerRadius != radius { layer.cornerRadius = radius }
         if layer.maskedCorners != corners { layer.maskedCorners = corners }
+        // On macOS 27 each corner is the window's own there, rounder by a rounded screen corner (#1819).
+        if radius > 0, let windowCorners = shell.windowCorners, !windowCorners.isUniform {
+            LayerCorners.apply(layer, radii: windowCorners.meeting(rect, in: w, within: 0), corners: corners, flipped: flipped)
+        } else if LayerCorners.hasMask(layer) {
+            layer.mask = nil
+        }
     }
 
     /// Chromium lays its frameless window's content view out below a 22 pt title bar
@@ -692,10 +725,10 @@ extension MainWindowController {
     }
 
     /// Shows the visible tabs' DevTools windows (each split pane keeps its own) and hides
-    /// the other tabs'. Chrome-style pages get Chrome's dockable frontend (see CraCEF's
-    /// DevToolsClient): its window spans the pane's body under the page, which is laid
-    /// over the placeholder it reports. Alloy pages keep the shell's own split with CEF's
-    /// window on the right, for the focused tab only.
+    /// the other tabs'. Chrome-style pages get Chrome's dockable frontend: its window spans the
+    /// pane's body under the page, which is laid over the placeholder it reports. The engine's
+    /// pages dock it in their card (EmbeddedDevTools); other embedded pages keep the shell's own
+    /// split with the DevTools window on the right, for the focused tab only.
     /// Arc's "Share this tab instead": the call shares the tab and the tab shows, as when Arc's button is clicked.
     /// The page may live in another window (it was last shown there).
     func shareTabInstead(_ id: UUID) {
@@ -946,7 +979,7 @@ extension MainWindowController {
             }
             attachDevToolsWindow(w, selfDock: chrome, tab: id)
             // Chrome's frontend spans its pane's body (positionPageWindows keeps it there);
-            // Alloy's sits in the shell's dock.
+            // an embedded page's sits in the shell's dock.
             if !chrome { positionDevToolsWindow((shell.devToolsHost.superview ?? shell.contentContainer).convert(shell.devToolsHost.frame, to: nil), tab: id) }
             w.orderFront(nil)
             attached = true
@@ -1020,7 +1053,7 @@ extension MainWindowController {
     private func attachDevToolsWindow(_ w: NSWindow, selfDock: Bool, tab: UUID) {
         guard let window else { return }
         if w.parent !== window {
-            // CEF made a normal window; strip its chrome so only the DevTools content shows.
+            // Strip the window's chrome so only the DevTools content shows.
             DevToolsWindowChrome.dock(w)
             window.addChildWindow(w, ordered: .above)
             fillContentView(w)
@@ -1042,7 +1075,7 @@ extension MainWindowController {
         layer.cornerRadius = shell.paneCornerRadius
         // Frontend-docked: the window spans the card body, so both bottom corners are
         // card corners, and the top ones too without the toolbar (else they showed past the
-        // page's rounded top corners). Shell-docked (Alloy): it sits right of the page.
+        // page's rounded top corners). Shell-docked (an embedded page): it sits right of the page.
         let selfDock = browsers.runtime(for: tab)?.hostWindow != nil
         let bottom: CACornerMask = cv.isFlipped ? [.layerMinXMaxYCorner, .layerMaxXMaxYCorner] : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
         let all: CACornerMask = [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
@@ -1294,6 +1327,8 @@ extension MainWindowController {
     /// Whether the hidden sidebar, slid out over the page, is in front of the shown Peek's windows
     /// (#295): "above", "below", or "none" while it isn't out. Read from the window server's order.
     private func floatingSidebarOverPeek() -> String {
+        // Drawn in the browser window (FloatingSidebarController.inWindow), it is under the Peek's own windows.
+        if FloatingSidebarController.inWindow { return floatingSidebar?.isShown == true ? "below" : "none" }
         guard let sidebar = floatingSidebar?.attachedPanels.last, sidebar.isVisible else { return "none" }
         // The card's page is a Chromium window of its own, a child of the card's.
         let peekWindows = peeks.flatMap { $0.peekWindows + ($0.peekWindows.isEmpty ? [] : [$0.browser?.hostWindow].compactMap { $0 }) }

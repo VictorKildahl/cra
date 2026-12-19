@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import ObjectiveC
 import QuickLookThumbnailing
 import SwiftUI
@@ -160,9 +160,9 @@ extension MainWindowController {
         let h = CommandBarView.height(forRows: commandBar.rowPlaces)
         let w = commandBar.panelWidth
         let wf = window.frame
-        // The field stays put and rows hang below it: centred as a full bar would be, so a
-        // shorter list while typing doesn't move what you type into.
-        let top = wf.midY + CommandBarView.height(forRows: SuggestionEngine.maxRows) / 2 + 40
+        // The field stays put and rows hang below it, its top where Arc's is (CraCore CommandBarPlacement, #2006),
+        // so a shorter list while typing doesn't move what you type into.
+        let top = CGFloat(CommandBarPlacement.top(windowMinY: Double(wf.minY), windowHeight: Double(wf.height)))
         commandPanel.setFrame(NSRect(x: wf.midX - w / 2, y: top - h, width: w, height: h), display: true)
     }
 

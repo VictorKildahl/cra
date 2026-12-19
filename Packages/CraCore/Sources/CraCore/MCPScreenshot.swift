@@ -6,7 +6,7 @@ import Foundation
 /// parameter building, binary header parsing, and response payloads.
 ///
 /// By default, inline viewport captures stay capped at 1280 CSS pixels so vision models can read them
-/// quickly and `page_click`/`page_hover`/`page_scroll` x/y coordinates keep a single predictable scale.
+/// quickly and `page_click`/`page_hover`/`page_scroll`/`page_upload`/`page_drag` x/y coordinates keep a single predictable scale.
 /// Full-page and element captures are refused past a pixel ceiling (16,384 px per edge, 16 MP total)
 /// so Chromium's Skia/Metal backing surface cannot OOM on extreme pages, come back inline under the
 /// same 1280-pixel cap by default, and never overwrite the tab's viewport coordinate scale. Opt-in
@@ -45,7 +45,7 @@ public enum MCPScreenshot {
         }
 
         /// Only viewport screenshots map image pixels back to viewport CSS pixels for
-        /// `page_click`, `page_hover` and `page_scroll`.
+        /// `page_click`, `page_hover`, `page_scroll`, `page_upload` and `page_drag`.
         public var isInlineViewport: Bool { target == .viewport }
 
         /// True whenever any option beyond the default viewport JPEG is requested.
@@ -443,14 +443,14 @@ public enum MCPScreenshot {
         let coordinates: String
         if options.isInlineViewport {
             coordinates = plan.imageScale == 1
-                ? "x/y for page_click, page_hover and page_scroll are these image pixels (CSS pixels)."
-                : "x/y for page_click, page_hover and page_scroll are these image pixels; Cra scales them by \(1 / plan.imageScale) to CSS pixels."
+                ? "x/y for page_click, page_hover, page_scroll, page_upload and page_drag are these image pixels (CSS pixels)."
+                : "x/y for page_click, page_hover, page_scroll, page_upload and page_drag are these image pixels; Cra scales them by \(1 / plan.imageScale) to CSS pixels."
         } else {
             switch options.target {
             case .fullPage:
-                coordinates = "Not for x/y input: this is a full-page screenshot. Take a viewport page_screenshot for page_click, page_hover or page_scroll x/y."
+                coordinates = "Not for x/y input: this is a full-page screenshot. Take a viewport page_screenshot for page_click, page_hover, page_scroll, page_upload or page_drag x/y."
             case .ref, .selector, .viewport:
-                coordinates = "Not for x/y input: this is an element screenshot. Take a viewport page_screenshot for page_click, page_hover or page_scroll x/y."
+                coordinates = "Not for x/y input: this is an element screenshot. Take a viewport page_screenshot for page_click, page_hover, page_scroll, page_upload or page_drag x/y."
             }
         }
         return ["width": width, "height": height, "coordinates": coordinates]

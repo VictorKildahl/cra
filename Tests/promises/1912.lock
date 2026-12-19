@@ -1,0 +1,6 @@
+#1912  Packages/CraCore/Tests/CraCoreTests/AppHiddenPagesTests.swift::aShownPageIsHiddenWhileCraIsHidden  c1d86bc1e55b
+#1912  Packages/CraCore/Tests/CraCoreTests/ObserveChangesTests.swift::externalRefreshesDoNotMultiplyObservers  54718746ca00
+#1912  Packages/CraCore/Tests/CraCoreTests/ObserveChangesTests.swift::rearmSwitchesDependenciesAndIgnoresStaleCallbacks  05dea97e9ed5
+#1912  Packages/CraCore/Tests/CraCoreTests/ObserveChangesTests.swift::scheduleCoalescesWithMutationsAndSynchronousSync  f57f06b17fb3
+#1912  Packages/CraCore/Tests/CraCoreTests/ObserveChangesTests.swift::visibilityPauseAndCatchUp  64b9c1aada3a
+#1912  Tests/Scenarios/app-hidden-pages-stop-drawing.scenario  d02f0b5d4235

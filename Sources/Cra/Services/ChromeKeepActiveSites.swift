@@ -1,4 +1,4 @@
-import CraCEF
+import CraEngine
 import CraCore
 import Foundation
 
@@ -21,8 +21,8 @@ enum ChromeKeepActiveSites {
     /// profile that loaded since and an edit on Chrome's page.
     static func apply(store: SidebarStore) {
         let paths = store.chromiumProfilePaths  // a tab container's folder too (#1535)
-        for path in paths where CraCEFRuntime.loadState(ofProfile: path) == 2 {
-            let current = CraCEFRuntime.preference(pref, forProfile: path)
+        for path in paths where CraEngineRuntime.loadState(ofProfile: path) == 2 {
+            let current = CraEngineRuntime.preference(pref, forProfile: path)
                 .flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? [:]
             let key = path ?? ""
             if let last = written[key], last != Set(current.keys),
@@ -35,7 +35,7 @@ enum ChromeKeepActiveSites {
             }
             guard let data = try? JSONSerialization.data(withJSONObject: wanted, options: .sortedKeys),
                   let json = String(data: data, encoding: .utf8) else { continue }
-            if CraCEFRuntime.setPreference(pref, json: json, forProfile: path) {
+            if CraEngineRuntime.setPreference(pref, json: json, forProfile: path) {
                 written[key] = Set(wanted.keys)
             } else {
                 CraLog.note("keep sites active: Chromium refused the list for a profile")

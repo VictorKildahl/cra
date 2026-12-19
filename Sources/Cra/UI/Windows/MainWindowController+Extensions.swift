@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import ObjectiveC
 import QuickLookThumbnailing
 import SwiftUI
@@ -245,8 +245,11 @@ extension MainWindowController {
     /// sidebar's grid (also in the floating sidebar's panel), so a popup hangs from the same
     /// place wherever the button was clicked (GitHub #8).
     static func extensionButtonUnderPointer() -> NSRect? {
-        buttonFrameUnderPointer { $0 is ToolbarGlyphButton }
+        scenarioPressedButton ?? buttonFrameUnderPointer { $0 is ToolbarGlyphButton }
     }
+
+    /// For scenarios: the button a scenario's press stands for, while its action runs. The pointer isn't on it then (#1975).
+    static var scenarioPressedButton: NSRect?
 
     /// The button under the pointer (screen rect): the one just clicked.
     private static func buttonFrameUnderPointer(_ isButton: (NSView) -> Bool) -> NSRect? {
@@ -287,6 +290,13 @@ extension MainWindowController {
     func debugCommandBarPill(_ i: Int) -> String { commandHost?.debugRowPill(i) ?? "none" }
     /// cra://debug?commandBarType (#1759): the open bar's field and n-th row as drawn.
     func debugCommandBarType(_ i: Int) -> String { commandHost?.debugType(i) ?? "none" }
+    /// cra://debug?commandBarPlace (#2006): the open bar's panel in its window, from the window's top and middle.
+    var debugCommandBarPlace: String {
+        guard let window, commandPanel.isVisible else { return "closed" }
+        let p = commandPanel.frame, w = window.frame
+        func f(_ v: CGFloat) -> String { String(format: "%.1f", Double(v)) }
+        return "top \(f(w.maxY - p.maxY)) below the window's top, \(f(p.maxY - w.midY)) above its middle, height \(f(p.height))"
+    }
     /// cra://debug?commandBarShown (#805): which of the open bar's rows are in view.
     var debugCommandBarShown: String { commandHost?.debugShown ?? "none" }
     /// cra://debug?commandBarMove=<n>&commandBarShown (#1236): the same, laid out on the turn of the step.
@@ -497,10 +507,14 @@ extension MainWindowController {
             ConnectionSecurity.Status(secureConnection: $0.secureConnection, certStatus: $0.certStatus, contentStatus: $0.contentStatus)
         })
         if ssl?.certificates.isEmpty == false { actions.showCertificate = { [weak self, weak page] in page.map { self?.showCertificate(of: $0) } } }
+        let fromPeek = peek != nil
         actions.siteSettings = { [weak self] in
             guard let self, let page = SiteSettingsPage.url(for: url) else { return }
-            // In a Peek over the page, as Arc does (#1815), not a tab of its own.
-            if SiteSettingsPage.opensInPeek { self.app.openPeek(url: page, over: self, fromTab: self.selectedTabID) } else { self.openTab(page) }
+            // In a Peek over the page, as Arc does (#1815), not a tab of its own. A Peek's own popover opens them in a new
+            // tab instead, so the Peek isn't replaced and waits on its tab (#1815).
+            if SiteSettingsPage.opensInPeek(fromPeek: fromPeek) {
+                self.app.openPeek(url: page, over: self, fromTab: self.selectedTabID)
+            } else { self.openTab(page) }
         }
         actions.learnAboutProtectedMedia = { [weak self] in self?.openTab(Self.protectedMediaHelp) }
         actions.pressSafariEngine = { [weak self] row in self?.pressSafariEngine(row, for: url) }
@@ -783,7 +797,9 @@ extension MainWindowController {
 
     func debugURLFieldPress(_ name: String) {
         let reader = ToolbarComposition.Item.reader(open: selectedTabID.map { sidebarUI.navState(for: $0).reader } == .open)
-        let item: ToolbarComposition.Item = name == "copyURL" ? .copyURL : name == "reader" ? reader : .extensions
+        // pin:<id>: the extension's pinned button in the field (#1975).
+        let item: ToolbarComposition.Item = name.hasPrefix("pin:") ? .pinnedExtension(String(name.dropFirst(4)))
+            : name == "copyURL" ? .copyURL : name == "reader" ? reader : .extensions
         let pressed = (shell.sidebarHost as? SidebarView)?.debugURLFieldPress(item) == true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
             CraLog.note("url field press \(name): pressed \(pressed), site control center \(self?.siteControlCenter.isShown == true ? "shown" : "not shown")")

@@ -1,0 +1,13 @@
+# promise: #1877
+# Escape during the intro hands off to the cover at once (0.4 s) instead of at 5.1 s.
+fresh
+budget perfcpu=0.2   # the intro draws at 120 Hz, and the recorder's run-loop observer runs on each frame; a run this short
+                      # measured 0.085 to 0.151 % with the same steps
+wait 1
+expect-log first launch intro: on screen$
+cra://debug?intro=skip
+wait 1.5
+expect-log first launch intro: skipped at [0-4]\.[0-9] s$
+expect-log first launch intro: ended \(skipped\)$
+cra://debug?intro=skip
+expect-log first launch intro: none playing$

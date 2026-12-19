@@ -1,0 +1,7 @@
+#1812  Packages/CraCore/Tests/CraCoreTests/FindBarLayoutTests.swift::theArrowsAreArcsShortThickOnes  627d9b0c053f
+#1812  Packages/CraCore/Tests/CraCoreTests/FindBarLayoutTests.swift::theArrowsShowOnlyWithMatches  995a304445d5
+#1812  Packages/CraCore/Tests/CraCoreTests/FindBarLayoutTests.swift::theArrowsSitAGapBeforeTheClose  f3f4b03bf184
+#1812  Packages/CraCore/Tests/CraCoreTests/FindBarLayoutTests.swift::theBarIsArcs32PointsWithEvenPadding  86c939c58da9
+#1812  Packages/CraCore/Tests/CraCoreTests/FindBarLayoutTests.swift::upAndDownKeysStepThroughTheMatches  7450e5ab00a3
+#1812  Tests/Scenarios/find-bar-arc-parts.scenario  d369fc8a37ca
+#1812  Tests/Scenarios/find-bar-no-rectangle.scenario  6820b2201ba4

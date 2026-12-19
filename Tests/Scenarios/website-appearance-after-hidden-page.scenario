@@ -2,7 +2,7 @@
 # View ▸ Appearance after a hidden page closed (a Gmail, Calendar or Outlook favorite's preview reads its page in
 # one, then closes it and lets it go). 0.1.56 and 0.1.57 crash reports: the engine walks every page it has to give
 # it the new canvas, and still had the closed preview's page there after Chrome deleted it, so it read freed
-# memory (+[CraCEFRuntime setWebsiteAppearance:] → RenderFrameHostManager::GetRenderWidgetHostView).
+# memory (+[CraEngineRuntime setWebsiteAppearance:] → RenderFrameHostManager::GetRenderWidgetHostView).
 budget rss=700
 cra://open?url=${PAGE}?n=first
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)

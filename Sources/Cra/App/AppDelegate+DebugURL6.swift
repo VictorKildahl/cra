@@ -1,6 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// cra://debug, part 6 of 6 (AppDelegate.handleInternalURL runs them in order). One long case,
@@ -266,7 +266,7 @@ extension AppDelegate {
         }
         if let method = dict["bcdp"] {
             // To cra.log: a scenario reads it after a relaunch too, when stdout isn't kept (#299).
-            CraCEFRuntime.sendBrowserDevToolsMethod(method, params: dict["params"] ?? "{}") { result, error in
+            CraEngineRuntime.sendBrowserDevToolsMethod(method, params: dict["params"] ?? "{}") { result, error in
                 CraLog.note("bcdp \(method) → \(result ?? "error: \(error ?? "?")")")
             }
             return true
@@ -274,7 +274,7 @@ extension AppDelegate {
         // nextPageMenuCommand=<IDC name>: the next page right-click runs that item of Chromium's menu
         // instead of showing it (#348: View Page Source); pair it with a right-click through cdp.
         if let name = dict["nextPageMenuCommand"] {
-            NSLog("Cra next page menu command %@: %@", name, CraCEFRuntime.runNextPageMenuCommand(name) ? "set" : "unknown")
+            NSLog("Cra next page menu command %@: %@", name, CraEngineRuntime.runNextPageMenuCommand(name) ? "set" : "unknown")
             return true
         }
         // menuShown=next: the next menu that opens logs its rows and closes. A page's right-click menu has to
@@ -325,7 +325,7 @@ extension AppDelegate {
         }
         // systemProfile=load: Chrome's System profile loads, as its profile picker loads it (crash-system-profile-downloads).
         if dict["systemProfile"] == "load" {
-            CraCEFRuntime.loadSystemProfile { CraLog.note("Cra system profile loaded: \($0)") }
+            CraEngineRuntime.loadSystemProfile { CraLog.note("Cra system profile loaded: \($0)") }
             return true
         }
         // linkHandlers=<label>: the sites each profile let open a kind of link, as Settings ▸ Links ▸ Websites… lists
@@ -354,11 +354,11 @@ extension AppDelegate {
         // <label>: prefs=<1|0>" for a profile preference write (Default's profile.name, written back as it is), then
         // "engine state <label>: pipe=<ok|error|none>" once a browser-level DevTools call over the pipe answers.
         if let label = dict["engineState"] {
-            let name = CraCEFRuntime.preference("profile.name", forProfile: nil)
-            let prefs = name.map { CraCEFRuntime.setPreference("profile.name", json: $0, forProfile: nil) } ?? false
+            let name = CraEngineRuntime.preference("profile.name", forProfile: nil)
+            let prefs = name.map { CraEngineRuntime.setPreference("profile.name", json: $0, forProfile: nil) } ?? false
             CraLog.note("engine state \(label): prefs=\(prefs ? 1 : 0)")
-            guard CraCEFRuntime.hasBrowserDevTools() else { CraLog.note("engine state \(label): pipe=none"); return true }
-            CraCEFRuntime.sendBrowserDevToolsMethod("Browser.getVersion", params: "{}") { result, _ in
+            guard CraEngineRuntime.hasBrowserDevTools() else { CraLog.note("engine state \(label): pipe=none"); return true }
+            CraEngineRuntime.sendBrowserDevToolsMethod("Browser.getVersion", params: "{}") { result, _ in
                 CraLog.note("engine state \(label): pipe=\(result != nil ? "ok" : "error")")
             }
             return true
@@ -399,8 +399,8 @@ extension AppDelegate {
             return true
         }
         if let method = dict["browserCdp"] {
-            guard CraCEFRuntime.hasBrowserDevTools() else { CraLog.note("Cra browser cdp \(method) → no pipe"); return true }
-            CraCEFRuntime.sendBrowserDevToolsMethod(method, params: dict["params"] ?? "{}") { result, error in
+            guard CraEngineRuntime.hasBrowserDevTools() else { CraLog.note("Cra browser cdp \(method) → no pipe"); return true }
+            CraEngineRuntime.sendBrowserDevToolsMethod(method, params: dict["params"] ?? "{}") { result, error in
                 CraLog.note("Cra browser cdp \(method) → \(result ?? "error: \(error ?? "?")")")
             }
             return true
@@ -421,7 +421,7 @@ extension AppDelegate {
         }
         // pluginFetch=<url>: the session fetch a live folder's plug-in makes; logs what the plug-in would see.
         if let url = dict["pluginFetch"] {
-            CraCEFRuntime.fetchPluginURL(url, headers: nil, profilePath: nil) { status, finalURL, _, body in
+            CraEngineRuntime.fetchPluginURL(url, headers: nil, profilePath: nil) { status, finalURL, _, body in
                 CraLog.note("plugin fetch status=\(status) body=\(body.isEmpty ? "empty" : "\(body.count) chars") url=\(finalURL)")
             }
             return true
@@ -601,13 +601,27 @@ extension AppDelegate {
         }
         // favoritesGrids=<label> (#1077): how many Favorites grids live and how often they have synced.
         if let label = dict["favoritesGrids"] { CraLog.note("favorites grids \(label): \(FavoritesGridView.debugCounts)"); return true }
+        // littleWindows=<label>: the Little Windows and Peeks Cra lists, and closed ones still alive: "listed=<n> closed=<m>
+        // closedOnScreen=<k>". A closed one kept the engine's page window as a child, and AppKit put it back on screen,
+        // blank, for as long as Cra ran: one more for each closed that way (Discord, 18 Dec 2026: typing and clicking
+        // laggier the longer Cra is open).
+        if let label = dict["littleWindows"] {
+            let closed = NSApp.windows.filter { w in w is LittleWindow && !littleWindows.contains { $0.window === w } }
+            CraLog.note("little windows \(label): listed=\(littleWindows.count) closed=\(closed.count) closedOnScreen=\(closed.filter(\.isVisible).count)")
+            return true
+        }
         // Settings ▸ Profiles' search engine picker, by keyword; profile=<id> is that profile's card, else Default's (#1057).
         if let keyword = dict["searchEngine"] {
             let profile = dict["profile"].flatMap(UUID.init(uuidString:))
             // Cra's own additions (Startpage) are in the picker though Chromium's table lacks them.
             if let e = SearchEngines.shared.keywords(profilePath: nil).first(where: { $0.keyword == keyword })
                 ?? SearchEngine.beyondChromium.map({ ChromiumSearchEngine($0) }).first(where: { $0.keyword == keyword }) {
-                SearchEngines.shared.setDefault(e, profileID: profile, store: store)
+                // As the picker does: an extension that sets the engine waits for its sheet, which turnOff=1 answers (#1987).
+                let current = SearchEngines.shared.defaultEngine(profilePath: store.profilePath(profile: profile), legacy: store.settings.searchEngine)
+                if let blocker = SearchEngines.shared.pick(e, current: current.keyword, profileID: profile, store: store),
+                   dict["turnOff"] == "1" {
+                    SearchEngines.shared.turnOff(blocker, andPick: e, profileID: profile, store: store)
+                }
             }
             return true
         }
@@ -636,7 +650,7 @@ extension AppDelegate {
             return true
         }
         if let spikeURL = dict["chromeSpike"] {
-            CraCEFRuntime.spikeChromeWindow(withURL: spikeURL) { [weak self] w in
+            CraEngineRuntime.spikeChromeWindow(withURL: spikeURL) { [weak self] w in
                 guard let self, let host = self.main.window else { return }
                 w.styleMask.insert(.fullSizeContentView)
                 w.titlebarAppearsTransparent = true
@@ -831,9 +845,11 @@ extension AppDelegate {
             target.testSpaceMenu(label: label)
             return true
         }
-        // tabMenu=<n>[&label=][&run=<row>]: the n-th listed tab's menu, see testTabMenu (#600).
+        // tabMenu=<n>[&label=][&run=<row>][&keep=1]: the n-th listed tab's menu, see testTabMenu (#600); keep=1 with the
+        // picks kept (#1972).
         if let n = dict["tabMenu"].flatMap(Int.init) {
-            main.testTabMenu(n, label: dict["label"] ?? "\(n)", run: dict["run"], icons: dict["icons"] == "1", show: dict["show"].flatMap(Double.init))
+            main.testTabMenu(n, label: dict["label"] ?? "\(n)", run: dict["run"], icons: dict["icons"] == "1", show: dict["show"].flatMap(Double.init),
+                             keepPicks: dict["keep"] == "1")
             return true
         }
         // splitMenu=<n>[&label=][&run=<row>]: the n-th split row's menu, from the top (#600).
@@ -841,9 +857,9 @@ extension AppDelegate {
             main.testTabMenu(n, label: dict["label"] ?? "\(n)", run: dict["run"], split: true)
             return true
         }
-        // folderMenu=<n>[&label=][&run=<row>]: the n-th visible folder's menu (#662).
+        // folderMenu=<n>[&label=][&run=<row>][&keep=1]: the n-th visible folder's menu (#662); keep=1 with the picks kept (#1972).
         if let n = dict["folderMenu"].flatMap(Int.init) {
-            main.testTabMenu(n, label: dict["label"] ?? "\(n)", run: dict["run"], folder: true)
+            main.testTabMenu(n, label: dict["label"] ?? "\(n)", run: dict["run"], folder: true, keepPicks: dict["keep"] == "1")
             return true
         }
         // groupMenu=<n>[&label=][&run=<row>]: the n-th visible Tidy Tabs header's menu.
@@ -1022,11 +1038,11 @@ extension AppDelegate {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { poll(tries + 1) }
                     return
                 }
-                let open = CraCEFRuntime.liveBrowserCount()
+                let open = CraEngineRuntime.liveBrowserCount()
                 p.close()
                 page = nil
                 DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
-                    let after = CraCEFRuntime.liveBrowserCount()
+                    let after = CraEngineRuntime.liveBrowserCount()
                     NSLog("Cra agent page %@: loaded=%d open=%ld after=%ld gone=%d", label, loaded, open, after, after == open - 1)
                 }
             }
@@ -1038,7 +1054,7 @@ extension AppDelegate {
                 let line = "Cra windows: \(w.windowController.map { String(describing: type(of: $0)) } ?? "-") '\(w.title)' frame=\(NSStringFromRect(w.frame)) parent=\(w.parent.map { NSStringFromRect($0.frame) } ?? "-") visible=\(w.isVisible) key=\(w.isKeyWindow) mask=\(w.styleMask.rawValue) class=\(NSStringFromClass(type(of: w))) children=\(w.childWindows?.count ?? 0) contentView=\(w.contentView.map { NSStringFromClass(type(of: $0)) } ?? "-")"
                 NSLog("%@", line)
             }
-            NSLog("Cra windows: liveBrowsers=%ld", CraCEFRuntime.liveBrowserCount())
+            NSLog("Cra windows: liveBrowsers=%ld", CraEngineRuntime.liveBrowserCount())
             let summary = "Cra windows: little=\(littleWindows.count) tabs=\(store.allTabs().count) runtimes=\(main.browsers.runtimes.count) hosts=\(main.browsers.runtimes.values.map { $0.browser.hostWindow.map { NSStringFromRect($0.frame) } ?? "nil" })"
             NSLog("%@", summary)
             return true

@@ -1,0 +1,6 @@
+#636   Packages/CraCore/Tests/CraCoreTests/PageFullscreenWindowTests.swift::aClosingWindowLeavesItsFullScreenItself  12ad008e3fd3
+#636   Packages/CraCore/Tests/CraCoreTests/PageFullscreenWindowTests.swift::aWindowTheUserMadeFullScreenStays  8a2d0d776ad0
+#636   Packages/CraCore/Tests/CraCoreTests/PageFullscreenWindowTests.swift::aWindowTheVideoTookFullScreenComesBack  3747ecd4ef6a
+#636   Packages/CraCore/Tests/CraCoreTests/PageFullscreenWindowTests.swift::theUserLeavingFirstForgetsThePage  3d0074797d11
+#636   Tests/BrowserManagerLifecycleTests.swift::fullscreenTabClosedCase  590ed2927628
+#636   Tests/Scenarios/page-fullscreen-close-tab.scenario  f5f69eafd931
