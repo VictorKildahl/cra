@@ -107,6 +107,57 @@ import Testing
         #expect(SettingsSearch.results(for: "plugin").contains { $0.tab == .extensions })
     }
 
+    /// The rows that bring Dia's look or behavior, or work only for one that does, on whatever tab they sit.
+    private static let diaRows: Set<String> = [
+        "New tab opens", "Tab card on hover", "Colorful favorite outline", "Open folders on cards", "Site icons on folders",
+        "More folder icons", "Group links you ⌘-click", "⌥⇧-click opens tab in group", "Tidy Group Names",
+        "Add emoji to new tab groups", "Add color to new tab groups", "Glow on the page an agent controls",
+        "Mark in the sidebar", "Show the side panel’s name above its page",
+    ]
+
+    /// The index as it was before keywords: what each search found then.
+    private static let withoutKeywords = SettingsIndex.entries.map {
+        SettingsEntry(tab: $0.tab, page: $0.page, section: $0.section, title: $0.title, detail: $0.detail, marked: $0.marked)
+    }
+
+    /// A search for "Dia" lists every Dia row, through a keyword Settings doesn't show. Before, it found only the two
+    /// rows whose detail says "as in Dia", and Export Diagnostics…, which it still finds.
+    @Test func aSearchForDiaListsEveryDiaRow() {
+        #expect(Set(SettingsIndex.entries.filter { !$0.keywords.isEmpty }.map(\.title)) == Self.diaRows)
+        #expect(SettingsIndex.entries.allSatisfy { $0.keywords.isEmpty || $0.keywords == "Dia" })
+        let before = SettingsSearch.results(for: "Dia", in: Self.withoutKeywords).map(\.title)
+        #expect(Set(SettingsSearch.results(for: "dia").map(\.title)) == Self.diaRows.union(before))
+    }
+
+    /// Keywords change no other search: every word Settings shows, its first one to three letters, and every title find
+    /// what they found before. Only "d", "di" and "dia", which start "Dia", find more. A keyword can only add its row to
+    /// a search, never move a row it found before, so the Dia rows are checked with every search, and the whole index
+    /// with the one-letter searches, which fill the 60 results.
+    @Test func everyOtherSearchFindsWhatItFoundBefore() {
+        var queries = Set<String>()
+        for e in SettingsIndex.entries {
+            let shown = SettingsSearch.words([e.title, e.detail, e.section, e.page?.title ?? "", e.tab.title].joined(separator: " "))
+            for word in shown {
+                queries.insert(word)
+                for n in 1...3 where word.count > n { queries.insert(String(word.prefix(n))) }
+            }
+            queries.insert(e.title)
+        }
+        let others = queries.filter { !SettingsSearch.words($0).contains { "dia".hasPrefix($0) } }
+        #expect(others.count > 1000)
+        let dia = SettingsIndex.entries.filter { Self.diaRows.contains($0.title) }
+        let diaBefore = Self.withoutKeywords.filter { Self.diaRows.contains($0.title) }
+        for query in others.sorted() {
+            #expect(SettingsSearch.results(for: query, in: dia).map(\.title) == SettingsSearch.results(for: query, in: diaBefore).map(\.title),
+                    "\(query)")
+        }
+        let place = { (e: SettingsEntry) in e.place.name + "/" + e.title }
+        for letter in others.sorted() where letter.count == 1 {
+            #expect(SettingsSearch.results(for: letter).map(place) == SettingsSearch.results(for: letter, in: Self.withoutKeywords).map(place),
+                    "\(letter)")
+        }
+    }
+
     /// Top-of-pane card entries and the bottom guide link sit outside any SettingsHeader section,
     /// card subview buttons carry their section header, and the JavaScript switch indexes its gated capabilities.
     @Test func agentsEntriesKeepAccurateSectionsAndKeywords() {

@@ -54,7 +54,26 @@ DETAIL = re.compile(r"\bdetail:\s*(?:Text\(\s*)?(" + LIT + r"(?:\s*\+\s*" + LIT 
 # Labels too plain to find anything by.
 PLAIN = {"done", "remove", "remove…", "forget", "cancel", "ok", "add", "edit", "clear", "close", "delete", "reset"}
 # Words a row is also found by, though Settings doesn't show them (SettingsEntry.keywords), by the row's title.
-KEYWORDS = {}
+# "Dia" is on each row that brings Dia's look or behavior, itself or in one of its choices, and on each that works only
+# for such a row, so a search for "Dia" lists them all, wherever they sit, and nobody who doesn't search sees anything
+# new. A row that only took the name of a setting Dia has, for what every browser does (haptics, ad blocking, usage
+# stats), doesn't get it.
+KEYWORDS = {
+    "New tab opens": "Dia",
+    "Tab card on hover": "Dia",
+    "Colorful favorite outline": "Dia",
+    "Open folders on cards": "Dia",
+    "Site icons on folders": "Dia",
+    "More folder icons": "Dia",
+    "Group links you ⌘-click": "Dia",
+    "⌥⇧-click opens tab in group": "Dia",
+    "Tidy Group Names": "Dia",
+    "Add emoji to new tab groups": "Dia",
+    "Add color to new tab groups": "Dia",
+    "Glow on the page an agent controls": "Dia",
+    "Mark in the sidebar": "Dia",
+    "Show the side panel’s name above its page": "Dia",
+}
 
 
 def text(literal: str) -> str:
