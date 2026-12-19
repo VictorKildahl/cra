@@ -485,6 +485,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         commandPanel = CommandBarPanel()
         commandHost = CommandBarView(controller: commandBar, favicons: app.favicons)
         commandPanel.contentView = commandHost
+        commandHost.closable = LittleCard.barHasClose(card: false, littleWindow: true, peek: isPeek)
         commandPanel.delegate = self
         commandBar.onCommit = { [weak self] s, typed, mode in self?.handleCommit(s, typed: typed, mode: mode) }
         commandBar.onClose = { [weak self] in self?.hideCommandPanel() }

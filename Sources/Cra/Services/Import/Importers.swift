@@ -904,6 +904,11 @@ extension SidebarStore {
                     let job = WholeHistoryImport.Job(profile: source.profile)
                     if kind.copyWholeHistory(dataDir: userData, folder: source.folder, to: folder.appendingPathComponent(job.fileName)) { copied += 1 }
                 }
+                // A history the browser keeps of its own (Yab's, #2108) goes to the first space's profile.
+                if let first = sources.first {
+                    let job = WholeHistoryImport.Job(profile: first.profile)
+                    if kind.copyOwnHistory(dataDir: userData, to: folder.appendingPathComponent(job.fileName)) { copied += 1 }
+                }
                 if copied > 0 { DispatchQueue.main.async { [weak self] in self?.takeWholeHistory() } }
             }
             DispatchQueue.main.async { [weak self] in

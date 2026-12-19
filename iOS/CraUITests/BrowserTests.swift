@@ -2232,6 +2232,27 @@ final class SpacesTests: BrowserTestCase {
         }
     }
 
+    /// A Space whose icon is a picture shows it in the bar, tinted as the Mac tints it, and a GitHub live folder wears
+    /// GitHub's mark as on the Mac. The bar showed "•" for the picture and the folder was plain.
+    func testPictureSpaceIconsAndLiveFolderIconsShowInTheSpaces() {
+        for appearance in ["light", "dark"] {
+            launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraSyncDir", "demo", "-CraDemoFolderIcons", "YES",
+                    "-CraFolderGlyphReadout", "YES", "-CraAppearance", appearance])
+            waitForPage("First")
+            app.buttons["bar-tabs"].tap()
+            XCTAssertTrue(app.buttons["bar-spaces"].waitForExistence(timeout: 5))
+            app.buttons["bar-spaces"].tap()
+            let noThanks = app.buttons["share-prompt-no-thanks"]
+            if noThanks.waitForExistence(timeout: 5) { noThanks.tap() }
+            let pulls = app.buttons["space-folder-Pull Requests"]
+            XCTAssertTrue(pulls.waitForExistence(timeout: 5))
+            XCTAssertEqual(pulls.value as? String, "Closed, cra.github inside")
+            XCTAssertEqual(app.buttons["space-icon-Play"].value as? String, "picture, tinted")
+            keep("spaces-live-folder-picture-icon-\(appearance)")
+            app.terminate()
+        }
+    }
+
     // promise: #1446
     /// In dark mode the sheet is the Mac's sidebar on macOS Dark: the red one-colour Space's red over the dark
     /// material, top to bottom, with the Mac's text. It was Arc Search's fixed dark shade of the hue, the same

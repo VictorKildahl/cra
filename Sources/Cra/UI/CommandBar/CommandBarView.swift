@@ -113,6 +113,11 @@ final class CommandBarView: NSView {
     private var developer: CommandBarDeveloperInput?
     /// The card ⌥⌘N opens (#337): the bar is the whole Little Window, with a ✕ at the field's end.
     var card: CommandBarCard? { didSet { scheduleSync(); needsLayout = true } }
+    /// The field row ends in the ✕ tile outside a card too: a Little Window's bar (LittleCard.barHasClose).
+    var closable = false { didSet { scheduleSync(); needsLayout = true } }
+    /// cra://debug?commandBarClose: the ✕ tile shown, and pressed through its own action.
+    var debugCloseShown: Bool { !closeTile.isHidden }
+    func debugPressClose() -> Bool { closeTile.isHidden ? false : closeTile.accessibilityPerformPress() }
     /// The card's ✕: closes the bar, and with it the card.
     private let closeTile = CommandBarBadge()
     /// The scope shown last, to bounce when Tab enters one or Backspace leaves it.
@@ -333,8 +338,12 @@ final class CommandBarView: NSView {
         divider.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.08).cgColor
         // The card's bar is Little Arc's own: opaque, a light hairline round it, a ✕ tile (Arc 1.172.1, #337).
         material.isHidden = card != nil
-        closeTile.isHidden = card == nil
-        if card != nil {
+        closeTile.isHidden = card == nil && !closable
+        if card == nil {
+            // A Little Window's bar: the tile in the ⓘ badge's tones, as Arc's on its dark bar.
+            closeTile.layer?.backgroundColor = info.layer?.backgroundColor
+            closeTile.contentTintColor = info.contentTintColor
+        } else {
             tint.layer?.backgroundColor = LittlePalette.cardBar.cgColor
             border.strokeColor = LittlePalette.cardBarBorder.cgColor
             divider.layer?.backgroundColor = LittlePalette.cardDivider.cgColor
@@ -520,9 +529,9 @@ final class CommandBarView: NSView {
         leadingIcon.frame = NSRect(x: iconX, y: mid - icon.height / 2, width: icon.width, height: icon.height)
         var right = b.width - 22
         var end = b.width
-        if let card {
+        if card != nil || closable {
             let s = LittleCard.closeSize
-            closeTile.frame = NSRect(x: b.width - card.closeTrailing - s, y: (fh - s) / 2, width: s, height: s)
+            closeTile.frame = NSRect(x: b.width - (card?.closeTrailing ?? LittleCard.barCloseTrailing) - s, y: (fh - s) / 2, width: s, height: s)
             right = closeTile.frame.minX - 14
             end = closeTile.frame.minX - 8 + 21
         }
