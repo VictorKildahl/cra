@@ -222,6 +222,9 @@ extern "C" int CraEngineMain(int argc, const char** argv);
 - (std::string)boostTintForPrefs;
 - (void)contentsCreated:(content::WebContents*)contents;
 - (void)pageStartedNavigation:(content::NavigationHandle*)handle;
+- (void)pageReadyToCommit:(content::NavigationHandle*)handle;
+- (void)beginHandover;
+- (void)endHandover;
 - (void)pageFinishedNavigation:(content::NavigationHandle*)handle;
 - (void)pageLoadingChanged;
 - (void)pageProgress:(double)progress;
@@ -482,6 +485,16 @@ NSString* Hex(std::optional<SkColor> color) {
   return [NSString stringWithFormat:@"#%02X%02X%02X", SkColorGetR(*color), SkColorGetG(*color), SkColorGetB(*color)];
 }
 
+// "#RRGGBB" (CraBrowser.handoverColor), or nothing.
+std::optional<SkColor> ColorFromHex(NSString* hex) {
+  unsigned rgb = 0;
+  if (hex.length != 7 || [hex characterAtIndex:0] != '#' ||
+      ![[NSScanner scannerWithString:[hex substringFromIndex:1]] scanHexInt:&rgb]) {
+    return std::nullopt;
+  }
+  return SkColorSetRGB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+}
+
 // A page of Cra's tells its CraBrowser what happens to it: the page itself, its favicon and its find results.
 class PageObserver : public content::WebContentsObserver,
                      public favicon::FaviconDriverObserver,
@@ -620,6 +633,11 @@ class PageObserver : public content::WebContentsObserver,
     WatchTabCapture();
     if (handle->IsInPrimaryMainFrame() && !handle->IsSameDocument()) {
       [owner_ pageStartedNavigation:handle];
+    }
+  }
+  void ReadyToCommitNavigation(content::NavigationHandle* handle) override {
+    if (handle->IsInPrimaryMainFrame() && !handle->IsSameDocument()) {
+      [owner_ pageReadyToCommit:handle];
     }
   }
   void DidFinishNavigation(content::NavigationHandle* handle) override {
@@ -2652,6 +2670,9 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   NSView* _container;
   // The page's empty document draws in Arc's canvas colour until it first draws something of its own (#712).
   BOOL _canvasBase;
+  // While a page left by a navigation hands over to the next one, until the next draws: the colour of the page left
+  // (handoverColor), shown instead of Arc's canvas (#2070).
+  std::optional<SkColor> _gapColor;
   raw_ptr<content::WebContents> _contents;
   std::unique_ptr<PageObserver> _observer;
   std::unique_ptr<DevToolsFrontendObserver> _devToolsFrontend;
@@ -3077,9 +3098,45 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
     [_delegate browser:self didChangeCommittedLoad:NO];
   }
   [self pageAddressChanged];
+  [self beginHandover];
   // A new page: its colour isn't known until it reports one (CraBrowser.pageCanvasColor shows meanwhile).
   if ([_delegate respondsToSelector:@selector(browser:didReportBackgroundColor:)]) {
     [_delegate browser:self didReportBackgroundColor:@""];
+  }
+}
+
+// A navigation leaves the page on screen for another document. Until the next page first draws (pageFirstPaint), the
+// page area and the next page's empty document show the colour of the page left (handoverColor, CraCore's
+// PageHandover), not Arc's canvas or Chromium's white: a link from a light site to a dark one showed a white frame
+// first (#2070). Set as the navigation starts, before Chrome makes the next site's page, which takes the base colour
+// as it is made (RenderViewHostImpl::CreateRenderView); the page left has that colour already. The view the page
+// left is on gets it too: Chromium copies its colour to the next page's view (TakeFallbackContentFrom). A tab's
+// first page keeps the canvas (no colour yet).
+- (void)beginHandover {
+  std::optional<SkColor> color = ColorFromHex(self.handoverColor);
+  if (!color || !_contents) {
+    return;
+  }
+  _gapColor = color;
+  _canvasBase = YES;
+  _contents->SetPageBaseBackgroundColor(*color);
+  [self applyPageCanvasTo:_contents->GetRenderWidgetHostView()];
+}
+// The next page's own view (another site's, made for it) before it commits.
+- (void)pageReadyToCommit:(content::NavigationHandle*)handle {
+  if (_gapColor) {
+    if (content::RenderFrameHost* next = handle->GetRenderFrameHost()) {
+      [self applyPageCanvasTo:next->GetView()];
+    }
+  }
+}
+// A navigation that left nothing (a download, a 204, one stopped or replaced): the page stays, with its own base.
+- (void)endHandover {
+  if (_gapColor && _contents && !_contents->IsBeingDestroyed()) {
+    _gapColor.reset();
+    _canvasBase = NO;
+    _contents->SetPageBaseBackgroundColor(std::nullopt);
+    [self applyPageCanvasTo:_contents->GetRenderWidgetHostView()];
   }
 }
 
@@ -3107,6 +3164,9 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
 - (void)pageFinishedNavigation:(content::NavigationHandle*)handle {
   if (_contents && _contents->IsBeingDestroyed()) {
     return;
+  }
+  if (_contents && !handle->HasCommitted() && !handle->IsSameDocument() && !_contents->GetController().GetPendingEntry()) {
+    [self endHandover];
   }
   if (handle->HasCommitted()) {
     if (!handle->IsSameDocument() && !_hasCommittedLoad) {
@@ -4427,7 +4487,7 @@ static NSString* CraSiteAccessName(extensions::PermissionsManager::UserSiteAcces
 // 22 Nov). Only the colour before a frame: a page that paints nothing still paints white, as in Arc.
 - (void)applyPageCanvasTo:(content::RenderWidgetHostView*)view {
   if (view) {
-    view->SetBackgroundColor(PagesAreDark() ? SK_ColorBLACK : SK_ColorWHITE);
+    view->SetBackgroundColor(_gapColor.value_or(PagesAreDark() ? SK_ColorBLACK : SK_ColorWHITE));
   }
 }
 // A new page draws its empty document before its first page commits, and that frame stays on screen until the page
@@ -4440,7 +4500,7 @@ static NSString* CraSiteAccessName(extensions::PermissionsManager::UserSiteAcces
   if (!contents) {
     return;
   }
-  contents->SetPageBaseBackgroundColor(PagesAreDark() ? SK_ColorBLACK : SK_ColorWHITE);
+  contents->SetPageBaseBackgroundColor(_gapColor.value_or(PagesAreDark() ? SK_ColorBLACK : SK_ColorWHITE));
   [self applyPageCanvasTo:contents->GetRenderWidgetHostView()];
   _canvasBase = YES;
 }
@@ -4453,6 +4513,7 @@ static NSString* CraSiteAccessName(extensions::PermissionsManager::UserSiteAcces
 - (void)pageFirstPaint {
   if (_canvasBase && _contents && !_contents->IsBeingDestroyed()) {
     _canvasBase = NO;
+    _gapColor.reset();
     _contents->SetPageBaseBackgroundColor(std::nullopt);
     [self applyPageCanvasTo:_contents->GetRenderWidgetHostView()];
   }

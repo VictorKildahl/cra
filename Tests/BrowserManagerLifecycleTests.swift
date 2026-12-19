@@ -372,6 +372,7 @@ enum BrowserManagerLifecycleTests {
         moveWhileAskingCase(explicitHandoff: true)
         splitCopyWhileAskingCase()
         await snapshotCase()
+        await crossSiteHandoverCase()
         loadingTabCase()
         linkPreviewClearsCase()
         themeDataCase()
@@ -2944,6 +2945,60 @@ enum BrowserManagerLifecycleTests {
         manager.browser(rt.browser, didFinishLoadingURL: url, title: "Woken", statusCode: 200)
         expect(store.visits == [url] && ExtensionStore.shared.webStoreProfiles.count == installs + 1,
                "the page loaded again on waking is a visit")
+        manager.closeAll()
+    }
+
+    // promise: #2070
+    /// Following a link to another site keeps the page left on screen until the next one draws (#2070): the page's
+    /// background is the colour the engine shows between them, and Cra's toolbar capture, which makes Chromium draw
+    /// the new page at once, waits for its first contentful paint. An engine without the hold captures as before.
+    @MainActor
+    private static func crossSiteHandoverCase() async {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let id = store.createTab(url: "https://example.test/light").id
+        let rt = manager.ensureRuntime(for: id)!
+        let browser = rt.browser
+        func captures() -> Int { browser.replies.filter { $0.method == "Page.captureScreenshot" }.count }
+        func paintAsks() -> [Int] {
+            browser.replies.indices.filter { browser.replies[$0].method == "Runtime.evaluate" && browser.replies[$0].params.contains("first-contentful-paint") }
+        }
+        func answerPaint(_ painted: Bool) {
+            guard let index = paintAsks().first else { return }
+            browser.replies.remove(at: index).completion(#"{"result":{"type":"boolean","value":\#(painted)}}"#, nil)
+        }
+        func wait(_ done: () -> Bool) async {
+            for _ in 0..<200 {
+                if done() { return }
+                try? await Task.sleep(nanoseconds: 10_000_000)
+            }
+        }
+
+        manager.browser(browser, didReportBackgroundColor: "#F2F2F2")
+        expect(browser.handoverColor == nil, "an engine without the hold is given no colour")
+        manager.show(id, focus: false)
+        browser.setLoading(true)
+        browser.setLoading(false)
+        rt.snapshotWork?.cancel()
+        expect(captures() == 1 && paintAsks().isEmpty, "an engine without the hold captures the toolbar at the load's end")
+        browser.reply(to: "Page.captureScreenshot", with: nil)
+        await drainMainQueue()
+
+        browser.respondsTo = ["setHandoverColor:"]
+        manager.browser(browser, didReportBackgroundColor: "#f2f2f2")
+        expect(browser.handoverColor == "#F2F2F2", "the page's background is the colour between it and the next page")
+        manager.browser(browser, didReportBackgroundColor: "")
+        expect(browser.handoverColor == "#F2F2F2", "a new document that reports nothing yet keeps the page left's colour")
+        browser.setLoading(true)
+        browser.setLoading(false)
+        rt.snapshotWork?.cancel()
+        expect(captures() == 0 && paintAsks().count == 1, "the toolbar capture first asks whether the page has drawn")
+        answerPaint(false)
+        await wait { paintAsks().count == 1 }
+        expect(captures() == 0 && paintAsks().count == 1, "a page that hasn't drawn isn't captured, and is asked again")
+        answerPaint(true)
+        await wait { captures() == 1 }
+        expect(captures() == 1, "once the page has drawn, the toolbar is captured")
         manager.closeAll()
     }
 
