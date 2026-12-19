@@ -591,3 +591,10 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
   hadn't seen load. It now adds them in a task posted after the notice (crash-sidebar-bookmarks-before-load, scenario
   `sidebar-bookmarks-before-load`: a second profile loading after its tree came; the engine logs whether that apply ran
   inside the notice). Bridge only, no patch.
+- 19 Dec 2026: **engine-159.0.8154.113-6**: two Blink patches and a bridge change.
+  - Links between sites (#2070): `cra-paint-holding.patch` keeps the page left on screen until the next one draws
+    content, for up to 4 s (`kCommitDelayDefaultInMs`, Chrome's 500 ms), and a contentful document's first empty
+    paint doesn't end that wait. The bridge's `CraBrowser.handoverColor` paints the gap in the colour of the page
+    left. Arc 1.178 holds the page left the same way. Scenario `cross-site-link-no-white`.
+  - Dark websites (#2109): `cra-dark-site-own-theme.patch` leaves force dark off while a page's own background is
+    dark, as for `color-scheme: dark` (YouTube declares `normal`). Scenario `dark-websites-undeclared-dark`.

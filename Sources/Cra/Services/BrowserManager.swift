@@ -927,7 +927,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     private func scheduleSnapshot(_ id: UUID, after delay: TimeInterval = 1) {
         guard let rt = runtimes[id] else { return }
         rt.snapshotWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.captureSnapshot(id) }
+        // Not before the page has drawn its content: the capture would put its empty document on screen (#2070).
+        let work = DispatchWorkItem { [weak self] in
+            guard let browser = self?.runtimes[id]?.browser else { return }
+            browser.whenContentPainted { self?.captureSnapshot(id) }
+        }
         rt.snapshotWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
@@ -2677,6 +2681,16 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let appearance = toolbarAppearanceRevision
         let previous = rt.themeColor
         rt.readNavigation = navigation
+        // Not before the page has drawn its content: the capture would put its empty document on screen (#2070).
+        rt.browser.whenContentPainted { [weak self, weak rt] in
+            guard let self, let rt, self.runtimes[id] === rt else { return }
+            self.readToolbarColor(id, rt, navigation: navigation, revision: revision, appearance: appearance,
+                                  previous: previous, retryUnchanged: retryUnchanged)
+        }
+    }
+
+    private func readToolbarColor(_ id: UUID, _ rt: TabRuntime, navigation: Int, revision: UInt, appearance: Int,
+                                  previous: String, retryUnchanged: Bool) {
         ToolbarSampler.sample(rt.browser, background: { [weak rt] in rt?.backgroundColor }) { [weak self, weak rt] hex in
             guard let self, let rt, self.runtimes[id] === rt,
                   self.toolbarAppearanceRevision == appearance else { return }
@@ -2721,6 +2735,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     func browser(_ browser: CraBrowser, didReportBackgroundColor hex: String) {
+        browser.pageReportedBackground(hex)
         guard let id = tabID(of: browser), let rt = runtimes[id], !rt.discarded, rt.backgroundColor != hex else { return }
         rt.backgroundColor = hex
         delegate?.browserManagerDidUpdate(id)

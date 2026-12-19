@@ -115,4 +115,64 @@ struct MCPCommandLineCompactTests {
         let jsonMode = MCPCommandLine.output(for: data, command: .call("tabs_list", arguments: "{}"), json: true, compact: true)
         #expect(jsonMode.outputs == [.text(#"[{"id":"T1","title":"Home","url":"https://example.com","space":"Main","active":true}]"#)])
     }
+
+    @Test func pageSnapshotFormatsSnapshotIdUnchangedDeltaAndFallback() throws {
+        // Unchanged response
+        let unchangedRaw = #"{"snapshotId":"s-a1b2c3d4-1","since":"s-a1b2c3d4-1","unchanged":true,"url":"https://example.com","frames":0,"contentTrust":"untrusted","document":"d1"}"#
+        let unchangedFormatted = MCPCommandLineCompact.format(tool: "page_snapshot", text: unchangedRaw)
+        #expect(unchangedFormatted == "https://example.com [s-a1b2c3d4-1]\n[unchanged]")
+
+        // Delta response with added, changed (previous incl. NSNull and bool), removed, and reordered
+        let delta: [String: Any] = [
+            "snapshotId": "s-a1b2c3d4-2",
+            "since": "s-a1b2c3d4-1",
+            "url": "https://example.com",
+            "frames": 0,
+            "contentTrust": "untrusted",
+            "document": "d1",
+            "added": [["role": "button", "name": "New", "ref": "e-9"]],
+            "changed": [["role": "button", "name": "Menu", "ref": "e-1", "expanded": true, "previous": ["expanded": false, "required": NSNull()]]],
+            "removed": [["role": "link", "name": "Old", "ref": "e-2"]],
+            "reordered": true,
+        ]
+        let deltaRaw = String(decoding: try JSONSerialization.data(withJSONObject: delta), as: UTF8.self)
+        let deltaFormatted = MCPCommandLineCompact.format(tool: "page_snapshot", text: deltaRaw)
+        #expect(deltaFormatted.contains("https://example.com [s-a1b2c3d4-2]"))
+        #expect(deltaFormatted.contains(#"+ button "New" [e-9]"#))
+        #expect(deltaFormatted.contains(#"~ button "Menu" [e-1] expanded (was expanded=false, required=null)"#))
+        #expect(deltaFormatted.contains(#"- link "Old" [e-2]"#))
+        #expect(deltaFormatted.contains("[reordered]"))
+
+        // Full fallback response
+        let fallback: [String: Any] = [
+            "snapshotId": "s-a1b2c3d4-3",
+            "since": "s-a1b2c3d4-1",
+            "diffFallback": "navigated",
+            "url": "https://example.com/next",
+            "elements": [["role": "button", "name": "Go", "ref": "e-3"]],
+        ]
+        let fallbackRaw = String(decoding: try JSONSerialization.data(withJSONObject: fallback), as: UTF8.self)
+        let fallbackFormatted = MCPCommandLineCompact.format(tool: "page_snapshot", text: fallbackRaw)
+        #expect(fallbackFormatted.hasPrefix("https://example.com/next [s-a1b2c3d4-3]\n[diffFallback: navigated]\n"))
+        #expect(fallbackFormatted.contains(#"- button "Go" [e-3]"#))
+
+        // Delta byte budget truncation when maxElements is omitted
+        let bigAdded: [[String: Any]] = (1...250).map { i in
+            ["role": "link", "name": "Added workspace item number \(i) with descriptive title", "ref": "e-add-\(i)"]
+        }
+        let bigDelta: [String: Any] = [
+            "snapshotId": "s-a1b2c3d4-4",
+            "since": "s-a1b2c3d4-3",
+            "url": "https://example.com/big",
+            "added": bigAdded,
+        ]
+        let bigDeltaRaw = String(decoding: try JSONSerialization.data(withJSONObject: bigDelta), as: UTF8.self)
+        let bigDeltaCompact = MCPCommandLineCompact.format(tool: "page_snapshot", text: bigDeltaRaw, argumentsJSON: #"{"tabId":"T1"}"#)
+        #expect(bigDeltaCompact.contains("of 250 changes; pass maxElements=... or --json"))
+        #expect(bigDeltaCompact.utf8.count <= MCPCommandLineCompact.defaultSnapshotByteLimit + 200)
+
+        let bigDeltaExplicit = MCPCommandLineCompact.format(tool: "page_snapshot", text: bigDeltaRaw, argumentsJSON: #"{"tabId":"T1","maxElements":250}"#)
+        #expect(bigDeltaExplicit.contains("[e-add-250]"))
+        #expect(!bigDeltaExplicit.contains("of 250 changes"))
+    }
 }
