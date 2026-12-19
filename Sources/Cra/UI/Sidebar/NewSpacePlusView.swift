@@ -139,12 +139,13 @@ final class NewSpacePlusView: NSView {
     private func applyLook(animated: Bool) {
         let look = NewSpaceSwipe.look(activated: activated, dark: isDark)
         CATransaction.begin()
-        if animated { CATransaction.setAnimationDuration(0.12) } else { CATransaction.setDisableActions(true) }
+        if animated { CATransaction.setAnimationDuration(NewSpaceSwipe.popDuration) } else { CATransaction.setDisableActions(true) }
         fill.fillColor = Self.color(NewSpaceSwipe.look(activated: false, dark: isDark).fill)
         // The circle stays the same size while its stroke grows inward to meet at the centre.
         ring.lineWidth = activated ? NewSpaceSwipe.disc - NewSpaceSwipe.ring : NewSpaceSwipe.ring
         ring.strokeColor = Self.color(look.ring)
         plus.strokeColor = Self.color(look.plus)
+        if !activated { plus.removeAnimation(forKey: "reveal") }
         CATransaction.commit()
     }
 
@@ -156,6 +157,13 @@ final class NewSpacePlusView: NSView {
         a.duration = NewSpaceSwipe.popDuration
         a.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeIn)]
         disc.add(a, forKey: "pop")
+        // The progress plus disappears as the ring closes. Its contrasting glyph emerges in the fill.
+        let reveal = CABasicAnimation(keyPath: "opacity")
+        reveal.fromValue = 0
+        reveal.toValue = 1
+        reveal.duration = a.duration
+        reveal.timingFunction = CAMediaTimingFunction(name: .easeIn)
+        plus.add(reveal, forKey: "reveal")
     }
 
     private static func color(_ c: NewSpaceSwipe.Color) -> CGColor {
