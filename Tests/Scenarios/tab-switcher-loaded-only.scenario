@@ -1,0 +1,48 @@
+# promise: #2089
+# "Leave unloaded tabs out of ⌃Tab" (simon-ami on #2089, Zen's switcher; not in Arc, off by default): ⌃Tab lists only
+# tabs whose pages are loaded, so a pick never wakes a sleeping or unloaded tab. Three Today tabs, the middle one
+# unloaded: with the switch on, ⌃Tab holds the two loaded ones and goes to the first; switched off, Arc's rule is back
+# and the unloaded tab is a card again. The decision is RecentTabOrder.listsPane (CraCore); this is the wiring.
+budget rss=900 stalls50=20
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+cra://open?url=${PAGE}?n=first
+expect-log n=first HTTP
+cra://open?url=${PAGE}?n=second
+expect-log n=second HTTP
+cra://open?url=${PAGE}?n=third
+expect-log n=third HTTP
+wait 1
+# A tap of ⌃Tab goes to the tab shown before: second. Unloading it hands the window back to third.
+cra://action/recentTab
+wait 1
+cra://debug?selectedTab=on-second
+expect-log selected tab on-second: \S+n=second$
+cra://action/unloadTab
+expect-log unload tab: 1 page closed, the open tab handed over
+wait 1
+cra://debug?selectedTab=back-on-third
+expect-log selected tab back-on-third: \S+n=third$
+
+# Switched on: two cards, the unloaded tab left out, and the first card past the open tab is first.
+cra://debug?recentTabsOnlyLoaded=on
+cra://debug?switcher=held
+wait 0.5
+cra://debug?switcher=state
+expect-log tab switcher state: open=1 card=1/2 
+cra://debug?modifierFlags=0
+wait 1.5
+cra://debug?selectedTab=picked-loaded
+expect-log selected tab picked-loaded: \S+n=first$
+
+# Switched off, as in Arc: the unloaded tab is a card again (first, third, second).
+cra://debug?recentTabsOnlyLoaded=off
+cra://debug?switcher=held
+wait 0.5
+cra://debug?switcher=state
+expect-log tab switcher state: open=1 card=1/3 
+cra://debug?modifierFlags=0
+wait 1.5
+cra://debug?selectedTab=picked-arc
+expect-log selected tab picked-arc: \S+n=third$

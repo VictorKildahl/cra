@@ -86,6 +86,11 @@ struct BehaviorPage: View {
                                   detail: "A tab ⌃Tab brings from another Space gets a ring.",
                                   isOn: $store.settings.tabSwitcherRingsAcrossSpaces)
                 SettingsCardDivider()
+                // Not in Arc (#2089, Zen's): Arc's ⌃Tab lists a Today tab loaded or not (RecentTabOrder.listsPane).
+                SettingsToggleRow("Leave unloaded tabs out of ⌃Tab",
+                                  detail: "⌃Tab lists only tabs that are loaded.",
+                                  isOn: $store.settings.recentTabsOnlyLoaded)
+                SettingsCardDivider()
                 // Not in Arc (asked on X, Victor 2 and 5 Dec 2026; Favorites #1715, 15 Dec): Arc draws every tab alike
                 // (UnloadedTabFade). A tick per kind, as Agents ▸ Profiles picks several.
                 SettingsPlainRow("Fade tabs that aren’t loaded",

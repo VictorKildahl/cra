@@ -126,4 +126,21 @@ struct RecentTabOrderSplitTests {
         #expect(RecentTabOrder.listsPane(selected: false, pinned: false, loaded: false, closedWithCmdW: false))
         #expect(RecentTabOrder.listsPane(selected: true, pinned: true, loaded: true, closedWithCmdW: true))
     }
+
+    /// "Leave unloaded tabs out of ⌃Tab" (simon-ami on #2089, Zen's switcher; not in Arc, so off by default): a Today tab
+    /// whose page isn't loaded leaves the switcher, so a pick never wakes a sleeping tab and the five cards go to tabs
+    /// in use. The tab on screen still counts, and off, Arc's rule stands: a Today tab is listed loaded or not.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2089")) func unloadedTabsLeaveTheSwitcherWhenAsked() throws {
+        #expect(RecentTabOrder.listsPane(selected: false, pinned: false, loaded: false, closedWithCmdW: false))
+        #expect(!RecentTabOrder.listsPane(selected: false, pinned: false, loaded: false, closedWithCmdW: false, onlyLoaded: true))
+        #expect(RecentTabOrder.listsPane(selected: false, pinned: false, loaded: true, closedWithCmdW: false, onlyLoaded: true))
+        #expect(!RecentTabOrder.listsPane(selected: false, pinned: true, loaded: false, closedWithCmdW: false, onlyLoaded: true))
+        #expect(!RecentTabOrder.listsPane(selected: false, pinned: true, loaded: true, closedWithCmdW: true, onlyLoaded: true))
+        #expect(RecentTabOrder.listsPane(selected: true, pinned: false, loaded: false, closedWithCmdW: false, onlyLoaded: true))
+        #expect(!AppSettings().recentTabsOnlyLoaded, "off by default: Arc's switcher")
+        #expect(UsageStats.reportedSettings.contains("recentTabsOnlyLoaded"), "reported like every switch")
+        let decoder = JSONDecoder()
+        #expect(try !decoder.decode(AppSettings.self, from: Data("{}".utf8)).recentTabsOnlyLoaded)
+        #expect(try decoder.decode(AppSettings.self, from: Data(#"{"recentTabsOnlyLoaded": true}"#.utf8)).recentTabsOnlyLoaded)
+    }
 }

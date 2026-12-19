@@ -807,6 +807,10 @@ public struct AppSettings: Codable, Equatable {
     /// off by default: a switcher pick that changed space wears the keyboard ring. Off, as in Arc 1.177, it shows
     /// only as selected (`TabSwitcherRing`). Before #1526 Cra always rang it.
     public var tabSwitcherRingsAcrossSpaces: Bool = false
+    /// Settings ▸ Tabs & Links ▸ Behavior ▸ "Leave unloaded tabs out of ⌃Tab" (GitHub #2089, Zen's switcher), off by
+    /// default: ⌃Tab lists only tabs whose pages are loaded, so it never wakes a sleeping or unloaded tab. Off, as in
+    /// Arc, a Today tab is listed loaded or not (`RecentTabOrder.listsPane`).
+    public var recentTabsOnlyLoaded: Bool = false
     /// Settings ▸ Tabs ▸ "Tab card on hover", Cra's own, not in Arc (after Dia), off by default: a pointer resting on a tab
     /// row opens a card beside the sidebar with the tab's full name and buttons (`TabHoverCard`).
     public var tabHoverCard: Bool = false
@@ -1546,6 +1550,7 @@ extension AppSettings {
         switchTabsFromBehind = try c.decodeIfPresent(Bool.self, forKey: .switchTabsFromBehind) ?? false
         recentTabsInCurrentSpace = try c.decodeIfPresent(Bool.self, forKey: .recentTabsInCurrentSpace) ?? false
         tabSwitcherRingsAcrossSpaces = try c.decodeIfPresent(Bool.self, forKey: .tabSwitcherRingsAcrossSpaces) ?? false
+        recentTabsOnlyLoaded = try c.decodeIfPresent(Bool.self, forKey: .recentTabsOnlyLoaded) ?? false
         tabHoverCard = try c.decodeIfPresent(Bool.self, forKey: .tabHoverCard) ?? false
         if try c.decodeIfPresent(Bool.self, forKey: .backgroundTabsBelowCurrentDefaultMigrated) == true {
             backgroundTabsBelowCurrent = try c.decodeIfPresent(Bool.self, forKey: .backgroundTabsBelowCurrent) ?? true

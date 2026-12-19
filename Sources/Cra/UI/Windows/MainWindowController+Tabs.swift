@@ -383,7 +383,8 @@ extension MainWindowController {
         return Array(recent.filter { card in
             card.panes.contains {
                 RecentTabOrder.listsPane(selected: $0 == selectedTabID, pinned: store.isPinned($0), loaded: app.runtime(for: $0) != nil,
-                                         closedWithCmdW: store.favoritesClosedWithCmdW.contains($0))
+                                         closedWithCmdW: store.favoritesClosedWithCmdW.contains($0),
+                                         onlyLoaded: store.settings.recentTabsOnlyLoaded)
             }
         }.prefix(limit))
     }

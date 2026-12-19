@@ -17,9 +17,10 @@ import Foundation
 public enum RecentTabOrder {
     /// Whether ⌃Tab lists a pane: only open tabs. A pinned tab or Favorite counts while its page is loaded, but a
     /// Favorite closed with ⌘W leaves the switcher although its page keeps running (#740), until it's picked again
-    /// (Arc 1.174.2, #784). The tab on screen always counts.
-    public static func listsPane(selected: Bool, pinned: Bool, loaded: Bool, closedWithCmdW: Bool) -> Bool {
-        selected || ((!pinned || loaded) && !closedWithCmdW)
+    /// (Arc 1.174.2, #784). The tab on screen always counts. With "Leave unloaded tabs out of ⌃Tab" (`onlyLoaded`, #2089,
+    /// Zen's switcher) a Today tab counts only while its page is loaded too, so a pick never wakes a sleeping tab.
+    public static func listsPane(selected: Bool, pinned: Bool, loaded: Bool, closedWithCmdW: Bool, onlyLoaded: Bool = false) -> Bool {
+        selected || ((!pinned || loaded) && (!onlyLoaded || loaded) && !closedWithCmdW)
     }
 
     public struct Entry: Equatable, Sendable {
