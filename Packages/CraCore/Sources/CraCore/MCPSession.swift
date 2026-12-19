@@ -21,6 +21,7 @@ public final class MCPSession {
     public init() {}
 
     public func receive(_ data: Data,
+                        parsedObject: Any? = nil,
                         perform: (String, [String: Any], @escaping ([String: Any]) -> Void) -> Void,
                         completion: @escaping (Data?) -> Void) {
         func send(_ object: [String: Any], batch: Bool = false) {
@@ -44,7 +45,7 @@ public final class MCPSession {
                 completion(encoded)
             }
         }
-        guard let raw = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else {
+        guard let raw = parsedObject ?? (try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])) else {
             send(MCPProtocol.error(id: NSNull(), code: -32700, message: "Parse error"))
             return
         }
