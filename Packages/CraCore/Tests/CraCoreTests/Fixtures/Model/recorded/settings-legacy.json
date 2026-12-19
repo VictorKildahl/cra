@@ -53,5 +53,6 @@
   "tabSleepTimerEnabled" : true,
   "toolbarDefaultMigrated" : true,
   "toolbarShowsFullURL" : false,
-  "warnBeforeQuitting" : false
+  "warnBeforeQuitting" : true,
+  "warnBeforeQuittingDefaultMigrated" : true
 }

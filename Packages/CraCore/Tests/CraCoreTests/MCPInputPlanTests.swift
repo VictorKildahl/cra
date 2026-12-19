@@ -114,6 +114,8 @@ struct MCPInputPlanTests {
         #expect(try screenshotTimeout(["tabId": "id", "nativeResolution": true]) == 120)
         #expect(try screenshotTimeout(["tabId": "id", "nativeResolution": true, "format": "jpeg"]) == 120)
         #expect(try screenshotTimeout(["tabId": "id", "nativeResolution": false]) == 20)
+        #expect(try screenshotTimeout(["tabId": "id", "saveToFile": true]) == 120)
+        #expect(try screenshotTimeout(["tabId": "id", "saveToFile": false]) == 20)
     }
 
     @Test func inputFastPathDecisions() {

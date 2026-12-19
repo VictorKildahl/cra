@@ -43,6 +43,8 @@ public enum MCPCommandLine {
         public var command: Command
         /// One JSON object out instead of the tool's text (`--json`).
         public var json = false
+        /// Token-efficient plain-text formatting for read/snapshot/tab listing (`--compact` or `CRA_COMPACT=1`; ignored with `--json`).
+        public var compact = false
         /// The session it shares with earlier commands (`--session`, else CRA_SESSION, else the agent's own: "").
         public var session = ""
         /// Optional keep-alive seconds after disconnect (`--keep` or CRA_SESSION_KEEP; server caps at 1800s).
@@ -110,6 +112,7 @@ public enum MCPCommandLine {
         Commands one after another share a session for 30 seconds: the windowless pages, split panes and console logs
         they started stay. --session NAME (or CRA_SESSION) keeps independent work apart.
         Options: --json          one JSON object: {"ok": true, "result", "images"} or {"ok": false, "code", "error"}
+                 --compact       token-efficient plain text for tabs_list, page_read and page_snapshot (or CRA_COMPACT=1)
                  --session NAME  a session of its own (or CRA_SESSION)
                  --keep S        keep session alive S seconds after command exits (default 30, max 1800; or CRA_SESSION_KEEP)
                  --timeout S     seconds to wait for Cra's answer (default 630)
@@ -178,7 +181,7 @@ public enum MCPCommandLine {
     public static func invocation(_ words: [String], environment: [String: String],
                                   stdin: () -> String? = { nil }) -> Result<Invocation, Failure> {
         var rest = words[...]
-        var json = false, waits = true, timeout = defaultTimeout
+        var json = false, compact = MCPCommandLineCompact.isEnabled(environment: environment), waits = true, timeout = defaultTimeout
         var version = false, nonVersionOption = false
         var session = environment["CRA_SESSION"] ?? ""
         var keep: TimeInterval?
@@ -193,6 +196,7 @@ public enum MCPCommandLine {
         while let word = rest.first, word.hasPrefix("--"), !["--help"].contains(word) {
             rest = rest.dropFirst()
             if word == "--json" { json = true; continue }
+            if word == "--compact" { compact = true; nonVersionOption = true; continue }
             if word == "--version" { version = true; continue }
             if word == "--no-wait" { waits = false; nonVersionOption = true; continue }
             if word == "--timeout" || word.hasPrefix("--timeout=") {
@@ -228,7 +232,7 @@ public enum MCPCommandLine {
                 nonVersionOption = true
                 continue
             }
-            return .failure(Failure(message: "cra has no option \(word). Options go before the tool: --json, --session NAME, --keep S, --timeout S, --no-wait, --version.",
+            return .failure(Failure(message: "cra has no option \(word). Options go before the tool: --json, --compact, --session NAME, --keep S, --timeout S, --no-wait, --version.",
                                     json: json || hasJSONOption(rest)))
         }
         if version {
@@ -245,7 +249,7 @@ public enum MCPCommandLine {
                                     json: json))
         }
         return parse(Array(rest), stdin: stdin)
-            .map { Invocation(command: $0, json: json, session: session, keep: keep, timeout: timeout, waitsForApproval: waits) }
+            .map { Invocation(command: $0, json: json, compact: compact && !json, session: session, keep: keep, timeout: timeout, waitsForApproval: waits) }
             .mapError { Failure(message: $0.message, json: json) }
     }
 
@@ -415,7 +419,7 @@ public enum MCPCommandLine {
     }
 
     /// What to print for the reply, whether the command failed (exit status 1), and any canonical JSON `structuredContent`.
-    public static func output(for line: Data, command: Command, json: Bool = false) -> (outputs: [Output], failed: Bool, structuredContent: String?) {
+    public static func output(for line: Data, command: Command, json: Bool = false, compact: Bool = false) -> (outputs: [Output], failed: Bool, structuredContent: String?) {
         guard let reply = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] else {
             return ([.text("Cra sent an answer that isn't JSON.")], true, nil)
         }
@@ -461,6 +465,12 @@ public enum MCPCommandLine {
         if !json, failed, let structuredObject {
             for line in structuredDiagnostics(from: structuredObject, includeInput: outputs.isEmpty) {
                 outputs.append(.text(line))
+            }
+        }
+        if !json, compact, !failed, case .call(let toolName, let argsJSON) = command {
+            outputs = outputs.map { piece in
+                guard case .text(let text) = piece else { return piece }
+                return .text(MCPCommandLineCompact.format(tool: toolName, text: text, argumentsJSON: argsJSON))
             }
         }
         return (outputs, failed, structuredContent)
@@ -892,6 +902,8 @@ public enum MCPCommandLine {
           fails with "Cra is asking the user to allow", tell the user and run it again once they have.
         - `\(c) --json <tool> ...` prints one JSON object: `{"ok": true, "result": ..., "images": [...]}` or
           `{"ok": false, "code": ..., "error": ...}`.
+        - `\(c) --compact <tool> ...` (or `CRA_COMPACT=1`) prints compact plain text for `tabs_list`, `page_read` and
+          `page_snapshot` to save context tokens while keeping `--json` unchanged.
 
         ## Rules
 

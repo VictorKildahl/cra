@@ -578,6 +578,7 @@ extension MainWindowController {
     func chooseSafariEngine(_ on: Bool, for url: String) {
         guard let id = browsers.visibleTabID else { return PageEngines.choose(on ? .webKit : .chromium, for: url) }
         guard on else {
+            PageEngines.overrides.clear(tab: id)
             PageEngines.choose(.chromium, for: url)
             return browsers.reopenInItsEngine(id)
         }

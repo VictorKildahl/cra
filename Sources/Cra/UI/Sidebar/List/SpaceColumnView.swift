@@ -345,6 +345,8 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
 
     /// `cra://debug?hover=SpaceHeaderView`: hovered as if the pointer were on it, until it moves.
     func debugHover() { hovering = true }
+    /// `cra://debug?spaceHeaderHover=` (#2116): whether it draws as under the pointer.
+    var debugHovering: Bool { hovering }
 
     private static let all = NSHashTable<SpaceHeaderView>.weakObjects()
     /// Settings ▸ Tabs ▸ Text size changed: the names take their size (#1919).
@@ -453,8 +455,26 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         for t in trackingAreas where t.owner === self { removeTrackingArea(t) }
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+        // From the pointer, as Clear does: the header shown again with the pointer elsewhere (the sidebar hidden and shown,
+        // #2116) got no mouseExited and stayed lit until the pointer passed over it again; one made under a resting pointer
+        // lights at once, and assumeInside brings its mouseExited.
+        let inside = pointerIsOn
+        var options: NSTrackingArea.Options = [.mouseEnteredAndExited, .activeAlways, .inVisibleRect]
+        if inside { options.insert(.assumeInside) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: options, owner: self, userInfo: nil))
+        if hovering != inside { hovering = inside }
     }
+
+    private var pointerIsOn: Bool {
+        guard !isHiddenOrHasHiddenAncestor, let w = window else { return false }
+        let p = convert(w.mouseLocationOutsideOfEventStream, from: nil)
+        return bounds.contains(p) && visibleRect.contains(p)
+    }
+
+    // Hidden, or out of the window, with the sidebar (#2116): no longer under the pointer; back, as the pointer is now.
+    override func viewDidHide() { super.viewDidHide(); hovering = false }
+    override func viewDidUnhide() { super.viewDidUnhide(); hovering = pointerIsOn }
+    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); hovering = pointerIsOn }
 
     override func mouseEntered(with event: NSEvent) {
         if event.trackingArea === columnTracking { columnHovering = true } else { hovering = true }
@@ -633,8 +653,8 @@ enum SpaceMenu {
         let isOpen = store.focusedSpaceID(window: ui.windowID) == id
         let m = SpaceContextMenu(sidebar: anchor.floatingSidebarPanel)
         m.autoenablesItems = false
-        let containers = SpaceContainerRule.offers(spaceProfile: space.profileID, incognito: store.isIncognito(space: id))
-            && !store.tabContainers.isEmpty
+        let containers = SpaceContainerRule.offers(spaceProfile: space.profileID, incognito: store.isIncognito(space: id),
+                                                   enabled: store.settings.tabContainersEnabled) && !store.tabContainers.isEmpty
         let sections = SpaceMenuLayout.sections(spaceCount: store.orderedSpaces.count, incognito: store.isIncognito(space: id),
                                                 headerHidden: store.hidesSpaceHeader(id), from: origin, containers: containers)
         for (i, section) in sections.enumerated() {
@@ -673,7 +693,8 @@ enum SpaceMenu {
         case .defaultContainer:
             addDefaultContainers(to: MenuItems.submenu(m, "Default Container"), space: space, store: store)
         case .searchEngine:
-            addSearchEngines(to: MenuItems.submenu(m, "Search Engine"), space: space, store: store)
+            let tab = store.focusedSpaceID(window: ui.windowID) == id ? store.selectedTabID(window: ui.windowID) : nil
+            addEngines(to: m, tab: tab, space: space, store: store, actions: actions)
         case .newFolder where store.settings.folderCards:
             // On Open folders on cards Dia's New Group: an empty Group N at the top of the space's Today.
             MenuItems.add(m, action: "newFolder", title: TabGroupEdits.commandName("newFolder", name: "New Folder", cards: true),
@@ -723,6 +744,24 @@ extension SpaceMenu {
                 store.setDefaultContainer(c.id, forSpace: space.id)
             }
         }
+    }
+
+    /// The Space menu targets its selected page. A tab menu always targets the clicked row.
+    static func addEngines(to menu: NSMenu, tab: UUID?, space: Space, store: SidebarStore, actions: SidebarActions) {
+        guard let page = tab.flatMap(actions.pageEngine) else {
+            addSearchEngines(to: MenuItems.submenu(menu, "Search Engine"), space: space, store: store)
+            return
+        }
+        let engines = MenuItems.submenu(menu, "Engines")
+        engines.addItem(.sectionHeader(title: "Web Engine for This Page"))
+        for item in WebEngineMenu.items {
+            MenuItems.add(engines, item.title, on: page.current == item.engine, image: WebEngineMenu.logo(item.logo)) {
+                page.choose(item.engine)
+            }
+        }
+        engines.addItem(.separator())
+        engines.addItem(.sectionHeader(title: "Search Engine for This Space"))
+        addSearchEngines(to: engines, space: space, store: store)
     }
 
     /// GitHub #306, not in Arc: the engine the command bar searches in this space, in the Set Profile
@@ -1801,6 +1840,14 @@ final class FavoritesEmptyCard: FavoritesDropTarget {
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
 
+    private func updateBorderPattern() {
+        let width = bounds.width - 1
+        let look = FavoritesEmptyCardDrop.Look(dragging: dragging, over: targeted)
+        border.lineDashPattern = look.dashedLine && width > 0
+            ? FavoritesEmptyCardDrop.borderPattern(width: width, height: Self.fillHeight - 1, radius: min(11.5, width / 2)).map { NSNumber(value: $0) }
+            : nil
+    }
+
     override func refresh() {
         guard let p = palette else { return }
         let dark = p.isDark
@@ -1813,7 +1860,7 @@ final class FavoritesEmptyCard: FavoritesDropTarget {
         let lighter = look.dimmed ? 0.32 : 0.14
         fill.fillColor = (dark ? NSColor.black.withAlphaComponent(look.dimmed ? 0 : 0.135) : NSColor.white.withAlphaComponent(lighter)).cgColor
         border.strokeColor = ink.withAlphaComponent(0.3).cgColor
-        border.lineDashPattern = look.dashedLine ? [5.5, 4.5] : nil
+        updateBorderPattern()
         content.alphaValue = look.dimmed ? 0.5 : 1
         close.isHidden = !look.showsClose
         // The space's colour as the card shows it: the star's on a dark theme, the badge's own on a light one.
@@ -1847,7 +1894,9 @@ final class FavoritesEmptyCard: FavoritesDropTarget {
         // Arc's line runs just outside the fill, but the card sits at the top of the space pager,
         // which clips its pages for swipes, so a line outside the fill loses its top edge. It runs
         // on the fill's outer point instead, 1 pt in from Arc's.
-        border.path = CGPath(roundedRect: card.insetBy(dx: 0.5, dy: 0.5), cornerWidth: 11.5, cornerHeight: 11.5, transform: nil)
+        let outline = card.insetBy(dx: 0.5, dy: 0.5)
+        border.path = CGPath(roundedRect: outline, cornerWidth: 11.5, cornerHeight: 11.5, transform: nil)
+        updateBorderPattern()
         // Arc's edge runs just inside its line, so here 1 pt further in than the line.
         edge.frame = card
         edgeLine.frame = edge.bounds
@@ -2643,7 +2692,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         rim.isHidden = (!m.selected || monochrome || (clear && art?.blurred != nil)) && !agentRim
         let glassOpacity = m.selected && !agentRim && !monochrome && !clear ? glassStyle?.opacity : nil
         // The glass sits at -0.5. Keep the colored outline beneath it and the agent mark above it.
-        rim.zPosition = glassOpacity == nil ? 5 : -0.75
+        rim.zPosition = glassOpacity == nil ? 5 : SidebarControlGlass.outlineZ
         updateInnerRim(glassOpacity: glassOpacity)
         updateClearSelection(art, on: clear && m.selected, ring: !agentRim, dark: dark)
         // Arc's soft shadow under the open tile (#1237), down whichever way the layer is flipped; under clear glass the
@@ -2861,7 +2910,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         accent.colors = rim.colors
         let glass = Float(glassOpacity)
         let visibleBacking = rim.opacity * (1 - glass)
-        accent.opacity = 0.52 * glass / (1 - visibleBacking)
+        accent.opacity = SidebarControlGlass.outlineAccent * glass / (1 - visibleBacking)
     }
 
     override func layout() {

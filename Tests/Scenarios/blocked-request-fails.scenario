@@ -13,6 +13,11 @@ pace 0.5
 cra://open?url=${PAGE}?n=blocker
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 
+# The bundled lists alone (AdAway and Anudeep, on by default, no other list) block through Chromium's
+# declarativeNetRequest, not the engine's per-request hook: they used to stay on the hook while no other list was on.
+expect-log network filter revision active:
+reject-log native domain filters active
+
 # The names reach the fixture server: a third party that isn't listed is asked.
 cra://debug?cdp=Runtime.evaluate&params={"expression":"fetch('http://allowed.example:'+location.port+'/page.html?probe=allowed',{mode:'no-cors'}).then(()=>'allowed fetch:sent',e=>'allowed fetch:'+e.name)","awaitPromise":true}
 expect-log Cra cdp Runtime.evaluate .*"value":"allowed fetch:sent"

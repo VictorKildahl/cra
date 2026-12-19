@@ -17,6 +17,8 @@ enum ShinyToastTests {
         aTimedToastGoesAtOnceAsTheWindowLeavesFullScreen()
         theHintsAccessoryHangsUnderItAndRunsItsAction()
         aDarkGreyThemesToastIsArcs()
+        twoFingersUpSendATimedToastAway()
+        aDragUpSendsATimedToastAwayAndPressesNothing()
         theEngineNoticeHangsUnderItsIconAndFoldsIntoIt()
         print("Shiny toast: \(checks) checks passed")
     }
@@ -158,6 +160,67 @@ enum ShinyToastTests {
         expect(ran == 1, "its action ran once (\(ran))")
         RunLoop.main.run(until: Date().addingTimeInterval(0.4))
         expect(!toast.isShown, "and the toast went (after its 0.08 s fade)")
+        window.close()
+    }
+
+    /// Two fingers up on "Copied Current URL" send it away; fingers down, and a toast that waits for its ✕, leave it up.
+    @MainActor
+    private static func twoFingersUpSendATimedToastAway() {
+        let window = offscreenWindow(width: 1280)
+        func swipe(_ toast: ShinyToast, up: Bool) {
+            let inverted = TestGesture.trackpadScroll(.began, at: .zero)?.isDirectionInvertedFromDevice ?? true
+            let dy: Double = up == inverted ? -12 : 12
+            let panel = window.childWindows?.last
+            for phase in [TestGesture.TrackpadPhase.began, .changed, .changed, .ended] {
+                guard let e = TestGesture.trackpadScroll(phase, dy: phase == .changed ? dy : 0, at: .zero) else { fatalError("no scroll event") }
+                panel?.contentView?.scrollWheel(with: e)
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        }
+        let toast = ShinyToast()
+        toast.show("Copied Current URL", action: .share("https://example.com"), page: page(window), in: window, colors: colors)
+        swipe(toast, up: false)
+        expect(toast.isShown, "two fingers down leave the toast up")
+        swipe(toast, up: true)
+        expect(!toast.isShown, "two fingers up send it away")
+        let stays = ShinyToast()
+        stays.show("Slow to respond", action: .init(title: "Stop Loading", run: {}), page: page(window), in: window, colors: colors, onClose: {})
+        swipe(stays, up: true)
+        expect(stays.isShown, "a toast that stays until its ✕ stays")
+        stays.dismiss()
+        window.close()
+    }
+
+    /// Dragged up from its button, the toast goes and the button isn't pressed; a press that barely moves still presses it.
+    @MainActor
+    private static func aDragUpSendsATimedToastAwayAndPressesNothing() {
+        let window = offscreenWindow(width: 1280)
+        var ran = 0
+        func drag(up: CGFloat) -> ShinyToast {
+            let toast = ShinyToast()
+            toast.show("Screenshot Copied to Clipboard", action: .init(title: "Save", run: { ran += 1 }), page: page(window), in: window, colors: colors)
+            guard let panel = window.childWindows?.last, let view = panel.contentView,
+                  let button = buttons(pill(window)).first else { fatalError("no toast with a button") }
+            let start = view.layer!.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), from: button)
+            func send(_ type: NSEvent.EventType, _ dy: CGFloat) -> NSEvent {
+                NSEvent.mouseEvent(with: type, location: NSPoint(x: start.x, y: start.y + dy), modifierFlags: [], timestamp: 0,
+                                   windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            }
+            view.mouseDown(with: send(.leftMouseDown, 0))
+            view.mouseDragged(with: send(.leftMouseDragged, up / 2))
+            view.mouseDragged(with: send(.leftMouseDragged, up))
+            view.mouseExited(with: send(.leftMouseDragged, up))
+            // Let go back over the button, still fading: the press must not count.
+            view.mouseUp(with: send(.leftMouseUp, 0))
+            return toast
+        }
+        let away = drag(up: 20)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        expect(!away.isShown, "a drag up sends the toast away, and off the window")
+        expect(ran == 0, "letting go after the drag doesn't press Save")
+        let pressed = drag(up: 2)
+        expect(ran == 1, "a press that moves 2 pt still presses Save")
+        pressed.dismiss()
         window.close()
     }
 

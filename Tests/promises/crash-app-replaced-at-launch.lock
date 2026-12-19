@@ -1,0 +1,4 @@
+crash-app-replaced-at-launch Packages/CraCore/Tests/CraCoreTests/AppReplacedAtLaunchTests.swift::aReopenedCopyNeverOpensAnother  6c48441cb9a5
+crash-app-replaced-at-launch Packages/CraCore/Tests/CraCoreTests/AppReplacedAtLaunchTests.swift::anEngineGoneAtLaunchWaitsForTheNewCopyAndOpensIt  52e38408df1e
+crash-app-replaced-at-launch Packages/CraCore/Tests/CraCoreTests/AppReplacedAtLaunchTests.swift::theFileLookedAtIsICUsDataInTheVersionedFolder  9e67d3374bed
+crash-app-replaced-at-launch Tests/Scenarios/app-framework-gone.scenario  68084a51e39f

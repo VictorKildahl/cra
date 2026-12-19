@@ -394,6 +394,7 @@ final class SidebarActions {
     var editSpaceTheme: (Space) -> Void = { _ in }
     /// The theme editor beside a Spaces page card (the second view), opened by its brush (the third).
     var editSpaceThemeBeside: (Space, NSView, NSView) -> Void = { _, _, _ in }
+    var pageEngine: (UUID) -> (current: PageEngine, choose: (PageEngine) -> Void)? = { _ in nil }
     var newProfile: (UUID) -> Void = { _ in }
     var manageSpaces: () -> Void = {}
     var deleteSpace: (Space) -> Void = { _ in }

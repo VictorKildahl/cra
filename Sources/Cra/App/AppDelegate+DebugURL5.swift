@@ -261,13 +261,18 @@ extension AppDelegate {
             SoftwareUpdater.shared.debugUpdaterWindow(label: label, offer: dict["phase"] != "checking"); return true
         }
         if let label = dict["downloadGuards"] {
-            let quit: String = switch quitPrompt(source: .appMenu) {
-            case .downloadsInProgress: "downloads in progress"
-            case .confirmQuit: "Quit Cra?"
-            case .none: "none"
-            }
+            // What a download holds: "Quit Cra?", asked with no download too (#1999), is quitPrompt's readout.
+            let quit = Self.debugName(quitPrompt(source: .appMenu, downloadsOnly: true))
             let relaunch = SoftwareUpdater.shared.relaunchAsksAboutDownloads ? "asks" : "none"
             CraLog.note("download guards \(label): quit=\(quit) autoUpdate=\(autoUpdateBlocker() ?? "none") installAndRelaunch=\(relaunch)")
+            return true
+        }
+        // quitPrompt=<label>: what each way of quitting asks first, and the setting (#1999). ⌘Q and Cra ▸ Quit ask
+        // "Quit Cra?" while Warn before quitting is on; a quit Apple Event and the menu bar item's Quit don't.
+        if let label = dict["quitPrompt"] {
+            let sources: [(String, MenuBarMode.QuitSource)] = [("appMenu", .appMenu), ("appleEvent", .appleEvent), ("menuBarItem", .menuBarItem)]
+            let asks = sources.map { "\($0.0)=\(Self.debugName(quitPrompt(source: $0.1)))" }.joined(separator: " ")
+            CraLog.note("quit prompt \(label): \(asks) warn=\(store.settings.warnBeforeQuitting ? 1 : 0)")
             return true
         }
         // The sidebar as if Cra were in front (1) or behind (0), until the app's next activation change:
@@ -366,9 +371,11 @@ extension AppDelegate {
         }
         if let v = dict["bannerReady"] { SoftwareUpdater.shared.debugReady(v == "none" ? nil : v); return true }
         // updateNotice=<label>: what the update banner says ("update notice <label>: …"); =click clicks it, as
-        // for a Cra.app replaced while it runs (app-replaced-while-running).
+        // for a Cra.app replaced while it runs (app-replaced-while-running); =check reads Cra.app's Info.plist on disk
+        // as Cra coming forward does (a test copy in the background is never active, so the 30 s check skips it).
         if let v = dict["updateNotice"] {
             let u = SoftwareUpdater.shared
+            if v == "check" { u.checkInstalledBundle(); return true }
             if v == "click" { if let n = u.notice { u.act(on: n) } else { CraLog.note("update notice click: none") }; return true }
             CraLog.note("update notice \(v): \(u.notice.map { "\($0.title) \($0.subtitle) (\($0.version))" } ?? "none")")
             return true
@@ -1376,6 +1383,15 @@ extension AppDelegate {
             CraLog.note("prewarm \(label) copy: outcome=\(outcome.rawValue) renewed=\(renewed) fresh files=\(fresh)")
             withExtendedLifetime(prewarmer) {}
             try? FileManager.default.removeItem(at: dir)
+        }
+    }
+
+    /// A quit question as the scenario readouts name it.
+    static func debugName(_ prompt: QuitPrompt) -> String {
+        switch prompt {
+        case .downloadsInProgress: "downloads in progress"
+        case .confirmQuit: "Quit Cra?"
+        case .none: "none"
         }
     }
 }

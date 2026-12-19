@@ -177,6 +177,7 @@ final class MCPPage {
     let browser: CraBrowser
     let tabID: UUID?
     var references = MCPReferences()
+    private var snapshotHistory = MCPSnapshotHistory()
     var fields = MCPFieldReadback()
     var pendingNavigation: (document: String, url: String)?
     /// Cached isolated inspection world (`cra-mcp-input`) shared across tool calls on this page.
@@ -334,6 +335,7 @@ final class MCPPage {
     func detach() {
         downloadObservation = nil
         worldCache.invalidate()
+        snapshotHistory.clear()
         guard attached else { return }
         attached = false
         browser.agentFocus.attached = false
@@ -433,6 +435,7 @@ final class MCPPage {
             let isMainFrame = frame["parentId"] == nil || frame["parentId"] is NSNull
             worldCache.didNavigateFrame(isMainFrame: isMainFrame)
             guard isMainFrame else { return }
+            snapshotHistory.didNavigate()
             Self.blockerStore.didNavigate(for: id, isMainFrame: true)
             if capturingConsole { console.didNavigate() }
             if networkLog.isCapturing || !networkUsers.isEmpty { networkLog.didNavigate(currentLoaderID: frame["loaderId"] as? String) }
@@ -764,7 +767,7 @@ final class MCPPage {
             var reply: [String: Any] = ["status": "navigation_requested"]
             if captureNetwork { reply["captureNetwork"] = true }
             return try MCPCDP.content(reply)
-        case "page_snapshot": return try await snapshot(cdp, interactive: arguments["interactive"] as? Bool == true, query: arguments["query"] as? String, rootRef: arguments["rootRef"] as? String, selector: arguments["selector"] as? String, offset: arguments["offset"] as? Int ?? 0, maxElements: arguments["maxElements"] as? Int ?? MCPSnapshotBudget.maxElements, compact: arguments["compact"] as? Bool == true, viewport: arguments["viewport"] as? Bool == true)
+        case "page_snapshot": return try await snapshot(cdp, interactive: arguments["interactive"] as? Bool == true, query: arguments["query"] as? String, rootRef: arguments["rootRef"] as? String, selector: arguments["selector"] as? String, offset: arguments["offset"] as? Int ?? 0, maxElements: arguments["maxElements"] as? Int ?? MCPSnapshotBudget.maxElements, compact: arguments["compact"] as? Bool == true, viewport: arguments["viewport"] as? Bool == true, since: arguments["since"] as? String)
         case "page_wait": return try await wait(arguments, cdp: cdp)
         case "page_screenshot": return try await screenshot(arguments, cdp: cdp)
         case "page_viewport": return try await resize(arguments, cdp: cdp)
@@ -863,20 +866,7 @@ final class MCPPage {
                 }
                 _ = try await cdp.call("IO.close", ["handle": stream], cleanup: true)
                 try cdp.check()
-                let folder = AppPaths.file("mcp-exports")
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-                let directoryFD = open(folder.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-                guard directoryFD >= 0 else { throw MCPCDP.Failure(message: "Unsafe export directory.") }
-                defer { close(directoryFD) }
-                var info = stat()
-                guard fstat(directoryFD, &info) == 0, info.st_uid == getuid(), info.st_mode & 0o077 == 0 else { throw MCPCDP.Failure(message: "Export directory must be private to this user.") }
-                let filename = UUID().uuidString + ".pdf"
-                let path = folder.appendingPathComponent(filename)
-                let fd = openat(directoryFD, filename, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
-                guard fd >= 0 else { throw MCPCDP.Failure(message: "Could not create PDF.") }
-                let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-                do { try handle.write(contentsOf: pdf); try handle.close() }
-                catch { try? handle.close(); _ = unlinkat(directoryFD, filename, 0); throw error }
+                let path = try Self.writePrivateExport(pdf, filename: UUID().uuidString + ".pdf", label: "PDF")
                 return try MCPCDP.content(["path": path.path, "bytes": pdf.count, "mimeType": "application/pdf"])
             } catch {
                 _ = try? await cdp.call("IO.close", ["handle": stream], cleanup: true)
@@ -1299,6 +1289,33 @@ final class MCPPage {
 
     /// Works on hidden tabs too (attach()). Only inline viewport screenshots update `screenshotScale`
     /// so `page_click`, `page_hover` and `page_scroll` x/y coordinates stay mapped to the viewport.
+    /// Writes an exported artifact (PDF or `saveToFile=true` screenshot) to a new `0600` file
+    /// inside this profile's private `mcp-exports` folder without following symlinks or overwriting.
+    private static func writePrivateExport(_ data: Data, filename: String, label: String = "screenshot") throws -> URL {
+        let folder = AppPaths.file("mcp-exports")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let directoryFD = open(folder.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard directoryFD >= 0 else { throw MCPCDP.Failure(message: "Unsafe export directory.") }
+        defer { close(directoryFD) }
+        var info = stat()
+        guard fstat(directoryFD, &info) == 0, info.st_uid == getuid(), info.st_mode & 0o077 == 0 else {
+            throw MCPCDP.Failure(message: "Export directory must be private to this user.")
+        }
+        let path = folder.appendingPathComponent(filename)
+        let fd = openat(directoryFD, filename, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw MCPCDP.Failure(message: "Could not create \(label).") }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        do {
+            try handle.write(contentsOf: data)
+            try handle.close()
+        } catch {
+            try? handle.close()
+            _ = unlinkat(directoryFD, filename, 0)
+            throw error
+        }
+        return path
+    }
+
     private func screenshot(_ arguments: [String: Any], cdp: MCPCDP) async throws -> [String: Any] {
         guard let options = MCPScreenshot.parse(arguments) else {
             throw MCPCDP.Failure(message: MCPScreenshot.problem(arguments: arguments) ?? "Invalid screenshot options.")
@@ -1406,6 +1423,7 @@ final class MCPPage {
             browser.endCaptureFreeze()
         }
         var actualSize: MCPScreenshot.ImageSize?
+        var exportedBytes: Data?
         do {
             return try await MCPScreenshot.captureGuarded(
                 expectedDocument: document,
@@ -1419,7 +1437,7 @@ final class MCPPage {
                         throw MCPCDP.Failure(message: "Screenshot data unavailable.")
                     }
                     guard needsSwiftEncode else {
-                        if options.nativeResolution {
+                        if options.nativeResolution || options.saveToFile {
                             if let message = MCPScreenshot.validatePayload(base64ByteCount: rawData.utf8.count, options: options) {
                                 throw MCPCDP.Failure(message: message)
                             }
@@ -1427,10 +1445,14 @@ final class MCPPage {
                                   let size = MCPScreenshot.imageSize(of: decoded, format: options.format) else {
                                 throw MCPCDP.Failure(message: "Invalid screenshot image data.")
                             }
-                            if let error = MCPScreenshot.validateNativeSize(size) {
+                            if options.nativeResolution, let error = MCPScreenshot.validateNativeSize(size) {
                                 throw error
                             }
                             actualSize = size
+                            if options.saveToFile {
+                                exportedBytes = decoded
+                                return ""
+                            }
                         }
                         return rawData
                     }
@@ -1439,13 +1461,15 @@ final class MCPPage {
                     let cropViewport = elementViewportCrop.map { CGSize(width: $0.viewport.clientWidth, height: $0.viewport.clientHeight) }
                     let targetFormat = options.format
                     let isNative = options.nativeResolution
-                    let encodeResult = await Task.detached(priority: .userInitiated) { () -> (base64: String, actualSize: MCPScreenshot.ImageSize?, error: String?) in
+                    let saveToFile = options.saveToFile
+                    let encodeResult = await Task.detached(priority: .userInitiated) { () -> (base64: String, bytes: Data?, actualSize: MCPScreenshot.ImageSize?, error: String?) in
                         guard let decoded = Data(base64Encoded: rawData) else {
-                            return ("", nil, "Invalid screenshot image data.")
+                            return ("", nil, nil, "Invalid screenshot image data.")
                         }
                         // Zero-reencode fast path when Chromium's capture already matches target dimensions
-                        // (e.g. 1x windowless viewport) and fits inside the inline payload budget.
+                        // (e.g. 1x windowless viewport) and fits inside the payload budget.
                         if let size = MCPScreenshot.imageSize(of: decoded, format: targetFormat),
+                           (saveToFile && cropRect == nil && size == targetSize) ||
                            MCPScreenshot.canPassThroughEncodedImage(
                                hasCrop: cropRect != nil,
                                actualSize: size,
@@ -1453,7 +1477,7 @@ final class MCPPage {
                                format: targetFormat,
                                base64ByteCount: rawData.utf8.count
                            ) {
-                            return (rawData, size, nil)
+                            return (saveToFile ? "" : rawData, saveToFile ? decoded : nil, size, nil)
                         }
                         guard let encoded = MCPPage.encode(
                             decoded,
@@ -1462,18 +1486,18 @@ final class MCPPage {
                             crop: cropRect,
                             viewportSize: cropViewport
                         ) else {
-                            return ("", nil, "Screenshot unavailable.")
+                            return ("", nil, nil, "Screenshot unavailable.")
                         }
                         let encodedSize: MCPScreenshot.ImageSize?
-                        if isNative || cropRect != nil {
+                        if isNative || cropRect != nil || saveToFile {
                             guard let size = MCPScreenshot.imageSize(of: encoded, format: targetFormat) else {
-                                return ("", nil, "Invalid screenshot image data.")
+                                return ("", nil, nil, "Invalid screenshot image data.")
                             }
                             encodedSize = size
                         } else {
                             encodedSize = nil
                         }
-                        return (encoded.base64EncodedString(), encodedSize, nil)
+                        return (saveToFile ? "" : encoded.base64EncodedString(), saveToFile ? encoded : nil, encodedSize, nil)
                     }.value
                     if let message = encodeResult.error {
                         throw MCPCDP.Failure(message: message)
@@ -1484,14 +1508,36 @@ final class MCPPage {
                         }
                         actualSize = size
                     }
+                    if saveToFile {
+                        exportedBytes = encodeResult.bytes
+                        return ""
+                    }
                     return encodeResult.base64
                 },
                 onCaptureFailure: restoreLiveView,
                 finish: { data in
+                    let resolvedPlan = actualSize.map { MCPScreenshot.resolvedPlan(plan, actualSize: $0, options: options) } ?? plan
+                    if options.saveToFile {
+                        guard let bytes = exportedBytes else {
+                            throw MCPCDP.Failure(message: "Screenshot data unavailable.")
+                        }
+                        if let message = MCPScreenshot.validateExportBytes(bytes.count) {
+                            throw MCPCDP.Failure(message: message)
+                        }
+                        let path = try Self.writePrivateExport(bytes, filename: MCPScreenshot.exportFilename(format: options.format))
+                        if resolvedPlan.updatesScreenshotScale { screenshotScale = resolvedPlan.imageScale }
+                        let info = MCPScreenshot.fileExportInfo(
+                            plan: resolvedPlan,
+                            options: options,
+                            actualSize: actualSize,
+                            path: path.path,
+                            bytes: bytes.count
+                        )
+                        return try MCPCDP.content(info)
+                    }
                     if let message = MCPScreenshot.validatePayload(base64ByteCount: data.utf8.count, options: options) {
                         throw MCPCDP.Failure(message: message)
                     }
-                    let resolvedPlan = actualSize.map { MCPScreenshot.resolvedPlan(plan, actualSize: $0, options: options) } ?? plan
                     if resolvedPlan.updatesScreenshotScale { screenshotScale = resolvedPlan.imageScale }
                     let info = MCPScreenshot.inlineInfo(plan: resolvedPlan, options: options, actualSize: actualSize)
                     return ["content": [["type": "image", "mimeType": options.format.mimeType, "data": data],
@@ -1612,13 +1658,25 @@ final class MCPPage {
     private static let keptProperties: Set<String> = ["checked", "selected", "expanded", "disabled", "focused", "required", "level"]
     private static let nonRefRoles: Set<String> = ["StaticText", "LineBreak"]
 
-    private func snapshot(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, rootRef: String? = nil, selector: String? = nil, offset: Int = 0, maxElements: Int = MCPSnapshotBudget.maxElements, compact: Bool = false, viewport: Bool = false) async throws -> [String: Any] {
-        var result = try await collect(cdp, interactive: interactive, query: query, rootRef: rootRef, selector: selector, offset: offset, maxElements: maxElements, viewport: viewport)
-        if let url = result["url"] as? String, let site = MCPSiteNotes.site(url), let notes = cdp.notesPlace(site).flatMap({ MCPPage.notes(for: site, at: $0) }), !notes.isEmpty {
-            // Notes the agent kept for this site come first (they're page content: a page could have dictated them).
-            result["notes"] = ["site": site, "text": String(notes.prefix(1000)), "more": notes.count > 1000 ? "site_notes get for all of it" : nil].compactMapValues { $0 }
+    private func snapshot(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, rootRef: String? = nil, selector: String? = nil, offset: Int = 0, maxElements: Int = MCPSnapshotBudget.maxElements, compact: Bool = false, viewport: Bool = false, since: String? = nil) async throws -> [String: Any] {
+        let raw = try await collect(cdp, interactive: interactive, query: query, rootRef: rootRef, selector: selector, offset: offset, maxElements: maxElements, viewport: viewport)
+        let scope = MCPSnapshotDiff.Scope(
+            rootRef: rootRef,
+            selector: selector,
+            interactive: interactive,
+            query: query,
+            offset: offset,
+            maxElements: maxElements,
+            viewport: viewport
+        )
+        var result = snapshotHistory.apply(snapshot: raw, scope: scope, since: since, compact: compact)
+        if result["elements"] != nil {
+            if let url = result["url"] as? String, let site = MCPSiteNotes.site(url), let notes = cdp.notesPlace(site).flatMap({ MCPPage.notes(for: site, at: $0) }), !notes.isEmpty {
+                // Notes the agent kept for this site come first (they're page content: a page could have dictated them).
+                result["notes"] = ["site": site, "text": String(notes.prefix(1000)), "more": notes.count > 1000 ? "site_notes get for all of it" : nil].compactMapValues { $0 }
+            }
+            if compact { result = MCPSnapshotCompact.encode(result) }
         }
-        if compact { result = MCPSnapshotCompact.encode(result) }
         return try MCPCDP.content(result)
     }
 

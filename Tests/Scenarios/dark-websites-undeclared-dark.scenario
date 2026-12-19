@@ -1,0 +1,21 @@
+# promise: #2109
+# Dark websites on, a site with a dark look of its own that it doesn't declare in color-scheme (YouTube's dark theme
+# paints rgb(15,15,15) with color-scheme: normal): Chromium's force dark is left off for it, so its light buttons stay
+# light, as for a page that declares color-scheme: dark. Made light by the page, it is darkened again, live.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "websiteAppearance": "dark", "darkenWebsites": true}
+cra://debug?darkWebsites=state
+expect-log dark websites setting: on pref=true$
+cra://open?url=${ORIGIN}/dark-websites-undeclared.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+# Its own near-black and its light chip, neither changed.
+cra://debug?pagePixel=own-ground&x=300&y=300
+expect-log Cra page pixel own-ground: 1[4-6]/1[4-6]/1[4-6]$
+cra://debug?pagePixel=own-chip&x=20&y=20
+expect-log Cra page pixel own-chip: 24[0-2]/24[0-2]/24[0-2]$
+# The page turns light: force dark draws it dark again, chip and all.
+cra://debug?pageJS=document.documentElement.style.background=document.body.style.background='%23fff'
+wait 2
+cra://debug?pagePixel=light-chip&x=20&y=20
+expect-log Cra page pixel light-chip: [0-9]?[0-9]/[0-9]?[0-9]/[0-9]?[0-9]$

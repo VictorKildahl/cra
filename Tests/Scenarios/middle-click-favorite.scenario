@@ -1,0 +1,30 @@
+# A middle click on a Favorite's tile does what the tile's menu's Close Tab does: its page unloads, it stays a Favorite,
+# and the window goes back to the tab it showed before (CloseSuccessor.afterPinned). Before, only a sidebar row took a
+# middle click (#208's SpaceListView.tabID(under:)), so on a tile nothing happened (Ideas #913; not in Arc, where a
+# middle click on a Favorite does nothing either). One not loaded has nothing to close.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "fadeUnloadedFavorites": true}
+cra://debug?windowSize=1280x800
+
+cra://open?url=${PAGE}?n=fav
+expect-log n=fav HTTP
+cra://action/favoriteTab
+wait 1
+cra://open?url=${PAGE}?n=today
+expect-log n=today HTTP
+wait 1
+cra://debug?selectTab=n=fav
+wait 1.5
+cra://debug?selectedTab=before
+expect-log selected tab before: \S+n=fav$
+cra://debug?fadedFavorites=before
+expect-log faded favorites before: \S+n=fav 0$
+
+cra://debug?clickAt=60,110&button=middle
+expect-log middle click at 60,110: tab row Fixture fav
+wait 1.5
+cra://debug?selectedTab=after
+expect-log selected tab after: \S+n=today$
+cra://debug?fadedFavorites=after
+expect-log faded favorites after: \S+n=fav 1$

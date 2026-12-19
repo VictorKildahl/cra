@@ -406,6 +406,8 @@ extension AppDelegate {
             CraLog.note("containers \(label): \(store.tabContainers.map(\.name).joined(separator: ",")) saved=\(store.document.tabContainers == nil ? 0 : 1) folders=\(folders)")
             return true
         }
+        // tabContainersEnabled=0|1: Settings ▸ Containers ▸ Use tab containers, off or on (#2047).
+        if let v = dict["tabContainersEnabled"] { store.settings.tabContainersEnabled = v == "1"; return true }
         // containerSpaces=<label>: each space in order, its profile, whether it offers containers and how many of its tabs are
         // in one (Discussion #1749: a space uses a profile or containers, never both).
         if let label = dict["containerSpaces"] {
@@ -432,7 +434,8 @@ extension AppDelegate {
             if name != "?" { store.setDefaultContainer(store.tabContainers.first { $0.name == name }?.id, forSpace: sid) }
             let s = store.space(sid)
             let current = SpaceContainerRule.defaultContainer(s?.defaultContainerID, spaceProfile: s?.profileID,
-                                                             incognito: store.isIncognito(space: sid), in: store.tabContainers)
+                                                             incognito: store.isIncognito(space: sid), in: store.tabContainers,
+                                                             enabled: store.settings.tabContainersEnabled)
             CraLog.note("space container \(s?.title ?? "?"): \(store.container(current)?.name ?? "none")")
             return true
         }
@@ -997,6 +1000,8 @@ extension AppDelegate {
         if let v = dict["folderCardsOn"] { store.settings.folderCards = v == "1"; return true }
         // optionShiftClickInGroupOn=1|0: Settings ▸ Links ▸ "⌥⇧-click opens tab in group" switched.
         if let v = dict["optionShiftClickInGroupOn"] { store.settings.optionShiftClickOpensTabInGroup = v == "1"; return true }
+        // linksStayInPinnedFoldersOn=1|0: Settings ▸ Links ▸ "Keep links in pinned folders" switched.
+        if let v = dict["linksStayInPinnedFoldersOn"] { store.settings.linksStayInPinnedFolders = v == "1"; return true }
         // groupCommandClickedLinksOn=1|0: Settings ▸ Links ▸ "Group links you ⌘-click" switched.
         if let v = dict["groupCommandClickedLinksOn"] { store.settings.groupCommandClickedLinks = v == "1"; return true }
         // newTabsAtTopOn=1|0: Settings ▸ Tabs ▸ "New tabs at the top" switched.

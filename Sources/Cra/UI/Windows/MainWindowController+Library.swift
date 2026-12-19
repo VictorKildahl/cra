@@ -395,7 +395,15 @@ extension MainWindowController {
 
     /// What the row's hover button does: close every picked tab when this is one of them;
     /// the open pinned tab unloads and stays pinned, another pinned tab is archived.
+    /// A Favorite's tile does what its menu's Close Tab does: a loaded one unloads and stays, and the tab
+    /// shown before it comes back; one not loaded has nothing to close.
     private func middleClickClose(_ id: UUID) {
+        if store.isFavorite(id) {
+            if store.isSelected(id, window: windowID) || sidebarUI.loadedTabIDs.contains(id) {
+                closeTab(id, fromItsMenu: true, asking: true)
+            }
+            return
+        }
         let group = sidebarUI.group(for: id, in: store)
         withAnimation(.snappy(duration: 0.22, extraBounce: 0)) {
             if group.count == 1, store.isPinned(id), selectedTabID != id {

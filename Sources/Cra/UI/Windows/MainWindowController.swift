@@ -826,6 +826,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     // MARK: Wiring
 
+    private func anotherWindowOwnsPage(_ id: UUID) -> Bool {
+        app.mainWindows.contains { $0 !== self && $0.browsers?.runtime(for: id) != nil }
+    }
+
     private func wireActions() {
         sidebarActions.titleBarDoubleClick = { [weak self] in (self?.window as? CraWindow)?.performTitleDoubleClickAction() }
         sidebarActions.openCommandBar = { [weak self] mode in
@@ -901,6 +905,18 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.renameSpace = { [weak self] s in self?.showRenameSpaceDialog(space: s) }
         sidebarActions.editSpaceTheme = { [weak self] s in self?.showSpaceStyleEditor(space: s) }
         sidebarActions.editSpaceThemeBeside = { [weak self] s, card, brush in self?.showSpaceStyleEditor(space: s, beside: card, opener: brush) }
+        sidebarActions.pageEngine = { [weak self] id in
+            guard let self, let tab = store.item(id)?.tab else { return nil }
+            let runtime = browsers.runtime(for: id)
+            let url = runtime?.browser.currentURL ?? tab.url
+            guard PageEngineOverrides.allows(url), runtime?.movingToWebKit != true,
+                  !(runtime?.browser is NativePage), !anotherWindowOwnsPage(id) else { return nil }
+            let current = runtime.map { PageEngines.engine(of: $0.browser) } ?? PageEngines.engine(for: url, tab: id)
+            return (current, { [weak self] engine in
+                guard let self, !self.anotherWindowOwnsPage(id) else { return }
+                self.browsers.choosePageEngine(engine, for: id, at: url)
+            })
+        }
         sidebarActions.newProfile = { [weak self] id in self?.showNewProfileDialog(forSpace: id) }
         sidebarActions.manageSpaces = { [weak self] in self?.showManageSpaces() }
         sidebarActions.deleteSpace = { [weak self] s in self?.app.confirmDeleteSpace(s, in: self?.window) }

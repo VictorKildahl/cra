@@ -1,0 +1,75 @@
+# promise: #2116
+# Clear above Today and the space's header, lit as the pointer leaves without them seeing it go: the space switched under
+# it, or the sidebar hid. They stayed drawn as under the pointer until the pointer passed over them and off again
+# (ikoshura's #2116).
+# Real pointer moves through the window server.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001", "A0000000-0000-0000-0000-000000000002"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Work", "emoji": "\ud83d\udcbc", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-30T18:00:00Z"}, {"id": "A0000000-0000-0000-0000-000000000002", "title": "Personal", "emoji": "\ud83c\udfe1", "theme": {"colors": ["#FF8A65", "#FF8A65"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#FF8A65", "solid": true, "key": ["#FF8A65"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000021", "pinnedContainerID": "C0000000-0000-0000-0000-000000000022", "todayContainerID": "C0000000-0000-0000-0000-000000000023", "createdAt": "2026-11-30T18:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": ["B0000000-0000-0000-0000-000000000101"], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "B0000000-0000-0000-0000-000000000101", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=work", "savedURL": "http://127.0.0.1/page.html?n=work", "savedTitle": "Work"}}}}, {"id": "C0000000-0000-0000-0000-000000000021", "children": [], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000022", "children": [], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000023", "children": [], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}]}
+pace 0.5
+cra://debug?windowSize=1000x700
+wait 2
+cra://debug?activate=1
+cra://debug?selectTab=n=work
+wait 2
+# On Work's Clear: lit.
+click new-tab-row move
+wait 1
+click today-clear move
+wait 0.8
+cra://debug?todayClearLook=on
+expect-log today clear look on: arrow=0 ink=primary
+# The space switches under the pointer, the pointer moves to Personal's New Tab row, staying in the sidebar, and Work
+# comes back under it: dim (the reporter's recording, where the other space's Today is empty, so it shows no Clear).
+cra://debug?focusSpace=Personal
+wait 1.5
+click new-tab-row move
+wait 1
+cra://debug?focusSpace=Work
+wait 1.5
+cra://debug?todayClearLook=after-space
+expect-log today clear look after-space: arrow=0 ink=rest
+# On Clear again, the sidebar hides, the pointer goes to the page, the sidebar comes back: dim.
+click today-clear move
+wait 0.8
+cra://debug?todayClearLook=on-again
+expect-log today clear look on-again: arrow=0 ink=primary
+cra://action/toggleSidebar
+wait 1.5
+click page-top move
+wait 1
+cra://action/toggleSidebar
+wait 1.5
+click new-tab-row move
+wait 1
+cra://debug?todayClearLook=after-hide
+expect-log today clear look after-hide: arrow=0 ink=rest
+# The space's header the same way: on Work's name, lit.
+click space-name move
+wait 0.8
+cra://debug?spaceHeaderHover=on
+expect-log space header hover on: lit=1
+cra://debug?focusSpace=Personal
+wait 1.5
+click new-tab-row move
+wait 1
+cra://debug?focusSpace=Work
+wait 1.5
+cra://debug?spaceHeaderHover=after-space
+expect-log space header hover after-space: lit=0
+click space-name move
+wait 0.8
+cra://debug?spaceHeaderHover=on-again
+expect-log space header hover on-again: lit=1
+cra://action/toggleSidebar
+wait 1.5
+click page-top move
+wait 1
+cra://action/toggleSidebar
+wait 1.5
+click new-tab-row move
+wait 1
+cra://debug?spaceHeaderHover=after-hide
+expect-log space header hover after-hide: lit=0

@@ -1093,7 +1093,8 @@ extension SidebarStore {
             if !leavesIncognito {
                 let inherited = TabContainerRule.inherited(from: container ?? referrer.flatMap { items[$0]?.tab?.containerID }, in: tabContainers)
                 let spaceDefault = SpaceContainerRule.defaultContainer(space.defaultContainerID, spaceProfile: space.profileID,
-                                                                      incognito: isIncognito(space: space.id), in: tabContainers)
+                                                                      incognito: isIncognito(space: space.id), in: tabContainers,
+                                                                      enabled: settings.tabContainersEnabled)
                 t.containerID = SpaceContainerRule.kept(
                     SpaceContainerRule.newTab(inherited: inherited, fresh: fresh, spaceDefault: spaceDefault),
                     spaceProfile: space.profileID)
@@ -1137,6 +1138,14 @@ extension SidebarStore {
     /// Dia (`LinkTabPlacement.inGroup`).
     func linkTabGroupSlot(for source: UUID) -> LinkTabPlacement.Slot? {
         LinkTabPlacement.inGroup(of: source, atTop: settings.newTabsAtTop, cards: settings.folderCards) { self.items[$0] }
+    }
+
+    /// Settings ▸ Links ▸ "Keep links in pinned folders": below `source` in the pinned folder it is in, after the tabs it
+    /// opened before, for a tab a link in it opened (`LinkTabPlacement.inPinnedFolder`); nil when the switch is off or
+    /// `source` is in none.
+    func pinnedFolderLinkSlot(for source: UUID) -> LinkTabPlacement.Slot? {
+        guard settings.linksStayInPinnedFolders else { return nil }
+        return LinkTabPlacement.inPinnedFolder(of: source) { self.items[$0] }
     }
 
     /// Settings ▸ Links ▸ "⌥⇧-click opens tab in group" (`GroupLinkClick`): where new tabs go in `source`'s group (its top
@@ -2885,11 +2894,10 @@ extension SidebarStore {
         return copy.group
     }
 
-    /// The group Dia's New Tab in Group (⌥⌘T) opens a tab at the end of, for the open `tab` (TabGroupEdits.group): nil
-    /// with cards off.
+    /// The group or folder Dia's New Tab in Group (⌥⌘T) opens a tab at the end of, for the open `tab` (TabGroupEdits.group),
+    /// cards on or off.
     func groupForNewTab(of tab: UUID) -> UUID? {
-        guard settings.folderCards else { return nil }
-        return TabGroupEdits.group(of: tab, item: { self.items[$0] })
+        TabGroupEdits.group(of: tab, item: { self.items[$0] })
     }
 
     /// The groups Dia's Move to Group ▸ lists for `tab`: its space's, in sidebar order (TabGroupEdits.moveTargets).
@@ -4686,7 +4694,8 @@ extension SidebarStore {
     /// Move to Container ▸ on this tab's menu: offered, dimmed with its reason (a space on a profile) or hidden.
     func containerMenuRow(item id: UUID) -> SpaceContainerRule.MenuRow {
         guard let sid = spaceID(ofItem: id), let s = spaces[sid] else { return .hidden }
-        return SpaceContainerRule.menuRow(spaceProfile: s.profileID, incognito: isIncognito(space: sid))
+        return SpaceContainerRule.menuRow(spaceProfile: s.profileID, incognito: isIncognito(space: sid),
+                                          enabled: settings.tabContainersEnabled, inContainer: container(ofItem: id) != nil)
     }
 
     /// The space's tabs in a container, in sidebar order: its favorites, pinned and Today tabs, in folders and splits too.

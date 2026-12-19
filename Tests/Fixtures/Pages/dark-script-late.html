@@ -1,0 +1,5 @@
+<!doctype html>
+<title>Dark app drawn by its script</title>
+<!-- A dark site with no colours until its script draws it, 1.2 s after it loads (a web app). -->
+<body style="margin:0">
+<script>setTimeout(() => { document.documentElement.style.background = "#0d1117"; document.body.innerHTML = '<p style="color:#e6edf3">A dark app its script drew.</p>'; }, 1200);</script>

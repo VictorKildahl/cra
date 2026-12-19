@@ -50,8 +50,9 @@ struct CommandBarTypeTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1759"))
-    func theFieldsSelectionTakesTheSelectedRowsColour() {
-        #expect(CommandBarType.fieldSelection == .selectedRow)
+    /// #1759 took the system's highlight out of the field; #2115 measured Arc's fill as the subtitle colour, not the row's.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1759"), .bug("https://github.com/VictorKildahl/cra/issues/2115"))
+    func theFieldsSelectionTakesTheSpacesSubtitleColour() {
+        #expect(CommandBarType.fieldSelection == .subtitle)
     }
 }

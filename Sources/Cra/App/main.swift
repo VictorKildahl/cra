@@ -131,6 +131,8 @@ MainActor.assumeIsolated {
     // Freed last, right before the pipe is made (as runMessageLoop starts).
     let freed = DevToolsPipeDescriptors.release()
     CraLog.note(DevToolsPipeDescriptors.logLine(found: pipeDescriptorsAtLaunch, freed: freed))
+    // Cra.app replaced while this Cra started: the new copy opens instead of Chrome stopping on its files.
+    ReplacedAtLaunch.check()
     let started = CraEngineRuntime.initialize(withCachePath: AppPaths.chromiumCache.path,
                                            userAgentProduct: "",
                                            logPath: AppPaths.log.path,
