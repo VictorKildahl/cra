@@ -615,6 +615,22 @@ extension AppDelegate {
             Self.pasteboard.setString(text, forType: .string)
             return true
         }
+        // clipboardAccess=allowed|guarded|denied|system: what Visit from clipboard takes macOS's paste guard to be
+        // (VisitFromClipboard.Access); system reads it from the board again. A test copy's named board is never guarded,
+        // so a scenario runs the guarded path this way, and the read on Return raises no alert there.
+        if let v = dict["clipboardAccess"] {
+            let access: [String: VisitFromClipboard.Access] = ["allowed": .allowed, "guarded": .guarded, "denied": .denied]
+            ClipboardLinks.shared.accessOverride = access[v]
+            return true
+        }
+        // visitFromClipboard=<label>: "visit from clipboard <label>: open=0|1 row=<link <address>|unread|none> at=<n|->
+        // selected=<n> access=… closes=<n> spent=0|1 reads=<n>", the browser window's bar's Visit from clipboard row and
+        // what Cra keeps of the copy. reads= counts the reads of the clipboard's text since the last readout: under the
+        // guard ⌘T makes none, and Return one.
+        if let label = dict["visitFromClipboard"] {
+            CraLog.note("visit from clipboard \(label): \(main.commandBar.debugClipboardRow) \(ClipboardLinks.shared.debugReadout())")
+            return true
+        }
         // themeEditor=1 opens it; themeEditor=intensity:<0…1> or noise:<0…1> moves its slider or
         // dial as a drag would, and logs how many ticks that played; swatch:<page><index>, add:1 and
         // remove:1 press a swatch, + or −, press:<pt> presses the pad that far right of its centre (#754), and

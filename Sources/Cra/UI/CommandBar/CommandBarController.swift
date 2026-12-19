@@ -122,6 +122,10 @@ final class CommandBarController {
     /// View's empty pane goes with a dismissed bar (EmptyPaneBar, #1226).
     private(set) var closing: EmptyPaneBar.Closing = .dismissed
 
+    /// Visit from clipboard as this bar listed it (CraCore VisitFromClipboard): the copy and the row, until the bar closes
+    /// or the row opens. A bar that closes with it listed counts a close for that copy.
+    @ObservationIgnored private var clipboardListed: (copy: Int, row: VisitFromClipboard.Row)?
+
     /// Open on the home page: it lists nothing until something is typed (CraCore HomePage.listsRows). Set before `open`.
     var quietUntilTyped = false
     /// Set while Escape closes the bar (HomePage.escapeClosesTab).
@@ -436,7 +440,53 @@ extension CommandBarController {
             dropGoneRows()
             return nil
         }
-        return target
+        guard let (selected, typed) = target, selected?.id == VisitFromClipboard.rowID else { return target }
+        return clipboardPage().map { ($0, $0.url ?? typed) }
+    }
+
+    /// Return, ⌘Return, ⌥Return or a click on Visit from clipboard: a page's row with the link as its address, read now
+    /// under macOS's guard. The row leaves the list either way; nil when the clipboard held no link, and nothing opens.
+    private func clipboardPage() -> Suggestion? {
+        let listed = clipboardListed
+        clipboardListed = nil
+        if let i = result.items.firstIndex(where: { $0.id == VisitFromClipboard.rowID }) {
+            hoverGate.listChanged(pointerAt: NSEvent.mouseLocation)
+            result.items.remove(at: i)
+            if selectedIndex > i { selectedIndex -= 1 }
+            selectedIndex = min(selectedIndex, max(0, result.items.count - 1))
+        }
+        guard let listed, let link = ClipboardLinks.shared.open(listed.row, copy: listed.copy) else { return nil }
+        return Suggestion(id: VisitFromClipboard.rowID, kind: .history, title: link, subtitle: "", url: link,
+                          faviconKey: nil, symbol: nil, trailing: nil, score: 0)
+    }
+
+    /// Visit from clipboard, the first row of an empty ⌘T in a browser window (CraCore VisitFromClipboard). None once
+    /// something is typed, in a scope, for ⌘L, on the home page, or with no link on the clipboard.
+    private func clipboardRow() -> Suggestion? {
+        guard mode == .newTab, window == .browser, scope == nil, !quiet, query.trimmingCharacters(in: .whitespaces).isEmpty,
+              let listed = ClipboardLinks.shared.row(cameIn: { [weak self] in self?.clipboardRowCameIn() }) else { return nil }
+        clipboardListed = listed
+        let texts = VisitFromClipboard.texts(listed.row)
+        return Suggestion(id: VisitFromClipboard.rowID, kind: .navigate, title: texts.title, subtitle: "", url: nil,
+                          faviconKey: nil, symbol: "doc.on.clipboard", trailing: texts.trailing, score: 0)
+    }
+
+    /// macOS said the copy is likely a link after the bar listed its rows: the row comes in on top while nothing is typed,
+    /// and takes the selection from the top row.
+    private func clipboardRowCameIn() {
+        guard isOpen, scope == nil, query.trimmingCharacters(in: .whitespaces).isEmpty,
+              let selected = VisitFromClipboard.selectionWhenRowComesIn(selected: selectedIndex, arrowed: arrowed) else { return }
+        result = listed(engine.suggestions(for: query, mode: mode, currentTabID: store.selectedTabID, spaceShown: spaceShown,
+                                           folderSpace: window == .browser ? focusedSpaceID : nil))
+        guard result.items.first?.id == VisitFromClipboard.rowID else { return }
+        selectedIndex = min(selected, result.items.count - 1)
+    }
+
+    /// cra://debug?visitFromClipboard: "open=0|1 row=<link <address>|unread|none> at=<n|-> selected=<n>", the row as listed.
+    var debugClipboardRow: String {
+        let at = isOpen ? result.items.firstIndex { $0.id == VisitFromClipboard.rowID } : nil
+        let row = at.map { result.items[$0] }.map { $0.trailing == nil ? "unread" : "link \($0.title)" } ?? "none"
+        return "open=\(isOpen ? 1 : 0) row=\(row) at=\(at.map(String.init) ?? "-") selected=\(selectedIndex)"
     }
 
     /// The row Return runs and the text it takes, nil when it runs nothing.
@@ -464,8 +514,14 @@ extension CommandBarController {
     /// A row clicked (or picked by cra://debug?commandBarPick): a pick like Return, so Add Split View's empty pane
     /// takes it instead of closing with the bar (#645, #1226).
     func commit(_ suggestion: Suggestion) {
+        var picked = suggestion, typed = query
+        if suggestion.id == VisitFromClipboard.rowID {
+            guard let page = clipboardPage() else { return }
+            picked = page
+            typed = page.url ?? query
+        }
         close(for: .pick)
-        onCommit(suggestion, query, mode)
+        onCommit(picked, typed, mode)
     }
 
     private var suggestionsOn: Bool { store.settings.searchSuggestions }
@@ -564,6 +620,9 @@ extension CommandBarController {
             r.inlineCompletion = nil
         }
         r.items = r.items.map(inWindow)
+        // Visit from clipboard leads an empty ⌘T (CraCore VisitFromClipboard).
+        r.items.removeAll { $0.id == VisitFromClipboard.rowID }
+        if let row = clipboardRow() { r.items.insert(row, at: 0) }
         return r
     }
 
@@ -604,6 +663,10 @@ extension CommandBarController {
         defer { closing = .dismissed }
         isOpen = false
         scope = nil
+        if let listed = clipboardListed {
+            clipboardListed = nil
+            ClipboardLinks.shared.closed(copy: listed.copy)
+        }
         searchEngineWatcher?.cancel()
         searchEngineWatcher = nil
         engine.endSession()
