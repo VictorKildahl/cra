@@ -392,6 +392,18 @@ and Move to Bookmark Bar have nothing to go to in Cra, so they stay out. New Tab
 ⌘T's bar for the open tab's group (`TabGroupEdits.group`); with cards off ⌥⌘T goes to the page, as before. Off, every
 row is Arc's.
 
+Cra's own, not in Arc (#2096): on Open folders on cards a tab group an extension makes with chrome.tabs.group, as Claude
+in Chrome does with the tabs it works in, shows in Today, as Chrome shows it in its tab strip: a group in the place of
+its first tab in Today, with the extension's name, or Group N while it has none, and its color on Dia's 8 (grey is
+neutral, yellow amber, pink rose, and cyan, which has no swatch, blue). It holds the group's tabs in that space's Today,
+in the engine's order; a pinned tab, a favorite, a pane of a split and a tab in a live folder stay where they are.
+chrome.tabGroups.update renames and recolors it, a tab the extension ungroups goes right after it, and the last one
+ungrouped removes the group, its tabs loose in its place, as Separate Tabs leaves them. Nothing goes back to the
+extension: a rename, a color or a tab moved in Cra stays in Cra, and a later change from the extension leaves it. Cra
+keeps the engine's group ids in memory only, so after a relaunch the group is a plain one of the person's. Off, none
+shows. It needs an engine with the bridge's tab group handler, and does nothing on one without it (`EngineTabGroup`,
+`EngineTabGroups`, scenario tab-group-from-extension).
+
 Cra's own, not in Arc (Discussion #1031): Settings ▸ General ▸ "Show loaded tabs in closed folders", off by default. Arc
 and Dia keep only the open tab of a closed folder in sight. With it on, a closed folder or Tidy Tabs group keeps every tab
 inside it whose page is loaded in sight as well, one level in and in sidebar order; a tab that never loaded, or was put
