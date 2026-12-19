@@ -1949,9 +1949,9 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// played and each place it ended on ("none" over its own place), or nil when the row isn't shown.
     /// `apply`: the last place is then dropped on, as `performDrop` does. `keep`: the drag stays over the last place,
     /// so the list draws it (Dia's gap on cards, the line off them) until `debugDropKept`. While Dia's gap moves the
-    /// rows, a step's `f` is of the row at rest, where the drop is found; a step with no row is `f` of the way down
-    /// the gap as drawn, where a pointer that follows the gap is.
-    static func debugReorder(_ itemID: UUID, path: [(row: UUID?, f: CGFloat)], hold: TimeInterval = SidebarSplitHold.delay,
+    /// rows, a step's `f` is of the row at rest, where the drop is found; a step on the gap or on an empty Pinned's
+    /// Drop to Pin row (`.gap`, `.placeholder`) is `f` of the way down that row as drawn, where a pointer that aims at it is.
+    static func debugReorder(_ itemID: UUID, path: [(row: RowKey, f: CGFloat)], hold: TimeInterval = SidebarSplitHold.delay,
                              apply: Bool = false, option: Bool = false, keep: Bool = false,
                              ui: SidebarUIState) -> (ticks: Int, places: [String])? {
         for l in all.allObjects where l.ui === ui {
@@ -2011,12 +2011,12 @@ final class SpaceListView: NSView, NSDraggingSource {
         return nil
     }
 
-    /// Scenarios: where a drag over the row of `id` is, `f` of the way down it, in the list: on the row at rest while
-    /// Dia's gap moves the rows apart. With no `id`, `f` of the way down Dia's gap as drawn. nil when the list does not
-    /// show it.
-    private func debugDragPoint(_ id: UUID?, f: CGFloat) -> NSPoint? {
-        guard let id else {
-            return rows.first { $0.key == .gap }.map { NSPoint(x: $0.frame.midX, y: $0.frame.minY + $0.frame.height * f) }
+    /// Scenarios: where a drag over the row of `key` is, `f` of the way down it, in the list: an item's row at rest
+    /// while Dia's gap moves the rows apart; a row with no item (Dia's gap, Drop to Pin) as drawn. nil when the list
+    /// does not show it.
+    private func debugDragPoint(_ key: RowKey, f: CGFloat) -> NSPoint? {
+        guard case .item(let id) = key else {
+            return rows.first { $0.key == key }.map { NSPoint(x: $0.frame.midX, y: $0.frame.minY + $0.frame.height * f) }
         }
         if let rest = restRows?.first(where: { $0.itemID == id })?.frame {
             return NSPoint(x: rest.midX, y: rest.minY + rest.height * f)
@@ -2031,7 +2031,7 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// window's list it leaves gets dragExited, and this window takes the dragged item from the drag, as dragUpdated
     /// does. The place it is offered ("none" over its own place), or nil when the shown list has no such row.
     static func debugDragOver(_ itemID: UUID, row: UUID, f: CGFloat, ui: SidebarUIState) -> String? {
-        guard let l = shownList(ui: ui), let point = l.debugDragPoint(row, f: f) else { return nil }
+        guard let l = shownList(ui: ui), let point = l.debugDragPoint(.item(row), f: f) else { return nil }
         for other in all.allObjects where other.ui !== ui && other.ui.listDrop != nil { other.dragExited() }
         if ui.draggingID != itemID { ui.draggingID = itemID }
         l.takeFloating()
