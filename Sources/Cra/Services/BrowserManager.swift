@@ -590,6 +590,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // at once. Its hold starts playing, so that pause holds 2 s as any other. A page made here is never audible.
         if browser.reportsMediaSession, browser.isAudible { _ = rt.audibleHold.setPlaying(true) }
         add(rt)
+        ChromiumFilterLists.syncIfNeeded(for: browser)
         return rt
     }
 

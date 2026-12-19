@@ -599,6 +599,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// checkbox). The bundled list (resources/blocklist) and the lists added in Settings (#507)
     /// are read off the main thread; the switch and the lists follow the settings live, no restart.
     private func startContentBlocking() {
+        ChromiumFilterLists.wakeBrowsersProvider = { [weak self] in
+            guard let self else { return [] }
+            var browsers: [CraBrowser] = []
+            for window in self.mainWindows { browsers.append(contentsOf: window.browsers.runtimes.values.map(\.browser)) }
+            for little in self.littleWindows { if let b = little.browser { browsers.append(b) } }
+            browsers.append(contentsOf: SparePages.shared.allSpares)
+            return browsers
+        }
         observeContentBlocking()
         observeChanges(of: { [store] in store.settings.customBlocklists }) { [composition] in
             BlockLists.shared.set(addresses: $0, clock: composition.clock)
