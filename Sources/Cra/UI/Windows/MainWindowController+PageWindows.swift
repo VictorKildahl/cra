@@ -102,8 +102,10 @@ extension MainWindowController {
     /// Overlay panel above the page windows (and the floating sidebar), the find bar above it.
     func raiseOverlayPanels() {
         guard let window else { return }
-        // Not while the window is on a Space not in front: ordering a child there takes macOS to that Space (#1774).
-        overlayRaiseWaits = !ChildWindowRaise.raisesNow(windowVisible: window.isVisible, onActiveSpace: window.isOnActiveSpace)
+        // Not while the window is on a Space not in front: ordering a child there takes macOS to that Space (#1774), nor
+        // while a web app's launch holds it back: ordering a child orders the window in first (#2072).
+        overlayRaiseWaits = !ChildWindowRaise.raisesNow(windowVisible: window.isVisible, onActiveSpace: window.isOnActiveSpace,
+                                                           heldBack: app.windowsHeldBack)
         if overlayRaiseWaits { return }
         var panels: [NSPanel?] = [overlayPanel]
         if let ringPanel, ringPanel.parent != nil { panels.insert(ringPanel, at: 0) }
@@ -1128,7 +1130,8 @@ extension MainWindowController {
     /// frontend docks), and the overlay panel above everything.
     private func raisePageWindows() {
         guard let window else { return }
-        guard ChildWindowRaise.raisesNow(windowVisible: window.isVisible, onActiveSpace: window.isOnActiveSpace) else {
+        guard ChildWindowRaise.raisesNow(windowVisible: window.isVisible, onActiveSpace: window.isOnActiveSpace,
+                                         heldBack: app.windowsHeldBack) else {
             overlayRaiseWaits = true
             return
         }

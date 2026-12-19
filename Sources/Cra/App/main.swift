@@ -19,6 +19,12 @@ final class CraBrowserApplication: CraApplication {
     }
 }
 
+// A web app's launcher that started this Cra names the data folder its app belongs to (#2072): a copy of Cra on a folder
+// of its own comes back on that folder, not on the default one, before anything reads the data folder.
+if let folder = WebAppLaunch.dataFolder(arguments: CommandLine.arguments, environment: ProcessInfo.processInfo.environment,
+                                        defaultFolder: AppPaths.defaultSupportDir.path) {
+    setenv("CRA_DATA_DIR", folder, 1)
+}
 if CommandLine.arguments.dropFirst().first == ChromiumFilterLists.origin { ChromiumFilterLists.watch() }
 // Chromium's DevTools pipe (extension buttons' popups) can only use descriptors 3 and 4: hold them before AppKit
 // or anything else opens a file, and let go just before Chromium starts (#752).

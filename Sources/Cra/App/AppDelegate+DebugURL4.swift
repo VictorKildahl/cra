@@ -1048,6 +1048,12 @@ extension AppDelegate {
             for m in mainWindows { NSLog("Cra peek catcher %@: %@", label, m.peekCatcherReadout()) }
             return true
         }
+        // relaunch=webApp: started again as a web app's launcher starts Cra while it is quit (Chrome's app shim:
+        // --user-data-dir, --no-startup-window), #2072.
+        if dict["relaunch"] == "webApp" {
+            relaunch(arguments: ["--user-data-dir=" + AppPaths.chromiumCache.path, WebAppLaunch.noStartupWindow])
+            return true
+        }
         if dict["relaunch"] != nil { relaunch(); return true }
         // quit=1 quits for real, as the menu bar item's Quit; quit=menu is ⌘Q (#231).
         if let q = dict["quit"] { q == "menu" ? NSApp.terminate(nil) : quitFromMenuBar(); return true }
