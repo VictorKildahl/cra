@@ -24,7 +24,8 @@ extension MainWindowController {
             ask.isHidden = true
             find.contentView!.addSubview(ask)
             findPanel = find
-            if overlay.findVisible { window.addChildWindow(find, ordered: .above) }
+            find.draw(in: window)
+            if overlay.findVisible { find.attach(to: window) }
             return
         }
         func clearPanel() -> NSPanel {
@@ -109,7 +110,7 @@ extension MainWindowController {
         if overlayRaiseWaits { return }
         var panels: [NSPanel?] = [overlayPanel]
         if let ringPanel, ringPanel.parent != nil { panels.insert(ringPanel, at: 0) }
-        if overlay.findVisible { panels.append(findPanel) }
+        if overlay.findVisible, findPanel?.inWindowHost == nil { panels.append(findPanel) }
         // A Peek (and its dimming) stays above everything else in the window but the hidden sidebar
         // slid out at the edge: that one is the sidebar, whose rows stay in reach of a Peek (#242, #295).
         // The command bar ⌘T opened from a Peek stays above the Peek (#379).
@@ -464,19 +465,41 @@ extension MainWindowController {
         let panel = sidePanel.isShowing ? sidePanel.embeddedViews : []
         // The engine's DevTools docked in a card (EmbeddedDevTools) keep the keys too: clicked into, they have them.
         let devTools = shell.paneCards.compactMap { EmbeddedDevTools.holder(in: $0.webArea) }
-        if !(focused + panel + devTools).contains(where: { responder.isDescendant(of: $0) }) { window.makeFirstResponder(nil) }
+        // A Peek drawn in this window keeps the keys its card has (PeekInWindow.swift).
+        let peeked: [NSView] = peeks.filter { !$0.isParked }.compactMap { ($0.window as? LittleWindow)?.host }
+        if !(focused + panel + devTools + peeked).contains(where: { responder.isDescendant(of: $0) }) { window.makeFirstResponder(nil) }
     }
 
     /// One of Cra's own text fields in this window has the keys (the field editor is an NSText; a
     /// page's view is not): a tab's rename in the sidebar, the address being edited in place.
-    var ownFieldHasKeys: Bool { window?.firstResponder is NSText }
+    /// Not the find bar drawn in this window (FindBarPanel.draw): as from its panel, switching tabs gives the page the keys.
+    var ownFieldHasKeys: Bool { window?.firstResponder is NSText && !findBarHasKeysHere }
+
+    /// The find bar, drawn in this window, has its keys.
+    private var findBarHasKeysHere: Bool { findPanel.map { $0.inWindowHost != nil && $0.holdsFirstResponder } ?? false }
+
+    /// A Peek drawn in this window parks or goes: the keys its card has go to the tab's page, which kept them while the Peek
+    /// was a window of its own (PeekInWindow.swift).
+    func takeKeysBack(from host: NSView?) {
+        guard let host, let window, let view = window.firstResponder as? NSView, view.isDescendant(of: host) else { return }
+        takeKeysBack()
+    }
+
+    func takeKeysBack() {
+        guard let window else { return }
+        let page = browsers.visibleRuntime?.pageViews.last.flatMap { $0.window === window ? EmbeddedPages.renderView(in: $0) : nil }
+        window.makeFirstResponder(page)
+    }
 
     private func focusEmbeddedPage(_ id: UUID) {
         guard let window, let rt = browsers.runtime(for: id), let view = rt.pageViews.last, view.window === window else { return }
         embedFocusTab = nil
+        // Nor from a Peek drawn in this window, as from its own window below.
+        if NSApp.keyWindow === window, peeks.contains(where: \.hasKeysInWindow), PeekInWindowHost.around(window.firstResponder as? NSView) != nil { return }
         // Embedded later than the switch: a field typed into since keeps the keys (#424).
         if ownFieldHasKeys { return }
-        // Never from a panel that has the keys (the command bar filling a split pane, the find bar).
+        // Never from a panel that has the keys (the command bar filling a split pane, the find bar), in this window or not.
+        if findBarHasKeysHere { return }
         if let key = NSApp.keyWindow, key !== window, !EmbeddedPages.isHost(key), key.parent === window { return }
         window.makeKey()
         if let render = EmbeddedPages.renderView(in: view) { window.makeFirstResponder(render) }
@@ -487,6 +510,8 @@ extension MainWindowController {
     /// context-menu press (`PageContextMenuActivation`, #1979).
     func activatePageForContextMenu(_ event: NSEvent) {
         guard PageContextMenuFocus.isContextMenuEvent(event), let window else { return }
+        // A Peek drawn in this window gets the press here, as one in a window of its own does (LittleWindow.sendEvent).
+        if let peek = peeks.first(where: { $0.inWindowTakes(event) }) { peek.activatePageForContextMenu(event); return }
         // Never steal keys from a panel hanging from this window (the command bar, the find bar, a Peek).
         if let key = NSApp.keyWindow, key !== window, !EmbeddedPages.isHost(key), key.parent === window { return }
         let pages = browsers.visibleTabIDs.compactMap { id in
@@ -589,7 +614,7 @@ extension MainWindowController {
             }
             overlayPanel?.animator().setFrame(overlayPanelFrame(page: window.convertToScreen(linkPreviewPage(frames: frames, focusPage: focusPage))),
                                               display: true)
-            findPanel?.animator().setFrame(findPanelFrame(page: window.convertToScreen(focusPage)), display: true)
+            findPanel?.slide(to: findPanelFrame(page: window.convertToScreen(focusPage)))
         }
     }
 
@@ -1354,8 +1379,14 @@ extension MainWindowController {
     /// Whether the hidden sidebar, slid out over the page, is in front of the shown Peek's windows
     /// (#295): "above", "below", or "none" while it isn't out. Read from the window server's order.
     private func floatingSidebarOverPeek() -> String {
-        // Drawn in the browser window (FloatingSidebarController.inWindow), it is under the Peek's own windows.
-        if FloatingSidebarController.inWindow { return floatingSidebar?.isShown == true ? "below" : "none" }
+        // Both drawn in the browser window (FloatingSidebarController.inWindow, PeekInWindow.swift).
+        if FloatingSidebarController.inWindow {
+            guard floatingSidebar?.isShown == true, let root = window?.contentView else { return "none" }
+            let hosts = root.subviews.enumerated().map { (place: $0.offset, z: $0.element.layer?.zPosition ?? 0, view: $0.element) }
+            guard let sidebar = hosts.last(where: { $0.view is FloatingSidebarInWindowHost }) else { return "none" }
+            // Drawn by zPosition, clicked by order: both.
+            return hosts.filter { $0.view is PeekInWindowHost }.allSatisfy { $0.place < sidebar.place && $0.z < sidebar.z } ? "above" : "below"
+        }
         guard let sidebar = floatingSidebar?.attachedPanels.last, sidebar.isVisible else { return "none" }
         // The card's page is a Chromium window of its own, a child of the card's.
         let peekWindows = peeks.flatMap { $0.peekWindows + ($0.peekWindows.isEmpty ? [] : [$0.browser?.hostWindow].compactMap { $0 }) }

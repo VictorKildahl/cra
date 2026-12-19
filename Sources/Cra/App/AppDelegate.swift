@@ -1887,7 +1887,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Chrome-style page window, which is a child).
     var keyLittleWindow: LittleWindowController? {
         if let key = NSApp.keyWindow {
-            return littleWindows.first { !$0.isParked && ($0.window === key || $0.window === key.parent) }
+            return littleWindows.first { !$0.isParked && ($0.window === key || key.hangs(on: $0.window) || ($0.window?.drawnIn === key && $0.hasKeysInWindow)) }
         }
         // No key window while the app is inactive (e.g. during a cra:// handoff from a
         // second launch): the frontmost window stands in for it.
@@ -2335,6 +2335,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 guard let owner = self.mainWindows.first(where: { $0.floatingSidebar?.panelWindow === panel }) else { return event }
                 return self.undoClosedTab(event, in: owner) ? nil : event
             }
+            // So does the find bar drawn in this window, as from its panel: ⌘← is its caret's, not Go Back.
+            if PeekInWindowHost.around(window.firstResponder as? NSView)?.level == .find { return event }
             let onlyCloseTab = fromBar || fromSettings
             guard window.windowController is MainWindowController || window === self.main.window || onlyCloseTab else { return event }
             if !onlyCloseTab, self.undoClosedTab(event) { return nil }
@@ -2408,7 +2410,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 CraLog.note("mouse swipe \(which): switched space")
                 return nil
             }
-            if let little = self.littleWindows.first(where: { !$0.isParked && $0.window != nil && (target === $0.window || target.parent === $0.window) }),
+            if let little = self.littleWindows.first(where: { !$0.isParked && $0.window != nil && (target === $0.window || target.hangs(on: $0.window) || $0.inWindowTakes(event)) }),
                let browser = little.browser {
                 if offset < 0 { browser.goBack() } else { browser.goForward() }
             } else if let hit = self.mainWindows.lazy.compactMap({ m in m.pageTab(under: event).map { (main: m, id: $0) } }).first {
@@ -2663,7 +2665,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // The page is a child window of the browser window or Little Window it shows in.
             var w = window
             while let x = w {
-                if let little = littleWindows.first(where: { $0.window === x }) { little.showToast(text, action: edit); return }
+                if let little = littleWindows.first(where: { $0.window === x || ($0.window?.drawnIn === x && $0.hasKeysInWindow) }) { little.showToast(text, action: edit); return }
                 if let m = mainWindows.first(where: { $0.window === x }) { m.showToast(text, action: edit); return }
                 w = x.parent
             }

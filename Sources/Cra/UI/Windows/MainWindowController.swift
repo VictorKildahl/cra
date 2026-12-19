@@ -1933,7 +1933,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         shell.findVisible = true
         shell.layoutContentChildren()
         if let window, let find = findPanel {
-            if find.parent !== window { window.addChildWindow(find, ordered: .above) }
+            find.attach(to: window)
             refitFindPanel()
             if focus { find.makeKeyAndOrderFront(nil) } else { find.orderFront(nil) }
         }
@@ -1949,6 +1949,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         shell.layoutContentChildren()
         if let find = findPanel, let window {
             // Typing goes back to the page, unless focus already moved elsewhere.
+            let hadKeys = find.holdsFirstResponder, drawnHere = find.inWindowHost != nil
             if find.isKeyWindow, let rt = browsers.visibleRuntime {
                 // The page's Chrome window (Chrome-style), else the page's view in this window (the Chromium engine).
                 if let host = rt.hostWindow { host.makeKey() } else {
@@ -1956,8 +1957,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                     if let render = rt.pageViews.last.flatMap(EmbeddedPages.renderView(in:)) { window.makeFirstResponder(render) }
                 }
             }
-            window.removeChildWindow(find)
-            find.orderOut(nil)
+            find.detach()
+            // Drawn in this window, its field had the keys the page kept beside a panel: they go back, in front or not.
+            if hadKeys, drawnHere { takeKeysBack() }
         }
         currentBrowser?.setFocused(true)
     }
@@ -2075,7 +2077,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = out ? ToolbarAutoHide.revealDuration : ToolbarAutoHide.hideDuration
             ctx.timingFunction = CAMediaTimingFunction(name: out ? .easeOut : .easeIn)
-            find.animator().setFrame(frame, display: true)
+            find.slide(to: frame)
         }
     }
 
@@ -2118,7 +2120,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     /// For `cra://debug?key=…&target=find`: the find bar's panel, which has the keys while the bar is up.
-    var debugFindPanel: NSWindow? { findPanel }
+    var debugFindPanel: NSWindow? { findPanel?.drawnIn }
 
     // MARK: Sheets
 

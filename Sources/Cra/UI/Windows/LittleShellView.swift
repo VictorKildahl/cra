@@ -285,6 +285,9 @@ final class LittleShellView: NSView {
         onPageFrame?(convert(page.frame, to: nil))
     }
 
+    /// A press on a Peek's card in the browser window doesn't drag that window (PeekInWindow.swift).
+    override var mouseDownCanMoveWindow: Bool { !isPeek && super.mouseDownCanMoveWindow }
+
     /// The page's bottom corners follow the window's, just inside its rim.
     var pageCornerRadius: CGFloat {
         if isPeek { return PeekLayout.cornerRadius }
@@ -365,12 +368,102 @@ final class LittleWindow: NSPanel {
     /// A Peek is borderless (Arc's card has no title bar) but still takes the keyboard, unless it
     /// waits on its tab out of sight (#242).
     var isParked = false
+
+    // MARK: Drawn in the browser window (PeekInWindow.swift, CRA_FLAGS=sidebar=window)
+
+    /// The Peek's card in the browser window, and that window; nil for a window of its own. With them this window is never
+    /// ordered in, and answers for the browser window below.
+    private(set) var host: PeekInWindowHost?
+    private(set) weak var browserWindow: NSWindow?
+
+    func draw(in window: NSWindow) {
+        guard host == nil, let content = super.contentView else { return }
+        super.contentView = NSView()
+        let h = PeekInWindowHost(content, level: .card, panel: self)
+        h.alphaValue = alphaValue
+        browserWindow = window
+        host = h
+    }
+
+    override var contentView: NSView? {
+        get { host?.content ?? super.contentView }
+        set { super.contentView = newValue }
+    }
+    override var isVisible: Bool { host.map { $0.superview != nil && browserWindow?.isVisible == true } ?? super.isVisible }
+    override var parent: NSWindow? {
+        get { host.map { $0.superview == nil ? nil : browserWindow } ?? super.parent }
+        set { super.parent = newValue }
+    }
+    override var childWindows: [NSWindow]? {
+        guard host != nil else { return super.childWindows }
+        return browserWindow?.childWindows?.filter { PeekChildWindows.owner(of: $0) === self }
+    }
+    override func addChildWindow(_ child: NSWindow, ordered place: NSWindow.OrderingMode) {
+        guard host != nil else { super.addChildWindow(child, ordered: place); return }
+        browserWindow?.addChildWindow(child, ordered: place)
+        PeekChildWindows.set(self, for: child)
+    }
+    override func removeChildWindow(_ child: NSWindow) {
+        guard host != nil else { super.removeChildWindow(child); return }
+        browserWindow?.removeChildWindow(child)
+        PeekChildWindows.set(nil, for: child)
+    }
+    override func convertToScreen(_ rect: NSRect) -> NSRect { host == nil ? super.convertToScreen(rect) : browserWindow?.convertToScreen(rect) ?? rect }
+    override func convertFromScreen(_ rect: NSRect) -> NSRect { host == nil ? super.convertFromScreen(rect) : browserWindow?.convertFromScreen(rect) ?? rect }
+    override func convertPoint(toScreen point: NSPoint) -> NSPoint { host == nil ? super.convertPoint(toScreen: point) : browserWindow?.convertPoint(toScreen: point) ?? point }
+    override func convertPoint(fromScreen point: NSPoint) -> NSPoint { host == nil ? super.convertPoint(fromScreen: point) : browserWindow?.convertPoint(fromScreen: point) ?? point }
+    override var isOnActiveSpace: Bool { host == nil ? super.isOnActiveSpace : browserWindow?.isOnActiveSpace ?? false }
+    override var screen: NSScreen? { host == nil ? super.screen : browserWindow?.screen }
+    override var backingScaleFactor: CGFloat { host == nil ? super.backingScaleFactor : browserWindow?.backingScaleFactor ?? 2 }
+    override var occlusionState: NSWindow.OcclusionState { host == nil ? super.occlusionState : browserWindow?.occlusionState ?? [] }
+    override var isKeyWindow: Bool { host == nil ? super.isKeyWindow : browserWindow?.isKeyWindow == true && holdsFirstResponder }
+    override var firstResponder: NSResponder? { host == nil ? super.firstResponder : holdsFirstResponder ? browserWindow?.firstResponder : nil }
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        guard let host else { return super.makeFirstResponder(responder) }
+        return browserWindow?.makeFirstResponder(responder ?? host) ?? false
+    }
+    override func beginSheet(_ sheet: NSWindow, completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {
+        guard host != nil, let browserWindow else { super.beginSheet(sheet, completionHandler: handler); return }
+        browserWindow.beginSheet(sheet, completionHandler: handler)
+    }
+    override var attachedSheet: NSWindow? { host == nil ? super.attachedSheet : browserWindow?.attachedSheet }
+
+    private var holdsFirstResponder: Bool {
+        guard let host, let view = browserWindow?.firstResponder as? NSView else { return false }
+        // Its find bar, in the card too, has keys of its own, as the bar's panel does.
+        return view.isDescendant(of: host) && PeekInWindowHost.around(view) === host
+    }
+    /// The card has the browser window's keys until its page takes them.
+    private func takeKeysInWindow() {
+        guard let host, !isParked, !holdsFirstResponder else { return }
+        browserWindow?.makeFirstResponder(host)
+    }
+    override func makeKey() {
+        guard host != nil else { super.makeKey(); return }
+        guard canBecomeKey else { return }
+        browserWindow?.makeKey()
+        takeKeysInWindow()
+    }
+    override func orderFront(_ sender: Any?) {
+        guard let host, let browserWindow else { super.orderFront(sender); return }
+        host.attach(to: browserWindow)
+    }
+    override func orderFrontRegardless() {
+        guard let host, let browserWindow else { super.orderFrontRegardless(); return }
+        host.attach(to: browserWindow)
+    }
+    override func orderOut(_ sender: Any?) {
+        guard let host else { super.orderOut(sender); return }
+        host.removeFromSuperview()
+    }
+
     override var canBecomeKey: Bool { !isParked && !CraWindow.stayBehindWhileComingForward }
     /// A Peek's card casts its shadow from the dim panel behind it (#2005): told when the card moves, shows or hides.
     var onCardChange: (() -> Void)?
-    override var alphaValue: CGFloat { didSet { onCardChange?() } }
+    override var alphaValue: CGFloat { didSet { host?.alphaValue = alphaValue; onCardChange?() } }
     override func setFrame(_ frameRect: NSRect, display flag: Bool) {
         super.setFrame(frameRect, display: flag)
+        host?.follow()
         onCardChange?()
     }
     /// A panel never becomes main; a titled window did, and the browser window's active look
@@ -454,6 +547,13 @@ final class LittleWindow: NSPanel {
     }
 
     override func makeKeyAndOrderFront(_ sender: Any?) {
+        if let host, let browserWindow {
+            host.attach(to: browserWindow)
+            guard canBecomeKey else { return }
+            browserWindow.makeKeyAndOrderFront(sender)
+            takeKeysInWindow()
+            return
+        }
         super.makeKeyAndOrderFront(sender)
         positionTrafficLights()
     }
