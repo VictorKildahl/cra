@@ -1,0 +1,5 @@
+#1979  Packages/CraCore/Tests/CraCoreTests/PageContextMenuActivationTests.swift::controlClickActivatesPageInsideCraOnly  4d3db632187e
+#1979  Packages/CraCore/Tests/CraCoreTests/PageContextMenuActivationTests.swift::nonContextMenuAndNonPagePressesDoNotActivate  193e0d77b439
+#1979  Packages/CraCore/Tests/CraCoreTests/PageContextMenuActivationTests.swift::rightClickOnPageActivatesItBeforeContextMenu  61b9eaf2beae
+#1979  Tests/PolicyTests.swift::pageContextMenuFocus  e0132677a809
+#1979  Tests/Scenarios/little-window-page-menu-reload.scenario  70ecabc38ef4

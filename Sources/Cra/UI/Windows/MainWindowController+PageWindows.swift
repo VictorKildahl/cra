@@ -480,6 +480,28 @@ extension MainWindowController {
         if let host = rt.hostWindow { ChromiumPageFocus.focus(host) } else { rt.browser.setFocused(true) }
     }
 
+    /// Focuses an inactive browser window's or unfocused split pane's Chromium page before AppKit delivers a
+    /// context-menu press (`PageContextMenuActivation`, #1979).
+    func activatePageForContextMenu(_ event: NSEvent) {
+        guard PageContextMenuFocus.isContextMenuEvent(event), let window else { return }
+        // Never steal keys from a panel hanging from this window (the command bar, the find bar, a Peek).
+        if let key = NSApp.keyWindow, key !== window, !EmbeddedPages.isHost(key), key.parent === window { return }
+        let pages = browsers.visibleTabIDs.compactMap { id in
+            browsers.runtime(for: id).map { (id: id, view: $0.browser.containerView) }
+        }
+        let broughtForward = !TestGesture.posted(event) && PageFirstClickPatch.bringsCraForward(event)
+        guard let tabID = PageContextMenuFocus.targetPage(for: event, in: window,
+                                                          broughtCraForward: broughtForward,
+                                                          pages: pages),
+              !(window.isKeyWindow && tabID == browsers.visibleTabID),
+              let rt = browsers.runtime(for: tabID),
+              rt.hostWindow == nil, rt.browser.isMember(of: CraBrowser.self),
+              rt.browser.containerView.window === window else { return }
+        window.makeKey()
+        if let render = EmbeddedPages.renderView(in: rt.browser.containerView) { window.makeFirstResponder(render) }
+        rt.browser.setFocused(true)
+    }
+
     /// Diagnostic log shared with the bridge: `defaults write dk.kildahl.cra devToolsLog -bool YES`.
     private static let devToolsLogEnabled = UserDefaults.standard.bool(forKey: "devToolsLog")
     private func devToolsLog(_ message: @autoclosure () -> String) {
