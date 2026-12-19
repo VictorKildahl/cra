@@ -10609,7 +10609,8 @@ enum StoreTests {
     /// puts the keys in it without changing the window's tab or space, and unpinned it shows as a tab picked.
     @MainActor
     private static func sideTabStaysBesideEveryTab() {
-        let store = AppComposition(clock: ManualScheduler()).store
+        let clock = ManualScheduler()
+        let store = AppComposition(clock: clock).store
         let sid = store.createSpace(title: "Side", emoji: "📌").id
         let main = store.activeWindowID
         let video = store.createTab(url: "https://example.com/video", in: sid, window: main)
@@ -10651,6 +10652,12 @@ enum StoreTests {
         expect(store.window(main).sideTab == SideTab(tabID: new.id, side: .right, width: 512),
                "another tab pinned takes the place, on its side, at the column's width")
         expect(store.selectedTabID(window: main) != new.id, "the window no longer shows the tab it pinned")
+
+        // On screen all day beside the window's tabs, it is no idle Today tab.
+        expect(!store.todayClearing(sid, playing: [], windowID: main).contains(new.id), "Clear keeps the side tab")
+        clock.advance(by: 13 * 3600)
+        store.runAutoArchive()
+        expect(store.item(new.id) != nil && store.window(main).sideTab?.tabID == new.id, "and so does auto-archive")
 
         store.unpinSideTab(window: main, show: true)
         expect(store.window(main).sideTab == nil && store.selectedTabID(window: main) == new.id, "unpinned, it shows as a tab picked")

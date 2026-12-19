@@ -108,7 +108,7 @@ final class ShellView: NSView {
     var onSideTabWidthChange: ((CGFloat) -> Void)?
     var onSideTabResizeBegan: (() -> Void)?
     /// Every card: the panes', then the side tab's.
-    private var allCards: [PaneCardView] { paneCards + (sideCard.map { [$0] } ?? []) }
+    var allCards: [PaneCardView] { paneCards + (sideCard.map { [$0] } ?? []) }
     /// Keeps embedded page views that no pane shows right now.
     let parkingView = NSView()
     /// DevTools dock on the right of the focused page, like Chrome's default.
@@ -964,7 +964,10 @@ final class ShellView: NSView {
     private func dragSideTab(_ delta: CGFloat) {
         guard let start = sideTabDragStart else { return }
         // Dragged toward the panes, the column grows.
-        sideTabWidth = max(CGFloat(SideTabLayout.minimumWidth), start + (sideTabSide == .left ? delta : -delta))
+        // Within the limits as drawn, so a drag past them stores no overshoot to drag back through.
+        let area = sidePanelArea(in: contentContainer.bounds).width
+        sideTabWidth = CGFloat(SideTabLayout.clamp(Double(start + (sideTabSide == .left ? delta : -delta)), container: Double(area),
+                                                   gap: Double(SplitPaneLayout.Constants.gap), pages: sidePanelPageMinimum))
         layoutContentChildren()
     }
 

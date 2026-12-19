@@ -4145,7 +4145,8 @@ extension SidebarStore {
     }
 
     private func clearSelections(_ sid: UUID, window: UUID) -> (active: UUID?, all: Set<UUID>, others: Set<UUID>) {
-        let others = Set(prefs.windows.filter { $0.id != window }.compactMap { $0.selectedTabPerSpace[sid] })
+        // Every window's side tab (SideTab) stays, as another window's open tab does.
+        let others = Set(prefs.windows.filter { $0.id != window }.compactMap { $0.selectedTabPerSpace[sid] } + prefs.windows.compactMap(\.sideTab?.tabID))
         let active = selectedTabID(in: sid, window: window)
         return (active, active.map { others.union([$0]) } ?? others, others)
     }
@@ -4159,7 +4160,8 @@ extension SidebarStore {
     func runAutoArchive() -> Int {
         var count = 0
         for space in orderedSpaces {
-            let selected = Set(prefs.windows.compactMap { $0.selectedTabPerSpace[space.id] })
+            // A side tab (SideTab) is on screen too, beside every tab of its window.
+            let selected = Set(prefs.windows.compactMap { $0.selectedTabPerSpace[space.id] } + prefs.windows.compactMap(\.sideTab?.tabID))
             let today = tabs(under: space.todayContainerID).map { AutoArchive.Tab(id: $0.id, lastActive: $0.tab?.timeLastActiveAt ?? $0.createdAt) }
             let due = AutoArchive.due(today, selected: selected, choice: settings.autoArchive(profileID: space.profileID), now: clock.now)
             if !isIncognito(space: space.id) { count += due.filter { items[$0]?.isEmptyTab == false }.count }

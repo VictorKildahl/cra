@@ -92,6 +92,10 @@ extension AppDelegate {
                 guard let id = side?.tabID, let card = main.shell.sideCard, let w = main.window,
                       let rt = main.browsers.runtime(for: id) else { return "-" }
                 let column = card.convert(card.bounds, to: nil).insetBy(dx: -1, dy: -1)
+                // Embedded (the default), the page's views are in the card; else its window lies over the column.
+                if let host = rt.hostWindow, EmbeddedPages.isEnabled {
+                    return EmbeddedPages.pageViews(of: host)?.last.map { $0.isDescendant(of: card) && !$0.isHiddenOrHasHiddenAncestor } == true ? "1" : "0"
+                }
                 if let host = rt.hostWindow { return host.isVisible && column.contains(w.convertFromScreen(host.frame)) ? "1" : "0" }
                 let v = rt.browser.containerView
                 return v.isDescendant(of: card) && !v.isHiddenOrHasHiddenAncestor && column.contains(v.convert(v.bounds, to: nil)) ? "1" : "0"

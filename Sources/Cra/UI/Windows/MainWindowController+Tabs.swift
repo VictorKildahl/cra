@@ -224,6 +224,8 @@ extension MainWindowController {
     func closeTab(_ id: UUID, fromItsMenu: Bool = false, asking: Bool = false, commandW: Bool = false,
                   audibleWhenAsked: Bool? = nil) {
         guard let item = store.item(id), item.isTab else { return }
+        // The side tab (SideTab) closes as a tab of its own: unpinned first, so the window's own tab is the one shown and kept.
+        if store.window(windowID).sideTab?.tabID == id { store.unpinSideTab(window: windowID, show: false) }
         if asking {
             let audible = isAudible(id)
             if askPagesBeforeClosing(pagesClosing(id, fromItsMenu: fromItsMenu), then: { window in
@@ -394,6 +396,7 @@ extension MainWindowController {
     /// tab shown before that is still loaded, else to none. A page that asks before it closes isn't asked (Zen doesn't).
     func unloadTab(_ id: UUID) {
         guard store.item(id)?.isTab == true else { return }
+        if store.window(windowID).sideTab?.tabID == id { store.unpinSideTab(window: windowID, show: false) }
         let panes = store.paneTabIDs(for: id)
         let holders = app.mainWindows.filter { w in panes.contains { w.browsers.runtime(for: $0) != nil } }
         guard !holders.isEmpty else { return }

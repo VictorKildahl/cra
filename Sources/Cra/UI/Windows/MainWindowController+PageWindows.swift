@@ -370,7 +370,7 @@ extension MainWindowController {
         if browsers.devToolsViews[id]?.window != nil, let cv = w.contentView {
             EmbeddedPages.unmarkHost(w)
             target = cv
-        } else if let card = shell.paneCards.first(where: { $0.tabID == id }) {
+        } else if let card = shell.card(for: id) {
             EmbeddedPages.markHost(w)
             target = card.webArea
         } else {
@@ -380,7 +380,7 @@ extension MainWindowController {
         if views.contains(where: { $0.superview !== target }) {
             for v in views { target.addSubview(v) }
         }
-        let bounds = shell.paneCards.first { $0.webArea === target }?.pageBounds ?? target.bounds
+        let bounds = shell.allCards.first { $0.webArea === target }?.pageBounds ?? target.bounds
         EmbeddedPages.place(views, in: bounds)
         if embedFocusTab == id { focusEmbeddedPage(id) }
     }
@@ -421,7 +421,7 @@ extension MainWindowController {
         guard let host = browsers.visibleRuntime?.hostWindow, let views = EmbeddedPages.pageViews(of: host),
               let compositor = views.first, let page = views.last, let area = page.superview else { return "page view insets: no page" }
         pageInsetsReadouts += 1
-        if let card = shell.paneCards.first(where: { $0.webArea === area }) {
+        if let card = shell.allCards.first(where: { $0.webArea === area }) {
             card.needsLayout = true
             card.layoutSubtreeIfNeeded()
         }
@@ -652,7 +652,7 @@ extension MainWindowController {
     var pageCornerReadout: String {
         guard let window, let id = browsers.visibleTabID,
               let layer = browsers.runtime(for: id)?.hostWindow?.contentView?.layer
-                ?? shell.paneCards.first(where: { $0.tabID == id })?.layer
+                ?? shell.card(for: id)?.layer
         else { return "pageRound=- windowRound=- inside=-" }
         let windowRound = window.styleMask.contains(.fullScreen) ? 0 : LittleWindow.cornerRadius(of: window)
         let card = shell.contentContainer.frame
@@ -1033,7 +1033,7 @@ extension MainWindowController {
     /// The engine's docked frontends in their panes' cards, under the pages, which go where each left room; a card
     /// whose tab has none docked (closed, undocked, another tab now) lets go of the one it had.
     private func syncEmbeddedDevTools() {
-        for card in shell.paneCards {
+        for card in shell.allCards {
             let id = card.tabID
             let rt = browsers.runtime(for: id)
             let docked = browsers.visibleTabIDs.contains(id) && EmbeddedDevTools.applies(to: rt?.browser)

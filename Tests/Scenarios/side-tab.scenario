@@ -2,7 +2,7 @@
 # Left Side in a split pane's menu takes the pane out of its split into a column on the window's left, with its page in
 # it. The window shows the split's other pane beside it, ⌘T's page goes there too, and its row puts the keys in it
 # without changing the window's tab or space. Another space's tabs show beside it. Its bar's menu unpins it, and it
-# shows as a tab picked. Settings ▸ Links ▸ "Pin tabs to the side of the window", off by default, adds the rows.
+# shows as a tab picked; ⌘W on it closes it alone. Settings ▸ Links ▸ "Pin tabs to the side of the window", off by default, adds the rows.
 budget rss=900 stalls50=10 perfcpu=0.2
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
 
@@ -57,3 +57,17 @@ cra://debug?paneSplitMenu=right&pane=n=right&run=Pin to Right Side
 wait 1
 cra://debug?sideTab=right
 expect-log side tab right: side=right column=\d+,0 420x\d+ panes=0,0 \d+x\d+ focused=0 tab=\S+n=right .*pages=2 pageInColumn=1$
+
+# ⌘W with the keys in it closes the side tab alone: the window keeps its tab.
+cra://debug?selectTab=n=right
+wait 1
+# The first ⌘W closes the command bar Add Split View left open (#497); the second closes the tab.
+cra://action/closeTab
+expect-log close tab: commandBar$
+cra://action/closeTab
+expect-log close tab: tab$
+wait 1
+cra://debug?sideTab=closed
+expect-log side tab closed: none$
+cra://debug?paneCards=closed
+expect-log pane cards closed: \d+x\d+ shown$

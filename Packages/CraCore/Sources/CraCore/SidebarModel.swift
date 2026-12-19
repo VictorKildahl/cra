@@ -1538,7 +1538,7 @@ extension AppSettings {
         openLinksInForeground = try c.decodeIfPresent(Bool.self, forKey: .openLinksInForeground) ?? false
         splitMorePanes = try c.decodeIfPresent(Bool.self, forKey: .splitMorePanes) ?? false
         splitGrid = try c.decodeIfPresent(Bool.self, forKey: .splitGrid) ?? false
-        sideTabs = (try? c.decodeIfPresent(Bool.self, forKey: .sideTabs)) ?? false
+        sideTabs = try c.decodeIfPresent(Bool.self, forKey: .sideTabs) ?? false
         if try c.decodeIfPresent(Bool.self, forKey: .splitStacksDefaultMigrated) == true {
             splitStacks = try c.decodeIfPresent(Bool.self, forKey: .splitStacks) ?? true
         }

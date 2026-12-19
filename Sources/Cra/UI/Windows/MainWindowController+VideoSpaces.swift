@@ -85,7 +85,7 @@ extension MainWindowController {
 
     /// Each card whose tab's page is in its own Space shows its blurred snapshot and the card over it.
     func syncVideoSpaceStandIns() {
-        for c in shell.paneCards {
+        for c in shell.allCards {
             let away = videoSpaceWindows[c.tabID] != nil
             if away, c.videoAway == nil {
                 let id = c.tabID

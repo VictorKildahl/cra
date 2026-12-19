@@ -1279,7 +1279,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Arc's "Add Split View" (⌃⇧=): a new empty pane opens after the focused
     /// one, with the command bar ready to fill it.
     func addSplitPane() {
-        guard let current = selectedTabID else { openCommandBar(.newTab); return }
+        // A split goes beside the side tab (SideTab), with the window's own tab, even while the side tab has the keys.
+        guard let current = store.selectedTabID(window: windowID) else { openCommandBar(.newTab); return }
         if store.paneTabIDs(for: current).count >= store.splitPaneLimit {
             showToast("Cannot Add New Pane")
             return
@@ -1294,7 +1295,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Add Right Split and Add Bottom Split (⇧⌘↑, ⇧⌘↓): a new empty pane beside the focused one, where a page dropped on
     /// that edge of it would go, with the command bar ready to fill it.
     func addSplitPane(on side: SplitDropProposal.Side) {
-        guard let current = selectedTabID else { openCommandBar(.newTab); return }
+        guard let current = store.selectedTabID(window: windowID) else { openCommandBar(.newTab); return }
         let panes = store.paneTabIDs(for: current)
         let orientation = store.splitContaining(current)?.split?.orientation ?? .horizontal
         guard let index = panes.firstIndex(of: current),
@@ -1341,7 +1342,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Arc's "Open in Split View" on a sidebar tab: that tab joins the open one in a split, as the
     /// command bar's split row does with a tab it lists.
     func openTabInSplit(_ id: UUID) {
-        guard let current = selectedTabID, current != id, store.item(current)?.isEmptyTab == false else { return }
+        guard let current = store.selectedTabID(window: windowID), current != id, store.item(current)?.isEmptyTab == false else { return }
         if store.paneTabIDs(for: current).contains(id) { store.selectTab(id, window: windowID); return }
         guard store.paneTabIDs(for: current).count < store.splitPaneLimit else { showToast("Cannot Add New Pane"); return }
         let split = store.splitContaining(current).map { sp in store.addToSplit(sp.id, tabID: id, at: nil); return store.item(sp.id) }

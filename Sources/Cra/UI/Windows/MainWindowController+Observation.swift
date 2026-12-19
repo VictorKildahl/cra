@@ -72,7 +72,7 @@ extension MainWindowController {
     /// Updates each visible pane card's scoped header override banner strictly for the rules affecting that tab.
     func syncHeaderOverrideBanners() {
         let svc = BrowserHeadersService.shared
-        for card in shell.paneCards {
+        for card in shell.allCards {
             let summary = isIncognito ? nil : svc.bannerSummary(forTab: card.tabID)
             let dismissed = summary.map { svc.isBannerDismissed(for: $0.ownerIDs) } ?? false
             if let owners = summary?.ownerIDs {
@@ -189,7 +189,7 @@ extension MainWindowController {
         let elsewhere = Set((panes + side).filter(showsElsewhere))
         let live = (panes + side).filter { !elsewhere.contains($0) }
         let liveFocus = selected.flatMap { elsewhere.contains($0) ? nil : $0 }
-        for c in shell.paneCards + [shell.sideCard].compactMap({ $0 }) {
+        for c in shell.allCards {
             c.showsElsewhere = elsewhere.contains(c.tabID)
             c.elsewhereSnapshot = c.showsElsewhere || c.videoAway != nil ? app.runtime(for: c.tabID)?.snapshot : nil
         }
@@ -797,7 +797,7 @@ extension MainWindowController {
 
     /// Each card blurred because another window has its page says so, with Show Here; a full-screen video's card wins.
     private func syncElsewhereStandIns() {
-        for c in shell.paneCards {
+        for c in shell.allCards {
             let wants = c.showsElsewhere && c.videoAway == nil
             if wants, c.elsewhereCard == nil {
                 c.elsewhereCard = NSHostingView(rootView: ElsewhereStandIn(showHere: { [weak self] in self?.showPageHere() }))

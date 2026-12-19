@@ -351,7 +351,6 @@ extension SettingsArt {
         }
     }
 
-    /// Four panes two by two.
     /// A page pinned in a column on the window's left, the tab beside it (SideTab).
     static var sideTabs: some View {
         let t = ArtTint.lemon
@@ -370,6 +369,7 @@ extension SettingsArt {
         }
     }
 
+    /// Four panes two by two.
     static var splitGrid: some View {
         let t = ArtTint.lemon
         return ArtCanvas(tint: t) {
