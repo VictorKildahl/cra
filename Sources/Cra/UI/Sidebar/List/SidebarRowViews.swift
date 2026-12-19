@@ -2597,9 +2597,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         refreshRegion()
     }
 
-    // Responsive tab titles: the shorter title the Mac's model wrote for this row's title, while the row shows it,
-    // and the title's width with the pointer off the row.
-    private var responsiveTitle: (title: String, text: String)?
+    // Responsive tab titles: the title's width with the pointer off the row.
     private var responsiveWidth: CGFloat = 0
 
     /// Responsive tab titles: the model's shorter title when the page's title does not fit the row
@@ -2611,15 +2609,13 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         let width = responsiveWidth
         guard !m.customTitle, !m.editing, width > 0 else {
             ResponsiveTitles.shared.forget(self)
-            responsiveTitle = nil
             if titleLabel.stringValue != m.title { titleLabel.stringValue = m.title }
             return
         }
-        let shown = responsiveTitle?.title == m.title ? responsiveTitle?.text : nil
-        let text = ResponsiveTitles.shared.title(for: m.title, width: width, font: font, shown: shown, row: self) { [weak self] in
-            self?.refreshResponsiveTitle()
+        let text = ResponsiveTitles.shared.title(for: m.title, width: width, font: font, row: self) { [weak self] text in
+            guard let self, titleLabel.stringValue != text else { return }
+            titleLabel.stringValue = text
         }
-        responsiveTitle = text == m.title ? nil : (m.title, text)
         if titleLabel.stringValue != text { titleLabel.stringValue = text }
     }
 
