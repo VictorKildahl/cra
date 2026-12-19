@@ -158,4 +158,20 @@ public enum MCPInputPlan {
         text.count <= textLimit && text.utf8.count <= 100_000
             && !text.unicodeScalars.contains { $0.value < 32 && $0.value != 10 || $0.value == 127 }
     }
+
+    /// Whether `prepare()` needs `DOM.scrollIntoViewIfNeeded` and the 2-frame settle wait.
+    /// When the element is already fully in the viewport with a valid hit point, scrolling is a no-op.
+    public static func needsScrollIntoView(scrollRequested: Bool, inViewport: Bool, hasHitPoint: Bool) -> Bool {
+        scrollRequested && !(inViewport && hasHitPoint)
+    }
+
+    /// Whether an already-computed inspection hit point can be reused directly by `move()`/`click()`.
+    public static func canReusePreparedHitPoint(hasHitPoint: Bool, covered: Bool) -> Bool {
+        hasHitPoint && !covered
+    }
+
+    /// Whether `page_fill` needs to dispatch `Cmd+A` and `Backspace` before typing/inserting text.
+    public static func needsClearBeforeFill(existingValue: String) -> Bool {
+        !existingValue.isEmpty
+    }
 }
