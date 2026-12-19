@@ -929,11 +929,12 @@ extension AppDelegate {
         // "reorder <label>: ticks=<n> places=<…>" (#883). apply=1 drops it on the last place;
         // option=1 as with ⌥ held, which copies a tab there (#1067). keep=1 holds it over the last place, drawn as a drag
         // over it is, until dragDrop=<label> lets go there: "drag drop <label>: <place>|none|nothing kept".
-        // dragGap=<label>: "drag gap <label>: gap <pitch> d<depth> after <row> before <row> moved=<row><dy>,…
+        // dragGap=<label>: "drag gap <label>: gap <pitch>|pin box d<depth> after <row> before <row> moved=<row><dy>,…
         // [box=<folder> <h> <color> slide=<s>] float=l<left> r<right> h<height> [fill=<fill> [stack=<count> cards=<n>
         // badge=red|clear|other [title="<words>"]] [key=row|icon|rows=<drawn>/<rows> kept=<views>]] line=none" for Dia's gap
-        // on Open folders on cards, or "none line=shown|none". stack= is picked tabs' stack with their count, and title= the
-        // words its row shows in its title's place.
+        // on Open folders on cards ("pin box": an empty Pinned's Drop to Pin takes the drop, and no gap opens), or "none
+        // line=shown|none". stack= is picked tabs' stack with their count, and title= the words its row shows in its
+        // title's place.
         if let label = dict["dragDrop"] {
             CraLog.note("drag drop \(label): \(SpaceListView.debugDropKept(ui: main.sidebarUI))")
             return true

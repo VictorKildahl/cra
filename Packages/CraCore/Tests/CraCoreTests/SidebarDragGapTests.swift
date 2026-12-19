@@ -168,9 +168,10 @@ struct SidebarDragGapTests {
     }
 
     /// A tab dragged into an empty section opens the gap in that section, where its first row will go: an empty Today
-    /// after the divider and the New Tab row that leads it, an empty Pinned at the top, above its Drop to Pin row.
-    /// Neither section has a row of its own, so with no start the gap stayed where the tab was, in the other section,
-    /// while the empty one lit up and took the drop.
+    /// after the divider and the New Tab row that leads it. Neither section has a row of its own, so with no start the
+    /// gap stayed where the tab was, in the other section, while the empty one lit up and took the drop. An empty
+    /// Pinned shows its Drop to Pin box there, and the box is the room: no gap opens. A gap above the box pushed it a
+    /// row down, and the drop, found on the rows at rest, then went to Today under a pointer that aimed at the box.
     @Test func anEmptySectionOpensTheGapWhereItsFirstRowWillGo() {
         let pinned = UUID()
         // Pinned: A, B; the divider; New Tab; Today empty. A goes to Today.
@@ -180,12 +181,13 @@ struct SidebarDragGapTests {
         guard let place else { return }
         #expect(Gap.order(count: list.count, lifted: Gap.lifted([a], rows: list), place: place) == [1, 2, 3, nil])
 
-        // Pinned empty, its Drop to Pin row at the top; the divider; New Tab; Today: C, D. D goes to Pinned.
-        let unpinned = rows([(nil, nil), (nil, nil), (nil, nil), (c, 0), (d, 0)])
+        // Pinned empty, its Drop to Pin box at the top; the divider; New Tab; Today: C, D. D goes to Pinned: it leaves
+        // Today, and the box takes it where the box stands, with no gap above it.
+        let unpinned = [Gap.Row(item: nil, depth: nil, box: true)] + rows([(nil, nil), (nil, nil), (c, 0), (d, 0)])
         let top = Gap.place(insertAt: 0, children: [], parent: pinned, rows: unpinned, start: 0)
-        #expect(top == Gap.Place(before: 0, depth: 0))
+        #expect(top == Gap.Place(before: 0, depth: 0, box: true))
         guard let top else { return }
-        #expect(Gap.order(count: unpinned.count, lifted: Gap.lifted([d], rows: unpinned), place: top) == [nil, 0, 1, 2, 3])
+        #expect(Gap.order(count: unpinned.count, lifted: Gap.lifted([d], rows: unpinned), place: top) == [0, 1, 2, 3])
 
         // A section with rows keeps the places its rows give; the start is for an empty one.
         #expect(Gap.place(insertAt: 1, children: [c, d], parent: today, rows: unpinned, start: 3) == Gap.Place(before: 4, depth: 0))
