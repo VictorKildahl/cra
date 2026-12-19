@@ -102,6 +102,7 @@ public enum BoostZap {
     public static let script = """
     (()=>{if(window.__craZap)return;
     \(BoostPicker.undoPageZoom)
+    \(BoostPicker.framesUnderPointer)
     const host=document.createElement('cra-zap'),root=host.attachShadow({mode:'closed'});
     host.style.cssText='all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none';
     // Built from elements: a page that requires Trusted Types (YouTube, Gmail, Google Meet) refuses HTML as a plain
@@ -199,10 +200,10 @@ public enum BoostZap {
     root.querySelector('.this').onclick=ev=>{ev.stopPropagation();if(held)zap(held.this)};
     rel.onclick=ev=>{ev.stopPropagation();if(held)zap(held.cands[held.idx].s)};
     root.querySelector('.cancel').onclick=ev=>{ev.stopPropagation();close()};
-    const move=ev=>{if(held||dimmed||ev.target===host)return;const t=ev.target;const e=page(t)?null:t;if(e!==over){over=e;draw()}};
+    const move=ev=>{if(held||dimmed||ev.target===host)return;const t=framed(ev);const e=page(t)?null:t;if(e!==over){over=e;draw()}};
     // Only the popover takes the pointer in the (closed) shadow root: what reaches the host is its.
     const block=ev=>{if(ev.target===host)return;ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation()};
-    const click=ev=>{if(ev.target===host)return;block(ev);const t=ev.target;if(page(t)||dimmed)return;
+    const click=ev=>{if(ev.target===host)return;block(ev);const t=framed(ev);if(page(t)||dimmed)return;
     if(held){close();return}const cs=cands(t);held={el:t,this:cs[0].s,cands:cs,idx:0};
     foot();rel.disabled=cs.length<2;draw()};
     let dimmed=false;
@@ -217,7 +218,7 @@ public enum BoostZap {
     dim(on){dimmed=!!on;dim.style.display=on?'block':'none';if(on)close()},
     stop(){for(const t of ['pointerdown','mousedown','pointerup','mouseup'])document.removeEventListener(t,block,true);
     document.removeEventListener('mousemove',move,true);document.removeEventListener('click',click,true);removeEventListener('scroll',draw,true);removeEventListener('resize',draw);
-    host.remove();tint.remove();delete window.__craZap}}})()
+    host.remove();tint.remove();framesOff.remove();delete window.__craZap}}})()
     """
 
     /// What the popover zapped since the last call, as a JSON array of selectors; "" for nothing.
