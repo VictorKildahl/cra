@@ -621,10 +621,11 @@ extension MainWindowController {
     private func offeredLibraryPage(_ page: LibraryPage) -> LibraryPage { LibraryPage.shown(page, incognito: isIncognito) }
 
     /// A sidebar swipe's tick: a page detent (`.alignment`) or the new-space ring filling or emptying (`.generic`).
-    /// Settings' "Haptic feedback when switching spaces" off, none (#1392).
+    /// Settings' "Haptic feedback when switching spaces" off, no page detents (#1392); the ring still taps (#2052).
     /// `lifted`: asked for once the fingers are off the trackpad, which then can't tap (#1392).
-    private func performSwipeHaptic(_ pattern: NSHapticFeedbackManager.FeedbackPattern = .alignment, lifted: Bool = false) {
-        guard store.settings.hapticFeedbackOnSpaceSwipe else { return }
+    private func performSwipeHaptic(_ pattern: NSHapticFeedbackManager.FeedbackPattern = .alignment, lifted: Bool = false,
+                                    kind: SidebarSwipeTickKind = .page) {
+        guard kind.plays(spaceSwitchHaptics: store.settings.hapticFeedbackOnSpaceSwipe) else { return }
         SidebarSwipeTick.count += 1
         if lifted { SidebarSwipeTick.lifted += 1 }
         NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
@@ -1204,7 +1205,7 @@ extension MainWindowController {
         let was = NewSpaceSwipe.isActivated(overscroll: sidebarUI.newSpacePull)
         let full = NewSpaceSwipe.isActivated(overscroll: overscroll)
         sidebarUI.newSpacePull = overscroll
-        if full != was { performSwipeHaptic(.generic) }
+        if full != was { performSwipeHaptic(.generic, kind: .newSpaceRing) }
         if !full { newSpaceFullSince = nil } else if newSpaceFullSince == nil { newSpaceFullSince = CACurrentMediaTime() }
     }
 

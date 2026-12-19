@@ -166,3 +166,13 @@ struct PageDetentHapticsTests {
         #expect(haptics.page == 0)
     }
 }
+
+@Suite struct SidebarSwipeTickKindTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2052"))
+    func theRingTapsWithSpaceSwitchHapticsOff() {
+        #expect(SidebarSwipeTickKind.page.plays(spaceSwitchHaptics: true))
+        #expect(!SidebarSwipeTickKind.page.plays(spaceSwitchHaptics: false), "#1392: switching spaces is silent")
+        #expect(SidebarSwipeTickKind.newSpaceRing.plays(spaceSwitchHaptics: true))
+        #expect(SidebarSwipeTickKind.newSpaceRing.plays(spaceSwitchHaptics: false), "the ring still says far enough")
+    }
+}

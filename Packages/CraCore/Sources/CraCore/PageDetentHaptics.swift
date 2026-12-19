@@ -117,3 +117,20 @@ public enum SpaceSwipeLanding {
         return pages.contains(step) ? step : 0
     }
 }
+
+/// A sidebar swipe's tick and Settings' "Haptic feedback when switching spaces" (#1392). Off, a swipe between spaces
+/// is silent, but the new-space ring still taps as it fills and empties: that tap says the pull has gone far enough to
+/// make a space, as Arc's does, and it comes while the fingers are surely on the trackpad (#2052).
+public enum SidebarSwipeTickKind: Sendable {
+    /// A page detent: a space, or the Library.
+    case page
+    /// The new-space ring past the last space filling or emptying.
+    case newSpaceRing
+
+    public func plays(spaceSwitchHaptics: Bool) -> Bool {
+        switch self {
+        case .page: spaceSwitchHaptics
+        case .newSpaceRing: true
+        }
+    }
+}
