@@ -196,7 +196,7 @@ enum MCPConnection {
             let reader = Reader()
             while let line = reader.next(fd) {
                 guard MCPCommandLine.isAnswer(line) else { continue }
-                let answer = MCPCommandLine.output(for: line, command: command, json: json)
+                let answer = MCPCommandLine.output(for: line, command: command, json: json, compact: invocation.compact)
                 var printed: [MCPCommandLine.Printed] = []
                 for output in answer.outputs {
                     switch output {
