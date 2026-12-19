@@ -313,8 +313,8 @@ extension BlockLists {
             let user = DesktopHidingRules.read(personalText, address: "", fetched: .distantPast)
             let sources = lists + [user]
             let lines = sources.flatMap(\.networkRules)
-            let useNetwork = ChromiumFilterLists.available && !lines.isEmpty
-            let hosts = useNetwork ? CustomBlocklist.merged([base] + sources.map(\.plainDomains)) : []
+            let hosts = ChromiumFilterLists.available ? CustomBlocklist.merged([base] + sources.map(\.plainDomains)) : []
+            let useNetwork = ChromiumFilterLists.available && (!lines.isEmpty || !hosts.isEmpty)
             let candidate = AcceptedFilters(domains: CustomBlocklist.merged([base] + sources.map(\.domains)),
                                             hiding: adRegions + builtInPageRules + sources.flatMap(\.hidingRules),
                                             rules: useNetwork ? DesktopNetworkRules.compile(domains: hosts, lines: lines) : [])
