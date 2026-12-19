@@ -43,8 +43,7 @@ NOTIFIER = '''  main_parts->AddParts(
           std::move(threads_ready_closure)));'''
 MAC = "chrome/browser/chrome_browser_main_mac.mm"
 # The bridge's Objective-C classes (CraEngine.h), which Cra's app links against: data, after every function.
-# CraEngineRuntime is exported under its runtime name, CraCEFRuntime (objc_runtime_name in CraEngine.h).
-CLASSES = ["CraApplication", "CraBrowser", "CraCEFRuntime", "CraDownloadInfo", "CraSSLStatus"]
+CLASSES = ["CraApplication", "CraBrowser", "CraDownloadInfo", "CraEngineRuntime", "CraSSLStatus"]
 OBJC = "".join(f"_OBJC_CLASS_$_{c}\n_OBJC_METACLASS_$_{c}\n" for c in CLASSES)
 HOOKS = [
     ("chrome/browser/chrome_browser_main.cc", NOTIFIER, NOTIFIER + '''

@@ -68,10 +68,23 @@ public enum BoostPicker {
     for(const e of els)e.style.zoom=k>0&&Math.abs(k-1)>1e-3?String(1/k):''};
     """
 
+    /// `framesOff` and `framed(ev)`: the pointer over a frame (an ad's iframe, an embed) belongs to the
+    /// frame's own document, so the page's listeners never saw it: nothing lit, and the click went to
+    /// the ad (#2050). While the tool is on, frames don't take the pointer (`framesOff`, removed on
+    /// stop), and `framed` gives back the frame under the pointer in place of what the event hit.
+    public static let framesUnderPointer = """
+    const frameTags='iframe,frame,embed,object',framesOff=document.createElement('style');
+    framesOff.textContent=frameTags+'{pointer-events:none!important}';document.documentElement.append(framesOff);
+    const framed=ev=>{const t=ev.target;if(!(t instanceof Element)||t.matches(frameTags))return t;let best=null,area=Infinity;
+    for(const f of t.querySelectorAll(frameTags)){const r=f.getBoundingClientRect(),a=r.width*r.height;
+    if(ev.clientX>=r.left&&ev.clientX<r.right&&ev.clientY>=r.top&&ev.clientY<r.bottom&&a<area){best=f;area=a}}return best||t};
+    """
+
     /// Turns the picker on (once per page).
     public static let script = """
     (()=>{if(window.__craPick)return;
     \(undoPageZoom)
+    \(framesUnderPointer)
     const esc=CSS.escape,ok=c=>/^[A-Za-z_-][\\w-]*$/.test(c)&&c.length<=32&&(c.match(/\\d/g)||[]).length<=2;
     const count=s=>{try{return document.querySelectorAll(s).length}catch(e){return 0}};
     const page=e=>!e||e===document.body||e===document.documentElement;
@@ -92,18 +105,18 @@ public enum BoostPicker {
     if(!all.includes(over))all.push(over);for(const el of all.slice(0,101)){const r=el.getBoundingClientRect(),d=document.createElement('div'),me=el===over;
     d.style.cssText='position:fixed;box-sizing:border-box;border-radius:3px;left:'+r.left+'px;top:'+r.top+'px;width:'+r.width+'px;height:'+r.height+'px;'+
     (me?'border:2px solid #ff6a3d;background:rgba(255,106,61,.18)':'border:1.5px dashed #ff6a3d;background:rgba(255,106,61,.08)');box.append(d)}};
-    const move=ev=>{if(held)return;const t=page(ev.target)?null:ev.target;if(t!==over){over=t;draw()}};
+    const move=ev=>{if(held)return;const f=framed(ev),t=page(f)?null:f;if(t!==over){over=t;draw()}};
     const stop=ev=>{if(ev.target===box||page(ev.target))return;ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation()};
-    const click=ev=>{stop(ev);if(held||page(ev.target))return;over=ev.target;draw();const [r,n]=relSel(over);
+    const click=ev=>{stop(ev);const t=framed(ev);if(held||page(t))return;over=t;draw();const [r,n]=relSel(over);
     held={this:thisSel(over),related:r,relatedCount:n,x:ev.clientX,y:ev.clientY,viewportWidth:innerWidth}};
     const redraw=()=>{if(over)draw()};
     for(const t of ['pointerdown','mousedown','pointerup','mouseup'])document.addEventListener(t,stop,true);
-    document.addEventListener('mouseover',move,true);document.addEventListener('click',click,true);addEventListener('scroll',redraw,true);
+    document.addEventListener('mouseover',move,true);document.addEventListener('mousemove',move,true);document.addEventListener('click',click,true);addEventListener('scroll',redraw,true);
     window.__craPick={take(){if(!held||shown===held)return '';shown=held;return JSON.stringify(held)},
     resume(){held=null;shown=null},
     stop(){for(const t of ['pointerdown','mousedown','pointerup','mouseup'])document.removeEventListener(t,stop,true);
-    document.removeEventListener('mouseover',move,true);document.removeEventListener('click',click,true);removeEventListener('scroll',redraw,true);
-    box.remove();delete window.__craPick}}})()
+    document.removeEventListener('mouseover',move,true);document.removeEventListener('mousemove',move,true);document.removeEventListener('click',click,true);removeEventListener('scroll',redraw,true);
+    box.remove();framesOff.remove();delete window.__craPick}}})()
     """
 
     /// The held click as JSON, once; "" when there's none.

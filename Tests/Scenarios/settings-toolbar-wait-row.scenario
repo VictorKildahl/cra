@@ -1,0 +1,12 @@
+# The toolbar reveal option only shows while the toolbar hides until needed, like Glass on active items only follows Liquid Glass.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "autoHideToolbar": false}
+cra://debug?windowSize=1200x800
+cra://debug?settingsPane=design/pages
+wait 1
+cra://debug?settingsRows=off&find=Hide the toolbar until you need it|Show the toolbar without waiting
+expect-log settings rows off: Hide the toolbar until you need it=shown, Show the toolbar without waiting=hidden
+cra://debug?autoHideToolbar=on
+wait 1
+cra://debug?settingsRows=on&find=Hide the toolbar until you need it|Show the toolbar without waiting
+expect-log settings rows on: Hide the toolbar until you need it=shown, Show the toolbar without waiting=shown
+cra://debug?autoHideToolbar=off

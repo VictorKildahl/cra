@@ -25,14 +25,38 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertIsNotNone(scenario, "ci.yml has no Scenario step")
         self.assertRegex(scenario, r"CRA_BUDGETS: report")
 
+    def test_a_crash_in_mains_scenario_fails_the_build(self):
+        # Engine -4 (pinned 67051cb13, 19 Dec 2026) crashed Cra at launch on the slower runners (a bookmarks CHECK) on
+        # every main commit for an hour, and CI stayed green: the Scenario step doesn't block (budgets stay notes).
+        ci = (ROOT / ".github/workflows/ci.yml").read_text()
+        scenario = step(ci, "Scenario")
+        self.assertIn("tee build/scenario.out", scenario)
+        crash = step(ci, "Cra didn't crash")
+        self.assertIsNotNone(crash, "ci.yml has no step that fails on a crash in the Scenario step")
+        self.assertNotIn("continue-on-error", crash)
+        self.assertIn("always()", crash)
+        self.assertIn("build/scenario.out", crash)
+        for line in ("Cra ended on signal", "crash report"):
+            self.assertIn(line, crash)
+        # The phrases are scenario.sh's own.
+        source = (ROOT / "scripts/scenario.sh").read_text() + (ROOT / "scripts/scenario-files.sh").read_text()
+        self.assertIn('problem "Cra ended on signal', source)
+        self.assertIn('problem "crash report', source)
 
-def needs(*paths, arch_code=""):
-    """What scripts/ci-changes.sh says a change to `paths` needs: {"app": bool, "ios": bool, "arch": bool}.
+
+def outputs(*paths, arch_code=""):
+    """Every line scripts/ci-changes.sh prints for a change to `paths`, as {name: raw value}.
     `arch_code` is a file whose diff touches #if arch(…), as the workflow finds it."""
     env = {**os.environ, "ARCH_CODE": arch_code}
     out = subprocess.run([str(ROOT / "scripts/ci-changes.sh")], input="".join(p + "\n" for p in paths),
                          capture_output=True, text=True, check=True, env=env).stdout
-    return {k: v == "true" for k, v in (line.split("=", 1) for line in out.split())}
+    return dict(line.split("=", 1) for line in out.splitlines())
+
+
+def needs(*paths, arch_code=""):
+    """Which macOS jobs a change to `paths` takes: {"app": bool, "ios": bool, "arch": bool}."""
+    out = outputs(*paths, arch_code=arch_code)
+    return {k: out[k] == "true" for k in ("app", "ios", "arch")}
 
 
 class CIChangesTests(unittest.TestCase):
@@ -87,6 +111,122 @@ class CIChangesTests(unittest.TestCase):
         # The non-blocking launch checks run on main, where a failure is seen, not on every pull request.
         for name in ("Smoke test", "Scenario"):
             self.assertRegex(step(ci, name), r"if: github.event_name != 'pull_request'")
+
+
+class PullRequestChecksTests(unittest.TestCase):
+    """What a pull request's own build runs that a contributor often can't: the scenarios it adds or changes (no engine
+    on their Mac) and the real-app MCP suites. On 19 Dec 2026 three contributor PRs reached review with a scenario never
+    run in Cra and three with MCP changes never run through mcp_*.py; each waited for an idle Mac here."""
+
+    def test_changed_scenarios_are_listed_by_name(self):
+        out = outputs("Tests/Scenarios/zap-ad-frame.scenario", "Tests/Scenarios/video-watch-on-play.scenario",
+                      "Sources/Cra/Services/PageScript.swift", "Tests/Scenarios/README.md")
+        self.assertEqual(out["scenarios"], "zap-ad-frame,video-watch-on-play")
+
+    def test_only_plain_scenario_names_are_listed(self):
+        # A name goes on a shell command line in the workflow: nothing but letters, digits, dot, dash and underscore.
+        out = outputs("Tests/Scenarios/a b.scenario", "Tests/Scenarios/$(x).scenario", "Tests/Scenarios/sub/c.scenario",
+                      "Tests/Scenarios/ok-1.scenario")
+        self.assertEqual(out["scenarios"], "ok-1")
+
+    def test_no_scenario_lists_nothing(self):
+        self.assertEqual(outputs("Sources/Cra/UI/PaneToolbarView.swift")["scenarios"], "")
+
+    def test_code_with_mapped_scenarios_runs_them(self):
+        # #2120 (19 Dec 2026) moved the bundled block lists to declarativeNetRequest with CI green: no scenario changed,
+        # so none ran, and blocked-frame-collapses failed 2 runs in 4 here (an ad frame loaded before the rules applied).
+        out = outputs("Sources/Cra/Services/BlockLists.swift")
+        self.assertIn("blocked-frame-collapses", out["scenarios"].split(","))
+        self.assertIn("blocked-request-fails", out["scenarios"].split(","))
+
+    def test_mapped_and_changed_scenarios_are_listed_once(self):
+        out = outputs("Tests/Scenarios/blocked-request-fails.scenario", "Sources/Cra/Services/BlockLists.swift",
+                      "Tests/Scenarios/zap-ad-frame.scenario")
+        names = out["scenarios"].split(",")
+        self.assertEqual(names[:2], ["blocked-request-fails", "zap-ad-frame"], "the changed ones first")
+        self.assertEqual(len(names), len(set(names)))
+        self.assertIn("blocked-frame-collapses", names)
+
+    def test_the_map_names_real_scenarios_and_valid_paths(self):
+        rows = [line.split("\t") for line in (ROOT / "Tests/scenario-paths.tsv").read_text().splitlines()
+                if line.strip() and not line.startswith("#")]
+        self.assertTrue(rows)
+        for row in rows:
+            with self.subTest(row=row):
+                self.assertEqual(len(row), 2, "a path pattern, a tab, then scenario names joined by commas")
+                re.compile(row[0])
+                for name in row[1].split(","):
+                    self.assertRegex(name, r"^[A-Za-z0-9._-]+$")
+                    self.assertTrue((ROOT / f"Tests/Scenarios/{name}.scenario").is_file(), name)
+
+    def test_mcp_code_runs_the_mcp_suites(self):
+        for path in ("Sources/Cra/Services/MCPServer.swift", "Sources/Cra/Services/MCPPage.swift",
+                     "Packages/CraCore/Sources/CraCore/MCPPeerCache.swift", "Sources/CraCLI/main.c", "Tests/mcp_cli.py"):
+            with self.subTest(path=path):
+                self.assertEqual(outputs(path)["mcp"], "true")
+        self.assertEqual(outputs("Sources/Cra/UI/PaneToolbarView.swift")["mcp"], "false")
+
+    def test_the_build_job_runs_them_on_pull_requests_without_blocking(self):
+        ci = (ROOT / ".github/workflows/ci.yml").read_text()
+        for name, gate in (("Changed scenarios", "needs.changes.outputs.scenarios != ''"),
+                           ("MCP suites", "needs.changes.outputs.mcp == 'true'")):
+            with self.subTest(step=name):
+                text = step(ci, name)
+                self.assertIsNotNone(text, f"ci.yml has no {name} step")
+                self.assertIn("github.event_name == 'pull_request'", text)
+                self.assertIn(gate, text)
+                # Not blocking until steady on GitHub's runners; the reviewer reads the step summary.
+                self.assertIn("continue-on-error: true", text)
+                self.assertIn("GITHUB_STEP_SUMMARY", text)
+        self.assertIn("scenarios: ${{ steps.diff.outputs.scenarios }}", ci)
+        self.assertIn("mcp: ${{ steps.diff.outputs.mcp }}", ci)
+
+
+def pull_request_base(expression, stale_base):
+    """What a ci.yml `${{ … }}` base expression gives on a pull_request run. `github.event.pull_request.base.sha` is
+    main's tip when the PR was opened or last pushed (`stale_base`); a `github.event_name == 'pull_request' && '<ref>'`
+    branch gives that ref."""
+    first = expression.split("||")[0]
+    if "github.event.pull_request.base.sha" in first:
+        return stale_base
+    match = re.search(r"github\.event_name == 'pull_request' && '([^']+)'", first)
+    return match.group(1) if match else None
+
+
+class PullRequestBaseTests(unittest.TestCase):
+    """CI checks out the PR merged into main as main is now. Measured from `pull_request.base.sha`, main's own commits
+    since the PR was opened counted as the PR's: #2112 (19 Dec 2026) ran home-page-site-hover, changed on main by
+    32ac86b78 after the PR's base, and the coverage gate measured main's lines as the PR's."""
+
+    def git(self, repo, *args):
+        return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, check=True).stdout
+
+    def test_a_pull_requests_changes_are_its_own_against_the_main_it_is_merged_into(self):
+        import tempfile
+        ci = (ROOT / ".github/workflows/ci.yml").read_text()
+        expressions = re.findall(r"BASE: \$\{\{ (.*?) \}\}", ci) + re.findall(r'coverage\.py --base "\$\{\{ (.*?) \}\}"', ci)
+        self.assertEqual(len(expressions), 2, "ci.yml's Files changed BASE and the coverage --base")
+        with tempfile.TemporaryDirectory() as repo:
+            env = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+            self.git(repo, "init", "-q", "-b", "main")
+            def commit(path, message):
+                Path(repo, path).parent.mkdir(parents=True, exist_ok=True)
+                Path(repo, path).write_text(message)
+                self.git(repo, "add", path)
+                self.git(repo, *env, "commit", "-q", "-m", message)
+            commit("README", "start")
+            opened = self.git(repo, "rev-parse", "HEAD").strip()
+            self.git(repo, "checkout", "-q", "-b", "pr")
+            commit("Tests/Scenarios/space-creation.scenario", "the PR's change")
+            self.git(repo, "checkout", "-q", "main")
+            commit("Tests/Scenarios/home-page-site-hover.scenario", "main moves on")
+            # actions/checkout on a pull_request checks out refs/pull/<n>/merge: the PR merged into main as it is now.
+            self.git(repo, *env, "merge", "-q", "--no-ff", "-m", "merge", "pr")
+            for expression in expressions:
+                base = pull_request_base(expression, opened)
+                self.assertIsNotNone(base, expression)
+                changed = self.git(repo, "diff", "--name-only", base, "HEAD").split()
+                self.assertEqual(changed, ["Tests/Scenarios/space-creation.scenario"], expression)
 
 
 if __name__ == "__main__":

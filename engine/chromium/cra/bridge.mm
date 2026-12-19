@@ -29,6 +29,7 @@
 #include "cra/page_protocol.h"
 #include "cra/permission_prompt.h"
 #include "cra/profile_prefs.h"
+#include "cra/sidebar_bookmarks.h"
 
 #include <fcntl.h>
 #include <objc/message.h>
@@ -63,6 +64,7 @@
 #include "base/version_info/version_info.h"
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/browser_process.h"
+#include "chrome/browser/download/download_prefs.h"
 #include "chrome/browser/external_protocol/external_protocol_handler.h"
 #include "chrome/browser/custom_handlers/protocol_handler_registry_factory.h"
 #include "components/custom_handlers/protocol_handler.h"
@@ -173,6 +175,7 @@
 #include "third_party/blink/public/common/input/web_input_event.h"
 #include "net/base/file_stream.h"
 #include "net/base/net_errors.h"
+#include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 #include "ui/base/base_window.h"
 #include "extensions/browser/view_type_utils.h"
 #include "extensions/common/mojom/context_type.mojom.h"
@@ -1363,6 +1366,15 @@ void DownloadPath(download::DownloadItem* item,
   }
   NSString* profile = browser && !browser.isIncognito ? browser.profilePath : nil;
   NSString* name = NS(suggested.BaseName().value());
+  // An extension's chrome.downloads.download names folders below the Downloads directory ("Folder/Sub/file.jpg",
+  // #1982): the app gets the path below Chrome's download folder, and saves in those folders below its own.
+  if (content::BrowserContext* context = content::DownloadItemUtils::GetBrowserContext(item)) {
+    base::FilePath relative;
+    if (DownloadPrefs::FromBrowserContext(context)->DownloadPath().AppendRelativePath(suggested, &relative) &&
+        !relative.empty()) {
+      name = NS(relative.value());
+    }
+  }
   __block base::OnceCallback<void(std::optional<base::FilePath>)> answer = std::move(done);
   g_download_destination_handler(profile, name.length ? name : @"download", ^(NSString* path) {
     if (answer) {
@@ -1695,7 +1707,11 @@ bool PageMenuCommand(content::WebContents* contents, const content::ContextMenuP
     case IDC_CONTENT_CONTEXT_INSPECTELEMENT:
       [page showDevToolsInspectingPoint:NSMakePoint(params.x, params.y)];
       return true;
+    // Chrome runs the rest. Some act on its Browser's active tab (Reload is chrome::Reload(GetBrowser())), which
+    // follows the page Cra focuses; a right-click leaves a window that isn't key as it is, so Reload in a Little
+    // Window on another display reloaded the browser window's page (#1979). The page right-clicked is the one.
     default:
+      [page makeChromeActiveTab];
       return false;
   }
 }
@@ -2311,6 +2327,55 @@ GURL LinkHandlerPage(content::WebContents* contents, const GURL& url) {
   return page.SchemeIsHTTPOrHTTPS() ? page : GURL();
 }
 
+// A click that opens a page in a Peek (GitHub #2103). Chromium counts a page a click on a link of the same site opened
+// as activated by that click, as a ⌘-clicked tab is, so its video may start with sound (YouTube's watch page autoplays).
+// A Peek loads the link afresh, as if typed, so its page had no click and its video stayed paused. The click, when it
+// carries over by Chromium's rule, waits here for the Peek's first load of that address (loadURL:), which the app makes
+// during the delegate's answer or just after it; a spare page or the filter lists' wait loads it a moment later.
+struct PeekClick {
+  GURL url;
+  base::TimeTicks at;
+};
+
+PeekClick& PendingPeekClick() {
+  static base::NoDestructor<PeekClick> click;
+  return *click;
+}
+
+// NavigationRequest's ShouldPropagateUserActivation: a click carries over from a page to the same host or the same
+// site, over http(s) only.
+bool ClickCarriesOver(const url::Origin& from, const GURL& to) {
+  if ((from.scheme() != "http" && from.scheme() != "https") || !to.SchemeIsHTTPOrHTTPS()) {
+    return false;
+  }
+  if (from.host() == to.host()) {
+    return true;
+  }
+  using net::registry_controlled_domains::GetDomainAndRegistry;
+  using net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES;
+  std::string from_site = GetDomainAndRegistry(from, INCLUDE_PRIVATE_REGISTRIES);
+  return !from_site.empty() && from_site == GetDomainAndRegistry(to, INCLUDE_PRIVATE_REGISTRIES);
+}
+
+// Before the app is asked whether `url` peeks: a click in `source`'s page that carries over waits for that load.
+void NotePeekClick(content::WebContents* source, const GURL& url, bool user_gesture) {
+  PendingPeekClick() = PeekClick();
+  if (user_gesture && ClickCarriesOver(source->GetPrimaryMainFrame()->GetLastCommittedOrigin(), url)) {
+    PendingPeekClick() = PeekClick{url, base::TimeTicks::Now()};
+  }
+}
+
+// The load of `url` a click waits for, once, within a few seconds of the click.
+bool TakePeekClick(const GURL& url) {
+  PeekClick& click = PendingPeekClick();
+  if (!click.url.is_valid() || click.url != url) {
+    return false;
+  }
+  bool fresh = base::TimeTicks::Now() - click.at < base::Seconds(5);
+  click = PeekClick();
+  return fresh;
+}
+
 // patches/cra-links.patch: a link a page of Cra's opens elsewhere than its own tab, in this order: another app's
 // address, a Little Window, a split pane, then a Peek for a clicked target=_blank link (Shift-click: Chrome's new
 // window). window.open with features (a sign-in pop-up) stays a pop-up. `keeps_opener`: a page window.open made
@@ -2345,12 +2410,19 @@ bool LinkOpen(content::WebContents* source,
   }
   bool peek_kind = disposition == WindowOpenDisposition::kNewForegroundTab ||
                    disposition == WindowOpenDisposition::kNewWindow;
-  return user_gesture && peek_kind &&
-         [page.delegate respondsToSelector:@selector(browser:opensPeekForURL:shiftClick:newTab:)] &&
-         [page.delegate browser:page
-                opensPeekForURL:url
-                     shiftClick:disposition == WindowOpenDisposition::kNewWindow
-                         newTab:disposition == WindowOpenDisposition::kNewForegroundTab];
+  if (!user_gesture || !peek_kind ||
+      ![page.delegate respondsToSelector:@selector(browser:opensPeekForURL:shiftClick:newTab:)]) {
+    return false;
+  }
+  NotePeekClick(source, gurl, user_gesture);
+  bool peeks = [page.delegate browser:page
+                      opensPeekForURL:url
+                           shiftClick:disposition == WindowOpenDisposition::kNewWindow
+                               newTab:disposition == WindowOpenDisposition::kNewForegroundTab];
+  if (!peeks) {
+    PendingPeekClick() = PeekClick();
+  }
+  return peeks;
 }
 
 // Another app's address, or Cra's cra-boost:, from a page of Cra's: Cra's app asks about it (AppLinkPrompt). cra:
@@ -2413,9 +2485,12 @@ class CraNavigationThrottle : public content::NavigationThrottle {
         !handle->GetWebContents()->GetController().IsInitialNavigation() &&
         ui::PageTransitionCoreTypeIs(transition, ui::PAGE_TRANSITION_LINK) &&
         !(transition & ui::PAGE_TRANSITION_FORWARD_BACK) &&
-        [page.delegate respondsToSelector:@selector(browser:opensPeekForURL:shiftClick:newTab:)] &&
-        [page.delegate browser:page opensPeekForURL:url shiftClick:NO newTab:NO]) {
-      return CANCEL_AND_IGNORE;
+        [page.delegate respondsToSelector:@selector(browser:opensPeekForURL:shiftClick:newTab:)]) {
+      NotePeekClick(handle->GetWebContents(), handle->GetURL(), true);
+      if ([page.delegate browser:page opensPeekForURL:url shiftClick:NO newTab:NO]) {
+        return CANCEL_AND_IGNORE;
+      }
+      PendingPeekClick() = PeekClick();
     }
     return HandsOff(handle, url) ? CANCEL_AND_IGNORE : PROCEED;
   }
@@ -2501,6 +2576,7 @@ void RunReadyBlocks() {
   StartDownloads(&ReportDownload);
   Strays().Start();
   StartProfilePrefs();
+  StartSidebarBookmarks();
   g_keep_alive = new ScopedKeepAlive(KeepAliveOrigin::APP_CONTROLLER, KeepAliveRestartOption::DISABLED);
   g_ready = true;
   NSArray<void (^)(void)>* blocks = g_ready_blocks;
@@ -3581,6 +3657,11 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
   }
   _filterWaitingURL = nil;
   params.transition_type = ui::PAGE_TRANSITION_TYPED;
+  // A Peek's page, which the click that opened it activates as it would the tab it would have opened (#2103).
+  if (cra::TakePeekClick(params.url)) {
+    params.has_user_gesture = true;
+    params.was_activated = blink::mojom::WasActivatedOption::kYes;
+  }
   // A new navigation, counted before Chrome ends the load still under way (which tells the app the page stopped
   // loading) and then starts this one: the app sees the new navigation's number first.
   ++_navigationStarts;
@@ -5061,6 +5142,9 @@ class HeldTaskRunner : public base::TaskRunner {
     @"IDC_CONTENT_CONTEXT_OPENLINKOFFTHERECORD" : @(IDC_CONTENT_CONTEXT_OPENLINKOFFTHERECORD),
     @"IDC_CONTENT_CONTEXT_COPYLINKLOCATION" : @(IDC_CONTENT_CONTEXT_COPYLINKLOCATION),
     @"IDC_CONTENT_CONTEXT_TRANSLATE" : @(IDC_CONTENT_CONTEXT_TRANSLATE),
+    @"IDC_RELOAD" : @(IDC_RELOAD),
+    @"IDC_BACK" : @(IDC_BACK),
+    @"IDC_FORWARD" : @(IDC_FORWARD),
   };
   NSNumber* command = commands[name];
   g_next_page_menu_command = command ? command.intValue : -1;
@@ -5287,6 +5371,18 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
                                  }
                                  cra::ImportHistory(loaded, database, query, done);
                                }));
+}
++ (void)setSidebarBookmarks:(NSArray<NSDictionary<NSString*, id>*>*)folders profilePath:(NSString*)profilePath {
+  if (!g_ready || g_quitting) {
+    return;
+  }
+  cra::SetSidebarBookmarks(ProfileDir(profilePath), folders ?: @[]);
+}
++ (NSString*)sidebarBookmarksOutlineForProfile:(NSString*)profilePath {
+  if (!g_ready || g_quitting) {
+    return nil;
+  }
+  return cra::SidebarBookmarksOutline(ProfileDir(profilePath));
 }
 + (BOOL)deleteHistoryURL:(NSString*)url profilePath:(NSString*)profilePath {
   Profile* profile = (!g_ready || g_quitting)

@@ -923,4 +923,138 @@ struct MCPCommandLineTests {
         #expect(MCPCommandLine.bridgeLaunch(arguments: ["Cra", "--other", "--mcp"]) == .notBridge)
     }
 
+    @Test func attachingNoticePreservesJSONResultAndPlainTextNotices() throws {
+        func replyLine(_ result: [String: Any]) throws -> Data {
+            try JSONSerialization.data(withJSONObject: MCPProtocol.result(id: 2, value: result))
+        }
+        func decode(_ text: String) throws -> [String: Any] {
+            try #require(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+        }
+
+        let notice1 = "Session header rule 'canary' expired."
+        let notice2 = "Session header rule 'beta' expired."
+
+        // 1. Success JSON result with notice: --json parses `result` as JSON object and keeps `structuredContent.notices`,
+        //    while plain text mode keeps the trailing notice text block.
+        let okWithNotice = MCPProtocol.attachingNotice(notice1, to: MCPProtocol.content(#"{"tabId":"T1"}"#))
+        let okLine = try replyLine(okWithNotice)
+
+        let okJSON = MCPCommandLine.output(for: okLine, command: .call("tab_open", arguments: "{}"), json: true)
+        #expect(!okJSON.failed && okJSON.outputs == [.text(#"{"tabId":"T1"}"#)])
+        let okEnvelope = try decode(MCPCommandLine.json(printed: [.text(#"{"tabId":"T1"}"#)], exit: .ok, structuredContent: okJSON.structuredContent))
+        #expect(okEnvelope["ok"] as? Bool == true)
+        #expect((okEnvelope["result"] as? [String: Any])?["tabId"] as? String == "T1")
+        #expect((okEnvelope["structuredContent"] as? [String: Any])?["notices"] as? [String] == [notice1])
+
+        let okPlain = MCPCommandLine.output(for: okLine, command: .call("tab_open", arguments: "{}"), json: false)
+        #expect(!okPlain.failed && okPlain.outputs == [.text(#"{"tabId":"T1"}"#), .text(notice1)])
+
+        // 2. Screenshot (image + JSON text) + notice: --json preserves image, parsed result dict, and notices.
+        let png = Data([0x89, 0x50, 0x4E, 0x47])
+        let shotBase: [String: Any] = [
+            "content": [
+                ["type": "image", "mimeType": "image/png", "data": png.base64EncodedString()],
+                ["type": "text", "text": #"{"width":800}"#],
+            ],
+            "isError": false,
+        ]
+        let shotLine = try replyLine(MCPProtocol.attachingNotice(notice1, to: shotBase))
+        let shotJSON = MCPCommandLine.output(for: shotLine, command: .call("page_screenshot", arguments: "{}"), json: true)
+        #expect(!shotJSON.failed && shotJSON.outputs == [.image(png, fileExtension: "png"), .text(#"{"width":800}"#)])
+        let shotEnvelope = try decode(MCPCommandLine.json(
+            printed: [.file("/tmp/cra-shot.png"), .text(#"{"width":800}"#)],
+            exit: .ok,
+            structuredContent: shotJSON.structuredContent
+        ))
+        #expect(shotEnvelope["images"] as? [String] == ["/tmp/cra-shot.png"])
+        #expect((shotEnvelope["result"] as? [String: Any])?["width"] as? Int == 800)
+        #expect((shotEnvelope["structuredContent"] as? [String: Any])?["notices"] as? [String] == [notice1])
+
+        // 3. Failure result with existing structuredContent + multiple consecutive notices:
+        //    preserves existing fields (`blocker`/`input`), strips both trailing notices in --json,
+        //    and keeps notices without duplication in plain text mode.
+        var failBase = MCPProtocol.content("Timed out waiting.", failed: true)
+        failBase["structuredContent"] = [
+            "blocker": ["kind": "login"],
+            "input": ["status": "not_dispatched", "dispatchAttempted": false],
+        ]
+        let failMulti = MCPProtocol.attachingNotice(notice2, to: MCPProtocol.attachingNotice(notice1, to: failBase))
+        let failLine = try replyLine(failMulti)
+
+        let failJSON = MCPCommandLine.output(for: failLine, command: .call("page_click", arguments: "{}"), json: true)
+        #expect(failJSON.failed && failJSON.outputs == [.text("Timed out waiting.")])
+        let failEnvelope = try decode(MCPCommandLine.json(printed: [.text("Timed out waiting.")], exit: .failed, structuredContent: failJSON.structuredContent))
+        #expect(failEnvelope["ok"] as? Bool == false && failEnvelope["error"] as? String == "Timed out waiting.")
+        let failSC = try #require(failEnvelope["structuredContent"] as? [String: Any])
+        #expect((failSC["blocker"] as? [String: Any])?["kind"] as? String == "login")
+        #expect((failSC["input"] as? [String: Any])?["status"] as? String == "not_dispatched")
+        #expect(failSC["notices"] as? [String] == [notice1, notice2])
+
+        let failPlain = MCPCommandLine.output(for: failLine, command: .call("page_click", arguments: "{}"), json: false)
+        #expect(failPlain.failed)
+        #expect(failPlain.outputs == [
+            .text("Timed out waiting."),
+            .text(notice1),
+            .text(notice2),
+            .text(#"blocker: {"kind":"login"}"#),
+        ])
+
+        // 4. Non-matching trailing text is never stripped when structuredContent.notices doesn't match the tail.
+        let mismatchLine = try replyLine([
+            "content": [["type": "text", "text": #"{"tabId":"T1"}"#], ["type": "text", "text": "actual trailing payload"]],
+            "isError": false,
+            "structuredContent": ["notices": [notice1]],
+        ])
+        let mismatchJSON = MCPCommandLine.output(for: mismatchLine, command: .call("page_batch", arguments: "{}"), json: true)
+        #expect(mismatchJSON.outputs == [.text(#"{"tabId":"T1"}"#), .text("actual trailing payload")])
+    }
+
+    @Test func doctorOutputPreservesStructuredFieldsOnJSONFailure() throws {
+        typealias D = MCPCommandLine.Doctor
+        func decode(_ text: String) throws -> [String: Any] {
+            try #require(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+        }
+
+        // Plain text mode returns text() and nil structuredContent.
+        let passed = D.diagnose(probe: .socketPresent, agentsOn: true, copies: .thisFolder)
+        let plainPassed = MCPCommandLine.doctorOutput(for: passed, json: false)
+        #expect(plainPassed.printed == [.text(passed.text())] && plainPassed.structuredContent == nil)
+
+        // --json success puts report.json() in result and keeps structuredContent nil.
+        let jsonPassed = MCPCommandLine.doctorOutput(for: passed, json: true)
+        #expect(jsonPassed.printed == [.text(passed.json())] && jsonPassed.structuredContent == nil)
+        let passedEnvelope = try decode(MCPCommandLine.json(printed: jsonPassed.printed, exit: passed.exit, structuredContent: jsonPassed.structuredContent))
+        #expect(passedEnvelope["ok"] as? Bool == true && passedEnvelope["structuredContent"] == nil)
+        #expect((passedEnvelope["result"] as? [String: Any])?["status"] as? String == "preflight_passed")
+
+        // --json failure keeps ok: false, code: "unreachable", error: errorMessage(), AND attaches structuredContent.
+        let failureReports: [(D.Report, String)] = [
+            (D.diagnose(probe: .missing, agentsOn: false, copies: MCPAgentLaunch.Copies.none), "disabled"),
+            (D.diagnose(probe: .missing, agentsOn: true, copies: MCPAgentLaunch.Copies.none), "not_running"),
+            (D.diagnose(probe: .permissionDenied("MCP socket permissions are too broad.")), "permission_denied"),
+            (D.diagnose(probe: .invalidEndpoint("regular file")), "invalid_endpoint"),
+        ]
+        for (report, expectedStatus) in failureReports {
+            #expect(report.exit == .unreachable)
+            let plain = MCPCommandLine.doctorOutput(for: report, json: false)
+            #expect(plain.printed == [.text(report.text())] && plain.structuredContent == nil)
+
+            let asJSON = MCPCommandLine.doctorOutput(for: report, json: true)
+            #expect(asJSON.printed == [.text(report.errorMessage())])
+            #expect(asJSON.structuredContent == report.json())
+
+            let envelope = try decode(MCPCommandLine.json(printed: asJSON.printed, exit: report.exit, structuredContent: asJSON.structuredContent))
+            #expect(envelope["ok"] as? Bool == false)
+            #expect(envelope["code"] as? String == "unreachable")
+            #expect(envelope["error"] as? String == report.errorMessage())
+            let sc = try #require(envelope["structuredContent"] as? [String: Any])
+            #expect(sc["status"] as? String == expectedStatus)
+            #expect(sc["summary"] as? String == report.summary)
+            #expect(sc["next"] as? String == report.next)
+            #expect(sc["passiveOnly"] as? Bool == true)
+            let notChecked = try #require(sc["notChecked"] as? [String])
+            #expect(Set(notChecked) == ["live_connection", "peer_identity", "authorization", "available_tools", "live_client_count"])
+        }
+    }
+
 }

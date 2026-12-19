@@ -25,6 +25,15 @@ public enum CommandBarRanking {
         return min(switches.lazy.filter { $0 > since }.count, 10)
     }
 
+    /// Drop switches that can no longer affect ranking, once when loading commandbar.json.
+    public static func pruneExpiredSwitches(in ranking: inout RankingData, now: Date) {
+        let since = now.addingTimeInterval(-switchWindow)
+        ranking.recentlySwitchedToTabs = ranking.recentlySwitchedToTabs.compactMapValues { dates in
+            let recent = dates.filter { $0 > since }
+            return recent.isEmpty ? nil : recent
+        }
+    }
+
     /// The `count` items with the latest `date`, latest first, ties in their given order: what sorting all
     /// of them and taking the first `count` gave, in one pass with no full sort.
     public static func mostRecent<T>(_ items: some Sequence<T>, count: Int, date: (T) -> Date) -> [T] {

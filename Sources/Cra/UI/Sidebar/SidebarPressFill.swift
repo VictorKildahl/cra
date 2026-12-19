@@ -46,7 +46,10 @@ final class SidebarPressFill {
 
     /// The backing layer keeps its anchor. Translate the transform so the button scales about its centre.
     static func scaleButton(_ layer: CALayer, pressed: Bool, animated: Bool) {
-        let scale = CGFloat(SidebarButtonPress.scale(pressed: pressed))
+        scaleButton(layer, to: CGFloat(SidebarButtonPress.scale(pressed: pressed)), animated: animated)
+    }
+
+    static func scaleButton(_ layer: CALayer, to scale: CGFloat, animated: Bool) {
         let x = (0.5 - layer.anchorPoint.x) * layer.bounds.width
         let y = (0.5 - layer.anchorPoint.y) * layer.bounds.height
         let target = CATransform3DMakeAffineTransform(

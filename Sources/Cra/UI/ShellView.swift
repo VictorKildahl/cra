@@ -51,47 +51,6 @@ final class ShellView: NSView {
     let resizeHandle = ResizeHandleView()
     /// The content area (card minus nothing): holds the pane cards and handles.
     let contentContainer = NSView()
-    /// A Peek fades the page above this fill, even where the material skips blur under an opaque card. The fill
-    /// is the card's own ground: it draws back with the card (#1826: it stayed the content area's full size, so
-    /// the card looked as large as ever and only the page inside it shrank).
-    private let peekGround = NSView()
-    private let peekGroundFill = CALayer()
-    private var peekGroundRelease: DispatchWorkItem?
-    var hasPeekGround: Bool { !peekGround.isHidden }
-
-    func setPeekGround(_ color: NSColor?, scale: CGSize = CGSize(width: 1, height: 1), spring: PeekControlLook.Spring?) {
-        peekGroundRelease?.cancel()
-        peekGroundRelease = nil
-        if let color {
-            peekGround.frame = contentContainer.frame
-            syncPeekGroundFill()
-            peekGroundFill.backgroundColor = color.withAlphaComponent(1).cgColor
-            peekGround.isHidden = false
-        } else if let spring {
-            let release = DispatchWorkItem { [weak self] in self?.peekGround.isHidden = true }
-            peekGroundRelease = release
-            DispatchQueue.main.asyncAfter(deadline: .now() + PeekTransition.settles(spring), execute: release)
-        } else {
-            peekGround.isHidden = true
-        }
-        PeekTransition.scaleBackdrop(peekGround, around: CGPoint(x: peekGround.bounds.midX, y: peekGround.bounds.midY),
-                                     to: scale, spring: spring)
-    }
-
-    private func syncPeekGroundFill(radius: CGFloat? = nil) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        peekGroundFill.frame = peekGround.bounds
-        peekGroundFill.cornerRadius = radius ?? paneCornerRadius
-        CATransaction.commit()
-    }
-
-    /// `cra://debug?peekShown`: how far the card's ground behind a Peek draws in at its sides and at its top and bottom,
-    /// e.g. "9.0,9.0" (#1826); nil without one.
-    var peekGroundInset: CGSize? {
-        guard hasPeekGround, let layer = peekGround.layer else { return nil }
-        return PeekTransition.inset(of: layer)
-    }
     /// Pane cards in pane order (one card, `noTabID`, when nothing is selected).
     private(set) var paneCards: [PaneCardView] = []
     private var handles: [SplitDraggerHandleView] = []
@@ -660,6 +619,8 @@ final class ShellView: NSView {
         vibrancy.appearance = NSAppearance(named: t.darkBlur ? .darkAqua : .aqua)
     }
     var statusVisible = false
+    /// The link preview shows the whole address: its strip runs the page's width (StatusBubbleStrip, `expanded`).
+    var statusExpanded = false
     /// The pane whose page has the link under the pointer: the link preview sits over it, not over the focused one (#1771).
     var statusPaneID: UUID?
     var findVisible = false
@@ -722,10 +683,6 @@ final class ShellView: NSView {
         vibrancyLift.isHidden = true
         addSubview(vibrancyLift)
         addSubview(backgroundHost)
-        peekGround.wantsLayer = true
-        peekGround.isHidden = true
-        peekGround.layer?.addSublayer(peekGroundFill)
-        addSubview(peekGround)
         contentContainer.wantsLayer = true
         contentContainer.layer?.backgroundColor = NSColor.clear.cgColor
         addSubview(contentContainer)
@@ -1662,7 +1619,6 @@ final class ShellView: NSView {
         }
         let contentFrame = f.content
         contentContainer.frame = contentFrame
-        if hasPeekGround { peekGround.frame = contentFrame; syncPeekGroundFill(radius: f.cornerRadius) }
         if sidebarSide == .right { (window as? CraWindow)?.positionTrafficLights() }
         placeLoadingIndicator(over: contentFrame)
         cardCornerRadius = f.cornerRadius
@@ -1796,7 +1752,8 @@ final class ShellView: NSView {
         if showDev, selfDock, let pr = frontendPageRect { webInContainer = contentContainer.convert(pr, from: nil) }
         let wb = overlayParent === contentContainer ? webInContainer : NSRect(origin: .zero, size: webInContainer.size)
         if overlayParent === contentContainer {
-            for h in [statusHost, findHost] where contentContainer.subviews.last !== h {
+            // A find bar in its own panel (CRA_FLAGS=sidebar=window, moveFindBar) stays there.
+            for h in [statusHost, findHost] where (h.superview == nil || h.superview === contentContainer) && contentContainer.subviews.last !== h {
                 contentContainer.addSubview(h, positioned: .above, relativeTo: nil)
             }
         }
@@ -1806,7 +1763,7 @@ final class ShellView: NSView {
         let statusInContainer = statusCard.map { contentContainer.convert($0.webArea.frame, from: $0) } ?? webInContainer
         let sb = overlayParent === contentContainer ? statusInContainer : NSRect(origin: .zero, size: statusInContainer.size)
         // In the overlay panel this fills it: the panel is just this strip of the page (#346).
-        statusHost.frame = StatusBubbleStrip.frame(inPage: sb)
+        statusHost.frame = StatusBubbleStrip.frame(inPage: sb, expanded: statusExpanded)
         if findHost.superview === overlayParent {
             let size = CraMetrics.findBarSize, inset = CraMetrics.findBarInset
             findHost.isHidden = !findVisible
@@ -1851,6 +1808,17 @@ final class ShellView: NSView {
         overlayParent = view
         statusHost.removeFromSuperview()
         view.addSubview(statusHost)
+        findHost.removeFromSuperview()
+        findHost.isHidden = false
+        findHost.autoresizingMask = [.width, .height]
+        findHost.frame = findBar.contentView!.bounds
+        findBar.contentView!.addSubview(findHost)
+        needsLayout = true
+    }
+
+    /// In the window (FloatingSidebarController.inWindow): only the find bar goes into its panel. The link preview stays over the
+    /// page in the window, where pages have lived since EmbeddedPages, so no strip of a window rides on the page for it.
+    func moveFindBar(to findBar: NSPanel) {
         findHost.removeFromSuperview()
         findHost.isHidden = false
         findHost.autoresizingMask = [.width, .height]
@@ -1984,7 +1952,6 @@ final class ShellView: NSView {
         let content = SidebarSlidePage.frame(from: s.fromContent, to: s.toContent, progress: p)
         if !sidebarDetached { sidebarHost.frame = SidebarSlidePage.frame(from: s.fromSidebar, to: s.toSidebar, progress: p) }
         contentContainer.frame = content
-        if hasPeekGround { peekGround.frame = content; syncPeekGroundFill() }
         loadingIndicator.frame = loadingIndicatorFrame(over: content)
         layoutContentChildren()
         (window as? CraWindow)?.positionTrafficLights()

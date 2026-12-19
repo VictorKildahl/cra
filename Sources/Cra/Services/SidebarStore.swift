@@ -291,8 +291,9 @@ extension SidebarStore {
             group.leave()
         }
         group.enter()
-        loadQueue.async {
+        loadQueue.async { [sessionStart] in
             loadedRanking = rankingStore.load(or: { RankingData() })
+            CommandBarRanking.pruneExpiredSwitches(in: &loadedRanking, now: sessionStart)
             group.leave()
         }
         group.enter()
@@ -849,6 +850,28 @@ extension SidebarStore {
         }
         walk(id)
         return out
+    }
+
+    /// Count of every tab under a container or folder without allocating intermediate arrays.
+    func tabCount(under id: UUID) -> Int {
+        guard let childIDs = items[id]?.children else { return 0 }
+        var total = 0
+        for childID in childIDs {
+            guard let c = items[childID] else { continue }
+            if c.isTab { total += 1 } else if c.isFolder || c.isSplit { total += tabCount(under: childID) }
+        }
+        return total
+    }
+
+    /// Whether a container or folder holds at least one tab, stopping at the first match.
+    func hasTabs(under id: UUID) -> Bool {
+        guard let childIDs = items[id]?.children else { return false }
+        for childID in childIDs {
+            guard let c = items[childID] else { continue }
+            if c.isTab { return true }
+            if (c.isFolder || c.isSplit), hasTabs(under: childID) { return true }
+        }
+        return false
     }
 
     func allTabs() -> [SidebarItem] { items.values.filter { $0.isTab } }
@@ -4548,7 +4571,7 @@ extension SidebarStore {
 
     func recordQuerySelection(query: String, url: String) {
         let q = query.lowercased().trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty, !window().isIncognito else { return }
+        guard !q.isEmpty, !window().isIncognito, ranking.queriesToSelected[q] != url else { return }
         ranking.queriesToSelected[q] = url
         if ranking.queriesToSelected.count > ImportedCommandBarPicks.cap {
             if let k = ranking.queriesToSelected.keys.first { ranking.queriesToSelected[k] = nil }

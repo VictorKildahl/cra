@@ -161,7 +161,7 @@ struct DesignSidebarPage: View {
                 SettingsCardDivider()
                 // Not in Arc: the open tab lit with a hairline and a glow (SelectedTabLook).
                 SettingsFeatureRow("Selected tab glow",
-                                   detail: "A light fill, bright edge and soft glow on the open tab.",
+                                   detail: "A bright edge and soft glow on the open tab.",
                                    picture: { SettingsArt.tabSize(store.settings.tabSize) },
                                    trailing: {
                                        Picker("Selected tab glow", selection: $store.settings.selectedTabGlow) {
@@ -299,11 +299,13 @@ struct DesignPagesPage: View {
                     SettingsSwitchRow("Hide the toolbar until you need it",
                                       detail: "The toolbar slides in when the pointer reaches the top.",
                                       isOn: $store.settings.autoHideToolbar) { SettingsArt.autoHideToolbar }
-                    SettingsCardDivider()
-                    // Not in Arc (#404): the same edge and strip, without the pause (ToolbarAutoHide.revealWait).
-                    SettingsSwitchRow("Show the toolbar without waiting",
-                                      detail: "The hidden toolbar slides in without a pause.",
-                                      isOn: $store.settings.revealToolbarAtOnce) { SettingsArt.autoHideToolbar }
+                    if store.settings.autoHideToolbar {
+                        SettingsCardDivider()
+                        // Not in Arc (#404): the same edge and strip, without the pause (ToolbarAutoHide.revealWait).
+                        SettingsSwitchRow("Show the toolbar without waiting",
+                                          detail: "The hidden toolbar slides in without a pause.",
+                                          isOn: $store.settings.revealToolbarAtOnce) { SettingsArt.autoHideToolbar }
+                    }
                 }
                 SettingsCardDivider()
                 // Discussion #751, not in Arc: Chromium darkens pages with no dark look of their own (DarkWebsites).

@@ -23,6 +23,7 @@ enum PolicyTests {
         sidebarWheel()
         sidebarPenPan()
         sidebarShiftWheel()
+        pageContextMenuFocus()
         featureFlags()
         try mediaFolderScan()
         liveScheduler()
@@ -388,11 +389,15 @@ enum PolicyTests {
         expect(FeatureFlags(parsing: "x=1&backdrop=material&y").backdrop == .material, "other keys around it are ignored")
         expect(FeatureFlags(parsing: "backdrop=glass").backdrop == .layer && FeatureFlags(parsing: "backdrop").backdrop == .layer,
                "an unknown value or a bare key keeps the default")
-        expect(FeatureFlags(parsing: "backdrop=material").summary == "backdrop=material sidebarSlide=live", "the log line names the paths")
+        expect(FeatureFlags(parsing: "backdrop=material").summary == "backdrop=material sidebarSlide=live sidebar=panels", "the log line names the paths")
         // #613: ⌘S resizes the page as the sidebar slides, as Arc does; frozen keeps #317's page sized up front.
         expect(FeatureFlags(parsing: "").sidebarSlide == .live, "the sidebar's slide resizes the page live by default (Arc's)")
         expect(FeatureFlags(parsing: "sidebarSlide=frozen&backdrop=material").sidebarSlide == .frozen, "CRA_FLAGS picks the frozen slide")
         expect(FeatureFlags(parsing: "sidebarSlide=fast").sidebarSlide == .live, "an unknown slide keeps the default")
+        // #1927: the floating sidebar in the browser window instead of its panels, off by default.
+        expect(FeatureFlags(parsing: "").sidebar == .panels, "the floating sidebar is in its panels by default")
+        expect(FeatureFlags(parsing: "backdrop=material&sidebar=window").sidebar == .window, "CRA_FLAGS draws it in the window")
+        expect(FeatureFlags(parsing: "sidebar=1").sidebar == .panels, "an unknown place keeps the panels")
     }
 
     /// Library ▸ Media's walk of a folder (MediaFolderScan): a search finds a picture older than the newest 500, a
@@ -445,6 +450,103 @@ enum PolicyTests {
                "a hidden picture makes room for the next")
         expect(MediaFolderScan.newest(in: [dir, dir], query: "").count == 500 && Set(MediaFolderScan.newest(in: [dir, dir], query: "").map(\.path)).count == 500,
                "a folder ticked twice (Screenshots is the Desktop) lists each file once")
+    }
+
+    // promise: #1979
+    /// #1979: right-clicking a Little Window on another monitor while the main window is key left the main window's
+    /// tab active in Chrome's shared TabStripModel, so Reload (`IDC_RELOAD`) reloaded the main window instead.
+    /// `PageContextMenuFocus` must match right-clicks (and Control-clicks inside Cra) on a page view — including a
+    /// non-key window or a split pane — while ignoring clicks on toolbars, docked DevTools, overlays and parked windows.
+    @MainActor
+    private static func pageContextMenuFocus() {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+
+        final class NonKeyWindow: NSWindow {
+            override var canBecomeKey: Bool { false }
+        }
+
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 800, height: 600),
+                              styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let content = window.contentView!
+        let toolbar = NSView(frame: NSRect(x: 0, y: 554, width: 800, height: 46))
+        let webArea = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 554))
+        let page1 = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 554))
+        let render1 = NSView(frame: page1.bounds)
+        page1.addSubview(render1)
+        let devTools = NSView(frame: NSRect(x: 300, y: 0, width: 200, height: 554))
+        let page2 = NSView(frame: NSRect(x: 500, y: 0, width: 300, height: 554))
+        let render2 = NSView(frame: page2.bounds)
+        page2.addSubview(render2)
+        let floatingBar = NSView(frame: NSRect(x: 0, y: 510, width: 800, height: 44))
+        webArea.addSubview(devTools)
+        webArea.addSubview(page1)
+        webArea.addSubview(page2)
+        content.addSubview(toolbar)
+        content.addSubview(webArea)
+        content.addSubview(floatingBar, positioned: .above, relativeTo: webArea)
+        let pages = [(id: "left", view: page1), (id: "right", view: page2)]
+
+        func mouse(_ type: NSEvent.EventType, at point: NSPoint, in target: NSWindow = window,
+                   modifiers: NSEvent.ModifierFlags = []) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: point, modifierFlags: modifiers, timestamp: 1,
+                               windowNumber: target.windowNumber, context: nil, eventNumber: 0,
+                               clickCount: 1, pressure: 0)!
+        }
+
+        expect(PageContextMenuFocus.isContextMenuEvent(mouse(.rightMouseDown, at: NSPoint(x: 150, y: 200))),
+               "rightMouseDown passes the hot-path context-menu event check")
+        expect(PageContextMenuFocus.isContextMenuEvent(mouse(.leftMouseDown, at: NSPoint(x: 150, y: 200), modifiers: .control)),
+               "Control-leftMouseDown passes the hot-path context-menu event check")
+        expect(!PageContextMenuFocus.isContextMenuEvent(mouse(.leftMouseDown, at: NSPoint(x: 150, y: 200))),
+               "plain leftMouseDown is skipped on the hot path")
+        expect(!PageContextMenuFocus.isContextMenuEvent(mouse(.mouseMoved, at: NSPoint(x: 150, y: 200))),
+               "mouseMoved is skipped on the hot path")
+        expect(PageContextMenuFocus.targetPage(for: mouse(.rightMouseDown, at: NSPoint(x: 150, y: 200)),
+                                               in: window, broughtCraForward: false, pages: pages) == "left",
+               "right-click inside an inactive window's page matches that page (#1979)")
+        expect(PageContextMenuFocus.targetPage(for: mouse(.rightMouseDown, at: NSPoint(x: 650, y: 200)),
+                                               in: window, broughtCraForward: false, pages: pages) == "right",
+               "right-click inside a second split pane matches that pane")
+        expect(PageContextMenuFocus.targetPage(for: mouse(.rightMouseDown, at: NSPoint(x: 150, y: 200)),
+                                               in: window, broughtCraForward: true, pages: pages) == "left",
+               "right-click from behind another app still matches the page")
+        expect(PageContextMenuFocus.targetPage(for: mouse(.leftMouseDown, at: NSPoint(x: 150, y: 200), modifiers: .control),
+                                               in: window, broughtCraForward: false, pages: pages) == "left",
+               "Control-left-click inside Cra matches the page")
+        expect(PageContextMenuFocus.targetPage(for: mouse(.leftMouseDown, at: NSPoint(x: 150, y: 200), modifiers: .control),
+                                               in: window, broughtCraForward: true, pages: pages) == nil,
+               "Control-left-click bringing Cra forward stays absorbed (#947)")
+        expect(PageContextMenuFocus.targetPage(for: mouse(.leftMouseDown, at: NSPoint(x: 150, y: 200)),
+                                               in: window, broughtCraForward: false, pages: pages) == nil,
+               "plain left-click is not a context-menu activation")
+        expect(PageContextMenuFocus.targetPage(for: mouse(.otherMouseDown, at: NSPoint(x: 150, y: 200)),
+                                               in: window, broughtCraForward: false, pages: pages) == nil,
+               "middle-click is not a context-menu activation")
+        expect(PageContextMenuFocus.targetPage(for: mouse(.mouseMoved, at: NSPoint(x: 150, y: 200)),
+                                               in: window, broughtCraForward: false, pages: pages) == nil,
+               "non-press mouse events are ignored")
+        expect(PageContextMenuFocus.targetPage(for: mouse(.rightMouseDown, at: NSPoint(x: 150, y: 575)),
+                                               in: window, broughtCraForward: false, pages: pages) == nil,
+               "right-click on the toolbar does not match a page")
+        expect(PageContextMenuFocus.targetPage(for: mouse(.rightMouseDown, at: NSPoint(x: 400, y: 200)),
+                                               in: window, broughtCraForward: false, pages: pages) == nil,
+               "right-click inside docked DevTools does not match the page")
+        expect(PageContextMenuFocus.targetPage(for: mouse(.rightMouseDown, at: NSPoint(x: 150, y: 530)),
+                                               in: window, broughtCraForward: false, pages: pages) == nil,
+               "right-click on a floating overlay above the page does not match the page")
+
+        let parked = NonKeyWindow(contentRect: NSRect(x: -10000, y: -10000, width: 400, height: 300),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+        parked.isReleasedWhenClosed = false
+        let parkedPage = NSView(frame: parked.contentView!.bounds)
+        parked.contentView!.addSubview(parkedPage)
+        expect(PageContextMenuFocus.targetPage(for: mouse(.rightMouseDown, at: NSPoint(x: 100, y: 100), in: parked),
+                                               in: parked, broughtCraForward: false, pages: [(id: "peek", view: parkedPage)]) == nil,
+               "a parked window that cannot become key does not activate")
+        parked.close()
+        window.close()
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

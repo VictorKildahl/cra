@@ -1049,6 +1049,11 @@ class SidebarRowView: NSView {
     /// fill: the fill is translucent white, and a shadow under it showed through as grey (#831).
     private let shadowLayer = CALayer()
     private let shadowMask = CAShapeLayer()
+    /// Selected tab glow fades out where the list stops drawing (#2102): the shape mask's own mask, clear at the list's
+    /// edge and full at the row's (CraCore SelectedTabGlowFade). Opaque all over when the glow has room.
+    private let glowFade = CAGradientLayer()
+    /// The fades last placed, for cra://debug?rowGlowFade.
+    private var glowFadeSpans = SelectedTabGlowFade()
     /// Selected tab glow's hairline round the open row's fill: a vertical gradient, shown through a stroke of the fill's
     /// outline half a hairline inside its edge.
     private let hairlineLayer = CAGradientLayer()
@@ -1092,6 +1097,10 @@ class SidebarRowView: NSView {
         fillLayer.addSublayer(hairlineLayer)
         shadowMask.fillRule = .evenOdd
         shadowLayer.mask = shadowMask
+        glowFade.actions = ["position": NSNull(), "bounds": NSNull(), "colors": NSNull(), "locations": NSNull(),
+                            "startPoint": NSNull(), "endPoint": NSNull()]
+        glowFade.colors = [NSColor.black.cgColor, NSColor.black.cgColor]
+        shadowMask.mask = glowFade
         fillLayer.addSublayer(shadowLayer)
     }
 
@@ -1226,7 +1235,7 @@ class SidebarRowView: NSView {
         let f = boxed ? "box" : same(colors.selectedFill) ? "selected" : same(colors.pickedFill) ? "picked"
             : same(colors.hoverFill) ? "hover" : same(.clear) ? "clear" : "other"
         let lifted = shadowLayer.shadowOpacity > 0
-        return "fill=\(f) lifted=\(lifted ? 1 : 0) panel=\(window is FloatingSidebarPanel ? "floating" : "docked")"
+        return "fill=\(f) lifted=\(lifted ? 1 : 0) panel=\(floatingSidebarPanel != nil ? "floating" : "docked")"
     }
 
     var debugDrawnFillCorner: CGFloat { fillLayer.cornerRadius }
@@ -1380,7 +1389,49 @@ class SidebarRowView: NSView {
         outside.addPath(shape)
         shadowMask.frame = l.bounds
         shadowMask.path = outside
+        placeGlowFade(look: look, reach: reach)
         CATransaction.commit()
+    }
+
+    /// The glow's fade at the list's top and bottom edges (#2102), in the shadow layer's coordinates, top down as the
+    /// row is flipped. Arc's own lift (no Selected tab glow) is left as it was.
+    private func placeGlowFade(look: SelectedTabLook?, reach: CGFloat) {
+        let l = shadowLayer
+        let area = l.bounds.insetBy(dx: -reach - 1, dy: -reach - 1)
+        glowFade.frame = area
+        var spans = SelectedTabGlowFade()
+        if let look, let clip = enclosingScrollView?.contentView {
+            let visible = convert(clip.bounds, from: clip)
+            let top = fillFrame.minY
+            spans = SelectedTabGlowFade.fade(fillTop: 0, fillBottom: l.bounds.height,
+                                             visibleTop: visible.minY - top, visibleBottom: visible.maxY - top, reach: look.reach)
+        }
+        glowFadeSpans = spans
+        let black = NSColor.black.cgColor, clear = NSColor.clear.cgColor
+        func at(_ y: Double) -> NSNumber { NSNumber(value: min(1, max(0, (y - area.minY) / max(1, area.height)))) }
+        var colors: [CGColor] = [], locations: [NSNumber] = []
+        if let t = spans.top { colors += [clear, clear, black]; locations += [0, at(t.clear), at(t.full)] } else { colors += [black]; locations += [0] }
+        if let b = spans.bottom { colors += [black, clear, clear]; locations += [at(b.full), at(b.clear), 1] } else { colors += [black]; locations += [1] }
+        glowFade.colors = colors
+        glowFade.locations = locations
+        // Top to bottom whichever way the layer is flipped, as the hairline.
+        glowFade.startPoint = CGPoint(x: 0.5, y: isFlipped ? 0 : 1)
+        glowFade.endPoint = CGPoint(x: 0.5, y: isFlipped ? 1 : 0)
+    }
+
+    /// The list scrolled: the open row's glow fades at the list's edges where it is now (#2102).
+    func listScrolled() {
+        guard colors.selectedTab != nil, shadowLayer.shadowOpacity > 0 else { return }
+        placeShadow()
+    }
+
+    /// cra://debug?rowGlowFade (#2102): where the open row's glow fades, "top=<clear>-><full> bottom=…", each "none"
+    /// when the glow has room there, in points from the fill's top.
+    var debugGlowFade: String {
+        func text(_ s: SelectedTabGlowFade.Span?) -> String {
+            s.map { String(format: "%.0f->%.0f", $0.clear, $0.full) } ?? "none"
+        }
+        return "top=\(text(glowFadeSpans.top)) bottom=\(text(glowFadeSpans.bottom))"
     }
 
     override func layout() {
@@ -4119,6 +4170,11 @@ final class DividerRowView: SidebarRowView {
             let keys = KeyBindingRegistry.shared.action("clearToday")?.primary?.display
             (tip.text, tip.keys) = ArcTooltipLabel.split("Clear Today tabs" + (keys.map { " (\($0))" } ?? ""))
         }
+
+        /// A press a test posted (`TestGesture.posted`) is taken, as on the rows: with the floating sidebar drawn in the
+        /// browser window (`CRA_FLAGS=sidebar=window`), AppKit kept a background copy's click and Clear never heard it
+        /// (EzraNz, PR #1941). A real click is unchanged.
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { event.map(TestGesture.posted) == true }
 
         /// The word's own frame: its ink starts SidebarText.inset in, and 0.6 pt more for the "C"'s side bearing.
         override var fittingSize: NSSize { label.frame.size }

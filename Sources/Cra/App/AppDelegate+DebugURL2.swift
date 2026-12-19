@@ -287,6 +287,14 @@ extension AppDelegate {
             }
             return true
         }
+        // sidebarBookmarks=<label>: the Default profile's bookmarks bar as chrome://bookmarks lists it, a line a bookmark
+        // joined by " | ", a "*" after each that is the sidebar's (SidebarBookmarksMirror).
+        if let label = dict["sidebarBookmarks"] {
+            let outline = CraEngineRuntime.responds(to: #selector(CraEngineRuntime.sidebarBookmarksOutline(forProfile:)))
+                ? CraEngineRuntime.sidebarBookmarksOutline(forProfile: nil) : nil
+            CraLog.note("sidebar bookmarks \(label): \(outline.map { $0.isEmpty ? "empty" : $0.replacingOccurrences(of: "\n", with: " | ") } ?? "not loaded")")
+            return true
+        }
         if let history = dict["mcpHistory"] { MCPServer.shared.allowsHistory = history == "on"; return true }
         // mcpProfile=on|off&profile=all|default|<profile id>: Settings ▸ AI ▸ Agents ▸ Profiles agents can access (#1183).
         if let on = dict["mcpProfile"], let profile = dict["profile"] {
@@ -588,6 +596,12 @@ extension AppDelegate {
             CraLog.note("space list \(label): \(store.spaceOrder.compactMap { store.space($0)?.title }.joined(separator: ","))")
             return true
         }
+        // spaceColumns=<label>: mounted count and readiness of columns on screen or crossed by the current transition.
+        if let label = dict["spaceColumns"] {
+            let readout = (main.shell.sidebarHost as? SidebarView)?.debugSpaceColumns ?? "none"
+            CraLog.note("space columns \(label): \(readout)")
+            return true
+        }
         // currentSpace=<label>: the window's space and the profile its pages use, so a scenario set up with spaces on
         // other profiles shows it really ran there (#621's scenarios ran on Default while their seed didn't load).
         if let label = dict["currentSpace"] {
@@ -677,7 +691,7 @@ extension AppDelegate {
                 return true
             }
             if dict["floatingPalette"] == "1" {
-                guard let panel = main.floatingSidebar?.panelWindow?.contentView,
+                guard let panel = main.floatingSidebar?.contentRoot,
                       let floating = find(panel) else {
                     CraLog.note("space gradient \(label): no floating gradient")
                     return true
@@ -688,7 +702,7 @@ extension AppDelegate {
                 return true
             }
             if let progress = dict["floatingProgress"].flatMap(Double.init) {
-                guard let gradient, let panel = main.floatingSidebar?.panelWindow?.contentView,
+                guard let gradient, let panel = main.floatingSidebar?.contentRoot,
                       let floating = find(panel) else {
                     CraLog.note("space gradient \(label): no floating gradient")
                     return true

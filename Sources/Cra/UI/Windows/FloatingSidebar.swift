@@ -25,6 +25,8 @@ final class FloatingSidebarController {
     /// Nothing may send the sidebar away on its own (requestAutomaticHide): a folder's preview beside it
     /// still belongs to it, or the window has no tab (SidebarPresentation.mayRetract, GitHub #483).
     var staysShown: () -> Bool = { false }
+    /// The window has no tab and holds the sidebar open (`SidebarPresentation.heldOpen`): a sheet leaves it out (#1977).
+    var heldOpen: () -> Bool = { false }
     /// Capture (⇧⌘2) is up over this window's page: the pointer at the edge leaves the sidebar in (#1583).
     var capturing: () -> Bool = { false }
     /// Settings ▸ General ▸ "Floating sidebar outline" (#1277): whether the panel draws its edge line at all.
@@ -148,7 +150,7 @@ final class FloatingSidebarController {
 
     private func panelMoved() {
         // While it docks the shadow stays put and fades; staging places it before the panels attach.
-        guard dock == nil, let p = panel, p.parent === window else { return }
+        guard dock == nil, let p = panel, attached(p) else { return }
         clipToWindow()
         placeShadow()
     }
@@ -207,7 +209,10 @@ final class FloatingSidebarController {
     private func sheetCameUp(askedFromSidebar known: Bool?) {
         guard sheetUp, isShown else { return }
         let askedFromSidebar = known ?? (window.attachedSheet as? SidebarAskedSheet)?.askedFromSidebar ?? false
-        guard FloatingSidebarUnderSheet.hidesSidebar(askedFromSidebar: askedFromSidebar) else { return }
+        guard FloatingSidebarUnderSheet.hidesSidebar(askedFromSidebar: askedFromSidebar, heldOpen: heldOpen()) else {
+            CraLog.note("floating sidebar sheet: stays asked=\(askedFromSidebar ? 1 : 0) held=\(heldOpen() ? 1 : 0)")
+            return
+        }
         CraLog.note(String(format: "floating sidebar sheet: away after=%.0fms", (CACurrentMediaTime() - sheetBegan) * 1000))
         hide(animated: true)
     }
@@ -266,9 +271,9 @@ final class FloatingSidebarController {
     var sheetCoverReadout: String {
         let alpha = sheetCover.covering ? (sheetCover.layer?.backgroundColor.flatMap { NSColor(cgColor: $0)?.alphaComponent } ?? 0) : 0
         var hit = "none"
-        if let content = panel?.contentView {
-            let middle = slider.convert(NSPoint(x: slider.bounds.midX, y: slider.bounds.midY), to: content.superview)
-            hit = content.hitTest(middle).map { $0 === sheetCover ? "cover" : "sidebar" } ?? "none"
+        if let panel, let body = self.content(of: panel) {
+            let middle = slider.convert(NSPoint(x: slider.bounds.midX, y: slider.bounds.midY), to: body.superview)
+            hit = body.hitTest(middle).map { $0 === sheetCover ? "cover" : "sidebar" } ?? "none"
         }
         // The outline's grey: white while nothing covers the sidebar, dimmed with it under a sheet (#1841).
         let edge = slider.layer?.borderColor?.components?.first ?? 1
@@ -354,7 +359,7 @@ final class FloatingSidebarController {
         }
         let screenPoint = mouseLocation
         pointerSample(at: shell.convert(window.convertPoint(fromScreen: screenPoint), from: nil),
-                      isOverWindow: pointerHitsWindow(at: screenPoint))
+                      isOverWindow: pointerHitsWindow(at: screenPoint), coveredBy: coverName(at: screenPoint))
     }
 
     /// Whether the pointer at a screen point is over this window; the tests stand one in for a window off every screen.
@@ -365,16 +370,41 @@ final class FloatingSidebarController {
     var windowNumberAt: (CGPoint, Int) -> Int = { NSWindow.windowNumber(at: $0, belowWindowWithWindowNumber: $1) }
     /// Whether a window number is the Dock's bar; the tests stand one in.
     var isDockBar: (Int) -> Bool = FloatingSidebarController.isDockBar
+    /// Another app's window by its number: its owner, its layer, and whether the Dock owns it; the tests stand one in.
+    var windowLayer: (Int) -> (owner: String, layer: Int, dock: Bool)? = FloatingSidebarController.windowLayer
 
     private func pointerHitsWindow(at screenPoint: CGPoint) -> Bool {
         if let pointerOverWindow { return pointerOverWindow(screenPoint) }
-        // AppKit accounts for windows of other apps and panels that let clicks through. The Dock's bar is seen through
-        // (#1528): with the Dock hidden on the sidebar's side, the push to the edge brings it up over the strip, and Arc's
-        // sidebar comes out under it. Cra's own windows stop the walk before the window server is asked about them.
-        let number = FloatingSidebarCover.cover(top: windowNumberAt(screenPoint, 0),
-                                                below: { [windowNumberAt] in windowNumberAt(screenPoint, $0) },
-                                                seesThrough: { [isDockBar] n in NSApp.window(withWindowNumber: n) == nil && isDockBar(n) })
-        return owns(NSApp.window(withWindowNumber: number))
+        return owns(NSApp.window(withWindowNumber: coverNumber(at: screenPoint)))
+    }
+
+    /// The window that decides at a screen point. AppKit accounts for windows of other apps and panels that let clicks
+    /// through. The Dock's bar is seen through (#1528): with the Dock hidden on the sidebar's side, the push to the edge
+    /// brings it up over the strip, and Arc's sidebar comes out under it. Cra's own windows stop the walk before the
+    /// window server is asked about them.
+    /// In full screen, another app's window on the floating layer or above lets the edge under it decide too (#2001).
+    private func coverNumber(at screenPoint: CGPoint) -> Int {
+        let fullScreen = windowFullScreen()
+        return FloatingSidebarCover.cover(top: windowNumberAt(screenPoint, 0),
+                                          below: { [windowNumberAt] in windowNumberAt(screenPoint, $0) },
+                                          seesThrough: { [isDockBar, windowLayer] n in
+            guard NSApp.window(withWindowNumber: n) == nil else { return false }
+            if isDockBar(n) { return true }
+            guard fullScreen, let w = windowLayer(n) else { return false }
+            return FloatingSidebarCover.seesThroughInFullScreen(ownedByDock: w.dock, layer: w.layer)
+        })
+    }
+
+    /// What covers the edge at a screen point, for the log (#2001): one of Cra's own windows by its kind, another app's
+    /// by its owner and layer (neither needs screen recording permission; no window titles).
+    private func coverName(at screenPoint: CGPoint) -> String {
+        if pointerOverWindow != nil { return "a test's window" }
+        let number = coverNumber(at: screenPoint)
+        if let w = NSApp.window(withWindowNumber: number) {
+            return "Cra's \(type(of: w)) (level \(w.level.rawValue)\(w.parent == nil ? ", no parent" : ""))"
+        }
+        guard let w = windowLayer(number) else { return number > 0 ? "window \(number), owner unknown" : "no window" }
+        return "\(w.owner) (layer \(w.layer))"
     }
 
     private static var cachedDockPID: (pid: pid_t?, at: TimeInterval) = (nil, -.infinity)
@@ -382,29 +412,40 @@ final class FloatingSidebarController {
     /// Whether a window is the Dock's bar: the Dock's, on the Dock's layer. Its owner and layer need no screen
     /// recording permission.
     static func isDockBar(_ number: Int) -> Bool {
+        guard let w = windowLayer(number) else { return false }
+        return FloatingSidebarCover.seesThrough(ownedByDock: w.dock, layer: w.layer)
+    }
+
+    /// A window's owner, layer and whether the Dock owns it, from the window server: none of it needs screen recording
+    /// permission, and no window titles.
+    static func windowLayer(_ number: Int) -> (owner: String, layer: Int, dock: Bool)? {
         guard number > 0,
               let info = (CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(number)) as? [[String: Any]])?.first,
               let pid = info[kCGWindowOwnerPID as String] as? pid_t,
-              let layer = info[kCGWindowLayer as String] as? Int else { return false }
+              let layer = info[kCGWindowLayer as String] as? Int else { return nil }
         let now = ProcessInfo.processInfo.systemUptime
         if now - cachedDockPID.at > 30 {
             cachedDockPID = (NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier, now)
         }
-        return FloatingSidebarCover.seesThrough(ownedByDock: pid == cachedDockPID.pid, layer: layer)
+        return (info[kCGWindowOwnerName as String] as? String ?? "another app", layer, pid == cachedDockPID.pid)
     }
 
     /// One look at the pointer, in the shell's coordinates: the poll's, wherever the pointer is on
     /// screen (the tests stand one in).
-    func pointerSample(at p: CGPoint, isOverWindow: @autoclosure () -> Bool = true) {
+    func pointerSample(at p: CGPoint, isOverWindow: @autoclosure () -> Bool = true,
+                       coveredBy: @autoclosure () -> String = "another window") {
         guard isShown || sidebarHidden() else { return }
-        if !isShown, pointerStillThere(p) { return }
-        if !isShown, !pointerMayReveal() { return }
+        if !isShown, pointerStillThere(p) { noteEdge(at: p, .waitsForMove); return }
+        if !isShown, !pointerMayReveal() { noteEdge(at: p, .busy); return }
         if !isShown {
             let t = now()
             let focused = isKey
-            let inStrip = FloatingSidebarGeometry.shouldReveal(at: p, in: shell.bounds, edgeToEdge: shell.fillsWindow, side: side,
-                                                               pageMargin: shell.pageMargin)
-                && (shell.bounds.contains(p) ? isOverWindow() : focused)
+            let geometric = FloatingSidebarGeometry.shouldReveal(at: p, in: shell.bounds, edgeToEdge: shell.fillsWindow, side: side,
+                                                                 pageMargin: shell.pageMargin)
+            let inside = shell.bounds.contains(p)
+            let over = geometric && inside ? isOverWindow() : true
+            let inStrip = geometric && (inside ? over : focused)
+            noteEdge(at: p, geometric && !over ? .covered(by: coveredBy()) : nil, inStrip: geometric)
             // The key window also reveals when the pointer is thrown past its edge (#350).
             let off: FloatingSidebarOffEdge.Step
             if focused {
@@ -425,6 +466,20 @@ final class FloatingSidebarController {
                 || (buttons == 0 && !isKey && !isOverWindow()) {
                 requestAutomaticHide()
             }
+        }
+    }
+
+    /// Why the pushes to the edge bring nothing out, once a push (#2001).
+    private var edgeNote = FloatingSidebarEdgeNote()
+    /// The last reason said (the tests read it).
+    private(set) var lastEdgeNote: String?
+
+    private func noteEdge(at p: CGPoint, _ block: FloatingSidebarEdgeNote.Block?, inStrip: Bool? = nil) {
+        let strip = inStrip ?? FloatingSidebarGeometry.shouldReveal(at: p, in: shell.bounds, edgeToEdge: shell.fillsWindow,
+                                                                    side: side, pageMargin: shell.pageMargin)
+        if let said = edgeNote.sample(inStrip: strip, block: block) {
+            lastEdgeNote = said.text
+            CraLog.note("floating sidebar stays in at the edge: \(said.text), pointer at \(Int(p.x)),\(Int(p.y))")
         }
     }
 
@@ -521,9 +576,11 @@ final class FloatingSidebarController {
     /// the sidebar back to the window, where it then looks the same. Swapped out in one frame instead, the
     /// panel's body, corners and shadow went at once and the sidebar jumped by the floating margin.
     private var dock: (from: NSRect, to: NSRect, corner: CGFloat, generation: UInt64)?
+    /// In the window: the window's lights stood in the floating sidebar's corner when docking began; they go home with it.
+    private var dockLightsShift: CGSize?
 
     func beginDock() -> Bool {
-        guard isShown, let p = panel, p.parent === window else { return false }
+        guard isShown, let p = panel, attached(p) else { return false }
         isShown = false
         staged = false
         waitingAtEdge = false
@@ -531,6 +588,7 @@ final class FloatingSidebarController {
         dwell.reset()
         offEdge.reset()
         transitionGeneration &+= 1
+        dockLightsShift = (window as? FloatingLightsWindow)?.floatingLightsShift
         let dockedInShell = shell.frames(sidebarVisible: true, floating: false, fullscreen: shell.contentFullscreen,
                                          width: shell.sidebarWidth).sidebar
         let docked = window.convertToScreen(shell.convert(dockedInShell, to: nil))
@@ -561,6 +619,9 @@ final class FloatingSidebarController {
         slider.layer?.cornerRadius = d.corner * (1 - k)
         CATransaction.commit()
         shadowPanel?.alphaValue = 1 - k
+        if let s = dockLightsShift, let w = window as? FloatingLightsWindow {
+            w.floatingLightsShift = k >= 1 ? nil : CGSize(width: s.width * (1 - k), height: s.height * (1 - k))
+        }
     }
 
     /// Whether it handed the sidebar back docked: false when another transition took it over meanwhile.
@@ -568,6 +629,9 @@ final class FloatingSidebarController {
     func finishDock() -> Bool {
         guard let d = dock else { return false }
         dock = nil
+        // In the window: docked, the lights are the window's own again, in their own spot.
+        if dockLightsShift != nil, !isShown { (window as? FloatingLightsWindow)?.floatingLightsShift = nil }
+        dockLightsShift = nil
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         slider.layer?.cornerRadius = cornerRadius
@@ -594,6 +658,7 @@ final class FloatingSidebarController {
         slider.frame = f
         CATransaction.commit()
         placeShadow()
+        showWindowLights(true, back: distance)
     }
 
     /// How far it has gone back, for a scenario.
@@ -615,6 +680,7 @@ final class FloatingSidebarController {
         offEdge.reset()
         transitionGeneration &+= 1
         panel?.ignoresMouseEvents = false
+        showWindowLights(true)
         setRevealRoom(0)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -737,7 +803,7 @@ final class FloatingSidebarController {
     /// The sidebar inside the panel: in place, or tucked out past the window edge.
     private func slideFrame(shown: Bool) -> NSRect {
         // Where the panel is now: a hide drops the reveal's room without resizing it.
-        let t = targetFrame, p = panel.map { $0.parent === window ? $0.frame : panelFrame } ?? panelFrame
+        let t = targetFrame, p = panel.map { attached($0) ? $0.frame : panelFrame } ?? panelFrame
         let tucked = side == .right ? p.width : -t.width
         return NSRect(x: shown ? t.minX - p.minX : tucked, y: 0, width: t.width, height: t.height)
     }
@@ -762,8 +828,9 @@ final class FloatingSidebarController {
         let radius = windowFullScreen() ? 0 : windowCornerRadius()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        syncHosts()
         for (p, clip) in [(panel as NSPanel?, panelClip), (shadowPanel, shadowClip)] {
-            guard let p, let layer = p.contentView?.layer else { continue }
+            guard let p, let layer = content(of: p)?.layer else { continue }
             clip.backgroundColor = NSColor.black.cgColor
             clip.cornerRadius = radius
             clip.cornerCurve = .continuous
@@ -789,12 +856,14 @@ final class FloatingSidebarController {
         content.addSubview(shadowView)
         shadowCutout.fillRule = .evenOdd
         followMoves(of: p)
+        adoptContent(of: p)
         return p
     }
 
     /// The shadow follows the sidebar's frame, inside the shadow panel: from where both panels really
     /// are, so a panel moved by anyone but the controller still has the shadow under the sidebar (#550).
     private func placeShadow() {
+        syncHosts()
         let s = slider.frame, pad = Metrics.shadowPad
         let sidebarOrigin = panel?.frame.origin ?? panelFrame.origin
         let shadowOrigin = shadowPanel?.frame.origin ?? shadowPanelFrame.origin
@@ -879,6 +948,7 @@ final class FloatingSidebarController {
 
     /// Both panels on the window, the shadow's under the sidebar's.
     private func attachPanels(_ p: NSPanel, _ s: NSPanel) {
+        if Self.inWindow { attachHosts(p, s); return }
         if s.parent !== window { window.addChildWindow(s, ordered: .above) }
         if p.parent !== window { window.addChildWindow(p, ordered: .above) }
         // A window behind another (its sidebar out on hover, #936) keeps its place: a child window ordered to the front
@@ -898,12 +968,14 @@ final class FloatingSidebarController {
 
     /// The shadow's panel and the sidebar's, bottom first, while they are on the window.
     var attachedPanels: [NSWindow] {
-        guard let panel, panel.parent === window else { return [] }
+        // In the window (CRA_FLAGS=sidebar=window) there are none: ordered in, the empty panels caught every click over the sidebar.
+        guard !Self.inWindow, let panel, attached(panel) else { return [] }
         return [shadowPanel, panel].compactMap { $0 }
     }
 
     private func detachPanels() {
         liftOverPictureInPicture(false)
+        if Self.inWindow { detachHosts() }
         for w in [panel, shadowPanel].compactMap({ $0 }) {
             window.removeChildWindow(w)
             w.orderOut(nil)
@@ -978,7 +1050,7 @@ final class FloatingSidebarController {
         slider.layer?.cornerCurve = .continuous
         slider.layer?.masksToBounds = true
         content.addSubview(slider)
-        blur.blendingMode = .behindWindow
+        blur.blendingMode = Self.inWindow ? .withinWindow : .behindWindow
         blur.state = .active
         blur.autoresizingMask = [.width, .height]
         slider.addSubview(blur)
@@ -1017,6 +1089,7 @@ final class FloatingSidebarController {
             reposition()
         }
         followMoves(of: p)
+        adoptContent(of: p)
         return p
     }
 
@@ -1492,6 +1565,7 @@ final class FloatingSidebarController {
         offEdge.reset()
         transitionGeneration &+= 1
         panel?.ignoresMouseEvents = false
+        showWindowLights(true)
         // The ground's capture may not have drawn yet: its base covers the page for the reveal's first frames (#1608), and
         // goes while the panel still slides, which comes in tinted by the page as Arc's does (#1689).
         ground.holdBase()
@@ -1511,7 +1585,7 @@ final class FloatingSidebarController {
     private func setRevealRoom(_ room: CGFloat) {
         guard room != revealRoom else { return }
         revealRoom = room
-        guard let p = panel, p.parent === window else { return }
+        guard let p = panel, attached(p) else { return }
         p.setFrame(panelFrame, display: false)
         shadowPanel?.setFrame(shadowPanelFrame, display: false)
         clipToWindow()
@@ -1562,7 +1636,7 @@ final class FloatingSidebarController {
         if let lights = trafficLights {
             lights.adopt()
             lights.align(in: slider.bounds)
-            lights.isHidden = windowFullScreen()
+            lights.isHidden = windowFullScreen() || usesWindowLights
             slider.addSubview(lights, positioned: .above, relativeTo: host)
         }
         // The resize edge is the one beside the page: the right one, or the left on the right (#464).
@@ -1602,6 +1676,7 @@ final class FloatingSidebarController {
         // before a traffic-light action). Repeated animated exits do not restart it.
         guard isShown || (!animated && shell.sidebarDetached), panel != nil else { return }
         if isShown { CraLog.note("floating sidebar in\(animated ? "" : " at once")") }
+        showWindowLights(false)
         revealRoom = 0
         isShown = false
         staged = false
@@ -1629,6 +1704,7 @@ final class FloatingSidebarController {
         // During the hide animation isShown is already false, but the view still
         // belongs to the panel and must come home before the anchoring animation.
         guard shell.sidebarDetached, panel != nil else { return }
+        showWindowLights(false)
         revealRoom = 0
         isShown = false
         staged = false
@@ -1655,9 +1731,9 @@ final class FloatingSidebarController {
     /// For `cra://debug?windowState`: the window edge the floating sidebar comes out at and how far in
     /// it rests, e.g. `right 5` (#464); `none` while it is in.
     var edgeReadout: String {
-        guard isShown, let p = panel, p.parent === window else { return "none" }
+        guard isShown, let p = panel, attached(p) else { return "none" }
         let w = window.frame, f = p.frame
-        let s = p.convertToScreen(slider.convert(slider.bounds, to: nil))
+        let s = (slider.window ?? p).convertToScreen(slider.convert(slider.bounds, to: nil))
         if abs(f.minX - w.minX) < 0.5 { return "left \(Int((s.minX - w.minX).rounded()))" }
         if abs(f.maxX - w.maxX) < 0.5 { return "right \(Int((w.maxX - s.maxX).rounded()))" }
         return "none"
@@ -1676,21 +1752,28 @@ final class FloatingSidebarController {
     /// Whether the panel's buttons draw in colour while the sidebar is out (#1321): `yes` or `no`, `-` while it isn't out.
     var lightsColourReadout: String {
         guard isShown, let p = panel else { return "-" }
+        // In the window, the window's own buttons while they stand in for the panel's (windowLightsStandIn).
+        if windowLightsStandIn { return WindowLights.drawActive(window) ? "yes" : "no" }
         return WindowLights.drawActive(p) && p.keyAppearance() ? "yes" : "no"
     }
 
     /// The panel's own buttons while the sidebar is out (#1205): each "hidden" or its alpha, "+" while it is still in
     /// the sidebar's row and "!" once AppKit took it back into the panel's title bar; then the close button's centre
     /// from the sidebar's top left, in points. "none" while the sidebar isn't out.
+    /// With the sidebar drawn in the window (usesWindowLights) the window's own buttons stand in for the panel's while they
+    /// are in its row (FloatingLightsWindow.floatingLightsShift): those are read, "+" while each is inside the sidebar.
     var lightsReadout: String {
         guard isShown, let p = panel, let lights = trafficLights else { return "none" }
-        let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { p.standardWindowButton($0) }
+        let types: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
+        let s = (slider.window ?? p).convertToScreen(slider.convert(slider.bounds, to: nil))
+        let standIn = windowLightsStandIn
+        let buttons = types.compactMap { standIn ? window.standardWindowButton($0) : p.standardWindowButton($0) }
+        func onScreen(_ b: NSButton) -> CGRect? { b.window.map { $0.convertToScreen(b.convert(b.bounds, to: nil)) } }
         let states = buttons.map { b in
-            (b.isHiddenOrHasHiddenAncestor ? "hidden" : String(format: "%.1f", b.alphaValue)) + (b.superview === lights ? "+" : "!")
+            let inRow = standIn ? onScreen(b).map { s.contains(CGPoint(x: $0.midX, y: $0.midY)) } ?? false : b.superview === lights
+            return (b.isHiddenOrHasHiddenAncestor ? "hidden" : String(format: "%.1f", b.alphaValue)) + (inRow ? "+" : "!")
         }
-        guard let close = buttons.first, let holder = close.window else { return states.joined(separator: ",") }
-        let c = holder.convertToScreen(close.convert(close.bounds, to: nil))
-        let s = p.convertToScreen(slider.convert(slider.bounds, to: nil))
+        guard let close = buttons.first, let c = onScreen(close) else { return states.joined(separator: ",") }
         return states.joined(separator: ",") + String(format: "@%.0f,%.0f", c.midX - s.minX, s.maxY - c.midY)
     }
 
@@ -1700,7 +1783,7 @@ final class FloatingSidebarController {
     var windowLightsReadout: String {
         guard isShown, let p = panel, let close = window.standardWindowButton(.closeButton), let holder = close.window else { return "none" }
         let c = holder.convertToScreen(close.convert(close.bounds, to: nil))
-        let s = p.convertToScreen(slider.convert(slider.bounds, to: nil))
+        let s = (slider.window ?? p).convertToScreen(slider.convert(slider.bounds, to: nil))
         return String(format: "%.0f,%.0f/%@/%@", c.midX - s.minX, s.maxY - c.midY, String(describing: type(of: holder)),
                       holder.isVisible && holder.occlusionState.contains(.visible) ? "shown" : "unseen")
     }
@@ -1709,9 +1792,10 @@ final class FloatingSidebarController {
     /// bottom, right and top edges' distance from the sidebar's (`0,0,0,0` under it), then how far below the
     /// window's top the sidebar rests and its corner radius, e.g. `0,0,0,0 top 5 r12` (#550); `-` while it is in.
     var shadowReadout: String {
-        guard isShown, let p = panel, p.parent === window, let s = shadowPanel else { return "-" }
-        let body = p.convertToScreen(slider.convert(slider.bounds, to: nil))
-        let cast = s.convertToScreen(shadowView.convert(shadowView.bounds, to: nil))
+        guard isShown, let p = panel, attached(p), let s = shadowPanel else { return "-" }
+        // Through each view's own window: with the sidebar drawn in the browser window, that is the window, not the panel.
+        let body = (slider.window ?? p).convertToScreen(slider.convert(slider.bounds, to: nil))
+        let cast = (shadowView.window ?? s).convertToScreen(shadowView.convert(shadowView.bounds, to: nil))
         let d = [cast.minX - body.minX, cast.minY - body.minY, cast.maxX - body.maxX, cast.maxY - body.maxY]
         return d.map { String(format: "%g", ($0 * 2).rounded() / 2) }.joined(separator: ",")
             + String(format: " top %g r%g", ((window.frame.maxY - body.maxY) * 2).rounded() / 2, slider.layer?.cornerRadius ?? 0)
@@ -1724,14 +1808,16 @@ final class FloatingSidebarController {
     /// buttons showed on the toggle in full screen, and on macOS 27 the sidebar stayed where the window had been, in the
     /// middle of the screen (GitHub #1318).
     func windowFullScreenChanged() {
-        guard let p = panel, p.parent === window else { return }
+        guard let p = panel, attached(p) else { return }
         let full = windowFullScreen()
         let role = Self.collection(p.collectionBehavior, role: TrafficLightLayout.floatingPanelRole(windowFullScreen: full))
         if p.collectionBehavior != role { p.collectionBehavior = role }
-        if let lights = trafficLights, lights.isHidden != full {
-            lights.isHidden = full
+        if let lights = trafficLights, lights.isHidden != (full || usesWindowLights) {
+            lights.isHidden = full || usesWindowLights
             CraLog.note("floating sidebar: buttons \(full ? "hidden for full screen" : "back for the window")")
         }
+        // In the window its lights are the window's own: back to the system's in full screen, into its row again after.
+        showWindowLights(isShown)
         p.setFrame(panelFrame, display: true)
         shadowPanel?.setFrame(shadowPanelFrame, display: true)
         clipToWindow()
@@ -1761,6 +1847,8 @@ final class FloatingSidebarController {
 /// shadow panel. On macOS 27.2 the full-screen sidebar rested 10 pt from the top with its shadow 5 pt
 /// above it, and the page showed between them as a halo (#550); 26.7 never asks for the constraint.
 class FloatingSidebarPanelBase: NSPanel {
+    /// With the sidebar in the browser window, the view that carries this panel's content there.
+    var inWindowHost: FloatingSidebarInWindowHost?
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
@@ -1830,9 +1918,12 @@ final class FloatingSidebarPanel: FloatingSidebarPanelBase {
     /// replace both hooks.
     static var focusBrowserWindow: (NSWindow) -> Void = { browser in
         NSApp.activate(ignoringOtherApps: true)
-        browser.makeKey()
+        browser.makeKeyAndOrderFront(nil)
     }
     static var craIsActive: () -> Bool = { NSApp.isActive }
+    /// The window with the keyboard: Settings' takes it from the browser window, and a press in the sidebar brings the
+    /// browser window back into use (FloatingSidebarClick.browserInUse, #1978).
+    static var keyWindow: () -> NSWindow? = { NSApp.keyWindow }
     /// Whether Cra was in use when the last press reached the panel, before that press brought it forward: a row's
     /// click from behind goes by it (PageFirstClick.floatingSidebarClick, #1070), not by an activation already on
     /// its way.
@@ -1843,10 +1934,19 @@ final class FloatingSidebarPanel: FloatingSidebarPanelBase {
         if press { craWasActiveAtPress = Self.craIsActive() }
         if press, let browser = parent,
            FloatingSidebarClick.focusesBrowserWindow(isMouseDown: true, craIsActive: craWasActiveAtPress,
-                                                     onTrafficLights: onTrafficLights(event)) {
+                                                     onTrafficLights: onTrafficLights(event),
+                                                     browserInUse: FloatingSidebarClick.browserInUse(keyWindowRoot: Self.keyWindow().map(Self.root),
+                                                                                                     browser: browser)) {
             Self.focusBrowserWindow(browser)
         }
         super.sendEvent(event)
+    }
+
+    /// A window's top parent: the browser window for its sidebar's panel, a Peek or a menu hanging from them.
+    private static func root(_ window: NSWindow) -> NSWindow {
+        var w = window
+        while let parent = w.parent { w = parent }
+        return w
     }
 
     private func onTrafficLights(_ event: NSEvent) -> Bool {
@@ -2011,4 +2111,137 @@ final class SheetCoverView: NSView {
     override func mouseUp(with event: NSEvent) {}
     override func scrollWheel(with event: NSEvent) {}
     override func menu(for event: NSEvent) -> NSMenu? { nil }
+}
+
+// MARK: - The floating sidebar inside the browser window (CRA_FLAGS=sidebar=window)
+
+/// Off unless CRA_FLAGS=sidebar=window (FeatureFlags, #1927). Pages have lived in the browser window's own view tree since
+/// EmbeddedPages (0.1.17), so the sidebar can float over them there, as Arc's does, instead of in two child panels. With it
+/// on, each panel's content moves into a view on top of the window's content and follows the panel's frame; the panels are
+/// never ordered in, so they never join a Space. Everything else (pointer, slide, shadow, ground) runs as before.
+extension FloatingSidebarController {
+    static let inWindow = FeatureFlags.current.sidebar == .window
+
+    private func host(of p: NSWindow?) -> FloatingSidebarInWindowHost? { (p as? FloatingSidebarPanelBase)?.inWindowHost }
+
+    /// The panel's content view, wherever it is hosted.
+    fileprivate func content(of p: NSWindow) -> NSView? {
+        guard Self.inWindow else { return p.contentView }
+        return host(of: p)?.subviews.first
+    }
+
+    /// Whether the panel is on the browser window: its child window, or its content in the window.
+    fileprivate func attached(_ p: NSWindow) -> Bool {
+        guard Self.inWindow else { return p.parent === window }
+        guard let h = host(of: p) else { return false }
+        return h.superview != nil && h.window === window
+    }
+
+    /// The sidebar's content as drawn: the panel's content view, or with the sidebar in the window, what its host holds.
+    var contentRoot: NSView? { Self.inWindow ? host(of: panel)?.subviews.first : panel?.contentView }
+
+    /// A new panel's content goes into a host view for the window.
+    fileprivate func adoptContent(of p: NSWindow) {
+        guard Self.inWindow, let base = p as? FloatingSidebarPanelBase, let content = p.contentView else { return }
+        let h = FloatingSidebarInWindowHost(panel: p)
+        p.contentView = NSView(frame: content.frame)
+        h.frame = content.frame
+        content.frame = h.bounds
+        content.autoresizingMask = [.width, .height]
+        h.addSubview(content)
+        base.inWindowHost = h
+    }
+
+    fileprivate func attachHosts(_ p: NSPanel, _ s: NSPanel) {
+        guard let cv = window.contentView else { return }
+        for w in [s, p] {
+            guard let h = host(of: w) else { continue }
+            if h.superview !== cv || cv.subviews.last !== h { cv.addSubview(h, positioned: .above, relativeTo: nil) }
+        }
+        syncHosts()
+        trafficLights?.adopt()
+        CraLog.note("floating sidebar: in the window")
+    }
+
+    /// In the window the panel's copies of the traffic lights never see the pointer, so only the green one (which tracks
+    /// it itself, for macOS's tiling menu) showed its icon on hover. The window's own lights stand in, in the sidebar's top
+    /// row: macOS tracks those as usual. The sidebar on the right keeps the copies for now.
+    fileprivate var usesWindowLights: Bool { Self.inWindow && side == .left }
+
+    /// For the readouts: the window's own lights are the sidebar's now, out in its top row, not at the window's corner.
+    var windowLightsStandIn: Bool {
+        isShown && usesWindowLights && !windowFullScreen() && (window as? FloatingLightsWindow)?.floatingLightsShift != nil
+    }
+
+    /// `back`: how far a Library swipe has pushed the card back (retreat), which takes its lights with it as the panel took
+    /// its own.
+    fileprivate func showWindowLights(_ out: Bool, back: CGFloat = 0) {
+        guard usesWindowLights, let craWindow = window as? FloatingLightsWindow else { return }
+        guard out, !windowFullScreen() else { craWindow.floatingLightsShift = nil; return }
+        let t = targetFrame, w = window.frame
+        craWindow.floatingLightsShift = CGSize(width: t.minX - w.minX - back, height: w.maxY - t.maxY)
+    }
+
+    fileprivate func detachHosts() {
+        for w in [panel as NSWindow?, shadowPanel] { host(of: w)?.removeFromSuperview() }
+    }
+
+    /// Each host where its panel's frame is, in the window's content.
+    fileprivate func syncHosts() {
+        guard Self.inWindow, let cv = window.contentView else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for w in [shadowPanel as NSWindow?, panel].compactMap({ $0 }) {
+            guard let h = host(of: w), h.superview === cv else { continue }
+            let f = cv.convert(window.convertFromScreen(w.frame), from: nil)
+            if h.frame != f { h.frame = f }
+        }
+        CATransaction.commit()
+    }
+}
+
+/// A floating sidebar panel's content, in the browser window (CRA_FLAGS=sidebar=window). Clicks reach it only while its panel takes them,
+/// and never its empty room beside the sidebar.
+final class FloatingSidebarInWindowHost: NSView {
+    weak var panel: NSWindow?
+
+    init(panel: NSWindow) {
+        self.panel = panel
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.zPosition = 900
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let panel, !panel.ignoresMouseEvents else { return nil }
+        let hit = super.hitTest(point)
+        return hit === self || hit === subviews.first ? nil : hit
+    }
+}
+
+extension NSView {
+    /// The window a sheet asked from this view goes over: the floating sidebar's panel when the view is in it, which hands
+    /// the sheet to its browser window as asked from the sidebar (#1519), else the view's window.
+    var sheetWindow: NSWindow? { floatingSidebarPanel ?? window }
+
+    /// The floating sidebar's panel this view is in: its window, or with the sidebar in the browser window
+    /// (FloatingSidebarController.inWindow), the panel the host around it stands for. `window is FloatingSidebarPanel` alone
+    /// took an in-window sidebar for the docked one: its rows' look, its hover controls, the space menu keeping it out.
+    var floatingSidebarPanel: FloatingSidebarPanel? {
+        if let p = window as? FloatingSidebarPanel { return p }
+        var v = superview
+        while let s = v {
+            if let host = s as? FloatingSidebarInWindowHost { return host.panel as? FloatingSidebarPanel }
+            v = s.superview
+        }
+        return nil
+    }
+}
+
+/// A window whose lights the floating sidebar can shift into its card's top row (CraWindow). A protocol, so this file
+/// builds without CraWindow in its harness.
+@MainActor protocol FloatingLightsWindow: AnyObject {
+    var floatingLightsShift: CGSize? { get set }
 }

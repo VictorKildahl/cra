@@ -68,6 +68,7 @@ enum YabImporter {
         }
         let shared = entries(dir.appendingPathComponent("session-\(sharedPinsID).json"))
         var plan = ImportPlan(source: "Yab")
+        let sharedHistory = sharedFolder(supportDir: dir)
 
         for s in spaces {
             guard let id = s["id"] as? String else { continue }
@@ -104,6 +105,9 @@ enum YabImporter {
             space.pinned = kept.items
             space.today = today
             space.profile = profile(of: s, among: spaces, supportDir: dir)
+            // A space on the first space's sign-ins keeps its history in the shared folder, not in the
+            // Default Yab leaves unused (#2107).
+            if space.profile == nil, let sharedHistory { space.historyFolder = sharedHistory }
             space.skipped = skipped
             space.favoritesList = sharesTiles ? sharedPinsID : nil
             plan.spaces.append(space)
@@ -187,14 +191,36 @@ enum YabImporter {
         return ImportedProfile(folder: folder, name: name)
     }
 
+    /// The Chromium folder of the sign-ins the spaces share: `space-<physical>` from the first space's
+    /// `-shared.json` receipt, else `space-<first id>`.
+    private static func sharedFolderName(supportDir dir: URL) -> String {
+        let receipt = dir.appendingPathComponent("ChromiumProfiles/\(firstID)-shared.json")
+        let shared = (try? Data(contentsOf: receipt)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["physical"] as? String
+        return "space-\((shared ?? firstID).uppercased())"
+    }
+
+    /// That folder when it's on disk; nil leaves the shared spaces' history on Default.
+    private static func sharedFolder(supportDir dir: URL) -> String? {
+        let name = sharedFolderName(supportDir: dir)
+        let path = dir.appendingPathComponent("Chromium", isDirectory: true).appendingPathComponent(name).path
+        return FileManager.default.fileExists(atPath: path) ? name : nil
+    }
+
+    /// Yab's own history.json into `file` for the profile's Chromium history (WholeHistoryImport, #2108): it goes back
+    /// further than Yab's Chromium history and holds what Yab brought in from other browsers. False when there is none
+    /// or nothing could be written.
+    static func copyOwnHistory(supportDir dir: URL, to file: URL) -> Bool {
+        guard let data = try? Data(contentsOf: dir.appendingPathComponent("history.json")) else { return false }
+        let pages = WholeHistoryImport.yabPages(data)
+        return !pages.isEmpty && SQLite.write(pages, to: file)
+    }
+
     /// The names Yab shows for its Chromium profile folders: the space whose sign-ins each holds,
     /// or "Shared" for the one the other spaces use.
     static func profileNames(supportDir dir: URL) -> [String: String] {
         guard let plan = try? plan(supportDir: dir, pinsInEverySpace: false) else { return [:] }
         var names: [String: String] = [:]
-        let receipt = dir.appendingPathComponent("ChromiumProfiles/\(firstID)-shared.json")
-        let shared = (try? Data(contentsOf: receipt)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["physical"] as? String
-        names["space-\((shared ?? firstID).uppercased())"] = "Shared"
+        names[sharedFolderName(supportDir: dir)] = "Shared"
         for sp in plan.spaces { if let p = sp.profile { names[p.folder] = p.name } }
         return names
     }

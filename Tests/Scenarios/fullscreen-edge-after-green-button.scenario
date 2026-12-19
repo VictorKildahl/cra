@@ -1,0 +1,43 @@
+# promise: #2001
+# The reporter's steps (diagnostics, 19 Dec): the sidebar hidden in a window, slid out at the edge, and the green
+# button on the sidebar pressed while it was out. In full screen the edge never brought the sidebar out again, not
+# even after ⌘S twice, while a window kept doing it. The push to the edge in full screen brings it out.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=main
+wait 3
+cra://debug?activate=1
+wait 1
+cra://action/toggleSidebar
+wait 2
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?floatingSidebar=pressZoom
+expect-log full screen: in,
+wait 3
+cra://debug?floatingSidebar=release
+cra://debug?floatingSidebar=0
+wait 1
+
+cra://debug?floatingSidebar=restPointerEdge
+expect-log floating sidebar rest pointer: at the edge \(uncovered=1\)
+expect-log floating sidebar out: the edge strip, pointer at [0-9]+,[0-9]+, waited [0-9]+ ms
+cra://debug?floatingSidebar=0
+wait 1
+
+# ⌘S twice, then the edge again.
+cra://action/toggleSidebar
+wait 2
+cra://action/toggleSidebar
+wait 2
+cra://debug?floatingSidebar=restPointerEdge
+expect-log floating sidebar rest pointer: at the edge \(uncovered=1\)
+expect-log floating sidebar out: the edge strip, pointer at [0-9]+,[0-9]+, waited [0-9]+ ms
+cra://debug?floatingSidebar=0
+wait 1
+cra://debug?fullscreen=0
+wait 3

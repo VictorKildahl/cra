@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 /// Window with Arc's taller title row: the traffic lights sit 24pt from the top.
 /// They are AppKit's, drawn as in Apple's apps: in colour while the window is in use, grey while it isn't (Victor, 7 Dec
 /// 2026, GitHub #1321; Arc mutes them to grey discs until hovered). See WindowLights.
-final class CraWindow: NSWindow {
+final class CraWindow: NSWindow, FloatingLightsWindow {
     /// While Cra comes forward for a press on Picture in Picture's window (#741), a browser window takes neither the
     /// keyboard nor main, nor do Settings and Little Windows (#1411): the window's overlay has the keyboard, and Cra's
     /// windows stay behind the app in use (PictureInPictureChrome.pressed).
@@ -222,6 +222,7 @@ final class CraWindow: NSWindow {
         // A press on the page beside the open Library that leaves it, with its drags and release, before AppKit hands
         // them to the page (Settings ▸ Tabs ▸ "Click beside the Library closes it").
         if (windowController as? MainWindowController)?.keepsClickBesideLibrary(event) == true { return }
+        (windowController as? MainWindowController)?.activatePageForContextMenu(event)
         super.sendEvent(event)
     }
 
@@ -260,6 +261,41 @@ final class CraWindow: NSWindow {
         trafficLightsHidden = hidden
     }
     private var appliedTrafficLightsHidden = false
+    /// The floating sidebar is out inside the window (FloatingSidebarController.inWindow), and the window's own
+    /// lights show in its top row, this far right and down of their docked place.
+    var floatingLightsShift: CGSize? {
+        didSet {
+            guard floatingLightsShift != oldValue else { return }
+            updateTrafficLights(animated: false)
+            positionTrafficLights()
+        }
+    }
+
+    /// The frame's hover area for the lights (Option, and the ×, − and + on hover) is laid out once, where AppKit put the
+    /// buttons, and never follows them: moved buttons only lit for a pointer where they used to be.
+    ///
+    /// In the window (CRA_FLAGS=sidebar=window), where the window's own lights stand in for the floating sidebar's,
+    /// `_updateMouseTracking` rebuilds it from where the buttons are now. It runs once they have stopped moving, not on
+    /// every frame of the sidebar's slide.
+    private func refitLightsHoverOnceStill() {
+        lightsHoverRefit?.cancel()
+        let refit = DispatchWorkItem { [weak self] in
+            self?.lightsHoverRefit = nil
+            self?.refitLightsHover()
+        }
+        lightsHoverRefit = refit
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.lightsStillAfter, execute: refit)
+    }
+    private var lightsHoverRefit: DispatchWorkItem?
+    /// Longer than a frame of the slide, so the slide's moves count as one.
+    private static let lightsStillAfter: TimeInterval = 0.1
+
+    private func refitLightsHover() {
+        guard let frame = contentView?.superview else { return }
+        let sel = NSSelectorFromString("_updateMouseTracking")
+        guard frame.responds(to: sel) else { CraLog.note("lights hover: frame has no _updateMouseTracking"); return }
+        frame.perform(sel)
+    }
 
     struct DockedLibraryControls: Equatable {
         var offset: CGFloat
@@ -286,13 +322,20 @@ final class CraWindow: NSWindow {
             }
             positionTrafficLights()
             let preview = dockedLibraryControls?.showsSpaceRow == true && sidebar?.hasSpaceTitlePreview == true
-            let opacity = preview ? 0 : dockedLibraryControls?.opacity ?? (appliedTrafficLightsHidden ? 0 : 1)
+            let opacity = preview ? 0 : libraryRail?.opacity ?? (appliedTrafficLightsHidden && floatingLightsShift == nil ? 0 : 1)
             for button in nativeSpaceLights {
                 // AppKit still needs nonzero alpha on its hidden Minimize button.
                 button.alphaValue = opacity > 0 ? opacity : 1
                 button.isHidden = opacity == 0
             }
         }
+    }
+
+    /// The Library's rail that has the window's lights. With the floating sidebar's lights in its card (floatingLightsShift),
+    /// a Library swiping in under it takes them only once the rail shows its buttons: until then they stay in the card.
+    private var libraryRail: DockedLibraryControls? {
+        guard floatingLightsShift != nil else { return dockedLibraryControls }
+        return dockedLibraryControls.flatMap { $0.opacity > 0 ? $0 : nil }
     }
 
     private var nativeSpaceLights: [NSButton] {
@@ -340,7 +383,7 @@ final class CraWindow: NSWindow {
     }
 
     private func updateTrafficLights(animated: Bool, fullScreenChanged: Bool = false) {
-        let hide = TrafficLightLayout.windowButtonsHidden(sidebarHidden: trafficLightsHidden, fullScreen: styleMask.contains(.fullScreen),
+        let hide = TrafficLightLayout.windowButtonsHidden(sidebarHidden: trafficLightsHidden && floatingLightsShift == nil, fullScreen: styleMask.contains(.fullScreen),
                                                           leavingFullScreen: leavingFullScreen)
         // The end of a way into or out of full screen sets them again: AppKit can show them as it puts the title bar
         // back, and hidden as the exit started they stayed over the toolbar in the window (#1177).
@@ -407,24 +450,30 @@ final class CraWindow: NSWindow {
         // and full screen's come back to the system's left-hand spot.
         // The docked Library fade can hide buttons while their row is still inside the
         // window. Park those buttons as well so AppKit cannot intercept a click (#449).
+        let library = libraryRail
         let parked = fullScreen || leavingFullScreen
             ? trafficLightsParked
-            : dockedLibraryControls.map { $0.opacity == 0 } ?? trafficLightsParked
+            : library.map { $0.opacity == 0 } ?? trafficLightsParked
         // While ⌘S slides the docked sidebar they ride in its top row (#2022).
         let shell = contentView as? ShellView
         let offset = parked || fullScreen ? 0
-            : Double(dockedLibraryControls?.offset ?? ((shell?.trafficLightsOffset ?? 0) + (shell?.trafficLightsSlideShift ?? 0)))
+            : Double(library?.offset ?? ((shell?.trafficLightsOffset ?? 0) + (shell?.trafficLightsSlideShift ?? 0)))
+        let shift = fullScreen || parked || library != nil ? .zero : (floatingLightsShift ?? .zero)
+        var moved = false
         let xs = TrafficLightLayout.originsX(system: buttons.map { Double($0.frame.minX) }, leading: TrafficLightLayout.leading + offset)
         for (b, x) in zip(buttons, xs) {
             guard let sv = b.superview else { continue }
             if fullScreen, trafficLightsParked || b.frame.minX > -Self.parkedShift / 2 { continue }
-            let x = CGFloat(x) - (parked ? Self.parkedShift : 0)
-            let y = sv.bounds.height - CraMetrics.titleRowCenter - b.frame.height / 2
+            let x = CGFloat(x) + shift.width - (parked ? Self.parkedShift : 0)
+            let y = sv.bounds.height - CraMetrics.titleRowCenter - b.frame.height / 2 - shift.height
             let target = NSPoint(x: x, y: y)
             if abs(b.frame.origin.x - target.x) > 0.5 || abs(b.frame.origin.y - target.y) > 0.5 {
                 b.setFrameOrigin(target)
+                moved = true
             }
         }
+        // In the window: the hover goes with them once they stop (refitLightsHoverOnceStill).
+        if moved, FloatingSidebarController.inWindow { refitLightsHoverOnceStill() }
     }
 }
 

@@ -5,7 +5,22 @@ import Observation
 @MainActor
 @Observable
 final class OverlayState {
-    var status = ""
+    /// The link under the pointer, "" for none.
+    var status = "" {
+        didSet {
+            guard status != oldValue else { return }
+            linkChanged()
+        }
+    }
+    /// The link preview shows the whole address: the pointer has stayed on the link `LinkPreview.expandDelay`
+    /// (LinkPreviewExpansion), as Arc's grows past its usual width. Until then it is cut in the middle.
+    private(set) var statusExpanded = false
+    /// Whether the preview cuts the address short (StatusBubbleView): only then does it grow.
+    @ObservationIgnored var statusCut: () -> Bool = { true }
+    /// The preview grew: its owner widens the strip it sits in (StatusBubbleStrip, `expanded`).
+    @ObservationIgnored var onStatusExpand: (() -> Void)?
+    @ObservationIgnored private var expansion = LinkPreviewExpansion()
+    @ObservationIgnored private var expandWork: DispatchWorkItem?
     var findVisible = false
     var findQuery = "" {
         didSet {
@@ -21,6 +36,35 @@ final class OverlayState {
     /// Find in page results ("2/7" in the bar); nil until the page answers.
     var findMatchCount: Int?
     var findActiveMatch = 0
+
+    /// The preview has gone off screen (StatusBubbleView, LinkPreviewFade): the next link shows cut short first.
+    func statusGone() {
+        expandWork?.cancel()
+        expandWork = nil
+        expansion.gone()
+        if statusExpanded { statusExpanded = false }
+    }
+
+    /// Another link: the address is cut short again, and a link the pointer stays on grows after the wait. None: the wait
+    /// ends, and the preview stays as it is while it goes.
+    private func linkChanged() {
+        expandWork?.cancel()
+        expandWork = nil
+        let waits = expansion.linkChanged(to: status)
+        if statusExpanded != expansion.expanded { statusExpanded = expansion.expanded }
+        guard waits else { return }
+        let link = status
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.expansion.waitEnded(for: link, cut: self.statusCut()) else { return }
+                self.expandWork = nil
+                self.statusExpanded = true
+                self.onStatusExpand?()
+            }
+        }
+        expandWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + LinkPreview.expandDelay, execute: work)
+    }
 }
 
 /// The link under the pointer, bottom left over the page, as Arc's link preview (#689): a dark
@@ -79,6 +123,11 @@ final class StatusBubbleView: NSView {
         addSubview(bubble)
         addSubview(label)
         alphaValue = 0
+        overlay.statusCut = { [weak self] in
+            guard let self else { return false }
+            self.layoutSubtreeIfNeeded()
+            return self.cutsText
+        }
         observe()
     }
 
@@ -163,6 +212,7 @@ final class StatusBubbleView: NSView {
         if !fade.isOnScreen, reportedOnScreen {
             reportedOnScreen = false
             hid += 1
+            overlay.statusGone()
             onScreenChanged(false)
         }
     }
@@ -185,6 +235,12 @@ final class StatusBubbleView: NSView {
         needsLayout = true
     }
 
+    /// Its strip widened to show the whole address, or narrowed again: the capsule fits the new width.
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        needsLayout = true
+    }
+
     override func layout() {
         super.layout()
         let s = label.attributedStringValue.size()
@@ -201,6 +257,18 @@ final class StatusBubbleView: NSView {
     func resetCounts() { appeared = 0; hid = 0 }
     func sweepReadout(_ label: String) -> String {
         "Cra link preview sweep \(label): appeared=\(appeared) hid=\(hid) shown=\(fade.isOnScreen ? "yes" : "no")"
+    }
+
+    /// Whether the capsule cuts its text short: the text is wider than the room the capsule gives it.
+    private var cutsText: Bool {
+        label.attributedStringValue.size().width.rounded(.up) > label.frame.width - 2 * SidebarText.inset
+    }
+
+    /// For scenarios: whether the preview shows the whole address yet (LinkPreviewExpansion), whether its capsule cuts
+    /// the text short, and the capsule's width.
+    func sizeReadout(_ label: String) -> String {
+        "Cra link preview size \(label): expanded=\(overlay.statusExpanded ? "yes" : "no") cut=\(cutsText ? "yes" : "no")"
+            + " width=\(Int(bubble.frame.width.rounded()))"
     }
 
     /// For scenarios (#689): what the preview shows, its parts and its capsule.

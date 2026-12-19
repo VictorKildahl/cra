@@ -1,5 +1,6 @@
 import CraEngine
 import Foundation
+import SQLite3
 
 enum PageWatchCommand {
     static let id = "watchPage"
@@ -22,6 +23,7 @@ enum CommandBarIndexTests {
         cachedHistoryURLSetAndTopKNarrowing()
         deleteArchivedTabAndQuickActions()
         searchEnginesCachedKeywordsDoesNotBlock()
+        scopeHintReflectsSpaceTriggerSetting()
         print("Command bar index: \(checks) checks passed")
     }
 
@@ -184,5 +186,75 @@ enum CommandBarIndexTests {
         // Cold profile with no Web Data file returns empty immediately without blocking.
         let initial = SearchEngines.shared.cachedKeywords(profilePath: dir.path)
         check(initial.isEmpty, "cold cachedKeywords returns immediately")
+    }
+
+    // promise: #2048
+    @MainActor
+    private static func scopeHintReflectsSpaceTriggerSetting() {
+        let profile = AppPaths.chromiumCache.appendingPathComponent("Default", isDirectory: true)
+        try? FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
+
+        let dbURL = profile.appendingPathComponent("Web Data")
+        var db: OpaquePointer?
+        check(sqlite3_open(dbURL.path, &db) == SQLITE_OK, "create Web Data fixture")
+        defer { sqlite3_close(db) }
+        let sql = """
+        CREATE TABLE keywords (
+            id INTEGER PRIMARY KEY, short_name TEXT, keyword TEXT, url TEXT, suggest_url TEXT,
+            favicon_url TEXT, prepopulate_id INTEGER, safe_for_autoreplace INTEGER,
+            is_active INTEGER, starter_pack_id INTEGER, sync_guid TEXT
+        );
+        INSERT INTO keywords VALUES
+            (1, 'YouTube', 'yt', 'https://www.youtube.com/results?search_query={searchTerms}', '', '', 0, 0, 1, 0, ''),
+            (2, 'DuckDuckGo', 'duckduckgo.com', 'https://duckduckgo.com/?q={searchTerms}', '', '', 92, 1, 0, 0, ''),
+            (3, 'example.com', 'example.com', 'https://example.com/?s={searchTerms}', '', '', 0, 1, 0, 0, '');
+        """
+        check(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK, "seed Web Data keywords")
+
+        let store = AppComposition(clock: ManualScheduler()).store
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        defer { CraEngineRuntime.stubPreferences.removeAll() }
+
+        // With "Space or Tab" enabled, exact usable keywords advertise both Tab and Space.
+        CraEngineRuntime.stubPreferences[SiteSearch.spaceTriggersPref] = "true"
+        let exact = engine.suggestions(for: "yt", mode: .newTab, currentTabID: nil)
+        check(exact.scope?.hint == "Search YouTube", "exact keyword offers Search YouTube")
+        check(exact.scopeAcceptsSpace, "exact keyword accepts Space when Space or Tab is enabled")
+        check(engine.spaceScope(before: "yt", after: "yt ", typed: true)?.name == "YouTube",
+              "spaceScope agrees with scopeAcceptsSpace when enabled")
+
+        let exactUpper = engine.suggestions(for: "YT", mode: .newTab, currentTabID: nil)
+        check(exactUpper.scopeAcceptsSpace, "uppercase exact keyword accepts Space")
+
+        let exactWWW = engine.suggestions(for: "www.duckduckgo.com", mode: .newTab, currentTabID: nil)
+        check(exactWWW.scope?.hint == "Search DuckDuckGo" && exactWWW.scopeAcceptsSpace, "www. keyword accepts Space")
+
+        // Partial prefix, trailing space (after Backspace out of scope), built-in-only site, and % tab scope keep Tab alone.
+        let partial = engine.suggestions(for: "y", mode: .newTab, currentTabID: nil)
+        check(partial.scope?.hint == "Search YouTube" && !partial.scopeAcceptsSpace, "partial prefix does not advertise Space")
+
+        let partialKeyword = engine.suggestions(for: "duck", mode: .newTab, currentTabID: nil)
+        check(partialKeyword.scope?.hint == "Search DuckDuckGo" && !partialKeyword.scopeAcceptsSpace,
+              "partial Chromium keyword does not advertise Space")
+
+        let trailingSpace = engine.suggestions(for: "yt ", mode: .newTab, currentTabID: nil)
+        check(trailingSpace.scope?.hint == "Search YouTube" && !trailingSpace.scopeAcceptsSpace,
+              "keyword with trailing space after Backspace does not advertise Space")
+
+        let builtInOnly = engine.suggestions(for: "github.com", mode: .newTab, currentTabID: nil)
+        check(builtInOnly.scope?.hint == "Search GitHub" && !builtInOnly.scopeAcceptsSpace,
+              "built-in site absent from Chromium keywords does not advertise Space")
+
+        let tabScope = engine.suggestions(for: "%", mode: .newTab, currentTabID: nil)
+        check(tabScope.scope == .tabs && !tabScope.scopeAcceptsSpace, "tab scope does not advertise Space")
+
+        // With Tab-only selected, exact keywords keep advertising Tab alone.
+        CraEngineRuntime.stubPreferences[SiteSearch.spaceTriggersPref] = "false"
+        let tabOnly = engine.suggestions(for: "yt", mode: .newTab, currentTabID: nil)
+        check(tabOnly.scope?.hint == "Search YouTube" && !tabOnly.scopeAcceptsSpace,
+              "exact keyword advertises Tab alone when Space triggering is off")
+        check(engine.spaceScope(before: "yt", after: "yt ", typed: true) == nil,
+              "spaceScope agrees with scopeAcceptsSpace when disabled")
     }
 }

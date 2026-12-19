@@ -157,6 +157,7 @@ feature	call controls	scenarios player-call-buttons	a call (getUserMedia + navig
 feature	payment sheet	scenarios page-payment	PaymentRequest.show()
 feature	security key dialog	scenarios page-webauthn	navigator.credentials.get with a security key
 feature	passkey with Touch ID	checklist	navigator.credentials.create/get with a platform passkey (macOS's own sheet)
+feature	passkey from an extension	scenarios extension-passkey-main-world,extension-passkey-popout	navigator.credentials.get answered by a password manager's main-world script, through its popout window (Bitwarden, #2057)
 feature	client certificate	checklist	a site asking for a TLS client certificate
 feature	share picker	scenarios page-share-picker	navigator.share
 feature	Cast dialog	scenarios page-cast-dialog,tab-menu-cast	View ▸ Cast…, the page menu's Cast…, a sidebar tab's Cast… and PresentationRequest.start(): Chrome's Cast dialog, on the page's top edge as in Arc

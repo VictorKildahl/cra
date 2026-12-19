@@ -19,6 +19,16 @@ final class SpaceColumnView: NSView {
         list.preparesControlGlass = prepare
     }
 
+    @discardableResult
+    func setPagerVisible(_ visible: Bool) -> Bool {
+        list.setPagerVisible(visible)
+    }
+
+    /// True once this column is laid out at a non-zero size and its list is synced and current.
+    var isPagerReady: Bool {
+        bounds.width > 0 && bounds.height > 0 && list.isPagerReady
+    }
+
     /// How far SpacePagerView holds the favorites left of their place (see holdFavorites).
     private var favoritesShift: CGFloat = 0
 
@@ -335,6 +345,8 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
 
     /// `cra://debug?hover=SpaceHeaderView`: hovered as if the pointer were on it, until it moves.
     func debugHover() { hovering = true }
+    /// `cra://debug?spaceHeaderHover=` (#2116): whether it draws as under the pointer.
+    var debugHovering: Bool { hovering }
 
     private static let all = NSHashTable<SpaceHeaderView>.weakObjects()
     /// Settings ▸ Tabs ▸ Text size changed: the names take their size (#1919).
@@ -443,8 +455,26 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         for t in trackingAreas where t.owner === self { removeTrackingArea(t) }
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+        // From the pointer, as Clear does: the header shown again with the pointer elsewhere (the sidebar hidden and shown,
+        // #2116) got no mouseExited and stayed lit until the pointer passed over it again; one made under a resting pointer
+        // lights at once, and assumeInside brings its mouseExited.
+        let inside = pointerIsOn
+        var options: NSTrackingArea.Options = [.mouseEnteredAndExited, .activeAlways, .inVisibleRect]
+        if inside { options.insert(.assumeInside) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: options, owner: self, userInfo: nil))
+        if hovering != inside { hovering = inside }
     }
+
+    private var pointerIsOn: Bool {
+        guard !isHiddenOrHasHiddenAncestor, let w = window else { return false }
+        let p = convert(w.mouseLocationOutsideOfEventStream, from: nil)
+        return bounds.contains(p) && visibleRect.contains(p)
+    }
+
+    // Hidden, or out of the window, with the sidebar (#2116): no longer under the pointer; back, as the pointer is now.
+    override func viewDidHide() { super.viewDidHide(); hovering = false }
+    override func viewDidUnhide() { super.viewDidUnhide(); hovering = pointerIsOn }
+    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); hovering = pointerIsOn }
 
     override func mouseEntered(with event: NSEvent) {
         if event.trackingArea === columnTracking { columnHovering = true } else { hovering = true }
@@ -621,7 +651,7 @@ enum SpaceMenu {
                      from origin: SpaceMenuLayout.Origin = .header, rename: (() -> Void)? = nil) -> NSMenu? {
         guard let space = store.space(id) else { return nil }
         let isOpen = store.focusedSpaceID(window: ui.windowID) == id
-        let m = SpaceContextMenu(sidebar: anchor.window as? FloatingSidebarPanel)
+        let m = SpaceContextMenu(sidebar: anchor.floatingSidebarPanel)
         m.autoenablesItems = false
         let containers = SpaceContainerRule.offers(spaceProfile: space.profileID, incognito: store.isIncognito(space: id))
             && !store.tabContainers.isEmpty
@@ -677,7 +707,7 @@ enum SpaceMenu {
                 ui.renamingID = store.newFolder(inSpace: id)?.id
             }
         case .liveFolders:
-            SidebarMenus.addLiveFolderPlugins(to: MenuItems.submenu(m, "Live Folders"), space: id, store: store, window: anchor.window)
+            SidebarMenus.addLiveFolderPlugins(to: MenuItems.submenu(m, "Live Folders"), space: id, store: store, window: anchor.sheetWindow)
         case .export:
             let into = TabGroupEdits.containerName(cards: store.settings.folderCards)
             let title = SpaceMenuTitle.named(space.title, prefix: "Export “", suffix: "” into \(into)")
@@ -1791,6 +1821,14 @@ final class FavoritesEmptyCard: FavoritesDropTarget {
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
 
+    private func updateBorderPattern() {
+        let width = bounds.width - 1
+        let look = FavoritesEmptyCardDrop.Look(dragging: dragging, over: targeted)
+        border.lineDashPattern = look.dashedLine && width > 0
+            ? FavoritesEmptyCardDrop.borderPattern(width: width, height: Self.fillHeight - 1, radius: min(11.5, width / 2)).map { NSNumber(value: $0) }
+            : nil
+    }
+
     override func refresh() {
         guard let p = palette else { return }
         let dark = p.isDark
@@ -1803,7 +1841,7 @@ final class FavoritesEmptyCard: FavoritesDropTarget {
         let lighter = look.dimmed ? 0.32 : 0.14
         fill.fillColor = (dark ? NSColor.black.withAlphaComponent(look.dimmed ? 0 : 0.135) : NSColor.white.withAlphaComponent(lighter)).cgColor
         border.strokeColor = ink.withAlphaComponent(0.3).cgColor
-        border.lineDashPattern = look.dashedLine ? [5.5, 4.5] : nil
+        updateBorderPattern()
         content.alphaValue = look.dimmed ? 0.5 : 1
         close.isHidden = !look.showsClose
         // The space's colour as the card shows it: the star's on a dark theme, the badge's own on a light one.
@@ -1837,7 +1875,9 @@ final class FavoritesEmptyCard: FavoritesDropTarget {
         // Arc's line runs just outside the fill, but the card sits at the top of the space pager,
         // which clips its pages for swipes, so a line outside the fill loses its top edge. It runs
         // on the fill's outer point instead, 1 pt in from Arc's.
-        border.path = CGPath(roundedRect: card.insetBy(dx: 0.5, dy: 0.5), cornerWidth: 11.5, cornerHeight: 11.5, transform: nil)
+        let outline = card.insetBy(dx: 0.5, dy: 0.5)
+        border.path = CGPath(roundedRect: outline, cornerWidth: 11.5, cornerHeight: 11.5, transform: nil)
+        updateBorderPattern()
         // Arc's edge runs just inside its line, so here 1 pt further in than the line.
         edge.frame = card
         edgeLine.frame = edge.bounds
@@ -3066,6 +3106,13 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         (window?.windowController as? MainWindowController)?.loadInSelectedTab(url)
     }
 
+    /// The Join card follows this tile between the docked sidebar and the floating one, each its own window (#1983).
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard window != nil else { return }
+        MeetingReminder.shared.tileMoved(self) { DispatchQueue.main.async { [weak self] in self?.calendarChanged() } }
+    }
+
     private func calendarChanged() {
         guard liveCalendarURL != nil else { return }
         refresh()
@@ -3283,6 +3330,11 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         MenuItems.add(m, action: "duplicateTab", title: "Duplicate") { store.duplicateTab(id, window: ui.windowID) }
         Self.moveToProfile(m, id, store)
         m.addItem(.separator())
+        // Not in Arc: the row menu's Unload Tab (TabUnload, SidebarMenus.tab), dimmed while the page isn't live. Unlike
+        // Close Tab, the Favorite stays on the page it was on, with its back and forward list.
+        MenuItems.add(m, action: "unloadTab", title: "Unload Tab", enabled: TabUnload.isEnabled(awake: ui.awakeTabIDs.contains(id))) {
+            actions.performAction("unloadTab:\(id.uuidString)")
+        }
         if open || ui.loadedTabIDs.contains(id) {
             MenuItems.add(m, action: "closeTab", title: "Close Tab") { actions.closeTabFromItsMenu(id) }
         }

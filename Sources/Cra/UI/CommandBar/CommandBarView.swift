@@ -23,13 +23,16 @@ final class CommandBarView: NSView {
     private let info = CommandBarBadge()
     /// Arc's SearchSuggestionsPrivacyView, in the bottom row's place.
     private let notice = SearchSuggestionsBannerView()
-    /// Scoped search: the scope's pill before the field, and "Search YouTube  Tab" at the end of
-    /// the row while the typed text would enter it (Arc 1.170, measured at 2x).
+    /// Scoped search: the scope's pill before the field, and "Search YouTube  Tab" (or "Tab or Space"
+    /// when Space also triggers the keyword, #2048) at the end of the row while the typed text would enter it.
     private let pill = NSView()
     private let pillLabel = NSTextField.sidebarLabel(size: 13, weight: .semibold)
     private let hint = NSTextField.sidebarLabel(size: 13, weight: .semibold)
     private let keycap = NSView()
     private let keycapLabel = NSTextField.sidebarLabel(size: 13, weight: .semibold)
+    private let orLabel = NSTextField.sidebarLabel(size: 13, weight: .semibold)
+    private let spaceKeycap = NSView()
+    private let spaceKeycapLabel = NSTextField.sidebarLabel(size: 13, weight: .semibold)
     private let divider = NSView()
     private var rows: [CommandBarRowView] = []
     /// The rows' clip: five in view (four over the banner), the rest scroll behind them (#805).
@@ -110,6 +113,11 @@ final class CommandBarView: NSView {
     private var developer: CommandBarDeveloperInput?
     /// The card ⌥⌘N opens (#337): the bar is the whole Little Window, with a ✕ at the field's end.
     var card: CommandBarCard? { didSet { scheduleSync(); needsLayout = true } }
+    /// The field row ends in the ✕ tile outside a card too: a Little Window's bar (LittleCard.barHasClose).
+    var closable = false { didSet { scheduleSync(); needsLayout = true } }
+    /// cra://debug?commandBarClose: the ✕ tile shown, and pressed through its own action.
+    var debugCloseShown: Bool { !closeTile.isHidden }
+    func debugPressClose() -> Bool { closeTile.isHidden ? false : closeTile.accessibilityPerformPress() }
     /// The card's ✕: closes the bar, and with it the card.
     private let closeTile = CommandBarBadge()
     /// The scope shown last, to bounce when Tab enters one or Backspace leaves it.
@@ -165,13 +173,19 @@ final class CommandBarView: NSView {
         pillLabel.textColor = .white
         pill.addSubview(pillLabel)
         keycap.wantsLayer = true
-        keycap.layer?.cornerRadius = 6
+        keycap.layer?.cornerRadius = CommandBarScopeHint.keycapCornerRadius
         keycap.layer?.cornerCurve = .continuous
         keycapLabel.stringValue = "Tab"
         keycap.addSubview(keycapLabel)
+        orLabel.stringValue = CommandBarScopeHint.connector
+        spaceKeycap.wantsLayer = true
+        spaceKeycap.layer?.cornerRadius = CommandBarScopeHint.keycapCornerRadius
+        spaceKeycap.layer?.cornerCurve = .continuous
+        spaceKeycapLabel.stringValue = "Space"
+        spaceKeycap.addSubview(spaceKeycapLabel)
         list.wantsLayer = true
         list.layer?.masksToBounds = true
-        for v in [material, tint, leadingIcon, text.field, info, closeTile, pill, hint, keycap, divider, list, notice] as [NSView] { addSubview(v) }
+        for v in [material, tint, leadingIcon, text.field, info, closeTile, pill, hint, keycap, orLabel, spaceKeycap, divider, list, notice] as [NSView] { addSubview(v) }
         layer?.addSublayer(border)
         border.zPosition = 10
         shadowLayer.shadowColor = NSColor.black.cgColor
@@ -211,6 +225,14 @@ final class CommandBarView: NSView {
         guard let c = tint.layer?.backgroundColor.flatMap(NSColor.init(cgColor:))?.usingColorSpace(.sRGB) else { return "none" }
         return String(format: "#%02X%02X%02X at %.2f", Int((c.redComponent * 255).rounded()), Int((c.greenComponent * 255).rounded()),
                       Int((c.blueComponent * 255).rounded()), c.alphaComponent)
+    }
+    /// The drawn shortcut hint from the visible label and keycaps (#2048), or "-" when hidden.
+    var debugScopeHint: String {
+        guard !hint.isHidden, !keycap.isHidden else { return "-" }
+        if !orLabel.isHidden, !spaceKeycap.isHidden {
+            return "\(hint.stringValue) \(keycapLabel.stringValue) \(orLabel.stringValue) \(spaceKeycapLabel.stringValue)"
+        }
+        return "\(hint.stringValue) \(keycapLabel.stringValue)"
     }
 
     override var isFlipped: Bool { true }
@@ -316,8 +338,12 @@ final class CommandBarView: NSView {
         divider.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.08).cgColor
         // The card's bar is Little Arc's own: opaque, a light hairline round it, a ✕ tile (Arc 1.172.1, #337).
         material.isHidden = card != nil
-        closeTile.isHidden = card == nil
-        if card != nil {
+        closeTile.isHidden = card == nil && !closable
+        if card == nil {
+            // A Little Window's bar: the tile in the ⓘ badge's tones, as Arc's on its dark bar.
+            closeTile.layer?.backgroundColor = info.layer?.backgroundColor
+            closeTile.contentTintColor = info.contentTintColor
+        } else {
             tint.layer?.backgroundColor = LittlePalette.cardBar.cgColor
             border.strokeColor = LittlePalette.cardBarBorder.cgColor
             divider.layer?.backgroundColor = LittlePalette.cardDivider.cgColor
@@ -352,7 +378,7 @@ final class CommandBarView: NSView {
             pillLabel.stringValue = scope.name
         }
         // Arc shows no hint for the actions Tab offers on the empty field.
-        let offered = scope == nil && c.previewText == nil && c.result.scope != .actions ? c.result.scope : nil
+        let offered = c.offeredScopeHint
         hint.isHidden = offered == nil
         // Arc keeps the badge while typing ("alpha", "golf"); a site's "Search …  Tab" takes its place,
         // and so does the banner it opens (CraCore SearchSuggestionsNotice).
@@ -362,11 +388,22 @@ final class CommandBarView: NSView {
         notice.isHidden = !c.showsNoticeBanner
         if !notice.isHidden { notice.apply(tones: tones) }
         keycap.isHidden = offered == nil
+        let showsSpace = offered?.showsSpace == true
+        orLabel.isHidden = !showsSpace
+        spaceKeycap.isHidden = !showsSpace
         if let offered {
-            hint.stringValue = offered.hint
-            hint.textColor = NSColor.labelColor.withAlphaComponent(0.33)
-            keycapLabel.textColor = NSColor.labelColor.withAlphaComponent(0.67)
-            keycap.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.04).cgColor
+            let hintColor = NSColor.labelColor.withAlphaComponent(0.33)
+            let capTextColor = NSColor.labelColor.withAlphaComponent(0.67)
+            let capFill = NSColor.labelColor.withAlphaComponent(0.04).cgColor
+            hint.stringValue = offered.text
+            hint.textColor = hintColor
+            keycapLabel.textColor = capTextColor
+            keycap.layer?.backgroundColor = capFill
+            if showsSpace {
+                orLabel.textColor = hintColor
+                spaceKeycapLabel.textColor = capTextColor
+                spaceKeycap.layer?.backgroundColor = capFill
+            }
         }
 
         // Follows the row the arrows moved to; otherwise the top one.
@@ -492,9 +529,9 @@ final class CommandBarView: NSView {
         leadingIcon.frame = NSRect(x: iconX, y: mid - icon.height / 2, width: icon.width, height: icon.height)
         var right = b.width - 22
         var end = b.width
-        if let card {
+        if card != nil || closable {
             let s = LittleCard.closeSize
-            closeTile.frame = NSRect(x: b.width - card.closeTrailing - s, y: (fh - s) / 2, width: s, height: s)
+            closeTile.frame = NSRect(x: b.width - (card?.closeTrailing ?? LittleCard.barCloseTrailing) - s, y: (fh - s) / 2, width: s, height: s)
             right = closeTile.frame.minX - 14
             end = closeTile.frame.minX - 8 + 21
         }
@@ -504,14 +541,28 @@ final class CommandBarView: NSView {
             right = info.frame.minX - 14
         }
         if !keycap.isHidden {
-            // Key cap 23 tall, 4 pt around "Tab", 10 pt after the hint.
+            let capH = CommandBarScopeHint.keycapHeight
+            let padX = CommandBarScopeHint.keycapPaddingX
             let kw = ceil(keycapLabel.attributedStringValue.size().width), kh = keycapLabel.intrinsicContentSize.height
-            keycap.frame = NSRect(x: right - kw - 8, y: (fh - 23) / 2, width: kw + 8, height: 23)
-            keycapLabel.frame = NSRect(x: 4 - SidebarText.inset, y: (23 - kh) / 2, width: kw + 2 * SidebarText.inset, height: kh)
-            right = keycap.frame.minX - 10
             let hw = ceil(hint.attributedStringValue.size().width), hh = hint.intrinsicContentSize.height
-            hint.frame = NSRect(x: right - hw - SidebarText.inset, y: (fh - hh) / 2, width: hw + 2 * SidebarText.inset, height: hh)
-            right -= hw + 14
+            let sw = spaceKeycap.isHidden ? 0 : ceil(spaceKeycapLabel.attributedStringValue.size().width)
+            let sh = spaceKeycap.isHidden ? 0 : spaceKeycapLabel.intrinsicContentSize.height
+            let frames = CommandBarScopeHint.layout(
+                rightEdge: right, midY: fh / 2,
+                hintSize: CGSize(width: hw, height: hh),
+                tabKeycapSize: CGSize(width: kw + 2 * padX, height: capH),
+                connectorSize: spaceKeycap.isHidden ? nil : CGSize(width: ceil(orLabel.attributedStringValue.size().width),
+                                                                   height: orLabel.intrinsicContentSize.height),
+                spaceKeycapSize: spaceKeycap.isHidden ? nil : CGSize(width: sw + 2 * padX, height: capH))
+            keycap.frame = frames.tabKeycap
+            keycapLabel.frame = NSRect(x: padX - SidebarText.inset, y: (capH - kh) / 2, width: kw + 2 * SidebarText.inset, height: kh)
+            if let connFrame = frames.connector, let spaceFrame = frames.spaceKeycap {
+                orLabel.frame = connFrame.insetBy(dx: -SidebarText.inset, dy: 0)
+                spaceKeycap.frame = spaceFrame
+                spaceKeycapLabel.frame = NSRect(x: padX - SidebarText.inset, y: (capH - sh) / 2, width: sw + 2 * SidebarText.inset, height: sh)
+            }
+            hint.frame = frames.hint.insetBy(dx: -SidebarText.inset, dy: 0)
+            right = frames.fieldMaxX
         }
         var x: CGFloat = 10 + 10 + 24 + 8
         if !pill.isHidden {
