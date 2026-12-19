@@ -1,0 +1,2 @@
+#2052  Packages/CraCore/Tests/CraCoreTests/PageDetentHapticsTests.swift::newSpaceRingStillTicksWhenSpaceSwitchHapticsAreOff  e7e2e82234c9
+#2052  Tests/Scenarios/space-swipe-haptics-off.scenario  72ddae3c28b2

@@ -476,8 +476,9 @@ final class CraWindow: NSWindow, FloatingLightsWindow {
     }
 }
 
-/// A sidebar swipe's ticks (performSwipeHaptic: page detents and the new-space ring, none with Settings' "Haptic feedback
-/// when switching spaces" off, #1392). It counts for scenarios, as `SidebarReorderTick` does (#942).
+/// A sidebar swipe's ticks (performSwipeHaptic: page detents gated by Settings' "Haptic feedback when switching
+/// spaces", #1392, and the new-space ring, which keeps ticking even with that switch off, #2052). It counts for
+/// scenarios, as `SidebarReorderTick` does (#942).
 @MainActor
 enum SidebarSwipeTick {
     static var count = 0

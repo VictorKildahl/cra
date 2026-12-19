@@ -117,3 +117,24 @@ public enum SpaceSwipeLanding {
         return pages.contains(step) ? step : 0
     }
 }
+
+/// Which sidebar-swipe gesture is asking the trackpad for a tick (#1392, #2052).
+///
+/// Settings' "Haptic feedback when switching spaces" (`AppSettings.hapticFeedbackOnSpaceSwipe`) silences the ticks
+/// for switching between existing spaces (`.spaceSwitch`), while keeping the confirmation tap when the new-space `+`
+/// ring past the last space fills or empties (`.newSpaceRing`, #2052; Arc taps on both in `docs/arc-parity.md`, and
+/// the #2052 report notes Arc 1.177 switches spaces without a tap).
+public enum SidebarSwipeHaptic: Sendable {
+    /// A detent or landing tick while paging between spaces.
+    case spaceSwitch
+    /// The confirmation tap when the new-space `+` ring past the last space fills or empties.
+    case newSpaceRing
+
+    /// Whether this tick plays when Settings' "Haptic feedback when switching spaces" is `spaceSwitchHaptics`.
+    public func shouldPerform(spaceSwitchHaptics: Bool) -> Bool {
+        switch self {
+        case .spaceSwitch: spaceSwitchHaptics
+        case .newSpaceRing: true
+        }
+    }
+}

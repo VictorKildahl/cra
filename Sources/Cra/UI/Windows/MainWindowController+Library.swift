@@ -620,13 +620,17 @@ extension MainWindowController {
     /// The page an asked-for Library page is in this window: an incognito window's Library has three (#942).
     private func offeredLibraryPage(_ page: LibraryPage) -> LibraryPage { LibraryPage.shown(page, incognito: isIncognito) }
 
-    /// A sidebar swipe's tick: a page detent (`.alignment`) or the new-space ring filling or emptying (`.generic`).
-    /// Settings' "Haptic feedback when switching spaces" off, none (#1392).
+    /// A sidebar swipe's tick: a page detent (behind Settings' "Haptic feedback when switching spaces", #1392) or the
+    /// new-space ring filling or emptying (kept on with that switch off, #2052).
     /// `lifted`: asked for once the fingers are off the trackpad, which then can't tap (#1392).
-    private func performSwipeHaptic(_ pattern: NSHapticFeedbackManager.FeedbackPattern = .alignment, lifted: Bool = false) {
-        guard store.settings.hapticFeedbackOnSpaceSwipe else { return }
+    private func performSwipeHaptic(_ kind: SidebarSwipeHaptic = .spaceSwitch, lifted: Bool = false) {
+        guard kind.shouldPerform(spaceSwitchHaptics: store.settings.hapticFeedbackOnSpaceSwipe) else { return }
         SidebarSwipeTick.count += 1
         if lifted { SidebarSwipeTick.lifted += 1 }
+        let pattern: NSHapticFeedbackManager.FeedbackPattern = switch kind {
+        case .spaceSwitch: .alignment
+        case .newSpaceRing: .generic
+        }
         NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
     }
 
@@ -1204,7 +1208,7 @@ extension MainWindowController {
         let was = NewSpaceSwipe.isActivated(overscroll: sidebarUI.newSpacePull)
         let full = NewSpaceSwipe.isActivated(overscroll: overscroll)
         sidebarUI.newSpacePull = overscroll
-        if full != was { performSwipeHaptic(.generic) }
+        if full != was { performSwipeHaptic(.newSpaceRing) }
         if !full { newSpaceFullSince = nil } else if newSpaceFullSince == nil { newSpaceFullSince = CACurrentMediaTime() }
     }
 
