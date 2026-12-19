@@ -370,6 +370,8 @@ final class FloatingSidebarController {
     var windowNumberAt: (CGPoint, Int) -> Int = { NSWindow.windowNumber(at: $0, belowWindowWithWindowNumber: $1) }
     /// Whether a window number is the Dock's bar; the tests stand one in.
     var isDockBar: (Int) -> Bool = FloatingSidebarController.isDockBar
+    /// Another app's window by its number: its owner, its layer, and whether the Dock owns it; the tests stand one in.
+    var windowLayer: (Int) -> (owner: String, layer: Int, dock: Bool)? = FloatingSidebarController.windowLayer
 
     private func pointerHitsWindow(at screenPoint: CGPoint) -> Bool {
         if let pointerOverWindow { return pointerOverWindow(screenPoint) }
@@ -380,10 +382,17 @@ final class FloatingSidebarController {
     /// through. The Dock's bar is seen through (#1528): with the Dock hidden on the sidebar's side, the push to the edge
     /// brings it up over the strip, and Arc's sidebar comes out under it. Cra's own windows stop the walk before the
     /// window server is asked about them.
+    /// In full screen, another app's window on the floating layer or above lets the edge under it decide too (#2001).
     private func coverNumber(at screenPoint: CGPoint) -> Int {
-        FloatingSidebarCover.cover(top: windowNumberAt(screenPoint, 0),
-                                   below: { [windowNumberAt] in windowNumberAt(screenPoint, $0) },
-                                   seesThrough: { [isDockBar] n in NSApp.window(withWindowNumber: n) == nil && isDockBar(n) })
+        let fullScreen = windowFullScreen()
+        return FloatingSidebarCover.cover(top: windowNumberAt(screenPoint, 0),
+                                          below: { [windowNumberAt] in windowNumberAt(screenPoint, $0) },
+                                          seesThrough: { [isDockBar, windowLayer] n in
+            guard NSApp.window(withWindowNumber: n) == nil else { return false }
+            if isDockBar(n) { return true }
+            guard fullScreen, let w = windowLayer(n) else { return false }
+            return FloatingSidebarCover.seesThroughInFullScreen(ownedByDock: w.dock, layer: w.layer)
+        })
     }
 
     /// What covers the edge at a screen point, for the log (#2001): one of Cra's own windows by its kind, another app's
@@ -394,11 +403,8 @@ final class FloatingSidebarController {
         if let w = NSApp.window(withWindowNumber: number) {
             return "Cra's \(type(of: w)) (level \(w.level.rawValue)\(w.parent == nil ? ", no parent" : ""))"
         }
-        guard number > 0,
-              let info = (CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(number)) as? [[String: Any]])?.first
-        else { return number > 0 ? "window \(number), owner unknown" : "no window" }
-        let owner = info[kCGWindowOwnerName as String] as? String ?? "another app"
-        return "\(owner) (layer \(info[kCGWindowLayer as String] as? Int ?? -1))"
+        guard let w = windowLayer(number) else { return number > 0 ? "window \(number), owner unknown" : "no window" }
+        return "\(w.owner) (layer \(w.layer))"
     }
 
     private static var cachedDockPID: (pid: pid_t?, at: TimeInterval) = (nil, -.infinity)
@@ -406,15 +412,22 @@ final class FloatingSidebarController {
     /// Whether a window is the Dock's bar: the Dock's, on the Dock's layer. Its owner and layer need no screen
     /// recording permission.
     static func isDockBar(_ number: Int) -> Bool {
+        guard let w = windowLayer(number) else { return false }
+        return FloatingSidebarCover.seesThrough(ownedByDock: w.dock, layer: w.layer)
+    }
+
+    /// A window's owner, layer and whether the Dock owns it, from the window server: none of it needs screen recording
+    /// permission, and no window titles.
+    static func windowLayer(_ number: Int) -> (owner: String, layer: Int, dock: Bool)? {
         guard number > 0,
               let info = (CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(number)) as? [[String: Any]])?.first,
               let pid = info[kCGWindowOwnerPID as String] as? pid_t,
-              let layer = info[kCGWindowLayer as String] as? Int else { return false }
+              let layer = info[kCGWindowLayer as String] as? Int else { return nil }
         let now = ProcessInfo.processInfo.systemUptime
         if now - cachedDockPID.at > 30 {
             cachedDockPID = (NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier, now)
         }
-        return FloatingSidebarCover.seesThrough(ownedByDock: pid == cachedDockPID.pid, layer: layer)
+        return (info[kCGWindowOwnerName as String] as? String ?? "another app", layer, pid == cachedDockPID.pid)
     }
 
     /// One look at the pointer, in the shell's coordinates: the poll's, wherever the pointer is on

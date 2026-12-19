@@ -14,6 +14,18 @@ public enum FloatingSidebarCover {
         ownedByDock && layer == dockLayer
     }
 
+    /// The floating layer (kCGFloatingWindowLevel, 3): utilities' panels and edge triggers sit here and up.
+    public static let floatingLayer = 3
+
+    /// Whether a window lets the edge under it decide while the browser window is in full screen (GitHub #2001).
+    /// Another app's window can only be in a full-screen window's Space on the floating layer or above: a shelf
+    /// app's strip along the screen's edge (OpenShelf, 12 pt, layer 3, on the reporter's Mac), a menu bar app's
+    /// overlay. Over the strip it took every push, so the edge never brought the sidebar out in full screen, while
+    /// Arc's came out under it. The Dock's own windows other than its bar (Mission Control) still cover it.
+    public static func seesThroughInFullScreen(ownedByDock: Bool, layer: Int) -> Bool {
+        seesThrough(ownedByDock: ownedByDock, layer: layer) || (!ownedByDock && layer >= floatingLayer)
+    }
+
     /// The window that decides at a point: `top` (the window server's topmost there), or, while that one is seen
     /// through, the next below it (`below`). `limit` bounds the walk; 0 means no window.
     public static func cover(top: Int, below: (Int) -> Int, seesThrough: (Int) -> Bool, limit: Int = 8) -> Int {
