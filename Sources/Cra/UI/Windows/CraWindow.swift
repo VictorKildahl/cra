@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import ObjectiveC
 import QuickLookThumbnailing
 import SwiftUI
@@ -248,7 +248,16 @@ final class CraWindow: NSWindow, FloatingLightsWindow {
     /// Arc hides the traffic lights with the sidebar; the floating sidebar carries its
     /// own set (FloatingSidebarController). Full screen keeps them in the revealed title bar.
     var trafficLightsHidden = false {
-        didSet { if trafficLightsHidden != oldValue { updateTrafficLights(animated: isVisible) } }
+        didSet { if trafficLightsHidden != oldValue { updateTrafficLights(animated: fadesTrafficLights && isVisible) } }
+    }
+    private var fadesTrafficLights = true
+
+    /// Shown or hidden at once, without the fade: riding the sidebar's slide (⌘S), they come in from the edge with it
+    /// and go once it has taken them out (TrafficLightLayout.windowButtonsRideSlide, #2022).
+    func setTrafficLightsHidden(_ hidden: Bool, fading: Bool) {
+        fadesTrafficLights = fading
+        defer { fadesTrafficLights = true }
+        trafficLightsHidden = hidden
     }
     private var appliedTrafficLightsHidden = false
     /// The floating sidebar is out inside the window (FloatingSidebarController.inWindow), and the window's own
@@ -444,8 +453,10 @@ final class CraWindow: NSWindow, FloatingLightsWindow {
         let parked = fullScreen || leavingFullScreen
             ? trafficLightsParked
             : library.map { $0.opacity == 0 } ?? trafficLightsParked
+        // While ⌘S slides the docked sidebar they ride in its top row (#2022).
+        let shell = contentView as? ShellView
         let offset = parked || fullScreen ? 0
-            : Double(library?.offset ?? (contentView as? ShellView)?.trafficLightsOffset ?? 0)
+            : Double(library?.offset ?? ((shell?.trafficLightsOffset ?? 0) + (shell?.trafficLightsSlideShift ?? 0)))
         let shift = fullScreen || parked || library != nil ? .zero : (floatingLightsShift ?? .zero)
         var moved = false
         let xs = TrafficLightLayout.originsX(system: buttons.map { Double($0.frame.minX) }, leading: TrafficLightLayout.leading + offset)

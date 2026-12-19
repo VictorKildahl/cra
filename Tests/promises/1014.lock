@@ -1,0 +1,4 @@
+#1014  Packages/CraCore/Tests/CraCoreTests/CollapsedPinnedDropTests.swift::aTodayTabDraggedOntoTheCollapsedNamePins  20f507c3cd01
+#1014  Packages/CraCore/Tests/CraCoreTests/CollapsedPinnedDropTests.swift::picksPinOnceEachInOrder  51c9f15843b4
+#1014  Tests/Scenarios/space-name-drop-pins.scenario  b4e09502f832
+#1014  Tests/StoreTests.swift::dropOnCollapsedSpaceNamePins  921e19f54ae7

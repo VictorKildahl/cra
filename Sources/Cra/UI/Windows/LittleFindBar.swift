@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// Find in page for a Little Window or a Peek (#577): the browser window's bar (FindBarView in a
 /// FindBarPanel), top trailing over this window's page, finding on that page. The browser window's

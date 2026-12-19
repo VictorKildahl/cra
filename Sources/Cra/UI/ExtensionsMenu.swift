@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import UniformTypeIdentifiers
 
 /// The menu bar's Extensions menu, after Dia 1.54 (Extensions, between History and
@@ -191,10 +191,10 @@ final class ExtensionsMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
         }
         var uninstalled = false
         if let folder = ExtensionRemoval.engineProfile(menuProfile: profile, installedIn: e.profiles) {
-            if CraCEFRuntime.responds(to: #selector(CraCEFRuntime.uninstallExtension(_:profilePath:))) {
-                uninstalled = CraCEFRuntime.uninstallExtension(e.extensionID, profilePath: ExtensionStore.profilePath(folder))
+            if CraEngineRuntime.responds(to: #selector(CraEngineRuntime.uninstallExtension(_:profilePath:))) {
+                uninstalled = CraEngineRuntime.uninstallExtension(e.extensionID, profilePath: ExtensionStore.profilePath(folder))
             } else if let page = page(), page.responds(to: #selector(CraBrowser.uninstallExtension(_:))) {
-                uninstalled = page.uninstallExtension(e.extensionID)   // CEF: one profile
+                uninstalled = page.uninstallExtension(e.extensionID)   // an older engine: one profile
             }
         }
         if !e.managedByChrome { ExtensionStore.shared.remove(e) }

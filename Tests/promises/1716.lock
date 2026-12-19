@@ -1,0 +1,5 @@
+#1716  Packages/CraCore/Tests/CraCoreTests/ContainerLinkTests.swift::aCommandLineCarriesTheLinkAsFirefoxsDoes  93f5fd6e191c
+#1716  Packages/CraCore/Tests/CraCoreTests/ContainerLinkTests.swift::onlyHttpAndHttpsPagesOpenAndANameIsNeeded  dda0104895fa
+#1716  Packages/CraCore/Tests/CraCoreTests/ContainerLinkTests.swift::theFirefoxExtensionsLinkReadsAsAContainerAndAPage  3cda80cb4d0c
+#1716  Packages/CraCore/Tests/CraCoreTests/ContainerLinkTests.swift::theNamedContainerIsFoundElseMadeInTheColourAsked  53e55edf411c
+#1716  Tests/Scenarios/container-link-opens-in-container.scenario  8e61f10e6ee3

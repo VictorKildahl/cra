@@ -1,8 +1,8 @@
 import Foundation
 
 /// A tab's sidebar player card, followed from the page's media session as Arc's MiniPlayer
-/// holds it (#411), on an engine that reports the session (Chrome's framework; CEF and WebKit
-/// pages follow the audible state).
+/// holds it (#411), on an engine that reports the session (Chromium; WebKit pages follow the
+/// audible state).
 ///
 /// Chromium's session as Chrome's global media controls see it:
 /// - media over 5 s (or of unknown length) playing: active and controllable;

@@ -1,0 +1,6 @@
+#278   Packages/CraCore/Tests/CraCoreTests/AutoArchiveSettingTests.swift::aLongThresholdIsReadableByOlderCra  be113a727e26
+#278   Packages/CraCore/Tests/CraCoreTests/AutoArchiveSettingTests.swift::aLongThresholdSurvivesARelaunch  79214d2b1a21
+#278   Packages/CraCore/Tests/CraCoreTests/AutoArchiveSettingTests.swift::aValueFromANewerCraDoesNotResetTheFile  40ce9061ab2b
+#278   Packages/CraCore/Tests/CraCoreTests/AutoArchiveSettingTests.swift::whatLoadedIsWhatIsSaved  db175813c67a
+#278   Tests/Scenarios/long-auto-archive.scenario  b7df5580f706
+#278   Tests/StoreTests.swift::longAutoArchive  34bbe172ee08

@@ -1,0 +1,3 @@
+#649   Packages/CraCore/Tests/CraCoreTests/LibraryShortcutTests.swift::openLibraryTogglesTheLibrary  59f489e68beb
+#649   Packages/CraCore/Tests/CraCoreTests/LibraryShortcutTests.swift::viewDownloadsClosesItsOwnPageAndGoesToItFromAnother  0e661b8011e4
+#649   Tests/Scenarios/library-shortcut-toggle.scenario  f8cdda4a6004

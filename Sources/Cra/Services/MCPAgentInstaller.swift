@@ -69,7 +69,8 @@ extension MCPAgentInstaller {
             for file in targets(agent) {
                 try edit(file) { try MCPAgentSetup.adding(entry, to: $0, format: file.format) }
             }
-            say("Cra is added to \(agent.name). \(agent.afterAdding) Cra asks before it’s used the first time.")
+            let prompt = MCPServer.shared.approvesAgents ? "" : " Cra asks before it’s used the first time."
+            say("Cra is added to \(agent.name). \(agent.afterAdding)\(prompt)")
             added = true
         } catch let failure as Failure {
             say("Cra couldn’t change \(failure.path), so it left the file as it was. Copy the configuration and add it by hand.", error: true)

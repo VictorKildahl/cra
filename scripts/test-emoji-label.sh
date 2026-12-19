@@ -1,5 +1,5 @@
 #!/bin/bash
-# A space's emoji label as macOS 27 draws it (clipped to its frame, its cell's text cut at the baseline): real AppKit pixels, no CEF or window (#399).
+# A space's emoji label as macOS 27 draws it (clipped to its frame, its cell's text cut at the baseline): real AppKit pixels, no Chromium or window (#399).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-emoji-label.XXXXXX")"

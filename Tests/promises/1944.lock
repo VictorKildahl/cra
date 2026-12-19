@@ -1,0 +1,3 @@
+#1944  Packages/CraCore/Tests/CraCoreTests/SpaceDeletionTests.swift::onlyASpaceWithSomethingInItAsks  743cf872681c
+#1944  Packages/CraCore/Tests/CraCoreTests/SpaceDeletionTests.swift::sharedFavoritesDontCount  37fd4dc47b38
+#1944  Tests/Scenarios/delete-empty-space.scenario  49c95f43c4a5

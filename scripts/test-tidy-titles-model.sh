@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tidy Tab Titles' model adapter and Arc's answer schema, without CEF or an app window.
+# Tidy Tab Titles' model adapter and Arc's answer schema, without Chromium or an app window.
 # --real also asks the Mac's own model (needs Apple Intelligence) and prints the names it picks.
 set -euo pipefail
 cd "$(dirname "$0")/.."

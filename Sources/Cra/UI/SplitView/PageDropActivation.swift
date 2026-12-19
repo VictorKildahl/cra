@@ -4,7 +4,7 @@ import ObjectiveC
 /// A page that takes a drop from another app leaves Cra behind it, as Arc does (#1332): Chromium focuses the page that
 /// took the drop, and its window shows and activates as it does, which brought the whole app to the front. While the
 /// drop lands, and for a moment after it while Chromium's work for it runs, the app's activations are refused.
-/// Wraps the page view's `performDragOperation:` on either engine: Chromium's page view in its card, CEF's in its
+/// Wraps the page view's `performDragOperation:`: Chromium's page view in its card, or a Chrome-style page's in its
 /// Chrome window, where PageDropRouter wraps it first and this goes around that.
 @MainActor
 enum PageDropActivation {

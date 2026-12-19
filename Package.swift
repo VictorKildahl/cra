@@ -1,7 +1,7 @@
 // swift-tools-version:5.10
 import PackageDescription
 
-// Cra builds on Chrome's own framework (docs/chromium-engine.md): CraCEF is only the bridge's header, implemented
+// Cra builds on Chrome's own framework (docs/chromium-engine.md): CraEngine is only the bridge's header, implemented
 // inside the framework, which CRA_ENGINE_FRAMEWORKS holds (vendor/engine from scripts/fetch-engine.sh by default,
 // or the Cra.app/Contents/Frameworks of a scripts/build-chromium.sh build). Chrome's own helpers come with it.
 let engineFrameworks = Context.environment["CRA_ENGINE_FRAMEWORKS"] ?? "\(Context.packageDirectory)/vendor/engine"
@@ -25,11 +25,10 @@ let package = Package(
     targets: [
         .executableTarget(name: "CraPluginHost", path: "Sources/CraPluginHost",
                           linkerSettings: [.linkedFramework("JavaScriptCore")]),
-        // The bridge lives in Chrome's framework (engine/chromium/cra/bridge.mm); this target is its header. The
-        // module keeps its name from the CEF days: it is the engine bridge's header, whose names are the bridge's ABI.
+        // The bridge lives in Chrome's framework (engine/chromium/cra/bridge.mm); this target is its header.
         .target(
-            name: "CraCEF",
-            path: "Sources/CraCEF",
+            name: "CraEngine",
+            path: "Sources/CraEngine",
             exclude: ["CraContentBlocker.h"],
             sources: ["ChromiumEngine.m", "ChildWindowAttach.m", "ExceptionDiagnostics.m"],
             publicHeadersPath: "include",
@@ -50,7 +49,7 @@ let package = Package(
         // The browser itself: AppKit window, SwiftUI sidebar and command bar.
         .executableTarget(
             name: "Cra",
-            dependencies: ["CraCEF", .product(name: "CraCore", package: "CraCore")],
+            dependencies: ["CraEngine", .product(name: "CraCore", package: "CraCore")],
             path: "Sources/Cra",
             swiftSettings: [.unsafeFlags(["-F", sparkleRoot]), .unsafeFlags(["-Onone"], .when(configuration: .debug))],
             linkerSettings: [.unsafeFlags(["-F", sparkleRoot, "-Xlinker", "-weak_framework", "-Xlinker", "Sparkle",

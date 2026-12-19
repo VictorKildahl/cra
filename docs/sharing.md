@@ -103,7 +103,7 @@ go), at most 5, newest first. Then, by the setting:
 When AppKit stops Cra on an Objective-C exception, Cra ends the app itself with the exception's
 name, reason and the frames it was thrown from (image name + offset, no paths) as the termination
 reason, which macOS puts in `termination.reasons`; the name and reason are also the crashed
-thread's `queue` (`Sources/CraCEF/ExceptionDiagnostics.m`). They go through the same redaction as
+thread's `queue` (`Sources/CraEngine/ExceptionDiagnostics.m`). They go through the same redaction as
 the rest of the report.
 
 Everything else in the .ips is dropped, among it `crashReporterKey` (the same for every report

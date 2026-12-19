@@ -18,6 +18,8 @@ enum DownloadsTrayMetrics {
 
 extension SidebarUIState {
     func downloadsHoverChanged() {
+        // The Downloads folder's files, read the first time the list may show, never at launch (#757, #1747).
+        if libraryHovered && !downloadsListOpen { DownloadsFolderWatcher.shared.wanted() }
         downloadsListWork?.cancel()
         let open = (libraryHovered || downloadsListHovered) && !DownloadHistory.shared.recent(incognito: isIncognito).isEmpty
         guard open != downloadsListOpen else { return }
@@ -49,6 +51,14 @@ final class DownloadsTrayView: NSView {
         wantsLayer = true
         ui.downloadsTray = self
         observe()
+        // The folder's first read lands after the hover began: with the pointer still there, the list opens now.
+        NotificationCenter.default.addObserver(forName: DownloadsFolderWatcher.changed, object: nil, queue: .main) { [weak self] _ in
+            // Only then: the list may also be open with no pointer on it, and stays as it is.
+            MainActor.assumeIsolated {
+                guard let ui = self?.ui, ui.libraryHovered || ui.downloadsListHovered else { return }
+                ui.downloadsHoverChanged()
+            }
+        }
     }
 
     required init?(coder: NSCoder) { fatalError() }

@@ -3,7 +3,7 @@
 
 source_set("core") {
   sources = [
-    "CraCEF.h",
+    "CraEngine.h",
     "CraContentBlocker.h",
     "adaptive_dark_policy.h",
     "bridge.h",

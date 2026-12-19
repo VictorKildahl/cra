@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// The window's NSWindowDelegate and its page's CraBrowserDelegate sides.
@@ -30,6 +30,31 @@ extension LittleWindowController {
             b.close()  // -browserDidClose: drops the controller
         }
         return true
+    }
+
+    /// The green button (and Window ▸ Zoom) zooms the Little Window, as Little Arc's does, unless the browser window
+    /// "Open in <space>" (⌘O) uses is in full screen: then it moves the page there, as Little Arc's does into a full-screen
+    /// Arc window (LittleWindowGreenButton, #1849).
+    func windowShouldZoom(_ sender: NSWindow, toFrame newFrame: NSRect) -> Bool {
+        guard sender === window else { return true }
+        let fullScreen = promoteTargetWindow()?.window?.styleMask.contains(.fullScreen) == true
+        guard LittleWindowGreenButton.movesPage(hasPage: hasPage, isPeek: isPeek, browserWindowInFullScreen: fullScreen) else { return true }
+        CraLog.note("little window: green button moves it into the full-screen browser window")
+        DispatchQueue.main.async { [weak self] in self?.promote(to: nil) }
+        return false
+    }
+
+    /// The browser window promote(to: nil) moves the page into, if there is one, found without making one or changing
+    /// the window in use.
+    private func promoteTargetWindow() -> MainWindowController? {
+        if let alternate = refreshTarget() { return alternate }
+        let space = state.targetSpaceID
+        var seen = Set<UUID>()
+        let normal = NSApp.orderedWindows.compactMap { w in app.mainWindows.first { $0.window === w } }
+            .filter { !$0.isStandalone && seen.insert($0.windowID).inserted }
+        let id = SpaceWindow.window(for: space, windows: normal.map { (id: $0.windowID, space: store.focusedSpaceID(window: $0.windowID)) },
+                                    lastUsed: store.lastNormalWindowID)
+        return normal.first { $0.windowID == id }
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -355,7 +380,7 @@ extension LittleWindowController {
         favicon = image
         // Its section's and its host's, as a tab's (#909): the badge on the tab it came from reads the section's.
         if let key = FaviconKey.sectionKey(for: browser.currentURL) {
-            for k in FaviconKey.chain(of: key).reversed() { app.favicons.store(image, forKey: k, persist: !isIncognito) }
+            app.favicons.store(image, forKeys: Array(FaviconKey.chain(of: key).reversed()), persist: !isIncognito)
         }
     }
 

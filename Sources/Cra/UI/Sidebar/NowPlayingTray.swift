@@ -214,7 +214,7 @@ final class NowPlayingTrayView: NSView {
     /// The island's progress rows move on while the stack is open.
     private var ticker: Timer?
     private var hoverWork: DispatchWorkItem?
-    private var observation = 0
+    private let observation = ObservationGate()
     private var drawerID: UUID?
     private var colors = NowPlayingColors(themeColor: nil, dark: true)
     /// The actual last fill of a media card fading out because its page is shown.
@@ -236,7 +236,7 @@ final class NowPlayingTrayView: NSView {
         expanded = false
         drawerID = nil
         stopTicking()
-        observe()
+        observe(rearm: true)
         onCountChange?()
     }
 
@@ -297,13 +297,9 @@ final class NowPlayingTrayView: NSView {
                                        Int((g.greenComponent * 255).rounded()), Int((g.blueComponent * 255).rounded()), g.alphaComponent)
     }
 
-    private func observe() {
-        // A style switch observes again at once (the island also follows the artwork); the observation it
-        // replaced may still fire once, and then does nothing.
-        observation &+= 1
-        let generation = observation
+    private func observe(rearm: Bool = false) {
         var agents: [MCPAgentPresence.AgentCard] = []
-        let shown = withObservationTracking { () -> [(NowPlaying.Entry, NowPlayingCardModel)] in
+        let shown = observation.track({ () -> [(NowPlaying.Entry, NowPlayingCardModel)] in
             // Agent cards join the stack (Discussion #1123): a tab an agent works in, while its page isn't on screen.
             let onScreen = ui.nowPlaying.onScreen
             let stack = MCPAgentPresence.cardStack(media: [], agents: ui.agentCards, onScreen: onScreen,
@@ -330,12 +326,7 @@ final class NowPlayingTrayView: NSView {
                 }
                 return (e, model)
             }
-        } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self, self.observation == generation else { return }
-                self.observe()
-            }
-        }
+        }, rearm: rearm) { [weak self] in self?.observe() }
         apply(shown, agents: agents)
     }
 
@@ -509,7 +500,8 @@ final class NowPlayingTrayView: NSView {
             if case .toggleMute = action {
                 // Arc's volume button opens the volume drawer; the tab's mute stays on its row.
                 self.drawerID = self.drawerID == id ? nil : id
-                self.place(animated: true)
+                // An accessibility press can come without the hover that opens the stack.
+                if self.expanded { self.place(animated: true) } else { self.setExpanded(true) }
                 return
             }
             self.ui.nowPlaying.perform(id, action)
@@ -805,6 +797,7 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
         _ = ArcTooltipAnchorView.attach(to: icon, help: "Back to Tab")
         // Arc: clicking the title row (titleRowClicked) goes back to the tab.
         titleRow.addGestureRecognizer(NSClickGestureRecognizer(target: self, action: #selector(titleClicked)))
+        volume.exposeAsButton("Adjust Tab Volume")
         slider.isHidden = true
         slider.onChange = { v in perform(.setVolume(v)) }
         pip.isHidden = true
@@ -975,10 +968,45 @@ final class NowPlayingIconView: NSView {
 /// 20 × 16 pt pill knob (the theme's light tint on dark cards, its deep shade on light ones).
 final class NowPlayingVolumeSlider: NSView {
     var colors = NowPlayingColors(themeColor: nil, dark: true) { didSet { needsDisplay = true } }
-    var value = 1.0 { didSet { if value != oldValue { needsDisplay = true } } }
+    var value = 1.0 {
+        didSet {
+            guard value != oldValue else { return }
+            needsDisplay = true
+            NSAccessibility.post(element: self, notification: .valueChanged)
+        }
+    }
     var onChange: (Double) -> Void = { _ in }
     private(set) var isTracking = false
     private static let knob = NSSize(width: 20, height: 16)
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.slider)
+        setAccessibilityLabel("Volume")
+        setAccessibilityMinValue(0)
+        setAccessibilityMaxValue(1)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func accessibilityValue() -> Any? { NSNumber(value: value) }
+    override func accessibilityValueDescription() -> String? { "\(Int((value * 100).rounded()))%" }
+    override func setAccessibilityValue(_ newValue: Any?) {
+        if let number = newValue as? NSNumber { change(to: number.doubleValue) }
+    }
+    override func accessibilityPerformIncrement() -> Bool { change(to: value + 0.05) }
+    override func accessibilityPerformDecrement() -> Bool { change(to: value - 0.05) }
+
+    @discardableResult
+    private func change(to proposed: Double) -> Bool {
+        guard proposed.isFinite else { return false }
+        let next = max(0, min(1, proposed))
+        guard next != value else { return false }
+        value = next
+        onChange(next)
+        return true
+    }
 
     override var mouseDownCanMoveWindow: Bool { false }
 
@@ -1007,8 +1035,7 @@ final class NowPlayingVolumeSlider: NSView {
 
     private func set(from event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
-        value = max(0, min(1, (p.x - Self.knob.width / 2) / max(1, bounds.width - Self.knob.width)))
-        onChange(value)
+        change(to: (p.x - Self.knob.width / 2) / max(1, bounds.width - Self.knob.width))
     }
 
     override func mouseDown(with event: NSEvent) { isTracking = true; set(from: event) }

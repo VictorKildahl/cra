@@ -1,6 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// What a view answers AppKit's title bar gesture with, `_opaqueRectForWindowMoveWhenInTitlebar`: the part a double click
@@ -301,6 +301,17 @@ extension AppDelegate {
             }
             let p = w.convertPoint(toScreen: row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil))
             CraLog.note("new tab row point: \(Int(p.x)) \(Int(top - p.y))")
+            return true
+        }
+        // todayClearPoint=1 (#1748): where scenario.sh's `click today-clear` presses, the middle of the shown space's Clear
+        // above Today, shown while the pointer is in the sidebar: "today clear point: <x> <y>", top-left screen points.
+        if dict["todayClearPoint"] != nil {
+            guard let clear = ViewSnapshot.find("ClearButton", in: main.shell.sidebarHost.window), let w = clear.window,
+                  let top = NSScreen.screens.first?.frame.maxY else {
+                CraLog.note("today clear point: none"); return true
+            }
+            let p = w.convertPoint(toScreen: clear.convert(NSPoint(x: clear.bounds.midX, y: clear.bounds.midY), to: nil))
+            CraLog.note("today clear point: \(Int(p.x)) \(Int(top - p.y))")
             return true
         }
         // sidebarSliders=point (#1514): where scenario.sh's `click sidebar-sliders` presses, the middle of the sidebar's address
@@ -952,7 +963,7 @@ extension AppDelegate {
                 let above = place(w).flatMap { s in place(main?.window).map { s < $0 } } ?? false
                 CraLog.note("window order \(label): settingsOver=\(over(w)) mainOver=\(over(main?.window)) settingsAboveMain=\(flag(above))")
             }
-            for (i, w) in NSApp.windows.filter({ CraCEFRuntime.isExtensionWindow($0) }).enumerated() {
+            for (i, w) in NSApp.windows.filter({ CraEngineRuntime.isExtensionWindow($0) }).enumerated() {
                 CraLog.note("window state \(label): extension\(i) visible=\(flag(w.isVisible)) onSpace=\(flag(w.isOnActiveSpace)) "
                     + "auxiliary=\(flag(w.collectionBehavior.contains(.fullScreenAuxiliary))) "
                     + "movesToActiveSpace=\(flag(w.collectionBehavior.contains(.moveToActiveSpace))) "

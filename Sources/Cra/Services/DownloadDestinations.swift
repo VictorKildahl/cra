@@ -1,9 +1,9 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// Where a download is saved (GitHub #190): the profile's Download location from Settings ▸
 /// Profiles (Arc keeps one per profile), or a save panel when that profile asks for each file.
-/// CEF pages come in through CraCEFRuntime's download destination handler, WebKit pages
+/// Chromium pages come in through CraEngineRuntime's download destination handler, WebKit pages
 /// through WebKitBrowser.
 @MainActor
 enum DownloadDestinations {
@@ -11,7 +11,7 @@ enum DownloadDestinations {
 
     static func install(store: SidebarStore) {
         self.store = store
-        CraCEFRuntime.setDownloadDestinationHandler { profilePath, name, completion in
+        CraEngineRuntime.setDownloadDestinationHandler { profilePath, name, completion in
             MainActor.assumeIsolated {
                 destination(profilePath: profilePath, suggestedName: name) { completion($0?.path) }
             }
@@ -99,7 +99,7 @@ enum DownloadDestinations {
     }
 
     /// Both engines reserve before their destination callback can start writing. WebKit also
-    /// needs the approved existing file removed; CEF handles that replacement itself.
+    /// needs the approved existing file removed; Chromium handles that replacement itself.
     static func prepare(_ destination: URL?, replacing: Bool, service: TidyDownloadsService? = nil, completion: @escaping @MainActor (URL?) -> Void) {
         guard let destination else { completion(nil); return }
         let preparation = (service ?? .shared).prepareDestination(destination.path, replacing: replacing)

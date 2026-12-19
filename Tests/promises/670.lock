@@ -1,0 +1,7 @@
+#670   iOS/CraUITests/BrowserTests.swift::testExportDataFromSettings  9136fb7a2661
+#670   iOS/CraUITests/BrowserTests.swift::testHoldingTheMenuSharesThePage  4e043df42329
+#670   iOS/CraUITests/BrowserTests.swift::testShareCraFromSettings  a52f15fe60c6
+#670   iOS/CraUITests/BrowserTests.swift::testShareFromThePageMenu  74e41bf21e96
+#670   iOS/CraUITests/BrowserTests.swift::testSummarizeShowsTheSummaryAndClosesBackToThePage  311ce4c56309
+#670   iOS/CraUITests/BrowserTests.swift::testTheSharePromptLeadsToTheHowTo  c2a3b1894f34
+#670   iOS/CraUITests/LinkMenuTests.swift::testShareFromALinksMenu  8d893605c190

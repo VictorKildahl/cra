@@ -1,4 +1,4 @@
-// C entry points into Sources/CraCEF/CraContentBlocker.h, the engine's ad and tracker matching, for
+// C entry points into Sources/CraEngine/CraContentBlocker.h, the engine's ad and tracker matching, for
 // Tests/ContentBlockerTests.swift (scripts/test-content-blocker.sh).
 #pragma once
 #include <stdbool.h>

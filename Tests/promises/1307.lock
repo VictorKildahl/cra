@@ -1,0 +1,3 @@
+#1307  Packages/CraCore/Tests/CraCoreTests/MobilePageShareTests.swift::aWebPageIsSharedForTheHomeScreen  f9bf60d9a6c9
+#1307  Packages/CraCore/Tests/CraCoreTests/MobilePageShareTests.swift::anythingElseSharesItsAddressAlone  3f5694f83de9
+#1307  iOS/CraUITests/BrowserTests.swift::testThePageShareSheetOffersAddToHomeScreen  51a4a3b86dc3

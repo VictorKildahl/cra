@@ -1,0 +1,23 @@
+# promise: #2026
+# A link opened in a new tab in front (Open Link in New Tab with "Switch to links opened in new tabs" on) goes straight
+# to its page: the home page of New tab opens ▸ Home Page never shows on its way (sherpascott, #2026).
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "openLinksInForeground": true}
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=first
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?newTabOpens=homePage
+wait 0.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"const a=document.createElement('a');a.href=location.origin+'/page.html?n=front';a.textContent='front';a.style='position:fixed;left:0;top:0;width:300px;height:300px;display:block;z-index:99999';document.body.appendChild(a);'link ready'"}
+expect-log link ready
+cra://debug?nextPageMenuCommand=IDC_CONTENT_CONTEXT_OPENLINKNEWTAB
+expect-log Cra next page menu command IDC_CONTENT_CONTEXT_OPENLINKNEWTAB: set
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":50,"y":50,"button":"right","buttons":2,"clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":50,"y":50,"button":"right","buttons":0,"clickCount":1}
+expect-log GET /page\.html\?n=front
+wait 2
+cra://debug?selectedTab=front
+expect-log selected tab front: \S+n=front$
+reject-log home page shown
+reject-log fault:

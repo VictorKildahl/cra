@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import Foundation
 import Observation
 #if canImport(FoundationModels)

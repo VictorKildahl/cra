@@ -17,7 +17,7 @@ final class PageHistoryStore {
 
     private func file(_ id: UUID) -> JSONStore<PageHistory> {
         if let f = files[id] { return f }
-        let f = JSONStore<PageHistory>("\(Self.folder)/\(id.uuidString).json")
+        let f = JSONStore<PageHistory>("\(Self.folder)/\(id.uuidString).json", prettyPrinted: false)
         files[id] = f
         return f
     }
@@ -26,7 +26,9 @@ final class PageHistoryStore {
         if let h = latest[id] { return h }
         guard FileManager.default.fileExists(atPath: file(id).url.path) else { return nil }
         let h = file(id).load { PageHistory(engine: .chromium, url: "", state: Data(), savedAt: .distantPast) }
-        return h.state.isEmpty ? nil : h
+        guard !h.state.isEmpty else { return nil }
+        latest[id] = h
+        return h
     }
 
     func save(_ history: PageHistory, for id: UUID, now: Bool = false) {

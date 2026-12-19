@@ -107,7 +107,7 @@ public struct TabSize: Equatable, Sendable {
     public static let fillInset: CGFloat = 2
 
     /// Whether a tab row `rowHeight` tall has room for a second line under its title (a site in developer mode's
-    /// address, GitHub #88): both lines, 1 pt apart, inside the row's fill, where developer mode's ring runs. Arc's
+    /// address, GitHub #88): reserve 1 pt beyond both line heights inside the fill, where developer mode's ring runs. Arc's
     /// 14 pt title just fits at 36 pt, which looks right (#1174); a shorter row drew both lines over the ring, the
     /// address across its bottom dashes, at any text size. Then the line goes and the title is centred.
     /// `titleLine` and `subtitleLine` are the two labels' line heights.

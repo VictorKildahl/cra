@@ -1,0 +1,7 @@
+#742   Packages/CraCore/Tests/CraCoreTests/ImportedAddressTests.swift::keeps  d12bf4d6cfe2
+#742   Packages/CraCore/Tests/CraCoreTests/ImportedAddressTests.swift::leavesOut  029e2c535e51
+#742   Tests/StoreTests.swift::arcKeepsAnyAddress  202443ef7702
+#742   Tests/StoreTests.swift::firefoxImport  fb99d70755bf
+#742   Tests/StoreTests.swift::safariImport  e648939d04ea
+#742   Tests/StoreTests.swift::yabKeepsAnyAddress  beb119ce4cd6
+#742   Tests/StoreTests.swift::zenImport  aee71e143f82

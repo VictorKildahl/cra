@@ -1,0 +1,8 @@
+#136   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::defaultsAreArcs  36054bc6039e
+#136   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::fourHoursKeepsTheTenUsedLast  727fd73ab07f
+#136   Tests/BrowserManagerLifecycleTests.swift::freezingErrorCase  d7d7fe497e3b
+#136   Tests/BrowserManagerLifecycleTests.swift::freezingVoteCase  edf0a4d06cf6
+#136   Tests/BrowserManagerLifecycleTests.swift::loadingTabCase  49ae346fce0b
+#136   Tests/BrowserManagerLifecycleTests.swift::recentTabsCase  72d6480042f0
+#136   Tests/StoreTests.swift::tabRestTimes  ca5370f5f3ea
+#136   Tests/StoreTests.swift::tabSleepCadence  f5a45c18cee9

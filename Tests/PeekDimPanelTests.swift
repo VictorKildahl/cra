@@ -38,6 +38,7 @@ enum PeekDimPanelTests {
             if type == .leftMouseDown { hit.mouseDown(with: event) } else { hit.rightMouseDown(with: event) }
         }
         expect(dismissed == 2, "both left and right background clicks dismiss Peek")
+        checkCardShadow(parent, panel)
         checkSidebar(parent, panel)
         checkPageFocus(parent)
         parent.removeChildWindow(panel)
@@ -60,6 +61,27 @@ enum PeekDimPanelTests {
         panel.reposition(covering: PeekLayout.dismissArea(covering: frame, contentMinX: 0), of: parent)
         expect(panel.frame.contains(NSPoint(x: frame.minX + 114, y: frame.midY)), "with the sidebar hidden the page fills the window")
         expect(panel.contentView?.layer?.maskedCorners.contains(.layerMinXMaxYCorner) == true, "all four corners round with the sidebar hidden")
+    }
+
+    // promise: #2005
+    /// The card's shadow is Arc's, cast by this panel on the card's own frame (the window server's drew a line round
+    /// the card): it follows the card and the window, and goes while the card doesn't show.
+    @MainActor
+    private static func checkCardShadow(_ parent: NSWindow, _ panel: PeekDimPanel) {
+        expect(panel.shadowReadout == "none", "no shadow before the card shows")
+        let card = panel.frame.insetBy(dx: 120, dy: 60)
+        panel.castShadow(of: card)
+        let size = String(format: "%.0fx%.0f", card.width, card.height)
+        expect(panel.shadowReadout == "\(size) off the card by 0.0,0.0 radius 4.0 opacity 0.33 drop 0.0",
+               "the shadow sits on the card with Arc's radius and opacity, no drop: \(panel.shadowReadout)")
+        parent.setFrameOrigin(NSPoint(x: parent.frame.minX + 40, y: parent.frame.minY - 30))
+        panel.reposition(covering: PeekLayout.dismissArea(covering: parent.frame), of: parent)
+        panel.castShadow(of: card.offsetBy(dx: 40, dy: -30))
+        expect(panel.shadowReadout.hasPrefix("\(size) off the card by 0.0,0.0"), "the shadow follows the card as the window moves: \(panel.shadowReadout)")
+        panel.castShadow(of: NSRect(x: card.minX, y: card.minY, width: 0, height: 0))
+        expect(panel.shadowReadout == "none", "an empty card casts nothing")
+        panel.castShadow(of: nil)
+        expect(panel.shadowReadout == "none", "no shadow while the card is out of sight")
     }
 
     @MainActor

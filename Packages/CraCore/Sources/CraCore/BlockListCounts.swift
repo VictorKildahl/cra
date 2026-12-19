@@ -15,7 +15,7 @@ public struct BlockListCount: Equatable, Sendable {
 
     /// A fetched list (or the person's own filters). With Chromium's network rules (`networkRules`), its
     /// domain lines, network rules and hiding rules apply; an Adblock Plus "||ads.example^" line is one
-    /// network rule, not also a domain. Without them (the CEF engine), its domains and hiding rules do.
+    /// network rule, not also a domain. Without them, its domains and hiding rules do.
     public init(_ list: CachedBlocklist, networkRules: Bool) {
         let page = Self.pageRules(list)
         if networkRules && list.hasNetworkSource {

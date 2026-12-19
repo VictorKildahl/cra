@@ -1,0 +1,4 @@
+#1366  Packages/CraCore/Tests/CraCoreTests/LittleStripColorTests.swift::aLateReadingOfThePageBeforeIsIgnored  e72e5ffe43c5
+#1366  Packages/CraCore/Tests/CraCoreTests/LittleStripColorTests.swift::aPageIsReadOnce  9b6a75d30b75
+#1366  Tests/BrowserManagerLifecycleTests.swift::failedReadingReadsAgainCase  25cff90b7e32
+#1366  Tests/BrowserManagerLifecycleTests.swift::frameLoadKeepsReadingCase  ea28952bb39f

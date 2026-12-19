@@ -1,0 +1,4 @@
+#1744  Packages/CraCore/Tests/CraCoreTests/MobilePageMenuTypeTests.swift::menuTypeIsArcSearchs  eaec561e3e43
+#1744  Packages/CraCore/Tests/CraCoreTests/MobileSpacesRowLookTests.swift::syncedRowsAreArcSearchs  7233f3340b40
+#1744  iOS/CraUITests/BrowserTests.swift::testTheMenusTypeIsArcSearchs  73a17c882b88
+#1744  iOS/CraUITests/BrowserTests.swift::testTheSyncedRowsTypeIsArcSearchs  687a650beb73

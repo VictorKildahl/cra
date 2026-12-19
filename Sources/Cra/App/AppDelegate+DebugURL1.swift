@@ -1,6 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// cra://debug, part 1 of 6 (AppDelegate.handleInternalURL runs them in order). One long case,
@@ -162,7 +162,7 @@ extension AppDelegate {
                 DarkWebsitesSetting.apply(store: store)
                 let everywhere = DarkWebsitesSetting.engineSupportsAdaptiveDark
                     ? String(DarkWebsitesSetting.plan(store.settings).dark && DarkWebsitesSetting.plan(store.settings).everywhere)
-                    : CraCEFRuntime.preference(DarkWebsites.pref, forProfile: nil) ?? "none"
+                    : CraEngineRuntime.preference(DarkWebsites.pref, forProfile: nil) ?? "none"
                 CraLog.note("dark websites setting: \(store.settings.darkenWebsites ? "on" : "off") pref=\(everywhere)")
             }
             return true
@@ -181,7 +181,7 @@ extension AppDelegate {
             return true
         }
         if let name = dict["chromePref"] {
-            CraLog.note("chrome pref \(name): " + (CraCEFRuntime.preference(name, forProfile: nil) ?? "none"))
+            CraLog.note("chrome pref \(name): " + (CraEngineRuntime.preference(name, forProfile: nil) ?? "none"))
             return true
         }
         if let v = dict["httpsOnly"] {
@@ -334,6 +334,9 @@ extension AppDelegate {
         // findBarParts=<label>: what the bar shows after its field (nothing, notFound, count=1/27), its arrows' centres,
         // the ✕'s, the empty field's text, border, shadow and the field's caret (location+length).
         if let label = dict["findBarParts"] { CraLog.note(debugWindow(dict).debugFindBarParts(label)); return true }
+        // findBarLook=<label>: the bar's shadow (its panel's or its layer's), its window's pixel just inside the bottom
+        // leading corner (AA 00: nothing drawn outside the card) and the ↑ arrow's box (#1812).
+        if let label = dict["findBarLook"] { CraLog.note(debugWindow(dict).debugFindBarLook(label)); return true }
         // chromiumDialogs=1: the Chromium dialogs showing and where (#349); chromiumDialogs=<button>: that
         // read, then the button with that title pressed (#484).
         // chromiumDialogMove=x,y: the dialog showing moved there, as Chromium moved one off every screen on
@@ -658,12 +661,14 @@ extension AppDelegate {
                 // target=sheet: the sheet over the window has it, as a sheet that is up does (Escape on the install sheet, #998).
                 // target=iconPicker: the open icon picker's window, its search field having the keyboard.
                 // target=folderPreview: the open folder preview, its search field having the keyboard (#1879).
+                // target=settings: the Settings window has it, as when Settings is in front (#2021).
                 let target = dict["target"] == "popup" ? ExtensionPopupWindow.keyboardWindow
                     : dict["target"] == "iconPicker" ? IconPickerEscapeView.shownWindow
                     : dict["target"] == "find" ? main.debugFindPanel
                     : dict["target"] == "sheet" ? w.attachedSheet
                     : dict["target"] == "floating" ? main.floatingSidebar?.contentRoot?.window
                     : dict["target"] == "key" ? NSApp.keyWindow
+                    : dict["target"] == "settings" ? settingsWindow
                     : dict["target"] == "folderPreview" ? FolderPreviewController.shared.preview?.window
                     : dict["target"] == "littleFind" ? littleWindows.last?.finder.debugPanel : main.openCommandPanel
                 // source=keyboard: typed on the keyboard (source process 0), not posted by an app as a mouse driver does (#714).
@@ -714,8 +719,8 @@ extension AppDelegate {
         // every other app's global shortcuts), whether Chromium holds it for a page's password field, and
         // whether Cra is the app in front (#511).
         if let label = dict["secureInput"] {
-            let held = CraCEFRuntime.responds(to: NSSelectorFromString("holdsSecureInput"))
-                ? (CraCEFRuntime.holdsSecureInput ? "1" : "0") : "?"
+            let held = CraEngineRuntime.responds(to: NSSelectorFromString("holdsSecureInput"))
+                ? (CraEngineRuntime.holdsSecureInput ? "1" : "0") : "?"
             CraLog.note("secure input \(label): system=\(IsSecureEventInputEnabled() ? 1 : 0) held=\(held) "
                 + "active=\(NSApp.isActive ? 1 : 0)")
             return true
@@ -1250,8 +1255,8 @@ extension AppDelegate {
         }
     }
 
-    /// Chromium puts its frames under the page's view. On CEF the compositor and input
-    /// view move into the card separately, leaving the browser's empty container behind.
+    /// Chromium puts its frames under the page's view, which the engine puts in the card
+    /// whole (its container view).
     private func pageDrawingReadout(for id: UUID?) -> String {
         guard let id, let runtime = main.browsers.runtime(for: id), let window = main.window,
               let pane = main.browsers.paneHost?(id), pane.window === window else { return "inCard=0 drawn=0" }

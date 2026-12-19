@@ -1,0 +1,4 @@
+#798   Packages/CraCore/Tests/CraCoreTests/LittleMoveMenuTests.swift::spaceIconOnALightTileIsTheSpaceColourDarkened  c8f874474b80
+#798   Packages/CraCore/Tests/CraCoreTests/LittleMoveMenuTests.swift::spaceIconReadsOnItsTile  18146ccc0c97
+#798   Packages/CraCore/Tests/CraCoreTests/LittleMoveMenuTests.swift::spaceIconStaysWhiteWhereWhiteReads  bec91484a81d
+#798   Tests/Scenarios/little-window-space-icons.scenario  2dffa1049588

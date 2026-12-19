@@ -1,0 +1,8 @@
+#1560  Packages/CraCore/Tests/CraCoreTests/PageTitleAfterLoadTests.swift::aPageWithoutATitleDropsThePagesBefore  da700d163ffe
+#1560  Packages/CraCore/Tests/CraCoreTests/PageTitleAfterLoadTests.swift::onlyAPageThatToldNothingIsAsked  f97c0bafdbc6
+#1560  Packages/CraCore/Tests/CraCoreTests/RenamedTabTitleTests.swift::aRenamedPinnedTabShowsThePageOnlyWhenAskedAndAway  27e36a358f7a
+#1560  Packages/CraCore/Tests/CraCoreTests/RenamedTabTitleTests.swift::thePageTitleLeavesTheNameOut  9148e0176b71
+#1560  Packages/CraCore/Tests/CraCoreTests/RenamedTabTitleTests.swift::theSettingIsOffUnlessChosenAndKept  bf6c07c295f0
+#1560  Tests/Scenarios/pinned-away-shows-page-title.scenario  af0eaeec1475
+#1560  Tests/Scenarios/renamed-pinned-tab-keeps-name.scenario  a1129a0df34c
+#1560  Tests/Scenarios/renamed-pinned-tab-shows-page.scenario  0704659fc5f8

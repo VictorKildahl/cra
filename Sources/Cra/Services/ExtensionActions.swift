@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// Runs an extension's toolbar action on a page the way a click on its Chrome
 /// toolbar button does: `Extensions.triggerAction` over the browser-level DevTools
@@ -19,11 +19,11 @@ final class ExtensionActions {
     /// Tab session → callback with the page target that auto-attaches under it.
     private var childWaiters: [String: (String?) -> Void] = [:]
 
-    var isAvailable: Bool { CraCEFRuntime.hasBrowserDevTools() }
+    var isAvailable: Bool { CraEngineRuntime.hasBrowserDevTools() }
 
     private init() {
         // The pipe delivers on the main queue.
-        CraCEFRuntime.setBrowserDevToolsEventHandler { [weak self] method, params, sessionID in
+        CraEngineRuntime.setBrowserDevToolsEventHandler { [weak self] method, params, sessionID in
             MainActor.assumeIsolated { self?.handleEvent(method, params: params, sessionID: sessionID) }
         }
     }
@@ -84,7 +84,7 @@ final class ExtensionActions {
         } catch {
             placingOwnPopup = false
             NSLog("Cra: extension action %@ failed: %@", extensionID, String(describing: error))
-            // Off (CEF's TriggerAction patch says so too): nothing to fall back to.
+            // Off (Chromium's triggerAction says so too, below): nothing to fall back to.
             if case Failure.turnedOff = error { ExtensionStore.shared.reload(); return true }
             if case let Failure.protocolError(message) = error, message.contains("No enabled extension") {
                 ExtensionStore.shared.reload()
@@ -134,7 +134,7 @@ final class ExtensionActions {
                   // A Peek's page: its card, or the browser window it floats over, where its pins are (#1975).
                   ExtensionPopupPlacement.windows(sequence(first: owner, next: \.parent).map(\.frame), hold: anchor) else { return false }
             return ExtensionPopupCandidate.matches(candidate, owner: owner, sourceHost: sourceHost,
-                                                   isPageHost: CraCEFRuntime.isPageWindow)
+                                                   isPageHost: CraEngineRuntime.isPageWindow)
         })
         // Hidden windows that showed up as something else (a tooltip) are not kept hidden.
         for w in hiddenBubbles.allObjects where w.isVisible && w !== popup {
@@ -321,7 +321,7 @@ final class ExtensionActions {
     private var sidePanelRequestsAwaitingTabs: [ExtensionSidePanelRequest] = []
     private var resolvingPageTargets = false
 
-    /// Turns on Chromium's Extensions.actionUpdated (Cra's CEF patch): extensions' own icons
+    /// Turns on Chromium's Extensions.actionUpdated (extensions-action-updates.patch): extensions' own icons
     /// (chrome.action.setIcon), titles and badges, for every tab or for one, reach ExtensionStore.
     /// Chromium first reports what each extension has set so far.
     func watchActions(liveTabs: @escaping () -> [(tab: UUID, browser: CraBrowser)]) {
@@ -440,11 +440,11 @@ final class ExtensionActions {
                 // An attach that answers after its caller gave up still leaves a session open.
                 if method == "Target.attachToTarget", case let .success(object) = result,
                    let session = object["sessionId"] as? String {
-                    CraCEFRuntime.sendBrowserDevToolsMethod("Target.detachFromTarget", params: #"{"sessionId":"\#(session)"}"#,
+                    CraEngineRuntime.sendBrowserDevToolsMethod("Target.detachFromTarget", params: #"{"sessionId":"\#(session)"}"#,
                                                             sessionID: nil) { _, _ in }
                 }
             }) { cont.resume(with: $0) }
-            CraCEFRuntime.sendBrowserDevToolsMethod(method, params: json, sessionID: session) { result, error in
+            CraEngineRuntime.sendBrowserDevToolsMethod(method, params: json, sessionID: session) { result, error in
                 MainActor.assumeIsolated { reply.resolve(Self.result(result, error: error, method: method)) }
             }
         }

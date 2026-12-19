@@ -1,0 +1,5 @@
+#1931  Packages/CraCore/Tests/CraCoreTests/PicksAfterOpenTests.swift::aNewTabEndsThePicks  e5bd6299ca24
+#1931  Packages/CraCore/Tests/CraCoreTests/PicksAfterOpenTests.swift::noOpenTabKeepsThem  f69cc51ecde6
+#1931  Packages/CraCore/Tests/CraCoreTests/PicksAfterOpenTests.swift::openingAPickedTabKeepsThem  74f52a604e1d
+#1931  Packages/CraCore/Tests/CraCoreTests/PicksAfterOpenTests.swift::theSameOpenTabKeepsThem  d7c35d913bb6
+#1931  Tests/Scenarios/new-tab-ends-picks.scenario  867a0c2194ac

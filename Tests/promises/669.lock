@@ -1,0 +1,8 @@
+#669   Packages/CraCore/Tests/CraCoreTests/CardVeilTests.swift::aWindowWithNoTabFollowsArcsAppearance  616c231bd123
+#669   Packages/CraCore/Tests/CraCoreTests/SpaceGradientTests.swift::blendsInOklab  aa87e4f711e1
+#669   Packages/CraCore/Tests/CraCoreTests/SpaceGradientTests.swift::layerEndMatchesTheAxis  01b9ff36e424
+#669   Packages/CraCore/Tests/CraCoreTests/SpaceGradientTests.swift::runsFromTheTopLeftAt45Degrees  9652fb9f5cd8
+#669   Packages/CraCore/Tests/CraCoreTests/SpaceGradientTests.swift::scalesWithTheWindow  71ea54139046
+#669   Packages/CraCore/Tests/CraCoreTests/SpaceGradientTests.swift::threeColoursAndOpacity  62b3d17d2721
+#669   Tests/Scenarios/empty-card-appearance.scenario  929ad9bec480
+#669   Tests/Scenarios/space-gradient-axis.scenario  aac0916deba6

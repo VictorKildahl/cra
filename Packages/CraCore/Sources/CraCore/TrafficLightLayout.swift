@@ -70,6 +70,23 @@ public enum TrafficLightLayout {
         hidden != applied || fullScreenChanged
     }
 
+    /// Whether the window's buttons ride a slide of the docked sidebar (⌘S) in its top row, as Arc's do, instead of
+    /// fading where they rest: shown as the slide in starts, they come in from the window's edge with it; hidden only
+    /// once the slide out ends, they go out with it (GitHub #2022). They faded in place over 85 ms while the sidebar
+    /// and its icons slid, so on ⌘S they were at their spot at once. A sidebar going into the floating panel (held open
+    /// over a window with no tab, #483) hands over to the panel's own buttons, and with a page in full screen the window
+    /// has no lights to move: both keep the fade.
+    public static func windowButtonsRideSlide(sidebarFloats: Bool, pageFullScreen: Bool) -> Bool {
+        !sidebarFloats && !pageFullScreen
+    }
+
+    /// How far the window's buttons sit from their docked spot while they ride a slide (`windowButtonsRideSlide`): as
+    /// far as the sidebar's edge is from where it docks, on either side (#464). Negative on the left, coming in or going
+    /// out; 0 once docked.
+    public static func slideShift(sidebarX: Double, dockedX: Double) -> Double {
+        sidebarX - dockedX
+    }
+
     /// What the floating sidebar's panel is to full screen. In a window it is full-screen capable, which is what gives
     /// its green button the full-screen arrows (#1107). Over a window in full screen it only rides along with it:
     /// full-screen capable there, it left the window unable to leave full screen once the sidebar had been out

@@ -377,6 +377,8 @@ final class SidebarGlyphButton: NSView {
     var hoverFillFrame: NSRect? { didSet { if hoverFillFrame != oldValue { needsLayout = true } } }
     /// Back and Forward push their arrow the way it points while held (#1750).
     var pressKind = SidebarButtonPress.Kind.other
+    /// The address field scales its hover fill and glyph about the same centre.
+    var scalesOnPress = false
 
     init(symbol: String, size: CGFloat, height: CGFloat? = nil, iconSize: CGFloat, weight: NSFont.Weight = .medium, help: String,
          optionHelp: String? = nil, colors: SidebarColors, hoverFade: SidebarHoverFade? = nil, action: @escaping () -> Void) {
@@ -403,6 +405,19 @@ final class SidebarGlyphButton: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    /// Opt in where the glyph is a separate control, rather than part of a labelled row.
+    func exposeAsButton(_ label: String) {
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(label)
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        guard isAccessibilityElement(), accessibilityRole() == .button, enabled, !isHiddenOrHasHiddenAncestor else { return false }
+        action()
+        return true
+    }
 
     /// Shows Arc's 14 × 14 pt menu + in place of the image; `open` turns it into an × on a spring.
     func setMenuOpen(_ open: Bool, animated: Bool = true) {
@@ -507,6 +522,7 @@ final class SidebarGlyphButton: NSView {
     /// cra://debug?glyphs=: the symbol it shows and its tip, as `symbol "tip"`.
     var debugReadout: String { "\(shownSymbol ?? "none") \"\(tip?.text ?? "")\"" }
     var debugSymbolConfiguration: NSImage.SymbolConfiguration? { glyph.image?.symbolConfiguration }
+    func showsSymbol(_ symbol: String) -> Bool { shownSymbol == symbol }
     /// cra://debug?groupHeaders=: the symbol it shows, with the stroked close mark as "xmark" or "minus".
     var debugSymbol: String {
         if let separateMark, !separateMark.isHidden { return "separate" }
@@ -574,10 +590,14 @@ final class SidebarGlyphButton: NSView {
         } else {
             tint = enabled ? colors.glyph : colors.textTertiary.withAlphaComponent(colors.textTertiary.alphaComponent * 0.55)
         }
-        glyph.contentTintColor = self.tint ?? tint
-        plusMark?.strokeColor = (self.tint ?? tint).cgColor
-        mark?.strokeColor = (self.tint ?? tint).cgColor
-        separateMark?.fillColor = (self.tint ?? tint).cgColor
+        // Held, the glyph turns nearly opaque, as Arc's does (#1750).
+        let resting = self.tint ?? tint
+        let ink = pressFill.pressed
+            ? resting.withAlphaComponent(SidebarButtonPress.glyphOpacity(resting: resting.alphaComponent, pressed: true)) : resting
+        glyph.contentTintColor = ink
+        plusMark?.strokeColor = ink.cgColor
+        mark?.strokeColor = ink.cgColor
+        separateMark?.fillColor = ink.cgColor
         let fill = ((hovering || highlighted) && enabled ? colors.hoverFill : .clear).cgColor
         if let hoverFade {
             let animate = hoverChanged && enabled && window != nil && !isHiddenOrHasHiddenAncestor
@@ -591,7 +611,15 @@ final class SidebarGlyphButton: NSView {
     private func setPressed(_ on: Bool, animated: Bool = true) {
         let on = on && enabled
         guard on != pressFill.pressed else { return }
-        pressFill.press(on, animated: animated && window != nil)
+        pressFill.press(on, animated: animated && window != nil, scaling: scalesOnPress ? layer : nil)
+        // The glyph's ink fades to its held tone and back over the fill's time.
+        if animated, window != nil, !ReduceMotion.isOn, let g = glyph.layer {
+            let fade = CATransition()
+            fade.type = .fade
+            fade.duration = SidebarButtonPress.duration
+            g.add(fade, forKey: "pressInk")
+        }
+        refresh()
         guard pressKind != .other, let g = glyph.layer else { return }
         nudged = on ? SidebarButtonPress.nudge(pressKind) : 0
         SidebarPressFill.move(g, keyPath: "transform.translation.x", to: nudged, animated: animated && window != nil)
@@ -601,6 +629,8 @@ final class SidebarGlyphButton: NSView {
 
     /// Scenarios (cra://debug?buttonPress=, #1750): "fill=<scale> nudge=<pt>", where the fill and the glyph are heading.
     var debugPressReadout: String { "fill=\(pressFill.debugScale) nudge=\(String(format: "%+.1f", nudged))" }
+    /// Scenarios (cra://debug?buttonPress=, #1750): the glyph's ink opacity, nearly opaque while held.
+    var debugGlyphInk: String { String(format: "%.2f", glyph.contentTintColor?.alphaComponent ?? 0) }
 
     var debugHoverFill: (frame: NSRect, radius: CGFloat, curve: CALayerCornerCurve) {
         (pressFill.layer.frame, pressFill.layer.cornerRadius, pressFill.layer.cornerCurve)
@@ -2335,9 +2365,9 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         }
         if shownSubtitle != nil {
             let sh = subtitleLabel.intrinsicContentSize.height
-            let top = (h - th - 1 - sh) / 2
+            let top = (h - th - sh) / 2
             titleLabel.frame = NSRect(x: x - SidebarText.inset, y: top, width: textWidth + 2 * SidebarText.inset, height: th)
-            subtitleLabel.frame = NSRect(x: x - SidebarText.inset, y: top + th + 1, width: textWidth + 2 * SidebarText.inset, height: sh)
+            subtitleLabel.frame = NSRect(x: x - SidebarText.inset, y: titleLabel.frame.maxY, width: textWidth + 2 * SidebarText.inset, height: sh)
         } else {
             titleLabel.frame = NSRect(x: x - SidebarText.inset, y: (h - th) / 2, width: textWidth + 2 * SidebarText.inset, height: th)
         }
@@ -4124,7 +4154,10 @@ final class DividerRowView: SidebarRowView {
 
         private var pointerIsOn: Bool {
             guard !isHiddenOrHasHiddenAncestor, let w = window else { return false }
-            return visibleRect.contains(convert(w.mouseLocationOutsideOfEventStream, from: nil))
+            // Inside its bounds as well: AppKit gives this button a visible rect far larger than itself (328 × 420 pt for
+            // its 33 × 14 in a docked sidebar), so a pointer anywhere in the sidebar lit it as it came back (#1748).
+            let p = convert(w.mouseLocationOutsideOfEventStream, from: nil)
+            return bounds.contains(p) && visibleRect.contains(p)
         }
 
         // Hidden once faded out, not removed: shown again under the pointer, it lights at once.

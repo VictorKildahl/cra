@@ -1,0 +1,2 @@
+crash-readdir-name-overread Packages/CraCore/Tests/CraCoreTests/DirectoryEntryTests.swift::aFoldersNamesComeBackWhole  f48519809fa1
+crash-readdir-name-overread Packages/CraCore/Tests/CraCoreTests/DirectoryEntryTests.swift::aShortEntryAtTheEndOfTheBufferIsReadOnlyAsFarAsItsName  86b75bf5608b

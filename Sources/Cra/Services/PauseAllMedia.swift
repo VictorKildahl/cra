@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// Pause All Media (GitHub #438; CraCore's MediaPause decides which pages and what to say): the
 /// command bar's command and AppleScript's `pause media`. Each page is asked with Cra.pauseMedia
@@ -53,7 +53,7 @@ enum PauseAllMedia {
             MainActor.assumeIsolated {
                 CraLog.note("pause media \(target.title) (\(browser is WebKitBrowser ? "WebKit" : "Chromium"), sound \(before)): \(result ?? "error: \(error ?? "?")")")
                 guard let o = result.flatMap({ try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }) else {
-                    // CEF, or an engine from before Cra.pauseMedia.
+                    // An engine from before Cra.pauseMedia.
                     pauseMainFrame(browser)
                     return finish(nil)
                 }

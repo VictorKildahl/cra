@@ -1,0 +1,3 @@
+#646   Packages/CraCore/Tests/CraCoreTests/LittleWindowReturnTests.swift::aCloseInTheBackgroundMovesNothingForward  bc046d4ede1f
+#646   Packages/CraCore/Tests/CraCoreTests/LittleWindowReturnTests.swift::theNextLittleWindowTakesTheKeyboardNotTheApp  846a91b7ac79
+#646   Tests/Scenarios/little-window-close-next.scenario  e56b9ac7f111

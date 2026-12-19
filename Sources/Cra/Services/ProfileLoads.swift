@@ -1,7 +1,7 @@
-import CraCEF
+import CraEngine
 import Foundation
 
-/// CraCEFRuntime has one handler for "a profile finished loading" (every profile but Default, which loads first): this
+/// CraEngineRuntime has one handler for "a profile finished loading" (every profile but Default, which loads first): this
 /// shares it, so each setting that is written per profile hears about one that loads later.
 @MainActor
 enum ProfileLoads {
@@ -10,7 +10,7 @@ enum ProfileLoads {
     static func add(_ listener: @escaping @MainActor (String) -> Void) {
         listeners.append(listener)
         guard listeners.count == 1 else { return }
-        CraCEFRuntime.setProfileLoadedHandler { path in
+        CraEngineRuntime.setProfileLoadedHandler { path in
             MainActor.assumeIsolated { for listener in listeners { listener(path) } }
         }
     }

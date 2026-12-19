@@ -171,8 +171,8 @@ enum TestGesture {
     }
 
     /// A key press handed to a page's view as CraApplication.sendEvent forwards one to the page that has
-    /// the keyboard, for a background test copy, whose windows are never key: CEF's OnPreKeyEvent, the
-    /// page's own handlers and OnKeyEvent see it as they see a typed one (who gets a shortcut, #374).
+    /// the keyboard, for a background test copy, whose windows are never key: the bridge's key check before
+    /// the page, the page's own handlers and the one after see it as they see a typed one (who gets a shortcut, #374).
     /// The page's view is found under `roots` (Chromium's own window when Chrome hosts the page), else
     /// it is `window`'s first responder (an embedded page that has the keyboard).
     /// `throughQueue`: posted into the application's event queue, as a typed key comes, its key monitors first (#1955).

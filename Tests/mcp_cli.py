@@ -61,7 +61,7 @@ url = f"http://127.0.0.1:{server.server_port}/"
 # A home whose cra is installed from an older place: Cra brings its own files up to date at launch and leaves the rest.
 home = folder / "home"
 (home / ".local/bin").mkdir(parents=True)
-# Matches MCPCommandLineInstall.scriptMarker (Settings ▸ Agents); e9577faf mismatched this fixture with "Settings ▸ AI ▸ Agents".
+# Legacy scriptMarker (MCPCommandLineInstall.legacyScriptMarkers): Cra upgrades it to the current marker and executable at launch.
 (home / ".local/bin/cra").write_text("#!/bin/sh\n# Written by Cra (Settings ▸ Agents ▸ Command line). Cra rewrites this file.\nexec '/Volumes/Old/Cra.app/Contents/MacOS/Cra' --cli \"$@\"\n")
 (home / ".claude/skills/cra").mkdir(parents=True)
 (home / ".claude/skills/cra/SKILL.md").write_text("---\nname: cra\n---\n<!-- Written by Cra. old version -->\n")
@@ -118,7 +118,9 @@ try:
             return True
     check("Cra listens", eventually(listening, 90))
     check("an installed cra from an older place runs this Cra after launch",
-          eventually(lambda: f"exec '{exe}' --cli" in (home / ".local/bin/cra").read_text(), 10), (home / ".local/bin/cra").read_text())
+          eventually(lambda: f"exec '{exe}' --cli" in (home / ".local/bin/cra").read_text()
+                     and "# Written by Cra (Settings ▸ AI ▸ Agents ▸ Command line). Cra rewrites this file." in (home / ".local/bin/cra").read_text(), 10),
+          (home / ".local/bin/cra").read_text())
     skill = subprocess.run([exe, "--cli", "skill"], env=env, capture_output=True, text=True).stdout
     check("Cra's older skill is this version's", eventually(lambda: (home / ".claude/skills/cra/SKILL.md").read_text() + "\n" == skill, 10))
     check("someone else's skill and missing folders are left alone",

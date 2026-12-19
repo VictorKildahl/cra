@@ -1,0 +1,6 @@
+#1330  Packages/CraCore/Tests/CraCoreTests/ArcThemePadTests.swift::arcsDotsAndWheel  63eee42be0a1
+#1330  Packages/CraCore/Tests/CraCoreTests/ArcThemePadTests.swift::clickOnADotOnlyTakesIt  20cb9a01c400
+#1330  Packages/CraCore/Tests/CraCoreTests/ArcThemePadTests.swift::editorFindsTheDotsInArcsFile  658e66500e95
+#1330  Packages/CraCore/Tests/CraCoreTests/ArcThemePadTests.swift::setOnTheWheelRebuildsFromAnyDot  a58a9c5831a3
+#1330  Packages/CraCore/Tests/CraCoreTests/ArcThemePadTests.swift::solidAndWheellessThemes  3f5c2f2d958d
+#1330  Tests/Scenarios/theme-editor-arc-import-pad.scenario  c6a70ae32e44

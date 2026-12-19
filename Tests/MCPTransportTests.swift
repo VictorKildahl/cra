@@ -67,9 +67,24 @@ enum MCPTransportTests {
         precondition(reader.next(input) == nil)
         done.wait()
         shutdown(output, SHUT_WR)
-        precondition(MCPConnection.Reader().next(input) == nil)
+        let eofReader = MCPConnection.Reader()
+        errno = EAGAIN
+        precondition(eofReader.next(input) == nil)
+        precondition(eofReader.lastError == 0, "clean EOF must clear lastError even when stale errno was EAGAIN")
         precondition(!MCPConnection.peerIsOpen(input))
         precondition(!MCPConnection.write(Data([1]), to: -1))
+        // Reader records EAGAIN/EWOULDBLOCK on actual SO_RCVTIMEO expiry.
+        var timeoutFDs: [Int32] = [-1, -1]
+        precondition(socketpair(AF_UNIX, SOCK_STREAM, 0, &timeoutFDs) == 0)
+        defer { close(timeoutFDs[0]); close(timeoutFDs[1]) }
+        var shortWait = timeval(tv_sec: 0, tv_usec: 50_000)
+        setsockopt(timeoutFDs[0], SOL_SOCKET, SO_RCVTIMEO, &shortWait, socklen_t(MemoryLayout<timeval>.size))
+        let timeoutReader = MCPConnection.Reader()
+        precondition(timeoutReader.next(timeoutFDs[0]) == nil)
+        precondition(timeoutReader.lastError == EAGAIN || timeoutReader.lastError == EWOULDBLOCK)
+        precondition(MCPConnection.formattedTimeout(1) == "1")
+        precondition(MCPConnection.formattedTimeout(0.5) == "0.5")
+        precondition(MCPConnection.formattedTimeout(0.25) == "0.25")
         print("MCP transport: fragmentation, batching, Unicode, limits and EOF passed")
         try fullServerSaysWhy()
         bridgeWithoutStderr()
@@ -195,16 +210,91 @@ enum MCPTransportTests {
         let accepted = accept(listener, nil, nil)
         precondition(accepted < 0 && (errno == EAGAIN || errno == EWOULDBLOCK), "doctor must never connect to the socket")
 
-        // Unreadable socket mode 0000 -> permission_denied.
-        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: livePath)
-        precondition(MCPConnection.doctor(path: livePath).status == "permission_denied")
+        // Unreadable or overly broad socket permissions -> permission_denied.
+        for badMode in [0o000, 0o400, 0o644, 0o660, 0o604] {
+            try FileManager.default.setAttributes([.posixPermissions: badMode], ofItemAtPath: livePath)
+            let report = MCPConnection.doctor(path: livePath)
+            precondition(report.status == "permission_denied" && report.exit == .unreachable, "expected permission_denied for socket mode \(String(badMode, radix: 8))")
+        }
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: livePath)
+        precondition(MCPConnection.doctor(path: livePath).status == "preflight_passed")
+
+        // Lock file checks while MCPListener holds a live flock(LOCK_EX): doctor stays strictly read-only via lstat.
+        let liveLockPath = livePath + ".lock"
+        for badLockMode in [0o644, 0o660, 0o604, 0o000, 0o400] {
+            try FileManager.default.setAttributes([.posixPermissions: badLockMode], ofItemAtPath: liveLockPath)
+            let report = MCPConnection.doctor(path: livePath)
+            precondition(report.status == "permission_denied" && report.summary.contains("lock file") && !report.summary.contains(root.path),
+                         "expected lock file permission_denied for mode \(String(badLockMode, radix: 8)): \(report)")
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: liveLockPath)
+        precondition(MCPConnection.doctor(path: livePath).status == "preflight_passed")
+
+        let hardLinkPath = realSub.appendingPathComponent("mcp.sock.lock.hardlink").path
+        precondition(link(liveLockPath, hardLinkPath) == 0)
+        let hardLinkReport = MCPConnection.doctor(path: livePath)
+        precondition(hardLinkReport.status == "permission_denied" && hardLinkReport.summary.contains("hard links"))
+        precondition(unlink(hardLinkPath) == 0)
+        precondition(MCPConnection.doctor(path: livePath).status == "preflight_passed")
+
+        // Unsafe mcp.sock.lock entries when mcp.sock is missing (symlink, directory, FIFO, bad modes, hard link).
+        let missingLockPath = missingPath + ".lock"
+        try FileManager.default.createSymbolicLink(atPath: missingLockPath, withDestinationPath: "/tmp/other.lock")
+        let symLockReport = MCPConnection.doctor(path: missingPath)
+        precondition(symLockReport.status == "permission_denied" && symLockReport.summary.contains("lock file") && symLockReport.summary.contains("symbolic link"))
+        try FileManager.default.removeItem(atPath: missingLockPath)
+
+        try FileManager.default.createDirectory(atPath: missingLockPath, withIntermediateDirectories: false)
+        let dirLockReport = MCPConnection.doctor(path: missingPath)
+        precondition(dirLockReport.status == "permission_denied" && dirLockReport.summary.contains("lock file") && dirLockReport.summary.contains("directory"))
+        try FileManager.default.removeItem(atPath: missingLockPath)
+
+        precondition(mkfifo(missingLockPath, 0o600) == 0)
+        let fifoLockReport = MCPConnection.doctor(path: missingPath)
+        precondition(fifoLockReport.status == "permission_denied" && fifoLockReport.summary.contains("lock file") && fifoLockReport.summary.contains("FIFO"))
+        precondition(unlink(missingLockPath) == 0)
+
+        try Data().write(to: URL(fileURLWithPath: missingLockPath))
+        for badLockMode in [0o644, 0o000] {
+            try FileManager.default.setAttributes([.posixPermissions: badLockMode], ofItemAtPath: missingLockPath)
+            precondition(MCPConnection.doctor(path: missingPath).status == "permission_denied")
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: missingLockPath)
+        // A valid 0600 lock file held with flock still passes the lock check passively (returning no_socket when socket is absent).
+        let heldFD = open(missingLockPath, O_RDWR | O_CLOEXEC)
+        precondition(heldFD >= 0 && flock(heldFD, LOCK_EX | LOCK_NB) == 0)
+        precondition(MCPConnection.doctor(path: missingPath).status == "no_socket")
+        flock(heldFD, LOCK_UN); close(heldFD)
+        try FileManager.default.removeItem(atPath: missingLockPath)
+
+        // Unsafe non-regular lock file alongside a valid 0600 socket -> permission_denied.
+        let rawSub = root.appendingPathComponent("raw")
+        try FileManager.default.createDirectory(at: rawSub, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        let rawSockPath = rawSub.appendingPathComponent("mcp.sock").path
+        var rawAddr = try MCPConnection.address(rawSockPath)
+        let rawFD = MCPConnection.socket()
+        precondition(rawFD >= 0)
+        defer { close(rawFD) }
+        let rawBound = withUnsafePointer(to: &rawAddr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.bind(rawFD, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+            }
+        }
+        precondition(rawBound == 0 && chmod(rawSockPath, 0o600) == 0)
+        let rawLockPath = rawSockPath + ".lock"
+        try FileManager.default.createSymbolicLink(atPath: rawLockPath, withDestinationPath: "/tmp/other.lock")
+        precondition(MCPConnection.doctor(path: rawSockPath).status == "permission_denied")
+        try FileManager.default.removeItem(atPath: rawLockPath)
+        precondition(mkfifo(rawLockPath, 0o600) == 0)
+        precondition(MCPConnection.doctor(path: rawSockPath).status == "permission_denied")
+        precondition(unlink(rawLockPath) == 0)
+        precondition(MCPConnection.doctor(path: rawSockPath).status == "preflight_passed")
 
         // Unsafe world-writable parent dir -> permission_denied.
         try FileManager.default.setAttributes([.posixPermissions: 0o777], ofItemAtPath: realSub.path)
         precondition(MCPConnection.doctor(path: livePath).status == "permission_denied")
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: realSub.path)
 
-        print("MCP doctor preflight: path length, parent symlink/permissions, non-socket, and zero-connect check passed")
+        print("MCP doctor preflight: path length, parent symlink/permissions, non-socket, socket/lock permissions, and zero-connect check passed")
     }
 }

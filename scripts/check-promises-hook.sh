@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Claude Code PreToolUse hook (Bash): before a `git push`, checks that the commit being pushed
-# keeps every test that pins a shipped issue's behaviour as Tests/promises.lock has it
+# keeps every test that pins a shipped issue's behaviour as Tests/promises/ has it
 # (scripts/promises.py). Blocks (exit 2) when one changed without the lock. CI runs the same check
 # through scripts/test.sh, but after the push; sessions push straight to main.
 set -euo pipefail

@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// An extension's side panel (Chrome's chrome.sidePanel) as a card on the right of the window's
 /// panes: a header with the extension's icon, name and a close button, and the panel page under

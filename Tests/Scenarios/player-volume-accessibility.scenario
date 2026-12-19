@@ -1,0 +1,33 @@
+# Both players expose the volume button and slider. Check the slider's value and the playing tab's volume together.
+budget rss=900 stalls50=30
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"nowPlayingStyle":"arc"}
+pace 0.5
+cra://open?url=file://${FIXTURES}/Pages/sounds.html
+expect-log loaded file:
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"returnByValue":true,"expression":"track(120)"}
+expect-log "value":"track:playing"
+cra://open?url=${PAGE}?n=other
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+until-log cra://debug?nowPlaying=state Cra nowPlaying card arc
+cra://debug?nowPlaying=volume&action=press&label=arc
+expect-log player volume\[arc\] press=true
+cra://debug?nowPlaying=volume&label=set&value=0.5
+expect-log player volume\[set\] slider=50% tab=0\.50
+cra://debug?nowPlaying=volume&label=down&action=down
+expect-log player volume\[down\] slider=45% tab=0\.45
+cra://debug?nowPlaying=volume&label=up&action=up
+expect-log player volume\[up\] slider=50% tab=0\.50
+cra://debug?nowPlaying=fold
+cra://debug?nowPlayingStyle=island
+until-log cra://debug?nowPlaying=state Cra nowPlaying card island
+cra://debug?nowPlaying=volume&action=press&label=island
+expect-log player volume\[island\] press=true
+cra://debug?nowPlaying=volume&label=min&value=-1
+expect-log player volume\[min\] slider=0% tab=0\.00
+cra://debug?nowPlaying=volume&label=max&value=2
+expect-log player volume\[max\] slider=100% tab=1\.00
+cra://debug?nowPlaying=volume&label=island&action=down
+expect-log player volume\[island\] slider=95% tab=0\.95
+cra://debug?selectTab=sounds.html
+cra://debug?cdp=Runtime.evaluate&params={"returnByValue":true,"expression":"Math.round(song.volume*100)"}
+expect-log "value":95

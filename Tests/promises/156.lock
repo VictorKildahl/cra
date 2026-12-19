@@ -1,0 +1,5 @@
+#156   Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::activeLookFollowsTheWindowLikeAppKit  d175c47f026e
+#156   Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::floatingSidebarDropsItsLiftUnderReduceTransparency  74009e2249b1
+#156   Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::fullScreenWindowKeepsAppKitsActiveAppearance  15325dadc104
+#156   Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::logLineNamesTheState  16b128ce2bbf
+#156   Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::reduceTransparencyNeverShowsACapture  af6fa6d2d572

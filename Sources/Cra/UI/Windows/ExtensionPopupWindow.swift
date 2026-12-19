@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// Arc's BrowserExtensionWindow: an extension's popup in a small titled window under the
 /// toolbar (close button only, transparent title bar) that can be dragged away, after
@@ -334,7 +334,7 @@ final class ExtensionPopupWindow: NSWindow {
         // macOS 26 (32 pt). With 28 Chrome's window, which takes clicks in its transparent
         // margin too, covered the bottom of the close button.
         let titleHeight = max(Self.titleBarHeight, frame.height - contentLayoutRect.maxY)
-        // Where the page is in Chrome's bubble, measured (the engine's margin isn't CEF's 7 pt all round),
+        // Where the page is in Chrome's bubble, measured (the engine's margin isn't 7 pt all round, as CEF's was),
         // and the frame around it: the page 1 pt inside the frame's sides and bottom, so the window's
         // border shows, and its bottom corners rounded as the frame's are (#701).
         let page = pageRectInBubble ?? NSRect(x: inset, y: inset, width: bubble.frame.width - 2 * inset, height: bubble.frame.height - 2 * inset)

@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import ObjectiveC
 import QuickLookThumbnailing
 import SwiftUI
@@ -214,7 +214,7 @@ extension MainWindowController {
                 }
                 if w.isVisible {
                     w.orderOut(nil)
-                    // A new background page starts in CEF's 10 pt window. Let it lay out at
+                    // On CEF a new background page started in a 10 pt window. Let it lay out at
                     // the pane size before autofocus can scroll its player off the top.
                     let pane = shell.webContainer
                     if w.parent == nil, !pane.bounds.isEmpty {
@@ -397,7 +397,8 @@ extension MainWindowController {
             if !rt.infoBars.isEmpty { card.needsLayout = true }
             guard card.infoBarStrip.height != before else { continue }
             card.needsLayout = true
-            // The line EmbeddedPages writes when Chromium's own bar moves the page down on CEF (#241).
+            // The line EmbeddedPages writes when Chromium's own bar moves a Chrome-style page down (#241),
+            // which the debugger-infobar scenario reads.
             CraLog.note("page view: Chromium insets top=\(Int(card.infoBarStrip.height)) left=0 bottom=0 right=0")
         }
     }
@@ -724,10 +725,10 @@ extension MainWindowController {
     }
 
     /// Shows the visible tabs' DevTools windows (each split pane keeps its own) and hides
-    /// the other tabs'. Chrome-style pages get Chrome's dockable frontend (see CraCEF's
-    /// DevToolsClient): its window spans the pane's body under the page, which is laid
-    /// over the placeholder it reports. Alloy pages keep the shell's own split with CEF's
-    /// window on the right, for the focused tab only.
+    /// the other tabs'. Chrome-style pages get Chrome's dockable frontend: its window spans the
+    /// pane's body under the page, which is laid over the placeholder it reports. The engine's
+    /// pages dock it in their card (EmbeddedDevTools); other embedded pages keep the shell's own
+    /// split with the DevTools window on the right, for the focused tab only.
     /// Arc's "Share this tab instead": the call shares the tab and the tab shows, as when Arc's button is clicked.
     /// The page may live in another window (it was last shown there).
     func shareTabInstead(_ id: UUID) {
@@ -978,7 +979,7 @@ extension MainWindowController {
             }
             attachDevToolsWindow(w, selfDock: chrome, tab: id)
             // Chrome's frontend spans its pane's body (positionPageWindows keeps it there);
-            // Alloy's sits in the shell's dock.
+            // an embedded page's sits in the shell's dock.
             if !chrome { positionDevToolsWindow((shell.devToolsHost.superview ?? shell.contentContainer).convert(shell.devToolsHost.frame, to: nil), tab: id) }
             w.orderFront(nil)
             attached = true
@@ -1052,7 +1053,7 @@ extension MainWindowController {
     private func attachDevToolsWindow(_ w: NSWindow, selfDock: Bool, tab: UUID) {
         guard let window else { return }
         if w.parent !== window {
-            // CEF made a normal window; strip its chrome so only the DevTools content shows.
+            // Strip the window's chrome so only the DevTools content shows.
             DevToolsWindowChrome.dock(w)
             window.addChildWindow(w, ordered: .above)
             fillContentView(w)
@@ -1074,7 +1075,7 @@ extension MainWindowController {
         layer.cornerRadius = shell.paneCornerRadius
         // Frontend-docked: the window spans the card body, so both bottom corners are
         // card corners, and the top ones too without the toolbar (else they showed past the
-        // page's rounded top corners). Shell-docked (Alloy): it sits right of the page.
+        // page's rounded top corners). Shell-docked (an embedded page): it sits right of the page.
         let selfDock = browsers.runtime(for: tab)?.hostWindow != nil
         let bottom: CACornerMask = cv.isFlipped ? [.layerMinXMaxYCorner, .layerMaxXMaxYCorner] : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
         let all: CACornerMask = [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]

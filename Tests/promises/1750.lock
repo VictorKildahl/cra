@@ -1,0 +1,7 @@
+#1750  Packages/CraCore/Tests/CraCoreTests/SidebarButtonPressTests.swift::aHeldButtonsGlyphTurnsNearlyOpaque  dd644e4dc41d
+#1750  Packages/CraCore/Tests/CraCoreTests/SidebarButtonPressTests.swift::backAndForwardPushTheirArrowTheWayItPoints  6953dde86618
+#1750  Packages/CraCore/Tests/CraCoreTests/SidebarButtonPressTests.swift::draggedOffTheButtonTheFillGrowsBack  76ceb1a62db8
+#1750  Packages/CraCore/Tests/CraCoreTests/SidebarButtonPressTests.swift::itTakesTheReportersHundredFiftyMilliseconds  d609d5c11bec
+#1750  Packages/CraCore/Tests/CraCoreTests/SidebarButtonPressTests.swift::theFillShrinksWhileHeldAndGrowsBack  2539f4ac76ea
+#1750  Tests/Scenarios/sidebar-button-press-arc.scenario  9d9dcb37cd41
+#1750  Tests/Scenarios/sidebar-button-press-ink.scenario  2e32b1b0c23e

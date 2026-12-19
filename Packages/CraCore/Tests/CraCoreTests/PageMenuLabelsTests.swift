@@ -1,7 +1,7 @@
 import Testing
 import CraCore
 
-/// Chromium 156's strings, from its locale packs (cef-156.0.26): IDS_CONTENT_CONTEXT_SEARCHLENSFORIMAGE
+/// Chromium 156's strings, from its locale packs (as CEF 156.0.26 shipped them): IDS_CONTENT_CONTEXT_SEARCHLENSFORIMAGE
 /// and IDS_CONTENT_CONTEXT_SEARCHWEBFORIMAGE.
 @Suite struct PageMenuLabelsTests {
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/276"))

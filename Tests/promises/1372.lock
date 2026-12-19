@@ -1,0 +1,3 @@
+#1372  Packages/CraCore/Tests/CraCoreTests/TabRenameDialogTests.swift::aFavoriteIsRenamedInArcsDialog  2c1b8f7f2ad6
+#1372  Packages/CraCore/Tests/CraCoreTests/TabRenameDialogTests.swift::renameSavesOnlyANewName  65908c65ad38
+#1372  Tests/Scenarios/favorite-rename.scenario  ca6e1532c014

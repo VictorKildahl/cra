@@ -2,7 +2,7 @@ import Foundation
 
 /// The one way the rest of Cra reaches the performance recorder (GitHub #91, docs/performance.md).
 /// Small facts, recorded under one lock: a duration, a count, a breadcrumb. Nothing here does
-/// file I/O, encoding or system calls, and it depends on neither CEF nor libproc, so the test
+/// file I/O, encoding or system calls, and it depends on neither the engine nor libproc, so the test
 /// harnesses compile the files that call it unchanged. Until the recorder starts the facts wait
 /// in a short buffer (start-up decodes JSON before Chromium is up); when recording is off they
 /// are dropped.

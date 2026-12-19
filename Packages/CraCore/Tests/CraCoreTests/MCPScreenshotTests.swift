@@ -262,7 +262,7 @@ struct MCPScreenshotTests {
         let unscaledInfo = MCPScreenshot.inlineInfo(plan: viewportPlan, options: MCPScreenshot.Options(target: .viewport, format: .png))
         #expect(unscaledInfo["width"] as? Int == 1000)
         #expect(unscaledInfo["height"] as? Int == 500)
-        #expect(unscaledInfo["coordinates"] as? String == "x/y for page_click, page_hover and page_scroll are these image pixels (CSS pixels).")
+        #expect(unscaledInfo["coordinates"] as? String == "x/y for page_click, page_hover, page_scroll, page_upload and page_drag are these image pixels (CSS pixels).")
 
         let scaledPlan = try MCPScreenshot.plan(
             rect: CGRect(x: 0, y: 0, width: 2560, height: 1280),
@@ -272,15 +272,15 @@ struct MCPScreenshotTests {
         let scaledInfo = MCPScreenshot.inlineInfo(plan: scaledPlan, options: MCPScreenshot.Options(), actualSize: MCPScreenshot.ImageSize(width: 1279, height: 640))
         #expect(scaledInfo["width"] as? Int == 1279)
         #expect(scaledInfo["height"] as? Int == 640)
-        #expect(scaledInfo["coordinates"] as? String == "x/y for page_click, page_hover and page_scroll are these image pixels; Cra scales them by 2.0 to CSS pixels.")
+        #expect(scaledInfo["coordinates"] as? String == "x/y for page_click, page_hover, page_scroll, page_upload and page_drag are these image pixels; Cra scales them by 2.0 to CSS pixels.")
 
         // Non-viewport inline info explicitly warns against x/y use.
         let fullInfo = MCPScreenshot.inlineInfo(plan: scaledPlan, options: MCPScreenshot.Options(target: .fullPage))
-        #expect(fullInfo["coordinates"] as? String == "Not for x/y input: this is a full-page screenshot. Take a viewport page_screenshot for page_click, page_hover or page_scroll x/y.")
+        #expect(fullInfo["coordinates"] as? String == "Not for x/y input: this is a full-page screenshot. Take a viewport page_screenshot for page_click, page_hover, page_scroll, page_upload or page_drag x/y.")
 
         for target in [MCPScreenshot.Target.ref("e-1"), .selector("#card")] {
             let elemInfo = MCPScreenshot.inlineInfo(plan: viewportPlan, options: MCPScreenshot.Options(target: target))
-            #expect(elemInfo["coordinates"] as? String == "Not for x/y input: this is an element screenshot. Take a viewport page_screenshot for page_click, page_hover or page_scroll x/y.")
+            #expect(elemInfo["coordinates"] as? String == "Not for x/y input: this is an element screenshot. Take a viewport page_screenshot for page_click, page_hover, page_scroll, page_upload or page_drag x/y.")
         }
     }
 
@@ -720,7 +720,7 @@ struct MCPScreenshotTests {
         #expect(resolved1x.expectedWidth == 1280 && resolved1x.expectedHeight == 800)
         let info1x = MCPScreenshot.inlineInfo(plan: resolved1x, options: opts, actualSize: MCPScreenshot.ImageSize(width: 1280, height: 800))
         #expect(info1x["width"] as? Int == 1280 && info1x["height"] as? Int == 800)
-        #expect(info1x["coordinates"] as? String == "x/y for page_click, page_hover and page_scroll are these image pixels (CSS pixels).")
+        #expect(info1x["coordinates"] as? String == "x/y for page_click, page_hover, page_scroll, page_upload and page_drag are these image pixels (CSS pixels).")
 
         // 2x Retina (viewport did not pre-fetch DPR, so plan started with dpr=1)
         let plan2xPre = try MCPScreenshot.plan(rect: CGRect(x: 0, y: 0, width: 700, height: 400), dpr: 1, options: opts).get()
@@ -730,7 +730,7 @@ struct MCPScreenshotTests {
         #expect(resolved2x.updatesScreenshotScale)
         let info2x = MCPScreenshot.inlineInfo(plan: resolved2x, options: opts, actualSize: MCPScreenshot.ImageSize(width: 1400, height: 800))
         #expect(info2x["width"] as? Int == 1400 && info2x["height"] as? Int == 800)
-        #expect(info2x["coordinates"] as? String == "x/y for page_click, page_hover and page_scroll are these image pixels; Cra scales them by 0.5 to CSS pixels.")
+        #expect(info2x["coordinates"] as? String == "x/y for page_click, page_hover, page_scroll, page_upload and page_drag are these image pixels; Cra scales them by 0.5 to CSS pixels.")
 
         // 3x Retina
         let plan3xPre = try MCPScreenshot.plan(rect: CGRect(x: 0, y: 0, width: 390, height: 844), dpr: 1, options: opts).get()
@@ -739,7 +739,7 @@ struct MCPScreenshotTests {
         #expect(resolved3x.expectedWidth == 1170 && resolved3x.expectedHeight == 2532)
         let info3x = MCPScreenshot.inlineInfo(plan: resolved3x, options: opts, actualSize: MCPScreenshot.ImageSize(width: 1170, height: 2532))
         #expect(info3x["width"] as? Int == 1170 && info3x["height"] as? Int == 2532)
-        #expect(info3x["coordinates"] as? String == "x/y for page_click, page_hover and page_scroll are these image pixels; Cra scales them by \(1.0 / 3.0) to CSS pixels.")
+        #expect(info3x["coordinates"] as? String == "x/y for page_click, page_hover, page_scroll, page_upload and page_drag are these image pixels; Cra scales them by \(1.0 / 3.0) to CSS pixels.")
 
         // Non-viewport or default options return plan unchanged.
         let fullPlan = try MCPScreenshot.plan(rect: CGRect(x: 0, y: 0, width: 500, height: 500), dpr: 2, options: MCPScreenshot.Options(target: .fullPage, format: .png, nativeResolution: true)).get()

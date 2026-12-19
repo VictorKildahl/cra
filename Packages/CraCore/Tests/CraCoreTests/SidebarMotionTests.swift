@@ -30,4 +30,41 @@ struct SidebarMotionTests {
         #expect(SidebarMotion.progress(at: 5.0 / 60) > 0.97)
         #expect(SidebarMotion.progress(at: 1) > 1 - 1e-9)
     }
+
+    /// A 45–100 ms stall before the display link's first tick used to skip most or all of the 85 ms
+    /// ⌘S slide, jumping Frame 1 straight to 89–100 %. Anchoring to the first drawn frame keeps
+    /// Frame 1 at one display interval (~22 % at 120 Hz, ~42 % at 60 Hz) and plays the full curve.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1957"))
+    func aDelayedFirstFrameDoesNotSnapTheSlide() {
+        // 120 Hz display: 45 ms delay before Frame 1 (measured in #1957).
+        let interval120 = 1.0 / 120.0
+        var slide120 = SidebarMotion.Slide(started: 10.0)
+        let first120 = slide120.progress(atFrame: 10.045, interval: interval120)
+        #expect(first120 != nil)
+        #expect(first120! > 0.18 && first120! < 0.25)
+
+        var frames120 = [first120!]
+        var frame = 10.045
+        while let p = slide120.progress(atFrame: frame + interval120, interval: interval120) {
+            frame += interval120
+            frames120.append(p)
+        }
+        #expect(frames120.count == 10)
+        #expect(frames120.last! > 0.99)
+
+        // Even a stall longer than the 85 ms slide duration still plays the whole slide once drawing begins.
+        var stalled = SidebarMotion.Slide(started: 10.0)
+        let firstAfterLongStall = stalled.progress(atFrame: 10.120, interval: interval120)
+        #expect(firstAfterLongStall != nil && firstAfterLongStall! < 0.25)
+
+        // 60 Hz display: Frame 1 lands on Arc's ~42 % and finishes after 5 frames.
+        let interval60 = 1.0 / 60.0
+        var slide60 = SidebarMotion.Slide(started: 20.0)
+        let first60 = slide60.progress(atFrame: 20.050, interval: interval60)
+        #expect(first60 != nil && first60! > 0.40 && first60! < 0.45)
+
+        // Zero duration ends immediately.
+        var instant = SidebarMotion.Slide(started: 30.0, duration: 0)
+        #expect(instant.progress(atFrame: 30.008, interval: interval120) == nil)
+    }
 }

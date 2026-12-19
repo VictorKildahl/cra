@@ -1,0 +1,4 @@
+#1768  Packages/CraCore/Tests/CraCoreTests/ChromePageAddressTests.swift::arcAddressesOpenTheChromiumPage  7eb0c92c4d9f
+#1768  Tests/Scenarios/chromium-about-cra-danish.scenario  77f9db7277dc
+#1768  Tests/Scenarios/chromium-settings-cra-owns.scenario  5732716edfd1
+#1768  Tests/Scenarios/chromium-settings-like-arc.scenario  5a812f8900c4

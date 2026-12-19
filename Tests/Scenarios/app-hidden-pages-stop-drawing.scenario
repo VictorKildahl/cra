@@ -1,0 +1,58 @@
+# promise: #1912
+# Hidden (⌘H), Cra's pages stop drawing and their documents are hidden, as Chrome's are, the page in the window and the
+# page in a Peek over it; shown again, they draw. Before, a page kept drawing at the display's full rate behind ⌘H and
+# said it was visible (about 130 frames a second here, 144 on a reporter's 144 Hz display), with the GPU and the
+# page's process as busy as on screen. Needs the screen: a background test copy never hides.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=60
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "peekInEveryTab": true}
+
+cra://open?url=${PAGE}?n=under
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek'))","userGesture":true}
+expect-log peek: from
+wait 1.5
+# Each page counts the frames it draws.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.__f=0;(function t(){window.__f++;requestAnimationFrame(t)})();'tab counting'","returnByValue":true}
+expect-log "value":"tab counting"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.__f=0;(function t(){window.__f++;requestAnimationFrame(t)})();'peek counting'","returnByValue":true}&target=little
+expect-log "value":"peek counting"
+cra://debug?activate=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.__a=window.__f;'tab before'","returnByValue":true}
+expect-log "value":"tab before"
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'tab frames before '+(window.__f-window.__a)+' '+document.visibilityState","returnByValue":true}
+expect-log "value":"tab frames before [0-9]+ visible"
+
+cra://debug?coverWindow=hide
+expect-log cover window: Cra hidden
+expect-log pages hidden with Cra: 1 of 1 shown
+wait 1.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.__a=window.__f;'tab hidden '+document.visibilityState","returnByValue":true}
+expect-log "value":"tab hidden hidden"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.__a=window.__f;'peek hidden '+document.visibilityState","returnByValue":true}&target=little
+expect-log "value":"peek hidden hidden"
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'tab frames while hidden '+(window.__f-window.__a)","returnByValue":true}
+expect-log "value":"tab frames while hidden 0"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'peek frames while hidden '+(window.__f-window.__a)","returnByValue":true}&target=little
+expect-log "value":"peek frames while hidden 0"
+
+# Shown again and in front, both draw.
+cra://debug?coverWindow=off
+expect-log pages shown as Cra unhides: 1 of 1 shown
+cra://debug?activate=1
+wait 1.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.__a=window.__f;'tab back '+document.visibilityState","returnByValue":true}
+expect-log "value":"tab back visible"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.__b=window.__f;'peek back '+document.visibilityState","returnByValue":true}&target=little
+expect-log "value":"peek back visible"
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'tab frames back '+(window.__f-window.__a)","returnByValue":true}
+expect-log "value":"tab frames back [1-9][0-9]+"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'peek frames back '+(window.__f-window.__b)","returnByValue":true}&target=little
+expect-log "value":"peek frames back [1-9][0-9]+"
