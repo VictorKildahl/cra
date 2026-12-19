@@ -1076,8 +1076,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             stayInMenuBar()
             return .terminateCancel
         }
-        // Arc asks while a download runs (quitting cancels it); otherwise Dia's Advanced ▸ "Warn
-        // before quitting". Restarts skip both (#272).
+        // Arc asks while a download runs (quitting cancels it); otherwise Arc's "Warn before quitting", on
+        // by default, for ⌘Q (#1999). Restarts skip both (#272).
         let quits: Bool
         switch quitPrompt(source: quitSource()) {
         case .downloadsInProgress: quits = confirmQuitCancellingDownloads()
@@ -1122,9 +1122,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// What quitting from `source` asks first. The `downloadGuards` readout asks it too, so a download
     /// Cra doesn't list (a Web Store install's CRX, Chrome's own fetches) can't hold it unseen (#491).
-    func quitPrompt(source: MenuBarMode.QuitSource) -> QuitPrompt {
+    /// `downloadsOnly` leaves Warn before quitting out, for the readout of what a download holds.
+    func quitPrompt(source: MenuBarMode.QuitSource, downloadsOnly: Bool = false) -> QuitPrompt {
         QuitPrompt.on(source: source, downloadsRunning: DownloadHistory.shared.hasRunningDownloads,
-                      warnBeforeQuitting: store.settings.warnBeforeQuitting)
+                      warnBeforeQuitting: !downloadsOnly && store.settings.warnBeforeQuitting)
     }
 
     func applicationWillShutdown() {
