@@ -92,6 +92,12 @@ final class ShellView: NSView {
         guard hasPeekGround, let layer = peekGround.layer else { return nil }
         return PeekTransition.inset(of: layer)
     }
+    /// `cra://debug?peekShown`: the colour the page behind a Peek fades over, "#RRGGBB" (#2034); nil without one.
+    var peekGroundHex: String? {
+        guard hasPeekGround, let c = peekGroundFill.backgroundColor.flatMap(NSColor.init(cgColor:))?.usingColorSpace(.sRGB) else { return nil }
+        func byte(_ v: CGFloat) -> Int { Int((max(0, min(1, v)) * 255).rounded()) }
+        return String(format: "#%02X%02X%02X", byte(c.redComponent), byte(c.greenComponent), byte(c.blueComponent))
+    }
     /// Pane cards in pane order (one card, `noTabID`, when nothing is selected).
     private(set) var paneCards: [PaneCardView] = []
     private var handles: [SplitDraggerHandleView] = []
