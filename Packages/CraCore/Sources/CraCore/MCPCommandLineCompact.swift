@@ -138,9 +138,71 @@ public enum MCPCommandLineCompact {
         var out: [String] = []
         let title = cleanInline(obj["title"] as? String ?? "")
         let url = cleanInline(obj["url"] as? String ?? "")
-        if !title.isEmpty && !url.isEmpty { out.append("\(title) (\(url))") }
-        else if !title.isEmpty { out.append(title) }
-        else if !url.isEmpty { out.append(url) }
+        let snapshotId = (obj["snapshotId"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        var header: String?
+        if !title.isEmpty && !url.isEmpty { header = "\(title) (\(url))" }
+        else if !title.isEmpty { header = title }
+        else if !url.isEmpty { header = url }
+        if let snapshotId {
+            header = header.map { "\($0) [\(snapshotId)]" } ?? "[\(snapshotId)]"
+        }
+        if let header { out.append(header) }
+
+        if let fallback = obj["diffFallback"] as? String, !fallback.isEmpty {
+            out.append("[diffFallback: \(fallback)]")
+        }
+
+        if obj["unchanged"] as? Bool == true {
+            out.append("[unchanged]")
+            return out.joined(separator: "\n")
+        }
+
+        if obj["elements"] == nil && obj["lines"] == nil {
+            let added = obj["added"] as? [[String: Any]] ?? []
+            let changed = obj["changed"] as? [[String: Any]] ?? []
+            let removed = obj["removed"] as? [[String: Any]] ?? []
+            let reordered = obj["reordered"] as? Bool == true
+            guard !added.isEmpty || !changed.isEmpty || !removed.isEmpty || reordered else {
+                return nil
+            }
+            var deltaLines: [String] = []
+            for row in added { deltaLines.append("+ " + formatElementRow(row).dropFirst(2)) }
+            for row in changed {
+                var line = "~ " + formatElementRow(row).dropFirst(2)
+                if let previous = row["previous"] as? [String: Any], !previous.isEmpty {
+                    let prev = previous.keys.sorted().map { key -> String in
+                        let raw = previous[key]!
+                        if raw is NSNull { return "\(key)=null" }
+                        if let num = raw as? NSNumber, CFGetTypeID(num) == CFBooleanGetTypeID() {
+                            return "\(key)=\(num.boolValue)"
+                        }
+                        return "\(key)=\(cleanInline(String(describing: raw)))"
+                    }.joined(separator: ", ")
+                    line += " (was \(prev))"
+                }
+                deltaLines.append(line)
+            }
+            for row in removed { deltaLines.append("- " + formatElementRow(row).dropFirst(2)) }
+
+            var usedBytes = out.reduce(0) { $0 + $1.utf8.count + 1 }
+            var shown = 0
+            var truncatedLocally = false
+            for line in deltaLines {
+                let cost = line.utf8.count + 1
+                if shown > 0 && usedBytes + cost > byteBudget {
+                    truncatedLocally = true
+                    break
+                }
+                out.append(line)
+                usedBytes += cost
+                shown += 1
+            }
+            if reordered { out.append("[reordered]") }
+            if truncatedLocally {
+                out.append("[showing \(shown) of \(deltaLines.count) changes; pass maxElements=... or --json]")
+            }
+            return out.joined(separator: "\n")
+        }
 
         var usedBytes = out.reduce(0) { $0 + $1.utf8.count + 1 }
         var shown = 0

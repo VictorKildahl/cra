@@ -511,6 +511,10 @@ CRA_EXPORT @interface CraBrowser : NSObject
 /// What the page area shows before a page reports its background: Arc's black while
 /// websites are dark, white while they are light.
 @property (class, nonatomic, readonly) NSColor *pageCanvasColor;
+/// The colour the page area shows between this page and the next one in the tab, from when the next takes the
+/// screen until it first draws ("#RRGGBB", CraCore's PageHandover); nil: +pageCanvasColor (GitHub #2070).
+/// Engines before 159.0.8154.113-3 don't have it.
+@property (nonatomic, copy, nullable) NSString *handoverColor;
 /// Runs script in this browser's DevTools frontend, if open (debug aid behind cra://debug?devtoolsjs=).
 - (void)executeJavaScript:(NSString *)script inDevTools:(BOOL)inDevTools;
 /// Runtime.evaluate (`params` without a context) in the main frame's isolated world `world`,

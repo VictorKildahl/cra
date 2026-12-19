@@ -1,0 +1,9 @@
+<!doctype html>
+<title>Dark site, slow stylesheet</title>
+<!-- A dark site whose colours come in its stylesheet, which comes ?cssDelay=<s> late. -->
+<script>
+const delay = new URLSearchParams(location.search).get("cssDelay");
+document.write('<link rel="stylesheet" href="dark-site.css' + (delay ? "?delay=" + delay : "") + '">');
+</script>
+<body>
+<p>A dark site whose stylesheet comes late.</p>

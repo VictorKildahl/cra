@@ -396,6 +396,7 @@ extension LittleWindowController {
     /// The page window trails the shell during a fast resize; the gap shows the page's colour
     /// (Arc's canvas while a new page has none yet).
     func browser(_ browser: CraBrowser, didReportBackgroundColor hex: String) {
+        browser.pageReportedBackground(hex)
         if browser === self.browser {
             pageBackground = hex
             stripColor.background(hex)

@@ -237,6 +237,18 @@ struct MCPProtocolTests {
         let snapshotProps = try #require(snapshotSchema["properties"] as? [String: [String: Any]])
         #expect(snapshotProps["rootRef"]?["type"] as? String == "string")
         #expect(snapshotProps["rootRef"]?["maxLength"] as? Int == 100)
+        #expect(snapshotProps["since"]?["type"] as? String == "string")
+        #expect(snapshotProps["since"]?["maxLength"] as? Int == MCPSnapshotDiff.maxCursorBytes)
+        #expect((snapshotProps["since"]?["description"] as? String)?.isEmpty == false)
+        #expect((snapshotTool["description"] as? String)?.contains("snapshotId") == true)
+        #expect((snapshotTool["description"] as? String)?.contains("since") == true)
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "since": "s-abcd1234-1"]))
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "since": String(repeating: "a", count: MCPSnapshotDiff.maxCursorBytes)]))
+        for badSince in ["", " ", " s-abcd1234-1", "s-abcd1234-1 ", "s-abcd1234-1\n", String(repeating: "a", count: MCPSnapshotDiff.maxCursorBytes + 1)] {
+            #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "since": badSince]) == "since is not a snapshotId page_snapshot returned.")
+        }
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "since": 123]) == "since must be a string.")
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "since": true]) == "since must be a string.")
         #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "rootRef": "e-abc-1"]))
         #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "rootRef": "e-abc-1", "interactive": true, "query": "save"]))
         #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "rootRef": "e-abc-1", "interactive": true, "query": "save", "offset": 10]))
