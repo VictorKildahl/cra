@@ -2,7 +2,7 @@ import CraCore
 import Testing
 
 /// The space between split panes, as Arc 1.177 draws it: the gap follows the page margin (#1521), the
-/// divider's pill always shows (#1521), and the focused pane glows on a dark space (#1522).
+/// divider's pill always shows (#1521). The focused pane has no glow (#1522 reversed, split-gap-and-glow.scenario).
 struct SplitPaneLookTests {
     /// Arc's 10 pt gap at Arc's 10 pt margin, so nobody's split changes at the default.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1521"))
@@ -37,20 +37,5 @@ struct SplitPaneLookTests {
         let hovered = SplitPaneLook.pillWhite(darkSpace: dark, hovered: true)
         #expect(rest > 0.1)
         #expect(hovered > rest * 2)
-    }
-
-    /// The focused one of several panes glows on a dark space, white, 50 % at its edge over 8 pt.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1522"))
-    func theFocusedPaneGlowsOnADarkSpace() {
-        let glow = SplitPaneLook.glow(panes: 2, focused: true, fullscreen: false, darkSpace: true)
-        #expect(glow == SplitPaneLook.Glow(white: 1, alpha: 0.5, sigma: 8))
-    }
-
-    /// No glow on the other pane, on a lone page, on a page in full screen, or on a light space.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1522"), arguments: [
-        (2, false, false, true), (1, true, false, true), (3, true, true, true), (2, true, false, false),
-    ])
-    func noGlowElsewhere(panes: Int, focused: Bool, fullscreen: Bool, dark: Bool) {
-        #expect(SplitPaneLook.glow(panes: panes, focused: focused, fullscreen: fullscreen, darkSpace: dark) == nil)
     }
 }

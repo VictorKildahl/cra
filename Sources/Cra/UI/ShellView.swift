@@ -935,8 +935,6 @@ final class ShellView: NSView {
             case .shared: .systemYellow
             }
             if c.focusRing != ring { c.focusRing = ring }
-            c.focusGlow = SplitPaneLook.glow(panes: paneCards.count, focused: c.tabID == ringID, fullscreen: contentFullscreen,
-                                             darkSpace: isDarkTheme)
         }
     }
 

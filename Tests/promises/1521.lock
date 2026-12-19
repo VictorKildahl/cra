@@ -3,4 +3,4 @@
 #1521  Packages/CraCore/Tests/CraCoreTests/SplitPaneLookTests.swift::theGapFollowsTheMargin  8c79308aa0cb
 #1521  Packages/CraCore/Tests/CraCoreTests/SplitPaneLookTests.swift::thePillFitsTheSlimmestGap  cd915a5def7d
 #1521  Packages/CraCore/Tests/CraCoreTests/SplitPaneLookTests.swift::thePillShowsAtRestAndBrightensHovered  c2aa3a3f256b
-#1521  Tests/Scenarios/split-gap-and-glow.scenario  834083f63481
+#1521  Tests/Scenarios/split-gap-and-glow.scenario  33e12a4ec552

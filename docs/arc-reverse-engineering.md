@@ -571,8 +571,9 @@ No decompiler, so property names and types are observed; the algorithms are infe
   22 % (dark) and 40 % / 53 % with the pointer on the gap. The focused pane of a split on a dark space has a white
   glow round its card outside the ring: a Gaussian edge of 50 % with a sigma of about 8 pt (0.24 at 1 px, 0.20 at
   2 pt, 0.145 at 5 pt, 0.09 at 8.5 pt over the window's background); the light space shows none. Cra:
-  SplitPaneLook, PageMargin.splitGap (the gap follows Cra's margin setting, which Arc doesn't have),
-  CardShadowView.Look.glow.
+  SplitPaneLook, PageMargin.splitGap (the gap follows Cra's margin setting, which Arc doesn't have). Cra drew the
+  glow until 19 Dec 2026 and dropped it: a current Arc on a similar dark space shows a faint dark edge at most, and
+  Cra's white one showed only on the card's sides. The ring marks the focused pane.
 
 ### Drag and drop (how a split is created with the mouse)
 - [O] `SplitViewController` is both `NSDraggingSource` and `NSDraggingDestination` (draggingEntered/Updated/
