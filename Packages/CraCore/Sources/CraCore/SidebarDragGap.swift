@@ -120,8 +120,14 @@ public enum SidebarDragGap {
     /// level as drawn (adjacent, or separated only by the gap at `gap`), nil otherwise. `restTop` gives a folder's card
     /// top at rest (`restRow.minY - pad`) so a card pulled up by `between` when the gap opens above it keeps the drop
     /// between the cards until the pointer crosses where its top was.
+    ///
+    /// With the gap open between the two cards, Dia 1.62.2 keeps the drop between them only in the middle of that room:
+    /// `intoAbove` under the upper card goes into the upper folder's end, and `intoBelow(group:)` above the lower card
+    /// into the lower folder at its top (`group`: a folder is dragged). Those bands give nil, so the rows at rest and
+    /// `keep` take the drop there. The room at rest keeps no band, so the still pointer that opened the gap keeps it:
+    /// from above it is the gap's bottom, held up to `restTop`, and from below its top, where the upper card stays.
     public static func between(pointerY y: CGFloat, plan: SidebarFolderCards.Plan, frames: [CGRect], items: [UUID?],
-                               gap: Int? = nil, restTop: (UUID) -> CGFloat? = { _ in nil }) -> UUID? {
+                               gap: Int? = nil, group: Bool = false, restTop: (UUID) -> CGFloat? = { _ in nil }) -> UUID? {
         var prevByLevel: [Int: SidebarFolderCards.Card] = [:]
         for card in plan.cards {
             let prev = prevByLevel[card.level]
@@ -133,16 +139,24 @@ public enum SidebarDragGap {
             let above = SidebarFolderCards.frame(of: prev, rows: frames, area: .zero, indent: 0)
             let below = SidebarFolderCards.frame(of: card, rows: frames, area: .zero, indent: 0)
             guard above.height > 0, below.height > 0 else { continue }
-            let hi: CGFloat
+            var lo = above.maxY, hi = below.minY
             if hasGap, let rest = restTop(folder), rest > below.minY {
+                lo += intoAbove
                 hi = min(rest, below.minY + SidebarFolderCards.between)
-            } else {
-                hi = below.minY
+            } else if hasGap {
+                hi -= intoBelow(group: group)
             }
-            if y >= above.maxY, y < hi { return folder }
+            if y >= lo, y < hi { return folder }
         }
         return nil
     }
+
+    /// Dia 1.62.2, measured 19 Dec 2026, a group dragged down out of the end of an open group to the next open group:
+    /// once the gap is open between the two cards, this far under the upper card as drawn goes into the upper group's end.
+    public static let intoAbove: CGFloat = 6
+    /// Dia 1.62.2, measured the same day with a group and with a tab dragged down: the band above the lower card as drawn
+    /// that goes into the lower group at its top, 6 pt for a dragged group and 4 pt for a tab.
+    public static func intoBelow(group: Bool) -> CGFloat { group ? 6 : 4 }
 
     /// The rows a drag lifts out of the list, in order: each dragged item's row and the rows under it. Picked tabs
     /// leave together.
