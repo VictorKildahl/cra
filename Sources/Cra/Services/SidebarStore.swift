@@ -4570,7 +4570,7 @@ extension SidebarStore {
 
     func recordQuerySelection(query: String, url: String) {
         let q = query.lowercased().trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty, !window().isIncognito else { return }
+        guard !q.isEmpty, !window().isIncognito, ranking.queriesToSelected[q] != url else { return }
         ranking.queriesToSelected[q] = url
         if ranking.queriesToSelected.count > ImportedCommandBarPicks.cap {
             if let k = ranking.queriesToSelected.keys.first { ranking.queriesToSelected[k] = nil }
