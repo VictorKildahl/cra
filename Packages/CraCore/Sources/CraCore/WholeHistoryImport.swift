@@ -41,6 +41,48 @@ public enum WholeHistoryImport {
         """
     }
 
+    /// A page of a history the import reads itself rather than copies with SQL: Yab's history.json (#2108).
+    public struct Page: Equatable, Sendable {
+        public let url: String
+        public let title: String
+        public let visitCount: Int
+        /// Chromium's time: microseconds since 1601-01-01.
+        public let lastVisitTime: Int64
+
+        public init(url: String, title: String, visitCount: Int, lastVisitTime: Int64) {
+            self.url = url
+            self.title = title
+            self.visitCount = visitCount
+            self.lastVisitTime = lastVisitTime
+        }
+    }
+
+    /// Seconds from 1601-01-01, where Chromium's history counts from, to 2001-01-01, where Yab's history.json does.
+    public static let yabEpochOffset: Int64 = 12_622_780_800
+
+    /// The pages of Yab's history.json (#2108), a history of its own that goes back further than its Chromium history
+    /// and holds what Yab brought in from other browsers: an array of `{url, title, count, last, key}`, `last` in
+    /// seconds since 2001-01-01. An entry without an address or a time, never visited, or dated before Chromium's
+    /// epoch is left out; one without a count was visited once. Nothing for a file that isn't such a list.
+    public static func yabPages(_ data: Data) -> [Page] {
+        guard let list = (try? JSONSerialization.jsonObject(with: data)) as? [Any] else { return [] }
+        return list.compactMap { item in
+            guard let e = item as? [String: Any], let url = e["url"] as? String, !url.isEmpty,
+                  let last = (e["last"] as? NSNumber)?.doubleValue, last.isFinite else { return nil }
+            let count = (e["count"] as? NSNumber)?.intValue ?? 1
+            let seconds = last + Double(yabEpochOffset)
+            guard count > 0, seconds > 0, seconds < Double(Int64.max / 1_000_000) else { return nil }
+            return Page(url: url, title: e["title"] as? String ?? "", visitCount: count, lastVisitTime: Int64((seconds * 1_000_000).rounded()))
+        }
+    }
+
+    /// The table of a file written page by page, the shape `engineQuery` reads.
+    public static let createPages =
+        "CREATE TABLE \(table) (url TEXT, title TEXT, visit_count INTEGER, typed_count INTEGER, last_visit_time INTEGER)"
+    /// One page into it: url, title, visit_count, last_visit_time; nothing typed.
+    public static let insertPage =
+        "INSERT INTO \(table) (url, title, visit_count, typed_count, last_visit_time) VALUES (?, ?, ?, 0, ?)"
+
     /// What the engine reads from such a file: url, title, visit_count, typed_count, last_visit_time, the pages visited
     /// last first, so a page from last week is in ⌘T before one from years ago.
     public static let engineQuery = "SELECT url, title, visit_count, typed_count, last_visit_time FROM \(table) ORDER BY last_visit_time DESC"

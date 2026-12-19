@@ -1,0 +1,15 @@
+# promise: #2107
+# A Yab space on the first space's sign-ins keeps its history in Chromium/space-<id>, and Yab's Default stays empty, so
+# the import read no history at all from a Yab on its default setup (spirosbax's #2107: 0 of 1,760 pages). The made-up
+# Yab (Tests/Fixtures/Yab) has its shared History in space-00000000-0000-0000-0000-000000000001, with
+# yab.example.com/ (40 visits) and two Today pages, and none in Default.
+budget rss=900 stalls50=40
+fresh
+env CRA_YAB_DIR=${FIXTURES}/Yab
+wait 3
+cra://import?source=yab
+expect-log imported 2 spaces, [0-9]+ tabs
+expect-log import: 3 pages into the profile's Chromium history$
+cra://debug?chromiumHistory=yab.example
+expect-log chromium history yab.example: .*https://yab\.example\.com/ ⟨Yab Example⟩ visits=40
+reject-log import: a whole history the engine couldn't read

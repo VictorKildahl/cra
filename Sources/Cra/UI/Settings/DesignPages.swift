@@ -161,7 +161,7 @@ struct DesignSidebarPage: View {
                 SettingsCardDivider()
                 // Not in Arc: the open tab lit with a hairline and a glow (SelectedTabLook).
                 SettingsFeatureRow("Selected tab glow",
-                                   detail: "A light fill, bright edge and soft glow on the open tab.",
+                                   detail: "A bright edge and soft glow on the open tab.",
                                    picture: { SettingsArt.tabSize(store.settings.tabSize) },
                                    trailing: {
                                        Picker("Selected tab glow", selection: $store.settings.selectedTabGlow) {

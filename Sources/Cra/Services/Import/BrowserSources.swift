@@ -43,6 +43,12 @@ struct ImportSource: Identifiable, Hashable {
             return keepsChromiumHistory
                 ? ChromiumImporter.copyWholeHistory(profile: dataDir.appendingPathComponent(folder, isDirectory: true), to: file) : false
         }
+
+        /// What the browser keeps of its history outside its profiles, copied into `file` the same way: Yab's
+        /// history.json, beside its Chromium folder (#2108). False for the others.
+        func copyOwnHistory(dataDir: URL, to file: URL) -> Bool {
+            self == .yab ? YabImporter.copyOwnHistory(supportDir: dataDir.deletingLastPathComponent(), to: file) : false
+        }
     }
 
     let id: String

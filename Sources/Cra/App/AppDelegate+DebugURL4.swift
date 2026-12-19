@@ -333,6 +333,17 @@ extension AppDelegate {
             CraLog.note("command bar field \(label): \(main.commandBar.previewText ?? main.commandBar.query)")
             return true
         }
+        // commandBarClose=<label>[&press=1]: whether each command bar's field row ends in the ✕ tile, the browser window's
+        // and each Little Window's ("main", "little", "peek"); press=1 presses the Little Windows' tiles, then "open=0|1".
+        if let label = dict["commandBarClose"] {
+            CraLog.note("command bar close \(label) main: shown=\(main.commandHost?.debugCloseShown == true ? 1 : 0)")
+            for w in littleWindows {
+                let pressed = dict["press"] == "1" && w.commandHost.debugPressClose()
+                CraLog.note("command bar close \(label) \(w.isPeek ? "peek" : "little"): shown=\(w.commandHost.debugCloseShown ? 1 : 0)"
+                            + (dict["press"] == "1" ? " pressed=\(pressed ? 1 : 0) open=\(w.commandBar.isOpen ? 1 : 0)" : ""))
+            }
+            return true
+        }
         if let label = dict["commandBarRows"] {
             let icons = dict["icons"] == "1"
             func line(_ name: String, _ bar: CommandBarController) {

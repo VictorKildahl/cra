@@ -70,4 +70,12 @@ struct LittleCardTests {
         #expect(one.frame.maxY == card.maxY - 1)
         #expect(one.frame.width == 488)
     }
+
+    /// A Little Window's address bar ends in Arc's ✕ tile, as the ⌥⌘N card does; a browser window's and a Peek's don't.
+    @Test func aLittleWindowsBarHasTheCloseTile() {
+        #expect(LittleCard.barHasClose(card: true, littleWindow: true, peek: false))
+        #expect(LittleCard.barHasClose(card: false, littleWindow: true, peek: false), "the bar that edits a Little Window's address")
+        #expect(!LittleCard.barHasClose(card: false, littleWindow: true, peek: true), "a Peek's")
+        #expect(!LittleCard.barHasClose(card: false, littleWindow: false, peek: false), "a browser window's")
+    }
 }
