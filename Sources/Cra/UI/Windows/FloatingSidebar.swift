@@ -359,7 +359,7 @@ final class FloatingSidebarController {
         }
         let screenPoint = mouseLocation
         pointerSample(at: shell.convert(window.convertPoint(fromScreen: screenPoint), from: nil),
-                      isOverWindow: pointerHitsWindow(at: screenPoint))
+                      isOverWindow: pointerHitsWindow(at: screenPoint), coveredBy: coverName(at: screenPoint))
     }
 
     /// Whether the pointer at a screen point is over this window; the tests stand one in for a window off every screen.
@@ -373,13 +373,32 @@ final class FloatingSidebarController {
 
     private func pointerHitsWindow(at screenPoint: CGPoint) -> Bool {
         if let pointerOverWindow { return pointerOverWindow(screenPoint) }
-        // AppKit accounts for windows of other apps and panels that let clicks through. The Dock's bar is seen through
-        // (#1528): with the Dock hidden on the sidebar's side, the push to the edge brings it up over the strip, and Arc's
-        // sidebar comes out under it. Cra's own windows stop the walk before the window server is asked about them.
-        let number = FloatingSidebarCover.cover(top: windowNumberAt(screenPoint, 0),
-                                                below: { [windowNumberAt] in windowNumberAt(screenPoint, $0) },
-                                                seesThrough: { [isDockBar] n in NSApp.window(withWindowNumber: n) == nil && isDockBar(n) })
-        return owns(NSApp.window(withWindowNumber: number))
+        return owns(NSApp.window(withWindowNumber: coverNumber(at: screenPoint)))
+    }
+
+    /// The window that decides at a screen point. AppKit accounts for windows of other apps and panels that let clicks
+    /// through. The Dock's bar is seen through (#1528): with the Dock hidden on the sidebar's side, the push to the edge
+    /// brings it up over the strip, and Arc's sidebar comes out under it. Cra's own windows stop the walk before the
+    /// window server is asked about them.
+    private func coverNumber(at screenPoint: CGPoint) -> Int {
+        FloatingSidebarCover.cover(top: windowNumberAt(screenPoint, 0),
+                                   below: { [windowNumberAt] in windowNumberAt(screenPoint, $0) },
+                                   seesThrough: { [isDockBar] n in NSApp.window(withWindowNumber: n) == nil && isDockBar(n) })
+    }
+
+    /// What covers the edge at a screen point, for the log (#2001): one of Cra's own windows by its kind, another app's
+    /// by its owner and layer (neither needs screen recording permission; no window titles).
+    private func coverName(at screenPoint: CGPoint) -> String {
+        if pointerOverWindow != nil { return "a test's window" }
+        let number = coverNumber(at: screenPoint)
+        if let w = NSApp.window(withWindowNumber: number) {
+            return "Cra's \(type(of: w)) (level \(w.level.rawValue)\(w.parent == nil ? ", no parent" : ""))"
+        }
+        guard number > 0,
+              let info = (CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(number)) as? [[String: Any]])?.first
+        else { return number > 0 ? "window \(number), owner unknown" : "no window" }
+        let owner = info[kCGWindowOwnerName as String] as? String ?? "another app"
+        return "\(owner) (layer \(info[kCGWindowLayer as String] as? Int ?? -1))"
     }
 
     private static var cachedDockPID: (pid: pid_t?, at: TimeInterval) = (nil, -.infinity)
@@ -400,16 +419,20 @@ final class FloatingSidebarController {
 
     /// One look at the pointer, in the shell's coordinates: the poll's, wherever the pointer is on
     /// screen (the tests stand one in).
-    func pointerSample(at p: CGPoint, isOverWindow: @autoclosure () -> Bool = true) {
+    func pointerSample(at p: CGPoint, isOverWindow: @autoclosure () -> Bool = true,
+                       coveredBy: @autoclosure () -> String = "another window") {
         guard isShown || sidebarHidden() else { return }
-        if !isShown, pointerStillThere(p) { return }
-        if !isShown, !pointerMayReveal() { return }
+        if !isShown, pointerStillThere(p) { noteEdge(at: p, .waitsForMove); return }
+        if !isShown, !pointerMayReveal() { noteEdge(at: p, .busy); return }
         if !isShown {
             let t = now()
             let focused = isKey
-            let inStrip = FloatingSidebarGeometry.shouldReveal(at: p, in: shell.bounds, edgeToEdge: shell.fillsWindow, side: side,
-                                                               pageMargin: shell.pageMargin)
-                && (shell.bounds.contains(p) ? isOverWindow() : focused)
+            let geometric = FloatingSidebarGeometry.shouldReveal(at: p, in: shell.bounds, edgeToEdge: shell.fillsWindow, side: side,
+                                                                 pageMargin: shell.pageMargin)
+            let inside = shell.bounds.contains(p)
+            let over = geometric && inside ? isOverWindow() : true
+            let inStrip = geometric && (inside ? over : focused)
+            noteEdge(at: p, geometric && !over ? .covered(by: coveredBy()) : nil, inStrip: geometric)
             // The key window also reveals when the pointer is thrown past its edge (#350).
             let off: FloatingSidebarOffEdge.Step
             if focused {
@@ -430,6 +453,20 @@ final class FloatingSidebarController {
                 || (buttons == 0 && !isKey && !isOverWindow()) {
                 requestAutomaticHide()
             }
+        }
+    }
+
+    /// Why the pushes to the edge bring nothing out, once a push (#2001).
+    private var edgeNote = FloatingSidebarEdgeNote()
+    /// The last reason said (the tests read it).
+    private(set) var lastEdgeNote: String?
+
+    private func noteEdge(at p: CGPoint, _ block: FloatingSidebarEdgeNote.Block?, inStrip: Bool? = nil) {
+        let strip = inStrip ?? FloatingSidebarGeometry.shouldReveal(at: p, in: shell.bounds, edgeToEdge: shell.fillsWindow,
+                                                                    side: side, pageMargin: shell.pageMargin)
+        if let said = edgeNote.sample(inStrip: strip, block: block) {
+            lastEdgeNote = said.text
+            CraLog.note("floating sidebar stays in at the edge: \(said.text), pointer at \(Int(p.x)),\(Int(p.y))")
         }
     }
 

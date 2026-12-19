@@ -349,6 +349,8 @@ enum FloatingSidebarTests {
         sidebar.waitForPointerToMove(from: edge)
         for t in [900.0, 900.2, 900.5, 901.5] { sample(edge, at: t) }
         expect(!sidebar.isShown && !sidebar.staged, "a pointer resting in the strip as the sidebar goes brings nothing out")
+        // promise: #2001
+        expect(sidebar.lastEdgeNote == "waits for the pointer to move", "the log says why the edge brings nothing out")
         sample(CGPoint(x: edge.x + 0.4, y: edge.y), at: 902)
         expect(!sidebar.isShown && sidebar.stillPointer != nil, "less than a point is the same place")
         sample(CGPoint(x: edge.x, y: edge.y + 3), at: 903)
@@ -675,6 +677,8 @@ enum FloatingSidebarTests {
         expect(!look([dockBar, other, window.windowNumber]), "another app's window under the Dock still covers the edge (#82)")
         expect(!look([missionControl, window.windowNumber]), "the Dock's other windows (Mission Control) still cover the edge")
         expect(!look([other, window.windowNumber]), "another app's window covers the edge (#82)")
+        // promise: #2001
+        expect(sidebar.lastEdgeNote?.hasPrefix("covered by ") == true, "the log says a window covers the edge")
         // The real look: the browser window is no Dock's bar, nor is a window number that names no window.
         expect(window.windowNumber > 0 && !FloatingSidebarController.isDockBar(window.windowNumber), "Cra's own window is not the Dock's bar")
         expect(!FloatingSidebarController.isDockBar(0), "no window is not the Dock's bar")

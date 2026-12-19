@@ -25,3 +25,39 @@ public enum FloatingSidebarCover {
         return number
     }
 }
+
+/// Why a push to the hidden sidebar's edge brought nothing out, said once a push (GitHub #2001: in one reporter's
+/// full screen the edge never brought the sidebar out, and their diagnostics had no line about it, so nothing told
+/// a covered edge from a pointer still waiting to move). A push ends when the pointer leaves the strip or the
+/// sidebar comes out; a different reason in the same push is said too.
+public struct FloatingSidebarEdgeNote {
+    public enum Block: Equatable, Sendable {
+        /// Another window is over the strip; its owner and the window server's layer.
+        case covered(by: String)
+        /// The sidebar went away under a resting pointer, and the strip waits for it to move (#635).
+        case waitsForMove
+        /// A drag, a capture or a sheet holds the pointer (#1583).
+        case busy
+
+        public var text: String {
+            switch self {
+            case .covered(let owner): "covered by \(owner)"
+            case .waitsForMove: "waits for the pointer to move"
+            case .busy: "the pointer is busy (a drag, a capture or a sheet)"
+            }
+        }
+    }
+
+    private var said: Block?
+
+    public init() {}
+
+    /// One look at the pointer: whether it is in the strip, and what stops the sidebar if something does. Returns the
+    /// reason to say now, if there is one not yet said in this push.
+    public mutating func sample(inStrip: Bool, block: Block?) -> Block? {
+        guard inStrip, let block else { said = nil; return nil }
+        guard block != said else { return nil }
+        said = block
+        return block
+    }
+}
