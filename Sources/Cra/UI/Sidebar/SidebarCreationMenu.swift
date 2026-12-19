@@ -63,8 +63,8 @@ enum SidebarCreationSymbol: String {
     case tab = "plus.rectangle"
 
     func image() -> NSImage? {
-        func symbol(_ name: String, size: CGFloat = 20, weight: NSFont.Weight = .medium) -> NSImage? {
-            let config = NSImage.SymbolConfiguration(pointSize: size, weight: weight)
+        func symbol(_ name: String, size: CGFloat = 20) -> NSImage? {
+            let config = NSImage.SymbolConfiguration(pointSize: size, weight: .medium)
             return NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config)
         }
         guard let base = symbol(rawValue) else { return nil }
@@ -73,7 +73,7 @@ enum SidebarCreationSymbol: String {
         let mark: NSRect
         switch self {
         case .space:
-            badge = "plus"
+            badge = Self.tab.rawValue
             box = NSRect(x: 0, y: 0, width: 24, height: 24)
             mark = NSRect(x: 8.25, y: 3.75, width: 11.5, height: 11.5)
         case .boost:
@@ -81,13 +81,13 @@ enum SidebarCreationSymbol: String {
             box = NSRect(x: 3, y: 0, width: 22, height: 24)
             mark = NSRect(x: 1.5, y: 13.5, width: 10, height: 10)
         case .split:
-            badge = "plus"
+            badge = Self.tab.rawValue
             box = NSRect(x: 0, y: 2, width: 24, height: 20)
             mark = NSRect(x: 12.75, y: 6.25, width: 11.5, height: 11.5)
         default:
             return base
         }
-        guard let accent = symbol(badge, size: mark.height, weight: badge == "plus" ? .bold : .medium) else { return base }
+        guard let accent = symbol(badge, size: self == .boost ? mark.height : 20) else { return base }
         func draw(_ image: NSImage, fitting box: NSRect) {
             let scale = min(box.width / image.size.width, box.height / image.size.height)
             let size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
@@ -100,7 +100,15 @@ enum SidebarCreationSymbol: String {
                 // Centre the opening on the visible SF plus inside its image bounds.
                 mark.insetBy(dx: 0.5, dy: 1).offsetBy(dx: 0, dy: -0.5).fill(using: .clear)
             }
-            draw(accent, fitting: mark)
+            if self == .boost {
+                draw(accent, fitting: mark)
+            } else {
+                // Use the centre of New Tab’s symbol at its menu size so all three pluses match.
+                NSGraphicsContext.saveGraphicsState()
+                mark.insetBy(dx: 1.25, dy: 1.25).clip()
+                draw(accent, fitting: NSRect(x: mark.midX - 12, y: mark.midY - 12, width: 24, height: 24))
+                NSGraphicsContext.restoreGraphicsState()
+            }
             return true
         }
         image.isTemplate = true
