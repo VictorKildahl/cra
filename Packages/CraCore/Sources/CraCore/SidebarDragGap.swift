@@ -109,6 +109,41 @@ public enum SidebarDragGap {
         return Kept(folder: folder, end: y - holder.frame.minY < holder.frame.maxY - y ? .top : .bottom)
     }
 
+    /// Per the Dia clip in #2051: a drop into the space between two consecutive open folders' cards lands between them
+    /// at their parent's level (before the second card's folder), not inside either folder or at the end of the list.
+    /// The 6 pt space between two adjacent cards holds no row at rest, and once the gap opens there it covers what was
+    /// one of the folders' rows at rest; when the dragged rows came from above the second card, removing
+    /// `SidebarFolderCards.between` also pulls that card up by `between` (5 pt), so a pointer left in the lower part of
+    /// that space would otherwise land on the second card's top pad on the next tick.
+    ///
+    /// Returns the second card's folder id when `pointerY` falls in the space between two consecutive cards at the same
+    /// level as drawn (adjacent, or separated only by the gap at `gap`), nil otherwise. `restTop` gives a folder's card
+    /// top at rest (`restRow.minY - pad`) so a card pulled up by `between` when the gap opens above it keeps the drop
+    /// between the cards until the pointer crosses where its top was.
+    public static func between(pointerY y: CGFloat, plan: SidebarFolderCards.Plan, frames: [CGRect], items: [UUID?],
+                               gap: Int? = nil, restTop: (UUID) -> CGFloat? = { _ in nil }) -> UUID? {
+        var prevByLevel: [Int: SidebarFolderCards.Card] = [:]
+        for card in plan.cards {
+            let prev = prevByLevel[card.level]
+            prevByLevel[card.level] = card
+            guard let prev else { continue }
+            let hasGap = card.first == prev.last + 2 && gap == prev.last + 1
+            guard card.first == prev.last + 1 || hasGap else { continue }
+            guard items.indices.contains(card.first), let folder = items[card.first] else { continue }
+            let above = SidebarFolderCards.frame(of: prev, rows: frames, area: .zero, indent: 0)
+            let below = SidebarFolderCards.frame(of: card, rows: frames, area: .zero, indent: 0)
+            guard above.height > 0, below.height > 0 else { continue }
+            let hi: CGFloat
+            if hasGap, let rest = restTop(folder), rest > below.minY {
+                hi = min(rest, below.minY + SidebarFolderCards.between)
+            } else {
+                hi = below.minY
+            }
+            if y >= above.maxY, y < hi { return folder }
+        }
+        return nil
+    }
+
     /// The rows a drag lifts out of the list, in order: each dragged item's row and the rows under it. Picked tabs
     /// leave together.
     public static func lifted(_ items: Set<UUID>, rows: [Row]) -> [Int] {

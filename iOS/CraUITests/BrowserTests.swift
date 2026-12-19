@@ -1846,6 +1846,38 @@ final class BrowseFollowUpTests: BrowserTestCase {
         XCTAssertTrue(app.staticTexts["browse-query"].waitForExistence(timeout: 8))
         XCTAssertEqual(app.staticTexts["browse-query"].label, "best pizza ovens")
     }
+
+    // promise: #2064
+    /// An elliptical follow-up chip ("what about next year" after "when is thanksgiving") carries
+    /// the earlier question's context into its search, answer and editable query capsule (#2064).
+    func testAnEllipticalFollowUpKeepsTheFirstQuestionsContext() {
+        launch(["-CraFakeModel", "YES"])
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.typeText("when is thanksgiving")
+        let chip = app.buttons["browse-for-me"].firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 5))
+        chip.tap()
+        XCTAssertTrue(app.webViews.staticTexts["About when is thanksgiving"].waitForExistence(timeout: 15))
+        let followUp = app.webViews.links["what about next year"]
+        for _ in 0..<4 where !followUp.isHittable { app.webViews.firstMatch.swipeUp() }
+        XCTAssertTrue(followUp.waitForExistence(timeout: 5), "the elliptical follow-up is offered")
+        settle(followUp)
+        followUp.tap()
+        XCTAssertTrue(app.staticTexts["browse-query"].waitForExistence(timeout: 8))
+        XCTAssertEqual(app.staticTexts["browse-query"].label, "what about next year")
+        XCTAssertTrue(app.webViews.staticTexts["About when is thanksgiving what about next year"].waitForExistence(timeout: 15),
+                      "the follow-up answer keeps the first question's context")
+        XCTAssertTrue(app.webViews.staticTexts["Alpha on when is thanksgiving what about next year"].exists,
+                      "the search query carried the first question's context")
+        let capsule = app.webViews.links["what about next year"].firstMatch
+        XCTAssertTrue(capsule.waitForExistence(timeout: 5))
+        settle(capsule)
+        capsule.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "when is thanksgiving what about next year",
+                       "editing the follow-up capsule keeps the full contextual query")
+    }
 }
 
 final class BrowseQueryEditTests: BrowserTestCase {
@@ -2196,6 +2228,27 @@ final class SpacesTests: BrowserTestCase {
             XCTAssertTrue(app.buttons["space-tab-Docs"].waitForExistence(timeout: 2))
             XCTAssertEqual(work.value as? String, "Open, star inside")
             keep("spaces-folder-icons-\(appearance)")
+            app.terminate()
+        }
+    }
+
+    /// A Space whose icon is a picture shows it in the bar, tinted as the Mac tints it, and a GitHub live folder wears
+    /// GitHub's mark as on the Mac. The bar showed "•" for the picture and the folder was plain.
+    func testPictureSpaceIconsAndLiveFolderIconsShowInTheSpaces() {
+        for appearance in ["light", "dark"] {
+            launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraSyncDir", "demo", "-CraDemoFolderIcons", "YES",
+                    "-CraFolderGlyphReadout", "YES", "-CraAppearance", appearance])
+            waitForPage("First")
+            app.buttons["bar-tabs"].tap()
+            XCTAssertTrue(app.buttons["bar-spaces"].waitForExistence(timeout: 5))
+            app.buttons["bar-spaces"].tap()
+            let noThanks = app.buttons["share-prompt-no-thanks"]
+            if noThanks.waitForExistence(timeout: 5) { noThanks.tap() }
+            let pulls = app.buttons["space-folder-Pull Requests"]
+            XCTAssertTrue(pulls.waitForExistence(timeout: 5))
+            XCTAssertEqual(pulls.value as? String, "Closed, cra.github inside")
+            XCTAssertEqual(app.buttons["space-icon-Play"].value as? String, "picture, tinted")
+            keep("spaces-live-folder-picture-icon-\(appearance)")
             app.terminate()
         }
     }

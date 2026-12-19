@@ -88,6 +88,9 @@
 #                               window in the cycle (requires screen) (#1051)
 #   app front                   the copy comes forward from outside (scripts/front-app/front.m), as a click on its Dock icon
 #                               brings it: AppKit gives the keyboard back to the window that had it (requires screen) (#1698)
+#   app dock                    a click on the copy's Dock icon: the Dock's item for it pressed through Accessibility
+#                               (scripts/front-app/dock.m), so the Dock and AppKit take their own reopen path, which
+#                               cra://debug?reopen=1 skips (requires screen) (#2069)
 #   click toolbar-empty double  a real double click the same way on the focused page's toolbar where no button is (#685)
 #   click page-top double       the same 5 pt into the focused page's top (#685)
 #   click page-top move         the pointer only moves there: off the sidebar wherever the hand left it, for a scenario
@@ -100,6 +103,7 @@
 #   click new-tab-row           a real click the same way on the middle of the sidebar's New Tab row, in the floating sidebar too
 #   click today-clear [move]   a real click the same way on the shown space's Clear above Today (it shows while the
 #                               pointer is in the sidebar); with `move`, on the New Tab row too, the pointer only moves there (#1748)
+#   click space-name [move]    a real click the same way on the middle of the focused space's name, its header (#2116)
 #   click pane <n>              a real click the same way on the middle of the n-th split pane's page, from 1 (#1226)
 #   click pip                   a real click the same way on the Picture in Picture window, clear of its buttons (#1411)
 #   click pip-edge inside|outside  the pointer moved for real onto the PiP window's bottom edge zone, or out to Cra's window's middle (#1883)
@@ -872,8 +876,16 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         fi
       fi ;;
     app)
-      [ "${2:-}" = front ] || [ "${2:-}" = previous ] || { problem "app: unknown move ${2:-}"; continue; }
+      [ "${2:-}" = front ] || [ "${2:-}" = previous ] || [ "${2:-}" = dock ] || { problem "app: unknown move ${2:-}"; continue; }
       grep -q '^requires screen' "$FILE" || { problem "app: needs a scenario that requires the screen"; continue; }
+      if [ "$2" = dock ]; then
+        # app dock (#2069): the Dock's item for the copy pressed, as a click on its icon.
+        helper dock dock-build.log "$ROOT/scripts/front-app/dock.m" clang -fobjc-arc -framework AppKit -framework ApplicationServices
+        [ -x "$OUT/dock" ] || { problem "the dock helper did not build (dock-build.log)"; continue; }
+        out=$("$OUT/dock" "$PID") || problem "app dock: $out"
+        echo "  $out"
+        continue
+      fi
       if [ "$2" = front ]; then
         # app front (#1698): Cra comes forward from outside, as a click on its Dock icon brings it, and AppKit gives the
         # keyboard back to the window that had it (not the browser window, as cra://debug?activate=1 makes key).
@@ -914,6 +926,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         sidebar-sliders) ask="sidebarSliders=point"; mark="sidebar sliders point:" ;;
         new-tab-row) ask="newTabRowPoint=1"; mark="new tab row point:" ;;
         today-clear) ask="todayClearPoint=1"; mark="today clear point:" ;;
+        space-name) ask="spaceNamePoint=1"; mark="space name point:" ;;
         pane) ask="paneMiddle=${3:-}"; mark="pane middle point:" ;;
         row) ask="rowPoint=${3:-}"; mark="row point:" ;;
         pip) ask="pipPoint=1"; mark="pip point:" ;;
@@ -924,7 +937,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         *) problem "click: unknown target ${2:-}"; continue ;;
       esac
       count=1; [ "${3:-}" = "double" ] && count=2
-      case "${2:-}" in row|member-card) [ "${4:-}" = "move" ] && count=0 ;; page-top|screen-top|new-tab-row|today-clear) [ "${3:-}" = "move" ] && count=0 ;; pip-edge) count=0 ;; esac
+      case "${2:-}" in row|member-card) [ "${4:-}" = "move" ] && count=0 ;; page-top|screen-top|new-tab-row|today-clear|space-name) [ "${3:-}" = "move" ] && count=0 ;; pip-edge) count=0 ;; esac
       helper click click-build.log "$ROOT/scripts/hid-click/click.m" clang -fobjc-arc -framework AppKit
       [ -x "$OUT/click" ] || { problem "the click helper did not build (click-build.log)"; continue; }
       seen=$(cat "$DATA"/cra*.log 2>/dev/null | grep -c "$mark")

@@ -159,11 +159,33 @@ final class LibraryView: NSView {
         list.frame = NSRect(x: LibraryMetrics.rail, y: 0, width: max(0, bounds.width - LibraryMetrics.rail), height: bounds.height)
         spaces?.frame = list.frame
     }
+
+    // The Library's top stands in for the title bar, as the tab sidebar's top does (SidebarTopBarView, #685): a double
+    // click there runs macOS's title-bar action, as Arc 1.178's Library does (#2114). It did nothing: the press went to the
+    // window's background drag, which only moves the window. So the rail and the list hand the presses they leave alone on
+    // to here, and a press anywhere else in them still drags the window, as the background did. The background's drag
+    // also moved a window that wasn't in front, from its first press: so this and the two take that press.
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    private var press = WindowDragGesture(source: "library")
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2, convert(event.locationInWindow, from: nil).y < CraMetrics.titleAreaHeight {
+            _ = press.finish()
+            actions.titleBarDoubleClick()
+            return
+        }
+        press.begin(event)
+    }
+    override func mouseDragged(with event: NSEvent) { press.drag(event) }
+    override func mouseUp(with event: NSEvent) { _ = press.finish() }
 }
 
 /// The rail: a faint wash brightening to the right, ending in a hairline; the page buttons
 /// centred; the back arrow and the gift button at the bottom.
 private final class LibraryRailView: NSView {
+    /// Its empty presses are the Library's: a drag moves the window, a double click on its top zooms it (#2114).
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     var onPick: (LibraryPage) -> Void = { _ in }
     /// Arc's "Show media" folders, on a right-click of the Media button.
     var pageMenu: (LibraryPage) -> NSMenu? = { _ in nil }
@@ -424,6 +446,9 @@ private final class LibraryRailButton: NSView {
 
 /// The page's list column: search, then the downloads or the archived tabs by day.
 private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
+    /// Its empty presses are the Library's: a drag moves the window, a double click on its top zooms it (#2114).
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     enum Row {
         case header(String)
         case media([MediaLibrary.File])

@@ -316,6 +316,10 @@ built release app with a test profile. Note anything that fails in the release's
 - **#1217:** in Google Sheets (signed in), put `60%` in A1 and `0.04` in A2, copy A1, select A2 and press ⌥⌘V: A2
   shows `4%` (Paste format only), as in Chrome. In a plain field on another site ⌥⌘V still pastes, and with nothing
   focused it opens the copied link (#610). The `paste-and-go` scenario checks a field that keeps the key; this is Sheets.
+- **Sidebar in Chrome's bookmarks (@rei_notion, 18 Dec 2026):** open chrome://bookmarks, choose ⋮ ▸ Export bookmarks and
+  Save: the file lists the bookmarks bar with a folder per space (its emoji and name), its Favorites folder, then its pinned
+  folders and tabs in sidebar order; Today tabs are not in it. The sidebar-bookmarks scenario opens the save sheet but can't
+  press Save (macOS hosts the panel outside the app).
 
 ### Peek, Little Window, Picture in Picture, split view, Capture
 
@@ -649,6 +653,14 @@ built release app with a test profile. Note anything that fails in the release's
   Chip once Intel Macs have updated. None means released copies aren't checking in (docs/sharing.md,
   "Install count"); the `install-checkin` scenario only proves a test copy does.
 
+- **#2071, an installed site's notifications:** on a signed release build, install a site that notifies (File ▸ Install
+  Page as App… on app.fastmail.com, or Slack), open it from Applications ▸ Cra Apps and allow notifications in its
+  window: macOS asks once whether the site's app (under its own name and icon, not Cra's) may send notifications. Allow
+  it, then get a notification from the site, with the app open and quit: Notification Center shows the site's icon and
+  name, as Chrome's and Safari's web apps do, and clicking it opens the site. A site allowed before the update gets
+  Chrome's prompt to turn its notifications on in macOS when its window comes forward. The `web-app-notification-icon`
+  scenario checks that Chrome hands the notification to the site's launcher; only a real Mac shows the banner.
+
 ### Notify Me
 
 - **Max ▸ Notify Me (Cra's own):** on a release build with Apple Intelligence on, watch a real page (a product page, a
@@ -879,6 +891,11 @@ built release app with a test profile. Note anything that fails in the release's
   fades, the screen goes black without lightening on the way (the band under the Dynamic Island included), and the
   page appears without a white frame. `testAPageOpenedFromTheSheetIsCoveredUntilItHasDrawn` checks the page and the
   band are out of sight under the cover; the timing needs a human eye.
+
+- **#2064, Browse for Me follow-up context:** on a real iPhone with Apple Intelligence enabled, Browse for Me
+  "when is thanksgiving" and tap an elliptical follow-up chip (such as "what about Canada"). The on-device rewrite
+  and answer should cover Canadian Thanksgiving rather than generic results for the bare follow-up. Simulator runs
+  use `-CraFakeModel YES`, so the real `LanguageModelSession` rewrite and synthesis need a physical device.
 
 ## Not pinned yet
 

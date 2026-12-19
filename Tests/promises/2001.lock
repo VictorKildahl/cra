@@ -1,1 +1,9 @@
+#2001  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarCoverTests.swift::inFullScreenAnotherAppsFloatingWindowLetsTheEdgeDecide  a0851820c763
+#2001  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarEdgeNoteTests.swift::aCoveredEdgeIsSaidOnceAPush  33819486db19
+#2001  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarEdgeNoteTests.swift::aNewReasonInTheSamePushIsSaidToo  46ce03db0391
+#2001  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarEdgeNoteTests.swift::anEdgeThatWorksSaysNothing  5c04679d2c0d
+#2001  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarEdgeNoteTests.swift::theReasonsReadPlainly  ac8e8f3a3ff0
 #2001  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarGeometryTests.swift::inFullScreenASlowApproachComesOutAsArcs  bbf7f5d05823
+#2001  Tests/FloatingSidebarTests.swift::anEdgeTriggerDoesNotCoverTheEdgeInFullScreen  3ea298059583
+#2001  Tests/FloatingSidebarTests.swift::theLogSaysWhyTheEdgeBringsNothingOut  66fb0568d0b1
+#2001  Tests/Scenarios/fullscreen-edge-after-green-button.scenario  397ef43e557f

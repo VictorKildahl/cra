@@ -485,6 +485,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         commandPanel = CommandBarPanel()
         commandHost = CommandBarView(controller: commandBar, favicons: app.favicons)
         commandPanel.contentView = commandHost
+        commandHost.closable = LittleCard.barHasClose(card: false, littleWindow: true, peek: isPeek)
         commandPanel.delegate = self
         commandBar.onCommit = { [weak self] s, typed, mode in self?.handleCommit(s, typed: typed, mode: mode) }
         commandBar.onClose = { [weak self] in self?.hideCommandPanel() }
@@ -702,6 +703,18 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         // the browser window rose over this one as it finished growing in (#500). It comes back on
         // top, with the page keeping the keys.
         if !isPeek, let window, window.isVisible { window.orderFront(nil) }
+    }
+
+    /// Focuses the Chromium page before AppKit delivers a context-menu press (`PageContextMenuActivation`, #1979).
+    func activatePageForContextMenu(_ event: NSEvent) {
+        guard PageContextMenuFocus.isContextMenuEvent(event),
+              !isParked, !isCard, let browser, browser.isMember(of: CraBrowser.self), let window else { return }
+        if window.isKeyWindow, let render = EmbeddedPages.renderView(in: browser.containerView),
+           window.firstResponder === render { return }
+        let broughtForward = !TestGesture.posted(event) && PageFirstClickPatch.bringsCraForward(event)
+        guard PageContextMenuFocus.targetPage(for: event, in: window, broughtCraForward: broughtForward,
+                                              pages: [(id: pageID, view: browser.containerView)]) != nil else { return }
+        focusPage()
     }
 
     /// The browser windows another app's window covered before this window came up for a link (#607).

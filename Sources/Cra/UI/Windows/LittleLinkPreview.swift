@@ -21,6 +21,8 @@ final class LittleLinkPreview {
         self.pageWindows = pageWindows
         self.pageArea = page
         view = StatusBubbleView(overlay: overlay)
+        // The pointer stayed on a link: the strip widens to show the whole address.
+        overlay.onStatusExpand = { [weak self] in self?.refit() }
     }
 
     /// The page reported the link under the pointer, "" for none.
@@ -43,7 +45,7 @@ final class LittleLinkPreview {
     /// The page moved or changed size.
     func refit() {
         guard let panel, let page = pageArea() else { return }
-        let frame = StatusBubbleStrip.frame(inPage: page)
+        let frame = StatusBubbleStrip.frame(inPage: page, expanded: overlay.statusExpanded)
         if panel.frame != frame { panel.setFrame(frame, display: true) }
     }
 

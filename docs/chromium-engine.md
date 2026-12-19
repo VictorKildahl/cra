@@ -563,3 +563,24 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
   `apply-patches.py` rebuilds them from Chrome's copies either way). Every patch applied unchanged, with -9's history
   import, -10's and -11's changes; `blink-xr-camera-update-uaf.patch` still isn't on the branch and stays.
   `scripts/check-engine-update.sh --check` passes.
+- 19 Dec 2026: **engine-159.0.8154.113-2**, the first engine built with the CraCEF → CraEngine rename (0308b8463; the
+  class keeps its CraCEFRuntime runtime name). The page menu's Chrome commands Cra doesn't take over make the page
+  right-clicked Chrome's active tab first, so Reload in a Little Window that isn't key reloads its own page, not the
+  browser window's (#1979, scenario `page-menu-reload-little-window`; the test hook runs IDC_RELOAD, IDC_BACK and
+  IDC_FORWARD). An extension's `chrome.downloads.download` path below Downloads reaches the app whole, folders and
+  all (#1982, `extension-download-folders`). arm64 passed `web-features` (109 scenarios).
+- 19 Dec 2026: **engine-159.0.8154.113-3**: a page a click opens in a Peek starts with that click, as the tab Chrome
+  would have opened does, so its video may start with sound (YouTube's watch page; #2103, scenario `peek-autoplay`).
+  The Peek loads the link itself, as if typed, and Chrome's autoplay rule (document-user-activation-required) never
+  saw the click. The bridge notes a click that carries over by Chrome's own rule (ShouldPropagateUserActivation:
+  same host or site, http(s)) when the app is asked whether a link peeks, and the Peek's first load of that address
+  takes it as `was_activated`. Bridge only, no patch. arm64 passed `web-features` (92 run, the 19 that take the screen
+  skipped; the only misses were the recorder's 0.1 % budget under peer load).
+- 19 Dec 2026: **engine-159.0.8154.113-4**: the sidebar's spaces, folders and pinned tabs are in each profile's Chrome
+  bookmarks, so chrome://bookmarks lists them and its Export writes them to a bookmarks file (@rei_notion on X;
+  `cra/sidebar_bookmarks.mm`, CraCore `SidebarBookmarks`, scenario `sidebar-bookmarks`). The bridge class is exported
+  as CraEngineRuntime now: the CraCEFRuntime runtime name it kept since the rename is gone from CraEngine.h and
+  apply-patches.py's CLASSES, so an app from this pin needs this engine or a later one. Bridge only, no patch.
+  arm64 passed `web-features`' functional checks (79 passed and 19 that take the screen skipped in the run; the 13
+  misses passed every expect one at a time, and their recorder-cost misses (0.1 % budget) came out the same on -3 and -4
+  in alternating runs, about 0.085 % each, under peer load).

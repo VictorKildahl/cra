@@ -551,7 +551,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             let opensTo = self.opensTo
             let screen = { (hasSpaces: Bool) in
                 opensTo.screen(opensKeyboard: self.settings.value.opensKeyboardOnLaunch, skipsSearch: LaunchOptions.skipsSearch,
-                               hasTab: self.store.selected != nil, hasSpaces: hasSpaces)
+                               hasTab: self.store.selected != nil, hasSpaces: hasSpaces, openedLink: self.launchedWithLink)
             }
             if opensTo == .spaces {
                 SyncedSidebar.hasSpaces { [weak self] has in
@@ -583,6 +583,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     }
 
     var didOfferSearchOnLaunch = false
+    /// Cra was launched with a link from another app, already open: the launch shows its page (#2119).
+    var launchedWithLink = false
     /// App Settings ▸ Open To, or a test's `-CraOpenTo`.
     var opensTo: MobileOpenTo { LaunchOptions.opensTo ?? settings.value.opensTo }
     /// The tabs started from the Mac's Spaces sheet: the Space each goes back to, and which are the Mac's own.
@@ -1598,9 +1600,9 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             return
         }
         setSearching(false)
-        if let query = MobileBrowseForMe.query(fromTabAddress: address) {
-            store.update(page.tabID, url: address, title: query)
-            browse(for: query, in: page)
+        if let request = MobileBrowseForMe.request(fromTabAddress: address) {
+            store.update(page.tabID, url: address, title: request.query)
+            browse(for: request, in: page)
         } else {
             page.load(address)
         }
@@ -1781,8 +1783,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     func startContent(of page: WebPage, for tab: MobileTab) {
         guard page.webView.url == nil, !page.isBrowsing, !page.webKitOwnsInitialNavigation else { return }
         page.restoresAtTop = false
-        if let query = MobileBrowseForMe.query(fromTabAddress: tab.url) {
-            browse(for: query, in: page)
+        if let request = MobileBrowseForMe.request(fromTabAddress: tab.url) {
+            browse(for: request, in: page)
         } else if let history = store.history(for: tab) {
             // Where the tab was, scrolled as it was, with its back and forward list (#656).
             page.restoresAtTop = history.restoresAtTop

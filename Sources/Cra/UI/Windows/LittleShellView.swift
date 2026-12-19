@@ -413,6 +413,7 @@ final class LittleWindow: NSPanel {
            NSApp.isActive, NSApp.keyWindow?.parent === self {
             makeKey()
         }
+        (windowController as? LittleWindowController)?.activatePageForContextMenu(event)
         super.sendEvent(event)
     }
 

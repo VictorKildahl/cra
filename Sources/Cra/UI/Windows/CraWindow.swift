@@ -222,6 +222,7 @@ final class CraWindow: NSWindow, FloatingLightsWindow {
         // A press on the page beside the open Library that leaves it, with its drags and release, before AppKit hands
         // them to the page (Settings ▸ Tabs ▸ "Click beside the Library closes it").
         if (windowController as? MainWindowController)?.keepsClickBesideLibrary(event) == true { return }
+        (windowController as? MainWindowController)?.activatePageForContextMenu(event)
         super.sendEvent(event)
     }
 

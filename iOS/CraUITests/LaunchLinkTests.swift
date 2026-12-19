@@ -18,4 +18,15 @@ final class LaunchLinkTests: BrowserTestCase {
         keep("after cra://voice from outside")
         XCTAssertFalse(app.descendants(matching: .any)["voice-overlay"].exists, "voice search didn't start")
     }
+
+    // promise: #2119
+    /// A link another app launches Cra with ("open in default browser") opens to its page. The search sheet came up
+    /// over it, as on a plain launch, with Auto-Open Keyboard on (the default).
+    func testALinkFromAnotherAppOpensToItsPage() {
+        launch(["-CraOpenLink", Self.page("Linked")])
+        waitForPage("Linked")
+        sleep(2)
+        keep("launched with a link")
+        XCTAssertFalse(app.textFields["search-field"].exists, "the search sheet stays down over the linked page")
+    }
 }

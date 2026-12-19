@@ -8,9 +8,13 @@ cat > "$TEST_DIR/CraEngineStub.swift" <<'EOF'
 import Foundation
 public enum CraEngineRuntime {
     nonisolated(unsafe) public static var stubHistoryRows: [[String: Any]] = []
+    nonisolated(unsafe) public static var stubPreferences: [String: String] = [:]
     public static func loadState(ofProfile _: String?) -> Int { 0 }
-    public static func preference(_: String, forProfile _: String?) -> String? { nil }
-    public static func setPreference(_: String, json _: String, forProfile _: String?) -> Bool { false }
+    public static func preference(_ key: String, forProfile _: String?) -> String? { stubPreferences[key] }
+    public static func setPreference(_ key: String, json: String, forProfile _: String?) -> Bool {
+        stubPreferences[key] = json
+        return true
+    }
     public static func deleteHistoryURL(_: String, profilePath _: String?) -> Bool { true }
     public static func setExtensionEnabled(_: String, enabled _: Bool, profilePath _: String?) -> Bool { true }
     public static func searchHistory(_: String, profilePath _: String?, maxCount _: Int, completion: @escaping ([[String: Any]]) -> Void) {

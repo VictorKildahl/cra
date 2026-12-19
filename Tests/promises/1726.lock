@@ -26,3 +26,4 @@
 #1726  Tests/StoreTests.swift::arcSwitchesNeedTheSettingsTick  eefd9931467e
 #1726  Tests/StoreTests.swift::importHandsTheWholeHistoryToTheEngine  e455df528993
 #1726  Tests/StoreTests.swift::secondArcImportAddsNoPicks  0942fb7158ce
+#1726  Tests/StoreTests.swift::theWholeHistoryIsCopiedBeforeTheEngineTakesIt  92b6d9fe7cc4
