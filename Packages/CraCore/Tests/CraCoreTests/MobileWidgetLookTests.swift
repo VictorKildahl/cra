@@ -19,4 +19,12 @@ struct MobileWidgetLookTests {
         #expect(MobileWidgetLook.label(.lockRectangular) == "Search")
         #expect(MobileWidgetLook.label(.lockCircular) == nil)
     }
+
+    /// The round Lock Screen widget, the one beside the clock, is Cra's mark alone (#2063): no magnifying glass, no
+    /// words. Its gallery entry and the widget on the Lock Screen are the same view, so the gallery shows the mark too.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2063"))
+    func theRoundLockScreenWidgetIsCrasMarkAlone() {
+        #expect(MobileWidgetLook.glyph(.lockCircular) == .mark(outline: true))
+        #expect(MobileWidgetLook.label(.lockCircular) == nil)
+    }
 }
