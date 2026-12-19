@@ -1863,9 +1863,12 @@ final class FloatingSidebarPanel: FloatingSidebarPanelBase {
     /// replace both hooks.
     static var focusBrowserWindow: (NSWindow) -> Void = { browser in
         NSApp.activate(ignoringOtherApps: true)
-        browser.makeKey()
+        browser.makeKeyAndOrderFront(nil)
     }
     static var craIsActive: () -> Bool = { NSApp.isActive }
+    /// The window with the keyboard: Settings' takes it from the browser window, and a press in the sidebar brings the
+    /// browser window back into use (FloatingSidebarClick.browserInUse, #1978).
+    static var keyWindow: () -> NSWindow? = { NSApp.keyWindow }
     /// Whether Cra was in use when the last press reached the panel, before that press brought it forward: a row's
     /// click from behind goes by it (PageFirstClick.floatingSidebarClick, #1070), not by an activation already on
     /// its way.
@@ -1876,10 +1879,19 @@ final class FloatingSidebarPanel: FloatingSidebarPanelBase {
         if press { craWasActiveAtPress = Self.craIsActive() }
         if press, let browser = parent,
            FloatingSidebarClick.focusesBrowserWindow(isMouseDown: true, craIsActive: craWasActiveAtPress,
-                                                     onTrafficLights: onTrafficLights(event)) {
+                                                     onTrafficLights: onTrafficLights(event),
+                                                     browserInUse: FloatingSidebarClick.browserInUse(keyWindowRoot: Self.keyWindow().map(Self.root),
+                                                                                                     browser: browser)) {
             Self.focusBrowserWindow(browser)
         }
         super.sendEvent(event)
+    }
+
+    /// A window's top parent: the browser window for its sidebar's panel, a Peek or a menu hanging from them.
+    private static func root(_ window: NSWindow) -> NSWindow {
+        var w = window
+        while let parent = w.parent { w = parent }
+        return w
     }
 
     private func onTrafficLights(_ event: NSEvent) -> Bool {
