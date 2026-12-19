@@ -214,6 +214,29 @@ struct ReaderTests {
         #expect(!ReaderArticle.offersReader(score: try await page.probe()))
     }
 
+    /// A long hidden block (`display:none` or `visibility:hidden`) next to a shorter visible article
+    /// never beats the visible one, and inline script/style inside a `<p>` does not pad the score.
+    @MainActor
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"))
+    func aHiddenBlockNeverBeatsTheVisibleArticle() async throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Tests/Fixtures/Pages/reader-hidden-block.html")
+        let page = try await FixturePage.load(html: String(contentsOf: url, encoding: .utf8), base: URL(string: "https://gazette.example/2026/ferry"))
+        let score = try #require(try await page.probe())
+        #expect(ReaderArticle.offersReader(score: score), "visible article offers Reader (\(score))")
+        #expect(score < 1000, "hidden blocks and inline script/style are excluded (\(score))")
+        let article = try #require(try await page.article())
+        #expect(article.text.contains("The harbour ferry runs every hour"))
+        #expect(!article.text.contains("Hidden boilerplate"))
+        #expect(!article.text.contains("Invisible boilerplate"))
+        #expect(!article.text.contains("ignored"))
+    }
+
     /// The reader's page runs no script even in a web view that allows them: a script the article kept
     /// (it can't, but if it did) is refused by the page's own policy.
     @MainActor

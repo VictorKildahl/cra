@@ -521,7 +521,8 @@ extension AppDelegate {
         }
         // calendarMeeting=now (#758): the Calendar favorite reads a call that started a minute ago and has a Join
         // link; calendarTick=1 is what the 30 s timer does (the countdown and the Join card move on); meetingCard=
-        // <label> says whether the Join card is up and how many other apps' windows are over the browser window.
+        // <label> says whether the Join card is up and how many other apps' windows are over the browser window, then
+        // where the card is beside its tile (#1983).
         if dict["calendarMeeting"] == "now" {
             let now = Date()
             LiveCalendarClient.shared.setDemo([CalendarPreview.Event(title: "Weekly sync", start: now.addingTimeInterval(-60),
@@ -533,7 +534,7 @@ extension AppDelegate {
         if let label = dict["meetingCard"] {
             let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
             let mainOver = main.window.map { String(LittleWindowRaise.othersOver($0.windowNumber, in: info)) } ?? "-"
-            CraLog.note("meeting card \(label): \(MeetingReminder.shared.debugState) active=\(NSApp.isActive ? 1 : 0) mainOver=\(mainOver)")
+            CraLog.note("meeting card \(label): \(MeetingReminder.shared.debugState) active=\(NSApp.isActive ? 1 : 0) mainOver=\(mainOver)\(MeetingReminder.shared.debugPlace)")
             return true
         }
         // pageWindows=<label>: the page windows Chromium has shown, how many it showed away from every
@@ -708,6 +709,21 @@ extension AppDelegate {
             let today = store.tabs(under: store.focusedSpace(window: main.windowID).todayContainerID).count
             let tab = main.selectedTab?.tab
             CraLog.note("peek expand \(how): selected=\(tab?.url ?? "-") home=\(tab?.savedURL ?? "-") today=\(today)")
+            return true
+        }
+        // peekAddToSplit=<label> (#2004): the front window's Peek's Add To Split button, then the window's selected tab and
+        // its split's pages (the `split=` readout's), and whether the tab is pinned.
+        if let label = dict["peekAddToSplit"] {
+            guard let peek = littleWindows.first(where: { $0.isPeek && !$0.isParked && $0.peekParent === main }) else {
+                CraLog.note("peek add to split \(label): no Peek"); return true
+            }
+            peek.promoteToSplit()
+            DispatchQueue.main.async { [self] in
+                let selected = main.selectedTab
+                let panes = selected.map { store.paneTabIDs(for: $0.id) } ?? []
+                let urls = panes.compactMap { store.item($0)?.tab?.url }.joined(separator: " | ")
+                CraLog.note("peek add to split \(label): panes=\(urls) pinned=\(selected.map { store.isPinned($0.id) } ?? false)")
+            }
             return true
         }
         // peekClose=<label>[&attempt=closeButton|closeShortcut|escape|background]: the front window's

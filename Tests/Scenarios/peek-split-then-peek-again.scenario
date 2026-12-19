@@ -1,0 +1,34 @@
+# A link from a pinned tab peeks again after an earlier Peek from it went to Split View and the split was closed
+# (#2004). Add To Split leaves the pinned tab where it is and makes a split at the top of Today with a copy of its
+# page, as Arc does; closing the split leaves that copy, a Today tab. Back on the pinned tab, its links peek as before.
+# promise: #2004
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+cra://open?url=${PAGE}?n=hub
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/pinTab
+wait 0.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek'))","userGesture":true}
+expect-log peek: from
+wait 1.5
+cra://debug?peeks=first
+expect-log Cra peeks first: shown \S+n=peek$
+
+cra://debug?peekAddToSplit=added
+expect-log peek add to split added: panes=\S+n=hub \| \S+n=peek pinned=false$
+wait 1.5
+cra://action/closeSplitPane
+wait 1.5
+cra://debug?split=closed
+expect-log split closed: panes=none selected=\S+n=hub
+
+cra://debug?selectTab=n=hub&pinned=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=again'))","userGesture":true}
+wait 2
+cra://debug?peeks=again
+expect-log Cra peeks again: shown \S+n=again$
+reject-log fault:

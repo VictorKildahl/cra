@@ -543,7 +543,7 @@ extension AppDelegate {
         // queue as clickAt's click (#547); target=floating as for clickAt.
         if let g = dict["dragAt"]?.split(separator: ",").compactMap({ Double($0) }), g.count == 2,
            let d = dict["by"]?.split(separator: ",").compactMap({ Double($0) }), d.count == 2,
-           let w = dict["target"] == "floating" ? main.floatingSidebar?.panelWindow : main.window {
+           let w = dict["target"] == "floating" ? main.floatingSidebar?.contentRoot?.window : main.window {
             TestGesture.drag(from: NSPoint(x: g[0], y: w.frame.height - g[1]), by: NSPoint(x: d[0], y: -d[1]), in: w)
             return true
         }
@@ -554,7 +554,7 @@ extension AppDelegate {
         // target=floating: the sidebar sliding out at the edge, in its own panel (#424).
         if let g = dict["clickAt"]?.split(separator: ",").compactMap({ Double($0) }), g.count == 2,
            let w = dict["target"] == "little" ? littleWindows.last?.window
-                : dict["target"] == "floating" ? main.floatingSidebar?.panelWindow
+                : dict["target"] == "floating" ? main.floatingSidebar?.contentRoot?.window
                 : dict["target"] == "historyMenu" ? main.backForwardMenu.content?.window : main.window {
             let point = NSPoint(x: g[0], y: w.frame.height - g[1])
             if let b = dict["button"], let button = ["back": MouseButtonSpaceSwitch.back, "forward": MouseButtonSpaceSwitch.forward][b] {
@@ -666,7 +666,7 @@ extension AppDelegate {
                     : dict["target"] == "iconPicker" ? IconPickerEscapeView.shownWindow
                     : dict["target"] == "find" ? main.debugFindPanel
                     : dict["target"] == "sheet" ? w.attachedSheet
-                    : dict["target"] == "floating" ? main.floatingSidebar?.panelWindow
+                    : dict["target"] == "floating" ? main.floatingSidebar?.contentRoot?.window
                     : dict["target"] == "key" ? NSApp.keyWindow
                     : dict["target"] == "settings" ? settingsWindow
                     : dict["target"] == "folderPreview" ? FolderPreviewController.shared.preview?.window
@@ -728,8 +728,11 @@ extension AppDelegate {
         // keys=<label>: which window has the keyboard and what in it takes typed keys (#424).
         if let label = dict["keys"] {
             let key = NSApp.keyWindow
-            let kind = key == nil ? "none" : key === main.window ? "window"
-                : key === main.floatingSidebar?.panelWindow ? "floating sidebar" : "other"
+            // With the sidebar drawn in the window (CRA_FLAGS=sidebar=window) its fields are in the browser window: what
+            // takes the keys there is the sidebar's when it is in the sidebar's host.
+            let inSidebar = key === main.window && (key?.firstResponder as? NSView)?.floatingSidebarPanel != nil
+            let kind = key == nil ? "none" : inSidebar || key === main.floatingSidebar?.panelWindow ? "floating sidebar"
+                : key === main.window ? "window" : "other"
             let to = key?.firstResponder.map { NSStringFromClass(type(of: $0)) } ?? "nothing"
             CraLog.note("keys \(label): \(kind), to \(to)\(NSApp.isActive ? "" : " (Cra inactive)")")
             return true

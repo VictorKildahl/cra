@@ -214,6 +214,21 @@ final class SpaceListView: NSView, NSDraggingSource {
     private var jumpScrolling = false
     private let observation = ObservationGate()
     private var synced = false
+    /// Changes while hidden or paged offscreen defer rebuilds until this list comes into sight.
+    private var stale = false
+    private var windowObservers: [NSObjectProtocol] = []
+    private(set) var pagerVisible = true
+
+    @discardableResult
+    func setPagerVisible(_ visible: Bool) -> Bool {
+        pagerVisible = visible
+        return visible ? catchUp() : false
+    }
+
+    /// True once this list is synced, not stale, and laid out at a non-zero width.
+    var isPagerReady: Bool {
+        synced && !stale && laidOutWidth > 0 && bounds.width > 0
+    }
     private var laidOutWidth: CGFloat = -1
     private weak var hovered: SidebarRowView?
     private weak var tipTarget: (any ArcTooltipTarget)?
@@ -287,6 +302,7 @@ final class SpaceListView: NSView, NSDraggingSource {
     static func tidyTitleLayout(for id: UUID, window windowID: UUID) -> TidyTitleLayout? {
         for list in all.allObjects where TidyTitles.usesSidebarLayout(windowID: list.ui.windowID,
             originWindowID: windowID, hasWindow: list.window != nil, showsNewTab: list.showsNewTab) {
+            list.catchUp()
             list.layoutSubtreeIfNeeded()
             if let row = list.views[.item(id)] as? TabRowView, row.model?.id == id {
                 return row.tidyTitleLayout
@@ -361,6 +377,7 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     override func layout() {
         super.layout()
+        catchUp()
         scrollView.frame = bounds
         topHairline.frame = NSRect(x: 0, y: 0, width: bounds.width, height: 1)
         bottomHairline.frame = NSRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1)
@@ -498,13 +515,55 @@ final class SpaceListView: NSView, NSDraggingSource {
         scheduleSync()
     }
 
+    private var shouldSyncNow: Bool {
+        guard pagerVisible, !isHiddenOrHasHiddenAncestor else { return false }
+        guard let window else { return !synced }
+        return window.isVisible
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        windowObservers.forEach(NotificationCenter.default.removeObserver)
+        windowObservers = []
+        catchUp()
+        guard let window else { return }
+        for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.didDeminiaturizeNotification, NSWindow.didBecomeMainNotification] {
+            windowObservers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.catchUp() }
+            })
+        }
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        catchUp()
+    }
+
+    @discardableResult
+    func catchUp() -> Bool {
+        guard stale, shouldSyncNow else { return false }
+        stale = false
+        sync()
+        return true
+    }
+
     private func scheduleSync() {
+        guard shouldSyncNow else { stale = true; return }
         observation.schedule { [weak self] in self?.sync() }
     }
 
     private func sync() {
+        guard shouldSyncNow else { stale = true; return }
+        stale = false
         let t0 = DispatchTime.now().uptimeNanoseconds
-        let built = observation.track({ build() }) { [weak self] in self?.sync() }
+        let built = observation.track({ build() }) { [weak self] in
+            guard let self else { return }
+            if self.shouldSyncNow {
+                self.sync()
+            } else {
+                self.stale = true
+            }
+        }
         let t1 = DispatchTime.now().uptimeNanoseconds
         if let built { apply(built) }
         let t2 = DispatchTime.now().uptimeNanoseconds
@@ -686,7 +745,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                 row.expanded = expanded
                 row.folderPeeks = !peeked.isEmpty
                 guard expanded else {
-                    row.folderTabCount = store.tabs(under: item.id).count
+                    row.folderTabCount = store.tabCount(under: item.id)
                     out.append(row)
                     return addPeeked(peeked, under: item.id, depth: depth + 1, pinned: pinned)
                 }
@@ -727,7 +786,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                         add(c, depth: depth + 1, pinned: pinned, parent: item.id, index: index)
                     }
                 }
-                if item.isLiveFolder, let m = Self.liveStatus(item, hasTabs: !store.tabs(under: item.id).isEmpty) {
+                if item.isLiveFolder, let m = Self.liveStatus(item, hasTabs: store.hasTabs(under: item.id)) {
                     out.append(Row(key: .liveStatus(item.id), content: .liveStatus(LiveStatusModel(text: m.text, url: m.url, depth: depth + 1)),
                                    depth: depth + 1))
                 }

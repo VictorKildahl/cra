@@ -430,18 +430,38 @@ final class MeetingReminder {
         let view = AnyView(MeetingReminderView(event: meeting, now: Date(),
                                                join: { [weak self] in self?.close(); LiveCalendarClient.shared.dismiss(meeting); join(url) },
                                                dismiss: { [weak self] in self?.close(); LiveCalendarClient.shared.dismiss(meeting) }))
-        if step == .update, let panel { panel.replace(view); return }
+        if step == .update, let panel {
+            panel.replace(view)
+            Self.hang(panel, beside: tile, in: window)
+            return
+        }
         close()
         let p = PreviewPanel(content: view)
-        let t = window.convertToScreen(tile.convert(tile.bounds, to: nil))
-        p.place(cardTopLeft: NSPoint(x: window.sidebarSide.cardMinX(beside: t, gap: -4, width: p.cardFrame.width), y: t.minY + 3.5))
-        window.addChildWindow(p, ordered: .above)
+        Self.hang(p, beside: tile, in: window)
         p.open()
         panel = p
         shown = CalendarPreview.key(meeting)
         owner = tile
         opened += 1
         CraLog.note("meeting link shown: \(meeting.title)")
+    }
+
+    /// The card beside `tile`, on the window the tile is in now. The tile goes from the docked sidebar into the
+    /// floating one and back (⌘S, the pointer at the edge), each its own window: a card left on the other window
+    /// hung where the tile had been, or hid with the floating sidebar and stayed hidden (#1983).
+    private static func hang(_ panel: PreviewPanel, beside tile: NSView, in window: NSWindow) {
+        let t = window.convertToScreen(tile.convert(tile.bounds, to: nil))
+        panel.place(cardTopLeft: NSPoint(x: window.sidebarSide.cardMinX(beside: t, gap: -4, width: panel.cardFrame.width), y: t.minY + 3.5))
+        guard panel.parent !== window else { return }
+        panel.parent?.removeChildWindow(panel)
+        window.addChildWindow(panel, ordered: .above)
+        panel.order(.above, relativeTo: window.windowNumber)
+    }
+
+    /// The tile that put the card up went into another window: the card follows it now, not at the next tick.
+    func tileMoved(_ tile: NSView, refresh: () -> Void) {
+        guard owner === tile, panel != nil else { return }
+        refresh()
     }
 
     func close() {
@@ -453,6 +473,17 @@ final class MeetingReminder {
 
     /// cra://debug?meetingCard (#758): "shown=<0|1> visible=<0|1> opened=<n>", n the cards put up so far.
     var debugState: String { "shown=\(shown == nil ? 0 : 1) visible=\(panel?.isVisible == true ? 1 : 0) opened=\(opened)" }
+    /// " card=<minX>…<maxX> tile=<minX>…<maxX> window=<minX>…<maxX> beside=<0|1>" in screen points, after debugState's line,
+    /// while a card is up (#1983).
+    var debugPlace: String {
+        guard let panel, let tile = owner, let window = tile.window else { return "" }
+        let c = panel.cardFrame, t = window.convertToScreen(tile.convert(tile.bounds, to: nil)), w = window.frame
+        func r(_ a: CGFloat, _ b: CGFloat) -> String { "\(Int(a.rounded()))…\(Int(b.rounded()))" }
+        // Beside: the card hangs on the tile's window, the tile is inside it and the card starts where Arc's does beside it.
+        let beside = panel.parent === window && t.minX >= w.minX - 0.5 && t.maxX <= w.maxX + 0.5
+            && abs(c.minX - window.sidebarSide.cardMinX(beside: t, gap: -4, width: c.width)) <= 1
+        return " card=\(r(c.minX, c.maxX)) tile=\(r(t.minX, t.maxX)) window=\(r(w.minX, w.maxX)) beside=\(beside ? 1 : 0)"
+    }
     private var opened = 0
 }
 

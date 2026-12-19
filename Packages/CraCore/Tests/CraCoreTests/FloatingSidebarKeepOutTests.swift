@@ -139,4 +139,18 @@ import Testing
         #expect(!FloatingSidebarKeepOut.revealEnds(by: .escape, openedByKey: false, panelFrame: panel))
         #expect(!FloatingSidebarKeepOut.revealEnds(by: .click(CGPoint(x: 700, y: 400)), openedByKey: false, panelFrame: panel))
     }
+
+    /// With the sidebar drawn in the browser window, Change Space Icon…'s picker hangs from the window, not the sidebar's
+    /// own panel: one over the sidebar's frame keeps it out as the panel's did (#1487). A popover elsewhere in the window
+    /// (the toolbar's) doesn't.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1487")) func aPopoverFromTheWindowOverTheSidebarKeepsItOut() {
+        let panel = CGRect(x: 10, y: 10, width: 260, height: 800)
+        let picker = CGRect(x: 200, y: 500, width: 320, height: 280)
+        let toolbar = CGRect(x: 900, y: 700, width: 300, height: 200)
+        #expect(FloatingSidebarKeepOut.popoverHangs(fromPanel: [], fromWindow: [picker], panelFrame: panel))
+        #expect(!FloatingSidebarKeepOut.popoverHangs(fromPanel: [], fromWindow: [toolbar], panelFrame: panel))
+        #expect(FloatingSidebarKeepOut.popoverHangs(fromPanel: [toolbar], fromWindow: [], panelFrame: panel), "the panel's own, wherever")
+        #expect(!FloatingSidebarKeepOut.popoverHangs(fromPanel: [], fromWindow: [picker], panelFrame: nil))
+        #expect(!FloatingSidebarKeepOut.popoverHangs(fromPanel: [], fromWindow: [], panelFrame: panel))
+    }
 }

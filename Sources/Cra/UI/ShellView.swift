@@ -1796,7 +1796,8 @@ final class ShellView: NSView {
         if showDev, selfDock, let pr = frontendPageRect { webInContainer = contentContainer.convert(pr, from: nil) }
         let wb = overlayParent === contentContainer ? webInContainer : NSRect(origin: .zero, size: webInContainer.size)
         if overlayParent === contentContainer {
-            for h in [statusHost, findHost] where contentContainer.subviews.last !== h {
+            // A find bar in its own panel (CRA_FLAGS=sidebar=window, moveFindBar) stays there.
+            for h in [statusHost, findHost] where (h.superview == nil || h.superview === contentContainer) && contentContainer.subviews.last !== h {
                 contentContainer.addSubview(h, positioned: .above, relativeTo: nil)
             }
         }
@@ -1851,6 +1852,17 @@ final class ShellView: NSView {
         overlayParent = view
         statusHost.removeFromSuperview()
         view.addSubview(statusHost)
+        findHost.removeFromSuperview()
+        findHost.isHidden = false
+        findHost.autoresizingMask = [.width, .height]
+        findHost.frame = findBar.contentView!.bounds
+        findBar.contentView!.addSubview(findHost)
+        needsLayout = true
+    }
+
+    /// In the window (FloatingSidebarController.inWindow): only the find bar goes into its panel. The link preview stays over the
+    /// page in the window, where pages have lived since EmbeddedPages, so no strip of a window rides on the page for it.
+    func moveFindBar(to findBar: NSPanel) {
         findHost.removeFromSuperview()
         findHost.isHidden = false
         findHost.autoresizingMask = [.width, .height]
@@ -1951,6 +1963,27 @@ final class ShellView: NSView {
     }
     /// The sidebar is sliding in or out (⌘S): the page area's edge is where the slide has it.
     var slidingSidebar: Bool { sidebarSlide != nil }
+
+    /// How far left (or right) of their docked spot the window's traffic lights sit while ⌘S slides the docked sidebar:
+    /// as far as the sidebar is from where it docks, so they ride in its top row (CraCore
+    /// TrafficLightLayout.windowButtonsRideSlide, GitHub #2022). 0 with no such slide.
+    var trafficLightsSlideShift: CGFloat {
+        guard let s = sidebarSlide, !sidebarDetached,
+              TrafficLightLayout.windowButtonsRideSlide(sidebarFloats: s.floating, pageFullScreen: s.fullscreen) else { return 0 }
+        let docked = s.visible ? s.toSidebar : s.fromSidebar
+        return CGFloat(TrafficLightLayout.slideShift(sidebarX: Double(sidebarHost.frame.minX), dockedX: Double(docked.minX)))
+    }
+
+    /// For the sidebar-toggle-lights scenario: the most the shown close button was off its spot in the sliding
+    /// sidebar's top row, over the frames it showed (#2022).
+    private var slideLightsLag: (max: CGFloat, frames: Int)?
+    private func sampleSlideLights() {
+        guard Self.samplesSidebarSlide, let close = window?.standardWindowButton(.closeButton), !close.isHidden,
+              close.alphaValue > 0.01 else { return }
+        let lag = abs(close.frame.minX - (sidebarHost.frame.minX + CGFloat(TrafficLightLayout.leading)))
+        let seen = slideLightsLag ?? (0, 0)
+        slideLightsLag = (max(seen.max, lag), seen.frames + 1)
+    }
     /// Each frame of the slide and its end, once the page area has moved (a Peek follows it, #402).
     var onSidebarSlideFrame: (() -> Void)?
 
@@ -1966,6 +1999,8 @@ final class ShellView: NSView {
         if hasPeekGround { peekGround.frame = content; syncPeekGroundFill() }
         loadingIndicator.frame = loadingIndicatorFrame(over: content)
         layoutContentChildren()
+        (window as? CraWindow)?.positionTrafficLights()
+        sampleSlideLights()
         slideAlongside?(p)
         onSidebarSlideFrame?()
     }
@@ -1982,6 +2017,8 @@ final class ShellView: NSView {
         contentFullscreen = s.fullscreen
         needsLayout = true
         layoutSubtreeIfNeeded()
+        // Back at their docked spot (or, sliding out, hidden by the completion below in this same turn).
+        (window as? CraWindow)?.positionTrafficLights()
         endSlideReadout()
         onSidebarSlideFrame?()
         finishSlideCompanions()
@@ -2003,6 +2040,7 @@ final class ShellView: NSView {
     private func startSlideReadout() {
         slideSampler?.invalidate()
         slideSampler = nil
+        slideLightsLag = nil
         lastSidebarSlidePageDrift = nil
         guard Self.samplesSidebarSlide else { slidingPage = nil; return }
         slidingPage = SidebarSlidePage()
@@ -2031,6 +2069,10 @@ final class ShellView: NSView {
             CraLog.note("sidebar slide: page moved \(drift) pt over \(slide.samples) frames (near edge \(near) pt, far edge \(far) pt, \(FeatureFlags.current.sidebarSlide.rawValue))")
         }
         slidingPage = nil
+        if let lights = slideLightsLag {
+            CraLog.note("sidebar slide: lights off the sidebar's top row by \(Int(lights.max.rounded())) pt over \(lights.frames) frames")
+        }
+        slideLightsLag = nil
     }
 }
 
