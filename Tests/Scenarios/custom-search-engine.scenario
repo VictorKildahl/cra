@@ -1,0 +1,86 @@
+# Settings ▸ Profiles' search engines (CustomSearchEngine): one field, the address with %s, adds an engine to Cra's one
+# list for the whole app, and Cra makes its name and keyword from the host. Its keyword takes Tab in ⌘T as Site Search
+# does, and Return searches its address. The pencil's new keyword takes Tab and the old one doesn't. Picked on Default's
+# Search engine menu, typed searches go to it across a relaunch, and a change made with the pencil reaches that default
+# (Chromium keeps the engine's GUID). Removed, its keyword takes Tab no more. The decisions are CraCore's
+# CustomSearchEngineTests; this is the wiring, through the calls the card's rows make (cra://debug?customSearchEngine=).
+# The fixture server stands in for a search engine, so Return's search is a request it answers. cra://debug?suggest=
+# logs the Tab offer for its text, so each check of an offer has a line of its own.
+budget rss=650 stalls50=12
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"searchSuggestions":false}
+
+pace 0.5
+cra://open?url=${PAGE}?n=home
+expect-log GET /page\.html\?n=home
+wait 2
+
+# The field refuses an address without %s, and takes one with it: the name and the keyword come from the host.
+cra://debug?customSearchEngine=add&address=https%3A%2F%2Fsearch.example.test%2Ffind%3Fq%3D
+expect-log search engines: not added, noQuery
+cra://debug?customSearchEngine=add&address=https%3A%2F%2Fsearch.example.test%2Ffind%3Fq%3D%25s
+expect-log search engines: added Example as search\.example\.test, https://search\.example\.test/find\?q=\{searchTerms\}
+cra://debug?customSearchEngine=add&address=${ORIGIN}/page.html%3Fn%3D%25s
+expect-log search engines: added 127\.0\.0\.1 as 127\.0\.0\.1, http://127\.0\.0\.1:[0-9]+/page\.html\?n=\{searchTerms\}
+
+# The keyword made from the host takes Tab, and the search goes to its address.
+cra://debug?suggest=search.example.test
+expect-log Cra suggest search\.example\.test .*scope=Example
+cra://commandbar?query=search.example.test
+wait 1
+cra://debug?commandBarScope=enter
+expect-log command bar scope enter: Example,
+cra://commandbar?query=swift%20testing
+wait 1
+cra://debug?commandBarRows=example
+expect-log Cra command bar rows example: open=1 .*other:https://search\.example\.test/find\?q=swift%20testing
+cra://debug?commandBarScope=leave
+cra://dismiss
+
+# The pencil: a short keyword and a name. The new keyword takes Tab, Return loads the search, and the old one is gone.
+cra://debug?customSearchEngine=edit&keyword=127.0.0.1&name=Fixture&newKeyword=fx
+expect-log search engines: changed to Fixture as fx; profiles with it as their default: 0
+cra://commandbar?query=fx
+wait 1
+cra://debug?commandBarScope=enter
+expect-log command bar scope enter: Fixture,
+cra://commandbar?query=swift%20testing
+wait 1
+cra://debug?commandBarReturn=fx
+expect-log GET /page\.html\?n=swift%20testing
+wait 1
+cra://debug?suggest=127.0.0.1
+expect-log Cra suggest 127\.0\.0\.1 .*scope=none
+
+# A keyword another engine of the list has is refused.
+cra://debug?customSearchEngine=edit&keyword=fx&newKeyword=search.example.test
+expect-log search engines: not changed, keywordTaken\("Example"\)
+
+# Default's Search engine menu picks it, and Chromium keeps it as the default across a relaunch.
+cra://debug?searchEngine=fx
+wait 1
+cra://debug?suggest=cra%20default
+expect-log Cra suggest cra default .*search=http://127\.0\.0\.1:[0-9]+/page\.html\?n=cra%20default
+relaunch
+wait 3
+cra://debug?suggest=cra%20relaunched
+expect-log Cra suggest cra relaunched .*search=http://127\.0\.0\.1:[0-9]+/page\.html\?n=cra%20relaunched
+
+# A change with the pencil reaches the default, which Chromium holds as its own copy of the engine (same GUID).
+cra://debug?customSearchEngine=edit&keyword=fx&newKeyword=fix
+expect-log search engines: changed to Fixture as fix; profiles with it as their default: 1
+wait 1
+cra://debug?suggest=fix
+expect-log Cra suggest fix .*scope=Fixture
+cra://debug?suggest=fx
+expect-log Cra suggest fx .*scope=none
+cra://debug?suggest=cra%20changed
+expect-log Cra suggest cra changed .*search=http://127\.0\.0\.1:[0-9]+/page\.html\?n=cra%20changed
+
+# Removed, the engine that was never a default takes Tab no more.
+cra://debug?customSearchEngine=remove&keyword=search.example.test
+expect-log search engines: removed Example \(search\.example\.test\)
+cra://debug?suggest=search.example.test
+expect-log Cra suggest search\.example\.test .*scope=none
+cra://debug?searchEngine=google.com
+wait 1
+reject-log fault:
