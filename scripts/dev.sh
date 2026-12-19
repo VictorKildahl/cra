@@ -118,6 +118,10 @@ build() {
   fi
   if needs_bootstrap; then bootstrap || return 1; fi
   cp "$bin/Cra" "$APP/Contents/MacOS/$NAME" || return 1
+  if [ -f "$bin/CraCLI" ]; then
+    cp "$bin/CraCLI" "$APP/Contents/MacOS/CraCLI" || return 1
+    codesign --force --sign - "$APP/Contents/MacOS/CraCLI" || return 1
+  fi
   cp "$bin/CraPluginHost" "$APP/Contents/MacOS/CraPluginHost" || return 1
   codesign --force --sign - "$APP/Contents/MacOS/CraPluginHost" || return 1
   # The Dock tile plug-in Info.plist names (NSDockTilePlugIn), as scripts/build.sh puts it together.

@@ -58,6 +58,43 @@ public enum MCPCommandLineInstall {
         return target == executable || !exists(target)
     }
 
+    /// Name of the native zero-framework CLI helper bundled alongside `Cra` inside `Contents/MacOS/`.
+    public static let cliHelperName = "CraCLI"
+
+    /// Whether a symlink destination belongs to a Cra app bundle's native CLI helper.
+    public static func isCraCLITarget(_ destination: String) -> Bool {
+        destination.hasSuffix("/Contents/MacOS/\(cliHelperName)")
+    }
+
+    /// State of `~/.local/bin/cra` when the native `CraCLI` helper is available alongside `Cra`:
+    /// a symlink pointing to `cliExecutable` is `.current`; a symlink to another `CraCLI` or any Cra shell script
+    /// is `.outdated` (upgraded cleanly); anything else is `.unreadable` (left alone).
+    public static func commandState(symlinkTarget: String?, fileContents: Data?, cliExecutable: String) -> MCPEntryState {
+        if let symlinkTarget {
+            if symlinkTarget == cliExecutable { return .current }
+            return isCraCLITarget(symlinkTarget) ? .outdated : .unreadable
+        }
+        guard let fileContents else { return .absent }
+        let text = String(decoding: fileContents, as: UTF8.self)
+        return hasScriptMarker(text) ? .outdated : .unreadable
+    }
+
+    /// At launch: whether this Cra upgrades or repoints an installed command to `cliExecutable`.
+    /// Upgrades a legacy shell script that targeted `appExecutable` (or a vanished Cra), and repoints a dangling
+    /// `CraCLI` symlink without hijacking another live copy.
+    public static func repointsCommand(symlinkTarget: String?, fileContents: Data?,
+                                       cliExecutable: String, appExecutable: String,
+                                       exists: (String) -> Bool) -> Bool {
+        guard commandState(symlinkTarget: symlinkTarget, fileContents: fileContents, cliExecutable: cliExecutable) == .outdated else {
+            return false
+        }
+        if let symlinkTarget {
+            return !exists(symlinkTarget)
+        }
+        guard let fileContents, let scriptTarget = target(of: fileContents) else { return false }
+        return scriptTarget == appExecutable || !exists(scriptTarget)
+    }
+
     /// A test copy refreshes nothing at launch, unless its agents' home is a made-up one (CRA_AGENT_CONFIG_HOME).
     public static func refreshesAtLaunch(testCopy: Bool, ownHome: Bool) -> Bool { !testCopy || ownHome }
 
