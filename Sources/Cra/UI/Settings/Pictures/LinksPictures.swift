@@ -332,6 +332,31 @@ extension SettingsArt {
         }
     }
 
+    /// Two dark panes on a dark space, the focused right one ringed and glowing white.
+    static var splitFocusGlow: some View {
+        let t = ArtTint.lemon
+        func pane() -> some View {
+            RoundedRectangle(cornerRadius: 1.5, style: .continuous).fill(Color(white: 0.16))
+                .overlay(alignment: .topLeading) {
+                    ArtLines(count: 2, width: 12, height: 1.2, spacing: 1.5).opacity(0.5).padding(1.5)
+                }
+        }
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t) {
+                HStack(spacing: 4) {
+                    pane()
+                    pane()
+                        .overlay(RoundedRectangle(cornerRadius: 1.5, style: .continuous).stroke(t.theme, lineWidth: 1))
+                        .shadow(color: .white, radius: 2)
+                        .shadow(color: .white.opacity(0.6), radius: 3.5)
+                }
+                .padding(4)
+                .background(Color(white: 0.34))
+            }
+            .at(9, 5)
+        }
+    }
+
     /// Two panes stacked on the left, one at full height beside them.
     static var splitStacks: some View {
         let t = ArtTint.lemon

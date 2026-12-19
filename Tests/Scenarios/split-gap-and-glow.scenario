@@ -3,9 +3,8 @@
 # A split's gap, divider and focused pane, as Arc 1.177 draws them (offline Arc, 11 Dec 2026; CraCore
 # SplitPaneLookTests). The gap is Arc's 10 pt at Arc's margin and thins with a smaller margin down to 6 pt, the
 # slimmest also edge to edge (#1521: at 2 pt it stood between the pages like a pillar). The divider's 2 × 24 pt
-# pill shows at rest and brightens hovered (#1521: Cra showed nothing there). No pane glows, the focused one on a
-# dark space neither: its ring marks it. Cra glowed it white (#1522), seen only on the card's sides; Arc today
-# shows a faint dark edge at most.
+# pill shows at rest and brightens hovered (#1521: Cra showed nothing there). On a dark space the focused pane
+# glows (#1522); the other pane doesn't, and a light space shows none.
 budget rss=1100 stalls50=40
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
@@ -20,19 +19,19 @@ cra://navigate?url=${PAGE}?n=two
 expect-log GET /page.html\?n=two
 wait 2
 
-# Arc's margin: Arc's gap, the pill faint at rest and brighter hovered, no glow round the focused (second) pane.
+# Arc's margin: Arc's gap, the pill faint at rest and brighter hovered, the focused (second) pane glowing.
 cra://debug?splitLook=arc
-expect-log split look arc: gap=10 pill=2x24 white=0\.22 glow=0,0$
+expect-log split look arc: gap=10 pill=2x24 white=0\.22 glow=0,1$
 cra://debug?splitLook=hover&pillHover=1
-expect-log split look hover: gap=10 pill=2x24 white=0\.53 glow=0,0$
+expect-log split look hover: gap=10 pill=2x24 white=0\.53 glow=0,1$
 cra://debug?splitLook=rest&pillHover=0
-expect-log split look rest: gap=10 pill=2x24 white=0\.22 glow=0,0$
+expect-log split look rest: gap=10 pill=2x24 white=0\.22 glow=0,1$
 
-# The focus moves: still no glow.
+# The focus moves: so does the glow.
 cra://action/previousSplitPane
 wait 1
 cra://debug?splitLook=first
-expect-log split look first: gap=10 pill=2x24 white=0\.22 glow=0,0$
+expect-log split look first: gap=10 pill=2x24 white=0\.22 glow=1,0$
 cra://action/nextSplitPane
 wait 1
 

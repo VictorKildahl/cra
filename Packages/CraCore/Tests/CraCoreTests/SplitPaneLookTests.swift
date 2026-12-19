@@ -1,8 +1,9 @@
 import CraCore
+import Foundation
 import Testing
 
 /// The space between split panes, as Arc 1.177 draws it: the gap follows the page margin (#1521), the
-/// divider's pill always shows (#1521). The focused pane has no glow (#1522 reversed, split-gap-and-glow.scenario).
+/// divider's pill always shows (#1521), and the focused pane glows on a dark space (#1522).
 struct SplitPaneLookTests {
     /// Arc's 10 pt gap at Arc's 10 pt margin, so nobody's split changes at the default.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1521"))
@@ -37,5 +38,39 @@ struct SplitPaneLookTests {
         let hovered = SplitPaneLook.pillWhite(darkSpace: dark, hovered: true)
         #expect(rest > 0.1)
         #expect(hovered > rest * 2)
+    }
+
+    /// The focused one of several panes glows on a dark space, white, 50 % at its edge over 8 pt.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1522"))
+    func theFocusedPaneGlowsOnADarkSpace() {
+        let glow = SplitPaneLook.glow(panes: 2, focused: true, fullscreen: false, darkSpace: true)
+        #expect(glow == SplitPaneLook.Glow(white: 1, alpha: 0.5, sigma: 8))
+    }
+
+    /// No glow on the other pane, on a lone page, on a page in full screen, or on a light space.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1522"), arguments: [
+        (2, false, false, true), (1, true, false, true), (3, true, true, true), (2, true, false, false),
+    ])
+    func noGlowElsewhere(panes: Int, focused: Bool, fullscreen: Bool, dark: Bool) {
+        #expect(SplitPaneLook.glow(panes: panes, focused: focused, fullscreen: fullscreen, darkSpace: dark) == nil)
+    }
+}
+
+/// Settings ▸ Tabs ▸ Views ▸ Split View ▸ "Glow around the focused pane": on by default, as #1522 shipped it; off, the
+/// focused pane of a split on a dark space has its ring alone.
+struct SplitFocusGlowSettingTests {
+    @Test func offLeavesTheFocusedPaneWithoutAGlow() {
+        #expect(SplitPaneLook.glow(panes: 2, focused: true, fullscreen: false, darkSpace: true, enabled: false) == nil)
+        #expect(SplitPaneLook.glow(panes: 2, focused: true, fullscreen: false, darkSpace: true, enabled: true) == SplitPaneLook.darkGlow)
+    }
+
+    /// On for a new Mac and for settings saved before the switch; off is saved and read back.
+    @Test func onByDefaultAndOffIsKept() throws {
+        #expect(AppSettings().splitFocusGlow)
+        #expect(try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8)).splitFocusGlow)
+        var off = AppSettings()
+        off.splitFocusGlow = false
+        let back = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(off))
+        #expect(!back.splitFocusGlow)
     }
 }

@@ -1,0 +1,37 @@
+# Settings ▸ Tabs ▸ Views ▸ Split View ▸ "Glow around the focused pane": on by default, the focused pane of a split on a
+# dark space glows as Arc's does (#1522, split-gap-and-glow); switched off, its ring alone marks it, the choice is
+# saved, and switched back on the glow returns.
+budget rss=1100 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Night","emoji":"\ud83c\udf19","theme":{"accent":"#1B1E3A","appearance":"dark","colors":["#1B1E3A","#1B1E3A"],"intensity":0.8,"noise":0,"solid":true,"vibrant":false},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-11T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-11T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-11T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-11T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}}]}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=two
+expect-log GET /page.html\?n=two
+wait 2
+
+# On by default: the focused (second) pane glows.
+cra://debug?splitLook=start
+expect-log split look start: .* glow=0,1$
+
+# Off: neither pane glows, after the focus moves too, and settings.json keeps it.
+cra://debug?splitFocusGlow=off
+wait 1
+cra://debug?splitLook=off
+expect-log split look off: .* glow=0,0$
+cra://action/previousSplitPane
+wait 1
+cra://debug?splitLook=offMoved
+expect-log split look offMoved: .* glow=0,0$
+expect-file settings.json "splitFocusGlow" *: *false
+
+# Back on: the focused (now first) pane glows again.
+cra://debug?splitFocusGlow=on
+wait 1
+cra://debug?splitLook=on
+expect-log split look on: .* glow=1,0$

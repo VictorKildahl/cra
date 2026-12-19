@@ -105,6 +105,11 @@ struct LinksPane: View {
                         SettingsSwitchRow("Stack panes in a split",
                                           detail: "Drop a tab on a pane’s top or bottom edge to stack it.",
                                           isOn: $store.settings.splitStacks) { SettingsArt.splitStacks }
+                        SettingsCardDivider()
+                        // Arc's glow round the focused pane on a dark space (#1522), on by default; off leaves its ring alone.
+                        SettingsSwitchRow("Glow around the focused pane",
+                                          detail: "On a dark space, a soft light edge marks the pane you’re in.",
+                                          isOn: $store.settings.splitFocusGlow) { SettingsArt.splitFocusGlow }
                     }
                 }
                 .padding(.horizontal, SettingsMetrics.paneInset)

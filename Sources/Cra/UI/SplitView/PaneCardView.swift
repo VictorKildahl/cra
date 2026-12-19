@@ -342,17 +342,29 @@ final class PaneCardView: NSView {
     /// CardVeil). Off for an empty pane's card and square cards.
     private let shadowView = CardShadowView()
     var castsShadow = false { didSet { syncShadow() } }
-    /// `cra://debug?splitLook`: whether a light edge shows round the card (none since #1522 was reversed, SplitPaneLook).
-    var glows: Bool {
-        superview?.subviews.contains { ($0 as? CardShadowView).map { $0.look.white > 0 && !$0.isHidden && $0.frame.contains(frame) } ?? false } ?? false
+    /// Arc's glow round the focused pane on a dark space (#1522, SplitPaneLook.glow), nil for none. Drawn under
+    /// every card, so it lightens the window round this card and never the next pane's bar.
+    var focusGlow: SplitPaneLook.Glow? {
+        didSet {
+            guard focusGlow != oldValue else { return }
+            glowView?.removeFromSuperview()
+            glowView = focusGlow.map { CardShadowView(look: .glow($0)) }
+            if let glowView, let superview { superview.addSubview(glowView, positioned: .below, relativeTo: nil) }
+            syncShadow()
+        }
     }
+    private var glowView: CardShadowView?
+    /// `cra://debug?splitLook`: whether the card glows.
+    var glows: Bool { glowView.map { !$0.isHidden && $0.superview != nil } ?? false }
 
     override func viewDidMoveToSuperview() {
         super.viewDidMoveToSuperview()
         if let superview {
             if shadowView.superview !== superview { superview.addSubview(shadowView, positioned: .below, relativeTo: self) }
+            if let glowView, glowView.superview !== superview { superview.addSubview(glowView, positioned: .below, relativeTo: nil) }
         } else {
             shadowView.removeFromSuperview()
+            glowView?.removeFromSuperview()
             pageTopGrabber.removeFromSuperview()
         }
         syncShadow()
@@ -360,7 +372,7 @@ final class PaneCardView: NSView {
 
     override func setFrameOrigin(_ newOrigin: NSPoint) { super.setFrameOrigin(newOrigin); syncShadow() }
     override func setFrameSize(_ newSize: NSSize) { super.setFrameSize(newSize); syncShadow() }
-    override var alphaValue: CGFloat { didSet { shadowView.alphaValue = alphaValue } }
+    override var alphaValue: CGFloat { didSet { shadowView.alphaValue = alphaValue; glowView?.alphaValue = alphaValue } }
     override var isHidden: Bool { didSet { syncShadow() } }
 
     /// What the card draws behind its page, or in place of one: the white veil and its shadow.
@@ -370,6 +382,12 @@ final class PaneCardView: NSView {
     }
 
     private func syncShadow() {
+        if let glowView {
+            glowView.isHidden = isHidden || superview == nil
+            glowView.cornerRadius = cornerRadius
+            let g = frame.insetBy(dx: -glowView.look.pad, dy: -glowView.look.pad)
+            if glowView.frame != g { glowView.frame = g }
+        }
         let on = castsShadow && (hasPage || tabID == ShellView.noTabID) && cornerRadius > 0 && !isHidden && superview != nil
         shadowView.isHidden = !on
         guard on else { return }
@@ -619,6 +637,14 @@ final class CardShadowView: NSView {
     /// A blurred edge round the card: grey `white` at `alpha` under a Core Graphics `blur`, `drop` low, reaching `pad`.
     struct Look: Hashable {
         var white: CGFloat, alpha: CGFloat, blur: CGFloat, drop: CGFloat, pad: CGFloat
+
+        /// Arc's glow round the focused pane (SplitPaneLook.Glow). Core Graphics' blur is not a Gaussian of a fixed
+        /// sigma: at the shadow's 3.6 pt it took 1.8× the sigma and 1.2× the strength (`card`), at the glow's 8 pt
+        /// 2.6× and 1.6× (fitted on Cra's window capture against Arc 1.177's, dark space, 11 Dec 2026).
+        static func glow(_ g: SplitPaneLook.Glow) -> Look {
+            Look(white: CGFloat(g.white), alpha: CGFloat(g.alpha) * 1.82, blur: CGFloat(g.sigma) * 2.13, drop: 0,
+                 pad: ceil(4 * CGFloat(g.sigma)))
+        }
 
         /// Arc's card shadow.
         static let card = Look(white: 0, alpha: 0.31, blur: 6.5, drop: 0.8, pad: ceil(3 * 3.6 + 0.8))

@@ -770,6 +770,9 @@ public struct AppSettings: Codable, Equatable {
     public var splitStacks: Bool = true
     /// 0.1.68 saved `splitStacks` off for everyone, by the old default; settings without this mark turn it on once.
     public var splitStacksDefaultMigrated: Bool = true
+    /// Settings ▸ Tabs ▸ Views ▸ Split View, on by default as in Arc (#1522): the focused pane of a split on a dark
+    /// space glows (SplitPaneLook.glow). Off, its ring alone marks it.
+    public var splitFocusGlow: Bool = true
     /// Cra's own, not in Arc (GitHub #498), off by default: a link middle-clicked in a split's pane opens
     /// as a new pane beside it instead of a tab behind the page (`LinkSplitClick.middleClickAddsPane`).
     public var splitMiddleClickAddsPane: Bool = false
@@ -1535,6 +1538,7 @@ extension AppSettings {
             splitStacks = try c.decodeIfPresent(Bool.self, forKey: .splitStacks) ?? true
         }
         splitMiddleClickAddsPane = try c.decodeIfPresent(Bool.self, forKey: .splitMiddleClickAddsPane) ?? false
+        splitFocusGlow = try c.decodeIfPresent(Bool.self, forKey: .splitFocusGlow) ?? true
         groupCommandClickedLinks = try c.decodeIfPresent(Bool.self, forKey: .groupCommandClickedLinks) ?? false
         optionShiftClickOpensTabInGroup = try c.decodeIfPresent(Bool.self, forKey: .optionShiftClickOpensTabInGroup) ?? false
         folderCards = try c.decodeIfPresent(Bool.self, forKey: .folderCards) ?? false

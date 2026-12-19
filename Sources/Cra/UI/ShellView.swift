@@ -181,6 +181,8 @@ final class ShellView: NSView {
     var dropReplaceID: UUID? { didSet { if dropReplaceID != oldValue { updateFocusRings() } } }
     /// Panes without a page (Arc's tinted "Search or Enter URL…" pane).
     private(set) var emptyPaneIDs: Set<UUID> = []
+    /// Settings ▸ Split View ▸ "Glow around the focused pane" (AppSettings.splitFocusGlow).
+    var splitFocusGlow = true { didSet { if splitFocusGlow != oldValue { updateFocusRings() } } }
     var isDarkTheme = false {
         didSet {
             for c in paneCards { c.isDark = isDarkTheme }
@@ -935,6 +937,8 @@ final class ShellView: NSView {
             case .shared: .systemYellow
             }
             if c.focusRing != ring { c.focusRing = ring }
+            c.focusGlow = SplitPaneLook.glow(panes: paneCards.count, focused: c.tabID == ringID, fullscreen: contentFullscreen,
+                                             darkSpace: isDarkTheme, enabled: splitFocusGlow)
         }
     }
 
