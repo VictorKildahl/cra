@@ -521,7 +521,8 @@ extension AppDelegate {
         }
         // calendarMeeting=now (#758): the Calendar favorite reads a call that started a minute ago and has a Join
         // link; calendarTick=1 is what the 30 s timer does (the countdown and the Join card move on); meetingCard=
-        // <label> says whether the Join card is up and how many other apps' windows are over the browser window.
+        // <label> says whether the Join card is up and how many other apps' windows are over the browser window, then
+        // where the card is beside its tile (#1983).
         if dict["calendarMeeting"] == "now" {
             let now = Date()
             LiveCalendarClient.shared.setDemo([CalendarPreview.Event(title: "Weekly sync", start: now.addingTimeInterval(-60),
@@ -533,7 +534,7 @@ extension AppDelegate {
         if let label = dict["meetingCard"] {
             let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
             let mainOver = main.window.map { String(LittleWindowRaise.othersOver($0.windowNumber, in: info)) } ?? "-"
-            CraLog.note("meeting card \(label): \(MeetingReminder.shared.debugState) active=\(NSApp.isActive ? 1 : 0) mainOver=\(mainOver)")
+            CraLog.note("meeting card \(label): \(MeetingReminder.shared.debugState) active=\(NSApp.isActive ? 1 : 0) mainOver=\(mainOver)\(MeetingReminder.shared.debugPlace)")
             return true
         }
         // pageWindows=<label>: the page windows Chromium has shown, how many it showed away from every

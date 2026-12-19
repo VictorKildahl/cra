@@ -3066,6 +3066,13 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         (window?.windowController as? MainWindowController)?.loadInSelectedTab(url)
     }
 
+    /// The Join card follows this tile between the docked sidebar and the floating one, each its own window (#1983).
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard window != nil else { return }
+        MeetingReminder.shared.tileMoved(self) { DispatchQueue.main.async { [weak self] in self?.calendarChanged() } }
+    }
+
     private func calendarChanged() {
         guard liveCalendarURL != nil else { return }
         refresh()
