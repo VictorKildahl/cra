@@ -228,9 +228,13 @@ extension ChromiumSearchEngine {
     }
 
     /// Settings ▸ Profiles' Search engine menu: the profile's built-in engines, then the ones Cra adds that Chromium's
-    /// list lacks (Startpage), and the current engine first when it is none of those.
-    public static func settingsChoices(builtIn: [ChromiumSearchEngine], current: ChromiumSearchEngine) -> [ChromiumSearchEngine] {
+    /// list lacks (SearchEngine.beyondChromium), then the ones added on Settings ▸ Profiles' card (`custom`), and the
+    /// current engine first when it is none of those.
+    public static func settingsChoices(builtIn: [ChromiumSearchEngine], custom: [CustomSearchEngine] = [],
+                                       current: ChromiumSearchEngine) -> [ChromiumSearchEngine] {
         var list = withCrasOwn(builtIn)
+        let keywords = Set(list.map { $0.keyword.lowercased() })
+        list += custom.map(\.chromium).filter { !keywords.contains($0.keyword.lowercased()) }
         if !list.contains(where: { $0.keyword == current.keyword }) { list.insert(current, at: 0) }
         return list
     }
