@@ -25,6 +25,24 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertIsNotNone(scenario, "ci.yml has no Scenario step")
         self.assertRegex(scenario, r"CRA_BUDGETS: report")
 
+    def test_a_crash_in_mains_scenario_fails_the_build(self):
+        # Engine -4 (pinned 67051cb13, 19 Dec 2026) crashed Cra at launch on the slower runners (a bookmarks CHECK) on
+        # every main commit for an hour, and CI stayed green: the Scenario step doesn't block (budgets stay notes).
+        ci = (ROOT / ".github/workflows/ci.yml").read_text()
+        scenario = step(ci, "Scenario")
+        self.assertIn("tee build/scenario.out", scenario)
+        crash = step(ci, "Cra didn't crash")
+        self.assertIsNotNone(crash, "ci.yml has no step that fails on a crash in the Scenario step")
+        self.assertNotIn("continue-on-error", crash)
+        self.assertIn("always()", crash)
+        self.assertIn("build/scenario.out", crash)
+        for line in ("Cra ended on signal", "crash report"):
+            self.assertIn(line, crash)
+        # The phrases are scenario.sh's own.
+        source = (ROOT / "scripts/scenario.sh").read_text() + (ROOT / "scripts/scenario-files.sh").read_text()
+        self.assertIn('problem "Cra ended on signal', source)
+        self.assertIn('problem "crash report', source)
+
 
 def outputs(*paths, arch_code=""):
     """Every line scripts/ci-changes.sh prints for a change to `paths`, as {name: raw value}.

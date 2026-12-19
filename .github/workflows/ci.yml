@@ -411,7 +411,18 @@ jobs:
         timeout-minutes: 5
         env:
           CRA_BUDGETS: report
-        run: scripts/scenario.sh sleep-tabs
+        run: scripts/scenario.sh sleep-tabs 2>&1 | tee build/scenario.out
+
+      # Budgets on a debug build stay notes, but a crash doesn't: engine -4 (pinned 67051cb13, 19 Dec 2026) crashed Cra
+      # at launch on these slower runners (a bookmarks CHECK when the sidebar's tree beat the bookmarks file) on every
+      # main commit for an hour while CI stayed green.
+      - name: Cra didn't crash
+        if: always() && github.event_name != 'pull_request'
+        run: |
+          if [ -f build/scenario.out ] && grep -E "Cra ended on signal|crash report" build/scenario.out; then
+            echo "::error::Cra crashed in the Scenario step on this build (the lines above; crash reports in scenario-logs)"
+            exit 1
+          fi
 
       # What a contributor often can't run on their Mac, on the pull request's own build: the scenarios it adds or edits
       # (no engine there) and, for MCP code, the real-app MCP suites. On 19 Dec 2026 six contributor PRs reached review
