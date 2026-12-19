@@ -91,7 +91,7 @@ final class SidebarView: NSView {
     /// The hover-only controls follow SidebarHover: the pointer over a docked sidebar, the whole time a floating one is
     /// out, which the pointer brought out from the window's edge (#1331).
     private func refreshHoverControls() {
-        let shown = SidebarHover.controlsShown(pointerInSidebar: pointerOver, floating: window is FloatingSidebarPanel)
+        let shown = SidebarHover.controlsShown(pointerInSidebar: pointerOver, floating: floatingSidebarPanel != nil)
         topBar.sidebarHovered = shown
         ui.pointerInSidebar = shown
         SpaceListView.sidebarHoverChanged(for: ui)

@@ -157,7 +157,7 @@ enum SidebarMenus {
         // Arc's Share on an easel copied an arc.net link; Cra's carries the easel after its # (EaselShare).
         if let easel = Easel.id(fromURL: tab.url) {
             let toast = list.actions.showToast
-            add(menu, "Share Easel…") { EaselShare.share(easel, over: list.window, toast: toast) }
+            add(menu, "Share Easel…") { EaselShare.share(easel, over: list.sheetWindow, toast: toast) }
         }
         menu.addItem(.separator())
         changeIconItems(menu, id, custom: tab.customIconKey, list: list)
@@ -370,7 +370,7 @@ enum SidebarMenus {
                     let link = FolderShareLink.url(for: FolderShareLink.picked(ids.compactMap(store.item)) { store.children(of: $0) })
                     add(menu, title, enabled: link != nil) {
                         guard let link else { return }
-                        confirmShare(over: list.window) {
+                        confirmShare(over: list.sheetWindow) {
                             copy(link)
                             actions.showToast("Copied Folder URL")
                         }
@@ -490,7 +490,7 @@ enum SidebarMenus {
         let kind = TabGroupEdits.containerName(cards: cards)
         add(menu, TabGroupEdits.shareRow(cards: cards), enabled: link != nil) {
             guard let link else { return }
-            confirmShare(over: list.window, kind: kind) {
+            confirmShare(over: list.sheetWindow, kind: kind) {
                 copy(link)
                 toast("Copied \(kind) URL")
             }
@@ -627,7 +627,7 @@ enum SidebarMenus {
             copy(lines.joined(separator: "\n"))
         }
         menu.addItem(.separator())
-        let window = list.window
+        let window = list.sheetWindow
         add(menu, "Delete Live Folder") { confirmDeleteLiveFolder(item, store: store, in: window) }
         return menu
     }

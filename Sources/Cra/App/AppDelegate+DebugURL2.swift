@@ -677,7 +677,7 @@ extension AppDelegate {
                 return true
             }
             if dict["floatingPalette"] == "1" {
-                guard let panel = main.floatingSidebar?.panelWindow?.contentView,
+                guard let panel = main.floatingSidebar?.contentRoot,
                       let floating = find(panel) else {
                     CraLog.note("space gradient \(label): no floating gradient")
                     return true
@@ -688,7 +688,7 @@ extension AppDelegate {
                 return true
             }
             if let progress = dict["floatingProgress"].flatMap(Double.init) {
-                guard let gradient, let panel = main.floatingSidebar?.panelWindow?.contentView,
+                guard let gradient, let panel = main.floatingSidebar?.contentRoot,
                       let floating = find(panel) else {
                     CraLog.note("space gradient \(label): no floating gradient")
                     return true

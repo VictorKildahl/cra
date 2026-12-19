@@ -13,6 +13,20 @@ extension MainWindowController {
 
     private func ensureOverlayPanel() {
         guard overlayPanel == nil, let window else { return }
+        if FloatingSidebarController.inWindow {
+            // In the window (CRA_FLAGS=sidebar=window): no overlay panel; the link preview stays in the window (ShellView.moveFindBar).
+            guard findPanel == nil else { return }
+            let find = FindBarPanel()
+            shell.moveFindBar(to: find)
+            let ask = askOnPage.view
+            ask.frame = find.contentView!.bounds
+            ask.autoresizingMask = [.width, .height]
+            ask.isHidden = true
+            find.contentView!.addSubview(ask)
+            findPanel = find
+            if overlay.findVisible { window.addChildWindow(find, ordered: .above) }
+            return
+        }
         func clearPanel() -> NSPanel {
             let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
                                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -1313,6 +1327,8 @@ extension MainWindowController {
     /// Whether the hidden sidebar, slid out over the page, is in front of the shown Peek's windows
     /// (#295): "above", "below", or "none" while it isn't out. Read from the window server's order.
     private func floatingSidebarOverPeek() -> String {
+        // Drawn in the browser window (FloatingSidebarController.inWindow), it is under the Peek's own windows.
+        if FloatingSidebarController.inWindow { return floatingSidebar?.isShown == true ? "below" : "none" }
         guard let sidebar = floatingSidebar?.attachedPanels.last, sidebar.isVisible else { return "none" }
         // The card's page is a Chromium window of its own, a child of the card's.
         let peekWindows = peeks.flatMap { $0.peekWindows + ($0.peekWindows.isEmpty ? [] : [$0.browser?.hostWindow].compactMap { $0 }) }
