@@ -1,0 +1,11 @@
+#1526  Packages/CraCore/Tests/CraCoreTests/TabSwitcherKeysTests.swift::aSwitcherPickIsNotRingedAsInArc  bd730b2c8c58
+#1526  Packages/CraCore/Tests/CraCoreTests/TabSwitcherKeysTests.swift::controlTabListsEverySpaceAsInArc  51366c5ad1bc
+#1526  Packages/CraCore/Tests/CraCoreTests/TabSwitcherKeysTests.swift::theRingGoesWhenTheSelectionLeavesItsTab  40d357241d1a
+#1526  Packages/CraCore/Tests/CraCoreTests/TabSwitcherKeysTests.swift::theSettingKeepsControlTabInItsSpace  9451a1b0163b
+#1526  Packages/CraCore/Tests/CraCoreTests/TabSwitcherKeysTests.swift::theSettingRingsOnlyAPickFromAnotherSpace  8085a105a582
+#1526  Packages/CraCore/Tests/CraCoreTests/TabSwitcherKeysTests.swift::theTwoSwitchesAreOffByDefaultAndRemembered  25bdc2d45684
+#1526  Tests/Scenarios/tab-switcher-across-spaces-as-arc.scenario  af3198dbf472
+#1526  Tests/Scenarios/tab-switcher-all-spaces.scenario  30af1245300b
+#1526  Tests/Scenarios/tab-switcher-ring-across-spaces.scenario  c0ed1d09e9e5
+#1526  Tests/Scenarios/tab-switcher-ring-goes-with-selection.scenario  7d55e0c4fd5e
+#1526  Tests/Scenarios/tab-switcher-ring-option.scenario  0925ccbd823f

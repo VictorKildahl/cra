@@ -1,0 +1,5 @@
+#1112  Packages/CraCore/Tests/CraCoreTests/NewPanePlacementTests.swift::addSplitViewAddsAtTheEnd  37598f290406
+#1112  Packages/CraCore/Tests/CraCoreTests/NewPanePlacementTests.swift::openLinkInSplitAddsAtTheEnd  c00ebc306fa5
+#1112  Tests/Scenarios/add-split-view-at-end.scenario  ee0d51410d07
+#1112  Tests/Scenarios/link-in-split-at-end.scenario  71a48ba59235
+#1112  Tests/StoreTests.swift::openLinkInSplitAddsAtTheEnd  28d984bd0bd8

@@ -1,0 +1,3 @@
+#1059  Packages/CraCore/Tests/CraCoreTests/EaselMakeSpaceTests.swift::theHandleShowsAtTheLeftEdgeAtAnyZoom  84781bb9e5d9
+#1059  Packages/CraCore/Tests/CraCoreTests/EaselMakeSpaceTests.swift::theLineMovesWhatItCrossesAndWhatIsBelow  9a4f288a10ac
+#1059  Tests/EaselCanvasTests.swift::makeSpace  fcae227a6113

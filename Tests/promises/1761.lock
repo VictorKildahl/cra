@@ -1,0 +1,10 @@
+#1761  Packages/CraCore/Tests/CraCoreTests/ImportedVisitHistoryTests.swift::aBareHostAndItsSlashAddUp  fea439c5ac8c
+#1761  Packages/CraCore/Tests/CraCoreTests/ImportedVisitHistoryTests.swift::aPageOnlyVisitedComesOverWithoutATypedCount  c4c8566e4a2c
+#1761  Packages/CraCore/Tests/CraCoreTests/ImportedVisitHistoryTests.swift::importingTwiceChangesNothingAndCraKeepsItsOwnCounts  3c8fa2498dee
+#1761  Packages/CraCore/Tests/CraCoreTests/ImportedVisitHistoryTests.swift::onlyWebPagesAndTheLastVisitedComeOver  2354f54fb4d7
+#1761  Packages/CraCore/Tests/CraCoreTests/ImportedVisitHistoryTests.swift::typedCompletionStillLeadsOnlyToTypedAddresses  6787b67874f5
+#1761  Packages/CraCore/Tests/CraCoreTests/WholeHistoryImportTests.swift::everyVisitedPageOfAChromiumHistoryComesOverNewestFirst  ddee94c3c98e
+#1761  Tests/Scenarios/arc-import-whole-history.scenario  50b837dfeccc
+#1761  Tests/StoreTests.swift::importBringsTypedAddresses  038172e0db30
+#1761  Tests/StoreTests.swift::importHandsTheWholeHistoryToTheEngine  e455df528993
+#1761  Tests/StoreTests.swift::zenAndFirefoxBringTypedAddresses  93c62be7572a

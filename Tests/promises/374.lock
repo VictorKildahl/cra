@@ -1,0 +1,11 @@
+#374   Packages/CraCore/Tests/CraCoreTests/ModelFixtureTests.swift::keybindingsPrioritiesLoadAsRecorded  631e5efc84d8
+#374   Packages/CraCore/Tests/CraCoreTests/ShortcutPriorityTests.swift::arcsValuesNamesAndWording  c7e33aa2e20c
+#374   Packages/CraCore/Tests/CraCoreTests/ShortcutPriorityTests.swift::defaultsAreTodaysBehaviour  2aa619dc5553
+#374   Packages/CraCore/Tests/CraCoreTests/ShortcutPriorityTests.swift::pickingAndUnpickingAPriority  deda0ebc668b
+#374   Packages/CraCore/Tests/CraCoreTests/ShortcutPriorityTests.swift::priorityRidesOnTheChords  b06d1069481d
+#374   Packages/CraCore/Tests/CraCoreTests/ShortcutPriorityTests.swift::useBothLateAnswerDropsTheOffer  aac663f3848f
+#374   Packages/CraCore/Tests/CraCoreTests/ShortcutPriorityTests.swift::useBothOfferIsForThatShortcutWhileItStands  174d275e00ec
+#374   Packages/CraCore/Tests/CraCoreTests/ShortcutPriorityTests.swift::useBothPressThePageLeftIsNotOffered  04d582b8163a
+#374   Packages/CraCore/Tests/CraCoreTests/ShortcutPriorityTests.swift::useBothTakesTheSecondPressThePageKept  34d64b82a45e
+#374   Packages/CraCore/Tests/CraCoreTests/ShortcutPriorityTests.swift::whoTakesTheKeyBeforeThePage  a10ce0dce7cf
+#374   Tests/Scenarios/shortcut-priority.scenario  30057c6eb4dd

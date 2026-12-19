@@ -1,0 +1,4 @@
+#1037  Packages/CraCore/Tests/CraCoreTests/PageViewFitTests.swift::aFillingViewIsNoMisfit  6e0189f51b9f
+#1037  Packages/CraCore/Tests/CraCoreTests/PageViewFitTests.swift::aResizedViewIsAMisfit  7afd045ef92c
+#1037  Packages/CraCore/Tests/CraCoreTests/PageViewFitTests.swift::aViewAboveItsContainerIsAMisfit  fbf44759ed39
+#1037  Tests/Scenarios/page-view-fits-card.scenario  ff52c5adc908

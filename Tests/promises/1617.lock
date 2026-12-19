@@ -1,0 +1,2 @@
+#1617  Packages/CraCore/Tests/CraCoreTests/MobileStatusBandTests.swift::theSummaryKeepsTheAppsOwnStatusBarText  7da694268d10
+#1617  iOS/CraUITests/BrowserTests.swift::testSummaryStatusBarTextFollowsItsAppearance  7e64ef817105

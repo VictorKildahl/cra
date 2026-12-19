@@ -1,0 +1,6 @@
+#757   Packages/CraCore/Tests/CraCoreTests/ModelFixtureTests.swift::importedBrowsersLoadAsRecorded  b7875048db3a
+#757   Packages/CraCore/Tests/CraCoreTests/OtherBrowserDataTests.swift::connectorsComeOnlyFromSystemFoldersAndImportedBrowsers  ee41b8746277
+#757   Packages/CraCore/Tests/CraCoreTests/OtherBrowserDataTests.swift::crasFromBeforeTheFixKeepTheirConnectors  8c3347259d0a
+#757   Packages/CraCore/Tests/CraCoreTests/OtherBrowserDataTests.swift::importListLooksOnlyAtEachBrowsersOwnFolder  b66df131ce14
+#757   Tests/ExtensionStoreMigrationTests.swift::pinnedComeOnlyFromAnImportedBrowser  b7f8251749e1
+#757   Tests/StoreTests.swift::importListReadsNothingInsideABrowsersFolder  38da5e1c72aa

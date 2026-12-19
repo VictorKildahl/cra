@@ -291,6 +291,16 @@ public struct SiteSearch: Equatable, Sendable {
     /// The scoped row's caption: "Search YouTube"; ChatGPT's row has none.
     public var rowCaption: String? { self == ChatGPTCommandBar.site ? nil : "Search \(name)" }
 
+    /// Built-in sites can search on another host (Maps on www.google.com). A Chromium keyword
+    /// like "li" isn't necessarily a hostname, so take the origin of its expanded search URL.
+    public var homeURL: String? {
+        if Self.all.contains(self) { return "https://\(host)/" }
+        guard let page = URL(string: searchURL("")), let scheme = page.scheme?.lowercased(),
+              scheme == "https" || scheme == "http", page.host?.isEmpty == false,
+              page.user == nil, page.password == nil else { return nil }
+        return URL(string: "/", relativeTo: page)?.absoluteString
+    }
+
     public func searchURL(_ query: String) -> String {
         if url.contains("{") { return ChromiumSearchEngine.expand(url, query: query) }
         let q = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)?

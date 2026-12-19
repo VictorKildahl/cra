@@ -1,0 +1,4 @@
+#1871  Packages/CraCore/Tests/CraCoreTests/LittleWindowPlacementTests.swift::eachLittleWindowOnScreenStepsTheNextDownAndRight  7bc0f2c5eca1
+#1871  Packages/CraCore/Tests/CraCoreTests/LittleWindowPlacementTests.swift::itStaysOnItsScreen  2dc1dd863dda
+#1871  Packages/CraCore/Tests/CraCoreTests/LittleWindowPlacementTests.swift::peeksAndWindowsOutOfSightDontPushItOffTheMiddle  702176c29182
+#1871  Tests/Scenarios/little-window-centred.scenario  562bdf9f9673

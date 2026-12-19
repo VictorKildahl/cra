@@ -1,0 +1,4 @@
+#451   Packages/CraCore/Tests/CraCoreTests/ContentCaptureTests.swift::optionPicksTheTitleLineItself  b348425e499d
+#451   Packages/CraCore/Tests/CraCoreTests/ContentCaptureTests.swift::optionSkipsSpecksAndThePageButNotShadowRoots  baf32437d361
+#451   Tests/CaptureOverlayTests.swift::checkOptionPicksDeeper  976a91a769a7
+#451   Tests/Scenarios/capture-pick.scenario  ba7b97eb1e40

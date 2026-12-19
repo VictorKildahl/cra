@@ -47,7 +47,7 @@ run the classes a change touches, and the whole suite in halves.
    came from an issue, an X DM, a crash report, a nightly failure or your own testing. Write the
    test first, see it fail on the unfixed code, then fix. When the bug has an issue, tag the test
    `.bug(".../issues/<n>")` (`// promise: #<n>` above a harness func or an iPhone UI test,
-   `# promise: #<n>` in a scenario) and run `scripts/promises.py --update`, so it's locked in `Tests/promises.lock`.
+   `# promise: #<n>` in a scenario) and run `scripts/promises.py --update`, so it's locked in `Tests/promises/`.
    A crash report without an issue is locked the same way under a crash ID:
    `.bug(id: "crash-<what-crashed>")`, `// promise: crash-<what-crashed>` or `# promise: crash-<what-crashed>`.
    When the decision can't be reached by a test, move it into CraCore (rule 1) or add the

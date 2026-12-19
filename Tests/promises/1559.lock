@@ -1,0 +1,3 @@
+#1559  Packages/CraCore/Tests/CraCoreTests/MCPWindowlessOptionsTests.swift::theBridgeSendsPeopleToTheAgentsSwitchWhereItIs  e33bdb5e2370
+#1559  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::aSeeThroughWindowsShadowIsDrawnOnce  4509fae32d8e
+#1559  Tests/Scenarios/window-drawn-shadow.scenario  3f8b59e9b965

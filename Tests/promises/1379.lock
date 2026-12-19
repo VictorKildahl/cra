@@ -1,0 +1,6 @@
+#1379  Packages/CraCore/Tests/CraCoreTests/ExtensionPopoverTests.swift::atTheScreensEdgeTheArrowStaysOnTheButton  b83891a8b67d
+#1379  Packages/CraCore/Tests/CraCoreTests/ExtensionPopoverTests.swift::theArrowPointsAtTheButton  a8bfb09544a9
+#1379  Packages/CraCore/Tests/CraCoreTests/ExtensionPopoverTests.swift::theOutlineHasTheArrowOnTop  b495c92588b8
+#1379  Packages/CraCore/Tests/CraCoreTests/ExtensionPopoverTests.swift::theSettingIsOffByDefault  feb820703ee4
+#1379  Tests/ExtensionPopupWindowTests.swift::showsAsAPopoverWhenAttachedToItsIcon  32337b21fbb4
+#1379  Tests/Scenarios/extension-popup-popover.scenario  07aa2eb4a142

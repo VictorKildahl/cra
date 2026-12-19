@@ -1,0 +1,4 @@
+#493   Packages/CraCore/Tests/CraCoreTests/ToolbarAutoHideTests.swift::floatsOverAPeeksPageUnderItsOwnSwitch  6e7279f4e6a7
+#493   Packages/CraCore/Tests/CraCoreTests/ToolbarAutoHideTests.swift::offByDefaultAndKeptInSettingsJSON  b5993a2c5a90
+#493   Packages/CraCore/Tests/CraCoreTests/ToolbarAutoHideTests.swift::theStripIsTheCardsTopEdge  8fb6ab623691
+#493   Tests/Scenarios/peek-toolbar-auto-hide.scenario  9c5540af6a44

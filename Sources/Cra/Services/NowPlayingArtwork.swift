@@ -5,7 +5,8 @@ import Observation
 /// The island player's artwork (Discussion #761): the picture a page's media session names, loaded through
 /// that page's own network session (DevTools' Network.loadNetworkResource, read back as a stream), so it goes
 /// where the page's own requests go: no cookies sent, the page's proxy and profile. A `data:` picture is decoded
-/// here. A WebKit page has no DevTools session: its island shows the site's icon instead. The last 24 are kept.
+/// here. A WebKit page has no DevTools session: its picture is fetched as its icon is, with no cookies (#2045,
+/// NowPlayingArtworkRoute). The last 24 are kept.
 @MainActor @Observable
 final class NowPlayingArtwork {
     static let shared = NowPlayingArtwork()
@@ -13,7 +14,7 @@ final class NowPlayingArtwork {
     /// The artwork is drawn 48 pt wide, so a Retina display wants about this many pixels.
     static let pixels = 112
     private static let limit = 24
-    private static let maxBytes = 4 << 20
+    private static let maxBytes = NowPlayingArtworkRoute.maxBytes
 
     struct Picture {
         let image: NSImage
@@ -35,15 +36,23 @@ final class NowPlayingArtwork {
 
     func load(_ url: String, through browser: CraBrowser) {
         guard pictures[url] == nil, !loading.contains(url), !failed.contains(url) else { return }
-        if url.hasPrefix("data:") { return finish(url, Self.decodeDataURL(url)) }
-        guard url.hasPrefix("https://") || url.hasPrefix("http://"), !(browser is WebKitBrowser) else {
+        let webKit = browser as? WebKitBrowser
+        let route = NowPlayingArtworkRoute.route(for: url, pageHasDevTools: webKit == nil)
+        switch route {
+        case .decode: return finish(url, Self.decodeDataURL(url))
+        case .none:
             failed.insert(url)
             return
+        case .pageNetwork, .direct: break
         }
         loading.insert(url)
-        Task { @MainActor [weak browser] in
+        Task { @MainActor [weak browser, weak webKit] in
             var data: Data?
-            if let browser { data = await Self.fetch(url, through: browser) }
+            if route == .direct, let webKit, let address = URL(string: url) {
+                data = await webKit.fetchArtwork(address)
+            } else if route == .pageNetwork, let browser {
+                data = await Self.fetch(url, through: browser)
+            }
             self.loading.remove(url)
             self.finish(url, data)
         }

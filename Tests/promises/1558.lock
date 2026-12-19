@@ -1,0 +1,4 @@
+#1558  Packages/CraCore/Tests/CraCoreTests/ExtensionStartUpPagesTests.swift::aNewExtensionsPageOpensOncePerAddress  de1f4d708ab4
+#1558  Packages/CraCore/Tests/CraCoreTests/ExtensionStartUpPagesTests.swift::aProfileThatLoadsLaterHasItsOwnTenSeconds  68b13a2e8a85
+#1558  Packages/CraCore/Tests/CraCoreTests/ExtensionStartUpPagesTests.swift::whatThePersonAsksAnExtensionForIsKept  956cf274f5f8
+#1558  Tests/Scenarios/extension-welcome-later-profile.scenario  e574829a7cda
