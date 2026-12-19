@@ -190,12 +190,17 @@ final class LittleShellView: NSView {
         onPointer?(p)
     }
 
-    /// Mirrors LittleToolbarView's layout (pill from x 83, 10pt gap, button, 7pt margin).
+    /// Mirrors LittleToolbarView's layout (Back and Forward, the pill after them, 10pt gap, button, 7pt margin).
     private func hoverTarget(x: CGFloat, y: CGFloat) -> LittleHover {
         guard y >= 8, y <= 8 + LittleMetrics.controlHeight else { return .none }
         let w = bounds.width
         let buttonLeft = w - LittleMetrics.rightMargin - openButtonWidth()
         let pillRight = buttonLeft - LittleMetrics.pillGap
+        switch LittleNavButtons.button(at: x) {
+        case .back: return .back
+        case .forward: return .forward
+        case nil: break
+        }
         if x >= LittleMetrics.pillLeft, x < pillRight {
             if showsPuzzle(), abs(x - (pillRight - 46)) <= 13 { return .puzzle }
             if abs(x - (pillRight - 15)) <= 13 { return .link }

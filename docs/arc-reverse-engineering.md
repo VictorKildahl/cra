@@ -761,6 +761,10 @@ from the focused space). That was a dark Mac: 1.174.3 draws a light strip on a l
   #2D2E3E; magnifier 13pt at x 100; URL host 13pt #A3A1A9 centred; puzzle (extensions)
   and link (copy URL) icons 16pt #6E6F80 centred 46pt / 15pt from the pill's right edge, hover
   = 26pt rounded square #413946 with a brighter glyph;
+- Cra: Back and Forward arrows (26 pt, at x 78 and 106) sit between the traffic lights and the pill, which then
+  starts at x 138 (`LittleNavButtons`). A newer Arc shows a back arrow there (side-by-side screenshot, 19 Dec 2026);
+  Forward is Cra's own, dimmed with no page ahead. Back goes where ⌘[ goes, so on the first page it closes the
+  window. Scenario `little-window-back-forward-buttons`;
 - "Open in **Victor** ⌘O | ⌄" button, 7pt from the right edge, 30pt tall, radius 7, fill
   #050625 with a 1px #1D1E37 border; "Open in" 13pt medium #828392, the space name 13pt
   bold in the target theme's light foreground (Victor → #FCEDBC), ⌘O badge 33×16 radius 4

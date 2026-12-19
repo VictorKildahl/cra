@@ -229,6 +229,23 @@ extension AppDelegate {
             CraLog.note("little puzzle point: \(Int(p.x)) \(Int(top - p.y))")
             return true
         }
+        // littleNav=<label>: whether the newest Little Window's Back and Forward arrows act now, whether a press on them
+        // would move the window, what a press there reaches, and its page's address:
+        // "little nav <label>: back=<0|1> forward=<0|1> pressMoves=<0|1> hitBack=bar hitForward=bar url=<url>".
+        if let label = dict["littleNav"] {
+            let w = littleWindows.last(where: { !$0.isPeek })
+            // &click=back|forward: a mouse up on that arrow first, through the bar's own mouseUp; the line says whether it
+            // landed (clicked=1) and what the window shows a moment later.
+            if let click = dict["click"], let w {
+                let clicked = w.debugClickNav(click == "forward" ? .forward : .back)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak w] in
+                    CraLog.note("little nav \(label): clicked=\(clicked ? 1 : 0) \(w.map { "\($0.debugNav) url=\($0.currentURL)" } ?? "closed")")
+                }
+                return true
+            }
+            CraLog.note("little nav \(label): \(w.map { "\($0.debugNav) url=\($0.currentURL)" } ?? "none")")
+            return true
+        }
         // littleEdge=point (#1698): the middle of the newest Little Window's right edge, 1 pt inside, where a press
         // resizes it, the same way: "little edge point: <x> <y>", for scenario.sh's `drag little-edge`.
         if dict["littleEdge"] != nil {

@@ -51,6 +51,25 @@ final class LittleToolbarView: NSView {
             + "labelPadlock=\(labelPadlock.isHidden ? 0 : 1) chipLeftOfAddress=\(!profileChip.isHidden && profileChip.frame.maxX <= address ? 1 : 0) "
             + "puzzleX=\(puzzle.isHidden ? "-" : "\(Int(puzzle.frame.midX))")"
     }
+    /// For `cra://debug?littleNav`: whether the Back and Forward arrows act now, and whether a press on them would move
+    /// the window instead (it must not: the mouse up would never reach them).
+    var debugNav: String {
+        let moves = [back, forward].contains { isOverControl?(NSPoint(x: $0.frame.midX, y: $0.frame.midY)) != true }
+        return "back=\(back.isEnabled ? 1 : 0) forward=\(forward.isEnabled ? 1 : 0) pressMoves=\(moves ? 1 : 0)"
+    }
+
+    /// cra://debug?littleNav=…&click=back|forward: a mouse up on that arrow's centre, through the bar's own mouseUp.
+    func debugClickNav(_ button: LittleNavButtons.Button) -> Bool {
+        layoutSubtreeIfNeeded()
+        let target = button == .back ? back : forward
+        guard let window, target.frame.width > 0 else { return false }
+        let at = convert(NSPoint(x: target.frame.midX, y: target.frame.midY), to: nil)
+        guard let up = NSEvent.mouseEvent(with: .leftMouseUp, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                          windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)
+        else { return false }
+        mouseUp(with: up)
+        return true
+    }
     /// For `cra://debug?littleGlyphs`: the weights the puzzle piece and Copy Link are drawn in (PR #1905).
     var debugGlyphs: String { "puzzle=\(puzzle.weight.rawValue) link=\(link.weight.rawValue)" }
     /// The colours the strip is drawn in, from the page's colour and the Mac's appearance.
@@ -61,6 +80,9 @@ final class LittleToolbarView: NSView {
     private let puzzle = LittleIconView(symbol: "puzzlepiece.extension", size: 15, weight: ToolbarComposition.littleWindowGlyphWeight)
     private let link = LittleIconView(symbol: "link", size: 14, weight: ToolbarComposition.littleWindowGlyphWeight)
     private let profileChip = LittleProfileChip()
+    /// Back and Forward, left of the pill (`LittleNavButtons`).
+    private let back = LittleIconView(symbol: "chevron.left", size: 14, weight: ToolbarComposition.littleWindowGlyphWeight)
+    private let forward = LittleIconView(symbol: "chevron.right", size: 14, weight: ToolbarComposition.littleWindowGlyphWeight)
     private let openButton = NSView()
     private let openPart = NSView()
     private let openLabel = NSTextField.sidebarLabel(size: 13, weight: .medium)
@@ -85,6 +107,8 @@ final class LittleToolbarView: NSView {
         pill.layer?.cornerRadius = 8
         pill.layer?.cornerCurve = .continuous
         addSubview(pill)
+        addSubview(back)
+        addSubview(forward)
         search.wantsLayer = true
         search.layer?.cornerRadius = 5
         search.layer?.cornerCurve = .continuous
@@ -128,11 +152,11 @@ final class LittleToolbarView: NSView {
     override var isFlipped: Bool { true }
 
     private func observe() {
-        let (url, hover, popupOpen, space, spaces, profile, waiting, tones, extensions, extensionsOpen) = withObservationTracking {
+        let (url, hover, popupOpen, space, spaces, profile, waiting, tones, extensions, extensionsOpen, history) = withObservationTracking {
             (state.url, state.hover, state.popupOpen, store.space(state.targetSpaceID) ?? store.focusedSpace, store.spaceOrder.count,
              // Arc's shouldShowProfileIndicators: only once there is a profile besides Default.
              store.profiles.isEmpty ? nil : store.profileName(state.profileID), state.awaitsFirstResponse,
-             state.chromeTones(store: store), state.extensionCount, state.extensionsOpen)
+             state.chromeTones(store: store), state.extensionCount, state.extensionsOpen, (state.canGoBack, state.canGoForward))
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
@@ -151,6 +175,11 @@ final class LittleToolbarView: NSView {
         puzzle.hovered = hover == .puzzle || extensionsOpen
         puzzle.isHidden = !LittleExtensionsMenu.showsButton(extensions: extensions)
         link.hovered = hover == .link
+        let backStep = LittleWindowBack.step(pageCanGoBack: history.0, hasPage: !url.isEmpty, peek: false)
+        back.isEnabled = LittleNavButtons.isEnabled(.back, back: backStep, canGoForward: history.1)
+        forward.isEnabled = LittleNavButtons.isEnabled(.forward, back: backStep, canGoForward: history.1)
+        back.hovered = hover == .back && back.isEnabled
+        forward.hovered = hover == .forward && forward.isEnabled
         profileChip.isHidden = profile == nil
         profileChip.name = profile ?? ""
         profileChip.hovered = hover == .profile
@@ -185,6 +214,8 @@ final class LittleToolbarView: NSView {
         showSecurity(insecure: isInsecure)
         puzzle.tones = tones
         link.tones = tones
+        back.tones = tones
+        forward.tones = tones
         profileChip.tones = tones
         onStrip?(tones)
     }
@@ -227,7 +258,10 @@ final class LittleToolbarView: NSView {
         divider.frame = NSRect(x: partW, y: 0, width: 1, height: ch)
         chevronPart.frame = NSRect(x: partW + 1, y: 0, width: LittleMetrics.chevronWidth, height: ch)
         chevron.frame = chevronPart.bounds
-        // The pill fills the rest from x 83.
+        let navSize = LittleNavButtons.size
+        back.frame = NSRect(x: LittleNavButtons.backLeft, y: y + (ch - navSize) / 2, width: navSize, height: navSize)
+        forward.frame = NSRect(x: LittleNavButtons.forwardLeft, y: y + (ch - navSize) / 2, width: navSize, height: navSize)
+        // The pill fills the rest, after the arrows.
         let pillW = max(0, openButton.frame.minX - LittleMetrics.pillGap - LittleMetrics.pillLeft)
         pill.frame = NSRect(x: LittleMetrics.pillLeft, y: y, width: pillW, height: ch)
         // The padlock's tile sits 4 pt in from the pill's left and top, 22 pt square.
@@ -315,7 +349,11 @@ final class LittleToolbarView: NSView {
 
     override func mouseUp(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
-        if openButton.frame.contains(p) {
+        if back.frame.contains(p) {
+            if back.isEnabled { actions.navigate(.back) }
+        } else if forward.frame.contains(p) {
+            if forward.isEnabled { actions.navigate(.forward) }
+        } else if openButton.frame.contains(p) {
             if !chevronPart.isHidden, chevronPart.frame.contains(openButton.convert(p, from: self)) { actions.togglePopup() }
             else if !state.url.isEmpty { actions.promote(nil) }
         } else if pill.frame.contains(p) {
@@ -391,10 +429,13 @@ private final class LittleIconView: NSView {
     let weight: ToolbarComposition.GlyphWeight
     var hovered = false { didSet { paint() } }
     var tones: LittleChromeTones? { didSet { paint() } }
+    /// Dimmed while it can't act (Forward with no page ahead).
+    var isEnabled = true { didSet { if isEnabled != oldValue { paint() } } }
 
     private func paint() {
         guard let tones else { return }
-        glyph.contentTintColor = NSColor(hovered ? tones.iconHot : tones.icon)
+        let tint = NSColor(hovered ? tones.iconHot : tones.icon)
+        glyph.contentTintColor = isEnabled ? tint : tint.withAlphaComponent(tint.alphaComponent * 0.35)
         layer?.backgroundColor = hovered ? NSColor(tones.iconHover).cgColor : nil
     }
 

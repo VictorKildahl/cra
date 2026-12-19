@@ -70,6 +70,37 @@ public enum LittleWindowBack {
     }
 }
 
+/// The Back and Forward arrows in a Little Window's strip, between the traffic lights (x 17/39/61) and
+/// the address pill, which starts after them. Arc's Little Arc shows a back arrow there; Cra shows
+/// Forward beside it too, dimmed while the page has nothing ahead. Back goes where ⌘[ goes
+/// (`LittleWindowBack`: the page's history, else the window closes); Forward where ⌘] goes.
+public enum LittleNavButtons {
+    public enum Button: Equatable, Sendable { case back, forward }
+
+    /// Each arrow's square, as the pill's other icons (26 pt, the strip's 30 pt controls 2 pt in).
+    public static let size: CGFloat = 26
+    public static let backLeft: CGFloat = 78
+    public static let forwardLeft: CGFloat = backLeft + size + 2
+    /// Where the address pill starts, 6 pt clear of Forward.
+    public static let pillLeft: CGFloat = forwardLeft + size + 6
+
+    /// The arrow under `x` (the strip's own coordinates), nil between or beside them.
+    public static func button(at x: CGFloat) -> Button? {
+        if x >= backLeft, x < backLeft + size { return .back }
+        if x >= forwardLeft, x < forwardLeft + size { return .forward }
+        return nil
+    }
+
+    /// Whether `button` does something now: Back whenever ⌘[ would (going back or closing the window),
+    /// Forward only with a page ahead.
+    public static func isEnabled(_ button: Button, back: LittleWindowBack.Step, canGoForward: Bool) -> Bool {
+        switch button {
+        case .back: back != .none
+        case .forward: canGoForward
+        }
+    }
+}
+
 /// A two-finger swipe over a Little Window's address bar (GitHub #495, bensk). The bar isn't the
 /// page, so Chromium's history swipe never sees it; this one goes where Back and Forward go
 /// (Back on the first page closes the window, `LittleWindowBack`) when the fingers let go far enough
