@@ -409,7 +409,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             window.isOpaque = false
             window.backgroundColor = .clear
             window.hasShadow = false
-            let bar = PeekBarView(state: state)
+            let bar = PeekBarView(state: state, store: store)
             bar.onBack = { [weak self] in self?.browser?.goBack() }
             bar.onForward = { [weak self] in self?.browser?.goForward() }
             bar.onReload = { [weak self] in

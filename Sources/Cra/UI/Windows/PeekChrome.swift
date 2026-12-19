@@ -13,13 +13,15 @@ final class PeekBarView: NSView {
     var onCopy: () -> Void = {}
 
     private let state: LittleWindowState
+    private let store: SidebarStore
     private let back = ToolbarGlyphButton()
     private let forward = ToolbarGlyphButton()
     private let reload = ToolbarGlyphButton()
     private let url = ToolbarURLButton()
 
-    init(state: LittleWindowState) {
+    init(state: LittleWindowState, store: SidebarStore) {
         self.state = state
+        self.store = store
         super.init(frame: .zero)
         wantsLayer = true
         for b in [back, forward, reload] { addSubview(b) }
@@ -40,18 +42,30 @@ final class PeekBarView: NSView {
     private struct Shown: Equatable {
         var url = "", themeColor = ""
         var canGoBack = false, canGoForward = false, isLoading = false
+        /// Settings ▸ Design ▸ Address bar ▸ "Address position".
+        var alignment = AddressAlignment.center
     }
 
     private func observe() {
-        observeChanges(of: { [weak state] in
-            state.map { Shown(url: $0.url, themeColor: $0.themeColor, canGoBack: $0.canGoBack, canGoForward: $0.canGoForward, isLoading: $0.isLoading) }
+        observeChanges(of: { [weak state, weak store] in
+            state.map { Shown(url: $0.url, themeColor: $0.themeColor, canGoBack: $0.canGoBack, canGoForward: $0.canGoForward, isLoading: $0.isLoading,
+                              alignment: store?.settings.addressAlignment ?? .center) }
         }, apply: { [weak self] shown in
             if let shown { self?.apply(shown) }
         })
     }
 
     /// PaneToolbarView's colours for a page card: the page's report, else white.
+    private var alignment = AddressAlignment.center
+
+    /// For `cra://debug?littleAddress`: "left <x> centre <offset> of <bar width>", the address against the card's middle.
+    var debugAddressPlace: String {
+        layoutSubtreeIfNeeded()
+        return "left \(Int(url.frame.minX.rounded())) centre \(Int((url.frame.midX - bounds.midX).rounded())) of \(Int(bounds.width.rounded()))"
+    }
+
     private func apply(_ state: Shown) {
+        alignment = state.alignment
         let hex = ToolbarColor.hex(reported: state.themeColor, remembered: nil)
         let light = (hex.flatMap(HexColor.luminance) ?? 1) > 0.6
         let fill = hex.map { NSColor(hex: $0) } ?? .white
@@ -82,10 +96,11 @@ final class PeekBarView: NSView {
             b.frame = NSRect(x: x, y: (h - 26) / 2, width: b.width, height: 26)
             x += b.width
         }
-        // Centred on the card, clear of the buttons on either side.
+        // Centred on the card, clear of the buttons on either side; or after them ("Address position").
         let room = max(0, bounds.width - 2 * (x + 6 + 8))
         let uw = min(url.idealWidth, room)
-        url.frame = NSRect(x: (bounds.width - uw) / 2, y: (h - 28) / 2, width: uw, height: 28)
+        let ux = alignment.x(width: uw, middle: bounds.width / 2, lo: x + 6 + 8, hi: bounds.width - (x + 6 + 8))
+        url.frame = NSRect(x: ux, y: (h - 28) / 2, width: uw, height: 28)
     }
 }
 

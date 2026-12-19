@@ -107,6 +107,31 @@ extension SettingsArt {
     }
 
     /// Show full URL (Arc's Advanced switch, with the toolbar on): the address with its whole path, not only the site.
+    /// Address position: the toolbar's address in the middle of the bar, or at its left after the buttons.
+    static func addressPosition(_ alignment: AddressAlignment) -> some View {
+        let t = ArtTint.sky
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t) {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 1.4) {
+                        Capsule().fill(Color.black.opacity(0.55)).frame(width: 9, height: 1.8)
+                        Capsule().fill(Color.black.opacity(0.25)).frame(width: 7, height: 1.8)
+                    }
+                    .padding(.horizontal, 2)
+                    .frame(height: 5)
+                    .background(RoundedRectangle(cornerRadius: 1.4, style: .continuous).fill(ArtTint.faint))
+                    .frame(maxWidth: .infinity, alignment: alignment == .center ? .center : .leading)
+                    .padding(.horizontal, 2.5)
+                    .frame(height: 8)
+                    Rectangle().fill(Color.black.opacity(0.1)).frame(height: 0.6)
+                    ArtLines(count: 4, width: 34).padding(.leading, 4).padding(.top, 4)
+                }
+                .frame(width: 50, height: 42, alignment: .topLeading)
+            }
+            .at(9, 5)
+        }
+    }
+
     static var toolbarFullURL: some View {
         let t = ArtTint.mint
         return ArtCanvas(tint: t) {

@@ -1047,6 +1047,9 @@ public struct AppSettings: Codable, Equatable {
     /// Chrome's; asked on X, Victor 5 Dec 2026), off by default: ⌘L and a click on the toolbar's address edit it where it
     /// is, the suggestions under it (`ToolbarAddressPanel`). Off is Arc's centred command bar.
     public var suggestionsUnderToolbarAddress: Bool = false
+    /// Settings ▸ Design ▸ Address bar ▸ "Address position", not in Arc: where the toolbar's, a Little Window's and a
+    /// Peek's address sits. Centre is Arc's; left keeps it where an edit in place starts (`AddressAlignment`).
+    public var addressAlignment: AddressAlignment = .center
     /// Settings ▸ General ▸ Address bar ▸ "Show the Reader button" (#1253), off by default as Arc has no Reader on the
     /// Mac: Reader's button in the toolbar, after the Extensions button, and in the sidebar's URL field
     /// (`ToolbarComposition.ReaderButton.shown`). ⌥⌘R, View ▸ Show Reader and the command bar open Reader either way.
@@ -1614,6 +1617,7 @@ extension AppSettings {
         commandBarSiteColor = try c.decodeIfPresent(Bool.self, forKey: .commandBarSiteColor) ?? false
         editAddressInPlace = try c.decodeIfPresent(Bool.self, forKey: .editAddressInPlace) ?? false
         suggestionsUnderToolbarAddress = try c.decodeIfPresent(Bool.self, forKey: .suggestionsUnderToolbarAddress) ?? false
+        addressAlignment = (try? c.decodeIfPresent(AddressAlignment.self, forKey: .addressAlignment)) ?? .center
         showReaderButton = try c.decodeIfPresent(Bool.self, forKey: .showReaderButton) ?? false
         showSpaceHeaderOnSingleSpace = try c.decodeIfPresent(Bool.self, forKey: .showSpaceHeaderOnSingleSpace) ?? true
         showSpaceHeader = (try? c.decodeIfPresent(Bool.self, forKey: .showSpaceHeader)) ?? true

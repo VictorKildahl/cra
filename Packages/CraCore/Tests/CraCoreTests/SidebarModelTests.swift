@@ -262,6 +262,18 @@ struct SidebarModelTests {
         #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings)).toolbarShowsFullURL)
     }
 
+    /// The address sits centred, Arc's, unless Settings ▸ Design ▸ Address bar puts it on the left.
+    @Test func addressIsCentredUnlessAsked() throws {
+        #expect(AppSettings().addressAlignment == .center, "Arc's default")
+        let decode = { (json: String) in try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8)) }
+        #expect(try decode("{}").addressAlignment == .center, "settings from before the option keep Arc's default")
+        #expect(try decode(#"{"addressAlignment": "leading"}"#).addressAlignment == .leading)
+        #expect(try decode(#"{"addressAlignment": "right"}"#).addressAlignment == .center, "an unknown value keeps the default")
+        var settings = AppSettings()
+        settings.addressAlignment = .leading
+        #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings)).addressAlignment == .leading)
+    }
+
     @Test func littleWindowSwitchIsTheDefaultDestination() {
         var settings = AppSettings()
         #expect(settings.openExternalLinksInLittleWindow)

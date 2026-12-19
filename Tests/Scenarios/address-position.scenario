@@ -1,0 +1,50 @@
+# Settings ▸ Design ▸ Address bar ▸ "Address position" (not in Arc, which centres it): the toolbar's, a Little Window's
+# and a Peek's address centred or on the left. Centred, an edit in place widens the toolbar's address about the bar's
+# middle to show the whole URL; on the left it starts where the address is, so a click to edit it doesn't move it.
+# The rules are ToolbarAddressPlacementTests and AddressAlignmentTests.
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "editAddressInPlace": true, "peekInEveryTab": true, "defaultLinkDestination": {"littleWindow": {}}}
+wait 2
+cra://open?url=${PAGE}?n=a-longer-query
+wait 3
+# Centred (the default): on the bar's middle at rest and while edited, the edit wider than the host.
+cra://debug?toolbarAddressEdit=centre
+expect-log toolbar address centre: centre 0 of [0-9]+$
+cra://debug?toolbarAddressEdit=click
+expect-log toolbar address click: editing http://127\.0\.0\.1:[0-9]+/page\.html\?n=a-longer-query, wide, command bar closed
+cra://debug?toolbarAddressEdit=centre
+expect-log toolbar address centre: centre 0 of [0-9]+$
+cra://debug?toolbarAddressEdit=escape:x
+# On the left: the same start at rest and while edited.
+cra://debug?addressAlignment=leading
+wait 1
+cra://debug?toolbarAddressEdit=left
+expect-log toolbar address left: left 1[0-9][0-9]$
+cra://debug?toolbarAddressEdit=centre
+expect-log toolbar address centre: centre -[0-9]+ of [0-9]+$
+cra://debug?toolbarAddressEdit=click
+expect-log toolbar address click: editing .*n=a-longer-query, wide, command bar closed
+cra://debug?toolbarAddressEdit=left
+expect-log toolbar address left: left 1[0-9][0-9]$
+cra://debug?toolbarAddressEdit=escape:x
+# A Peek from the page: its address after the back, forward and reload buttons.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek'))","userGesture":true}
+wait 4
+cra://debug?littleAddress=peek-left
+expect-log little address peek-left: peek left 1[23][0-9] centre -[0-9]+ of
+cra://debug?addressAlignment=center
+wait 1
+cra://debug?littleAddress=peek-centre
+expect-log little address peek-centre: peek left [0-9]+ centre 0 of
+cra://debug?peekClose=done&attempt=closeButton
+wait 2
+# A Little Window: the host centred in the pill, or after the magnifier on the left.
+cra://debug?externalURL=${PAGE}?n=little
+wait 4
+cra://debug?littleAddress=little-centre
+expect-log little address little-centre: little text ([4-9][0-9]|[1-9][0-9]{2}) of
+cra://debug?addressAlignment=leading
+wait 1
+cra://debug?littleAddress=little-left
+expect-log little address little-left: little text 34 of

@@ -8,7 +8,27 @@ public enum ToolbarAddressPlacement {
     /// The address's left edge in the bar's coordinates. `leftEnd` and `rightStart`: where the button groups end and
     /// start; `width`: the address's, at most the room between them less `gap` each side.
     public static func x(width: CGFloat, barWidth: CGFloat, leftEnd: CGFloat, rightStart: CGFloat, gap: CGFloat) -> CGFloat {
-        let lowest = leftEnd + gap, highest = rightStart - gap - width
-        return max(lowest, min((barWidth - width) / 2, highest))
+        AddressAlignment.center.x(width: width, middle: barWidth / 2, lo: leftEnd + gap, hi: rightStart - gap)
+    }
+
+    /// The normal bar's address frame across the bar: `shown`, its width at rest; `full`, its width with the whole URL in
+    /// the field an edit in place opens; `leftEnd` and `rightStart`, where the room between the button groups starts and
+    /// ends. Edited, it takes the room 8 pt in from the groups (Arc's developer field's lead); at rest it keeps 14 pt clear
+    /// (Spacer(min 8) plus the HStack's 6). On the left it starts where the edit starts, so a click to edit doesn't move
+    /// it; centred, the edit widens it about where it sits to show the whole URL, no further than that room.
+    public static func frame(shown: CGFloat, full: CGFloat, editing: Bool, barWidth: CGFloat, leftEnd: CGFloat, rightStart: CGFloat,
+                             alignment: AddressAlignment) -> (x: CGFloat, width: CGFloat) {
+        let edge: CGFloat = 8, rest: CGFloat = 8 + 6
+        let wide = max(0, rightStart - leftEnd - 2 * edge)
+        switch (alignment, editing) {
+        case (.leading, true): return (leftEnd + edge, wide)
+        case (.leading, false): return (leftEnd + edge, min(shown, wide))
+        case (.center, false):
+            let w = min(shown, max(0, rightStart - leftEnd - 2 * rest))
+            return (x(width: w, barWidth: barWidth, leftEnd: leftEnd, rightStart: rightStart, gap: rest), w)
+        case (.center, true):
+            let w = min(max(shown, full), wide)
+            return (x(width: w, barWidth: barWidth, leftEnd: leftEnd, rightStart: rightStart, gap: edge), w)
+        }
     }
 }

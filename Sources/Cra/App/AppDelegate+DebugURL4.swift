@@ -694,6 +694,16 @@ extension AppDelegate {
             PictureInPictureChrome.shared.debugPinchCorner(corner); return true
         }
         if let steps = dict["pipPinch"] { PictureInPictureChrome.shared.debugPinch(steps.split(separator: ",").compactMap { Double($0) }.map { CGFloat($0) }); return true }
+        // littleAddress=<label> ("Address position"): each Little Window's and Peek's address, "little <readout>" or
+        // "peek <readout>" (LittleToolbarView.debugAddressPlace, PeekBarView.debugAddressPlace).
+        if let label = dict["littleAddress"] {
+            for w in littleWindows {
+                let place = (w.shell.toolbarHost as? LittleToolbarView).map { "little " + $0.debugAddressPlace }
+                    ?? (w.shell.toolbarHost as? PeekBarView).map { "peek " + $0.debugAddressPlace } ?? "none"
+                CraLog.note("little address \(label): \(place)")
+            }
+            return true
+        }
         // peekShown=<label>: the page behind a Peek in each window, faded and drawn back or whole (PR #221).
         if let label = dict["peekShown"] {
             for m in mainWindows { NSLog("Cra peek shown %@: %@", label, m.peekBackdropShown()) }
