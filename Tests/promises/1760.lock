@@ -1,0 +1,3 @@
+#1760  Packages/CraCore/Tests/CraCoreTests/SidebarDragStillTests.swift::noRowTakesTheHoverUnderADrag  1647314ef094
+#1760  Packages/CraCore/Tests/CraCoreTests/SidebarDragStillTests.swift::theRowsBesideArcsLineStayInPlace  5732a9742c15
+#1760  Tests/Scenarios/sidebar-drag-rows-still.scenario  f96e4ee7bd19

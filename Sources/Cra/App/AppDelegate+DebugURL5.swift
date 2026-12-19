@@ -515,6 +515,23 @@ extension AppDelegate {
                     }
                 }
             }
+            // nowPlaying=volume: drive the visible controls through AppKit and read the player model after the action.
+            if op == "volume" {
+                let controls = (main.shell.sidebarHost.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityProtocol }
+                if let button = controls.first(where: { $0.accessibilityRole() == .button && $0.accessibilityLabel() == "Adjust Tab Volume" }),
+                   dict["action"] == "press" {
+                    CraLog.note("player volume\(label) press=\(button.accessibilityPerformPress())")
+                } else if let slider = controls.first(where: { $0.accessibilityRole() == .slider && $0.accessibilityLabel() == "Volume" }) {
+                    switch dict["action"] {
+                    case "up": _ = slider.accessibilityPerformIncrement()
+                    case "down": _ = slider.accessibilityPerformDecrement()
+                    default: if let value = dict["value"].flatMap(Double.init) { slider.setAccessibilityValue(NSNumber(value: value)) }
+                    }
+                    let level = slider.accessibilityValueDescription() ?? "?"
+                    CraLog.note(String(format: "player volume%@ slider=%@ tab=%.2f", label, level, np.entries.last?.volume ?? -1))
+                } else { CraLog.note("player volume: no control") }
+                return true
+            }
             // watch=<seconds>: every change in the cards as drawn over that time, read every 10 ms, then "… watch done":
             // "Cra nowPlaying[<label>] watch cards=<n> <front card> at=<ms>ms". A card that comes and goes between two
             // commands (the command file is read every 0.15 s) shows here: the one a tab left playing showed until its
@@ -1109,9 +1126,17 @@ extension AppDelegate {
             }
             if let down = event(.leftMouseDown) { receiver.mouseDown(with: down) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                // The glyph's ink on a line of its own (#1750: nearly opaque while held).
+                func ink() -> String {
+                    (t.view as? SidebarGlyphButton)?.debugGlyphInk ?? (t.view as? LibraryButtonView)?.debugGlyphInk ?? "-"
+                }
                 CraLog.note("button press \(name) held: " + t.readout())
+                CraLog.note("button press \(name) ink held: \(ink())")
                 if let up = event(.leftMouseUp) { receiver.mouseUp(with: up) }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { CraLog.note("button press \(name) let go: " + t.readout()) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    CraLog.note("button press \(name) let go: " + t.readout())
+                    CraLog.note("button press \(name) ink let go: \(ink())")
+                }
             }
             return true
         }

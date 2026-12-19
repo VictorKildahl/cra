@@ -1,0 +1,7 @@
+#1203  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::anySiteMovesToSafarisEngineAndBack  c778b7d4a1b4
+#1203  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::everyWebPageHasTheSwitch  b6543a343d40
+#1203  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::settingsListsTheChosenSites  65db002e7a68
+#1203  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::theCommandIsTheSwitch  0ea2a68b2857
+#1203  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::theServicesListStillWins  799ad30ec6a3
+#1203  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::theSwitchSaysWhatDoesntCarryOver  86a2c814ed80
+#1203  Tests/Scenarios/site-engine.scenario  9b92f0b3951e

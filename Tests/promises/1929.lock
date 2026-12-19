@@ -1,0 +1,3 @@
+#1929  Packages/CraCore/Tests/CraCoreTests/TidyTabsTests.swift::aNameInsideAnExistingGroupsNameJoinsIt  0489073f8dfa
+#1929  Packages/CraCore/Tests/CraCoreTests/TidyTabsTests.swift::aNameThatFitsTwoGroupsMakesItsOwn  6693585c667c
+#1929  Tests/Scenarios/tidy-tabs-joins-similar-group.scenario  471c78507b27

@@ -1,0 +1,9 @@
+#85    Packages/CraCore/Tests/CraCoreTests/FolderPeekTests.swift::closingAFolderKeepsOnlyTheOpenTab  d8fed1fd838b
+#85    Packages/CraCore/Tests/CraCoreTests/FolderPeekTests.swift::closingATabDropsItFromEveryPeek  ec91340a5580
+#85    Packages/CraCore/Tests/CraCoreTests/FolderPeekTests.swift::listedRowsFollowTheSidebarAndSkipTabsThatLeft  225937730d3a
+#85    Packages/CraCore/Tests/CraCoreTests/FolderPeekTests.swift::openingATabInClosedFoldersPeeksItUnderTheOutermost  1350dd0a01f0
+#85    Packages/CraCore/Tests/CraCoreTests/FolderPeekTests.swift::openingATabInOpenFoldersPeeksNothing  b31730025693
+#85    Packages/CraCore/Tests/CraCoreTests/FolderPeekTests.swift::openingTheFolderDropsItsPeekClosingKeepsTheOpenTab  d89a10784f95
+#85    Packages/CraCore/Tests/CraCoreTests/FolderPeekTests.swift::outermostClosedFolderHostsTheTab  8a27ba632a92
+#85    Packages/CraCore/Tests/CraCoreTests/KeyChordTests.swift::commandReturn  8915403f4ea9
+#85    Tests/StoreTests.swift::folderPeek  881cfa7358e9

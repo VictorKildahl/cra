@@ -1,0 +1,12 @@
+#178   Packages/CraCore/Tests/CraCoreTests/ShippedWindowsTests.swift::anAutoSpaceRingsTheFocusedPaneInOneColour  8b1715afe8fe
+#178   Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::anEmptyPaneHasGreyedNavigationAndClose  a4a18af791fa
+#178   Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::anUnfocusedPaneShowsOnlyTheEssentials  3385f4080393
+#178   Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::hoverChangesNothingOutsideASplit  57223bed474f
+#178   Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::hoveringAnUnfocusedPaneRevealsItsControls  fc9e5d65b314
+#178   Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theFocusedPaneHasEverythingButTheToggleAndSplitView  fcfbb7d66933
+#178   Packages/CraCore/Tests/CraCoreTests/ToolbarExtensionFitTests.swift::aShortAddressNeverCostsTheSliders  0707b2c34d24
+#178   Packages/CraCore/Tests/CraCoreTests/ToolbarExtensionFitTests.swift::everythingStaysWhileTheAddressFits  26ae324e1a1c
+#178   Packages/CraCore/Tests/CraCoreTests/ToolbarExtensionFitTests.swift::missingButtonsAreNotHidden  707555c4dc46
+#178   Packages/CraCore/Tests/CraCoreTests/ToolbarExtensionFitTests.swift::pinsGoBeforeRefresh  f9abe9cd9c7f
+#178   Packages/CraCore/Tests/CraCoreTests/ToolbarExtensionFitTests.swift::refreshGoesOnceThePinsAreNotEnough  e723177218d9
+#178   Packages/CraCore/Tests/CraCoreTests/ToolbarExtensionFitTests.swift::theSlidersGoOnlyWhenTheAddressWouldBeSqueezed  e8aec2739640

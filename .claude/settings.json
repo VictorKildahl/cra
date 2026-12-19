@@ -20,7 +20,7 @@
             "type": "command",
             "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/check-promises-hook.sh",
             "timeout": 30,
-            "statusMessage": "Checking shipped-issue tests against Tests/promises.lock"
+            "statusMessage": "Checking shipped-issue tests against Tests/promises/"
           }
         ]
       }

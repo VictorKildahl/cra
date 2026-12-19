@@ -1,0 +1,4 @@
+#1022  Packages/CraCore/Tests/CraCoreTests/ScrollGestureAxisTests.swift::aDownwardGestureStaysWithTheList  8786d8af59ee
+#1022  Packages/CraCore/Tests/CraCoreTests/ScrollGestureAxisTests.swift::aMouseWheelGoesEventByEvent  675b3bff94a9
+#1022  Packages/CraCore/Tests/CraCoreTests/ScrollGestureAxisTests.swift::aSidewaysGestureGoesOnWholeMomentumIncluded  fd707a25ad66
+#1022  Tests/Scenarios/spaces-strip-swipe.scenario  c3fc5ef8ee5a

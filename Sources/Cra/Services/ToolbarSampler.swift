@@ -27,7 +27,7 @@ enum ToolbarSampler {
             DispatchQueue.global(qos: .utility).async {
                 let read = (try? JSONSerialization.jsonObject(with: Data(shot.utf8)) as? [String: Any])
                     .flatMap { $0["data"] as? String }.flatMap { Data(base64Encoded: $0) }
-                    .flatMap { corner(of: $0, scale: scale, scrollbarWidth: scrollbar, canvas: canvas) }
+                    .flatMap { decode(png: $0, scale: scale, scrollbarWidth: scrollbar, canvas: canvas) }
                 guard let read else { DispatchQueue.main.async { MainActor.assumeIsolated { completion(nil) } }; return }
                 let hex = read.hex
                 DispatchQueue.main.async {
@@ -64,11 +64,12 @@ enum ToolbarSampler {
 
     /// The corner's colour, and whether the capture holds anything besides the canvas (ToolbarSample.onlyCanvas, #1704),
     /// read from a 160 × 100 grid of the capture's own pixels (nearest-neighbour: no blending, so a blank frame's copy is
-    /// exactly the canvas, edges included).
-    nonisolated private static func corner(of png: Data, scale: Double, scrollbarWidth: Double, canvas: String) -> (hex: String, painted: Bool)? {
+    /// exactly the canvas, edges included). Skips the full-frame grid when the corner is not the canvas colour.
+    nonisolated static func decode(png: Data, scale: Double, scrollbarWidth: Double, canvas: String) -> (hex: String, painted: Bool)? {
         guard let source = CGImageSourceCreateWithData(png as CFData, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCache: false] as CFDictionary),
               let hex = corner(of: image, scale: scale, scrollbarWidth: scrollbarWidth) else { return nil }
+        guard hex.caseInsensitiveCompare(canvas) == .orderedSame else { return (hex, true) }
         let w = 160, h = 100
         guard let srgb = CGColorSpace(name: CGColorSpace.sRGB),
               let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: srgb,

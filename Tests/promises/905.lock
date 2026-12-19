@@ -1,0 +1,4 @@
+#905   Packages/CraCore/Tests/CraCoreTests/PasswordManagerPageTests.swift::opensOnTheSitesLogins  f9184a8bd615
+#905   Packages/CraCore/Tests/CraCoreTests/PasswordManagerPageTests.swift::otherwiseTheWholeList  46c09f5d8a0a
+#905   Tests/KeyBindingsTests.swift::openPasswordsKey  91ee4607ffe9
+#905   Tests/Scenarios/open-passwords.scenario  d1d0ce2cf957

@@ -304,7 +304,7 @@ instead of waiting for CEF's branches.
   18 of the 28 `scripts/cef-patches` change Chrome's own code (extensions, fingerprinting, speech,
   translate, the keychain, freezing) and come along; about 10 fix CEF itself (popups, downloads
   without a CEF browser, audible state, Cra.* DevTools methods) and become the layer's own code.
-- **Acceptance**: `scripts/test.sh`, every scenario and `Tests/promises.lock` on the new build.
+- **Acceptance**: `scripts/test.sh`, every scenario and `Tests/promises/` on the new build.
 - **First step**: a one- to two-day spike, a bare host app on the Chrome framework that loads a page
   in two profiles, takes a popup as a Cra tab, shows an extension popup and quits cleanly. Go or no-go
   from that, before any migration.

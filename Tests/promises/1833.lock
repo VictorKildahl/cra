@@ -1,0 +1,4 @@
+#1833  Packages/CraCore/Tests/CraCoreTests/MCPAgentWorkingTests.swift::ephemeralPerCallDisconnectsLingerFaceCardAndNameWithoutBlinking  61e6760ed2a3
+#1833  Packages/CraCore/Tests/CraCoreTests/MCPAgentWorkingTests.swift::explicitTakeOverAndForgetClearLingeringEphemeralSessionsImmediately  918c52c25309
+#1833  Packages/CraCore/Tests/CraCoreTests/MCPAgentWorkingTests.swift::multiAgentSameTabIsolationAndSweepPruning  04ebd85e9d22
+#1833  Packages/CraCore/Tests/CraCoreTests/MCPAgentWorkingTests.swift::naturalDisconnectImmediatelyClearsDestroyedWindowlessTabs  643ef4536266

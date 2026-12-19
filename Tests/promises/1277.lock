@@ -1,0 +1,3 @@
+#1277  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::theOutlineCanBeTurnedOff  695ffaaacfdc
+#1277  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::theSwitchIsOnByDefaultAndOlderSettingsKeepTheLine  fb3cdaa811c0
+#1277  Tests/Scenarios/floating-sidebar-outline-off.scenario  1599e6b8c413

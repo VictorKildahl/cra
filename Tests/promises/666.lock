@@ -1,0 +1,5 @@
+#666   Packages/CraCore/Tests/CraCoreTests/ProfileNamesTests.swift::aRenameIsTrimmedAndNeverEmpty  a39efd93ca0c
+#666   Packages/CraCore/Tests/CraCoreTests/ProfileNamesTests.swift::chromiumGetsTheSameName  5df19de3a607
+#666   Packages/CraCore/Tests/CraCoreTests/ProfileNamesTests.swift::defaultHasANameOfItsOwn  e0de71ee2e1b
+#666   Packages/CraCore/Tests/CraCoreTests/ProfileNamesTests.swift::sidebarKeepsDefaultsName  a5ee177c86bd
+#666   Tests/Scenarios/profile-names.scenario  d12822edd448

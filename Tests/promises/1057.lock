@@ -1,0 +1,4 @@
+#1057  Packages/CraCore/Tests/CraCoreTests/ProfileSearchEngineTests.swift::aProfileThatHasntLoadedReadsItsFile  16a17027d142
+#1057  Packages/CraCore/Tests/CraCoreTests/ProfileSearchEngineTests.swift::aProfileThatRanBeforeReadsItsMirroredDefault  18484c1f9cab
+#1057  Packages/CraCore/Tests/CraCoreTests/ProfileSearchEngineTests.swift::onlyDefaultsPickMovesTheAppSetting  e0a8d5c132a0
+#1057  Tests/Scenarios/profile-search-engine.scenario  ac0a11cf0e64

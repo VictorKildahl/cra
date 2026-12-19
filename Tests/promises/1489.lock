@@ -1,0 +1,3 @@
+#1489  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::aLongAddressFadesBeforeTheButtons  d366638bf17e
+#1489  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::aShortAddressHasNoFade  80993d10079f
+#1489  Tests/Scenarios/sidebar-address-fade.scenario  ba00bb9d0a5c

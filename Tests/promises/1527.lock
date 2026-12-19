@@ -1,0 +1,3 @@
+#1527  Packages/CraCore/Tests/CraCoreTests/FolderPreviewPresenceTests.swift::aPreviewStillHangingFromAHiddenSidebarIsTakenAway  82e79dd2decf
+#1527  Packages/CraCore/Tests/CraCoreTests/FolderPreviewPresenceTests.swift::offScreenItGoesWithoutAFade  7b134ee4c8a2
+#1527  Tests/Scenarios/folder-preview-floating-hide.scenario  27538f7b7b26

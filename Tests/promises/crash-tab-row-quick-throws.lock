@@ -1,0 +1,2 @@
+crash-tab-row-quick-throws Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aCardLeavesTheRowByItsIDWhateverLandedBeforeIt  a0adfcb94778
+crash-tab-row-quick-throws Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aFlyingCardCantBeThrownTwice  550985764a2d

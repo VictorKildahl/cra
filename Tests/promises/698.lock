@@ -1,0 +1,5 @@
+#698   Packages/CraCore/Tests/CraCoreTests/MissionControlCoverageTests.swift::anOrdinaryDesktopIsNotMissionControl  54fbbc67a9d0
+#698   Packages/CraCore/Tests/CraCoreTests/MissionControlCoverageTests.swift::anotherDesktopIsOutOfSightAfterTheSettleTime  b450b69a2064
+#698   Packages/CraCore/Tests/CraCoreTests/MissionControlCoverageTests.swift::missionControlComingUpLateStillHoldsTheVideo  4331e58b0c8a
+#698   Packages/CraCore/Tests/CraCoreTests/MissionControlCoverageTests.swift::missionControlIsUp  f989393bf830
+#698   Tests/Scenarios/pip-mission-control.scenario  c7fc5eb19853

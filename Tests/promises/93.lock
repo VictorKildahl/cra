@@ -1,0 +1,10 @@
+#93    Packages/CraCore/Tests/CraCoreTests/WheelSpaceSwitchTests.swift::aFlickSwitches  9a08a5bcb84b
+#93    Packages/CraCore/Tests/CraCoreTests/WheelSpaceSwitchTests.swift::aPauseForgets  db51661cda31
+#93    Packages/CraCore/Tests/CraCoreTests/WheelSpaceSwitchTests.swift::aTurnCancelsOut  ceae2e8e3adf
+#93    Packages/CraCore/Tests/CraCoreTests/WheelSpaceSwitchTests.swift::coolsDownAfterASwitch  ad96a1e74d39
+#93    Packages/CraCore/Tests/CraCoreTests/WheelSpaceSwitchTests.swift::directionFollowsTheSwipe  97f5e60f59ad
+#93    Packages/CraCore/Tests/CraCoreTests/WheelSpaceSwitchTests.swift::naturalScrollingPagesTheSameWay  e995be70a20f
+#93    Packages/CraCore/Tests/CraCoreTests/WheelSpaceSwitchTests.swift::oneSlowNotchDoesNothing  cf9da6771638
+#93    Packages/CraCore/Tests/CraCoreTests/WheelSpaceSwitchTests.swift::pagesLikeASwipeWithoutWrapping  b13c899ca70e
+#93    Packages/CraCore/Tests/CraCoreTests/WheelSpaceSwitchTests.swift::sidewaysDeltaOfZeroIsIgnored  0895de69c11e
+#93    Packages/CraCore/Tests/CraCoreTests/WheelSpaceSwitchTests.swift::theCooldownDropsWhatItSees  7bbdde00bed3

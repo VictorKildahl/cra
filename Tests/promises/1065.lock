@@ -1,0 +1,4 @@
+#1065  Packages/CraCore/Tests/CraCoreTests/CrxPackageTests.swift::aCurrentPackageGoesToChrome  a804b5d9c526
+#1065  Packages/CraCore/Tests/CraCoreTests/CrxPackageTests.swift::anOldPackageOrAnotherFileSaysWhy  bb9d52c9e761
+#1065  Tests/Scenarios/extension-crx-drop-mv2.scenario  0ccc057bbaf6
+#1065  Tests/Scenarios/extension-crx-settings.scenario  ce40afb6de49

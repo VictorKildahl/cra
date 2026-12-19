@@ -1,0 +1,6 @@
+#608   Packages/CraCore/Tests/CraCoreTests/LibraryGlyphMotionTests.swift::dotAndTriangleAreSwappedPartWay  d115ea9cbacc
+#608   Packages/CraCore/Tests/CraCoreTests/LibraryGlyphMotionTests.swift::hoverLiftsAndTurnsTheStarOnArcsSpring  1eb74bce4bd0
+#608   Packages/CraCore/Tests/CraCoreTests/LibraryGlyphMotionTests.swift::leavingHalfwayTurnsBackWithoutAJump  311a3a698637
+#608   Packages/CraCore/Tests/CraCoreTests/LibraryGlyphMotionTests.swift::restsUntilHovered  02e3e1476874
+#608   Packages/CraCore/Tests/CraCoreTests/LibraryGlyphMotionTests.swift::starSinksIntoTheBoxAtRest  44dd5170a322
+#608   Tests/Scenarios/library-glyph-hover.scenario  12ab9b5104a9

@@ -1,0 +1,4 @@
+#821   Packages/CraCore/Tests/CraCoreTests/AppLinksTests.swift::aTypedAddressWhoseAppIsCraIsSearched  a6692de56b64
+#821   Packages/CraCore/Tests/CraCoreTests/AppLinksTests.swift::aWindowOpenedOnlyOnTheAppsAddressCloses  37a32911d3de
+#821   Packages/CraCore/Tests/CraCoreTests/AppLinksTests.swift::anAddressWhoseAppIsCraIsNotHandedBack  c4bfd41c035a
+#821   Tests/Scenarios/app-link-handed-back.scenario  4d32878a4552

@@ -1,0 +1,5 @@
+#677   Packages/CraCore/Tests/CraCoreTests/ArcThemeImportTests.swift::autoOnALightMacIsTheEditorsLight  2e96e2b4ed5f
+#677   Packages/CraCore/Tests/CraCoreTests/ArcThemeImportTests.swift::autoSpacesSavedBeforeKeepTheirColoursInTheDark  6a757e6f3485
+#677   Packages/CraCore/Tests/CraCoreTests/ArcThemeImportTests.swift::autoSpacesSavedWithTheLiftedLightHalfKeepTheirColours  c3f2f9cbb5be
+#677   Tests/Scenarios/auto-theme-dark-keeps-colour.scenario  70e97e843df1
+#677   Tests/Scenarios/auto-theme-light-keeps-colour.scenario  86a1ac328afa

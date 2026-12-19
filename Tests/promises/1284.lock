@@ -1,0 +1,6 @@
+#1284  Packages/CraCore/Tests/CraCoreTests/KagiSessionLinkTests.swift::aPastedSessionLinkPutsItsTokenOnKagisSearches  42a408bffaa9
+#1284  Packages/CraCore/Tests/CraCoreTests/KagiSessionLinkTests.swift::onlyKagiOffersAToken  a5133a2f29bb
+#1284  Packages/CraCore/Tests/CraCoreTests/KagiSessionLinkTests.swift::whatCountsAsALinkOrAToken  7afb2502adcb
+#1284  Packages/CraCore/Tests/CraCoreTests/MobileKagiSessionLinkTests.swift::kagiSearchesCarryTheSessionToken  6777626258a1
+#1284  Tests/Scenarios/kagi-session-link.scenario  eff70156d2d7
+#1284  iOS/CraUITests/BrowserTests.swift::testAPastedSessionLinkIsKeptAndRemoved  4d526ce13fc6

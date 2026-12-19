@@ -13,6 +13,15 @@ public enum SidebarButtonPress {
     /// How long the fill takes to shrink or grow back, and the arrow to move.
     public static let duration: Double = 0.15
 
+    /// The glyph's opacity while the button is held: nearly opaque, black on a light sidebar and white on a dark one
+    /// (#1750). Measured live in Arc 1.178.2 at 2x on Back and Reload: the ink over the fill goes from about 57 % to 92 %.
+    public static let heldGlyphOpacity: Double = 0.92
+
+    /// The glyph's opacity, `resting` as it is drawn unpressed: held, it darkens to heldGlyphOpacity, never lighter.
+    public static func glyphOpacity(resting: Double, pressed: Bool) -> Double {
+        pressed ? max(resting, heldGlyphOpacity) : resting
+    }
+
     /// Which button is held: Back and Forward move their arrow, the others keep their glyph still.
     public enum Kind: Equatable, Sendable {
         case back, forward, other

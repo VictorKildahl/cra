@@ -1,0 +1,6 @@
+#1742  Packages/CraCore/Tests/CraCoreTests/SiteControlsGlyphTests.swift::itScales  64c251e11dcb
+#1742  Packages/CraCore/Tests/CraCoreTests/SiteControlsGlyphTests.swift::theGlyphIsASixteenPointSquare  98e67e1f7a43
+#1742  Packages/CraCore/Tests/CraCoreTests/SiteControlsGlyphTests.swift::theOutlineIsASquircle  f3348332e426
+#1742  Packages/CraCore/Tests/CraCoreTests/SiteControlsGlyphTests.swift::twoSlidersWithRingKnobs  7c6d795570d8
+#1742  Tests/Scenarios/sidebar-site-controls-glyph.scenario  479f4999879d
+#1742  Tests/Scenarios/toolbar-site-controls-glyph.scenario  7d4ce4b26931

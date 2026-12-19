@@ -1,0 +1,8 @@
+#1877  Packages/CraCore/Tests/CraCoreTests/FirstLaunchIntroTests.swift::escapeFadesTheShowAndBringsTheCoverInAtOnce  67a6c2d298b9
+#1877  Packages/CraCore/Tests/CraCoreTests/FirstLaunchIntroTests.swift::introPlayedIsSavedAndStaysOnThisMac  43674a402c5c
+#1877  Packages/CraCore/Tests/CraCoreTests/FirstLaunchIntroTests.swift::playsOnlyOnTheFirstLaunchOnceWithoutReduceMotion  865268283606
+#1877  Packages/CraCore/Tests/CraCoreTests/FirstLaunchIntroTests.swift::theColoursCurlIntoTheMarkAndItLandsOnTheCoversMark  2cf6c113ce04
+#1877  Packages/CraCore/Tests/CraCoreTests/FirstLaunchIntroTests.swift::theCoversWordsComeInAfterTheMarkLandsAndItEndsByItself  81eb94c8a996
+#1877  Packages/CraCore/Tests/CraCoreTests/FirstLaunchIntroTests.swift::theFourColoursComeInOneAtATimeAndCircleTheMiddle  43800beaabc8
+#1877  Tests/Scenarios/first-launch-intro-skip.scenario  4a8e3ae81b52
+#1877  Tests/Scenarios/first-launch-intro.scenario  0d3b1280fe27

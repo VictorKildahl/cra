@@ -1,0 +1,4 @@
+#1792  Packages/CraCore/Tests/CraCoreTests/ExtensionPageForwardTests.swift::anUnaskedPageForAnotherSpaceStaysBehind  16e1f8f0702b
+#1792  Packages/CraCore/Tests/CraCoreTests/ExtensionPageForwardTests.swift::anUnaskedPageForThisSpaceComesForward  f187e2a5709a
+#1792  Packages/CraCore/Tests/CraCoreTests/ExtensionPageForwardTests.swift::whatCraOpensAlwaysComesForward  3c980374a652
+#1792  Tests/Scenarios/extension-promo-other-space.scenario  a879834e84ad

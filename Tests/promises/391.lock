@@ -1,0 +1,3 @@
+#391   Tests/DockedWindowAccessibilityTests.swift::attachingNoWindowIsHarmless  a7281f64456f
+#391   Tests/DockedWindowAccessibilityTests.swift::movesFindsTheBrowserWindow  b7cbb5a23a9d
+#391   Tests/DockedWindowAccessibilityTests.swift::movingADockedWindowMovesTheBrowser  2138e64da85d

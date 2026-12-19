@@ -1,0 +1,4 @@
+#1094  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarKeepOutTests.swift::aSecondRevealCurrentTabSlidesItBack  0f0aba118051
+#1094  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarKeepOutTests.swift::escOrAClickOutsideSlidesARevealBack  d7ca0ad2d8f8
+#1094  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarKeepOutTests.swift::revealCurrentTabHoldsItThreeSeconds  1a26f50da9f8
+#1094  Tests/Scenarios/reveal-tab-hidden-sidebar.scenario  5bb9af24b908

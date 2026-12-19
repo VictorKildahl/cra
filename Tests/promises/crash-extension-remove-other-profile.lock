@@ -1,0 +1,2 @@
+crash-extension-remove-other-profile Packages/CraCore/Tests/CraCoreTests/SharedExtensionsTests.swift::removeUninstallsFromTheMenusProfile  69bdd3a4e3e7
+crash-extension-remove-other-profile Tests/Scenarios/extension-remove-other-profile.scenario  ea8e3444b73b

@@ -1,0 +1,13 @@
+#1054  Packages/CraCore/Tests/CraCoreTests/NowPlayingIslandTests.swift::callButtonsTakeTheTransportsPlace  9569b932ae5d
+#1054  Packages/CraCore/Tests/CraCoreTests/NowPlayingIslandTests.swift::restingCallButtonsTakeTheEndsPlace  a28c43d7c12f
+#1054  Packages/CraCore/Tests/CraCoreTests/PlayerCallTests.swift::aCaptureMakesTheCard  b2ed322f3e82
+#1054  Packages/CraCore/Tests/CraCoreTests/PlayerCallTests.swift::aCaptureWithoutHandlersHasBothButtonsDimmed  3cc43bb87370
+#1054  Packages/CraCore/Tests/CraCoreTests/PlayerCallTests.swift::aMeetCallHasBothButtonsOn  0993d529b60f
+#1054  Packages/CraCore/Tests/CraCoreTests/PlayerCallTests.swift::aStateThePageNeverSetReadsAsOn  8215dae9ad69
+#1054  Packages/CraCore/Tests/CraCoreTests/PlayerCallTests.swift::aTabThatCapturesNothingHasNoCall  e1dfa4322888
+#1054  Packages/CraCore/Tests/CraCoreTests/PlayerCallTests.swift::eachButtonRunsItsMediaSessionAction  99a29bb1a623
+#1054  Packages/CraCore/Tests/CraCoreTests/PlayerCallTests.swift::mutedAndCameraOffShowTheirSlash  79b88c2a85d0
+#1054  Packages/CraCore/Tests/CraCoreTests/PlayerCallTests.swift::theCallsOwnCardLeavesWithIt  e97d849fd2b1
+#1054  Tests/BrowserManagerLifecycleTests.swift::playerCallCase  6ff9cb856f9c
+#1054  Tests/Scenarios/player-call-buttons.scenario  402b5f2fbfe5
+#1054  Tests/Scenarios/player-call-island.scenario  72b70a9cc8a3

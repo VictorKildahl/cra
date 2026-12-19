@@ -1,0 +1,7 @@
+#607   Packages/CraCore/Tests/CraCoreTests/LittleWindowRaiseTests.swift::itGoesBackAsTheLinkArrivesThoughItIsKeyFromCraComingForward  61dbaf57cee0
+#607   Packages/CraCore/Tests/CraCoreTests/LittleWindowRaiseTests.swift::itGoesBackBehindTheNearestWindowOverIt  2a360059d1dc
+#607   Packages/CraCore/Tests/CraCoreTests/LittleWindowRaiseTests.swift::nothingMovesWhenTheBrowserWindowWasInFrontOrTheOtherWindowWent  ad6169f609f5
+#607   Packages/CraCore/Tests/CraCoreTests/LittleWindowRaiseTests.swift::onlyOtherAppsNormalWindowsOverItCount  3e3257dd7d17
+#607   Packages/CraCore/Tests/CraCoreTests/LittleWindowRaiseTests.swift::readsTheWindowServersList  3d92ccab1a77
+#607   Packages/CraCore/Tests/CraCoreTests/LittleWindowRaiseTests.swift::theBrowserWindowGoesBackBehindTheAppTheLinkCameFrom  1bbb5a74cfc1
+#607   Tests/Scenarios/little-window-leaves-browser.scenario  ee90fc09d7ea

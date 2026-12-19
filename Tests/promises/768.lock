@@ -1,0 +1,6 @@
+#768   Packages/CraCore/Tests/CraCoreTests/ModelFixtureTests.swift::littleWindowSiteProfilesLoadAsRecorded  8bf3aee8f0eb
+#768   Packages/CraCore/Tests/CraCoreTests/SiteProfilesTests.swift::thePickIsRememberedForTheSiteAndReplacedByTheNext  cf6cf1d6016f
+#768   Packages/CraCore/Tests/CraCoreTests/SiteProfilesTests.swift::theSiteOpensInTheFirstSpaceOnItsProfile  769f67a6959c
+#768   Packages/CraCore/Tests/CraCoreTests/SiteProfilesTests.swift::theWindowUsedLastKeepsTheSiteWhenItCan  c6b07dd493bb
+#768   Tests/Scenarios/little-window-site-profile.scenario  09c062f477a7
+#768   Tests/StoreTests.swift::arcSiteProfiles  885ccfe0b076
