@@ -1,0 +1,41 @@
+# promise: #2047
+# Settings ▸ Containers ▸ Use tab containers, off (buldezir, #2047: "so it will not pollute the menu"; not in Arc, whose
+# tabs had none): a tab's menu has no Move to Container, the space's menu no Default Container, and a new tab doesn't open
+# in the space's default container. A tab still in a container keeps the row, to be taken out of it. Turned on again,
+# everything is back, the space's default container included.
+budget rss=900 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Acme","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z","profileID":"B0000000-0000-0000-0000-000000000001"}],"profiles":[{"id":"B0000000-0000-0000-0000-000000000001","name":"Acme"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://open?url=${PAGE}?n=plain
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?spaceContainer=Work
+expect-log space container Home: Work$
+cra://debug?tabContainersEnabled=0
+wait 0.5
+cra://debug?spaceMenu=off
+expect-log space menu off: .*Set Profile ▸\|Search Engine ▸\|
+cra://debug?tabMenu=1&label=off
+expect-log tab menu off: .*\|Move to ▸\|Move to Folder ▸\|
+cra://debug?spaceContainer=?
+expect-log space container Home: none$
+# A tab from nothing opens in no container, the space's default unused.
+cra://open?url=${PAGE}?n=fresh
+wait 3
+cra://debug?rowContainer=fresh&row=n=fresh
+expect-log row container fresh: none bar=none folder=Default$
+# A tab in a container keeps Move to Container, to be taken out.
+cra://debug?rowContainer=moved&row=n=fresh&move=Work
+wait 3
+cra://debug?rowContainer=boxed&row=n=fresh
+expect-log row container boxed: Work bar=#FF9F00 folder=container Work$
+cra://debug?tabMenu=1&label=boxed
+expect-log tab menu boxed: .*\|Move to Container ▸\|
+# On again: the menus and the space's default container are back.
+cra://debug?tabContainersEnabled=1
+wait 0.5
+cra://debug?spaceMenu=on
+expect-log space menu on: .*Set Profile ▸\|Default Container ▸\|Search Engine ▸\|
+cra://debug?spaceContainer=?
+expect-log space container Home: Work$
+reject-log fault:
