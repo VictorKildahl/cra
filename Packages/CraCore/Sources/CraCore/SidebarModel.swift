@@ -781,6 +781,10 @@ public struct AppSettings: Codable, Equatable {
     /// `newTabsAtTop` says), behind the page, instead of a Peek
     /// (`GroupLinkClick`). From a tab in no group the click stays a Shift-click.
     public var optionShiftClickOpensTabInGroup: Bool = false
+    /// Settings ▸ Links ▸ "Keep links in pinned folders", Cra's own, not in Arc, off by default: a link a tab in a pinned
+    /// folder opens in a new tab (a ⌘-click, a middle click, a target=_blank link) opens in that folder, right below the
+    /// tab it came from after the ones it opened before, not in Today (`LinkTabPlacement.inPinnedFolder`).
+    public var linksStayInPinnedFolders: Bool = false
     /// Cra's own, not in Arc (GitHub #971, after Dia), off by default: an open folder and its rows sit on a rounded
     /// card, Dia's tab group card (`SidebarFolderCards`).
     public var folderCards: Bool = false
@@ -1537,6 +1541,7 @@ extension AppSettings {
         splitMiddleClickAddsPane = try c.decodeIfPresent(Bool.self, forKey: .splitMiddleClickAddsPane) ?? false
         groupCommandClickedLinks = try c.decodeIfPresent(Bool.self, forKey: .groupCommandClickedLinks) ?? false
         optionShiftClickOpensTabInGroup = try c.decodeIfPresent(Bool.self, forKey: .optionShiftClickOpensTabInGroup) ?? false
+        linksStayInPinnedFolders = try c.decodeIfPresent(Bool.self, forKey: .linksStayInPinnedFolders) ?? false
         folderCards = try c.decodeIfPresent(Bool.self, forKey: .folderCards) ?? false
         moreFolderIcons = try c.decodeIfPresent(Bool.self, forKey: .moreFolderIcons) ?? false
         siteIconsOnFolders = try c.decodeIfPresent(Bool.self, forKey: .siteIconsOnFolders) ?? true
