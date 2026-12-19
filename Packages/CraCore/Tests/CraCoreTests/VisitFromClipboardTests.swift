@@ -54,7 +54,7 @@ struct VisitFromClipboardTests {
         #expect(v.listing(copy: 7, hasText: true, access: .guarded, read: board.read) == .row(.unread), "asked once per copy")
         #expect(board.reads == 0, "⌘T read nothing")
         #expect(VisitFromClipboard.texts(.unread) == ("Visit from clipboard", nil))
-        #expect(v.opened(.unread, copy: 7, read: board.read) == "https://example.com/a")
+        #expect(v.opened(.unread, copy: 7, read: board.read) == .link("https://example.com/a"))
         #expect(board.reads == 1, "Return read it once")
     }
 
@@ -65,13 +65,28 @@ struct VisitFromClipboardTests {
         #expect(v.listing(copy: 3, hasText: true, access: .guarded) { nil } == .none)
     }
 
-    /// macOS calls "example.com" a web address, but it isn't a full one: Return opens nothing, and the copy is spent.
-    @Test func guardedReturnOnAHalfAddressOpensNothing() {
+    /// macOS calls "example.com" a web address, but it isn't a full one: Return opens it as Paste and Go (⌥⌘V) opens the
+    /// same text, and the copy is spent.
+    @Test func guardedReturnOnAShortAddressOpensItAsPasteAndGo() {
         var v = VisitFromClipboard()
         _ = v.listing(copy: 4, hasText: true, access: .guarded) { nil }
         v.answered(probableLink: true, copy: 4)
-        #expect(v.opened(.unread, copy: 4) { "example.com" } == nil)
+        #expect(v.opened(.unread, copy: 4) { "example.com" } == .pasteAndGo("example.com"))
+        #expect(v.listing(copy: 4, hasText: true, access: .guarded) { nil } == .none)
+        // The text Paste and Go would open, on one line: an address or a search is Paste and Go's call, not the row's.
+        for text in ["127.0.0.1:47114/page.html?n=short", " www.example.com/a\n", "best pizza in town", "ftp://example.com"] {
+            #expect(v.opened(.unread, copy: 4) { text } == .pasteAndGo(PasteAndGo.line(text)!), "\(text.debugDescription)")
+        }
+        #expect(v.opened(.unread, copy: 4) { "  https://example.com/a\n" } == .link("https://example.com/a"), "a full address is the link")
+    }
+
+    /// Return reads no text (the user didn't allow the paste), or only space: nothing opens, as before.
+    @Test func guardedReturnWithNoTextOpensNothing() {
+        var v = VisitFromClipboard()
+        _ = v.listing(copy: 4, hasText: true, access: .guarded) { nil }
+        v.answered(probableLink: true, copy: 4)
         #expect(v.opened(.unread, copy: 4) { nil } == nil, "the user didn't allow the paste: nothing to open")
+        #expect(v.opened(.unread, copy: 4) { " \n" } == nil)
         #expect(v.listing(copy: 4, hasText: true, access: .guarded) { nil } == .none)
     }
 
@@ -98,7 +113,7 @@ struct VisitFromClipboardTests {
         let board = Board("https://example.com/a")
         let row = VisitFromClipboard.Row.link("https://example.com/a")
         #expect(v.listing(copy: 10, hasText: true, access: .allowed, read: board.read) == .row(row))
-        #expect(v.opened(row, copy: 10, read: board.read) == "https://example.com/a")
+        #expect(v.opened(row, copy: 10, read: board.read) == .link("https://example.com/a"))
         #expect(board.reads == 1, "the link listed opens; Return reads nothing more")
         #expect(v.spent)
         #expect(v.listing(copy: 10, hasText: true, access: .allowed, read: board.read) == .none)

@@ -48,12 +48,16 @@ final class ClipboardLinks {
         }
     }
 
-    /// Return, ⌘Return, ⌥Return or a click on the row: the link to open, nil when the clipboard held none. Under the guard
+    /// Return, ⌘Return, ⌥Return or a click on the row: what opens, nil when the clipboard held no text. Under the guard
     /// this is the one read of the text, and macOS may ask the user about it: they asked for it.
-    func open(_ row: VisitFromClipboard.Row, copy: Int) -> String? {
-        let link = memory.opened(row, copy: copy, read: read)
-        CraLog.note(link.map { "visit from clipboard: opened \(CraLog.host($0))" } ?? "visit from clipboard: no link on the clipboard")
-        return link
+    func open(_ row: VisitFromClipboard.Row, copy: Int) -> VisitFromClipboard.Opens? {
+        let opens = memory.opened(row, copy: copy, read: read)
+        switch opens {
+        case .link(let link)?: CraLog.note("visit from clipboard: opened \(CraLog.host(link))")
+        case .pasteAndGo?: CraLog.note("visit from clipboard: no full address, opens as Paste and Go")
+        case nil: CraLog.note("visit from clipboard: no link on the clipboard")
+        }
+        return opens
     }
 
     /// A bar that listed the row for `copy` closed without opening it.

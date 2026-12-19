@@ -2,7 +2,7 @@
 # Only a full http:// or https:// address takes the row, and only once per copy: opened, or two bars closed with it
 # listed, and that copy shows no more. Typed text and ⌘L show no row, and Paste and Go stays. Under macOS's paste guard
 # ⌘T reads nothing: macOS says whether the copy is likely a link, the row comes without the address, and Return reads
-# the clipboard once. The test copy reads a pasteboard of its own (CRA_TEST_PASTEBOARD), never the Mac's; macOS never
+# the clipboard once; a short address read there opens as Paste and Go opens it. The test copy reads a pasteboard of its own (CRA_TEST_PASTEBOARD), never the Mac's; macOS never
 # guards that board, so cra://debug?clipboardAccess= sets the guard. The rules themselves are VisitFromClipboardTests.
 budget rss=900 stalls50=20
 port 47114
@@ -108,6 +108,18 @@ cra://debug?commandBarReturn=guarded
 expect-log GET /page\.html\?n=guarded
 cra://debug?visitFromClipboard=guarded-opened
 expect-log visit from clipboard guarded-opened: open=0 row=none at=- selected=[0-9]+ access=guarded closes=0 spent=1 reads=1
+
+# Guarded, a short address: macOS calls it a web address, but it is no full http or https address. Return reads it once
+# and opens it as Paste and Go (⌥⌘V) opens the same text.
+cra://debug?setPasteboard=127.0.0.1:47114/page.html?n=short
+cra://action/newTab
+until-log cra://debug?visitFromClipboard=short visit from clipboard short: open=1 row=unread at=0 selected=0 access=guarded closes=0 spent=0 reads=0
+cra://debug?commandBarReturn=short
+expect-log visit from clipboard: no full address, opens as Paste and Go
+expect-log paste and go: address
+expect-log GET /page\.html\?n=short
+cra://debug?visitFromClipboard=short-opened
+expect-log visit from clipboard short-opened: open=0 row=none at=- selected=[0-9]+ access=guarded closes=0 spent=1 reads=1
 
 # Denied: no row, and nothing read.
 cra://debug?clipboardAccess=denied

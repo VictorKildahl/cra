@@ -95,6 +95,9 @@ final class CommandBarController {
     /// Opens the row as a split pane beside the current tab; false when it can't go there.
     var onOpenInSplit: (Suggestion?, String) -> Bool = { _, _ in false }
 
+    /// Visit from clipboard read text that is no full address under macOS's guard: it opens as ⌥⌘V opens it.
+    var onPasteAndGo: (String) -> Void = { _ in }
+
     /// Shift-Return on a search (Instant Links, #407): the phrase and the engine the bar searched with.
     /// Nil where the host has no space to open results in (a Little Window).
     var onInstantLinks: ((String, ChromiumSearchEngine) -> Void)?
@@ -446,6 +449,8 @@ extension CommandBarController {
 
     /// Return, ⌘Return, ⌥Return or a click on Visit from clipboard: a page's row with the link as its address, read now
     /// under macOS's guard. The row leaves the list either way; nil when the clipboard held no link, and nothing opens.
+    /// Text read there that is no full address opens as ⌥⌘V opens it, and the bar closes without a pick: Paste and Go
+    /// opens its own tab, so an empty pane the bar was opened for goes, as with Esc.
     private func clipboardPage() -> Suggestion? {
         let listed = clipboardListed
         clipboardListed = nil
@@ -455,9 +460,18 @@ extension CommandBarController {
             if selectedIndex > i { selectedIndex -= 1 }
             selectedIndex = min(selectedIndex, max(0, result.items.count - 1))
         }
-        guard let listed, let link = ClipboardLinks.shared.open(listed.row, copy: listed.copy) else { return nil }
-        return Suggestion(id: VisitFromClipboard.rowID, kind: .history, title: link, subtitle: "", url: link,
-                          faviconKey: nil, symbol: nil, trailing: nil, score: 0)
+        guard let listed else { return nil }
+        switch ClipboardLinks.shared.open(listed.row, copy: listed.copy) {
+        case .link(let link)?:
+            return Suggestion(id: VisitFromClipboard.rowID, kind: .history, title: link, subtitle: "", url: link,
+                              faviconKey: nil, symbol: nil, trailing: nil, score: 0)
+        case .pasteAndGo(let text)?:
+            close()
+            onPasteAndGo(text)
+            return nil
+        case nil:
+            return nil
+        }
     }
 
     /// Visit from clipboard, the first row of an empty ⌘T in a browser window (CraCore VisitFromClipboard). None once

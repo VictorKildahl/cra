@@ -11,7 +11,8 @@ import Foundation
 /// Since macOS 15.4 a read of the clipboard that the user didn't ask for raises macOS's paste alert, unless the user
 /// allowed Cra always. Under that guard the bar never reads it on ⌘T: it asks macOS whether the copy is likely a web
 /// address, which raises no alert, lists "Visit from clipboard" without the address, and reads it on Return, which the
-/// user asked for. With Cra allowed always the bar reads it as it opens, and the row shows the address.
+/// user asked for. With Cra allowed always the bar reads it as it opens, and the row shows the address. What Return
+/// reads there may be no full address, as macOS calls `example.com` a web address: it opens as Paste and Go opens it.
 public struct VisitFromClipboard: Equatable, Sendable {
     /// What macOS lets Cra do with the clipboard (NSPasteboard.AccessBehavior).
     public enum Access: Equatable, Sendable {
@@ -29,6 +30,15 @@ public struct VisitFromClipboard: Equatable, Sendable {
         case link(String)
         /// A copy macOS calls a web address, not read yet: Return reads it.
         case unread
+    }
+
+    /// What a pick on the row opens.
+    public enum Opens: Equatable, Sendable {
+        /// A full address: the link's page, as a typed address opens.
+        case link(String)
+        /// Text that is not a full address, read on Return under the guard (macOS calls `example.com` a web address):
+        /// it opens as Paste and Go (⌥⌘V) opens the same text, an address or a search (PasteAndGo).
+        case pasteAndGo(String)
     }
 
     /// What an empty ⌘T does about the copy on the clipboard now.
@@ -116,17 +126,26 @@ public struct VisitFromClipboard: Equatable, Sendable {
         if closes >= Self.closesBeforeItGoes { spent = true }
     }
 
-    /// Return, ⌘Return, ⌥Return or a click on the row listed for `copy`: the link to open, nil when the clipboard held
-    /// none. The link listed is the one that opens; under the guard `read` gets the clipboard's text now, which macOS
+    /// Return, ⌘Return, ⌥Return or a click on the row listed for `copy`: what opens, nil when the clipboard held no
+    /// text. The link listed is the one that opens; under the guard `read` gets the clipboard's text now, which macOS
     /// may ask the user about, since they asked for it. Either way the copy is spent: what it held never shows again.
-    public mutating func opened(_ row: Row, copy: Int, read: () -> String?) -> String? {
-        let link: String?
+    public mutating func opened(_ row: Row, copy: Int, read: () -> String?) -> Opens? {
+        let opens: Opens?
         switch row {
-        case .link(let listed): link = listed
-        case .unread: link = Self.link(read())
+        case .link(let listed): opens = .link(listed)
+        case .unread: opens = Self.opens(read())
         }
         if copy == self.copy { spent = true }
-        return link
+        return opens
+    }
+
+    /// The text read on Return under the guard: a full address opens as the link; any other text opens as Paste and Go
+    /// opens it (PasteAndGo.outcome), so `example.com` that macOS called a web address still goes somewhere; nil when the
+    /// user didn't allow the paste, or the clipboard holds only space.
+    public static func opens(_ text: String?) -> Opens? {
+        if let link = link(text) { return .link(link) }
+        guard case .open(let line) = PasteAndGo.outcome(typing: false, clipboard: text) else { return nil }
+        return .pasteAndGo(line)
     }
 
     /// macOS answered after the bar listed its rows, and the row comes in on top: the selected row then. On the top row

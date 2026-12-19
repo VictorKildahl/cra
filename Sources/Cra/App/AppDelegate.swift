@@ -2440,11 +2440,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Pastes ⌥⌘V has made, numbering its log lines for a scenario (#1217).
     private var pasteAndGoPastes = 0
 
-    /// ⌥⌘V: the clipboard as a new tab, an address or a search, or a paste where you type (#610).
-    func pasteAndGo(clipboard: String?, in main: MainWindowController) {
+    /// ⌥⌘V: the clipboard as a new tab, an address or a search, or a paste where you type (#610). `typing` nil asks the
+    /// key window; Visit from clipboard passes false, since its pick read the text and nothing is to be pasted.
+    func pasteAndGo(clipboard: String?, in main: MainWindowController, typing: Bool? = nil) {
         // The key window's field, or with none (Cra in the background) the shown page's.
         let window = NSApp.keyWindow ?? main.currentBrowser?.hostWindow ?? main.window
-        switch PasteAndGo.outcome(typing: textFieldHasKey(in: window), clipboard: clipboard) {
+        switch PasteAndGo.outcome(typing: typing ?? textFieldHasKey(in: window), clipboard: clipboard) {
         case .paste:
             pasteAndGoPastes += 1
             CraLog.note("paste and go: pasted into the field (\(pasteAndGoPastes))")
