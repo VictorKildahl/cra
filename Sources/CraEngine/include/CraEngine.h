@@ -536,10 +536,7 @@ CRA_EXPORT @interface CraBrowser : NSObject
 - (void)close;
 @end
 
-// Chrome's framework exports this class as CraCEFRuntime, its name when CEF implemented the bridge: the engine
-// pinned in scripts/fetch-engine.sh was built with it. Drop objc_runtime_name (and the name in
-// engine/chromium/apply-patches.py's CLASSES) together with an engine build, in the same change as its pin.
-CRA_EXPORT __attribute__((objc_runtime_name("CraCEFRuntime"))) @interface CraEngineRuntime : NSObject
+CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// Call once, after NSApplication exists, before creating browsers.
 /// Experiment: a Chrome-style (extension-capable) Views window; the handler gets its NSWindow.
 + (void)spikeChromeWindowWithURL:(NSString *)url handler:(void (^)(NSWindow *))handler;
@@ -834,6 +831,14 @@ CRA_EXPORT __attribute__((objc_runtime_name("CraCEFRuntime"))) @interface CraEng
 /// Arc's command bar Delete Suggestion does (GitHub #779). NO when the profile hasn't loaded or `url` isn't an
 /// address; this doesn't load the profile.
 + (BOOL)deleteHistoryURL:(NSString *)url profilePath:(nullable NSString *)profilePath;
+/// Cra's sidebar in the profile's Chrome bookmarks (nil profilePath is Default; SidebarBookmarks in CraCore), so
+/// chrome://bookmarks lists its spaces, folders and pinned tabs and its Export writes them: `folders` is
+/// SidebarBookmarks.plist's tree, kept in the profile's bookmarks bar ahead of bookmarks made in Chrome, which stay as
+/// they are. A profile that hasn't loaded takes it when it loads; this doesn't load one. Only the Chromium engine.
++ (void)setSidebarBookmarks:(NSArray<NSDictionary<NSString *, id> *> *)folders profilePath:(nullable NSString *)profilePath;
+/// The profile's bookmarks bar for cra://debug, a line a bookmark ("<indent><title> <url>", "<title>/" for a folder,
+/// " *" after one that is Cra's); nil while the profile or its bookmarks haven't loaded. Only the Chromium engine.
++ (nullable NSString *)sidebarBookmarksOutlineForProfile:(nullable NSString *)profilePath;
 /// Brings another browser's whole history into the profile's Chromium history (nil profilePath is Default), as Arc's
 /// import fills its profiles' history (GitHub #1726, #1761): the rows `query` reads from the SQLite file at `database`
 /// (url, title, visit_count, typed_count, last_visit_time in Chromium's microseconds since 1601), a batch per turn of

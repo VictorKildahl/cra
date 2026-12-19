@@ -477,6 +477,7 @@ enum BrowserManagerLifecycleTests {
         await sleepCase("malformed or missing replies cannot authorize sleeping", reply: nil) { _, _ in }
         await pageProbeCase()
         await pageEngineCase()
+        await temporaryEngineCase()
         await protectedVideoCase()
         closedVideoStateCase()
         await widevineFailureCase()
@@ -484,6 +485,7 @@ enum BrowserManagerLifecycleTests {
         await backgroundTabToastCase()
         backgroundTabsBelowCurrentCase()
         tidyGroupLinkCase()
+        pinnedFolderLinkCase()
         optionShiftClickInGroupCase()
         linkRouteCase()
         backgroundPageStartsHiddenCase()
@@ -1455,6 +1457,44 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
+    /// Settings ▸ Links ▸ "Keep links in pinned folders": with it on, a ⌘-clicked link and one opened in front from a tab
+    /// in a pinned folder go into the folder's slot, ahead of the slot below the source (Today, for a pinned tab); a source
+    /// in no pinned folder falls through to that slot. With it off the folder isn't asked.
+    @MainActor
+    private static func pinnedFolderLinkCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let source = store.createTab(url: "https://example.test/pinned").id
+        manager.show(source, focus: false)
+        let page = manager.runtime(for: source)!.browser
+        let folder = SidebarStore.LinkSlot(parent: UUID(), index: 2), below = SidebarStore.LinkSlot(parent: UUID(), index: 0)
+        store.pinnedFolderSlot = folder
+        store.linkSlot = below
+        func at(_ url: String, _ slot: SidebarStore.LinkSlot) -> Bool {
+            store.items.values.first { $0.tab?.url == url }.flatMap { store.createdAt[$0.id] }
+                .map { $0.parent == slot.parent && $0.index == slot.index } == true
+        }
+
+        _ = manager.browser(page, popupHostForURL: "https://example.test/off", inBackground: true)
+        expect(store.pinnedFolderSlotRequests.isEmpty && at("https://example.test/off", below), "off: the folder isn't asked")
+
+        store.settings.linksStayInPinnedFolders = true
+        _ = manager.browser(page, popupHostForURL: "https://example.test/cmd-click", inBackground: true)
+        expect(store.pinnedFolderSlotRequests == [source] && at("https://example.test/cmd-click", folder),
+               "on: a ⌘-clicked link's tab goes into its source's pinned folder")
+        _ = manager.browser(page, popupHostForURL: "https://example.test/front", inBackground: false)
+        expect(at("https://example.test/front", folder), "a link opened in front goes there too")
+        manager.openLinkTab("https://example.test/menu", from: source, inBackground: true)
+        expect(at("https://example.test/menu", folder), "and Open Link in New Tab")
+
+        store.pinnedFolderSlot = nil
+        _ = manager.browser(page, popupHostForURL: "https://example.test/loose", inBackground: true)
+        expect(at("https://example.test/loose", below), "a source in no pinned folder: the slot below it, as before")
+        store.settings.linksStayInPinnedFolders = false
+        store.linkSlot = nil
+        manager.closeAll()
+    }
+
     /// A target=_blank link's page is Chromium's, asked for with the referrer its click gives it; popupHostForURL puts it
     /// in the Peek (#1545: a pinned Reddit tab's comment picture, loaded afresh by the Peek, came back as the comment).
     // promise: #1545
@@ -1606,6 +1646,48 @@ enum BrowserManagerLifecycleTests {
         expect(manager.runtime(for: restored)?.browser.startedHidden == false, "a restored tab selected later starts shown")
         manager.closeAll()
         SparePages.shared.dropAll()
+    }
+
+    @MainActor
+    private static func temporaryEngineCase() async {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let url = "https://example.test/temporary"
+        let tab = store.createTab(url: url).id
+        let other = store.createTab(url: url + "-other").id
+        manager.show([tab, other], focused: tab, focus: false)
+        let sibling = manager.runtime(for: other)!.browser
+        let saved = PageEngines.choices
+        manager.choosePageEngine(.webKit, for: tab, at: url)
+        await drainMainQueue()
+        let page = manager.runtime(for: tab)!.browser
+        expect(page is WebKitBrowser && page.currentURL == url, "this page reopened in WebKit")
+        expect(manager.visibleTabID == tab && manager.runtime(for: other)?.browser === sibling, "the split stayed in place")
+        expect(PageEngines.engine(for: url, tab: other) == .chromium, "the same URL elsewhere keeps its own engine")
+        manager.choosePageEngine(.webKit, for: tab, at: url)
+        expect(manager.runtime(for: tab)?.browser === page, "selecting the current engine does not reload")
+        manager.choosePageEngine(.chromium, for: tab, at: url)
+        await drainMainQueue()
+        expect(!(manager.runtime(for: tab)?.browser is WebKitBrowser), "the page can move back")
+        let background = store.createTab(url: url + "/background").id
+        manager.choosePageEngine(.webKit, for: background, at: url + "/background")
+        expect(manager.runtime(for: background) == nil, "an unloaded tab stays unloaded")
+        let awake = manager.ensureRuntime(for: background)!.browser
+        expect(awake is WebKitBrowser, "the selected engine is used on wake")
+        manager.choosePageEngine(.chromium, for: background, at: url)
+        expect(manager.runtime(for: background)?.browser === awake, "a stale menu cannot replace another page")
+        manager.choosePageEngine(.chromium, for: background, at: url + "/background")
+        expect(manager.visibleTabID == tab && manager.runtime(for: other)?.browser === sibling, "a background switch leaves focus alone")
+        let netflix = "https://www.netflix.com/browse"
+        let movie = store.createTab(url: netflix).id
+        manager.show([movie], focused: movie, focus: false)
+        manager.choosePageEngine(.chromium, for: movie, at: netflix)
+        await drainMainQueue()
+        let chrome = manager.runtime(for: movie)!.browser
+        expect(!(chrome is WebKitBrowser), "this page takes precedence over the site")
+        expect(!manager.browser(chrome, handsOffNavigationToURL: netflix, method: "GET"), "the initial GET stays in Chromium")
+        expect(PageEngines.choices == saved, "neither switch writes a site preference")
+        manager.closeAll()
     }
 
     /// DRM services open in WebKit (ProtectedMediaSites); a popup keeps its opener's engine; a

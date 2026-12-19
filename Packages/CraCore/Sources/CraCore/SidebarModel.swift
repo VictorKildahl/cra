@@ -781,6 +781,10 @@ public struct AppSettings: Codable, Equatable {
     /// `newTabsAtTop` says), behind the page, instead of a Peek
     /// (`GroupLinkClick`). From a tab in no group the click stays a Shift-click.
     public var optionShiftClickOpensTabInGroup: Bool = false
+    /// Settings ▸ Links ▸ "Keep links in pinned folders", Cra's own, not in Arc, off by default: a link a tab in a pinned
+    /// folder opens in a new tab (a ⌘-click, a middle click, a target=_blank link) opens in that folder, right below the
+    /// tab it came from after the ones it opened before, not in Today (`LinkTabPlacement.inPinnedFolder`).
+    public var linksStayInPinnedFolders: Bool = false
     /// Cra's own, not in Arc (GitHub #971, after Dia), off by default: an open folder and its rows sit on a rounded
     /// card, Dia's tab group card (`SidebarFolderCards`).
     public var folderCards: Bool = false
@@ -887,8 +891,12 @@ public struct AppSettings: Codable, Equatable {
     /// between spaces and into the Library, as in Arc. Off, it scrolls nothing sideways and switches nothing; clicks,
     /// the space bar, shortcuts and a mouse's wheel still switch spaces (LibrarySwipe.pages).
     public var swipeBetweenSpaces: Bool = true
-    /// Dia's Advanced ▸ "Warn before quitting" (shouldWarnBeforeQuitting, off by default).
-    public var warnBeforeQuitting: Bool = false
+    /// Arc's General ▸ "Warn before quitting" (shouldWarnBeforeQuitting), on by default as in Arc (GitHub #1999): ⌘Q asks
+    /// "Quit Cra?" first, so a ⌘Q meant as ⌘W doesn't close the browser. Its "Quit, and don't ask again" turns it off.
+    public var warnBeforeQuitting: Bool = true
+    /// Cra saved `warnBeforeQuitting` off for everyone while it was off by default (Dia's); settings without this mark
+    /// turn it on once.
+    public var warnBeforeQuittingDefaultMigrated: Bool = true
     /// GitHub #1068, not in Arc: Advanced ▸ Power saving mode. A see-through window drops the system shadow, which kept
     /// macOS redrawing an idle window every frame on some Macs (WindowShadow). Off by default: the shadow is Arc's.
     public var powerSavingMode: Bool = false
@@ -1537,6 +1545,7 @@ extension AppSettings {
         splitMiddleClickAddsPane = try c.decodeIfPresent(Bool.self, forKey: .splitMiddleClickAddsPane) ?? false
         groupCommandClickedLinks = try c.decodeIfPresent(Bool.self, forKey: .groupCommandClickedLinks) ?? false
         optionShiftClickOpensTabInGroup = try c.decodeIfPresent(Bool.self, forKey: .optionShiftClickOpensTabInGroup) ?? false
+        linksStayInPinnedFolders = try c.decodeIfPresent(Bool.self, forKey: .linksStayInPinnedFolders) ?? false
         folderCards = try c.decodeIfPresent(Bool.self, forKey: .folderCards) ?? false
         moreFolderIcons = try c.decodeIfPresent(Bool.self, forKey: .moreFolderIcons) ?? false
         siteIconsOnFolders = try c.decodeIfPresent(Bool.self, forKey: .siteIconsOnFolders) ?? true
@@ -1554,7 +1563,9 @@ extension AppSettings {
         hapticFeedbackOnReorder = try c.decodeIfPresent(Bool.self, forKey: .hapticFeedbackOnReorder) ?? true
         hapticFeedbackOnSpaceSwipe = try c.decodeIfPresent(Bool.self, forKey: .hapticFeedbackOnSpaceSwipe) ?? true
         swipeBetweenSpaces = try c.decodeIfPresent(Bool.self, forKey: .swipeBetweenSpaces) ?? true
-        warnBeforeQuitting = try c.decodeIfPresent(Bool.self, forKey: .warnBeforeQuitting) ?? false
+        if try c.decodeIfPresent(Bool.self, forKey: .warnBeforeQuittingDefaultMigrated) == true {
+            warnBeforeQuitting = try c.decodeIfPresent(Bool.self, forKey: .warnBeforeQuitting) ?? true
+        }
         powerSavingMode = try c.decodeIfPresent(Bool.self, forKey: .powerSavingMode) ?? false
         powerSavingOnBatteryOnly = try c.decodeIfPresent(Bool.self, forKey: .powerSavingOnBatteryOnly) ?? false
         powerSavingLowBatteryOnly = try c.decodeIfPresent(Bool.self, forKey: .powerSavingLowBatteryOnly) ?? false

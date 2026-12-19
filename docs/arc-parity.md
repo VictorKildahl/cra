@@ -204,6 +204,14 @@ in Arc), and ⇧ alone is always one. Chromium reports a ⌥⇧-click as a Shift
 click's own (`GroupLinkClick`, scenario tab-group-option-shift-click). The rule works with "Open folders on cards" on or
 off.
 
+Cra's own, not in Arc (pending Victor): Settings ▸ Links ▸ "Keep links in pinned folders", off by default. A link that a
+tab in a folder in Pinned opens in a new tab (a ⌘-click, a middle click, a target=_blank link, the page menu's Open Link
+in New Tab) opens in that folder, right below the tab it came from after the ones it opened before (as a Today tab's
+links line up, and as Chrome and Firefox place a link's tab), not in Today as Arc puts a pinned tab's links (#999). It
+wins over "Group links you ⌘-click". A loose pinned tab, a favorite and a live folder's tab keep Arc's rule
+(`LinkTabPlacement.inPinnedFolder`). New Tab in Group (⌥⌘T) is offered with "Open folders on cards" off as well, so a
+new tab opens in the open tab's folder, a pinned one included, from the keyboard.
+
 Max ▸ Notify Me (Cra's own, not in Arc; Safari has one), off by default: "Notify Me When This Page Changes..." in the
 command bar and a tab's context menu asks what to look for and how often (every hour,
 day or week). Cra loads the page unseen in the tab's profile (so a page behind a sign-in works), compares its text with the

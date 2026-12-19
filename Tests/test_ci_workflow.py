@@ -25,6 +25,24 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertIsNotNone(scenario, "ci.yml has no Scenario step")
         self.assertRegex(scenario, r"CRA_BUDGETS: report")
 
+    def test_a_crash_in_mains_scenario_fails_the_build(self):
+        # Engine -4 (pinned 67051cb13, 19 Dec 2026) crashed Cra at launch on the slower runners (a bookmarks CHECK) on
+        # every main commit for an hour, and CI stayed green: the Scenario step doesn't block (budgets stay notes).
+        ci = (ROOT / ".github/workflows/ci.yml").read_text()
+        scenario = step(ci, "Scenario")
+        self.assertIn("tee build/scenario.out", scenario)
+        crash = step(ci, "Cra didn't crash")
+        self.assertIsNotNone(crash, "ci.yml has no step that fails on a crash in the Scenario step")
+        self.assertNotIn("continue-on-error", crash)
+        self.assertIn("always()", crash)
+        self.assertIn("build/scenario.out", crash)
+        for line in ("Cra ended on signal", "crash report"):
+            self.assertIn(line, crash)
+        # The phrases are scenario.sh's own.
+        source = (ROOT / "scripts/scenario.sh").read_text() + (ROOT / "scripts/scenario-files.sh").read_text()
+        self.assertIn('problem "Cra ended on signal', source)
+        self.assertIn('problem "crash report', source)
+
 
 def outputs(*paths, arch_code=""):
     """Every line scripts/ci-changes.sh prints for a change to `paths`, as {name: raw value}.
@@ -113,6 +131,33 @@ class PullRequestChecksTests(unittest.TestCase):
 
     def test_no_scenario_lists_nothing(self):
         self.assertEqual(outputs("Sources/Cra/UI/PaneToolbarView.swift")["scenarios"], "")
+
+    def test_code_with_mapped_scenarios_runs_them(self):
+        # #2120 (19 Dec 2026) moved the bundled block lists to declarativeNetRequest with CI green: no scenario changed,
+        # so none ran, and blocked-frame-collapses failed 2 runs in 4 here (an ad frame loaded before the rules applied).
+        out = outputs("Sources/Cra/Services/BlockLists.swift")
+        self.assertIn("blocked-frame-collapses", out["scenarios"].split(","))
+        self.assertIn("blocked-request-fails", out["scenarios"].split(","))
+
+    def test_mapped_and_changed_scenarios_are_listed_once(self):
+        out = outputs("Tests/Scenarios/blocked-request-fails.scenario", "Sources/Cra/Services/BlockLists.swift",
+                      "Tests/Scenarios/zap-ad-frame.scenario")
+        names = out["scenarios"].split(",")
+        self.assertEqual(names[:2], ["blocked-request-fails", "zap-ad-frame"], "the changed ones first")
+        self.assertEqual(len(names), len(set(names)))
+        self.assertIn("blocked-frame-collapses", names)
+
+    def test_the_map_names_real_scenarios_and_valid_paths(self):
+        rows = [line.split("\t") for line in (ROOT / "Tests/scenario-paths.tsv").read_text().splitlines()
+                if line.strip() and not line.startswith("#")]
+        self.assertTrue(rows)
+        for row in rows:
+            with self.subTest(row=row):
+                self.assertEqual(len(row), 2, "a path pattern, a tab, then scenario names joined by commas")
+                re.compile(row[0])
+                for name in row[1].split(","):
+                    self.assertRegex(name, r"^[A-Za-z0-9._-]+$")
+                    self.assertTrue((ROOT / f"Tests/Scenarios/{name}.scenario").is_file(), name)
 
     def test_mcp_code_runs_the_mcp_suites(self):
         for path in ("Sources/Cra/Services/MCPServer.swift", "Sources/Cra/Services/MCPPage.swift",
