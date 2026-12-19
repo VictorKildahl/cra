@@ -381,6 +381,7 @@ public extension AppSettings {
         s.splitStacksDefaultMigrated = true
         s.backgroundTabsBelowCurrentDefaultMigrated = true
         s.littleWindowOnOptionCommandClickDefaultMigrated = true
+        s.warnBeforeQuittingDefaultMigrated = true
         return s
     }
 
@@ -408,6 +409,7 @@ public extension AppSettings {
         s.splitStacksDefaultMigrated = true
         s.backgroundTabsBelowCurrentDefaultMigrated = true
         s.littleWindowOnOptionCommandClickDefaultMigrated = true
+        s.warnBeforeQuittingDefaultMigrated = true
         return s
     }
 }

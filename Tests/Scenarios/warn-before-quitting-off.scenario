@@ -1,0 +1,9 @@
+# promise: #1999
+# Warn before quitting turned off ("Quit, and don't ask again", or the switch) stays off after the default turned on
+# (GitHub #1999): settings with the mark keep what they say, and ⌘Q quits without asking.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "warnBeforeQuitting": false, "warnBeforeQuittingDefaultMigrated": true}
+wait 2
+cra://debug?quitPrompt=off
+expect-log quit prompt off: appMenu=none appleEvent=none menuBarItem=none warn=0$
+reject-log fault:
