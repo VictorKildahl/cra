@@ -1,0 +1,41 @@
+# promise: #2130
+# An extension's ⌘ shortcut typed while a Peek's page has the keyboard opens its popup where it opens over a tab: at the
+# window's top left, 40 pt right and 10 pt down (ExtensionPopupCorner, #1703). Cra hands ⌘ keys to the page first, past
+# the app-wide watch that runs extensions' shortcuts, and only a tab's key hook ran them before the page (#744): in a
+# Peek the key went to the page and the popup wasn't Cra's to place. Before, the popup over the Peek never opened here.
+requires alone popups need their pages loaded in time (the 30 s watch), as extension-popup-toggle
+budget rss=1100 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false}
+cra://debug?installExtension=${FIXTURES}/PageShortcutExtension
+relaunch
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=under
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://action/pinTab
+wait 1
+
+# Over the pinned tab's page.
+cra://debug?key=Y,16,1179648&page=1&source=keyboard
+expect-log extension command [a-p]{8}: opens its popup
+wait 2
+cra://debug?extensionPopup=tab
+expect-log extension popup tab: shown
+expect-log extension popup tab corner: edge=topLeft x=40 y=10
+cra://debug?key=%1B,53,0&target=popup
+wait 1
+cra://debug?extensionPopup=tab-closed
+expect-log extension popup tab-closed: closed
+
+# Over a Peek from that tab, its page having the keyboard: the same place.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek'))","userGesture":true}
+expect-log peek: from
+wait 2
+cra://debug?key=Y,16,1179648&page=1&target=little&source=keyboard
+expect-log extension command [a-p]{8}: opens its popup
+wait 2
+cra://debug?extensionPopup=peek
+expect-log extension popup peek: shown
+expect-log extension popup peek corner: edge=topLeft x=40 y=10
+reject-log extension popup not shown after
