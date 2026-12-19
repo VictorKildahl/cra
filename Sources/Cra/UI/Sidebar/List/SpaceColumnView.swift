@@ -345,6 +345,8 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
 
     /// `cra://debug?hover=SpaceHeaderView`: hovered as if the pointer were on it, until it moves.
     func debugHover() { hovering = true }
+    /// `cra://debug?spaceHeaderHover=` (#2116): whether it draws as under the pointer.
+    var debugHovering: Bool { hovering }
 
     private static let all = NSHashTable<SpaceHeaderView>.weakObjects()
     /// Settings ▸ Tabs ▸ Text size changed: the names take their size (#1919).
@@ -453,8 +455,26 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         for t in trackingAreas where t.owner === self { removeTrackingArea(t) }
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+        // From the pointer, as Clear does: the header shown again with the pointer elsewhere (the sidebar hidden and shown,
+        // #2116) got no mouseExited and stayed lit until the pointer passed over it again; one made under a resting pointer
+        // lights at once, and assumeInside brings its mouseExited.
+        let inside = pointerIsOn
+        var options: NSTrackingArea.Options = [.mouseEnteredAndExited, .activeAlways, .inVisibleRect]
+        if inside { options.insert(.assumeInside) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: options, owner: self, userInfo: nil))
+        if hovering != inside { hovering = inside }
     }
+
+    private var pointerIsOn: Bool {
+        guard !isHiddenOrHasHiddenAncestor, let w = window else { return false }
+        let p = convert(w.mouseLocationOutsideOfEventStream, from: nil)
+        return bounds.contains(p) && visibleRect.contains(p)
+    }
+
+    // Hidden, or out of the window, with the sidebar (#2116): no longer under the pointer; back, as the pointer is now.
+    override func viewDidHide() { super.viewDidHide(); hovering = false }
+    override func viewDidUnhide() { super.viewDidUnhide(); hovering = pointerIsOn }
+    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); hovering = pointerIsOn }
 
     override func mouseEntered(with event: NSEvent) {
         if event.trackingArea === columnTracking { columnHovering = true } else { hovering = true }
