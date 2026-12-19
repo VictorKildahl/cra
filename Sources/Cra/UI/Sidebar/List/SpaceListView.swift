@@ -1991,9 +1991,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                 item.setDraggingFrame(l.document.convert(stacked.frame, from: dragged), unscaled: stacked.image)
                 lineDrag = LineDrag(item: item, stack: stacked, over: l)
             }
-            ui.draggingID = itemID
-            l.reorderHaptics = .init()
-            l.splitHold = .init()
+            l.dragBegan(itemID, lifts: look.gap)
             var places: [String] = []
             var clock = ProcessInfo.processInfo.systemUptime
             for step in path {
@@ -2741,9 +2739,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         let floating = look.gap ? floatingImage(of: row, press: row.convert(event.locationInWindow, from: nil)) : nil
         let stacked = look.gap || !look.stack ? nil : lineStack(of: row)
         hoverAt(nil)
-        ui.draggingID = id
-        reorderHaptics = .init()
-        splitHold = .init()
+        dragBegan(id, lifts: look.gap)
         let pb = NSPasteboardItem()
         if let data = try? JSONEncoder().encode(SidebarDragItem(id: id)) { pb.setData(data, forType: .craSidebarItem) }
         let item = NSDraggingItem(pasteboardWriter: pb)
@@ -2758,6 +2754,20 @@ final class SpaceListView: NSView, NSDraggingSource {
         let session = row.beginDraggingSession(with: [item], event: event, source: self)
         Self.floating?.session = session
         edgePager.start()
+    }
+
+    /// A row's drag begins, from the pointer (beginDrag) or a scenario (debugReorder). A folder's preview goes at once,
+    /// not with its fade, which a busy main thread kept over the floating row into the drag. On cards (`lifts`) the row
+    /// leaves the list now, in the pass that floats it, as Dia's does: it left at the first dragUpdated, and the row
+    /// showed twice until then, in the list and floating. A scenario's kept drag of the same row goes on where it is.
+    private func dragBegan(_ id: UUID, lifts: Bool) {
+        FolderPreviewController.shared.close(restoreFocus: false, animated: false)
+        ui.draggingID = id
+        reorderHaptics = .init()
+        splitHold = .init()
+        guard lifts, ui.listDrop?.draggedID != id else { return }
+        ui.listDrop = SidebarListDrop(draggedID: id)
+        sync()
     }
 
     /// A row held at the sidebar's edge pages to the space on that side (#499); the drag goes on
