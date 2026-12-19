@@ -40,13 +40,22 @@ enum SidebarCreationMenuTests {
                "turned, its centre and the view's frame stay where they were")
         chevron.turn(to: 0, duration: nil)
         expect(turn.animation(forKey: "turn") == nil && chevron.angle == 0, "without a window it points down again at once")
-        let entries = [
-            ("New Space", "plus.rectangle.on.rectangle", "", true),
-            ("New Folder", "folder", "", true),
-            ("New Easel", "scribble.variable", "⌃⇧E", true),
-            ("New Boost", "paintbrush.pointed", "", false),
-            ("New Split", "rectangle.split.2x1", "⌃⇧=", false),
-            ("New Tab", "plus.rectangle", "⌘T", true),
+        // Sample inside each badge, away from the card, brush or split frame it decorates.
+        let badges: [(SidebarCreationSymbol, Int, Int)] = [(.space, 13, 14), (.boost, 6, 5), (.split, 17, 12)]
+        for (symbol, x, y) in badges {
+            let image = symbol.image()
+            let bitmap = image?.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) }
+            let ink = bitmap.flatMap { $0.colorAt(x: x * $0.pixelsWide / 24, y: y * $0.pixelsHigh / 24) }
+            expect(image?.isTemplate == true && (ink?.alphaComponent ?? 0) > 0.4,
+                   "\(symbol) draws its badge in the tintable menu icon")
+        }
+        let entries: [(String, SidebarCreationSymbol, String, Bool)] = [
+            ("New Space", .space, "", true),
+            ("New Folder", .folder, "", true),
+            ("New Easel", .easel, "⌃⇧E", true),
+            ("New Boost", .boost, "", false),
+            ("New Split", .split, "⌃⇧=", false),
+            ("New Tab", .tab, "⌘T", true),
         ]
         var actions: [Int] = []
         let items = entries.enumerated().map { index, entry in

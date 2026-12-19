@@ -2396,13 +2396,13 @@ final class SpaceDockView: NSView {
         let canSplit = selected.map { store.paneTabIDs(for: $0).count < store.splitPaneLimit } ?? false
         // On Open folders on cards New Group, an empty group at the top of Today, with no folder glyph, as no group shows one.
         let cards = store.settings.folderCards
-        let entries: [(String, String, String, Bool)] = [
-            ("newSpace", "New Space", "plus.rectangle.on.rectangle", true),
-            ("newFolder", TabGroupEdits.commandName("newFolder", name: "New Folder", cards: cards), cards ? "rectangle.stack" : "folder", true),
-            ("newEasel", "New Easel", "scribble", true),
-            ("newBoost", "New Boost", "paintbrush.pointed", canBoost),
-            ("addSplitView", "New Split", "rectangle.split.2x1", canSplit),
-            ("newTab", "New Tab", "plus.rectangle", true),
+        let entries: [(String, String, SidebarCreationSymbol, Bool)] = [
+            ("newSpace", "New Space", .space, true),
+            ("newFolder", TabGroupEdits.commandName("newFolder", name: "New Folder", cards: cards), cards ? .group : .folder, true),
+            ("newEasel", "New Easel", .easel, true),
+            ("newBoost", "New Boost", .boost, canBoost),
+            ("addSplitView", "New Split", .split, canSplit),
+            ("newTab", "New Tab", .tab, true),
         ]
         let items = entries.map { id, title, symbol, enabled in
             SidebarCreationMenuItem(title: title, symbol: symbol, shortcut: KeyBindingRegistry.shared.action(id)?.primary?.display ?? "",
