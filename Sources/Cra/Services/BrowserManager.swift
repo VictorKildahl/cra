@@ -3045,7 +3045,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if slot == nil, let source {
             (slot, grouped) = firstLinkTabSlot(from: source, space: effectiveSourceSpace, trying: LinkTabPlacement.linkTabSlots(
                 pagesNewTab: pagesNewTab, background: background, backgroundTabsBelowCurrent: store.settings.backgroundTabsBelowCurrent,
-                standalone: standalone, afterEarlierLinks: afterEarlierLinks))
+                standalone: standalone, afterEarlierLinks: afterEarlierLinks, pinnedFolderLinks: store.settings.linksStayInPinnedFolders))
         }
         let tab = store.createTab(url: url, in: sourceSpace, select: !background,
                                   parent: slot?.parent, index: slot?.index, window: windowID, referrer: source)
@@ -3118,7 +3118,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         var slot: LinkTabPlacement.Slot?
         if let source {
             (slot, grouped) = firstLinkTabSlot(from: source, space: effectiveSourceSpace, trying: LinkTabPlacement.popupSlots(
-                background: background, backgroundTabsBelowCurrent: store.settings.backgroundTabsBelowCurrent, standalone: standalone))
+                background: background, backgroundTabsBelowCurrent: store.settings.backgroundTabsBelowCurrent, standalone: standalone,
+                pinnedFolderLinks: store.settings.linksStayInPinnedFolders))
         }
         let tab = store.createTab(url: url, in: sourceSpace, select: !background, parent: slot?.parent, index: slot?.index,
                                   window: windowID, referrer: source)
@@ -3142,7 +3143,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     /// The slot for a link's tab from `source`: the first of `kinds` that gives one, each asked once and in order (asking can
-    /// note a link for its ⌘-click group), and that slot again as `grouped` when the ⌘-click group gave it. `space` is
+    /// note a link for its ⌘-click group), and that slot again as `grouped` when the ⌘-click group or the pinned folder gave it. `space` is
     /// `source`'s, whose Today a pinned tab's or a favorite's later links line up in.
     private func firstLinkTabSlot(from source: UUID, space: UUID, trying kinds: [LinkTabPlacement.PopupSlot])
         -> (slot: LinkTabPlacement.Slot?, grouped: LinkTabPlacement.Slot?) {
@@ -3156,6 +3157,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             case .belowSource(let afterEarlierLinks):
                 slot = store.linkTabSlot(below: source, afterEarlierLinks: afterEarlierLinks, space: space)
             case .sourcesTabGroup: slot = store.linkTabGroupSlot(for: source)
+            case .pinnedFolder:
+                // Kept in the folder, so the ⌘-click group doesn't wait to gather it as a pinned tab's first link (#999).
+                grouped = store.pinnedFolderLinkSlot(for: source)
+                slot = grouped
             }
         }
         return (slot, grouped)

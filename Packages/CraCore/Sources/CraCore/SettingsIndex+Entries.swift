@@ -136,6 +136,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .tabs, page: .newTabs, section: "", title: "Open background tabs below the current tab", detail: "⌘-clicked links open below the tab you’re reading.", marked: true),
         SettingsEntry(tab: .tabs, page: .newTabs, section: "", title: "Group links you ⌘-click", detail: "⌘-clicking a link puts both tabs in a folder.", marked: true),
         SettingsEntry(tab: .tabs, page: .newTabs, section: "", title: "⌥⇧-click opens tab in group", detail: "⌥⇧-click opens a link in the tab’s group, not a Peek.", marked: true),
+        SettingsEntry(tab: .tabs, page: .newTabs, section: "", title: "Keep links in pinned folders", detail: "Links you open in a new tab from a pinned folder stay in that folder.", marked: true),
         SettingsEntry(tab: .tabs, page: .views, section: "", title: "Open Little Window when I press … in any app", detail: "… opens a Little Window from anywhere.", marked: true),
         SettingsEntry(tab: .tabs, page: .views, section: "", title: "Open Little Window when clicking on links with ⌥⌘ held", detail: "⌥⌘-click opens a link in a Little Window, not Split View.", marked: true),
         SettingsEntry(tab: .tabs, page: .views, section: "", title: "Links from other apps open in Little Window", detail: "Links from other apps open in a Little Window.", marked: true),

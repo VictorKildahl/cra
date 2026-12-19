@@ -132,6 +132,15 @@ public enum LinkTabPlacement {
         return found.slot
     }
 
+    /// Settings ▸ Links ▸ "Keep links in pinned folders" (Cra's own, off by default): the slot for a tab a link in `source`
+    /// opened when `source` (or the split it's a pane of) is in a folder in Pinned, at any depth: where new tabs go in that
+    /// folder, its top (`atTop`) or its end. Nil for a loose pinned tab, a tab in Today or Favorites, and a tab in a live
+    /// folder, which fills itself; their links keep Arc's rule (`belowSource`, #999).
+    public static func inPinnedFolder(of source: UUID, atTop: Bool, item: (UUID) -> SidebarItem?) -> Slot? {
+        guard let found = groupSlot(of: source, atTop: atTop, item: item), case .pinned = found.section else { return nil }
+        return found.slot
+    }
+
     /// Where new tabs go in the group `source` (or the split it's a pane of) is in, at any depth: its top (`atTop`) or its
     /// end, and the section that group is in. Nil when `source` is no tab, is loose in a section, or is in a live folder
     /// or a folder inside one, which fills itself.

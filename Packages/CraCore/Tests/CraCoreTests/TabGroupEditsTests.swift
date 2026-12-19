@@ -821,10 +821,11 @@ struct TabGroupEditsTests {
         }
     }
 
-    /// New Tab in Group is a command of cards, as New Group with Tab is: offered only while cards are on, its key too.
-    @Test func newTabInGroupIsOfferedOnlyOnCards() {
+    /// New Tab in Group is offered with cards on or off, its key too, so ⌥⌘T opens a new tab in the open tab's folder, a
+    /// pinned one included, without cards. It was a command of cards only, as New Group with Tab still is.
+    @Test func newTabInGroupIsOfferedWithCardsOnOrOff() {
         #expect(TabGroupEdits.offers(action: "newTabInGroup", cards: true))
-        #expect(!TabGroupEdits.offers(action: "newTabInGroup", cards: false))
+        #expect(TabGroupEdits.offers(action: "newTabInGroup", cards: false))
     }
 
     /// The button on a Tidy Tabs group's header that makes a folder in Pinned from it says Create Group on cards, where
