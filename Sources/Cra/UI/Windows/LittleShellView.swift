@@ -613,16 +613,18 @@ final class LittleHandoffBannerView: NSView {
     static let height: CGFloat = 34
     private let label = NSTextField(labelWithString: "")
     private let returnButton = NSButton(title: "Return to Agent", target: nil, action: nil)
+    private let bottomHairline = NSView()
+    private var lastPresentation: MCPHandoffBanner.Presentation?
+    private var reduceTransparencyObserver: NSObjectProtocol?
     var onReturn: (() -> Void)?
 
-    init(agentName: String, reason: String?) {
+    var displayedText: String { label.stringValue }
+    var buttonTitle: String { returnButton.title }
+    var isButtonVisible: Bool { !returnButton.isHidden }
+
+    init(presentation: MCPHandoffBanner.Presentation) {
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.backgroundColor = NSColor(srgbRed: 0.22, green: 0.16, blue: 0.08, alpha: 0.96).cgColor
-        let suffix = reason.map { " (\($0))" } ?? ""
-        label.stringValue = "Controlled by \(agentName) earlier — not isolated for sensitive passwords\(suffix)"
-        label.font = .systemFont(ofSize: 11, weight: .medium)
-        label.textColor = NSColor(srgbRed: 0.99, green: 0.88, blue: 0.68, alpha: 1)
         label.lineBreakMode = .byTruncatingTail
         label.maximumNumberOfLines = 1
         addSubview(label)
@@ -633,19 +635,133 @@ final class LittleHandoffBannerView: NSView {
         returnButton.target = self
         returnButton.action = #selector(returnPressed)
         addSubview(returnButton)
+
+        bottomHairline.wantsLayer = true
+        addSubview(bottomHairline)
+
+        reduceTransparencyObserver = NotificationCenter.default.addObserver(
+            forName: ReduceTransparency.changed,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyColors() }
+        }
+        configure(with: presentation)
+    }
+
+    deinit {
+        if let reduceTransparencyObserver {
+            NotificationCenter.default.removeObserver(reduceTransparencyObserver)
+        }
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    func configure(with presentation: MCPHandoffBanner.Presentation) {
+        guard presentation != lastPresentation else { return }
+        lastPresentation = presentation
+        toolTip = presentation.bannerToolTip
+        returnButton.isHidden = !presentation.buttonVisible
+        returnButton.isEnabled = presentation.buttonVisible
+        returnButton.title = presentation.buttonTitle ?? ""
+        returnButton.toolTip = presentation.buttonToolTip
+        returnButton.bezelColor = presentation.buttonProminent ? .controlAccentColor : nil
+        applyColors()
+        needsLayout = true
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyColors()
+    }
+
+    private func applyColors() {
+        let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let reduceTransparency = ReduceTransparency.shared.isOn
+        let bg = dark
+            ? NSColor(srgbRed: 0.22, green: 0.16, blue: 0.08, alpha: reduceTransparency ? 1.0 : 0.96)
+            : NSColor(srgbRed: 0.99, green: 0.95, blue: 0.86, alpha: reduceTransparency ? 1.0 : 0.98)
+        let border = dark
+            ? NSColor(srgbRed: 0.45, green: 0.31, blue: 0.12, alpha: reduceTransparency ? 1.0 : 0.90)
+            : NSColor(srgbRed: 0.90, green: 0.76, blue: 0.48, alpha: reduceTransparency ? 1.0 : 0.95)
+        let fg = dark
+            ? NSColor(srgbRed: 0.99, green: 0.88, blue: 0.68, alpha: 1.0)
+            : NSColor(srgbRed: 0.41, green: 0.26, blue: 0.03, alpha: 1.0)
+        let originFg = dark
+            ? NSColor.white
+            : NSColor(srgbRed: 0.22, green: 0.13, blue: 0.01, alpha: 1.0)
+        let reasonFg = fg.withAlphaComponent(dark ? 0.78 : 0.82)
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer?.backgroundColor = bg.cgColor
+        bottomHairline.layer?.backgroundColor = border.cgColor
+        CATransaction.commit()
+
+        if let presentation = lastPresentation {
+            let text = NSMutableAttributedString(
+                string: presentation.origin,
+                attributes: [
+                    .font: NSFont.systemFont(ofSize: 11.5, weight: .bold),
+                    .foregroundColor: originFg,
+                ]
+            )
+            text.append(NSAttributedString(
+                string: presentation.warningText,
+                attributes: [
+                    .font: NSFont.systemFont(ofSize: 11, weight: .medium),
+                    .foregroundColor: fg,
+                ]
+            ))
+            if let quotedReason = presentation.quotedReason {
+                text.append(NSAttributedString(
+                    string: quotedReason,
+                    attributes: [
+                        .font: NSFont.systemFont(ofSize: 11, weight: .regular),
+                        .foregroundColor: reasonFg,
+                    ]
+                ))
+            }
+            label.attributedStringValue = text
+            if presentation.buttonVisible {
+                if presentation.buttonProminent {
+                    returnButton.font = .systemFont(ofSize: 11, weight: .semibold)
+                    returnButton.title = presentation.buttonTitle ?? "Return to Agent"
+                } else {
+                    returnButton.attributedTitle = NSAttributedString(
+                        string: presentation.buttonTitle ?? "Return (Not Waiting)",
+                        attributes: [
+                            .font: NSFont.systemFont(ofSize: 11, weight: .medium),
+                            .foregroundColor: NSColor.secondaryLabelColor,
+                        ]
+                    )
+                }
+            }
+        }
+    }
 
     @objc private func returnPressed() { onReturn?() }
 
     override func layout() {
         super.layout()
-        returnButton.sizeToFit()
-        let btnW = max(106, ceil(returnButton.frame.width))
-        let btnH = returnButton.frame.height
-        returnButton.frame = NSRect(x: max(8, bounds.width - btnW - 8), y: (bounds.height - btnH) / 2, width: btnW, height: btnH)
-        let labelW = max(0, returnButton.frame.minX - 16)
-        label.frame = NSRect(x: 10, y: (bounds.height - 15) / 2, width: labelW, height: 15)
+        let scale = max(1, window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2)
+        func px(_ value: CGFloat) -> CGFloat { (value * scale).rounded() / scale }
+
+        bottomHairline.frame = NSRect(x: 0, y: 0, width: bounds.width, height: 1 / scale)
+        let labelX = px(10)
+        let labelH = px(16)
+        let labelY = px((bounds.height - labelH) / 2)
+        if returnButton.isHidden {
+            label.frame = NSRect(x: labelX, y: labelY, width: max(0, bounds.width - px(20)), height: labelH)
+        } else {
+            returnButton.sizeToFit()
+            let btnW = ceil(max(106, returnButton.frame.width))
+            let btnH = ceil(returnButton.frame.height)
+            let btnX = px(max(8, bounds.width - btnW - 8))
+            let btnY = px((bounds.height - btnH) / 2)
+            returnButton.frame = NSRect(x: btnX, y: btnY, width: btnW, height: btnH)
+            let labelW = max(0, btnX - labelX - px(8))
+            label.frame = NSRect(x: labelX, y: labelY, width: labelW, height: labelH)
+        }
     }
 }

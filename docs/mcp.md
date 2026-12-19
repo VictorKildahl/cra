@@ -239,7 +239,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `page_download`, `download_status`, `download_cancel` | Signed-in downloads in a windowless tab |
 | `page_evaluate` | JavaScript, only with **Let agents run JavaScript in pages** on (off by default) |
 | `page_mock` | Mock or fail matching HTTP(S) requests on a loopback tab without hitting the network, only with **Let agents run JavaScript in pages** on (off by default) |
-| `tab_handoff` | Hand a `handoffCapable` windowless page to the user in a non-focus-stealing Little Window (`start`), poll read-only state (`status`), consume explicit user return once (`resume`), or cancel and destroy it (`cancel`); requires a persistent MCP connection |
+| `tab_handoff` | Hand a `handoffCapable` windowless page to the user in a non-focus-stealing Little Window (`start`), poll read-only state (`status`), wait up to `timeoutMs` (`wait`, 1,000–120,000 ms, default 30,000 ms), consume explicit user return once (`resume`), or cancel and destroy it (`cancel`); requires a persistent MCP connection |
 | `browser_headers` | Inject, override, or remove HTTP request and/or response headers on the calling session's attached tabs via in-memory session rules (clears on session end, Take Over, or Abort), only with **Let agents run JavaScript in pages** on (off by default) |
 
 Arguments are checked before anything happens, and a refused call says why (`page_click needs
@@ -569,8 +569,9 @@ A `windowless=true` tab opened with `handoffCapable=true` (and without `clean=tr
 
 - `tab_handoff` requires a persistent MCP connection and refuses short-lived `_meta.craSession` CLI sessions.
 - `start` adopts the live background browser into a prepared Little Window without auto-popping or stealing focus (`shownToUser: false`, `needsUserOpen: true`), pins a card in the sidebar bottom tray (**Open Handoff Window** / **Take Over (`⌘.`)**), clears active mocks, pauses and wipes network and console buffers, and blocks all page tools until the page returns to `.background`.
-- Opening the window shows a non-dismissible risk banner (**Controlled by … earlier — not isolated for sensitive passwords**) with **Return to Agent** (`returned_by_user`, consumed once by the original connection via `resume`), `⌘O` (**Open in Personal**, promoting the live tab to Today where it survives disconnect: from then on it is an ordinary tab, not muted, its downloads, permission prompts and app links the user's, as any tab's), and terminal close (`×`/`Esc`/`⌘W`, destroying the page without archiving to Library).
-- `cancel`, `⌘.`, profile revocation, and caller disconnect immediately tear down unpromoted handoff windows and pages.
+- `wait` parks until the handoff leaves `waiting_user` or `timeoutMs` elapses (1,000–120,000 ms, default 30,000 ms; at most one active `wait` per tab). Timeouts return `{"state": "waiting_user", "timedOut": true}` without disconnecting; calling `wait` after the tab already returned, cancelled, promoted, or revoked replies immediately with `timedOut: false`. Pass optional `handoffId` to reject stale waiters, and send `notifications/cancelled` to abort a wait while keeping the connection open.
+- Opening the window shows a non-dismissible risk banner displaying the canonical live `origin` first (updated on every navigation), the sanitized agent name, the password-isolation warning, and the sanitized quoted `reason` (stripped of control and bidi directional characters). The return button reflects whether an agent is actively waiting (**Return to Agent** while a `wait` is parked, subdued **Return (Not Waiting)** when connected without an active waiter, hidden when disconnected). Actions: return (`returned_by_user`, consumed once by the original connection via `resume`), `⌘O` (**Open in Personal**, promoting the live tab to Today where it survives disconnect: from then on it is an ordinary tab, not muted, its downloads, permission prompts and app links the user's, as any tab's), and terminal close (`×`/`Esc`/`⌘W`, destroying the page without archiving to Library).
+- `cancel`, `⌘.`, profile revocation, and caller disconnect immediately cancel active waiters and tear down unpromoted handoff windows and pages.
 
 ### Files
 
@@ -817,7 +818,7 @@ Clients can use MCP 2024-11-05, 2025-03-26, 2025-06-18 or 2025-11-25. Messages a
 1 MiB (a longer one is skipped up to its newline and answered with a `-32600` error saying so, while
 the connection stays open), string arguments 100 KB, text results 200,000 UTF-8 bytes. `page_batch`
 calls may run up to 600 seconds; input calls, PDFs (`page_pdf`) and non-default screenshots
-(full-page, element, PNG or `nativeResolution=true`) up to 120 seconds; everything else 20. A per-tab
+(full-page, element, PNG or `nativeResolution=true`) up to 120 seconds; `tab_handoff` `wait` runs up to `timeoutMs` + 5 s (6–125 s, default 35 s for a 30,000 ms wait); everything else 20. A per-tab
 lease keeps two calls from interleaving input in one tab; other tabs and `ping` stay responsive.
 `notifications/cancelled` stops an input call between events.
 
