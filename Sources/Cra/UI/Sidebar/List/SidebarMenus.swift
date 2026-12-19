@@ -514,6 +514,10 @@ enum SidebarMenus {
         iconColor(menu, item, list: list)
         menu.addItem(.separator())
         shareFolderItem(menu, item, list: list)
+        // Arc 1.174's Duplicate, right before Move to: the folder and everything in it, below it, as a group's Duplicate
+        // makes it (TabGroupEdits.duplicate, #2081).
+        let favicons = list.favicons
+        add(menu, "Duplicate") { store.duplicateGroup(id, window: ui.windowID, copyIcon: favicons.copyCustomIcon) }
         moveToItems(menu, [id], list: list)
         menu.addItem(.separator())
         // Arc's Delete Folder; on cards the group's menu ends in Close or Delete instead (TabGroupEdits.removeRow).
