@@ -34,6 +34,7 @@ struct MCPProtocolTests {
         #expect(MCPProtocol.problem(name: "tab_update", arguments: ["tabId": "id", "title": 5]) == "title must be a string.")
         // Names agents give the sidebar are one plain line.
         #expect(MCPProtocol.label("\u{202E}\u{1B}[2Jevil\nname\u{2066}") == "[2Jevil name")
+        #expect(MCPProtocol.label("\u{061C}\u{200E}safe\u{200F}👩‍💻") == "safe👩‍💻")
         #expect(MCPProtocol.label("  Research  ") == "Research")
         #expect(MCPProtocol.label("Café 日本 👩‍💻") == "Café 日本 👩‍💻")
         #expect(MCPProtocol.label(String(repeating: "x", count: 500)).count == 200)

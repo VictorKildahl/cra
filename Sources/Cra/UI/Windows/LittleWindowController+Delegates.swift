@@ -302,7 +302,12 @@ extension LittleWindowController {
     }
 
     func browser(_ browser: CraBrowser, didChangeURL url: String) {
-        if browser === self.browser { finder.addressChanged() }
+        if browser === self.browser {
+            finder.addressChanged()
+            if handoff != nil {
+                updateHandoffURL(url)
+            }
+        }
         if url.hasPrefix("data:text/html;base64,") { return }
         pageStyle.addressChanged(to: url, in: browser, settings: pageStyleSettings)
         state.url = url == "about:blank" ? "" : url
