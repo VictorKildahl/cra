@@ -218,6 +218,9 @@ extension LittleWindowController {
             }
             if !event.isARepeat { watchEscape(pressedAt: event.timestamp) }
         }
+        // An extension's shortcut comes before the Peek's page, as before a tab's (#744): ⌘ keys reach Cra only here, so
+        // one set for "Activate the extension" went to the page and its popup never opened where a tab's opens (#2130).
+        if isPeek, app.runExtensionCommandBeforePage(event) { return true }
         return app.handleReservedKey(event)
     }
 

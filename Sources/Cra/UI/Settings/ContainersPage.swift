@@ -14,6 +14,15 @@ struct ContainersPage: View {
     var body: some View {
         SettingsCardPane {
             SettingsBlurb("A tab in a container keeps its own cookies and site data, so you can be signed in to two accounts of one site side by side. Right-click a tab and choose Move to Container; links and pop-ups it opens stay in its container. To open a space’s new tabs in one, right-click the space and choose Default Container. Containers work in spaces on the Default profile; a space on another profile keeps that profile’s sign-ins and has none.")
+            // #2047, not in Arc (whose tabs had none): off, the menus offer no containers and new tabs ignore a space's
+            // default one. Tabs already in a container stay in it, and their menu keeps the row to take them out.
+            SettingsFeatureCard {
+                SettingsToggleRow("Use tab containers",
+                                  detail: "Offer containers in tab and space menus.",
+                                  isOn: Binding(get: { store.settings.tabContainersEnabled },
+                                                set: { store.settings.tabContainersEnabled = $0 }))
+            }
+            .padding(.top, 16)
             SettingsCard {
                 ForEach(Array(store.tabContainers.enumerated()), id: \.element.id) { i, c in
                     if i > 0 { SettingsCardDivider() }

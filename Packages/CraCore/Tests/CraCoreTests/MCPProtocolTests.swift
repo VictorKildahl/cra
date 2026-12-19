@@ -34,6 +34,7 @@ struct MCPProtocolTests {
         #expect(MCPProtocol.problem(name: "tab_update", arguments: ["tabId": "id", "title": 5]) == "title must be a string.")
         // Names agents give the sidebar are one plain line.
         #expect(MCPProtocol.label("\u{202E}\u{1B}[2Jevil\nname\u{2066}") == "[2Jevil name")
+        #expect(MCPProtocol.label("\u{061C}\u{200E}safe\u{200F}👩‍💻") == "safe👩‍💻")
         #expect(MCPProtocol.label("  Research  ") == "Research")
         #expect(MCPProtocol.label("Café 日本 👩‍💻") == "Café 日本 👩‍💻")
         #expect(MCPProtocol.label(String(repeating: "x", count: 500)).count == 200)
@@ -552,11 +553,34 @@ struct MCPProtocolTests {
         #expect(waitProps["notText"]?["type"] as? String == "string")
         #expect(waitProps["title"]?["type"] as? String == "string")
         #expect(waitProps["url"]?["type"] as? String == "string")
+        #expect(waitProps["urlPrefix"]?["type"] as? String == "string")
+        #expect(waitProps["timeoutMs"]?["maximum"] as? Int == 30_000)
         #expect(MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "text": "Ready", "notText": "Loading...", "title": "Dashboard", "url": "https://example.com/"]))
+        #expect(MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "urlPrefix": "https://example.com/orders/"]))
+        #expect(MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "timeoutMs": 0]))
+        #expect(MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "timeoutMs": 10_000]))
+        #expect(MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "timeoutMs": 30_000]))
+        #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "timeoutMs": 30_001]) == "timeoutMs must be at most 30000.")
         #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "text": ""]) == "text must not be empty.")
         #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "notText": ""]) == "notText must not be empty.")
         #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "title": ""]) == "title must not be empty.")
         #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "url": ""]) == "url must not be empty.")
+        #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "urlPrefix": ""]) == "urlPrefix must not be empty.")
+        #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "url": "https://example.com/", "urlPrefix": "https://example.com/"]) == "Give one URL condition: url or urlPrefix.")
+        let waitCall = try JSONSerialization.data(withJSONObject: ["method": "tools/call", "params": ["name": "page_wait", "arguments": ["tabId": "id", "timeoutMs": 30_000]]])
+        #expect(MCPProtocol.responseTimeout(waitCall) == 45)
+        #expect(MCPProtocol.clampedWaitTimeoutMs(nil) == 10_000)
+        #expect(MCPProtocol.clampedWaitTimeoutMs(-5) == 0)
+        #expect(MCPProtocol.clampedWaitTimeoutMs(0) == 0)
+        #expect(MCPProtocol.clampedWaitTimeoutMs(15_000) == 15_000)
+        #expect(MCPProtocol.clampedWaitTimeoutMs(30_000) == 30_000)
+        #expect(MCPProtocol.clampedWaitTimeoutMs(99_999) == 30_000)
+        for tool in MCPProtocol.inputTools {
+            #expect(MCPProtocol.requiresOpenPeer(tool), "\(tool) should require an open peer")
+        }
+        #expect(MCPProtocol.requiresOpenPeer("page_wait"))
+        #expect(!MCPProtocol.requiresOpenPeer("page_read"))
+        #expect(!MCPProtocol.requiresOpenPeer("page_batch"))
     }
 
     @Test func schemaMaxLengthMatchesValidatorAcrossAllTools() throws {

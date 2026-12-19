@@ -130,4 +130,35 @@ struct SpaceContainerRuleTests {
         let back = try JSONDecoder().decode(Space.self, from: try JSONEncoder().encode(space))
         #expect(back.defaultContainerID == work)
     }
+
+    /// buldezir, #2047: a switch turns tab containers off, so they don't fill the menus. Off, no space offers them, a tab's
+    /// menu has no Move to Container (dimmed or not) and a space's default container isn't used; a tab still in a
+    /// container keeps the row, to be taken out of it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2047"))
+    func turnedOffContainersLeaveTheMenus() {
+        #expect(!SpaceContainerRule.offers(spaceProfile: nil, incognito: false, enabled: false))
+        #expect(SpaceContainerRule.offers(spaceProfile: nil, incognito: false, enabled: true))
+        #expect(SpaceContainerRule.menuRow(spaceProfile: nil, incognito: false, enabled: false) == .hidden)
+        #expect(SpaceContainerRule.menuRow(spaceProfile: profile, incognito: false, enabled: false) == .hidden)
+        #expect(SpaceContainerRule.menuRow(spaceProfile: nil, incognito: false, enabled: false, inContainer: true) == .offered)
+        #expect(SpaceContainerRule.menuRow(spaceProfile: nil, incognito: true, enabled: false, inContainer: true) == .hidden)
+        // On, as since 1.0, nothing changes.
+        #expect(SpaceContainerRule.menuRow(spaceProfile: nil, incognito: false) == .offered)
+        #expect(SpaceContainerRule.menuRow(spaceProfile: profile, incognito: false) == .dimmed(reason: SpaceContainerRule.profileSpaceReason))
+        let containers = TabContainer.starters()
+        let first = containers[0].id
+        #expect(SpaceContainerRule.defaultContainer(first, spaceProfile: nil, incognito: false, in: containers) == first)
+        #expect(SpaceContainerRule.defaultContainer(first, spaceProfile: nil, incognito: false, in: containers, enabled: false) == nil)
+    }
+
+    /// The switch is on unless turned off: a settings.json from before it has it on, and turned off it comes back off.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2047"))
+    func theSwitchIsOnUntilTurnedOff() throws {
+        let before = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(before.tabContainersEnabled)
+        var off = AppSettings()
+        off.tabContainersEnabled = false
+        let back = try JSONDecoder().decode(AppSettings.self, from: try JSONEncoder().encode(off))
+        #expect(!back.tabContainersEnabled)
+    }
 }

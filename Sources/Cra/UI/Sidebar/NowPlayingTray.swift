@@ -471,7 +471,7 @@ final class NowPlayingTrayView: NSView {
     /// The menu a windowless page's card offers: the agent's words (the card may cut them), then Take Over, as on its pill.
     private func handoffCardMenu(_ card: AgentCardView) -> NSMenu {
         let menu = NSMenu()
-        let words = NSMenuItem(title: card.text, action: nil, keyEquivalent: "")
+        let words = NSMenuItem(title: MCPProtocol.label(card.text), action: nil, keyEquivalent: "")
         words.isEnabled = false
         menu.addItem(words)
         menu.addItem(.separator())

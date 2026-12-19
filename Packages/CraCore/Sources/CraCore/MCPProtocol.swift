@@ -11,9 +11,10 @@ public enum MCPProtocol {
         let bidi: ClosedRange<UInt32> = 0x202A...0x202E, isolates: ClosedRange<UInt32> = 0x2066...0x2069
         var scalars = String.UnicodeScalarView()
         for scalar in text.unicodeScalars {
+            let value = scalar.value
             if scalar.properties.generalCategory == .control || scalar == "\u{2028}" || scalar == "\u{2029}" {
                 scalars.append(" ")
-            } else if !bidi.contains(scalar.value) && !isolates.contains(scalar.value) {
+            } else if !bidi.contains(value) && !isolates.contains(value) && value != 0x061C && value != 0x200E && value != 0x200F {
                 scalars.append(scalar)
             }
         }
@@ -31,6 +32,17 @@ public enum MCPProtocol {
     public static let oversizeMessage = "The message is over 1 MB, more than Cra reads at once, so nothing in it ran. Send long text in parts."
     public static let version = "2025-11-25"
     public static let inputTools: Set<String> = ["page_click", "page_type", "page_fill", "page_press", "page_hover", "page_scroll", "page_select", "page_drag", "page_upload"]
+    public static let waitDefaultTimeoutMs = 10_000
+    public static let waitTimeoutLimitMs = 30_000
+    public static let waitResponseTimeout: Double = 45
+
+    public static func clampedWaitTimeoutMs(_ requested: Int?) -> Int {
+        min(waitTimeoutLimitMs, max(0, requested ?? waitDefaultTimeoutMs))
+    }
+
+    public static func requiresOpenPeer(_ name: String) -> Bool {
+        inputTools.contains(name) || name == "page_wait"
+    }
     public static let readTools: Set<String> = ["tabs_list", "tabs_search", "page_read", "page_snapshot", "page_wait", "page_screenshot", "download_status", "page_console", "page_network", "page_styles", "history_search"]
     /// Input tools whose result says what the action changed (MCPChanges), unless changes=false.
     public static let changeTools: Set<String> = ["page_click", "page_type", "page_fill", "page_press", "page_select", "page_drag", "page_upload"]
@@ -79,7 +91,7 @@ public enum MCPProtocol {
         tool("page_snapshot", "Accessibility tree (same-site iframes, open shadow roots) with stable refs that never retarget. rootRef and selector are mutually exclusive. interactive=true keeps controls and headings. query: every word must appear in the element's name or equal its role. Pass returned snapshotId as since (same scope) for incremental diffs. Omits editable values (labels may contain user data). For cross-site iframes/canvas or unref'd items, use page_screenshot + x/y.", ["tabId": "string", "rootRef": "string", "selector": "string", "interactive": "boolean", "query": "string", "offset": "integer", "maxElements": "integer", "compact": "boolean", "viewport": "boolean", "since": "string"], ["tabId"]),
         tool("page_navigate", "Navigate a tab using its signed-in profile. Use page_wait to verify load. captureNetwork=true starts capture before navigating.", ["tabId": "string", "url": "string", "captureNetwork": "boolean"], ["tabId", "url"]),
         tool("page_history", "Back, forward or reload. Use page_wait after.", ["tabId": "string", "action": "string"], ["tabId", "action"]),
-        tool("page_wait", "Wait up to 10s for readyState complete and all supplied conditions (notText = absent body text). actionable needs one enabled, visible, hittable match without scrolling. No action retried.", ["tabId": "string", "selector": "string", "state": "string", "text": "string", "notText": "string", "title": "string", "url": "string", "timeoutMs": "integer"], ["tabId"]),
+        tool("page_wait", "Wait up to 30s (default 10s) for readyState complete and all supplied conditions (notText = absent body text; url/urlPrefix mutually exclusive). actionable needs one enabled, visible, hittable match without scrolling. No action retried.", ["tabId": "string", "selector": "string", "state": "string", "text": "string", "notText": "string", "title": "string", "url": "string", "urlPrefix": "string", "timeoutMs": "integer"], ["tabId"]),
         tool("page_screenshot", "Capture viewport (hidden tabs ok) as inline JPEG max 1280px; no disk write unless saveToFile=true (new private mcp-exports file, bypasses 750 KB inline limit up to 32 MiB; returns path, bytes, width, height and coords). fullPage is mutually exclusive with ref/selector (same-site iframes/open shadow roots ok). nativeResolution=true defaults format to png (max 16,384 px / 16 MP). Only viewport screenshots update x/y coords for page_click, page_hover, page_scroll, page_upload, page_drag.", ["tabId": "string", "fullPage": "boolean", "ref": "string", "selector": "string", "format": "string", "nativeResolution": "boolean", "saveToFile": "boolean"], ["tabId"]),
         tool("page_pdf", "Print page to a new private PDF in mcp-exports. Never overwrites.", ["tabId": "string"], ["tabId"]),
         tool("page_evaluate", "Run JS for inspection/scripting. Never use JS clicks or value assignment; use input tools.", ["tabId": "string", "expression": "string"], ["tabId", "expression"]),
@@ -106,7 +118,7 @@ public enum MCPProtocol {
         tool("page_console", "Read tab console (untrusted; first call starts capture including prior Chromium messages; hasMore marks truncated/nested/multi-frame entries). clear=true empties buffer after reading. id is mutually exclusive with level, clear, sinceId; sinceId incompatible with id/clear=true.", ["tabId": "string", "level": "string", "clear": "boolean", "id": "integer", "sinceId": "integer"], ["tabId"]),
         tool("page_styles", "Inspect computed styles and matched CSS rules without running JS (untrusted). Exactly one of ref (open shadow roots/same-site iframes ok) or selector. Omitted properties returns key layout/visual and matched-rule properties.", ["tabId": "string", "ref": "string", "selector": "string", "properties": "array", "box": "boolean", "includeInherited": "boolean", "includeUserAgent": "boolean", "offset": "integer", "limit": "integer"], ["tabId"]),
         tool("page_mock", "Mock HTTP(S) requests on loopback tabs (localhost, 127.0.0.1, ::1; requires JS setting). set installs/replaces, list inspects, clear removes one/all. error is mutually exclusive with status, body, contentType, headers. Rules clear on cross-origin navigation.", ["tabId": "string", "action": "string", "url": "string", "method": "string", "status": "integer", "body": "string", "contentType": "string", "headers": "object", "error": "string"], ["tabId", "action"]),
-        tool("tab_handoff", "Hand off a handoffCapable background tab to the user in a non-focus-stealing Little Window (start), poll status (status), consume return once (resume, optional handoffId), or cancel and destroy (cancel). Persistent MCP only; refuses CLI.", ["tabId": "string", "action": "string", "reason": "string", "handoffId": "string"], ["tabId", "action"]),
+        tool("tab_handoff", "Hand off a handoffCapable background tab to the user in a non-focus-stealing Little Window (start), poll status (status), wait for user return (wait, optional handoffId; timedOut=true on timeout without disconnecting), consume return once (resume, optional handoffId), or cancel and destroy (cancel). Persistent MCP only; refuses CLI.", ["tabId": "string", "action": "string", "reason": "string", "handoffId": "string", "timeoutMs": "integer"], ["tabId", "action"]),
         tool("browser_headers", "Inject/override/remove HTTP headers via DNR session rules (requires JS setting). Scoped via condition.tabIds strictly to this session's attached tabs; in-memory, clears on disconnect, Take Over, Abort, or quit. Blocked security/credential/transport headers: Host, Cookie, Authorization, Origin, Referer, Sec-*, Set-Cookie, Content-Security-Policy, Access-Control-Allow-*, Access-Control-Expose-Headers, X-Frame-Options, X-Content-Type-Options, Permissions-Policy, Strict-Transport-Security, Cross-Origin-*, Clear-Site-Data, Location, Refresh, etc. Reports wire mismatches and Abort proactively.", ["action": "string", "id": "string", "domains": "array", "urlFilter": "string", "requestHeaders": "object", "responseHeaders": "object"], ["action"])
     ]
     private static let target = ["tabId": "string", "selector": "string", "ref": "string"]
@@ -129,6 +141,9 @@ public enum MCPProtocol {
         fields["rootRef"]?["description"] = "Snapshot ref to scope subtree."
         if name == "page_wait" {
             fields["selector"]?["description"] = "Main-doc CSS selector; actionable needs unique match, others check first."
+            fields["url"]?["description"] = "Exact location.href (mutually exclusive with urlPrefix)."
+            fields["urlPrefix"]?["description"] = "location.href prefix (mutually exclusive with url)."
+            fields["timeoutMs"]?["description"] = "Max wait ms (0-\(waitTimeoutLimitMs), default \(waitDefaultTimeoutMs))."
         } else {
             fields["selector"]?["description"] = "Main-doc CSS selector for one element."
         }
@@ -256,7 +271,13 @@ public enum MCPProtocol {
         fields["clean"]?["description"] = "Empty isolated profile (windowless)."
         fields["reset"]?["description"] = "Reset to 1280x800 and browser color scheme."
         fields["clickCount"]?["minimum"] = 1; fields["clickCount"]?["maximum"] = 3
-        fields["timeoutMs"]?["minimum"] = 0; fields["timeoutMs"]?["maximum"] = 10000
+        if name == "tab_handoff" {
+            fields["timeoutMs"]?["minimum"] = MCPHandoffValidation.minWaitTimeoutMs
+            fields["timeoutMs"]?["maximum"] = MCPHandoffValidation.maxWaitTimeoutMs
+            fields["timeoutMs"]?["description"] = "Wait ms for action=wait (\(MCPHandoffValidation.minWaitTimeoutMs)-\(MCPHandoffValidation.maxWaitTimeoutMs), default \(MCPHandoffValidation.defaultWaitTimeoutMs))."
+        } else {
+            fields["timeoutMs"]?["minimum"] = 0; fields["timeoutMs"]?["maximum"] = waitTimeoutLimitMs
+        }
         fields["dy"]?["minimum"] = -2000; fields["dy"]?["maximum"] = 2000
         fields["dx"]?["minimum"] = -2000; fields["dx"]?["maximum"] = 2000
         fields["offset"]?["minimum"] = 0; fields["offset"]?["maximum"] = 10_000_000
@@ -386,6 +407,8 @@ public enum MCPProtocol {
             if let notText = arguments["notText"] as? String, notText.isEmpty { return "notText must not be empty." }
             if let title = arguments["title"] as? String, title.isEmpty { return "title must not be empty." }
             if let url = arguments["url"] as? String, url.isEmpty { return "url must not be empty." }
+            if let urlPrefix = arguments["urlPrefix"] as? String, urlPrefix.isEmpty { return "urlPrefix must not be empty." }
+            if arguments["url"] != nil && arguments["urlPrefix"] != nil { return "Give one URL condition: url or urlPrefix." }
         }
         if name == "page_console" {
             if arguments["id"] != nil,
@@ -501,9 +524,13 @@ public enum MCPProtocol {
         let params = request?["params"] as? [String: Any]
         let name = params?["name"] as? String ?? ""
         guard request?["method"] as? String == "tools/call" else { return 20 }
+        let arguments = params?["arguments"] as? [String: Any] ?? [:]
         if name == "page_screenshot" {
-            let arguments = params?["arguments"] as? [String: Any] ?? [:]
             return MCPScreenshot.parse(arguments)?.isExtended == true ? 120 : 20
+        }
+        if name == "page_wait" { return waitResponseTimeout }
+        if name == "tab_handoff", arguments["action"] as? String == "wait" {
+            return MCPHandoffValidation.waitResponseTimeout(arguments: arguments)
         }
         return name == "page_batch" ? 600 : inputTools.contains(name) || name == "page_pdf" ? 120 : 20
     }

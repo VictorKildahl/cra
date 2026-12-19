@@ -26,6 +26,26 @@ struct CommandBarTonesTests {
         #expect(Self.gold.selection != Self.arcDefault.selection, "a themed space doesn't get the default theme's indigo")
     }
 
+    /// Arc 1.178 live, 19 Dec 2026 (Victor's gold space, the one above, Mac in Dark mode): the field fills text it
+    /// completed inline and text selected by hand with (125,119,97), opaque, on the (25,25,25) bar: the space's
+    /// subtitle colour (Arc stores (126,119,94)), not the selected row's focus colour ((115,101,45) on the bar).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2115"))
+    func theFieldsSelectionIsTheSpacesSubtitleColour() {
+        #expect(Self.gap(Self.gold.fieldSelection, (125, 119, 97)) <= 4, "gold: \(Self.gold.fieldSelection)")
+    }
+
+    /// On a grey or black space the selected row's colour is a faint grey a shade above the dark bar, so text
+    /// completed or selected in the field barely showed (c0nfsd, #2115). The subtitle colour stands well clear of it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2115"))
+    func aGreySpacesFieldSelectionStandsOutOnTheDarkBar() {
+        for hex in ["#808080", "#3A3A3A", "#000000"] {
+            let tones = CommandBarTones(theme: SpaceTheme(colors: [hex], intensity: 1, noise: 0, appearance: "dark"), dark: true)
+            let fill = tones.fieldSelection
+            let lift = (0.2126 * fill.r + 0.7152 * fill.g + 0.0722 * fill.b) * 255 - Self.panel.g * 255
+            #expect(lift >= 60, "\(hex): \(fill) is only \(lift) above the bar")
+        }
+    }
+
     @Test func theInfoBadgeIsTheSpacesBackgroundExtra() {
         #expect(Self.gap(Self.gold.badge, (17, 13, 0)) <= 1)
         #expect(Self.gap(Self.arcDefault.badge, (5, 6, 39)) <= 1)

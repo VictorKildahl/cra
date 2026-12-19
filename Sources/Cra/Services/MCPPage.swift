@@ -2231,10 +2231,13 @@ final class MCPPage {
     }
 
     private func wait(_ arguments: [String: Any], cdp: MCPCDP) async throws -> [String: Any] {
-        for key in ["text", "notText", "title", "url"] {
+        for key in ["text", "notText", "title", "url", "urlPrefix"] {
             if let value = arguments[key] as? String, value.isEmpty {
                 throw MCPCDP.Failure(message: "\(key) must not be empty.")
             }
+        }
+        if arguments["url"] != nil && arguments["urlPrefix"] != nil {
+            throw MCPCDP.Failure(message: "Give one URL condition: url or urlPrefix.")
         }
         // A failed/cancelled wait must not permanently fence subsequent inspection of this tab.
         defer { pendingNavigation = nil }
@@ -2244,6 +2247,7 @@ final class MCPPage {
           const a = \(literal);
           if (document.readyState !== 'complete') return 'readyState';
           if (a.url && location.href !== a.url) return 'url';
+          if (a.urlPrefix && !location.href.startsWith(a.urlPrefix)) return 'url';
           if (a.title && !(document.title || '').includes(a.title)) return 'title';
           if (a.text && !(document.body?.innerText || '').includes(a.text)) return 'text';
           if (a.notText && (document.body?.innerText || '').includes(a.notText)) return 'notText';
@@ -2267,11 +2271,11 @@ final class MCPPage {
         })()
         """
         let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: .milliseconds((arguments["timeoutMs"] as? Int) ?? 10000))
+        let deadline = clock.now.advanced(by: .milliseconds(MCPProtocol.clampedWaitTimeoutMs(arguments["timeoutMs"] as? Int)))
         enum Unmet: String { case navigation, readyState, url, title, text, notText, selector, unavailable }
         var unmet = Unmet.navigation
         var pollDelayMs = 15
-        repeat {
+        while true {
             try cdp.check()
             do {
                 let current = try await cdp.frame()
@@ -2290,10 +2294,11 @@ final class MCPPage {
                 // The previous observation may belong to a different document.
                 unmet = .unavailable
             }
-            if clock.now >= deadline { break }
-            try await Task.sleep(for: .milliseconds(pollDelayMs))
+            let remaining = clock.now.duration(to: deadline)
+            if remaining <= .zero { break }
+            try await Task.sleep(for: min(remaining, .milliseconds(pollDelayMs)))
             pollDelayMs = min(100, pollDelayMs * 2)
-        } while clock.now < deadline
+        }
         var result = MCPProtocol.content("Wait timed out; the requested page condition was not observed.", failed: true)
         result["structuredContent"] = ["wait": ["unmet": unmet.rawValue]]
         return result

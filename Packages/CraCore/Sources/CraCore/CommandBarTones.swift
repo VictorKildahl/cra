@@ -10,6 +10,8 @@ import Foundation
 public struct CommandBarTones: Equatable, Sendable {
     public var selection: ArcThemeData.Color
     public var badge: RGB
+    /// What the field fills selected text with, typed or completed inline.
+    public var fieldSelection: RGB
 
     public static let selectionAlpha = 0.86
 
@@ -22,14 +24,19 @@ public struct CommandBarTones: Equatable, Sendable {
         dark ? ArcThemeData.Color(RGB(26 / 255, 26 / 255, 26 / 255), 0.85) : ArcThemeData.Color(.white, 0.94)
     }
 
-    public init(selection: ArcThemeData.Color, badge: RGB) { (self.selection, self.badge) = (selection, badge) }
+    public init(selection: ArcThemeData.Color, badge: RGB, fieldSelection: RGB? = nil) {
+        (self.selection, self.badge) = (selection, badge)
+        self.fieldSelection = fieldSelection ?? selection.rgb
+    }
 
     public init(shadedDark: RGB, shaded: RGB, midTone: RGB, tintedLight: RGB, dark: Bool) {
         let slots = Dictionary(ArcThemeData.palette(shadedDark: shadedDark, shaded: shaded, midTone: midTone,
                                                     tintedLight: tintedLight, dark: dark),
                                uniquingKeysWith: { a, _ in a })
+        // The field's selection is the subtitle colour, opaque (Arc 1.178 live, #2115), not the row's focus colour.
         self.init(selection: ArcThemeData.Color(slots["focus"]?.rgb ?? shadedDark, Self.selectionAlpha),
-                  badge: slots["backgroundExtra"]?.rgb ?? (dark ? .black : .white))
+                  badge: slots["backgroundExtra"]?.rgb ?? (dark ? .black : .white),
+                  fieldSelection: slots["subtitle"]?.rgb)
     }
 
     public init(theme: SpaceTheme, dark: Bool) {

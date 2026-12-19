@@ -64,9 +64,12 @@ public enum LittleWindowBack {
     ///   - pageCanGoBack: the page has an entry behind the current one.
     ///   - hasPage: the window shows a page (not just its command bar, before anything was opened).
     ///   - peek: the window is a Peek over a browser window.
-    public static func step(pageCanGoBack: Bool, hasPage: Bool, peek: Bool) -> Step {
+    ///   - peekClosesOnBack: Settings ▸ Links ▸ "Swipe back on a Peek's first page to close it" (GitHub #2062,
+    ///     Arc before January 2026, Zen): Back on a Peek's first page closes it as a Little Window's does.
+    ///     Off, as in today's Arc, the Peek stays (#1976).
+    public static func step(pageCanGoBack: Bool, hasPage: Bool, peek: Bool, peekClosesOnBack: Bool = false) -> Step {
         if pageCanGoBack { return .history }
-        return hasPage && !peek ? .close : .none
+        return hasPage && (!peek || peekClosesOnBack) ? .close : .none
     }
 }
 

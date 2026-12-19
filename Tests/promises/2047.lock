@@ -1,0 +1,3 @@
+#2047  Packages/CraCore/Tests/CraCoreTests/SpaceContainerRuleTests.swift::theSwitchIsOnUntilTurnedOff  88ddd9d8aea4
+#2047  Packages/CraCore/Tests/CraCoreTests/SpaceContainerRuleTests.swift::turnedOffContainersLeaveTheMenus  0d084e9de407
+#2047  Tests/Scenarios/containers-switch-off.scenario  afdfb7284df3
