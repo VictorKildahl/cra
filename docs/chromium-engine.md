@@ -584,3 +584,10 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
   arm64 passed `web-features`' functional checks (79 passed and 19 that take the screen skipped in the run; the 13
   misses passed every expect one at a time, and their recorder-cost misses (0.1 % budget) came out the same on -3 and -4
   in alternating runs, about 0.085 % each, under peer load).
+- 19 Dec 2026: **engine-159.0.8154.113-5**: -4 crashed Cra at launch on GitHub's macOS runners (CHECK in
+  PermanentFolderOrderingTracker::GetIndexOf from BookmarkMergedSurfaceService::BookmarkNodeAdded). The sidebar
+  bookmarks mirror, waiting for a profile's bookmarks to load, added its folders from inside the model's load notice,
+  so an observer told after it (the merged bookmarks service, started late on a slow Mac) saw nodes in a model it
+  hadn't seen load. It now adds them in a task posted after the notice (crash-sidebar-bookmarks-before-load, scenario
+  `sidebar-bookmarks-before-load`: a second profile loading after its tree came; the engine logs whether that apply ran
+  inside the notice). Bridge only, no patch.
