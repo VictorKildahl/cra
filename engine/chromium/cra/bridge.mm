@@ -4853,6 +4853,8 @@ class HeldTaskRunner : public base::TaskRunner {
   // copies this switch to every renderer.
   args.push_back("--disable-blink-features=AutomationControlled");
   std::string disabled =
+      // Like Arc, copy images without showing Chrome's confirmation toast (#2058).
+      "ImageCopiedToast,"
       "WebUIOmniboxPopup,WebUIOmniboxAimPopup,AutofillAiWalletPrivatePasses,"
       "ScalableFrameEviction,OptimizationHints,PreloadingHeuristicsMLModel,HistoryEmbeddings,Glic,LensOverlay,"
       // Chrome 158 makes the "v10" key (the Keychain item's) unavailable outside Chrome's own data folder and
