@@ -446,6 +446,27 @@ extension AppDelegate {
             }
             return true
         }
+        // windowDoubleClick=<label>&at=x,y (#2114): a double click at x,y of the front window (points from its top-left
+        // corner) through the app's event queue as a mouse sends it; cra.log names the view hit there and, a second
+        // later, whether the window zoomed: "window double click <label>: hit=<view> zoomed=0|1 grew=0|1".
+        if let label = dict["windowDoubleClick"], let g = dict["at"]?.split(separator: ",").compactMap({ Double($0) }), g.count == 2,
+           let w = main.window, let frameView = w.contentView?.superview {
+            let at = NSPoint(x: g[0], y: w.frame.height - g[1])
+            let hit = frameView.hitTest(frameView.convert(at, from: nil)).map { String(describing: type(of: $0)) } ?? "nil"
+            let before = w.frame
+            for clicks in [1, 2] {
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    if let e = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                  windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1) {
+                        NSApp.postEvent(e, atStart: false)
+                    }
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                CraLog.note("window double click \(label): hit=\(hit) zoomed=\(w.isZoomed ? 1 : 0) grew=\(w.frame.width > before.width + 1 || w.frame.height > before.height + 1 ? 1 : 0)")
+            }
+            return true
+        }
         if let label = dict["toolbarDoubleClick"] {
             guard let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView, let w = main.window,
                   let frameView = w.contentView?.superview else {
