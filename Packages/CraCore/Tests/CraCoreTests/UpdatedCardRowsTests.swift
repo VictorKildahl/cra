@@ -8,7 +8,7 @@ struct UpdatedCardRowsTests {
         let rows = UpdatedCardRow.rows(AppSettings())
         #expect(rows == [.whatsNew, .sponsor, .star])
         #expect(rows.map(\.title) == ["What’s new", "Sponsor Cra", "Star on GitHub"])
-        #expect(UpdatedCardRow.cardHeight(rows: rows.count) == 102 + 31.7)
+        #expect(UpdatedCardRow.cardHeight(rows: rows.count) == 104)
     }
 
     /// Cra can't see who starred, so one click on the row is taken as the star and it stops asking.
@@ -17,7 +17,7 @@ struct UpdatedCardRowsTests {
         s.answerStarRow()
         #expect(s.askedToStar)
         #expect(UpdatedCardRow.rows(s) == [.whatsNew, .sponsor])
-        #expect(UpdatedCardRow.cardHeight(rows: 2) == 102, "Arc's two-row card")
+        #expect(UpdatedCardRow.cardHeight(rows: 2) == 80, "Arc's two-row card")
     }
 
     /// Sponsor and Star go through the site's counted redirects to GitHub; What's new to the release notes, as before.

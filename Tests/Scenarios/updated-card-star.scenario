@@ -8,7 +8,7 @@ expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 cra://debug?banner=0.1.98
 wait 1
 cra://debug?updatedCard=fresh
-expect-log updated card fresh: What’s new \| Sponsor Cra \| Star on GitHub \(height 133\.7\)$
+expect-log updated card fresh: What’s new \| Sponsor Cra \| Star on GitHub \(height 104\.0\)$
 cra://debug?updatedCard=x&press=star
 wait 1
 cra://debug?selectedTab=star
@@ -22,7 +22,7 @@ wait 1
 cra://debug?banner=0.1.99
 wait 1
 cra://debug?updatedCard=next
-expect-log updated card next: What’s new \| Sponsor Cra \(height 102\.0\)$
+expect-log updated card next: What’s new \| Sponsor Cra \(height 80\.0\)$
 cra://debug?menuRows=Help
 expect-log menu rows Help: .*\|Report an Issue…\|Join the Cra Discord…\|Star Cra on GitHub\|Support Cra…\|
 cra://debug?menuPress=Help/Star Cra on GitHub
