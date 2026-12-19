@@ -1,0 +1,122 @@
+# Visit from clipboard (Zen's, not in Arc): an empty ⌘T lists the copied link as its first row, and Return opens it.
+# Only a full http:// or https:// address takes the row, and only once per copy: opened, or two bars closed with it
+# listed, and that copy shows no more. Typed text and ⌘L show no row, and Paste and Go stays. Under macOS's paste guard
+# ⌘T reads nothing: macOS says whether the copy is likely a link, the row comes without the address, and Return reads
+# the clipboard once. The test copy reads a pasteboard of its own (CRA_TEST_PASTEBOARD), never the Mac's; macOS never
+# guards that board, so cra://debug?clipboardAccess= sets the guard. The rules themselves are VisitFromClipboardTests.
+budget rss=900 stalls50=20
+port 47114
+pace 0.5
+env CRA_TEST_PASTEBOARD=cra.scenario.visit-from-clipboard
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "searchSuggestions": false}
+
+cra://open?url=${PAGE}?n=start
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+
+# Allowed (macOS before 15.4, or Cra allowed always): the row shows the link, first and selected, and Return opens it.
+cra://debug?clipboardAccess=allowed
+cra://debug?setPasteboard=http://127.0.0.1:47114/page.html?n=copied
+cra://action/newTab
+wait 1
+cra://debug?visitFromClipboard=allowed
+expect-log visit from clipboard allowed: open=1 row=link http://127\.0\.0\.1:47114/page\.html\?n=copied at=0 selected=0 access=allowed closes=0 spent=0
+cra://debug?commandBarReturn=allowed
+expect-log visit from clipboard: opened 127\.0\.0\.1
+expect-log GET /page\.html\?n=copied
+wait 1
+
+# Opened: that copy shows no more.
+cra://action/newTab
+wait 1
+cra://debug?visitFromClipboard=opened
+expect-log visit from clipboard opened: open=1 row=none at=- selected=0 access=allowed closes=0 spent=1
+cra://dismiss
+wait 0.5
+
+# Two bars closed with the row listed: that copy shows no more, and nothing opened.
+cra://debug?setPasteboard=http://127.0.0.1:47114/page.html?n=closed
+cra://action/newTab
+wait 1
+cra://debug?visitFromClipboard=close-1
+expect-log visit from clipboard close-1: open=1 row=link http://127\.0\.0\.1:47114/page\.html\?n=closed at=0 selected=0 access=allowed closes=0 spent=0
+cra://dismiss
+wait 0.5
+cra://action/newTab
+wait 1
+cra://debug?visitFromClipboard=close-2
+expect-log visit from clipboard close-2: open=1 row=link http://127\.0\.0\.1:47114/page\.html\?n=closed at=0 selected=0 access=allowed closes=1 spent=0
+cra://dismiss
+wait 0.5
+cra://action/newTab
+wait 1
+cra://debug?visitFromClipboard=close-3
+expect-log visit from clipboard close-3: open=1 row=none at=- selected=0 access=allowed closes=2 spent=1
+cra://dismiss
+wait 0.5
+reject-log GET /page\.html\?n=closed
+
+# Typed text takes the row away, and an empty field brings it back. ⌘L lists none, and its close counts nothing.
+cra://debug?setPasteboard=http://127.0.0.1:47114/page.html?n=typed
+cra://action/newTab
+wait 1
+cra://commandbar?query=half typed
+wait 0.5
+cra://debug?visitFromClipboard=typed
+expect-log visit from clipboard typed: open=1 row=none at=-
+cra://commandbar?query=
+wait 0.5
+cra://debug?visitFromClipboard=cleared
+expect-log visit from clipboard cleared: open=1 row=link http://127\.0\.0\.1:47114/page\.html\?n=typed at=0 selected=0
+cra://dismiss
+wait 0.5
+cra://action/editURL
+wait 1
+cra://debug?visitFromClipboard=edit
+expect-log visit from clipboard edit: open=1 row=none at=- selected=[0-9]+ access=allowed closes=1 spent=0
+cra://dismiss
+wait 0.5
+cra://debug?visitFromClipboard=edit-closed
+expect-log visit from clipboard edit-closed: open=0 row=none at=- selected=[0-9]+ access=allowed closes=1 spent=0
+
+# A half address is no link.
+cra://debug?setPasteboard=example.com/page
+cra://action/newTab
+wait 1
+cra://debug?visitFromClipboard=half
+expect-log visit from clipboard half: open=1 row=none at=-
+
+# Paste and Go stays: its command row for typed words.
+cra://commandbar?query=paste and go
+wait 1
+cra://debug?commandBarRow=Paste and Go
+expect-log command bar row Paste and Go: [0-9]+ of
+cra://dismiss
+wait 0.5
+
+# Guarded: ⌘T reads nothing. macOS says the copy is likely a link, the row comes in on top without the address and takes
+# the selection, and Return reads the clipboard once and opens it.
+cra://debug?clipboardAccess=guarded
+cra://debug?setPasteboard=http://127.0.0.1:47114/page.html?n=guarded
+cra://debug?visitFromClipboard=guarded-before
+cra://action/newTab
+expect-log visit from clipboard: macOS says the copy is likely a link
+wait 1
+cra://debug?visitFromClipboard=guarded
+expect-log visit from clipboard guarded: open=1 row=unread at=0 selected=0 access=guarded closes=0 spent=0 reads=0
+cra://debug?commandBarReturn=guarded
+expect-log GET /page\.html\?n=guarded
+cra://debug?visitFromClipboard=guarded-opened
+expect-log visit from clipboard guarded-opened: open=0 row=none at=- selected=[0-9]+ access=guarded closes=0 spent=1 reads=1
+
+# Denied: no row, and nothing read.
+cra://debug?clipboardAccess=denied
+cra://debug?setPasteboard=http://127.0.0.1:47114/page.html?n=denied
+cra://debug?visitFromClipboard=denied-before
+cra://action/newTab
+wait 1
+cra://debug?visitFromClipboard=denied
+expect-log visit from clipboard denied: open=1 row=none at=- selected=0 access=denied closes=0 spent=0 reads=0
+cra://dismiss
+reject-log GET /page\.html\?n=denied
+reject-log fault:
