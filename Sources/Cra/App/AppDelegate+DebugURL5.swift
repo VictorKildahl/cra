@@ -8,9 +8,11 @@ import SwiftUI
 extension AppDelegate {
     /// True when one of its commands took the URL, false to go on to the next part.
     func debugURL5(_ u: URL, _ dict: [String: String]) -> Bool {
-        // selectTab=<tab id, or text in the tab's address>: that tab selected in the front window.
+        // selectTab=<tab id, or text in the tab's address>[&pinned=1]: that tab selected in the front window; with pinned=1 a
+        // pinned tab or favorite, not a Today tab with the same address (#2004).
         if let v = dict["selectTab"] {
-            let t = UUID(uuidString: v) ?? store.allTabs().first { $0.tab?.url.contains(v) == true }?.id
+            let pool = store.allTabs().filter { dict["pinned"] != "1" || store.isPinned($0.id) }
+            let t = UUID(uuidString: v) ?? pool.first { $0.tab?.url.contains(v) == true }?.id
             // window=<n> (oldest first): that browser window's selection instead of the front one's (#1499).
             let target = dict["window"] != nil ? debugWindow(dict) : main!
             if let t { store.selectTab(t, window: target.windowID) } else { CraLog.note("selectTab: no tab \(v)") }

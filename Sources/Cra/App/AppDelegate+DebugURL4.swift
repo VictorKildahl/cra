@@ -710,6 +710,21 @@ extension AppDelegate {
             CraLog.note("peek expand \(how): selected=\(tab?.url ?? "-") home=\(tab?.savedURL ?? "-") today=\(today)")
             return true
         }
+        // peekAddToSplit=<label> (#2004): the front window's Peek's Add To Split button, then the window's selected tab and
+        // its split's pages (the `split=` readout's), and whether the tab is pinned.
+        if let label = dict["peekAddToSplit"] {
+            guard let peek = littleWindows.first(where: { $0.isPeek && !$0.isParked && $0.peekParent === main }) else {
+                CraLog.note("peek add to split \(label): no Peek"); return true
+            }
+            peek.promoteToSplit()
+            DispatchQueue.main.async { [self] in
+                let selected = main.selectedTab
+                let panes = selected.map { store.paneTabIDs(for: $0.id) } ?? []
+                let urls = panes.compactMap { store.item($0)?.tab?.url }.joined(separator: " | ")
+                CraLog.note("peek add to split \(label): panes=\(urls) pinned=\(selected.map { store.isPinned($0.id) } ?? false)")
+            }
+            return true
+        }
         // peekClose=<label>[&attempt=closeButton|closeShortcut|escape|background]: the front window's
         // Peek after that close attempt: whether it is still open, whether its page uses the camera or
         // microphone, and its Close button, round or Arc's red Confirm pill (#425).
