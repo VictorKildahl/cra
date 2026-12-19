@@ -177,6 +177,6 @@ final class NewSpacePlusView: NSView {
         return "shown=\(String(format: "%.2f", spring.value)) disc=\(n(disc.position.x - NewSpaceSwipe.disc / 2))"
             + " ring=\(String(format: "%.2f", Double(ring.strokeEnd))) activated=\(activated ? 1 : 0)"
             + " bulge=\(n(bulge.frame.minX)),\(n(bulge.frame.width)) hidden=\(isHidden ? 1 : 0)"
-            + " ringWidth=\(n(ring.lineWidth))"
+            + " ringWidth=\(n(ring.lineWidth)) ringOpacity=\(n(CGFloat(ring.opacity)))"
     }
 }
