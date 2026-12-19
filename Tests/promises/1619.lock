@@ -1,0 +1,2 @@
+#1619  Packages/CraCore/Tests/CraCoreTests/MobileStatusBandTests.swift::theBandTakesTheBrowseLoadersColour  8c1e9a34c6a9
+#1619  iOS/CraUITests/BrowserTests.swift::testBrowseForMeLoaderTakesOverTheStatusBand  65938e11b836

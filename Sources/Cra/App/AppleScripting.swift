@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// Arc's AppleScript dictionary (Arc 1.172.1's Arc.sdef, the same terms and four-letter codes in
 /// resources/Cra.sdef, so scripts and launcher extensions written for Arc work against Cra):

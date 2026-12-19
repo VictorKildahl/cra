@@ -1,0 +1,6 @@
+#1230  Packages/CraCore/Tests/CraCoreTests/MobileBarSideInsetsTests.swift::anIPhoneOnItsSideKeepsTheBarAsItIs  1734d1d23f9e
+#1230  Packages/CraCore/Tests/CraCoreTests/MobileBarSideInsetsTests.swift::theClosedDuoOnItsSideKeepsThePageMenuClearOfTheCamera  1ff331f02b89
+#1230  Packages/CraCore/Tests/CraCoreTests/MobileBarSideInsetsTests.swift::theFlickAndPullZonesFollowTheButtons  a712b48f0c89
+#1230  Packages/CraCore/Tests/CraCoreTests/MobileBarSideInsetsTests.swift::theOpenDuoKeepsItsButtonsCentred  9e5979aa1864
+#1230  Packages/CraCore/Tests/CraCoreTests/MobileBarSideInsetsTests.swift::turnedTheOtherWayTheTabButtonKeepsClearOfTheColumn  97b5ad80d17f
+#1230  Packages/CraCore/Tests/CraCoreTests/MobileBarSideInsetsTests.swift::uprightTheBarIgnoresTheColumn  59e3c32f0253

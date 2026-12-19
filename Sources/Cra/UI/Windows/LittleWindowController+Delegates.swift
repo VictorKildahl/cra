@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// The window's NSWindowDelegate and its page's CraBrowserDelegate sides.
@@ -302,7 +302,12 @@ extension LittleWindowController {
     }
 
     func browser(_ browser: CraBrowser, didChangeURL url: String) {
-        if browser === self.browser { finder.addressChanged() }
+        if browser === self.browser {
+            finder.addressChanged()
+            if handoff != nil {
+                updateHandoffURL(url)
+            }
+        }
         if url.hasPrefix("data:text/html;base64,") { return }
         pageStyle.addressChanged(to: url, in: browser, settings: pageStyleSettings)
         state.url = url == "about:blank" ? "" : url
@@ -380,7 +385,7 @@ extension LittleWindowController {
         favicon = image
         // Its section's and its host's, as a tab's (#909): the badge on the tab it came from reads the section's.
         if let key = FaviconKey.sectionKey(for: browser.currentURL) {
-            for k in FaviconKey.chain(of: key).reversed() { app.favicons.store(image, forKey: k, persist: !isIncognito) }
+            app.favicons.store(image, forKeys: Array(FaviconKey.chain(of: key).reversed()), persist: !isIncognito)
         }
     }
 
@@ -391,6 +396,7 @@ extension LittleWindowController {
     /// The page window trails the shell during a fast resize; the gap shows the page's colour
     /// (Arc's canvas while a new page has none yet).
     func browser(_ browser: CraBrowser, didReportBackgroundColor hex: String) {
+        browser.pageReportedBackground(hex)
         if browser === self.browser {
             pageBackground = hex
             stripColor.background(hex)

@@ -1,4 +1,4 @@
-import CraCEF
+import CraEngine
 import Foundation
 
 /// The command bar's search of the profile's whole Chromium history (#730, CraCore ChromiumHistorySearch):
@@ -32,7 +32,7 @@ final class ChromiumHistory {
         let key = "\(p)|\(q)"
         guard answers[key] == nil, pending != key else { return }
         pending = key
-        CraCEFRuntime.searchHistory(q, profilePath: profilePath, maxCount: ChromiumHistorySearch.maxResults) { [weak self] found in
+        CraEngineRuntime.searchHistory(q, profilePath: profilePath, maxCount: ChromiumHistorySearch.maxResults) { [weak self] found in
             MainActor.assumeIsolated {
                 // A search the bar no longer waits for (a newer letter, or the bar closed) is dropped.
                 guard let self, self.pending == key else { return }

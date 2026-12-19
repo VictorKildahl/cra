@@ -20,6 +20,13 @@ public enum LittleCard {
     public static let closeSize: CGFloat = 24
     public static let closeRadius: CGFloat = 6
     public static let closeTrailing: CGFloat = 22.5
+
+    /// Whether the command bar's field row ends in the ✕ tile: on this card, and on the bar a Little Window opens to edit
+    /// its address (Arc's has the same tile at the end of its field, the user's capture of Arc next to Cra, 19 Dec 2026).
+    /// Not on a browser window's bar or a Peek's.
+    public static func barHasClose(card: Bool, littleWindow: Bool, peek: Bool) -> Bool { card || littleWindow && !peek }
+    /// On a Little Window's bar the tile sits as far in from the bar's end as the field's glyph from its start.
+    public static let barCloseTrailing: CGFloat = 21
     /// The hairline under the field row, in from either side of the card.
     public static let dividerInset: CGFloat = 12
     /// The bar's lower corners while it is shorter than the card.

@@ -1,6 +1,6 @@
 import AppKit
 import CoreImage
-import CraCEF
+import CraEngine
 import WebKit
 
 /// A page drawn by the Mac's WebKit instead of Chromium, for the sites in ProtectedMediaSites:
@@ -9,7 +9,7 @@ import WebKit
 ///
 /// It is a CraBrowser, so BrowserManager, split view, Little Windows, Peek, tab sleeping, the
 /// tab switcher, the sidebar player and Picture in Picture drive it exactly like a Chromium page:
-/// it hosts like Alloy (its view in `containerView`, no `hostWindow`), sends the same delegate
+/// it hosts embedded, as the engine's pages do (its view in `containerView`, no `hostWindow`), sends the same delegate
 /// callbacks, and answers the few DevTools Protocol methods Cra calls (`sendDevToolsMethod`) from
 /// WebKit's own API. What WebKit can't do answers an error, and each caller already has a path
 /// for that (a page Chromium can't discard closes instead, for one).
@@ -361,7 +361,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     /// (`audibleHold`), and they make a card (the Chromium engine's own pages default to uncontrollable).
     override var hasUncontrollableSound: Bool { false }
 
-    /// Once per change of the three, as CEF's OnLoadingStateChange (each of them is observed).
+    /// Once per change of the three, as the bridge reports a Chromium page's (each of them is observed).
     @MainActor
     private func reportLoading() {
         guard let web = webView, !closed else { return }
@@ -462,6 +462,15 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         // goes ahead here (not a link that opens in a new tab, a Peek or a split).
         let mainFrame = action.targetFrame?.isMainFrame ?? true
         let allow = { [weak self] in
+            // Only a temporary WebKit page hands an ordinary link back to the normal engine.
+            // Keep form submissions, popups and subframes in WebKit with their original requests.
+            if let self, action.targetFrame?.isMainFrame == true, action.navigationType == .linkActivated,
+               action.request.httpMethod == "GET", ["http", "https"].contains(scheme),
+               let manager = self.delegate as? BrowserManager, let tab = manager.tabID(of: self),
+               PageEngines.overrides.engine(tab: tab, url: self.currentURL) == .webKit,
+               manager.browser(self, handsOffNavigationToURL: url.absoluteString, method: "GET") {
+                return decisionHandler(.cancel, preferences)
+            }
             if mainFrame, ["http", "https"].contains(scheme) { self?.applyContentRules(for: url) }
             decisionHandler(.allow, preferences)
         }
@@ -1033,6 +1042,23 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         }
     }
 
+    /// The island player's artwork for this page (#2045): a WebKit page has no DevTools session to load it through, so
+    /// it is fetched as the page's icon is, with no cookies, and kept only as NowPlayingArtworkRoute.accepts says.
+    func fetchArtwork(_ url: URL) async -> Data? {
+        guard NowPlayingArtworkRoute.route(for: url.absoluteString, pageHasDevTools: false) == .direct,
+              let (bytes, response) = try? await Self.iconSession.bytes(from: url),
+              let status = (response as? HTTPURLResponse)?.statusCode,
+              NowPlayingArtworkRoute.accepts(status: status, expected: response.expectedContentLength, received: 1) else { return nil }
+        var data = Data()
+        do {
+            for try await byte in bytes {
+                data.append(byte)
+                if data.count > NowPlayingArtworkRoute.maxBytes { bytes.task.cancel(); return nil }
+            }
+        } catch { return nil }
+        return NowPlayingArtworkRoute.accepts(status: status, expected: response.expectedContentLength, received: data.count) ? data : nil
+    }
+
     private static let iconSession: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.httpCookieStorage = nil
@@ -1169,7 +1195,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         return (try? JSONSerialization.data(withJSONObject: object)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
     }
 
-    /// Completions come on the main queue, a turn later, as CraCEF's do.
+    /// Completions come on the main queue, a turn later, as CraEngine's do.
     @MainActor
     private func reply(_ completion: @escaping (String?, String?) -> Void, _ result: String?, _ error: String?) {
         DispatchQueue.main.async { result != nil ? completion(result, nil) : completion(nil, error ?? "failed") }
@@ -1374,7 +1400,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
                 takeDown(web)
             }
             webView = nil
-            // Like CEF, -browserDidClose: comes once the page is gone, a turn later.
+            // As for a Chromium page, -browserDidClose: comes once the page is gone, a turn later.
             DispatchQueue.main.async { [self] in delegate?.browserDidClose(self) }
         }
     }
@@ -1528,7 +1554,7 @@ private final class ScriptMessageProxy: NSObject, WKScriptMessageHandler {
     }
 }
 
-/// The page view: tells its browser about focus and keys the way CEF's view does.
+/// The page view: tells its browser about focus and keys the way Chromium's page view does.
 final class CraWebView: WKWebView {
     weak var owner: WebKitBrowser?
     /// The ⌘-key WebKit is offering the page; WebKit sends it again if the page leaves it alone.

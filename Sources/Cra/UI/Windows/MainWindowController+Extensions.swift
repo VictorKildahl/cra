@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import ObjectiveC
 import QuickLookThumbnailing
 import SwiftUI
@@ -558,6 +558,7 @@ extension MainWindowController {
     func chooseSafariEngine(_ on: Bool, for url: String) {
         guard let id = browsers.visibleTabID else { return PageEngines.choose(on ? .webKit : .chromium, for: url) }
         guard on else {
+            PageEngines.overrides.clear(tab: id)
             PageEngines.choose(.chromium, for: url)
             return browsers.reopenInItsEngine(id)
         }
@@ -672,7 +673,7 @@ extension MainWindowController {
             guard let self else { return }
             CraLog.note("command bar scope \(step): \(self.commandBar.scope?.name ?? "none"), fill \(self.commandHost.debugFill), "
                 + "panel \(self.commandHost.debugPanel), placeholder \(self.commandBar.placeholder), "
-                + "hint \(self.commandBar.result.scope?.hint ?? "-")")
+                + "hint \(self.commandBar.result.scope?.hint ?? "-"), drawn \(self.commandHost.debugScopeHint)")
         }
     }
 

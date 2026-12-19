@@ -59,4 +59,34 @@ struct KeywordSpaceTests {
         #expect(!SiteSearch.takesArcSpaceDefault(livePrefJSON: "true", preferencesFile: nil))
         #expect(!SiteSearch.takesArcSpaceDefault(livePrefJSON: "true", preferencesFile: Data("{".utf8)))
     }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2048"))
+    func acceptsSpaceMatchesOnlyExactUsableKeywordsWhenEnabled() {
+        let ytSite = SiteSearch(Self.youtube)
+        let duckSite = SiteSearch(Self.duck)
+        let githubBuiltIn = SiteSearch.all.first { $0.host == "github.com" }!
+        let urlShortcut = ChromiumSearchEngine(name: "Cra Repo", keyword: "ghcra", url: "https://github.com/VictorKildahl/cra")
+        let allKeywords = Self.keywords + [urlShortcut]
+
+        // Exact usable keyword with Space-or-Tab enabled: Space is accepted.
+        #expect(SiteSearch.acceptsSpace(for: "yt", site: ytSite, keywords: allKeywords, spaceTriggers: true))
+        #expect(SiteSearch.acceptsSpace(for: "YT", site: ytSite, keywords: allKeywords, spaceTriggers: true))
+        #expect(SiteSearch.acceptsSpace(for: "duckduckgo.com", site: duckSite, keywords: allKeywords, spaceTriggers: true))
+        #expect(SiteSearch.acceptsSpace(for: "www.duckduckgo.com", site: duckSite, keywords: allKeywords, spaceTriggers: true))
+
+        // Tab-only setting: Space is never advertised even on an exact keyword.
+        #expect(!SiteSearch.acceptsSpace(for: "yt", site: ytSite, keywords: allKeywords, spaceTriggers: false))
+        #expect(!SiteSearch.acceptsSpace(for: "duckduckgo.com", site: duckSite, keywords: allKeywords, spaceTriggers: false))
+
+        // Partial prefix, trailing or leading spaces (e.g. post-Backspace "yt "), built-in-only site not in keywords,
+        // inactive auto-added keyword, URL shortcut without {searchTerms}, or mismatched site: Tab alone.
+        #expect(!SiteSearch.acceptsSpace(for: "y", site: ytSite, keywords: allKeywords, spaceTriggers: true))
+        #expect(!SiteSearch.acceptsSpace(for: "duck", site: duckSite, keywords: allKeywords, spaceTriggers: true))
+        #expect(!SiteSearch.acceptsSpace(for: "yt ", site: ytSite, keywords: allKeywords, spaceTriggers: true))
+        #expect(!SiteSearch.acceptsSpace(for: " yt", site: ytSite, keywords: allKeywords, spaceTriggers: true))
+        #expect(!SiteSearch.acceptsSpace(for: "github.com", site: githubBuiltIn, keywords: allKeywords, spaceTriggers: true))
+        #expect(!SiteSearch.acceptsSpace(for: "example.com", site: SiteSearch(Self.visited), keywords: allKeywords, spaceTriggers: true))
+        #expect(!SiteSearch.acceptsSpace(for: "ghcra", site: SiteSearch(urlShortcut), keywords: allKeywords, spaceTriggers: true))
+        #expect(!SiteSearch.acceptsSpace(for: "yt", site: duckSite, keywords: allKeywords, spaceTriggers: true))
+    }
 }

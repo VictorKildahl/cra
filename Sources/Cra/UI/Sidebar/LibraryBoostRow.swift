@@ -256,6 +256,9 @@ private final class BoostSwitch: NSView {
         knob.frame = NSRect(x: on ? bounds.width - 3 - d : 3, y: 3, width: d, height: d)
     }
 
+    /// A press a test posted (`TestGesture.posted`) is taken, as on Today's Clear: a test copy behind other apps lost
+    /// the click to AppKit's first mouse and the switch never flipped. A real click is unchanged.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { event.map(TestGesture.posted) == true }
     override func mouseDown(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) {
         if bounds.contains(convert(event.locationInWindow, from: nil)) { onFlip() }

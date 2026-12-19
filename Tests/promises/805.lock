@@ -1,0 +1,5 @@
+#805   Packages/CraCore/Tests/CraCoreTests/CommandBarRowWindowTests.swift::aShorterListStaysAtTheTop  419744cc1413
+#805   Packages/CraCore/Tests/CraCoreTests/CommandBarRowWindowTests.swift::aWrapBringsThatEndIntoView  75a6dfc45572
+#805   Packages/CraCore/Tests/CraCoreTests/CommandBarRowWindowTests.swift::theArrowsScrollOneRowAtATime  9e34fae5a4aa
+#805   Packages/CraCore/Tests/CraCoreTests/CommandBarRowWindowTests.swift::theBarHoldsMoreRowsThanItShows  e630aed368aa
+#805   Tests/Scenarios/command-bar-more-rows.scenario  78c42132554a

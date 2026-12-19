@@ -150,6 +150,7 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
             l.drawsBackground = false
         }
         remaining.alignment = .right
+        volume.exposeAsButton("Adjust Tab Volume")
         slider.isHidden = true
         slider.onChange = { [weak self] v in self?.act(.setVolume(v)) }
         pip.isHidden = true
@@ -207,6 +208,10 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
     }
 
     // MARK: Model
+
+    func setControlGlass(visible: Bool, opacity: CGFloat?) {
+        fill.setControlGlass(visible: visible && model?.call == nil, opacity: opacity)
+    }
 
     func apply(_ m: NowPlayingCardModel) {
         guard m != model else { return }

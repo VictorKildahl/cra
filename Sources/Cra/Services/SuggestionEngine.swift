@@ -1,4 +1,4 @@
-import CraCEF
+import CraEngine
 import Foundation
 
 enum SuggestionKind: Equatable {
@@ -67,6 +67,8 @@ struct SuggestionResult {
     var completionRowID: String?
     /// What Tab scopes the bar to ("Search YouTube  Tab", "Search Tabs  Tab").
     var scope: CommandBarScope?
+    /// Whether Space also scopes the bar to `scope` for the current raw query (#2048).
+    var scopeAcceptsSpace = false
     var query: String = ""
 }
 
@@ -243,6 +245,10 @@ final class SuggestionEngine {
         result.scope = TabSearchScope.isOffered(by: query) ? .tabs
             : SiteSearch.match(q, completion: completion?.text, keywords: engines.keywords,
                                sites: ChatGPTCommandBar.sites(enabled: store.settings.chatGPTInCommandBar)).map(CommandBarScope.site)
+        if case .site(let site) = result.scope {
+            result.scopeAcceptsSpace = SiteSearch.acceptsSpace(for: rawQuery, site: site, keywords: engines.keywords,
+                                                               spaceTriggers: spaceTriggersEnabled)
+        }
         return result
     }
 
@@ -617,7 +623,7 @@ final class SuggestionEngine {
             return false
         }
         store.deleteHistoryPage(url, profile: barProfile)
-        let deleted = CraCEFRuntime.deleteHistoryURL(url, profilePath: store.profilePath(profile: barProfile))
+        let deleted = CraEngineRuntime.deleteHistoryURL(url, profilePath: store.profilePath(profile: barProfile))
         CraLog.note("command bar deleted a visited page\(deleted ? "" : " (Chromium's history not loaded)")")
         chromium.forget(url)
         if deletedArchive { archiveSlice = nil }
@@ -686,11 +692,14 @@ final class SuggestionEngine {
         return read
     }
 
+    private var spaceTriggersEnabled: Bool {
+        SearchEngines.shared.spaceTriggers(profilePath: store.profilePath(space: store.focusedSpaceID))
+    }
+
     /// The engine whose keyword `before` is, when Space typed after it should scope the bar to it (#944): Chromium's
     /// keyword shortcuts take Space as well as Tab unless the profile's settings page says Tab alone.
     func spaceScope(before: String, after: String, typed: Bool) -> SiteSearch? {
-        let triggers = SearchEngines.shared.spaceTriggers(profilePath: store.profilePath(space: store.focusedSpaceID))
-        return SiteSearch.spaceMatch(before: before, after: after, typed: typed, keywords: engines.keywords, spaceTriggers: triggers)
+        SiteSearch.spaceMatch(before: before, after: after, typed: typed, keywords: engines.keywords, spaceTriggers: spaceTriggersEnabled)
     }
 
     /// Where typed text that isn't an address is searched.

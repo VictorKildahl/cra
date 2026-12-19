@@ -77,6 +77,30 @@ struct LittleWindowBackTests {
         #expect(LittleWindowBack.step(pageCanGoBack: false, hasPage: true, peek: true) == .none)
         #expect(LittleWindowBack.step(pageCanGoBack: true, hasPage: true, peek: true) == .history)
     }
+
+    /// Settings ▸ Links ▸ "Swipe back on a Peek's first page to close it" (amatsus, Arc before January 2026, Zen):
+    /// on, Back on a Peek's first page closes it as a Little Window's does; pages behind it come first, and a
+    /// Peek with no page yet has nothing to close. Off by default, so a Peek stays as in today's Arc (#1976).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2062"))
+    func backOnAPeeksFirstPageClosesItWhenAsked() {
+        #expect(LittleWindowBack.step(pageCanGoBack: false, hasPage: true, peek: true, peekClosesOnBack: true) == .close)
+        #expect(LittleWindowBack.step(pageCanGoBack: true, hasPage: true, peek: true, peekClosesOnBack: true) == .history)
+        #expect(LittleWindowBack.step(pageCanGoBack: false, hasPage: false, peek: true, peekClosesOnBack: true) == .none)
+        #expect(LittleWindowBack.step(pageCanGoBack: false, hasPage: true, peek: true, peekClosesOnBack: false) == .none)
+        #expect(!AppSettings().peekClosesOnBack)
+    }
+
+    /// The switch is kept in settings.json, and a file from before it reads as off.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2062"))
+    func peekClosesOnBackIsSaved() throws {
+        var settings = AppSettings()
+        settings.peekClosesOnBack = true
+        let saved = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(saved.peekClosesOnBack)
+        let old = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(!old.peekClosesOnBack)
+        #expect(UsageStats.reportedSettings.contains("peekClosesOnBack"))
+    }
 }
 
 /// A two-finger swipe over a Little Window's address bar goes where Back and Forward go (GitHub

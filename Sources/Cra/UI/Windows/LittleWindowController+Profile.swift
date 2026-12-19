@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// The profile chip's menu and the extensions menu (#1157).
@@ -395,7 +395,8 @@ extension LittleWindowController {
     /// Back (⌘[, the menu): the page's own history, else the window closes, as in Arc (#495).
     func goBack() {
         guard let b = browser else { return }
-        switch LittleWindowBack.step(pageCanGoBack: b.canGoBack, hasPage: hasPage, peek: isPeek) {
+        switch LittleWindowBack.step(pageCanGoBack: b.canGoBack, hasPage: hasPage, peek: isPeek,
+                                     peekClosesOnBack: store.settings.peekClosesOnBack) {
         case .history: b.goBack()
         case .close: closeWindow()
         case .none: break
@@ -406,7 +407,8 @@ extension LittleWindowController {
     /// has nothing behind it (#495); nil otherwise (ChromiumHistorySwipe).
     func swipeBackClose(pageView view: NSView) -> (() -> Void)? {
         guard let b = browser, owns(pageView: view, of: b),
-              LittleWindowBack.step(pageCanGoBack: false, hasPage: hasPage, peek: isPeek) == .close else { return nil }
+              LittleWindowBack.step(pageCanGoBack: false, hasPage: hasPage, peek: isPeek,
+                                    peekClosesOnBack: store.settings.peekClosesOnBack) == .close else { return nil }
         return { [weak self] in self?.closeWindow() }
     }
 

@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import ObjectiveC
 import QuickLookThumbnailing
 import SwiftUI
@@ -311,9 +311,12 @@ extension MainWindowController {
                                                                                                 panelFrame: f?.panelWindow?.frame),
                                               // A popover from it (Change Space Icon…'s picker) lies partly beside it (#1487), and so
                                               // does the narrow header's ••• (#1939, Arc keeps the sidebar out until it closes).
-                                              popoverOpen: f?.panelWindow?.childWindows?.contains {
-                                                  $0.isVisible && ($0 is SidebarMorePanel || NSStringFromClass(type(of: $0)) == "_NSPopoverWindow")
-                                              } == true,
+                                              // With the sidebar in the window (FloatingSidebarController.inWindow) the popover
+                                              // hangs from the window instead, over the sidebar's frame.
+                                              popoverOpen: FloatingSidebarKeepOut.popoverHangs(
+                                                  fromPanel: Self.popoverFrames(f?.panelWindow),
+                                                  fromWindow: FloatingSidebarController.inWindow ? Self.popoverFrames(self?.window) : [],
+                                                  panelFrame: f?.panelWindow?.frame),
                                               // A sheet on the window (Delete Live Folder's confirmation) keeps it under the dim (#1519).
                                               sheetOpen: f?.sheetUp == true)
             if keep.revealedByKey == false { self?.floatingRevealedAt = nil }
@@ -323,13 +326,16 @@ extension MainWindowController {
             return keep.staysOut(now: Date()) || self?.sidebarPresentation.mayRetract == false || self?.hiddenLibrary != nil
                 || self?.siteControlsComing == true
         }
+        // A blank window holds the sidebar open, and a sheet on it leaves the sidebar out as Arc's (#1977).
+        f.heldOpen = { [weak self] in self?.sidebarPresentation.mode == .heldOpen }
         f.didAttachPanel = { [weak self] in
             // Keep the find bar above the floating sidebar.
             self?.raiseOverlayPanels()
         }
         f.didHide = { [weak self, weak f] in
             // A folder's preview hanging from it goes with it, not back with the next reveal (#1527).
-            FolderPreviewController.shared.hostGoesAway(f?.panelWindow)
+            // It hangs from the window the sidebar is drawn in: its panel, or the browser window with the sidebar in it.
+            FolderPreviewController.shared.hostGoesAway(f?.contentRoot?.window ?? f?.panelWindow)
             self?.floatingOpenedByKey = false
             self?.floatingRevealedAt = nil
         }
@@ -389,7 +395,15 @@ extension MainWindowController {
 
     /// What the row's hover button does: close every picked tab when this is one of them;
     /// the open pinned tab unloads and stays pinned, another pinned tab is archived.
+    /// A Favorite's tile does what its menu's Close Tab does: a loaded one unloads and stays, and the tab
+    /// shown before it comes back; one not loaded has nothing to close.
     private func middleClickClose(_ id: UUID) {
+        if store.isFavorite(id) {
+            if store.isSelected(id, window: windowID) || sidebarUI.loadedTabIDs.contains(id) {
+                closeTab(id, fromItsMenu: true, asking: true)
+            }
+            return
+        }
         let group = sidebarUI.group(for: id, in: store)
         withAnimation(.snappy(duration: 0.22, extraBounce: 0)) {
             if group.count == 1, store.isPinned(id), selectedTabID != id {
@@ -1475,4 +1489,20 @@ extension MainWindowController {
         // Clicks and shortcuts that switch spaces later start from rest.
         DispatchQueue.main.async { [weak self] in self?.sidebarUI.spaceSettleVelocity = 0 }
     }
+}
+
+extension MainWindowController {
+    /// The frames of the popovers shown from `window` (its `_NSPopoverWindow` children, the narrow header's •••, #1939, and
+    /// the + menu, #1981), for FloatingSidebarKeepOut.
+    static func popoverFrames(_ window: NSWindow?) -> [CGRect] {
+        (window?.childWindows ?? []).filter {
+            $0.isVisible && ($0 is SidebarMorePanel || $0 is SidebarCreationMenuWindow || NSStringFromClass(type(of: $0)) == "_NSPopoverWindow")
+        }.map(\.frame)
+    }
+}
+
+/// With the floating sidebar drawn in the browser window (FloatingSidebarController.inWindow), a sheet asked from its panel
+/// hangs on that window and still counts as asked from the sidebar, which stays out under the dim (#1519).
+extension FloatingSidebarPanelBase: DialogHostingPanel {
+    var dialogHost: NSWindow? { inWindowHost?.window }
 }

@@ -56,7 +56,7 @@ fresh_data() {
   rm -rf "$DATA"
   mkdir -p "$DATA"
   cat > "$DATA/settings.json" <<'EOF'
-{"hasSeenImportPrompt": true, "warnBeforeQuitting": false, "toolbarDefaultMigrated": true, "showToolbar": false}
+{"hasSeenImportPrompt": true, "warnBeforeQuitting": false, "warnBeforeQuittingDefaultMigrated": true, "toolbarDefaultMigrated": true, "showToolbar": false}
 EOF
   helper frame > "$DATA/windows.json"
 }

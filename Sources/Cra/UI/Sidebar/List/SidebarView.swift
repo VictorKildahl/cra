@@ -91,7 +91,7 @@ final class SidebarView: NSView {
     /// The hover-only controls follow SidebarHover: the pointer over a docked sidebar, the whole time a floating one is
     /// out, which the pointer brought out from the window's edge (#1331).
     private func refreshHoverControls() {
-        let shown = SidebarHover.controlsShown(pointerInSidebar: pointerOver, floating: window is FloatingSidebarPanel)
+        let shown = SidebarHover.controlsShown(pointerInSidebar: pointerOver, floating: floatingSidebarPanel != nil)
         topBar.sidebarHovered = shown
         ui.pointerInSidebar = shown
         SpaceListView.sidebarHoverChanged(for: ui)
@@ -100,6 +100,7 @@ final class SidebarView: NSView {
     // sidebar left, so where the pointer is now decides, and a floating sidebar shows its controls at once (#1331).
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        updatePlayerVisibility()
         if let w = window {
             pointerOver = bounds.contains(convert(PointerHover.pointer(w), from: nil))
         } else {
@@ -149,6 +150,7 @@ final class SidebarView: NSView {
     private let newSpacePlus = NewSpacePlusView()
     /// How far left of its page the shown space's column stands, for a scenario's reading.
     var debugSpaceColumnShift: CGFloat { pager.debugShift }
+    var debugSpaceColumns: String { pager.debugColumnReadout }
     /// The "+" as it rests for what it was last asked to show, for a scenario's reading.
     var debugNewSpacePlus: String {
         newSpacePlus.settleNow()
@@ -185,6 +187,9 @@ final class SidebarView: NSView {
     func debugSpaceCreationTip(_ row: String) -> String { creationHost?.debugTip(row) ?? "none" }
     /// For scenarios (#822): the colours the dock's + menu opens with.
     func debugCreationMenuColors() -> String { dock.debugCreationMenuColors() }
+    /// Scenarios (#1981): the + menu opened as a click on the + opens it, and whether it is open.
+    func debugOpenCreationMenu() { dock.debugOpenCreationMenu() }
+    var debugCreationMenuOpen: Bool { dock.debugCreationMenuOpen }
     /// The colours the header's ••• menu opens with (#822).
     func moreMenuColors() -> SidebarCreationMenuColors { topBar.moreMenuColors() }
     func closeSpaceCreationPopovers() { creationHost?.closeIconPicker() }
@@ -192,7 +197,12 @@ final class SidebarView: NSView {
     /// The creation animation, then `done`; at once when the page isn't up.
     func playSpaceCreation(icon: SpaceIcon, done: @escaping () -> Void) {
         guard let host = creationHost else { return done() }
-        host.playCreation(icon: icon, done: done)
+        host.playCreation(icon: icon) { [weak self, weak host] in
+            // A cancelled animation must never commit a later draft.
+            guard let self, let host, self.creationHost === host else { return }
+            done()
+            self.showCreation(false, created: true)
+        }
     }
     /// The palette drawn now; the theme-shown scenario hook reads it (#155).
     private(set) var palette: SpacePalette
@@ -319,9 +329,18 @@ final class SidebarView: NSView {
 
     override var isFlipped: Bool { true }
 
+    // ⌘S slides the sidebar out of the window without hiding or resizing the player.
+    override var frame: NSRect {
+        didSet { updatePlayerVisibility() }
+    }
+
+    private func updatePlayerVisibility() {
+        player.sidebarVisible = window != nil && superview?.bounds.intersects(frame) == true
+    }
+
     private func observe() {
         var bannerHeight: CGFloat = 0
-        let (space, library, trayOpen, recentCount) = withObservationTracking {
+        let (space, library, trayOpen, recentCount, controlOpacity) = withObservationTracking {
             let space = store.focusedSpace(window: ui.windowID)
             // Settings ▸ Tabs ▸ Sidebar follows the page: the front page's colour (PageTint).
             _ = ui.pageTints
@@ -331,7 +350,9 @@ final class SidebarView: NSView {
             _ = SidebarGlassSetting.shared.isOn
             _ = ReduceTransparency.shared.isOn
             bannerHeight = UpdateBannerView.preferredHeight
-            return (space, ui.libraryPage, ui.downloadsListOpen, DownloadHistory.shared.recent(incognito: ui.isIncognito).count)
+            return (space, ui.libraryPage, ui.downloadsListOpen, DownloadHistory.shared.recent(incognito: ui.isIncognito).count,
+                    SidebarControlGlass.isClear(in: store.settings) ? CGFloat(ClearGlass.controlStrength)
+                        : SidebarControlGlass.opacity(in: store.settings))
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
@@ -339,6 +360,7 @@ final class SidebarView: NSView {
         let playerLook = (tint: store.settings.nowPlayingTint, glass: SidebarGlassSetting.shared.isOn,
                           reduceTransparency: ReduceTransparency.shared.isOn)
         player.setStyle(store.settings.nowPlayingStyle)
+        player.controlOpacity = controlOpacity
         let changingSpace = lastSpaceID != nil && space.id != lastSpaceID
         let theme = ui.shownTheme(of: space)
         let paletteChanged = lastSpaceID == nil || theme.shown != shownTheme || changingSpace
@@ -398,7 +420,7 @@ final class SidebarView: NSView {
     /// Where the page goes: the room between the top row and the dock (Arc's ends 50 pt above the
     /// sidebar's bottom).
     private var creationFrame: NSRect {
-        let b = tabs.bounds, top = topBar.preferredHeight
+        let b = tabs.bounds, top = CraMetrics.titleAreaHeight
         return NSRect(x: 0, y: top, width: b.width, height: max(0, b.height - 50 - top))
     }
 
@@ -407,10 +429,13 @@ final class SidebarView: NSView {
     private(set) var creationPull: CGFloat = 0
     /// The page moves inside this: on its way in and out it stays in the sidebar, never over the page.
     private var creationClip: NSView?
+    private static let creationEntrance = "creationEntrance"
 
     /// The fingers moved, or lifted without leaving (`animated`: the page goes back in).
     func setCreationPull(_ pull: CGFloat, animated: Bool = false) {
         guard let v = creationHost, pull != creationPull else { return }
+        v.layer?.removeAnimation(forKey: Self.creationEntrance)
+        pager.layer?.removeAnimation(forKey: Self.creationEntrance)
         creationPull = pull
         let f = NSRect(origin: .zero, size: creationFrame.size).offsetBy(dx: pull * tabs.bounds.width, dy: 0)
         var column = pager.frame
@@ -430,32 +455,46 @@ final class SidebarView: NSView {
 
     /// Arc pushes the page in from the right as the space's column leaves to the left (about 0.2 s),
     /// and the column back in from the left on the way out (about 0.1 s).
-    private func showCreation(_ on: Bool) {
+    private func showCreation(_ on: Bool, created: Bool = false) {
         if on, creationHost == nil {
             let v = SpaceCreationView(store: store, ui: ui, actions: actions, palette: palette)
-            let clip = NSView(frame: creationFrame)
+            let clip = FlippedView(frame: creationFrame)
             clip.clipsToBounds = true
             tabs.addSubview(clip)
             clip.addSubview(v)
             creationClip = clip
             creationHost = v
             let f = clip.bounds, was = pager.frame
-            v.frame = f.offsetBy(dx: f.width, dy: 0)
+            v.frame = f
             v.layoutSubtreeIfNeeded()
+            // Both pages share the sidebar's settle spring. Their frames are already at rest,
+            // so layout can update the draft without interrupting the horizontal motion.
+            pager.frame = was.offsetBy(dx: -was.width, dy: 0)
+            let entrance = SpacePagerView.settleSpring(from: f.width, velocity: 0)
+            for view in [v, pager] as [NSView] { view.layer?.add(entrance, forKey: Self.creationEntrance) }
             for other in [player, trayHost, bannerHost] as [NSView] { other.alphaValue = 0 }
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.2
-                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                v.animator().frame = f
-                pager.animator().frame = was.offsetBy(dx: -was.width, dy: 0)
-            }
             v.focusName()
         } else if !on, let v = creationHost {
+            for view in [v, pager] as [NSView] {
+                guard let layer = view.layer, layer.animation(forKey: Self.creationEntrance) != nil else { continue }
+                if let shown = layer.presentation() {
+                    view.frame.origin.x += shown.position.x - layer.position.x
+                }
+                layer.removeAnimation(forKey: Self.creationEntrance)
+            }
             creationHost = nil
             let clip = creationClip
             creationClip = nil
-            // From wherever a swipe left it.
             creationPull = 0
+            if created {
+                // The form already faded away. Reveal the new column without replaying Cancel.
+                clip?.removeFromSuperview()
+                pager.revealCreatedSpace()
+                for other in [player, trayHost, bannerHost] as [NSView] { other.alphaValue = 1 }
+                needsLayout = true
+                return
+            }
+            // Cancel from wherever a swipe left it.
             let f = NSRect(origin: .zero, size: creationFrame.size), home = NSRect(x: 0, y: pager.frame.minY, width: pager.frame.width, height: pager.frame.height)
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0.12
@@ -1140,9 +1179,11 @@ final class SidebarTopBarView: NSView {
         pill.clearGlass = clearGlass
         pill.glassOnlyWhenEditing = store.settings.sidebarGlassActiveOnly && !clearGlass
         pill.glassOpacity = compact ? (clearGlass ? CGFloat(ClearGlass.controlStrength) : SidebarControlGlass.opacity(in: store.settings)) : nil
-        pill.isHidden = !compact
-        if !compact { pill.endEditing(commit: false) }
-        if compact, let peek {
+        // The form starts beneath the title row. Keep the tab column at its normal height as it slides away.
+        let showsAddress = compact && ui.spaceCreation == nil
+        pill.isHidden = !showsAddress
+        if !showsAddress { pill.endEditing(commit: false) }
+        if showsAddress, let peek {
             // The Peek's page, with the tab's accessories acting on it, as in Arc (PeekAddress, #1891): its pins (the tab's
             // profile's, which the Peek's page is in), Copy Link and the Site Control Center.
             let host = IDNDisplay.host(URL(string: peek.url)?.host ?? "")
@@ -1162,7 +1203,7 @@ final class SidebarTopBarView: NSView {
             pill.show(text: text, url: peek.url, hasTab: !peek.url.isEmpty, colors: colors, active: active, pinned: pinned, tabID: peek.id,
                       editInPlace: store.settings.editAddressInPlace, peek: true)
             pill.onTranslate = {}
-        } else if compact {
+        } else if showsAddress {
             let url = tab?.tab?.url ?? ""
             // The host as people read it: Cyrillic, not Punycode (IDNDisplay, #1148).
             let host = IDNDisplay.host(URL(string: url)?.host ?? "")
@@ -2343,6 +2384,9 @@ final class SpaceDockView: NSView {
             + " shortcut=\(hex(c.shortcut))"
     }
 
+    func debugOpenCreationMenu() { if !creationMenu.isOpen { toggleCreationMenu() } }
+    var debugCreationMenuOpen: Bool { creationMenu.isOpen }
+
     private func toggleCreationMenu() {
         guard !store.isBlank(window: ui.windowID) else { return }
         ArcTooltipController.shared.dismiss()
@@ -3354,16 +3398,21 @@ final class LibraryButtonView: NSView {
         ui.downloadsHoverChanged()
     }
     /// Held, its fill shrinks as Arc's does (#1750); dragged off it, it grows back.
-    override func mouseDown(with event: NSEvent) { pressFill.press(bounds.contains(convert(event.locationInWindow, from: nil)), animated: window != nil) }
-    override func mouseDragged(with event: NSEvent) {
-        pressFill.press(bounds.contains(convert(event.locationInWindow, from: nil)), animated: window != nil)
+    override func mouseDown(with event: NSEvent) { press(bounds.contains(convert(event.locationInWindow, from: nil))) }
+    override func mouseDragged(with event: NSEvent) { press(bounds.contains(convert(event.locationInWindow, from: nil))) }
+    /// The fill shrinks and the glyph's ink turns nearly opaque while held (#1750).
+    private func press(_ on: Bool) {
+        pressFill.press(on, animated: window != nil)
+        glyph.setPressed(on, animated: window != nil)
     }
     /// Scenarios (cra://debug?buttonPress=library, #1750): the fill's scale.
     var debugPressReadout: String { "fill=\(pressFill.debugScale) nudge=+0.0" }
+    /// Scenarios (cra://debug?buttonPress=library, #1750): the glyph's ink opacity.
+    var debugGlyphInk: String { String(format: "%.2f", glyph.inkOpacity) }
     /// Anywhere on it, the bin too: the Library, on Downloads while the bin is up. Cra's bin opened a Finder
     /// window, which Arc's never does (#1172).
     override func mouseUp(with event: NSEvent) {
-        pressFill.press(false, animated: window != nil)
+        press(false)
         let p = convert(event.locationInWindow, from: nil)
         if bounds.contains(p) || (binHasFile && bin.frame.contains(p)) { actions.toggleLibrary() }
     }

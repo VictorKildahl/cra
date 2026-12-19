@@ -858,28 +858,29 @@ final class PagedGradientView: NSView {
             // A screen or multiply layer too faint to change a pixel still costs a blend pass every frame (#1068):
             // hidden once its opacity settles there, at the end of any fade down to it.
             let visible = ThemeOverlay.isVisible(opacity: target)
-            if visible { view.isHidden = false }
+            if visible { view.setBlendActive(true, isDark: key.isDark) }
             if let spring {
                 layer.removeAnimation(forKey: Self.settleKey)
                 if from != Float(target) {
+                    if !visible { view.setBlendActive(true, isDark: key.isDark) }
                     CATransaction.begin()
                     if !visible {
                         // Not when a later fade replaced this one, or the texture came back in sight.
                         CATransaction.setCompletionBlock { [weak view] in
                             guard let view, view.layer?.animation(forKey: Self.settleKey) == nil,
                                   !ThemeOverlay.isVisible(opacity: view.alphaValue) else { return }
-                            view.isHidden = true
+                            view.setBlendActive(false, isDark: key.isDark)
                         }
                     }
                     addSettle(spring, to: layer, keyPath: "opacity", from: from, toValue: Float(target))
                     CATransaction.commit()
                 } else if !visible {
-                    view.isHidden = true
+                    view.setBlendActive(false, isDark: key.isDark)
                 }
             } else {
                 if dragging { layer.removeAnimation(forKey: Self.settleKey) }
                 // A fade still running (layout's update right after a swipe's release) hides it as it ends.
-                if !visible, layer.animation(forKey: Self.settleKey) == nil { view.isHidden = true }
+                if !visible, layer.animation(forKey: Self.settleKey) == nil { view.setBlendActive(false, isDark: key.isDark) }
             }
         }
     }

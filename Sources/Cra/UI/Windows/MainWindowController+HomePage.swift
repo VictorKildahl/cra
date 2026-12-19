@@ -102,6 +102,9 @@ extension MainWindowController {
         for c in shell.paneCards where c !== card && c.homeView != nil { c.homeView = nil; c.homeDim = nil }
         let wasShown = homeShown
         homeShown = card != nil
+        if homeShown != wasShown {
+            CraLog.note("home page \(homeShown ? "shown" : "gone"): panes=\(panes.count) tab=\(lone?.tab?.url.isEmpty == false ? "page" : lone == nil ? "none" : "empty")")
+        }
         guard let card else {
             // The page went (a site loaded, another space): its search goes with it.
             if wasShown, homePage.searching, commandBar.isOpen { commandBar.close() }
@@ -197,6 +200,14 @@ extension MainWindowController {
     }
 
     /// ⌘T with Home Page chosen: a New Tab, selected; the bar opens on its box once the card shows it.
+    /// New tab opens ▸ Web Page (#2008): a new tab, selected, loading the page set in Settings.
+    func openWebPageTab() {
+        let address = NewTabPage.address(typed: store.settings.newTabPageAddress)
+        store.createTab(url: address, window: windowID)
+        CraLog.note("new tab opens web page: \(address)")
+        refresh()
+    }
+
     func openHomeTab() {
         let tab = store.createTab(url: "", window: windowID, fresh: true)
         homeTabID = tab.id
@@ -279,6 +290,17 @@ extension MainWindowController {
             + "box=\(Int(box[2]))x\(Int(box[3])) bar=\(commandBar.isOpen ? 1 : 0) "
             + "onBox=\(commandBarOnHome ? 1 : 0) inPage=\(inPage) rows=\(page.search?.rows ?? 0) keys=\(window?.firstResponder === page ? 1 : 0) "
             + "tiles=\(tiles.compactMap { $0["host"] as? String }.joined(separator: ","))"
+    }
+
+    /// cra://debug?homeSiteHover=<label> (#2110): each site of the page, "host@x,y=0|1", its middle from the window's top-left
+    /// corner and whether it shows its hover look; "-" without the page.
+    var debugHomeSiteHover: String {
+        guard homeShown, let w = window, let h = w.contentView?.bounds.height else { return "-" }
+        let sites = homePage.view.siteControls.filter { !$0.isHidden }
+        return sites.isEmpty ? "none" : sites.map { c in
+            let f = c.convert(c.bounds, to: nil)
+            return "\(c.site.host)@\(Int(f.midX)),\(Int(h - f.midY))=\(c.hovered ? 1 : 0)"
+        }.joined(separator: " ")
     }
 
     /// cra://debug?homePageCaret=<label> (scenario home-page-caret): the colour the page search's caret draws in, "system"

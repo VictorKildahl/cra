@@ -1,0 +1,4 @@
+#1488  Packages/CraCore/Tests/CraCoreTests/SpaceSettleFavoritesTests.swift::aJumpPastTheNextSpaceHoldsEveryPageItCrosses  1e958318a8a1
+#1488  Packages/CraCore/Tests/CraCoreTests/SpaceSettleFavoritesTests.swift::aPageWithOtherFavoritesOnTheWayLetsTheTilesGo  41aaa5f61f41
+#1488  Packages/CraCore/Tests/CraCoreTests/SpaceSettleFavoritesTests.swift::theNextSpaceAsBefore  d0265bd10966
+#1488  Tests/Scenarios/space-jump-shared-favorites-still.scenario  ed9c881d4dfd

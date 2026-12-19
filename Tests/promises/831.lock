@@ -1,0 +1,7 @@
+#831   Packages/CraCore/Tests/CraCoreTests/SidebarRowShadowTests.swift::liesBelowTheRowNotAbove  b418b8f6ca85
+#831   Packages/CraCore/Tests/CraCoreTests/SidebarRowShadowTests.swift::matchesArcBelowBesideAndAbove  1a582e67265d
+#831   Packages/CraCore/Tests/CraCoreTests/SidebarRowShadowTests.swift::theLayerOffsetPointsDownInFlippedAndUnflippedLayers  b0ee368b9f48
+#831   Packages/CraCore/Tests/CraCoreTests/SidebarRowShadowTests.swift::theMaskReachesAsFarAsTheShadowShows  0de34ee68062
+#831   Tests/Scenarios/floating-sidebar-drag-highlight.scenario  d87b580e8500
+#831   Tests/Scenarios/sidebar-open-row-white.scenario  13bf491595f9
+#831   Tests/Scenarios/sidebar-row-shadow.scenario  566c0695c7f9

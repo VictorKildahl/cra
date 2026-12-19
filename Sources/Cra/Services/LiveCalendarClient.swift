@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// Arc's LiveCalendarClient for a Google Calendar favorite: a hidden page in the favorite's own
 /// profile reads today's events (CalendarPreview.fetchScript), then closes ("Live Calendar
@@ -24,13 +24,16 @@ final class LiveCalendarClient {
     var runningCount: Int { running.count }
     private var waiting: [String: [() -> Void]] = [:]
     private var timer: Timer?
-    /// Calendar favorites seen lately (key → favorite URL and profile), refreshed by the timer.
+    private var activationObserver: NSObjectProtocol?
+    /// The store's current Calendar favorites, across all spaces. Read only for a due poll or Join.
+    var favoriteKeys: () -> Set<String> = { [] }
+    /// Calendar favorites seen in a sidebar (key → favorite URL and profile), refreshed by the timer.
     private var watched: [String: (favorite: String, profile: String?)] = [:]
     /// When each watched calendar last started a fetch, so background polling skips while idle
     /// and catches up once the user returns without hammering on failures.
     private var lastAttempt: [String: Date] = [:]
 
-    private static func key(_ embed: String, _ profile: String?) -> String { embed + "|" + (profile ?? "") }
+    static func key(_ embed: String, _ profile: String?) -> String { embed + "|" + (profile ?? "") }
 
     func state(for favorite: String, profilePath: String?) -> State? {
         CalendarPreview.embedURL(for: favorite).flatMap { states[Self.key($0, profilePath)] }
@@ -51,19 +54,46 @@ final class LiveCalendarClient {
                 MainActor.assumeIsolated {
                     let s = LiveCalendarClient.shared
                     s.pollWatchedIfDue()
+                    if !s.watched.isEmpty, NSApp.isActive {
+                        NotificationCenter.default.post(name: LiveCalendarClient.changed, object: nil)
+                    }
+                }
+            }
+            t.tolerance = 5
+            RunLoop.main.add(t, forMode: .common)
+            timer = t
+            activationObserver = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated {
+                    let s = LiveCalendarClient.shared
+                    s.pollWatchedIfDue()
+                    guard !s.watched.isEmpty else { return }
                     NotificationCenter.default.post(name: LiveCalendarClient.changed, object: nil)
                 }
             }
-            RunLoop.main.add(t, forMode: .common)
-            timer = t
         }
+    }
+
+    private func pruneWatches() {
+        let current = favoriteKeys()
+        for k in watched.keys where !current.contains(k) {
+            watched[k] = nil
+            lastAttempt[k] = nil
+        }
+        guard watched.isEmpty else { return }
+        timer?.invalidate()
+        timer = nil
+        if let activationObserver { NotificationCenter.default.removeObserver(activationObserver) }
+        activationObserver = nil
     }
 
     /// Polls watched calendars whose interval has elapsed, unless the Mac has been idle for
     /// `CalendarPreview.idleThreshold` (so unattended Macs don't churn hidden Chromium renderers).
     func pollWatchedIfDue(now: Date = Date(), secondsSinceInput: TimeInterval? = nil) {
         let idle = secondsSinceInput ?? CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
-        for (k, w) in watched where CalendarPreview.shouldPoll(secondsSinceInput: idle, lastAttempt: lastAttempt[k], now: now) {
+        func due(_ k: String) -> Bool { CalendarPreview.shouldPoll(secondsSinceInput: idle, lastAttempt: lastAttempt[k], now: now) }
+        guard watched.keys.contains(where: due) else { return }
+        pruneWatches()
+        for (k, w) in watched where due(k) {
             refresh(favorite: w.favorite, profilePath: w.profile)
         }
     }
@@ -71,6 +101,8 @@ final class LiveCalendarClient {
     /// Arc's "Join next video conference" command: the call on now, else the next one today,
     /// from any watched Calendar favorite.
     func nextCall(now: Date = Date()) -> CalendarPreview.Event? {
+        guard !watched.isEmpty else { return nil }
+        pruneWatches()
         let all = watched.keys.compactMap { states[$0]?.events }.flatMap { $0 }
         return CalendarPreview.nextCall(in: all, now: now)
     }

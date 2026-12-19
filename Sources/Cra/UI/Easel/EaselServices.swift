@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// The app's side of EaselHooks: links open in tabs, link cards read the page they point at, a
 /// dragged sidebar tab becomes its address, captures show their site's icon and go live.

@@ -2,7 +2,7 @@ import CraCore
 import Foundation
 import Testing
 
-/// A page made ahead for the next tab that needs one, so a new tab doesn't wait for CEF's window.
+/// A page made ahead for the next tab that needs one, so a new tab doesn't wait for its page to be made.
 struct SparePageTests {
     @Test func onlyChromiumPagesInAProfile() {
         #expect(SparePage.canTake(engine: .chromium, isEasel: false, incognito: false))

@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// Closes a page so that it may ask "Leave site?" first, as Chrome's ⌘W closes a tab (PageCloseQuestion,
 /// GitHub #944). The DevTools protocol's `Page.close` on the page's own session runs its beforeunload

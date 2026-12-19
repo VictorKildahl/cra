@@ -377,7 +377,7 @@ enum ShortcutDescriptions {
         "renameTab": "Give the tab a name of your own.",
         "duplicateTab": "Open a copy of the tab.",
         "newGroupWithTab": "Put the current tab in a new group in its place, with the group’s name ready to type.",
-        "newTabInGroup": "Open a new tab at the end of the current tab’s group.",
+        "newTabInGroup": "Open a new tab at the end of the current tab’s group or folder.",
         "resetTab": "Return a pinned tab to its original URL.",
         "unloadTab": "Close the open tab’s page to free memory. The tab stays, and loads again when you open it.",
         "muteTab": "Mute or unmute the tab.",

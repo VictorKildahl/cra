@@ -1,0 +1,3 @@
+#1723  Packages/CraCore/Tests/CraCoreTests/SettingsMergeTests.swift::currentBundleCanResetToDefaultsAndClearOptionalValues  d0b58e8a30b9
+#1723  Packages/CraCore/Tests/CraCoreTests/SettingsMergeTests.swift::olderBundleCannotResetFieldsItNeverWrote  aaae1053a6e9
+#1723  Tests/StoreTests.swift::syncKeepsGlassWhenAnOlderMacOmitsIt  28f125ddc6cb

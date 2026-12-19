@@ -1,0 +1,6 @@
+# Scenarios a pull request's CI build also runs when it changes code they cover, beside the ones it adds or edits
+# (scripts/ci-changes.sh, the build job's "Changed scenarios" step, not blocking). One row per area: an extended
+# regex for the changed paths, a tab, the scenarios' names joined by commas. Add a row when a PR shows a gap: code
+# whose scenarios no PR ran, found broken after CI was green. Keep each row short: they run on every such PR.
+^(Sources/Cra/Services/(BlockLists|ChromiumFilterLists)|Packages/CraCore/Sources/CraCore/(BlocklistRules|CustomBlocklists|DesktopFilterLists|DesktopNetworkRules|FilterList|Scriptlets)\.swift|Sources/CraEngine/CraContentBlocker|engine/chromium/cra/.*content.?block)	blocked-request-fails,blocked-frame-collapses,filter-list-network-exceptions,filter-helper-hidden
+^Sources/Cra/UI/Sidebar/List/SidebarMenus\.swift	tab-menu-arc,tab-menu-cast,pinned-url-rows

@@ -1,0 +1,5 @@
+#1148  Packages/CraCore/Tests/CraCoreTests/IDNDisplayTests.swift::aCyrillicDomainReadsInCyrillic  a376530d4d93
+#1148  Packages/CraCore/Tests/CraCoreTests/IDNDisplayTests.swift::anAddressEditedInCyrillicGoesToTheSameHost  47e393313da8
+#1148  Packages/CraCore/Tests/CraCoreTests/IDNDisplayTests.swift::shownAddressesReadInUnicode  bae7b76a43b3
+#1148  Packages/CraCore/Tests/CraCoreTests/IDNDisplayTests.swift::spoofsStayInPunycode  ff709f8a9575
+#1148  Tests/Scenarios/idn-address-unicode.scenario  66109473b45f

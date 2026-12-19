@@ -2,7 +2,7 @@ import AppKit
 
 /// The Picture in Picture hover controls stay inside the window's rounded corners (GitHub #463).
 /// The real controls view in a transparent window like the overlay, drawn off screen and read back
-/// through the window server; no CEF, so the chrome the controls call is stubbed below.
+/// through the window server; no Chromium, so the chrome the controls call is stubbed below.
 @main
 enum PictureInPictureCornersTests {
     private static var checks = 0

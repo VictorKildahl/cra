@@ -46,6 +46,15 @@ struct SiteSearchTests {
         #expect(Self.wiki.suggestURL("x") == nil)
     }
 
+    @Test func emptySiteSearchOpensTheHomePage() {
+        #expect(SiteSearch.match("you", completion: nil)?.homeURL == "https://youtube.com/")
+        #expect(SiteSearch.match("maps", completion: nil)?.homeURL == "https://maps.google.com/")
+        let linkedin = ChromiumSearchEngine(name: "LinkedIn", keyword: "li", url: "https://www.linkedin.com/search/results/all/?keywords={searchTerms}")
+        #expect(SiteSearch.match("li", completion: nil, keywords: [linkedin])?.homeURL == "https://www.linkedin.com/")
+        #expect(SiteSearch(Self.google).homeURL == "https://www.google.com/")
+        #expect(SiteSearch(Self.history).homeURL == nil)
+    }
+
     @Test func whichKeywordsTakeTab() {
         #expect(Self.google.takesTab && Self.duck.takesTab && Self.wiki.takesTab)
         #expect(!Self.autoYouTube.takesTab && !Self.history.takesTab)

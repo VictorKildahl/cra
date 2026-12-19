@@ -1,5 +1,5 @@
 #!/bin/bash
-# AppKit code suggestions and isolated form checks, off screen without CEF or real messages.
+# AppKit code suggestions and isolated form checks, off screen without Chromium or real messages.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-autofill-heuristics.XXXXXX")"

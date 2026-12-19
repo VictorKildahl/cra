@@ -1,0 +1,4 @@
+#340   Packages/CraCore/Tests/CraCoreTests/LibraryWidthTests.swift::hiddenSidebarKeepsTheWholeCard  df2c85e32e74
+#340   Packages/CraCore/Tests/CraCoreTests/LibraryWidthTests.swift::narrowerLibraryLeavesNoGap  1c2dda02d1ed
+#340   Packages/CraCore/Tests/CraCoreTests/LibraryWidthTests.swift::pageKeepsItsWidth  6683626032be
+#340   Tests/Scenarios/library-keeps-page.scenario  93e13ec1ba0b

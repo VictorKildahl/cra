@@ -1,0 +1,11 @@
+<!doctype html><title>file drop</title>
+<body style="margin:0;height:100vh;display:grid;place-items:center;font:32px sans-serif">Drop a file here
+<script>
+// A site's own drop zone (an upload or attach box): it takes the file and tells the fixture server its name.
+for (const t of ['dragenter', 'dragover']) document.addEventListener(t, e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }, true);
+document.addEventListener('drop', e => {
+  e.preventDefault();
+  const f = e.dataTransfer.files[0];
+  fetch('/dropped?' + encodeURIComponent(f ? f.name : 'nofile'), {method: 'POST', body: f ? String(f.size) : ''});
+}, true);
+</script>

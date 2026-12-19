@@ -127,4 +127,90 @@ struct LinkPreviewArcWordsTests {
         let blue = LinkPreview.fill(themeColor: "#2F6BFF")
         #expect(blue.b > blue.r && blue.b > blue.g && max(blue.r, blue.g, blue.b) < 0.14)
     }
+
+    /// Arc's preview grows to the whole address once the pointer has stayed on a link (Arc 1.177, 0.94 s, rounded).
+    @Test func thePreviewWaitsASecondBeforeShowingTheWholeAddress() {
+        #expect(LinkPreview.expandDelay == 1.0)
+    }
+
+    /// The pointer stays on one link: the wait that started for it ends with the whole address.
+    @Test func aLinkThePointerStaysOnExpands() {
+        let link = "https://download.example.com/stable/release/26.08.2/macos/exampleapp.dmg"
+        var e = LinkPreviewExpansion()
+        let waits = e.linkChanged(to: link)
+        #expect(waits && !e.expanded)
+        let grows = e.waitEnded(for: link, cut: true)
+        #expect(grows && e.expanded)
+        // The page reports the same link again: it stays whole, and no new wait starts.
+        let waitsAgain = e.linkChanged(to: link)
+        #expect(!waitsAgain && e.expanded)
+    }
+
+    /// The pointer moves on before the wait ends: the old link's wait doesn't expand the new one, which waits its own.
+    @Test func anotherLinkCutsTheAddressShortAndWaitsAgain() {
+        var e = LinkPreviewExpansion()
+        _ = e.linkChanged(to: "https://example.com/a")
+        _ = e.waitEnded(for: "https://example.com/a", cut: true)
+        let waits = e.linkChanged(to: "https://example.com/b")
+        #expect(waits && !e.expanded)
+        let oldWaitGrows = e.waitEnded(for: "https://example.com/a", cut: true)
+        #expect(!oldWaitGrows && !e.expanded)
+        let grows = e.waitEnded(for: "https://example.com/b", cut: true)
+        #expect(grows && e.expanded)
+    }
+
+    /// The pointer leaves the links: nothing waits, and a wait that started before doesn't expand.
+    @Test func leavingTheLinksEndsTheWait() {
+        var e = LinkPreviewExpansion()
+        _ = e.linkChanged(to: "https://example.com/a")
+        let waits = e.linkChanged(to: "")
+        let oldWaitGrows = e.waitEnded(for: "https://example.com/a", cut: true)
+        #expect(!waits && !oldWaitGrows && !e.expanded)
+    }
+
+    /// Off the links the preview waits to go and fades out (LinkPreviewFade): a whole address stays whole as it does, and
+    /// back on that link in time it is still whole, with no new wait.
+    @Test func aWholeAddressStaysWholeAsThePreviewGoes() {
+        let link = "https://example.com/a"
+        var e = LinkPreviewExpansion()
+        _ = e.linkChanged(to: link)
+        _ = e.waitEnded(for: link, cut: true)
+        let waits = e.linkChanged(to: "")
+        #expect(!waits && e.expanded)
+        let waitsBack = e.linkChanged(to: link)
+        #expect(!waitsBack && e.expanded)
+    }
+
+    /// Back on a link before its address grew: the wait starts over, and the one before doesn't count.
+    @Test func backOnTheLinkTheWaitStartsOver() {
+        let link = "https://example.com/a"
+        var e = LinkPreviewExpansion()
+        _ = e.linkChanged(to: link)
+        _ = e.linkChanged(to: "")
+        let waits = e.linkChanged(to: link)
+        #expect(waits && !e.expanded)
+        let grows = e.waitEnded(for: link, cut: true)
+        #expect(grows && e.expanded)
+    }
+
+    /// Once the preview has gone off screen, even the same link shows cut short first and waits again.
+    @Test func theNextPreviewStartsCutShort() {
+        let link = "https://example.com/a"
+        var e = LinkPreviewExpansion()
+        _ = e.linkChanged(to: link)
+        _ = e.waitEnded(for: link, cut: true)
+        _ = e.linkChanged(to: "")
+        e.gone()
+        #expect(!e.expanded)
+        let waits = e.linkChanged(to: link)
+        #expect(waits && !e.expanded)
+    }
+
+    /// An address the preview shows whole already doesn't grow: its strip stays as narrow.
+    @Test func anAddressThatFitsDoesntGrow() {
+        var e = LinkPreviewExpansion()
+        _ = e.linkChanged(to: "https://example.com/short")
+        let grows = e.waitEnded(for: "https://example.com/short", cut: false)
+        #expect(!grows && !e.expanded)
+    }
 }

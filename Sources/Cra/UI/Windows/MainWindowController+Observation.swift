@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import ObjectiveC
 import QuickLookThumbnailing
 import SwiftUI
@@ -244,13 +244,29 @@ extension MainWindowController {
                                          (self.window as? CraWindow)?.trafficLightsHidden = !self.lastSidebarVisible
                                      })
             } else {
-                (window as? CraWindow)?.trafficLightsHidden = !lastSidebarVisible
-                // Anchoring while the sidebar floats: bring it home first so it slides from there.
-                if lastSidebarVisible { floatingSidebar?.prepareForAnchoring() }
                 // Hidden in a window with no tab, the sidebar is held open over it (#483): the shell lays
                 // out for a floating sidebar, so its flags match the panel the sidebar is about to be in.
                 let heldOpen = sidebarPresentation.mode == .heldOpen
-                shell.animateSidebar(visible: lastSidebarVisible, floating: heldOpen, fullscreen: shell.contentFullscreen, width: shell.sidebarWidth)
+                // ⌘S between docked and hidden: the window's buttons ride the slide in the sidebar's top row, as the
+                // icons under them do, instead of fading where they rest (#2022). Into the floating panel, or with a
+                // page in full screen, they fade as before.
+                let rides = TrafficLightLayout.windowButtonsRideSlide(sidebarFloats: heldOpen, pageFullScreen: shell.contentFullscreen)
+                let craWindow = window as? CraWindow
+                if !rides { craWindow?.trafficLightsHidden = !lastSidebarVisible }
+                // Anchoring while the sidebar floats: bring it home first so it slides from there.
+                if lastSidebarVisible { floatingSidebar?.prepareForAnchoring() }
+                // Sliding out they go once it has taken them out of the window; a slide back in before then keeps them.
+                let hideAfterSlide: (() -> Void)? = rides && !lastSidebarVisible ? { [weak self] in
+                    guard let self, !self.lastSidebarVisible else { return }
+                    (self.window as? CraWindow)?.setTrafficLightsHidden(true, fading: false)
+                } : nil
+                shell.animateSidebar(visible: lastSidebarVisible, floating: heldOpen, fullscreen: shell.contentFullscreen, width: shell.sidebarWidth,
+                                     completion: hideAfterSlide)
+                // Sliding in they show at once, now that the slide has them at the window's edge with the sidebar.
+                if rides, lastSidebarVisible {
+                    craWindow?.setTrafficLightsHidden(false, fading: false)
+                    craWindow?.positionTrafficLights()
+                }
             }
             floatingSidebar?.sidebarVisibilityChanged()
         }
@@ -625,7 +641,7 @@ extension MainWindowController {
             return
         }
         let anchor = shell.sidebarHost
-        guard let panel = side.panelWindow, anchor.window === panel,
+        guard let panel = side.panelWindow, anchor.floatingSidebarPanel === panel,
               let menu = SpaceMenu.make(spaceID: focusedSpaceID, store: store, ui: sidebarUI,
                                         actions: sidebarActions, anchor: anchor),
               let row = menu.items.firstIndex(where: { $0.title == "Edit Theme Color…" }) else {
@@ -655,7 +671,7 @@ extension MainWindowController {
         }
         window?.contentView.map(collect)
         // The floating sidebar's list is in its own panel (#1487).
-        floatingSidebar?.panelWindow?.contentView.map(collect)
+        floatingSidebar?.contentRoot.map(collect)
         guard let menu = lists.first?.listMenu() else { CraLog.note("list menu \(label): no list"); return }
         CraLog.note("list menu \(label): \(Self.menuReadout(menu))")
         guard let run, let index = menu.items.firstIndex(where: { $0.title == run }) else { return }

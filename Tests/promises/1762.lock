@@ -1,0 +1,4 @@
+#1762  Packages/CraCore/Tests/CraCoreTests/DevToolsHandleTests.swift::dockedRightTheStripSitsBetweenPageAndDevTools  11585848eda0
+#1762  Packages/CraCore/Tests/CraCoreTests/DevToolsHandleTests.swift::theStripFollowsTheDockSide  b7ba820a6aab
+#1762  Packages/CraCore/Tests/CraCoreTests/DevToolsHandleTests.swift::theStripHasArcsGreys  0c9acda85713
+#1762  Tests/Scenarios/devtools-handle.scenario  a21d7c6cb7a3

@@ -1,0 +1,6 @@
+#659   Packages/CraCore/Tests/CraCoreTests/LittleWindowReturnTests.swift::closeButtonClickedFromAnotherAppGoesBackToIt  48a704d35f51
+#659   Packages/CraCore/Tests/CraCoreTests/LittleWindowReturnTests.swift::theBrowserWindowKeyWhileCraComesForwardIsNotUse  fc4f8362c77c
+#659   Packages/CraCore/Tests/CraCoreTests/LittleWindowReturnTests.swift::theKeyboardStaysHeldUntilCraLetsGoOfTheFront  b2954b9cfe7a
+#659   Tests/Scenarios/little-window-close-button-behind.scenario  1ab5bfcce8bf
+#659   Tests/Scenarios/little-window-close-button-bystander.scenario  7bffb141a08c
+#659   Tests/Scenarios/little-window-close-other-display.scenario  cf167f380a9a

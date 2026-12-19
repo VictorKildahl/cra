@@ -1,0 +1,3 @@
+#615   Packages/CraCore/Tests/CraCoreTests/ItemTableTests.swift::changeCountMovesWithEveryChange  64667fc9f401
+#615   Packages/CraCore/Tests/CraCoreTests/SettingsSyncTests.swift::itemsSortAsTheirIDStringsDo  107ca5ba873e
+#615   Tests/StoreTests.swift::syncLooksWithoutEncodingWhatDidNotChange  87c81cb16c92

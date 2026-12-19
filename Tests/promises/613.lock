@@ -1,0 +1,7 @@
+#613   Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::aSlowReleaseDoesNotJumpTheSettle  b83b49397f19
+#613   Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::settlesAsFastAsArcs  79538f7479dc
+#613   Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::theTintSettlesOnTheSameSpring  8ae2c3afbeba
+#613   Packages/CraCore/Tests/CraCoreTests/SidebarSlidePageTests.swift::aLiveSlideMovesOnlyTheNearEdge  1c22b98f9602
+#613   Packages/CraCore/Tests/CraCoreTests/SidebarSlidePageTests.swift::arcsSlideResizesThePageAsItGoes  b5417150d202
+#613   Tests/Scenarios/sidebar-slide-live.scenario  132fef20bf65
+#613   Tests/Scenarios/space-swipe-settle-no-jump.scenario  e4a3931d6479

@@ -1,6 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// cra://debug, part 6 of 6 (AppDelegate.handleInternalURL runs them in order). One long case,
@@ -266,7 +266,7 @@ extension AppDelegate {
         }
         if let method = dict["bcdp"] {
             // To cra.log: a scenario reads it after a relaunch too, when stdout isn't kept (#299).
-            CraCEFRuntime.sendBrowserDevToolsMethod(method, params: dict["params"] ?? "{}") { result, error in
+            CraEngineRuntime.sendBrowserDevToolsMethod(method, params: dict["params"] ?? "{}") { result, error in
                 CraLog.note("bcdp \(method) → \(result ?? "error: \(error ?? "?")")")
             }
             return true
@@ -274,7 +274,7 @@ extension AppDelegate {
         // nextPageMenuCommand=<IDC name>: the next page right-click runs that item of Chromium's menu
         // instead of showing it (#348: View Page Source); pair it with a right-click through cdp.
         if let name = dict["nextPageMenuCommand"] {
-            NSLog("Cra next page menu command %@: %@", name, CraCEFRuntime.runNextPageMenuCommand(name) ? "set" : "unknown")
+            NSLog("Cra next page menu command %@: %@", name, CraEngineRuntime.runNextPageMenuCommand(name) ? "set" : "unknown")
             return true
         }
         // menuShown=next: the next menu that opens logs its rows and closes. A page's right-click menu has to
@@ -325,7 +325,7 @@ extension AppDelegate {
         }
         // systemProfile=load: Chrome's System profile loads, as its profile picker loads it (crash-system-profile-downloads).
         if dict["systemProfile"] == "load" {
-            CraCEFRuntime.loadSystemProfile { CraLog.note("Cra system profile loaded: \($0)") }
+            CraEngineRuntime.loadSystemProfile { CraLog.note("Cra system profile loaded: \($0)") }
             return true
         }
         // linkHandlers=<label>: the sites each profile let open a kind of link, as Settings ▸ Links ▸ Websites… lists
@@ -354,11 +354,11 @@ extension AppDelegate {
         // <label>: prefs=<1|0>" for a profile preference write (Default's profile.name, written back as it is), then
         // "engine state <label>: pipe=<ok|error|none>" once a browser-level DevTools call over the pipe answers.
         if let label = dict["engineState"] {
-            let name = CraCEFRuntime.preference("profile.name", forProfile: nil)
-            let prefs = name.map { CraCEFRuntime.setPreference("profile.name", json: $0, forProfile: nil) } ?? false
+            let name = CraEngineRuntime.preference("profile.name", forProfile: nil)
+            let prefs = name.map { CraEngineRuntime.setPreference("profile.name", json: $0, forProfile: nil) } ?? false
             CraLog.note("engine state \(label): prefs=\(prefs ? 1 : 0)")
-            guard CraCEFRuntime.hasBrowserDevTools() else { CraLog.note("engine state \(label): pipe=none"); return true }
-            CraCEFRuntime.sendBrowserDevToolsMethod("Browser.getVersion", params: "{}") { result, _ in
+            guard CraEngineRuntime.hasBrowserDevTools() else { CraLog.note("engine state \(label): pipe=none"); return true }
+            CraEngineRuntime.sendBrowserDevToolsMethod("Browser.getVersion", params: "{}") { result, _ in
                 CraLog.note("engine state \(label): pipe=\(result != nil ? "ok" : "error")")
             }
             return true
@@ -399,8 +399,8 @@ extension AppDelegate {
             return true
         }
         if let method = dict["browserCdp"] {
-            guard CraCEFRuntime.hasBrowserDevTools() else { CraLog.note("Cra browser cdp \(method) → no pipe"); return true }
-            CraCEFRuntime.sendBrowserDevToolsMethod(method, params: dict["params"] ?? "{}") { result, error in
+            guard CraEngineRuntime.hasBrowserDevTools() else { CraLog.note("Cra browser cdp \(method) → no pipe"); return true }
+            CraEngineRuntime.sendBrowserDevToolsMethod(method, params: dict["params"] ?? "{}") { result, error in
                 CraLog.note("Cra browser cdp \(method) → \(result ?? "error: \(error ?? "?")")")
             }
             return true
@@ -421,7 +421,7 @@ extension AppDelegate {
         }
         // pluginFetch=<url>: the session fetch a live folder's plug-in makes; logs what the plug-in would see.
         if let url = dict["pluginFetch"] {
-            CraCEFRuntime.fetchPluginURL(url, headers: nil, profilePath: nil) { status, finalURL, _, body in
+            CraEngineRuntime.fetchPluginURL(url, headers: nil, profilePath: nil) { status, finalURL, _, body in
                 CraLog.note("plugin fetch status=\(status) body=\(body.isEmpty ? "empty" : "\(body.count) chars") url=\(finalURL)")
             }
             return true
@@ -571,6 +571,15 @@ extension AppDelegate {
             CraLog.note("space name point: \(Int(r.midX)) \(Int(top - r.midY))")
             return true
         }
+        // spaceHeaderHover=<label> (#2116): "space header hover <label>: lit=0|1", whether the focused space's header draws as
+        // under the pointer.
+        if let label = dict["spaceHeaderHover"] {
+            let sid = store.focusedSpaceID
+            func headers(_ v: NSView) -> [SpaceHeaderView] { ((v as? SpaceHeaderView).map { [$0] } ?? []) + v.subviews.flatMap(headers) }
+            let header = main.window?.contentView.map(headers)?.first { $0.spaceID == sid && $0.window != nil && !$0.isHidden }
+            CraLog.note("space header hover \(label): " + (header.map { "lit=\($0.debugHovering ? 1 : 0)" } ?? "none"))
+            return true
+        }
         // dropOnSpaceName=1: the open tab let go on the focused space's name, as a drag there does (#1014): the
         // header's own decision and drop, without the drag session.
         if dict["dropOnSpaceName"] != nil {
@@ -650,7 +659,7 @@ extension AppDelegate {
             return true
         }
         if let spikeURL = dict["chromeSpike"] {
-            CraCEFRuntime.spikeChromeWindow(withURL: spikeURL) { [weak self] w in
+            CraEngineRuntime.spikeChromeWindow(withURL: spikeURL) { [weak self] w in
                 guard let self, let host = self.main.window else { return }
                 w.styleMask.insert(.fullSizeContentView)
                 w.titlebarAppearsTransparent = true
@@ -1038,15 +1047,25 @@ extension AppDelegate {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { poll(tries + 1) }
                     return
                 }
-                let open = CraCEFRuntime.liveBrowserCount()
+                let open = CraEngineRuntime.liveBrowserCount()
                 p.close()
                 page = nil
                 DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
-                    let after = CraCEFRuntime.liveBrowserCount()
+                    let after = CraEngineRuntime.liveBrowserCount()
                     NSLog("Cra agent page %@: loaded=%d open=%ld after=%ld gone=%d", label, loaded, open, after, after == open - 1)
                 }
             }
             poll(0)
+            return true
+        }
+        // webAppLaunch=<label>: how many browser windows are on screen, and whether a web app's launch holds them
+        // back (#2072).
+        if let label = dict["webAppLaunch"] {
+            // On screen as the window server has them: a hidden app's windows aren't, whatever AppKit's isVisible says.
+            let onScreen = Set((CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [])
+                .compactMap { $0[kCGWindowNumber as String] as? Int })
+            let shown = mainWindows.filter { $0.window.map { onScreen.contains($0.windowNumber) } ?? false }.count
+            CraLog.note("web app launch \(label): browser windows shown=\(shown) of \(mainWindows.count) heldBack=\(windowsHeldBack ? 1 : 0) hidden=\(NSApp.isHidden ? 1 : 0)")
             return true
         }
         if dict["windows"] != nil {
@@ -1054,7 +1073,7 @@ extension AppDelegate {
                 let line = "Cra windows: \(w.windowController.map { String(describing: type(of: $0)) } ?? "-") '\(w.title)' frame=\(NSStringFromRect(w.frame)) parent=\(w.parent.map { NSStringFromRect($0.frame) } ?? "-") visible=\(w.isVisible) key=\(w.isKeyWindow) mask=\(w.styleMask.rawValue) class=\(NSStringFromClass(type(of: w))) children=\(w.childWindows?.count ?? 0) contentView=\(w.contentView.map { NSStringFromClass(type(of: $0)) } ?? "-")"
                 NSLog("%@", line)
             }
-            NSLog("Cra windows: liveBrowsers=%ld", CraCEFRuntime.liveBrowserCount())
+            NSLog("Cra windows: liveBrowsers=%ld", CraEngineRuntime.liveBrowserCount())
             let summary = "Cra windows: little=\(littleWindows.count) tabs=\(store.allTabs().count) runtimes=\(main.browsers.runtimes.count) hosts=\(main.browsers.runtimes.values.map { $0.browser.hostWindow.map { NSStringFromRect($0.frame) } ?? "nil" })"
             NSLog("%@", summary)
             return true

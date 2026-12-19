@@ -1,0 +1,3 @@
+#786   Tests/ExtensionPopupWindowTests.swift::dragsItsTitleBarWithThePageItself  369190dd9817
+#786   Tests/ExtensionPopupWindowTests.swift::keepsItsPageInTheFrameWhenChromeMovesItMidDrag  947c42582302
+#786   Tests/ExtensionPopupWindowTests.swift::takesItsBubbleBackFromChrome  35fac83b9542

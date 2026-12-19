@@ -34,6 +34,7 @@ struct MCPProtocolTests {
         #expect(MCPProtocol.problem(name: "tab_update", arguments: ["tabId": "id", "title": 5]) == "title must be a string.")
         // Names agents give the sidebar are one plain line.
         #expect(MCPProtocol.label("\u{202E}\u{1B}[2Jevil\nname\u{2066}") == "[2Jevil name")
+        #expect(MCPProtocol.label("\u{061C}\u{200E}safe\u{200F}👩‍💻") == "safe👩‍💻")
         #expect(MCPProtocol.label("  Research  ") == "Research")
         #expect(MCPProtocol.label("Café 日本 👩‍💻") == "Café 日本 👩‍💻")
         #expect(MCPProtocol.label(String(repeating: "x", count: 500)).count == 200)
@@ -236,6 +237,18 @@ struct MCPProtocolTests {
         let snapshotProps = try #require(snapshotSchema["properties"] as? [String: [String: Any]])
         #expect(snapshotProps["rootRef"]?["type"] as? String == "string")
         #expect(snapshotProps["rootRef"]?["maxLength"] as? Int == 100)
+        #expect(snapshotProps["since"]?["type"] as? String == "string")
+        #expect(snapshotProps["since"]?["maxLength"] as? Int == MCPSnapshotDiff.maxCursorBytes)
+        #expect((snapshotProps["since"]?["description"] as? String)?.isEmpty == false)
+        #expect((snapshotTool["description"] as? String)?.contains("snapshotId") == true)
+        #expect((snapshotTool["description"] as? String)?.contains("since") == true)
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "since": "s-abcd1234-1"]))
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "since": String(repeating: "a", count: MCPSnapshotDiff.maxCursorBytes)]))
+        for badSince in ["", " ", " s-abcd1234-1", "s-abcd1234-1 ", "s-abcd1234-1\n", String(repeating: "a", count: MCPSnapshotDiff.maxCursorBytes + 1)] {
+            #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "since": badSince]) == "since is not a snapshotId page_snapshot returned.")
+        }
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "since": 123]) == "since must be a string.")
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "since": true]) == "since must be a string.")
         #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "rootRef": "e-abc-1"]))
         #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "rootRef": "e-abc-1", "interactive": true, "query": "save"]))
         #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "rootRef": "e-abc-1", "interactive": true, "query": "save", "offset": 10]))
@@ -540,11 +553,34 @@ struct MCPProtocolTests {
         #expect(waitProps["notText"]?["type"] as? String == "string")
         #expect(waitProps["title"]?["type"] as? String == "string")
         #expect(waitProps["url"]?["type"] as? String == "string")
+        #expect(waitProps["urlPrefix"]?["type"] as? String == "string")
+        #expect(waitProps["timeoutMs"]?["maximum"] as? Int == 30_000)
         #expect(MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "text": "Ready", "notText": "Loading...", "title": "Dashboard", "url": "https://example.com/"]))
+        #expect(MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "urlPrefix": "https://example.com/orders/"]))
+        #expect(MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "timeoutMs": 0]))
+        #expect(MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "timeoutMs": 10_000]))
+        #expect(MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "timeoutMs": 30_000]))
+        #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "timeoutMs": 30_001]) == "timeoutMs must be at most 30000.")
         #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "text": ""]) == "text must not be empty.")
         #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "notText": ""]) == "notText must not be empty.")
         #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "title": ""]) == "title must not be empty.")
         #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "url": ""]) == "url must not be empty.")
+        #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "urlPrefix": ""]) == "urlPrefix must not be empty.")
+        #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "url": "https://example.com/", "urlPrefix": "https://example.com/"]) == "Give one URL condition: url or urlPrefix.")
+        let waitCall = try JSONSerialization.data(withJSONObject: ["method": "tools/call", "params": ["name": "page_wait", "arguments": ["tabId": "id", "timeoutMs": 30_000]]])
+        #expect(MCPProtocol.responseTimeout(waitCall) == 45)
+        #expect(MCPProtocol.clampedWaitTimeoutMs(nil) == 10_000)
+        #expect(MCPProtocol.clampedWaitTimeoutMs(-5) == 0)
+        #expect(MCPProtocol.clampedWaitTimeoutMs(0) == 0)
+        #expect(MCPProtocol.clampedWaitTimeoutMs(15_000) == 15_000)
+        #expect(MCPProtocol.clampedWaitTimeoutMs(30_000) == 30_000)
+        #expect(MCPProtocol.clampedWaitTimeoutMs(99_999) == 30_000)
+        for tool in MCPProtocol.inputTools {
+            #expect(MCPProtocol.requiresOpenPeer(tool), "\(tool) should require an open peer")
+        }
+        #expect(MCPProtocol.requiresOpenPeer("page_wait"))
+        #expect(!MCPProtocol.requiresOpenPeer("page_read"))
+        #expect(!MCPProtocol.requiresOpenPeer("page_batch"))
     }
 
     @Test func schemaMaxLengthMatchesValidatorAcrossAllTools() throws {
@@ -759,5 +795,33 @@ struct MCPProtocolTests {
         #expect(snapshotDesc.contains("every word must appear in the element's name or equal its role"))
         let snapshotQueryDesc = try #require(try properties("page_snapshot")["query"]?["description"] as? String)
         #expect(snapshotQueryDesc.contains("name") && snapshotQueryDesc.contains("role"))
+    }
+
+    @Test func toolsListWireSizeStaysWithinBudget() throws {
+        // Match MCPSession.swift wire serialization (compact JSON, sorted keys).
+        let fullResponse = MCPProtocol.result(id: 1, value: ["tools": MCPProtocol.tools])
+        let fullData = try JSONSerialization.data(withJSONObject: fullResponse, options: [.sortedKeys])
+        let disabled = MCPSettings(allowsScripts: false, allowsHistory: false).disabledTools
+        let defaultTools = MCPProtocol.tools.filter { !disabled.contains($0["name"] as? String ?? "") }
+        let defaultResponse = MCPProtocol.result(id: 1, value: ["tools": defaultTools])
+        let defaultData = try JSONSerialization.data(withJSONObject: defaultResponse, options: [.sortedKeys])
+
+        #expect(MCPProtocol.tools.count == 39)
+        #expect(defaultTools.count == 35)
+        #expect(fullData.count <= 34_000, "tools/list full wire size \(fullData.count) B exceeds 34,000 B budget")
+        #expect(defaultData.count <= 30_000, "tools/list default wire size \(defaultData.count) B exceeds 30,000 B budget")
+
+        for tool in MCPProtocol.tools {
+            let name = try #require(tool["name"] as? String)
+            let desc = try #require(tool["description"] as? String)
+            #expect(!desc.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "\(name) description is empty")
+            let schema = try #require(tool["inputSchema"] as? [String: Any])
+            let props = try #require(schema["properties"] as? [String: [String: Any]])
+            for (propName, propSchema) in props {
+                if let propDesc = propSchema["description"] as? String {
+                    #expect(!propDesc.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "\(name).\(propName) description is empty")
+                }
+            }
+        }
     }
 }

@@ -1,0 +1,3 @@
+#1279  Packages/CraCore/Tests/CraCoreTests/LiveFolderModelTests.swift::singleSignOnSwitchedOffStopsHoldingTheFolderBack  b8adc1710fbc
+#1279  Tests/LiveFolderProviderTests.swift::gitHubSSOSwitchedOff  336737f34cca
+#1279  Tests/Scenarios/live-folder-sso-switch.scenario  e0b581ebf4d2

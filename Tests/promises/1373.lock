@@ -1,0 +1,3 @@
+#1373  Packages/CraCore/Tests/CraCoreTests/ExclusiveAccessNoticeTests.swift::aWindowAlreadyFullScreenSaysNothing  43197be8df17
+#1373  Packages/CraCore/Tests/CraCoreTests/ExclusiveAccessNoticeTests.swift::thePageTakingTheWindowSaysHowToLeave  c666e46275bb
+#1373  Tests/Scenarios/page-fullscreen-in-fullscreen-window.scenario  59c0775c821a

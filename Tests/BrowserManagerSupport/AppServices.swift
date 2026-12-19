@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// Records each sheet the manager puts up; a test answers it with `answer(_:)` or closes it.
 @MainActor final class AppDialog {
@@ -86,6 +86,8 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
         var splitMiddleClickAddsPane = false
         /// Settings ▸ Links ▸ "Open background tabs below the current tab" (#532), on by default.
         var backgroundTabsBelowCurrent = true
+        /// Settings ▸ Links ▸ "Keep links in pinned folders", off by default.
+        var linksStayInPinnedFolders = false
         /// Settings ▸ Tabs ▸ "New tabs at the top", on by default.
         var newTabsAtTop = true
         /// Settings ▸ Tabs ▸ "Always keep these sites active" (#458), by host; AppSettings matches subdomains.
@@ -193,6 +195,14 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
     func linkTabGroupSlot(for source: UUID) -> LinkSlot? {
         tabGroupSlotRequests.append(source)
         return tabGroupSlot
+    }
+    /// Settings ▸ Links ▸ "Keep links in pinned folders": the sources asked for, in order, each answered with
+    /// `pinnedFolderSlot` (nil: the source isn't in a pinned folder); CraCore's LinkTabPlacementTests pin the rule.
+    var pinnedFolderSlotRequests: [UUID] = []
+    var pinnedFolderSlot: LinkSlot?
+    func pinnedFolderLinkSlot(for source: UUID) -> LinkSlot? {
+        pinnedFolderSlotRequests.append(source)
+        return pinnedFolderSlot
     }
     /// The error page's title a tab's row shows while it shows one (SidebarItem.errorPageTitle), never saved.
     var errorPageTitles: [UUID: String] = [:]
@@ -373,6 +383,8 @@ final class WebKitBrowser: CraBrowser {
     /// Another tab's video went into Picture in Picture (#1309): how many times this page was asked to take its back.
     var leftPictureInPicture = 0
     func leavePictureInPicture() { leftPictureInPicture += 1 }
+    /// The island player's artwork (#2045): the real page fetches it without cookies; here there is nothing to fetch.
+    func fetchArtwork(_ url: URL) async -> Data? { nil }
 }
 /// WebKit's stores (Sources/Cra/Services/WebKit/WebKitStores.swift): here only what was copied in.
 @MainActor

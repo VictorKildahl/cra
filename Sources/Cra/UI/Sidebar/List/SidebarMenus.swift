@@ -157,7 +157,7 @@ enum SidebarMenus {
         // Arc's Share on an easel copied an arc.net link; Cra's carries the easel after its # (EaselShare).
         if let easel = Easel.id(fromURL: tab.url) {
             let toast = list.actions.showToast
-            add(menu, "Share Easel…") { EaselShare.share(easel, over: list.window, toast: toast) }
+            add(menu, "Share Easel…") { EaselShare.share(easel, over: list.sheetWindow, toast: toast) }
         }
         menu.addItem(.separator())
         changeIconItems(menu, id, custom: tab.customIconKey, list: list)
@@ -167,6 +167,9 @@ enum SidebarMenus {
         muteItem(menu, id, tab, ui: ui, store: store, actions: actions)
         // Not in Arc's tab menu (View ▸ Cast there): Cra's, on Victor's call after an X DM (22 Nov 2026).
         if web != nil { add(menu, action: "cast", "Cast…") { actions.performAction("castTab:\(id.uuidString)") } }
+        if web != nil, let sid = store.spaceID(ofItem: id, window: ui.windowID), let space = store.space(sid) {
+            SpaceMenu.addEngines(to: menu, tab: id, space: space, store: store, actions: actions)
+        }
         // Cra's own (Max ▸ Notify Me): for this row's page, which is not always the open one.
         if PageWatchCommand.offered(url: tab.url, incognito: store.isIncognito(item: id)) {
             add(menu, action: PageWatchCommand.id, "Notify Me When This Page Changes…") { actions.performAction("notifyMe:\(id.uuidString)") }
@@ -266,19 +269,17 @@ enum SidebarMenus {
     private static func containerItems(_ menu: NSMenu, _ ids: [UUID], list: SpaceListView) {
         let store = list.store
         let rows = ids.map { store.containerMenuRow(item: $0) }
-        guard !rows.contains(.offered) else { return offeredContainerItems(menu, ids, list: list) }
-        guard case .dimmed(let reason)? = rows.first(where: { $0 != .hidden }) else { return }
-        let item = add(menu, "Move to Container", enabled: false) {}
-        item.action = nil
-        item.toolTip = reason
-        if #available(macOS 14.4, *) { item.subtitle = reason }
+        guard rows.contains(.offered) else { return }
+        offeredContainerItems(menu, ids, list: list)
     }
 
     private static func offeredContainerItems(_ menu: NSMenu, _ ids: [UUID], list: SpaceListView) {
         let store = list.store
         let sub = submenu(menu, "Move to Container")
         let own = ids.first.flatMap { store.container(ofItem: $0)?.id }
-        let offered = store.containersForMenu
+        // The space's profile's containers (#2012); New Container makes one for that profile.
+        let offered = ids.first.map { store.containersForMenu(item: $0) } ?? []
+        let profileID = ids.first.flatMap { store.spaceID(ofItem: $0) }.flatMap { store.space($0)?.profileID }
         add(sub, "No Container", on: own == nil) { store.moveTabs(ids, to: nil, offered: offered) }
         sub.addItem(.separator())
         for c in offered {
@@ -288,7 +289,7 @@ enum SidebarMenus {
         add(sub, "New Container") {
             let used = Set(store.tabContainers.map(\.color))
             let color = TabContainer.Color.allCases.first { !used.contains($0) } ?? .blue
-            let c = store.addContainer(name: "Container \(store.tabContainers.count + 1)", color: color)
+            let c = store.addContainer(name: "Container \(offered.count + 1)", color: color, profileID: profileID)
             store.setContainer(c.id, forTabs: ids)
         }
     }
@@ -370,7 +371,7 @@ enum SidebarMenus {
                     let link = FolderShareLink.url(for: FolderShareLink.picked(ids.compactMap(store.item)) { store.children(of: $0) })
                     add(menu, title, enabled: link != nil) {
                         guard let link else { return }
-                        confirmShare(over: list.window) {
+                        confirmShare(over: list.sheetWindow) {
                             copy(link)
                             actions.showToast("Copied Folder URL")
                         }
@@ -490,7 +491,7 @@ enum SidebarMenus {
         let kind = TabGroupEdits.containerName(cards: cards)
         add(menu, TabGroupEdits.shareRow(cards: cards), enabled: link != nil) {
             guard let link else { return }
-            confirmShare(over: list.window, kind: kind) {
+            confirmShare(over: list.sheetWindow, kind: kind) {
                 copy(link)
                 toast("Copied \(kind) URL")
             }
@@ -514,6 +515,10 @@ enum SidebarMenus {
         iconColor(menu, item, list: list)
         menu.addItem(.separator())
         shareFolderItem(menu, item, list: list)
+        // Arc 1.174's Duplicate, right before Move to: the folder and everything in it, below it, as a group's Duplicate
+        // makes it (TabGroupEdits.duplicate, #2081).
+        let favicons = list.favicons
+        add(menu, "Duplicate") { store.duplicateGroup(id, window: ui.windowID, copyIcon: favicons.copyCustomIcon) }
         moveToItems(menu, [id], list: list)
         menu.addItem(.separator())
         // Arc's Delete Folder; on cards the group's menu ends in Close or Delete instead (TabGroupEdits.removeRow).
@@ -627,7 +632,7 @@ enum SidebarMenus {
             copy(lines.joined(separator: "\n"))
         }
         menu.addItem(.separator())
-        let window = list.window
+        let window = list.sheetWindow
         add(menu, "Delete Live Folder") { confirmDeleteLiveFolder(item, store: store, in: window) }
         return menu
     }

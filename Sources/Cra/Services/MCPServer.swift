@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import Darwin
 import Observation
 
@@ -31,6 +31,7 @@ final class MCPServer {
     @ObservationIgnored private var listener: DispatchSourceRead?
 
     @ObservationIgnored private var clients: Set<Int32> = []
+    @ObservationIgnored private var clientChannels: [Int32: MCPClientChannel] = [:]
 
     /// Each session's open connections: a `cra` command's joins its agent's session (adopt), so one session can have
     /// several at once, and Stop must reach them all.
@@ -61,6 +62,12 @@ final class MCPServer {
     @ObservationIgnored var handoffs = MCPHandoffStore()
 
     @ObservationIgnored var handoffWindows: [UUID: LittleWindowController] = [:]
+
+    @ObservationIgnored var handoffWaiters = MCPHandoffWaiterRegistry()
+
+    @ObservationIgnored var handoffWaitHandles: [UUID: HandoffWaitHandle] = [:]
+
+    @ObservationIgnored var handoffCardTexts: [UUID: String] = [:]
 
     @ObservationIgnored var keptSessionOwners: Set<UUID> = []
 
@@ -234,6 +241,8 @@ extension MCPServer {
                 revokedTabs.insert(id)
                 if let w = handoffWindows.removeValue(forKey: id) { w.cancelHandoffFromAgentOrRevoke() }
                 handoffs.revoke(tabID: id)
+                completeHandoffWaiter(forTab: id, state: "revoked")
+                handoffCardTexts.removeValue(forKey: id)
                 transfers.removeValue(forKey: id)?.close()
                 MCPPage.removeBlocker(for: tab.browser); tab.browser.close(); agentTabs.removeValue(forKey: id)
                 pages.removeValue(forKey: id)?.detach(); pointerPositions.removeValue(forKey: id)
@@ -460,6 +469,8 @@ extension MCPServer {
         pillShown.removeAll(); lastPillText.removeAll()
         for w in handoffWindows.values { w.cancelHandoffFromAgentOrRevoke() }
         handoffWindows.removeAll(); handoffs = MCPHandoffStore()
+        completeAllHandoffWaiters(state: "revoked")
+        handoffCardTexts.removeAll()
         for transfer in transfers.values { transfer.close() }; transfers.removeAll()
         for tab in agentTabs.values { MCPPage.removeBlocker(for: tab.browser); tab.browser.close() }
         agentTabs.removeAll()
@@ -475,7 +486,7 @@ extension MCPServer {
         let client = accept(fd, nil, nil)
         guard client >= 0 else { return }
         _ = fcntl(client, F_SETFD, FD_CLOEXEC)
-        _ = fcntl(client, F_SETFL, fcntl(client, F_GETFL) & ~O_NONBLOCK)
+        _ = fcntl(client, F_SETFL, fcntl(client, F_GETFL) | O_NONBLOCK)
         var uid: uid_t = 0
         var gid: gid_t = 0
         guard getpeereid(client, &uid, &gid) == 0, uid == getuid() else { close(client); return }
@@ -519,94 +530,92 @@ extension MCPServer {
         let owner = Owner(keeper.open())
         connections[owner.id, default: []].insert(client)
         let state = MCPClientState()
-        let writer = DispatchQueue(label: "cra.mcp.writer")
-        // A thread of its own: an idle agent blocks here for as long as its session runs, and
-        // dozens of them on GCD's shared pool would starve everything else queued there.
-        let thread = Thread { [weak self] in
-            let reader = MCPConnection.Reader()
-            let pending = DispatchGroup()
-            let capacity = DispatchSemaphore(value: 32)
-            while let piece = reader.piece(client) {
-                guard case .line(let line) = piece else {
-                    // A message over the limit is answered and skipped, and the connection goes on (MCPLines).
-                    if case .oversize(let head, let tail) = piece {
-                        writer.sync { if !MCPConnection.write(MCPProtocol.oversizeReply(head: head, tail: tail) + Data([10]), to: client) { shutdown(client, SHUT_RDWR) } }
-                    }
-                    continue
-                }
-                guard capacity.wait(timeout: .now()) == .success else { break }
-                pending.enter()
-                let reply = MCPReply()
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, self.enabled, self.generation == session, !self.stoppedSessions.contains(owner.id), reply.isPending else { reply.finish(nil); return }
-                    let request = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any]
-                    if request?["jsonrpc"] as? String == "2.0", request?["id"] == nil,
-                       request?["method"] as? String == "notifications/cancelled",
-                       let params = request?["params"] as? [String: Any], let id = params["requestId"], let key = MCPClientState.key(id) {
-                        state.requests[key]?.cancel()
-                        reply.finish(nil)
-                        return
-                    }
-                    let key = request?["id"].flatMap(MCPClientState.key)
-                    if let key, state.requests[key] != nil {
-                        reply.finish(try? JSONSerialization.data(withJSONObject: MCPProtocol.error(id: request!["id"]!, code: -32600, message: "Request ID is already in flight.")))
-                        return
-                    }
-                    if let key { state.requests[key] = reply }
-                    protocolSession.receive(line, perform: { name, arguments, completion in
-                        // Nothing runs before the user allowed this agent.
-                        guard self.authorize(client: client, name: protocolSession.clientName ?? "", peer: peer, completion: {
-                            completion(MCPInputOutcome.rejected($0, for: name, code: .authorization))
-                        }) else { return }
-                        // A `cra` command's initialize named the session it shares with the agent's earlier commands: it
-                        // joins it at its first allowed call, so a program the user hasn't allowed never keeps one.
-                        if !owner.adopted, let clientName = protocolSession.clientName, let named = protocolSession.sessionName {
-                            owner.adopted = true
-                            self.adopt(owner, client: client, clientName: clientName, session: named, peer: peer)
-                            if let requestedKeep = protocolSession.sessionKeep {
-                                self.sessionGraces[owner.id] = MCPSessionKeeper.clampedGrace(requestedKeep, defaultGrace: self.sessionGrace)
-                            }
-                        }
-                        self.lastTool = name
-                        let clientName = protocolSession.clientName ?? ""
-                        let agentDisplayName = clientName == MCPCommandLine.clientName ? MCPCommandLine.pillName(agent: peer.agent) : MCPAgents.displayName(clientName)
-                        let agentID = self.identities[client]
-                        self.noteActivity(agent: agentDisplayName, agentID: agentID, session: owner.id, tool: name, arguments: arguments)
-                        self.perform(name, arguments: arguments, owner: owner.id, agentName: agentDisplayName, canContinue: { [weak self] in
-                            self?.enabled == true && self?.generation == session && self?.stoppedSessions.contains(owner.id) == false
-                                && reply.isPending && !reply.isCancelled
-                                && (!MCPProtocol.inputTools.contains(name) || MCPConnection.peerIsOpen(client))
-                        }, completion: { result in
-                            completion(Self.withHeaderNotice(result, owner: owner.id))
-                        })
-                    }) { data in
-                        if let key, state.requests[key] === reply { state.requests.removeValue(forKey: key) }
-                        reply.finish(data)
+
+        // Event-driven non-blocking channel directly on .main: zero OS thread spawns per CLI call,
+        // zero E-core utility hops, and synchronous writes on the fast path.
+        let channel = MCPClientChannel(fd: client) { [weak self] channel, line in
+            guard let self, self.enabled, self.generation == session, !self.stoppedSessions.contains(owner.id) else {
+                channel.completeRequest(nil)
+                return
+            }
+            let rawParsed = try? JSONSerialization.jsonObject(with: line, options: [.fragmentsAllowed])
+            let request = rawParsed as? [String: Any]
+            if request?["jsonrpc"] as? String == "2.0", request?["id"] == nil,
+               request?["method"] as? String == "notifications/cancelled",
+               let params = request?["params"] as? [String: Any], let id = params["requestId"], let key = MCPClientState.key(id) {
+                state.requests[key]?.cancel()
+                channel.completeRequest(nil)
+                return
+            }
+            let key = request?["id"].flatMap(MCPClientState.key)
+            if let key, state.requests[key] != nil {
+                channel.completeRequest(try? JSONSerialization.data(withJSONObject: MCPProtocol.error(id: request!["id"]!, code: -32600, message: "Request ID is already in flight.")))
+                return
+            }
+            let reply = MCPReply()
+            if let key { state.requests[key] = reply }
+            var completedSync = false
+            var timeoutWork: DispatchWorkItem?
+            let finishReply: (Data?) -> Void = { [weak channel] data in
+                guard reply.finish(data) else { return }
+                timeoutWork?.cancel(); timeoutWork = nil
+                if let key, state.requests[key] === reply { state.requests.removeValue(forKey: key) }
+                completedSync = true
+                channel?.completeRequest(data)
+            }
+            protocolSession.receive(line, parsedObject: rawParsed, perform: { name, arguments, completion in
+                // Nothing runs before the user allowed this agent.
+                guard self.authorize(client: client, name: protocolSession.clientName ?? "", peer: peer, completion: {
+                    completion(MCPInputOutcome.rejected($0, for: name, code: .authorization))
+                }) else { return }
+                // A `cra` command's initialize named the session it shares with the agent's earlier commands: it
+                // joins it at its first allowed call, so a program the user hasn't allowed never keeps one.
+                if !owner.adopted, let clientName = protocolSession.clientName, let named = protocolSession.sessionName {
+                    owner.adopted = true
+                    self.adopt(owner, client: client, clientName: clientName, session: named, peer: peer)
+                    if let requestedKeep = protocolSession.sessionKeep {
+                        self.sessionGraces[owner.id] = MCPSessionKeeper.clampedGrace(requestedKeep, defaultGrace: self.sessionGrace)
                     }
                 }
-                DispatchQueue.global(qos: .utility).async {
-                    if reply.ready.wait(timeout: .now() + MCPProtocol.responseTimeout(line)) != .success {
-                        reply.cancel(); reply.finish(nil)
+                self.lastTool = name
+                let clientName = protocolSession.clientName ?? ""
+                let agentDisplayName = clientName == MCPCommandLine.clientName ? MCPCommandLine.pillName(agent: peer.agent) : MCPAgents.displayName(clientName)
+                let agentID = self.identities[client]
+                self.noteActivity(agent: agentDisplayName, agentID: agentID, session: owner.id, tool: name, arguments: arguments)
+                let peerIsOpen: () -> Bool = { MCPConnection.peerIsOpen(client) }
+                self.perform(name, arguments: arguments, owner: owner.id, agentName: agentDisplayName, clientID: client, reply: reply, finishOnEOF: {
+                    finishReply(nil)
+                }, canContinue: { [weak self] in
+                    self?.enabled == true && self?.generation == session && self?.stoppedSessions.contains(owner.id) == false
+                        && reply.isPending && !reply.isCancelled
+                        && (!MCPProtocol.requiresOpenPeer(name) || peerIsOpen())
+                }, peerIsOpen: peerIsOpen, completion: { result in
+                    completion(Self.withHeaderNotice(result, owner: owner.id))
+                })
+            }) { data in
+                finishReply(data)
+            }
+            if !completedSync && reply.isPending {
+                let work = DispatchWorkItem { [weak channel] in
+                    guard reply.isPending else { return }
+                    reply.cancel()
+                    if let key, state.requests[key] === reply { state.requests.removeValue(forKey: key) }
+                    if reply.finish(nil) {
                         shutdown(client, SHUT_RDWR)
+                        channel?.completeRequest(nil)
                     }
-                    if let data = reply.data {
-                        writer.sync {
-                            if !MCPConnection.write(data + Data([10]), to: client) { shutdown(client, SHUT_RDWR) }
-                        }
-                    }
-                    capacity.signal(); pending.leave()
                 }
+                timeoutWork = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + MCPProtocol.responseTimeout(line), execute: work)
             }
-            // EOF stops input through peerIsOpen, but accepted read-only requests drain.
-            pending.wait()
-            shutdown(client, SHUT_RDWR)
-            Task { @MainActor [weak self] in
-                self?.disconnected(client, owner: owner.id)
-            }
+        } onEOF: { [weak self] in
+            self?.cancelHandoffWaiters(forClient: client)
+        } onDisconnected: { [weak self] in
+            self?.clientChannels.removeValue(forKey: client)
+            self?.disconnected(client, owner: owner.id)
         }
-        thread.name = "cra.mcp.client"
-        thread.qualityOfService = .utility
-        thread.start()
+        clientChannels[client] = channel
+        channel.start()
     }
 
     /// The session a connection belongs to; a `cra` command's initialize can move it to the session it names.
@@ -653,7 +662,6 @@ extension MCPServer {
         }
         detachPagesIfIdle()
         considerQuitting()
-        close(client)
     }
 
     private func scheduleKeepaliveTimer(owner: UUID, leaseID: UUID?, until: Date) {
@@ -774,10 +782,12 @@ extension MCPServer {
         for (id, tab) in agentTabs where tab.owner == owner {
             destroyedWindowless.insert(id)
             if let w = handoffWindows.removeValue(forKey: id) { w.cancelHandoffFromAgentOrRevoke() }
+            handoffCardTexts.removeValue(forKey: id)
             transfers.removeValue(forKey: id)?.close()
             MCPPage.removeBlocker(for: tab.browser); tab.browser.close(); agentTabs.removeValue(forKey: id)
             pages.removeValue(forKey: id)?.detach(); pointerPositions.removeValue(forKey: id)
         }
+        completeHandoffWaiters(forOwner: owner, state: "revoked")
         handoffs.removeSession(owner: owner)
         let cleared = workingState.endSession(owner, stopped: explicitStop, destroyedWindowlessTabs: destroyedWindowless, isLive: { retainsAgentSession($0) })
         if explicitStop || !workingState.hasWorking(session: owner) {
@@ -811,6 +821,11 @@ extension MCPServer {
 
     /// Whether a session is running or kept for its next command.
     func isLive(_ session: UUID) -> Bool { connections[session]?.isEmpty == false || keeper.isKept(session) }
+
+    /// Whether a session remains live once `excludingClient` is treated as closed.
+    func isLive(_ session: UUID, excludingClient: Int32) -> Bool {
+        connections[session]?.contains(where: { $0 != excludingClient }) == true || keeper.isKept(session)
+    }
 
     private func remove(_ client: Int32, from session: UUID) {
         connections[session]?.remove(client)
@@ -935,15 +950,13 @@ extension MCPServer {
         let meta = result["_meta"] as? [String: Any]
         if meta?[MCPProtocol.askingKey] as? Bool == true { return result }
         guard let notice = BrowserHeadersService.shared.consumePendingNotice(for: owner) else { return result }
-        var updated = result
-        var content = (updated["content"] as? [[String: Any]]) ?? []
-        content.append(["type": "text", "text": notice])
-        updated["content"] = content
-        return updated
+        return MCPProtocol.attachingNotice(notice, to: result)
     }
 
-    private func perform(_ name: String, arguments: [String: Any], owner: UUID, agentName: String? = nil, canContinue: @escaping () -> Bool,
-                         woke: Bool = false, completion: @escaping ([String: Any]) -> Void) {
+    private func perform(_ name: String, arguments: [String: Any], owner: UUID, agentName: String? = nil,
+                         clientID: Int32 = -1, reply: MCPReply? = nil, finishOnEOF: (() -> Void)? = nil,
+                         canContinue: @escaping () -> Bool, peerIsOpen: @escaping () -> Bool = { true }, woke: Bool = false,
+                         completion: @escaping ([String: Any]) -> Void) {
         func reject(_ code: MCPInputOutcome.Failure, _ message: String) {
             completion(MCPInputOutcome.rejected(MCPProtocol.content(message, failed: true), for: name, code: code))
         }
@@ -969,7 +982,8 @@ extension MCPServer {
             guard busyTabs[id] == nil else {
                 reject(.tabBusy, "Tab is busy with another MCP action. Inspect its result before continuing."); return
             }
-            handleTabHandoff(id, arguments: arguments, owner: owner, app: app, completion: completion)
+            handleTabHandoff(id, arguments: arguments, owner: owner, clientID: clientID, reply: reply,
+                             finishOnEOF: finishOnEOF, app: app, completion: completion)
             return
         }
         guard allowsTab(id, owner: owner, app: app) else {
@@ -978,7 +992,7 @@ extension MCPServer {
         guard handoffs.allowsPageTool(tabID: id) else {
             reject(.tabUnavailable, "Tab is handed off to the user. Use tab_handoff to inspect status or resume."); return
         }
-        if name == "page_batch" { batch(id, arguments, owner: owner, canContinue: canContinue, completion: completion); return }
+        if name == "page_batch" { batch(id, arguments, owner: owner, canContinue: canContinue, peerIsOpen: peerIsOpen, completion: completion); return }
         if name == "tab_move" || name == "tab_update" {
             guard agentTabs[id] == nil else { completion(MCPProtocol.content("Windowless pages aren't in the sidebar.", failed: true)); return }
             name == "tab_move" ? tabMove(id, arguments, completion: completion) : tabUpdate(id, arguments, completion: completion)
@@ -1025,7 +1039,8 @@ extension MCPServer {
                 guard let self, !woke, loaded(), canContinue() else {
                     reject(.pageUnavailable, "The tab was asleep and is still loading. Try again in a moment."); return
                 }
-                self.perform(name, arguments: arguments, owner: owner, canContinue: canContinue, woke: true, completion: completion)
+                self.perform(name, arguments: arguments, owner: owner, clientID: clientID, reply: reply,
+                             finishOnEOF: finishOnEOF, canContinue: canContinue, peerIsOpen: peerIsOpen, woke: true, completion: completion)
             }
             return
         }
@@ -1050,7 +1065,7 @@ extension MCPServer {
         let lease = UUID()
         busyTabs[id] = lease
         let newlyAttachedForHeaders = attachTabForHeaders(id, owner: owner)
-        let cdp = makeCDP(id: id, browser: browser, owner: owner, app: app, canContinue: canContinue)
+        let cdp = makeCDP(id: id, browser: browser, page: page, owner: owner, app: app, canContinue: canContinue)
         Task { @MainActor in
             defer { if busyTabs[id] == lease { busyTabs.removeValue(forKey: id) } }
             await page.attach(cdp)
@@ -1270,8 +1285,8 @@ extension MCPServer {
         return browsers
     }
 
-    private func makeCDP(id: UUID, browser: CraBrowser, owner: UUID, app: AppDelegate, canContinue: @escaping () -> Bool) -> MCPCDP {
-        let cdp = MCPCDP(browser) { [weak self, weak app] in
+    private func makeCDP(id: UUID, browser: CraBrowser, page: MCPPage? = nil, owner: UUID, app: AppDelegate, canContinue: @escaping () -> Bool) -> MCPCDP {
+        let cdp = MCPCDP(browser, page: page) { [weak self, weak app] in
             let agentValid = self?.agentTabs[id]?.owner == owner && self?.agentTabs[id]?.browser === browser
             let normalValid = app?.store.mcpTab(id) != nil && app?.runtime(for: id)?.browser === browser
             // Unchecking the tab's profile in Settings stops the call where it is.
@@ -2257,15 +2272,19 @@ extension MCPServer {
 
     /// page_batch: the steps one after another on this tab, each through perform() as if called
     /// alone (its own checks and lease); the first failure stops the rest.
-    private func batch(_ id: UUID, _ arguments: [String: Any], owner: UUID, canContinue: @escaping () -> Bool, completion: @escaping ([String: Any]) -> Void) {
+    private func batch(_ id: UUID, _ arguments: [String: Any], owner: UUID, canContinue: @escaping () -> Bool,
+                       peerIsOpen: @escaping () -> Bool = { true }, completion: @escaping ([String: Any]) -> Void) {
         let steps = arguments["steps"] as? [[String: Any]] ?? []
         Task { @MainActor in
             let result = await MCPBatch.run(steps, on: id, compact: arguments["compact"] as? Bool == true, disabledTools: { self.settings.disabledTools }, canContinue: canContinue) { tool, stepArguments in
                 if let agent = self.workingState.agentName(for: owner) {
                     self.noteActivity(agent: agent, agentID: self.workingState.agentID(for: owner), session: owner, tool: tool, arguments: stepArguments)
                 }
+                let stepCanContinue: () -> Bool = {
+                    canContinue() && (!MCPProtocol.requiresOpenPeer(tool) || peerIsOpen())
+                }
                 return await withCheckedContinuation { continuation in
-                    self.perform(tool, arguments: stepArguments, owner: owner, canContinue: canContinue) { continuation.resume(returning: $0) }
+                    self.perform(tool, arguments: stepArguments, owner: owner, canContinue: stepCanContinue, peerIsOpen: peerIsOpen) { continuation.resume(returning: $0) }
                 }
             }
             completion(result)
@@ -2274,26 +2293,218 @@ extension MCPServer {
 }
 
 /// Single completion, including asynchronous Chromium replies.
-private final class MCPReply: @unchecked Sendable {
-    let ready = DispatchSemaphore(value: 0)
+final class MCPReply: @unchecked Sendable {
     private let lock = NSLock()
-    private(set) var data: Data?
     private var finished = false
     private var cancelled = false
+    private var onCancelHandler: (() -> Void)?
     var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }
-    func cancel() { lock.lock(); cancelled = true; lock.unlock() }
+    func setOnCancel(_ handler: (() -> Void)?) {
+        let callNow: (() -> Void)?
+        lock.lock()
+        if cancelled {
+            onCancelHandler = nil
+            callNow = handler
+        } else {
+            onCancelHandler = handler
+            callNow = nil
+        }
+        lock.unlock()
+        callNow?()
+    }
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        let handler = onCancelHandler
+        onCancelHandler = nil
+        lock.unlock()
+        handler?()
+    }
     var isPending: Bool {
         lock.lock()
         defer { lock.unlock() }
         return !finished
     }
-    func finish(_ value: Data?) {
+    @discardableResult
+    func finish(_ value: Data?) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        guard !finished else { return }
+        guard !finished else { return false }
         finished = true
-        data = value
-        ready.signal()
+        onCancelHandler = nil
+        return true
+    }
+}
+
+/// Non-blocking event-driven Unix socket channel running on `.main` so CLI calls avoid spawning
+/// per-connection OS threads and `.utility` GCD hops. Closes `fd` only after all DispatchSources cancel.
+@MainActor
+private final class MCPClientChannel {
+    private let fd: Int32
+    private let onLine: (MCPClientChannel, Data) -> Void
+    private let onEOF: () -> Void
+    private let onDisconnected: () -> Void
+    private var readSource: DispatchSourceRead?
+    private var readSuspended = false
+    private var writeSource: DispatchSourceWrite?
+    private var activeSources = 0
+    private var lines = MCPLines()
+    private var readBuffer = [UInt8](repeating: 0, count: 16384)
+    private var writeQueue: [Data] = []
+    private var writeOffset = 0
+    private var inFlight = 0
+    private var eofReached = false
+    private var finished = false
+
+    init(fd: Int32, onLine: @escaping (MCPClientChannel, Data) -> Void, onEOF: @escaping () -> Void = {}, onDisconnected: @escaping () -> Void) {
+        self.fd = fd
+        self.onLine = onLine
+        self.onEOF = onEOF
+        self.onDisconnected = onDisconnected
+    }
+
+    func start() {
+        let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
+        activeSources += 1
+        source.setEventHandler { [weak self] in self?.handleReadable() }
+        source.setCancelHandler {
+            MainActor.assumeIsolated { self.sourceDidCancel() }
+        }
+        readSource = source
+        source.resume()
+    }
+
+    func completeRequest(_ data: Data?) {
+        inFlight = max(0, inFlight - 1)
+        if let data { enqueueWrite(data) }
+        checkDrain()
+    }
+
+    private func enqueueWrite(_ line: Data) {
+        guard !finished else { return }
+        var framed = Data(capacity: line.count + 1)
+        framed.append(line)
+        framed.append(10)
+        writeQueue.append(framed)
+        flushWrites()
+    }
+
+    private func flushWrites() {
+        while !writeQueue.isEmpty {
+            let chunk = writeQueue[0]
+            let written = chunk.withUnsafeBytes { bytes -> Int in
+                guard let base = bytes.baseAddress else { return 0 }
+                while true {
+                    let n = Darwin.write(fd, base.advanced(by: writeOffset), chunk.count - writeOffset)
+                    if n < 0 && errno == EINTR { continue }
+                    return n
+                }
+            }
+            if written > 0 {
+                writeOffset += written
+                if writeOffset >= chunk.count {
+                    writeQueue.removeFirst()
+                    writeOffset = 0
+                }
+                continue
+            }
+            if written < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) {
+                armWriteSource()
+                return
+            }
+            // Write failed (broken pipe / peer closed): stop writing and mark EOF.
+            writeQueue.removeAll()
+            writeOffset = 0
+            disarmWriteSource()
+            shutdown(fd, SHUT_RDWR)
+            markEOF()
+            return
+        }
+        disarmWriteSource()
+        checkDrain()
+    }
+
+    private func armWriteSource() {
+        guard writeSource == nil else { return }
+        let source = DispatchSource.makeWriteSource(fileDescriptor: fd, queue: .main)
+        activeSources += 1
+        source.setEventHandler { [weak self] in self?.flushWrites() }
+        source.setCancelHandler {
+            MainActor.assumeIsolated { self.sourceDidCancel() }
+        }
+        writeSource = source
+        source.resume()
+    }
+
+    private func disarmWriteSource() {
+        guard let source = writeSource else { return }
+        writeSource = nil
+        source.cancel()
+    }
+
+    private func handleReadable() {
+        while !eofReached {
+            let n = readBuffer.withUnsafeMutableBytes { buf -> Int in
+                while true {
+                    let r = Darwin.read(fd, buf.baseAddress!, buf.count)
+                    if r < 0 && errno == EINTR { continue }
+                    return r
+                }
+            }
+            if n > 0 {
+                let pieces = lines.feed(Data(readBuffer.prefix(n)))
+                for piece in pieces {
+                    switch piece {
+                    case .oversize(let head, let tail):
+                        enqueueWrite(MCPProtocol.oversizeReply(head: head, tail: tail))
+                    case .line(let line):
+                        guard inFlight < 32 else {
+                            shutdown(fd, SHUT_RDWR)
+                            markEOF()
+                            return
+                        }
+                        inFlight += 1
+                        onLine(self, line)
+                    }
+                }
+                continue
+            }
+            if n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) { break }
+            markEOF()
+            break
+        }
+    }
+
+    private func markEOF() {
+        guard !eofReached else { return }
+        eofReached = true
+        if let source = readSource, !readSuspended {
+            readSuspended = true
+            source.suspend()
+        }
+        onEOF()
+        checkDrain()
+    }
+
+    private func checkDrain() {
+        guard !finished, eofReached, inFlight == 0, writeQueue.isEmpty else { return }
+        finished = true
+        shutdown(fd, SHUT_RDWR)
+        disarmWriteSource()
+        if let source = readSource {
+            readSource = nil
+            if readSuspended {
+                readSuspended = false
+                source.resume()
+            }
+            source.cancel()
+        }
+        onDisconnected()
+    }
+
+    private func sourceDidCancel() {
+        activeSources -= 1
+        if activeSources == 0 { close(fd) }
     }
 }
 

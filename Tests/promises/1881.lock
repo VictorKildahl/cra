@@ -1,0 +1,4 @@
+#1881  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::aWindowWithoutTheSystemShadowDrawsTheLine  9a7cee3dfef1
+#1881  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::theLineIsTheSystems  607bd0371fdf
+#1881  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::theSystemShadowAndFullScreenBringNone  acfe7b8e3397
+#1881  Tests/Scenarios/window-rim.scenario  27a793917d0e

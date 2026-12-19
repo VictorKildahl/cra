@@ -149,6 +149,9 @@ Legend: [O] observed in shipped artifact or data file, [I] inference, [U] unknow
   in the site's colour (hard-coded, e.g. YouTube #FF0000, GitHub #743FC7; glow in the same colour) before the
   field, placeholder "Search…", rows reduced to the typed search tinted with that colour. Backspace on the empty
   field drops the pill and puts back what was typed; Escape returns to how the bar opened. Cra: SiteSearch.all.
+- [O capture] Site Search with "Space or Tab" enabled (19 Dec 2026, reporter's Arc capture in #2048): when
+  `Space or Tab` is picked in `chrome://settings/searchEngines`, Arc draws `Search <name> [Tab] or [Space]`,
+  with "or" in the hint's grey and equal gaps around "or" matching the hint-to-Tab gap. Cra: CommandBarScopeHint.
 - [O] Site Search colour key (19 Nov, Arc 1.173.1, `strings` on the binary; PR #562): the command bar's state keeps
   `autoActivatedEngineURLToPrimaryColor` and `_siteSearchDominantColor`, an `(NSColor?, isFromAutoActivatedList: Bool)`
   filled by a `loadedSiteSearchDominantColor` action from `FaviconDominantColorFetcher.fetchColor`. So the hard-coded
@@ -954,7 +957,7 @@ Over another app's full-screen Space (6 Nov, GitHub #206):
   every top-level window managed (Document PiP's had 37: canJoinAllSpaces, managed, participatesInCycle). Flags
   changed while the window is on screen take effect at the next Space switch. If the full-screen Space is already
   in front, they take effect only once the window is ordered again (`orderFrontRegardless`).
-- Cra (`CraCEFRuntime.floatOverFullScreenSpaces`): Chromium's recipe without `.managed` on its video PiP window
+- Cra (`CraEngineRuntime.floatOverFullScreenSpaces`): Chromium's recipe without `.managed` on its video PiP window
   (from `PictureInPictureChrome.style`) and its Document PiP window (found from the ownerless CraClient's
   OnAfterCreated), with canHide kept on so ⌘H still hides it. The window is ordered again when visible, and the
   overlay is a borderless non-activating NSPanel. Measured on a test copy with a full-screen stand-in app in
@@ -1354,6 +1357,12 @@ File ▸ Open Command Bar on an open tab, its field set over AX, the `commandBar
 - Cra: FolderMoveTarget (CraCore) lists the targets with their paths; SuggestionEngine's "Pin to" rows match a word
   of the folder's own name; SidebarStore.moveTabToFolder moves the tab (or its split) and follows. Scenario
   command-bar-pin-to-folder.
+
+### Creating a Space (Arc 1.177, 19 Dec 2026)
+
+- [O] In a 298 × 820 pt sidebar recorded at 2x, timing from mouse-up put the card edge-on at
+  0.53 s. It faded with its glow before the new Space appeared in place at 2.37 s. The previous
+  column slid back only on cancellation. See [the form and animation measurements](arc-parity.md#create-a-space-measured-arc-11731-18-nov-2026).
 
 ### One space (Arc 1.171, static)
 - [O strings] Defaults key `showSpaceHeaderOnSingleUnnamedSpaces` (+ `…DidChange` action); the space context
@@ -2151,8 +2160,8 @@ the bundled list and the request is third-party to the tab's top-level page (the
 listed domain and the two hosts are not the same site, eTLD+1 approximated without the PSL).
 Main-frame navigations and downloads always load; subframes (ad iframes) can be blocked. Every Cra
 tab, popup and Little Window, Alloy or Chrome-style, uses `CraClient`; DevTools does not. Matching
-lives in `Sources/CraCEF/CraContentBlocker.h` (lock-free: an immutable set behind an atomic
-pointer, plus an atomic switch), the API is `+[CraCEFRuntime setContentBlockingEnabled:]`,
+lives in `Sources/CraEngine/CraContentBlocker.h` (lock-free: an immutable set behind an atomic
+pointer, plus an atomic switch), the API is `+[CraEngineRuntime setContentBlockingEnabled:]`,
 `setBlockedDomains:`, `loadBlockedDomainsFromFile:completion:`, `shouldBlockRequestURL:onPageURL:`.
 
 The list is `resources/blocklist/domains.txt` (22,510 domains, copied into
@@ -2602,7 +2611,7 @@ Arc's popup this time, so geometry is not measured.
     them open popups (needs a CEF build; not in the CEF 154 codecs1 build).
   - `windows.create({type: "popup"})` used to become a Cra tab (StrayBrowserClient). Chrome gives tabbed windows
     `NSWindowStyleMaskFullSizeContentView` (BrowserNativeWidgetMac::PopulateCreateWindowParams) and popups a plain
-    titled window, so Cra now keeps the latter as Chrome's own window (`+[CraCEFRuntime isExtensionWindow:]`, ⌘W
+    titled window, so Cra now keeps the latter as Chrome's own window (`+[CraEngineRuntime isExtensionWindow:]`, ⌘W
     closes it). The window does not exist yet in OnAfterCreated (GetWindowHandle is nil); it does by OnBeforeBrowse.
   - Popups Cra did not open itself (shortcut, `openPopup()`) are found through `Target.setDiscoverTargets`: the
     target is created as `"other"` with no URL and gets the popup URL in `targetInfoChanged`; Chrome creates the
@@ -3201,6 +3210,10 @@ Request from a Cra user (DM, 31 Oct): "the split tabs being pinned, I also need 
   (white ~85 %) and age 11 pt (white ~55 %) from x 36. Always dark, whatever the space theme: a blur that lets
   ~12 % of the backdrop through (23/23/23 over a dark page, 45/44/36 over a light yellow one) — a page icon
   under it did not show through.
+- [O live] Arc 1.177 (17 Dec 2026, screenshots of a live folder and a bookmarks folder): a row the pointer rests on
+  shows the macOS tooltip (system grey, square, below and right of the pointer) with the tab's whole name, wrapped
+  onto a second line when long. Every row has it, a name the row cuts short and one that fits alike. Cra:
+  `FolderPreviewRowView.toolTip`, scenario folder-preview-name-tip.
 - Cra: `UI/Sidebar/FolderPreview.swift` (a child panel, since pages are CEF child windows; in Dark, hudWindow +
   rgb 17 @ 77 % over it, as Arc; in Light, Cra's own choice since #1145 (3 Dec 2026): the light palette of the Live
   Calendar and Mail cards, `FolderPreviewColors`), hooked from `SpaceListView.hoverAt`, Settings ▸ Tabs "Preview a folder’s tabs when

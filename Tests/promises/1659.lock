@@ -1,0 +1,4 @@
+#1659  Packages/CraCore/Tests/CraCoreTests/AppLinksTests.swift::agentBlockedSchemeSanitizesExternalLinks  c9123d528e72
+#1659  Packages/CraCore/Tests/CraCoreTests/MCPBlockerTests.swift::externalAppBlockerDictionaryRedactsDetailsAndID  a403bac93629
+#1659  Tests/Scenarios/agent-page-app-links.scenario  dd653429b11e
+#1659  Tests/Scenarios/easel-live-app-links.scenario  94484acdf873

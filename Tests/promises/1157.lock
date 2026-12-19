@@ -1,0 +1,7 @@
+#1157  Packages/CraCore/Tests/CraCoreTests/LittleExtensionsMenuTests.swift::aNarrowWindowKeepsThePopoverInside  a5aac0f67eb1
+#1157  Packages/CraCore/Tests/CraCoreTests/LittleExtensionsMenuTests.swift::rowsGoByName  af7871d1c043
+#1157  Packages/CraCore/Tests/CraCoreTests/LittleExtensionsMenuTests.swift::thePopoverHangsUnderThePuzzle  905a2e3cee92
+#1157  Packages/CraCore/Tests/CraCoreTests/LittleExtensionsMenuTests.swift::theProfileIndicatorTakesTheLeftSlot  e73da2a2058e
+#1157  Packages/CraCore/Tests/CraCoreTests/LittleExtensionsMenuTests.swift::thePuzzleShowsOnlyWithExtensions  84ba50cd0a7c
+#1157  Tests/Scenarios/little-window-extensions-click.scenario  50d01a345ff3
+#1157  Tests/Scenarios/little-window-extensions.scenario  78f23682cfa8

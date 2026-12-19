@@ -1,0 +1,4 @@
+#203   Packages/CraCore/Tests/CraCoreTests/WebStoreInstallsTests.swift::folderStopsLoadingWhereTheStoreHasIt  7dd24962094b
+#203   Packages/CraCore/Tests/CraCoreTests/WebStoreInstallsTests.swift::onlyStoreCopiesNamedAfterTheirID  d8e4376933ca
+#203   Packages/CraCore/Tests/CraCoreTests/WebStoreInstallsTests.swift::pendingWhereTheFolderLoadsAndTheStoreHasNotInstalledIt  d6dfbc04b676
+#203   Packages/CraCore/Tests/CraCoreTests/WebStoreInstallsTests.swift::storeInstallsAreInternalFromTheWebStore  b1b3898613c7

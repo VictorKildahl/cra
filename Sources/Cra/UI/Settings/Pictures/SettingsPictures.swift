@@ -831,6 +831,26 @@ extension SettingsArt {
             .at(9, 5)
         }
     }
+
+    /// Web Page (#2008): the new tab is a page of its own, an extension's grid of sites, a puzzle piece by it.
+    static var newTabWebPage: some View {
+        let t = ArtTint.sky
+        let tiles: [Color] = [Color(hex: "#F4B400"), Color(hex: "#4285F4"), Color(hex: "#DB4437"), Color(hex: "#0F9D58"),
+                              Color(hex: "#AB47BC"), Color(hex: "#FF7043")]
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t, selected: 0) {
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(9), spacing: 3), count: 3), spacing: 3) {
+                    ForEach(tiles.indices, id: \.self) { i in
+                        RoundedRectangle(cornerRadius: 1.6, style: .continuous).fill(tiles[i].opacity(0.85)).frame(width: 9, height: 7)
+                    }
+                }
+                .frame(width: 50, height: 42)
+                .background(Color(hex: "#1F2A44").opacity(0.9))
+            }
+            .at(9, 5)
+            ArtSymbol(name: "puzzlepiece.extension.fill", size: 7, color: t.ink, weight: .bold).at(72, 40)
+        }
+    }
 }
 
 // MARK: Address bar (Settings ▸ General)

@@ -40,7 +40,7 @@ actor TidyDownloadFiles {
         return Identity(device: device.uint64Value, inode: inode.uint64Value)
     }
 
-    /// Runs after synchronous request invalidation, before CEF/WebKit may start writing.
+    /// Runs after synchronous request invalidation, before Chromium/WebKit may start writing.
     func prepareDestination(_ path: String, replacing: Bool, removeExisting: RemoveExisting) -> Preparation {
         let previous = Self.fileIdentity(at: path)
         let revoked = pendingMoves.keys.filter {

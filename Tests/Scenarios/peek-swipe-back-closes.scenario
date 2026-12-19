@@ -1,0 +1,38 @@
+# promise: #2062
+# Settings ▸ Links ▸ "Swipe back on a Peek's first page to close it" (GitHub #2062, Arc before January 2026, Zen): a
+# two-finger swipe back on the page a Peek opened with closes the Peek, as a Little Window's does (#495), and Back (⌘[)
+# does the same. Off, as in today's Arc, the Peek stays (#1976, CraCore). A test can't make the gesture, so
+# cra://debug?littleSwipeBack= asks the Peek's page delegate what Chromium's swipe asks before it starts (go=1: the end).
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true, "peekClosesOnBack": true}
+
+cra://open?url=${PAGE}?n=main
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek'))","userGesture":true}
+expect-log peek: from
+wait 1.5
+cra://debug?peekShown=open
+expect-log Cra peek shown open: veiled=1
+# The swipe may start on its first page, and its end closes the Peek.
+cra://debug?littleSwipeBack=first&go=1
+expect-log little swipe back first: can=1$
+wait 1.5
+cra://debug?peekShown=swiped
+expect-log Cra peek shown swiped: veiled=0
+
+# Back (⌘[) on a Peek's first page closes it too.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=again'))","userGesture":true}
+expect-log peek: from
+wait 1.5
+cra://debug?peekShown=again
+expect-log Cra peek shown again: veiled=1
+cra://action/goBack
+wait 1.5
+cra://debug?peekShown=back
+expect-log Cra peek shown back: veiled=0
+
+# The switch is in Settings ▸ Links, found by Settings search.
+cra://debug?settingsSearch=swipe back on a peek&pick=1
+expect-log settings search: "swipe back on a peek" found [1-9][0-9]*, first tabs/views / Swipe back on a Peek’s first page to close it

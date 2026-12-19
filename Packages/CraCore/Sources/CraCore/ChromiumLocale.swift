@@ -1,17 +1,17 @@
 import Foundation
 
-/// Chromium's application locale (`CefSettings.locale`, `--lang`), picked the way Chrome and
+/// Chromium's application locale (`--lang`), picked the way Chrome and
 /// Arc pick it on macOS: the first macOS language the browser has a translation for, matched by
 /// macOS itself (Chrome's `OverrideLocaleWithCocoaLocale` reads its bundle's
 /// `preferredLocalizations`, and Arc's bundle carries one `.lproj` per Chromium locale).
 ///
 /// It decides which voice speaks an utterance that has no `lang` (#167), what language
 /// Chromium's own pages, dialogs and menus are in, how pages format dates by default, and a new
-/// profile's Accept-Language. Without it CEF forces en-US whatever macOS is set to.
+/// profile's Accept-Language. Without it Chromium stays in en-US whatever macOS is set to.
 public enum ChromiumLocale {
     /// `available` is the framework's localization folder names ("en", "en_GB", "zh_CN",
     /// "af_FEMININE"), `preferredLanguages` the user's macOS languages, most wanted first
-    /// ("zh-Hans-CN"). Nil when the framework lists no locales, which leaves CEF's en-US.
+    /// ("zh-Hans-CN"). Nil when the framework lists no locales, which leaves Chromium's en-US.
     public static func pick(available: [String], preferredLanguages: [String]) -> String? {
         // Chromium 156 ships gendered variants of each locale; they aren't separate languages.
         let candidates = available

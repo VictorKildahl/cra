@@ -55,4 +55,14 @@ struct DrawnShadowPlacementTests {
         let window = CGRect(x: 0, y: 0, width: 1000, height: 700)
         #expect(WindowOutline(window: window, attached: []).hugs)
     }
+
+    @Test func theShadowMatchesTheWindowsSubLevel() {
+        // yabai lowers tiled windows to sub-level -20 while the unmanaged shadow panel starts at 0.
+        #expect(DrawnShadowPlacement.targetSubLevel(owner: -20, shadow: 0) == -20)
+        // Floating the window back to 0 brings the shadow back with it.
+        #expect(DrawnShadowPlacement.targetSubLevel(owner: 0, shadow: -20) == 0)
+        // Already matched: no WindowServer call needed.
+        #expect(DrawnShadowPlacement.targetSubLevel(owner: -20, shadow: -20) == nil)
+        #expect(DrawnShadowPlacement.targetSubLevel(owner: 0, shadow: 0) == nil)
+    }
 }

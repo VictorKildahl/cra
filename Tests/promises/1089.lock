@@ -1,0 +1,9 @@
+#1089  Packages/CraCore/Tests/CraCoreTests/SettingsSearchTests.swift::aRowWithTheSameTitleOnATabShowsOnce  a0b49ec64c92
+#1089  Packages/CraCore/Tests/CraCoreTests/SettingsSearchTests.swift::caseAccentsAndPunctuationDontCount  2a24a24cefaa
+#1089  Packages/CraCore/Tests/CraCoreTests/SettingsSearchTests.swift::everyWordStartsAWord  19e72bc2c262
+#1089  Packages/CraCore/Tests/CraCoreTests/SettingsSearchTests.swift::pickingGoesToTheRowOrItsSection  37f323bfff62
+#1089  Packages/CraCore/Tests/CraCoreTests/SettingsSearchTests.swift::shortcutGlyphsAreWords  825142fd1938
+#1089  Packages/CraCore/Tests/CraCoreTests/SettingsSearchTests.swift::theIndexKnowsEveryTabAndCommonRows  eb92bc1e1b75
+#1089  Packages/CraCore/Tests/CraCoreTests/SettingsSearchTests.swift::theTabsNameFindsItsRows  233e1c59f269
+#1089  Packages/CraCore/Tests/CraCoreTests/SettingsSearchTests.swift::titlesRankAboveSectionsAboveDetails  3b384012a44c
+#1089  Tests/Scenarios/settings-search.scenario  e15fce22e543

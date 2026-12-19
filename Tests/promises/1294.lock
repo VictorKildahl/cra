@@ -1,0 +1,3 @@
+#1294  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aPlainTextSummaryIsReadBackIntoItsSections  2af4d702a361
+#1294  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::onlyAShortPageIsCalledTooShort  2ca4206faa54
+#1294  iOS/CraUITests/BrowserTests.swift::testARefusedSummaryIsWrittenAsPlainTextAndADeclinedOneSaysSo  43a8079a376e

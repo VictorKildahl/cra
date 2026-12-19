@@ -23,6 +23,9 @@ enum SiteIconLoaderTests {
         ("bomb", anIconClaimingAHugeSizeIsSkipped),
         ("pdf", aPDFIsNoIcon),
         ("resolve", aNameIsJudgedByTheAddressesItResolvesTo),
+        ("cache-settles", readingMoreKeysThanCapacitySettlesWithoutThrash),
+        ("cache-bytes", byteBudgetAndPressureTrimBoundMemory),
+        ("cache-downsample", downsamplingCapsRegularAndPreservesCustomIcons),
     ]
 
     static func main() async {
@@ -195,6 +198,132 @@ enum SiteIconLoaderTests {
 
     @MainActor private static func nextTurn() async {
         await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in DispatchQueue.main.async { DispatchQueue.main.async { c.resume() } } }
+    }
+
+    @MainActor private static func readingMoreKeysThanCapacitySettlesWithoutThrash() async {
+        let capacity = 32
+        let totalKeys = 100
+        let sample = png(blue, side: 16)!
+        for i in 0..<totalKeys {
+            let file = AppPaths.favicons.appendingPathComponent(FaviconCache.fileName("thrash-\(i).example"))
+            try? sample.write(to: file)
+        }
+
+        let cache = FaviconCache(capacity: capacity)
+        let imagesChanges = NSMutableArray()
+        let keyChanges = NSMutableArray()
+
+        // Simulate a sidebar build reading cache.images and every key (> capacity) from disk in one pass.
+        withObservationTracking {
+            _ = cache.images
+            for i in 0..<totalKeys {
+                _ = cache.storedImage("thrash-\(i).example")
+            }
+        } onChange: {
+            imagesChanges.add(1)
+        }
+        expect(imagesChanges.count == 0, "disk reads and LRU evictions past capacity must not fire images observation: \(imagesChanges.count)")
+        expect(cache.cachedCount == capacity, "cache stays bounded at capacity (\(cache.cachedCount) vs \(capacity))")
+
+        // A second pass reading evicted keys directly via image(forKey:) also settles without firing observation.
+        withObservationTracking {
+            for i in 0..<totalKeys {
+                let img = cache.image(forKey: "thrash-\(i).example")
+                expect(img != nil, "evicted key thrash-\(i).example reloads from disk")
+            }
+        } onChange: {
+            keyChanges.add(1)
+        }
+        expect(keyChanges.count == 0, "reloading evicted keys via image(forKey:) must not fire observation: \(keyChanges.count)")
+        expect(cache.cachedCount == capacity, "cache remains bounded after reload pass: \(cache.cachedCount)")
+
+        // Storing a real new icon across a key chain fires observation once; repeating the same pixels fires zero times.
+        let blueImage = png(blue, side: 16).flatMap(NSImage.init(data:))!
+        let orangeImage = png(orange, side: 16).flatMap(NSImage.init(data:))!
+        let chain = ["chain.example", "chain.example/docs", "chain.example/docs#1"]
+        let storeChanges = NSMutableArray()
+        withObservationTracking { _ = cache.images } onChange: { storeChanges.add(1) }
+        cache.store(blueImage, forKeys: chain)
+        expect(storeChanges.count == 1, "storing a new icon across a chain fires observation once: \(storeChanges.count)")
+
+        let repeatChanges = NSMutableArray()
+        withObservationTracking { _ = cache.images } onChange: { repeatChanges.add(1) }
+        cache.store(png(blue, side: 16).flatMap(NSImage.init(data:))!, forKeys: chain)
+        expect(repeatChanges.count == 0, "repeating the same icon pixels fires no observation: \(repeatChanges.count)")
+
+        let replaceChanges = NSMutableArray()
+        withObservationTracking { _ = cache.images } onChange: { replaceChanges.add(1) }
+        cache.store(orangeImage, forKeys: chain)
+        expect(replaceChanges.count == 1, "replacing an icon fires observation once: \(replaceChanges.count)")
+        FaviconCache.waitForWrites()
+    }
+
+    @MainActor private static func byteBudgetAndPressureTrimBoundMemory() async {
+        // Each 64x64 RGBA icon costs ~16 KB; a 40 KB budget should hold at most 2 icons.
+        let oneIconBytes = 64 * 64 * 4
+        let cache = FaviconCache(capacity: 100, maxBytes: oneIconBytes * 2 + 1024)
+        for i in 0..<10 {
+            let img = png([i * 20, 128, 255 - i * 20], side: 64).flatMap(NSImage.init(data:))!
+            cache.store(img, forKey: "byte-\(i).example")
+        }
+        FaviconCache.waitForWrites()
+        expect(cache.cachedCount == 2, "byte budget evicts oldest entries: count=\(cache.cachedCount)")
+        expect(cache.cachedBytes <= oneIconBytes * 2 + 1024, "cachedBytes stays within budget: \(cache.cachedBytes)")
+        expect(cache.image(forKey: "byte-9.example") != nil, "newest entry stays resident")
+
+        let trimChanges = NSMutableArray()
+        withObservationTracking { _ = cache.images } onChange: { trimChanges.add(1) }
+        cache.trimForMemoryPressure(keep: 1)
+        expect(trimChanges.count == 0, "trimForMemoryPressure must not trigger sidebar rebuilds: \(trimChanges.count)")
+        expect(cache.cachedCount == 1, "trimForMemoryPressure trims to keep: \(cache.cachedCount)")
+
+        // Evicted key reloads from disk cleanly.
+        expect(cache.storedImage("byte-0.example") != nil, "trimmed key reloads from disk")
+        let resetChanges = NSMutableArray()
+        withObservationTracking { _ = cache.images } onChange: { resetChanges.add(1) }
+        cache.reset()
+        expect(resetChanges.count == 1 && cache.cachedCount == 0 && cache.cachedBytes == 0, "reset clears cache and notifies once")
+    }
+
+    @MainActor private static func downsamplingCapsRegularAndPreservesCustomIcons() async {
+        let cache = FaviconCache()
+        let big = png(orange, side: 512).flatMap(NSImage.init(data:))!
+
+        cache.store(big, forKey: "big.example")
+        FaviconCache.waitForWrites()
+        let stored = cache.image(forKey: "big.example")
+        let storedRep = stored?.representations.first
+        expect(storedRep.map { max($0.pixelsWide, $0.pixelsHigh) == FaviconCache.maxStoredSide } == true,
+               "regular icon downsamples to \(FaviconCache.maxStoredSide) px: \(String(describing: storedRep.map { ($0.pixelsWide, $0.pixelsHigh) }))")
+        expect(stored.map { max($0.size.width, $0.size.height) <= CGFloat(FaviconCache.maxStoredSide) } == true,
+               "regular icon logical size matches downsampled size: \(String(describing: stored?.size))")
+
+        // Disk reload also downsamples an oversized PNG written directly to disk.
+        let diskURL = AppPaths.favicons.appendingPathComponent(FaviconCache.fileName("disk-big.example"))
+        try? png(blue, side: 512)!.write(to: diskURL)
+        let fromDisk = cache.storedImage("disk-big.example")
+        let diskRep = fromDisk?.representations.first
+        expect(diskRep.map { max($0.pixelsWide, $0.pixelsHigh) == FaviconCache.maxStoredSide } == true,
+               "disk reload downsamples to \(FaviconCache.maxStoredSide) px: \(String(describing: diskRep.map { ($0.pixelsWide, $0.pixelsHigh) }))")
+
+        // Oversized header bomb is rejected instead of falling back to NSImage(contentsOf:).
+        let bombURL = AppPaths.favicons.appendingPathComponent(FaviconCache.fileName("disk-bomb.example"))
+        try? hugePNG(side: 20000).write(to: bombURL)
+        expect(cache.storedImage("disk-bomb.example") == nil, "oversized disk PNG header is rejected")
+
+        // Custom icons preserve up to 256 px.
+        let customKey = "custom-test-icon"
+        cache.store(big, forKey: customKey)
+        FaviconCache.waitForWrites()
+        let custom = cache.image(forKey: customKey)
+        let customRep = custom?.representations.first
+        expect(customRep.map { max($0.pixelsWide, $0.pixelsHigh) == FaviconCache.maxCustomSide } == true,
+               "custom icon preserves up to \(FaviconCache.maxCustomSide) px: \(String(describing: customRep.map { ($0.pixelsWide, $0.pixelsHigh) }))")
+
+        let removeChanges = NSMutableArray()
+        withObservationTracking { _ = cache.images } onChange: { removeChanges.add(1) }
+        cache.removeCustomIcon(customKey)
+        expect(removeChanges.count == 1 && cache.storedImage(customKey) == nil, "removeCustomIcon notifies once and removes file")
     }
 
     /// A site's bytes are never decoded at the size they claim: a few KB claiming 20000 px took a GB and seconds.

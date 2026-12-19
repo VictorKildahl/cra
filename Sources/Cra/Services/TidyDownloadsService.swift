@@ -104,7 +104,7 @@ extension TidyDownloadsService {
     }
 
     /// Reserving a path is synchronous even if its writer has not started or finished yet.
-    /// The actor task is a barrier before the caller may give that path to CEF/WebKit.
+    /// The actor task is a barrier before the caller may give that path to Chromium/WebKit.
     func prepareDestination(_ path: String, replacing: Bool,
                             removeExisting: @escaping TidyDownloadFiles.RemoveExisting = { try TidyDownloadFiles.trash($0) }) -> Task<Bool, Never> {
         invalidate(path: path)

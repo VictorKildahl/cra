@@ -1,6 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// What a view answers AppKit's title bar gesture with, `_opaqueRectForWindowMoveWhenInTitlebar`: the part a double click
@@ -303,6 +303,17 @@ extension AppDelegate {
             CraLog.note("new tab row point: \(Int(p.x)) \(Int(top - p.y))")
             return true
         }
+        // todayClearPoint=1 (#1748): where scenario.sh's `click today-clear` presses, the middle of the shown space's Clear
+        // above Today, shown while the pointer is in the sidebar: "today clear point: <x> <y>", top-left screen points.
+        if dict["todayClearPoint"] != nil {
+            guard let clear = ViewSnapshot.find("ClearButton", in: main.shell.sidebarHost.window), let w = clear.window,
+                  let top = NSScreen.screens.first?.frame.maxY else {
+                CraLog.note("today clear point: none"); return true
+            }
+            let p = w.convertPoint(toScreen: clear.convert(NSPoint(x: clear.bounds.midX, y: clear.bounds.midY), to: nil))
+            CraLog.note("today clear point: \(Int(p.x)) \(Int(top - p.y))")
+            return true
+        }
         // sidebarSliders=point (#1514): where scenario.sh's `click sidebar-sliders` presses, the middle of the sidebar's address
         // field's Site Control Center button: "sidebar sliders point: <x> <y>", top-left screen points.
         if dict["sidebarSliders"] == "point" {
@@ -432,6 +443,27 @@ extension AppDelegate {
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                 CraLog.note("sidebar double click \(label): zoomed=\(w.isZoomed ? 1 : 0) resized=\(w.frame.size == before.size ? 0 : 1)")
+            }
+            return true
+        }
+        // windowDoubleClick=<label>&at=x,y (#2114): a double click at x,y of the front window (points from its top-left
+        // corner) through the app's event queue as a mouse sends it; cra.log names the view hit there and, a second
+        // later, whether the window zoomed: "window double click <label>: hit=<view> zoomed=0|1 grew=0|1".
+        if let label = dict["windowDoubleClick"], let g = dict["at"]?.split(separator: ",").compactMap({ Double($0) }), g.count == 2,
+           let w = main.window, let frameView = w.contentView?.superview {
+            let at = NSPoint(x: g[0], y: w.frame.height - g[1])
+            let hit = frameView.hitTest(frameView.convert(at, from: nil)).map { String(describing: type(of: $0)) } ?? "nil"
+            let before = w.frame
+            for clicks in [1, 2] {
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    if let e = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                  windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1) {
+                        NSApp.postEvent(e, atStart: false)
+                    }
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                CraLog.note("window double click \(label): hit=\(hit) zoomed=\(w.isZoomed ? 1 : 0) grew=\(w.frame.width > before.width + 1 || w.frame.height > before.height + 1 ? 1 : 0)")
             }
             return true
         }
@@ -869,8 +901,12 @@ extension AppDelegate {
                 // The floating sidebar's buttons, which follow the browser window's (#1321); `-` while it isn't out.
                 CraLog.note("window buttons \(label): main\(i) floating colour=\(m.floatingSidebar?.lightsColourReadout ?? "-")")
                 // Close, minimize and zoom as three equal discs, the window's and the floating sidebar's (#1548).
-                CraLog.note("window buttons \(label): main\(i) discs \(Self.discsReadout(w))"
-                    + " floating=\((m.floatingSidebar?.isShown == true ? m.floatingSidebar?.panelWindow : nil).map(Self.discsReadout) ?? "-")")
+                // With the sidebar drawn in the window the window's own buttons are the sidebar's while it is out
+                // (windowLightsStandIn): none at the window's corner, and the sidebar's are those.
+                let standIn = m.floatingSidebar?.windowLightsStandIn == true
+                let floating: NSWindow? = m.floatingSidebar?.isShown == true ? (standIn ? w : m.floatingSidebar?.panelWindow) : nil
+                CraLog.note("window buttons \(label): main\(i) discs \(standIn ? "hidden" : Self.discsReadout(w))"
+                    + " floating=\(floating.map(Self.discsReadout) ?? "-")")
             }
         }
         // fullScreenSpaces=<label>: the full-screen Spaces the displays have beyond those at `&baseline=1` (other apps'
@@ -886,10 +922,12 @@ extension AppDelegate {
             return true
         }
         if let label = dict["windowState"] {
-            func lights(_ w: NSWindow) -> String {
+            // The window's lights at its corner. With the sidebar drawn in the window they can be out in the sidebar's top
+            // row instead, as its lights (FloatingSidebarController.windowLightsStandIn): floatLights reads them then.
+            func lights(_ w: NSWindow, standIn: Bool = false) -> String {
                 [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].map { type in
                     guard let b = w.standardWindowButton(type) else { return "-" }
-                    return b.isHidden ? "hidden" : String(format: "%.1f", b.alphaValue)
+                    return b.isHidden || standIn ? "hidden" : String(format: "%.1f", b.alphaValue)
                 }.joined(separator: ",")
             }
             func flag(_ b: Bool) -> Int { b ? 1 : 0 }
@@ -905,7 +943,7 @@ extension AppDelegate {
                 CraLog.note("window state \(label): main\(i) fullscreen=\(flag(w.styleMask.contains(.fullScreen))) "
                     + "visible=\(flag(w.isVisible)) onSpace=\(flag(w.isOnActiveSpace)) "
                     + "layout=\(flag(m.shell.windowFullscreen)) sidebarUI=\(flag(m.sidebarUI.windowFullscreen)) "
-                    + "lightsHidden=\(flag((w as? CraWindow)?.trafficLightsHidden ?? false)) lights=\(lights(w)) "
+                    + "lightsHidden=\(flag((w as? CraWindow)?.trafficLightsHidden ?? false)) lights=\(lights(w, standIn: m.floatingSidebar?.windowLightsStandIn == true)) "
                     + "movable=\(flag(w.isMovable)) backgroundMovable=\(flag(w.isMovableByWindowBackground)) "
                     + "lightsIn=\(lightsPlace(w)) bar=\(w.styleMask.contains(.fullScreen) ? MainWindowController.fullScreenTitleBarReadout(w).replacingOccurrences(of: " ", with: "_") : "-") barFill=\(MainWindowController.fullScreenTitleBarFill(w).replacingOccurrences(of: " ", with: "_")) card=\(m.shell.cardReadout) sidebar=\(m.shell.sidebarReadout) "
                     + "floating=\(m.floatingSidebar?.edgeReadout ?? "-") shadow=\(m.floatingSidebar?.shadowReadout ?? "-") "
@@ -946,7 +984,7 @@ extension AppDelegate {
                 let above = place(w).flatMap { s in place(main?.window).map { s < $0 } } ?? false
                 CraLog.note("window order \(label): settingsOver=\(over(w)) mainOver=\(over(main?.window)) settingsAboveMain=\(flag(above))")
             }
-            for (i, w) in NSApp.windows.filter({ CraCEFRuntime.isExtensionWindow($0) }).enumerated() {
+            for (i, w) in NSApp.windows.filter({ CraEngineRuntime.isExtensionWindow($0) }).enumerated() {
                 CraLog.note("window state \(label): extension\(i) visible=\(flag(w.isVisible)) onSpace=\(flag(w.isOnActiveSpace)) "
                     + "auxiliary=\(flag(w.collectionBehavior.contains(.fullScreenAuxiliary))) "
                     + "movesToActiveSpace=\(flag(w.collectionBehavior.contains(.moveToActiveSpace))) "

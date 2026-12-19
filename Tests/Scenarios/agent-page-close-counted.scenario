@@ -3,8 +3,8 @@
 # closed and let go by its owner in the same moment. The engine deletes the page a turn later, and its
 # observer reached a page object already gone, so the engine went on counting the page as open: every
 # agent tab_close left liveBrowsers one higher, and mcp_extended.py's waits for the count to come back
-# never ended. CEF counted a page gone when it closed, whoever still held it. Here the count drops by
-# the one page, for a plain page and for one with a beforeunload handler (its unload runs first).
+# never ended. Here the count drops by the one page, for a plain page and for one with a beforeunload
+# handler (its unload runs first).
 budget rss=900 stalls50=30
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
 cra://open?url=file://${FIXTURES}/Pages/page.html?n=user

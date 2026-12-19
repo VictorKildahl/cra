@@ -1,0 +1,45 @@
+# promise: #1748
+# Clear above Today is dim until the pointer is on it, as in Arc, including after the pointer leaves the sidebar and
+# comes back to a tab (giladgd's recording on #1748, the sidebar docked): before, Clear came back drawn as if the
+# pointer were on it, until the pointer passed over it and off again. Real pointer moves through the window server.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1000x700
+cra://open?url=${PAGE}?n=clear-one
+expect-log loaded 127\.0\.0\.1
+cra://open?url=${PAGE}?n=clear-two
+wait 1
+cra://debug?activate=1
+wait 1
+# Into the sidebar: Clear shows, dim.
+click new-tab-row move
+wait 1
+cra://debug?todayClearLook=in
+expect-log today clear look in: arrow=0 ink=rest
+# On Clear, then off it to the New Tab row: bright, then dim.
+click today-clear move
+wait 0.6
+cra://debug?todayClearLook=on
+expect-log today clear look on: arrow=0 ink=primary
+click new-tab-row move
+wait 0.6
+cra://debug?todayClearLook=off
+expect-log today clear look off: arrow=0 ink=rest
+# Out of the sidebar to the page, and back to the New Tab row: dim.
+click page-top move
+wait 1.2
+click new-tab-row move
+wait 1
+cra://debug?todayClearLook=back
+expect-log today clear look back: arrow=0 ink=rest
+# Straight from Clear out of the sidebar, and back: dim too.
+click today-clear move
+wait 0.6
+click page-top move
+wait 1.2
+click new-tab-row move
+wait 1
+cra://debug?todayClearLook=back-from-clear
+expect-log today clear look back-from-clear: arrow=0 ink=rest

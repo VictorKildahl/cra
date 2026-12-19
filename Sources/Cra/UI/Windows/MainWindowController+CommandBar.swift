@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import ObjectiveC
 import QuickLookThumbnailing
 import SwiftUI
@@ -41,6 +41,12 @@ extension MainWindowController {
         // box once it is on screen.
         let newTab = HomePage.newTab(opens: store.settings.newTabOpens, homeShown: homeShown,
                                      forGroup: group != nil, standalone: isStandalone)
+        // Web Page (#2008): a tab loading the page, an extension's new tab page in Chrome's place, and no bar.
+        if mode == .newTab, !fromSidebarAddress, newTab == .pageTab {
+            if commandBar.isOpen { commandBar.close() }
+            openWebPageTab()
+            return
+        }
         if mode == .newTab, !fromSidebarAddress, newTab == .homeTab {
             // A bar open elsewhere goes first: what's asked of the new one (a ChatGPT scope, a query) waits for it.
             if commandBar.isOpen { commandBar.close() }
