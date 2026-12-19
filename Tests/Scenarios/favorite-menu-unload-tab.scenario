@@ -1,0 +1,37 @@
+# A Favorite's right-click menu has the row menu's Unload Tab (Cra's own, TabUnload; unload-tab for rows): the page
+# closes now, the Favorite stays, the window goes back to the newest tab shown before that is still loaded, and the row
+# is dimmed while there is nothing to unload. Opened again, the Favorite loads the page it was on.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "fadeUnloadedFavorites": true}
+
+cra://open?url=${PAGE}?n=fav
+expect-log n=fav HTTP
+cra://action/favoriteTab
+wait 1
+cra://navigate?url=${PAGE}?n=away
+expect-log n=away HTTP
+cra://open?url=${PAGE}?n=today
+expect-log n=today HTTP
+wait 1
+cra://debug?selectTab=n=away
+wait 1.5
+
+cra://debug?favoriteMenu=1&label=awake&run=-
+expect-log favorite menu awake: .*\|──\|Unload Tab\|Close Tab\|Remove Favorite$
+cra://debug?favoriteMenu=1&label=unload&run=Unload Tab
+expect-log unload tab: 1 page closed, the open tab handed over$
+expect-log favorite menu unload ran Unload Tab: saved=unmuted page=not loaded$
+wait 1
+cra://debug?selectedTab=after
+expect-log selected tab after: \S+n=today$
+cra://debug?fadedFavorites=after
+expect-log faded favorites after: \S+n=away 1$
+cra://debug?favoriteMenu=1&label=asleep&run=-
+expect-log favorite menu asleep: .*\|──\|Unload Tab \(off\)\|Remove Favorite$
+
+# Opened again, it loads the page it was left on, not its pinned page.
+cra://debug?selectTab=n=away
+wait 3
+cra://debug?selectedTab=reopened
+expect-log selected tab reopened: \S+n=away$
