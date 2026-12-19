@@ -100,6 +100,7 @@ final class SidebarView: NSView {
     // sidebar left, so where the pointer is now decides, and a floating sidebar shows its controls at once (#1331).
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        updatePlayerVisibility()
         if let w = window {
             pointerOver = bounds.contains(convert(PointerHover.pointer(w), from: nil))
         } else {
@@ -323,9 +324,18 @@ final class SidebarView: NSView {
 
     override var isFlipped: Bool { true }
 
+    // ⌘S slides the sidebar out of the window without hiding or resizing the player.
+    override var frame: NSRect {
+        didSet { updatePlayerVisibility() }
+    }
+
+    private func updatePlayerVisibility() {
+        player.sidebarVisible = window != nil && superview?.bounds.intersects(frame) == true
+    }
+
     private func observe() {
         var bannerHeight: CGFloat = 0
-        let (space, library, trayOpen, recentCount) = withObservationTracking {
+        let (space, library, trayOpen, recentCount, controlOpacity) = withObservationTracking {
             let space = store.focusedSpace(window: ui.windowID)
             // Settings ▸ Tabs ▸ Sidebar follows the page: the front page's colour (PageTint).
             _ = ui.pageTints
@@ -335,7 +345,9 @@ final class SidebarView: NSView {
             _ = SidebarGlassSetting.shared.isOn
             _ = ReduceTransparency.shared.isOn
             bannerHeight = UpdateBannerView.preferredHeight
-            return (space, ui.libraryPage, ui.downloadsListOpen, DownloadHistory.shared.recent(incognito: ui.isIncognito).count)
+            return (space, ui.libraryPage, ui.downloadsListOpen, DownloadHistory.shared.recent(incognito: ui.isIncognito).count,
+                    SidebarControlGlass.isClear(in: store.settings) ? CGFloat(ClearGlass.controlStrength)
+                        : SidebarControlGlass.opacity(in: store.settings))
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
@@ -343,6 +355,7 @@ final class SidebarView: NSView {
         let playerLook = (tint: store.settings.nowPlayingTint, glass: SidebarGlassSetting.shared.isOn,
                           reduceTransparency: ReduceTransparency.shared.isOn)
         player.setStyle(store.settings.nowPlayingStyle)
+        player.controlOpacity = controlOpacity
         let changingSpace = lastSpaceID != nil && space.id != lastSpaceID
         let theme = ui.shownTheme(of: space)
         let paletteChanged = lastSpaceID == nil || theme.shown != shownTheme || changingSpace

@@ -796,7 +796,8 @@ extension MainWindowController {
             CraLog.note("sidebar control materials \(label): glass tiles=\(count)/\(tiles.count) supported=\(SidebarControlGlass.isSupported) rims=\(rims)")
         } else if let part = row {
             let row = debugTabRow(part)
-            CraLog.note("sidebar control materials \(label): tab=\(material(row)) \(row?.debugDrawnLook ?? "missing") supported=\(SidebarControlGlass.isSupported)")
+            CraLog.note("sidebar control materials \(label): tab=\(material(row)) \(row?.debugDrawnLook ?? "missing") supported=\(SidebarControlGlass.isSupported)"
+                        + " developer=\(row?.debugDeveloperRing ?? "missing")")
         } else {
             let favorite = ViewSnapshot.find("FavoriteTileView", in: sidebarWindow)
             let address = ViewSnapshot.find("SidebarURLPill", in: sidebarWindow)
