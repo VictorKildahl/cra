@@ -42,7 +42,20 @@ struct GeneralPage: View {
                 .padding(.bottom, 8)
                 .frame(maxWidth: .infinity)
             }
-            SettingsFootnote("Right-click the Home Page to add your own sites.")
+            // Web Page (#2008): the address ⌘T's tab loads; empty is Chrome's new tab page, which an extension can replace.
+            if store.settings.newTabOpens == .webPage {
+                SettingsFeatureCard {
+                    SettingsPlainRow("Web page", detail: "Leave it empty for an extension’s new tab page.", trailing: {
+                        TextField("", text: $store.settings.newTabPageAddress, prompt: Text(NewTabPage.chromeNewTab))
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 200)
+                            .accessibilityLabel("New tab web page")
+                    })
+                }
+                .padding(.top, 8)
+            } else {
+                SettingsFootnote("Right-click the Home Page to add your own sites.")
+            }
 
             SettingsHeader("Browsing").padding(.top, 20)
             SettingsFeatureCard {
@@ -122,12 +135,18 @@ private struct NewTabOpensTile: View {
     @Binding var selection: NewTabOpens
 
     var body: some View {
-        let commandBar = choice == .commandBar
-        PictureChoiceTile(group: "New tab opens", title: commandBar ? "Command Bar" : "Home Page",
-                          detail: commandBar ? "Over the page, as in Arc" : "A New Tab with search, as in Dia",
-                          label: "\(commandBar ? "Command Bar" : "Home Page"): ⌘T opens \(commandBar ? "the command bar over the page" : "a New Tab with the home page")",
+        let (title, detail, opens): (String, String, String) = switch choice {
+        case .commandBar: ("Command Bar", "Over the page, as in Arc", "the command bar over the page")
+        case .homePage: ("Home Page", "A New Tab with search, as in Dia", "a New Tab with the home page")
+        case .webPage: ("Web Page", "A page or an extension’s", "a new tab with your page")
+        }
+        PictureChoiceTile(group: "New tab opens", title: title, detail: detail, label: "\(title): ⌘T opens \(opens)",
                           selected: selection == choice, choose: { selection = choice }) {
-            if commandBar { SettingsArt.newTabCommandBar } else { SettingsArt.newTabHomePage }
+            switch choice {
+            case .commandBar: SettingsArt.newTabCommandBar
+            case .homePage: SettingsArt.newTabHomePage
+            case .webPage: SettingsArt.newTabWebPage
+            }
         }
     }
 }

@@ -52,6 +52,7 @@ enum StoreTests {
             { try importBringsTypedAddresses() },
             { try zenAndFirefoxBringTypedAddresses() },
             { try importHandsTheWholeHistoryToTheEngine() },
+            { try theWholeHistoryIsCopiedBeforeTheEngineTakesIt() },
             { try arcImportBringsCommandBarPicks() },
             { repeatedCommandBarPickSkipsSave() },
             { try secondArcImportAddsNoPicks() },
@@ -784,6 +785,45 @@ enum StoreTests {
         expect(!fm.fileExists(atPath: writing.path), "a copy a quit cut short is removed")
         SidebarStore.wholeHistory.engine = nil
         JSONStore<[HistoryEntry]>("history.json").saveNow([])
+    }
+
+    // promise: #1726
+    /// The copy counts as finished by the time the engine is handed its file. The count went down in a block of its own
+    /// after the one that handed the file over, so a launch's clean-up between the two (10 s in, while a first import
+    /// copies) took the next half-written copy for one still being written and left it; a test caught it under load.
+    @MainActor
+    private static func theWholeHistoryIsCopiedBeforeTheEngineTakesIt() throws {
+        let fm = FileManager.default
+        let folder = AppPaths.file(WholeHistoryImport.folder)
+        try? fm.removeItem(at: folder)
+        defer { try? fm.removeItem(at: folder) }
+        let root = fm.temporaryDirectory.appendingPathComponent("cra-whole-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: root) }
+        let dir = root.appendingPathComponent("Default", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let newest: Int64 = (1_793_491_200 + 11_644_473_600) * 1_000_000
+        writeSQLite(dir.appendingPathComponent("History"), """
+            CREATE TABLE urls(id INTEGER PRIMARY KEY AUTOINCREMENT, url LONGVARCHAR, title LONGVARCHAR, visit_count INTEGER DEFAULT 0 NOT NULL,
+              typed_count INTEGER DEFAULT 0 NOT NULL, last_visit_time INTEGER NOT NULL, hidden INTEGER DEFAULT 0 NOT NULL);
+            INSERT INTO urls(url, title, visit_count, last_visit_time) VALUES ('https://page.example/a', 'A', 1, \(newest));
+            INSERT INTO urls(url, title, visit_count, last_visit_time) VALUES ('https://page.example/b', 'B', 1, \(newest - 60_000_000));
+            """)
+        let store = AppComposition(clock: ManualScheduler()).store
+        var copyingWhenAsked: [Int] = []
+        var answer: (@MainActor (Int) -> Void)?
+        SidebarStore.wholeHistory.engine = { _, _, _, done in
+            copyingWhenAsked.append(SidebarStore.wholeHistory.copying)
+            answer = done
+        }
+        defer {
+            SidebarStore.wholeHistory.engine = nil
+            JSONStore<[HistoryEntry]>("history.json").saveNow([])
+        }
+        store.importTypedHistory(userData: root, sources: [ImportHistorySource(folder: "Default", profile: nil)])
+        let deadline = Date().addingTimeInterval(20)
+        while copyingWhenAsked.isEmpty && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        expect(copyingWhenAsked == [0], "nothing is copying any more when the engine is handed the file: \(copyingWhenAsked)")
+        answer?(2)
     }
 
     // promise: #1341
@@ -7353,7 +7393,8 @@ enum StoreTests {
         let side = store.createSpace(title: "Side", emoji: "🎲").id
         store.setProfile(acme.id, forSpace: side)
         guard let work = store.containersForMenu.first(where: { $0.name == "Work" }) else { return expect(false, "Work is offered") }
-        expect(store.offersContainers(space: home) && !store.offersContainers(space: side), "only the space on Default offers containers")
+        // Each profile has its own (#2012): both offer containers, the profile space only Acme's, so Work stays out of it.
+        expect(store.offersContainers(space: home) && store.offersContainers(space: side), "every space offers its profile's containers")
         let mail = store.createTab(url: "https://mail.example.com/", in: home)
         store.setContainer(work.id, forTabs: [mail.id])
         let there = store.createTab(url: "https://mail.example.com/", in: side)

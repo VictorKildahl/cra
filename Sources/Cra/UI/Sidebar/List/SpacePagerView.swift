@@ -275,6 +275,14 @@ final class SpacePagerView: NSView {
         }
     }
 
+    /// There is no old column on screen after the creation card fades. Start the next
+    /// layout on the new Space, just as on the first layout of a window.
+    func revealCreatedSpace() {
+        if settling != nil { finishSettle() }
+        placedWidth = 0
+        needsLayout = true
+    }
+
     override func layout() {
         super.layout()
         let width = bounds.width, height = bounds.height

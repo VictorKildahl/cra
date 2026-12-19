@@ -43,4 +43,10 @@ public enum SplitPaneLook {
     public static func glow(panes: Int, focused: Bool, fullscreen: Bool, darkSpace: Bool) -> Glow? {
         panes > 1 && focused && !fullscreen && darkSpace ? darkGlow : nil
     }
+
+    /// Whether the glow's space is dark: its own colours as macOS shows them (`shown`, SpaceTheme.resolved), as Arc
+    /// decides by its theme's Light or Dark. Not the translucent sidebar's dark glass (SidebarGlass.isDark), which an
+    /// Auto space takes from macOS: on a dark Mac it made an orange space (#D87249, Arc saves it Light and draws no
+    /// glow, 1.178.2) glow. Without the glass this is the palette's own dark.
+    public static func glowSpaceIsDark(shown: SpaceTheme) -> Bool { shown.isDark }
 }

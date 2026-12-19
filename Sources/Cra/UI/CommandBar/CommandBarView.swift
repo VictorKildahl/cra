@@ -50,12 +50,14 @@ final class CommandBarView: NSView {
     private var shownRows = 0
     /// cra://debug?commandBarIcon (#755): the n-th row's favicon as it is drawn.
     func debugRowIcon(_ i: Int) -> String { rows.indices.contains(i) && !rows[i].isHidden ? rows[i].debugIcon : "none" }
-    /// The selected row's colour as last drawn, which the field's selection takes too (#1759).
+    /// The selected row's colour as last drawn (#1759), and what the field fills selected text with: the space's
+    /// subtitle colour, or the site's colour while the bar searches a site (#2115).
     private var shownHighlight: NSColor?
+    private var shownFieldFill: NSColor?
     /// cra://debug?commandBarType (#1759): the field's type and selection, and the n-th row's type and arrow, as drawn.
     func debugType(_ i: Int) -> String {
         let field = text.field.font.map(Self.describe) ?? "none"
-        let selection = shownHighlight.map { text.debugSelection(row: $0) } ?? "none"
+        let selection = shownHighlight.map { text.debugSelection(row: $0, subtitle: shownFieldFill) } ?? "none"
         let row = rows.indices.contains(i) && !rows[i].isHidden ? rows[i].debugType : "none"
         return "field=\(field) selection=\(selection) \(row)"
     }
@@ -359,9 +361,19 @@ final class CommandBarView: NSView {
         // A site's brand colour; the tabs scope and Chromium's other keywords take the space's, the
         // colour of its rows (Arc's rows take theirs from the theme's palette, CommandBar.SuggestionsView).
         let highlight: NSColor
-        if case .site(let site) = scope, let hex = site.color { highlight = NSColor(hex: hex) } else { highlight = Self.ink(tones.selection.rgb, tones.selection.alpha) }
+        let fieldFill: NSColor
+        if case .site(let site) = scope, let hex = site.color {
+            highlight = NSColor(hex: hex)
+            fieldFill = highlight
+        } else {
+            highlight = Self.ink(tones.selection.rgb, tones.selection.alpha)
+            // Arc 1.178 fills the field's selection with the space's subtitle colour, opaque, not the row's: on a grey
+            // or black space the row's is a faint grey a shade above the dark bar (#2115).
+            fieldFill = Self.ink(tones.fieldSelection)
+        }
         shownHighlight = highlight
-        text.setSelectionFill(highlight)
+        shownFieldFill = fieldFill
+        text.setSelectionFill(fieldFill)
         // Not in Arc (#457, off by default): the site's colour fills the bar until its search ends. The wash
         // still plays on Tab and fades into it.
         shownFill = if c.isOpen, case .site(let site) = scope {

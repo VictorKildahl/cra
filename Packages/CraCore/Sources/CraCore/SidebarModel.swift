@@ -696,6 +696,10 @@ public struct AppSettings: Codable, Equatable {
     /// page takes its 32 pt bar's room, and the bar slides in over the card's top when the pointer rests
     /// there (`ToolbarAutoHide.peekFloats`). Its own switch: the Little Window's doesn't reach a Peek.
     public var autoHidePeekToolbar: Bool = false
+    /// Settings ▸ Links ▸ "Swipe back on a Peek's first page to close it" (not in today's Arc, GitHub #2062):
+    /// a swipe back or ⌘[ on the page a Peek opened with closes it (`LittleWindowBack.step`), as Arc did
+    /// until January 2026. Off, the Peek stays, as in Arc now (#1976).
+    public var peekClosesOnBack: Bool = false
     public var hasSeenImportPrompt: Bool = false
     /// The first launch's intro (FirstLaunchIntro, GitHub #1877) has played on this Mac: it plays once, even when
     /// that launch quit before onboarding was done.
@@ -781,6 +785,10 @@ public struct AppSettings: Codable, Equatable {
     /// `newTabsAtTop` says), behind the page, instead of a Peek
     /// (`GroupLinkClick`). From a tab in no group the click stays a Shift-click.
     public var optionShiftClickOpensTabInGroup: Bool = false
+    /// Settings ▸ Links ▸ "Keep links in pinned folders", Cra's own, not in Arc, off by default: a link a tab in a pinned
+    /// folder opens in a new tab (a ⌘-click, a middle click, a target=_blank link) opens in that folder, right below the
+    /// tab it came from after the ones it opened before, not in Today (`LinkTabPlacement.inPinnedFolder`).
+    public var linksStayInPinnedFolders: Bool = false
     /// Cra's own, not in Arc (GitHub #971, after Dia), off by default: an open folder and its rows sit on a rounded
     /// card, Dia's tab group card (`SidebarFolderCards`).
     public var folderCards: Bool = false
@@ -887,8 +895,12 @@ public struct AppSettings: Codable, Equatable {
     /// between spaces and into the Library, as in Arc. Off, it scrolls nothing sideways and switches nothing; clicks,
     /// the space bar, shortcuts and a mouse's wheel still switch spaces (LibrarySwipe.pages).
     public var swipeBetweenSpaces: Bool = true
-    /// Dia's Advanced ▸ "Warn before quitting" (shouldWarnBeforeQuitting, off by default).
-    public var warnBeforeQuitting: Bool = false
+    /// Arc's General ▸ "Warn before quitting" (shouldWarnBeforeQuitting), on by default as in Arc (GitHub #1999): ⌘Q asks
+    /// "Quit Cra?" first, so a ⌘Q meant as ⌘W doesn't close the browser. Its "Quit, and don't ask again" turns it off.
+    public var warnBeforeQuitting: Bool = true
+    /// Cra saved `warnBeforeQuitting` off for everyone while it was off by default (Dia's); settings without this mark
+    /// turn it on once.
+    public var warnBeforeQuittingDefaultMigrated: Bool = true
     /// GitHub #1068, not in Arc: Advanced ▸ Power saving mode. A see-through window drops the system shadow, which kept
     /// macOS redrawing an idle window every frame on some Macs (WindowShadow). Off by default: the shadow is Arc's.
     public var powerSavingMode: Bool = false
@@ -933,6 +945,9 @@ public struct AppSettings: Codable, Equatable {
     /// Arc's Library ▸ Media: off until "Show Media" is pressed (reading Desktop and Documents
     /// asks macOS for access), then the folders the Library button's "Show media" menu ticks.
     public var mediaLibraryEnabled: Bool = false
+    /// Settings ▸ Tabs & Links ▸ Containers ▸ "Tab containers" (#2047, not in Arc, whose tabs had none): off, menus offer no
+    /// containers and a space's default container isn't used (SpaceContainerRule). On by default, as since 1.0.
+    public var tabContainersEnabled: Bool = true
     public var mediaFolders: [MediaLibrary.Folder] = MediaLibrary.Folder.allCases
     /// Files taken off Library ▸ Media with Arc's "Hide from Arc" (the file stays on disk).
     public var mediaHidden: [String] = []
@@ -947,6 +962,9 @@ public struct AppSettings: Codable, Equatable {
     /// the page, or a New Tab that shows the home page (HomePage). The command bar by default, as in Arc. Only Home Page shows
     /// the page, then also in a window with no tab; Command Bar leaves Arc's blank card (Victor, 12 Dec 2026).
     public var newTabOpens: NewTabOpens = .commandBar
+    /// Settings ▸ General ▸ New tab opens ▸ Web Page's address (GitHub #2008), as typed; `NewTabPage.address` makes
+    /// it the page ⌘T's tab loads. Empty is Chrome's new tab page, or an extension's that replaces it.
+    public var newTabPageAddress: String = ""
     /// The sites a person took off the home page's row (its tile's Hide), by host (FrequentSites.hostKey).
     public var homeHiddenSites: [String] = []
     /// What the home page shows, chosen by right-clicking it.
@@ -1481,6 +1499,7 @@ extension AppSettings {
         revealToolbarAtOnce = try c.decodeIfPresent(Bool.self, forKey: .revealToolbarAtOnce) ?? false
         autoHideLittleWindowToolbar = try c.decodeIfPresent(Bool.self, forKey: .autoHideLittleWindowToolbar) ?? false
         autoHidePeekToolbar = try c.decodeIfPresent(Bool.self, forKey: .autoHidePeekToolbar) ?? false
+        peekClosesOnBack = try c.decodeIfPresent(Bool.self, forKey: .peekClosesOnBack) ?? false
         hasSeenImportPrompt = try c.decodeIfPresent(Bool.self, forKey: .hasSeenImportPrompt) ?? false
         introPlayed = try c.decodeIfPresent(Bool.self, forKey: .introPlayed) ?? false
         developerHosts = try c.decodeIfPresent(Set<String>.self, forKey: .developerHosts) ?? []
@@ -1537,6 +1556,7 @@ extension AppSettings {
         splitMiddleClickAddsPane = try c.decodeIfPresent(Bool.self, forKey: .splitMiddleClickAddsPane) ?? false
         groupCommandClickedLinks = try c.decodeIfPresent(Bool.self, forKey: .groupCommandClickedLinks) ?? false
         optionShiftClickOpensTabInGroup = try c.decodeIfPresent(Bool.self, forKey: .optionShiftClickOpensTabInGroup) ?? false
+        linksStayInPinnedFolders = try c.decodeIfPresent(Bool.self, forKey: .linksStayInPinnedFolders) ?? false
         folderCards = try c.decodeIfPresent(Bool.self, forKey: .folderCards) ?? false
         moreFolderIcons = try c.decodeIfPresent(Bool.self, forKey: .moreFolderIcons) ?? false
         siteIconsOnFolders = try c.decodeIfPresent(Bool.self, forKey: .siteIconsOnFolders) ?? true
@@ -1554,7 +1574,9 @@ extension AppSettings {
         hapticFeedbackOnReorder = try c.decodeIfPresent(Bool.self, forKey: .hapticFeedbackOnReorder) ?? true
         hapticFeedbackOnSpaceSwipe = try c.decodeIfPresent(Bool.self, forKey: .hapticFeedbackOnSpaceSwipe) ?? true
         swipeBetweenSpaces = try c.decodeIfPresent(Bool.self, forKey: .swipeBetweenSpaces) ?? true
-        warnBeforeQuitting = try c.decodeIfPresent(Bool.self, forKey: .warnBeforeQuitting) ?? false
+        if try c.decodeIfPresent(Bool.self, forKey: .warnBeforeQuittingDefaultMigrated) == true {
+            warnBeforeQuitting = try c.decodeIfPresent(Bool.self, forKey: .warnBeforeQuitting) ?? true
+        }
         powerSavingMode = try c.decodeIfPresent(Bool.self, forKey: .powerSavingMode) ?? false
         powerSavingOnBatteryOnly = try c.decodeIfPresent(Bool.self, forKey: .powerSavingOnBatteryOnly) ?? false
         powerSavingLowBatteryOnly = try c.decodeIfPresent(Bool.self, forKey: .powerSavingLowBatteryOnly) ?? false
@@ -1571,12 +1593,14 @@ extension AppSettings {
         websiteAppearance = (try? c.decodeIfPresent(WebsiteAppearance.self, forKey: .websiteAppearance)) ?? .automatic
         soundEffects = try c.decodeIfPresent(Bool.self, forKey: .soundEffects) ?? true
         mediaLibraryEnabled = try c.decodeIfPresent(Bool.self, forKey: .mediaLibraryEnabled) ?? false
+        tabContainersEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .tabContainersEnabled)) ?? true
         mediaFolders = (try? c.decodeIfPresent([MediaLibrary.Folder].self, forKey: .mediaFolders)) ?? MediaLibrary.Folder.allCases
         mediaHidden = (try? c.decodeIfPresent([String].self, forKey: .mediaHidden)) ?? []
         littleWindowArchiveAfter = (try? c.decodeIfPresent(LittleWindowArchive.self, forKey: .littleWindowArchiveAfter)) ?? .sixHours
         restoreWindows = try c.decodeIfPresent(Bool.self, forKey: .restoreWindows) ?? true
         startOnNewTab = try c.decodeIfPresent(Bool.self, forKey: .startOnNewTab) ?? false
         newTabOpens = (try? c.decodeIfPresent(NewTabOpens.self, forKey: .newTabOpens)) ?? .commandBar
+        newTabPageAddress = (try? c.decodeIfPresent(String.self, forKey: .newTabPageAddress)) ?? ""
         homeHiddenSites = (try? c.decodeIfPresent([String].self, forKey: .homeHiddenSites)) ?? []
         homePage = (try? c.decodeIfPresent(HomePageChoices.self, forKey: .homePage)) ?? HomePageChoices()
         shareThemeWithWebsites = try c.decodeIfPresent(Bool.self, forKey: .shareThemeWithWebsites) ?? true

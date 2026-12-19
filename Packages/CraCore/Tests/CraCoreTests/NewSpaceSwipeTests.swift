@@ -61,7 +61,7 @@ struct NewSpaceSwipeTests {
         let expected = CGRect(x: 40, y: 485, width: 30, height: 30)
         #expect(rest == expected)
         #expect(strip.width - rest.maxX == 12)
-        // More pull doesn't carry the disc further in.
+        // The spring's swing past 1 doesn't carry the disc further in.
         #expect(NewSpaceSwipe.discFrame(shown: 1.2, strip: strip) == rest)
         let half = NewSpaceSwipe.discFrame(shown: 0.5, strip: strip)
         #expect(half.minX == 63.5)
@@ -87,12 +87,43 @@ struct NewSpaceSwipeTests {
         #expect(NewSpaceSwipe.bulgeFrame(shown: 0.5, strip: strip).minX == 36)
     }
 
+    @Test func theSpringSwingsALittlePastAndSettles() {
+        var s = NewSpaceSwipe.Spring()
+        var peak = 0.0
+        var t = 0.0
+        while t < 2 {
+            s.advance(toward: 1, by: 1.0 / 120)
+            peak = max(peak, s.value)
+            t += 1.0 / 120
+        }
+        // Damped at 0.8 it overshoots by about 1.5 %, and is at rest well inside two seconds.
+        #expect(peak > 1.005 && peak < 1.03)
+        #expect(s.isSettled(on: 1))
+        // A little over half way there after a tenth of a second.
+        var h = NewSpaceSwipe.Spring()
+        h.advance(toward: 1, by: 0.1)
+        #expect(abs(h.value - 0.526) < 0.01)
+    }
+
+    @Test func theSpringIsTheSameInOneStepOrMany() {
+        var one = NewSpaceSwipe.Spring()
+        one.advance(toward: 1, by: 0.25)
+        var many = NewSpaceSwipe.Spring()
+        for _ in 0..<50 { many.advance(toward: 1, by: 0.005) }
+        #expect(abs(one.value - many.value) < 1e-9)
+        #expect(abs(one.velocity - many.velocity) < 1e-9)
+        // Nothing moves a spring that is where it is headed.
+        var still = NewSpaceSwipe.Spring(value: 1)
+        still.advance(toward: 1, by: 0.5)
+        #expect(still.value == 1 && still.velocity == 0)
+    }
+
     @Test func theDiscTurnsOverWhenTheRingIsFull() {
         let dark = NewSpaceSwipe.look(activated: false, dark: true)
         let darkOn = NewSpaceSwipe.look(activated: true, dark: true)
-        #expect(dark.fill == NewSpaceSwipe.Color(0, 0, 0, 1))
+        #expect(dark.fill == NewSpaceSwipe.Color(0, 0, 0, 0.22))
         #expect(darkOn.fill == dark.ring)
-        #expect(dark.plus == dark.ring && darkOn.plus == dark.fill)
+        #expect(darkOn.plus.red == 0 && dark.plus.red == 1)
         let light = NewSpaceSwipe.look(activated: false, dark: false)
         let lightOn = NewSpaceSwipe.look(activated: true, dark: false)
         // AddSpacePlusProgressColor on a light sidebar: #2702C2.

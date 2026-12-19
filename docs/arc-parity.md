@@ -204,6 +204,14 @@ in Arc), and ⇧ alone is always one. Chromium reports a ⌥⇧-click as a Shift
 click's own (`GroupLinkClick`, scenario tab-group-option-shift-click). The rule works with "Open folders on cards" on or
 off.
 
+Cra's own, not in Arc (pending Victor): Settings ▸ Links ▸ "Keep links in pinned folders", off by default. A link that a
+tab in a folder in Pinned opens in a new tab (a ⌘-click, a middle click, a target=_blank link, the page menu's Open Link
+in New Tab) opens in that folder, right below the tab it came from after the ones it opened before (as a Today tab's
+links line up, and as Chrome and Firefox place a link's tab), not in Today as Arc puts a pinned tab's links (#999). It
+wins over "Group links you ⌘-click". A loose pinned tab, a favorite and a live folder's tab keep Arc's rule
+(`LinkTabPlacement.inPinnedFolder`). New Tab in Group (⌥⌘T) is offered with "Open folders on cards" off as well, so a
+new tab opens in the open tab's folder, a pinned one included, from the keyboard.
+
 Max ▸ Notify Me (Cra's own, not in Arc; Safari has one), off by default: "Notify Me When This Page Changes..." in the
 command bar and a tab's context menu asks what to look for and how often (every hour,
 day or week). Cra loads the page unseen in the tab's profile (so a page behind a sign-in works), compares its text with the
@@ -640,7 +648,8 @@ space, read frame by frame (CraCore `NewSpaceSwipe`; the app's `NewSpacePlusView
   In a 2x recording of a step to 15 pt, the disc was already about 27 pt inside the edge on the
   same frame, measured at its centre. On the way back, 13.5 and 9.5 pt of column displacement
   put that centre 22 and 10 pt inside. The ring emptied in step with the same displacement after
-  the lift. Cra reads the pager's visible overscroll during the return. The disc's left edge is at
+  the lift. Cra uses the visible overscroll for the ring. On an uncommitted lift the disc and
+  bulge return on the edge spring (0.4 s response, 0.8 damping). The disc's left edge is at
   width + 5 − 47 × shown (30 pt disc, half way down, resting 12 pt inside the strip's edge; 10.75 pt
   inside the sidebar's visible edge in the recording), its alpha is shown / 0.2, and the bulge's
   opacity is 2 × shown.
@@ -671,7 +680,8 @@ space, read frame by frame (CraCore `NewSpaceSwipe`; the app's `NewSpacePlusView
   in a 254 pt sidebar. In a 298 pt sidebar, the same 240 pt swipe moved the column 16.5 pt in
   Arc 1.177 and 16.6 pt in Cra before the feedback was corrected (`NewSpaceSwipe.overscroll`).
 - A lossless 2× capture of a partial pull on a dark purple Space in Arc 1.177 showed a blue disc
-  with a near-white plus. The rule selecting the disc colours remains unverified. See
+  with a near-white plus. The rule selecting the disc colours remains unverified. Cra keeps its
+  existing 22 % black fill in dark mode. See
   [the raw pixel values](arc-reverse-engineering.md#pulling-past-the-last-space-arc-1177-19-dec-2026).
 - Not known: the strip's width in Arc's layout, and whether that band's D is the page's width (the
   fit gave 215 pt; over this range it hardly matters).
@@ -689,6 +699,14 @@ the app's `SpaceCreationView`. Positions are from the sidebar card's top-left, i
   about 0.1 s. The sidebar's top row stays; the favorites and the tab list give way to the page.
   It never draws over the web page on the way. While it is up the page area is the new space's
   empty page in the draft's theme (Cra: the window shows no tab and no split until it closes).
+- In a 2x capture of Arc 1.177 (19 Dec 2026), the sidebar address field gives way to the form too.
+  Profile uses a face without its disc and Choose a Theme uses a pointed paintbrush.
+- At 298 pt wide in the Arc 1.177 reference, the name field is about 36 pt tall and the two rows
+  below it are about 37 pt each. Cra uses 17 pt and 14 pt for the heading and description. On swipe
+  release, the form is laid out at its final height and the entrance animates its horizontal offset.
+  A 2x recording of Arc 1.177 on the same day put the last part of the slide, from about 80 % to
+  99 %, at roughly 140 ms. Cra uses the sidebar paging spring on both the outgoing column and the
+  incoming form to keep their motion together through the settle.
 - A swipe back takes the page out under the fingers, the space's column coming back beside it. On
   the lift it leaves past half way or on a flick (the rule for a page between spaces), else goes
   back in over 0.2 s. CraCore `SpaceCreationSwipe`.
@@ -717,29 +735,30 @@ the app's `SpaceCreationView`. Positions are from the sidebar card's top-left, i
 - The dock under the page loses its Library and "+" buttons, its items stand 28 pt apart (33
   before) and one more follows the last space: a lit dot, and the picked icon once a theme has
   been chosen. The space that was open is dimmed.
-- Create Space, about 2.5 s. From Arc's code (0x102602250 to 0x102603974, and the press at
-  0x102604428) and its frames:
-  - The press runs `withAnimation(.easeInOut(duration: 0.4))`. The button and Cancel fade where
-    they stand (0.17 s). Each other part goes 80 pt down and out, 0.03 s after the one under it
-    (`.delay`): Choose a Theme 0.03, Profile 0.06, the name 0.09, the subtitle 0.12, the title 0.15.
-    A part has faded by half its slide (0.2 s; the name is 36 pt down when it is gone).
+- In Arc 1.177 (19 Dec 2026, 298 × 820 pt sidebar, 2×), the Profile chevron spans 19 × 11
+  pixels. Cra uses the same symbol at its natural width for Search Engine. While held, the
+  enabled Create Space button shrinks about its centre from 270 to 265 pt, label included.
+  Releasing outside leaves the form open.
+- Create Space, timed from mouse-up in the same recording with a named Space and an emoji.
+  The earlier recording and Arc 1.173.1's code (0x102602250 to 0x102603974, press at
+  0x102604428) give the sequence.
+  - The button and Cancel fade in place over about 0.2 s. Each other part moves down as it
+    fades, 0.03 s after the one under it. Choose a Theme starts at 0.03 s, Profile at 0.06,
+    the name at 0.09, the subtitle at 0.12 and the title at 0.15. The title is gone by 0.36 s.
   - The picture and the card are two faces of one thing: `rotation3DEffect` of π about the level
     axis (x 1, y 0, z 0; anchor centre, anchorZ 0, perspective 1), a `scaleEffect` with its own x
     and y, and an offset of half the page's height, all on `spring(response: 0.8,
     dampingFraction: 1).delay(0.3)`. So its place and its angle keep step: edge-on 0.52 s in, half
     way down. Measured at 120 Hz the drop is 1 − (1 + ωt)e^(−ωt) with ω 7.85 to within 3 % all the
     way (534 pt in a 1250 pt window).
-  - The picture's top edge goes away first, and the card with the icon (62.5 × 79 pt, radius 5 pt)
-    comes round top edge nearest. The far edge is 0.57 of the near one at 75° and 0.82 at 17°: an
-    eye about 150 pt away. The width never changes; the height does: the 40 pt picture would stand
-    109 pt edge-on, and the card comes from 1.4 of its height down to its own (96 pt at 0.60 s,
-    88 at 0.73, 84 at 0.80, 79 at 1.0).
-  - The card shows through the picture before the turn (a white sheet over it, half there 0.4 s
-    in) and the picture's side cards show behind the card until about 0.85 s.
-  - A glow of the theme pulses behind the card at 1.3 to 1.5 s; the card fades at 1.8 to 2.0 s; the
-    space shows at about 2.5 s. A form opened after that is empty.
-  CraCore `SpaceCreationAnimation` (`drop`, `turn`, `height`); the view plays it as one transform
-  a frame, 120 a second.
+  - In 1.177 the picture's top edge goes away first. The three cards fan out from 66 pt
+    across to about 105 pt as they turn edge-on at 0.53 s. The new icon shows through the
+    laptop before the turn. The side cards fold behind it and are still faintly visible at
+    0.85 s. The new card settles at 64 × 80 pt, its centre 420.5 pt from the window top.
+  - A pale glow spreads out from the card at about 1.22 s. It is brightest near the edges
+    around 1.3 s. The card and glow fade together from 1.7 to 2.1 s. The new Space appears
+    in place at 2.37 s. Only Cancel slides the previous column back in.
+  CraCore `SpaceCreationAnimation` supplies the two faces' transforms and opacities at 120 Hz.
 - The page lays itself out by the sidebar's width; its SwiftUI view compares the width with 227 and
   190 (0x102602d4c, 0x102602ce8). Over 227 pt the rows carry a glyph. At 227 pt and under they
   lose it and their label starts 16 pt in. At 190 pt and under the subtitle is one string that wraps

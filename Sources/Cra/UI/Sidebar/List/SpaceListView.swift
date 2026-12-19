@@ -2656,13 +2656,13 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     // MARK: Clicks
 
-    /// The tab whose sidebar row is under a mouse event, if any: a split row's panes, a page and
-    /// everything else that isn't a tab row give nil.
+    /// The tab whose sidebar row or Favorite tile is under a mouse event, if any: a split row's panes, a page and
+    /// everything else that isn't a tab row or tile give nil.
     static func tabID(under event: NSEvent) -> UUID? {
         guard let content = event.window?.contentView else { return nil }
         let root = content.superview ?? content
         guard let hit = root.hitTest(root.convert(event.locationInWindow, from: nil)) else { return nil }
-        return sequence(first: hit, next: \.superview).lazy.compactMap { ($0 as? TabRowView)?.model?.id }.first
+        return sequence(first: hit, next: \.superview).lazy.compactMap { ($0 as? TabRowView)?.model?.id ?? ($0 as? FavoriteTileView)?.itemID }.first
     }
 
     func clickTab(_ id: UUID, event: NSEvent) {

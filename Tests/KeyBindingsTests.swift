@@ -133,9 +133,9 @@ enum KeyBindingsTests {
         expect(registry.action("newGroupWithTab")?.shortcuts == [], "and goes back to none on reset")
     }
 
-    /// Open folders on cards: New Tab in Group is Dia's ⌥⌘T, which no other built-in command has. The key runs it only
-    /// while cards are on (TabGroupEdits.offers): with them off ⌥⌘T matches no command and goes to the page, as before, and
-    /// so does a key a person gave New Group with Tab.
+    /// New Tab in Group is Dia's ⌥⌘T, which no other built-in command has. The key runs it with cards on or off, so a new
+    /// tab opens in the open tab's folder, a pinned one included (TabGroupEdits.offers). A key a person gave New Group with
+    /// Tab runs it only while cards are on: with them off it goes to the page, as before.
     @MainActor
     static func newTabInGroupKey(_ registry: KeyBindingRegistry) {
         let chord = Shortcut("t", [.command, .option])
@@ -159,7 +159,7 @@ enum KeyBindingsTests {
         expect(registry.action(for: optionCommandT)?.id == "newTabInGroup", "on cards ⌥⌘T runs New Tab in Group")
         expect(registry.action(for: controlCommandG)?.id == "newGroupWithTab", "and a key given New Group with Tab runs it")
         registry.offers = { TabGroupEdits.offers(action: $0, cards: false) }
-        expect(registry.action(for: optionCommandT) == nil, "with cards off ⌥⌘T runs nothing of Cra's")
+        expect(registry.action(for: optionCommandT)?.id == "newTabInGroup", "with cards off ⌥⌘T runs New Tab in Group too")
         expect(registry.action(for: controlCommandG) == nil, "nor does the key given New Group with Tab")
         expect(registry.action("newTabInGroup") != nil, "the command is still in the list, for Settings to hide")
     }

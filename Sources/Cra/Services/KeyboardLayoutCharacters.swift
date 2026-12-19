@@ -12,8 +12,20 @@ enum KeyboardLayoutCharacters {
         characters?.contains(character) ?? false
     }
 
+    /// A scenario's layout in place of the Mac's (`cra://debug?keyboardLayout=com.apple.keylayout.Hebrew`, #2135), so a
+    /// test copy on a US Mac matches keys as on that layout. Nil: the current one.
+    static var testLayout: String?
+
+    private static var source: TISInputSource? {
+        if let id = testLayout {
+            let props = [kTISPropertyInputSourceID as String: id] as CFDictionary
+            return (TISCreateInputSourceList(props, true)?.takeRetainedValue() as? [TISInputSource])?.first
+        }
+        return TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue()
+    }
+
     private static var characters: Set<String>? {
-        guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+        guard let source,
               let idRef = TISGetInputSourceProperty(source, kTISPropertyInputSourceID) else { return nil }
         let id = Unmanaged<CFString>.fromOpaque(idRef).takeUnretainedValue() as String
         if let cached, cached.layout == id { return cached.characters }

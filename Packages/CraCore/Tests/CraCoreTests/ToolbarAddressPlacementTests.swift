@@ -30,4 +30,25 @@ struct ToolbarAddressPlacementTests {
         // Wider than the room (the bar never asks, but it can't go past the left group).
         #expect(ToolbarAddressPlacement.x(width: 600, barWidth: 806, leftEnd: 160, rightStart: 680, gap: 14) == 174)
     }
+
+    /// The reporter's 806 pt bar again: the room between the groups runs from 160 to 680.
+    private func frame(editing: Bool, shown: CGFloat = 120, full: CGFloat = 300) -> (x: CGFloat, width: CGFloat) {
+        ToolbarAddressPlacement.frame(shown: shown, full: full, editing: editing, barWidth: 806, leftEnd: 160, rightStart: 680)
+    }
+
+    @Test func centredAtRestAsBefore() {
+        let f = frame(editing: false)
+        #expect(f.width == 120 && f.x == ToolbarAddressPlacement.x(width: 120, barWidth: 806, leftEnd: 160, rightStart: 680, gap: 14))
+    }
+
+    @Test func theEditWidensAboutTheMiddleToShowTheWholeURL() {
+        let f = frame(editing: true)
+        #expect(f.width == 300, "as wide as the whole URL")
+        #expect(f.x + f.width / 2 == 403, "still on the bar's middle")
+        // A URL longer than the room takes the room, 8 pt in from each group, as the edit always did.
+        let long = frame(editing: true, full: 900)
+        #expect(long.x == 168 && long.width == 504)
+        // Never narrower than it was at rest (Show Full URL already shows all of it).
+        #expect(frame(editing: true, shown: 320, full: 300).width == 320)
+    }
 }

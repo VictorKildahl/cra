@@ -51,37 +51,52 @@ public struct SpaceCreationDraft: Equatable {
 /// top-left (the room between the sidebar's top row and its dock): Arc's page starts 42 pt under
 /// the sidebar's top and ends 50 pt above its bottom.
 public enum SpaceCreationLayout {
-    /// The field, the rows and the button stand this far inside the sidebar's edges (13.6 pt).
+    /// The field, the rows and the button stand this far inside the sidebar's edges.
     public static let inset: CGFloat = 13.5
-    public static let pictureSize = CGSize(width: 64, height: 41)
+    public static let pictureSize = CGSize(width: 66, height: 42)
     public static let pictureTop: CGFloat = 37
-    public static let titleTop: CGFloat = 98
-    public static let titleFont: CGFloat = 16
-    public static let subtitleTop: CGFloat = 128
-    public static let subtitleLine: CGFloat = 16.5
+    public static let titleTop: CGFloat = 96
+    public static let titleFont: CGFloat = 17
+    public static let subtitleTop: CGFloat = 127
+    public static let subtitleFont: CGFloat = 14
+    public static let subtitleLine: CGFloat = 17
     public static let textFont: CGFloat = 13
-    public static let fieldTop: CGFloat = 189
-    public static let fieldHeight: CGFloat = 35
-    public static let rowHeight: CGFloat = 36
+    public static let fieldTop: CGFloat = subtitleTop + 2 * subtitleLine + subtitleGap
+    public static let fieldHeight: CGFloat = 36
+    public static let rowHeight: CGFloat = 37
     /// The field to the Profile row, and that row to Choose a Theme.
     public static let fieldGap: CGFloat = 6
     public static let rowGap: CGFloat = 7
     public static let cornerRadius: CGFloat = 6
-    /// The dashed "+" in the field: 18 pt, 7.5 pt in, and the text after it.
+    /// The dashed "+" in the field and the text after it.
     public static let iconSide: CGFloat = 18
-    public static let iconInset: CGFloat = 7.5
+    public static let iconRadius: CGFloat = 3
+    /// Four dashes and four equal gaps per side, measured along the centre of the 1 pt stroke.
+    public static let iconDash = (iconSide - 1 - 2 * iconRadius + .pi * iconRadius / 2) / 8
+    public static let iconInset: CGFloat = 8
     public static let textInset: CGFloat = 32.5
-    /// The Profile row's pill is 21.5 pt tall; its (i) is 12.5 pt across, 9.5 pt from the row's end.
-    public static let pillHeight: CGFloat = 21.5
+    /// The Profile row's pill and its info icon.
+    public static let pillHeight: CGFloat = 22
+    public static let pillChevron: CGFloat = 11
     public static let infoSide: CGFloat = 12.5
     public static let infoInset: CGFloat = 9.5
-    /// A row's glyph starts 9 pt in and its label 32 pt in.
+    /// Insets for the glyph and label in a wide row.
     public static let rowGlyphInset: CGFloat = 9
-    public static let rowLabelInset: CGFloat = 32
+    public static let rowLabelInset: CGFloat = 30
     public static let buttonHeight: CGFloat = 35.5
-    /// Create Space ends 44 pt above the page's bottom, and Cancel is centred 23 pt above it.
-    public static let buttonBottom: CGFloat = 44
-    public static let cancelCentre: CGFloat = 23
+    /// Arc's 270 pt button measures about 265 pt while held, including its label.
+    public static func buttonScale(enabled: Bool, pressed: Bool) -> CGFloat {
+        enabled && pressed ? 0.98 : 1
+    }
+    public static let actionFont: CGFloat = 12.5
+    public static let secondaryActionFont: CGFloat = 12
+    /// Centers the text frame with the optical correction for its AppKit control.
+    public static func textY(height: CGFloat, in containerHeight: CGFloat, opticalOffset: CGFloat) -> CGFloat {
+        (containerHeight - height) / 2 + opticalOffset
+    }
+    /// Footer spacing from the bottom of the form.
+    public static let buttonBottom: CGFloat = 46.5
+    public static let cancelCentre: CGFloat = 24
 
     /// Arc's page lays itself out by the sidebar's width (its SwiftUI view compares the width with
     /// 227 and 190, 0x102602d4c and 0x102602ce8): over 227 pt the rows carry a glyph; at 227 pt and
@@ -99,10 +114,10 @@ public enum SpaceCreationLayout {
         public var rowLabelInset: CGFloat { self == .wide ? SpaceCreationLayout.rowLabelInset : 16 }
         /// A row with a pill puts it under its label.
         public var stacksPills: Bool { self == .narrow }
-        /// The subtitle breaks after "life," unless the sidebar is too narrow for that.
+        /// The wide layout breaks after "life,". In smaller sidebars the text wraps naturally.
         public var subtitle: String {
-            self == .narrow ? "Separate your tabs for life, work, projects, and more."
-                            : "Separate your tabs for life,\nwork, projects, and more."
+            self == .wide ? "Separate your tabs for life,\nwork, projects, and more."
+                          : "Separate your tabs for life, work, projects, and more."
         }
     }
 
@@ -114,9 +129,9 @@ public enum SpaceCreationLayout {
     public static let stackedPillHeight: CGFloat = 23
     public static let stackedPillInset: CGFloat = 8
     /// Side by side, the pill starts this far after its label.
-    public static let pillGap: CGFloat = 7.5
-    /// The field starts 28 pt under the subtitle's last line.
-    public static let subtitleGap: CGFloat = 28
+    public static let pillGap: CGFloat = 5.5
+    /// Space between the subtitle and the name field.
+    public static let subtitleGap: CGFloat = 32
 
     public struct Frames: Equatable, Sendable {
         public let picture, title, subtitle, field, icon, profile, theme, search, create, cancel: CGRect
@@ -138,7 +153,7 @@ public enum SpaceCreationLayout {
         let create = CGRect(x: inset, y: size.height - buttonBottom - buttonHeight, width: wide, height: buttonHeight)
         return Frames(
             picture: CGRect(x: ((size.width - pictureSize.width) / 2).rounded(), y: pictureTop, width: pictureSize.width, height: pictureSize.height),
-            title: CGRect(x: 0, y: titleTop, width: size.width, height: 20),
+            title: CGRect(x: 0, y: titleTop, width: size.width, height: 22),
             subtitle: CGRect(x: inset, y: subtitleTop, width: wide, height: subtitleHeight),
             field: field,
             icon: CGRect(x: field.minX + iconInset, y: field.midY - iconSide / 2, width: iconSide, height: iconSide),
@@ -167,38 +182,30 @@ public enum SpaceCreationLayout {
     public static let minimumHeight: CGFloat = fieldTop + fieldHeight + fieldGap + 3 * rowHeight + 2 * rowGap + 12 + buttonHeight + buttonBottom
 }
 
-/// Arc's animation from Create Space to the new space, about 2.5 s (the recording at 20 and 60 fps):
-/// the controls fade out from the bottom up, the header's three cards tip over and come back as
-/// one white card with the space's icon, which drops to the sidebar's middle and grows, a glow of
-/// the theme pulses behind it, it fades, and the space appears.
+/// Arc's animation from Create Space to the new space, measured at 2x in Arc 1.177.
+/// The controls fade out from the bottom up, the header's three cards tip over and come back as
+/// one white card with the space's icon. Light spreads behind the card before it fades.
 public enum SpaceCreationAnimation {
     public typealias Span = ClosedRange<Double>
-    /// The two buttons fade where they stand.
-    public static let buttonsFade: Span = 0...0.17
     /// The rest leaves from the bottom up, 0.03 s apart in Arc's code: Choose a Theme (and Cra's
     /// Search Engine under it), Profile, the name, the subtitle, the title. Each slides `partSlide`
-    /// points down over `partSlideTime`, slow at both ends (Arc's `easeInOut(duration: 0.4)`), and
-    /// has faded by half way.
+    /// points down over `partSlideTime`, slow at both ends. The fade outlasts half the slide.
     public static let partSlide: CGFloat = 80
-    public static let partSlideTime: Double = 0.4
-    public static let partFade: Double = 0.2
+    public static let partSlideTime: Double = 0.36
+    public static let partFade: Double = 0.22
     public static let themeRowStart: Double = 0.03
     public static let profileRowStart: Double = 0.06
     public static let fieldStart: Double = 0.09
     public static let subtitleStart: Double = 0.12
     public static let titleStart: Double = 0.15
 
-    /// The picture and the card are two faces of one thing. Arc's code moves it half the page's
-    /// height down and turns it half a turn about its level axis on one spring: response 0.8 s, no
-    /// bounce, 0.3 s after the press. Its place and its angle keep step, edge-on half way down.
+    /// One spring drives the drop and half turn. The cards pass edge-on about 0.52 s after release.
     public static let dropStart: Double = 0.30
-    public static let dropResponse: Double = 0.8
+    public static let dropResponse: Double = 0.82
     /// How far the eye is from the turning cards, in points (the far edge of Arc's card is 0.57 of
     /// its near edge at 75°, 0.82 at 17°).
-    public static let perspective: CGFloat = 150
-    /// The picture's height, and how tall the card stands at its tallest, edge-on: 1.4 of its own
-    /// height. Measured in Arc: a 40 pt picture stretches to 109 pt as it turns away, and the 78 pt
-    /// card comes round from there to its size. Their width never changes.
+    public static let perspective: CGFloat = 140
+    /// The picture stretches as it turns, reaching its greatest height edge-on.
     public static let pictureHeight: CGFloat = 40
     public static let cardStretch: CGFloat = 1.4
 
@@ -221,34 +228,36 @@ public enum SpaceCreationAnimation {
         return p <= 0.5 ? pictureHeight + (peak - pictureHeight) * p * 2 : peak - (peak - cardSize.height) * (p - 0.5) * 2
     }
 
-    /// The picture is whole until it turns away, two fifths there edge-on, and gone as the card
-    /// settles: its cards show behind the card's sides for a while.
-    public static func pictureOpacity(at t: Double) -> Double {
-        t <= 0.53 ? 1 - 0.6 * progress(0.40...0.53, at: t) : 0.4 * (1 - progress(0.53...1.0, at: t))
-    }
+    /// Both faces start at the width of the laptop card. The outer two fan out as it turns,
+    /// then fold behind the new card instead of sticking out over its top corners.
+    public static func cardScaleX(at p: Double) -> CGFloat { min(1, 0.5 + p) }
+    public static func pictureScaleX(at p: Double) -> CGFloat { 1 + min(p, 1.0 / 3) }
+    public static func pictureHeight(at p: Double) -> CGFloat { height(at: min(p, 1 - p)) }
 
-    /// The card shows through the picture before it comes round, half there 0.4 s in and whole
-    /// soon after it is edge-on; at the end it fades (`cardFade`).
+    /// The side cards remain visible behind the icon as the spring settles.
+    public static func pictureOpacity(at t: Double) -> Double { 1 - drop(at: t) }
+
     public static func cardOpacity(at t: Double) -> Double {
-        let arriving = t <= 0.40 ? 0.5 * progress(0.31...0.40, at: t) : 0.5 + 0.5 * progress(0.40...0.60, at: t)
-        return arriving * (1 - progress(cardFade, at: t))
+        let fade = progress(cardFade, at: t)
+        return drop(at: t) * (1 - fade * fade * (3 - 2 * fade))
     }
-    public static let glow: Span = 1.31...1.51
-    public static let cardFade: Span = 1.76...1.96
-    /// The sidebar is empty from the card's fade until the space shows.
-    public static let done: Double = 2.46
-    public static let cardSize = CGSize(width: 62.5, height: 79)
-    public static let cardRadius: CGFloat = 5
-    public static let cardIcon: CGFloat = 38
+    public static let glow: Span = 1.22...1.7
+    public static let cardFade: Span = 1.7...2.1
+    public static let done: Double = 2.35
+    public static let cardSize = CGSize(width: 64, height: 80)
+    public static let cardRadius: CGFloat = 6
+    public static let cardIcon: CGFloat = 40
 
     /// How far through `span` the animation is at `t`, 0 to 1.
     public static func progress(_ span: Span, at t: Double) -> Double {
         min(max((t - span.lowerBound) / (span.upperBound - span.lowerBound), 0), 1)
     }
 
-    /// The card at rest: centred in a page of that size.
+    /// At rest the card's centre sits 10.5 pt below the window centre. The form leaves 44 pt
+    /// above and 50 pt below, so its own centre is 3 pt higher than the window's.
     public static func cardFrame(in size: CGSize) -> CGRect {
-        CGRect(x: (size.width - cardSize.width) / 2, y: (size.height - cardSize.height) / 2, width: cardSize.width, height: cardSize.height)
+        CGRect(x: (size.width - cardSize.width) / 2, y: (size.height - cardSize.height) / 2 + 13.5,
+               width: cardSize.width, height: cardSize.height)
     }
 }
 

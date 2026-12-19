@@ -196,6 +196,11 @@ extension AppDelegate {
             CraLog.note("home page \(label): \(main.debugHomePage)")
             return true
         }
+        // homeSiteHover=<label> (#2110): "home site hover <label>: host@x,y=0|1 …", which of the page's sites show hover.
+        if let label = dict["homeSiteHover"] {
+            CraLog.note("home site hover \(label): \(main.debugHomeSiteHover)")
+            return true
+        }
         // commandPanelShown=<label>: whether the bar's panel is on screen, whatever the bar thinks (home-page-switch-to-
         // command-bar: it stayed over the page after a pick).
         if let label = dict["commandPanelShown"] {
@@ -204,9 +209,11 @@ extension AppDelegate {
                         + "attached=\(panel?.parent != nil ? 1 : 0) open=\(main.commandBar.isOpen ? 1 : 0) pageSearch=\(main.homePage.searching ? 1 : 0)")
             return true
         }
-        // newTabOpens=commandBar|homePage: Settings ▸ Tabs ▸ New tab opens, as its tiles set it.
+        // newTabOpens=commandBar|homePage|webPage[&address=…]: Settings ▸ General ▸ New tab opens, as its tiles set it, and
+        // Web Page's address field (#2008).
         if let raw = dict["newTabOpens"], let v = NewTabOpens(rawValue: raw) {
             store.settings.newTabOpens = v
+            if let address = dict["address"] { store.settings.newTabPageAddress = address }
             CraLog.note("new tab opens: \(v.rawValue)")
             return true
         }
@@ -398,15 +405,19 @@ extension AppDelegate {
         // and how many have a Chromium folder Cra keeps settings in (#1535; on from the start, Victor 14 Dec 2026).
         if let label = dict["containers"] {
             let folders = store.chromiumFolders.filter { $0.hasPrefix("Container ") }.count
-            CraLog.note("containers \(label): \(store.tabContainers.map(\.name).joined(separator: ",")) saved=\(store.document.tabContainers == nil ? 0 : 1) folders=\(folders)")
+            // A profile's container shows as <name>@<profile> (#2012).
+            let names = store.tabContainers.map { c in c.profileID == nil ? c.name : "\(c.name)@\(store.profileName(c.profileID))" }
+            CraLog.note("containers \(label): \(names.joined(separator: ",")) saved=\(store.document.tabContainers == nil ? 0 : 1) folders=\(folders)")
             return true
         }
+        // tabContainersEnabled=0|1: Settings ▸ Containers ▸ Use tab containers, off or on (#2047).
+        if let v = dict["tabContainersEnabled"] { store.settings.tabContainersEnabled = v == "1"; return true }
         // containerSpaces=<label>: each space in order, its profile, whether it offers containers and how many of its tabs are
-        // in one (Discussion #1749: a space uses a profile or containers, never both).
+        // in one (Discussion #1749; each profile's own since #2012).
         if let label = dict["containerSpaces"] {
             let rows = store.orderedSpaces.map { s in
                 "\(s.title) profile=\(store.profileName(s.profileID)) offers=\(store.offersContainers(space: s.id) ? 1 : 0) "
-                    + "containerTabs=\(store.containerTabs(inSpace: s.id).count)"
+                    + "containerTabs=\(store.allContainerTabs(inSpace: s.id).count)"
             }
             CraLog.note("container spaces \(label): \(rows.joined(separator: " | "))")
             return true
@@ -427,8 +438,16 @@ extension AppDelegate {
             if name != "?" { store.setDefaultContainer(store.tabContainers.first { $0.name == name }?.id, forSpace: sid) }
             let s = store.space(sid)
             let current = SpaceContainerRule.defaultContainer(s?.defaultContainerID, spaceProfile: s?.profileID,
-                                                             incognito: store.isIncognito(space: sid), in: store.tabContainers)
+                                                             incognito: store.isIncognito(space: sid), in: store.tabContainers,
+                                                             enabled: store.settings.tabContainersEnabled)
             CraLog.note("space container \(s?.title ?? "?"): \(store.container(current)?.name ?? "none")")
+            return true
+        }
+        // addContainer=<name>&profile=<profile name>|Default: Settings ▸ Containers ▸ Add Container under that profile (#2012).
+        if let name = dict["addContainer"] {
+            let profile = dict["profile"].flatMap { n in store.profiles.first { $0.name == n } }
+            let c = store.addContainer(name: name, color: .purple, profileID: profile?.id)
+            CraLog.note("add container: \(c.name) profile=\(store.profileName(c.profileID))")
             return true
         }
         // clearContainerData=<container name>: Settings ▸ Containers ▸ Clear Data… for it (#1535).
@@ -645,6 +664,13 @@ extension AppDelegate {
                 CraLog.note("app key \(code) to \(String(describing: type(of: w.firstResponder ?? w)))")
                 NSApp.sendEvent(e)
             }
+            return true
+        }
+        // keyboardLayout=<input source id>: shortcuts match keys as on that layout (Hebrew types "א" on the T key, #2135);
+        // empty: the Mac's own again.
+        if let id = dict["keyboardLayout"] {
+            KeyboardLayoutCharacters.testLayout = id.isEmpty ? nil : id
+            CraLog.note("keyboard layout: \(id.isEmpty ? "the Mac's" : id), types t: \(KeyboardLayoutCharacters.types("t") ? 1 : 0)")
             return true
         }
         if let k = dict["key"]?.split(separator: ",", omittingEmptySubsequences: false), k.count == 3,
@@ -992,6 +1018,8 @@ extension AppDelegate {
         if let v = dict["folderCardsOn"] { store.settings.folderCards = v == "1"; return true }
         // optionShiftClickInGroupOn=1|0: Settings ▸ Links ▸ "⌥⇧-click opens tab in group" switched.
         if let v = dict["optionShiftClickInGroupOn"] { store.settings.optionShiftClickOpensTabInGroup = v == "1"; return true }
+        // linksStayInPinnedFoldersOn=1|0: Settings ▸ Links ▸ "Keep links in pinned folders" switched.
+        if let v = dict["linksStayInPinnedFoldersOn"] { store.settings.linksStayInPinnedFolders = v == "1"; return true }
         // groupCommandClickedLinksOn=1|0: Settings ▸ Links ▸ "Group links you ⌘-click" switched.
         if let v = dict["groupCommandClickedLinksOn"] { store.settings.groupCommandClickedLinks = v == "1"; return true }
         // newTabsAtTopOn=1|0: Settings ▸ Tabs ▸ "New tabs at the top" switched.

@@ -217,9 +217,9 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `tab_show` | Select a tab in its window; `activate=true` also brings Cra forward |
 | `tab_close` | Close a today tab or this connection's own split pane |
 | `page_read` | Visible text in pages of up to 20,000 UTF-16 units, and up to 50 links; optional `selector` scopes to one renderable HTML container; with `ref`, only text added since first touching a field |
-| `page_snapshot` | Accessibility tree with stable refs, including same-site iframes and open shadow roots; `rootRef` or `selector`, `viewport`, `interactive` and `query` narrow it, `maxElements` caps elements per page (1–600), and `offset`/`nextOffset` paginate matching elements |
-| `page_screenshot` | Screenshot of any tab, hidden ones included: viewport JPEG (at most 1280 px, with its size for x/y) by default, or `fullPage`, `ref`/`selector`, `format` (`jpeg`/`png`), and opt-in `nativeResolution=true` (unscaled backing pixels, PNG by default, bounded by 16,384 px / 16 MP and the inline payload limit); nothing is written to disk |
-| `page_navigate`, `page_history`, `page_wait` | Navigate (optionally starting `captureNetwork`), back/forward/reload, wait for a URL, title, text (or its absence) or element state |
+| `page_snapshot` | Accessibility tree with stable refs, including same-site iframes and open shadow roots; `rootRef` or `selector`, `viewport`, `interactive` and `query` narrow it, `maxElements` caps elements per page (1–600), `offset`/`nextOffset` paginate matching elements, and `since` diffs against a returned `snapshotId` |
+| `page_screenshot` | Screenshot of any tab, hidden ones included: viewport JPEG (at most 1280 px, with its size for x/y) by default, or `fullPage`, `ref`/`selector`, `format` (`jpeg`/`png`), opt-in `nativeResolution=true` (unscaled backing pixels, PNG by default, bounded by 16,384 px / 16 MP), and opt-in `saveToFile=true` (writes a private file in `mcp-exports` up to 32 MiB, bypassing the inline payload limit for full-viewport Retina PNG visual QA); without `saveToFile=true`, nothing is written to disk |
+| `page_navigate`, `page_history`, `page_wait` | Navigate (optionally starting `captureNetwork`), back/forward/reload, wait for an exact URL or `urlPrefix`, title, text (or its absence) or element state |
 | `page_click` | Click a ref, selector or x/y; `button` left/right/middle, `clickCount` 1–3, `modifiers` |
 | `page_hover`, `page_scroll` | Pointer moves and wheel scrolling at a ref, selector or x/y |
 | `page_type` | Type text, into a target or wherever focus is (rich editors, iframes) |
@@ -239,7 +239,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `page_download`, `download_status`, `download_cancel` | Signed-in downloads in a windowless tab |
 | `page_evaluate` | JavaScript, only with **Let agents run JavaScript in pages** on (off by default) |
 | `page_mock` | Mock or fail matching HTTP(S) requests on a loopback tab without hitting the network, only with **Let agents run JavaScript in pages** on (off by default) |
-| `tab_handoff` | Hand a `handoffCapable` windowless page to the user in a non-focus-stealing Little Window (`start`), poll read-only state (`status`), consume explicit user return once (`resume`), or cancel and destroy it (`cancel`); requires a persistent MCP connection |
+| `tab_handoff` | Hand a `handoffCapable` windowless page to the user in a non-focus-stealing Little Window (`start`), poll read-only state (`status`), wait up to `timeoutMs` (`wait`, 1,000–120,000 ms, default 30,000 ms), consume explicit user return once (`resume`), or cancel and destroy it (`cancel`); requires a persistent MCP connection |
 | `browser_headers` | Inject, override, or remove HTTP request and/or response headers on the calling session's attached tabs via in-memory session rules (clears on session end, Take Over, or Abort), only with **Let agents run JavaScript in pages** on (off by default) |
 
 Arguments are checked before anything happens, and a refused call says why (`page_click needs
@@ -268,6 +268,24 @@ the first omitted match. Offsets count matching elements from zero. Each call re
 so inserts and removals can shift the results. An offset past the end returns an empty `elements`
 list and a hint to restart. If even the first match cannot fit, there is no `nextOffset`.
 Refs work for nodes in open shadow roots and in iframes from the same site as the page.
+
+Every `page_snapshot` response returns a monotonic `snapshotId` (`s-<prefix>-<seq>`). Pass it back
+as `since` on a later call for the same tab and scope (excluding `compact`, so default and
+`compact=true` share the same cursor and identical snapshots reuse the same `snapshotId`):
+
+- If nothing changed, the reply returns `unchanged: true` and keeps the same `snapshotId`, omitting
+  `elements` and `notes`.
+- If a small part changed, the reply returns a delta with `added`, `changed` (each row includes a
+  `previous` map of only the changed fields, with `null` for newly added attributes), `removed`, and
+  `reordered: true` when surviving elements changed order, omitting `elements` and `notes`.
+- Otherwise, the reply falls back to a full snapshot with `diffFallback` set to `navigated`,
+  `expired` (unknown, cross-tab, or evicted from the 6-entry / 256 KiB per-tab LRU ring buffer),
+  `scope_mismatch`, `truncated`, or `changed_too_much` (more than 40% changed units, a pure reorder,
+  or delta bytes at least 50% of the full snapshot).
+
+```sh
+cra page_snapshot tabId=<id> since=s-a1b2c3d4-1
+```
 
 Pass `rootRef` to restrict `page_snapshot` to a known node and its descendants before applying
 `interactive`, `query`, `offset`, and the element/byte budget (same-site iframes, open shadow roots,
@@ -331,11 +349,14 @@ without the user's draft.
 
 ### Waiting for a page
 
-`page_wait` checks for a pending navigation to advance, `document.readyState` to be
-`complete`, then any requested exact URL, `title` (a substring of `document.title`), body
-`text`, `notText` (body text that must be gone, such as "Loading…") and CSS selector state, in
-that order. A timeout keeps the tool error and adds `structuredContent.wait.unmet`. It names the
-first unmet condition on the final poll (`navigation`, `readyState`, `url`, `title`, `text`,
+`page_wait` waits up to 30,000 ms (default 10,000 ms) for a pending navigation to advance,
+`document.readyState` to be `complete`, then any requested exact `url` or `urlPrefix` (mutually
+exclusive; `url` checks `location.href === url`, `urlPrefix` checks `location.href.startsWith`),
+`title` (a substring of `document.title`), body `text`, `notText` (body text that must be gone,
+such as "Loading…") and CSS selector state, in that order. When using `cra` with a custom CLI
+timeout, pass `--timeout` greater than `timeoutMs` (for example `--timeout 40` with
+`timeoutMs=30000`). A timeout keeps the tool error and adds `structuredContent.wait.unmet`. It names
+the first unmet condition on the final poll (`navigation`, `readyState`, `url`, `title`, `text`,
 `notText` or `selector`).
 `unavailable` means Cra lost the inspection context during navigation. Later conditions
 may not have been checked. The field contains no URL, text or selector. A timeout cannot
@@ -362,8 +383,11 @@ held 8–25 ms with 6–30 ms gaps.
 
 - **Clicks**: with a ref or selector the target must be visible, enabled and uncovered (Cra
   looks through shadow roots), and it must not move while the button is down. A target is
-  scrolled into view and given two frames to settle first. A right-click reaches the page's
-  `contextmenu` handler, but no native menu opens over your screen.
+  scrolled into view and given two frames to settle first. If the target shifts slightly (2 px or
+  more) during pointer movement before the button is pressed, Cra polls for up to 300 ms for two
+  consecutive samples within 2 px and realigns once before clicking (stationary targets incur no
+  extra delay; retries never happen after mouse press or during `page_drag`). A right-click reaches
+  the page's `contextmenu` handler, but no native menu opens over your screen.
 - **Typing** up to 100 pieces goes in key by key, so search boxes and autocompletes react as they
   would to you. Longer text, up to 20,000 characters, goes in as committed text per line, like a
   paste. `\n` is the Enter key: a new line in a textarea or editor, a submit in a one-line field.
@@ -569,8 +593,9 @@ A `windowless=true` tab opened with `handoffCapable=true` (and without `clean=tr
 
 - `tab_handoff` requires a persistent MCP connection and refuses short-lived `_meta.craSession` CLI sessions.
 - `start` adopts the live background browser into a prepared Little Window without auto-popping or stealing focus (`shownToUser: false`, `needsUserOpen: true`), pins a card in the sidebar bottom tray (**Open Handoff Window** / **Take Over (`⌘.`)**), clears active mocks, pauses and wipes network and console buffers, and blocks all page tools until the page returns to `.background`.
-- Opening the window shows a non-dismissible risk banner (**Controlled by … earlier — not isolated for sensitive passwords**) with **Return to Agent** (`returned_by_user`, consumed once by the original connection via `resume`), `⌘O` (**Open in Personal**, promoting the live tab to Today where it survives disconnect: from then on it is an ordinary tab, not muted, its downloads, permission prompts and app links the user's, as any tab's), and terminal close (`×`/`Esc`/`⌘W`, destroying the page without archiving to Library).
-- `cancel`, `⌘.`, profile revocation, and caller disconnect immediately tear down unpromoted handoff windows and pages.
+- `wait` parks until the handoff leaves `waiting_user` or `timeoutMs` elapses (1,000–120,000 ms, default 30,000 ms; at most one active `wait` per tab). Timeouts return `{"state": "waiting_user", "timedOut": true}` without disconnecting; calling `wait` after the tab already returned, cancelled, promoted, or revoked replies immediately with `timedOut: false`. Pass optional `handoffId` to reject stale waiters, and send `notifications/cancelled` to abort a wait while keeping the connection open.
+- Opening the window shows a non-dismissible risk banner displaying the canonical live `origin` first (updated on every navigation), the sanitized agent name, the password-isolation warning, and the sanitized quoted `reason` (stripped of control and bidi directional characters). The return button reflects whether an agent is actively waiting (**Return to Agent** while a `wait` is parked, subdued **Return (Not Waiting)** when connected without an active waiter, hidden when disconnected). Actions: return (`returned_by_user`, consumed once by the original connection via `resume`), `⌘O` (**Open in Personal**, promoting the live tab to Today where it survives disconnect: from then on it is an ordinary tab, not muted, its downloads, permission prompts and app links the user's, as any tab's), and terminal close (`×`/`Esc`/`⌘W`, destroying the page without archiving to Library).
+- `cancel`, `⌘.`, profile revocation, and caller disconnect immediately cancel active waiters and tear down unpromoted handoff windows and pages.
 
 ### Files
 
@@ -817,9 +842,12 @@ Clients can use MCP 2024-11-05, 2025-03-26, 2025-06-18 or 2025-11-25. Messages a
 1 MiB (a longer one is skipped up to its newline and answered with a `-32600` error saying so, while
 the connection stays open), string arguments 100 KB, text results 200,000 UTF-8 bytes. `page_batch`
 calls may run up to 600 seconds; input calls, PDFs (`page_pdf`) and non-default screenshots
-(full-page, element, PNG or `nativeResolution=true`) up to 120 seconds; everything else 20. A per-tab
+(full-page, element, PNG or `nativeResolution=true`) up to 120 seconds; `page_wait` up to 45 seconds
+(covering a wait timeout up to 30,000 ms plus waking a sleeping tab); `tab_handoff` `wait` up to `timeoutMs` + 5 s
+(6–125 s, default 35 s for a 30,000 ms wait); everything else 20. A per-tab
 lease keeps two calls from interleaving input in one tab; other tabs and `ping` stay responsive.
-`notifications/cancelled` stops an input call between events.
+`notifications/cancelled` stops an input call between events and stops `page_wait` on its next
+poll (within 100 ms); closing the connection stops them too.
 
 Not reachable: cross-site iframe content through refs (use x/y), closed shadow roots, Chrome
 extension UI, and passkey or Touch ID sheets. Native permission cards, external-app prompts and

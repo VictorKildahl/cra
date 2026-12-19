@@ -2,8 +2,8 @@ import AppKit
 
 /// Arc's feedback at the sidebar's right edge for a swipe past the last space (NewSpaceSwipe,
 /// Arc's `EdgeFeedbackView`): a strip that clips a "+" disc coming in from past the edge and a soft
-/// bulge of the sidebar's ink behind it. The disc and ring stay in step with the list while
-/// the fingers pull and while the list settles back.
+/// bulge of the sidebar's ink behind it. The ring tracks the list. On an uncommitted lift,
+/// the disc and bulge spring back to the edge.
 @MainActor
 final class NewSpacePlusView: NSView {
     private let bulge = CAGradientLayer()
@@ -11,7 +11,8 @@ final class NewSpacePlusView: NSView {
     private let fill = CAShapeLayer()
     private let ring = CAShapeLayer()
     private let plus = CAShapeLayer()
-    private var overscroll: CGFloat = 0
+    private var spring = NewSpaceSwipe.Spring()
+    private var lastStep: CFTimeInterval = 0
     private var releaseOffset: (() -> CGFloat)?
     private var link: CADisplayLink?
     private var activated = false
@@ -45,7 +46,8 @@ final class NewSpacePlusView: NSView {
                       startAngle: -.pi / 2, endAngle: -.pi / 2 - 2 * .pi, clockwise: true)
         ring.path = circle
         ring.fillColor = nil
-        ring.lineWidth = NewSpaceSwipe.ring
+        ring.cornerRadius = side / 2
+        ring.masksToBounds = true
         ring.lineCap = .round
         ring.strokeEnd = 0
         let arm = NewSpaceSwipe.glyph / 2, mid = side / 2
@@ -77,6 +79,8 @@ final class NewSpacePlusView: NSView {
     func show(overscroll: CGFloat) {
         stopFollowing()
         layer?.removeAnimation(forKey: Self.creationExit)
+        spring = NewSpaceSwipe.Spring(value: Double(NewSpaceSwipe.shown(overscroll: overscroll)))
+        isHidden = overscroll == 0
         update(overscroll: overscroll)
     }
 
@@ -91,6 +95,7 @@ final class NewSpacePlusView: NSView {
         guard window != nil, !isHidden else { return show(overscroll: 0) }
         releaseOffset = offset
         guard link == nil else { return }
+        lastStep = CACurrentMediaTime()
         let link = displayLink(target: self, selector: #selector(step))
         link.add(to: .main, forMode: .common)
         self.link = link
@@ -119,9 +124,12 @@ final class NewSpacePlusView: NSView {
         CATransaction.commit()
     }
 
-    @objc private func step() {
+    @objc private func step(_ link: CADisplayLink) {
+        let now = link.targetTimestamp
+        spring.advance(toward: 0, by: now - lastStep)
+        lastStep = now
         let offset = releaseOffset?() ?? 0
-        if offset > 0 { update(overscroll: offset) } else { show(overscroll: 0) }
+        if offset == 0, spring.isSettled(on: 0) { show(overscroll: 0) } else { update(overscroll: offset) }
     }
 
     override func viewDidMoveToWindow() {
@@ -130,9 +138,11 @@ final class NewSpacePlusView: NSView {
     }
 
     private func update(overscroll: CGFloat) {
-        self.overscroll = overscroll
-        isHidden = overscroll == 0
         place()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        ring.strokeEnd = NewSpaceSwipe.progress(overscroll: overscroll)
+        CATransaction.commit()
         let on = NewSpaceSwipe.isActivated(overscroll: overscroll)
         if on != activated {
             activated = on
@@ -142,13 +152,12 @@ final class NewSpacePlusView: NSView {
     }
 
     private func place() {
-        let v = NewSpaceSwipe.shown(overscroll: overscroll)
+        let v = CGFloat(spring.value)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let f = NewSpaceSwipe.discFrame(shown: v, strip: bounds.size)
         disc.position = CGPoint(x: f.midX, y: f.midY)
         disc.opacity = Float(NewSpaceSwipe.discAlpha(shown: v))
-        ring.strokeEnd = NewSpaceSwipe.progress(overscroll: overscroll)
         bulge.frame = NewSpaceSwipe.bulgeFrame(shown: v, strip: bounds.size)
         bulge.opacity = Float(NewSpaceSwipe.bulgeOpacity(shown: v))
         CATransaction.commit()
@@ -165,11 +174,13 @@ final class NewSpacePlusView: NSView {
     private func applyLook(animated: Bool) {
         let look = NewSpaceSwipe.look(activated: activated, dark: isDark)
         CATransaction.begin()
-        if animated { CATransaction.setAnimationDuration(0.12) } else { CATransaction.setDisableActions(true) }
-        fill.fillColor = Self.color(look.fill)
+        if animated { CATransaction.setAnimationDuration(NewSpaceSwipe.popDuration) } else { CATransaction.setDisableActions(true) }
+        fill.fillColor = Self.color(NewSpaceSwipe.look(activated: false, dark: isDark).fill)
+        // The circle stays the same size while its stroke grows inward to meet at the centre.
+        ring.lineWidth = activated ? NewSpaceSwipe.disc - NewSpaceSwipe.ring : NewSpaceSwipe.ring
         ring.strokeColor = Self.color(look.ring)
-        ring.opacity = activated ? 0 : 1
         plus.strokeColor = Self.color(look.plus)
+        if !activated { plus.removeAnimation(forKey: "reveal") }
         CATransaction.commit()
     }
 
@@ -181,6 +192,13 @@ final class NewSpacePlusView: NSView {
         a.duration = NewSpaceSwipe.popDuration
         a.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeIn)]
         disc.add(a, forKey: "pop")
+        // The progress plus disappears as the ring closes. Its contrasting glyph emerges in the fill.
+        let reveal = CABasicAnimation(keyPath: "opacity")
+        reveal.fromValue = 0
+        reveal.toValue = 1
+        reveal.duration = a.duration
+        reveal.timingFunction = CAMediaTimingFunction(name: .easeIn)
+        plus.add(reveal, forKey: "reveal")
     }
 
     private static func color(_ c: NewSpaceSwipe.Color) -> CGColor {
@@ -191,9 +209,10 @@ final class NewSpacePlusView: NSView {
     /// What it shows now, for the scenarios.
     var debugLine: String {
         func n(_ x: CGFloat) -> String { String(format: "%.1f", Double(x)) }
-        let shown = NewSpaceSwipe.shown(overscroll: overscroll)
+        let shown = spring.value
         return "shown=\(String(format: "%.2f", Double(shown))) disc=\(n(disc.position.x - NewSpaceSwipe.disc / 2))"
             + " ring=\(String(format: "%.2f", Double(ring.strokeEnd))) activated=\(activated ? 1 : 0)"
             + " bulge=\(n(bulge.frame.minX)),\(n(bulge.frame.width)) hidden=\(isHidden ? 1 : 0)"
+            + " ringWidth=\(n(ring.lineWidth)) ringOpacity=\(n(CGFloat(ring.opacity)))"
     }
 }

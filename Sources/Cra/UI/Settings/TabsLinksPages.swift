@@ -233,6 +233,12 @@ struct NewTabsPage: View {
                 SettingsSwitchRow("⌥⇧-click opens tab in group",
                                   detail: "⌥⇧-click opens a link in the tab’s group, not a Peek.",
                                   isOn: $store.settings.optionShiftClickOpensTabInGroup) { SettingsArt.optionShiftClickOpensTabInGroup }
+                SettingsCardDivider()
+                // Not in Arc, off by default: a pinned folder's links open in that folder, not Today
+                // (LinkTabPlacement.inPinnedFolder).
+                SettingsSwitchRow("Keep links in pinned folders",
+                                  detail: "Links you open in a new tab from a pinned folder stay in that folder.",
+                                  isOn: $store.settings.linksStayInPinnedFolders) { SettingsArt.linksStayInPinnedFolders }
             }
         }
     }

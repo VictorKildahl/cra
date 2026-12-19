@@ -1358,6 +1358,12 @@ File ▸ Open Command Bar on an open tab, its field set over AX, the `commandBar
   of the folder's own name; SidebarStore.moveTabToFolder moves the tab (or its split) and follows. Scenario
   command-bar-pin-to-folder.
 
+### Creating a Space (Arc 1.177, 19 Dec 2026)
+
+- [O] In a 298 × 820 pt sidebar recorded at 2x, timing from mouse-up put the card edge-on at
+  0.53 s. It faded with its glow before the new Space appeared in place at 2.37 s. The previous
+  column slid back only on cancellation. See [the form and animation measurements](arc-parity.md#create-a-space-measured-arc-11731-18-nov-2026).
+
 ### One space (Arc 1.171, static)
 - [O strings] Defaults key `showSpaceHeaderOnSingleUnnamedSpaces` (+ `…DidChange` action); the space context
   menu has "Show Space Header" / "Hide Space Header" ("Menu item to toggle space header visibility").

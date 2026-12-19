@@ -761,19 +761,35 @@ final class ProfileAvatarView: NSView {
 
     override var isFlipped: Bool { true }
 
+    /// The profile face on its own, for the Create a Space form.
+    static func faceImage(side: CGFloat) -> NSImage {
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: true) { rect in
+            // Without the disc, the features can use more of the icon's frame.
+            drawFace(in: rect.insetBy(dx: -side / 8, dy: -side / 8), ink: .black)
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
     override func draw(_ dirtyRect: NSRect) {
-        let k = bounds.width / 14
         ink.withAlphaComponent(26 / 255).setFill()
         NSBezierPath(ovalIn: bounds).fill()
+        Self.drawFace(in: bounds, ink: ink)
+    }
+
+    private static func drawFace(in rect: NSRect, ink: NSColor) {
+        let k = rect.width / 14
+        func at(_ x: CGFloat, _ y: CGFloat) -> NSPoint { NSPoint(x: rect.minX + x * k, y: rect.minY + y * k) }
         ink.setFill()
         for x in [4.5, 8.0] {
-            NSBezierPath(roundedRect: NSRect(x: x * k, y: 3 * k, width: 1.5 * k, height: 4 * k), xRadius: 0.75 * k, yRadius: 0.75 * k).fill()
+            let eye = NSRect(origin: at(x, 3), size: NSSize(width: 1.5 * k, height: 4 * k))
+            NSBezierPath(roundedRect: eye, xRadius: 0.75 * k, yRadius: 0.75 * k).fill()
         }
         // Fitted to the image's alpha at 1x and 2x (RMS 1.7/255): a quadratic, control point (7, 11.2).
         let smile = NSBezierPath()
-        smile.move(to: NSPoint(x: 4.1 * k, y: 9.6 * k))
-        smile.curve(to: NSPoint(x: 9.9 * k, y: 9.6 * k), controlPoint1: NSPoint(x: 6.03 * k, y: 10.67 * k),
-                    controlPoint2: NSPoint(x: 7.97 * k, y: 10.67 * k))
+        smile.move(to: at(4.1, 9.6))
+        smile.curve(to: at(9.9, 9.6), controlPoint1: at(6.03, 10.67), controlPoint2: at(7.97, 10.67))
         smile.lineWidth = 1.35 * k
         smile.lineCapStyle = .round
         ink.setStroke()

@@ -405,3 +405,45 @@ struct HomeMarkChoiceTests {
         #expect(!HomePage.adoptsRestoredEmptyTab(opens: .homePage, inSplit: false, lone: true, emptyTab: false, named: false, customIcon: false))
     }
 }
+
+/// Settings ▸ General ▸ New tab opens ▸ Web Page (GitHub #2008): ⌘T makes a tab that loads a page, Chrome's new tab
+/// page unless an address is set, so an extension that replaces the new tab page shows there.
+struct NewTabWebPageTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2008"))
+    func webPageMakesATabWithThePage() {
+        #expect(HomePage.newTab(opens: .webPage, homeShown: false, forGroup: false) == .pageTab)
+        // Over the home page left from before, too: the page is what was asked for.
+        #expect(HomePage.newTab(opens: .webPage, homeShown: true, forGroup: false) == .pageTab)
+        // A folder's + row and an incognito or Blank Window keep Arc's bar, as with Home Page.
+        #expect(HomePage.newTab(opens: .webPage, homeShown: false, forGroup: true) == .bar)
+        #expect(HomePage.newTab(opens: .webPage, homeShown: false, forGroup: false, standalone: true) == .bar)
+        // The window with no tab stays Arc's blank card: only Home Page draws the home page there.
+        #expect(!HomePage.fillsEmptyWindow(opens: .webPage))
+        #expect(!HomePage.rowShowsMark(opens: .webPage, emptyTab: true, customIcon: false))
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2008"))
+    func theAddressIsChromesNewTabPageUnlessOneIsTyped() {
+        #expect(NewTabPage.address(typed: "") == "chrome://newtab/")
+        #expect(NewTabPage.address(typed: "   ") == "chrome://newtab/")
+        #expect(NewTabPage.address(typed: "not an address") == "chrome://newtab/")
+        #expect(NewTabPage.address(typed: "example.com/start") == "https://example.com/start")
+        #expect(NewTabPage.address(typed: " https://example.com ") == "https://example.com")
+        #expect(NewTabPage.address(typed: "chrome-extension://abc/page.html") == "chrome-extension://abc/page.html")
+        #expect(NewTabPage.address(typed: "about:blank") == "about:blank")
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2008"))
+    func webPageAndItsAddressAreKeptAndAnOlderCraReadsCommandBar() throws {
+        var settings = AppSettings()
+        #expect(settings.newTabPageAddress.isEmpty)
+        settings.newTabOpens = .webPage
+        settings.newTabPageAddress = "example.com"
+        let saved = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(saved.newTabOpens == .webPage)
+        #expect(saved.newTabPageAddress == "example.com")
+        // The address is the person's own: never in a usage report.
+        #expect(UsageStats.unreportedSettings.contains("newTabPageAddress"))
+        #expect(UsageStats.changedSettings(settings)["newTabOpens"] == "webPage")
+    }
+}

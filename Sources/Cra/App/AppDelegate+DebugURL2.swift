@@ -287,6 +287,14 @@ extension AppDelegate {
             }
             return true
         }
+        // sidebarBookmarks=<label>: the Default profile's bookmarks bar as chrome://bookmarks lists it, a line a bookmark
+        // joined by " | ", a "*" after each that is the sidebar's (SidebarBookmarksMirror).
+        if let label = dict["sidebarBookmarks"] {
+            let outline = CraEngineRuntime.responds(to: #selector(CraEngineRuntime.sidebarBookmarksOutline(forProfile:)))
+                ? CraEngineRuntime.sidebarBookmarksOutline(forProfile: nil) : nil
+            CraLog.note("sidebar bookmarks \(label): \(outline.map { $0.isEmpty ? "empty" : $0.replacingOccurrences(of: "\n", with: " | ") } ?? "not loaded")")
+            return true
+        }
         if let history = dict["mcpHistory"] { MCPServer.shared.allowsHistory = history == "on"; return true }
         // mcpProfile=on|off&profile=all|default|<profile id>: Settings ▸ AI ▸ Agents ▸ Profiles agents can access (#1183).
         if let on = dict["mcpProfile"], let profile = dict["profile"] {

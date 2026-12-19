@@ -100,6 +100,7 @@ final class SidebarView: NSView {
     // sidebar left, so where the pointer is now decides, and a floating sidebar shows its controls at once (#1331).
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        updatePlayerVisibility()
         if let w = window {
             pointerOver = bounds.contains(convert(PointerHover.pointer(w), from: nil))
         } else {
@@ -193,7 +194,12 @@ final class SidebarView: NSView {
     /// The creation animation, then `done`; at once when the page isn't up.
     func playSpaceCreation(icon: SpaceIcon, done: @escaping () -> Void) {
         guard let host = creationHost else { return done() }
-        host.playCreation(icon: icon, done: done)
+        host.playCreation(icon: icon) { [weak self, weak host] in
+            // A cancelled animation must never commit a later draft.
+            guard let self, let host, self.creationHost === host else { return }
+            done()
+            self.showCreation(false, created: true)
+        }
     }
     /// The palette drawn now; the theme-shown scenario hook reads it (#155).
     private(set) var palette: SpacePalette
@@ -325,9 +331,18 @@ final class SidebarView: NSView {
 
     override var isFlipped: Bool { true }
 
+    // ⌘S slides the sidebar out of the window without hiding or resizing the player.
+    override var frame: NSRect {
+        didSet { updatePlayerVisibility() }
+    }
+
+    private func updatePlayerVisibility() {
+        player.sidebarVisible = window != nil && superview?.bounds.intersects(frame) == true
+    }
+
     private func observe() {
         var bannerHeight: CGFloat = 0
-        let (space, library, trayOpen, recentCount) = withObservationTracking {
+        let (space, library, trayOpen, recentCount, controlOpacity) = withObservationTracking {
             let space = store.focusedSpace(window: ui.windowID)
             // Settings ▸ Tabs ▸ Sidebar follows the page: the front page's colour (PageTint).
             _ = ui.pageTints
@@ -337,7 +352,9 @@ final class SidebarView: NSView {
             _ = SidebarGlassSetting.shared.isOn
             _ = ReduceTransparency.shared.isOn
             bannerHeight = UpdateBannerView.preferredHeight
-            return (space, ui.libraryPage, ui.downloadsListOpen, DownloadHistory.shared.recent(incognito: ui.isIncognito).count)
+            return (space, ui.libraryPage, ui.downloadsListOpen, DownloadHistory.shared.recent(incognito: ui.isIncognito).count,
+                    SidebarControlGlass.isClear(in: store.settings) ? CGFloat(ClearGlass.controlStrength)
+                        : SidebarControlGlass.opacity(in: store.settings))
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
@@ -345,6 +362,7 @@ final class SidebarView: NSView {
         let playerLook = (tint: store.settings.nowPlayingTint, glass: SidebarGlassSetting.shared.isOn,
                           reduceTransparency: ReduceTransparency.shared.isOn)
         player.setStyle(store.settings.nowPlayingStyle)
+        player.controlOpacity = controlOpacity
         let changingSpace = lastSpaceID != nil && space.id != lastSpaceID
         let theme = ui.shownTheme(of: space)
         let paletteChanged = lastSpaceID == nil || theme.shown != shownTheme || changingSpace
@@ -404,7 +422,7 @@ final class SidebarView: NSView {
     /// Where the page goes: the room between the top row and the dock (Arc's ends 50 pt above the
     /// sidebar's bottom).
     private var creationFrame: NSRect {
-        let b = tabs.bounds, top = topBar.preferredHeight
+        let b = tabs.bounds, top = CraMetrics.titleAreaHeight
         return NSRect(x: 0, y: top, width: b.width, height: max(0, b.height - 50 - top))
     }
 
@@ -413,10 +431,13 @@ final class SidebarView: NSView {
     private(set) var creationPull: CGFloat = 0
     /// The page moves inside this: on its way in and out it stays in the sidebar, never over the page.
     private var creationClip: NSView?
+    private static let creationEntrance = "creationEntrance"
 
     /// The fingers moved, or lifted without leaving (`animated`: the page goes back in).
     func setCreationPull(_ pull: CGFloat, animated: Bool = false) {
         guard let v = creationHost, pull != creationPull else { return }
+        v.layer?.removeAnimation(forKey: Self.creationEntrance)
+        pager.layer?.removeAnimation(forKey: Self.creationEntrance)
         creationPull = pull
         let f = NSRect(origin: .zero, size: creationFrame.size).offsetBy(dx: pull * tabs.bounds.width, dy: 0)
         var column = pager.frame
@@ -436,32 +457,46 @@ final class SidebarView: NSView {
 
     /// Arc pushes the page in from the right as the space's column leaves to the left (about 0.2 s),
     /// and the column back in from the left on the way out (about 0.1 s).
-    private func showCreation(_ on: Bool) {
+    private func showCreation(_ on: Bool, created: Bool = false) {
         if on, creationHost == nil {
             let v = SpaceCreationView(store: store, ui: ui, actions: actions, palette: palette)
-            let clip = NSView(frame: creationFrame)
+            let clip = FlippedView(frame: creationFrame)
             clip.clipsToBounds = true
             tabs.addSubview(clip)
             clip.addSubview(v)
             creationClip = clip
             creationHost = v
             let f = clip.bounds, was = pager.frame
-            v.frame = f.offsetBy(dx: f.width, dy: 0)
+            v.frame = f
             v.layoutSubtreeIfNeeded()
+            // Both pages share the sidebar's settle spring. Their frames are already at rest,
+            // so layout can update the draft without interrupting the horizontal motion.
+            pager.frame = was.offsetBy(dx: -was.width, dy: 0)
+            let entrance = SpacePagerView.settleSpring(from: f.width, velocity: 0)
+            for view in [v, pager] as [NSView] { view.layer?.add(entrance, forKey: Self.creationEntrance) }
             for other in [player, trayHost, bannerHost] as [NSView] { other.alphaValue = 0 }
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.2
-                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                v.animator().frame = f
-                pager.animator().frame = was.offsetBy(dx: -was.width, dy: 0)
-            }
             v.focusName()
         } else if !on, let v = creationHost {
+            for view in [v, pager] as [NSView] {
+                guard let layer = view.layer, layer.animation(forKey: Self.creationEntrance) != nil else { continue }
+                if let shown = layer.presentation() {
+                    view.frame.origin.x += shown.position.x - layer.position.x
+                }
+                layer.removeAnimation(forKey: Self.creationEntrance)
+            }
             creationHost = nil
             let clip = creationClip
             creationClip = nil
-            // From wherever a swipe left it.
             creationPull = 0
+            if created {
+                // The form already faded away. Reveal the new column without replaying Cancel.
+                clip?.removeFromSuperview()
+                pager.revealCreatedSpace()
+                for other in [player, trayHost, bannerHost] as [NSView] { other.alphaValue = 1 }
+                needsLayout = true
+                return
+            }
+            // Cancel from wherever a swipe left it.
             let f = NSRect(origin: .zero, size: creationFrame.size), home = NSRect(x: 0, y: pager.frame.minY, width: pager.frame.width, height: pager.frame.height)
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0.12
@@ -1099,6 +1134,7 @@ final class SidebarTopBarView: NSView {
         let toggle = narrowWidth
             ? button("toggleS", symbol: store.settings.sidebarSide.toggleSymbol, help: help, size: 28, height: 28, iconSize: 15.5, weight: toggleWeight, active: active) { [weak self] in self?.actions.toggleSidebar() }
             : button("toggle", symbol: store.settings.sidebarSide.toggleSymbol, help: help, size: 32, height: 32, iconSize: 15.5, weight: toggleWeight, active: active) { [weak self] in self?.actions.toggleSidebar() }
+        toggle.scalesOnPress = true
         var shown = narrow ? [] : [toggle]
         if narrow {
             shown.append(button("nback", symbol: "arrow.left", help: "Go Back (⌘[)", size: 28, height: 28, iconSize: navIconSize(narrow: true), weight: narrowNavWeight, active: active, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
@@ -1146,9 +1182,11 @@ final class SidebarTopBarView: NSView {
         pill.clearGlass = clearGlass
         pill.glassOnlyWhenEditing = store.settings.sidebarGlassActiveOnly && !clearGlass
         pill.glassOpacity = compact ? (clearGlass ? CGFloat(ClearGlass.controlStrength) : SidebarControlGlass.opacity(in: store.settings)) : nil
-        pill.isHidden = !compact
-        if !compact { pill.endEditing(commit: false) }
-        if compact, let peek {
+        // The form starts beneath the title row. Keep the tab column at its normal height as it slides away.
+        let showsAddress = compact && ui.spaceCreation == nil
+        pill.isHidden = !showsAddress
+        if !showsAddress { pill.endEditing(commit: false) }
+        if showsAddress, let peek {
             // The Peek's page, with the tab's accessories acting on it, as in Arc (PeekAddress, #1891): its pins (the tab's
             // profile's, which the Peek's page is in), Copy Link and the Site Control Center.
             let host = IDNDisplay.host(URL(string: peek.url)?.host ?? "")
@@ -1168,7 +1206,7 @@ final class SidebarTopBarView: NSView {
             pill.show(text: text, url: peek.url, hasTab: !peek.url.isEmpty, colors: colors, active: active, pinned: pinned, tabID: peek.id,
                       editInPlace: store.settings.editAddressInPlace, peek: true)
             pill.onTranslate = {}
-        } else if compact {
+        } else if showsAddress {
             let url = tab?.tab?.url ?? ""
             // The host as people read it: Cyrillic, not Punycode (IDNDisplay, #1148).
             let host = IDNDisplay.host(URL(string: url)?.host ?? "")
@@ -2361,13 +2399,13 @@ final class SpaceDockView: NSView {
         let canSplit = selected.map { store.paneTabIDs(for: $0).count < store.splitPaneLimit } ?? false
         // On Open folders on cards New Group, an empty group at the top of Today, with no folder glyph, as no group shows one.
         let cards = store.settings.folderCards
-        let entries: [(String, String, String, Bool)] = [
-            ("newSpace", "New Space", "plus.rectangle.on.rectangle", true),
-            ("newFolder", TabGroupEdits.commandName("newFolder", name: "New Folder", cards: cards), cards ? "rectangle.stack" : "folder", true),
-            ("newEasel", "New Easel", "scribble", true),
-            ("newBoost", "New Boost", "paintbrush.pointed", canBoost),
-            ("addSplitView", "New Split", "rectangle.split.2x1", canSplit),
-            ("newTab", "New Tab", "plus.rectangle", true),
+        let entries: [(String, String, SidebarCreationSymbol, Bool)] = [
+            ("newSpace", "New Space", .space, true),
+            ("newFolder", TabGroupEdits.commandName("newFolder", name: "New Folder", cards: cards), cards ? .group : .folder, true),
+            ("newEasel", "New Easel", .easel, true),
+            ("newBoost", "New Boost", .boost, canBoost),
+            ("addSplitView", "New Split", .split, canSplit),
+            ("newTab", "New Tab", .tab, true),
         ]
         let items = entries.map { id, title, symbol, enabled in
             SidebarCreationMenuItem(title: title, symbol: symbol, shortcut: KeyBindingRegistry.shared.action(id)?.primary?.display ?? "",
@@ -2842,7 +2880,6 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         super.init(frame: .zero)
         wantsLayer = true
         roundSidebarButton(layer)
-        // The hover fill, on its own layer so a press shrinks it (#1750).
         pressFill = SidebarPressFill(in: self)
         emojiHolder.wantsLayer = true
         emojiHolder.layerUsesCoreImageFilters = true
@@ -2914,8 +2951,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         refreshInk(fade: fade)
         // Arc fills a hovered cell only when the dock has room; a squeezed one shows the icon instead.
         refreshFill(pressed || (hovered && !squeezed), fade: fade)
-        // Held, the fill shrinks as Arc's does (#1750).
-        pressFill.press(pressed && !squeezed, animated: window != nil)
+        pressFill.press(pressed && !squeezed, animated: window != nil, scaling: layer)
     }
 
     func setSwipeInk(_ ink: CGFloat?, settleVelocity: Double? = nil) {

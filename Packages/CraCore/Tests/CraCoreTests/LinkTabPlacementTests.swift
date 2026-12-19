@@ -510,6 +510,7 @@ struct LinkTabPlacementTests {
                 case .linkGroup: slot = nil
                 case .belowSource(let afterEarlierLinks): slot = P.belowSource(source, afterEarlierLinks: afterEarlierLinks) { g.s.items[$0] }
                 case .sourcesTabGroup: slot = P.inGroup(of: source, atTop: atTop, cards: true) { g.s.items[$0] }
+                case .pinnedFolder: slot = P.inPinnedFolder(of: source) { g.s.items[$0] }
                 }
                 if let slot { return slot }
             }
@@ -548,5 +549,76 @@ struct LinkTabPlacementTests {
                                afterEarlierLinks: true) == [.belowSource(afterEarlierLinks: true)])
         #expect(place(P.linkTabSlots(pagesNewTab: false, background: true, backgroundTabsBelowCurrent: false, standalone: false),
                       from: g.louvre) == .init(parent: g.museums, index: 1))
+    }
+
+    /// Settings ▸ Links ▸ "Keep links in pinned folders" (Cra's own): a link from a tab in a folder in Pinned opens in that
+    /// folder right below its source, after the tabs the source opened before, so A's links read A, 1, 2 as in Today and
+    /// as Chrome and Firefox line up a tab's links. A folder in a folder keeps it in the inner one, and a split's pane
+    /// below its split. The first build put it at the folder's top with "New tabs at the top" on, above its source.
+    @Test func aLinkFromAPinnedFolderOpensBelowItsSource() {
+        var g = Groups()
+        let work = g.s.items[g.pinnedTab]!.parentID!, docs = g.s.items[g.pinnedInner]!.parentID!
+        let split = g.s.add(.split(parent: work))
+        let pane = g.s.tab("https://pane.com", in: split)
+        func slot(_ tab: UUID) -> LinkTabPlacement.Slot? {
+            LinkTabPlacement.inPinnedFolder(of: tab) { [s = g.s] in s.items[$0] }
+        }
+        #expect(slot(g.pinnedTab) == .init(parent: work, index: 1), "right below work.com, before Docs")
+        #expect(slot(g.pinnedInner) == .init(parent: docs, index: 1))
+        #expect(slot(pane) == .init(parent: work, index: 3), "below the split, never in it")
+
+        // work.com opens 1, then 2: each goes after the one before it, so they read in the order they were clicked.
+        let first = g.s.tab("https://one.com", in: work, from: g.pinnedTab)
+        g.s.items[work]!.children.removeLast()
+        g.s.items[work]!.children.insert(first, at: 1)
+        #expect(slot(g.pinnedTab) == .init(parent: work, index: 2), "after 1, its earlier link")
+    }
+
+    /// Only a folder in Pinned keeps its links: a loose pinned tab, a favorite in a folder, a tab in a live folder in
+    /// Pinned, a tab in a Today folder and a gone tab have no slot, and their links go where they went.
+    @Test func onlyAPinnedFolderKeepsItsLinks() {
+        var g = Groups()
+        let loosePinned = g.s.tab("https://mail.com", in: g.s.pinned)
+        let favoriteFolder = g.s.add(.folder("Faves", parent: g.s.favorites))
+        let favorite = g.s.tab("https://fave.com", in: favoriteFolder)
+        var live = SidebarItem.folder("Issues", parent: g.s.pinned)
+        live.liveFolder = LiveFolderData()
+        let liveID = g.s.add(live)
+        let issue = g.s.tab("https://github.com/issue/1", in: liveID)
+        let s = g.s
+        for tab in [loosePinned, favorite, issue, g.alpha, g.louvre, g.venus, g.loose, UUID()] {
+            #expect(LinkTabPlacement.inPinnedFolder(of: tab) { s.items[$0] } == nil)
+        }
+    }
+
+    /// With the switch on the pinned folder is tried first, before the ⌘-click group and the slot below the source, for a
+    /// page's new tab and for a link Cra opens itself; never in an Incognito or Blank Window, which has no Pinned.
+    @Test func thePinnedFolderIsTriedFirst() {
+        typealias P = LinkTabPlacement
+        for background in [true, false] {
+            for below in [true, false] {
+                let pages = P.popupSlots(background: background, backgroundTabsBelowCurrent: below, standalone: false, pinnedFolderLinks: true)
+                #expect(pages == [.pinnedFolder] + P.popupSlots(background: background, backgroundTabsBelowCurrent: below, standalone: false))
+                let own = P.linkTabSlots(pagesNewTab: false, background: background, backgroundTabsBelowCurrent: below, standalone: false,
+                                         pinnedFolderLinks: true)
+                #expect(own == [.pinnedFolder] + P.linkTabSlots(pagesNewTab: false, background: background,
+                                                                 backgroundTabsBelowCurrent: below, standalone: false))
+                #expect(P.popupSlots(background: background, backgroundTabsBelowCurrent: below, standalone: true, pinnedFolderLinks: true)
+                        .contains(.pinnedFolder) == false)
+                #expect(P.linkTabSlots(pagesNewTab: true, background: background, backgroundTabsBelowCurrent: below, standalone: false,
+                                       pinnedFolderLinks: true).first == .pinnedFolder)
+            }
+        }
+    }
+
+    /// The switch starts off, an older settings file reads it off, it survives a save, and it is reported like every other.
+    @Test func keepLinksInPinnedFoldersStartsOffAndIsReported() throws {
+        #expect(!AppSettings().linksStayInPinnedFolders)
+        #expect(!(try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))).linksStayInPinnedFolders)
+        var on = AppSettings()
+        on.linksStayInPinnedFolders = true
+        #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(on)).linksStayInPinnedFolders)
+        #expect(UsageStats.reportedSettings.contains("linksStayInPinnedFolders"))
+        #expect(UsageStats.changedSettings(on)["linksStayInPinnedFolders"] == "true")
     }
 }

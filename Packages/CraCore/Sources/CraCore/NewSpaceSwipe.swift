@@ -12,8 +12,8 @@ import Foundation
 ///   a new space, if the ring had been full for a tenth of a second. Less, or a pull back first,
 ///   and nothing happens.
 ///
-/// In Arc 1.177, the disc, ring and bulge follow the column's displayed overscroll, including
-/// while the column springs back after the lift.
+/// During the pull the disc and bulge follow the overscroll directly. On an uncommitted lift
+/// they return on the edge spring while the ring follows the column.
 public enum NewSpaceSwipe {
     // MARK: What the overscroll asks for (0x100215fc8…0x100216064)
 
@@ -37,7 +37,7 @@ public enum NewSpaceSwipe {
     /// Where a new space can be made: not in a window that has no spaces of its own.
     public static func isOffered(standalone: Bool) -> Bool { !standalone }
 
-    /// How far out the feedback should be, 0 to 1.
+    /// How far out the feedback should be, 0 to 1: what the spring heads for.
     public static func shown(overscroll: CGFloat) -> CGFloat { unit(overscroll / showDistance) }
 
     /// The ring, 0 to 1.
@@ -92,6 +92,40 @@ public enum NewSpaceSwipe {
 
     private static func unit(_ x: CGFloat) -> CGFloat { min(max(0, x), 1) }
 
+    // MARK: The spring (0x1009dcb50…0x1009dcb78)
+
+    /// The spring the feedback rides toward `shown`: a response of 0.4 s, damped at 0.8, so it
+    /// swings a little past and settles.
+    public struct Spring: Equatable, Sendable {
+        public static let response: Double = 0.4
+        public static let damping: Double = 0.8
+        public var value: Double
+        public var velocity: Double
+
+        public init(value: Double = 0, velocity: Double = 0) {
+            self.value = value
+            self.velocity = velocity
+        }
+
+        /// `dt` seconds on, heading for `target`: the damped oscillator's own solution, so a long
+        /// frame can't make it run away.
+        public mutating func advance(toward target: Double, by dt: Double) {
+            guard dt > 0 else { return }
+            let w0 = 2 * Double.pi / Self.response, z = Self.damping
+            let wd = w0 * (1 - z * z).squareRoot()
+            let x0 = value - target
+            let b = (velocity + z * w0 * x0) / wd
+            let e = exp(-z * w0 * dt), c = cos(wd * dt), s = sin(wd * dt)
+            value = target + e * (x0 * c + b * s)
+            velocity = e * ((b * wd - z * w0 * x0) * c - (x0 * wd + z * w0 * b) * s)
+        }
+
+        /// At rest on `target`: nothing left to draw.
+        public func isSettled(on target: Double) -> Bool {
+            abs(value - target) < 0.001 && abs(velocity) < 0.01
+        }
+    }
+
     // MARK: Colours
 
     public struct Color: Equatable, Sendable {
@@ -110,16 +144,17 @@ public enum NewSpaceSwipe {
 
     /// Arc's `AddSpacePlus…` colours (its asset catalog), which have a dark and a light variant.
     /// `dark` is the app's appearance, not the space's: in macOS Dark Mode Arc's disc is white on
-    /// every space. In Arc 1.177 the plus and the ring read as the same white, and the plus
-    /// turns black once the disc fills. The light variant, #2702C2, wasn't seen.
+    /// every space (the recording's dark space: ring white 93 %, plus white 80 %, turned over a
+    /// plus of black 68 %; on other spaces by the report of the Arc user it was built with). The
+    /// light variant, #2702C2, wasn't seen.
     public static func look(activated: Bool, dark: Bool) -> Look {
         // AddSpacePlusProgressColor and …IconTintColor: white, or #2702C2 (Display P3).
         let accent = dark ? Color(1, 1, 1, 0.93) : Color(0.153, 0.008, 0.761, 1)
-        // The unfilled disc reads black in the dark appearance (Arc 1.177 at 2x).
-        let back = dark ? Color(0, 0, 0, 1) : Color(1, 1, 1, 0.22)
+        // AddSpacePlusBackgroundColor at 22 %: black, or white.
+        let back = dark ? Color(0, 0, 0, 0.22) : Color(1, 1, 1, 0.22)
         // AddSpacePlusIconActivatedTintColor: black, or white.
-        let turned = dark ? Color(0, 0, 0, 1) : Color(1, 1, 1, 1)
+        let turned = dark ? Color(0, 0, 0, 0.68) : Color(1, 1, 1, 1)
         return activated ? Look(fill: accent, ring: accent, plus: turned)
-                         : Look(fill: back, ring: accent, plus: accent)
+                         : Look(fill: back, ring: accent, plus: dark ? Color(1, 1, 1, 0.8) : accent)
     }
 }
