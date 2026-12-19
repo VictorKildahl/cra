@@ -254,6 +254,7 @@ enum StoreTests {
             { recentTabsPerWindow() },
             { recentTabsInAllSpacesGoBack() },
             { recentCardsKeepSplitsWhole() },
+            { try repairImportedCookiesMarkerSkipsSubsequentScans() },
             { trimHistoryBatchesDownToTarget() },
             { incognitoSpaceKeepsItsContext() },
             { newWindowsTakeTheLastSidebarChoice() },
@@ -11242,6 +11243,68 @@ enum StoreTests {
         let blank = store.addBlankWindow(frame: nil).focusedSpaceID!
         store.rerouteTab(redirected.id, toSpace: blank, window: nil)
         expect(store.spaceID(ofItem: redirected.id) == personal, "rerouteTab never targets a standalone space")
+    }
+
+    private static func repairImportedCookiesMarkerSkipsSubsequentScans() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("cra-cookie-repair-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: dir) }
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dbURL = dir.appendingPathComponent("Cookies")
+        var db: OpaquePointer?
+        expect(sqlite3_open_v2(dbURL.path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil) == SQLITE_OK, "create test Cookies db")
+        let schema = """
+            CREATE TABLE cookies (
+                host_key TEXT NOT NULL, name TEXT NOT NULL, path TEXT NOT NULL,
+                top_frame_site_key TEXT NOT NULL, source_scheme INTEGER NOT NULL,
+                source_port INTEGER NOT NULL, has_cross_site_ancestor INTEGER NOT NULL
+            );
+            INSERT INTO cookies VALUES ('.example.test', 'sid', '/', '', 2, 443, 0);
+            """
+        expect(sqlite3_exec(db, schema, nil, nil, nil) == SQLITE_OK, "seed broken cookie row")
+        sqlite3_close(db)
+
+        CredentialImport.repairImportedCookies(profileDir: dir)
+        let marker = dir.appendingPathComponent(CredentialImport.cookiesRepairedMarker)
+        expect(fm.fileExists(atPath: marker.path), "marker written after repairing Cookies")
+
+        var checkDB: OpaquePointer?
+        expect(sqlite3_open_v2(dbURL.path, &checkDB, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK, "reopen Cookies db")
+        let remainingBroken = SQLite.rows(checkDB, "SELECT 1 FROM cookies WHERE has_cross_site_ancestor = 0").count
+        expect(remainingBroken == 0, "broken cookie row was repaired")
+        // Insert another broken row while marker is present: repairImportedCookies must skip scanning.
+        expect(sqlite3_exec(checkDB, "INSERT INTO cookies VALUES ('.example.test', 'sid2', '/', '', 2, 443, 0);", nil, nil, nil) == SQLITE_OK, "seed second row")
+        sqlite3_close(checkDB)
+
+        CredentialImport.repairImportedCookies(profileDir: dir)
+        var skipDB: OpaquePointer?
+        expect(sqlite3_open_v2(dbURL.path, &skipDB, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, "reopen after marker skip")
+        let untouched = SQLite.rows(skipDB, "SELECT 1 FROM cookies WHERE name = 'sid2' AND has_cross_site_ancestor = 0").count
+        sqlite3_close(skipDB)
+        expect(untouched == 1, "marker skips SQLite scan on subsequent launches")
+
+        // A new cookie import takes the marker away, so repair runs again.
+        CredentialImport.cookiesImported(profileDir: dir)
+        expect(!fm.fileExists(atPath: marker.path), "a cookie import takes the marker away")
+        CredentialImport.repairImportedCookies(profileDir: dir)
+        var rerunDB: OpaquePointer?
+        expect(sqlite3_open_v2(dbURL.path, &rerunDB, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, "reopen after marker removal")
+        let repaired = SQLite.rows(rerunDB, "SELECT 1 FROM cookies WHERE has_cross_site_ancestor = 0").count
+        sqlite3_close(rerunDB)
+        expect(repaired == 0 && fm.fileExists(atPath: marker.path), "removing marker allows repair to run and recreate marker")
+
+        // A table with nothing to repair is marked too, so the next launch doesn't scan it.
+        let clean = fm.temporaryDirectory.appendingPathComponent("cra-cookie-clean-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: clean) }
+        try fm.createDirectory(at: clean, withIntermediateDirectories: true)
+        var cleanDB: OpaquePointer?
+        expect(sqlite3_open_v2(clean.appendingPathComponent("Cookies").path, &cleanDB, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil) == SQLITE_OK,
+               "create clean Cookies db")
+        expect(sqlite3_exec(cleanDB, schema + "UPDATE cookies SET has_cross_site_ancestor = 1;", nil, nil, nil) == SQLITE_OK, "seed clean row")
+        sqlite3_close(cleanDB)
+        CredentialImport.repairImportedCookies(profileDir: clean)
+        expect(fm.fileExists(atPath: clean.appendingPathComponent(CredentialImport.cookiesRepairedMarker).path),
+               "marker written for a Cookies table with nothing to repair")
     }
 
     @MainActor
