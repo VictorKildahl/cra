@@ -302,3 +302,32 @@ public enum SelectionGlide {
         return bez((lo + hi) / 2, y1, y2)
     }
 }
+
+/// Where Selected tab glow fades out at the list's edges (GitHub #2102). The list draws only inside its scroll view,
+/// which starts right under the space's name: the glow above the first tab (out to `SelectedTabLook.reach`, ~60 pt)
+/// was cut there in a hard straight line. Where the glow would cross the list's top or bottom edge it now fades, from
+/// full at the row's edge to nothing at the list's edge. All in one vertical axis, top down, in the row's coordinates.
+public struct SelectedTabGlowFade: Equatable, Sendable {
+    /// A fade: clear at `clear`, full at `full`.
+    public struct Span: Equatable, Sendable {
+        public var clear: Double
+        public var full: Double
+        public init(clear: Double, full: Double) { self.clear = clear; self.full = full }
+    }
+
+    public var top: Span?
+    public var bottom: Span?
+
+    public init(top: Span? = nil, bottom: Span? = nil) { self.top = top; self.bottom = bottom }
+
+    /// The fades for a fill from `fillTop` to `fillBottom` whose glow reaches `reach` past it, in a list that shows
+    /// from `visibleTop` to `visibleBottom`. A row partly under an edge is cut by it as the row is, so it fades nothing
+    /// on that side.
+    public static func fade(fillTop: Double, fillBottom: Double, visibleTop: Double, visibleBottom: Double,
+                            reach: Double) -> SelectedTabGlowFade {
+        var f = SelectedTabGlowFade()
+        if visibleTop < fillTop, fillTop - reach < visibleTop { f.top = Span(clear: visibleTop, full: fillTop) }
+        if visibleBottom > fillBottom, fillBottom + reach > visibleBottom { f.bottom = Span(clear: visibleBottom, full: fillBottom) }
+        return f
+    }
+}

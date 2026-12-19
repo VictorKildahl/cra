@@ -921,6 +921,13 @@ extension AppDelegate {
             CraLog.note("row shadow \(dict["label"] ?? r): \(shadow ?? "absent")")
             return true
         }
+        // rowGlowFade=<id>&label=<label> (#2102): "row glow fade <label>: top=<clear>-><full>|none bottom=…", where that
+        // item's open row's Selected tab glow fades at the list's edges; "absent" without a row.
+        if let r = dict["rowGlowFade"] {
+            let fade = UUID(uuidString: r).flatMap { SpaceListView.debugRowGlowFade($0, ui: main.sidebarUI) }
+            CraLog.note("row glow fade \(dict["label"] ?? r): \(fade ?? "absent")")
+            return true
+        }
         // rowShadowFalls=<id>&label=<label> (#831): "row shadow falls <label>: inside=<yes|no> below=<yes|no>", whether
         // that item's row shadow can fall on the middle of its fill and just below it; "none", or "absent" without a row.
         if let r = dict["rowShadowFalls"] {
