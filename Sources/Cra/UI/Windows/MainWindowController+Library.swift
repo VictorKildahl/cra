@@ -326,6 +326,8 @@ extension MainWindowController {
             return keep.staysOut(now: Date()) || self?.sidebarPresentation.mayRetract == false || self?.hiddenLibrary != nil
                 || self?.siteControlsComing == true
         }
+        // A blank window holds the sidebar open, and a sheet on it leaves the sidebar out as Arc's (#1977).
+        f.heldOpen = { [weak self] in self?.sidebarPresentation.mode == .heldOpen }
         f.didAttachPanel = { [weak self] in
             // Keep the find bar above the floating sidebar.
             self?.raiseOverlayPanels()

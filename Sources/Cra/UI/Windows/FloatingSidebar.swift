@@ -25,6 +25,8 @@ final class FloatingSidebarController {
     /// Nothing may send the sidebar away on its own (requestAutomaticHide): a folder's preview beside it
     /// still belongs to it, or the window has no tab (SidebarPresentation.mayRetract, GitHub #483).
     var staysShown: () -> Bool = { false }
+    /// The window has no tab and holds the sidebar open (`SidebarPresentation.heldOpen`): a sheet leaves it out (#1977).
+    var heldOpen: () -> Bool = { false }
     /// Capture (⇧⌘2) is up over this window's page: the pointer at the edge leaves the sidebar in (#1583).
     var capturing: () -> Bool = { false }
     /// Settings ▸ General ▸ "Floating sidebar outline" (#1277): whether the panel draws its edge line at all.
@@ -207,7 +209,10 @@ final class FloatingSidebarController {
     private func sheetCameUp(askedFromSidebar known: Bool?) {
         guard sheetUp, isShown else { return }
         let askedFromSidebar = known ?? (window.attachedSheet as? SidebarAskedSheet)?.askedFromSidebar ?? false
-        guard FloatingSidebarUnderSheet.hidesSidebar(askedFromSidebar: askedFromSidebar) else { return }
+        guard FloatingSidebarUnderSheet.hidesSidebar(askedFromSidebar: askedFromSidebar, heldOpen: heldOpen()) else {
+            CraLog.note("floating sidebar sheet: stays asked=\(askedFromSidebar ? 1 : 0) held=\(heldOpen() ? 1 : 0)")
+            return
+        }
         CraLog.note(String(format: "floating sidebar sheet: away after=%.0fms", (CACurrentMediaTime() - sheetBegan) * 1000))
         hide(animated: true)
     }
