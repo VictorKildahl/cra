@@ -1801,6 +1801,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
     }
 
+    func browserManagerShowImageCopiedToast(tabID: UUID) -> Bool {
+        guard browsers.visibleTabIDs.contains(tabID) else { return false }
+        showToast("Image copied")
+        return true
+    }
+
     /// Arc's toast for what the page took: "To exit full screen, press ⎋." or "Your cursor is hidden…", over
     /// the page it is about (docs/web-features.md). In the middle of going full screen it waits for the window.
     func browserManager(exclusiveAccessToast toast: ExclusiveAccessNotice.Toast, tabID: UUID) {
