@@ -190,9 +190,16 @@ public struct ChromiumSearchEngine: Equatable, Sendable {
             self.init(name: "Microsoft Bing", keyword: "bing.com", url: "https://www.bing.com/search?q={searchTerms}",
                       suggestURL: "https://www.bing.com/osjson.aspx?query={searchTerms}",
                       faviconURL: "https://www.bing.com/favicon.ico", prepopulateID: 3, safeForAutoreplace: true, isActive: 0)
+        // Brave and Ecosia with Chromium's own keywords, so the row of a country whose list has them is the one picked.
+        case .brave:
+            self.init(name: "Brave", keyword: "search.brave.com", url: "https://search.brave.com/search?q={searchTerms}",
+                      suggestURL: "https://search.brave.com/api/suggest?q={searchTerms}", faviconURL: "https://cdn.search.brave.com/serp/favicon.ico")
         case .kagi:
             self.init(name: "Kagi", keyword: "kagi.com", url: "https://kagi.com/search?q={searchTerms}",
                       suggestURL: "https://kagi.com/api/autosuggest?q={searchTerms}", faviconURL: "https://kagi.com/favicon.ico")
+        case .ecosia:
+            self.init(name: "Ecosia", keyword: "ecosia.org", url: "https://www.ecosia.org/search?q={searchTerms}",
+                      suggestURL: "https://ac.ecosia.org/autocomplete?q={searchTerms}&type=list", faviconURL: "https://www.ecosia.org/favicon.ico")
         case .startpage:
             self.init(name: "Startpage", keyword: "startpage.com", url: "https://www.startpage.com/sp/search?query={searchTerms}",
                       suggestURL: "https://www.startpage.com/osuggestions?q={searchTerms}", faviconURL: "https://www.startpage.com/favicon.ico")

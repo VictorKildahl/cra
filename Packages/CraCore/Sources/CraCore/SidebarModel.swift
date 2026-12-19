@@ -612,16 +612,20 @@ public enum AutoArchiveThreshold: String, Codable, CaseIterable, Identifiable {
 }
 
 public enum SearchEngine: String, Codable, CaseIterable, Identifiable {
-    case google, duckduckgo, bing, kagi, startpage
+    case google, duckduckgo, bing, brave, kagi, ecosia, startpage
     public var id: String { rawValue }
-    /// Engines Cra offers beside the profile's built-in ones, which Chromium's list for the user's country lacks.
-    public static let beyondChromium: [SearchEngine] = [.startpage]
+    /// Engines Cra offers beside the profile's built-in ones, where Chromium's list for the user's country lacks them:
+    /// Google, DuckDuckGo, Bing, Brave, Kagi and Ecosia, the first-start choices of the browsers people come from, and
+    /// Startpage.
+    public static let beyondChromium: [SearchEngine] = allCases
     public var label: String {
         switch self {
         case .google: return "Google"
         case .duckduckgo: return "DuckDuckGo"
         case .bing: return "Bing"
+        case .brave: return "Brave"
         case .kagi: return "Kagi"
+        case .ecosia: return "Ecosia"
         case .startpage: return "Startpage"
         }
     }
@@ -632,7 +636,9 @@ public enum SearchEngine: String, Codable, CaseIterable, Identifiable {
         case .google: return "https://www.google.com/search?q=\(q)"
         case .duckduckgo: return "https://duckduckgo.com/?q=\(q)"
         case .bing: return "https://www.bing.com/search?q=\(q)"
+        case .brave: return "https://search.brave.com/search?q=\(q)"
         case .kagi: return "https://kagi.com/search?q=\(q)"
+        case .ecosia: return "https://www.ecosia.org/search?q=\(q)"
         // Startpage's own OpenSearch address, without its `language=english`: results come in the user's language.
         case .startpage: return "https://www.startpage.com/sp/search?query=\(q)"
         }
@@ -644,7 +650,9 @@ public enum SearchEngine: String, Codable, CaseIterable, Identifiable {
         case .google: return URL(string: "https://www.google.com/complete/search?client=chrome&ie=utf-8&oe=utf-8&q=\(q)")
         case .duckduckgo: return URL(string: "https://duckduckgo.com/ac/?type=list&q=\(q)")
         case .bing: return URL(string: "https://api.bing.com/osjson.aspx?query=\(q)")
+        case .brave: return URL(string: "https://search.brave.com/api/suggest?q=\(q)")
         case .kagi: return URL(string: "https://kagi.com/api/autosuggest?q=\(q)")
+        case .ecosia: return URL(string: "https://ac.ecosia.org/autocomplete?type=list&q=\(q)")
         case .startpage: return URL(string: "https://www.startpage.com/osuggestions?q=\(q)")
         }
     }
