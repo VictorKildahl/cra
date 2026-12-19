@@ -342,6 +342,14 @@ public struct SiteSearch: Equatable, Sendable {
         return keywords.first { $0.takesTab && $0.keyword.lowercased() == t }.map(SiteSearch.init)
     }
 
+    /// Whether typing Space right after `rawQuery` scopes the bar to `site` (#2048). Shares `spaceMatch`'s exact
+    /// rules so the trailing hint advertises Space only when pressing Space actually triggers the offered scope
+    /// (never on a partial prefix, built-in-only site, or the keyword-plus-space left after Backspace).
+    public static func acceptsSpace(for rawQuery: String, site: SiteSearch, keywords: [ChromiumSearchEngine],
+                                    spaceTriggers: Bool) -> Bool {
+        spaceMatch(before: rawQuery, after: rawQuery + " ", typed: true, keywords: keywords, spaceTriggers: spaceTriggers) == site
+    }
+
     /// Arc ships its keyword shortcuts on Tab alone (#854); Chromium's default is Space or Tab. A loaded profile whose
     /// Preferences file holds no choice (`preferencesFile`, as Chromium last wrote it) is set to Arc's, so the settings
     /// page shows Tab and "Space or Tab" picked there is a choice Cra keeps (#944). False once the file has one, while
