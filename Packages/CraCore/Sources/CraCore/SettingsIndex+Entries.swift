@@ -153,6 +153,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .tabs, page: .views, section: "Split View", title: "More than four panes in a split", detail: "Up to … panes in a split, not Arc’s four.", marked: true),
         SettingsEntry(tab: .tabs, page: .views, section: "Split View", title: "Show four panes as a grid", detail: "Four panes show two by two, not in one row.", marked: true),
         SettingsEntry(tab: .tabs, page: .views, section: "Split View", title: "Stack panes in a split", detail: "Drop a tab on a pane’s top or bottom edge to stack it.", marked: true),
+        SettingsEntry(tab: .tabs, page: .containers, section: "", title: "Use tab containers", detail: "Offer containers in tab and space menus.", marked: true),
         SettingsEntry(tab: .tabs, page: .containers, section: "", title: "Add Container", detail: "", marked: false),
         SettingsEntry(tab: .tabs, page: .containers, section: "", title: "Tab Containers", detail: "", marked: true),
         SettingsEntry(tab: .tabs, page: .containers, section: "", title: "Clear Data…", detail: "", marked: false),

@@ -5,8 +5,11 @@ import Foundation
 /// no containers, as Arc's profiles have none. A tab that goes into a profile space takes the space's profile, and tabs a
 /// 1.0 setup left in containers in a profile space (or a Default space that gets a profile) are asked about once.
 public enum SpaceContainerRule {
-    /// Whether a space offers containers (Move to Container ▸ and what a tab opens in): on Default only, never incognito.
-    public static func offers(spaceProfile: UUID?, incognito: Bool) -> Bool { spaceProfile == nil && !incognito }
+    /// Whether a space offers containers (Move to Container ▸ and what a tab opens in): on Default only, never incognito,
+    /// and not while Settings ▸ Containers ▸ Tab containers is off (`enabled`, #2047).
+    public static func offers(spaceProfile: UUID?, incognito: Bool, enabled: Bool = true) -> Bool {
+        enabled && spaceProfile == nil && !incognito
+    }
 
     /// Move to Container ▸ on a tab's menu: offered in a space on Default; dimmed in a space on a profile, with the reason
     /// under it, so a person on a profile space sees why it does nothing (Macstein23 on Discord, 18 Dec 2026: "the second
@@ -20,8 +23,10 @@ public enum SpaceContainerRule {
     /// The reason a space on a profile dims Move to Container ▸, one short line.
     public static let profileSpaceReason = "Only in spaces on the Default profile"
 
-    public static func menuRow(spaceProfile: UUID?, incognito: Bool) -> MenuRow {
-        if incognito { return .hidden }
+    /// With Tab containers off (`enabled`, #2047: "so it will not pollute the menu") the row is gone, except on a tab still
+    /// in a container (`inContainer`), whose menu keeps it so the tab can be taken out of it.
+    public static func menuRow(spaceProfile: UUID?, incognito: Bool, enabled: Bool = true, inContainer: Bool = false) -> MenuRow {
+        if incognito || (!enabled && !inContainer) { return .hidden }
         return offers(spaceProfile: spaceProfile, incognito: false) ? .offered : .dimmed(reason: profileSpaceReason)
     }
 
@@ -61,8 +66,8 @@ public enum SpaceContainerRule {
     /// on Default. A space on a profile already keeps its sign-ins apart, and incognito its own off-the-record profile, so
     /// neither has one; a removed container leaves the space with none.
     public static func defaultContainer(_ spaceDefault: UUID?, spaceProfile: UUID?, incognito: Bool,
-                                        in containers: [TabContainer]) -> UUID? {
-        guard offers(spaceProfile: spaceProfile, incognito: incognito) else { return nil }
+                                        in containers: [TabContainer], enabled: Bool = true) -> UUID? {
+        guard offers(spaceProfile: spaceProfile, incognito: incognito, enabled: enabled) else { return nil }
         return TabContainerRule.container(of: spaceDefault, in: containers)?.id
     }
 
