@@ -1,3 +1,4 @@
+import AppKit
 import CraEngine
 import Foundation
 
@@ -535,7 +536,28 @@ enum ExtensionStoreMigrationTests {
         }
     }
 
+    /// Settings ▸ Extensions' logos decode when the list first shows them, not at launch, and only once.
+    static func logoDecodesWhenFirstRead() throws {
+        try run("lazy-logo") { install in
+            let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 48, pixelsHigh: 48, bitsPerSample: 8,
+                                       samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                       bytesPerRow: 0, bitsPerPixel: 0)!
+            let file = install.copy.appendingPathComponent("logo48.png")
+            try rep.representation(using: .png, properties: [:])!.write(to: file)
+            let logo = ExtensionStore.Entry.LazyLogo(icons: ["48": "logo48.png"], folder: install.copy)
+            let first = logo.load()
+            check(first?.size == NSSize(width: 32, height: 32), "the logo decodes at 32 pt when first read")
+            try FileManager.default.removeItem(at: file)
+            check(first != nil && logo.load() === first, "a second read reuses it without decoding the file again")
+            check(ExtensionStore.Entry.LazyLogo(icons: [:], folder: install.copy).load() == nil, "no icons, no logo")
+            let store = ExtensionStore()
+            store.reload()
+            check(store.entries.count == 1 && store.entries.first?.logo == nil, "an entry whose manifest has no icons shows none")
+        }
+    }
+
     static func main() throws {
+        try logoDecodesWhenFirstRead()
         try sharedExtensions()
         try containerExtensions()
         try removedCopiesStayRemoved()
