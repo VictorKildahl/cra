@@ -200,6 +200,14 @@ extension MainWindowController {
     }
 
     /// ⌘T with Home Page chosen: a New Tab, selected; the bar opens on its box once the card shows it.
+    /// New tab opens ▸ Web Page (#2008): a new tab, selected, loading the page set in Settings.
+    func openWebPageTab() {
+        let address = NewTabPage.address(typed: store.settings.newTabPageAddress)
+        store.createTab(url: address, window: windowID)
+        CraLog.note("new tab opens web page: \(address)")
+        refresh()
+    }
+
     func openHomeTab() {
         let tab = store.createTab(url: "", window: windowID, fresh: true)
         homeTabID = tab.id

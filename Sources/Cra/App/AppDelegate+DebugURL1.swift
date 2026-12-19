@@ -209,9 +209,11 @@ extension AppDelegate {
                         + "attached=\(panel?.parent != nil ? 1 : 0) open=\(main.commandBar.isOpen ? 1 : 0) pageSearch=\(main.homePage.searching ? 1 : 0)")
             return true
         }
-        // newTabOpens=commandBar|homePage: Settings ▸ Tabs ▸ New tab opens, as its tiles set it.
+        // newTabOpens=commandBar|homePage|webPage[&address=…]: Settings ▸ General ▸ New tab opens, as its tiles set it, and
+        // Web Page's address field (#2008).
         if let raw = dict["newTabOpens"], let v = NewTabOpens(rawValue: raw) {
             store.settings.newTabOpens = v
+            if let address = dict["address"] { store.settings.newTabPageAddress = address }
             CraLog.note("new tab opens: \(v.rawValue)")
             return true
         }

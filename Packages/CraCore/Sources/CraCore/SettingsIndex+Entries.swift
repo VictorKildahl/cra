@@ -24,6 +24,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .general, section: "", title: "Address bar", detail: "", marked: true),
         SettingsEntry(tab: .general, section: "Address bar", title: "Address bar", detail: "", marked: true),
         SettingsEntry(tab: .general, section: "", title: "New tab opens", detail: "", marked: true),
+        SettingsEntry(tab: .general, section: "New tab opens", title: "Web page", detail: "Leave it empty for an extension’s new tab page.", marked: true),
         SettingsEntry(tab: .general, section: "", title: "Browsing", detail: "", marked: true),
         SettingsEntry(tab: .general, section: "Browsing", title: "Default browser", detail: "", marked: true),
         SettingsEntry(tab: .general, section: "Browsing", title: "Search engine", detail: "", marked: true),
