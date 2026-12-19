@@ -366,17 +366,7 @@ extension AppDelegate {
                 return true
             }
             let rows = u.updatedTo == nil ? "none" : u.updatedRows.map(\.title).joined(separator: " | ")
-            let banner = ViewSnapshot.find("UpdateBannerView", in: main.window) as? UpdateBannerView
-            CraLog.note("updated card \(label): \(rows) (height \(UpdatedCard.height(rows: u.updatedRows.count)))"
-                        + " rows at \(banner?.debugUpdatedRows ?? "none")")
-            return true
-        }
-        // updatePill=<label>: the update pill's state ("update pill <label>: open|closed shape <w>x<h> button …"); =open and
-        // =close open or close it as the pointer coming onto it or leaving it would (#2002).
-        if let v = dict["updatePill"] {
-            let banner = ViewSnapshot.find("UpdateBannerView", in: main.window) as? UpdateBannerView
-            if v == "open" || v == "close" { banner?.debugSetPill(open: v == "open"); return true }
-            CraLog.note("update pill \(v): \(banner?.debugPill ?? "no banner")")
+            CraLog.note("updated card \(label): \(rows) (height \(UpdatedCard.height(rows: u.updatedRows.count)))")
             return true
         }
         if let v = dict["bannerReady"] { SoftwareUpdater.shared.debugReady(v == "none" ? nil : v); return true }
