@@ -95,10 +95,10 @@ struct ShortcutPriorityTests {
     /// not half a second later (GitHub #2135).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/2135"))
     func useBothOffersWithinAFifthOfASecond() {
-        #expect(UseBothPresses.answerTime <= 0.2)
+        #expect(UseBothPresses.offerAfter <= 0.2)
         var presses = UseBothPresses()
         _ = presses.beforePage("toggleSidebar", at: 10)
-        let kept = presses.pageKept("toggleSidebar", pressedAt: 10, now: 10 + UseBothPresses.answerTime, offerTime: 4.85)
+        let kept = presses.pageKept("toggleSidebar", pressedAt: 10, now: 10 + UseBothPresses.offerAfter, offerTime: 4.85)
         #expect(kept)
     }
 

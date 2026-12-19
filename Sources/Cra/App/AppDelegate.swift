@@ -2650,11 +2650,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return menu.performKeyEquivalent(with: event)
     }
 
-    /// Use Both: a press the page hasn't handed back by UseBothPresses.answerTime was the page's. Cra
+    /// Use Both: a press the page hasn't handed back by UseBothPresses.offerAfter was the page's. Cra
     /// says so in the window it was pressed in, as Arc's `webContentConsumedHotkey` toast does
     /// ("[⌘S] again to Hide Sidebar", with "Edit the shortcut ↗" under it, #2135), and takes the next press while it shows.
     private func watchUseBoth(_ action: KeyAction, pressedAt: TimeInterval, window: NSWindow?) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + UseBothPresses.answerTime) { [weak self, weak window] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + UseBothPresses.offerAfter) { [weak self, weak window] in
             guard let self else { return }
             let now = ProcessInfo.processInfo.systemUptime
             guard useBoth.pageKept(action.id, pressedAt: pressedAt, now: now, offerTime: ShinyToast.visibleFor) else { return }

@@ -66,19 +66,21 @@ public enum ShortcutPriority: String, CaseIterable, Codable, Hashable, Sendable 
 
 /// Use Both's memory between key presses (Arc's `promptAfterConsumedByWebView`, #374). The first press
 /// of a shortcut goes to the page. If the page leaves it, it comes back and Cra runs it as with Prefer
-/// Websites. If the page keeps it (nothing came back `answerTime` after the press), Cra says so with
+/// Websites. If the page keeps it (nothing came back `offerAfter` after the press), Cra says so with
 /// a toast ("Press ⌘W again to Close Tab"), and the next press of that shortcut while the offer stands
 /// is Cra's, taken before the page sees it.
 ///
 /// Chromium has no signal for a key the page used; a key it didn't use comes back through the delegate's
-/// handleUnhandledKeyEvent right after the renderer answers, so a press that hasn't come back by `answerTime`
+/// handleUnhandledKeyEvent right after the renderer answers, so a press that hasn't come back by `offerAfter`
 /// counts as kept. If a slow page's answer comes later after all, Cra still runs the shortcut then
 /// and drops the offer (`pageLeft`).
 public struct UseBothPresses: Equatable, Sendable {
-    /// How long a page has to hand a press back before Cra counts it as the page's. Chromium hands a key the
-    /// page left alone back as soon as the renderer has run its handlers, well inside this; Arc's toast comes
-    /// about as soon (#2135, was 0.5 s). A slower page's late answer still runs the shortcut (`pageLeft`).
-    public static let answerTime: TimeInterval = 0.2
+    /// How long a page has to hand a press back before Cra counts it as the page's (the Peek's Esc waits as long, #520).
+    public static let answerTime: TimeInterval = 0.5
+    /// When the toast offers the shortcut: Arc's comes about at once, Cra's came only after `answerTime` (#2135).
+    /// Chromium hands a key the page left alone back as soon as the renderer has run its handlers, well inside
+    /// this; a slower page's answer still runs the shortcut and takes the toast away (`pageLeft`).
+    public static let offerAfter: TimeInterval = 0.2
 
     struct Press: Equatable, Sendable {
         var action: String
@@ -123,7 +125,7 @@ public struct UseBothPresses: Equatable, Sendable {
         "again to " + action.trimmingCharacters(in: CharacterSet(charactersIn: "…"))
     }
 
-    /// `answerTime` after the press of `action` at `pressedAt`: true when the page kept it. Cra then
+    /// `offerAfter` after the press of `action` at `pressedAt`: true when the page kept it. Cra then
     /// offers the shortcut until `now + offerTime` (the toast's time on screen).
     public mutating func pageKept(_ action: String, pressedAt: TimeInterval, now: TimeInterval, offerTime: TimeInterval) -> Bool {
         guard let w = waiting, w == Press(action: action, time: pressedAt) else { return false }
