@@ -77,6 +77,9 @@ enum ArcMenuMotion {
     /// `tip` is the tail's tip in the (flipped) view's coordinates.
     static func animate(_ view: NSView, tip: CGPoint, opening: Bool, delegate: CAAnimationDelegate?) {
         guard let layer = view.layer else { return }
+        // Each menu fills a borderless window. Its transform is applied in the window’s
+        // upward-growing coordinates, while the menu draws its tail in a flipped view.
+        let tip = view.convert(tip, to: nil)
         let x = tip.x - view.bounds.width * layer.anchorPoint.x
         let y = tip.y - view.bounds.height * layer.anchorPoint.y
         var small = CATransform3DMakeTranslation(x, y, 0)
