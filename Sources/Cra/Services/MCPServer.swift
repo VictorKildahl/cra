@@ -572,11 +572,12 @@ extension MCPServer {
                 let agentDisplayName = clientName == MCPCommandLine.clientName ? MCPCommandLine.pillName(agent: peer.agent) : MCPAgents.displayName(clientName)
                 let agentID = self.identities[client]
                 self.noteActivity(agent: agentDisplayName, agentID: agentID, session: owner.id, tool: name, arguments: arguments)
+                let peerIsOpen: () -> Bool = { MCPConnection.peerIsOpen(client) }
                 self.perform(name, arguments: arguments, owner: owner.id, agentName: agentDisplayName, canContinue: { [weak self] in
                     self?.enabled == true && self?.generation == session && self?.stoppedSessions.contains(owner.id) == false
                         && reply.isPending && !reply.isCancelled
-                        && (!MCPProtocol.inputTools.contains(name) || MCPConnection.peerIsOpen(client))
-                }, completion: { result in
+                        && (!MCPProtocol.requiresOpenPeer(name) || peerIsOpen())
+                }, peerIsOpen: peerIsOpen, completion: { result in
                     completion(Self.withHeaderNotice(result, owner: owner.id))
                 })
             }) { data in
@@ -932,7 +933,7 @@ extension MCPServer {
     }
 
     private func perform(_ name: String, arguments: [String: Any], owner: UUID, agentName: String? = nil, canContinue: @escaping () -> Bool,
-                         woke: Bool = false, completion: @escaping ([String: Any]) -> Void) {
+                         peerIsOpen: @escaping () -> Bool = { true }, woke: Bool = false, completion: @escaping ([String: Any]) -> Void) {
         func reject(_ code: MCPInputOutcome.Failure, _ message: String) {
             completion(MCPInputOutcome.rejected(MCPProtocol.content(message, failed: true), for: name, code: code))
         }
@@ -967,7 +968,7 @@ extension MCPServer {
         guard handoffs.allowsPageTool(tabID: id) else {
             reject(.tabUnavailable, "Tab is handed off to the user. Use tab_handoff to inspect status or resume."); return
         }
-        if name == "page_batch" { batch(id, arguments, owner: owner, canContinue: canContinue, completion: completion); return }
+        if name == "page_batch" { batch(id, arguments, owner: owner, canContinue: canContinue, peerIsOpen: peerIsOpen, completion: completion); return }
         if name == "tab_move" || name == "tab_update" {
             guard agentTabs[id] == nil else { completion(MCPProtocol.content("Windowless pages aren't in the sidebar.", failed: true)); return }
             name == "tab_move" ? tabMove(id, arguments, completion: completion) : tabUpdate(id, arguments, completion: completion)
@@ -1014,7 +1015,7 @@ extension MCPServer {
                 guard let self, !woke, loaded(), canContinue() else {
                     reject(.pageUnavailable, "The tab was asleep and is still loading. Try again in a moment."); return
                 }
-                self.perform(name, arguments: arguments, owner: owner, canContinue: canContinue, woke: true, completion: completion)
+                self.perform(name, arguments: arguments, owner: owner, canContinue: canContinue, peerIsOpen: peerIsOpen, woke: true, completion: completion)
             }
             return
         }
@@ -2246,15 +2247,19 @@ extension MCPServer {
 
     /// page_batch: the steps one after another on this tab, each through perform() as if called
     /// alone (its own checks and lease); the first failure stops the rest.
-    private func batch(_ id: UUID, _ arguments: [String: Any], owner: UUID, canContinue: @escaping () -> Bool, completion: @escaping ([String: Any]) -> Void) {
+    private func batch(_ id: UUID, _ arguments: [String: Any], owner: UUID, canContinue: @escaping () -> Bool,
+                       peerIsOpen: @escaping () -> Bool = { true }, completion: @escaping ([String: Any]) -> Void) {
         let steps = arguments["steps"] as? [[String: Any]] ?? []
         Task { @MainActor in
             let result = await MCPBatch.run(steps, on: id, compact: arguments["compact"] as? Bool == true, disabledTools: { self.settings.disabledTools }, canContinue: canContinue) { tool, stepArguments in
                 if let agent = self.workingState.agentName(for: owner) {
                     self.noteActivity(agent: agent, agentID: self.workingState.agentID(for: owner), session: owner, tool: tool, arguments: stepArguments)
                 }
+                let stepCanContinue: () -> Bool = {
+                    canContinue() && (!MCPProtocol.requiresOpenPeer(tool) || peerIsOpen())
+                }
                 return await withCheckedContinuation { continuation in
-                    self.perform(tool, arguments: stepArguments, owner: owner, canContinue: canContinue) { continuation.resume(returning: $0) }
+                    self.perform(tool, arguments: stepArguments, owner: owner, canContinue: stepCanContinue, peerIsOpen: peerIsOpen) { continuation.resume(returning: $0) }
                 }
             }
             completion(result)

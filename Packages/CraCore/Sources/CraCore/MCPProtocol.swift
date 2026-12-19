@@ -31,6 +31,17 @@ public enum MCPProtocol {
     public static let oversizeMessage = "The message is over 1 MB, more than Cra reads at once, so nothing in it ran. Send long text in parts."
     public static let version = "2025-11-25"
     public static let inputTools: Set<String> = ["page_click", "page_type", "page_fill", "page_press", "page_hover", "page_scroll", "page_select", "page_drag", "page_upload"]
+    public static let waitDefaultTimeoutMs = 10_000
+    public static let waitTimeoutLimitMs = 30_000
+    public static let waitResponseTimeout: Double = 45
+
+    public static func clampedWaitTimeoutMs(_ requested: Int?) -> Int {
+        min(waitTimeoutLimitMs, max(0, requested ?? waitDefaultTimeoutMs))
+    }
+
+    public static func requiresOpenPeer(_ name: String) -> Bool {
+        inputTools.contains(name) || name == "page_wait"
+    }
     public static let readTools: Set<String> = ["tabs_list", "tabs_search", "page_read", "page_snapshot", "page_wait", "page_screenshot", "download_status", "page_console", "page_network", "page_styles", "history_search"]
     /// Input tools whose result says what the action changed (MCPChanges), unless changes=false.
     public static let changeTools: Set<String> = ["page_click", "page_type", "page_fill", "page_press", "page_select", "page_drag", "page_upload"]
@@ -79,7 +90,7 @@ public enum MCPProtocol {
         tool("page_snapshot", "Read the page's accessibility tree, including same-site iframes and open shadow roots, with stable element refs. Refs never retarget another node. On big pages pass rootRef or CSS selector (mutually exclusive; restrict to a known element and its descendants), viewport=true (only rows whose layout box intersects the current viewport, filtered before offset and limits; does not scroll, change focus, or guarantee unoccluded visibility or clickability), interactive=true (only controls and headings), query (case-insensitive words; every word must appear in the element's name or equal its role), maxElements (1-600, default 600), offset (continue from nextOffset; page changes can shift offsets), or compact=true (row arrays with top-level columns). Every response includes snapshotId; pass it back as since on the next call with the same scope to receive unchanged: true, a minimal delta (added, changed, removed, reordered), or a full snapshot with diffFallback. Omits editable values; labels may still contain user data. Prefer refs for input; for cross-site iframes, canvas or anything without a ref, use page_screenshot and x/y.", ["tabId": "string", "rootRef": "string", "selector": "string", "interactive": "boolean", "query": "string", "offset": "integer", "maxElements": "integer", "compact": "boolean", "viewport": "boolean", "since": "string"], ["tabId"]),
         tool("page_navigate", "Navigate an existing tab using its signed-in profile. captureNetwork=true starts network capture before navigating if not already capturing (default false preserves current capture state). Acknowledges the request; use page_wait to verify loading.", ["tabId": "string", "url": "string", "captureNetwork": "boolean"], ["tabId", "url"]),
         tool("page_history", "Go back, forward or reload. action must be back, forward or reload. Then use page_wait.", ["tabId": "string", "action": "string"], ["tabId", "action"]),
-        tool("page_wait", "Wait up to 10 seconds for readyState complete, optionally exact url, title substring, body text, notText (absent body text) and a CSS target state visible/hidden/attached/detached/actionable. actionable requires one enabled, visible match hittable in the current viewport without scrolling. All supplied conditions must hold. No action is retried.", ["tabId": "string", "selector": "string", "state": "string", "text": "string", "notText": "string", "title": "string", "url": "string", "timeoutMs": "integer"], ["tabId"]),
+        tool("page_wait", "Wait up to 30 seconds (default 10) for readyState complete, optionally exact url or urlPrefix, title substring, body text, notText (absent body text) and a CSS target state visible/hidden/attached/detached/actionable. actionable requires one enabled, visible match hittable in the current viewport without scrolling. All supplied conditions must hold. No action is retried.", ["tabId": "string", "selector": "string", "state": "string", "text": "string", "notText": "string", "title": "string", "url": "string", "urlPrefix": "string", "timeoutMs": "integer"], ["tabId"]),
         tool("page_screenshot", "Capture the visible viewport as a JPEG (max 1280px), hidden tabs included, with x/y coordinate mapping for page_click, page_hover, page_scroll, page_upload and page_drag and no disk write. Optional fullPage captures the whole document; ref (including same-site iframes and open shadow roots) or selector captures one element; format chooses jpeg or png. By default images come back inline at most 1280px on their longest side; nativeResolution=true opts into unscaled native backing pixels (defaulting format to png, bounded by 16,384 px / 16 MP). Pass saveToFile=true to write the image to a new private file in this profile's mcp-exports folder and return path, bytes, width, height and coordinates instead of an inline base64 payload (bypasses the 750 KB inline limit, up to 32 MiB, useful for full-viewport Retina PNG visual QA). Only viewport screenshots update x/y coordinates.", ["tabId": "string", "fullPage": "boolean", "ref": "string", "selector": "string", "format": "string", "nativeResolution": "boolean", "saveToFile": "boolean"], ["tabId"]),
         tool("page_pdf", "Print the page to a new private PDF in this profile's mcp-exports folder. Returns path and size. Never overwrites an existing file.", ["tabId": "string"], ["tabId"]),
         tool("page_evaluate", "Evaluate JavaScript for inspection or advanced scripting. Use native input tools for interactions, never JS clicks or value assignment.", ["tabId": "string", "expression": "string"], ["tabId", "expression"]),
@@ -129,6 +140,9 @@ public enum MCPProtocol {
         fields["rootRef"]?["description"] = "Stable element ref from an earlier page_snapshot in this tab and document; restricts the snapshot to that node and its descendants."
         if name == "page_wait" {
             fields["selector"]?["description"] = "CSS selector in the main document. Only state=\"actionable\" requires a unique match; visible, hidden, attached and detached check the first match."
+            fields["url"]?["description"] = "Exact URL (location.href) to wait for. Mutually exclusive with urlPrefix."
+            fields["urlPrefix"]?["description"] = "URL prefix (location.href.startsWith) to wait for. Mutually exclusive with url."
+            fields["timeoutMs"]?["description"] = "Maximum wait duration in milliseconds (0-\(waitTimeoutLimitMs), default \(waitDefaultTimeoutMs))."
         } else {
             fields["selector"]?["description"] = "CSS selector matching one element of the main document."
         }
@@ -256,7 +270,7 @@ public enum MCPProtocol {
         fields["clean"]?["description"] = "Open the windowless page in an empty profile of this connection's own instead of a space's."
         fields["reset"]?["description"] = "Go back to the standard 1280x800 viewport and the browser's color scheme."
         fields["clickCount"]?["minimum"] = 1; fields["clickCount"]?["maximum"] = 3
-        fields["timeoutMs"]?["minimum"] = 0; fields["timeoutMs"]?["maximum"] = 10000
+        fields["timeoutMs"]?["minimum"] = 0; fields["timeoutMs"]?["maximum"] = waitTimeoutLimitMs
         fields["dy"]?["minimum"] = -2000; fields["dy"]?["maximum"] = 2000
         fields["dx"]?["minimum"] = -2000; fields["dx"]?["maximum"] = 2000
         fields["offset"]?["minimum"] = 0; fields["offset"]?["maximum"] = 10_000_000
@@ -386,6 +400,8 @@ public enum MCPProtocol {
             if let notText = arguments["notText"] as? String, notText.isEmpty { return "notText must not be empty." }
             if let title = arguments["title"] as? String, title.isEmpty { return "title must not be empty." }
             if let url = arguments["url"] as? String, url.isEmpty { return "url must not be empty." }
+            if let urlPrefix = arguments["urlPrefix"] as? String, urlPrefix.isEmpty { return "urlPrefix must not be empty." }
+            if arguments["url"] != nil && arguments["urlPrefix"] != nil { return "Give one URL condition: url or urlPrefix." }
         }
         if name == "page_console" {
             if arguments["id"] != nil,
@@ -505,6 +521,7 @@ public enum MCPProtocol {
             let arguments = params?["arguments"] as? [String: Any] ?? [:]
             return MCPScreenshot.parse(arguments)?.isExtended == true ? 120 : 20
         }
+        if name == "page_wait" { return waitResponseTimeout }
         return name == "page_batch" ? 600 : inputTools.contains(name) || name == "page_pdf" ? 120 : 20
     }
 
