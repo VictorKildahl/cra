@@ -312,7 +312,9 @@ dropped row shows at once where its gap was (`SidebarDragGap`, scenario sidebar-
 group's card as drawn, a drop that the rows would put outside it goes into it, at the end nearer the pointer, the
 innermost card first, as Dia's box takes it. So the gap opens in the folder or group as soon as the pointer is on its
 card, from below and from above, and stays while the pointer moves on the card (Dia 1.60.1, measured 10 Dec 2026;
-`SidebarDragGap.keep`, scenario sidebar-drag-gap-group-edges). The floating row is Dia's:
+`SidebarDragGap.keep`, scenario sidebar-drag-gap-group-edges). Between two consecutive open cards as drawn, a drop
+opens a gap between them at their parent's level rather than falling into either folder or the end of the list
+(#2051; `SidebarDragGap.between`, scenario sidebar-drag-gap-between-cards). The floating row is Dia's:
 the row in the open tab's look, or a folder's box in its color, 83 % opaque, its middle 9 pt above the pointer, 38 pt
 high, 2 pt more than the row's own fill, and in the width and indent of the level where it will land, so it narrows
 over an open folder's card and widens again past it. It does so in the list under the pointer, also when the drag goes
