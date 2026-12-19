@@ -217,7 +217,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `tab_show` | Select a tab in its window; `activate=true` also brings Cra forward |
 | `tab_close` | Close a today tab or this connection's own split pane |
 | `page_read` | Visible text in pages of up to 20,000 UTF-16 units, and up to 50 links; optional `selector` scopes to one renderable HTML container; with `ref`, only text added since first touching a field |
-| `page_snapshot` | Accessibility tree with stable refs, including same-site iframes and open shadow roots; `rootRef` or `selector`, `viewport`, `interactive` and `query` narrow it, `maxElements` caps elements per page (1–600), and `offset`/`nextOffset` paginate matching elements |
+| `page_snapshot` | Accessibility tree with stable refs, including same-site iframes and open shadow roots; `rootRef` or `selector`, `viewport`, `interactive` and `query` narrow it, `maxElements` caps elements per page (1–600), `offset`/`nextOffset` paginate matching elements, and `since` diffs against a returned `snapshotId` |
 | `page_screenshot` | Screenshot of any tab, hidden ones included: viewport JPEG (at most 1280 px, with its size for x/y) by default, or `fullPage`, `ref`/`selector`, `format` (`jpeg`/`png`), opt-in `nativeResolution=true` (unscaled backing pixels, PNG by default, bounded by 16,384 px / 16 MP), and opt-in `saveToFile=true` (writes a private file in `mcp-exports` up to 32 MiB, bypassing the inline payload limit for full-viewport Retina PNG visual QA); without `saveToFile=true`, nothing is written to disk |
 | `page_navigate`, `page_history`, `page_wait` | Navigate (optionally starting `captureNetwork`), back/forward/reload, wait for a URL, title, text (or its absence) or element state |
 | `page_click` | Click a ref, selector or x/y; `button` left/right/middle, `clickCount` 1–3, `modifiers` |
@@ -268,6 +268,24 @@ the first omitted match. Offsets count matching elements from zero. Each call re
 so inserts and removals can shift the results. An offset past the end returns an empty `elements`
 list and a hint to restart. If even the first match cannot fit, there is no `nextOffset`.
 Refs work for nodes in open shadow roots and in iframes from the same site as the page.
+
+Every `page_snapshot` response returns a monotonic `snapshotId` (`s-<prefix>-<seq>`). Pass it back
+as `since` on a later call for the same tab and scope (excluding `compact`, so default and
+`compact=true` share the same cursor and identical snapshots reuse the same `snapshotId`):
+
+- If nothing changed, the reply returns `unchanged: true` and keeps the same `snapshotId`, omitting
+  `elements` and `notes`.
+- If a small part changed, the reply returns a delta with `added`, `changed` (each row includes a
+  `previous` map of only the changed fields, with `null` for newly added attributes), `removed`, and
+  `reordered: true` when surviving elements changed order, omitting `elements` and `notes`.
+- Otherwise, the reply falls back to a full snapshot with `diffFallback` set to `navigated`,
+  `expired` (unknown, cross-tab, or evicted from the 6-entry / 256 KiB per-tab LRU ring buffer),
+  `scope_mismatch`, `truncated`, or `changed_too_much` (more than 40% changed units, a pure reorder,
+  or delta bytes at least 50% of the full snapshot).
+
+```sh
+cra page_snapshot tabId=<id> since=s-a1b2c3d4-1
+```
 
 Pass `rootRef` to restrict `page_snapshot` to a known node and its descendants before applying
 `interactive`, `query`, `offset`, and the element/byte budget (same-site iframes, open shadow roots,
