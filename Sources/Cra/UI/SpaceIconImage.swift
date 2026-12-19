@@ -17,7 +17,12 @@ enum SpaceIconImage {
     private static let normalizedCache = NSCache<NSData, NSImage>()
     private static let duotoneCache = NSCache<DuotoneKey, NSImage>()
     private static let normalizedSymbolCache = NSCache<NSString, NSImage>()
-    private static var emojiMetricsCache: [String: SpaceIconSize.ContentMetrics] = [:]
+    private final class EmojiMetricsBox: NSObject {
+        let value: SpaceIconSize.ContentMetrics
+        init(_ value: SpaceIconSize.ContentMetrics) { self.value = value }
+    }
+
+    private static let emojiMetricsCache = NSCache<NSString, EmojiMetricsBox>()
 
     private final class DuotoneKey: NSObject {
         let data: Data
@@ -230,8 +235,8 @@ enum SpaceIconImage {
         guard !emoji.isEmpty else { return target }
         let sampleFont: CGFloat = 32
         let metrics: SpaceIconSize.ContentMetrics?
-        if let hit = emojiMetricsCache[emoji] {
-            metrics = hit
+        if let hit = emojiMetricsCache.object(forKey: emoji as NSString) {
+            metrics = hit.value
         } else {
             let canvas = 64
             var rgba = [UInt8](repeating: 0, count: canvas * canvas * 4)
@@ -249,7 +254,7 @@ enum SpaceIconImage {
                 return true
             }
             metrics = drawn ? SpaceIconSize.contentMetrics(rgba: rgba, width: canvas, height: canvas) : nil
-            if let metrics { emojiMetricsCache[emoji] = metrics }
+            if let metrics { emojiMetricsCache.setObject(EmojiMetricsBox(metrics), forKey: emoji as NSString) }
         }
         guard let metrics else { return target }
         return SpaceIconSize.emojiFontSize(target: target, sampleFontSize: sampleFont, metrics: metrics)
@@ -370,7 +375,7 @@ enum SpaceIconImage {
     }
 
     /// Choose Image…: a sheet-less open panel; `completion` gets the bytes, or nothing on cancel.
-    static func choose(completion: @escaping (Data) -> Void) {
+    static func choose(completion: @escaping (Data) -> Void, onFailure: (() -> Void)? = nil) {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = contentTypes
         panel.allowsMultipleSelection = false
@@ -378,6 +383,11 @@ enum SpaceIconImage {
         panel.message = "Choose a PNG or SVG for this space's icon"
         panel.prompt = "Choose"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        if let data = normalized(from: url) { completion(data) } else { NSSound.beep() }
+        if let data = normalized(from: url) {
+            completion(data)
+        } else {
+            onFailure?()
+            NSSound.beep()
+        }
     }
 }

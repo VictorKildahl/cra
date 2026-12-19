@@ -3,8 +3,8 @@ import SwiftUI
 
 /// The space icon picker: Emoji, Icon (every SF Symbol, Arc's 56 first), and Image (a PNG or SVG with a live
 /// Closed/Open dock preview). Opens in an `NSPopover` anchored to the icon; when `palette` is supplied (Change
-/// Space Icon…), it uses a slightly roomier 288 × 300 pt popover and paints the Image studio stage in the space's
-/// own palette.
+/// Space Icon…), it uses a slightly roomier 288 × 272 pt popover and paints the Image studio stage in the window's
+/// active space palette.
 struct SpaceIconPicker: View {
     let current: String
     let currentSymbol: String?
@@ -772,7 +772,6 @@ struct SpaceImageTab: View {
                                                   normalized: normalizeSize) {
                 Image(nsImage: image)
                     .foregroundStyle(stageInk)
-                    .saturation(open ? 1 : 0.2)
                     .opacity(open ? 1 : 0.45)
                     .frame(width: 32, height: 32)
             }
@@ -865,7 +864,7 @@ struct SpaceImageTab: View {
     private func chooseImage() {
         failed = false
         onChoosing?(true)
-        SpaceIconImage.choose(completion: onPick)
+        SpaceIconImage.choose(completion: onPick, onFailure: { failed = true })
         onChoosing?(false)
     }
 
