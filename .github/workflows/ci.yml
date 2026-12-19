@@ -45,7 +45,10 @@ jobs:
       - name: Files changed
         id: diff
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          # A pull request's run checks out the PR merged into main as it is now (refs/pull/<n>/merge): its first
+          # parent is that main. pull_request.base.sha is main when the PR was opened or last pushed, so main's own
+          # commits since then counted as the PR's (#2112 ran a Home Page scenario it never touched, 19 Dec 2026).
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
         run: |
           all() { echo "app=true"; echo "ios=true"; echo "arch=true"; echo "mcp=true"; echo "scenarios="; }
           if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
@@ -166,7 +169,7 @@ jobs:
         if: github.event_name == 'pull_request' || github.event.before != '0000000000000000000000000000000000000000'
         run: |
           set -o pipefail
-          scripts/coverage.py --base "${{ github.event.pull_request.base.sha || github.event.before }}" | tee coverage.md
+          scripts/coverage.py --base "${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}" | tee coverage.md
 
       # A new branch's first push has no base to measure changed lines against.
       - name: CraCore and harnesses
@@ -408,7 +411,18 @@ jobs:
         timeout-minutes: 5
         env:
           CRA_BUDGETS: report
-        run: scripts/scenario.sh sleep-tabs
+        run: scripts/scenario.sh sleep-tabs 2>&1 | tee build/scenario.out
+
+      # Budgets on a debug build stay notes, but a crash doesn't: engine -4 (pinned 67051cb13, 19 Dec 2026) crashed Cra
+      # at launch on these slower runners (a bookmarks CHECK when the sidebar's tree beat the bookmarks file) on every
+      # main commit for an hour while CI stayed green.
+      - name: Cra didn't crash
+        if: always() && github.event_name != 'pull_request'
+        run: |
+          if [ -f build/scenario.out ] && grep -E "Cra ended on signal|crash report" build/scenario.out; then
+            echo "::error::Cra crashed in the Scenario step on this build (the lines above; crash reports in scenario-logs)"
+            exit 1
+          fi
 
       # What a contributor often can't run on their Mac, on the pull request's own build: the scenarios it adds or edits
       # (no engine there) and, for MCP code, the real-app MCP suites. On 19 Dec 2026 six contributor PRs reached review

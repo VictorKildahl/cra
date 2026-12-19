@@ -313,9 +313,14 @@ extension BlockLists {
             let user = DesktopHidingRules.read(personalText, address: "", fetched: .distantPast)
             let sources = lists + [user]
             let lines = sources.flatMap(\.networkRules)
-            let useNetwork = ChromiumFilterLists.available && !lines.isEmpty
-            let hosts = useNetwork ? CustomBlocklist.merged([base] + sources.map(\.plainDomains)) : []
-            let candidate = AcceptedFilters(domains: CustomBlocklist.merged([base] + sources.map(\.domains)),
+            let mergedDomains = CustomBlocklist.merged([base] + sources.map(\.domains))
+            let hosts = ChromiumFilterLists.available ? (lines.isEmpty ? mergedDomains : CustomBlocklist.merged([base] + sources.map(\.plainDomains))) : []
+            let useNetwork = ChromiumFilterLists.available && (!lines.isEmpty || !hosts.isEmpty)
+            // Arm CraContentBlocker before compiling DNR/WebKit/scriptlet rules so bundled domains block during slow launches.
+            if !Self.chromiumOwnsDomains && lines.isEmpty && !mergedDomains.isEmpty {
+                Self.setNativeDomains(mergedDomains)
+            }
+            let candidate = AcceptedFilters(domains: mergedDomains,
                                             hiding: adRegions + builtInPageRules + sources.flatMap(\.hidingRules),
                                             rules: useNetwork ? DesktopNetworkRules.compile(domains: hosts, lines: lines) : [])
             // WebKit pages get the same network rules as content-blocker lists (WebKitContentBlocking). Chromium's

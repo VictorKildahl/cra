@@ -196,6 +196,11 @@ extension AppDelegate {
             CraLog.note("home page \(label): \(main.debugHomePage)")
             return true
         }
+        // homeSiteHover=<label> (#2110): "home site hover <label>: host@x,y=0|1 …", which of the page's sites show hover.
+        if let label = dict["homeSiteHover"] {
+            CraLog.note("home site hover \(label): \(main.debugHomeSiteHover)")
+            return true
+        }
         // commandPanelShown=<label>: whether the bar's panel is on screen, whatever the bar thinks (home-page-switch-to-
         // command-bar: it stayed over the page after a pick).
         if let label = dict["commandPanelShown"] {

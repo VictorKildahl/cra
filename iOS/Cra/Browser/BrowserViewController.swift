@@ -551,7 +551,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             let opensTo = self.opensTo
             let screen = { (hasSpaces: Bool) in
                 opensTo.screen(opensKeyboard: self.settings.value.opensKeyboardOnLaunch, skipsSearch: LaunchOptions.skipsSearch,
-                               hasTab: self.store.selected != nil, hasSpaces: hasSpaces)
+                               hasTab: self.store.selected != nil, hasSpaces: hasSpaces, openedLink: self.launchedWithLink)
             }
             if opensTo == .spaces {
                 SyncedSidebar.hasSpaces { [weak self] has in
@@ -583,6 +583,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     }
 
     var didOfferSearchOnLaunch = false
+    /// Cra was launched with a link from another app, already open: the launch shows its page (#2119).
+    var launchedWithLink = false
     /// App Settings ▸ Open To, or a test's `-CraOpenTo`.
     var opensTo: MobileOpenTo { LaunchOptions.opensTo ?? settings.value.opensTo }
     /// The tabs started from the Mac's Spaces sheet: the Space each goes back to, and which are the Mac's own.

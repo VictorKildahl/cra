@@ -1,0 +1,6 @@
+#2108  Packages/CraCore/Tests/CraCoreTests/YabHistoryFileTests.swift::aFileThatIsNoListGivesNothing  9f2115907f80
+#2108  Packages/CraCore/Tests/CraCoreTests/YabHistoryFileTests.swift::aPageKeepsItsAddressTitleCountAndTime  e7aff4e6a2cf
+#2108  Packages/CraCore/Tests/CraCoreTests/YabHistoryFileTests.swift::theFileItIsWrittenToIsTheOneTheEngineReads  cc3cb9016263
+#2108  Packages/CraCore/Tests/CraCoreTests/YabHistoryFileTests.swift::whatHistoryCantHoldIsLeftOut  1e82f9cc95cb
+#2108  Tests/Scenarios/yab-import-own-history.scenario  b9f08b46417f
+#2108  Tests/StoreTests.swift::yabOwnHistoryIsCopiedForTheEngine  08e2088d758a
