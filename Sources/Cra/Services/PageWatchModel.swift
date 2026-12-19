@@ -3,8 +3,8 @@ import Foundation
 import FoundationModels
 #endif
 
-/// Notify Me's calls to the Mac's own model, one fresh session per call, each with its own small @Generable answer.
-/// Nothing leaves the Mac. Which calls a check makes, and what their answers decide, is CraCore's
+/// Notify Me's calls to the selected Max provider, one fresh session per call, each with its own small @Generable answer.
+/// Which calls a check makes, and what their answers decide, is CraCore's
 /// (`PageWatchJudging`); the test model (CRA_TIDY_FAKE_MODEL=1) is `PageWatchModelCalls.fixture`, chosen by the app's
 /// wiring.
 @MainActor
@@ -43,7 +43,8 @@ enum PageWatchModel {
         #if canImport(FoundationModels)
         if #available(macOS 26.4, *) {
             return { stage, instructions, prompt in
-                switch stage {
+                if MaxProvider.external { return (instructions.utf8.count + prompt.utf8.count + 2) / 3 + 256 }
+                return switch stage {
                 case .condition: try await count(PageWatchGeneratedCondition.self, instructions, prompt)
                 case .question: try await count(PageWatchGeneratedQuestion.self, instructions, prompt)
                 case .amounts: try await count(PageWatchGeneratedAmounts.self, instructions, prompt)
@@ -63,6 +64,10 @@ enum PageWatchModel {
                                                           _ value: (Answer) -> Value) async -> PageWatchReply<Value> {
         do {
             try Task.checkCancellation()
+            if MaxProvider.external {
+                let a = try await MaxProvider.answer(type, request.fitted.instructions, request.fitted.prompt)
+                return .answer(value(a))
+            }
             let session = LanguageModelSession(instructions: request.fitted.instructions)
             let result = try await session.respond(to: request.fitted.prompt, generating: Answer.self, options: options)
             return .answer(value(result.content))

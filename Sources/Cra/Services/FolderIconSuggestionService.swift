@@ -4,7 +4,7 @@ import Observation
 import FoundationModels
 #endif
 
-/// The Apple Intelligence row of one open picker: asking while the model thinks, then the symbols it picked, or none.
+/// The Max suggestions row of one open picker: asking while the model thinks, then the symbols it picked, or none.
 @MainActor
 @Observable
 final class FolderIconSuggestions {
@@ -26,12 +26,12 @@ final class FolderIconSuggestions {
     }
 }
 
-/// More folder icons' Apple Intelligence row (FolderIconSuggestion decides): asked for when a folder's or a group's
-/// icon picker opens, with the switch on and Apple Intelligence there. Two short calls to the Mac's own model, each in
+/// More folder icons' Max suggestions row (FolderIconSuggestion decides): asked for when a folder's or a group's
+/// icon picker opens, with the switch on and Max available. Two short calls to the selected Max provider, each in
 /// a fresh session: the folder's name and tab titles become keywords, the SF Symbols search turns them into candidates,
 /// and the model picks among those only. A folder asked about keeps its row while its name and titles stay the same, so
 /// opening the picker again asks nothing; a failure, a timeout or no candidate gives no row, and the next opening asks
-/// again. Folders in an incognito window are left alone, as Tidy Tabs leaves them. Nothing leaves the Mac.
+/// again. Folders in an incognito window are left alone, as Tidy Tabs leaves them.
 @MainActor
 final class FolderIconSuggestionService {
     static let shared = FolderIconSuggestionService()
@@ -147,13 +147,17 @@ final class FolderIconSuggestionService {
     }
 }
 
-/// The calls to the Mac's own model, one fresh session each, with an answer whose schema the folder's call builds.
+/// The calls to the selected Max provider, one fresh session each, with an answer whose schema the folder's call builds.
 @MainActor
 enum FolderIconSuggestionModel {
     static func keywords(_ input: FolderIconSuggestion.Input) async throws -> [String] {
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *) {
             try Task.checkCancellation()
+            if MaxProvider.external {
+                let a = try await MaxProvider.content(FolderIconSuggestionAnswer.keywords(), FolderIconSuggestion.keywordInstructions, FolderIconSuggestion.keywordPrompt(input))
+                return try a.value([String].self, forProperty: "keywords")
+            }
             let session = LanguageModelSession(instructions: FolderIconSuggestion.keywordInstructions)
             let result = try await session.respond(to: FolderIconSuggestion.keywordPrompt(input),
                                                    schema: FolderIconSuggestionAnswer.keywords(),
@@ -168,6 +172,10 @@ enum FolderIconSuggestionModel {
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *) {
             try Task.checkCancellation()
+            if MaxProvider.external {
+                let a = try await MaxProvider.content(FolderIconSuggestionAnswer.symbols(candidates), FolderIconSuggestion.pickInstructions, FolderIconSuggestion.pickPrompt(input, candidates: candidates))
+                return try a.value([String].self, forProperty: "symbols")
+            }
             let session = LanguageModelSession(instructions: FolderIconSuggestion.pickInstructions)
             let result = try await session.respond(to: FolderIconSuggestion.pickPrompt(input, candidates: candidates),
                                                    schema: FolderIconSuggestionAnswer.symbols(candidates),

@@ -6,10 +6,10 @@ import Observation
 import FoundationModels
 #endif
 
-/// Arc Max's Instant Links (#407) on the Mac's own Apple Intelligence model: Shift-Return on a
+/// Arc Max's Instant Links (#407) on the selected Max provider: Shift-Return on a
 /// search in ⌘T turns the typed phrase into a plan (CraCore InstantLinks), searches Google in a
 /// page nobody sees and opens the top results as tabs, a split or a folder. The sidebar shows a row
-/// at the top of Today meanwhile. Only the queries leave the Mac, to the search engine.
+/// at the top of Today meanwhile.
 @MainActor @Observable
 final class InstantLinksService {
     private init() {}
@@ -71,7 +71,7 @@ extension InstantLinksService {
     /// its error. Changed by the same `cra://debug` key.
     static var failsOnPurpose = ProcessInfo.processInfo.environment["CRA_INSTANT_LINKS_FAIL"] == "1"
 
-    /// Settings ▸ Max ▸ Instant Links is on, and Apple Intelligence can answer.
+    /// Settings ▸ Max ▸ Instant Links is on, and the selected provider can answer.
     func isAvailable(_ store: SidebarStore) -> Bool {
         store.settings.instantLinks && (TidyTabsService.fakeModel || TidyTabsService.shared.modelAvailable)
     }
@@ -81,7 +81,7 @@ extension InstantLinksService {
     func prewarm(_ store: SidebarStore) {
         guard isAvailable(store), !TidyTabsService.fakeModel else { return }
         #if canImport(FoundationModels)
-        if #available(macOS 26.0, *), warmSession == nil {
+        if #available(macOS 26.0, *), warmSession == nil, !MaxProvider.external {
             let session = LanguageModelSession(instructions: InstantLinks.instructions)
             session.prewarm()
             warmSession = session
@@ -199,12 +199,16 @@ extension InstantLinksService {
         }
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *) {
-            let session = (warmSession as? LanguageModelSession) ?? LanguageModelSession(instructions: InstantLinks.instructions)
-            warmSession = nil
             do {
-                let answer = try await session.respond(to: phrase, generating: InstantLinksAnswer.self,
-                                                       options: GenerationOptions(sampling: .greedy, maximumResponseTokens: 300))
-                let a = answer.content
+                let a: InstantLinksAnswer
+                if MaxProvider.external {
+                    a = try await MaxProvider.answer(InstantLinksAnswer.self, InstantLinks.instructions, phrase)
+                } else {
+                    let session = (warmSession as? LanguageModelSession) ?? LanguageModelSession(instructions: InstantLinks.instructions)
+                    warmSession = nil
+                    a = try await session.respond(to: phrase, generating: InstantLinksAnswer.self,
+                                                  options: GenerationOptions(sampling: .greedy, maximumResponseTokens: 300)).content
+                }
                 let format: InstantLinks.Format = switch a.format {
                 case .tab: .tab
                 case .folder: .folder

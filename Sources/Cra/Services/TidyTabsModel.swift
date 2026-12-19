@@ -3,7 +3,7 @@ import Foundation
 import FoundationModels
 #endif
 
-/// The feature's on-device adapter. Every attempt owns its fitted ID mapping and a fresh session.
+/// The feature's model adapter. Every attempt owns its fitted ID mapping and a fresh session.
 @MainActor
 enum TidyTabsModel {
     struct Answer {
@@ -39,6 +39,10 @@ enum TidyTabsModel {
     private static func nativeAttempt(_ initial: TidyTabs.Request) async throws -> Answer {
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *) {
+            if MaxProvider.external {
+                let a = try await MaxProvider.answer(TidyAnswer.self, TidyTabs.instructions, initial.prompt)
+                return Answer(request: initial, proposals: TidyTabs.proposals(a.assignments.map { ($0.tab, $0.group) }))
+            }
             let model = SystemLanguageModel.default
             guard model.availability == .available else { throw Failure.unavailable }
             var request = initial

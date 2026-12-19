@@ -7,9 +7,9 @@ import FoundationModels
 /// a tab goes to another site, it looks for a group that now first holds tabs from two or more sites. A moment later, so
 /// the new page's toolbar color and icon are in, the group's pages give the candidate colors: a tab whose page still
 /// loads, loaded behind and was not read for the toolbar yet, or whose reading has not come back or failed, gives its
-/// icon's, not its last page's toolbar color. With two or more, the Mac's Apple Intelligence model picks one from the
+/// icon's, not its last page's toolbar color. With two or more, the selected Max provider picks one from the
 /// tab titles, in one attempt, and the color is saved as the group's own, as a swatch saves it. Groups in an incognito
-/// window are left alone, as Tidy Tabs leaves them. Nothing leaves the Mac.
+/// window are left alone, as Tidy Tabs leaves them.
 @MainActor
 final class GroupAutoColorService {
     static let shared = GroupAutoColorService()
@@ -170,7 +170,7 @@ final class GroupAutoColorService {
     private static func fakeAnswer(_ candidates: [GroupColor]) -> String? { candidates.last?.rawValue }
 }
 
-/// The call to the Mac's own model: one fresh session per group, a one-field answer that can only be one of the group's
+/// The call to the selected Max provider: one fresh session per group, a one-field answer that can only be one of the group's
 /// candidates.
 @MainActor
 enum GroupAutoColorModel {
@@ -178,6 +178,10 @@ enum GroupAutoColorModel {
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *) {
             try Task.checkCancellation()
+            if MaxProvider.external {
+                let a = try await MaxProvider.content(GroupAutoColorAnswer.schema(candidates), GroupAutoColor.instructions, GroupAutoColor.prompt(titles: titles, candidates: candidates))
+                return try a.value(String.self, forProperty: "color")
+            }
             let session = LanguageModelSession(instructions: GroupAutoColor.instructions)
             let result = try await session.respond(to: GroupAutoColor.prompt(titles: titles, candidates: candidates),
                                                    schema: GroupAutoColorAnswer.schema(candidates),

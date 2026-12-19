@@ -96,6 +96,7 @@ if [ "${1:-}" != core ]; then
   suite "Store and importers" scripts/test-store.sh
   suite "Site icons" scripts/test-site-icons.sh
   suite "Tidy Downloads lifecycle" scripts/test-tidy-downloads.sh
+  suite "Max provider" scripts/test-max-provider.sh
   suite "Tidy Tabs model" scripts/test-tidy-tabs-model.sh
   suite "Tidy Tabs lifecycle" scripts/test-tidy-tabs.sh
   suite "DNS provider menu" scripts/test-dns-provider-menu.sh

@@ -3,7 +3,7 @@ import Foundation
 import FoundationModels
 #endif
 
-/// Tidy Tab Titles' call to the Mac's own model: one fresh session per title, Arc's answer
+/// Tidy Tab Titles' call to the selected Max provider: one fresh session per title, Arc's answer
 /// schema, and the context check before the request is sent. TidyTitlesService decides when to
 /// ask and what to do with the answer.
 @MainActor
@@ -12,6 +12,10 @@ enum TidyTitlesModel {
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *) {
             try Task.checkCancellation()
+            if MaxProvider.external {
+                let a = try await MaxProvider.answer(TidyTitleAnswer.self, instructions, prompt)
+                return TidyTitles.Answer(filtered: a.filtered, rewritten: a.rewritten)
+            }
             if #available(macOS 26.4, *) {
                 let model = SystemLanguageModel.default
                 let instructionTokens = try await model.tokenCount(for: Instructions(instructions))

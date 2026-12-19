@@ -5,7 +5,7 @@ import Observation
 import FoundationModels
 #endif
 
-/// Tidy Downloads on the Mac's Apple Intelligence model (Arc Max's renameDownloads): a finished
+/// Tidy Downloads on the selected Max provider (Arc Max's renameDownloads): a finished
 /// download gets a readable name from its file name, the tab it came from and the site, and the
 /// file on disk is renamed. The sidebar's card above the download bin says so ("Download renamed
 /// to:", Arc's SidebarBanner) with a way back; reverting says "Download name reverted!" in Cra's toast.
@@ -263,6 +263,10 @@ extension TidyDownloadsService {
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *) {
             do {
+                if MaxProvider.external {
+                    let a = try await MaxProvider.answer(TidyDownloadAnswer.self, TidyDownloads.instructions(for: request), TidyDownloads.prompt(request))
+                    return a.newName
+                }
                 let session = LanguageModelSession(instructions: TidyDownloads.instructions(for: request))
                 let r = try await session.respond(to: TidyDownloads.prompt(request), generating: TidyDownloadAnswer.self, options: GenerationOptions(sampling: .greedy))
                 return r.content.newName

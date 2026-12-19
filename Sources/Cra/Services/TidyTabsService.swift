@@ -5,10 +5,7 @@ import Observation
 import FoundationModels
 #endif
 
-/// Tidy Tabs on the Mac's own Apple Intelligence model (FoundationModels, macOS 26): free, and
-/// nothing leaves the Mac. Arc sent the same "id: title" list to its server (Arc Max). Without
-/// Apple Intelligence (an older macOS, a Mac that can't run it, or it is off) the Tidy button
-/// doesn't show at all. What the answer does to the sidebar is TidyTabs (CraCore) and the store.
+/// Tidy Tabs and the shared availability of the selected Max provider.
 @MainActor @Observable
 final class TidyTabsService {
     /// Read again when Cra comes to the front and while Settings shows it, so turning Apple
@@ -90,6 +87,18 @@ extension TidyTabsService {
     /// A failure keeps the request it sent: Arc hides Tidy after any run, even one that grouped nothing.
     private enum Outcome { case success(TidyTabsModel.Answer), failure(TidyTabs.Request) }
 
+    func changeProvider(to provider: MaxProvider) {
+        guard provider != MaxProvider.selected else { return }
+        cancelAll()
+        downloadsUnavailable()
+        previewsUnavailable()
+        titlesUnavailable()
+        notifyMeUnavailable()
+        status = .unavailable
+        UserDefaults.standard.set(provider.rawValue, forKey: MaxProvider.key)
+        refresh()
+    }
+
     func refresh() {
         let now = Self.currentStatus()
         // Invalidate synchronously even if the unavailable status was already cached.
@@ -125,6 +134,10 @@ extension TidyTabsService {
         case "ineligible": return Status(reason: .deviceNotEligible, hardware: .intel)
         case "not-offered": return Status(reason: .deviceNotEligible, hardware: .appleSilicon)
         default: break
+        }
+        if MaxProvider.external {
+            if #available(macOS 26.0, *) { return MaxProvider.selected.executable == nil ? .unavailable : .available }
+            return .needsNewerMacOS
         }
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *) {
