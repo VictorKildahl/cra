@@ -291,8 +291,9 @@ extension SidebarStore {
             group.leave()
         }
         group.enter()
-        loadQueue.async {
+        loadQueue.async { [sessionStart] in
             loadedRanking = rankingStore.load(or: { RankingData() })
+            CommandBarRanking.pruneExpiredSwitches(in: &loadedRanking, now: sessionStart)
             group.leave()
         }
         group.enter()
