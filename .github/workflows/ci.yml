@@ -45,7 +45,10 @@ jobs:
       - name: Files changed
         id: diff
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          # A pull request's run checks out the PR merged into main as it is now (refs/pull/<n>/merge): its first
+          # parent is that main. pull_request.base.sha is main when the PR was opened or last pushed, so main's own
+          # commits since then counted as the PR's (#2112 ran a Home Page scenario it never touched, 19 Dec 2026).
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
         run: |
           all() { echo "app=true"; echo "ios=true"; echo "arch=true"; echo "mcp=true"; echo "scenarios="; }
           if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
@@ -166,7 +169,7 @@ jobs:
         if: github.event_name == 'pull_request' || github.event.before != '0000000000000000000000000000000000000000'
         run: |
           set -o pipefail
-          scripts/coverage.py --base "${{ github.event.pull_request.base.sha || github.event.before }}" | tee coverage.md
+          scripts/coverage.py --base "${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}" | tee coverage.md
 
       # A new branch's first push has no base to measure changed lines against.
       - name: CraCore and harnesses

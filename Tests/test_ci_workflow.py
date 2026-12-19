@@ -137,5 +137,52 @@ class PullRequestChecksTests(unittest.TestCase):
         self.assertIn("mcp: ${{ steps.diff.outputs.mcp }}", ci)
 
 
+def pull_request_base(expression, stale_base):
+    """What a ci.yml `${{ … }}` base expression gives on a pull_request run. `github.event.pull_request.base.sha` is
+    main's tip when the PR was opened or last pushed (`stale_base`); a `github.event_name == 'pull_request' && '<ref>'`
+    branch gives that ref."""
+    first = expression.split("||")[0]
+    if "github.event.pull_request.base.sha" in first:
+        return stale_base
+    match = re.search(r"github\.event_name == 'pull_request' && '([^']+)'", first)
+    return match.group(1) if match else None
+
+
+class PullRequestBaseTests(unittest.TestCase):
+    """CI checks out the PR merged into main as main is now. Measured from `pull_request.base.sha`, main's own commits
+    since the PR was opened counted as the PR's: #2112 (19 Dec 2026) ran home-page-site-hover, changed on main by
+    32ac86b78 after the PR's base, and the coverage gate measured main's lines as the PR's."""
+
+    def git(self, repo, *args):
+        return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, check=True).stdout
+
+    def test_a_pull_requests_changes_are_its_own_against_the_main_it_is_merged_into(self):
+        import tempfile
+        ci = (ROOT / ".github/workflows/ci.yml").read_text()
+        expressions = re.findall(r"BASE: \$\{\{ (.*?) \}\}", ci) + re.findall(r'coverage\.py --base "\$\{\{ (.*?) \}\}"', ci)
+        self.assertEqual(len(expressions), 2, "ci.yml's Files changed BASE and the coverage --base")
+        with tempfile.TemporaryDirectory() as repo:
+            env = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+            self.git(repo, "init", "-q", "-b", "main")
+            def commit(path, message):
+                Path(repo, path).parent.mkdir(parents=True, exist_ok=True)
+                Path(repo, path).write_text(message)
+                self.git(repo, "add", path)
+                self.git(repo, *env, "commit", "-q", "-m", message)
+            commit("README", "start")
+            opened = self.git(repo, "rev-parse", "HEAD").strip()
+            self.git(repo, "checkout", "-q", "-b", "pr")
+            commit("Tests/Scenarios/space-creation.scenario", "the PR's change")
+            self.git(repo, "checkout", "-q", "main")
+            commit("Tests/Scenarios/home-page-site-hover.scenario", "main moves on")
+            # actions/checkout on a pull_request checks out refs/pull/<n>/merge: the PR merged into main as it is now.
+            self.git(repo, *env, "merge", "-q", "--no-ff", "-m", "merge", "pr")
+            for expression in expressions:
+                base = pull_request_base(expression, opened)
+                self.assertIsNotNone(base, expression)
+                changed = self.git(repo, "diff", "--name-only", base, "HEAD").split()
+                self.assertEqual(changed, ["Tests/Scenarios/space-creation.scenario"], expression)
+
+
 if __name__ == "__main__":
     unittest.main()
