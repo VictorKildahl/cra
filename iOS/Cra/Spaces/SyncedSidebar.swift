@@ -1,5 +1,6 @@
 import CraCore
 import Foundation
+import UIKit
 
 /// The Mac's sidebar, as it arrives through sync. The Mac app writes `sidebar.json` into a `Cra`
 /// folder in its iCloud Documents container (Settings ▸ General ▸ Sync there); the phone reads
@@ -162,6 +163,18 @@ enum SyncedSidebar {
     /// Made once a launch, so a pin picked on it names Spaces and folders the next read still has.
     private static let demoDocument = demo()
 
+    /// A 96 px black ring with a dot, as the Mac stores a Space's picture: a PNG no SF Symbol or emoji looks like.
+    private static func demoPicture() -> Data? {
+        UIGraphicsImageRenderer(size: CGSize(width: 96, height: 96)).image { context in
+            UIColor.black.setStroke()
+            UIColor.black.setFill()
+            let ring = UIBezierPath(ovalIn: CGRect(x: 12, y: 12, width: 72, height: 72))
+            ring.lineWidth = 14
+            ring.stroke()
+            context.cgContext.fillEllipse(in: CGRect(x: 36, y: 36, width: 24, height: 24))
+        }.pngData()
+    }
+
     private static func demo() -> SidebarDocument {
         var document = SidebarDocument.fresh()
         let space = document.spaces[0]
@@ -183,8 +196,15 @@ enum SyncedSidebar {
         var ideas = SidebarItem.folder("Ideas", parent: space.pinnedContainerID)
         ideas.folderEmoji = "💡"
         ideas.folderIconReplaces = true
-        document.items += [inbox, work, docs, story] + (folderIcons ? [ideas] : [])
-        let pinned = [inbox.id, work.id] + (folderIcons ? [ideas.id] : [])
+        // And a GitHub live folder, which the Mac draws with GitHub's mark on its front.
+        var pulls = SidebarItem.folder("Pull Requests", parent: space.pinnedContainerID)
+        var live = LiveFolderData()
+        live.source = .plugin
+        live.plugin = LiveFolderPluginConfiguration(id: "cra.github", settings: [:], filters: [], sessionOrigins: [])
+        pulls.liveFolder = live
+        let iconFolders = folderIcons ? [ideas, pulls] : []
+        document.items += [inbox, work, docs, story] + iconFolders
+        let pinned = [inbox.id, work.id] + iconFolders.map(\.id)
         for (container, children) in [(space.pinnedContainerID, pinned), (space.todayContainerID, [story.id])] {
             if let index = document.items.firstIndex(where: { $0.id == container }) { document.items[index].children = children }
         }
@@ -195,6 +215,12 @@ enum SyncedSidebar {
                                      favoritesContainerID: containers[0].id, pinnedContainerID: containers[1].id,
                                      todayContainerID: containers[2].id, createdAt: Date()))
         document.spaceOrder.append(playID)
+        // With the folder icons, Play's icon is a one-colour picture the Mac tints, in place of its emoji.
+        if folderIcons, let i = document.spaces.firstIndex(where: { $0.id == playID }) {
+            document.spaces[i].emoji = ""
+            document.spaces[i].iconImage = demoPicture()
+            document.spaces[i].iconImageTinted = true
+        }
         // `-CraDemoSpaces <n>`: n more empty Spaces, more than the icon bar can show at once (#885).
         let extra = max(0, LaunchOptions.value("CraDemoSpaces").flatMap(Int.init) ?? 0)
         let emojis = ["🧪", "📚", "🎵", "✈️", "🚌", "🧭", "🛠️", "🌱", "📷", "🍳", "🏠", "🎯"]

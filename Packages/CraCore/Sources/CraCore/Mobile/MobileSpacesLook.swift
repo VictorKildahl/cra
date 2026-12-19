@@ -83,17 +83,33 @@ extension MobileSpaces {
     public struct FolderLook: Equatable {
         public var icon: FolderIconLook
         public var style: FolderIconStyle?
+        /// A live folder's plugin id (`cra.github`): the Mac prints the plugin's icon on the front in place of any
+        /// Change Icon… pick, and the phone carries the bundled plugins' icons under the same ids.
+        public var livePlugin: String?
 
-        public init(icon: FolderIconLook, style: FolderIconStyle?) {
+        public init(icon: FolderIconLook, style: FolderIconStyle?, livePlugin: String? = nil) {
             self.icon = icon
             self.style = style
+            self.livePlugin = livePlugin
         }
     }
 
     /// `moreFolderIcons`: the Mac's Settings ▸ Tabs ▸ "More folder icons", read from its synced settings.json
     /// (`macMoreFolderIcons`). Off, the Mac draws an emoji pick as the plain folder and every icon inside it.
     public static func folderLook(_ folder: SidebarItem, moreFolderIcons: Bool) -> FolderLook {
-        FolderLook(icon: FolderIconLook.drawn(folder, enabled: moreFolderIcons), style: folder.folderIcon)
+        FolderLook(icon: FolderIconLook.drawn(folder, enabled: moreFolderIcons), style: folder.folderIcon,
+                   livePlugin: folder.liveFolder.flatMap(livePlugin))
+    }
+
+    /// The plugin that draws a live folder, as the Mac's `LiveFolderPluginStore.entry(for:)` finds it: its own id, or
+    /// for a folder from before plugins the bundled one that took over its source.
+    static func livePlugin(_ live: LiveFolderData) -> String? {
+        if let id = live.plugin?.id { return id }
+        switch live.source {
+        case .github: return "cra.github"
+        case .gitlab: return "cra.gitlab"
+        case .plugin: return nil
+        }
     }
 
     /// "More folder icons" in the Mac's synced settings.json. Only a Mac with the switch on writes an emoji pick or
