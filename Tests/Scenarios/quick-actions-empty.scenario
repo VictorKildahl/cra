@@ -1,0 +1,13 @@
+# promise: #2046
+# Settings ▸ Design ▸ Command bar ▸ Quick Actions ▸ Edit… with no Quick Actions yet: the line under the fields reads
+# across the sheet, not one letter a line (vinnie291, #2046). It was laid over the empty list, which took the width of
+# its empty content, so the line was squeezed into a letter's width and cut off below.
+budget rss=800 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/quickActions
+wait 2
+cra://debug?settingsLabels=empty
+expect-log settings labels empty: .*Quick Actions empty 1(,|$)
+reject-log fault:
