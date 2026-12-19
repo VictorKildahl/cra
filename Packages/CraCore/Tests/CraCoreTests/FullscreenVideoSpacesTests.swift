@@ -33,7 +33,7 @@ struct FullscreenVideoSpacesTests {
     }
 
     @Test func aPageCraCannotMoveTakesTheWindow() {
-        // A Safari-engine page (WebKit's own full-screen window) or CEF's Chrome-style page window.
+        // A Safari-engine page (WebKit's own full-screen window) or a Chrome-style page window.
         var s = FullscreenVideoSpaces()
         #expect(s.page(video, fullscreen: true, setting: true, movable: false, closing: false) == .window)
         #expect(!s.contains(video))

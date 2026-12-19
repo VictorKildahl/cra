@@ -1,0 +1,6 @@
+#1048  Packages/CraCore/Tests/CraCoreTests/FavoriteRimTests.swift::aDotOfColourOnAGlyphIsNotTheIconsColour  a611629386d1
+#1048  Packages/CraCore/Tests/CraCoreTests/FavoriteRimTests.swift::emptyOrBrokenPixelsHaveNoColour  00836382b038
+#1048  Packages/CraCore/Tests/CraCoreTests/FavoriteRimTests.swift::iconsWithoutColourKeepTheNeutralRim  c26e09793eaf
+#1048  Packages/CraCore/Tests/CraCoreTests/FavoriteRimTests.swift::spotifyGreenRimMatchesArc  6d1a8d6d4b09
+#1048  Packages/CraCore/Tests/CraCoreTests/FavoriteRimTests.swift::theLargestHueWins  08da01348aa5
+#1048  Tests/Scenarios/favorite-rim-icon-colour.scenario  2d108517b6a8

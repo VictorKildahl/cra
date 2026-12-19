@@ -1,0 +1,13 @@
+#106   Packages/CraCore/Tests/CraCoreTests/ExtensionActionStateTests.swift::aNavigationThatClearsTheTabFallsBack  ace52cc84f77
+#106   Packages/CraCore/Tests/CraCoreTests/ExtensionActionStateTests.swift::aTabsOwnValueWinsValueByValue  a76ca3e3422d
+#106   Packages/CraCore/Tests/CraCoreTests/ExtensionActionStateTests.swift::anEmptyEveryTabStateGoesBackToTheManifest  97239924822b
+#106   Packages/CraCore/Tests/CraCoreTests/ExtensionActionStateTests.swift::closedTabsAreForgotten  eb65f265665c
+#106   Packages/CraCore/Tests/CraCoreTests/ExtensionActionStateTests.swift::decodesTheEvent  b97d7ef64936
+#106   Packages/CraCore/Tests/CraCoreTests/ExtensionActionStateTests.swift::everyTabEventHasNoTarget  85c9729b57e4
+#106   Packages/CraCore/Tests/CraCoreTests/ExtensionActionStateTests.swift::everyTabValueAppliesToEachTabInItsProfile  279242eefa61
+#106   Packages/CraCore/Tests/CraCoreTests/ExtensionBadgeTests.swift::backgroundIsOpaqueOrTheDefault  61ae7d7d2936
+#106   Packages/CraCore/Tests/CraCoreTests/ExtensionBadgeTests.swift::fortyTwoMatchesArc  80a4b22f4197
+#106   Packages/CraCore/Tests/CraCoreTests/ExtensionBadgeTests.swift::noTextNoBadge  b76de0288933
+#106   Packages/CraCore/Tests/CraCoreTests/ExtensionBadgeTests.swift::textContrastsWithTheBackground  b7f04612d473
+#106   Packages/CraCore/Tests/CraCoreTests/ExtensionBadgeTests.swift::widthAndAlignment  b820c2ebeeb2
+#106   Tests/Scenarios/extension-action-updates.scenario  5917f3644e30

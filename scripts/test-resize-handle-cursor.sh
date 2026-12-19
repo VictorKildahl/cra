@@ -1,5 +1,5 @@
 #!/bin/bash
-# The DevTools / side panel grab strip's resize cursor goes when the strip hides (#994): real AppKit, no CEF.
+# The DevTools / side panel grab strip's resize cursor goes when the strip hides (#994): real AppKit, no Chromium.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-resize-handle.XXXXXX")"

@@ -1,0 +1,3 @@
+#906   Packages/CraCore/Tests/CraCoreTests/DataFolderPathTests.swift::aLinkedDataFolderIsNamedByWhereItIs  a943cf6cb202
+#906   Packages/CraCore/Tests/CraCoreTests/DataFolderPathTests.swift::resolvedAsChromiumResolvesIt  736cc145cd2c
+#906   Tests/Scenarios/profile-data-folder-symlinked.scenario  a9c48e59fabd

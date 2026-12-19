@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// Reports the windows a page opens, in front-to-back order, for `cra://debug?pageDialogs=<label>`.
 /// These include Cra's native JavaScript sheets, Chromium's dialogs and bubbles, and system pickers.
@@ -11,7 +11,7 @@ enum PageDialogs {
     /// "Leave site?" alert is one.
     static func windows() -> [NSWindow] {
         frontToBack().filter { w in
-            guard w.isVisible, w.alphaValue > 0, !CraCEFRuntime.isPageWindow(w) else { return false }
+            guard w.isVisible, w.alphaValue > 0, !CraEngineRuntime.isPageWindow(w) else { return false }
             let cls = NSStringFromClass(type(of: w))
             if cls == "RenderWidgetPopupWindow" { return true }
             if w is NSColorPanel { return true }
@@ -19,7 +19,7 @@ enum PageDialogs {
             if cls == "_NSAlertPanel" { return true }
             // macOS's share picker (navigator.share), a popover from the page's view.
             if cls == "_NSPopoverWindow" { return true }
-            return cls == ChromiumDialog.windowClass && w.parent.map { CraCEFRuntime.isPageWindow($0) } == true
+            return cls == ChromiumDialog.windowClass && w.parent.map { CraEngineRuntime.isPageWindow($0) } == true
         }
     }
 

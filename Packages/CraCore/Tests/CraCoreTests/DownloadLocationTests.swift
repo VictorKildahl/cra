@@ -115,6 +115,33 @@ struct DownloadLocationTests {
         #expect(url.deletingLastPathComponent().path == downloads.path)
     }
 
+    /// An extension's chrome.downloads.download({ filename: "Folder/Sub/file.jpg" }) is "a file path relative to the
+    /// Downloads directory": Chrome, Arc, Dia and Brave save it in those folders, making them (#1982). Cra saved
+    /// file.jpg in the download folder. Nothing leaves the folder: "..", "." and empty parts are dropped, and each folder's
+    /// name is cleaned as a file's is (no leading dot, ":" as "-").
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1982"), arguments: [
+        ("Pinterest Pins/ui animation 2026-12-18/01_pin.jpg", "Pinterest Pins/ui animation 2026-12-18/01_pin.jpg"),
+        ("report.pdf", "report.pdf"),
+        ("../../.ssh/config", "ssh/config"),
+        ("a/../../b.txt", "a/b.txt"),
+        ("/abs//./x.png", "abs/x.png"),
+        (".git/a:b/.c.txt", "git/a-b/c.txt"),
+        ("folder/", "folder/download"),
+        ("", "download"),
+    ])
+    func extensionFolders(suggested: String, saved: String) {
+        let url = DownloadFileName.unique(relative: suggested, in: downloads) { _ in false }
+        #expect(url.path == downloads.appendingPathComponent(saved).path)
+        #expect(url.path.hasPrefix(downloads.path + "/"))
+    }
+
+    /// A name taken in the subfolder gets its number there, as in the download folder.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1982"))
+    func extensionFolderNamesGetANumber() {
+        let taken: Set = ["/Users/me/Downloads/Pins/01.jpg"]
+        #expect(DownloadFileName.unique(relative: "Pins/01.jpg", in: downloads) { taken.contains($0) }.path == "/Users/me/Downloads/Pins/01 (1).jpg")
+    }
+
     @Test func takenNamesGetANumber() {
         let taken: Set = ["/Users/me/Downloads/a.zip", "/Users/me/Downloads/a (1).zip", "/Users/me/Downloads/README"]
         #expect(DownloadFileName.unique("a.zip", in: downloads) { taken.contains($0) }.lastPathComponent == "a (2).zip")

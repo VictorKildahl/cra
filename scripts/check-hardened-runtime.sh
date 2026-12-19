@@ -4,7 +4,7 @@
 # executable memory, library validation off and DYLD environment variables, so DYLD_INSERT_LIBRARIES could load any
 # library into Cra. Chrome (chrome/installer/mac/signing/parts.py) allows:
 #   - the Renderer and GPU helpers (and their Aperitif twins): com.apple.security.cs.allow-jit, which they need
-#   - the plain helper (and Aperitif, and CEF's Plugin): com.apple.security.cs.disable-library-validation, for the
+#   - the plain helper (and Aperitif): com.apple.security.cs.disable-library-validation, for the
 #     Widevine CDM, signed by Google, as Arc and Dia sign theirs
 #   - everything else, the app first: none
 # scripts/build.sh runs it on every build signed with an identity, so a release stops if an exception comes back.

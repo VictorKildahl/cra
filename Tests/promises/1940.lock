@@ -1,0 +1,6 @@
+#1940  Packages/CraCore/Tests/CraCoreTests/MobileCompletionFlowTests.swift::aKeystrokeKeepsTheCompletionsThatStillFit  186f231eaa75
+#1940  Packages/CraCore/Tests/CraCoreTests/MobileCompletionFlowTests.swift::anAnswerKeepsShownCompletionsInTheirRows  bc5324eeef34
+#1940  Packages/CraCore/Tests/CraCoreTests/MobileCompletionFlowTests.swift::emptyTextShowsNothing  71bb3172267b
+#1940  Packages/CraCore/Tests/CraCoreTests/MobileCompletionFlowTests.swift::textTypedBeforeIsAnsweredWithoutAsking  12e2982f7aef
+#1940  Packages/CraCore/Tests/CraCoreTests/MobileCompletionFlowTests.swift::theCacheKeepsTheNewestAnswers  1f1b4b839af6
+#1940  iOS/CraUITests/BrowserTests.swift::testTheCompletionsStayWhileTheEngineAnswers  599d762456c2

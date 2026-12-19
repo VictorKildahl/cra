@@ -18,7 +18,7 @@ cra://debug?windowSize=1280x800
 # Cards off: Arc's menus, as before. Folders from the top: Project (pinned), Trip and Group 1 (Today); Tidy Tabs
 # headers: Reading, then Videos.
 cra://debug?folderMenu=2&label=off
-expect-log folder menu off: Change Icon…\|Rename…\|New Folder Inside\|Icon Color ▸\|──\|Share Folder…[^|]*\|Move to ▸\|──\|Delete Folder \(archives tabs\)$
+expect-log folder menu off: Change Icon…\|Rename…\|New Folder Inside\|Icon Color ▸\|──\|Share Folder…[^|]*\|Duplicate\|Move to ▸\|──\|Delete Folder \(archives tabs\)$
 cra://debug?groupMenu=1&label=off
 expect-log group menu off: Remove header$
 

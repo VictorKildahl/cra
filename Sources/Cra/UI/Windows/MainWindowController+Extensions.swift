@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import ObjectiveC
 import QuickLookThumbnailing
 import SwiftUI
@@ -290,6 +290,13 @@ extension MainWindowController {
     func debugCommandBarPill(_ i: Int) -> String { commandHost?.debugRowPill(i) ?? "none" }
     /// cra://debug?commandBarType (#1759): the open bar's field and n-th row as drawn.
     func debugCommandBarType(_ i: Int) -> String { commandHost?.debugType(i) ?? "none" }
+    /// cra://debug?commandBarPlace (#2006): the open bar's panel in its window, from the window's top and middle.
+    var debugCommandBarPlace: String {
+        guard let window, commandPanel.isVisible else { return "closed" }
+        let p = commandPanel.frame, w = window.frame
+        func f(_ v: CGFloat) -> String { String(format: "%.1f", Double(v)) }
+        return "top \(f(w.maxY - p.maxY)) below the window's top, \(f(p.maxY - w.midY)) above its middle, height \(f(p.height))"
+    }
     /// cra://debug?commandBarShown (#805): which of the open bar's rows are in view.
     var debugCommandBarShown: String { commandHost?.debugShown ?? "none" }
     /// cra://debug?commandBarMove=<n>&commandBarShown (#1236): the same, laid out on the turn of the step.
@@ -500,10 +507,14 @@ extension MainWindowController {
             ConnectionSecurity.Status(secureConnection: $0.secureConnection, certStatus: $0.certStatus, contentStatus: $0.contentStatus)
         })
         if ssl?.certificates.isEmpty == false { actions.showCertificate = { [weak self, weak page] in page.map { self?.showCertificate(of: $0) } } }
+        let fromPeek = peek != nil
         actions.siteSettings = { [weak self] in
             guard let self, let page = SiteSettingsPage.url(for: url) else { return }
-            // In a Peek over the page, as Arc does (#1815), not a tab of its own.
-            if SiteSettingsPage.opensInPeek { self.app.openPeek(url: page, over: self, fromTab: self.selectedTabID) } else { self.openTab(page) }
+            // In a Peek over the page, as Arc does (#1815), not a tab of its own. A Peek's own popover opens them in a new
+            // tab instead, so the Peek isn't replaced and waits on its tab (#1815).
+            if SiteSettingsPage.opensInPeek(fromPeek: fromPeek) {
+                self.app.openPeek(url: page, over: self, fromTab: self.selectedTabID)
+            } else { self.openTab(page) }
         }
         actions.learnAboutProtectedMedia = { [weak self] in self?.openTab(Self.protectedMediaHelp) }
         actions.pressSafariEngine = { [weak self] row in self?.pressSafariEngine(row, for: url) }
@@ -661,7 +672,7 @@ extension MainWindowController {
             guard let self else { return }
             CraLog.note("command bar scope \(step): \(self.commandBar.scope?.name ?? "none"), fill \(self.commandHost.debugFill), "
                 + "panel \(self.commandHost.debugPanel), placeholder \(self.commandBar.placeholder), "
-                + "hint \(self.commandBar.result.scope?.hint ?? "-")")
+                + "hint \(self.commandBar.result.scope?.hint ?? "-"), drawn \(self.commandHost.debugScopeHint)")
         }
     }
 

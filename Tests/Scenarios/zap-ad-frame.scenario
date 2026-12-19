@@ -1,0 +1,40 @@
+# promise: #2050
+# Zap lights and zaps an ad in a frame (eksisozluk.com's banners), and the click doesn't open the ad. Zap's script runs
+# in the page and listened there, but the pointer over a frame belongs to the frame's own document: nothing lit, and the
+# click went to the ad, which opened in a new tab (1.0.2). While Zap is on, frames don't take the pointer, and what's
+# under it is the frame. The pointer and the click are real (CDP input), so they're hit-tested as a person's are.
+budget rss=700 stalls50=10
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=zapframe
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{const w=document.createElement('div'),f=document.createElement('iframe');w.id='adslot';w.style.cssText='position:fixed;left:100px;top:100px;padding:30px;background:silver;z-index:9';f.id='ad';f.srcdoc='<a href=\"${PAGE}?n=adLink\" target=\"_blank\" style=\"position:fixed;inset:0;background:pink\">ad</a>';f.style.cssText='display:block;width:300px;height:150px;border:0';w.append(f);document.body.append(w);return 'framed'})()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"framed"
+wait 1
+cra://action/newBoost
+wait 1
+cra://debug?boostZap=1
+expect-log zap on: shelf under the page
+wait 1
+# The middle of the frame: 100 + 30 + 150, 100 + 30 + 75.
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseMoved","x":280,"y":205}
+wait 0.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{const r=document.getElementById('ad').getBoundingClientRect(),want=[r.left-4,r.top-4,r.width+8,r.height+8].map(Math.round),got=window.__craZap?JSON.parse(window.__craZap.state()).highlight:'no zap';return 'zap-frame '+(JSON.stringify(got)===JSON.stringify(want)?'lit':'off '+JSON.stringify(got)+' want '+JSON.stringify(want))})()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"zap-frame lit"
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":280,"y":205,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":280,"y":205,"button":"left","clickCount":1}
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{const st=JSON.parse(window.__craZap.state());return 'zap-frame held '+(st.popover?'popover':'none')+' '+st.footer})()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"zap-frame held popover 1#ad"
+cra://debug?zapPress=this
+expect-log zap kept 1 selector$
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'ad-'+getComputedStyle(document.getElementById('ad')).display"}
+expect-log Cra cdp Runtime.evaluate .*"value":"ad-none"
+cra://debug?boostZap=0
+wait 0.5
+# Zap off: the frame takes the pointer again.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'frame-pointer-'+getComputedStyle(document.getElementById('ad')).pointerEvents"}
+expect-log Cra cdp Runtime.evaluate .*"value":"frame-pointer-auto"
+reject-log GET /page\.html\?n=adLink
+reject-log fault:

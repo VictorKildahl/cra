@@ -99,4 +99,25 @@ struct SidebarRowPicksTests {
         #expect(SidebarRowPicks.acted([inside, n], order: order, folders: folders) == [inside, n])
         #expect(SidebarRowPicks.acted([UUID(), p], order: order, folders: folders) == [p], "a pick no longer listed is left out")
     }
+
+    /// Picked rows other than the open tab draw Arc's pick fill and the open tab stays white, as in Arc 1.178.1; every
+    /// pick drew the open tab's white. Victor decided 18 Dec to match Arc. ⌘ on the open tab still lets it go (Cra's
+    /// rule, locked by sidebar-split-drop-ends-picks): it then draws as a row not picked.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1972"))
+    func pickedRowsTakeArcsFillAndTheOpenTabStaysWhite() {
+        #expect(SidebarRowPicks.look(picked: true, open: false, picking: true) == .picked)
+        #expect(SidebarRowPicks.look(picked: true, open: true, picking: true) == .open)
+        #expect(SidebarRowPicks.look(picked: false, open: false, picking: true) == .plain)
+        #expect(SidebarRowPicks.look(picked: false, open: true, picking: true) == .plain, "the open tab let go with ⌘")
+        #expect(SidebarRowPicks.look(picked: false, open: true, picking: false) == .open)
+        #expect(SidebarRowPicks.look(picked: false, open: false, picking: false) == .plain)
+    }
+
+    /// Arc's pick fill, measured in Arc 1.178.1 on 18 Dec 2026: 10 % black over a light sidebar, 10 % white over a dark
+    /// one, the same under the pointer. Every pick drew the open tab's white (74 % white light, 13 % white dark).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1972"))
+    func aPickedRowsFillIsArcs() {
+        #expect(SidebarRowPicks.fill(dark: false) == .init(white: false, alpha: 0.1))
+        #expect(SidebarRowPicks.fill(dark: true) == .init(white: true, alpha: 0.1))
+    }
 }

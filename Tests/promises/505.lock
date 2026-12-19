@@ -1,0 +1,6 @@
+#505   Packages/CraCore/Tests/CraCoreTests/MobileBarCollapseTests.swift::aSiteWithTheSwitchOffShowsTheBarItArrivesWithout  9cd098d59cb1
+#505   Packages/CraCore/Tests/CraCoreTests/MobileBarCollapseTests.swift::withTheSwitchOffTheBarNeverCollapses  168907094e97
+#505   Packages/CraCore/Tests/CraCoreTests/MobileKeyboardTests.swift::aKeyboardThatFadesOutWhereItIsCoversNothing  81efb1858ad7
+#505   iOS/CraUITests/BrowserTests.swift::testThePillOpensSearchAndATapAboveClosesIt  d33d503d7991
+#505   iOS/CraUITests/BrowserTests.swift::testTypingAnAddressAndGoOpensThePage  5cc32d9e2a78
+#505   iOS/CraUITests/BrowserTests.swift::testWithCollapseBottomBarOffScrollingKeepsTheBar  5de0f62552f3

@@ -45,6 +45,21 @@ struct SettingsGateTests {
         #expect(!SettingsGate.playerArtwork.isOpen(state { $0.sidebarPlayer = false }))
         #expect(SettingsGate.agentGlow.isOpen(state(agents: true)))
         #expect(!SettingsGate.agentGlow.isOpen(state(agents: false)))
+        #expect(SettingsGate.agentShowsWork.isOpen(state(agents: true)))
+        #expect(!SettingsGate.agentShowsWork.isOpen(state(agents: false)))
+    }
+
+    /// Every row under "What agents may do" hides when local agents are off, so each must have a gate.
+    @Test func everyAgentAccessRowHasAGate() throws {
+        let rows = SettingsIndex.entries.filter { $0.page == .agents && $0.section == "What agents may do" && $0.marked }
+        #expect(!rows.isEmpty)
+        for row in rows {
+            let gate = try #require(SettingsGate.gate(titled: row.title), "\(row.title) needs a SettingsGate")
+            #expect(gate.parent == "What agents may do")
+            #expect(!gate.isOpen(state(agents: false)))
+            #expect(gate.isOpen(state(agents: true)))
+            #expect(SettingsGate.target(for: row, in: state(agents: false)).highlight == "What agents may do")
+        }
     }
 
     /// A search for a hidden row lights the one it hangs on; shown, it lights itself; rows with no gate are as before.

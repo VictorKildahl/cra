@@ -1,0 +1,7 @@
+#220   Packages/CraCore/Tests/CraCoreTests/BlankWindowTests.swift::aBlankSpaceWithoutItsWindowGoes  9471ebe5290e
+#220   Packages/CraCore/Tests/CraCoreTests/BlankWindowTests.swift::aBlankWindowsSpaceIsThisWindowAndBelongsToIt  2469569cfc5f
+#220   Packages/CraCore/Tests/CraCoreTests/BlankWindowTests.swift::noSpaceListShowsABlankWindowsSpace  2f45bf4e2cdd
+#220   Packages/CraCore/Tests/CraCoreTests/BlankWindowTests.swift::sidebarWithABlankWindowLoadsAsRecorded  4076c30ec95c
+#220   Tests/Scenarios/blank-window.scenario  6973d511d041
+#220   Tests/StoreTests.swift::blankWindowWithoutItsWindow  0de383e3d544
+#220   Tests/StoreTests.swift::blankWindows  2703cb42812a

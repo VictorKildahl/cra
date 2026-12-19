@@ -1,0 +1,7 @@
+#935   Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::composedIconsKeepTheOverlaps  7c16be8eec37
+#935   Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::segmentsIsSolidWithTheLogosOverlaps  fe88be860699
+#935   Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::theBorderRoundTheCIsDrawnByMacOS  80dc0f903180
+#935   Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::theBorderStandsOutOnSandAndGrey  dfd808d44070
+#935   Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::theCIsTheOldSizeInASolidWhiteBorder  c24bc12f4fa5
+#935   Packages/CraCore/Tests/CraCoreTests/AppIconGridTests.swift::theOriginalTileIsGiladsOnTheGrid  9d0995a125bd
+#935   Packages/CraCore/Tests/CraCoreTests/AppIconGridTests.swift::theTilesAreTheIconsAsMacOSDrawsThem  9fbeec1864dc

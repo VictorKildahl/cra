@@ -6,7 +6,7 @@ import Foundation
 /// parameter building, binary header parsing, and response payloads.
 ///
 /// By default, inline viewport captures stay capped at 1280 CSS pixels so vision models can read them
-/// quickly and `page_click`/`page_hover`/`page_scroll` x/y coordinates keep a single predictable scale.
+/// quickly and `page_click`/`page_hover`/`page_scroll`/`page_upload`/`page_drag` x/y coordinates keep a single predictable scale.
 /// Full-page and element captures are refused past a pixel ceiling (16,384 px per edge, 16 MP total)
 /// so Chromium's Skia/Metal backing surface cannot OOM on extreme pages, come back inline under the
 /// same 1280-pixel cap by default, and never overwrite the tab's viewport coordinate scale. Opt-in
@@ -37,19 +37,21 @@ public enum MCPScreenshot {
         public let target: Target
         public let format: Format
         public let nativeResolution: Bool
+        public let saveToFile: Bool
 
-        public init(target: Target = .viewport, format: Format = .jpeg, nativeResolution: Bool = false) {
+        public init(target: Target = .viewport, format: Format = .jpeg, nativeResolution: Bool = false, saveToFile: Bool = false) {
             self.target = target
             self.format = format
             self.nativeResolution = nativeResolution
+            self.saveToFile = saveToFile
         }
 
         /// Only viewport screenshots map image pixels back to viewport CSS pixels for
-        /// `page_click`, `page_hover` and `page_scroll`.
+        /// `page_click`, `page_hover`, `page_scroll`, `page_upload` and `page_drag`.
         public var isInlineViewport: Bool { target == .viewport }
 
         /// True whenever any option beyond the default viewport JPEG is requested.
-        public var isExtended: Bool { target != .viewport || format != .jpeg || nativeResolution }
+        public var isExtended: Bool { target != .viewport || format != .jpeg || nativeResolution || saveToFile }
 
         /// Only a clipped capture (the full page, an element) scales by the page's device pixel ratio. The
         /// viewport capture never clips, so it doesn't ask the page for it: reading it needs
@@ -129,6 +131,8 @@ public enum MCPScreenshot {
     public static let inlineMaxEdge: Double = longestSide
     /// Maximum UTF-8 byte length of base64 image data returned inline over MCP stdio.
     public static let inlineBase64Limit = 750_000
+    /// Maximum raw byte length of a screenshot written to disk via `saveToFile=true` (32 MiB).
+    public static let exportMaxBytes = 32 * 1024 * 1024
     /// Maximum edge length (CSS pixels) of a full-page or element capture's area, staying within
     /// Chromium/Metal's 16,384 px texture limit.
     public static let exportMaxEdge: Double = 16_384
@@ -150,6 +154,9 @@ public enum MCPScreenshot {
         }
         if let value = arguments["nativeResolution"] {
             guard boolFlag(value) != nil else { return "nativeResolution must be true or false." }
+        }
+        if let value = arguments["saveToFile"] {
+            guard boolFlag(value) != nil else { return "saveToFile must be true or false." }
         }
         if let value = arguments["format"] {
             guard let raw = value as? String, Format(rawValue: raw) != nil else {
@@ -179,6 +186,7 @@ public enum MCPScreenshot {
     public static func parse(_ arguments: [String: Any]) -> Options? {
         guard problem(arguments: arguments) == nil else { return nil }
         let nativeResolution = boolFlag(arguments["nativeResolution"]) ?? false
+        let saveToFile = boolFlag(arguments["saveToFile"]) ?? false
         let format = (arguments["format"] as? String).flatMap(Format.init(rawValue:)) ?? (nativeResolution ? .png : .jpeg)
         let target: Target
         if boolFlag(arguments["fullPage"]) == true {
@@ -190,7 +198,7 @@ public enum MCPScreenshot {
         } else {
             target = .viewport
         }
-        return Options(target: target, format: format, nativeResolution: nativeResolution)
+        return Options(target: target, format: format, nativeResolution: nativeResolution, saveToFile: saveToFile)
     }
 
     /// Returns the element's viewport-space crop rectangle when its entire `DOM.getBoxModel` border quad
@@ -378,18 +386,42 @@ public enum MCPScreenshot {
 
     /// Refuses inline screenshot payloads that reach or exceed `inlineBase64Limit` (750,000 bytes),
     /// keeping the MCP JSON-RPC line safely below `MCPProtocol.messageLimit`.
+    /// Skipped when `options.saveToFile` is true because the image is written privately to `mcp-exports`.
     public static func validatePayload(base64ByteCount: Int, options: Options) -> String? {
+        guard !options.saveToFile else { return nil }
         guard base64ByteCount < inlineBase64Limit else {
             if options.nativeResolution {
                 return options.format == .png
-                    ? "Native screenshot exceeds the inline response limit. Use format=\"jpeg\", capture a smaller element with ref or selector, or omit nativeResolution."
-                    : "Native screenshot exceeds the inline response limit. Capture a smaller element with ref or selector, or omit nativeResolution."
+                    ? "Native screenshot exceeds the inline response limit. Use saveToFile=true, format=\"jpeg\", capture a smaller element with ref or selector, or omit nativeResolution."
+                    : "Native screenshot exceeds the inline response limit. Use saveToFile=true, capture a smaller element with ref or selector, or omit nativeResolution."
             }
             return options.format == .png
                 ? "Screenshot exceeds the inline response limit. Use format=\"jpeg\" or a smaller element."
                 : "Screenshot exceeds the response limit. Capture a smaller element with ref or selector."
         }
         return nil
+    }
+
+    /// Validates raw image byte count before writing a `saveToFile=true` export to `mcp-exports`.
+    public static func validateExportBytes(_ byteCount: Int) -> String? {
+        guard byteCount > 0 else { return "Screenshot data unavailable." }
+        guard byteCount <= exportMaxBytes else { return "Screenshot file exceeds the 32 MiB export limit." }
+        return nil
+    }
+
+    /// Unique filename inside `mcp-exports` for a `saveToFile=true` screenshot.
+    public static func exportFilename(format: Format, id: String = UUID().uuidString) -> String {
+        let ext = format == .png ? "png" : "jpg"
+        return "\(id).\(ext)"
+    }
+
+    /// JSON metadata payload returned when `saveToFile=true` writes the screenshot to a private file.
+    public static func fileExportInfo(plan: Plan, options: Options, actualSize: ImageSize? = nil, path: String, bytes: Int) -> [String: Any] {
+        var info = inlineInfo(plan: plan, options: options, actualSize: actualSize)
+        info["path"] = path
+        info["bytes"] = bytes
+        info["format"] = options.format.rawValue
+        return info
     }
 
     /// Builds unclipped `Page.captureScreenshot` parameters for viewport captures (#1180), keeping
@@ -443,14 +475,14 @@ public enum MCPScreenshot {
         let coordinates: String
         if options.isInlineViewport {
             coordinates = plan.imageScale == 1
-                ? "x/y for page_click, page_hover and page_scroll are these image pixels (CSS pixels)."
-                : "x/y for page_click, page_hover and page_scroll are these image pixels; Cra scales them by \(1 / plan.imageScale) to CSS pixels."
+                ? "x/y for page_click, page_hover, page_scroll, page_upload and page_drag are these image pixels (CSS pixels)."
+                : "x/y for page_click, page_hover, page_scroll, page_upload and page_drag are these image pixels; Cra scales them by \(1 / plan.imageScale) to CSS pixels."
         } else {
             switch options.target {
             case .fullPage:
-                coordinates = "Not for x/y input: this is a full-page screenshot. Take a viewport page_screenshot for page_click, page_hover or page_scroll x/y."
+                coordinates = "Not for x/y input: this is a full-page screenshot. Take a viewport page_screenshot for page_click, page_hover, page_scroll, page_upload or page_drag x/y."
             case .ref, .selector, .viewport:
-                coordinates = "Not for x/y input: this is an element screenshot. Take a viewport page_screenshot for page_click, page_hover or page_scroll x/y."
+                coordinates = "Not for x/y input: this is an element screenshot. Take a viewport page_screenshot for page_click, page_hover, page_scroll, page_upload or page_drag x/y."
             }
         }
         return ["width": width, "height": height, "coordinates": coordinates]
@@ -565,6 +597,24 @@ public enum MCPScreenshot {
         }
         try await verify()
         return try await finish(data)
+    }
+
+    /// Whether Chromium's raw base64 screenshot can be returned without decoding/re-encoding:
+    /// no crop is requested, pixel dimensions already match the target size, and for JPEG
+    /// the raw base64 payload already fits inside `inlineBase64Limit`.
+    public static func canPassThroughEncodedImage(
+        hasCrop: Bool,
+        actualSize: ImageSize,
+        targetSize: ImageSize,
+        format: Format,
+        base64ByteCount: Int
+    ) -> Bool {
+        guard !hasCrop,
+              actualSize.width > 0, actualSize.height > 0,
+              actualSize == targetSize else {
+            return false
+        }
+        return format == .png || base64ByteCount < inlineBase64Limit
     }
 
     private static func readUInt32BE(_ bytes: UnsafeRawBufferPointer, at offset: Int) -> UInt32 {

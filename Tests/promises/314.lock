@@ -1,0 +1,7 @@
+#314   Packages/CraCore/Tests/CraCoreTests/SearchSuggestionsNoticeTests.swift::aScopeOrASiteSearchTakesTheBadgesPlace  547c0b046d2b
+#314   Packages/CraCore/Tests/CraCoreTests/SearchSuggestionsNoticeTests.swift::nothingToTellWithSuggestionsOff  f767ba0f97df
+#314   Packages/CraCore/Tests/CraCoreTests/SearchSuggestionsNoticeTests.swift::theBadgeShowsUntilPressedAndNeverAfterDismiss  40f6f335a938
+#314   Packages/CraCore/Tests/CraCoreTests/SearchSuggestionsNoticeTests.swift::theBannerTakesTheLastRowsPlace  4659c381b144
+#314   Packages/CraCore/Tests/CraCoreTests/SearchSuggestionsNoticeTests.swift::theButtonsTakeTheSpacesFocusColour  65308939eabe
+#314   Packages/CraCore/Tests/CraCoreTests/SearchSuggestionsNoticeTests.swift::theDismissalIsKeptInWindowsJSON  605e3ce2449f
+#314   Tests/Scenarios/command-bar-notice.scenario  9d9deb38700c

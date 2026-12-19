@@ -47,4 +47,13 @@ public enum DrawnShadowPlacement: String, Sendable {
     /// Attached for a drag only: AppKit moves an attached window in the same frame as its parent, where one Cra moved
     /// itself would trail the window by a frame or more. Mission Control can't open in the middle of a drag.
     public static func attachedWhileDragging(_ dragging: Bool) -> Bool { dragging }
+
+    /// The WindowServer sub-level to apply to the shadow's window so `order(.below, relativeTo:)` can keep it
+    /// beneath `owner`, or `nil` when both already share one. Tiling WMs such as yabai lower tiled windows to a
+    /// negative sub-level (`LAYER_BELOW`, -20) while leaving unmanaged shadow panels at 0; WindowServer ignores
+    /// `order(.below)` across sub-levels, leaving the shadow panel above the browser window and breaking macOS's
+    /// `⇧⌘5` / `⇧⌘4 + Space` window screenshot picker.
+    public static func targetSubLevel(owner: Int32, shadow: Int32) -> Int32? {
+        owner == shadow ? nil : owner
+    }
 }

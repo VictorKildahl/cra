@@ -1,0 +1,10 @@
+crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
+crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
+crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
+crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theQuestionNamesTheApp  4788db707fee
+crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::whatWebKitLoadsStaysHere  152f4cf923e2
+crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::withoutATapItAsksFirstExceptForCalls  807c49f84d11
+crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileLoadFailureTests.swift::anUnsupportedAddressOfAnotherAppSaysNothing  7044babf2360
+crash-1086-external-schemes iOS/CraUITests/ExternalLinkTests.swift::testARedirectToAnEmailAddressAsksFirstAndKeepsThePage  e51576186e09
+crash-1086-external-schemes iOS/CraUITests/ExternalLinkTests.swift::testATappedEmailOrPhoneLinkLeavesThePageAsItIs  4624193a89f0
+crash-1086-external-schemes iOS/CraUITests/ExternalLinkTests.swift::testATappedMessageLinkOpensMessages  f545b04da114

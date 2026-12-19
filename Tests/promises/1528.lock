@@ -1,0 +1,3 @@
+#1528  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarCoverTests.swift::onlyTheDocksBarIsSeenThrough  34b7a0386680
+#1528  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarCoverTests.swift::theDocksBarLetsTheEdgeBelowDecide  20269e470a2b
+#1528  Tests/FloatingSidebarTests.swift::theDocksBarDoesNotCoverTheEdge  d065d02924d2

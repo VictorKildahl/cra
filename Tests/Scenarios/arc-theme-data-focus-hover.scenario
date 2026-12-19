@@ -1,0 +1,23 @@
+# promise: #1971
+# Pages get Arc's own focus and hover (--arc-palette-focus, --arc-palette-hover): white mixed with the space's darkest
+# shade at 0.5 and 0.2 in light, and at 0.65/0.8075 and 0.35/0.48 under alphas 0.8075 and 0.48 in dark, as Arc stores
+# them for its default blue theme (Victor's Arc 1.178.1, StorableSidebar.json, 18 Dec 2026). Cra's earlier mixes gave
+# #8A90FFFF, #D0D3FFFF, #424CFFCF and #545DFF7A. View ▸ Appearance stands in for the Mac's setting.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Blue","emoji":"🔵","theme":{"accent":"#C8CAFF","appearance":"auto","colors":["#C8CAFF"],"dark":{"accent":"#010220","colors":["#010220"],"intensity":0.8,"noise":0,"solid":true,"vibrant":false},"intensity":0.8,"key":["#010220"],"noise":0,"solid":true,"vibrant":false},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}}]}
+cra://action/appearanceLight
+wait 1
+cra://open?url=${PAGE}?n=light
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'light-'+['focus','hover'].map(n=>getComputedStyle(document.documentElement).getPropertyValue('--arc-palette-'+n).trim()).join('-')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"light-#8F95FFFF-#D2D4FFFF"
+cra://action/appearanceDark
+wait 1
+cra://open?url=${PAGE}?n=dark
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'dark-'+['focus','hover'].map(n=>getComputedStyle(document.documentElement).getPropertyValue('--arc-palette-'+n).trim()).join('-')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"dark-#4B54FFCE-#5C64FF7A"
+cra://action/appearanceAutomatic

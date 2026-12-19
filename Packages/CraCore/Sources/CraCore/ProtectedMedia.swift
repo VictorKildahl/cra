@@ -2,7 +2,7 @@ import Foundation
 
 /// Which engine draws a page.
 public enum PageEngine: String, Equatable, Sendable {
-    /// Chromium (CEF): every page, unless a rule below says otherwise.
+    /// Chromium (Cra's engine): every page, unless a rule below says otherwise.
     case chromium
     /// The Mac's own WebKit (WKWebView), for sites whose DRM licence servers turn Cra's
     /// Chromium away.

@@ -857,7 +857,7 @@ try:
           js(blocker_client, normal, 'window.permissionRequests') is None)
     blocker_client.close()
     if options.with_pip: pip_checks(baseline)
-    # Immediate close races asynchronous CEF creation; no orphan agent pages may remain.
+    # Immediate close races the page's creation; no orphan agent pages may remain.
     for _ in range(8):
         quick=value(client.tool('tab_open',{'url':f'{url}/quick','windowless':True}))['tabId']
         value(client.tool('tab_close',{'tabId':quick}))

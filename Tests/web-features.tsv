@@ -157,6 +157,7 @@ feature	call controls	scenarios player-call-buttons	a call (getUserMedia + navig
 feature	payment sheet	scenarios page-payment	PaymentRequest.show()
 feature	security key dialog	scenarios page-webauthn	navigator.credentials.get with a security key
 feature	passkey with Touch ID	checklist	navigator.credentials.create/get with a platform passkey (macOS's own sheet)
+feature	passkey from an extension	scenarios extension-passkey-main-world,extension-passkey-popout	navigator.credentials.get answered by a password manager's main-world script, through its popout window (Bitwarden, #2057)
 feature	client certificate	checklist	a site asking for a TLS client certificate
 feature	share picker	scenarios page-share-picker	navigator.share
 feature	Cast dialog	scenarios page-cast-dialog,tab-menu-cast	View ▸ Cast…, the page menu's Cast…, a sidebar tab's Cast… and PresentationRequest.start(): Chrome's Cast dialog, on the page's top edge as in Arc
@@ -170,6 +171,6 @@ feature	extension popup from the extension	scenarios extension-open-popup,extens
 feature	extension popup the extension sets	scenarios extension-popup-route,extension-popup-slow-page	chrome.action.setPopup(): a popup address the extension picks, with a query or a #route (Bitwarden's "popup/index.html#/", #1710), framed under its button however long its page loads
 feature	extension options from its popup	scenarios extension-popup-opens-options	a popup's Settings opening the options page as a tab (chrome.runtime.openOptionsPage, tabs.create)
 feature	full screen and pointer notices	scenarios page-fullscreen-keyboard-lock,page-pointer-lock,little-window-fullscreen	Chrome's exclusive-access notice for a page's full screen, pointer lock and keyboard lock, as Arc's toast
-feature	file drop	scenarios extension-crx-drop	a file from the Finder let go on a page (a .crx on chrome://extensions)
+feature	file drop	scenarios extension-crx-drop,page-file-drop	a file from the Finder let go on a page (a .crx on chrome://extensions, a site's drop zone)
 feature	page canvas before the first frame	scenarios page-pre-frame-canvas	a new page, a Peek or a site moving to another process before it draws: Arc's black (websites dark) or white, never Chromium's white or Chrome's grey
 feature	Leave site? on close	scenarios tab-leave-site,tab-leave-site-handoff,peek-leave-site,quit-leave-site,site-saves-on-close	a page with a beforeunload that asks, closed by the user: a tab asks "Leave site?" before it closes and Cancel keeps it, a Peek asks once it has closed and Cancel brings it back, as in Arc; quitting asks and Cancel stops the quit (#944); its beforeunload and unload run either way (#705)

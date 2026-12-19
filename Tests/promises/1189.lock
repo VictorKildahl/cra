@@ -1,0 +1,2 @@
+#1189  Packages/CraCore/Tests/CraCoreTests/MobileStatusBandTests.swift::theDrawerOverTheHomeScreenKeepsTheAppsOwnStatusBarText  f099327cc8ae
+#1189  iOS/CraUITests/BrowserTests.swift::testTheFirstRunHomeKeepsDarkStatusBarTextUnderTheDrawer  572994879931

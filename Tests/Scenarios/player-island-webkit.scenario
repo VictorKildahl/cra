@@ -1,0 +1,22 @@
+# promise: #2045
+# "Player with artwork" on a page that runs on Safari's engine (Spotify, Apple Music, Tidal, Deezer) shows the song's
+# cover, not the site's icon (EzraNz, #2045). The cover came through the page's DevTools session, which a WebKit page
+# doesn't have, so it failed and the island fell back to the icon. A WebKit page's cover is fetched as its icon is,
+# without cookies (NowPlayingArtworkRoute.direct); a Chromium page's still goes through the page (player-island).
+budget rss=800 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "nowPlayingStyle": "island"}
+pace 0.5
+
+cra://open?url=${WEBKIT}/now-playing.html
+expect-log GET /now-playing\.html
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"returnByValue":true,"expression":"play()"}
+expect-log "value":"song:playing"
+cra://open?url=${PAGE}?n=other
+expect-log GET /page\.html\?n=other
+wait 3
+
+cra://debug?nowPlaying=state&label=webkit
+expect-log Cra nowPlaying\[webkit\] media localhost title="Slow Tides" artist="Harbour Lights" .* art=32x32
+expect-log Cra nowPlaying\[webkit\] card island h=30 open=0 line="Slow Tides.{2}Harbour Lights" art=32x32
+reject-log fault:

@@ -101,6 +101,7 @@ enum ExtensionStateTests {
         checks += turnedOffInChromeExtensions()
         checks += liveSettingsShowAJustLoadedExtension()
         checks += try settingsShowsEachExtensionsLogo()
+        checks += memoizedSettingsLookupReadsEachProfileOnce()
         print("ExtensionStateTests: \(checks) checks passed")
     }
 
@@ -182,5 +183,20 @@ enum ExtensionStateTests {
         let none = try folder("none", manifest: #"{"name":"None"}"#, pngs: [:])
         precondition(logo(none) == nil, "no icons, no logo")
         return 3
+    }
+
+    static func memoizedSettingsLookupReadsEachProfileOnce() -> Int {
+        var reads: [String: Int] = [:]
+        let lookup = ExtensionImporter.memoizedSettingsLookup { profile in
+            reads[profile, default: 0] += 1
+            return [profile: ["location": 1]]
+        }
+        for _ in 0..<5 {
+            _ = lookup("Default")
+            _ = lookup("Profile 1")
+        }
+        precondition(reads == ["Default": 1, "Profile 1": 1], "each profile read once (\(reads))")
+        precondition(lookup("Default")["Default"] != nil && lookup("Profile 1")["Profile 1"] != nil, "cached values returned")
+        return 2
     }
 }

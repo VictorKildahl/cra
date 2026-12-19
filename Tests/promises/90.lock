@@ -1,0 +1,7 @@
+#90    Packages/CraCore/Tests/CraCoreTests/ConnectionSecurityTests.swift::aCertificateErrorIsNotSecure  f7e423ddd42a
+#90    Packages/CraCore/Tests/CraCoreTests/ConnectionSecurityTests.swift::aValidCertificateIsSecure  3b4cecd2fcec
+#90    Packages/CraCore/Tests/CraCoreTests/ConnectionSecurityTests.swift::chromiumsOwnPagesAreSecure  9b1010081072
+#90    Packages/CraCore/Tests/CraCoreTests/ConnectionSecurityTests.swift::mixedContentIsNotSecure  5608e33abcb5
+#90    Packages/CraCore/Tests/CraCoreTests/ConnectionSecurityTests.swift::plainHTTPIsNotSecure  e1b56792e997
+#90    Packages/CraCore/Tests/CraCoreTests/ConnectionSecurityTests.swift::revocationThatCannotBeCheckedIsNotAnError  3b4555d9f8dd
+#90    Packages/CraCore/Tests/CraCoreTests/ConnectionSecurityTests.swift::withoutAStatusTheSchemeDecides  33fb05d91a90

@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Autoplay with sound fixture</title>
+<style>body { margin: 0; background: #111; } video { width: 100%; height: 100vh; object-fit: contain; display: block; }</style>
+<!-- A video with sound that starts itself, as YouTube's watch page does (GitHub #2103). Chromium lets an unmuted video
+     start only in a page the user activated: clicked in, or opened by a click on a link of the same site
+     (Cra runs Chromium with --autoplay-policy=document-user-activation-required). No media file and no network: a
+     canvas and a quiet tone, streamed into the element (sound-video.html). Tells the server how play() went:
+     POST /<query>-autoplay-allowed, or /<query>-autoplay-<the error's name>. -->
+<video id="v" playsinline></video>
+<script>
+  const test = location.search.slice(1);
+  const c = Object.assign(document.createElement('canvas'), { width: 640, height: 360 });
+  const g = c.getContext('2d');
+  let n = 0;
+  setInterval(() => { g.fillStyle = `hsl(${(n += 3) % 360} 60% 40%)`; g.fillRect(0, 0, 640, 360); }, 33);
+  const ctx = new AudioContext(), tone = ctx.createOscillator(), gain = ctx.createGain(), out = ctx.createMediaStreamDestination();
+  gain.gain.value = 0.003;
+  tone.connect(gain).connect(out);
+  tone.start();
+  const v = document.getElementById('v');
+  v.srcObject = new MediaStream([...c.captureStream(30).getVideoTracks(), ...out.stream.getAudioTracks()]);
+  v.muted = false;
+  v.play().then(() => 'allowed', e => e.name).then(r => fetch('/' + test + '-autoplay-' + r, { method: 'POST' }));
+</script>

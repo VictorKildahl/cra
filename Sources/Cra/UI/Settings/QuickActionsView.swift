@@ -65,11 +65,17 @@ struct QuickActionsView: View {
                 }
                 .padding(.horizontal, 4)
             }
+            // The sheet's width even while empty: an empty list took its content's width, and the line laid over it
+            // came out one letter a line (#2046).
+            .frame(maxWidth: .infinity)
             .frame(height: 156)
             .overlay {
                 if store.quickActions.destinations.isEmpty {
                     Text("Add an alias and a URL above. Quick Actions stay on this Mac.")
                         .font(.system(size: 12)).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 24)
+                        .settingsLabelLines("Quick Actions empty", fontSize: 12)
                 }
             }
         }

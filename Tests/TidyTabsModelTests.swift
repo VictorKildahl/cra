@@ -3,7 +3,7 @@ import Foundation
 import FoundationModels
 #endif
 
-/// The production typed adapter, compiled with the installed Foundation Models SDK and no CEF.
+/// The production typed adapter, compiled with the installed Foundation Models SDK and no Chromium.
 @main @MainActor
 enum TidyTabsModelTests {
     private static var checks = 0

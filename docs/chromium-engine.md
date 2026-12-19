@@ -1,9 +1,9 @@
 # Chromium engine: Cra on Chrome's own framework, without CEF
 
-Decided 13 Nov 2026. Cra moves from CEF to Chrome's own `//chrome:chrome_framework` with a thin layer of Cra's own
-code linked in. The Swift app and CraCore don't change: the layer is a second implementation of the bridge in
-`Sources/CraCEF/include/CraCEF.h`, in its own app build, and Cra switches over in one go once it does everything the
-CEF one does.
+Decided 13 Nov 2026, merged 15 Nov. Cra runs on Chrome's own `//chrome:chrome_framework` with a thin layer of Cra's
+own code linked in. The Swift app and CraCore drive it through the bridge in `Sources/CraEngine/include/CraEngine.h`,
+which the layer implements. Until the switch CEF implemented the same bridge; CEF builds were removed on 17 Dec 2026
+(#1793). Why, Steps and Before the switch ships are the plan as it was made; Status is the record.
 
 ## Why
 
@@ -24,11 +24,11 @@ CEF one does.
 - **The layer** (`engine/chromium/cra/`, copied into the tree as `//cra`): a `ChromeMainDelegate` and
   `ChromeContentBrowserClient` of Cra's own, the bridge's Objective-C classes, exported from the framework.
   `chrome/app/chrome_main.cc` takes Cra's delegate through one hook.
-- **Patches** (`engine/chromium/patches/`): the ones in `scripts/cef-patches` that change Chrome's own code come
-  along (extensions, fingerprinting, translate, keychain, freezing, live connections, spare pages, ...); the ones that
-  fix CEF become the layer's own code. Google's background services go with ungoogled-chromium's patches (BSD,
-  taken one by one); never Helium's (GPL-3.0; Cra is MIT). Chrome's security updaters stay on: CRLSet, PKI
-  metadata, Safe Browsing lists.
+- **Patches** (`engine/chromium/patches/`, applied in `series` order): Cra's changes to Chrome's own code
+  (extensions, fingerprinting, translate, keychain, freezing, live connections, spare pages, ...). The first were
+  ported from Cra's CEF patches; the ones that fixed CEF itself became the layer's own code. Google's background
+  services go with ungoogled-chromium's patches (BSD, taken one by one); never Helium's (GPL-3.0; Cra is MIT).
+  Chrome's security updaters stay on: CRLSet, PKI metadata, Safe Browsing lists.
 - **The hidden Browser's elements**: Chrome's views for a Browser are never seen, so Chrome's element tracker may
   not find them (its `BrowserView`, its toolbar's buttons). Chrome code that `CHECK`s it found one crashes Cra: Clear
   browsing data's Cancel did in 0.1.50 (`cra-browser-element-checks.patch`, scenario `clear-browsing-data-cancel`).
@@ -46,27 +46,26 @@ CEF one does.
 3. **The bridge**, method by method, in the order the scenarios need them: page lifecycle and navigation, popups and
    new tabs, keys and focus, downloads, permissions, DevTools, find, Picture in Picture, extensions, spare pages,
    agent pages, profiles and incognito, prefs and secure DNS, the browser DevTools pipe.
-4. **Switch**: `scripts/test.sh`, every scenario and `Tests/promises.lock` on the new build, then `scripts/perf`
+4. **Switch**: `scripts/test.sh`, every scenario and `Tests/promises/` on the new build, then `scripts/perf`
    against the CEF build, then the release.
 
 ## Start-up (step 3's first piece)
 
-CEF let Cra drive Chromium: `CraCEFRuntime.initialize…` started it and `runMessageLoop` ran the loop. In Chrome's
+CEF let Cra drive Chromium: `CraEngineRuntime.initialize…` started it and `runMessageLoop` ran the loop. In Chrome's
 framework `ChromeMain` owns the whole run, start to quit. So:
 
 - `Sources/Cra/App/main.swift` keeps its order. The part after `initialize…` (Chromium's handlers, the perf
-  recorder, `bootstrapIfNeeded`) moves into a block the bridge runs once Chromium is ready, and `runMessageLoop`
-  becomes `CraEngineMain`, which returns at quit; the CEF bridge runs the same block at once, so both engines take
-  the same main.swift.
+  recorder, `bootstrapIfNeeded`) moves into a block the bridge runs once Chromium is ready (`whenReady:`), and
+  `runMessageLoop` runs `CraEngineMain`, which returns at quit.
 - `CraApplication` subclasses Chrome's `BrowserCrApplication` and exists before `ChromeMain`, so Chrome uses it.
 - Chrome's `AppController` (NSApp's delegate) and main menu must not replace Cra's `AppDelegate` and menus: a hook
   in `ChromeBrowserMainPartsMac` skips them when Cra's parts are present.
 - The bridge's Objective-C classes live in the framework (`//cra`), exported in `framework.exports`; the SwiftPM
-  `CraCEF` target keeps `include/CraCEF.h` and, for this engine, only links Chrome's framework.
+  `CraEngine` target keeps `include/CraEngine.h` and only links Chrome's framework.
 
 ## Waiting on the bridge
 
-Fixes that need a signal CEF doesn't give Cra. Each is part of switching over, with its test.
+Fixes that needed a signal CEF didn't give Cra, made as part of switching over, each with its test.
 
 - **The sidebar player follows the media session (#411's follow-up), done on this branch 13 Nov 2026.** Arc's
   card holds the media session's status. The layer's `MediaSessionWatch` sends Chromium's `MediaSessionInfo`
@@ -80,9 +79,9 @@ Fixes that need a signal CEF doesn't give Cra. Each is part of switching over, w
     (`MediaSessionImpl::AddPlayer` clears its players), so the inactive state after a ding never removes a
     paused card.
 
-  On CEF and on WebKit pages the player still follows the audible state. Tests, locked to #411:
+  On WebKit pages the player still follows the audible state. Tests, locked to #411:
   `PlayerCardSessionTests`, the harness's `nowPlayingFollowsMediaSessionCase` and the scenario
-  `player-follows-session`, which runs only on the new engine (on CEF the ended card stays).
+  `player-follows-session`.
   Known difference from a plain reading of the issue: a page whose media session sets `playbackState`
   (YouTube) stays controllable through a ding, so its paused card shows playing during the ding, as Chrome's
   own media controls do.
@@ -170,7 +169,7 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
   Cra) with the bridge, `engine/chromium/cra/bridge.mm`, inside Chrome's framework; `CRA_APP=… scripts/scenario.sh`
   runs scenarios on it. A framework relink after a change to the layer takes ~2 min.
   - Start-up: Cra makes NSApp (`CraApplication`, a `BrowserCrApplication`), its delegate and menus, then
-    `runMessageLoop` runs `ChromeMain`; `+[CraCEFRuntime whenReady:]` runs main.swift's after-start part in
+    `runMessageLoop` runs `ChromeMain`; `+[CraEngineRuntime whenReady:]` runs main.swift's after-start part in
     `PostBrowserStart`. Chrome skips its AppController and main menu (`cra::g_embedder_owns_app`), the bridge holds
     the keep-alive AppController would, and quitting is Chrome's `CloseAllBrowsersAndQuit`.
   - Pages: a hidden Browser per profile holds them as background tabs behind a blank active one, so Chrome never
@@ -182,7 +181,7 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     a plain `makeKeyWindow` doesn't in an inactive app), sleep-tabs (tab sleep not in the bridge yet).
   - Next: the methods the scenarios need, in the order of step 3; extensions see a blank active tab until Cra's
     selected page is Chrome's active tab without Chrome taking its view.
-- 13 Nov 2026, evening: the bridge covers most of CraCEF.h. On top of start-up and pages: each page's DevTools
+- 13 Nov 2026, evening: the bridge covers most of CraEngine.h. On top of start-up and pages: each page's DevTools
   protocol session with Cra.* (freezing, discard, history, translate, automatic PiP, spare, side panel), the
   browser DevTools pipe, the CEF bridge's switches and features, keys (Cra's shortcuts before and after the page,
   never Chrome's), favicons, theme and background colours, find, zoom, SSL status, element fullscreen and the
@@ -564,3 +563,24 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
   `apply-patches.py` rebuilds them from Chrome's copies either way). Every patch applied unchanged, with -9's history
   import, -10's and -11's changes; `blink-xr-camera-update-uaf.patch` still isn't on the branch and stays.
   `scripts/check-engine-update.sh --check` passes.
+- 19 Dec 2026: **engine-159.0.8154.113-2**, the first engine built with the CraCEF → CraEngine rename (0308b8463; the
+  class keeps its CraCEFRuntime runtime name). The page menu's Chrome commands Cra doesn't take over make the page
+  right-clicked Chrome's active tab first, so Reload in a Little Window that isn't key reloads its own page, not the
+  browser window's (#1979, scenario `page-menu-reload-little-window`; the test hook runs IDC_RELOAD, IDC_BACK and
+  IDC_FORWARD). An extension's `chrome.downloads.download` path below Downloads reaches the app whole, folders and
+  all (#1982, `extension-download-folders`). arm64 passed `web-features` (109 scenarios).
+- 19 Dec 2026: **engine-159.0.8154.113-3**: a page a click opens in a Peek starts with that click, as the tab Chrome
+  would have opened does, so its video may start with sound (YouTube's watch page; #2103, scenario `peek-autoplay`).
+  The Peek loads the link itself, as if typed, and Chrome's autoplay rule (document-user-activation-required) never
+  saw the click. The bridge notes a click that carries over by Chrome's own rule (ShouldPropagateUserActivation:
+  same host or site, http(s)) when the app is asked whether a link peeks, and the Peek's first load of that address
+  takes it as `was_activated`. Bridge only, no patch. arm64 passed `web-features` (92 run, the 19 that take the screen
+  skipped; the only misses were the recorder's 0.1 % budget under peer load).
+- 19 Dec 2026: **engine-159.0.8154.113-4**: the sidebar's spaces, folders and pinned tabs are in each profile's Chrome
+  bookmarks, so chrome://bookmarks lists them and its Export writes them to a bookmarks file (@rei_notion on X;
+  `cra/sidebar_bookmarks.mm`, CraCore `SidebarBookmarks`, scenario `sidebar-bookmarks`). The bridge class is exported
+  as CraEngineRuntime now: the CraCEFRuntime runtime name it kept since the rename is gone from CraEngine.h and
+  apply-patches.py's CLASSES, so an app from this pin needs this engine or a later one. Bridge only, no patch.
+  arm64 passed `web-features`' functional checks (79 passed and 19 that take the screen skipped in the run; the 13
+  misses passed every expect one at a time, and their recorder-cost misses (0.1 % budget) came out the same on -3 and -4
+  in alternating runs, about 0.085 % each, under peer load).

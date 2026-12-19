@@ -6,7 +6,7 @@ import Foundation
 /// An https page whose certificate has an error (the user went past the warning, or the warning
 /// page itself) or that showed or ran http content is not secure. Chromium's own pages are.
 public enum ConnectionSecurity {
-    /// Chromium's SSL status of the page on screen (CefSSLStatus).
+    /// Chromium's SSL status of the page on screen (CraSSLStatus).
     public struct Status: Equatable, Sendable {
         /// The page came over a connection with a certificate.
         public var secureConnection: Bool

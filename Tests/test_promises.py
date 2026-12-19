@@ -63,7 +63,11 @@ class PromisesTests(unittest.TestCase):
     def lock(self):
         result = self.run_script("--update")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        return (self.root / "Tests/promises.lock").read_text()
+        return "".join(f.read_text() for f in sorted((self.root / "Tests/promises").glob("*.lock")))
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                              check=True, capture_output=True, text=True).stdout
 
     def test_crash_ids_and_issues_are_locked(self):
         lock = self.lock()
@@ -88,6 +92,52 @@ class PromisesTests(unittest.TestCase):
         result = self.run_script()
         self.assertEqual(result.returncode, 1)
         self.assertIn("web-page-repost Tests/Scenarios/page-repost.scenario changed", result.stdout)
+
+    def test_each_promise_has_a_file_of_its_own(self):
+        # Two pull requests that lock different issues touch different files, so they never conflict (19 Dec 2026:
+        # GitHub's merge ignored the union rule for the one shared lock, and every such pair conflicted in it).
+        self.lock()
+        folder = self.root / "Tests/promises"
+        self.assertEqual(sorted(f.name for f in folder.glob("*.lock")),
+                         ["155.lock", "crash-fedcm-dialog.lock", "crash-perf-counter-overflow.lock",
+                          "crash-zen-favicon-size.lock"])
+        before = {f.name: f.read_text() for f in folder.glob("*.lock")}
+        self.write("Tests/Scenarios/tooltip.scenario", "# promise: #2022\nwait 1\n")
+        self.lock()
+        after = {f.name: f.read_text() for f in folder.glob("*.lock")}
+        self.assertEqual(set(after) - set(before), {"2022.lock"})
+        self.assertEqual({k: after[k] for k in before}, before, "locking a new issue changes no other file")
+        (self.root / "Tests/Scenarios/tooltip.scenario").unlink()
+        self.lock()
+        self.assertFalse((folder / "2022.lock").exists(), "a promise that is gone takes its file with it")
+
+    def test_the_old_single_lock_still_reads_and_update_moves_it(self):
+        self.lock()
+        folder = self.root / "Tests/promises"
+        legacy = "".join(f.read_text() for f in sorted(folder.glob("*.lock")))
+        shutil.rmtree(folder)
+        self.write("Tests/promises.lock", "# Tests that pin what a closed issue shipped.\n" + legacy)
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.lock()
+        self.assertFalse((self.root / "Tests/promises.lock").exists())
+        self.assertEqual(self.run_script().returncode, 0)
+
+    def test_a_commit_is_checked_from_its_own_files(self):
+        # The push hook checks the commit (--rev), with either layout.
+        self.lock()
+        self.git("init", "-q")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "folder")
+        result = self.run_script("--rev", "HEAD")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("4 tests pinned", result.stdout)
+        self.write("Tests/StoreTests.swift", HARNESS.replace("check(64)", "check(4096)"))
+        self.git("commit", "-qam", "changed")
+        result = self.run_script("--rev", "HEAD")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("crash-zen-favicon-size Tests/StoreTests.swift::zenFaviconSize changed", result.stdout)
+        self.assertEqual(self.run_script("--rev", "HEAD~1").returncode, 0)
 
     def test_an_issue_line_keeps_its_old_format(self):
         lock = self.lock()

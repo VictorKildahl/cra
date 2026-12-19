@@ -7,15 +7,57 @@ on:
     paths-ignore: ['**.md', 'docs/**', 'LICENSE']
   pull_request:
     paths-ignore: ['**.md', 'docs/**', 'LICENSE']
+  # Once a day main runs every job, the Intel build among them, whatever changed (a run with no base runs everything).
+  schedule:
+    - cron: '17 3 * * *'
 
 # On main a run finishes even when the next push comes (that one waits, and only the newest waiting push runs): a
 # cancelled run saves none of its caches, so the next one compiled the harnesses and CraCore again and took 9-12 min
 # (20 of 60 runs were cancelled on 7 Dec 2026). A pull request's newer push still cancels the older run.
+# The daily run has a group of its own: in main's, the next push's run took its place while it waited for a runner,
+# and every one of main's 20 push runs from 21:52 to 23:38 on 18 Dec 2026 was replaced that way before it started.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}${{ github.event_name == 'schedule' && '-daily' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Which macOS jobs this push or pull request needs, read on a cheap Linux runner. The macOS runners are scarce: jobs ran
+  # 5-14 min but waited 10-50 (once 125) for a runner, and every run took four of them (18 Dec 2026). A job left out
+  # reports "skipped", which passes a required check. Anything it can't tell (a new branch, a base it can't fetch)
+  # runs everything.
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      app: ${{ steps.diff.outputs.app }}
+      ios: ${{ steps.diff.outputs.ios }}
+      arch: ${{ steps.diff.outputs.arch }}
+      mcp: ${{ steps.diff.outputs.mcp }}
+      scenarios: ${{ steps.diff.outputs.scenarios }}
+    steps:
+      # History and trees only: the diff needs the paths, not the files' bytes.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - name: Files changed
+        id: diff
+        env:
+          # A pull request's run checks out the PR merged into main as it is now (refs/pull/<n>/merge): its first
+          # parent is that main. pull_request.base.sha is main when the PR was opened or last pushed, so main's own
+          # commits since then counted as the PR's (#2112 ran a Home Page scenario it never touched, 19 Dec 2026).
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: |
+          all() { echo "app=true"; echo "ios=true"; echo "arch=true"; echo "mcp=true"; echo "scenarios="; }
+          if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            all >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # Code for one CPU only (#if arch(…)) in any file builds Intel too.
+          ARCH_CODE=$(git diff -G'arch\((x86_64|arm64)\)' --name-only "$BASE" HEAD | head -1)
+          git diff --name-only "$BASE" HEAD | tee /dev/stderr | ARCH_CODE="$ARCH_CODE" scripts/ci-changes.sh >> "$GITHUB_OUTPUT"
+
   test:
     name: Tests
     # No Chromium download: Packages/CraCore and the harnesses compile only the files they test.
@@ -127,7 +169,7 @@ jobs:
         if: github.event_name == 'pull_request' || github.event.before != '0000000000000000000000000000000000000000'
         run: |
           set -o pipefail
-          scripts/coverage.py --base "${{ github.event.pull_request.base.sha || github.event.before }}" | tee coverage.md
+          scripts/coverage.py --base "${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}" | tee coverage.md
 
       # A new branch's first push has no base to measure changed lines against.
       - name: CraCore and harnesses
@@ -200,6 +242,8 @@ jobs:
 
   iphone:
     name: Build the iPhone app
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
     # No Chromium and no signing: the app, its widgets and share extension for the simulator.
     # Its UI tests (docs/ios.md) take over ten minutes and run on a Mac, not here.
     runs-on: xcode-27
@@ -265,6 +309,8 @@ jobs:
 
   build:
     name: Build Cra.app
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     # Same runner as release.yml, so CI builds what ships.
     runs-on: xcode-27
     steps:
@@ -347,7 +393,10 @@ jobs:
 
       # Launches the app three times and quits it; fails on a crash, hang or crash report.
       # Not blocking until it has proved steady on the hosted runners.
+      # Smoke test and scenario: on main (every push and the daily run), not on a pull request. Neither blocks, so on a
+      # pull request they only took 2-3 min of a scarce macOS runner (129 s + 35 s on 18 Dec 2026) that nobody read.
       - name: Smoke test
+        if: github.event_name != 'pull_request'
         continue-on-error: true
         timeout-minutes: 5
         run: Tests/smoke-launch.sh build/Cra.app
@@ -357,14 +406,60 @@ jobs:
       # Budgets only as notes: they are a release build's numbers, and on this debug build the recorder's alone
       # failed every run (Tests/test_ci_workflow.py).
       - name: Scenario
+        if: github.event_name != 'pull_request'
         continue-on-error: true
         timeout-minutes: 5
         env:
           CRA_BUDGETS: report
-        run: scripts/scenario.sh sleep-tabs
+        run: scripts/scenario.sh sleep-tabs 2>&1 | tee build/scenario.out
+
+      # Budgets on a debug build stay notes, but a crash doesn't: engine -4 (pinned 67051cb13, 19 Dec 2026) crashed Cra
+      # at launch on these slower runners (a bookmarks CHECK when the sidebar's tree beat the bookmarks file) on every
+      # main commit for an hour while CI stayed green.
+      - name: Cra didn't crash
+        if: always() && github.event_name != 'pull_request'
+        run: |
+          if [ -f build/scenario.out ] && grep -E "Cra ended on signal|crash report" build/scenario.out; then
+            echo "::error::Cra crashed in the Scenario step on this build (the lines above; crash reports in scenario-logs)"
+            exit 1
+          fi
+
+      # What a contributor often can't run on their Mac, on the pull request's own build: the scenarios it adds or edits
+      # (no engine there) and, for MCP code, the real-app MCP suites. On 19 Dec 2026 six contributor PRs reached review
+      # with these never run, and each waited for an idle Mac to run them on. Not blocking until steady on these
+      # runners (a debug build, so budgets are notes): the reviewer reads the step summary before running them again.
+      - name: Changed scenarios
+        if: github.event_name == 'pull_request' && needs.changes.outputs.scenarios != ''
+        continue-on-error: true
+        timeout-minutes: 15
+        env:
+          CRA_BUDGETS: report
+          SCENARIOS: ${{ needs.changes.outputs.scenarios }}
+        run: |
+          rc=0
+          echo "### Changed scenarios" >> "$GITHUB_STEP_SUMMARY"
+          for s in ${SCENARIOS//,/ }; do
+            [ -f "Tests/Scenarios/$s.scenario" ] || continue
+            if scripts/scenario.sh "$s"; then echo "- passed: $s" >> "$GITHUB_STEP_SUMMARY"
+            else rc=1; echo "- FAILED: $s" >> "$GITHUB_STEP_SUMMARY"; fi
+          done
+          exit $rc
+
+      - name: MCP suites
+        if: github.event_name == 'pull_request' && needs.changes.outputs.mcp == 'true'
+        continue-on-error: true
+        timeout-minutes: 30
+        run: |
+          rc=0
+          echo "### MCP suites" >> "$GITHUB_STEP_SUMMARY"
+          for s in mcp_integration mcp_extended mcp_agent mcp_cli; do
+            if python3 "Tests/$s.py" --app build/Cra.app; then echo "- passed: $s" >> "$GITHUB_STEP_SUMMARY"
+            else rc=1; echo "- FAILED: $s" >> "$GITHUB_STEP_SUMMARY"; fi
+          done
+          exit $rc
 
       - name: Keep scenario logs
-        if: always()
+        if: always() && (github.event_name != 'pull_request' || needs.changes.outputs.scenarios != '')
         uses: actions/upload-artifact@v7
         with:
           name: scenario-logs
@@ -373,7 +468,12 @@ jobs:
 
   build-intel:
     name: Build Cra.app (Intel)
-    # Every release ships an Intel copy too (scripts/release.sh), cross-compiled on this runner.
+    # Every release ships an Intel copy too (scripts/release.sh), cross-compiled on this runner. Only when a change
+    # touches what can build on one CPU and not the other (the engine, its bridge, the build scripts, #if arch(…)):
+    # Swift and resources build the same for both. The daily scheduled run builds it whatever changed, so a break
+    # shows within a day and long before a release.
+    needs: changes
+    if: needs.changes.outputs.app == 'true' && needs.changes.outputs.arch == 'true'
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7

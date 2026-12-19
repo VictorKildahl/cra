@@ -1,0 +1,3 @@
+#1248  Packages/CraCore/Tests/CraCoreTests/TypedURLTests.swift::localhostPrefixesReachTypedDestinations  ead6e55f3264
+#1248  Packages/CraCore/Tests/CraCoreTests/TypedURLTests.swift::onlyLocalhostItselfOpensOverHTTP  b065fdd9d41a
+#1248  iOS/CraUITests/CertificateTests.swift::testTypedLocalhostPrefixedHostOpensOverHTTPS  71a09ccf2f8f

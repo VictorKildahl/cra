@@ -1,4 +1,4 @@
-import CraCEF
+import CraEngine
 import Foundation
 
 /// The page a Notify Me check reads: a windowless agent page (as MCP's windowless tabs, Instant Links' search and the
@@ -65,7 +65,7 @@ final class PageWatchPage {
         self.done = done
         target = url
         let b = CraBrowser(agentURL: "about:blank", profilePath: profilePath)
-        // The engine mutes agent pages already; CEF's bridge is told too.
+        // The engine mutes agent pages already; the page's own mute is set too.
         b.setAudioMuted(true)
         browser = b
         started = clock.now

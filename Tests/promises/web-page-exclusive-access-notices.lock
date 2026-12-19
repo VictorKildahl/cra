@@ -1,0 +1,4 @@
+web-page-exclusive-access-notices Packages/CraCore/Tests/CraCoreTests/ExclusiveAccessNoticeTests.swift::arcsWordsForEachNotice  74858fe3982f
+web-page-exclusive-access-notices Packages/CraCore/Tests/CraCoreTests/ExclusiveAccessNoticeTests.swift::littleWindowsSayNothingAboutFullScreen  1572eb950028
+web-page-exclusive-access-notices Packages/CraCore/Tests/CraCoreTests/ExclusiveAccessNoticeTests.swift::notTheBrowsersOwnFullScreenOrNone  aecc0d6ab483
+web-page-exclusive-access-notices Packages/CraCore/Tests/CraCoreTests/ExclusiveAccessNoticeTests.swift::showsWhenItChangesOrChromeAsksAgain  3ff1c2cc75c0

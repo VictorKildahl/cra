@@ -1,0 +1,3 @@
+#1238  Packages/CraCore/Tests/CraCoreTests/FullScreenWindowCloseTests.swift::aWindowClosedInFullScreenOnMacOS27LeavesFullScreenFirst  e0cacce84468
+#1238  Packages/CraCore/Tests/CraCoreTests/FullScreenWindowCloseTests.swift::onMacOS26TheWindowClosesAtOnce  7c8b65bcf0d4
+#1238  Tests/Scenarios/close-fullscreen-window-space.scenario  d6141e699efb

@@ -4,7 +4,7 @@ import Testing
 
 /// Arc's "Reset Translated-site Prompts" (resetTranslateSettings: "resets any user preference to
 /// automatically or never translate specific languages or sites"), on Chromium's translate
-/// preferences. Names from Chromium 156's translate_prefs.h and translate_pref_names.h (CEF 156.0.27).
+/// preferences. Names from Chromium 156's translate_prefs.h and translate_pref_names.h (as of CEF 156.0.27).
 struct TranslateResetTests {
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/373"))
     func theSitesAndLanguagesYouChoseAreForgotten() {

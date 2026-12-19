@@ -162,6 +162,9 @@ final class ImportFlowModel {
     /// First launch: the flow is the onboarding, so it cannot be closed, only skipped or finished.
     let firstRun: Bool
 
+    /// The first launch's intro over the cover (#1877), while it plays.
+    private(set) var intro: FirstLaunchIntroPlayer?
+
     let onClose: () -> Void
 
     private let onFinish: (ImportOutcome) -> Void
@@ -176,6 +179,22 @@ final class ImportFlowModel {
         step = firstRun ? .cover : .source
         setAsDefault = !system.isDefaultBrowser
         launchAtLogin = system.launchesAtLogin
+        if firstRun { startIntro() }
+    }
+
+    /// Once per Mac, before the cover; never with Reduce Motion on.
+    private func startIntro() {
+        let start = FirstLaunchIntro.start(firstRun: firstRun, played: store.settings.introPlayed,
+                                           reduceMotion: ReduceMotion.isOn)
+        switch start {
+        case .plays: CraLog.note("first launch intro: plays")
+        case .notFirstLaunch: return
+        case .alreadyPlayed: CraLog.note("first launch intro: not shown, played before")
+        case .reduceMotion: CraLog.note("first launch intro: not shown, Reduce motion is on")
+        }
+        guard start == .plays else { return }
+        store.settings.introPlayed = true
+        intro = FirstLaunchIntroPlayer { [weak self] _ in self?.intro = nil }
     }
 }
 
@@ -785,6 +804,8 @@ final class ImportWindowController: NSWindowController, NSWindowDelegate {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    var intro: FirstLaunchIntroPlayer? { model.intro }
+
     func show(over parent: NSWindow?) {
         guard let window else { return }
         if let p = parent {
@@ -795,6 +816,8 @@ final class ImportWindowController: NSWindowController, NSWindowDelegate {
         }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        // The intro's clock starts once its window is up, so a slow first launch doesn't eat its start.
+        model.intro?.begin()
     }
 
     func windowWillClose(_ notification: Notification) { onClosed() }

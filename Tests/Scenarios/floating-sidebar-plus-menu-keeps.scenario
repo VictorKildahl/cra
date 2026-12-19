@@ -1,0 +1,32 @@
+# promise: #1981
+# The floating sidebar's + menu (New Space, New Folder, New Easel, New Boost, New Split, New Tab) keeps the sidebar out
+# while it is open, as Arc's does and as its ••• does (#1939): the sidebar went as the pointer left it and took the
+# menu along. Once the menu closes (Esc, a pick, a click elsewhere) the pointer decides again.
+budget rss=1000 stalls50=35
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false}
+cra://open?url=${PAGE}?n=plus-keeps
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=1
+wait 1
+cra://debug?floatingSidebar=state:shown
+expect-log floating sidebar shown: out$
+cra://debug?plusMenu=open&open=1&state=1
+expect-log plus menu open: .* open=1$
+cra://debug?floatingSidebar=pointerAway
+wait 1
+cra://debug?floatingSidebar=state:away
+expect-log floating sidebar away: out$
+cra://debug?plusMenu=away&state=1
+expect-log plus menu away: .* open=1$
+cra://debug?key=%1B,53,0&target=floating
+wait 1
+cra://debug?plusMenu=closed&state=1
+expect-log plus menu closed: .* open=0$
+cra://debug?floatingSidebar=pointerAway
+wait 1
+cra://debug?floatingSidebar=state:gone
+expect-log floating sidebar gone: in$
+reject-log fault:

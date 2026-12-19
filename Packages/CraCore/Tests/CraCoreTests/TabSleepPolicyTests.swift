@@ -263,4 +263,23 @@ struct TabSleepPolicyTests {
         #expect(shown == Set(others.map(\.id)))
         #expect(TabSleepPolicy.timer(.fourHours).candidates(kept + others, visible: [kept[0].id], protectedRecent: 3, now: now) == [])
     }
+
+    /// Caches that come back on their own (the switcher's thumbnails of hidden tabs, PR #2030; decoded favicons, PR #2028)
+    /// go only at critical pressure: at warning, which an 8 GB Mac reports often, every hidden tab's card in the switcher
+    /// would have shown empty and every sidebar rebuild read its icons from disk.
+    @Test func onlyCriticalPressureDropsCaches() {
+        #expect(TabSleepPolicy.dropsCachesUnderPressure(.critical))
+        #expect(!TabSleepPolicy.dropsCachesUnderPressure(.warning))
+        #expect(!TabSleepPolicy.dropsCachesUnderPressure(.normal))
+        #expect(!TabSleepPolicy.dropsCachesUnderPressure(.unknown))
+    }
+
+    /// Escalating from warning to critical memory pressure runs immediately instead of waiting out the warning cooldown.
+    @Test func criticalEscalationOverridesWarningCooldown() {
+        let justSwept = now.addingTimeInterval(-5)
+        #expect(TabSleepPolicy.sweepsForPressure(.critical, enabled: true, lastSweep: justSwept, lastLevel: .warning, now: now))
+        #expect(!TabSleepPolicy.sweepsForPressure(.warning, enabled: true, lastSweep: justSwept, lastLevel: .warning, now: now))
+        #expect(!TabSleepPolicy.sweepsForPressure(.critical, enabled: true, lastSweep: now.addingTimeInterval(-20), lastLevel: .critical, now: now))
+        #expect(!TabSleepPolicy.sweepsForPressure(.critical, enabled: false, lastSweep: justSwept, lastLevel: .warning, now: now))
+    }
 }

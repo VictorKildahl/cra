@@ -1,0 +1,39 @@
+# promise: #1983
+# Live Calendar's Join card hangs beside the Calendar favorite, out over the page, in whichever sidebar shows the tile
+# (#1983). The tile goes from the docked sidebar into the floating one (⌘S, the pointer at the edge) and back, and
+# each is its own window. The card stayed on the window it was put up on: beside the docked tile while the floating
+# sidebar showed over it, and hidden with the floating sidebar once the sidebar docked again, and no tick brought it
+# back. Here, in a second space sharing the first one's favorites (as Arc's import makes them), the card is beside
+# the tile (its left edge 4 pt inside the tile's right one, Arc's overlap) on the tile's own window in every state.
+requires screen
+env CRA_TEST_BACKGROUND=0
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]}},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"🏠","favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]}}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000011"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T09:00:00Z","data":{"tab":{"_0":{"url":"https://mail.google.com/mail/u/0/#inbox","savedTitle":"Gmail"}}}},{"id":"E0000000-0000-0000-0000-000000000011","parentID":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T09:00:00Z","data":{"tab":{"_0":{"url":"https://calendar.google.com/calendar/u/0/r","savedTitle":"Google Calendar"}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+pace 0.5
+
+cra://debug?mainFrame=100,100,1000,700
+expect-log live calendar fetch complete
+wait 2
+cra://action/space2
+wait 1.5
+cra://debug?calendarMeeting=now
+wait 1
+cra://debug?meetingCard=docked
+expect-log meeting card docked: shown=1 visible=1 opened=1 .* beside=1
+# The sidebar hidden and brought out over the page: the card follows the tile at once, no tick needed.
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1.5
+cra://debug?meetingCard=floating
+expect-log meeting card floating: shown=1 visible=1 .* beside=1
+# Docked again: beside the docked tile at the next tick, not hidden with the floating sidebar.
+cra://debug?floatingSidebar=release
+wait 1
+cra://action/toggleSidebar
+wait 1.5
+cra://debug?calendarTick=1
+wait 1
+cra://debug?meetingCard=redocked
+expect-log meeting card redocked: shown=1 visible=1 .* beside=1
+reject-log fault:
