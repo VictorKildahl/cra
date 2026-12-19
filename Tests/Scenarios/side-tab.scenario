@@ -1,0 +1,73 @@
+# A tab pinned to one side of the window (SideTab; not in Arc, after Edge's sidebar and Vivaldi's web panels): Pin to
+# Left Side in a split pane's menu takes the pane out of its split into a column on the window's left, with its page in
+# it. The window shows the split's other pane beside it, ⌘T's page goes there too, and its row puts the keys in it
+# without changing the window's tab or space. Another space's tabs show beside it. Its bar's menu unpins it, and it
+# shows as a tab picked; ⌘W on it closes it alone. Settings ▸ Links ▸ "Pin tabs to the side of the window", off by default, adds the rows.
+budget rss=900 stalls50=10 perfcpu=0.2
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+cra://open?url=${PAGE}?n=video
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=code
+wait 1
+
+cra://debug?sideTab=before
+expect-log side tab before: none$
+# Off by default: the menus are Arc's.
+cra://debug?paneSplitMenu=off&pane=n=video
+expect-log pane split menu off: .*Separate Tab from Split \| Swap Panes
+cra://debug?sideTabsOn=1
+cra://debug?paneSplitMenu=pin&pane=n=video&run=Pin to Left Side
+expect-log pane split menu pin: .*Separate Tab from Split \| Pin to Left Side \| Pin to Right Side
+wait 1
+cra://debug?sideTab=pinned
+expect-log side tab pinned: side=left column=0,0 420x\d+ panes=430,0 \d+x\d+ focused=0 tab=\S+n=video shown=\S+n=code keys=\S+n=code pages=2 pageInColumn=1$
+cra://debug?rowSubtitle=row&row=n=video
+expect-log row subtitle row: Pinned to Left Side$
+
+# ⌘T's page goes beside it.
+cra://open?url=${PAGE}?n=new
+wait 1
+cra://debug?sideTab=new
+expect-log side tab new: side=left column=0,0 420x\d+ .* tab=\S+n=video shown=\S+n=new keys=\S+n=new pages=2 pageInColumn=1$
+
+# Its row puts the keys in it; the window keeps its tab.
+cra://debug?selectTab=n=video
+wait 1
+cra://debug?sideTab=keys
+expect-log side tab keys: side=left .* focused=1 tab=\S+n=video shown=\S+n=new keys=\S+n=video pages=2 pageInColumn=1$
+
+# Its bar's menu: Unpin from Side, and it shows as a tab picked.
+cra://debug?paneSplitMenu=unpin&pane=n=video&run=Unpin from Side
+expect-log pane split menu unpin: Unpin from Side \| ── \| Copy Link$
+wait 1
+cra://debug?sideTab=unpinned
+expect-log side tab unpinned: none$
+cra://debug?paneCards=unpinned
+expect-log pane cards unpinned: \d+x\d+ shown$
+
+# The tab's row menu has both sides; from a split pane's menu on the right, the column goes right and the panes left.
+cra://debug?tabMenu=1&label=row
+expect-log tab menu row: .*Pin to Left Side\|Pin to Right Side\|Duplicate
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=right
+wait 1
+cra://debug?paneSplitMenu=right&pane=n=right&run=Pin to Right Side
+wait 1
+cra://debug?sideTab=right
+expect-log side tab right: side=right column=\d+,0 420x\d+ panes=0,0 \d+x\d+ focused=0 tab=\S+n=right .*pages=2 pageInColumn=1$
+
+# ⌘W with the keys in it closes the side tab alone: the window keeps its tab.
+cra://debug?selectTab=n=right
+wait 1
+# The first ⌘W closes the command bar Add Split View left open (#497); the second closes the tab.
+cra://action/closeTab
+expect-log close tab: commandBar$
+cra://action/closeTab
+expect-log close tab: tab$
+wait 1
+cra://debug?sideTab=closed
+expect-log side tab closed: none$
+cra://debug?paneCards=closed
+expect-log pane cards closed: \d+x\d+ shown$

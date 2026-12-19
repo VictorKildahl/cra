@@ -351,6 +351,24 @@ extension SettingsArt {
         }
     }
 
+    /// A page pinned in a column on the window's left, the tab beside it (SideTab).
+    static var sideTabs: some View {
+        let t = ArtTint.lemon
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t) {
+                HStack(spacing: 1.5) {
+                    RoundedRectangle(cornerRadius: 1, style: .continuous).fill(t.theme)
+                        .frame(width: 14)
+                        .overlay(alignment: .topLeading) { ArtLines(count: 3, width: 9, height: 1.2, spacing: 1.5).padding(1.5) }
+                    RoundedRectangle(cornerRadius: 1, style: .continuous).fill(ArtTint.faint)
+                        .overlay(alignment: .topLeading) { ArtLines(count: 2, width: 20, height: 1.2, spacing: 1.5).padding(1.5) }
+                }
+                .padding(1.5)
+            }
+            .at(9, 5)
+        }
+    }
+
     /// Four panes two by two.
     static var splitGrid: some View {
         let t = ArtTint.lemon

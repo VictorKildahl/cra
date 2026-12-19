@@ -873,9 +873,11 @@ extension AppDelegate {
         // holds `text` (the selected one without it): "pane split menu <label>: <rows> | Swap With ▸ (<rows>)", then the row
         // `run` chosen (in its submenu `sub`), and "pane order <label>: <query>,<query> focused=<query>" (#1417).
         if let label = dict["paneSplitMenu"], let shell = main.shell {
-            let panes = main.selectedTab.flatMap { store.splitContaining($0.id) }?.children ?? []
+            // The side tab's bar has its menu too (SideTab).
+            let panes = (main.selectedTab.flatMap { store.splitContaining($0.id) }?.children ?? []) + shell.paneCards.map(\.tabID)
+                + [store.window(main.windowID).sideTab?.tabID].compactMap { $0 }
             let pane = dict["pane"].flatMap { t in panes.first { store.item($0)?.tab?.url.contains(t) == true } } ?? main.selectedTab?.id
-            guard let pane, let bar = shell.paneCards.first(where: { $0.tabID == pane })?.toolbarHost as? PaneToolbarView
+            guard let pane, let bar = shell.card(for: pane)?.toolbarHost as? PaneToolbarView
             else { CraLog.note("pane split menu \(label): no pane"); return true }
             let menu = bar.splitMenu(for: pane)
             func rows(_ m: NSMenu) -> String {

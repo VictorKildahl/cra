@@ -230,8 +230,11 @@ final class PaneToolbarView: NSView {
         var m = Model()
         let palette = ui.shownPalette(of: store.focusedSpace(window: ui.windowID))
         let item = paneTabID.flatMap { store.item($0) } ?? (paneTabID == nil ? store.selectedTab(window: ui.windowID) : nil)
-        m.inSplit = paneTabID != nil && ui.splitPaneIDs.count > 1
-        m.focusedPane = paneTabID == nil || store.selectedTabID(window: ui.windowID) == paneTabID
+        // The side tab's bar (SideTab) is a split pane's: its menu has Unpin from Side, reachable from any space.
+        let sideTab = store.window(ui.windowID).sideTab?.tabID
+        m.inSplit = paneTabID != nil && (ui.splitPaneIDs.count > 1 || paneTabID == sideTab)
+        let keys = sideTab != nil && store.sideTabFocused.contains(ui.windowID) ? sideTab : store.selectedTabID(window: ui.windowID)
+        m.focusedPane = paneTabID == nil || keys == paneTabID
         m.hovered = m.inSplit && hovered
         let nav = paneTabID.map { ui.navState(for: $0) }
             ?? TabNavState(canGoBack: ui.canGoBack, canGoForward: ui.canGoForward, isLoading: ui.isLoading, themeColor: ui.pageThemeColor)
@@ -924,12 +927,19 @@ final class PaneToolbarView: NSView {
     /// The pane's Split View Options menu (scenarios read it through `debug?paneSplitMenu`).
     func splitMenu(for id: UUID) -> NSMenu {
         let menu = NSMenu()
+        if store.window(ui.windowID).sideTab?.tabID == id {
+            SidebarMenus.sideTabItems(menu, id, store: store, window: ui.windowID)
+            menu.addItem(.separator())
+            menu.addItem(ToolbarMenuAction.item("Copy Link", shortcut: "copyURL", { [weak self] in self?.actions.performAction("copyURL") }))
+            return menu
+        }
         // Links ▸ "Stack panes in a split" (not in Arc): the layouts first, this pane the big one in a main layout.
         if let layouts = SplitLayoutMenu.section(store: store, pane: id, choose: { [weak self] in self?.actions.applySplitLayout($0, id) }) {
             layouts.items.forEach(menu.addItem)
             menu.addItem(.separator())
         }
         menu.addItem(ToolbarMenuAction.item("Separate Tab from Split", shortcut: "separateFromSplit", { [weak self] in self?.actions.separatePane(id) }))
+        SidebarMenus.sideTabItems(menu, id, store: store, window: ui.windowID)
         // Two panes trade places (#1417): the old layout picker did it for a split of two, by making this pane the big one.
         switch SplitPaneSwap.menuEntry(pane: id, children: store.splitContaining(id)?.children ?? []) {
         case .swap(let other)?:

@@ -116,7 +116,7 @@ extension MainWindowController {
     /// reparenting). After AppDelegate has made this the active window.
     /// This window shows the tab's blurred stand-in while another window holds its page.
     func isShowingElsewhere(_ tabID: UUID) -> Bool {
-        !isTornDown && shell.paneCards.contains { $0.tabID == tabID && $0.showsElsewhere }
+        !isTornDown && shell.allCards.contains { $0.tabID == tabID && $0.showsElsewhere }
     }
 
     /// A page handed over by a window that is closing.
@@ -126,7 +126,7 @@ extension MainWindowController {
     }
 
     private func reclaimPages() {
-        guard shell.paneCards.contains(where: \.showsElsewhere) else { return }
+        guard shell.allCards.contains(where: \.showsElsewhere) else { return }
         DispatchQueue.main.async { [weak self] in self?.refresh() }
     }
 
@@ -978,7 +978,7 @@ extension MainWindowController {
             other.takePage(rt)
         }
         browsers.closeAll()
-        for card in shell.paneCards { card.pageTopGrabber.removeFromSuperview() }
+        for card in shell.allCards { card.pageTopGrabber.removeFromSuperview() }
         for monitor in [scrollMonitor, childClickMonitor, middleClickMonitor].compactMap({ $0 }) { NSEvent.removeMonitor(monitor) }
         scrollMonitor = nil
         childClickMonitor = nil

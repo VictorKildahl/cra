@@ -72,7 +72,7 @@ extension MainWindowController {
     /// Updates each visible pane card's scoped header override banner strictly for the rules affecting that tab.
     func syncHeaderOverrideBanners() {
         let svc = BrowserHeadersService.shared
-        for card in shell.paneCards {
+        for card in shell.allCards {
             let summary = isIncognito ? nil : svc.bannerSummary(forTab: card.tabID)
             let dismissed = summary.map { svc.isBannerDismissed(for: $0.ownerIDs) } ?? false
             if let owners = summary?.ownerIDs {
@@ -142,9 +142,16 @@ extension MainWindowController {
         }
         // ⌘T's new tab, a link or ⌃Tab opened another tab: the ⌘/⇧-click picks end, as in Arc, and its row is drawn selected.
         sidebarUI.endPicks(ifAnotherTabOpened: selected)
-        // Split view: the selected tab's split decides which panes are on screen.
-        let panes = store.visiblePaneTabIDs(in: focusedSpaceID, window: windowID)
-        let split = selected.flatMap { store.splitContaining($0) }
+        // The tab pinned to one side (SideTab) is beside every page; it goes back among the others once closed or put in a split.
+        var sideTab = store.window(windowID).sideTab
+        if let s = sideTab, store.item(s.tabID)?.isTab != true || store.splitContaining(s.tabID) != nil {
+            store.unpinSideTab(window: windowID, show: false)
+            sideTab = nil
+        }
+        let side = sideTab.map { [$0.tabID] } ?? []
+        // Split view: the window's selected tab's split decides which panes are on screen, beside the side tab.
+        let panes = store.visiblePaneTabIDs(in: focusedSpaceID, window: windowID).filter { !side.contains($0) }
+        let split = store.selectedTabID(window: windowID).flatMap { store.splitContaining($0) }
         let factors = SplitPaneLayout.normalizedFactors(ids: panes, stored: split?.split?.widthFactors ?? [:])
         let empty = Set(panes.filter { store.item($0)?.isEmptyTab == true })
         // A lone page's bar: the toolbar, or the developer bar on a Developer Mode site (#185).
@@ -161,25 +168,28 @@ extension MainWindowController {
         shell.sidePanelLook = ExtensionSidePanelLook(headerAbove: store.settings.sidePanelHeaderAbove)
         if shell.sidebarSide != store.settings.sidebarSide { moveSidebar(to: store.settings.sidebarSide) }
         // Before setPanes: a pane whose page is not live yet gets its bar colour now, not white.
-        let bars = toolbarColors(panes: panes)
+        let bars = toolbarColors(panes: panes + side)
         if bars != shell.toolbarColors { shell.toolbarColors = bars }
         // The same for the bar itself: retarget builds it at once, before browsers.show makes the
         // pane's page visible, so a live page's colour and buttons must already be there. Without
         // them a switch between loaded tabs drew one frame with Back greyed out, on a white bar when
         // the tab had no saved colour (incognito, or any tab before 0.1.26) (#84).
-        syncNavStates(panes)
+        syncNavStates(panes + side)
         syncReaders()
         shell.splitGrid = store.settings.splitGrid
+        // Before the panes: they are laid out beside its column.
+        shell.setSideTab(sideTab?.tabID, side: sideTab?.side ?? .left, width: CGFloat(sideTab?.width ?? SideTabLayout.initialWidth),
+                         empty: side.contains { store.item($0)?.isEmptyTab == true })
         shell.setPanes(panes, factors: factors, orientation: split?.split?.orientation ?? .horizontal, grid: split?.split?.grid,
                        stacks: store.settings.splitStacks ? split?.split?.stacks : nil, focused: selected, empty: empty, animated: true)
         syncHomePage(panes: panes, inSplit: split != nil)
         // A page is on screen in one window at a time. Arc keeps the tab selected in every window
         // that has it open: the window in use holds the page, the others show a blurred snapshot
         // until they are used again (windowDidBecomeKey takes the page back).
-        let elsewhere = Set(panes.filter(showsElsewhere))
-        let live = panes.filter { !elsewhere.contains($0) }
+        let elsewhere = Set((panes + side).filter(showsElsewhere))
+        let live = (panes + side).filter { !elsewhere.contains($0) }
         let liveFocus = selected.flatMap { elsewhere.contains($0) ? nil : $0 }
-        for c in shell.paneCards {
+        for c in shell.allCards {
             c.showsElsewhere = elsewhere.contains(c.tabID)
             c.elsewhereSnapshot = c.showsElsewhere || c.videoAway != nil ? app.runtime(for: c.tabID)?.snapshot : nil
         }
@@ -787,7 +797,7 @@ extension MainWindowController {
 
     /// Each card blurred because another window has its page says so, with Show Here; a full-screen video's card wins.
     private func syncElsewhereStandIns() {
-        for c in shell.paneCards {
+        for c in shell.allCards {
             let wants = c.showsElsewhere && c.videoAway == nil
             if wants, c.elsewhereCard == nil {
                 c.elsewhereCard = NSHostingView(rootView: ElsewhereStandIn(showHere: { [weak self] in self?.showPageHere() }))

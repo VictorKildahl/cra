@@ -204,6 +204,10 @@ final class SidebarStore {
     /// as in Arc (RecentTabOrder.listsPane, #784). Not saved: a relaunch unloads them anyway.
     var favoritesClosedWithCmdW: Set<UUID> = []
 
+    /// Windows whose side tab (SideTab) has the keys: its row was picked or its page clicked. The window's own tab and
+    /// space stay as they were, and the next tab the window shows takes the keys back. Not saved.
+    var sideTabFocused: Set<UUID> = []
+
     /// Link groups that lost a row since the last change.
     private var linkGroupsToCheck: Set<UUID> = []
 
@@ -562,6 +566,7 @@ extension SidebarStore {
         // showed is the newest one a close goes back to (CloseSuccessor; Arc counts space switches too).
         let shown = { (s: WindowSession) in s.focusedSpaceID.flatMap { s.selectedTabPerSpace[$0] } }
         if shown(w) != shown(prefs.windows[i]) {
+            sideTabFocused.remove(w.id)
             if shown(prefs.windows[i]) == nil, let tab = shown(w) { onShowsATabAgain?(w.id, tab) }
             if let left = shown(prefs.windows[i]) { shownTabs[w.id, default: ShownTabs()].left(left) }
         }
@@ -1176,6 +1181,13 @@ extension SidebarStore {
             touch()
             return
         }
+        // The side tab is beside every page already: picking it puts the keys in it, and the window's tab and space stay.
+        if self.window(w).sideTab?.tabID == id {
+            sideTabFocused.insert(w)
+            touch()
+            return
+        }
+        sideTabFocused.remove(w)
         // A shared favorite belongs to every space on its profile; callers that know which space
         // the action started in (Picture in Picture's Back to Tab, #843) pass it so it returns
         // there rather than the window's current space or the first space in sidebar order.
@@ -2117,6 +2129,37 @@ extension SidebarStore {
         grand.children.insert(tabID, at: min(splitIndex + 1, grand.children.count))
         items[gp] = grand
         collapseSplitIfNeeded(split.id)
+        touch()
+    }
+
+    /// Pins `tabID` to `side` of window `w` (SideTab): it leaves its split, and if the window was showing it, the
+    /// window shows the split's other pane, else the newest tab it showed before that is still loaded. A tab already
+    /// pinned there goes back among the others; the column keeps its width.
+    func pinToSide(_ tabID: UUID, side: SidebarSide, window w: UUID) {
+        guard items[tabID]?.isTab == true else { return }
+        let others = splitContaining(tabID).map { $0.children.filter { $0 != tabID && items[$0]?.isTab == true } } ?? []
+        if !others.isEmpty { separateFromSplit(tabID) }
+        let space = focusedSpaceID(window: w)
+        let shown = self.window(w).selectedTabPerSpace[space]
+        updateWindow(w) {
+            if shown == tabID { $0.selectedTabPerSpace[space] = others.first ?? self.unloadSuccessor(of: tabID, window: w) }
+            $0.sideTab = SideTab(tabID: tabID, side: side, width: $0.sideTab?.width ?? SideTabLayout.initialWidth)
+        }
+        sideTabFocused.remove(w)
+        touch()
+    }
+
+    /// The window's side tab goes back among the others; `show` shows it in the window, as a tab picked.
+    func unpinSideTab(window w: UUID, show: Bool) {
+        guard let id = self.window(w).sideTab?.tabID else { return }
+        updateWindow(w) { $0.sideTab = nil }
+        sideTabFocused.remove(w)
+        if show, items[id]?.isTab == true { selectTab(id, window: w) } else { touch() }
+    }
+
+    /// The side tab's column dragged to `width` points.
+    func setSideTabWidth(_ width: Double, window w: UUID) {
+        updateWindow(w) { $0.sideTab?.width = width }
         touch()
     }
 
@@ -4102,7 +4145,8 @@ extension SidebarStore {
     }
 
     private func clearSelections(_ sid: UUID, window: UUID) -> (active: UUID?, all: Set<UUID>, others: Set<UUID>) {
-        let others = Set(prefs.windows.filter { $0.id != window }.compactMap { $0.selectedTabPerSpace[sid] })
+        // Every window's side tab (SideTab) stays, as another window's open tab does.
+        let others = Set(prefs.windows.filter { $0.id != window }.compactMap { $0.selectedTabPerSpace[sid] } + prefs.windows.compactMap(\.sideTab?.tabID))
         let active = selectedTabID(in: sid, window: window)
         return (active, active.map { others.union([$0]) } ?? others, others)
     }
@@ -4116,7 +4160,8 @@ extension SidebarStore {
     func runAutoArchive() -> Int {
         var count = 0
         for space in orderedSpaces {
-            let selected = Set(prefs.windows.compactMap { $0.selectedTabPerSpace[space.id] })
+            // A side tab (SideTab) is on screen too, beside every tab of its window.
+            let selected = Set(prefs.windows.compactMap { $0.selectedTabPerSpace[space.id] } + prefs.windows.compactMap(\.sideTab?.tabID))
             let today = tabs(under: space.todayContainerID).map { AutoArchive.Tab(id: $0.id, lastActive: $0.tab?.timeLastActiveAt ?? $0.createdAt) }
             let due = AutoArchive.due(today, selected: selected, choice: settings.autoArchive(profileID: space.profileID), now: clock.now)
             if !isIncognito(space: space.id) { count += due.filter { items[$0]?.isEmptyTab == false }.count }

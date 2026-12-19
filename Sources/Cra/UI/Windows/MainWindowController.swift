@@ -166,7 +166,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var isStandalone: Bool { isIncognito || isBlank }
     var focusedSpaceID: UUID { store.focusedSpaceID(window: windowID) }
     var focusedSpace: Space { store.focusedSpace(window: windowID) }
-    var selectedTabID: UUID? { store.selectedTabID(window: windowID) }
+    /// The tab the keys are in: the side tab (SideTab) once its row is picked or its page clicked, else the window's own.
+    var selectedTabID: UUID? { sideTabFocusedID ?? store.selectedTabID(window: windowID) }
+    /// The window's side tab, while it has the keys.
+    var sideTabFocusedID: UUID? {
+        guard store.sideTabFocused.contains(windowID), let id = store.window(windowID).sideTab?.tabID, store.item(id)?.isTab == true else { return nil }
+        return id
+    }
     /// A sidebar tab or a link dragged over the panes (#419).
     private(set) lazy var splitDrop = PageSplitDrop(owner: self)
     /// The sidebar holds the content area's edge on its side: shown and docked, not floating over the page.
@@ -177,7 +183,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                             folderPreviewOpen: FolderPreviewController.shared.isOpen, pageFullscreen: shell.contentFullscreen,
                             homePageFillsWindow: HomePage.fillsEmptyWindow(opens: store.settings.newTabOpens))
     }
-    var selectedTab: SidebarItem? { store.selectedTab(window: windowID) }
+    var selectedTab: SidebarItem? { sideTabFocusedID.flatMap { store.item($0) } ?? store.selectedTab(window: windowID) }
     var sidebarVisible: Bool {
         get { store.window(windowID).sidebarVisible }
         set { store.updateWindow(windowID) { $0.sidebarVisible = newValue } }
@@ -354,6 +360,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             return PaneToolbarView(paneTabID: id, store: self.store, ui: self.sidebarUI, actions: self.sidebarActions)
         }
         shell.onPaneResizeBegan = { [weak self] in self?.pageWindowsFollowLive = true }
+        shell.onSideTabResizeBegan = { [weak self] in self?.pageWindowsFollowLive = true }
+        shell.onSideTabWidthChange = { [weak self] width in
+            guard let self else { return }
+            self.pageWindowsFollowLive = false
+            self.store.setSideTabWidth(Double(width), window: self.windowID)
+        }
         // The divider's 50/50 snap (#1417) ticks like a tab reorder does, with the same setting.
         shell.onDividerSnap = { [weak self] in
             guard self?.store.settings.hapticFeedbackOnReorder == true else { return }
@@ -362,21 +374,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         shell.onPaneResizeEnded = { [weak self] factors in
             guard let self else { return }
             self.pageWindowsFollowLive = false
-            if let sel = self.selectedTabID, let split = self.store.splitContaining(sel) {
+            if let sel = self.store.selectedTabID(window: self.windowID), let split = self.store.splitContaining(sel) {
                 self.store.setSplitWidthFactors(split.id, factors.mapValues { Double($0) })
             }
         }
         shell.onStacksResizeEnded = { [weak self] stacks in
             guard let self else { return }
             self.pageWindowsFollowLive = false
-            if let sel = self.selectedTabID, let split = self.store.splitContaining(sel) {
+            if let sel = self.store.selectedTabID(window: self.windowID), let split = self.store.splitContaining(sel) {
                 self.store.setSplitStacks(split.id, stacks)
             }
         }
         shell.onGridResizeEnded = { [weak self] factors in
             guard let self else { return }
             self.pageWindowsFollowLive = false
-            if let sel = self.selectedTabID, let split = self.store.splitContaining(sel) {
+            if let sel = self.store.selectedTabID(window: self.windowID), let split = self.store.splitContaining(sel) {
                 self.store.setSplitGridFactors(split.id, factors)
             }
         }
@@ -1267,7 +1279,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Arc's "Add Split View" (⌃⇧=): a new empty pane opens after the focused
     /// one, with the command bar ready to fill it.
     func addSplitPane() {
-        guard let current = selectedTabID else { openCommandBar(.newTab); return }
+        // A split goes beside the side tab (SideTab), with the window's own tab, even while the side tab has the keys.
+        guard let current = store.selectedTabID(window: windowID) else { openCommandBar(.newTab); return }
         if store.paneTabIDs(for: current).count >= store.splitPaneLimit {
             showToast("Cannot Add New Pane")
             return
@@ -1282,7 +1295,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Add Right Split and Add Bottom Split (⇧⌘↑, ⇧⌘↓): a new empty pane beside the focused one, where a page dropped on
     /// that edge of it would go, with the command bar ready to fill it.
     func addSplitPane(on side: SplitDropProposal.Side) {
-        guard let current = selectedTabID else { openCommandBar(.newTab); return }
+        guard let current = store.selectedTabID(window: windowID) else { openCommandBar(.newTab); return }
         let panes = store.paneTabIDs(for: current)
         let orientation = store.splitContaining(current)?.split?.orientation ?? .horizontal
         guard let index = panes.firstIndex(of: current),
@@ -1329,7 +1342,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Arc's "Open in Split View" on a sidebar tab: that tab joins the open one in a split, as the
     /// command bar's split row does with a tab it lists.
     func openTabInSplit(_ id: UUID) {
-        guard let current = selectedTabID, current != id, store.item(current)?.isEmptyTab == false else { return }
+        guard let current = store.selectedTabID(window: windowID), current != id, store.item(current)?.isEmptyTab == false else { return }
         if store.paneTabIDs(for: current).contains(id) { store.selectTab(id, window: windowID); return }
         guard store.paneTabIDs(for: current).count < store.splitPaneLimit else { showToast("Cannot Add New Pane"); return }
         let split = store.splitContaining(current).map { sp in store.addToSplit(sp.id, tabID: id, at: nil); return store.item(sp.id) }

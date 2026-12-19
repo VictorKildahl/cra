@@ -105,6 +105,11 @@ struct LinksPane: View {
                         SettingsSwitchRow("Stack panes in a split",
                                           detail: "Drop a tab on a pane’s top or bottom edge to stack it.",
                                           isOn: $store.settings.splitStacks) { SettingsArt.splitStacks }
+                        SettingsCardDivider()
+                        // Not in Arc, off by default (SideTab): after Edge's sidebar and Vivaldi's web panels.
+                        SettingsSwitchRow("Pin tabs to the side of the window",
+                                          detail: "A tab’s menu can pin it left or right of every tab in the window.",
+                                          isOn: $store.settings.sideTabs) { SettingsArt.sideTabs }
                     }
                 }
                 .padding(.horizontal, SettingsMetrics.paneInset)

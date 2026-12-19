@@ -79,6 +79,32 @@ extension AppDelegate {
         if let v = dict["extensionPopupsAttachedOn"] { store.settings.extensionPopupsAttachedToIcon = v == "1"; return true }
         // extensionPageWindow=<label>: "extension page window <label>: closed", or "popover tip over <id>" / "window".
         if let label = dict["extensionPageWindow"] { main.debugExtensionPageWindow(label); return true }
+        // sideTabsOn=1|0: Settings ▸ Links ▸ "Pin tabs to the side of the window" switched.
+        if let v = dict["sideTabsOn"] { store.settings.sideTabs = v == "1"; return true }
+        // sideTab=<label> (SideTab): "side tab <label>: side=<left|right> column=… panes=… focused=<0|1> tab=<its URL>
+        // shown=<the window's own tab's URL> keys=<the URL of the tab with the keys> pages=<pages on screen>", the front
+        // window's side tab as laid out (ShellView.sideTabReadout); "side tab <label>: none" without one.
+        if let label = dict["sideTab"] {
+            let url = { [store] (id: UUID?) in id.flatMap { store.item($0)?.tab?.url } ?? "none" }
+            let side = store.window(main.windowID).sideTab
+            // Its page inside its column, shown: 1, else 0. A page in its own window or a view in the card.
+            let inColumn: String = {
+                guard let id = side?.tabID, let card = main.shell.sideCard, let w = main.window,
+                      let rt = main.browsers.runtime(for: id) else { return "-" }
+                let column = card.convert(card.bounds, to: nil).insetBy(dx: -1, dy: -1)
+                // Embedded (the default), the page's views are in the card; else its window lies over the column.
+                if let host = rt.hostWindow, EmbeddedPages.isEnabled {
+                    return EmbeddedPages.pageViews(of: host)?.last.map { $0.isDescendant(of: card) && !$0.isHiddenOrHasHiddenAncestor } == true ? "1" : "0"
+                }
+                if let host = rt.hostWindow { return host.isVisible && column.contains(w.convertFromScreen(host.frame)) ? "1" : "0" }
+                let v = rt.browser.containerView
+                return v.isDescendant(of: card) && !v.isHiddenOrHasHiddenAncestor && column.contains(v.convert(v.bounds, to: nil)) ? "1" : "0"
+            }()
+            CraLog.note("side tab \(label): \(main.shell.sideTabReadout)" + (side == nil ? "" : " tab=\(url(side?.tabID)) "
+                + "shown=\(url(store.selectedTabID(window: main.windowID))) keys=\(url(main.selectedTabID)) pages=\(main.browsers.visibleTabIDs.count) "
+                + "pageInColumn=\(inColumn)"))
+            return true
+        }
         if let label = dict["sidePanelLook"] {
             CraLog.note("side panel look \(label): setting=\(store.settings.sidePanelHeaderAbove ? 1 : 0) \(main.shell.sidePanelReadout)")
             return true
