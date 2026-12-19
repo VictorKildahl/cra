@@ -648,6 +648,14 @@ built release app with a test profile. Note anything that fails in the release's
   Chip once Intel Macs have updated. None means released copies aren't checking in (docs/sharing.md,
   "Install count"); the `install-checkin` scenario only proves a test copy does.
 
+- **#2071, an installed site's notifications:** on a signed release build, install a site that notifies (File ▸ Install
+  Page as App… on app.fastmail.com, or Slack), open it from Applications ▸ Cra Apps and allow notifications in its
+  window: macOS asks once whether the site's app (under its own name and icon, not Cra's) may send notifications. Allow
+  it, then get a notification from the site, with the app open and quit: Notification Center shows the site's icon and
+  name, as Chrome's and Safari's web apps do, and clicking it opens the site. A site allowed before the update gets
+  Chrome's prompt to turn its notifications on in macOS when its window comes forward. The `web-app-notification-icon`
+  scenario checks that Chrome hands the notification to the site's launcher; only a real Mac shows the banner.
+
 ### Notify Me
 
 - **Max ▸ Notify Me (Cra's own):** on a release build with Apple Intelligence on, watch a real page (a product page, a
