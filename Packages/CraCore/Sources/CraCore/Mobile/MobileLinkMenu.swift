@@ -50,7 +50,7 @@ public enum MobileAddressEdit {
     /// What the field holds: the page's address, or the tab's while it hasn't loaded, or a
     /// Browse for Me page's question (it has no address of its own).
     public static func text(tabAddress: String, pageAddress: String?) -> String {
-        if let query = MobileBrowseForMe.query(fromTabAddress: tabAddress) { return query }
+        if let request = MobileBrowseForMe.request(fromTabAddress: tabAddress) { return request.searchQuery }
         if let pageAddress, !pageAddress.isEmpty, pageAddress != "about:blank" { return pageAddress }
         return tabAddress == "about:blank" ? "" : tabAddress
     }
