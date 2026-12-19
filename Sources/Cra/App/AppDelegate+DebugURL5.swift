@@ -371,9 +371,11 @@ extension AppDelegate {
         }
         if let v = dict["bannerReady"] { SoftwareUpdater.shared.debugReady(v == "none" ? nil : v); return true }
         // updateNotice=<label>: what the update banner says ("update notice <label>: …"); =click clicks it, as
-        // for a Cra.app replaced while it runs (app-replaced-while-running).
+        // for a Cra.app replaced while it runs (app-replaced-while-running); =check reads Cra.app's Info.plist on disk
+        // as Cra coming forward does (a test copy in the background is never active, so the 30 s check skips it).
         if let v = dict["updateNotice"] {
             let u = SoftwareUpdater.shared
+            if v == "check" { u.checkInstalledBundle(); return true }
             if v == "click" { if let n = u.notice { u.act(on: n) } else { CraLog.note("update notice click: none") }; return true }
             CraLog.note("update notice \(v): \(u.notice.map { "\($0.title) \($0.subtitle) (\($0.version))" } ?? "none")")
             return true
