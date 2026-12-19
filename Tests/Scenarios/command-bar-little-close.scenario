@@ -1,0 +1,33 @@
+# The bar a Little Window opens to edit its address ends in Arc's ✕ tile, as the ⌥⌘N card does, and the tile closes the
+# bar, leaving the Little Window. Cra drew the tile only on the card. A browser window's bar and a Peek's have none.
+# The rule is LittleCardTests.aLittleWindowsBarHasTheCloseTile.
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "peekInEveryTab": true, "defaultLinkDestination": {"littleWindow": {}}}
+
+cra://open?url=${PAGE}?n=main
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+# A browser window's bar: no tile.
+cra://commandbar?query=x
+wait 1
+cra://debug?commandBarClose=main
+expect-log command bar close main main: shown=0
+cra://dismiss
+wait 1
+
+# A Little Window: ⌘L opens its bar with the tile; the tile closes the bar and the Little Window stays.
+cra://open?url=${PAGE}?n=little&little=1
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1.5
+cra://action/editURL
+wait 1
+cra://debug?commandBarRows=little-open
+expect-log Cra command bar rows little-open little: open=1 mode=editURL
+cra://debug?commandBarClose=little-open
+expect-log command bar close little-open little: shown=1
+cra://debug?commandBarClose=little-press&press=1
+expect-log command bar close little-press little: shown=1 pressed=1 open=0
+wait 1
+cra://debug?littleShown=after
+expect-log little shown after: windows=1
