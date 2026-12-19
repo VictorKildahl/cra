@@ -3319,18 +3319,31 @@ final class SpaceListView: NSView, NSDraggingSource {
             }
         }
 
-        // On cards, a drop on an open folder's card as drawn goes in that folder, as Dia's box takes it
-        // (SidebarDragGap.keep): the gap moves the card off the rows at rest, and the card's pad holds no row.
-        if folderCards && combines && !cardPlan.cards.isEmpty {
-            let place: UUID? = switch target {
-            case .insert(let parent, _)?: parent
-            case .into(let folder)?: folder
-            case .split(let tab, _)?: tab
-            case nil: overOwn ? id : nil
-            }
-            if let place, let kept = SidebarDragGap.keep(pointerY: p.y, plan: cardPlan, frames: rows.map(\.frame), items: rows.map(\.itemID),
-                                                         inside: { place == $0 || isInside(place, $0) }) {
-                target = .insert(parent: kept.folder, index: kept.end == .top ? 0 : store.item(kept.folder)?.children.count ?? 0)
+        // On cards, a drop between two open folders' cards as drawn goes between them at their parent's level
+        // (SidebarDragGap.between), and a drop on an open folder's card goes in that folder (SidebarDragGap.keep):
+        // the gap moves the cards off the rows at rest, and the space between cards and each card's pad hold no row.
+        if folderCards && !cardPlan.cards.isEmpty {
+            let drawnFrames = rows.map(\.frame)
+            let drawnItems = rows.map(\.itemID)
+            let gapIndex = rows.firstIndex { $0.key == .gap }
+            if let next = SidebarDragGap.between(pointerY: p.y, plan: cardPlan, frames: drawnFrames, items: drawnItems,
+                                                 gap: gapIndex, restTop: { folder in
+                                                     hitRows.first(where: { $0.itemID == folder }).map { $0.frame.minY - SidebarFolderCards.pad }
+                                                 }),
+               let row = rows.first(where: { $0.itemID == next }), let parent = row.parent {
+                holding = nil
+                target = .insert(parent: parent, index: row.index)
+            } else if combines {
+                let place: UUID? = switch target {
+                case .insert(let parent, _)?: parent
+                case .into(let folder)?: folder
+                case .split(let tab, _)?: tab
+                case nil: overOwn ? id : nil
+                }
+                if let place, let kept = SidebarDragGap.keep(pointerY: p.y, plan: cardPlan, frames: drawnFrames, items: drawnItems,
+                                                             inside: { place == $0 || isInside(place, $0) }) {
+                    target = .insert(parent: kept.folder, index: kept.end == .top ? 0 : store.item(kept.folder)?.children.count ?? 0)
+                }
             }
         }
 
