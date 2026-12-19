@@ -1,0 +1,50 @@
+# promise: #1966
+# Two fingers over a toast send it away, as Arc's toasts go (its toast window is swipeToDismissAtEdge): toward the edge
+# Cra's toast sits at, the page's right, or up. Toward the page's middle or down it stays. The swipe is a trackpad's
+# scroll events, made with phases and the device's scroll direction and handed to the toast's view as the window
+# server hands them; before, the toast let them through to the page and stayed. Each swipe gets a fresh toast, so
+# none runs out its 4.85 s on the way.
+budget rss=700 stalls50=10
+env CRA_TEST_PASTEBOARD=cra.scenario.toast-swipe-away
+pace 0.2
+
+cra://open?url=${PAGE}?n=page
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/copyURL
+wait 0.3
+cra://debug?toastShown=left-before
+expect-log toast shown left-before: yes$
+cra://debug?toastSwipe=left&points=60
+wait 0.3
+cra://debug?toastShown=left
+expect-log toast shown left: yes$
+
+cra://action/copyURL
+wait 0.3
+cra://debug?toastShown=down-before
+expect-log toast shown down-before: yes$
+cra://debug?toastSwipe=down&points=60
+wait 0.3
+cra://debug?toastShown=down
+expect-log toast shown down: yes$
+
+cra://action/copyURL
+wait 0.3
+cra://debug?toastShown=right-before
+expect-log toast shown right-before: yes$
+cra://debug?toastSwipe=right&points=40
+wait 0.3
+cra://debug?toastShown=right
+expect-log toast shown right: no
+
+cra://action/copyURL
+wait 0.3
+cra://debug?toastShown=up-before
+expect-log toast shown up-before: yes$
+cra://debug?toastSwipe=up&points=40
+wait 0.3
+cra://debug?toastShown=up
+expect-log toast shown up: no
+expect-log toast swiped away: Copied Current URL
+reject-log fault:
