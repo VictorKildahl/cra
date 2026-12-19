@@ -896,7 +896,6 @@ extension SidebarStore {
             defer {
                 // Then the whole history, for the profiles' Chromium history (#1726): after `done`, so nothing about the
                 // import waits for it, a file per source profile that the engine takes in on its history thread.
-                defer { DispatchQueue.main.async { Self.wholeHistory.copying -= 1 } }
                 let folder = AppPaths.file(WholeHistoryImport.folder)
                 try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 var copied = 0
@@ -904,7 +903,17 @@ extension SidebarStore {
                     let job = WholeHistoryImport.Job(profile: source.profile)
                     if kind.copyWholeHistory(dataDir: userData, folder: source.folder, to: folder.appendingPathComponent(job.fileName)) { copied += 1 }
                 }
-                if copied > 0 { DispatchQueue.main.async { [weak self] in self?.takeWholeHistory() } }
+                // A history the browser keeps of its own (Yab's, #2108) goes to the first space's profile.
+                if let first = sources.first {
+                    let job = WholeHistoryImport.Job(profile: first.profile)
+                    if kind.copyOwnHistory(dataDir: userData, to: folder.appendingPathComponent(job.fileName)) { copied += 1 }
+                }
+                // Done copying before the engine is handed a file, in the same block: a launch's clean-up between the two
+                // took the next half-written copy for one still being written and left it.
+                DispatchQueue.main.async { [weak self] in
+                    Self.wholeHistory.copying -= 1
+                    if copied > 0 { self?.takeWholeHistory() }
+                }
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }

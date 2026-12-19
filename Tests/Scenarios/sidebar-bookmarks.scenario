@@ -1,0 +1,38 @@
+# The sidebar in the profile's Chrome bookmarks (@rei_notion on X, 18 Dec 2026; CraCore SidebarBookmarksTests): Chrome's
+# bookmarks bar, which chrome://bookmarks lists and its Export writes, holds a folder per space with its favorites and
+# its pinned folders and tabs, as the sidebar orders them; Today tabs stay out. A change to the sidebar reaches it within
+# a few seconds: a tab made a favorite shows in its space's Favorites folder. chrome://bookmarks lists them, and its
+# Export opens a save sheet over Cra's window.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000004"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":["E0000000-0000-0000-0000-000000000003"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Reading","children":["E0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.invalid/article","savedTitle":"Article","timeLastActiveAt":"2026-11-06T08:00:00Z"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.invalid/board","savedTitle":"Board","timeLastActiveAt":"2026-11-06T08:00:00Z"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.invalid/mail","savedTitle":"Mail","timeLastActiveAt":"2026-11-06T08:00:00Z"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.invalid/today","savedTitle":"Today page","timeLastActiveAt":"2026-11-06T08:00:00Z"}}}}]}
+wait 3
+cra://debug?sidebarBookmarks=seeded
+expect-log sidebar bookmarks seeded: 🏠 Home/ \* \| {3}Reading/ \* \| {5}Article https://example\.invalid/article \* \| {3}Board https://example\.invalid/board \* \| 💼 Work/ \* \| {3}Mail https://example\.invalid/mail \*$
+reject-log sidebar bookmarks seeded: .*Today page
+
+# A favorite made now goes into Home's Favorites folder, ahead of its pinned tabs.
+cra://open?url=${PAGE}?n=fav
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/favoriteTab
+wait 3
+cra://debug?sidebarBookmarks=favorite
+expect-log sidebar bookmarks favorite: 🏠 Home/ \* \| {3}Favorites/ \* \| {5}\S.* http://127\.0\.0\.1\S*n=fav \* \| {3}Reading/ \*
+
+# chrome://bookmarks reads them (its own bookmarks API), and its Export opens Chrome's save sheet over Cra's window. A
+# synthetic Return doesn't reach the save panel (macOS hosts it out of the app), so the sheet is cancelled here; pressing
+# Save through Accessibility wrote the space folders and links (checked 18 Dec 2026).
+cra://open?url=chrome://bookmarks
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"chrome.bookmarks.getSubTree('1').then(([b])=>{const o=[];const w=(n,d)=>{for(const c of n.children||[]){o.push('-'.repeat(d)+c.title);w(c,d+1)}};w(b,0);return 'tree '+o.join(' / ')})","awaitPromise":true}
+expect-log "value":"tree \S+ Home / -Favorites / --\S.* / -Reading / --Article / -Board / \S+ Work / -Mail"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(chrome.bookmarkManagerPrivate.export(),'export asked')","userGesture":true}
+expect-log "value":"export asked"
+wait 2
+cra://debug?windowState=export
+expect-log window state export: main0 .* sheet=1
+cra://debug?endSheets=1
+wait 1
+cra://debug?windowState=exported
+expect-log window state exported: main0 .* sheet=0

@@ -571,6 +571,15 @@ extension AppDelegate {
             CraLog.note("space name point: \(Int(r.midX)) \(Int(top - r.midY))")
             return true
         }
+        // spaceHeaderHover=<label> (#2116): "space header hover <label>: lit=0|1", whether the focused space's header draws as
+        // under the pointer.
+        if let label = dict["spaceHeaderHover"] {
+            let sid = store.focusedSpaceID
+            func headers(_ v: NSView) -> [SpaceHeaderView] { ((v as? SpaceHeaderView).map { [$0] } ?? []) + v.subviews.flatMap(headers) }
+            let header = main.window?.contentView.map(headers)?.first { $0.spaceID == sid && $0.window != nil && !$0.isHidden }
+            CraLog.note("space header hover \(label): " + (header.map { "lit=\($0.debugHovering ? 1 : 0)" } ?? "none"))
+            return true
+        }
         // dropOnSpaceName=1: the open tab let go on the focused space's name, as a drag there does (#1014): the
         // header's own decision and drop, without the drag session.
         if dict["dropOnSpaceName"] != nil {
