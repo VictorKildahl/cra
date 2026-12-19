@@ -40,6 +40,40 @@ public enum SidebarFolderCards {
         max(roundness.radius(arc: 4), CornerRoundness.concentric(outer: roundness.radius(arc: radius), inset: CGFloat(level) * pad))
     }
 
+    /// A folder's or a group's row, for `opens`: open or closed, and the color saved on it, nil for none.
+    public struct Folder: Equatable, Sendable {
+        public var expanded: Bool
+        public var color: GroupColor?
+
+        public init(expanded: Bool, color: GroupColor?) {
+            self.expanded = expanded; self.color = color
+        }
+    }
+
+    /// Per row, whether it opens a card (`plan`'s `open`), as Dia 1.60 draws its tab groups (GitHub #2055, the reporter's
+    /// captures): a group on no card opens one when it is open, and when it is closed with a loaded tab in sight under
+    /// it, which then sits on the card with it; closed with none it is a plain row. A group on a card opens one of its
+    /// own only when it has a color of its own other than that card's; else it is a plain row on its parent's card.
+    /// `folders[i]` is nil for a row that is no folder or group; rows under a group are the ones after it that are deeper.
+    public static func opens(depths: [Int?], folders: [Folder?]) -> [Bool] {
+        let n = depths.count
+        var out = Array(repeating: false, count: n)
+        var cards: [(depth: Int, color: GroupColor)] = []
+        for i in 0..<n {
+            guard let d = depths[i] else { cards.removeAll(); continue }
+            while let top = cards.last, top.depth >= d { cards.removeLast() }
+            guard i < folders.count, let f = folders[i] else { continue }
+            let tabInSight = i + 1 < n && (depths[i + 1].map { $0 > d } ?? false)
+            guard f.expanded || tabInSight else { continue }
+            if let around = cards.last?.color {
+                guard let own = f.color, own != around else { continue }
+            }
+            out[i] = true
+            cards.append((d, f.color ?? .neutral))
+        }
+        return out
+    }
+
     public struct Plan: Equatable, Sendable {
         public var cards: [Card] = []
         /// Per row: room added above it, below it, and how far in it sits on each side.
@@ -54,7 +88,7 @@ public enum SidebarFolderCards {
 
     /// `depths[i]`: row i's nesting in the list (0 at the top level), nil for a row that belongs to no folder (the
     /// divider, New Tab). `open[i]`: row i is a folder whose rows follow it. Rows under a folder are the ones after it
-    /// that are deeper than it. A closed folder's peeked tab is deeper but opens no card.
+    /// that are deeper than it; `opens` says which rows open one.
     public static func plan(depths: [Int?], open: [Bool]) -> Plan {
         let n = depths.count
         var plan = Plan(cards: [], above: Array(repeating: 0, count: n), below: Array(repeating: 0, count: n),

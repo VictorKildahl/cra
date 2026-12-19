@@ -31,9 +31,9 @@ cra://debug?dragOver=deep&drag=E0000000-0000-0000-0000-000000000002&path=E000000
 expect-log drag over deep: insert 0$
 wait 0.5
 cra://debug?dragGap=deep
-expect-log drag gap deep: gap 41 d2 after Inner before Deep moved=Deep\+41 float=l48 r16 h38 fill=selected key=row line=none$
+expect-log drag gap deep: gap 41 d2 after Inner before Deep moved=Deep\+41 float=l44 r12 h38 fill=selected key=row line=none$
 cra://debug?dragItem=deep
-expect-log drag item deep: l48 r16 h38 key=row space=Work window=this$
+expect-log drag item deep: l44 r12 h38 key=row space=Work window=this$
 # Over the top of Delta: Work's top level again.
 cra://debug?dragOver=delta&drag=E0000000-0000-0000-0000-000000000002&path=E0000000-0000-0000-0000-000000000004:0.1
 expect-log drag over delta: insert 0$
@@ -50,9 +50,9 @@ cra://debug?dragOver=window&drag=E0000000-0000-0000-0000-000000000002&path=E0000
 expect-log drag over window: insert 0$
 wait 0.5
 cra://debug?dragGap=window
-expect-log drag gap window: gap 41 d2 after Inner before Deep moved=Deep\+41 float=l48 r16 h38 fill=selected key=row line=none$
+expect-log drag gap window: gap 41 d2 after Inner before Deep moved=Deep\+41 float=l44 r12 h38 fill=selected key=row line=none$
 cra://debug?dragItem=window
-expect-log drag item window: l48 r16 h38 key=row space=Work window=this$
+expect-log drag item window: l44 r12 h38 key=row space=Work window=this$
 # Let go: Beta lands in Inner, where the gap was, and the drag and its floating tab are gone.
 cra://debug?dragDrop=window
 expect-log drag drop window: insert 0$

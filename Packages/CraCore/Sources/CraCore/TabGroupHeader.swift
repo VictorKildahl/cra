@@ -43,13 +43,14 @@ extension TabGroupCards {
             self.peekDots = peekDots; self.boxOnHover = boxOnHover
         }
 
-        /// Whether the header's row draws Dia's box in the group's color (GroupColor.drawn): a closed group with a color,
-        /// its own or one it inherits, at rest, as Dia 1.59 draws it, and under the pointer; a closed neutral group draws
-        /// none at rest, as Dia's, and gets it under the pointer. The depth does not change it: Dia's closed groups were
-        /// seen inside another group, and its box tones are the same at the top level (GroupColor.look). An open group's
-        /// row draws none, as its card is the box, and with cards off no row draws one.
-        public func showsBox(color: GroupColor, hovered: Bool) -> Bool {
-            boxOnHover && (hovered || color != .neutral)
+        /// Whether the header's row draws Dia's box in the group's color (GroupColor.drawn): a closed group under the
+        /// pointer, and at rest a closed group with a color on a card (`onCard`, inside an open group), as Dia 1.59 drew 8
+        /// closed groups in a neutral one. On no card a closed group draws none at rest, colored or not: Dia 1.60 shows
+        /// only its colored icon and name there, and one with a loaded tab in sight lies on a card with it instead
+        /// (`SidebarFolderCards.opens`, GitHub #2055). A closed neutral group draws none at rest. An open group's row
+        /// draws none, as its card is the box, and with cards off no row draws one.
+        public func showsBox(color: GroupColor, hovered: Bool, onCard: Bool) -> Bool {
+            boxOnHover && (hovered || (onCard && color != .neutral))
         }
     }
 

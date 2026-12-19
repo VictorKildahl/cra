@@ -46,7 +46,8 @@ wait 1
 cra://debug?groupRows=closed
 expect-log group rows closed: .*Reading d0 glyph=closed, Fixture wiki d1, Fixture loose d0$
 cra://debug?folderCards=closed
-expect-log folder cards closed: Project L0 8,[0-9]+ [0-9]+x[0-9]+ \| Group 1 L0 8,[0-9]+ [0-9]+x[0-9]+ rows: Project\+4, Fixture overview\+4, Fixture mock\+4, Group 1\+4, Fixture source\+4, Fixture link\+4$
+# Reading, closed with its tab in sight, lies on a card with it, as Dia 1.60's closed group with a loaded tab (#2055).
+expect-log folder cards closed: Project L0 8,[0-9]+ [0-9]+x[0-9]+ \| Group 1 L0 8,[0-9]+ [0-9]+x[0-9]+ \| Reading L0 8,[0-9]+ [0-9]+x[0-9]+ rows: Project\+4, Fixture overview\+4, Fixture mock\+4, Group 1\+4, Fixture source\+4, Fixture link\+4, Reading\+4, Fixture wiki\+4$
 cra://debug?rowAx=F0000000-0000-0000-0000-000000000005&label=closed
 expect-log row ax closed: role=AXButton selected=false expanded=false actions=Expand label=Reading$
 

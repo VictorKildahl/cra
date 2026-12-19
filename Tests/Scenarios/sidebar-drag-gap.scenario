@@ -5,7 +5,7 @@
 # closed orange folder Archive the gap opens under its row, one level in, the box of its row slides down by the pitch
 # in 0.125 s, in Archive's orange, and the tab lands inside, the folder still closed. The floating tab is Dia's 38 pt
 # high and takes the width and indent of the level where it will land: 8 pt in from each side of the list at the top
-# level, 28 pt and 12 pt on Reading's card, and 24 pt and 8 pt in Archive. At each level it shows the open tab's fill
+# level, 28 pt and 12 pt on Reading's card, and on Archive's, which it has closed with Delta in sight (#2055). At each level it shows the open tab's fill
 # (fill=selected), which its row's title, drawn over it, once cleared. At another level than where it began it keeps
 # its size (key=row), where AppKit's icon component shrank it to 200 pt. An open group floats as its whole card, its
 # fill under its rows as well as between them. The drop lands where the gap was. Off, the drag is Arc's: the line, no
@@ -69,9 +69,9 @@ cra://debug?reorder=closed&drag=E0000000-0000-0000-0000-000000000002&path=F00000
 expect-log reorder closed: ticks=1 places=into$
 wait 0.5
 cra://debug?dragGap=closed
-expect-log drag gap closed: gap 41 d1 after Archive before Delta moved=Gamma-41,Reading-41,Wiki-41,Docs-41,Archive-41 box=Archive 77 orange slide=0.125 float=l24 r8 h38 fill=selected key=row line=none$
+expect-log drag gap closed: gap 41 d1 after Archive before Delta moved=Gamma-41,Reading-41,Wiki-41,Docs-41,Archive-32,Delta\+13 box=Archive 77 orange slide=0.125 float=l28 r12 h38 fill=selected key=row line=none$
 cra://debug?folderCards=closed
-expect-log folder cards closed: Reading L0 8,[0-9]+ [0-9]+x130 rows:
+expect-log folder cards closed: Reading L0 8,[0-9]+ [0-9]+x130 \| Archive L0 8,[0-9]+ [0-9]+x89 rows:
 # Let go: Beta goes into Archive, which stays closed; the gap and Archive's box are gone.
 cra://debug?dragDrop=closed
 expect-log drag drop closed: into$

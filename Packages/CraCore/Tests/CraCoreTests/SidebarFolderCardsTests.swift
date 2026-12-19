@@ -116,4 +116,31 @@ struct SidebarFolderCardsTests {
         #expect(plan.inset == [pad, pad, 0, pad, pad])
         #expect(plan.below == [0, pad, 0, 0, pad])
     }
+
+    /// Dia 1.60, the reporter's captures on GitHub #2055: a closed folder with a loaded tab in sight lies on a card with
+    /// it, a closed one with none is a plain row; a subfolder with no color of its own is a plain row on its parent's
+    /// card, and gets a card of its own only with a color other than that card's.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2055")) func diaOpensACardOnlyWhereItsGroupsShowOne() {
+        typealias F = SidebarFolderCards.Folder
+        // Folder 1 (red, closed, its loaded tab under it), Folder 2 (amber, closed, nothing loaded), a tab, Folder 3 (open).
+        #expect(SidebarFolderCards.opens(depths: [0, 1, 0, 0, 0, 1],
+                                         folders: [F(expanded: false, color: .red), nil, F(expanded: false, color: .amber), nil,
+                                                   F(expanded: true, color: nil), nil])
+                == [true, false, false, false, true, false])
+        // Folder 1 open (red) > Nested 1 (none) > tab, Nested 2 (none) > Nested 3 (none) > tab; then a tab on Folder 1.
+        let nested: [Int?] = [0, 1, 2, 1, 2, 3, 1]
+        let plain: [F?] = [F(expanded: true, color: .red), F(expanded: true, color: nil), nil, F(expanded: true, color: nil),
+                           F(expanded: true, color: nil), nil, nil]
+        #expect(SidebarFolderCards.opens(depths: nested, folders: plain) == [true, false, false, false, false, false, false])
+        var colored = plain
+        colored[3] = F(expanded: true, color: .blue)
+        colored[4] = F(expanded: true, color: .red)
+        #expect(SidebarFolderCards.opens(depths: nested, folders: colored) == [true, false, false, true, true, false, false],
+                "Nested 2 is blue on a red card, and Nested 3's red is not Nested 2's blue")
+        colored[3] = F(expanded: true, color: .red)
+        #expect(SidebarFolderCards.opens(depths: nested, folders: colored) == [true, false, false, false, false, false, false],
+                "the same color as the card it is on")
+        // A divider ends every card: a closed folder above it with nothing under it opens none.
+        #expect(SidebarFolderCards.opens(depths: [0, nil, 0], folders: [F(expanded: false, color: .red), nil, nil]) == [false, false, false])
+    }
 }

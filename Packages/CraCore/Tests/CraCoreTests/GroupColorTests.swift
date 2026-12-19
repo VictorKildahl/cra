@@ -85,59 +85,35 @@ struct GroupColorTests {
         #expect(light.box == .black && light.boxAlpha == 0.07 && light.title == nil)
     }
 
-    /// A group without a color of its own draws the color of the nearest group around it that has one, at any depth,
-    /// as Dia does, and follows it when that color changes; one with its own draws it, and keeps it when a group around
-    /// it changes. Neutral picked is a color of its own too. No color on the group or around it is neutral.
-    @Test func aNestedGroupInheritsTheNearestColorAroundItUntilItHasItsOwn() {
+    /// A group draws its own color and nothing else: one inside a colored group with none of its own is neutral, the
+    /// normal name and no card of its own on its parent's card, as Dia 1.60 draws it (GitHub #2055, the reporter's
+    /// captures; Cra inherited the color around it). Neutral picked is a color of its own, and no color is neutral.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2055")) func aNestedGroupDrawsOnlyItsOwnColor() {
         var pinned = SidebarItem.container(.pinned(spaceID: UUID()))
         var trip = SidebarItem.folder("Trip", parent: pinned.id)
         trip.groupColor = .blue
         var museums = SidebarItem.folder("Museums", parent: trip.id)
         var denmark = SidebarItem.folder("Denmark", parent: museums.id)
-        var copenhagen = SidebarItem.folder("Copenhagen", parent: denmark.id)
-        let tab = SidebarItem.tab("https://a.example/", title: "A", parent: copenhagen.id)
-        var plain = SidebarItem.folder("Plain", parent: pinned.id)
-        let inner = SidebarItem.folder("Inner", parent: plain.id)
-        copenhagen.children = [tab.id]
-        denmark.children = [copenhagen.id]
+        denmark.groupColor = .amber
+        let tab = SidebarItem.tab("https://a.example/", title: "A", parent: denmark.id)
+        denmark.children = [tab.id]
         museums.children = [denmark.id]
         trip.children = [museums.id]
-        plain.children = [inner.id]
-        pinned.children = [trip.id, plain.id]
+        pinned.children = [trip.id]
         func drawn(_ id: UUID) -> GroupColor {
-            GroupColor.drawn(id, cards: true, item: lookup([pinned, trip, museums, denmark, copenhagen, tab, plain, inner]))
+            GroupColor.drawn(id, cards: true, item: lookup([pinned, trip, museums, denmark, tab]))
         }
 
-        #expect([trip, museums, denmark, copenhagen].map { drawn($0.id) } == [.blue, .blue, .blue, .blue],
-                "one, two and three groups down draw Trip's blue")
-        trip.groupColor = .purple
-        #expect([trip, museums, denmark, copenhagen].map { drawn($0.id) } == [.purple, .purple, .purple, .purple],
-                "and follow it when it changes")
-        museums.groupColor = .green
-        #expect([trip, museums, denmark, copenhagen].map { drawn($0.id) } == [.purple, .green, .green, .green],
-                "a color of its own, which the groups inside it inherit")
-        trip.groupColor = .red
-        #expect([trip, museums, denmark, copenhagen].map { drawn($0.id) } == [.red, .green, .green, .green],
-                "kept when the group around it changes")
-        copenhagen.groupColor = .amber
-        #expect([museums, denmark, copenhagen].map { drawn($0.id) } == [.green, .green, .amber], "the nearest one wins")
+        #expect([trip, museums, denmark].map { drawn($0.id) } == [.blue, .neutral, .amber], "Museums has none of its own")
         museums.groupColor = .neutral
-        #expect([trip, museums, denmark, copenhagen].map { drawn($0.id) } == [.red, .neutral, .neutral, .amber],
-                "neutral picked is a color of its own")
-        museums.groupColor = nil
-        #expect([trip, museums, denmark, copenhagen].map { drawn($0.id) } == [.red, .red, .red, .amber],
-                "no color of its own: it inherits again")
+        #expect(drawn(museums.id) == .neutral, "neutral picked")
         trip.groupColor = .custom(0x12A5A8)
-        #expect([trip, museums, denmark, copenhagen].map { drawn($0.id) } == [.custom(0x12A5A8), .custom(0x12A5A8), .custom(0x12A5A8), .amber],
-                "a custom color is inherited as Dia's are")
-        trip.groupColor = nil
-        #expect([trip, museums, denmark].map { drawn($0.id) } == [.neutral, .neutral, .neutral],
-                "no color anywhere around: neutral")
-        #expect(drawn(plain.id) == .neutral && drawn(inner.id) == .neutral && drawn(UUID()) == .neutral)
+        #expect([trip, museums].map { drawn($0.id) } == [.custom(0x12A5A8), .neutral])
+        #expect(drawn(UUID()) == .neutral)
     }
 
     /// With Open folders on cards off, folders and groups are Arc's flat rows: no group draws a color, its own or one it
-    /// would inherit, and the saved colors stay for when cards are back.
+    /// of its own, and the saved colors stay for when cards are back.
     @Test func aColorIsDrawnOnlyOnCards() {
         var today = SidebarItem.container(.today(spaceID: UUID()))
         var trip = SidebarItem.folder("Trip", parent: today.id)
@@ -153,7 +129,7 @@ struct GroupColorTests {
         let item = lookup([today, trip, museums, denmark, reading])
         let groups = [trip, museums, denmark, reading].map(\.id)
 
-        #expect(groups.map { GroupColor.drawn($0, cards: true, item: item) } == [.green, .green, .green, .orange])
+        #expect(groups.map { GroupColor.drawn($0, cards: true, item: item) } == [.green, .neutral, .neutral, .orange])
         #expect(groups.map { GroupColor.drawn($0, cards: false, item: item) } == [.neutral, .neutral, .neutral, .neutral])
         #expect(item(trip.id)?.groupColor == .green && item(reading.id)?.groupColor == .orange, "kept")
     }

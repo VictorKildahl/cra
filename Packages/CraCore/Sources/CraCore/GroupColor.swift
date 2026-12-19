@@ -4,8 +4,8 @@ import Foundation
 /// top of the group's menu, or a color of the person's own from the ring after them (`custom`). It tints the group's
 /// card, its name and its chevron; tab titles and favicons keep their own colors. Saved on the group
 /// (`SidebarItem.groupColor`) only when set, so a Cra that predates it reads the group as a plain folder. A group with no
-/// color saved inherits the nearest group around it that has one (`drawn`); with none around it either, it is neutral,
-/// which draws the card and the header as they are without one.
+/// color saved is neutral (`drawn`), which draws the card and the header as they are without one; inside a colored group
+/// it is a plain row on that group's card, as in Dia 1.60 (GitHub #2055).
 public enum GroupColor: Hashable, Sendable {
     case neutral, green, blue, purple, amber, rose, red, orange
     /// A color of the person's own, from the picker the ring after Dia's 8 opens: its Display P3 value, 8 bits a
@@ -246,20 +246,14 @@ public enum GroupColor: Hashable, Sendable {
     /// The tones over a dark or a light space.
     public func tones(dark: Bool) -> Tones { dark ? look.dark : look.light }
 
-    /// The color a group draws on cards: its own, else the color of the nearest group around it that has one, at any
-    /// depth, so it follows that group's changes while it has none of its own, as Dia does. Neutral picked is a color of
-    /// its own. With no color on the group or around it, neutral. With cards off, every group is Arc's and draws none:
-    /// neutral, whatever is saved, so the colors come back when cards do.
+    /// The color a group draws on cards: its own, else neutral. A group inside a colored one inherits nothing: Dia 1.60
+    /// draws it with the normal name, a grey icon and no card of its own, a plain row on its parent's card, until it is
+    /// given a color (GitHub #2055, the reporter's captures of Dia; Cra inherited the color around it, so every subfolder
+    /// drew a tinted name and a card inside a card). With cards off, every group is Arc's and draws none: neutral,
+    /// whatever is saved, so the colors come back when cards do.
     public static func drawn(_ group: UUID, cards: Bool, item: (UUID) -> SidebarItem?) -> GroupColor {
         guard cards else { return .neutral }
-        var g = item(group)
-        for _ in 0..<64 {
-            guard let it = g else { break }
-            if let own = it.groupColor { return own }
-            guard let around = it.parentID.flatMap(item), around.isFolder else { break }
-            g = around
-        }
-        return .neutral
+        return item(group)?.groupColor ?? .neutral
     }
 
     /// Whether a click on `color` in a group's swatches removes `own`, the group's own color: a second click on the

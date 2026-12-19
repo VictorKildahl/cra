@@ -1,0 +1,4 @@
+#2055  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::aNestedGroupDrawsOnlyItsOwnColor  8460e54ffa82
+#2055  Packages/CraCore/Tests/CraCoreTests/SidebarFolderCardsTests.swift::diaOpensACardOnlyWhereItsGroupsShowOne  5db4ccbf8f59
+#2055  Packages/CraCore/Tests/CraCoreTests/TabGroupHeaderTests.swift::aClosedGroupWithAColorDrawsItsBoxAtRest  ae7bb001a35c
+#2055  Tests/Scenarios/folder-cards-dia.scenario  610c08ab5d63

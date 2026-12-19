@@ -102,26 +102,28 @@ struct TabGroupHeaderTests {
 
     /// Dia 1.59, 2026-12-04, a neutral group holding 8 closed groups, one in each of Dia's colors: each colored one
     /// draws its box at rest, the pointer on the page, and the neutral one draws none. So on cards a closed group with a
-    /// color, one of Dia's 7 or a custom one, draws its box at rest and under the pointer, and a closed neutral group
-    /// only under the pointer, as before. An open group's row draws none, its card is the box, and with cards off no row
+    /// color, one of Dia's 7 or a custom one, draws its box at rest on a card and under the pointer, and a closed neutral
+    /// group only under the pointer, as before. On no card Dia 1.60 draws a closed group's box only under the pointer (#2055). An open group's row draws none, its card is the box, and with cards off no row
     /// draws one.
-    @Test func aClosedGroupWithAColorDrawsItsBoxAtRest() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2055")) func aClosedGroupWithAColorDrawsItsBoxAtRest() {
         let colored = GroupColor.dias.filter { $0 != .neutral } + [.custom(0x12A5A8)]
         for group: TabGroupCards.Group in [.folder, .linkGroup, .liveFolder, .tidyTabs] {
             let closed = TabGroupCards.header(group, expanded: false, cards: true)
             for color in colored {
-                #expect(closed.showsBox(color: color, hovered: false), "\(group) \(color) closed, at rest")
-                #expect(closed.showsBox(color: color, hovered: true), "\(group) \(color) closed, under the pointer")
+                #expect(closed.showsBox(color: color, hovered: false, onCard: true), "\(group) \(color) closed on a card, at rest")
+                #expect(closed.showsBox(color: color, hovered: true, onCard: true), "\(group) \(color) closed, under the pointer")
+                #expect(!closed.showsBox(color: color, hovered: false, onCard: false), "\(group) \(color) closed on no card, at rest (#2055)")
+                #expect(closed.showsBox(color: color, hovered: true, onCard: false), "\(group) \(color) closed on no card, under the pointer")
             }
-            #expect(!closed.showsBox(color: .neutral, hovered: false), "\(group) neutral closed, at rest")
-            #expect(closed.showsBox(color: .neutral, hovered: true), "\(group) neutral closed, under the pointer")
+            #expect(!closed.showsBox(color: .neutral, hovered: false, onCard: true), "\(group) neutral closed, at rest")
+            #expect(closed.showsBox(color: .neutral, hovered: true, onCard: true), "\(group) neutral closed, under the pointer")
             for color in colored + [.neutral] {
                 for hovered in [false, true] {
                     let open = TabGroupCards.header(group, expanded: true, cards: true)
-                    #expect(!open.showsBox(color: color, hovered: hovered), "\(group) \(color) open, hovered \(hovered)")
+                    #expect(!open.showsBox(color: color, hovered: hovered, onCard: true), "\(group) \(color) open, hovered \(hovered)")
                     for expanded in [false, true] {
                         let arc = TabGroupCards.header(group, expanded: expanded, cards: false)
-                        #expect(!arc.showsBox(color: color, hovered: hovered), "\(group) \(color) cards off, open \(expanded)")
+                        #expect(!arc.showsBox(color: color, hovered: hovered, onCard: true), "\(group) \(color) cards off, open \(expanded)")
                     }
                 }
             }

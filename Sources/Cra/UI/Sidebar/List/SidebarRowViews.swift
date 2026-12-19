@@ -843,8 +843,14 @@ final class SidebarFaviconView: NSImageView {
 
     /// A group's icon on cards (GroupIcon): a tab's or the picked one, as a tab's row draws it, and for a group with
     /// nothing in it an empty slot, a dashed square in the globe's tone, not a folder.
-    func showGroup(_ icon: GroupIcon, picture: NSImage?, flip: Bool, colors: SidebarColors) {
-        guard case .empty = icon else { return show(picture, flip: flip, colors: colors) }
+    /// `tone`: the group's color's (GroupColor.titleColor), which a one-color icon (a symbol picked for it) takes as Dia's
+    /// does (#2055); nil keeps the space's glyph tone.
+    func showGroup(_ icon: GroupIcon, picture: NSImage?, flip: Bool, colors: SidebarColors, tone: NSColor? = nil) {
+        guard case .empty = icon else {
+            show(picture, flip: flip, colors: colors)
+            if flip, picture != nil { contentTintColor = tone ?? colors.monoGlyph }
+            return
+        }
         shown = nil
         imageScaling = .scaleNone
         image = Self.emptyGroup
@@ -2644,7 +2650,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
             return
         }
         let v = favicon ?? SidebarFaviconView()
-        v.showGroup(m.icon, picture: m.iconImage, flip: m.iconFlip, colors: colors)
+        v.showGroup(m.icon, picture: m.iconImage, flip: m.iconFlip, colors: colors, tone: m.color.titleColor(dark: colors.isDark))
         if v.superview !== self { addSubview(v) }
         favicon = v
         needsLayout = true
@@ -2665,7 +2671,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     /// On cards every open folder and group around the row is a card, so it lies on one card per level of depth. While
     /// the name is renamed the pointer gives no box; a group with a color keeps the one it draws at rest.
     override func boxLevel() -> Int? {
-        guard let m = model, header.showsBox(color: m.color, hovered: isHovered && !m.editing) else { return nil }
+        guard let m = model, header.showsBox(color: m.color, hovered: isHovered && !m.editing, onCard: m.depth > 0) else { return nil }
         return m.depth
     }
 
@@ -2922,6 +2928,17 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     var debugIcon: String? {
         guard let m = model else { return nil }
         return GroupIconReadout.line(m.title, group: m.id, glyph: glyph, favicon: favicon, row: self, list: list)
+    }
+
+    /// cra://debug?groupIconTones=: "<title>=<color>", the group color its one-color icon (a symbol picked for it) draws
+    /// in (#2055); "space" for the space's glyph tone, "own" for a picture in its own colors, "folder" for the folder glyph.
+    var debugIconTone: String? {
+        guard let m = model else { return nil }
+        guard let v = favicon, !v.isHidden else { return "\(m.title)=folder" }
+        guard v.image?.isTemplate == true, let tint = v.contentTintColor else { return "\(m.title)=own" }
+        let dark = colors.isDark
+        let named = (GroupColor.dias + [m.color]).first { $0.titleColor(dark: dark).map { $0.isEqual(tint) } == true }
+        return "\(m.title)=\(named?.rawValue ?? "space")"
     }
 
     override func contextMenu(at point: NSPoint) -> NSMenu? {
@@ -4529,7 +4546,7 @@ final class GroupHeaderRowView: SidebarRowView {
     }
 
     /// A Tidy Tabs group lives only in Today's top level, on no card.
-    override func boxLevel() -> Int? { header.showsBox(color: boxColor, hovered: isHovered) ? 0 : nil }
+    override func boxLevel() -> Int? { header.showsBox(color: boxColor, hovered: isHovered, onCard: false) ? 0 : nil }
 
     override var boxColor: GroupColor { model?.color ?? .neutral }
 

@@ -5532,7 +5532,8 @@ enum StoreTests {
         while levels < 10, let next = store.newGroup(inside: around) { around = next; levels += 1 }
         expect(levels == 10, "and ten more inside that: nesting sets no depth limit of its own")
         store.setGroupColor(.blue, for: trip)
-        expect(GroupColor.drawn(around, cards: true, item: { store.item($0) }) == .blue, "the deepest draws its outermost group's color")
+        expect(GroupColor.drawn(around, cards: true, item: { store.item($0) }) == .neutral,
+               "the deepest draws no color of its outermost group's, as Dia 1.60 (#2055)")
 
         let work = store.createFolder(named: "Work", in: space.pinnedContainerID)
         let w = store.createTab(url: "https://w.example/box", in: sid, select: false, parent: work.id, index: 0)

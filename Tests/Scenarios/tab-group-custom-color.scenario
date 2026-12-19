@@ -1,7 +1,7 @@
 # Settings ▸ Tabs ▸ "Open folders on cards" (#971) and the ring after Dia's 8 group colors (Victor, Discussion #915): a
 # group's menu ends its 8 swatches with a ring, which closes the menu and opens a picker beside the group. A hex entered
 # there (enter=) is the group's own color: it tints the card, the name and the chevron as Dia's 8 do, a group inside it
-# with no color of its own inherits it, and it goes first under Recent, which keeps the last 3, newest first, each once.
+# with no color of its own stays neutral (Dia 1.60, #2055), and it goes first under Recent, which keeps the last 3, newest first, each once.
 # The group's own is ringed under Recent and shows the × (x=), and a second click on it removes the color. Back closes
 # the picker and opens the group's menu again. A ⌘-click group and a Tidy Tabs group take a custom color too. The colors
 # and the Recent row are saved and read back after a relaunch, in a light and a dark space. In the menu of a group whose
@@ -28,12 +28,12 @@ cra://debug?groupColorPicker=opened
 expect-log group color picker opened: Project color=#EDECEE recent=none ring=none x=none focus=none$
 
 # A teal entered: it is Project's own, first under Recent, ringed and with the ×. Project's card, name and chevron take
-# it, Design inside inherits it, and Overview keeps its title's own tone.
+# it, Design inside stays a neutral row on its card (#2055), and Overview keeps its title's own tone.
 cra://debug?groupColorPicker=teal&enter=12A5A8
 expect-log group color picker teal: Project color=#12A5A8 recent=#12A5A8 ring=#12A5A8 x=#12A5A8 focus=none$
 wait 1
 cra://debug?groupColors=teal
-expect-log group colors teal: Project card=#12A5A8 name=#12A5A8 chevron=#12A5A8, Design card=#12A5A8 name=#12A5A8 chevron=#12A5A8, Reading card=neutral name=neutral chevron=neutral, Links card=neutral name=neutral chevron=neutral \| tab Overview name=own$
+expect-log group colors teal: Project card=#12A5A8 name=#12A5A8 chevron=#12A5A8, Design card=none name=neutral chevron=neutral, Reading card=neutral name=neutral chevron=neutral, Links card=neutral name=neutral chevron=neutral \| tab Overview name=own$
 
 # Three more: each goes first, at most 3 stay, and one picked again from Recent moves to the front, once.
 cra://debug?groupColorPicker=olive&enter=A0B020
@@ -59,12 +59,12 @@ wait 1
 cra://debug?groupColorPicker=closed
 expect-log group color picker closed: none$
 
-# Design, which draws Project's color, takes one from Recent as its own; Project keeps its own. A second click on
-# Design's own color under Recent removes it, and Design draws Project's again.
+# Design, neutral inside Project, takes one from Recent as its own; Project keeps its own. A second click on
+# Design's own color under Recent removes it, and Design is neutral again (#2055).
 cra://debug?folderMenu=2&label=design-ring&run=Color custom
 wait 1
 cra://debug?groupColorPicker=design
-expect-log group color picker design: Design color=#A0B020 recent=#A0B020,#2050E0,#B040C0 ring=none x=none focus=none$
+expect-log group color picker design: Design color=#EDECEE recent=#A0B020,#2050E0,#B040C0 ring=none x=none focus=none$
 cra://debug?groupColorPicker=design-pick&recent=2
 expect-log group color picker design-pick: Design color=#2050E0 recent=#2050E0,#A0B020,#B040C0 ring=#2050E0 x=#2050E0 focus=none$
 wait 1
@@ -74,7 +74,7 @@ cra://debug?groupColorPicker=design-remove&recent=1
 expect-log group color picker design-remove: Design color=#2050E0 recent=#2050E0,#A0B020,#B040C0 ring=none x=none focus=none$
 wait 1
 cra://debug?groupColors=design-removed
-expect-log group colors design-removed: Project card=#A0B020 name=#A0B020 chevron=#A0B020, Design card=#A0B020 name=#A0B020 chevron=#A0B020, Reading
+expect-log group colors design-removed: Project card=#A0B020 name=#A0B020 chevron=#A0B020, Design card=none name=neutral chevron=neutral, Reading card=neutral name=neutral chevron=neutral, Links card=neutral name=neutral chevron=neutral \| tab Overview name=own$
 
 # A ⌘-click group and a Tidy Tabs group take a custom color from the same ring. Design's picker closes as Links's
 # opens, with the color just removed still shown, and Design stays without one: "group colors all" reads it.
@@ -88,7 +88,7 @@ cra://debug?groupColorPicker=reading&recent=3
 expect-log group color picker reading: Reading color=#A0B020 recent=#A0B020,#E07020,#2050E0 ring=#A0B020 x=#A0B020 focus=none$
 wait 1
 cra://debug?groupColors=all
-expect-log group colors all: Project card=#A0B020 name=#A0B020 chevron=#A0B020, Design card=#A0B020 name=#A0B020 chevron=#A0B020, Reading card=#A0B020 name=#A0B020 chevron=#A0B020, Links card=#E07020 name=#E07020 chevron=#E07020 \| tab Overview name=own$
+expect-log group colors all: Project card=#A0B020 name=#A0B020 chevron=#A0B020, Design card=none name=neutral chevron=neutral, Reading card=#A0B020 name=#A0B020 chevron=#A0B020, Links card=#E07020 name=#E07020 chevron=#E07020 \| tab Overview name=own$
 cra://debug?groupMenu=1&label=reading-menu
 expect-log group menu reading-menu: Colors 8\+custom ring=#A0B020 x=#A0B020\|──\|Pin\|.*\|──\|Close$
 
@@ -96,7 +96,7 @@ expect-log group menu reading-menu: Colors 8\+custom ring=#A0B020 x=#A0B020\|─
 cra://debug?systemAppearance=dark
 wait 1
 cra://debug?groupColors=dark
-expect-log group colors dark: Project card=#A0B020 name=#A0B020 chevron=#A0B020, Design card=#A0B020 name=#A0B020 chevron=#A0B020, Reading card=#A0B020 name=#A0B020 chevron=#A0B020, Links card=#E07020 name=#E07020 chevron=#E07020 \| tab Overview name=own$
+expect-log group colors dark: Project card=#A0B020 name=#A0B020 chevron=#A0B020, Design card=none name=neutral chevron=neutral, Reading card=#A0B020 name=#A0B020 chevron=#A0B020, Links card=#E07020 name=#E07020 chevron=#E07020 \| tab Overview name=own$
 
 # Saved: the colors and the Recent row after a relaunch. Then a click on the ring in Project's menu, a left press and
 # release through the row, removes Project's own custom color: no picker opens, Project and Design are neutral again,
@@ -106,14 +106,14 @@ wait 3
 cra://debug?systemAppearance=dark
 wait 1
 cra://debug?groupColors=relaunched
-expect-log group colors relaunched: Project card=#A0B020 name=#A0B020 chevron=#A0B020, Design card=#A0B020 name=#A0B020 chevron=#A0B020, Reading card=#A0B020 name=#A0B020 chevron=#A0B020, Links card=#E07020 name=#E07020 chevron=#E07020 \| tab Overview name=own$
+expect-log group colors relaunched: Project card=#A0B020 name=#A0B020 chevron=#A0B020, Design card=none name=neutral chevron=neutral, Reading card=#A0B020 name=#A0B020 chevron=#A0B020, Links card=#E07020 name=#E07020 chevron=#E07020 \| tab Overview name=own$
 cra://debug?folderMenu=1&label=relaunched-ring&run=Color custom
 expect-log folder menu relaunched-ring: Colors 8\+custom ring=#A0B020 x=#A0B020\|──\|Rename…\|Change Icon…
 wait 1
 cra://debug?groupColorPicker=relaunched-ring
 expect-log group color picker relaunched-ring: none$
 cra://debug?groupColors=removed
-expect-log group colors removed: Project card=neutral name=neutral chevron=neutral, Design card=neutral name=neutral chevron=neutral, Reading card=#A0B020 name=#A0B020 chevron=#A0B020, Links card=#E07020 name=#E07020 chevron=#E07020 \| tab Overview name=own$
+expect-log group colors removed: Project card=neutral name=neutral chevron=neutral, Design card=none name=neutral chevron=neutral, Reading card=#A0B020 name=#A0B020 chevron=#A0B020, Links card=#E07020 name=#E07020 chevron=#E07020 \| tab Overview name=own$
 cra://debug?folderMenu=1&label=relaunched-picker&run=Color custom
 expect-log folder menu relaunched-picker: Colors 8\+custom ring=neutral\|──\|Rename…\|Change Icon…
 wait 1

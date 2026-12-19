@@ -940,6 +940,10 @@ final class SpaceListView: NSView, NSDraggingSource {
         case .folder, .empty: return (shown, nil, false)
         }
         guard let image = favicons.image(forKey: key) else { return (shown, nil, false) }
+        // A symbol picked for a colored group is one color, drawn in the group's, as Dia's icon takes it (#2055).
+        if case .picked(let k) = shown, k.hasPrefix("custom-symbol-"), GroupColor.drawn(item.id, cards: cards, item: store.item) != .neutral {
+            return (shown, image, true)
+        }
         return (shown, image, favicons.glyphIsDark(forKey: key) == palette.isDark)
     }
 
@@ -1222,9 +1226,13 @@ final class SpaceListView: NSView, NSDraggingSource {
         var afterLine = false
         // An open folder's card needs room above its header and below its last row (SidebarFolderCards); an open Tidy
         // Tabs group's too (#1093).
-        cardPlan = folderCards ? SidebarFolderCards.plan(depths: rows.map { $0.itemID != nil || $0.kind == .liveStatus || $0.kind == .gap ? $0.depth : nil },
-                                                         open: rows.map { ($0.kind == .folder || $0.kind == .groupHeader) && $0.expanded })
-                               : SidebarFolderCards.Plan()
+        // Which folders open one is Dia's rule (SidebarFolderCards.opens, #2055): open, or closed with a loaded tab in sight,
+        // and inside a card only with a color of its own.
+        let cardDepths = rows.map { $0.itemID != nil || $0.kind == .liveStatus || $0.kind == .gap ? $0.depth : nil }
+        cardPlan = folderCards ? SidebarFolderCards.plan(depths: cardDepths, open: SidebarFolderCards.opens(depths: cardDepths, folders: rows.map { row in
+            guard row.kind == .folder || row.kind == .groupHeader else { return nil }
+            return SidebarFolderCards.Folder(expanded: row.expanded, color: row.itemID.flatMap { store.item($0)?.groupColor })
+        })) : SidebarFolderCards.Plan()
         let carded = !cardPlan.cards.isEmpty
         for i in 0..<rows.count {
             let isDivider = rows[i].key == .divider
@@ -1513,6 +1521,14 @@ final class SpaceListView: NSView, NSDraggingSource {
         else { return nil }
         let icons = list.rows.compactMap { r in (list.views[r.key] as? FolderRowView)?.debugIcon }
         return icons.isEmpty ? "none" : icons.joined(separator: ", ")
+    }
+
+    /// cra://debug?groupIconTones=: each folder header with a view, the tone its icon draws in (FolderRowView.debugIconTone).
+    static func debugGroupIconTones(ui: SidebarUIState) -> String? {
+        guard let list = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
+        else { return nil }
+        let tones = list.rows.compactMap { r in (list.views[r.key] as? FolderRowView)?.debugIconTone }
+        return tones.isEmpty ? "none" : tones.joined(separator: ", ")
     }
 
     /// cra://debug?folderGlyphs=: each folder header with a view in the shown list, top to bottom, its glyph as drawn

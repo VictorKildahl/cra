@@ -1,7 +1,7 @@
 # Settings ▸ Tabs ▸ "Open folders on cards" and a group inside a group, a box in a box, in Today as in Pinned
 # (GroupNesting). Project, a pinned folder, let go on the Tidy Tabs group Reading finds no place, as a Tidy Tabs group holds
-# only tabs and splits; let go on Trip, a group in Today, it goes in at its top, a group still, drawn as a card in Trip's
-# card. Reading let go on Trip finds no place either: a Tidy Tabs group sits at the top of Today. New Group in Trip's menu,
+# only tabs and splits; let go on Trip, a group in Today, it goes in at its top, a group still, a plain row on Trip's
+# card, as it has no color of its own (Dia 1.60, #2055). Reading let go on Trip finds no place either: a Tidy Tabs group sits at the top of Today. New Group in Trip's menu,
 # in place of New Folder Inside, makes Group 1 at its top, and New Group in Group 1's makes Group 2 inside it. It all reads
 # the same after a relaunch. With cards off a folder's menu has Arc's New Folder Inside, as on main.
 budget rss=700 stalls50=15
@@ -24,7 +24,7 @@ wait 1
 cra://debug?groupRows=project-in-trip
 expect-log group rows project-in-trip: Reading d0 glyph=open, Wiki d1, News d1, Trip d0, Project d1, Overview d2, Alpha d1, Beta d1, Loose d0$
 cra://debug?folderCards=card-in-card
-expect-log folder cards card-in-card: .*Trip L0 [0-9]+,[0-9]+ [0-9]+x[0-9]+ \| Project L1 [0-9]+,[0-9]+ [0-9]+x[0-9]+
+expect-log folder cards card-in-card: .*Trip L0 [0-9]+,[0-9]+ [0-9]+x[0-9]+ rows: .*Trip\+4, Project\+4, Overview\+4
 
 # Reading over Trip's middle finds no place.
 cra://debug?reorder=reading-onto-trip&drag=F0000000-0000-0000-0000-000000000005&path=F0000000-0000-0000-0000-000000000003:0.5&hold=0
@@ -43,7 +43,7 @@ wait 1
 cra://debug?groupRows=group-2
 expect-log group rows group-2: Reading d0 glyph=open, Wiki d1, News d1, Trip d0, Group 1 d1, Group 2 d2, Project d1, Overview d2, Alpha d1, Beta d1, Loose d0$
 cra://debug?folderCards=three-levels
-expect-log folder cards three-levels: .*Trip L0 [0-9]+,[0-9]+ [0-9]+x[0-9]+ \| Group 1 L1 [0-9]+,[0-9]+ [0-9]+x[0-9]+
+expect-log folder cards three-levels: .*Trip L0 [0-9]+,[0-9]+ [0-9]+x[0-9]+ rows: .*Trip\+4, Group 1\+4, Group 2\+4, Project\+4
 
 relaunch
 wait 3

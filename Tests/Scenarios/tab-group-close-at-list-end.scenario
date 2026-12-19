@@ -2,7 +2,7 @@
 # it move up. The list's document took the closed rows along, the clip view moved its origin up by as much to fit, and
 # the header under the pointer and every row above it jumped down while the rows below stayed. The document now stays as
 # tall as the bottom of what shows (SidebarListHeight.document, SidebarListHeightTests), and that room goes as the list
-# scrolls back up. Reading's header moves only the 4 pt its card's room above it took (SidebarFolderCards.pad).
+# scrolls back up. Reading's header stays put: closed with Fixture wiki in sight it keeps its card and the room above it (#2055).
 budget rss=1200 stalls50=40
 port 47619
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12, "folderCards": true}
@@ -21,14 +21,13 @@ expect-log list row open: top=[0-9]+ moved=none origin=[1-9][0-9]* end=yes held=
 cra://debug?listRow=E0000000-0000-0000-0000-000000000301&label=below-open
 expect-log list row below-open: top=[0-9]+ moved=none origin=[1-9][0-9]* end=yes held=0$
 
-# A click with Fixture wiki open closes Reading around it. Its header stays, Fixture after1 moves up by the two rows and
-# the card's room, and the list keeps its scroll, still at the end of a document held taller than its rows.
+# A click with Fixture wiki open closes Reading around it. Its header stays, Fixture after1 moves up by the two rows, and the list keeps its scroll, still at the end of a document held taller than its rows.
 cra://debug?clickRow=F0000000-0000-0000-0000-000000000005
 wait 1
 cra://debug?groupRows=closed
 expect-log group rows closed: .*Fixture row18 d0, Reading d0 glyph=closed, Fixture wiki d1, Fixture after1 d0, Fixture after2 d0$
 cra://debug?listRow=F0000000-0000-0000-0000-000000000005&label=closed
-expect-log list row closed: top=[0-9]+ moved=-4 origin=[1-9][0-9]* end=yes held=[1-9][0-9]*$
+expect-log list row closed: top=[0-9]+ moved=0 origin=[1-9][0-9]* end=yes held=[1-9][0-9]*$
 cra://debug?listRow=E0000000-0000-0000-0000-000000000301&label=below-closed
 expect-log list row below-closed: top=[0-9]+ moved=-[1-9][0-9] origin=[1-9][0-9]* end=yes held=[1-9][0-9]*$
 

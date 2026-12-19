@@ -1070,6 +1070,11 @@ extension AppDelegate {
             return true
         }
         if let title = dict["groupIcon"] { main.testGroupIcon(title, pick: dict["pick"] ?? "picker"); return true }
+        // groupIconTones=<label>: "group icon tones <label>: Folder 1=red, Nested 1=folder, …" (#2055).
+        if let label = dict["groupIconTones"] {
+            CraLog.note("group icon tones \(label): \(SpaceListView.debugGroupIconTones(ui: main.sidebarUI) ?? "no list")")
+            return true
+        }
         // groupAutoColor=<label>: "group auto color <label>: Group 1 candidates=blue,red pick=model color=red, …", each
         // group Max ▸ Add color to new tab groups looked at in this run, oldest first: the colors its pages gave, how one
         // was picked (none, one, pending, model, fallback) and the color written; "none" before any (GroupAutoColor).
