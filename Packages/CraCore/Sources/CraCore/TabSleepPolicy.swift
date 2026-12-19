@@ -71,6 +71,11 @@ public struct TabSleepPolicy: Equatable, Sendable {
         return now.timeIntervalSince(lastSweep) >= (passes - 0.5) * passInterval
     }
 
+    /// Whether memory pressure takes the tab switcher's thumbnails of the tabs not on screen. Only at critical: macOS
+    /// reports warning often on an 8 GB Mac, and the switcher then showed every hidden tab's card empty. A thumbnail
+    /// comes back the next time its tab is on screen.
+    public static func dropsHiddenThumbnails(_ pressure: PerfSystemSample.Pressure) -> Bool { pressure == .critical }
+
     /// What one pass closed, as one line per way of closing in cra.log (#237: a sweep of twelve
     /// pages wrote twelve identical lines). Hosts only, as everywhere in the log.
     public struct PassLog: Equatable, Sendable {
@@ -81,7 +86,8 @@ public struct TabSleepPolicy: Equatable, Sendable {
 
         public static func == (a: PassLog, b: PassLog) -> Bool { a.reason == b.reason && a.lines == b.lines }
 
-        /// A page the pass closed: discarded in place, or unloaded by a CEF that can't discard.
+        /// A page the pass closed: discarded in place, or unloaded when it wasn't (a split's copy, or Cra.discard
+        /// answered an error).
         public mutating func closed(host: String, hiddenFor: TimeInterval, discarded: Bool, processEnded: Bool) {
             pages.append((host, Int(max(hiddenFor, 0) / 60), discarded, processEnded))
         }

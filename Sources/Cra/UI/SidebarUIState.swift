@@ -230,6 +230,9 @@ final class SidebarUIState {
     /// Where the next ⇧-click range starts.
     var selectionAnchor: UUID?
 
+    /// The open tab at the last ⌘/⇧-click pick: another tab opened since ends the picks (PicksAfterOpen, #1931).
+    var openWhenPicked: UUID?
+
     /// A sidebar drag over the space's list and what releasing it would do.
     var listDrop: SidebarListDrop?
 }
@@ -278,27 +281,30 @@ extension SidebarUIState {
 
     func navState(for id: UUID) -> TabNavState { navStates[id] ?? TabNavState() }
 
-    /// ⌘-click toggles a tab, ⇧-click adds the run of rows from the anchor.
-    /// The open tab counts as picked when a selection starts (Finder-style).
+    /// ⌘-click toggles a tab or folder, ⇧-click adds the run of rows from the anchor (SidebarRowPicks, #1972).
     func pick(_ id: UUID, range: Bool, in store: SidebarStore) {
-        let order = store.listedTabIDs(in: store.focusedSpaceID(window: windowID), window: windowID)
+        let rows = store.pickableRows(in: store.focusedSpaceID(window: windowID), window: windowID)
         let open = store.selectedTabID(window: windowID)
-        if multiSelection.isEmpty, let open, order.contains(open) { multiSelection = [open] }
-        if range, let a = order.firstIndex(of: selectionAnchor ?? open ?? id), let b = order.firstIndex(of: id) {
-            multiSelection.formUnion(order[min(a, b)...max(a, b)])
-        } else {
-            if multiSelection.contains(id) { multiSelection.remove(id) } else { multiSelection.insert(id) }
-            selectionAnchor = id
-        }
+        let picked = SidebarRowPicks.click(id, range: range, rows: rows, state: .init(picks: multiSelection, anchor: selectionAnchor), open: open)
+        openWhenPicked = open
+        if picked.picks != multiSelection { multiSelection = picked.picks }
+        selectionAnchor = picked.anchor
     }
 
-    /// The tabs an action on this row moves: every picked tab, in sidebar
-    /// order, when the row is one of several picks; otherwise just the row.
+    /// The rows an action on this row moves: every picked tab and folder, in sidebar order, a row inside a picked folder
+    /// going with its folder (SidebarRowPicks.acted), when the row is one of several picks; otherwise just the row.
     /// The row's own space, since a drag can switch spaces on the way to its drop.
     func group(for id: UUID, in store: SidebarStore) -> [UUID] {
         guard multiSelection.count > 1, multiSelection.contains(id) else { return [id] }
         let space = store.spaceID(ofItem: id) ?? store.focusedSpaceID(window: windowID)
-        return store.listedTabIDs(in: space, window: windowID).filter { multiSelection.contains($0) }
+        let order = store.pickableRows(in: space, window: windowID).map(\.id)
+        return SidebarRowPicks.acted(multiSelection, order: order, folders: store.folderChain(of:))
+    }
+
+    /// `open` is now the open tab: the picks end when it is another tab than at the last pick, not one of them (#1931).
+    func endPicks(ifAnotherTabOpened open: UUID?) {
+        guard !PicksAfterOpen.stay(picks: multiSelection, open: open, openWhenPicked: openWhenPicked) else { return }
+        clearPicks(anchor: open)
     }
 
     func clearPicks(anchor: UUID? = nil) {

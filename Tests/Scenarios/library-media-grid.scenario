@@ -1,0 +1,14 @@
+# The two Media tiles have an even margin, an outer rim, and a Play symbol only for video.
+# File names are enough to render the tile and badge while Quick Look has no thumbnail.
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"mediaLibraryEnabled":true,"mediaFolders":["downloads"]}
+seed home/Downloads/media-fixture-last.png fixture
+seed home/Downloads/media-fixture.png fixture
+seed home/Downloads/media-fixture.mp4 fixture
+cra://debug?windowSize=1282x837
+cra://debug?reduceMotion=on
+cra://action/viewMedia
+until-log cra://debug?hovered=tiles&all=1 hovered tiles: .*MediaTile.*MediaTile.*MediaTile
+snapshot MediaRowCell library-media-grid
+expect-log snapshot: MediaRowCell at 112,60 size 304x140
+snapshot MediaRowCell,1 library-media-grid-last-row
+expect-log snapshot: MediaRowCell,1 at 112,200 size 304x136

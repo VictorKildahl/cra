@@ -1,0 +1,4 @@
+#1317  Packages/CraCore/Tests/CraCoreTests/SidebarPlayerCardsTests.swift::offShowsNone  cc928009649f
+#1317  Packages/CraCore/Tests/CraCoreTests/SidebarPlayerCardsTests.swift::onShowsTabsOutOfSight  280986f29e7d
+#1317  Packages/CraCore/Tests/CraCoreTests/SidebarPlayerCardsTests.swift::settingDefaultsOnAndRoundTrips  7d1c2ff84659
+#1317  Tests/Scenarios/sidebar-player-off.scenario  3e692e6872ce

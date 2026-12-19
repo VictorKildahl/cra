@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// What Cra puts on a committed page from its own world, wherever the page is shown: a tab's (BrowserManager), a
 /// Little Window's or a Peek's (LittleWindowController), as Arc gives every page it shows the site's boosts and
@@ -22,7 +22,7 @@ final class PageStyle {
 
     /// Whether the engine keeps Dark websites' sites light itself, at paint time (the per-WebContents Adaptive Dark
     /// Mode hook): then nothing is injected into the page. Older prebuilt engines fall back to `KeptLightPage.css`.
-    static let engineHandlesAdaptiveDark = CraCEFRuntime.responds(to: NSSelectorFromString("setAdaptiveDarkMode:everywhere:sites:lightSubdomainHosts:"))
+    static let engineHandlesAdaptiveDark = CraEngineRuntime.responds(to: NSSelectorFromString("setAdaptiveDarkMode:everywhere:sites:lightSubdomainHosts:"))
 
     private var hasElementHidingStyle = false
     private var recoveryOptions = 0

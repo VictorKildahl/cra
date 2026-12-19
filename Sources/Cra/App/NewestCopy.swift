@@ -120,7 +120,7 @@ enum NewestCopy {
             && !p.contains("/.Trash/") && !p.contains("/AppTranslocation/")
     }
 
-    /// The signing team, checked without hashing every resource (CEF is large);
+    /// The signing team, checked without hashing every resource (Chrome's framework is large);
     /// Gatekeeper checks the whole bundle when it opens. nil for ad-hoc builds.
     private static func teamID(of bundle: URL) -> String? {
         var code: SecStaticCode?

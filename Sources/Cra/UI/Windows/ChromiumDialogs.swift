@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import ObjectiveC
 
 /// Chromium's window-modal dialogs (an extension's install prompt, the prompt to remove one) get
@@ -96,7 +96,7 @@ enum ChromiumDialogs {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             MainActor.assumeIsolated {
                 defer { w.orderOut(nil); w.parent?.removeChildWindow(w) }
-                guard let host = NSApp.windows.first(where: { $0.parent === owner && $0.isVisible && CraCEFRuntime.isPageWindow($0) }) else {
+                guard let host = NSApp.windows.first(where: { $0.parent === owner && $0.isVisible && CraEngineRuntime.isPageWindow($0) }) else {
                     return done("Chromium dialog bubble: no page window")
                 }
                 let wasFramed = framed.contains(w)
@@ -173,7 +173,7 @@ enum ChromiumDialogs {
     private static func placeBubble(_ w: NSWindow) {
         let host = w.parent
         guard ChromeToolbarBubble.isOne(className: NSStringFromClass(type(of: w)), styleMask: w.styleMask.rawValue, title: w.title,
-                                        parentIsPageHost: host.map { CraCEFRuntime.isPageWindow($0) } ?? false,
+                                        parentIsPageHost: host.map { CraEngineRuntime.isPageWindow($0) } ?? false,
                                         alpha: Double(w.alphaValue)),
               let craWindow = host?.parent, let pageRect = page(craWindow) else { return }
         let screen = (craWindow.screen ?? w.screen ?? NSScreen.main)?.visibleFrame ?? craWindow.frame

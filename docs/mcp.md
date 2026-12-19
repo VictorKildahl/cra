@@ -6,7 +6,7 @@ your tabs, spaces and signed-in sessions, through the
 service itself. The agent you connect reads what it opens, under that agent's own data rules.
 
 Open **Settings ▸ AI ▸ Agents** (or **Cra ▸ Connect an Agent…**, also in the command bar) and click
-your agent under **Add Cra to an agent**. Cra writes itself into that agent's own MCP settings,
+your agent under **Connect an agent**. Cra writes itself into that agent's own MCP settings,
 the way the agent's `mcp add` command would, and turns on **Allow local agents to control Cra**,
 which is off until then:
 
@@ -17,7 +17,7 @@ which is off until then:
 | Codex (desktop app or CLI) | `.codex/config.toml`, a `[mcp_servers.cra]` table |
 | Cursor | `.cursor/mcp.json` |
 | T3 Code, Conductor | they run Claude Code and Codex, so Cra goes in those files (Codex's only when `~/.codex` exists) |
-| Other: VS Code, Windsurf, Gemini CLI, LM Studio | `Code/User/mcp.json` (`servers`), `.codeium/windsurf/mcp_config.json`, `.gemini/settings.json`, `.lmstudio/mcp.json` |
+| Other Agent: VS Code, Windsurf, Gemini CLI, LM Studio | `Library/Application Support/Code/User/mcp.json` (`servers`), `.codeium/windsurf/mcp_config.json`, `.gemini/settings.json`, `.lmstudio/mcp.json` |
 
 Only Cra's own entry changes: the rest of the file, other servers and the entry's other keys
 (an `env`, a timeout) stay, and the file keeps its permissions (a link stays a link). A file Cra
@@ -80,9 +80,9 @@ starting waits for that one. A copy on another data folder (`CRA_DATA_DIR`) does
 bridge opens its own beside it. **Allow local agents to control Cra** still decides: with it off, the bridge opens
 nothing and fails at once with "Agents are turned off in Cra ▸ Settings ▸ AI ▸ Agents"
 (`MCPAgentLaunch`, `MCPAutoQuit`). A Cra opened that way doesn't bring itself to the front when it has
-started (`MCPAgentLaunch.activatesAtLaunch`). After moving the app or changing profiles, the tiles
+started (`MCPAgentLaunch.activatesAtLaunch`). After moving the app or changing data folders, the tiles
 say **Update**.
-CraDev has its own profile and socket.
+CraDev has its own data folder and socket.
 
 The first time an agent connects, Cra asks: **Let "Claude Code" use Cra?** with the app it runs
 in. Until you answer, its calls are refused with a message to wait. Cra remembers the answer per
@@ -149,6 +149,12 @@ with Reduce Motion on), goes when another tab comes to the front and comes back 
 tab, and goes at once on Take Over. It is drawn above the page, so pages can't see it and
 `page_screenshot` never captures it.
 
+Settings ▸ AI ▸ Agents ▸ **Show what agents do** (off until you turn it on, `showsWork` in
+`mcp.json`) opens pages an agent creates with `tab_open` as selected sidebar tabs in front of you,
+overriding `windowless=true` and `select=false` (except `windowless=true` with `clean=true`, which
+has no sidebar profile and stays windowless). When the setting changes how a page opens, the
+`tab_open` reply includes `shownToUser` explaining why.
+
 ## How an agent works in Cra
 
 An agent works next to you, not on your screen. Every tool works on hidden tabs, in covered
@@ -162,7 +168,9 @@ or minimised windows and with Cra in the background:
   `paneTabIds`. For a target currently visible in a window, pass `select=true` or the request is
   refused. `select=true` focuses the new pane. Use the pane `tabId` with page tools. Pass
   `captureNetwork=true` to start `page_network` capture before the initial load (unavailable on
-  sites that open in Safari's engine).
+  sites that open in Safari's engine). With **Show what agents do** on, `tab_open` opens as a
+  selected sidebar tab instead (except `windowless=true` with `clean=true`) and returns
+  `shownToUser`.
 - The first time a client works in a page, Cra turns on DevTools focus emulation for it, so the
   page runs as a focused, visible page: input lands, animations run, and screenshots work.
   If you switch away from a call using the camera or microphone and automatic Picture in Picture
@@ -179,7 +187,11 @@ or minimised windows and with Cra in the background:
   must appear in this list, in the same profile, with their original page instances still
   live. Cra omits it for windowless pages, restored tabs and openings where the new page
   was unavailable at creation. This records a tab relationship. It does not attribute
-  the opening to a particular click or imply that scripts can access `window.opener`.
+  the opening to a particular click or imply that scripts can access `window.opener`. Tabs with an
+  open JavaScript dialog include `dialog`, and tabs with a native browser prompt or blocked
+  external-app link include a read-only `blocker` (`kind`: `permission`, `external_app` or
+  `bubble`; `state`: `waiting`, `blocked`, `denied`, `ignored` or `cancelled`, plus `origin`,
+  `scheme` or `detail` when applicable; see **Prompts only the user answers** below).
 - `tab_close` closes today tabs, as ⌘W does, and split panes this connection opened. Pinned tabs,
   favorites and split panes this connection did not open stay.
 - `tabs_search` finds open tabs when every query word appears in the title or URL. Optional `space`,
@@ -215,7 +227,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `page_press` | A named key or any one character with modifiers, so ⌘K, ⌘A, ⇧Tab |
 | `page_select` | Choose an option by value or label: a `<select>`, a typeahead combobox, or a button that opens a listbox |
 | `page_batch` | Up to 50 page tool calls on one tab in one request; the first failure stops the rest |
-| `page_network` | Requests since capture started: method, redacted URL, type, status; pass `id` for redacted headers, redirects, timing and initiator, and `body=true` for bounded redacted text bodies |
+| `page_network` | Requests since capture started: method, redacted URL, type, status; pass `id` for redacted headers, redirects, timing and initiator, and `body=true` for bounded redacted text bodies (`body=true` requires **Let agents run JavaScript in pages**) |
 | `site_notes` | Plain-text notes the agent keeps per site, shown at the top of that site's snapshots |
 | `history_search` | Your history, newest first, only with **Let agents read your history** on (off by default) |
 | `tab_move`, `tab_update`, `folder_create` | Organize the sidebar (see above) |
@@ -223,7 +235,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `page_console` | Console messages, uncaught exceptions and browser messages with one-level object previews; optional `sinceId` returns only newer retained entries; pass `id` for full text, stack trace and deeper object details |
 | `page_styles` | Computed styles, matched CSS cascade rules and optional `box` model geometry for an element (`ref` or `selector`) without running JavaScript in the page |
 | `page_drag`, `page_upload` | Native HTML or pointer drags from a main-document `ref`/`selector` to `targetRef`/`targetSelector`, or a stroke through screenshot points (`path`: a canvas, slider or map); choose files for a file input, or the file chooser a button opens |
-| `page_pdf` | Print to a new private PDF in the profile's `mcp-exports` folder |
+| `page_pdf` | Print to a new private PDF in the data folder's `mcp-exports` folder |
 | `page_download`, `download_status`, `download_cancel` | Signed-in downloads in a windowless tab |
 | `page_evaluate` | JavaScript, only with **Let agents run JavaScript in pages** on (off by default) |
 | `page_mock` | Mock or fail matching HTTP(S) requests on a loopback tab without hitting the network, only with **Let agents run JavaScript in pages** on (off by default) |
@@ -279,6 +291,11 @@ can't be seen, so the result says to check with a screenshot.
 Editable values and their accessibility children are left out of snapshots, and point
 descriptions never include a field's value. Labels and other page text can still hold
 personal data. Everything a page returns is marked untrusted.
+
+For shorter responses, pass `links=false` or `maxChars` (2–20,000 UTF-16 units) to `page_read` without a field ref.
+With `page_batch(compact=true)`, intermediate successes are omitted unless changes were explicitly requested. Failures and the last result are kept.
+Clients offering `capabilities.experimental["cra.payload"]` at initialization receive a `features` list there for enabled tools (`page_read.links`, `page_read.maxChars`, `page_batch.compact`).
+Paginated `page_read` results include `document` when available. Restart from zero if it changes between slices, even at the same URL.
 
 `page_read` with `selector` (mutually exclusive with `ref`, 1–2,048 UTF-8 bytes) scopes reading
 to one uniquely matched, renderable HTML container inside the main document's `<body>`, returning
@@ -371,12 +388,15 @@ held 8–25 ms with 6–30 ms gaps.
   that tab returns at once with the dialog's text, and `tabs_list` shows it. The click or key
   that opened one returns `dialog_opened`. Answer it with `page_dialog`.
 - **Prompts only the user answers**: a permission card (camera, notifications…), an "Open <app>?"
-  question or a Chrome bubble (device chooser, Save password?) on a tab is reported as `blocker` in
-  `tabs_list` and in the result of the action that raised it: `kind` (`permission`, `external_app`,
-  `bubble`), `state` (`waiting` while it is up; allowed or opened, it goes; Not Now or Cancel leaves `denied` or
-  `cancelled` until the tab loads another page) and, for a permission, the kinds asked for (`detail`, e.g.
-  `camera,microphone`). An agent can't answer these: wait, or tell the user. A windowless page never hands a link to another app
-  to macOS: it reports `{"kind": "external_app", "state": "blocked", "scheme": "mailto:"}`, the scheme
+  question or a Chrome bubble (device chooser, Save password?) on a tab is reported read-only as
+  `blocker` in `tabs_list` and in both the text reply and `structuredContent.blocker` of the input
+  action that raised it (kept in `page_batch(compact=true)` too). It carries `kind` (`permission`,
+  `external_app`, `bubble`), `state` (`waiting` while it is up; `blocked` when refused
+  automatically; or a terminal `denied`, `ignored` or `cancelled` until the tab navigates to another
+  page; allowing or opening clears it) and, when applicable, `origin`, `scheme` or `detail` (for
+  permissions, fixed words like `camera,microphone`; for bubbles, `toolbar_bubble`). An agent can't
+  answer these: wait, or tell the user. A windowless page never hands a link to another app to
+  macOS: it reports `{"kind": "external_app", "state": "blocked", "scheme": "mailto:"}`, the scheme
   alone, never the address (#1659, #1660).
 
 An error may follow input that partly happened; the result says so ("Input may be partial").
@@ -638,7 +658,7 @@ the call finishes, and responses stay inline under the 200 KB UTF-8 limit with
 
 `page_mock` intercepts matching HTTP(S) requests on a loopback tab (`localhost`, `127.0.0.1`, or
 `[::1]`) through DevTools' `Fetch` domain without hitting the network, only while **Settings ▸
-Agents ▸ Let agents run JavaScript in pages** is on (off by default; hidden from `tools/list` and
+AI ▸ Agents ▸ Let agents run JavaScript in pages** is on (off by default; hidden from `tools/list` and
 refused while off). Non-loopback pages, cross-origin URLs, `file://` URLs, cross-origin `Location`
 redirects, and WebKit tabs are refused, and responses are inline only (no local disk reads).
 
@@ -666,7 +686,7 @@ turning **Let agents run JavaScript in pages** off, or when the client's MCP ses
 
 - **Per-tab isolation & session lifecycle**: every compiled DNR rule is scoped via `condition.tabIds` to the tabs opened or attached by the calling session — user tabs the agent has not attached to, private windows, and profiles closed to agents are never touched. Rules stay strictly in memory (never written to disk or dynamic DNR storage, no Settings UI) and clear automatically when the session ends or disconnects, on **Take Over**, when **Allow local agents to control Cra** or **Let agents run JavaScript in pages** is turned off, when the user clicks **Abort** on the browser banner, or when Cra quits. `action="set"` and `action="clear"` wait asynchronously for Chromium's `declarativeNetRequest` session-rule confirmation and roll back automatically if Chromium rejects a rule.
 - **Wildcards and security guardrails**: `domains` is required on `action="set"` and accepts explicit hosts (`staging.example.com`, `localhost`), subdomain wildcards (`*.example.com`), top-level domains (`*.com`), or explicit global wildcard (`["*"]`), plus an optional `urlFilter`. Transport framing headers (`Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `Keep-Alive`, `Upgrade`, `TE`), auth/session credential headers (`Cookie`, `Authorization`, `Proxy-Authorization`, `Set-Cookie`), request security headers (`Origin`, `Referer`, `Sec-*`), and response security/redirect headers (`Content-Security-Policy`, `Content-Security-Policy-Report-Only`, `Access-Control-Allow-*`, `Access-Control-Expose-Headers`, `X-Frame-Options`, `X-Content-Type-Options`, `Permissions-Policy`, `Strict-Transport-Security`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Embedder-Policy`, `Cross-Origin-Resource-Policy`, `Clear-Site-Data`, `Location`, `Refresh`) are blocked.
-- **User visibility and control**: while rules are active, Cra displays a top banner in main windows and Little Windows showing the agent, active rules, **Dismiss** (collapses into a zero-occlusion 4 pt top hairline strip above the page that re-expands on click), and **Abort** (immediately drops all overrides and reports to the agent on its next tool call).
+- **User visibility and control**: while rules are active or paused, Cra displays a top banner scoped to each affected split pane or Little Window (leaving unrelated windows, sibling panes, Peeks, popups, and handoff windows untouched), showing the agent, active headers, **Abort** (immediately clears all overrides and notifies the agent on its next tool call), **Pause** / **Resume** (immediately strips Chromium DNR rules while keeping stored rules intact, switches the banner and collapsed 4 pt strip to neutral grey, persists across reloads and navigations, and proactively notifies the agent on its next tool call via `pausedByUser` / `resumedByUser`), and **Dismiss** (collapses into a zero-occlusion 4 pt top hairline strip above the page that re-expands on click).
 - **Conflict detection & side-scoped inspection**: on each session's attached tabs, Cra monitors wire-level `Network.requestWillBeSentExtraInfo` (requests) and post-DNR `Network.responseReceived` (responses) headers; if an override is blocked or overwritten (for example by an installed extension or proxy), the mismatch is surfaced on the banner and reported only to the session whose tab saw it. In `page_network`, unredaction is strictly scoped to the side (request vs response) and non-credential header name that session set.
 
 ## From a shell (`cra`)
@@ -686,7 +706,7 @@ Cra doesn't have to be open either: like the bridge, `cra` opens it hidden and i
     cra page_read tabId=<id>
     cra tabs_search '{"query": "mail", "limit": 5}'
     cra --json page_read tabId=<id>            # one JSON object
-    echo '{"tabId": "<id>", "text": "…"}' | cra page_fill -   # arguments as JSON on stdin
+    echo '{"tabId": "<id>", "ref": "e7", "text": "…"}' | cra page_fill -   # arguments as JSON on stdin
     cra --timeout 30 page_wait tabId=<id> text=Done
     cra skill                                  # how an agent uses cra, as a skill
     cra --version
@@ -696,7 +716,9 @@ Cra doesn't have to be open either: like the bridge, `cra` opens it hidden and i
 `--cli`, and the skill (`cra skill`) into the skills folder of each agent on the Mac: `~/.claude/skills/cra`,
 `~/.cursor/skills/cra`, and `~/.agents/skills/cra` for Codex and other agents of the open skills format. An alias
 wouldn't do: agents' shells don't load aliases. Files that aren't Cra's (no marker line) are left alone, and a link is
-replaced, never written through. Installing turns Allow local agents to control Cra on, as an agent's tile does. The
+replaced, never written through. Installing from Settings turns **Allow local agents to control Cra** on, as an agent's
+tile does. Running `Cra --cli install` (or `cra install`) from a shell does not turn that switch on silently; if it is
+off, the command reminds you to enable **Settings ▸ AI ▸ Agents ▸ Allow local agents to control Cra**. The
 development build installs `cra-dev`. Ardia offers its `ardia` command and skill the same way.
 
 At launch Cra keeps what it installed current, adding nothing: when the Cra the script runs is gone (moved, renamed,
@@ -709,8 +731,9 @@ JSON or a comma-separated list), or one JSON object. A mistyped tool or argument
 printed on stdout. `page_screenshot` writes its image to a private file in the temporary folder and prints the path.
 `--json` prints one object instead, `{"ok": true, "result", "images"}` or `{"ok": false, "code", "error"}`. An
 argument given twice is a mistake, not the last one winning. `-` reads the arguments as one JSON object on stdin, for
-long text and JSON a shell would mangle; arguments over 1 MB are refused before anything is sent (Cra reads at most
-1 MB a message, and answers a longer one with why before it closes the connection).
+long text and JSON a shell would mangle; arguments over 1 MiB are refused before anything is sent (Cra reads at most
+1 MiB a message; on a live MCP connection, an oversized message is skipped up to its newline and answered with a
+`-32600` error while the connection stays open).
 
 Page text reaches a terminal: titles, dialog messages and page text are printed with their control characters (C0
 except newline and tab, DEL, C1) as `\u00NN`, so a page can't move the cursor, clear the screen or retitle the window
@@ -735,8 +758,8 @@ lasts, pages keep their console and network logs. `cra` names a session in its `
 Cra keeps a named session for 30 seconds after each command (MCPSessionKeeper), so the next command finds its
 windowless page, closes its pane and reads the logs. The session belongs to the program above the shell (its pid and
 start time, read from the socket, not from the client) plus the name: `--session NAME`, or `CRA_SESSION`, keeps
-independent work apart, and another program can't join an agent's session by naming it. The pill's Stop and Take
-Over end a kept session at once. Ardia's `ardia browse` keeps a daemon per session for the same reason.
+independent work apart, and another program can't join an agent's session by naming it. **Take Over**
+(or `⌘.`) on the pill ends a kept session at once. Ardia's `ardia browse` keeps a daemon per session for the same reason.
 
 `--keep S` (or `CRA_SESSION_KEEP`) keeps the session S seconds instead of 30, up to 1800; `0` ends it with the
 command. The session keeps that time for its later commands until one asks for another. One program keeps at most 16
@@ -761,7 +784,7 @@ itself claude, so approvals stay with the program's signature.
 
 ## Access and limits
 
-The bridge (`Cra --mcp <socket>`) talks to the running app over a Unix socket in the profile
+The bridge (`Cra --mcp <socket>`) talks to the running app over a Unix socket in the data
 folder, mode 0600; both ends check they run as the same macOS user. No TCP port is opened. An
 exclusive lock keeps a second instance from taking a live socket. 32 clients and 32 messages
 in flight per client are admitted. An agent session holds its connection for as long as it runs,
@@ -780,27 +803,38 @@ descriptions. The one field-read exception is `page_read` with `ref`: text added
 first touched a qualifying field, under the limits above. Password fields are masked in
 screenshots, and Chromium doesn't let a password be
 copied. A script can read them, though: a click in a login form makes Chromium fill a saved
-password, and JavaScript on the page can then read it. That is why `page_evaluate` is off until
-you turn on **Let agents run JavaScript in pages**.
+password, and JavaScript on the page can then read it; request/response bodies and response or
+header overrides carry similar access. That is why **Settings ▸ AI ▸ Agents ▸ Let agents run
+JavaScript in pages** (off by default) gates `page_evaluate`, `page_mock`, `browser_headers` (all
+hidden from `tools/list` and refused while off) and `page_network` with `body=true` (refused while
+off).
 
 The approval prompt keeps out programs you didn't mean to connect. It isn't a wall against
 software already running as you: a program like that can start an allowed agent itself, or edit
 Cra's files and preferences.
 
 Clients can use MCP 2024-11-05, 2025-03-26, 2025-06-18 or 2025-11-25. Messages are at most
-1 MiB (a longer one is answered with a -32600 error saying so, and the connection closes), string arguments 100 KB,
-text results 200,000 UTF-8 bytes. Input calls may run up to 100 seconds, PDFs and
-non-default screenshots (full-page, element, PNG or `nativeResolution=true`) 120, everything else 20. A per-tab lease keeps two calls from interleaving input in one tab; other
-tabs and `ping` stay responsive. `notifications/cancelled` stops an input call between events.
+1 MiB (a longer one is skipped up to its newline and answered with a `-32600` error saying so, while
+the connection stays open), string arguments 100 KB, text results 200,000 UTF-8 bytes. `page_batch`
+calls may run up to 600 seconds; input calls, PDFs (`page_pdf`) and non-default screenshots
+(full-page, element, PNG or `nativeResolution=true`) up to 120 seconds; everything else 20. A per-tab
+lease keeps two calls from interleaving input in one tab; other tabs and `ping` stay responsive.
+`notifications/cancelled` stops an input call between events.
 
 Not reachable: cross-site iframe content through refs (use x/y), closed shadow roots, Chrome
-extension UI, permission prompts and passkey or Touch ID sheets, which stay yours to answer.
+extension UI, and passkey or Touch ID sheets. Native permission cards, external-app prompts and
+Chrome bubbles stay yours to answer too — Cra surfaces them read-only as `blocker` in `tabs_list`
+and `structuredContent.blocker` on the action that raised them (`waiting`, `blocked`, `denied`,
+`ignored` or `cancelled`), never as actionable `page_dialog` prompts.
 
 ## Development checks
 
-`scripts/test.sh` runs the CraCore tests (`MCP*Tests`) and the transport and bridge checks. The
-live suites run the real app with a temporary profile and local pages, behind other apps
-(`CRA_TEST_BACKGROUND=1`), so they don't need the screen:
+`scripts/test.sh` runs the CraCore tests (`MCP*Tests`) and the headless transport, bridge and CLI
+checks (`scripts/test-mcp-transport.sh`, which runs `Tests/MCPTransportTests.swift`,
+`Tests/mcp_bridge_test.py` for the stdio bridge and on-demand handshake, and `Tests/mcp_cli_test.py`
+for `Cra --cli`, sessions, `install` and `doctor --mcp`, all against a local Unix peer without
+Chromium). The live suites run the real app with a temporary data folder and local pages, behind
+other apps (`CRA_TEST_BACKGROUND=1`), so they don't need the screen:
 
 ```sh
 scripts/build.sh release

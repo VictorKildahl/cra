@@ -33,7 +33,7 @@ FILES = [
     ("tabs/views", ["Sources/Cra/UI/Settings/LinksPane.swift"]),
     ("tabs/containers", ["Sources/Cra/UI/Settings/ContainersPage.swift"]),
     ("ai/max", ["Sources/Cra/UI/Settings/MaxPane.swift"]),
-    ("ai/agents", ["Sources/Cra/UI/Settings/AgentsPane.swift", ("Sources/Cra/UI/Settings/AnsweredAgentRow.swift", "Agents that asked"), "Sources/Cra/UI/Settings/MCPAgentTiles.swift", ("Sources/Cra/UI/Settings/CommandLineRow.swift", "Command line")]),
+    ("ai/agents", ["Sources/Cra/UI/Settings/AgentsPane.swift", ("Sources/Cra/UI/Settings/AnsweredAgentRow.swift", "Agents that asked"), ("Sources/Cra/UI/Settings/MCPAgentTiles.swift", "Connect an agent"), ("Sources/Cra/UI/Settings/CommandLineRow.swift", "Command line")]),
     ("shortcuts", ["Sources/Cra/UI/Settings/ShortcutsPane.swift"]),
     ("system/about", [("Sources/Cra/UI/Settings/SystemPages.swift", "", "struct SystemAboutPage")]),
     ("system/environment", [("Sources/Cra/UI/Settings/SystemPages.swift", "", "struct SystemEnvironmentPage"), "Sources/Cra/UI/Settings/KeepActiveSitesView.swift"]),

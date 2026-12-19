@@ -144,7 +144,7 @@ struct ExtensionsPane: View {
         SettingsHeader("Popups").padding(.top, 20)
         SettingsFeatureCard {
             SettingsSwitchRow("Attach popups to their icon",
-                              detail: "An extension’s popup opens as a popover with an arrow pointing at its button, as in Safari and Chrome, instead of Arc’s window with a title bar that you can drag away.",
+                              detail: "Popups point at their button, as in Safari and Chrome.",
                               isOn: $store.settings.extensionPopupsAttachedToIcon) { SettingsArt.extensionPopupsAttachedToIcon }
         }
     }
@@ -158,7 +158,7 @@ struct ExtensionsPane: View {
         SettingsHeader("Side panels").padding(.top, 20)
         SettingsFeatureCard {
             SettingsSwitchRow("Show the side panel’s name above its page",
-                              detail: "An extension’s icon, name and close button sit on the window’s color, as in Dia, and its page fills a rounded card under them, beside your page.",
+                              detail: "The side panel’s name sits above its page, as in Dia.",
                               isOn: $store.settings.sidePanelHeaderAbove) { SettingsArt.sidePanelHeaderAbove }
         }
     }

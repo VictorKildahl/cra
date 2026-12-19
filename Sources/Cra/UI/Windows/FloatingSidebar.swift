@@ -342,7 +342,8 @@ final class FloatingSidebarController {
     func lookAtPointer() { pointerMoved() }
 
     private func pointerMoved() {
-        guard window.isVisible, !NSApp.isHidden else {
+        let onScreen = pointerOverWindow != nil || debugRestingPointer != nil || (window.isOnActiveSpace && window.occlusionState.contains(.visible))
+        guard window.isVisible, !NSApp.isHidden, onScreen else {
             if staged || waitingAtEdge {
                 unstage()
                 waitingAtEdge = false
@@ -376,6 +377,8 @@ final class FloatingSidebarController {
         return owns(NSApp.window(withWindowNumber: number))
     }
 
+    private static var cachedDockPID: (pid: pid_t?, at: TimeInterval) = (nil, -.infinity)
+
     /// Whether a window is the Dock's bar: the Dock's, on the Dock's layer. Its owner and layer need no screen
     /// recording permission.
     static func isDockBar(_ number: Int) -> Bool {
@@ -383,8 +386,11 @@ final class FloatingSidebarController {
               let info = (CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(number)) as? [[String: Any]])?.first,
               let pid = info[kCGWindowOwnerPID as String] as? pid_t,
               let layer = info[kCGWindowLayer as String] as? Int else { return false }
-        let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier
-        return FloatingSidebarCover.seesThrough(ownedByDock: pid == dock, layer: layer)
+        let now = ProcessInfo.processInfo.systemUptime
+        if now - cachedDockPID.at > 30 {
+            cachedDockPID = (NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier, now)
+        }
+        return FloatingSidebarCover.seesThrough(ownedByDock: pid == cachedDockPID.pid, layer: layer)
     }
 
     /// One look at the pointer, in the shell's coordinates: the poll's, wherever the pointer is on
@@ -1786,6 +1792,22 @@ final class FloatingSidebarPanel: FloatingSidebarPanelBase {
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    /// Esc with the panel key (after any click in the sidebar) is the browser window's, as it is with the sidebar docked
+    /// (#1938): NSPanel's own cancelOperation: closes the panel by its close button, which is the browser window's
+    /// (FloatingTrafficLights), so Esc on the ••• or the site control center closed the whole window. macOS 27 sends
+    /// the window's Esc to keyDown: and no longer turns it into cancelOperation: (CraWindow), so both come here.
+    override func cancelOperation(_ sender: Any?) {
+        if let parent { parent.cancelOperation(sender) }
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53, event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock).isEmpty {
+            cancelOperation(nil)
+            return
+        }
+        super.keyDown(with: event)
+    }
 
     /// The panel carries the browser window's traffic lights (FloatingTrafficLights), so they answer for that window, as
     /// Apple's apps draw it: in colour while it is the window in use and grey while it isn't, whether or not the sidebar

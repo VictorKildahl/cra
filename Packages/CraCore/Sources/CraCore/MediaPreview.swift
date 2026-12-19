@@ -34,6 +34,15 @@ public enum MediaPreview {
         return CGRect(x: (box.midX - w / 2).rounded(), y: (box.midY - h / 2).rounded(), width: w, height: h)
     }
 
+    /// Scale the preview around its layer's anchor to fill the thumbnail, including its pixel rounding.
+    public static func thumbnailTransform(from media: CGRect, to thumbnail: CGRect, around anchor: CGPoint) -> CGAffineTransform? {
+        guard !media.isEmpty, !thumbnail.isEmpty else { return nil }
+        let sx = thumbnail.width / media.width, sy = thumbnail.height / media.height
+        let x = thumbnail.midX - (anchor.x + (media.midX - anchor.x) * sx)
+        let y = thumbnail.midY - (anchor.y + (media.midY - anchor.y) * sy)
+        return CGAffineTransform(a: sx, b: 0, c: 0, d: sy, tx: x, ty: y)
+    }
+
     /// ‹ and › step through the grid's order and stop at its ends.
     public static func step(_ index: Int, by delta: Int, count: Int) -> Int? {
         let next = index + delta

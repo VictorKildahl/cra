@@ -55,7 +55,7 @@ echo 'print("swift", CommandLine.arguments.count)' > "$T/src/s.swift"
 "$SHIM" swiftc -module-cache-path "$T/a/mc" "$T/src/s.swift" -o "$T/a/s2"; [ "$(last)" = miss ] || fail "-module-cache-path wasn't cached"
 "$SHIM" swiftc -module-cache-path "$T/b/mc" "$T/src/s.swift" -o "$T/b/s2"; [ "$(last)" = hit ] || fail "another -module-cache-path wasn't a hit"
 [ "$("$T/b/s")" = "swift 1" ] || fail "the cached Swift binary printed $("$T/b/s")"
-# A stand-in library with its module (the harnesses' CraCEF): the module's files come back beside -emit-module-path, and
+# A stand-in library with its module (the harnesses' CraEngine): the module's files come back beside -emit-module-path, and
 # a program linked to it, loading it from beside itself, is the same compile in any harness's folder.
 mkdir -p "$T/m1" "$T/m2"
 echo 'public func stub() -> Int { 7 }' > "$T/src/Stub.swift"

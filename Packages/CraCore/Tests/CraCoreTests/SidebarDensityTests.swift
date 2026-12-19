@@ -125,6 +125,19 @@ import Testing
         #expect(FavoritesLayout(count: 6, width: 312, size: at(28)).columns == FavoritesLayout(count: 6, width: 312).columns)
     }
 
+    /// Text size past Arc's 14 pt grows the favorite tiles, their icons and the space's name with the titles (#1919,
+    /// Victor on Discord); Arc's and smaller keep Arc's.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1919")) func favoritesAndSpaceNameGrowWithTheTextSize() {
+        let at = { (text: Double) in TabSize(text: text) }
+        for text in [11.0, 12, 13, 14] {
+            #expect(at(text).tileHeight == 47 && at(text).tileFavicon == 16 && at(text).spaceNameSize == 13, "\(text) pt keeps Arc's")
+        }
+        #expect(at(15).tileHeight == 50 && at(15).tileFavicon == 17 && at(15).spaceNameSize == 14)
+        #expect(at(16).tileHeight == 54 && at(16).tileFavicon == 18 && at(16).spaceNameSize == 15)
+        #expect(TabSize(height: 32, text: 16).tileHeight == 41, "a lower row's shorter tile grows the same way")
+        #expect(FavoritesLayout(count: 4, width: 312, size: at(16)).gridHeight == 54, "the grid takes the taller tiles")
+    }
+
     /// On a high-resolution MacBook Arc's 40 pt row and 14 pt title, the sliders' ends, still looked small (#1152): both
     /// go a little further, to 44 pt and 16 pt. The defaults stay Arc's, and a saved size loads as it was.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1152"))
@@ -138,9 +151,10 @@ import Testing
         #expect(fresh.tabSize == TabSize.arc && TabSize.arc.rowHeight == 40 && TabSize.arc.textSize == 14)
         let saved = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"tabHeight": 36, "tabTextSize": 13}"#.utf8))
         #expect(saved.tabSize.rowHeight == 36 && saved.tabSize.textSize == 13)
-        // The tallest row: Arc's 1 pt gap, the corner and tiles on the same lines as below it.
+        // The tallest row: Arc's 1 pt gap, the corner and tiles on the same lines as below it; the largest text grows
+        // the tiles by 8/7 (#1919), so 53 pt at Arc's text size and 60 at 16 pt.
         let tallest = TabSize(height: 44, text: 16)
-        #expect(tallest.rowCorner == 11 && tallest.tileHeight == 53 && tallest.height(rows: 2) == 89)
+        #expect(tallest.rowCorner == 11 && TabSize(height: 44).tileHeight == 53 && tallest.tileHeight == 60 && tallest.height(rows: 2) == 89)
     }
 
     /// Every pair fits: the largest title's line and the favicon both stand inside the lowest row.

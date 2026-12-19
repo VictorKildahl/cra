@@ -1,0 +1,13 @@
+# promise: #1918
+# The bundled Documents live folder (#1918) loads in the app next to GitHub, GitLab, Jira, Azure DevOps and RSS: its
+# plug-in describes itself in the sandboxed host (its Google Docs, Sheets and Slides switches pass the manifest
+# checks), its icon resolves, and "New Documents Live Folder" is a command the bar finds. How it reads Drive's Recent
+# page, signed in or not, is LiveFolderProviderTests.documentsFolder.
+budget rss=900
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+wait 2
+cra://commandbar?query=new documents
+wait 1
+cra://debug?commandBarRows=documents
+expect-log Cra command bar rows documents: open=1 .*New Documents Live Folder

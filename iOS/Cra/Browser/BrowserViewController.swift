@@ -25,6 +25,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     let store: TabStore
     let settings: MobileSettingsStore
     let suggestions = SuggestionService()
+    /// What the engine's completions show while the user types: steady rows, answers kept for the session (#1940).
+    private var completionFlow = MobileCompletionFlow()
     let favicons = FaviconStore()
     lazy var favorites = FavoritesStore(directory: LaunchOptions.dataDirectory)
 
@@ -934,6 +936,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             // The card that opens fills the page's view, under the bar too: the page it becomes
             // has its bottom there, from the first frame.
             if switcher.pageBottom != pageViewBottom { switcher.pageBottom = pageViewBottom }
+            if switcher.pageSize != restingPageViewFrame.size { switcher.pageSize = restingPageViewFrame.size }
         }
         // The bar and the page it covers are one layout, shared with the drag's own frames.
         layoutBarAndPage()
@@ -1488,11 +1491,16 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         let engine = settings.value.search
         // Incognito keeps what is typed on the phone until Go, and leaves the phone's own pages out.
         let sites = incognitoSearch ? [] : knownSites()
-        showSuggestions(typed: text, completions: [], sites: sites)
-        guard !incognitoSearch else { return }
+        guard !incognitoSearch else { return showSuggestions(typed: text, completions: [], sites: sites) }
+        // The completions that still fit stay until the engine answers, and text typed before is answered at once (#1940).
+        let key = suggestions.key(for: text, engine: engine)
+        let now = completionFlow.typed(text, key: key)
+        showSuggestions(typed: text, completions: now.shown, sites: sites)
+        guard now.ask, let key else { return suggestions.cancel() }
         suggestions.completions(for: text, engine: engine) { [weak self, weak sheet] found in
             guard let self, let sheet, self.isSearching, sheet.text == text else { return }
-            self.showSuggestions(typed: text, completions: found, sites: self.incognitoSearch ? [] : self.knownSites())
+            let shown = self.completionFlow.answered(found, typed: text, key: key)
+            self.showSuggestions(typed: text, completions: shown, sites: self.incognitoSearch ? [] : self.knownSites())
         }
     }
 
@@ -1940,6 +1948,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         switcher.delegate = self
         switcher.bandHeight = view.safeAreaInsets.top
         switcher.pageBottom = pageViewBottom
+        switcher.pageSize = restingPageViewFrame.size
         let tabs = store.rowTabs
         let selected = store.selected?.id
         // The row opens focused on the card behind the page: the one to its left, which is the

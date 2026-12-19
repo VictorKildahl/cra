@@ -1,0 +1,3 @@
+#694   Packages/CraCore/Tests/CraCoreTests/ToolbarHoverTests.swift::aDarkBarKeepsItsWhiteHover  eb26d033280c
+#694   Packages/CraCore/Tests/CraCoreTests/ToolbarHoverTests.swift::aLightBarGetsADarkHover  aa6dcd50c5d4
+#694   Tests/Scenarios/toolbar-hover-light.scenario  c39048eb6964

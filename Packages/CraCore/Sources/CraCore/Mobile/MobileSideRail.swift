@@ -43,10 +43,17 @@ public enum MobileSideRail {
 
     /// The window's rail, if it has one: where the Duo's column stands down one side (`column`) and the
     /// layout is the side column. With App Settings ▸ Duo Layout ▸ Bottom Bar (#1734) there is none: the page
-    /// has the full width with the bar along the bottom, as on other iPhones, the column over its side.
+    /// has the full width with the bar along the bottom, as on other iPhones, the column over its side. With Bar
+    /// When Closed (#1916) the open screen has the rail and the closed one the bar.
     public static func rail(size: CGSize, safeLeft: CGFloat, safeRight: CGFloat,
                             layout: MobileDuoLayout = .sideColumn) -> Rail? {
-        layout == .sideColumn ? column(size: size, safeLeft: safeLeft, safeRight: safeRight) : nil
+        switch layout {
+        case .sideColumn: return column(size: size, safeLeft: safeLeft, safeRight: safeRight)
+        case .bottomBar: return nil
+        case .barWhenClosed:
+            guard MobileScreenClass.of(size: size, isPad: false) == .wide else { return nil }
+            return column(size: size, safeLeft: safeLeft, safeRight: safeRight)
+        }
     }
 
     /// Where the Duo's status column would take a rail, whichever layout is picked: what decides that the
@@ -102,9 +109,10 @@ public enum MobileSideRail {
 /// App Settings ▸ Duo Layout (#1734, not in Arc Search, which has no Duo): where Cra's buttons go on an iPhone Duo.
 /// The side column (#1682) stands beside the camera and status column, and pages are laid out clear of it; the bottom
 /// bar gives pages the full width, as on other iPhones, with the column over their side. Only a screen with the Duo's
-/// column offers it (`MobileSideRail.column`).
+/// column offers it (`MobileSideRail.column`). Bar When Closed (#1916) takes the column on the open screen,
+/// where the page has room beside it, and the bar on the closed one, where the column would cut the page short.
 public enum MobileDuoLayout: String, Codable, CaseIterable, Identifiable, Sendable {
-    case sideColumn, bottomBar
+    case sideColumn, bottomBar, barWhenClosed
 
     public var id: String { rawValue }
 
@@ -112,6 +120,7 @@ public enum MobileDuoLayout: String, Codable, CaseIterable, Identifiable, Sendab
         switch self {
         case .sideColumn: return "Side Column"
         case .bottomBar: return "Bottom Bar"
+        case .barWhenClosed: return "Bar When Closed"
         }
     }
 }

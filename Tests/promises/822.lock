@@ -1,0 +1,8 @@
+#822   Packages/CraCore/Tests/CraCoreTests/ArcMenuTonesTests.swift::inDarkModeTheMenuStaysDarkOnEverySpace  3e48215dc62a
+#822   Packages/CraCore/Tests/CraCoreTests/ArcMenuTonesTests.swift::inLightModeTheMenuTakesTheLightPalette  e3fdf40b6128
+#822   Packages/CraCore/Tests/CraCoreTests/CaptureMenuLayoutTests.swift::inDarkModeTheCaptureMenuKeepsArcsDarkColours  ecbf9112b4e9
+#822   Packages/CraCore/Tests/CraCoreTests/CaptureMenuLayoutTests.swift::inLightModeTheCaptureMenuIsLight  170103f5f1b2
+#822   Packages/CraCore/Tests/CraCoreTests/SidebarHeaderLayoutTests.swift::moreMenuFollowsTheMacsAppearance  0c4949bef597
+#822   Tests/CaptureOverlayTests.swift::checkMenuFollowsTheAppearance  6cd3d1456dff
+#822   Tests/Scenarios/arc-menus-appearance.scenario  9fb1946bf751
+#822   Tests/Scenarios/plus-menu-appearance.scenario  0d01a89b2a64

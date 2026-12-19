@@ -422,6 +422,8 @@ public struct Space: Identifiable, Codable, Equatable {
     public var searchEngine: String? = nil
     /// #1684, not in Arc: the picture behind the space's home page (HomeBackground); nil draws none, as before.
     public var homeBackground: HomeBackground? = nil
+    /// #1920, not in Arc: the space's own sites on its home page (HomeSpaceSites); nil shows the shared row, as before.
+    public var homeSites: HomeSpaceSites? = nil
     /// Discussion #1749, not in Arc: the tab container new tabs in this space open in (SpaceContainerRule.newTab); nil opens
     /// them in none, as before. Only a space on Default uses it; missing from sidebar.json until one is picked.
     public var defaultContainerID: UUID? = nil
@@ -695,6 +697,9 @@ public struct AppSettings: Codable, Equatable {
     /// there (`ToolbarAutoHide.peekFloats`). Its own switch: the Little Window's doesn't reach a Peek.
     public var autoHidePeekToolbar: Bool = false
     public var hasSeenImportPrompt: Bool = false
+    /// The first launch's intro (FirstLaunchIntro, GitHub #1877) has played on this Mac: it plays once, even when
+    /// that launch quit before onboarding was done.
+    public var introPlayed: Bool = false
     /// Arc's per-site Developer Mode (⌃D): the toolbar shows the full URL in
     /// monospace with the developer icons, and the nav buttons move to the sidebar.
     public var developerHosts: Set<String> = []
@@ -1477,6 +1482,7 @@ extension AppSettings {
         autoHideLittleWindowToolbar = try c.decodeIfPresent(Bool.self, forKey: .autoHideLittleWindowToolbar) ?? false
         autoHidePeekToolbar = try c.decodeIfPresent(Bool.self, forKey: .autoHidePeekToolbar) ?? false
         hasSeenImportPrompt = try c.decodeIfPresent(Bool.self, forKey: .hasSeenImportPrompt) ?? false
+        introPlayed = try c.decodeIfPresent(Bool.self, forKey: .introPlayed) ?? false
         developerHosts = try c.decodeIfPresent(Set<String>.self, forKey: .developerHosts) ?? []
         disabledDefaultDeveloperHosts = try c.decodeIfPresent(Set<String>.self, forKey: .disabledDefaultDeveloperHosts) ?? []
         ignoreCacheHosts = try c.decodeIfPresent(Set<String>.self, forKey: .ignoreCacheHosts) ?? []
@@ -1748,6 +1754,7 @@ extension Space {
         searchEngine = try c.decodeIfPresent(String.self, forKey: .searchEngine)
         // Not one Cra wrote (a hand edit): no picture, and the rest of the sidebar loads.
         homeBackground = (try? c.decodeIfPresent(HomeBackground.self, forKey: .homeBackground)) ?? nil
+        homeSites = (try? c.decodeIfPresent(HomeSpaceSites.self, forKey: .homeSites)) ?? nil
         defaultContainerID = try? c.decodeIfPresent(UUID.self, forKey: .defaultContainerID)
         // Edit Space… → Save in 0.1.31 and older wrote 🌱 beside a space's symbol, and the sidebar
         // drew both stacked (#205). The symbol was the space's icon, so the emoji beside it goes.

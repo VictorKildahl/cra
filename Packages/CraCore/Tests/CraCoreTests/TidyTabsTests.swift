@@ -140,6 +140,39 @@ struct TidyTabsTests {
         #expect(try #require(request.reduced()).plan([.init(name: "Lisbon Trip", tabs: [0])]).joins == [lisbon.id: [0]])
     }
 
+    /// #1929: the model names a tab's group shorter or longer than the group Today has: "Rust" for a Rust
+    /// page beside a "Rust Programming" group made by an earlier tidy. Every word of one name in the other
+    /// joins the group; with two groups that fit, neither is a better answer, so the tab gets a new group.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1929"))
+    func aNameInsideAnExistingGroupsNameJoinsIt() throws {
+        let tabs = (0..<4).map { TidyTabs.Tab(id: UUID(), title: "Tab \($0)", host: "") }
+        let rust = TidyTabs.ExistingGroup(id: UUID(), name: "Rust Programming")
+        let trip = TidyTabs.ExistingGroup(id: UUID(), name: "Trip")
+        let request = try #require(TidyTabs.request(tabs: tabs, existingGroups: [rust, trip]))
+        let plan = request.plan([.init(name: "Rust", tabs: [0]), .init(name: "Arc", tabs: [1, 2]),
+                                 .init(name: "Lisbon Trip!", tabs: [3])])
+        #expect(plan.joins == [rust.id: [0], trip.id: [3]])
+        #expect(plan.newGroups == [.init(name: "Arc", tabs: [1, 2])])
+        // A word inside a word is not one: "Rusty" and "Art" stay apart.
+        #expect(request.plan([.init(name: "Rusty", tabs: [0])]).joins.isEmpty)
+        #expect(request.plan([.init(name: "Programming Rust", tabs: [0])]).joins == [rust.id: [0]])
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1929"))
+    func aNameThatFitsTwoGroupsMakesItsOwn() throws {
+        let tabs = [TidyTabs.Tab(id: UUID(), title: "A", host: "")]
+        let games = TidyTabs.ExistingGroup(id: UUID(), name: "Rust Games")
+        let code = TidyTabs.ExistingGroup(id: UUID(), name: "Rust Programming")
+        let request = try #require(TidyTabs.request(tabs: tabs, existingGroups: [games, code]))
+        let plan = request.plan([.init(name: "Rust", tabs: [0])])
+        #expect(plan.joins.isEmpty)
+        #expect(plan.newGroups == [.init(name: "Rust", tabs: [0])])
+        // An exact name still wins over a looser fit.
+        let exact = TidyTabs.ExistingGroup(id: UUID(), name: "rust")
+        let withExact = try #require(TidyTabs.request(tabs: tabs, existingGroups: [games, code, exact]))
+        #expect(withExact.plan([.init(name: "Rust", tabs: [0])]).joins == [exact.id: [0]])
+    }
+
     @Test func fallbackReserveAccountsForManyPotentialSingletons() throws {
         let tabs = (0..<60).map { TidyTabs.Tab(id: UUID(), title: "Tab \($0)", host: "") }
         let request = try #require(TidyTabs.request(tabs: tabs, existingGroups: [], maximumBytes: TidyTabs.maximumPromptBytes))

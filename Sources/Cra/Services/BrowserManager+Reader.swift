@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// Reader on the Mac (#1202): the page's side. After each load the page says how much article it has
 /// (ReaderArticle.probeScript), so the URL field offers Reader on an article; asked for, it reads the article

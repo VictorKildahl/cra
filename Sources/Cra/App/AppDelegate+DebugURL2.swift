@@ -1,6 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// cra://debug, part 2 of 6 (AppDelegate.handleInternalURL runs them in order). One long case,
@@ -281,7 +281,7 @@ extension AppDelegate {
         // chromiumHistory=<word>: what the Default profile's Chromium history (HistoryTabHelper's) holds for the
         // pages whose address has that word, as "address ⟨title⟩ visits=n", newest first.
         if let word = dict["chromiumHistory"] {
-            CraCEFRuntime.searchHistory(word, profilePath: nil, maxCount: 20) { rows in
+            CraEngineRuntime.searchHistory(word, profilePath: nil, maxCount: 20) { rows in
                 let pages = rows.map { "\($0["url"] as? String ?? "?") ⟨\($0["title"] as? String ?? "")⟩ visits=\($0["visitCount"] as? Int ?? -1)" }
                 CraLog.note("chromium history \(word): \(pages.isEmpty ? "none" : pages.joined(separator: " | "))")
             }
@@ -549,7 +549,7 @@ extension AppDelegate {
             let profile = dict["profile"] ?? store.profileDirectoryName(space: main.focusedSpace.id)
             if let e = ExtensionStore.shared.entries.first(where: { $0.extensionID == id }) { ExtensionsMenu.remove(e, profile: profile) }
             // Chromium's own record of the profile's extensions, and Cra's list.
-            let chromium = CraCEFRuntime.extensionSettings(forProfile: ExtensionStore.profilePath(profile))?.contains(id) == true
+            let chromium = CraEngineRuntime.extensionSettings(forProfile: ExtensionStore.profilePath(profile))?.contains(id) == true
             let cra = ExtensionStore.shared.entries.contains { $0.extensionID == id }
             CraLog.note("extension remove \(id.prefix(8)): in chromium=\(chromium ? 1 : 0) in cra=\(cra ? 1 : 0)")
             return true
@@ -558,29 +558,34 @@ extension AppDelegate {
         // or not the profile has it (crash-extension-remove-other-profile).
         if let id = dict["engineUninstall"] {
             let profile = dict["profile"] ?? "Default"
-            let removed = CraCEFRuntime.responds(to: #selector(CraCEFRuntime.uninstallExtension(_:profilePath:)))
-                && CraCEFRuntime.uninstallExtension(id, profilePath: ExtensionStore.profilePath(profile))
+            let removed = CraEngineRuntime.responds(to: #selector(CraEngineRuntime.uninstallExtension(_:profilePath:)))
+                && CraEngineRuntime.uninstallExtension(id, profilePath: ExtensionStore.profilePath(profile))
             CraLog.note("engine uninstall \(id.prefix(8)) from \(profile): removed=\(removed ? 1 : 0)")
             return true
         }
         // freeWhileZoneMoves=1: a system block freed while the system zone is out of the zone table, as at load
         // (crash-allocator-zone-swap-race).
         if dict["freeWhileZoneMoves"] != nil {
-            let result = CraCEFRuntime.responds(to: #selector(CraCEFRuntime.debugFreeWhileDefaultZoneMoves)) ? CraCEFRuntime.debugFreeWhileDefaultZoneMoves() : "unknown"
+            let result = CraEngineRuntime.responds(to: #selector(CraEngineRuntime.debugFreeWhileDefaultZoneMoves)) ? CraEngineRuntime.debugFreeWhileDefaultZoneMoves() : "unknown"
             CraLog.note("free while zone moves: \(result)")
             return true
         }
         // fileStreamCloseDropped=1: a file stream's close task deleted unrun, as at quit (crash-quit-file-guard).
         if dict["fileStreamCloseDropped"] != nil {
-            let result = CraCEFRuntime.responds(to: #selector(CraCEFRuntime.debugFileStreamCloseDropped)) ? CraCEFRuntime.debugFileStreamCloseDropped() : "unknown"
+            let result = CraEngineRuntime.responds(to: #selector(CraEngineRuntime.debugFileStreamCloseDropped)) ? CraEngineRuntime.debugFileStreamCloseDropped() : "unknown"
             CraLog.note("file stream close dropped: \(result)")
             return true
         }
         // pageHostTabAnimations=<label>: tab animations started in Chrome's (never shown) page-host windows since launch
         // (crash-tab-close-animation).
         if let label = dict["pageHostTabAnimations"] {
-            let count = CraCEFRuntime.responds(to: #selector(CraCEFRuntime.pageHostTabAnimations)) ? "\(CraCEFRuntime.pageHostTabAnimations())" : "unknown"
+            let count = CraEngineRuntime.responds(to: #selector(CraEngineRuntime.pageHostTabAnimations)) ? "\(CraEngineRuntime.pageHostTabAnimations())" : "unknown"
             CraLog.note("page host tab animations \(label): \(count)")
+            return true
+        }
+        // spaceList=<label> (#1944): "space list <label>: <titles in order>", what Delete Space left.
+        if let label = dict["spaceList"] {
+            CraLog.note("space list \(label): \(store.spaceOrder.compactMap { store.space($0)?.title }.joined(separator: ","))")
             return true
         }
         // currentSpace=<label>: the window's space and the profile its pages use, so a scenario set up with spaces on
@@ -821,6 +826,45 @@ extension AppDelegate {
         // ⌘N's window from a window in full screen ("full screen: failed to enter, trying once more").
         if let v = dict["failFullScreenEntry"], let n = Int(v) { MainWindowController.failFullScreenEntryForTests = max(0, n); return true }
         if let spec = dict["snapshot"], let out = dict["out"] { ViewSnapshot.write(spec, in: main.window, to: out); return true }
+        // The visible Library empty message's presentation animation for the scenario.
+        if let label = dict["libraryEmptyAppearance"] {
+            let view = ViewSnapshot.find("LibraryEmptyView", in: main.window)
+            let active = view?.layer?.animation(forKey: "libraryEmptyAppearance") != nil
+            let look = view == nil ? "hidden" : active ? "animating" : "resting"
+            CraLog.note("library empty appearance \(label): \(look)")
+            return true
+        }
+        // mediaTileScale=<label>: the first Media tile's drawn scale (library-media-hover).
+        if let label = dict["mediaTileScale"], let tile = ViewSnapshot.find("MediaTile", in: main.window), let layer = tile.layer {
+            let scale = (layer.presentation() ?? layer).transform.m11
+            CraLog.note(String(format: "media tile %@: scale=%.2f", label, scale))
+            return true
+        }
+        // windowPicture=<png path>: the front window as the window server shows it, sidebar and page included, for
+        // before and after pictures (snapshot= draws layers alone and leaves out text, icons and glass). A process may
+        // read its own windows without Screen Recording access.
+        // target=import: the import window instead (#1917); target=settings: the Settings window; target=find: the find
+        // bar's own panel (#1812).
+        if let out = dict["windowPicture"] {
+            let w = switch dict["target"] {
+            case "import": main.debugImportWindow
+            case "settings": settingsWindow
+            case "find": main.findPanel
+            default: main.window
+            }
+            CraLog.note("window picture: \(WindowPicture.write(w, to: out))")
+            return true
+        }
+        // importList=<label> (#1917): the import window goes to its browser step and logs the cards in order, "*" after
+        // the ones that can be imported.
+        if let label = dict["importList"] { CraLog.note("import list \(label): \(main.debugImportList())"); return true }
+        // importDefaultBrowser=show|continue|read (#1962): the onboarding's default browser step, its Continue with
+        // nothing ticked that asks macOS (the press that restarted the Dock before), then
+        // "import default browser <action>: step=… applying=… error=…".
+        if let action = dict["importDefaultBrowser"] {
+            CraLog.note("import default browser \(action): \(main.debugImportDefaultBrowserStep(action))")
+            return true
+        }
         // newTabRow=<label> (#788): "new tab row <label>: fill=… ink=… lifted=… hovered=…", how the sidebar's New Tab
         // row draws now (NewTabRowView.debugLook).
         if let label = dict["newTabRow"] {
@@ -994,5 +1038,23 @@ extension AppDelegate {
         if let root = main.window?.contentView { collect(root) }
         tiles.sort { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }
         return tiles
+    }
+}
+
+/// cra://debug?windowPicture= (#1919): a window as the window server shows it, written as a PNG.
+@MainActor
+private enum WindowPicture {
+    private typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+
+    /// "<width>x<height>" in pixels, or "failed".
+    static func write(_ window: NSWindow?, to path: String) -> String {
+        // The Swift name is marked unavailable; the window server still serves a process its own windows.
+        guard let window, let cg = dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", RTLD_NOW),
+              let fn = dlsym(cg, "CGWindowListCreateImage"),
+              // Just this window (kCGWindowListOptionIncludingWindow), at its best resolution without its shadow.
+              let image = unsafeBitCast(fn, to: Capture.self)(.null, 8, UInt32(window.windowNumber), 1 | 8)?.takeRetainedValue(),
+              let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]),
+              (try? png.write(to: URL(fileURLWithPath: path))) != nil else { return "failed" }
+        return "\(image.width)x\(image.height)"
     }
 }

@@ -79,6 +79,18 @@ enum WindowColourProbe {
         return hex(rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh / 2), alpha: true)
     }
 
+    /// The pixel `x`, `y` pixels into `window`'s own picture (from its top left; negative from its right or bottom),
+    /// alone, "RRGGBBAA": AA 00 where the window draws nothing (the find bar's corners, #1812).
+    static func ownPixel(_ window: NSWindow, x: Int, y: Int) -> String? {
+        guard let capture else { return nil }
+        guard let image = capture(.null, 1 << 3, UInt32(window.windowNumber), 1 << 0 | 1 << 3)?.takeRetainedValue(),
+              image.width > 0, image.height > 0 else { return nil }
+        let rep = NSBitmapImageRep(cgImage: image)
+        let px = x < 0 ? rep.pixelsWide + x : x, py = y < 0 ? rep.pixelsHigh + y : y
+        guard (0..<rep.pixelsWide).contains(px), (0..<rep.pixelsHigh).contains(py) else { return nil }
+        return hex(rep.colorAt(x: px, y: py), alpha: true)
+    }
+
     /// What the screen shows at the middle of `window` (it and Cra's windows under it, composited), "RRGGBB": over a
     /// page in a known colour, a see-through title bar shows that colour, a solid one doesn't (#1651).
     static func shownPixel(middleOf window: NSWindow) -> String? {

@@ -81,7 +81,7 @@ public struct SharedExtensions: Codable, Equatable, Sendable {
         return allProfiles.filter(share.contains)
     }
 
-    /// The extensions Chrome keeps installed in each profile (CraCEFRuntime.setManagedExtensionIDs): the shared
+    /// The extensions Chrome keeps installed in each profile (CraEngineRuntime.setManagedExtensionIDs): the shared
     /// ones that belong there. A profile with none is left out.
     public func managedIDs(allProfiles: [String]) -> [String: [String]] {
         var byProfile: [String: [String]] = [:]
@@ -151,7 +151,7 @@ public struct SharedExtensions: Codable, Equatable, Sendable {
     /// The profile whose data a shared extension uses everywhere, nil when each profile keeps its own.
     public func home(of id: String) -> String? { shared[id]?.home }
 
-    /// Shared extensions whose data comes from one profile, for the engine (CraCEFRuntime.setSharedExtensionStorage):
+    /// Shared extensions whose data comes from one profile, for the engine (CraEngineRuntime.setSharedExtensionStorage):
     /// by extension ID, its home and the profiles that use it (home among them).
     public func storageHomes(allProfiles: [String]) -> [String: (home: String, profiles: [String])] {
         var homes: [String: (home: String, profiles: [String])] = [:]

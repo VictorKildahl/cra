@@ -1,0 +1,8 @@
+#1095  Packages/CraCore/Tests/CraCoreTests/FavoritesEmptyCardDropTests.swift::aDragHidesTheCloseAndTintsTheCardsEdge  90a6ce9011e1
+#1095  Packages/CraCore/Tests/CraCoreTests/FavoritesEmptyCardDropTests.swift::aDragOverTheNameBringsTheClosedCardBack  2ad9809109d5
+#1095  Packages/CraCore/Tests/CraCoreTests/FavoritesEmptyCardDropTests.swift::onlyATabOrASplitBringsTheClosedCardBack  7520fcd78278
+#1095  Packages/CraCore/Tests/CraCoreTests/FavoritesEmptyCardDropTests.swift::overTheCardTheLineTurnsSolidAndTheRowBecomesATile  f31e80e237f4
+#1095  Tests/Scenarios/favorites-card-drag-look.scenario  3fedf45b2224
+#1095  Tests/Scenarios/favorites-card-drag-other-window.scenario  01337d23cc27
+#1095  Tests/Scenarios/favorites-drop-empty-dismissed.scenario  cb6674332d51
+#1095  Tests/Scenarios/favorites-name-drag-card.scenario  7f93f334ef89

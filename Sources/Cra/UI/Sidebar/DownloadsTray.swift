@@ -18,6 +18,8 @@ enum DownloadsTrayMetrics {
 
 extension SidebarUIState {
     func downloadsHoverChanged() {
+        // The Downloads folder's files, read the first time the list may show, never at launch (#757, #1747).
+        if libraryHovered && !downloadsListOpen { DownloadsFolderWatcher.shared.wanted() }
         downloadsListWork?.cancel()
         let open = (libraryHovered || downloadsListHovered) && !DownloadHistory.shared.recent(incognito: isIncognito).isEmpty
         guard open != downloadsListOpen else { return }
@@ -49,6 +51,14 @@ final class DownloadsTrayView: NSView {
         wantsLayer = true
         ui.downloadsTray = self
         observe()
+        // The folder's first read lands after the hover began: with the pointer still there, the list opens now.
+        NotificationCenter.default.addObserver(forName: DownloadsFolderWatcher.changed, object: nil, queue: .main) { [weak self] _ in
+            // Only then: the list may also be open with no pointer on it, and stays as it is.
+            MainActor.assumeIsolated {
+                guard let ui = self?.ui, ui.libraryHovered || ui.downloadsListHovered else { return }
+                ui.downloadsHoverChanged()
+            }
+        }
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -213,7 +223,8 @@ final class DownloadsTrayView: NSView {
     }
 }
 
-private final class DownloadsTrayRowView: NSView, NSDraggingSource {
+/// Also the Little Window's download card's row (#1928, LittleDownloadCardPanel): a larger badge, the ✕ only under the pointer.
+final class DownloadsTrayRowView: NSView, NSDraggingSource {
     var colors = SidebarColors() { didSet { refresh() } }
     private var listed: DownloadHistory.Listed?
     /// The finished file this row stands for (live rows have nothing to open or drag yet).
@@ -224,14 +235,21 @@ private final class DownloadsTrayRowView: NSView, NSDraggingSource {
     var now = Date() { didSet { refreshAge() } }
     private let thumb = NSView()
     /// A running download's progress badge in the picture's place, and its ✕ (#1747).
-    private let badge = DownloadProgressBadgeView(side: DownloadBin.rowBadgeSize)
+    private let badge: DownloadProgressBadgeView
+    /// The Little Window's card (#1928): its ✕ shows only while the pointer is over the row.
+    private let cancelOnHover: Bool
     private let cancel = DownloadsTrayCancelButton()
     private let name = NSTextField.sidebarLabel(size: 14)
     private let age = NSTextField.sidebarLabel(size: 12)
     private var downAt: NSPoint?
     /// The hover card (#896): the space's hover fill under the pointer, the selected tab's while pressed.
     private let card = CALayer()
-    private var hovered = false { didSet { if hovered != oldValue { refreshCard() } } }
+    private var hovered = false {
+        didSet {
+            guard hovered != oldValue else { return }
+            if cancelOnHover { refresh() } else { refreshCard() }
+        }
+    }
     private var pressed = false { didSet { if pressed != oldValue { refreshCard() } } }
     /// The list is up: a closing list lights no row.
     var listOpen = false {
@@ -244,8 +262,10 @@ private final class DownloadsTrayRowView: NSView, NSDraggingSource {
         }
     }
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
+    init(badgeSide: CGFloat = DownloadBin.rowBadgeSize, cancelOnHover: Bool = false) {
+        badge = DownloadProgressBadgeView(side: badgeSide)
+        self.cancelOnHover = cancelOnHover
+        super.init(frame: .zero)
         wantsLayer = true
         card.cornerRadius = DownloadsTrayRow.corner
         card.cornerCurve = .continuous
@@ -302,7 +322,9 @@ private final class DownloadsTrayRowView: NSView, NSDraggingSource {
             if picture == .badge { badge.set(progress: DownloadList.progress([l]) ?? 0) }
         }
         badge.isHidden = picture != .badge
-        let showsCancel: Bool = if case .live(let l) = listed { DownloadsTrayRow.showsCancel(running: l.running) } else { false }
+        let showsCancel: Bool = if case .live(let l) = listed {
+            cancelOnHover ? LittleDownloadCard.showsCancel(running: l.running, hovered: hovered) : DownloadsTrayRow.showsCancel(running: l.running)
+        } else { false }
         if cancel.isHidden == showsCancel {
             cancel.isHidden = !showsCancel
             needsLayout = true

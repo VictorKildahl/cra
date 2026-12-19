@@ -554,12 +554,20 @@ final class RiseHomeView: HomeDesignView {
                     back.indentationLevel = 1
                     menu.addItem(back)
                 }
+                // #1920, not in Arc: this space's row apart from the others'.
+                let own = NSMenuItem(title: "Sites for This Space Only", action: #selector(toggleOwnSites), keyEquivalent: "")
+                own.target = self
+                own.indentationLevel = 1
+                own.state = extras.ownSites ? .on : .off
+                menu.addItem(own)
             }
         }
         return menu
     }
 
     @objc private func showRemovedSites() { host?.designExtra(.showRemovedSites) }
+
+    @objc private func toggleOwnSites() { host?.designExtra(.ownSites) }
 
     /// Eight added: Add Website… is off (HomePageChoices.canAdd).
     private var rowIsFull: Bool { extras.choices.pinnedSites.count >= FrequentSites.limit }

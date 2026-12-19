@@ -26,6 +26,8 @@ struct HomeExtrasData {
     var defaultBar: HomeDefaultBrowser.Bar = .none
     /// How many sites Remove (or Hide) has taken off the row, for Show Removed Sites.
     var removedSites = 0
+    /// Sites for This Space Only is ticked: the row is the focused space's own (#1920).
+    var ownSites = false
     /// An incognito or Blank Window: no Sites, Add Website… or Edit Theme… (MainWindowController.homeIsPrivate).
     var isPrivate = false
     /// The shortcut tip: its key caps (⇧, ⌘, T) and what it does.
@@ -52,6 +54,8 @@ enum HomeExtraAction {
     case editSite(FrequentSites.Site, url: String, name: String)
     /// A card's Remove, Move Left and Move Right (by host, -1 or +1); the page's Show Removed Sites.
     case removeSite(FrequentSites.Site), moveSite(String, Int), showRemovedSites
+    /// Sites for This Space Only in the page's menu (#1920).
+    case ownSites
     /// The corner button's Background ▸ one of its pictures, or Choose a Picture… (#1684).
     case background(HomeBackground.Kind), chooseBackgroundPicture
 }

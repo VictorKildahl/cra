@@ -1,5 +1,5 @@
 // Every profile's downloads, for the bridge: each change of each download, and pause, resume and cancel by id
-// (the CEF bridge's OnDownloadUpdated and controlDownload).
+// (CraEngine.h's browser:didUpdateDownload: and +controlDownload:action:).
 #ifndef CRA_DOWNLOADS_H_
 #define CRA_DOWNLOADS_H_
 

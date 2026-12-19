@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import Darwin
 import Observation
 
@@ -326,11 +326,7 @@ extension MCPServer {
     private var path: String { AppPaths.file("mcp.sock").path }
 
     var configuration: String {
-        let config: [String: Any] = ["mcpServers": ["cra": [
-            "command": Bundle.main.executablePath ?? "", "args": ["--mcp", path]
-        ]]]
-        let data = try! JSONSerialization.data(withJSONObject: config, options: [.prettyPrinted, .sortedKeys])
-        return String(decoding: data, as: UTF8.self)
+        MCPAgentSetup.configurationJSON(for: MCPAgentInstaller.shared.entry)
     }
 
     func start(app: AppDelegate) {
@@ -1716,6 +1712,7 @@ extension MCPServer {
         tabs += agentTabs.filter { $0.value.owner == owner && allows(path: $0.value.browser.profilePath, store: app.store) }.map { id, tab in
             var row: [String: Any] = ["id": id.uuidString, "title": tab.browser.currentTitle, "url": tab.browser.currentURL,
                                       "owned": true, "loaded": tab.browser.isCreated && !tab.browser.isClosed, "closed": tab.browser.isClosed, "windowless": true]
+            if let dialog = MCPPage.dialog(of: tab.browser) { row["dialog"] = dialog }
             if let blocker = MCPPage.blocker(of: tab.browser) { row["blocker"] = blocker.dictionary }
             return row
         }
@@ -2176,8 +2173,10 @@ extension MCPServer {
         let found = space(named: arguments["space"] as? String, window: app.store.lastNormalWindowID)
         if let error = found.error { completion(MCPProtocol.content(error, failed: true)); return }
         guard let space = app.store.space(found.id) else { return }
-        let ids = (arguments["tabIds"] as? [String] ?? []).compactMap(UUID.init(uuidString:))
-        guard ids.allSatisfy({ allows(tab: $0, store: app.store) && app.store.splitContaining($0) == nil }) else {
+        let rawIDs = arguments["tabIds"] as? [String] ?? []
+        let ids = rawIDs.compactMap(UUID.init(uuidString:))
+        guard ids.count == rawIDs.count,
+              ids.allSatisfy({ allows(tab: $0, store: app.store) && app.store.splitContaining($0) == nil }) else {
             completion(MCPProtocol.content("tabIds must be tabs from tabs_list that aren't in a split.", failed: true)); return
         }
         let name = MCPProtocol.label(arguments["name"] as! String)
@@ -2261,7 +2260,7 @@ extension MCPServer {
     private func batch(_ id: UUID, _ arguments: [String: Any], owner: UUID, canContinue: @escaping () -> Bool, completion: @escaping ([String: Any]) -> Void) {
         let steps = arguments["steps"] as? [[String: Any]] ?? []
         Task { @MainActor in
-            let result = await MCPBatch.run(steps, on: id, disabledTools: { self.settings.disabledTools }, canContinue: canContinue) { tool, stepArguments in
+            let result = await MCPBatch.run(steps, on: id, compact: arguments["compact"] as? Bool == true, disabledTools: { self.settings.disabledTools }, canContinue: canContinue) { tool, stepArguments in
                 if let agent = self.workingState.agentName(for: owner) {
                     self.noteActivity(agent: agent, agentID: self.workingState.agentID(for: owner), session: owner, tool: tool, arguments: stepArguments)
                 }

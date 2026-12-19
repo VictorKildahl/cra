@@ -2,10 +2,10 @@ import AppKit
 import Observation
 import ServiceManagement
 
-/// Default browser, Dock tile and login item: what Dia's onboarding step
-/// (NewDefaultBrowserController: DefaultBrowserClient, DockClient,
-/// LaunchAtLoginClient) and Arc's "Set as Default Browser" menu item change.
-/// See docs/arc-reverse-engineering.md, "Default browser".
+/// Default browser and login item: what Dia's onboarding step (NewDefaultBrowserController: DefaultBrowserClient,
+/// LaunchAtLoginClient) and Arc's "Set as Default Browser" menu item change, and whether the Dock keeps Cra. Dia's
+/// DockClient, which rewrote the Dock's preferences and ran `killall Dock`, is left out: on macOS 26 the Dock didn't
+/// always come back (#1962), and Arc never touches the Dock. See docs/arc-reverse-engineering.md, "Default browser".
 @MainActor
 @Observable
 final class SystemIntegration {
@@ -125,20 +125,6 @@ final class SystemIntegration {
         return !isDefaultBrowser
     }
 
-    /// Puts Cra's tile next to the current default browser's (Dia's DockClient
-    /// order: beforeDefaultBrowser / afterDefaultBrowser) and restarts the Dock.
-    @discardableResult
-    func addToDock() -> Bool {
-        guard let id = Bundle.main.bundleIdentifier else { return false }
-        let apps = Dock.persistentApps()
-        guard !Dock.contains(bundleID: id, in: apps) else { isInDock = true; return true }
-        let updated = Dock.inserting(app: Bundle.main.bundleURL, bundleID: id, into: apps,
-                                     after: defaultBrowserURL.flatMap { Bundle(url: $0)?.bundleIdentifier })
-        guard Dock.write(updated) else { return false }
-        isInDock = true
-        return true
-    }
-
     /// Returns an error message when macOS refused the change.
     @discardableResult
     func setLaunchAtLogin(_ on: Bool) -> String? {
@@ -155,48 +141,13 @@ final class SystemIntegration {
     }
 }
 
-/// The Dock's `persistent-apps` list (com.apple.dock), read and written the way
-/// `defaults` does; the Dock only picks a change up when it restarts.
+/// The Dock's `persistent-apps` list (com.apple.dock), read only (CraCore's DockTiles says why: #1962).
 enum Dock {
-    static let domain = "com.apple.dock" as CFString
-    static let key = "persistent-apps" as CFString
-
     static func persistentApps() -> [[String: Any]] {
-        CFPreferencesCopyAppValue(key, domain) as? [[String: Any]] ?? []
-    }
-
-    static func bundleID(of tile: [String: Any]) -> String? {
-        (tile["tile-data"] as? [String: Any])?["bundle-identifier"] as? String
+        CFPreferencesCopyAppValue("persistent-apps" as CFString, "com.apple.dock" as CFString) as? [[String: Any]] ?? []
     }
 
     static func contains(bundleID id: String, in apps: [[String: Any]]) -> Bool {
-        !id.isEmpty && apps.contains { bundleID(of: $0) == id }
-    }
-
-    /// The list with a tile for `app` after the tile of `neighbour`, or at the end.
-    static func inserting(app: URL, bundleID id: String, into apps: [[String: Any]], after neighbour: String?) -> [[String: Any]] {
-        let tile: [String: Any] = [
-            "tile-type": "file-tile",
-            "tile-data": [
-                "bundle-identifier": id,
-                "file-label": FileManager.default.displayName(atPath: app.path).replacingOccurrences(of: ".app", with: ""),
-                "file-type": 41,
-                "file-data": ["_CFURLString": app.absoluteString, "_CFURLStringType": 15] as [String: Any],
-            ] as [String: Any],
-        ]
-        var out = apps
-        let index = neighbour.flatMap { n in apps.firstIndex { bundleID(of: $0) == n } }.map { $0 + 1 } ?? apps.count
-        out.insert(tile, at: index)
-        return out
-    }
-
-    static func write(_ apps: [[String: Any]]) -> Bool {
-        CFPreferencesSetAppValue(key, apps as CFArray, domain)
-        guard CFPreferencesAppSynchronize(domain) else { return false }
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/killall")
-        p.arguments = ["Dock"]
-        do { try p.run() } catch { return false }
-        return true
+        DockTiles.contains(bundleID: id, in: apps)
     }
 }

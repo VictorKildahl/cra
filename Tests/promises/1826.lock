@@ -1,0 +1,3 @@
+#1826  Packages/CraCore/Tests/CraCoreTests/PeekLayoutTests.swift::theCardGoesNinePointsInOnEverySide  f53563a4ca49
+#1826  Packages/CraCore/Tests/CraCoreTests/PeekLayoutTests.swift::theWholeCardDrawsBackAndTurnsSeeThrough  627cb5c8f691
+#1826  Tests/Scenarios/peek-card-draws-back.scenario  ff2a41d17a70

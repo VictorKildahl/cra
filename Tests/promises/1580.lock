@@ -1,0 +1,4 @@
+#1580  Packages/CraCore/Tests/CraCoreTests/ExtensionCommandTests.swift::commandIDRoundTrips  8483b3c3a011
+#1580  Packages/CraCore/Tests/CraCoreTests/ExtensionCommandTests.swift::rowsForTurnedOnExtensions  16fb583d5bbc
+#1580  Packages/CraCore/Tests/CraCoreTests/ExtensionCommandTests.swift::theStartOfItsNameNamesTheRowAsACommandsDoes  961c691a8612
+#1580  Tests/Scenarios/command-bar-extension-action.scenario  f93031b59706

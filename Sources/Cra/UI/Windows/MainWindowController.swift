@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import ObjectiveC
 import QuickLookThumbnailing
 import SwiftUI
@@ -581,6 +581,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Scenarios (cra://debug?mainOtherSpace=1): this window counts as on a Space that isn't in front, as a full-screen
     /// window is from another desktop; a test copy can't switch Spaces (#1459).
     var debugOffActiveSpace = false
+
+    /// On screen on a desktop (Mission Control Space) some display is showing, not one the user has left (#1930).
+    var isOnShowingDesktop: Bool { window.map { $0.isVisible && $0.isOnActiveSpace } == true && !debugOffActiveSpace }
 
     /// Where `cra://debug?coverWindow=park` took the window from.
     var debugParkedFrame: NSRect?
@@ -1542,7 +1545,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
     }
 
+    /// `cra://debug?downloadFinishLate=<seconds>`: Chromium's report that a download finished reaches the window that much
+    /// later, as under an engine build's load, so the watchdog ends the download from its file first (#1948).
+    static var debugFinishLate: TimeInterval = 0
+    /// A report Cra makes (the watchdog's) or hands on late itself, not one straight from Chromium.
+    private var reportFromCra = false
+
     func browserManager(download: CraDownloadInfo) {
+        if Self.debugFinishLate > 0, download.state == .complete, !reportFromCra {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.debugFinishLate) { [weak self] in
+                guard let self else { return }
+                self.reportFromCra = true
+                self.browserManager(download: download)
+                self.reportFromCra = false
+            }
+            return
+        }
         let sourceTab = browsers.downloadSourceTab
         let sourceBrowser = sourceTab.flatMap { browsers.runtime(for: $0)?.browser }
         if download.state == .removed {
@@ -1663,13 +1681,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             let state: CraDownloadState = ending == .complete ? .complete : .cancelled
             let info = CraDownloadInfo()
             info.identifier = t.id
+            // Its address too: under load Chromium's own "finished" came after this one, which had none (#1948).
+            info.url = t.url
             info.fullPath = t.path
             info.suggestedName = t.name
             info.totalBytes = t.total
             info.receivedBytes = size ?? 0
             info.percent = state == .complete ? 100 : t.percent
             info.state = state
+            reportFromCra = true
             browserManager(download: info)
+            reportFromCra = false
         }
     }
 
@@ -1801,8 +1823,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         showToast(toast.text)
     }
 
-    /// CEF owns the DevTools window (embedding in our NSView trips a Chromium CHECK on macOS).
-    /// DevTools docks inside the content card (Chrome's default), to the right of the page.
+    /// On CEF, Chromium owned the DevTools window (embedding in our NSView tripped a Chromium CHECK
+    /// on macOS). DevTools docks inside the content card (Chrome's default), to the right of the page.
     func browserManagerDevToolsHost(for tabID: UUID) -> NSView? {
         // The engine's frontend docks in the card itself (EmbeddedDevTools): no room is made beside the page.
         if EmbeddedDevTools.applies(to: browsers.runtime(for: tabID)?.browser) { return nil }
@@ -1902,7 +1924,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         if let find = findPanel, let window {
             // Typing goes back to the page, unless focus already moved elsewhere.
             if find.isKeyWindow, let rt = browsers.visibleRuntime {
-                // The page's Chrome window (CEF), else the page's view in this window (the Chromium engine).
+                // The page's Chrome window (Chrome-style), else the page's view in this window (the Chromium engine).
                 if let host = rt.hostWindow { host.makeKey() } else {
                     window.makeKey()
                     if let render = rt.pageViews.last.flatMap(EmbeddedPages.renderView(in:)) { window.makeFirstResponder(render) }
@@ -1989,7 +2011,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         find(overlay.findQuery, forward: forward)
     }
 
-    /// Always a follow-up find: CEF restarts the search when the text changes, and
+    /// Always a follow-up find: Chromium restarts the search when the text changes, and
     /// unlike a first request that selects a match (Chrome's find bar does this while
     /// typing), so the bar shows "1/3" rather than "0/3".
     func find(_ q: String, forward: Bool) {
@@ -2057,6 +2079,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         return "findBarParts \(label): \(bar.partsReadout)"
     }
 
+    /// For `cra://debug?findBarLook=<label>`: FindBarView.lookReadout (#1812).
+    func debugFindBarLook(_ label: String) -> String {
+        guard overlay.findVisible, let bar = shell.findHost as? FindBarView else { return "findBarLook \(label): no bar" }
+        let corner = bar.window.flatMap { WindowColourProbe.ownPixel($0, x: 1, y: -2) } ?? "-"
+        return "findBarLook \(label): \(bar.lookReadout(corner: corner))"
+    }
+
     /// For `cra://debug?findBarHover=<previous|next|close|none>`: the pointer over that button, as its tracking area says.
     func debugFindBarHover(_ name: String) {
         (shell.findHost as? FindBarView)?.debugHover(["previous", "next", "close"].firstIndex(of: name))
@@ -2116,6 +2145,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     var isImportVisible: Bool { importWindow?.window?.isVisible == true }
+    /// For scenarios (#1917): the import window, and its browser step's cards in order.
+    var debugImportWindow: NSWindow? { importWindow?.window }
+    func debugImportList() -> String { importWindow?.debugShowSources() ?? "no import window" }
+    func debugImportDefaultBrowserStep(_ action: String) -> String { importWindow?.debugDefaultBrowserStep(action) ?? "no import window" }
+
+    /// The first launch's intro over the onboarding cover, while it plays (#1877).
+    var importIntro: FirstLaunchIntroPlayer? { importWindow?.intro }
 
     /// Close whatever transient UI is up (used by cra://dismiss for scripting).
     func dismissTransientUI() {

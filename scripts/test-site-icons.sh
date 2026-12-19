@@ -1,5 +1,5 @@
 #!/bin/bash
-# SiteIconLoader and the favicon cache against a site on 127.0.0.1; no CEF or AppKit windows.
+# SiteIconLoader and the favicon cache against a site on 127.0.0.1; no Chromium or AppKit windows.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d /tmp/cra-site-icon-tests.XXXXXX)"

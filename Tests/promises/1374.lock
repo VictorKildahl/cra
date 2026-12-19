@@ -1,0 +1,6 @@
+#1374  Packages/CraCore/Tests/CraCoreTests/FaviconStoreCheckTests.swift::aForgottenKeyStoresAgain  3add0c1d0c74
+#1374  Packages/CraCore/Tests/CraCoreTests/FaviconStoreCheckTests.swift::memoryOnlyPixelsReachTheDiskOnceAsked  55db361cd345
+#1374  Packages/CraCore/Tests/CraCoreTests/FaviconStoreCheckTests.swift::newPixelsAreStored  22e2c7d27a7d
+#1374  Packages/CraCore/Tests/CraCoreTests/FaviconStoreCheckTests.swift::theSamePixelsAgainChangeNothing  aebcdfa88e3c
+#1374  Tests/BrowserManagerLifecycleTests.swift::sameFaviconStoresNothingCase  717549752c99
+#1374  Tests/BrowserManagerLifecycleTests.swift::unchangedFaviconCase  0a75e279f735

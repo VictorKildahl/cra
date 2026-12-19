@@ -1,0 +1,9 @@
+#1512  Packages/CraCore/Tests/CraCoreTests/ExitShortcutTests.swift::anotherKeyTakesItsPlace  34e0818e1029
+#1512  Packages/CraCore/Tests/CraCoreTests/ExitShortcutTests.swift::escapeByDefault  ebb46b55b84d
+#1512  Packages/CraCore/Tests/CraCoreTests/ExitShortcutTests.swift::neverLookedUpAsACommand  f73d994de30e
+#1512  Packages/CraCore/Tests/CraCoreTests/ExitShortcutTests.swift::noKeysNothingExitsByKey  1e47f4567b52
+#1512  Tests/KeyBindingsTests.swift::exitKeys  62d6f477915c
+#1512  Tests/Scenarios/peek-exit-shortcut.scenario  131e4f0e86f3
+#1512  Tests/Scenarios/window-fullscreen-edit-shortcut.scenario  975682646460
+#1512  Tests/Scenarios/window-fullscreen-exit-rebound.scenario  75cedae334b0
+#1512  Tests/ShinyToastTests.swift::theHintsAccessoryHangsUnderItAndRunsItsAction  b4bf16f0ebbd

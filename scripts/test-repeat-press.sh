@@ -1,6 +1,6 @@
 #!/bin/bash
 # A sidebar button's repeated presses go on to the view under the pointer (#1347), and one that view hands back stops
-# at the button (crash-sidebar-button-press-loop). Real AppKit views in an offscreen window; no CEF.
+# at the button (crash-sidebar-button-press-loop). Real AppKit views in an offscreen window; no Chromium.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-repeat-press.XXXXXX")"

@@ -22,8 +22,11 @@ in 0.1.49 without an issue to name) is pinned under a web ID, `web-` and the fea
 
     # promise: web-page-repost                               a scenario
 
-Tests/promises.lock records each such test with its issue and a hash of its code (comments and
-whitespace left out). A tagged test that changes, is renamed or is deleted fails this check, and so
+Tests/promises/ records each such test with its issue and a hash of its code (comments and
+whitespace left out), one file per issue or crash ID (Tests/promises/155.lock, crash-fedcm-dialog.lock), so
+two pull requests that lock different issues never touch the same file. One Tests/promises.lock held them all
+until 19 Dec 2026, and every two pull requests that locked a new issue conflicted in it (their lines sat side
+by side at its end; GitHub's merge ignores a union rule in .gitattributes). A commit from before still reads. A tagged test that changes, is renamed or is deleted fails this check, and so
 does a new one, until the lock is updated:
 
     scripts/promises.py            check the working tree (scripts/test.sh runs it)
@@ -43,18 +46,21 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-LOCK = ROOT / "Tests" / "promises.lock"
+LOCK_DIR = ROOT / "Tests" / "promises"
+LEGACY_LOCK = ROOT / "Tests" / "promises.lock"
 SOURCES = ["Packages/CraCore/Tests", "Tests", "iOS/CraUITests"]
 ISSUE = re.compile(r"github\.com/VictorKildahl/cra/issues/(\d+)")
 CRASH = r"(?:crash|web)-[a-z0-9]+(?:-[a-z0-9]+)*"
 # A promise's ID: an issue ("#155"), a crash report's fix ("crash-fedcm-dialog") or a web feature ("web-page-repost").
 TAG = re.compile(r"#\d+|" + CRASH)
 CRASH_BUG = re.compile(r'\.bug\(\s*id:\s*"(' + CRASH + r')"')
-HEADER = """\
-# Tests that pin what a closed issue or a crash fix shipped (scripts/promises.py). Each line: issue
-# or crash ID, test, hash of its code. Change a test here only when the promise changes on purpose:
-# name the issue or crash and why in the commit, and tell the issue's reporter. Regenerate with
-# scripts/promises.py --update.
+README = """\
+# Promises
+
+Tests that pin what a closed issue or a crash fix shipped (`scripts/promises.py`), one file per issue or crash ID.
+Each line: issue or crash ID, test, hash of its code. Change a test here only when the promise changes on purpose:
+name the issue or crash and why in the commit, and tell the issue's reporter. Regenerate with
+`scripts/promises.py --update`.
 """
 
 
@@ -204,15 +210,62 @@ def pinned(ids) -> str:
     return f"{issues} issues and {len(ids) - issues - web} crash fixes" + (f" and {web} web features" if web else "")
 
 
+def lock_file(promise: str) -> pathlib.Path:
+    """The file that holds a promise's lines: Tests/promises/155.lock for #155, crash-x.lock for crash-x."""
+    return LOCK_DIR / f"{promise.lstrip('#')}.lock"
+
+
+def lock_text(rev=None) -> str:
+    """Every lock line, from Tests/promises/ or (a commit from before it) Tests/promises.lock."""
+    if rev is None:
+        if LOCK_DIR.is_dir():
+            return "".join(f.read_text() for f in sorted(LOCK_DIR.glob("*.lock")))
+        return LEGACY_LOCK.read_text() if LEGACY_LOCK.exists() else ""
+    folder = LOCK_DIR.relative_to(ROOT).as_posix()
+    names = [n for n in git("ls-tree", "-r", "--name-only", rev, "--", folder + "/").splitlines() if n.endswith(".lock")]
+    if names:
+        batch = subprocess.run(["git", "-C", str(ROOT), "cat-file", "--batch"], check=True, capture_output=True,
+                               input="".join(f"{rev}:{n}\n" for n in names).encode()).stdout
+        out, i = [], 0
+        while i < len(batch):
+            header_end = batch.index(b"\n", i)
+            size = int(batch[i:header_end].split()[2])
+            out.append(batch[header_end + 1:header_end + 1 + size].decode())
+            i = header_end + 1 + size + 1
+        return "".join(out)
+    try:
+        return git("show", f"{rev}:{LEGACY_LOCK.relative_to(ROOT).as_posix()}")
+    except subprocess.CalledProcessError:
+        return ""
+
+
+def write_lock(current):
+    """One file per promise, written only when its lines change; files of promises that are gone, and the old
+    single lock, are removed."""
+    by_promise = {}
+    for issue, test, value in sorted(current, key=lambda p: (order(p[0]), p[1])):
+        by_promise.setdefault(issue, []).append(f"{issue:<6} {test}  {value}")
+    LOCK_DIR.mkdir(parents=True, exist_ok=True)
+    keep = set()
+    for issue, lines in by_promise.items():
+        path = lock_file(issue)
+        keep.add(path.name)
+        text = "\n".join(lines) + "\n"
+        if not path.exists() or path.read_text() != text:
+            path.write_text(text)
+    for path in LOCK_DIR.glob("*.lock"):
+        if path.name not in keep:
+            path.unlink()
+    readme = LOCK_DIR / "README.md"
+    if not readme.exists() or readme.read_text() != README:
+        readme.write_text(README)
+    if LEGACY_LOCK.exists():
+        LEGACY_LOCK.unlink()
+
+
 def read_lock(rev=None):
     entries = {}
-    if rev is not None:
-        try:
-            text = git("show", f"{rev}:{LOCK.relative_to(ROOT).as_posix()}")
-        except subprocess.CalledProcessError:
-            text = ""
-    else:
-        text = LOCK.read_text() if LOCK.exists() else ""
+    text = lock_text(rev)
     for line in text.splitlines():
         if line.strip() and not line.startswith("# "):
             issue, test, digest = line.split()
@@ -225,8 +278,7 @@ def main():
     rev = args[args.index("--rev") + 1] if "--rev" in args else None
     current = promises(rev)
     if "--update" in args:
-        lines = [f"{issue:<6} {test}  {value}" for issue, test, value in sorted(current, key=lambda p: (order(p[0]), p[1]))]
-        LOCK.write_text(HEADER + "\n".join(lines) + "\n")
+        write_lock(current)
         print(f"promises: {len(current)} tests pinned for {pinned({i for i, _, _ in current})}")
         return 0
     locked = read_lock(rev)
@@ -240,7 +292,7 @@ def main():
     for key in sorted(set(locked) - set(now), key=lambda k: (order(k[0]), k[1])):
         problems.append(f"{key[0]} {key[1]} is gone (deleted, renamed or untagged)")
     if problems:
-        print("promises: tests that pin a shipped issue's or crash fix's behaviour differ from Tests/promises.lock:")
+        print("promises: tests that pin a shipped issue's or crash fix's behaviour differ from Tests/promises/:")
         for p in problems:
             print(f"  {p}")
         print("If the behaviour is meant to change: scripts/promises.py --update, say in the commit which issue")

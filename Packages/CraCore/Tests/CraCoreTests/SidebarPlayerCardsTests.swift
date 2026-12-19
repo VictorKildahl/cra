@@ -54,6 +54,17 @@ import CraCore
     }
 
     /// The setting is on for settings saved before it, and an off switch comes back off.
+    /// #1818 (giladgd, 18 Dec 2026): a tab left playing whose automatic Picture in Picture was asked for waits for it,
+    /// with no card, as it would have none once its video is out. Its card flashed for about a second before the window
+    /// opened. A page that opens nothing (sound without a video) gets its card when it says so, and no page holds it
+    /// back longer than the wait.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1818"))
+    func aTabWaitingForItsPictureInPictureHasNoCard() {
+        #expect(SidebarPlayerCards.shown([1, 2], onScreen: [], pictureInPicture: [], playerOn: true, awaitingPictureInPicture: [1]) == [2])
+        #expect(SidebarPlayerCards.shown([1, 2], onScreen: [], pictureInPicture: [], playerOn: true, awaitingPictureInPicture: []) == [1, 2])
+        #expect(SidebarPlayerCards.pictureInPictureWait > 1 && SidebarPlayerCards.pictureInPictureWait <= 3)
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1317"))
     func settingDefaultsOnAndRoundTrips() throws {
         let old = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"nowPlayingStyle": "island"}"#.utf8))

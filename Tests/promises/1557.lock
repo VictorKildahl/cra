@@ -1,0 +1,3 @@
+#1557  Packages/CraCore/Tests/CraCoreTests/MCPOpenInViewTests.swift::anMcpJsonFromBeforeTheSwitchKeepsAgentsOutOfSight  a4281445ed4e
+#1557  Packages/CraCore/Tests/CraCoreTests/MCPOpenInViewTests.swift::withTheSwitchOnAnAgentsPagesComeToTheFront  23110e76d8d2
+#1557  Tests/Scenarios/agent-shows-work.scenario  e4751b80e5be

@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import ObjectiveC
 import QuickLookThumbnailing
 import SwiftUI
@@ -116,6 +116,7 @@ extension MainWindowController {
             SidebarDensitySetting.current = store.settings.tabSize
             SpaceListView.densityChanged()
             FavoritesGridView.densityChanged()
+            SpaceHeaderView.densityChanged()
             SpaceDockView.densityChanged()
             NowPlayingIslandCardView.densityChanged()
             SidebarURLPill.densityChanged()
@@ -139,6 +140,8 @@ extension MainWindowController {
            !TabSwitcherRing.stays(on: ringed, isTab: store.item(ringed)?.isTab == true, selected: selected) {
             sidebarUI.keyboardFocusID = nil
         }
+        // ⌘T's new tab, a link or ⌃Tab opened another tab: the ⌘/⇧-click picks end, as in Arc, and its row is drawn selected.
+        sidebarUI.endPicks(ifAnotherTabOpened: selected)
         // Split view: the selected tab's split decides which panes are on screen.
         let panes = store.visiblePaneTabIDs(in: focusedSpaceID, window: windowID)
         let split = selected.flatMap { store.splitContaining($0) }
@@ -478,6 +481,7 @@ extension MainWindowController {
               let row = window?.contentView.flatMap(rows(in:))?.first(where: { $0.model?.id == first })
         else { CraLog.note("picked menu \(label): no row"); return }
         sidebarUI.multiSelection = Set(listed.prefix(count))
+        sidebarUI.openWhenPicked = selectedTabID
         guard let menu = row.contextMenu(at: .zero) else { CraLog.note("picked menu \(label): no menu"); return }
         CraLog.note("picked menu \(label): \(Self.menuReadout(menu))")
         let rows = menu.items + menu.items.flatMap { $0.submenu?.items ?? [] }
@@ -487,14 +491,16 @@ extension MainWindowController {
     }
 
     /// For test hooks: a menu's rows, "|" between rows, "──" for a separator, "▸" after a submenu,
-    /// " (off)" after a dimmed row, " ⌥" after a row ⌥ shows in place of the one before it.
+    /// " (off)" after a dimmed row, " ⌥" after a row ⌥ shows in place of the one before it, a row's subtitle in “ ” after it.
     static func menuReadout(_ menu: NSMenu, icons: Bool = false) -> String {
         menu.items.map { item -> String in
             if item.isSeparatorItem { return "──" }
             if let swatches = item.view as? GroupColorSwatches { return swatches.debugReadout }
             let icon = icons && item.requestsVisibleImage ? "[icon]" : ""
             let title = icon + item.title + (item.submenu != nil ? " ▸" : "")
-            return title + (item.isEnabled ? "" : " (off)") + (item.isAlternate ? " ⌥" : "")
+            var subtitle = ""
+            if #available(macOS 14.4, *), let s = item.subtitle, !s.isEmpty { subtitle = " “\(s)”" }
+            return title + (item.isEnabled ? "" : " (off)") + (item.isAlternate ? " ⌥" : "") + subtitle
         }.joined(separator: "|")
     }
 
@@ -506,7 +512,7 @@ extension MainWindowController {
     /// from a group's swatches (Open folders on cards), as a click on it does; `run=Color custom` presses the ring after
     /// them, which opens its picker beside the group.
     func testTabMenu(_ n: Int, label: String, run: String?, icons: Bool = false, split: Bool = false, folder: Bool = false, group: Bool = false,
-                     show: TimeInterval? = nil) {
+                     show: TimeInterval? = nil, keepPicks: Bool = false) {
         let kind = group ? "group menu" : folder ? "folder menu" : split ? "split menu" : "tab menu"
         func rows(in v: NSView) -> [SidebarRowView] {
             if let r = v as? TabRowView, !split, !folder, !group { return [r] }
@@ -533,7 +539,8 @@ extension MainWindowController {
             row = listed.indices.contains(n - 1) ? found.first { ($0 as? TabRowView)?.model?.id == listed[n - 1] } : nil
         }
         guard let row else { CraLog.note("\(kind) \(label): no row \(n)"); return }
-        sidebarUI.clearPicks()
+        // keep=1: the menu of picked rows, as a right-click on one of them opens it (#1972).
+        if !keepPicks { sidebarUI.clearPicks() }
         // A folder's or a group's menu opens as a right-click at the row's middle opens it, so the row keeps where its
         // menu opened (SidebarRowView.menuPoint), which the ring's picker's Back opens it at again.
         let menu: NSMenu?

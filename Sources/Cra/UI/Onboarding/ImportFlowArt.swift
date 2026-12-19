@@ -110,14 +110,14 @@ private struct ArtBackdrop: View {
 
 /// After Dia's RebrandDefaultBrowserScreenshot (476×544 pt): the app's tile
 /// lifted out of a glass Dock between two neighbours, a running dot under it.
-/// The left neighbour is the current default browser, where Cra's tile lands.
+/// The left neighbour is the current default browser. Cra's tile is always shown lifted, with its running dot: the
+/// step has no Dock row any more (#1962), and a running Cra is in the Dock.
 private struct DockArt: View {
     let model: ImportFlowModel
     let colors: ImportColors
 
     var body: some View {
         let system = model.system
-        let docked = system.isInDock || model.addToDock
         let glass = Color.white.opacity(colors.dark ? 0.16 : 0.32)
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 30, style: .continuous)
@@ -136,16 +136,12 @@ private struct DockArt: View {
                 .resizable().interpolation(.high)
                 .frame(width: 144 * 1024 / 824, height: 144 * 1024 / 824)
                 .shadow(color: .black.opacity(0.22), radius: 16, y: 8)
-                .scaleEffect(docked ? 1 : 0.86)
-                .opacity(docked ? 1 : 0.45)
-                .position(x: 269, y: docked ? 199.5 : 228)
+                .position(x: 269, y: 199.5)
             Circle().fill(Color(white: 0.12))
                 .frame(width: 10, height: 10)
                 .position(x: 269, y: 338)
-                .opacity(docked ? 1 : 0)
         }
         .frame(width: 477, height: 544, alignment: .topLeading)
-        .animation(.spring(response: 0.4, dampingFraction: 0.75), value: docked)
     }
 
     /// ImportSourceList.dockNeighbours over the browsers installed here.

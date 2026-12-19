@@ -1,0 +1,5 @@
+#647   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aPickedTabMovesToTheNewestEnd  d64f90ed30eb
+#647   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::archivingAPopupReturnsToItsOpener  c28451ef2820
+#647   iOS/CraUITests/TabOrderTests.swift::testAFlickUpOnTheTabButtonMovesItsTabToTheEndOfTheRow  e36063396677
+#647   iOS/CraUITests/TabOrderTests.swift::testAPickedTabMovesToTheEndOfTheRow  9332f7345e40
+#647   iOS/CraUITests/TabOrderTests.swift::testSwipingAPopupAwayReturnsToItsOpener  77038b0e6667

@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import JavaScriptCore
 import Observation
 
@@ -28,7 +28,7 @@ enum BrowserManagerLifecycleTests {
     }
 
     /// A two-finger swipe back over a page asks for the tab its view belongs to (#370): the page's
-    /// own Alloy container, its Chrome window, or the views moved out of that window into a card.
+    /// own embedded container, its Chrome window, or the views moved out of that window into a card.
     // promise: #370
     @MainActor
     private static func pageViewTabCase(_ manager: BrowserManager, _ runtime: TabRuntime, tab: UUID) {
@@ -280,6 +280,7 @@ enum BrowserManagerLifecycleTests {
 
     @MainActor
     static func main() async {
+        commandPeriodFromPageCase()
         mainDocumentLoadingCase()
         fullscreenVideoOwnSpaceCase()
         downloadSourceAdoptionCase()
@@ -291,6 +292,8 @@ enum BrowserManagerLifecycleTests {
         await tabFaviconsCase()
         sameFaviconStoresNothingCase()
         unchangedFaviconCase()
+        toolbarSamplerDecodeCase()
+        await snapshotMemoryAndFreshnessCase()
         let store = SidebarStore()
         let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
         let observer = Observer()
@@ -979,6 +982,100 @@ enum BrowserManagerLifecycleTests {
         manager.browser(softBrowser, didLoadFavicon: softRelaid, forURL: "https://soft-icon.test/favicon.ico")
         expect(zip(softKeys, softHeld).allSatisfy { cache.storedImage($0) === $1 },
                "an icon with soft edges in another bitmap layout keeps the icon already held")
+    }
+
+    @MainActor
+    private static func toolbarSamplerDecodeCase() {
+        func pngData(header: (Int, Int, Int), below: (Int, Int, Int)) -> Data {
+            let w = 800, h = 400
+            let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            func fill(_ c: (Int, Int, Int), _ rect: CGRect) {
+                ctx.setFillColor(red: CGFloat(c.0) / 255, green: CGFloat(c.1) / 255, blue: CGFloat(c.2) / 255, alpha: 1)
+                ctx.fill(rect)
+            }
+            fill(below, CGRect(x: 0, y: 0, width: w, height: h))
+            fill(header, CGRect(x: 0, y: h - 128, width: w, height: 128))
+            let data = NSMutableData()
+            let dest = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil)!
+            CGImageDestinationAddImage(dest, ctx.makeImage()!, nil)
+            CGImageDestinationFinalize(dest)
+            return data as Data
+        }
+
+        let darkHeader = ToolbarSampler.decode(png: pngData(header: (0x0D, 0x11, 0x17), below: (0xFF, 0xFF, 0xFF)),
+                                               scale: 2, scrollbarWidth: 0, canvas: "#FFFFFF")
+        expect(darkHeader?.hex == "#0D1117" && darkHeader?.painted == true,
+               "non-canvas header decodes exact hex and reports painted without full-frame scan")
+
+        let whiteHeaderColoredBody = ToolbarSampler.decode(png: pngData(header: (0xFF, 0xFF, 0xFF), below: (0xEA, 0xD3, 0xBE)),
+                                                           scale: 2, scrollbarWidth: 0, canvas: "#FFFFFF")
+        expect(whiteHeaderColoredBody?.hex == "#FFFFFF" && whiteHeaderColoredBody?.painted == true,
+               "canvas-matching header over painted body detects painted frame")
+
+        let blankCanvas = ToolbarSampler.decode(png: pngData(header: (0xFF, 0xFF, 0xFF), below: (0xFF, 0xFF, 0xFF)),
+                                                scale: 2, scrollbarWidth: 0, canvas: "#FFFFFF")
+        expect(blankCanvas?.hex == "#FFFFFF" && blankCanvas?.painted == false,
+               "all-canvas frame reports unpainted so canvas retry runs")
+    }
+
+    @MainActor
+    private static func snapshotMemoryAndFreshnessCase() async {
+        let clock = ManualScheduler()
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        defer { manager.closeAll() }
+        let a = store.createTab(url: "https://example.test/snap-a").id
+        let b = store.createTab(url: "https://example.test/snap-b").id
+        manager.show(a, focus: false)
+        let ra = manager.runtime(for: a)!
+
+        // Large 2560x1600 JPEG viewport downscales cleanly to thumbnail scale.
+        let ctx = CGContext(data: nil, width: 2560, height: 1600, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.setFillColor(red: 0.2, green: 0.4, blue: 0.6, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: 2560, height: 1600))
+        let jpeg = NSMutableData()
+        let dest = CGImageDestinationCreateWithData(jpeg, "public.jpeg" as CFString, 1, nil)!
+        CGImageDestinationAddImage(dest, ctx.makeImage()!, [kCGImageDestinationLossyCompressionQuality: 0.6] as CFDictionary)
+        CGImageDestinationFinalize(dest)
+        let encoded = (jpeg as Data).base64EncodedString()
+        await withCheckedContinuation { continuation in
+            manager.captureSnapshot(a) { continuation.resume() }
+            ra.browser.reply(to: "Page.captureScreenshot", with: "{\"data\":\"\(encoded)\"}")
+        }
+        let thumb = TabSwitcherMetrics.thumbnail
+        expect(ra.snapshot != nil && (ra.snapshot?.size.width ?? 0) <= thumb.width * 2 + 1
+               && (ra.snapshot?.size.height ?? 0) <= thumb.height * 2 + 1,
+               "large viewport screenshot decodes down to thumbnail dimensions")
+
+        // Switching away and back within the freshness window does not schedule a redundant snapshot.
+        manager.show(b, focus: false)
+        let rb = manager.runtime(for: b)!
+        let bWork = rb.snapshotWork
+        manager.show(a, focus: false)
+        expect(bWork?.isCancelled == true && rb.snapshotWork == nil, "leaving a tab cancels its pending snapshot work")
+        expect(ra.snapshotWork == nil, "returning to a tab with a fresh snapshot skips redundant capture")
+
+        // Advancing past freshness schedules a refresh on show.
+        manager.show(b, focus: false)
+        clock.advance(by: 35)
+        manager.show(a, focus: false)
+        expect(ra.snapshotWork != nil, "returning after snapshot expires schedules a fresh capture")
+        ra.snapshotWork?.cancel()
+        ra.snapshotWork = nil
+
+        // clearHiddenSnapshots clears hidden tabs while keeping the visible tab's snapshot.
+        rb.snapshot = ra.snapshot
+        manager.clearHiddenSnapshots()
+        expect(ra.snapshot != nil && rb.snapshot == nil, "clearHiddenSnapshots keeps visible snapshot and drops hidden ones")
+
+        // Discarding a hidden tab clears its snapshot and pending snapshotWork.
+        manager.show(b, focus: false)
+        expect(manager.sleepRunaway(a), "hidden tab starts runaway discard")
+        await finishSleep(ra.browser)
+        expect(ra.discarded && ra.snapshot == nil && ra.snapshotWork == nil,
+               "discarding a tab clears its snapshot and cancels pending snapshot work")
     }
 
     /// A 32 px icon whose alpha runs from clear to opaque, in an unpremultiplied alpha-last bitmap.
@@ -1839,6 +1936,40 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
+    // promise: #1955
+    /// Chrome hands a page's ⌘. back as a plain Esc it makes itself, before the page and after it: the app gets the ⌘.
+    /// the window saw go down, so a shortcut on ⌘. runs and full screen doesn't take it for Exit. A real Esc stays Esc.
+    @MainActor
+    private static func commandPeriodFromPageCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let observer = Observer()
+        manager.delegate = observer
+        let browser = manager.ensureRuntime(for: store.createTab(url: "https://example.test/keys").id)!.browser
+        func key(_ chars: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags, at time: TimeInterval) -> NSEvent {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: time, windowNumber: 0, context: nil,
+                             characters: chars, charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code)!
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        let chromeEscape = key("\u{1b}", 53, [], at: 0)
+        BrowserManager.lastKeyDown = key(".", 47, .command, at: now)
+        _ = manager.browser(browser, handleKeyEvent: chromeEscape)
+        _ = manager.browser(browser, handleUnhandledKeyEvent: chromeEscape)
+        expect(observer.handledKeys.map(\.keyCode) == [47, 47] && observer.handledKeys.allSatisfy { $0.modifierFlags.contains(.command) },
+               "⌘. over a page reaches the app as ⌘., before the page and after it")
+        observer.handledKeys = []
+        let realEscape = key("\u{1b}", 53, [], at: now)
+        BrowserManager.lastKeyDown = realEscape
+        _ = manager.browser(browser, handleKeyEvent: realEscape)
+        expect(observer.handledKeys.map(\.keyCode) == [53], "a real Esc stays Esc")
+        observer.handledKeys = []
+        BrowserManager.lastKeyDown = key(".", 47, .command, at: now - 30)
+        _ = manager.browser(browser, handleUnhandledKeyEvent: chromeEscape)
+        expect(observer.handledKeys.map(\.keyCode) == [53], "an Esc long after a ⌘. is its own")
+        BrowserManager.lastKeyDown = nil
+        manager.closeAll()
+    }
+
     // promise: #1155
     @MainActor
     private static func mainDocumentLoadingCase() {
@@ -2255,7 +2386,7 @@ enum BrowserManagerLifecycleTests {
         }
     }
 
-    /// Discarded in place, or closed by a CEF that can't discard.
+    /// Discarded in place, or closed when Cra.discard answers an error.
     @MainActor
     private static func asleep(_ manager: BrowserManager, _ id: UUID) -> Bool {
         manager.runtime(for: id).map(\.discarded) ?? true
@@ -2446,7 +2577,7 @@ enum BrowserManagerLifecycleTests {
     }
 
     /// Pages made ahead (SparePages): a tab that needs a page takes its profile's spare, made
-    /// SparePage.refillDelay after the last page was made, instead of waiting for CEF's window.
+    /// SparePage.refillDelay after the last page was made, instead of waiting for one to be made.
     @MainActor
     private static func sparePagesCase() async {
         SparePages.shared.dropAll()
@@ -2558,8 +2689,8 @@ enum BrowserManagerLifecycleTests {
     // promise: #153
     /// Sleeping discards the page in place (#153): the runtime stays with Chromium's history and
     /// scroll position, showing the tab loads it now, and it holds none of the 10 recent places.
-    /// A call with camera and microphone off, or a device, keeps the page awake; a CEF without
-    /// Cra.discard closes the page as before.
+    /// A call with camera and microphone off, or a device, keeps the page awake; when
+    /// Cra.discard answers an error (CEF had none), the page closes as before.
     @MainActor
     private static func discardCase() async {
         let store = SidebarStore()
@@ -2682,7 +2813,7 @@ enum BrowserManagerLifecycleTests {
     }
 
     // promise: #214
-    /// CEF reports a load end for the page a discard just ended (#214). That page isn't there: the
+    /// A load end may come for the page a discard just ended (CEF sent one, #214). That page isn't there: the
     /// log says nothing, history gets no visit and no Web Store install starts. Loaded again on
     /// waking, it counts.
     @MainActor
@@ -3114,7 +3245,7 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
-    /// ⌥⌘I pressed again while CEF is still closing DevTools opens them once they are gone,
+    /// ⌥⌘I pressed again while Chromium is still closing DevTools opens them once they are gone,
     /// instead of closing them a second time. Console and Network switch panels on open DevTools.
     // promise: #138
     @MainActor
@@ -4412,10 +4543,9 @@ enum BrowserManagerLifecycleTests {
     }
 
     // promise: #434
-    /// A video in Picture in Picture whose tab has no player card (on CEF the card follows sound, so
-    /// a muted one has none; the engine drops it after the media session ends): Minimize makes it,
-    /// with the Picture in Picture button, or the video would be left with no way back but its tab
-    /// (#475, Peter Nielsen).
+    /// A video in Picture in Picture whose tab has no player card (the engine drops it after the media
+    /// session ends): Minimize makes it, with the Picture in Picture button, or the video would be left
+    /// with no way back but its tab (#475, Peter Nielsen).
     @MainActor
     private static func pictureInPictureMinimizeSilentCase() {
         let store = SidebarStore()
@@ -5695,8 +5825,9 @@ private final class Observer: BrowserManagerDelegate {
     func browserManagerTabSharingChanged() {}
     func browserManagerDevToolsPageBoundsChanged() {}
     func browserManagerPageWindowsChanged(focus: Bool) { onPageWindowsChanged?() }
-    func browserManagerHandleKey(_ event: NSEvent) -> Bool { false }
-    func browserManagerHandleUnhandledKey(_ event: NSEvent) -> Bool { false }
+    var handledKeys: [NSEvent] = []
+    func browserManagerHandleKey(_ event: NSEvent) -> Bool { handledKeys.append(event); return false }
+    func browserManagerHandleUnhandledKey(_ event: NSEvent) -> Bool { handledKeys.append(event); return false }
     func browserManagerFocusedBrowser(_ tabID: UUID) {}
     func browserManagerPageClosedTab(_ tabID: UUID) { closedTabs.append(tabID) }
     var translationToasts: [String] = []

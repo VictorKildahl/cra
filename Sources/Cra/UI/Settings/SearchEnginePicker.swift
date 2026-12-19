@@ -47,9 +47,31 @@ struct SearchEnginePicker: View {
 
     private func pick(_ keyword: String) {
         guard let engine = engines.first(where: { $0.keyword == keyword }) else { return }
-        SearchEngines.shared.setDefault(engine, profileID: profileID, store: store)
+        if let blocker = SearchEngines.shared.pick(engine, current: selected, profileID: profileID, store: store) {
+            return askToTurnOff(blocker, for: engine)
+        }
         selected = keyword
         reload()
+    }
+
+    /// An extension sets the profile's engine, so the pick needs it off, as Chrome's settings page offers (#1987).
+    private func askToTurnOff(_ blocker: ExtensionStore.Entry, for engine: ChromiumSearchEngine) {
+        // On Settings' window even while Cra isn't the active app, as when the menu was used through accessibility.
+        guard let window = NSApp.windows.first(where: { $0.windowController is SettingsWindowController && $0.isVisible })
+                ?? NSApp.keyWindow else { return }
+        let shared = ExtensionStore.canShareData && ExtensionStore.shared.shares.isShared(blocker.extensionID)
+        let alert = NSAlert()
+        alert.messageText = "“\(blocker.name)” sets your search engine"
+        alert.informativeText = "Turn it off to search with \(engine.name)"
+            + (shared ? " in every profile it’s in." : ".") + " You can turn it on again in Extensions."
+        alert.addButton(withTitle: "Turn Off")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { response in
+            if response == .alertFirstButtonReturn {
+                SearchEngines.shared.turnOff(blocker, andPick: engine, profileID: profileID, store: store)
+            }
+            reload()
+        }
     }
 
     /// The link from kagi.com ▸ Settings ▸ Account, in a field that doesn't show it, with Remove once one is set.

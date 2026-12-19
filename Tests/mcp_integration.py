@@ -969,9 +969,12 @@ try:
 
     value(evaluate(client, tab, "document.body.innerText='漢'.repeat(150000); true"))
     offset = 0
+    read_document = None
     recovered_text = ""
     while True:
         part = value(client.tool("page_read", {"tabId": tab, "offset": offset}))
+        if offset == 0: read_document = part.get("document")
+        check("pagination keeps the same document", bool(read_document) and part.get("document") == read_document)
         recovered_text += part["text"]
         if part["nextOffset"] is None: break
         offset = part["nextOffset"]
@@ -987,10 +990,13 @@ try:
     read_tab = value(client.tool("tab_open", {"url": url + "/read-selector"}))["tabId"]
     eventually(lambda: any(t["id"] == read_tab and t["loaded"] for t in tabs(client)))
     value(client.tool("page_wait", {"tabId": read_tab, "url": url + "/read-selector"}))
+    excerpt = value(client.tool("page_read", {"tabId": read_tab, "selector": "#root-link", "maxChars": 4, "links": False}))
+    check("short text read omits links and preserves pagination", excerpt["text"] == "Root" and excerpt["nextOffset"] == 4 and "links" not in excerpt)
     default_read = value(client.tool("page_read", {"tabId": read_tab}))
     check("default page_read without selector keeps whole-document behavior",
           "Scoped Article" in default_read["text"] and "SIBLING_ONLY_TEXT" in default_read["text"]
-          and set(default_read) == {"title", "url", "text", "nextOffset", "links", "contentTrust"})
+          and set(default_read) == {"title", "url", "text", "nextOffset", "links", "contentTrust"}
+          | ({"document"} if default_read["nextOffset"] is not None else set()))
     scoped = value(client.tool("page_read", {"tabId": read_tab, "selector": "#target-article"}))
     scoped_json = json.dumps(scoped)
     check("scoped page_read returns only container text and visible links without siblings or hidden content",

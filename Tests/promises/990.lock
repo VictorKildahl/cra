@@ -1,0 +1,4 @@
+#990   Packages/CraCore/Tests/CraCoreTests/DialogPaletteTests.swift::inDarkModeTheSheetStaysAsItWas  61d9ef19743f
+#990   Packages/CraCore/Tests/CraCoreTests/DialogPaletteTests.swift::inLightModeTheSheetIsArcsLightOne  8c5903cd8ba3
+#990   Tests/DialogTests.swift::checkLightSheet  5b4fdfc2235e
+#990   Tests/Scenarios/dialog-appearance.scenario  57efbadca448

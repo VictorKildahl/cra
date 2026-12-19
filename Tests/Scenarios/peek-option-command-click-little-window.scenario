@@ -39,7 +39,7 @@ cra://debug?littleShown=after
 expect-log little shown after: windows=2
 cra://debug?littleContainer=after
 expect-log little container after: Work folder=container Work$
-# "In front" is WindowLinkClick's outcome; the window order can't show it here. A test copy never comes forward (CraCEF.mm,
+# "In front" is WindowLinkClick's outcome; the window order can't show it here. A test copy never comes forward (bridge.mm,
 # allowsActivation), so while another app's window covers the browser window, #607 puts the browser window back right
 # behind it, over a Little Window shown in front and not over one shown behind; with no such window, both are over it.
 # little-window-over-browser reads "behind=1" then too.

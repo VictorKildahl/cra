@@ -1,0 +1,7 @@
+#1819  Packages/CraCore/Tests/CraCoreTests/WindowCornersTests.swift::cornersAwayFromTheWindowsCornerKeepTheWindowsOwnRound  c5776be0d011
+#1819  Packages/CraCore/Tests/CraCoreTests/WindowCornersTests.swift::eachCornerIndependently  98b3edfaf9bd
+#1819  Packages/CraCore/Tests/CraCoreTests/WindowCornersTests.swift::edgeToEdgeTakesTheWindowsCorners  00600530b4e3
+#1819  Packages/CraCore/Tests/CraCoreTests/WindowCornersTests.swift::onlyTheCornerByTheScreensCornerRoundsMore  deb98cdf28e2
+#1819  Packages/CraCore/Tests/CraCoreTests/WindowCornersTests.swift::theWindowsOwnRoundIsItsLeast  8b8256ace9b1
+#1819  Packages/CraCore/Tests/CraCoreTests/WindowCornersTests.swift::windowsWithOneRadiusKeepTheCardAsItWas  aaf47cac1a4f
+#1819  Tests/Scenarios/page-corners-one-radius.scenario  5cc787665874

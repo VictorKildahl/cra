@@ -1,0 +1,188 @@
+import CraEngine
+import Foundation
+
+enum PageWatchCommand {
+    static let id = "watchPage"
+    static func offered(url _: String?, incognito _: Bool) -> Bool { false }
+}
+
+/// Tests persistent SearchIndex reuse across opens, slice-level invalidation, cached historyURLSet,
+/// bounded top-K ranking, prefix narrowing, and non-blocking SearchEngines keyword caching.
+@main
+enum CommandBarIndexTests {
+    private static var checks = 0
+
+    @MainActor
+    static func main() {
+        let data = FileManager.default.temporaryDirectory.appendingPathComponent("cra-cmdbar-index-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: data) }
+        setenv("CRA_DATA_DIR", data.path, 1)
+
+        indexReusedAcrossOpensAndSliceInvalidation()
+        cachedHistoryURLSetAndTopKNarrowing()
+        deleteArchivedTabAndQuickActions()
+        searchEnginesCachedKeywordsDoesNotBlock()
+        print("Command bar index: \(checks) checks passed")
+    }
+
+    private static func check(_ condition: @autoclosure () -> Bool, _ what: String) {
+        guard condition() else {
+            FileHandle.standardError.write(Data("FAIL: \(what)\n".utf8))
+            exit(1)
+        }
+        checks += 1
+    }
+
+    @MainActor
+    private static func indexReusedAcrossOpensAndSliceInvalidation() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        let space = store.orderedSpaces[0].id
+
+        _ = store.createTab(url: "https://github.com/apple/swift", title: "Swift Repo", in: space, select: true)
+        store.recordVisit(url: "https://developer.apple.com/documentation", title: "Apple Docs", profile: nil)
+        let toArchive = store.createTab(url: "https://news.ycombinator.com/", title: "Hacker News", in: space, select: false)
+        store.archiveTab(toArchive.id, reason: .manual)
+
+        // First opening with prefill (⌘L path): prepareAsync false, builds each slice once without a duplicate async build.
+        engine.beginSession(spaceShown: nil, prepareAsync: false)
+        let first = engine.suggestions(for: "swift", mode: .editURL, currentTabID: nil)
+        check(first.items.contains { $0.url == "https://github.com/apple/swift" }, "initial query finds open tab")
+        check(engine.tabBuildCount == 1 && engine.archiveBuildCount == 1 && engine.historyBuildCount == 1,
+              "first query builds each slice once (got \(engine.tabBuildCount)/\(engine.archiveBuildCount)/\(engine.historyBuildCount))")
+        engine.endSession()
+
+        // Second opening with unchanged store: zero rebuilds.
+        engine.beginSession(spaceShown: nil, prepareAsync: false)
+        _ = engine.suggestions(for: "apple", mode: .newTab, currentTabID: nil)
+        check(engine.tabBuildCount == 1 && engine.archiveBuildCount == 1 && engine.historyBuildCount == 1,
+              "reopening with unchanged store reuses all slices")
+        engine.endSession()
+
+        // Creating a tab rebuilds only the tab slice, leaving archive and history slices cached.
+        _ = store.createTab(url: "https://rust-lang.org/", title: "Rust Lang", in: space, select: false)
+        engine.beginSession(spaceShown: nil, prepareAsync: false)
+        let afterTab = engine.suggestions(for: "rust", mode: .newTab, currentTabID: nil)
+        check(afterTab.items.contains { $0.url == "https://rust-lang.org/" }, "new tab is indexed")
+        check(engine.tabBuildCount == 2 && engine.archiveBuildCount == 1 && engine.historyBuildCount == 1,
+              "tab mutation rebuilds only tab slice")
+        engine.endSession()
+
+        // Recording a visit rebuilds only the history slice.
+        store.recordVisit(url: "https://ziglang.org/", title: "Zig Language", profile: nil)
+        engine.beginSession(spaceShown: nil, prepareAsync: false)
+        let afterHistory = engine.suggestions(for: "zig", mode: .newTab, currentTabID: nil)
+        check(afterHistory.items.contains { $0.url == "https://ziglang.org/" }, "new history entry is indexed")
+        check(engine.tabBuildCount == 2 && engine.archiveBuildCount == 1 && engine.historyBuildCount == 2,
+              "history mutation rebuilds only history slice")
+        engine.endSession()
+
+        // Archiving a tab rebuilds tabs and archive, leaving history cached.
+        let extra = store.createTab(url: "https://go.dev/", title: "Go Dev", in: space, select: false)
+        store.archiveTab(extra.id, reason: .manual)
+        engine.beginSession(spaceShown: nil, prepareAsync: false)
+        let afterArchive = engine.suggestions(for: "go.dev", mode: .newTab, currentTabID: nil)
+        check(afterArchive.items.contains { $0.url == "https://go.dev/" }, "archived tab is indexed")
+        check(engine.archiveBuildCount == 2 && engine.historyBuildCount == 2,
+              "archive mutation keeps history slice cached")
+        engine.endSession()
+    }
+
+    @MainActor
+    private static func cachedHistoryURLSetAndTopKNarrowing() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+
+        // Populate 200 history entries whose titles start with "g" plus a host-prefix completion candidate.
+        for i in 0..<200 {
+            store.recordVisit(url: "https://example\(i).test/page", title: "Guide \(i)", profile: nil)
+        }
+        store.recordVisit(url: "https://github.com/org/repo", title: "Repository", profile: nil)
+        for _ in 0..<15 {
+            store.recordVisit(url: "https://github.com/org/repo", title: "Repository", profile: nil)
+        }
+
+        engine.beginSession(spaceShown: nil, prepareAsync: false)
+        // Single-character query preserves host-prefix completion even with 200 title-prefix rows.
+        let one = engine.suggestions(for: "g", mode: .newTab, currentTabID: nil)
+        check(one.inlineCompletion == "github.com", "single-character query keeps host-prefix completion (got \(one.inlineCompletion ?? "nil"))")
+
+        // Extending query through prefix narrowing matches the exact same results as a fresh scan.
+        _ = engine.suggestions(for: "git", mode: .newTab, currentTabID: nil)
+        let narrowed = engine.suggestions(for: "gith", mode: .newTab, currentTabID: nil)
+        engine.resetIndex()
+        let fresh = engine.suggestions(for: "gith", mode: .newTab, currentTabID: nil)
+        check(narrowed.items.map(\.id) == fresh.items.map(\.id), "prefix-narrowed results match fresh scan")
+
+        // fetchHistory uses cached historyURLSet to exclude already-known history.json URLs.
+        var doneCalled = false
+        CraEngineRuntime.stubHistoryRows = [
+            ["url": "https://github.com/org/repo", "title": "Repository", "visitCount": 20, "lastVisit": 1_800_000_000.0],
+            ["url": "https://gitlab.com/older", "title": "Older GitLab", "visitCount": 3, "lastVisit": 1_800_000_000.0],
+        ]
+        engine.fetchHistory(for: "git", spaceShown: nil) { doneCalled = true }
+        check(doneCalled, "fetchHistory callback runs")
+        let withChromium = engine.suggestions(for: "git", mode: .newTab, currentTabID: nil)
+        check(withChromium.items.contains { $0.url == "https://gitlab.com/older" }, "unknown Chromium history row is added")
+        check(withChromium.items.filter { $0.url == "https://github.com/org/repo" }.count == 1,
+              "known history.json URL is filtered via cached historyURLSet")
+        engine.endSession()
+    }
+
+    @MainActor
+    private static func deleteArchivedTabAndQuickActions() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        let space = store.orderedSpaces[0].id
+
+        let url = "https://archived-example.test/notes"
+        store.recordVisit(url: url, title: "Archived Notes", profile: nil)
+        let tab = store.createTab(url: url, title: "Archived Notes", in: space, select: false)
+        store.archiveTab(tab.id, reason: .manual)
+
+        engine.beginSession(spaceShown: nil, prepareAsync: false)
+        // Warm the prefix-narrowing cache on the query before deleting the archived suggestion.
+        _ = engine.suggestions(for: "arch", mode: .newTab, currentTabID: nil)
+        let before = engine.suggestions(for: "archived", mode: .newTab, currentTabID: nil)
+        guard let archivedRow = before.items.first(where: { $0.id.hasPrefix("arch:") && $0.url == url }) else {
+            check(false, "archived tab appears in suggestions before deletion")
+            return
+        }
+        let archiveVersionBefore = store.archiveVersion
+        let historyVersionBefore = store.historyVersion
+        check(engine.delete(archivedRow), "engine.delete removes archived tab suggestion")
+        check(store.archiveVersion > archiveVersionBefore, "deleting archived tab bumps archiveVersion")
+        check(store.historyVersion > historyVersionBefore, "deleting archived tab bumps historyVersion")
+
+        let after = engine.suggestions(for: "archived", mode: .newTab, currentTabID: nil)
+        check(!after.items.contains { $0.url == url }, "re-querying the same string drops deleted archived tab and history copy")
+        engine.endSession()
+
+        // URL aliases (Quick Actions) resolve live without invalidating or rebuilding the persistent SearchIndex.
+        let buildsBefore = (engine.tabBuildCount, engine.archiveBuildCount, engine.historyBuildCount)
+        check(store.saveQuickAction(alias: "docs", url: "https://docs.example.test/") == nil, "quick action saves cleanly")
+        engine.beginSession(spaceShown: nil, prepareAsync: false)
+        let aliased = engine.suggestions(for: "docs", mode: .newTab, currentTabID: nil)
+        check(aliased.items.first?.id == "quickAction" && aliased.items.first?.url == "https://docs.example.test/",
+              "exact URL alias wins with persistent SearchIndex")
+        check((engine.tabBuildCount, engine.archiveBuildCount, engine.historyBuildCount) == buildsBefore,
+              "quick action lookup reuses cached SearchIndex slices")
+        store.removeQuickAction("docs")
+        let removed = engine.suggestions(for: "docs", mode: .newTab, currentTabID: nil)
+        check(removed.items.first?.id != "quickAction", "removing quick action takes effect immediately")
+        engine.endSession()
+    }
+
+    @MainActor
+    private static func searchEnginesCachedKeywordsDoesNotBlock() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cra-webdata-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        // Cold profile with no Web Data file returns empty immediately without blocking.
+        let initial = SearchEngines.shared.cachedKeywords(profilePath: dir.path)
+        check(initial.isEmpty, "cold cachedKeywords returns immediately")
+    }
+}

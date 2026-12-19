@@ -1,0 +1,6 @@
+#898   Packages/CraCore/Tests/CraCoreTests/DownloadListTests.swift::aFileDownloadedAgainToTheSamePathIsOneRow  0eafab61c1f8
+#898   Packages/CraCore/Tests/CraCoreTests/DownloadRowTests.swift::libraryNamesTheKindAndTheSite  46144d0d6814
+#898   Packages/CraCore/Tests/CraCoreTests/DownloadRowTests.swift::libraryWithoutAKindOrASite  4e14ab086c68
+#898   Packages/CraCore/Tests/CraCoreTests/DownloadRowTests.swift::runningShowsProgressAndTimeLeft  ed78fd54a975
+#898   Packages/CraCore/Tests/CraCoreTests/DownloadRowTests.swift::timeLeftCountsDownSteadily  047b71579b26
+#898   Tests/Scenarios/download-library-kind-site.scenario  4551446f6ce6

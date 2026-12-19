@@ -1,6 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// What a view answers AppKit's title bar gesture with, `_opaqueRectForWindowMoveWhenInTitlebar`: the part a double click
@@ -146,6 +146,13 @@ extension AppDelegate {
             w.setFrameTopLeftPoint(NSPoint(x: w.frame.minX, y: visible.maxY))
             return true
         }
+        // windowAtEdge=left|right: the window against that edge of its screen; at the right a Spaces page card's theme
+        // editor has no room on the card's right (#1984).
+        if let edge = dict["windowAtEdge"], let w = main.window, let visible = w.screen?.visibleFrame {
+            w.setFrameOrigin(NSPoint(x: edge == "right" ? visible.maxX - w.frame.width : visible.minX, y: w.frame.minY))
+            CraLog.note("window at the screen's \(edge): \(Int(w.frame.minX))–\(Int(w.frame.maxX)) of \(Int(visible.minX))–\(Int(visible.maxX))")
+            return true
+        }
         // macOS' appearance as the app sees it (light, dark, or system to undo): Auto space
         // themes switch halves without changing the Mac's own setting (#155).
         if let v = dict["systemAppearance"] {
@@ -283,6 +290,28 @@ extension AppDelegate {
             let hit = frame.hitTest(frame.convert(inWindow, from: nil))
             CraLog.note("sidebar empty hit: \(hit.map { String(describing: type(of: $0)) } ?? "nil")")
             CraLog.note("sidebar empty point: \(Int(onScreen.x)) \(Int(top - onScreen.y))")
+            return true
+        }
+        // newTabRowPoint=1: where scenario.sh's `click new-tab-row` presses, the middle of the sidebar's New Tab row, in the
+        // floating sidebar's panel too: "new tab row point: <x> <y>", top-left screen points.
+        if dict["newTabRowPoint"] != nil {
+            guard let row = ViewSnapshot.find("NewTabRowView", in: main.shell.sidebarHost.window), let w = row.window,
+                  let top = NSScreen.screens.first?.frame.maxY else {
+                CraLog.note("new tab row point: none"); return true
+            }
+            let p = w.convertPoint(toScreen: row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil))
+            CraLog.note("new tab row point: \(Int(p.x)) \(Int(top - p.y))")
+            return true
+        }
+        // todayClearPoint=1 (#1748): where scenario.sh's `click today-clear` presses, the middle of the shown space's Clear
+        // above Today, shown while the pointer is in the sidebar: "today clear point: <x> <y>", top-left screen points.
+        if dict["todayClearPoint"] != nil {
+            guard let clear = ViewSnapshot.find("ClearButton", in: main.shell.sidebarHost.window), let w = clear.window,
+                  let top = NSScreen.screens.first?.frame.maxY else {
+                CraLog.note("today clear point: none"); return true
+            }
+            let p = w.convertPoint(toScreen: clear.convert(NSPoint(x: clear.bounds.midX, y: clear.bounds.midY), to: nil))
+            CraLog.note("today clear point: \(Int(p.x)) \(Int(top - p.y))")
             return true
         }
         // sidebarSliders=point (#1514): where scenario.sh's `click sidebar-sliders` presses, the middle of the sidebar's address
@@ -928,7 +957,7 @@ extension AppDelegate {
                 let above = place(w).flatMap { s in place(main?.window).map { s < $0 } } ?? false
                 CraLog.note("window order \(label): settingsOver=\(over(w)) mainOver=\(over(main?.window)) settingsAboveMain=\(flag(above))")
             }
-            for (i, w) in NSApp.windows.filter({ CraCEFRuntime.isExtensionWindow($0) }).enumerated() {
+            for (i, w) in NSApp.windows.filter({ CraEngineRuntime.isExtensionWindow($0) }).enumerated() {
                 CraLog.note("window state \(label): extension\(i) visible=\(flag(w.isVisible)) onSpace=\(flag(w.isOnActiveSpace)) "
                     + "auxiliary=\(flag(w.collectionBehavior.contains(.fullScreenAuxiliary))) "
                     + "movesToActiveSpace=\(flag(w.collectionBehavior.contains(.moveToActiveSpace))) "

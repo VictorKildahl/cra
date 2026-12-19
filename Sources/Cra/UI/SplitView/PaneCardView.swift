@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// One content pane: Arc's rounded card with its toolbar strip on top and the
@@ -124,7 +124,18 @@ final class PaneCardView: NSView {
             ring.layer?.cornerRadius = cornerRadius
             needsLayout = true
             syncShadow()
+            applyCornerRadii()
         }
+    }
+    /// The card's corners one by one where the window's differ (macOS 27, a window by a rounded screen corner, #1819):
+    /// the corner there stays concentric with the window's. nil up to macOS 26, where `cornerRadius` is every corner.
+    var cornerRadii: WindowCorners? {
+        didSet { if cornerRadii != oldValue { applyCornerRadii() } }
+    }
+
+    private func applyCornerRadii() {
+        guard let layer, cornerRadii != nil || LayerCorners.hasMask(layer) else { return }
+        LayerCorners.apply(layer, radii: cornerRadii ?? WindowCorners(uniform: Double(cornerRadius)), flipped: isFlipped)
     }
     /// The page's fill as the window's blur sees it (#1402): its frame in this card, a corner radius at least the card's
     /// (the fill sits inside the card's round), and whether it hides what is behind it. A card without a page, a page of
@@ -513,6 +524,7 @@ final class PaneCardView: NSView {
     }
 
     override func layout() {
+        applyCornerRadii()
         super.layout()
         let b = bounds
         let floating = toolbarIsFloating

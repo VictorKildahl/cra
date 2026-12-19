@@ -993,7 +993,7 @@ extension SidebarStore {
 /// The engine's side of WholeHistoryImport (#1726), for SidebarStore.takeWholeHistory.
 @MainActor
 final class WholeHistoryHandoff {
-    /// Imports a whole-history file into a profile's Chromium history (CraCEFRuntime.importHistory): the file, the
+    /// Imports a whole-history file into a profile's Chromium history (CraEngineRuntime.importHistory): the file, the
     /// query to read it with, the profile's path, and what the engine answers. Set by the app; the store tests stand in.
     var engine: ((_ file: URL, _ query: String, _ profilePath: String?, _ done: @escaping @MainActor (Int) -> Void) -> Void)?
     /// A file is with the engine.

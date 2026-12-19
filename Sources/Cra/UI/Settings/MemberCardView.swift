@@ -55,12 +55,12 @@ private struct YourDataSection: View {
                                  trailing: { Button("Import…") { actions.importData() } })
                 SettingsCardDivider()
                 SettingsPlainRow("Export spaces and pinned tabs",
-                                 detail: "Save every space’s favorites, pinned tabs and folders as a bookmarks file that Chrome, Safari, Firefox and other browsers can import.",
+                                 detail: "Save favorites and pinned tabs as a bookmarks file.",
                                  trailing: { Button("Export…") { SidebarExport.run(store, in: NSApp.keyWindow) } })
                 SettingsCardDivider()
                 // Arc 1.176's Export Data (GitHub #1200).
                 SettingsPlainRow("Export spaces and tabs as text",
-                                 detail: "Save every space, with its favorites, pinned tabs, folders and Today tabs, as one Markdown file, as Arc’s Export Data does.",
+                                 detail: "Save every space and its tabs as Markdown.",
                                  trailing: { Button("Export Data") { SidebarExport.runDataExport(store, in: NSApp.keyWindow) } })
             }
         }
@@ -69,8 +69,8 @@ private struct YourDataSection: View {
     private var importDetail: String {
         let names = ImportSource.allCases.filter { !$0.kind.takesExportedFile && $0.isAvailable }.map(\.name)
         return names.isEmpty
-            ? "Bring bookmarks, open tabs, passwords and sign-ins over from Safari."
-            : "Bring spaces, tabs, folders, favorites, passwords, sign-ins and extensions over from \(names.joined(separator: ", ")), Safari and more."
+            ? "Bring bookmarks, tabs and passwords from Safari."
+            : "Bring tabs and passwords from \(names.prefix(2).joined(separator: ", ")) and more."
     }
 }
 

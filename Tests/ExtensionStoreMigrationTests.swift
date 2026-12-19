@@ -1,4 +1,4 @@
-import CraCEF
+import CraEngine
 import Foundation
 
 @main
@@ -30,7 +30,7 @@ enum ExtensionStoreMigrationTests {
 
         func liveSettings(_ settings: [String: Any], profile: String = "Default") throws {
             let key = profile == "Default" ? profile : AppPaths.chromiumCache.appendingPathComponent(profile, isDirectory: true).path
-            CraCEFRuntime.settingsByProfile[key] = String(decoding: try JSONSerialization.data(withJSONObject: settings), as: UTF8.self)
+            CraEngineRuntime.settingsByProfile[key] = String(decoding: try JSONSerialization.data(withJSONObject: settings), as: UTF8.self)
         }
 
         func installStoreCopy() throws {
@@ -50,7 +50,7 @@ enum ExtensionStoreMigrationTests {
     static func run(_ name: String, _ body: (Install) throws -> Void) throws {
         let root = URL(fileURLWithPath: ProcessInfo.processInfo.environment["CRA_DATA_DIR"]!, isDirectory: true)
         AppPaths.supportDir = root.appendingPathComponent(name, isDirectory: true)
-        CraCEFRuntime.settingsByProfile = [:]
+        CraEngineRuntime.settingsByProfile = [:]
         let id = ExtensionStore.chromiumID(key: key, folder: fixture)
         let copy = ExtensionStore.directory.appendingPathComponent(id, isDirectory: true)
         let profile = AppPaths.chromiumCache.appendingPathComponent("Default", isDirectory: true)
@@ -66,7 +66,7 @@ enum ExtensionStoreMigrationTests {
                              _ body: (_ copy: URL, _ original: URL, _ profile: URL) throws -> Void) throws {
         let root = URL(fileURLWithPath: ProcessInfo.processInfo.environment["CRA_DATA_DIR"]!, isDirectory: true)
         AppPaths.supportDir = root.appendingPathComponent(name, isDirectory: true)
-        CraCEFRuntime.settingsByProfile = [:]
+        CraEngineRuntime.settingsByProfile = [:]
         let fm = FileManager.default
         let original = root.appendingPathComponent("\(name)-code/my-extension", isDirectory: true)
         let copy = ExtensionStore.directory.appendingPathComponent("my-extension", isDirectory: true)
@@ -124,7 +124,7 @@ enum ExtensionStoreMigrationTests {
         try unpackedCopy("unpacked-copy-live") { copy, original, _ in
             // This session loaded the copy, then the person loaded the folder in chrome://extensions.
             let live = inPlace(original).merging(asCommandLine(copy)) { a, _ in a }
-            CraCEFRuntime.settingsByProfile["Default"] = String(decoding: try JSONSerialization.data(withJSONObject: live), as: UTF8.self)
+            CraEngineRuntime.settingsByProfile["Default"] = String(decoding: try JSONSerialization.data(withJSONObject: live), as: UTF8.self)
             let store = ExtensionStore()
             store.reload()
             check(store.entries.count == 1 && store.entries.first?.managedByChrome == true,
@@ -179,16 +179,16 @@ enum ExtensionStoreMigrationTests {
         try run("copy-live-settings-gone") { install in
             try install.liveSettings(loaded(install))
             let store = ExtensionStore()
-            CraCEFRuntime.settingsByProfile = [:]
+            CraEngineRuntime.settingsByProfile = [:]
             store.reload()
             check(ExtensionStore.loadList().paths == [install.copy.path], "a profile shutting down removed nothing")
         }
 
         try unpackedCopy("added-unpacked-removed") { copy, _, _ in
-            CraCEFRuntime.settingsByProfile["Default"] = String(decoding: try JSONSerialization.data(withJSONObject:
+            CraEngineRuntime.settingsByProfile["Default"] = String(decoding: try JSONSerialization.data(withJSONObject:
                 [ExtensionStore.chromiumID(key: nil, folder: copy): ["location": 8, "path": copy.path]]), as: UTF8.self)
             let store = ExtensionStore()
-            CraCEFRuntime.settingsByProfile["Default"] = "{}"
+            CraEngineRuntime.settingsByProfile["Default"] = "{}"
             store.reload()
             check(!FileManager.default.fileExists(atPath: copy.path), "Add Unpacked Extension…'s copy goes when it is removed")
             check(ExtensionStore.loadList().paths.isEmpty, "and stays removed")
@@ -217,7 +217,7 @@ enum ExtensionStoreMigrationTests {
         let id = ExtensionStore.chromiumID(key: nil, folder: bundled)
 
         AppPaths.supportDir = root.appendingPathComponent("app-bundled-import", isDirectory: true)
-        CraCEFRuntime.settingsByProfile = [:]
+        CraEngineRuntime.settingsByProfile = [:]
         try ExtensionStore.importExtension(ImportableExtension(id: id, name: "StopTheMadness Pro", version: "28.2", folder: bundled,
                                                                isEnabled: true, icon: nil), profiles: nil)
         check(ExtensionStore.loadList().paths == [bundled.path], "an imported extension an app ships loads from the app's folder")
@@ -268,7 +268,7 @@ enum ExtensionStoreMigrationTests {
     static func incognitoListsOnlyAllowed() throws {
         let root = URL(fileURLWithPath: ProcessInfo.processInfo.environment["CRA_DATA_DIR"]!, isDirectory: true)
         AppPaths.supportDir = root.appendingPathComponent("incognito-allowed", isDirectory: true)
-        CraCEFRuntime.settingsByProfile = [:]
+        CraEngineRuntime.settingsByProfile = [:]
         let fm = FileManager.default
         var ids: [String: String] = [:]
         for name in ["ublock", "proton-pass", "dark-reader"] {
@@ -304,7 +304,7 @@ enum ExtensionStoreMigrationTests {
         // Allow in Incognito switched on in chrome://extensions: the live settings say so at once.
         var live = settings
         live[ids["proton-pass"]!] = loaded("proton-pass", ["incognito": true])
-        CraCEFRuntime.settingsByProfile["Default"] = String(decoding: try JSONSerialization.data(withJSONObject: live), as: UTF8.self)
+        CraEngineRuntime.settingsByProfile["Default"] = String(decoding: try JSONSerialization.data(withJSONObject: live), as: UTF8.self)
         store.reload()
         check(names("Default", true) == ["ublock", "proton-pass"], "switching Allow in Incognito on lists it in incognito")
     }
@@ -344,15 +344,15 @@ enum ExtensionStoreMigrationTests {
             try install.installStoreCopy()
             try install.liveSettings(install.settings())
             try install.liveSettings([:], profile: work)
-            CraCEFRuntime.managed = [:]
-            CraCEFRuntime.installs = []
+            CraEngineRuntime.managed = [:]
+            CraEngineRuntime.installs = []
             ExtensionStore.profileFoldersSource = { ["Default", work] }
             let store = ExtensionStore()
             store.reload()
             return store
         }
         func liveIDs(_ key: String) -> Set<String> {
-            let json = CraCEFRuntime.settingsByProfile[key] ?? "{}"
+            let json = CraEngineRuntime.settingsByProfile[key] ?? "{}"
             return Set(((try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]).keys)
         }
         func savedShares() -> SharedExtensions { ExtensionStore.loadShared() }
@@ -363,9 +363,9 @@ enum ExtensionStoreMigrationTests {
             check(e.fromWebStore && e.managedByChrome, "a store install is one Settings can share")
             store.share(e)
             check(savedShares().isShared(install.id), "the share is saved, so it survives a relaunch")
-            check(CraCEFRuntime.managed == ["Default": [install.id], work: [install.id]], "Chrome keeps it in both profiles")
-            check(CraCEFRuntime.installs.map(\.profile) == [workPath()], "only the profile that lacks it gets the store's install")
-            check(CraCEFRuntime.uninstallExtension(install.id, profilePath: nil) == false && liveIDs("Default").contains(install.id),
+            check(CraEngineRuntime.managed == ["Default": [install.id], work: [install.id]], "Chrome keeps it in both profiles")
+            check(CraEngineRuntime.installs.map(\.profile) == [workPath()], "only the profile that lacks it gets the store's install")
+            check(CraEngineRuntime.uninstallExtension(install.id, profilePath: nil) == false && liveIDs("Default").contains(install.id),
                   "chrome://extensions can't remove it while it is shared")
         }
 
@@ -377,7 +377,7 @@ enum ExtensionStoreMigrationTests {
             store.setShared(e, profile: work, included: false)
             check(!liveIDs(workPath()).contains(install.id), "taken out of Work: removed there")
             check(liveIDs("Default").contains(install.id), "Default keeps it")
-            check(CraCEFRuntime.managed == ["Default": [install.id]], "Chrome lets go of it in Work only")
+            check(CraEngineRuntime.managed == ["Default": [install.id]], "Chrome lets go of it in Work only")
             store.reload()
             check(savedShares().removals.isEmpty, "the removal is done, so a later install in Work stays")
         }
@@ -386,7 +386,7 @@ enum ExtensionStoreMigrationTests {
             let store = try setUp(install)
             guard let e = store.entries.first(where: { $0.extensionID == install.id }) else { return check(false, "listed") }
             store.share(e)
-            CraCEFRuntime.settingsByProfile[workPath()] = nil  // Work not loaded this session
+            CraEngineRuntime.settingsByProfile[workPath()] = nil  // Work not loaded this session
             let onDisk = AppPaths.chromiumCache.appendingPathComponent(work, isDirectory: true)
             try install.writeSettings(install.settings(), in: onDisk)
             store.setShared(e, profile: work, included: false)
@@ -404,33 +404,33 @@ enum ExtensionStoreMigrationTests {
             try install.liveSettings(install.settings(), profile: work)
             store.removeShared(e)
             check(!liveIDs("Default").contains(install.id) && !liveIDs(workPath()).contains(install.id), "Remove takes it out of every profile")
-            check(!savedShares().isShared(install.id) && CraCEFRuntime.managed.isEmpty, "and stops sharing it")
+            check(!savedShares().isShared(install.id) && CraEngineRuntime.managed.isEmpty, "and stops sharing it")
         }
 
         // Discussion #595's follow-up: shared from the profile it was set up in, with the profiles picked.
         try run("shared-from-a-home") { install in
             let store = try setUp(install)
-            CraCEFRuntime.storage = [:]
-            CraCEFRuntime.switched = []
+            CraEngineRuntime.storage = [:]
+            CraEngineRuntime.switched = []
             guard let e = store.entries.first(where: { $0.extensionID == install.id }) else { return check(false, "listed") }
             store.share(e, from: "Default", with: [work])
             check(savedShares().home(of: install.id) == "Default", "the share keeps where it was set up")
-            check(CraCEFRuntime.managed == ["Default": [install.id], work: [install.id]], "Chrome keeps it in both picked profiles")
-            check((CraCEFRuntime.storage[install.id]?["home"] as? String) == "Default"
-                  && (CraCEFRuntime.storage[install.id]?["profiles"] as? [String]) == ["Default", work],
+            check(CraEngineRuntime.managed == ["Default": [install.id], work: [install.id]], "Chrome keeps it in both picked profiles")
+            check((CraEngineRuntime.storage[install.id]?["home"] as? String) == "Default"
+                  && (CraEngineRuntime.storage[install.id]?["profiles"] as? [String]) == ["Default", work],
                   "the engine is told whose data both profiles use")
-            check(CraCEFRuntime.installs.map(\.profile) == [workPath()], "Work gets the store's install")
+            check(CraEngineRuntime.installs.map(\.profile) == [workPath()], "Work gets the store's install")
             store.stopSharing(e)
             check(savedShares().isShared(install.id), "Stop Sharing waits while two profiles use Default's data")
             store.setSharedOn(e, false)
-            check(Set(CraCEFRuntime.switched.filter { !$0.on }.map(\.profile)) == ["Default", workPath()],
+            check(Set(CraEngineRuntime.switched.filter { !$0.on }.map(\.profile)) == ["Default", workPath()],
                   "one switch: off in both loaded profiles")
             store.setSharedOn(e, true)
             try install.liveSettings(install.settings(), profile: work)  // the store installed it there
             store.setShared(e, profile: work, included: false)
             check(!liveIDs(workPath()).contains(install.id), "taken out of Work: removed there")
             store.stopSharing(e)
-            check(!savedShares().isShared(install.id) && CraCEFRuntime.storage.isEmpty, "with Default alone it stops, on its own data")
+            check(!savedShares().isShared(install.id) && CraEngineRuntime.storage.isEmpty, "with Default alone it stops, on its own data")
         }
 
         try run("stop-sharing-keeps-installs") { install in
@@ -439,7 +439,7 @@ enum ExtensionStoreMigrationTests {
             store.share(e)
             store.stopSharing(e)
             check(liveIDs("Default").contains(install.id), "Stop Sharing removes nothing")
-            check(CraCEFRuntime.managed.isEmpty, "chrome://extensions manages it again")
+            check(CraEngineRuntime.managed.isEmpty, "chrome://extensions manages it again")
             check(!FileManager.default.fileExists(atPath: AppPaths.file("shared-extensions.json").path), "nothing shared: no file")
         }
     }
@@ -451,7 +451,7 @@ enum ExtensionStoreMigrationTests {
         let box = TabContainer.starters()[1].directoryName  // Work
         let boxPath = { AppPaths.chromiumCache.appendingPathComponent(box, isDirectory: true).path }
         func liveIDs(_ key: String) -> Set<String> {
-            let json = CraCEFRuntime.settingsByProfile[key] ?? "{}"
+            let json = CraEngineRuntime.settingsByProfile[key] ?? "{}"
             return Set(((try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]).keys)
         }
         try run("container-gets-its-profiles-extensions") { install in
@@ -461,18 +461,18 @@ enum ExtensionStoreMigrationTests {
             // The container's folder has loaded (a Work tab in Default), with one extension added there by hand.
             try FileManager.default.createDirectory(atPath: boxPath(), withIntermediateDirectories: true)
             try install.liveSettings(["own": ["location": 1, "from_webstore": true, "path": "own/1.0_0"]], profile: box)
-            CraCEFRuntime.managed = [:]
-            CraCEFRuntime.installs = []
-            CraCEFRuntime.storage = [:]
-            CraCEFRuntime.switched = []
+            CraEngineRuntime.managed = [:]
+            CraEngineRuntime.installs = []
+            CraEngineRuntime.storage = [:]
+            CraEngineRuntime.switched = []
             ExtensionStore.profileFoldersSource = { ["Default", box] }
             let store = ExtensionStore()
             store.reload()
-            check(CraCEFRuntime.installs.map(\.id) == [install.id] && CraCEFRuntime.installs.map(\.profile) == [boxPath()],
+            check(CraEngineRuntime.installs.map(\.id) == [install.id] && CraEngineRuntime.installs.map(\.profile) == [boxPath()],
                   "the container's folder gets Default's store install")
-            check(CraCEFRuntime.managed[box] == [install.id], "Chrome keeps it in the container's folder")
-            check((CraCEFRuntime.storage[install.id]?["home"] as? String) == "Default"
-                  && (CraCEFRuntime.storage[install.id]?["profiles"] as? [String]) == [box, "Default"].sorted(),
+            check(CraEngineRuntime.managed[box] == [install.id], "Chrome keeps it in the container's folder")
+            check((CraEngineRuntime.storage[install.id]?["home"] as? String) == "Default"
+                  && (CraEngineRuntime.storage[install.id]?["profiles"] as? [String]) == [box, "Default"].sorted(),
                   "the container's folder uses Default's data, so it is signed in there")
 
             // The store installed it there; turned off in Default: off in the container.
@@ -483,7 +483,7 @@ enum ExtensionStoreMigrationTests {
             off[install.id] = ["location": 1, "from_webstore": true, "path": install.relativePath, "disable_reasons": [1]]
             try install.liveSettings(off)
             store.reload()
-            check(CraCEFRuntime.switched.contains { $0.id == install.id && !$0.on && $0.profile == boxPath() },
+            check(CraEngineRuntime.switched.contains { $0.id == install.id && !$0.on && $0.profile == boxPath() },
                   "turned off in Default: off in its container")
             check(ExtensionStore.loadContainerRecord().installed == [box: [install.id]], "Cra notes what it put in the container")
 
@@ -492,7 +492,7 @@ enum ExtensionStoreMigrationTests {
             store.reload()
             check(!liveIDs(boxPath()).contains(install.id), "removed from Default: removed from its container")
             check(liveIDs(boxPath()).contains("own"), "an extension added in the container stays")
-            check(CraCEFRuntime.managed[box] == nil, "Chrome lets go of it there")
+            check(CraEngineRuntime.managed[box] == nil, "Chrome lets go of it there")
             check(ExtensionStore.loadContainerRecord().isEmpty, "nothing owed: no record")
         }
 
@@ -508,25 +508,25 @@ enum ExtensionStoreMigrationTests {
             try install.liveSettings([:])
             try install.liveSettings(install.settings(), profile: hobbies)
             try install.liveSettings([:], profile: box)
-            CraCEFRuntime.managed = [:]
-            CraCEFRuntime.installs = []
-            CraCEFRuntime.storage = [:]
+            CraEngineRuntime.managed = [:]
+            CraEngineRuntime.installs = []
+            CraEngineRuntime.storage = [:]
             ExtensionStore.profileFoldersSource = { ["Default", hobbies, box] }
             let store = ExtensionStore()
             store.reload()
-            check(CraCEFRuntime.installs.map(\.id) == [install.id] && CraCEFRuntime.installs.map(\.profile) == [boxPath()],
+            check(CraEngineRuntime.installs.map(\.id) == [install.id] && CraEngineRuntime.installs.map(\.profile) == [boxPath()],
                   "the container's folder gets Hobbies' store install, though Default lacks it")
-            check(CraCEFRuntime.managed[box] == [install.id], "Chrome keeps Hobbies' extension in the container")
-            check((CraCEFRuntime.storage[install.id]?["home"] as? String) == hobbies
-                  && (CraCEFRuntime.storage[install.id]?["profiles"] as? [String]) == [box, hobbies].sorted(),
+            check(CraEngineRuntime.managed[box] == [install.id], "Chrome keeps Hobbies' extension in the container")
+            check((CraEngineRuntime.storage[install.id]?["home"] as? String) == hobbies
+                  && (CraEngineRuntime.storage[install.id]?["profiles"] as? [String]) == [box, hobbies].sorted(),
                   "the container uses Hobbies' data for it")
             // Default installs it too, apart: Default's account in the container.
             try install.installStoreCopy()
             try install.liveSettings(install.settings())
             try install.liveSettings(install.settings(), profile: box)
             store.reload()
-            check((CraCEFRuntime.storage[install.id]?["home"] as? String) == "Default"
-                  && (CraCEFRuntime.storage[install.id]?["profiles"] as? [String]) == [box, "Default"].sorted(),
+            check((CraEngineRuntime.storage[install.id]?["home"] as? String) == "Default"
+                  && (CraEngineRuntime.storage[install.id]?["profiles"] as? [String]) == [box, "Default"].sorted(),
                   "in both profiles: the container uses Default's data")
             // Gone from Default, still in Hobbies: it stays in the container.
             try install.liveSettings([:])
@@ -628,7 +628,7 @@ enum ExtensionStoreMigrationTests {
             store.reload()
             check(ExtensionStore.loadProfiles().loads(folder: install.id, inProfile: "Default"),
                   "live store preferences must not retire an import before the installation is persisted")
-            CraCEFRuntime.settingsByProfile = [:]
+            CraEngineRuntime.settingsByProfile = [:]
             let list = ExtensionStore.loadList()
             check(list.paths == [install.copy.path], "a crash before Chromium flushes its store preferences preserves a usable registered import")
             check(FileManager.default.fileExists(atPath: install.copy.appendingPathComponent("payload.txt").path),
@@ -641,7 +641,7 @@ enum ExtensionStoreMigrationTests {
             try install.installStoreCopy()
             try install.liveSettings(install.settings())
             store.reload()
-            CraCEFRuntime.settingsByProfile = [:]
+            CraEngineRuntime.settingsByProfile = [:]
             check(ExtensionStore.loadList().paths == [install.copy.path], "an absent on-disk record after a crash must not be mistaken for an uninstall")
         }
 
@@ -650,7 +650,7 @@ enum ExtensionStoreMigrationTests {
             try install.installStoreCopy()
             try install.liveSettings(install.settings())
             store.reload()
-            CraCEFRuntime.settingsByProfile = [:]
+            CraEngineRuntime.settingsByProfile = [:]
             store.reload()
             check(ExtensionStore.loadProfiles().loads(folder: install.id, inProfile: "Default"),
                   "an unavailable live snapshot is not evidence that the user uninstalled the extension")
@@ -695,7 +695,7 @@ enum ExtensionStoreMigrationTests {
             try install.installStoreCopy()
             try install.liveSettings(install.settings())
             store.reload()
-            CraCEFRuntime.settingsByProfile = [:]
+            CraEngineRuntime.settingsByProfile = [:]
             store.reload()
             check(FileManager.default.fileExists(atPath: install.copy.appendingPathComponent("payload.txt").path),
                   "live settings going away (shutdown) is not a removal of the store install")

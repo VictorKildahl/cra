@@ -92,14 +92,22 @@ public struct TabSize: Equatable, Sendable {
     /// Arc 1.177's favorite tile corner.
     public static let arcTileCorner: CGFloat = 12
     /// A favorite tile's height: Arc's 47 at 40, 36 at 32 (Yab's Compact takes its pins from 45 to 34), on the
-    /// line through both, so 31 at 28. Shorter, never narrower: the grid keeps Arc's columns.
-    public var tileHeight: CGFloat { (47 - (40 - rowHeight) * 11 / 8).rounded() }
+    /// line through both, so 31 at 28, times `textScale`. Shorter, never narrower: the grid keeps Arc's columns.
+    public var tileHeight: CGFloat { ((47 - (40 - rowHeight) * 11 / 8) * textScale).rounded() }
+
+    /// How much a Text size past Arc's 14 pt grows the favorite tiles, their icons and the space's name with the titles
+    /// (#1919, Victor on Discord; not in Arc): 16 pt makes them 8/7 as big. A smaller text size keeps Arc's, as before.
+    public var textScale: CGFloat { max(1, textSize / CGFloat(Self.arcText)) }
+    /// A site's icon on a favorite tile: Arc's 16 pt, times `textScale`.
+    public var tileFavicon: CGFloat { (16 * textScale).rounded() }
+    /// The space's name under the favorites: Arc's 13 pt semibold, times `textScale`.
+    public var spaceNameSize: CGFloat { (13 * textScale).rounded() }
 
     /// How far a tab row's fill stays in from the row's top and bottom edges; developer mode's ring runs on its edge.
     public static let fillInset: CGFloat = 2
 
     /// Whether a tab row `rowHeight` tall has room for a second line under its title (a site in developer mode's
-    /// address, GitHub #88): both lines, 1 pt apart, inside the row's fill, where developer mode's ring runs. Arc's
+    /// address, GitHub #88): reserve 1 pt beyond both line heights inside the fill, where developer mode's ring runs. Arc's
     /// 14 pt title just fits at 36 pt, which looks right (#1174); a shorter row drew both lines over the ring, the
     /// address across its bottom dashes, at any text size. Then the line goes and the title is centred.
     /// `titleLine` and `subtitleLine` are the two labels' line heights.

@@ -1,0 +1,22 @@
+# promise: #1812
+# The find bar is Arc's rounded card alone, with nothing behind it (giladgd, #1812): its panel's own shadow is the bar's,
+# and nothing is drawn in the panel's corners outside the card's rounded ones. Before, the bar's layer cast a shadow of
+# its own inside its bar-sized panel too, which filled those corners, and the window's shadow took that near-square
+# shape: a dark bordered rectangle behind the bar. Its ↑ ↓ are Arc's short thick arrows (FindBarLayout.Arrow), not
+# SF Symbols' tall thin ones. findBarLook reads the bar's window's own pixel just inside its bottom leading corner.
+budget rss=900 stalls50=35
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+cra://open?url=${ORIGIN}/find.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?key=f,3,1048576&page=1
+wait 1
+cra://debug?findQuery=cobalt
+expect-log find generation=\S+ identifier=[0-9]+ count=3 ordinal=1 final=true
+wait 0.5
+cra://debug?findBarParts=found
+expect-log findBarParts found: count=1/3 arrows=226,252 close=284 placeholder=Find in page\.\.\. border=0 shadow=1
+cra://debug?findBarLook=found
+expect-log findBarLook found: panelShadow=1 layerShadow=0 corner=[0-9A-F]{6}00 arrow=11\.75x12\.75
+cra://debug?windowPicture=${DATA}/find-bar.png&target=find
+expect-log window picture: [0-9]+x[0-9]+

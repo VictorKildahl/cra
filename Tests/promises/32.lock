@@ -1,0 +1,4 @@
+#32    Tests/BrowserManagerLifecycleTests.swift::beforeUnloadCase  973ade9207f7
+#32    Tests/BrowserManagerLifecycleTests.swift::refusalBackoffCase  2043060d6237
+#32    Tests/BrowserManagerLifecycleTests.swift::sleepClockCase  d4f708c0529e
+#32    Tests/Scenarios/tab-sleep-probe.scenario  2328ea8f721b

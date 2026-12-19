@@ -1,6 +1,6 @@
 import Foundation
 
-/// The engine's ad and tracker matching (Sources/CraCEF/CraContentBlocker.h) on Cra's own list
+/// The engine's ad and tracker matching (Sources/CraEngine/CraContentBlocker.h) on Cra's own list
 /// (resources/blocklist/domains.txt), the list Block Ads & Trackers ships with.
 @main
 enum ContentBlockerTests {

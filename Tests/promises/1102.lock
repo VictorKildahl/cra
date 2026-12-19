@@ -1,0 +1,3 @@
+#1102  Packages/CraCore/Tests/CraCoreTests/CommandBarSelectionKeysTests.swift::controlJMovesDownAndControlKMovesUp  02df47533b68
+#1102  Packages/CraCore/Tests/CraCoreTests/CommandBarSelectionKeysTests.swift::otherKeysAndModifiersAreLeftToTheField  53bbf6a41904
+#1102  Tests/Scenarios/command-bar-ctrl-j-k.scenario  187d79b061dd

@@ -1,0 +1,5 @@
+#648   Packages/CraCore/Tests/CraCoreTests/PeekAddressTests.swift::addressInTheSidebarLeavesTheCardWithoutABar  ee61ea39d3d6
+#648   Packages/CraCore/Tests/CraCoreTests/PeekAddressTests.swift::theHideUntilNeededSwitchKeepsItsBar  1dc896deffcb
+#648   Packages/CraCore/Tests/CraCoreTests/PeekAddressTests.swift::theSidebarFieldFollowsThePeekOnlyWhileItHasTheAddress  6ff7993bdbfb
+#648   Tests/Scenarios/peek-card-bar-with-toolbar.scenario  a6847ae78beb
+#648   Tests/Scenarios/peek-sidebar-address.scenario  305b71ef5d44

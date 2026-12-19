@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// File ▸ Install Page as App… (Discussion #470): the page in front becomes an app of its own, with a window, a Dock
 /// icon and a ⌘-Tab entry, on the page's profile. Any site installs, as with Safari's Add to Dock: the engine reads
@@ -31,7 +31,7 @@ extension PageCommands {
                             host.showCommandToast(appID == nil ? "Couldn’t Install \(name)" : "Installed \(name)", action: nil)
                             guard let appID else { return }
                             // Opened at once, as Chrome and Safari open a site they just made an app.
-                            _ = CraCEFRuntime.launchApp(appID, profilePath: b.profilePath)
+                            _ = CraEngineRuntime.launchApp(appID, profilePath: b.profilePath)
                             InstalledApps.shared.reload()
                         }
                     }

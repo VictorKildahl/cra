@@ -1,0 +1,3 @@
+#763   Packages/CraCore/Tests/CraCoreTests/LittleProfileChangeTests.swift::aPageGoneOnFromItsLinkKeepsThePageShown  cbc7dc847b20
+#763   Packages/CraCore/Tests/CraCoreTests/LittleProfileChangeTests.swift::theLinkOpensAgainNotWhereItsRedirectsEnded  09cceaae0d71
+#763   Tests/Scenarios/little-window-profile-change-link.scenario  a27c8c58b8ba

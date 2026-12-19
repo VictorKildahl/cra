@@ -1,0 +1,12 @@
+# The Library uses the same side margins for Boosts as for the other lists.
+budget rss=750 stalls50=15
+seed boosts.json [{"id":"0E5B6E0A-5C3B-4F8D-9C55-4A7C5F2B9E11","host":"127.0.0.1","name":"Test Boost","enabled":true,"hue":0,"strength":0,"invert":false,"contrast":50,"brightness":50,"saturation":50,"textScale":1,"textCase":"none","zapped":[],"css":"","js":""}]
+cra://open?url=${PAGE}?n=boost-layout
+expect-log n=boost-layout HTTP
+cra://debug?windowSize=1100x580
+cra://action/viewBoosts
+wait 1
+cra://debug?hoverPointer=280,84
+cra://debug?hovered=boost-row
+expect-log hovered boost-row: .*BoostRowCell
+snapshot BoostRowCell library-boost-row-layout

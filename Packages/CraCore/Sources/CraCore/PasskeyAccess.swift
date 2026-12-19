@@ -42,15 +42,15 @@ public enum PasskeyAccess: Equatable, Sendable {
     public var explanation: String {
         switch self {
         case .needsEntitlement:
-            return "This copy of Cra can’t use the passkeys saved on this Mac. Cra from crabrowser.app can. Security keys, phones and passkeys in Cra’s profile still work."
+            return "This copy can’t use the Mac’s passkeys. Cra from crabrowser.app can."
         case .notSetUp:
-            return "No passkey app is set up on this Mac. Turn on Passwords in iCloud, or another passkey app such as 1Password, in System Settings ▸ General ▸ AutoFill & Passwords, then come back here."
+            return "Set up a passkey app in System Settings ▸ AutoFill & Passwords."
         case .notAsked:
-            return "Let websites use the passkeys saved on this Mac, in the Passwords app and other passkey apps. macOS asks once."
+            return "Let websites use the passkeys saved on this Mac."
         case .allowed:
-            return "Websites can use the passkeys saved on this Mac, in the Passwords app and other passkey apps."
+            return "Websites can use the passkeys saved on this Mac."
         case .denied:
-            return "Cra isn’t allowed to use the passkeys saved on this Mac. Turn on Cra in System Settings ▸ Privacy & Security ▸ Passkeys Access for Web Browsers."
+            return "Allow Cra in Privacy & Security ▸ Passkeys Access for Web Browsers."
         }
     }
 

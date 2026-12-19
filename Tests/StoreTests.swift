@@ -213,6 +213,7 @@ enum StoreTests {
             { tabContainersShareTheirLoginsAcrossSpaces() },
             { aSpaceUsesAProfileOrContainers() },
             { aSpaceOpensNewTabsInItsDefaultContainer() },
+            { deletingTheShownSpaceShowsTheOneOnItsLeft() },
             { aContainerTabMovedIntoAProfileSpaceAsks() },
             { aSplitPaneALinkOpensStaysInItsContainer() },
             { optionDragCopiesTab() },
@@ -253,6 +254,7 @@ enum StoreTests {
             { recentTabsPerWindow() },
             { recentTabsInAllSpacesGoBack() },
             { recentCardsKeepSplitsWhole() },
+            { trimHistoryBatchesDownToTarget() },
             { incognitoSpaceKeepsItsContext() },
             { newWindowsTakeTheLastSidebarChoice() },
             { rerouteTabKeepsOriginSelection() },
@@ -7199,6 +7201,28 @@ enum StoreTests {
                "removing a container deletes its folder")
     }
 
+    // promise: #1943
+    /// Deleting the space a window shows takes the window to the space on its left, as Arc does (ikoshura's videos);
+    /// Cra went to the first space. The first space has nothing on its left, so its window goes to the next one.
+    @MainActor
+    private static func deletingTheShownSpaceShowsTheOneOnItsLeft() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let a = store.createSpace(title: "A", emoji: "🅰️").id
+        let b = store.createSpace(title: "B", emoji: "🅱️").id
+        let c = store.createSpace(title: "C", emoji: "🌊").id
+        let d = store.createSpace(title: "D", emoji: "🌲").id
+        store.focusSpace(c)
+        store.deleteSpace(c)
+        expect(store.focusedSpaceID == b, "deleting C, shown, shows B on its left, not the first space")
+        store.focusSpace(a)
+        store.deleteSpace(d)
+        expect(store.focusedSpaceID == a, "deleting a space the window doesn't show leaves the window where it is")
+        let first = store.spaceOrder[0]
+        store.focusSpace(first)
+        store.deleteSpace(first)
+        expect(store.focusedSpaceID == store.spaceOrder[0], "deleting the first space, shown, shows the one that comes first now")
+    }
+
     /// A space on Default picks a default container (Discussion #1749, YamauchiT, Victor 17 Dec 2026): a tab from nothing opens
     /// in it, a tab opened from another keeps that one's, a space on a profile takes none, and removing the container clears it.
     @MainActor
@@ -11218,6 +11242,29 @@ enum StoreTests {
         let blank = store.addBlankWindow(frame: nil).focusedSpaceID!
         store.rerouteTab(redirected.id, toSpace: blank, window: nil)
         expect(store.spaceID(ofItem: redirected.id) == personal, "rerouteTab never targets a standalone space")
+    }
+
+    @MainActor
+    private static func trimHistoryBatchesDownToTarget() {
+        let clock = ManualScheduler()
+        let store = AppComposition(clock: clock).store
+        for i in 0..<SidebarStore.historyCap {
+            clock.advance(by: 1)
+            store.recordVisit(url: "https://example.test/page/\(i)", title: "Page \(i)", profile: nil)
+        }
+        expect(store.history.count == SidebarStore.historyCap, "history reaches cap cleanly (\(store.history.count))")
+        clock.advance(by: 1)
+        store.recordVisit(url: "https://example.test/page/overflow", title: "Overflow", profile: nil)
+        expect(store.history.count == SidebarStore.historyTrimTarget,
+               "crossing cap trims in one batch to \(SidebarStore.historyTrimTarget) (\(store.history.count))")
+        expect(store.history["https://example.test/page/0"] == nil, "oldest entries are evicted")
+        expect(store.history["https://example.test/page/overflow"] != nil, "newest entry is retained")
+        for i in 0..<100 {
+            clock.advance(by: 1)
+            store.recordVisit(url: "https://example.test/after/\(i)", title: "After \(i)", profile: nil)
+        }
+        expect(store.history.count == SidebarStore.historyTrimTarget + 100,
+               "subsequent navigations do not re-trim until cap is exceeded again (\(store.history.count))")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

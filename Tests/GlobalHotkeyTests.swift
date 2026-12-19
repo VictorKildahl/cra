@@ -5,7 +5,7 @@ import Carbon.HIToolbox
 /// shortcuts. Chrome's hot key handler (GlobalAcceleratorListenerMac, installed on the application target once an
 /// extension registers a global command) takes every hot key event without looking at whose it is, and stopped on a
 /// CHECK when the key was Cra's (crash-global-hotkey-chrome-listener, 1.0.0). A press goes through the event
-/// dispatcher as AppKit sends it, real Carbon handlers on both sides; no CEF.
+/// dispatcher as AppKit sends it, real Carbon handlers on both sides; no Chromium.
 @main
 enum GlobalHotkeyTests {
     private static var checks = 0

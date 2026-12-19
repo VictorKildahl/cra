@@ -7,15 +7,52 @@ on:
     paths-ignore: ['**.md', 'docs/**', 'LICENSE']
   pull_request:
     paths-ignore: ['**.md', 'docs/**', 'LICENSE']
+  # Once a day main runs every job, the Intel build among them, whatever changed (a run with no base runs everything).
+  schedule:
+    - cron: '17 3 * * *'
 
 # On main a run finishes even when the next push comes (that one waits, and only the newest waiting push runs): a
 # cancelled run saves none of its caches, so the next one compiled the harnesses and CraCore again and took 9-12 min
 # (20 of 60 runs were cancelled on 7 Dec 2026). A pull request's newer push still cancels the older run.
+# The daily run has a group of its own: in main's, the next push's run took its place while it waited for a runner,
+# and every one of main's 20 push runs from 21:52 to 23:38 on 18 Dec 2026 was replaced that way before it started.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}${{ github.event_name == 'schedule' && '-daily' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Which macOS jobs this push or pull request needs, read on a cheap Linux runner. The macOS runners are scarce: jobs ran
+  # 5-14 min but waited 10-50 (once 125) for a runner, and every run took four of them (18 Dec 2026). A job left out
+  # reports "skipped", which passes a required check. Anything it can't tell (a new branch, a base it can't fetch)
+  # runs everything.
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      app: ${{ steps.diff.outputs.app }}
+      ios: ${{ steps.diff.outputs.ios }}
+      arch: ${{ steps.diff.outputs.arch }}
+    steps:
+      # History and trees only: the diff needs the paths, not the files' bytes.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - name: Files changed
+        id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          all() { echo "app=true"; echo "ios=true"; echo "arch=true"; }
+          if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            all >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # Code for one CPU only (#if arch(…)) in any file builds Intel too.
+          ARCH_CODE=$(git diff -G'arch\((x86_64|arm64)\)' --name-only "$BASE" HEAD | head -1)
+          git diff --name-only "$BASE" HEAD | tee /dev/stderr | ARCH_CODE="$ARCH_CODE" scripts/ci-changes.sh >> "$GITHUB_OUTPUT"
+
   test:
     name: Tests
     # No Chromium download: Packages/CraCore and the harnesses compile only the files they test.
@@ -200,6 +237,8 @@ jobs:
 
   iphone:
     name: Build the iPhone app
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
     # No Chromium and no signing: the app, its widgets and share extension for the simulator.
     # Its UI tests (docs/ios.md) take over ten minutes and run on a Mac, not here.
     runs-on: xcode-27
@@ -265,6 +304,8 @@ jobs:
 
   build:
     name: Build Cra.app
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     # Same runner as release.yml, so CI builds what ships.
     runs-on: xcode-27
     steps:
@@ -347,7 +388,10 @@ jobs:
 
       # Launches the app three times and quits it; fails on a crash, hang or crash report.
       # Not blocking until it has proved steady on the hosted runners.
+      # Smoke test and scenario: on main (every push and the daily run), not on a pull request. Neither blocks, so on a
+      # pull request they only took 2-3 min of a scarce macOS runner (129 s + 35 s on 18 Dec 2026) that nobody read.
       - name: Smoke test
+        if: github.event_name != 'pull_request'
         continue-on-error: true
         timeout-minutes: 5
         run: Tests/smoke-launch.sh build/Cra.app
@@ -357,6 +401,7 @@ jobs:
       # Budgets only as notes: they are a release build's numbers, and on this debug build the recorder's alone
       # failed every run (Tests/test_ci_workflow.py).
       - name: Scenario
+        if: github.event_name != 'pull_request'
         continue-on-error: true
         timeout-minutes: 5
         env:
@@ -364,7 +409,7 @@ jobs:
         run: scripts/scenario.sh sleep-tabs
 
       - name: Keep scenario logs
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           name: scenario-logs
@@ -373,7 +418,12 @@ jobs:
 
   build-intel:
     name: Build Cra.app (Intel)
-    # Every release ships an Intel copy too (scripts/release.sh), cross-compiled on this runner.
+    # Every release ships an Intel copy too (scripts/release.sh), cross-compiled on this runner. Only when a change
+    # touches what can build on one CPU and not the other (the engine, its bridge, the build scripts, #if arch(…)):
+    # Swift and resources build the same for both. The daily scheduled run builds it whatever changed, so a break
+    # shows within a day and long before a release.
+    needs: changes
+    if: needs.changes.outputs.app == 'true' && needs.changes.outputs.arch == 'true'
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7

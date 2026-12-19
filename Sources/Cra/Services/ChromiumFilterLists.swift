@@ -1,4 +1,4 @@
-import CraCEF
+import CraEngine
 import Darwin
 import Foundation
 
@@ -33,7 +33,7 @@ enum ChromiumFilterLists {
     /// New frameworks set this choice during command-line installation for each profile.
     @MainActor static func finishStartupProfileInstall() {
         let marker = directory.appendingPathComponent("provisioned")
-        guard available, !CraCEFRuntime.responds(to: NSSelectorFromString("setBundledNetworkRulesExpected:")),
+        guard available, !CraEngineRuntime.responds(to: NSSelectorFromString("setBundledNetworkRulesExpected:")),
               !CommandLine.arguments.contains("--force-enterprise-isolated-mode"),
               !FileManager.default.fileExists(atPath: marker.path),
               let source = Bundle.main.resourceURL?.appendingPathComponent("blocklist/chromium") else { return }
@@ -43,15 +43,15 @@ enum ChromiumFilterLists {
                 let local = state.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
                 let name = (local?["profile"] as? [String: Any])?["last_used"] as? String ?? "Default"
                 let path = name == "Default" ? nil : AppPaths.chromiumCache.appendingPathComponent(name).path
-                if let json = CraCEFRuntime.extensionSettings(forProfile: path),
+                if let json = CraEngineRuntime.extensionSettings(forProfile: path),
                    let records = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
                    let entry = records[extensionID] as? [String: Any] {
                     guard entry["incognito"] == nil, entry["isolated_mode"] == nil,
-                          CraCEFRuntime.preference("enterprise.isolated_mode", forProfile: path) != "1",
+                          CraEngineRuntime.preference("enterprise.isolated_mode", forProfile: path) != "1",
                           let params = try? JSONSerialization.data(withJSONObject: [
                             "path": source.path, "enableInIncognito": true
                           ]) else { return }
-                    CraCEFRuntime.sendBrowserDevToolsMethod("Extensions.loadUnpacked", params: String(decoding: params, as: UTF8.self)) { result, error in
+                    CraEngineRuntime.sendBrowserDevToolsMethod("Extensions.loadUnpacked", params: String(decoding: params, as: UTF8.self)) { result, error in
                         if error == nil, result?.contains(extensionID) == true {
                             try? Data().write(to: marker, options: .atomic)
                         }
@@ -120,8 +120,8 @@ enum ChromiumFilterLists {
 
     private static func applyExpectedNetworkRules(_ expected: Bool) {
         let selector = NSSelectorFromString("setBundledNetworkRulesExpected:")
-        if CraCEFRuntime.responds(to: selector) {
-            CraCEFRuntime.setBundledNetworkRulesExpected(expected)
+        if CraEngineRuntime.responds(to: selector) {
+            CraEngineRuntime.setBundledNetworkRulesExpected(expected)
         }
     }
 

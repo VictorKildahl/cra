@@ -155,6 +155,7 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
             l.onLayout = { [weak self] in self?.layouts += 1 }
         }
         remaining.alignment = .right
+        volume.exposeAsButton("Adjust Tab Volume")
         slider.isHidden = true
         slider.onChange = { [weak self] v in self?.act(.setVolume(v)) }
         pip.isHidden = true

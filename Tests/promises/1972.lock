@@ -1,0 +1,13 @@
+#1972  Packages/CraCore/Tests/CraCoreTests/PickedTabsMenuTests.swift::aFolderAmongThePicksGetsArcsRows  62a28fb538ce
+#1972  Packages/CraCore/Tests/CraCoreTests/PickedTabsMenuTests.swift::shareTakesAPickedFolderWhole  249654fb2ff8
+#1972  Packages/CraCore/Tests/CraCoreTests/SidebarRowPicksTests.swift::aPickedRowsFillIsArcs  13f155b8db53
+#1972  Packages/CraCore/Tests/CraCoreTests/SidebarRowPicksTests.swift::aRangeStaysInItsSection  0b63febb1964
+#1972  Packages/CraCore/Tests/CraCoreTests/SidebarRowPicksTests.swift::aSecondShiftMovesTheEnd  0b7f588773ed
+#1972  Packages/CraCore/Tests/CraCoreTests/SidebarRowPicksTests.swift::actionsTakeAFoldersTabsWithIt  db5a0c33d987
+#1972  Packages/CraCore/Tests/CraCoreTests/SidebarRowPicksTests.swift::commandPicksAFolderWithTheOpenTab  bf378c230673
+#1972  Packages/CraCore/Tests/CraCoreTests/SidebarRowPicksTests.swift::modifiersPickAFolder  e441c76d07d6
+#1972  Packages/CraCore/Tests/CraCoreTests/SidebarRowPicksTests.swift::pickedRowsTakeArcsFillAndTheOpenTabStaysWhite  3fdae7e56554
+#1972  Packages/CraCore/Tests/CraCoreTests/SidebarRowPicksTests.swift::shiftRunsFromTheAnchor  e0cb9e09ca23
+#1972  Packages/CraCore/Tests/CraCoreTests/SidebarRowPicksTests.swift::shiftRunsFromTheOpenTabOverFolders  d71c9bad0c3b
+#1972  Packages/CraCore/Tests/CraCoreTests/SidebarRowPicksTests.swift::theAnchorsRunGoesFirst  eebed3561cba
+#1972  Tests/Scenarios/sidebar-pick-folders.scenario  e19ae8f4afd7

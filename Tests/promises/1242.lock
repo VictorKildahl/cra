@@ -1,0 +1,3 @@
+#1242  Packages/CraCore/Tests/CraCoreTests/MobileLaunchLinkTests.swift::aLinkFromAnotherAppDoesNotStartTheMicrophone  919f278ac643
+#1242  Packages/CraCore/Tests/CraCoreTests/MobileLaunchLinkTests.swift::crasOwnAppAndWidgetMayStartIt  92cac0c2db4b
+#1242  iOS/CraUITests/LaunchLinkTests.swift::testAVoiceLinkFromOutsideOnlyOpensSearch  1ef63a96f65b

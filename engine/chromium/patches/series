@@ -1,6 +1,5 @@
-# Cra's changes to Chrome's own code, applied in this order by apply.sh. Each comes from
-# scripts/cef-patches (the CEF engine's), without the parts that change CEF; a patch that isn't listed
-# here isn't ported yet (docs/chromium-engine.md, step 2).
+# Cra's changes to Chrome's own code, applied in this order by apply.sh. The first ones were ported from
+# Cra's CEF patches (removed in #1793), without the parts that changed CEF.
 auto-pip-tab-hidden.patch
 blocked-popups.patch
 extension-profiles.patch

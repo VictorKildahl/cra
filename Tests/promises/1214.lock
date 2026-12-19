@@ -1,0 +1,5 @@
+#1214  Packages/CraCore/Tests/CraCoreTests/SpaceStyleControlsTests.swift::noColourControlsLookEmptyAsArcs  4115d21c3458
+#1214  Packages/CraCore/Tests/CraCoreTests/SpaceStyleControlsTests.swift::noColourDisablesTheSliderAndTheDial  0b4abe842cd6
+#1214  Tests/Scenarios/theme-editor-no-colour-controls.scenario  35be6c35bc60
+#1214  Tests/Scenarios/theme-editor-no-colour-drag.scenario  1fe5d31c5358
+#1214  Tests/Scenarios/theme-editor-no-colour-look.scenario  c5e50e28ca4b

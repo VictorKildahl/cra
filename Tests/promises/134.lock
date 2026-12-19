@@ -1,0 +1,7 @@
+#134   Packages/CraCore/Tests/CraCoreTests/PictureInPictureGestureTests.swift::aClickThatDriftsMovesNothing  991f7abe07c1
+#134   Packages/CraCore/Tests/CraCoreTests/PictureInPictureGestureTests.swift::aCornerFollowsTheLongerWay  03176a7ecc35
+#134   Packages/CraCore/Tests/CraCoreTests/PictureInPictureGestureTests.swift::aDragStaysADrag  ffed99ac7e2c
+#134   Packages/CraCore/Tests/CraCoreTests/PictureInPictureGestureTests.swift::edgesAndCorners  23faf039367b
+#134   Packages/CraCore/Tests/CraCoreTests/PictureInPictureGestureTests.swift::resizeKeepsTheOppositeSideFixed  fba1f3cef683
+#134   Packages/CraCore/Tests/CraCoreTests/PictureInPictureGestureTests.swift::resizeStaysWithinTheLimits  a50c51c99293
+#134   Packages/CraCore/Tests/CraCoreTests/PictureInPictureGestureTests.swift::theMiddleMovesTheWindow  fd4ee818984b
