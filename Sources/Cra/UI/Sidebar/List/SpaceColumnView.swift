@@ -1801,6 +1801,14 @@ final class FavoritesEmptyCard: FavoritesDropTarget {
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
 
+    private func updateBorderPattern() {
+        let width = bounds.width - 1
+        let look = FavoritesEmptyCardDrop.Look(dragging: dragging, over: targeted)
+        border.lineDashPattern = look.dashedLine && width > 0
+            ? FavoritesEmptyCardDrop.borderPattern(width: width, height: Self.fillHeight - 1, radius: min(11.5, width / 2)).map { NSNumber(value: $0) }
+            : nil
+    }
+
     override func refresh() {
         guard let p = palette else { return }
         let dark = p.isDark
@@ -1813,7 +1821,7 @@ final class FavoritesEmptyCard: FavoritesDropTarget {
         let lighter = look.dimmed ? 0.32 : 0.14
         fill.fillColor = (dark ? NSColor.black.withAlphaComponent(look.dimmed ? 0 : 0.135) : NSColor.white.withAlphaComponent(lighter)).cgColor
         border.strokeColor = ink.withAlphaComponent(0.3).cgColor
-        border.lineDashPattern = look.dashedLine ? [5.5, 4.5] : nil
+        updateBorderPattern()
         content.alphaValue = look.dimmed ? 0.5 : 1
         close.isHidden = !look.showsClose
         // The space's colour as the card shows it: the star's on a dark theme, the badge's own on a light one.
@@ -1847,7 +1855,9 @@ final class FavoritesEmptyCard: FavoritesDropTarget {
         // Arc's line runs just outside the fill, but the card sits at the top of the space pager,
         // which clips its pages for swipes, so a line outside the fill loses its top edge. It runs
         // on the fill's outer point instead, 1 pt in from Arc's.
-        border.path = CGPath(roundedRect: card.insetBy(dx: 0.5, dy: 0.5), cornerWidth: 11.5, cornerHeight: 11.5, transform: nil)
+        let outline = card.insetBy(dx: 0.5, dy: 0.5)
+        border.path = CGPath(roundedRect: outline, cornerWidth: 11.5, cornerHeight: 11.5, transform: nil)
+        updateBorderPattern()
         // Arc's edge runs just inside its line, so here 1 pt further in than the line.
         edge.frame = card
         edgeLine.frame = edge.bounds
