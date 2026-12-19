@@ -1147,6 +1147,17 @@ extension AppDelegate {
                                    pressure: type == .leftMouseDown ? 1 : 0)
             }
             if let down = event(.leftMouseDown) { receiver.mouseDown(with: down) }
+            if dict["motion"] == "1", let layer = t.view.subviews.compactMap({ $0 as? NSImageView }).first?.layer {
+                let slides = layer.animation(forKey: "transform.translation.x") is CASpringAnimation
+                // The additive turn crosses zero when the glyph swings past its resting angle.
+                let animations = (layer.animationKeys() ?? []).compactMap { layer.animation(forKey: $0) }
+                let turnsPastRest = animations.contains { animation in
+                    guard let turn = animation as? CAKeyframeAnimation, turn.keyPath == "transform",
+                          let frames = turn.values as? [NSValue], let first = frames.first else { return false }
+                    return frames.contains { $0.caTransform3DValue.m12 * first.caTransform3DValue.m12 < -0.02 }
+                }
+                CraLog.note("button motion \(name): slideSpring=\(slides) turnPastRest=\(turnsPastRest) crossfade=\(animations.contains { $0 is CATransition })")
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                 // The glyph's ink on a line of its own (#1750: nearly opaque while held).
                 func ink() -> String {

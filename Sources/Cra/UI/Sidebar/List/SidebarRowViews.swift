@@ -245,9 +245,9 @@ extension NSImageView {
     }
 
     /// Arc's press on the refresh arrow (same capture): a quarter turn clockwise about the arrow's
-    /// circle while the button is down, back on release, 0.15 s ease-in-out each way. As in SwiftUI a
+    /// circle while the button is down, back on release. The sidebar springs past each endpoint. A
     /// turn is added on top of one still running, so a quick click only nudges the arrow.
-    func pressTurn(_ down: Bool) {
+    func pressTurn(_ down: Bool, spring: Spring? = nil) {
         guard let layer else { return }
         let to: CGFloat = down ? .pi / 2 : 0
         let from = layer.value(forKey: "turn") as? CGFloat ?? 0
@@ -265,14 +265,18 @@ extension NSImageView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.transform = turned(to)
-        if window != nil {
-            // Even steps of angle, eased as a whole: a single matrix tween would swing the pivot.
+        if window != nil, !ReduceMotion.isOn {
+            // Sample the angle so the pivot stays fixed, including during the sidebar spring's overshoot.
             let steps = 30
             let turn = CAKeyframeAnimation(keyPath: "transform")
-            turn.values = (0...steps).map { NSValue(caTransform3D: turned((from - to) * CGFloat(steps - $0) / CGFloat(steps))) }
+            turn.duration = spring?.settlingDuration ?? 0.15
+            turn.values = (0...steps).map { step in
+                let t = Double(step) / Double(steps)
+                let progress = spring?.value(target: 1.0, time: t * turn.duration) ?? t
+                return NSValue(caTransform3D: turned((from - to) * (1 - progress)))
+            }
             turn.isAdditive = true
-            turn.duration = 0.15
-            turn.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            turn.timingFunction = CAMediaTimingFunction(name: spring == nil ? .easeInEaseOut : .linear)
             turn.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil)
             layer.add(turn, forKey: "turn\(turn.beginTime)")
         }
@@ -345,6 +349,7 @@ final class SidebarGlyphButton: NSView {
     private var plusMark: CAShapeLayer?
     private var shownSymbol: String?
     /// Arc turns the refresh arrow while it is pressed (NSImageView.pressTurn).
+    private static let refreshPressSpring = Spring(response: 0.28, dampingRatio: 0.64)
     private var turnsOnPress = false
     /// Stroked instead of the image (SidebarSymbols.closeMark).
     private var mark: CAShapeLayer?
@@ -391,6 +396,7 @@ final class SidebarGlyphButton: NSView {
         layer?.cornerRadius = 7
         layer?.cornerCurve = .continuous
         pressFill = SidebarPressFill(in: self)
+        glyph.animations = [#keyPath(NSImageView.contentTintColor): CABasicAnimation()]
         glyph.image = SidebarSymbols.image(symbol, size: iconSize, weight: weight)
         shownSymbol = symbol
         glyph.imageScaling = .scaleNone
@@ -577,7 +583,7 @@ final class SidebarGlyphButton: NSView {
 
     /// Arc 1.170 draws these glyphs at roughly 26% black while the app is in the background; with
     /// the app active its header glyphs darken to ~59% black, disabled ones stay at ~24%.
-    private func refresh(hoverChanged: Bool = false) {
+    private func refresh(hoverChanged: Bool = false, animateInk: Bool = false) {
         let tint: NSColor
         if colors.isDark || ((mark != nil || rowGlyph) && active == nil) {
             // Arc's row ✕ is a touch brighter than its other glyphs (white 0.6 over the hover fill, 1x); on a light theme the
@@ -594,7 +600,14 @@ final class SidebarGlyphButton: NSView {
         let resting = self.tint ?? tint
         let ink = pressFill.pressed
             ? resting.withAlphaComponent(SidebarButtonPress.glyphOpacity(resting: resting.alphaComponent, pressed: true)) : resting
-        glyph.contentTintColor = ink
+        if animateInk {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = SidebarButtonPress.duration
+                glyph.animator().contentTintColor = ink
+            }
+        } else {
+            glyph.contentTintColor = ink
+        }
         plusMark?.strokeColor = ink.cgColor
         mark?.strokeColor = ink.cgColor
         separateMark?.fillColor = ink.cgColor
@@ -613,16 +626,20 @@ final class SidebarGlyphButton: NSView {
         guard on != pressFill.pressed else { return }
         pressFill.press(on, animated: animated && window != nil, scaling: scalesOnPress ? layer : nil)
         // The glyph's ink fades to its held tone and back over the fill's time.
-        if animated, window != nil, !ReduceMotion.isOn, let g = glyph.layer {
+        let animateInk = animated && window != nil && !ReduceMotion.isOn
+        // A crossfade would show two copies of a moving arrow. Animate its tint instead.
+        let movingGlyph = turnsOnPress || pressKind != .other
+        if animateInk, !movingGlyph, let g = glyph.layer {
             let fade = CATransition()
             fade.type = .fade
             fade.duration = SidebarButtonPress.duration
             g.add(fade, forKey: "pressInk")
         }
-        refresh()
+        refresh(animateInk: animateInk && movingGlyph)
         guard pressKind != .other, let g = glyph.layer else { return }
         nudged = on ? SidebarButtonPress.nudge(pressKind) : 0
-        SidebarPressFill.move(g, keyPath: "transform.translation.x", to: nudged, animated: animated && window != nil)
+        let spring = CASpringAnimation(perceptualDuration: 0.22, bounce: 0.17)
+        SidebarPressFill.move(g, keyPath: "transform.translation.x", to: nudged, animated: animated && window != nil, spring: spring)
     }
     /// How far the press moved the glyph (Refresh's turn moves its layer too, about the ring's centre).
     private var nudged = 0.0
@@ -763,19 +780,19 @@ final class SidebarGlyphButton: NSView {
             self.setPressed(false)
             f(self)
         } }) { return }
-        if turnsOnPress, enabled { glyph.pressTurn(true) }
+        if turnsOnPress, enabled { glyph.pressTurn(true, spring: Self.refreshPressSpring) }
     }
     override func mouseDragged(with event: NSEvent) {
         if repeatPress.dragged(event) { return }
         let inside = hitArea.contains(convert(event.locationInWindow, from: nil))
         // Dragged off, the fill grows back, as a release there does nothing (SidebarButtonPress.scale).
         setPressed(SidebarButtonPress.scale(pressed: true, inside: inside) != 1)
-        if turnsOnPress, enabled { glyph.pressTurn(inside) }
+        if turnsOnPress, enabled { glyph.pressTurn(inside, spring: Self.refreshPressSpring) }
     }
     override func mouseUp(with event: NSEvent) {
         if repeatPress.up(event) { return }
         setPressed(false)
-        if turnsOnPress { glyph.pressTurn(false) }
+        if turnsOnPress { glyph.pressTurn(false, spring: Self.refreshPressSpring) }
         if hold.up() { return }
         if enabled, hitArea.contains(convert(event.locationInWindow, from: nil)) { action() }
     }

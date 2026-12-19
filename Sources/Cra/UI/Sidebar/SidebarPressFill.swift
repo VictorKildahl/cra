@@ -60,23 +60,24 @@ final class SidebarPressFill {
     }
 
     /// Sets a transform's scale or translation, easing there from what shows now.
-    static func move(_ layer: CALayer, keyPath: String, to value: Double, animated: Bool) {
+    static func move(_ layer: CALayer, keyPath: String, to value: Double, animated: Bool, spring: CASpringAnimation? = nil) {
         let shown = (layer.presentation()?.value(forKeyPath: keyPath) as? NSNumber)?.doubleValue
             ?? (layer.value(forKeyPath: keyPath) as? NSNumber)?.doubleValue ?? value
-        animate(layer, keyPath: keyPath, from: NSNumber(value: shown), to: NSNumber(value: value), animated: animated)
+        animate(layer, keyPath: keyPath, from: NSNumber(value: shown), to: NSNumber(value: value), animated: animated, spring: spring)
     }
 
-    private static func animate(_ layer: CALayer, keyPath: String, from shown: NSObject, to value: NSObject, animated: Bool) {
+    private static func animate(_ layer: CALayer, keyPath: String, from shown: NSObject, to value: NSObject, animated: Bool, spring: CASpringAnimation? = nil) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.setValue(value, forKeyPath: keyPath)
         layer.removeAnimation(forKey: keyPath)
         if animated, !ReduceMotion.isOn, shown != value {
-            let a = CABasicAnimation(keyPath: keyPath)
+            let a = spring ?? CABasicAnimation()
+            a.keyPath = keyPath
             a.fromValue = shown
             a.toValue = value
-            a.duration = SidebarButtonPress.duration
-            a.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            a.duration = spring?.settlingDuration ?? SidebarButtonPress.duration
+            a.timingFunction = CAMediaTimingFunction(name: spring == nil ? .easeOut : .linear)
             layer.add(a, forKey: keyPath)
         }
         CATransaction.commit()
