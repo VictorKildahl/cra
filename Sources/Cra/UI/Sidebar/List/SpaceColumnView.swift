@@ -2692,7 +2692,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         rim.isHidden = (!m.selected || monochrome || (clear && art?.blurred != nil)) && !agentRim
         let glassOpacity = m.selected && !agentRim && !monochrome && !clear ? glassStyle?.opacity : nil
         // The glass sits at -0.5. Keep the colored outline beneath it and the agent mark above it.
-        rim.zPosition = glassOpacity == nil ? 5 : -0.75
+        rim.zPosition = glassOpacity == nil ? 5 : SidebarControlGlass.outlineZ
         updateInnerRim(glassOpacity: glassOpacity)
         updateClearSelection(art, on: clear && m.selected, ring: !agentRim, dark: dark)
         // Arc's soft shadow under the open tile (#1237), down whichever way the layer is flipped; under clear glass the
@@ -2910,7 +2910,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         accent.colors = rim.colors
         let glass = Float(glassOpacity)
         let visibleBacking = rim.opacity * (1 - glass)
-        accent.opacity = 0.52 * glass / (1 - visibleBacking)
+        accent.opacity = SidebarControlGlass.outlineAccent * glass / (1 - visibleBacking)
     }
 
     override func layout() {

@@ -101,6 +101,8 @@ protocol NowPlayingCard: NSView {
     func apply(_ m: NowPlayingCardModel)
     /// The stack opened or folded (the island swaps its rest row for the open card).
     func setOpened(_ open: Bool, animated: Bool)
+    /// Only playback cards that fit in the open tray need a glass surface.
+    func setControlGlass(visible: Bool, opacity: CGFloat?)
     /// Moves the progress row on while the card is open.
     func tick(now: TimeInterval)
     var debugReadout: String { get }
@@ -114,6 +116,7 @@ extension NowPlayingCard {
 
 extension NowPlayingCard {
     func setOpened(_ open: Bool, animated: Bool) {}
+    func setControlGlass(visible: Bool, opacity: CGFloat?) {}
     func tick(now: TimeInterval) {}
     var debugReadout: String { "arc h=\(Int(frame.height.rounded()))" }
 }
@@ -208,6 +211,13 @@ final class NowPlayingTrayView: NSView {
     /// tab can have a playing card too.
     private var agentKeys: [UUID: UUID] = [:]
     private var expanded = false
+    var sidebarVisible = false {
+        didSet { if expanded && sidebarVisible != oldValue { refreshControlGlass() } }
+    }
+    /// The opacity slider changes only the material, leaving the cards' palette alone.
+    var controlOpacity: CGFloat? {
+        didSet { if controlOpacity != oldValue { refreshControlGlass() } }
+    }
     /// Arc's cards or the island (Settings ▸ Tabs ▸ "Player with artwork", Discussion #761).
     private(set) var style: NowPlayingStyle = .arc
     private var layoutStyle: NowPlayingTrayLayout { style == .island ? NowPlayingIslandMetrics.tray : NowPlayingMetrics.tray }
@@ -545,7 +555,10 @@ final class NowPlayingTrayView: NSView {
         }
         // The front card on top. Cards behind it show only their edge, and their buttons must not
         // take the hover meant for the front card's (tracking areas don't know what covers them).
-        for (card, _, _) in frames.reversed() { addSubview(card, positioned: .above, relativeTo: nil) }
+        for (card, _, alpha) in frames.reversed() {
+            card.setControlGlass(visible: expanded && sidebarVisible && alpha > 0, opacity: controlOpacity)
+            addSubview(card, positioned: .above, relativeTo: nil)
+        }
         let front = frames.first?.0
         let second = frames.count > 1 ? frames[1].0 : nil
         let hideBehind = { [expanded] in
@@ -578,6 +591,12 @@ final class NowPlayingTrayView: NSView {
     override func layout() {
         super.layout()
         place(animated: false)
+    }
+
+    private func refreshControlGlass() {
+        for card in cards.values {
+            card.setControlGlass(visible: expanded && sidebarVisible && card.alphaValue > 0, opacity: controlOpacity)
+        }
     }
 
     // MARK: Hover
@@ -849,6 +868,10 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
             b.tint = on ? colors.foreground : colors.disabled
             b.setHelp(on ? help : "")
         }
+    }
+
+    func setControlGlass(visible: Bool, opacity: CGFloat?) {
+        fill.setControlGlass(visible: visible && model?.call == nil, opacity: opacity)
     }
 
     func apply(_ m: NowPlayingCardModel) {
