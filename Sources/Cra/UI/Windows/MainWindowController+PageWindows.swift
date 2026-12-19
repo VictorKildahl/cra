@@ -1375,11 +1375,14 @@ extension MainWindowController {
     /// Arc's Peek card (screen coordinates).
     func peekFrame() -> NSRect { window?.convertToScreen(PeekLayout.card(in: peekAreaInWindow())) ?? .zero }
 
-    /// Close, Expand and Add To Split beside the card, top first (screen coordinates).
+    /// Close, Expand and Add To Split beside the card, top first (screen coordinates), on the side Settings ▸ Links says.
     func peekButtonFrames() -> [NSRect] {
         guard let window else { return [] }
-        return PeekLayout.buttons(beside: PeekLayout.card(in: peekAreaInWindow())).map { window.convertToScreen($0) }
+        return PeekLayout.buttons(beside: PeekLayout.card(in: peekAreaInWindow()), side: peekButtonsSide)
+            .map { window.convertToScreen($0) }
     }
+
+    var peekButtonsSide: SidebarSide { store.settings.peekButtonsSide }
 
     /// The link a Peek opens from (GitHub #204): Arc grows the card out of it and closes it back in.
     /// The link under the pointer in `tabID`'s page, else the page's focused link, found by

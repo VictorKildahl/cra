@@ -1183,6 +1183,9 @@ public struct AppSettings: Codable, Equatable {
     }
     /// GitHub #464, not in Arc: the sidebar docks on the window's right (SidebarSide). Left is Arc's.
     public var sidebarSide: SidebarSide = .left
+    /// Not in Arc: Close, Expand and Add to Split sit left of a Peek's card, near the window's traffic lights
+    /// (PeekLayout.buttons). Right is Arc's.
+    public var peekButtonsSide: SidebarSide = .right
     /// GitHub #91, Settings ▸ Performance: Cra records its own performance on this Mac (stalls,
     /// CPU and memory per process, tab timings) for Help ▸ Export Diagnostics. On by default in
     /// early releases; nothing leaves the Mac. Changing the default needs no migration.
@@ -1652,6 +1655,7 @@ extension AppSettings {
         readerWidth = (try? c.decodeIfPresent(ReaderSettings.Width.self, forKey: .readerWidth)) ?? .medium
         readerTheme = (try? c.decodeIfPresent(ReaderSettings.Theme.self, forKey: .readerTheme)) ?? .automatic
         sidebarSide = (try? c.decodeIfPresent(SidebarSide.self, forKey: .sidebarSide)) ?? .left
+        peekButtonsSide = (try? c.decodeIfPresent(SidebarSide.self, forKey: .peekButtonsSide)) ?? .right
         perfRecording = try c.decodeIfPresent(Bool.self, forKey: .perfRecording) ?? Self.perfRecordingDefault
         perfHidesSiteNames = try c.decodeIfPresent(Bool.self, forKey: .perfHidesSiteNames) ?? false
         tidyTabs = try c.decodeIfPresent(Bool.self, forKey: .tidyTabs) ?? true

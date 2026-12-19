@@ -1,0 +1,20 @@
+# Settings ▸ Links ▸ "Show Peek buttons on the left" (not in Arc): Close, Expand and Add to Split sit in a column left
+# of the Peek's card, by the window's traffic lights, instead of right of it as in Arc, and Close still closes it.
+budget rss=1200 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "peekInEveryTab": true, "peekButtonsSide": "left"}
+cra://open?url=${PAGE}?n=under
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek'))","userGesture":true}
+expect-log peek: from
+wait 2
+cra://debug?peekButtons=open
+expect-log peek buttons open: left$
+cra://debug?peekClose=closed&attempt=closeButton
+expect-log peek close closed: open=0
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek2'))","userGesture":true}
+wait 2
+cra://debug?peekButtons=again
+expect-log peek buttons again: left$
+reject-log fault:

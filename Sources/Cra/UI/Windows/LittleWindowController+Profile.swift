@@ -497,7 +497,7 @@ extension LittleWindowController {
         window.alphaValue = 0
         controls?.alphaValue = 0
         window.setFrame(parent.peekFrame(), display: false)
-        controls?.place(parent.peekButtonFrames(), theme: parent.focusedSpace.theme)
+        controls?.place(parent.peekButtonFrames(), side: parent.peekButtonsSide, theme: parent.focusedSpace.theme)
         shell.layoutSubtreeIfNeeded()
         closingPeek = false
         openingPeek = true

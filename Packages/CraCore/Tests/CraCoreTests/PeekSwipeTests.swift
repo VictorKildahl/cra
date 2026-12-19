@@ -54,6 +54,19 @@ struct PeekSwipeTests {
         #expect(PeekSwipe.column(Self.column, card: Self.card, at: 0) == Self.column)
     }
 
+    /// Buttons left of the card (Settings ▸ Links, not in Arc) keep their gap to the card's left edge as it shrinks
+    /// away from them or grows toward them, unscaled, their top with the card's top.
+    @Test func buttonsLeftOfTheCardKeepBesideIt() {
+        let column = PeekLayout.column(beside: Self.card, side: .left)
+        for progress in [0.5, 1, -1] {
+            let card = PeekSwipe.card(Self.card, at: progress)
+            let c = PeekSwipe.column(column, card: Self.card, at: progress)
+            #expect(c.size == column.size)
+            #expect(abs(card.minX - c.maxX - PeekLayout.buttonGap) < 0.001)
+            #expect(abs(card.maxY - c.maxY - (Self.card.maxY - column.maxY)) < 0.001)
+        }
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/944")) func onlyFingersToTheRightTakeHold() {
         // "Starting to swipe from right to left initially does nothing", nor does it later in the same swipe.
         var left = Self.swipe([-4, -4, -4, 20, 40, 60])

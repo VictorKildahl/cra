@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import CraCore
 import Testing
 
@@ -21,6 +22,43 @@ struct PeekLayoutTests {
         #expect(buttons.allSatisfy { $0.minX == 1603 && $0.size == PeekLayout.buttonSize })
         #expect(zip(topsFromWindowTop, [19.0, 63, 106]).allSatisfy { abs($0 - $1) <= 0.5 })
         #expect(PeekLayout.column(beside: card) == CGRect(x: 1603, y: buttons[2].minY, width: 34, height: buttons[0].maxY - buttons[2].minY))
+    }
+
+    /// Settings ▸ Links ▸ "Show Peek buttons on the left" (not in Arc): the same column, Close on top, as far left of
+    /// the card as Arc's is right of it, near the window's traffic lights. Right stays the default.
+    @Test func buttonsCanSitLeftOfTheCard() {
+        let card = PeekLayout.card(in: PeekLayout.area(window: Self.window, contentMinX: 347))
+        let right = PeekLayout.buttons(beside: card)
+        let left = PeekLayout.buttons(beside: card, side: .left)
+        #expect(PeekLayout.buttons(beside: card, side: .right) == right)
+        #expect(left.allSatisfy { $0.maxX == card.minX - PeekLayout.buttonGap && $0.size == PeekLayout.buttonSize })
+        #expect(left.map(\.minY) == right.map(\.minY))
+        #expect(PeekLayout.column(beside: card, side: .left) == left.reduce(CGRect.null) { $0.union($1) })
+        #expect(AppSettings().peekButtonsSide == .right)
+    }
+
+    /// The choice is kept in settings.json; a file from before it, or with a value this Cra doesn't know, is right.
+    @Test func buttonsSideIsKeptInSettingsJSON() throws {
+        let old = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"autoHidePeekToolbar": true}"#.utf8))
+        #expect(old.peekButtonsSide == .right)
+        let odd = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"peekButtonsSide": "top"}"#.utf8))
+        #expect(odd.peekButtonsSide == .right)
+        var settings = AppSettings()
+        settings.peekButtonsSide = .left
+        let saved = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(saved.peekButtonsSide == .left)
+    }
+
+    /// Growing and closing, a column left of the card rides its top-left corner as Arc's rides the top-right.
+    @Test func leftColumnRidesTheOtherCorner() {
+        let card = PeekLayout.card(in: PeekLayout.area(window: Self.window, contentMinX: 347))
+        let column = PeekLayout.column(beside: card, side: .left)
+        #expect(PeekLayout.column(column, card: card, frame: card) == column)
+        let half = CGRect(x: 600, y: 300, width: card.width / 2, height: 400)
+        let c = PeekLayout.column(column, card: card, frame: half)
+        #expect(abs(c.width - column.width / 2) < 0.001)
+        #expect(abs(half.maxY - c.maxY - PeekLayout.buttonTop) < 0.5)
+        #expect(abs(half.minX - c.maxX - PeekLayout.buttonGap / 2) < 0.001)
     }
 
     @Test func clicksNearTheEdgeResizeLikeArc() {

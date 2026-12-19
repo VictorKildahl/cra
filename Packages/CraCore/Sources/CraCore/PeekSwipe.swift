@@ -139,9 +139,11 @@ public struct PeekSwipe: Sendable {
     }
 
     /// Where the button `column` beside `card` (both resting frames, y up) is at `progress`: the same size,
-    /// moving against the card sideways, its top with the card's top.
+    /// moving against the card sideways, its top with the card's top. A column left of the card (not in Arc) keeps
+    /// its gap to the card's left edge instead: moving against the card, it would be left behind as the card slides right.
     public static func column(_ column: CGRect, card: CGRect, at progress: Double) -> CGRect {
         let moved = Self.card(card, at: progress)
+        if column.maxX <= card.minX { return column.offsetBy(dx: moved.minX - card.minX, dy: moved.maxY - card.maxY) }
         let dw = moved.width - card.width
         let dx = dw * (dw < 0 ? columnShrinkShift : columnGrowShift)
         return column.offsetBy(dx: dx, dy: moved.maxY - card.maxY)

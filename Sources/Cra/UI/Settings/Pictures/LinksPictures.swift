@@ -218,6 +218,21 @@ extension SettingsArt {
         }
     }
 
+    /// A Peek with its three round buttons in a column left of the card.
+    static var peekButtonsOnLeft: some View {
+        let t = ArtTint.rose
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t)
+                .overlay(Color.black.opacity(0.22).clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous)))
+                .at(9, 5)
+            ArtPeek(tint: t, width: 36, height: 34).at(36, 13)
+            VStack(spacing: 2.5) {
+                ForEach(0..<3, id: \.self) { _ in Circle().fill(Color.white).frame(width: 5, height: 5) }
+            }
+            .artLift(1).at(29, 14)
+        }
+    }
+
     /// The link's new tab comes to the front.
     static var switchToLinksInNewTabs: some View {
         let t = ArtTint.peach
