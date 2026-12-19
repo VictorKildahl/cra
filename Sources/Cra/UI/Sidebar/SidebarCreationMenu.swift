@@ -74,12 +74,9 @@ protocol ArcMenuContent: NSView {
 /// ArcMenu's open and close: from 95 % about the tail's tip, 100 ms scale and 50 ms fade in, 70 ms out.
 @MainActor
 enum ArcMenuMotion {
-    /// `tip` is the tail's tip in the (flipped) view's coordinates.
+    /// `tip` is the pivot for the layer transform.
     static func animate(_ view: NSView, tip: CGPoint, opening: Bool, delegate: CAAnimationDelegate?) {
         guard let layer = view.layer else { return }
-        // Each menu fills a borderless window. Its transform is applied in the window’s
-        // upward-growing coordinates, while the menu draws its tail in a flipped view.
-        let tip = view.convert(tip, to: nil)
         let x = tip.x - view.bounds.width * layer.anchorPoint.x
         let y = tip.y - view.bounds.height * layer.anchorPoint.y
         var small = CATransform3DMakeTranslation(x, y, 0)
@@ -306,7 +303,9 @@ final class SidebarCreationMenuView: NSView, ArcMenuContent {
     override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
 
     func animate(opening: Bool, delegate: CAAnimationDelegate? = nil) {
-        ArcMenuMotion.animate(self, tip: CGPoint(x: arrowX, y: bounds.height), opening: opening, delegate: delegate)
+        // The drawing is flipped, but the window applies the scale in upward-growing coordinates.
+        let tip = convert(CGPoint(x: arrowX, y: bounds.maxY), to: nil)
+        ArcMenuMotion.animate(self, tip: tip, opening: opening, delegate: delegate)
     }
 
     private func rowRect(_ index: Int) -> NSRect {

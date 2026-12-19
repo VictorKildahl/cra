@@ -80,7 +80,7 @@ enum BackForwardMenuViewTests {
         }
         expect(scale.duration == 0.1 && fade.duration == 0.05, "Arc's ArcMenu timings")
         let small = (scale.fromValue as! NSValue).caTransform3DValue
-        let tip = CGPoint(x: shown.arrowX - layer.bounds.width * layer.anchorPoint.x, y: shown.bounds.height - 6 - layer.bounds.height * layer.anchorPoint.y)
+        let tip = CGPoint(x: shown.arrowX - layer.bounds.width * layer.anchorPoint.x, y: 6 - layer.bounds.height * layer.anchorPoint.y)
         expect(abs(tip.x * small.m11 + small.m41 - tip.x) < 0.00001 && abs(tip.y * small.m22 + small.m42 - tip.y) < 0.00001,
                "the menu grows from its tail's tip, at the top")
         let onAnchor = anchor.convert(NSPoint(x: 16, y: 16), to: nil)
