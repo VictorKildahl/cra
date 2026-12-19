@@ -467,11 +467,12 @@ final class ShellView: NSView {
     }
 
     /// The window is opaque where nothing behind it shows through (WindowOpacity), so macOS stops compositing what's
-    /// behind it. Runs once the backdrop is drawn: an inactive or Reduce transparency window draws a flat fill.
+    /// behind it. Runs once the backdrop is drawn: an inactive or Reduce transparency window draws a flat fill, and a
+    /// full-screen one has nothing behind it.
     private func refreshSpaceWindowBackground() {
         let swiping = swipedBackdrop != nil
         let opaque = WindowOpacity.opaque(backdrop: drawnBackdrop, swiping: swiping,
-                                          hasSolidBackground: spaceWindowBackground != nil)
+                                          hasSolidBackground: spaceWindowBackground != nil, fullScreen: windowFullscreen)
         // The flat fill is the black dim under the lift, so without a theme colour the window is backed in black.
         let color = swiping ? nil : spaceWindowBackground ?? (opaque ? .black : nil)
         if window?.isOpaque != opaque {
