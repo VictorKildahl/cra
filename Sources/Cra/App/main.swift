@@ -116,6 +116,9 @@ MainActor.assumeIsolated {
     let locale = ChromiumLocale.pick(available: framework.flatMap { Bundle(url: $0) }?.localizations ?? [],
                                      preferredLanguages: Locale.preferredLanguages)
     CraLog.note("chromium locale: \(locale ?? "en-US (default)") for \(Locale.preferredLanguages.prefix(3).joined(separator: ","))")
+    // macOS's own parts of Cra (open and save panels, the menu items it adds) take the bundle's language: one of
+    // Chromium's, which Info.plist declares as Arc's bundle does (#2077, bundle-language scenario).
+    CraLog.note("bundle language: \(Bundle.main.preferredLocalizations.first ?? "-")")
     let useChromeStyle = ProcessInfo.processInfo.environment["CRA_CHROME_STYLE"] == "1"
     // Freed last, right before the pipe is made (as runMessageLoop starts).
     let freed = DevToolsPipeDescriptors.release()
