@@ -2,8 +2,8 @@ import AppKit
 
 /// Arc's feedback at the sidebar's right edge for a swipe past the last space (NewSpaceSwipe,
 /// Arc's `EdgeFeedbackView`): a strip that clips a "+" disc coming in from past the edge and a soft
-/// bulge of the sidebar's ink behind it. Both ride one spring toward how far the list has
-/// overscrolled; the disc's ring follows the overscroll itself. It takes no clicks and is hidden at rest.
+/// bulge of the sidebar's ink behind it. The disc and ring stay in step with the list while
+/// the fingers pull and while the list settles back.
 @MainActor
 final class NewSpacePlusView: NSView {
     private let bulge = CAGradientLayer()
@@ -11,11 +11,11 @@ final class NewSpacePlusView: NSView {
     private let fill = CAShapeLayer()
     private let ring = CAShapeLayer()
     private let plus = CAShapeLayer()
-    private var spring = NewSpaceSwipe.Spring()
-    private var target: CGFloat = 0
+    private var overscroll: CGFloat = 0
+    private var releaseOffset: (() -> CGFloat)?
     private var link: CADisplayLink?
-    private var lastStep: CFTimeInterval = 0
     private var activated = false
+    private static let creationExit = "creationExit"
     var isDark = true { didSet { if isDark != oldValue { applyLook(animated: false) } } }
     /// The sidebar's text colour, which the bulge is a wash of.
     var ink: NSColor = .white { didSet { applyInk() } }
@@ -74,54 +74,81 @@ final class NewSpacePlusView: NSView {
         place()
     }
 
-    /// The list is `overscroll` points past the last space; 0 once the fingers lift.
     func show(overscroll: CGFloat) {
-        target = NewSpaceSwipe.shown(overscroll: overscroll)
+        stopFollowing()
+        layer?.removeAnimation(forKey: Self.creationExit)
+        update(overscroll: overscroll)
+    }
+
+    private func stopFollowing() {
+        link?.invalidate()
+        link = nil
+        releaseOffset = nil
+    }
+
+    /// Once the fingers lift, read the displacement of the list's existing settle spring.
+    func settle(following offset: @escaping () -> CGFloat) {
+        guard window != nil, !isHidden else { return show(overscroll: 0) }
+        releaseOffset = offset
+        guard link == nil else { return }
+        let link = displayLink(target: self, selector: #selector(step))
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    /// Once the ring has committed, the new page can hold the main thread while it is built.
+    /// Send the disc's exit to Core Animation so it can leave as the new page arrives.
+    func finishForCreation() {
+        guard !isHidden, let layer else { return }
+        stopFollowing()
+        let slide = CABasicAnimation(keyPath: "sublayerTransform.translation.x")
+        slide.fromValue = 0
+        slide.toValue = bounds.width
+        slide.duration = 0.1
+        slide.timingFunction = CAMediaTimingFunction(name: .easeIn)
+        slide.fillMode = .forwards
+        slide.isRemovedOnCompletion = false
         CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        ring.strokeEnd = NewSpaceSwipe.progress(overscroll: overscroll)
+        CATransaction.setCompletionBlock { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.layer?.animation(forKey: Self.creationExit) != nil else { return }
+                self.show(overscroll: 0)
+            }
+        }
+        layer.add(slide, forKey: Self.creationExit)
         CATransaction.commit()
+    }
+
+    @objc private func step() {
+        let offset = releaseOffset?() ?? 0
+        if offset > 0 { update(overscroll: offset) } else { show(overscroll: 0) }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil, link != nil { show(overscroll: 0) }
+    }
+
+    private func update(overscroll: CGFloat) {
+        self.overscroll = overscroll
+        isHidden = overscroll == 0
+        place()
         let on = NewSpaceSwipe.isActivated(overscroll: overscroll)
         if on != activated {
             activated = on
             applyLook(animated: true)
             if on { pop() }
         }
-        guard !spring.isSettled(on: Double(target)) else { return }
-        isHidden = false
-        guard window != nil else { return settleNow() }
-        if link == nil {
-            lastStep = CACurrentMediaTime()
-            let l = displayLink(target: self, selector: #selector(step))
-            l.add(to: .main, forMode: .common)
-            link = l
-        }
-    }
-
-    @objc private func step(_ link: CADisplayLink) {
-        let now = link.targetTimestamp
-        // A frame that came late moves the spring by no more than a few frames' worth.
-        spring.advance(toward: Double(target), by: min(max(now - lastStep, 0), 0.05))
-        lastStep = now
-        if spring.isSettled(on: Double(target)) { settleNow() } else { place() }
-    }
-
-    /// The spring at rest where it is headed: the end of its run, and a scenario's reading.
-    func settleNow() {
-        spring = NewSpaceSwipe.Spring(value: Double(target))
-        link?.invalidate()
-        link = nil
-        place()
-        isHidden = target == 0
     }
 
     private func place() {
-        let v = CGFloat(spring.value)
+        let v = NewSpaceSwipe.shown(overscroll: overscroll)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let f = NewSpaceSwipe.discFrame(shown: v, strip: bounds.size)
         disc.position = CGPoint(x: f.midX, y: f.midY)
         disc.opacity = Float(NewSpaceSwipe.discAlpha(shown: v))
+        ring.strokeEnd = NewSpaceSwipe.progress(overscroll: overscroll)
         bulge.frame = NewSpaceSwipe.bulgeFrame(shown: v, strip: bounds.size)
         bulge.opacity = Float(NewSpaceSwipe.bulgeOpacity(shown: v))
         CATransaction.commit()
@@ -141,6 +168,7 @@ final class NewSpacePlusView: NSView {
         if animated { CATransaction.setAnimationDuration(0.12) } else { CATransaction.setDisableActions(true) }
         fill.fillColor = Self.color(look.fill)
         ring.strokeColor = Self.color(look.ring)
+        ring.opacity = activated ? 0 : 1
         plus.strokeColor = Self.color(look.plus)
         CATransaction.commit()
     }
@@ -163,7 +191,8 @@ final class NewSpacePlusView: NSView {
     /// What it shows now, for the scenarios.
     var debugLine: String {
         func n(_ x: CGFloat) -> String { String(format: "%.1f", Double(x)) }
-        return "shown=\(String(format: "%.2f", spring.value)) disc=\(n(disc.position.x - NewSpaceSwipe.disc / 2))"
+        let shown = NewSpaceSwipe.shown(overscroll: overscroll)
+        return "shown=\(String(format: "%.2f", Double(shown))) disc=\(n(disc.position.x - NewSpaceSwipe.disc / 2))"
             + " ring=\(String(format: "%.2f", Double(ring.strokeEnd))) activated=\(activated ? 1 : 0)"
             + " bulge=\(n(bulge.frame.minX)),\(n(bulge.frame.width)) hidden=\(isHidden ? 1 : 0)"
     }

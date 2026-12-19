@@ -1174,7 +1174,10 @@ extension MainWindowController {
         swipeTravel += dx
         swipeSamples.append((time, dx))
         swipeSamples.removeAll { time - $0.time > 0.08 }
-        if swipeSpent || trackLibrarySwipe() { return }
+        if swipeSpent || trackLibrarySwipe() {
+            setNewSpacePull(0)
+            return
+        }
         let index = CGFloat(swipeSpaces.index)
         let first = -index, last = CGFloat(swipeSpaces.count - 1) - index
         // Content follows the fingers at Arc's pace, half a point a point (SpaceSwipeLanding.tracking, #1700).
@@ -1219,9 +1222,11 @@ extension MainWindowController {
         let creates = NewSpaceSwipe.createsOnLift(fullFor: fullFor)
         let outcome = creates ? "New Space opens" : fullFor != nil ? "the ring was full too briefly" : "nothing"
         CraLog.note("new space pull: lifted \(String(format: "%.1f", Double(overscroll))) pt out, \(outcome)")
-        // The "+" and the column spring back first: the sheet's own opening work would hold them
-        // where the fingers left them.
-        if creates { beginSpaceCreation() }
+        if creates {
+            (shell.sidebarHost as? SidebarView)?.finishNewSpacePull()
+            CATransaction.flush()
+            beginSpaceCreation()
+        }
     }
 
     // MARK: Create a Space, in the sidebar (SpaceCreationDraft)
@@ -1417,13 +1422,16 @@ extension MainWindowController {
             CraLog.note("new space plus: \(String(format: "%.1f", Double(sidebarUI.newSpacePull))) pt out, column=\(String(format: "%.1f", abs(Double(column)))) \(line)")
         }
         if lift {
-            liftNewSpacePull()
             sidebarUI.spaceSwipe = 0
+            liftNewSpacePull()
+            let line = (shell.sidebarHost as? SidebarView)?.debugNewSpacePlus ?? "none"
+            CraLog.note("new space plus on lift: \(line)")
         }
     }
 
     private func endSpaceSwipe() {
-        liftNewSpacePull()
+        // The feedback follows the pager's visible offset once its settle starts.
+        defer { liftNewSpacePull() }
         HitchMonitor.mark("swipe-lift")
         swipeTracking = false
         // The legacy knob the swipe hid comes back once the pages settle, whoever ended the swipe (#1319).
@@ -1461,7 +1469,7 @@ extension MainWindowController {
                 sidebarUI.spaceSwipe = pages - CGFloat(step)
             }
         }
-        // A fully held drag already wrote zero when it rebased to the new Space.
+        // The rebase may already have written zero.
         if step == 0 || sidebarUI.spaceSwipe != 0 { sidebarUI.spaceSwipe = 0 }
         // The strip's and the tint's springs reach the render server now, before the new space's tab is shown:
         // that can hold the main thread for several frames, and a settle that waited for it stood still (#1069).

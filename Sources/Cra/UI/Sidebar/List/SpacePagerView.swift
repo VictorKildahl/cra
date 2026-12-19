@@ -138,6 +138,9 @@ final class SpacePagerView: NSView {
         return shown.position.x - layer.position.x
     }
 
+    /// The remaining pull past the last space while the column springs back.
+    var newSpaceReleaseOffset: CGFloat { max(0, -settleOffset) }
+
     /// The page currently on screen, including a partially completed spring.
     private var presentedPage: CGFloat? {
         placedWidth > 0 ? -(strip.frame.minX + settleOffset) / placedWidth : nil
