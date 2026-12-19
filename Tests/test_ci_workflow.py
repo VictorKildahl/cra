@@ -114,6 +114,33 @@ class PullRequestChecksTests(unittest.TestCase):
     def test_no_scenario_lists_nothing(self):
         self.assertEqual(outputs("Sources/Cra/UI/PaneToolbarView.swift")["scenarios"], "")
 
+    def test_code_with_mapped_scenarios_runs_them(self):
+        # #2120 (19 Dec 2026) moved the bundled block lists to declarativeNetRequest with CI green: no scenario changed,
+        # so none ran, and blocked-frame-collapses failed 2 runs in 4 here (an ad frame loaded before the rules applied).
+        out = outputs("Sources/Cra/Services/BlockLists.swift")
+        self.assertIn("blocked-frame-collapses", out["scenarios"].split(","))
+        self.assertIn("blocked-request-fails", out["scenarios"].split(","))
+
+    def test_mapped_and_changed_scenarios_are_listed_once(self):
+        out = outputs("Tests/Scenarios/blocked-request-fails.scenario", "Sources/Cra/Services/BlockLists.swift",
+                      "Tests/Scenarios/zap-ad-frame.scenario")
+        names = out["scenarios"].split(",")
+        self.assertEqual(names[:2], ["blocked-request-fails", "zap-ad-frame"], "the changed ones first")
+        self.assertEqual(len(names), len(set(names)))
+        self.assertIn("blocked-frame-collapses", names)
+
+    def test_the_map_names_real_scenarios_and_valid_paths(self):
+        rows = [line.split("\t") for line in (ROOT / "Tests/scenario-paths.tsv").read_text().splitlines()
+                if line.strip() and not line.startswith("#")]
+        self.assertTrue(rows)
+        for row in rows:
+            with self.subTest(row=row):
+                self.assertEqual(len(row), 2, "a path pattern, a tab, then scenario names joined by commas")
+                re.compile(row[0])
+                for name in row[1].split(","):
+                    self.assertRegex(name, r"^[A-Za-z0-9._-]+$")
+                    self.assertTrue((ROOT / f"Tests/Scenarios/{name}.scenario").is_file(), name)
+
     def test_mcp_code_runs_the_mcp_suites(self):
         for path in ("Sources/Cra/Services/MCPServer.swift", "Sources/Cra/Services/MCPPage.swift",
                      "Packages/CraCore/Sources/CraCore/MCPPeerCache.swift", "Sources/CraCLI/main.c", "Tests/mcp_cli.py"):
