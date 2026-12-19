@@ -4,6 +4,8 @@
 # launcher's own process: lsappinfo lists it as a Foreground app) and no browser window comes up with it.
 requires screen
 home
+budget perfcpu=0.2   # the recorder that counts is the relaunched Cra's, which records for a few seconds, so its
+                     # start-up sampling weighs more: 0.119 to 0.138 % measured with the same steps
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
 cra://open?url=${ORIGIN}/webapp/index.html
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)

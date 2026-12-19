@@ -6,5 +6,5 @@
 #2072  Packages/CraCore/Tests/CraCoreTests/WebAppLaunchTests.swift::everyOtherStartShowsTheWindows  a6efdb02d44d
 #2072  Packages/CraCore/Tests/CraCoreTests/WebAppLaunchTests.swift::theDefaultFolderAndAnOwnFolderStayAsTheyAre  2f4616ae658b
 #2072  Packages/CraCore/Tests/CraCoreTests/WebAppLaunchTests.swift::theDefaultFolderThroughASymbolicLinkIsStillTheDefault  6e09c8083f90
-#2072  Tests/Scenarios/web-app-launch-app-window.scenario  971957f3f437
-#2072  Tests/Scenarios/web-app-launch-no-browser-window.scenario  fedd9cde91b6
+#2072  Tests/Scenarios/web-app-launch-app-window.scenario  d36efd56d360
+#2072  Tests/Scenarios/web-app-launch-no-browser-window.scenario  510ee6bf8c00

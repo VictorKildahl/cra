@@ -5,6 +5,8 @@
 # the app's and came to the front; Safari's and Chrome's web apps open only the app's window. Cra started that way keeps
 # its browser windows back, and they come up when Cra itself is asked for (its Dock icon: the reopen event).
 home
+budget perfcpu=0.2   # the recorder that counts is the relaunched Cra's, which records for a few seconds, so its
+                     # start-up sampling weighs more: 0.119 to 0.138 % measured with the same steps
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
 cra://open?url=${ORIGIN}/webapp/index.html
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
