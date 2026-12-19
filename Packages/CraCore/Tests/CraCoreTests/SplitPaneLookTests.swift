@@ -1,4 +1,5 @@
 import CraCore
+import Foundation
 import Testing
 
 /// The space between split panes, as Arc 1.177 draws it: the gap follows the page margin (#1521), the
@@ -52,5 +53,24 @@ struct SplitPaneLookTests {
     ])
     func noGlowElsewhere(panes: Int, focused: Bool, fullscreen: Bool, dark: Bool) {
         #expect(SplitPaneLook.glow(panes: panes, focused: focused, fullscreen: fullscreen, darkSpace: dark) == nil)
+    }
+}
+
+/// Settings ▸ Tabs ▸ Views ▸ Split View ▸ "Glow around the focused pane": on by default, as #1522 shipped it; off, the
+/// focused pane of a split on a dark space has its ring alone.
+struct SplitFocusGlowSettingTests {
+    @Test func offLeavesTheFocusedPaneWithoutAGlow() {
+        #expect(SplitPaneLook.glow(panes: 2, focused: true, fullscreen: false, darkSpace: true, enabled: false) == nil)
+        #expect(SplitPaneLook.glow(panes: 2, focused: true, fullscreen: false, darkSpace: true, enabled: true) == SplitPaneLook.darkGlow)
+    }
+
+    /// On for a new Mac and for settings saved before the switch; off is saved and read back.
+    @Test func onByDefaultAndOffIsKept() throws {
+        #expect(AppSettings().splitFocusGlow)
+        #expect(try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8)).splitFocusGlow)
+        var off = AppSettings()
+        off.splitFocusGlow = false
+        let back = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(off))
+        #expect(!back.splitFocusGlow)
     }
 }

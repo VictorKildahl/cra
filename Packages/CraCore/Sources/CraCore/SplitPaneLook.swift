@@ -39,8 +39,9 @@ public enum SplitPaneLook {
     public static let darkGlow = Glow(white: 1, alpha: 0.5, sigma: 8)
 
     /// The glow a card shows: the focused one of several panes on a dark space, not a page in full screen
-    /// (it has no card). Arc rings the same card (TabSharing.paneRing); the glow is around the ring.
-    public static func glow(panes: Int, focused: Bool, fullscreen: Bool, darkSpace: Bool) -> Glow? {
-        panes > 1 && focused && !fullscreen && darkSpace ? darkGlow : nil
+    /// (it has no card). Arc rings the same card (TabSharing.paneRing); the glow is around the ring. `enabled` is
+    /// Settings ▸ Split View ▸ "Glow around the focused pane" (AppSettings.splitFocusGlow): off, the ring alone marks it.
+    public static func glow(panes: Int, focused: Bool, fullscreen: Bool, darkSpace: Bool, enabled: Bool = true) -> Glow? {
+        enabled && panes > 1 && focused && !fullscreen && darkSpace ? darkGlow : nil
     }
 }
