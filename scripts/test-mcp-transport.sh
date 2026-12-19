@@ -35,4 +35,6 @@ xcrun swiftc -swift-version 5 -parse-as-library $CRA_TEST_SWIFTC_FLAGS \
 "$TEST_DIR/mcp-tests"
 python3 Tests/mcp_bridge_test.py "$TEST_DIR/mcp-tests"
 python3 Tests/mcp_cli_test.py "$TEST_DIR/mcp-tests"
+xcrun clang -O2 -Wall -Wextra -Werror Sources/CraCLI/main.c -o "$TEST_DIR/CraCLI"
+python3 Tests/mcp_cli_native_test.py "$TEST_DIR/CraCLI"
 [ -z "$CRA_TEST_KEEP" ] || cp "$TEST_DIR/mcp-tests" "$CRA_TEST_KEEP/"

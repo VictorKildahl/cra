@@ -117,10 +117,11 @@ try:
             s.connect(str(profile / "mcp.sock"))
             return True
     check("Cra listens", eventually(listening, 90))
+    cli_exe = str(app / "Contents/MacOS/CraCLI")
     check("an installed cra from an older place runs this Cra after launch",
-          eventually(lambda: f"exec '{exe}' --cli" in (home / ".local/bin/cra").read_text()
-                     and "# Written by Cra (Settings ▸ AI ▸ Agents ▸ Command line). Cra rewrites this file." in (home / ".local/bin/cra").read_text(), 10),
-          (home / ".local/bin/cra").read_text())
+          eventually(lambda: (home / ".local/bin/cra").is_symlink()
+                     and os.readlink(home / ".local/bin/cra") == cli_exe, 10),
+          f"is_symlink={(home / '.local/bin/cra').is_symlink()} target={os.readlink(home / '.local/bin/cra') if (home / '.local/bin/cra').is_symlink() else (home / '.local/bin/cra').read_text()}")
     skill = subprocess.run([exe, "--cli", "skill"], env=env, capture_output=True, text=True).stdout
     check("Cra's older skill is this version's", eventually(lambda: (home / ".claude/skills/cra/SKILL.md").read_text() + "\n" == skill, 10))
     check("someone else's skill and missing folders are left alone",

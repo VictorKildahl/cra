@@ -1057,4 +1057,52 @@ struct MCPCommandLineTests {
         }
     }
 
+    @Test func nativeCLISymlinkInstallAndLegacyUpgrade() {
+        let cli = "/Applications/Cra.app/Contents/MacOS/CraCLI"
+        let oldCLI = "/Volumes/Old/Cra.app/Contents/MacOS/CraCLI"
+        let app = "/Applications/Cra.app/Contents/MacOS/Cra"
+        let oldApp = "/Volumes/Old/Cra.app/Contents/MacOS/Cra"
+
+        #expect(MCPCommandLineInstall.commandState(symlinkTarget: nil, fileContents: nil, cliExecutable: cli) == .absent)
+        #expect(MCPCommandLineInstall.commandState(symlinkTarget: cli, fileContents: nil, cliExecutable: cli) == .current)
+        #expect(MCPCommandLineInstall.commandState(symlinkTarget: oldCLI, fileContents: nil, cliExecutable: cli) == .outdated)
+        #expect(MCPCommandLineInstall.commandState(symlinkTarget: "/usr/local/bin/other-cra", fileContents: nil, cliExecutable: cli) == .unreadable)
+
+        let legacyScript = Data(MCPCommandLineInstall.script(executable: app).utf8)
+        let oldScript = Data(MCPCommandLineInstall.script(executable: oldApp).utf8)
+        let foreignFile = Data("#!/bin/sh\necho mine\n".utf8)
+        #expect(MCPCommandLineInstall.commandState(symlinkTarget: nil, fileContents: legacyScript, cliExecutable: cli) == .outdated)
+        #expect(MCPCommandLineInstall.commandState(symlinkTarget: nil, fileContents: foreignFile, cliExecutable: cli) == .unreadable)
+
+        // Legacy script for this app upgrades immediately; vanished old app or dangling CraCLI symlink repoints; live other copy stays untouched.
+        #expect(MCPCommandLineInstall.repointsCommand(symlinkTarget: nil, fileContents: legacyScript, cliExecutable: cli, appExecutable: app) { _ in true })
+        #expect(MCPCommandLineInstall.repointsCommand(symlinkTarget: nil, fileContents: oldScript, cliExecutable: cli, appExecutable: app) { _ in false })
+        #expect(!MCPCommandLineInstall.repointsCommand(symlinkTarget: nil, fileContents: oldScript, cliExecutable: cli, appExecutable: app) { _ in true })
+        #expect(MCPCommandLineInstall.repointsCommand(symlinkTarget: oldCLI, fileContents: nil, cliExecutable: cli, appExecutable: app) { _ in false })
+        #expect(!MCPCommandLineInstall.repointsCommand(symlinkTarget: oldCLI, fileContents: nil, cliExecutable: cli, appExecutable: app) { _ in true })
+        #expect(!MCPCommandLineInstall.repointsCommand(symlinkTarget: "/usr/local/bin/other", fileContents: nil, cliExecutable: cli, appExecutable: app) { _ in false })
+        #expect(!MCPCommandLineInstall.repointsCommand(symlinkTarget: nil, fileContents: foreignFile, cliExecutable: cli, appExecutable: app) { _ in false })
+    }
+
+    @Test func nativeCLIToolsHeaderMatchesMCPProtocolTools() throws {
+        // Locate Sources/CraCLI/tools.h relative to this test file so schema drift fails immediately.
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let headerURL = repoRoot.appendingPathComponent("Sources/CraCLI/tools.h")
+        let text = try String(contentsOf: headerURL, encoding: .utf8)
+        for tool in MCPProtocol.tools {
+            let name = try #require(tool["name"] as? String)
+            #expect(text.contains("{\"\(name)\","), "Sources/CraCLI/tools.h is missing tool \(name)")
+            let schema = try #require(tool["inputSchema"] as? [String: Any])
+            let props = schema["properties"] as? [String: [String: Any]] ?? [:]
+            for propName in props.keys {
+                #expect(text.contains("{\"\(propName)\","), "Sources/CraCLI/tools.h is missing property \(propName) of \(name)")
+            }
+        }
+    }
+
 }

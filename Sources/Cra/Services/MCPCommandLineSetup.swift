@@ -14,6 +14,14 @@ enum MCPCommandLineSetup {
     /// cra, or cra-dev for the development build.
     static var command: String { MCPCommandLineInstall.commandName(bundleIdentifier: Bundle.main.bundleIdentifier) }
     static var executable: String { Bundle.main.executablePath ?? CommandLine.arguments[0] }
+    /// Path to the bundled native `CraCLI` helper when present beside `Cra`, nil in standalone test harnesses.
+    static var cliExecutable: String? {
+        let candidate = URL(fileURLWithPath: executable).deletingLastPathComponent()
+            .appendingPathComponent(MCPCommandLineInstall.cliHelperName).path
+        var info = stat()
+        guard lstat(candidate, &info) == 0, info.st_mode & S_IFMT == S_IFREG, access(candidate, X_OK) == 0 else { return nil }
+        return candidate
+    }
     static var skill: String { MCPCommandLine.skill(command: command) }
 
     struct Report: Equatable {
@@ -27,13 +35,22 @@ enum MCPCommandLineSetup {
         MCPCommandLineInstall.skillFolders(command: command) { FileManager.default.fileExists(atPath: home.appendingPathComponent($0).path) }
     }
 
+    private static func commandEntryState() -> MCPEntryState {
+        if let cli = cliExecutable {
+            return MCPCommandLineInstall.commandState(symlinkTarget: symlinkTarget(scriptURL),
+                                                      fileContents: regularFileContents(scriptURL),
+                                                      cliExecutable: cli)
+        }
+        return MCPCommandLineInstall.scriptState(contents(scriptURL), executable: executable)
+    }
+
     /// The command and its skills as one state: current only when everything is this Cra's.
     static func state() -> MCPEntryState {
-        let script = MCPCommandLineInstall.scriptState(contents(scriptURL), executable: executable)
+        let cmd = commandEntryState()
         let skills = skillFolders().map {
             MCPCommandLineInstall.skillState(contents(home.appendingPathComponent($0.path).appendingPathComponent("SKILL.md")), skill: skill)
         }
-        return MCPCommandLineInstall.combined([script] + skills)
+        return MCPCommandLineInstall.combined([cmd] + skills)
     }
 
     /// At launch: the installed command follows this Cra when the Cra it ran is gone (MCPCommandLineInstall.repoints),
@@ -42,10 +59,17 @@ enum MCPCommandLineSetup {
     static func refresh(testCopy: Bool) {
         let ownHome = ProcessInfo.processInfo.environment["CRA_AGENT_CONFIG_HOME"] != nil
         guard MCPCommandLineInstall.refreshesAtLaunch(testCopy: testCopy, ownHome: ownHome) else { return }
-        if MCPCommandLineInstall.repoints(contents(scriptURL), executable: executable, exists: { FileManager.default.fileExists(atPath: $0) }) {
+        if let cli = cliExecutable {
+            if MCPCommandLineInstall.repointsCommand(symlinkTarget: symlinkTarget(scriptURL),
+                                                     fileContents: regularFileContents(scriptURL),
+                                                     cliExecutable: cli, appExecutable: executable,
+                                                     exists: { FileManager.default.fileExists(atPath: $0) }) {
+                _ = replaceSymlink(scriptURL, target: cli)
+            }
+        } else if MCPCommandLineInstall.repoints(contents(scriptURL), executable: executable, exists: { FileManager.default.fileExists(atPath: $0) }) {
             _ = replace(scriptURL, with: MCPCommandLineInstall.script(executable: executable), mode: 0o755)
         }
-        guard MCPCommandLineInstall.scriptState(contents(scriptURL), executable: executable) == .current else { return }
+        guard commandEntryState() == .current else { return }
         for folder in skillFolders() {
             let file = home.appendingPathComponent(folder.path).appendingPathComponent("SKILL.md")
             if MCPCommandLineInstall.skillState(contents(file), skill: skill) == .outdated { _ = replace(file, with: skill, mode: 0o644) }
@@ -57,13 +81,15 @@ enum MCPCommandLineSetup {
     static func install(agentsEnabled: Bool? = nil) -> Report {
         var done: [String] = [], left: [String] = []
         let shown = { (url: URL) in url.path.replacingOccurrences(of: home.path, with: "~") }
-        switch MCPCommandLineInstall.scriptState(contents(scriptURL), executable: executable) {
+        switch commandEntryState() {
         case .unreadable:
             left.append("\(shown(scriptURL)) is another program, so Cra left it")
         case .current:
             done.append(shown(scriptURL))
         case .absent, .outdated:
-            if replace(scriptURL, with: MCPCommandLineInstall.script(executable: executable), mode: 0o755) {
+            let wrote = cliExecutable.map { replaceSymlink(scriptURL, target: $0) }
+                ?? replace(scriptURL, with: MCPCommandLineInstall.script(executable: executable), mode: 0o755)
+            if wrote {
                 done.append(shown(scriptURL))
             } else {
                 left.append("Cra couldn’t write \(shown(scriptURL))")
@@ -107,6 +133,31 @@ enum MCPCommandLineSetup {
         guard lstat(url.path, &info) == 0 else { return nil }
         guard info.st_mode & S_IFMT == S_IFREG else { return Data("not a file".utf8) }
         return try? Data(contentsOf: url)
+    }
+
+    /// Symlink destination when `url` is a symbolic link, nil otherwise.
+    private static func symlinkTarget(_ url: URL) -> String? {
+        var info = stat()
+        guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFLNK else { return nil }
+        return try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)
+    }
+
+    /// Regular file bytes when `url` exists and is not a symlink; non-regular entries return a sentinel so they are left alone.
+    private static func regularFileContents(_ url: URL) -> Data? {
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else { return nil }
+        guard info.st_mode & S_IFMT == S_IFREG else { return Data("not a file".utf8) }
+        return try? Data(contentsOf: url)
+    }
+
+    /// Atomically replaces `url` with a symbolic link to `target`, never writing through an existing link.
+    private static func replaceSymlink(_ url: URL, target: String) -> Bool {
+        let folder = url.deletingLastPathComponent()
+        do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) } catch { return false }
+        let temporary = folder.appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString.prefix(8))")
+        guard symlink(target, temporary.path) == 0 else { return false }
+        guard rename(temporary.path, url.path) == 0 else { unlink(temporary.path); return false }
+        return true
     }
 
     /// Writes a new file next to `url` and renames it over it, so a link there is replaced, never written through.

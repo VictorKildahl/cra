@@ -15,6 +15,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .executable(name: "Cra", targets: ["Cra"]),
+        .executable(name: "CraCLI", targets: ["CraCLI"]),
         .executable(name: "CraPluginHost", targets: ["CraPluginHost"]),
         // Loaded by the Dock, not by Cra; scripts/build.sh wraps it in
         // Cra.app/Contents/PlugIns/CraDockTile.docktileplugin.
@@ -23,6 +24,8 @@ let package = Package(
     // Models and decisions that need no AppKit or engine, with tests that run without vendor/engine.
     dependencies: [.package(path: "Packages/CraCore")],
     targets: [
+        .executableTarget(name: "CraCLI", path: "Sources/CraCLI",
+                          cSettings: [.unsafeFlags(["-O2"])]),
         .executableTarget(name: "CraPluginHost", path: "Sources/CraPluginHost",
                           linkerSettings: [.linkedFramework("JavaScriptCore")]),
         // The bridge lives in Chrome's framework (engine/chromium/cra/bridge.mm); this target is its header.
