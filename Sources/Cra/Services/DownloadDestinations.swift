@@ -54,13 +54,28 @@ enum DownloadDestinations {
         }
     }
 
-    /// The file to save as, or nil when the user cancelled the save panel.
+    /// The file to save as, or nil when the user cancelled the save panel. A name with folders, an extension's
+    /// chrome.downloads.download filename (#1982), is saved in them below the download folder, made as needed; the save
+    /// panel gets its file's name.
     static func destination(profilePath: String?, suggestedName: String, replaceExisting: Bool = false, completion: @escaping @MainActor (URL?) -> Void) {
         let id = profileID(profilePath: profilePath)
         let folder = folder(profileID: id)
         guard location(profileID: id).askWhereToSave else {
             if holdsAnswers { held.append { _ in completion(nil) }; return }
-            prepare(DownloadFileName.unique(suggestedName, in: folder) { FileManager.default.fileExists(atPath: $0) }, replacing: false, completion: completion)
+            let file = DownloadFileName.unique(relative: suggestedName, in: folder) { FileManager.default.fileExists(atPath: $0) }
+            let dir = file.deletingLastPathComponent()
+            if dir.standardizedFileURL != folder.standardizedFileURL {
+                do {
+                    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                } catch {
+                    CraLog.note("download folders couldn't be made: \(error.localizedDescription)")
+                    prepare(DownloadFileName.unique(DownloadFileName.relativeParts(suggestedName).name, in: folder) {
+                        FileManager.default.fileExists(atPath: $0)
+                    }, replacing: false, completion: completion)
+                    return
+                }
+            }
+            prepare(file, replacing: false, completion: completion)
             return
         }
         // Chrome and Arc open the panel where the last download was saved (#1091).
@@ -80,7 +95,7 @@ enum DownloadDestinations {
         asks.append { done in
             let panel = NSSavePanel()
             panel.directoryURL = start
-            panel.nameFieldStringValue = DownloadFileName.sanitized(suggestedName)
+            panel.nameFieldStringValue = DownloadFileName.sanitized(DownloadFileName.relativeParts(suggestedName).name)
             panel.canCreateDirectories = true
             let finish: (NSApplication.ModalResponse) -> Void = { response in
                 MainActor.assumeIsolated {
