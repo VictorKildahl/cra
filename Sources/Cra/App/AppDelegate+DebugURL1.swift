@@ -769,6 +769,7 @@ extension AppDelegate {
         // autoArchiveToast=on|off: Settings ▸ Tabs ▸ "Show a toast when tabs are archived" switched (#1422).
         if let v = dict["autoArchiveToast"] { store.settings.autoArchiveToast = v == "on"; return true }
         // revealToolbarAtOnce=on|off: Settings ▸ Design ▸ Pages ▸ "Show the toolbar without waiting" switched.
+        if let v = dict["autoHideToolbar"] { store.settings.autoHideToolbar = v == "on"; return true }
         if let v = dict["revealToolbarAtOnce"] { store.settings.revealToolbarAtOnce = v == "on"; return true }
         // memberName=<name>: the name chosen for the member card, empty for macOS's (Discussion #1585).
         if let v = dict["memberName"] { store.settings.memberName = v.isEmpty ? nil : v; return true }
