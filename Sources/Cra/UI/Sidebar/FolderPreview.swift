@@ -774,6 +774,9 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
     /// cra://debug?folderPreviewRows=: each row's title as drawn, the + row's after its plus.
     var debugRows: [String] { rows.map(\.debugTitle) }
 
+    /// cra://debug?folderPreviewTips=: each row's tooltip, "-" for a row without one.
+    var debugTips: [String] { rows.map(\.debugTip) }
+
     /// cra://debug?folderPreviewClick=<n>: the nth row clicked.
     func debugClick(row n: Int) {
         if rows.indices.contains(n) { rows[n].activate() }
@@ -859,6 +862,9 @@ final class FolderPreviewRowView: NSView {
         self.item = item
         updateFavicon()
         title.stringValue = item.title
+        // Arc's rows carry the macOS tooltip with the tab's whole name, cut short in the row or not (Arc 1.177): live
+        // folder pull requests that start alike ("feat: [ABC-123] …") read the same up to the row's end.
+        toolTip = item.title
         age.stringValue = FolderPreviewMetrics.age(of: item.lastVisit, now: now)
         badge.isHidden = !item.badged
         isSelected = selected
@@ -887,6 +893,7 @@ final class FolderPreviewRowView: NSView {
         favicon.isHidden = true
         plus.isHidden = false
         title.stringValue = "New Tab"
+        toolTip = nil
         age.stringValue = ""
         age.isHidden = true
         badge.isHidden = true
@@ -894,6 +901,9 @@ final class FolderPreviewRowView: NSView {
         refresh()
         needsLayout = true
     }
+
+    /// cra://debug?folderPreviewTips=: the row's macOS tooltip, "-" without one.
+    var debugTip: String { toolTip ?? "-" }
 
     /// cra://debug?folderPreviewRows=: the title as drawn, after "+ " on the + row with its plus showing.
     var debugTitle: String { (opensNewTab && !plus.isHidden ? "+ " : "") + title.stringValue }

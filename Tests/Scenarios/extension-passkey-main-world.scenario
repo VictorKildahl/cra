@@ -1,0 +1,13 @@
+# promise: #2057
+# A password manager answers a page's passkey request from scripts it puts in the page's main world: Bitwarden registers
+# one at run time (chrome.scripting.registerContentScripts, world MAIN), others list one in the manifest or add a script
+# tag, and an isolated content script carries the request to the extension and back. The page's own request then never
+# reaches macOS's passkey sheet. GitHub #2057 (Bitwarden's prompt didn't come up on Google sign-in; macOS's did).
+budget rss=700 stalls50=10
+cra://debug?installExtension=${FIXTURES}/PasskeyExtension
+relaunch
+cra://open?url=${ORIGIN}/passkey-get.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 3
+# The extension knows the tab that asked, as Bitwarden needs to match the site and place its prompt.
+expect-log "POST /passkey\?got=from-extension%3Btab%3Dyes%3Bframe%3D0%3Borigin%3Dpage%3BtabURL%3Dpage&wrapped=dynamic,static,tag HTTP

@@ -79,6 +79,7 @@ enum FloatingSidebarTests {
         buttonsOutliveTheirWindow()
         arcsReveal(window: window, sidebar: sidebar, panel: panel)
         clicksFocusTheWindow(panel: panel, window: window)
+        clicksFocusTheWindowFromSettings(panel: panel, window: window)
         liftsOverPictureInPicture(window: window, sidebar: sidebar, panel: panel)
 
         sidebar.hide(animated: true)
@@ -1533,6 +1534,41 @@ enum FloatingSidebarTests {
         press(.leftMouseUp, at: middle)
         expect(focused.count == 2, "a click once Cra is in use leaves the windows as they are (#1491)")
         expect((panel as? FloatingSidebarPanel)?.craWasActiveAtPress == true, "and remembers Cra was in use")
+    }
+
+    /// GitHub #1978: with Cra in use and Settings holding the keyboard, a click in the floating sidebar's empty space
+    /// brings its browser window back into use, as in Arc; the window stayed grey and the sidebar opaque. A click while
+    /// the browser window, its sidebar or a window hanging from them has the keyboard leaves it.
+    // promise: #1978
+    @MainActor
+    private static func clicksFocusTheWindowFromSettings(panel: NSWindow, window: NSWindow) {
+        var focused: [NSWindow] = []
+        let settings = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+        var key: NSWindow? = settings
+        let savedFocus = FloatingSidebarPanel.focusBrowserWindow, savedActive = FloatingSidebarPanel.craIsActive
+        let savedKey = FloatingSidebarPanel.keyWindow
+        FloatingSidebarPanel.focusBrowserWindow = { focused.append($0) }
+        FloatingSidebarPanel.craIsActive = { true }
+        FloatingSidebarPanel.keyWindow = { key }
+        defer {
+            FloatingSidebarPanel.focusBrowserWindow = savedFocus; FloatingSidebarPanel.craIsActive = savedActive
+            FloatingSidebarPanel.keyWindow = savedKey
+        }
+        func click() {
+            let middle = NSPoint(x: panel.frame.width / 2, y: panel.frame.height / 2)
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                panel.sendEvent(NSEvent.mouseEvent(with: type, location: middle, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber,
+                                                   context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+            }
+        }
+        click()
+        expect(focused.count == 1 && focused.first === window, "a click in the sidebar while Settings has the keyboard focuses its browser window (#1978)")
+        key = panel
+        click()
+        expect(focused.count == 1, "the sidebar itself having the keyboard counts as the window in use (#1978)")
+        key = window
+        click()
+        expect(focused.count == 1, "and so does the browser window (#1978)")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

@@ -63,6 +63,7 @@
 #include "base/version_info/version_info.h"
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/browser_process.h"
+#include "chrome/browser/download/download_prefs.h"
 #include "chrome/browser/external_protocol/external_protocol_handler.h"
 #include "chrome/browser/custom_handlers/protocol_handler_registry_factory.h"
 #include "components/custom_handlers/protocol_handler.h"
@@ -1363,6 +1364,15 @@ void DownloadPath(download::DownloadItem* item,
   }
   NSString* profile = browser && !browser.isIncognito ? browser.profilePath : nil;
   NSString* name = NS(suggested.BaseName().value());
+  // An extension's chrome.downloads.download names folders below the Downloads directory ("Folder/Sub/file.jpg",
+  // #1982): the app gets the path below Chrome's download folder, and saves in those folders below its own.
+  if (content::BrowserContext* context = content::DownloadItemUtils::GetBrowserContext(item)) {
+    base::FilePath relative;
+    if (DownloadPrefs::FromBrowserContext(context)->DownloadPath().AppendRelativePath(suggested, &relative) &&
+        !relative.empty()) {
+      name = NS(relative.value());
+    }
+  }
   __block base::OnceCallback<void(std::optional<base::FilePath>)> answer = std::move(done);
   g_download_destination_handler(profile, name.length ? name : @"download", ^(NSString* path) {
     if (answer) {
@@ -1695,7 +1705,11 @@ bool PageMenuCommand(content::WebContents* contents, const content::ContextMenuP
     case IDC_CONTENT_CONTEXT_INSPECTELEMENT:
       [page showDevToolsInspectingPoint:NSMakePoint(params.x, params.y)];
       return true;
+    // Chrome runs the rest. Some act on its Browser's active tab (Reload is chrome::Reload(GetBrowser())), which
+    // follows the page Cra focuses; a right-click leaves a window that isn't key as it is, so Reload in a Little
+    // Window on another display reloaded the browser window's page (#1979). The page right-clicked is the one.
     default:
+      [page makeChromeActiveTab];
       return false;
   }
 }
@@ -5061,6 +5075,9 @@ class HeldTaskRunner : public base::TaskRunner {
     @"IDC_CONTENT_CONTEXT_OPENLINKOFFTHERECORD" : @(IDC_CONTENT_CONTEXT_OPENLINKOFFTHERECORD),
     @"IDC_CONTENT_CONTEXT_COPYLINKLOCATION" : @(IDC_CONTENT_CONTEXT_COPYLINKLOCATION),
     @"IDC_CONTENT_CONTEXT_TRANSLATE" : @(IDC_CONTENT_CONTEXT_TRANSLATE),
+    @"IDC_RELOAD" : @(IDC_RELOAD),
+    @"IDC_BACK" : @(IDC_BACK),
+    @"IDC_FORWARD" : @(IDC_FORWARD),
   };
   NSNumber* command = commands[name];
   g_next_page_menu_command = command ? command.intValue : -1;

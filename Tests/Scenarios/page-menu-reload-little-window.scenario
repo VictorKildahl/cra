@@ -1,0 +1,33 @@
+# promise: #1979
+# Reload in a Little Window's right-click menu reloads the Little Window's page, not the browser window's. Chrome runs
+# the menu's Reload on its Browser's active tab, and Chrome's active tab follows the page Cra focuses: a right-click
+# on a Little Window that isn't key (another display, the browser window in front) left it on the browser window's
+# page, which reloaded instead. Each page marks itself; after the Little Window's Reload only its mark is gone. The
+# right-click goes through Chromium's real menu; the hook picks the item instead of showing the menu.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=20
+pace 0.5
+
+cra://debug?externalURL=${PAGE}?n=little
+wait 2
+cra://open?url=${PAGE}?n=main
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?keyWindow=main
+expect-log key window main: main .* in=w0
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.__mark='kept';'main marked'","returnByValue":true}
+expect-log "value":"main marked"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.__mark='kept';'little marked'","returnByValue":true}&target=little
+expect-log "value":"little marked"
+cra://debug?nextPageMenuCommand=IDC_RELOAD
+expect-log Cra next page menu command IDC_RELOAD: set
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":200,"y":200,"button":"right","clickCount":1}&target=little
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":200,"y":200,"button":"right","clickCount":1}&target=little
+expect-log Cra page menu runs command 33002
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'little after '+(window.__mark||'reloaded')","returnByValue":true}&target=little
+expect-log "value":"little after reloaded"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'main after '+(window.__mark||'reloaded')","returnByValue":true}
+expect-log "value":"main after kept"
+reject-log fault:

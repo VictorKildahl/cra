@@ -452,6 +452,12 @@ public enum MCPCommandLine {
         let failed = result["isError"] as? Bool == true
         let structuredObject = (result["structuredContent"] as? [String: Any]).flatMap { $0.isEmpty ? nil : $0 }
         let structuredContent = structuredObject.flatMap(canonicalJSON)
+        if json, let notices = structuredObject?["notices"] as? [String], !notices.isEmpty {
+            for notice in notices.reversed() {
+                guard outputs.last == .text(notice) else { break }
+                outputs.removeLast()
+            }
+        }
         if !json, failed, let structuredObject {
             for line in structuredDiagnostics(from: structuredObject, includeInput: outputs.isEmpty) {
                 outputs.append(.text(line))
@@ -670,6 +676,13 @@ public enum MCPCommandLine {
     }
 
     // MARK: Doctor
+
+    /// What `cra doctor --mcp` prints for a passive preflight report, preserving structured fields on `--json` failure.
+    public static func doctorOutput(for report: Doctor.Report, json: Bool) -> (printed: [Printed], structuredContent: String?) {
+        guard json else { return ([.text(report.text())], nil) }
+        if report.exit == .ok { return ([.text(report.json())], nil) }
+        return ([.text(report.errorMessage())], report.json())
+    }
 
     /// Passive local MCP preflight (`cra doctor --mcp` / `cra --json doctor --mcp`).
     /// Uses filesystem, saved-setting, and running-copy clues only: never connects to the socket

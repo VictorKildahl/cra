@@ -25,6 +25,8 @@ final class FloatingSidebarController {
     /// Nothing may send the sidebar away on its own (requestAutomaticHide): a folder's preview beside it
     /// still belongs to it, or the window has no tab (SidebarPresentation.mayRetract, GitHub #483).
     var staysShown: () -> Bool = { false }
+    /// The window has no tab and holds the sidebar open (`SidebarPresentation.heldOpen`): a sheet leaves it out (#1977).
+    var heldOpen: () -> Bool = { false }
     /// Capture (⇧⌘2) is up over this window's page: the pointer at the edge leaves the sidebar in (#1583).
     var capturing: () -> Bool = { false }
     /// Settings ▸ General ▸ "Floating sidebar outline" (#1277): whether the panel draws its edge line at all.
@@ -207,7 +209,10 @@ final class FloatingSidebarController {
     private func sheetCameUp(askedFromSidebar known: Bool?) {
         guard sheetUp, isShown else { return }
         let askedFromSidebar = known ?? (window.attachedSheet as? SidebarAskedSheet)?.askedFromSidebar ?? false
-        guard FloatingSidebarUnderSheet.hidesSidebar(askedFromSidebar: askedFromSidebar) else { return }
+        guard FloatingSidebarUnderSheet.hidesSidebar(askedFromSidebar: askedFromSidebar, heldOpen: heldOpen()) else {
+            CraLog.note("floating sidebar sheet: stays asked=\(askedFromSidebar ? 1 : 0) held=\(heldOpen() ? 1 : 0)")
+            return
+        }
         CraLog.note(String(format: "floating sidebar sheet: away after=%.0fms", (CACurrentMediaTime() - sheetBegan) * 1000))
         hide(animated: true)
     }
@@ -1863,9 +1868,12 @@ final class FloatingSidebarPanel: FloatingSidebarPanelBase {
     /// replace both hooks.
     static var focusBrowserWindow: (NSWindow) -> Void = { browser in
         NSApp.activate(ignoringOtherApps: true)
-        browser.makeKey()
+        browser.makeKeyAndOrderFront(nil)
     }
     static var craIsActive: () -> Bool = { NSApp.isActive }
+    /// The window with the keyboard: Settings' takes it from the browser window, and a press in the sidebar brings the
+    /// browser window back into use (FloatingSidebarClick.browserInUse, #1978).
+    static var keyWindow: () -> NSWindow? = { NSApp.keyWindow }
     /// Whether Cra was in use when the last press reached the panel, before that press brought it forward: a row's
     /// click from behind goes by it (PageFirstClick.floatingSidebarClick, #1070), not by an activation already on
     /// its way.
@@ -1876,10 +1884,19 @@ final class FloatingSidebarPanel: FloatingSidebarPanelBase {
         if press { craWasActiveAtPress = Self.craIsActive() }
         if press, let browser = parent,
            FloatingSidebarClick.focusesBrowserWindow(isMouseDown: true, craIsActive: craWasActiveAtPress,
-                                                     onTrafficLights: onTrafficLights(event)) {
+                                                     onTrafficLights: onTrafficLights(event),
+                                                     browserInUse: FloatingSidebarClick.browserInUse(keyWindowRoot: Self.keyWindow().map(Self.root),
+                                                                                                     browser: browser)) {
             Self.focusBrowserWindow(browser)
         }
         super.sendEvent(event)
+    }
+
+    /// A window's top parent: the browser window for its sidebar's panel, a Peek or a menu hanging from them.
+    private static func root(_ window: NSWindow) -> NSWindow {
+        var w = window
+        while let parent = w.parent { w = parent }
+        return w
     }
 
     private func onTrafficLights(_ event: NSEvent) -> Bool {

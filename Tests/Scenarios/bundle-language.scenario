@@ -1,0 +1,10 @@
+# macOS's own parts of Cra, the open and save panels a page's upload or a download brings up and the menu items
+# macOS adds, take the language macOS picks for Cra's bundle. Arc's bundle declares Chromium's languages, so they
+# follow the Mac's; Cra's declared English alone and the panels' sidebar stayed English with macOS in Chinese
+# (#2077). Here macOS's language is Chinese (Simplified) for Cra alone; Cra's own words stay English.
+# promise: #2077
+budget rss=600
+arg -AppleLanguages
+arg (zh-Hans-CN)
+expect-log chromium locale: zh-CN for zh-Hans-CN
+expect-log bundle language: zh-CN$

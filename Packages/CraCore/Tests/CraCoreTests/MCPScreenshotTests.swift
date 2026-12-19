@@ -771,4 +771,17 @@ struct MCPScreenshotTests {
         #expect(nativeJPEGErr?.contains("ref or selector") == true)
         #expect(nativeJPEGErr?.contains("omit nativeResolution") == true)
     }
+
+    @Test func canPassThroughEncodedImageMatchesExactSizeAndBudget() {
+        let size = MCPScreenshot.ImageSize(width: 1280, height: 720)
+        let larger = MCPScreenshot.ImageSize(width: 2560, height: 1440)
+        let zero = MCPScreenshot.ImageSize(width: 0, height: 720)
+
+        #expect(MCPScreenshot.canPassThroughEncodedImage(hasCrop: false, actualSize: size, targetSize: size, format: .jpeg, base64ByteCount: 120_000))
+        #expect(!MCPScreenshot.canPassThroughEncodedImage(hasCrop: false, actualSize: size, targetSize: size, format: .jpeg, base64ByteCount: MCPScreenshot.inlineBase64Limit))
+        #expect(MCPScreenshot.canPassThroughEncodedImage(hasCrop: false, actualSize: size, targetSize: size, format: .png, base64ByteCount: MCPScreenshot.inlineBase64Limit))
+        #expect(!MCPScreenshot.canPassThroughEncodedImage(hasCrop: true, actualSize: size, targetSize: size, format: .jpeg, base64ByteCount: 100_000))
+        #expect(!MCPScreenshot.canPassThroughEncodedImage(hasCrop: false, actualSize: larger, targetSize: size, format: .jpeg, base64ByteCount: 100_000))
+        #expect(!MCPScreenshot.canPassThroughEncodedImage(hasCrop: false, actualSize: zero, targetSize: zero, format: .jpeg, base64ByteCount: 100))
+    }
 }

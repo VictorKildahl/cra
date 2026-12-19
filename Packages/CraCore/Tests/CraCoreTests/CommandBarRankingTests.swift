@@ -34,6 +34,39 @@ struct CommandBarRankingTests {
         #expect(CommandBarRanking.recentSwitches(nil, now: now) == 0)
     }
 
+    @Test func switchesExpireAtTheWindowBoundary() {
+        let cutoff = now.addingTimeInterval(-CommandBarRanking.switchWindow)
+        let fresh = cutoff.addingTimeInterval(1)
+        let tab = UUID()
+        let dates = [fresh, cutoff, cutoff.addingTimeInterval(-1)]
+        var ranking = RankingData(recentlySwitchedToTabs: [tab: dates, UUID(): [cutoff], UUID(): []])
+        #expect(CommandBarRanking.recentSwitches(dates, now: now) == 1)
+        CommandBarRanking.pruneExpiredSwitches(in: &ranking, now: now)
+        #expect(ranking.recentlySwitchedToTabs == [tab: [fresh]])
+    }
+
+    @Test func pruningPersistedSwitchesPreservesRanking() throws {
+        let tab = UUID(), stale = UUID()
+        let expired = now.addingTimeInterval(-CommandBarRanking.switchWindow - 1)
+        let fresh = (0..<12).map { now.addingTimeInterval(-Double($0)) }
+        let original = RankingData(recentlySwitchedToTabs: [tab: [expired] + fresh, stale: [expired]],
+                                   queriesToSelected: ["ex": "https://example.test"], commandUsage: ["settings": 3])
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        var loaded = try decoder.decode(RankingData.self, from: encoder.encode(original))
+        CommandBarRanking.pruneExpiredSwitches(in: &loaded, now: now)
+        let saved = try decoder.decode(RankingData.self, from: encoder.encode(loaded))
+        #expect(saved.recentlySwitchedToTabs == [tab: fresh])
+        #expect(saved.queriesToSelected == original.queriesToSelected)
+        #expect(saved.commandUsage == original.commandUsage)
+        for (id, dates) in original.recentlySwitchedToTabs {
+            #expect(CommandBarRanking.recentSwitches(saved.recentlySwitchedToTabs[id], now: now)
+                    == CommandBarRanking.recentSwitches(dates, now: now))
+        }
+    }
+
     /// Arc lists the space whose name starts with the typed text first and selects it: "finan" with a space called
     /// FINANCE. Cra's rows are ranked first, and an archived "… Financial …" page outscored "Switch to FINANCE", so
     /// the space never led. Rows are given in rank order, nil for a row that switches to no space.

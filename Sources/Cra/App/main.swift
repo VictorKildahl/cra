@@ -19,6 +19,12 @@ final class CraBrowserApplication: CraApplication {
     }
 }
 
+// A web app's launcher that started this Cra names the data folder its app belongs to (#2072): a copy of Cra on a folder
+// of its own comes back on that folder, not on the default one, before anything reads the data folder.
+if let folder = WebAppLaunch.dataFolder(arguments: CommandLine.arguments, environment: ProcessInfo.processInfo.environment,
+                                        defaultFolder: AppPaths.defaultSupportDir.path) {
+    setenv("CRA_DATA_DIR", folder, 1)
+}
 if CommandLine.arguments.dropFirst().first == ChromiumFilterLists.origin { ChromiumFilterLists.watch() }
 // Chromium's DevTools pipe (extension buttons' popups) can only use descriptors 3 and 4: hold them before AppKit
 // or anything else opens a file, and let go just before Chromium starts (#752).
@@ -57,6 +63,8 @@ MainActor.assumeIsolated {
     let app = CraBrowserApplication.shared
     let delegate = AppDelegate()
     app.delegate = delegate
+    // And stays Cra's: Chrome's AppController, made on first use, would take it (#2069).
+    ChromeAppController.keepOut()
     Perf.phase("storeLoaded")
 
     // The newest copy of Cra runs: an older install opens a newer one, and an older
@@ -116,6 +124,9 @@ MainActor.assumeIsolated {
     let locale = ChromiumLocale.pick(available: framework.flatMap { Bundle(url: $0) }?.localizations ?? [],
                                      preferredLanguages: Locale.preferredLanguages)
     CraLog.note("chromium locale: \(locale ?? "en-US (default)") for \(Locale.preferredLanguages.prefix(3).joined(separator: ","))")
+    // macOS's own parts of Cra (open and save panels, the menu items it adds) take the bundle's language: one of
+    // Chromium's, which Info.plist declares as Arc's bundle does (#2077, bundle-language scenario).
+    CraLog.note("bundle language: \(Bundle.main.preferredLocalizations.first ?? "-")")
     let useChromeStyle = ProcessInfo.processInfo.environment["CRA_CHROME_STYLE"] == "1"
     // Freed last, right before the pipe is made (as runMessageLoop starts).
     let freed = DevToolsPipeDescriptors.release()
@@ -172,7 +183,7 @@ MainActor.assumeIsolated {
         HitchMonitor.startIfRequested()
     }
     // Chromium features for this macOS (ChromiumStartFeatures): no occlusion checker on 27 (#848), macOS's share
-    // picker from 15 (#1194).
+    // picker from 15 (#1194), installed sites' notifications under their own icons (#2071).
     let productVersion: String = {
         var size = 0
         guard sysctlbyname("kern.osproductversion", nil, &size, nil, 0) == 0, size > 0 else { return "" }
@@ -187,7 +198,7 @@ MainActor.assumeIsolated {
     let notificationsUsable = ChromiumStartFeatures.notificationCenterUsable(bundleIdentifier: Bundle.main.bundleIdentifier,
                                                                              bundlePath: Bundle.main.bundlePath)
     if !notificationsUsable { CraLog.note("Notifications: macOS can't read Cra's bundle identifier; page banners are off") }
-    CraEngineRuntime.setEnabledFeatures(ChromiumStartFeatures.atStart(macOSMajor: macOS, notificationCenterUsable: notificationsUsable))
+    CraEngineRuntime.setEnabledFeatures(ChromiumStartFeatures.forEngine(macOSMajor: macOS, notificationCenterUsable: notificationsUsable))
     CraEngineRuntime.runMessageLoop()
     if !ready { didNotStart() }
     PerfRecorder.quit()

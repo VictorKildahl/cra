@@ -86,6 +86,27 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
                     }],
                 },
             }
+        if name == "page_network":
+            return {
+                "content": [
+                    {"type": "text", "text": json.dumps({"requests": [{"url": "https://example.com"}]})},
+                    {"type": "text", "text": "Header override rules changed."},
+                ],
+                "isError": False,
+                "structuredContent": {"notices": ["Header override rules changed."]},
+            }
+        if name == "tab_close":
+            return {
+                "content": [
+                    {"type": "text", "text": "Tab could not be closed."},
+                    {"type": "text", "text": "Header override rules cleared."},
+                ],
+                "isError": True,
+                "structuredContent": {
+                    "blocker": {"kind": "permission"},
+                    "notices": ["Header override rules cleared."],
+                },
+            }
         return {"content": [{"type": "text", "text": json.dumps({"tool": name, "arguments": arguments}, sort_keys=True)}], "isError": False}
 
     def serve():
@@ -171,6 +192,26 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
     assert batch_json.returncode == 1 and batch_payload["ok"] is False and batch_payload["structuredContent"]["steps"][0]["structuredContent"]["blocker"]["kind"] == "captcha", batch_json
     batch_plain = cli("page_batch", batch_args)
     assert batch_plain.returncode == 1 and "step 1 (page_click) failed" in batch_plain.stderr and "captcha" in batch_plain.stderr, batch_plain
+
+    # Trailing notices attached via structuredContent.notices keep --json result parsed as a JSON object while
+    # surfacing notices in structuredContent.notices (and keeping plain-text output intact).
+    net_json = cli("--json", "page_network", "tabId=N")
+    net_payload = json.loads(net_json.stdout)
+    assert net_json.returncode == 0 and net_payload["ok"] is True, net_json
+    assert net_payload["result"] == {"requests": [{"url": "https://example.com"}]}, net_payload
+    assert net_payload["structuredContent"] == {"notices": ["Header override rules changed."]}, net_payload
+    net_plain = cli("page_network", "tabId=N")
+    assert net_plain.returncode == 0 and "https://example.com" in net_plain.stdout and "Header override rules changed." in net_plain.stdout, net_plain
+
+    close_json = cli("--json", "tab_close", "tabId=N")
+    close_payload = json.loads(close_json.stdout)
+    assert close_json.returncode == 1 and close_payload["ok"] is False and close_payload["code"] == "failed", close_json
+    assert close_payload["error"] == "Tab could not be closed.", close_payload
+    assert close_payload["structuredContent"] == {"blocker": {"kind": "permission"}, "notices": ["Header override rules cleared."]}, close_payload
+    close_plain = cli("tab_close", "tabId=N")
+    assert close_plain.returncode == 1 and not close_plain.stdout, close_plain
+    assert "Tab could not be closed." in close_plain.stderr and "blocker:" in close_plain.stderr, close_plain.stderr
+    assert close_plain.stderr.count("Header override rules cleared.") == 1, close_plain.stderr
 
     # An image goes to a private file of its own; its path is printed.
     shot = cli("page_screenshot", "tabId=T")
@@ -322,13 +363,25 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
         # Broad socket permissions fail passive preflight.
         os.chmod(fake_sock_path, 0o644)
         doc_broad_sock = subprocess.run([binary, "--cli-at", fake_sock_path, "doctor", "--mcp"], capture_output=True, timeout=5, text=True)
+        doc_broad_sock_json = subprocess.run([binary, "--cli-at", fake_sock_path, "--json", "doctor", "--mcp"], capture_output=True, timeout=5, text=True)
         os.chmod(fake_sock_path, 0o600)
         assert doc_broad_sock.returncode == 3 and "permission_denied" in doc_broad_sock.stderr and folder not in doc_broad_sock.stderr, doc_broad_sock
+        broad_payload = json.loads(doc_broad_sock_json.stdout)
+        assert doc_broad_sock_json.returncode == 3 and broad_payload["ok"] is False and broad_payload["code"] == "unreachable" and broad_payload["error"], doc_broad_sock_json
+        assert broad_payload["structuredContent"]["status"] == "permission_denied" and broad_payload["structuredContent"]["passiveOnly"] is True, broad_payload
+        assert broad_payload["structuredContent"]["summary"] and broad_payload["structuredContent"]["next"] and "live_connection" in broad_payload["structuredContent"]["notChecked"], broad_payload
+        assert folder not in doc_broad_sock_json.stdout, doc_broad_sock_json.stdout
         # Unsafe lock file fails passive preflight without touching it.
         fake_lock_path = doc_dir / "mcp.sock.lock"
         os.symlink("/tmp/other.lock", fake_lock_path)
         doc_bad_lock = subprocess.run([binary, "--cli-at", fake_sock_path, "doctor", "--mcp"], capture_output=True, timeout=5, text=True)
+        doc_bad_lock_json = subprocess.run([binary, "--cli-at", fake_sock_path, "--json", "doctor", "--mcp"], capture_output=True, timeout=5, text=True)
         assert doc_bad_lock.returncode == 3 and "permission_denied" in doc_bad_lock.stderr and "lock file" in doc_bad_lock.stderr and os.path.islink(fake_lock_path), doc_bad_lock
+        lock_payload = json.loads(doc_bad_lock_json.stdout)
+        assert doc_bad_lock_json.returncode == 3 and lock_payload["ok"] is False and lock_payload["code"] == "unreachable" and lock_payload["error"], doc_bad_lock_json
+        assert lock_payload["structuredContent"]["status"] == "permission_denied" and "lock file" in lock_payload["structuredContent"]["summary"], lock_payload
+        assert lock_payload["structuredContent"]["next"] and lock_payload["structuredContent"]["passiveOnly"] is True and "live_connection" in lock_payload["structuredContent"]["notChecked"], lock_payload
+        assert folder not in doc_bad_lock_json.stdout and os.path.islink(fake_lock_path), doc_bad_lock_json
         os.unlink(fake_lock_path)
         # Non-blocking accept proves doctor made zero socket connections.
         try:
@@ -346,6 +399,9 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
     doc_missing_json = subprocess.run([binary, "--cli-at", fake_sock_path, "--json", "doctor", "--mcp"], capture_output=True, timeout=5, text=True)
     miss_payload = json.loads(doc_missing_json.stdout)
     assert doc_missing_json.returncode == 3 and miss_payload["ok"] is False and miss_payload["code"] == "unreachable" and "no_socket" in miss_payload["error"], doc_missing_json
+    assert miss_payload["structuredContent"]["status"] == "no_socket" and miss_payload["structuredContent"]["passiveOnly"] is True, miss_payload
+    assert miss_payload["structuredContent"]["summary"] and miss_payload["structuredContent"]["next"] and "live_connection" in miss_payload["structuredContent"]["notChecked"], miss_payload
+    assert folder not in doc_missing_json.stdout, doc_missing_json.stdout
 
     (doc_dir / "mcp.sock").write_text("not a socket")
     doc_file = subprocess.run([binary, "--cli-at", fake_sock_path, "doctor", "--mcp"], capture_output=True, timeout=5, text=True)

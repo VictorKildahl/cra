@@ -54,6 +54,14 @@ struct ScreenshotPickTests {
         #expect(StatusBubbleStrip.frame(inPage: CGRect(x: 20, y: 30, width: 300, height: 20)) == CGRect(x: 20, y: 30, width: 300, height: 20))
         #expect(StatusBubbleStrip.frame(inPage: .zero) == .zero)
     }
+
+    /// Once the preview shows the whole address the strip runs the page's width, still only its bottom 34 pt: a long
+    /// address isn't cut at 540 pt, and a pick over the rest of the page still takes the page (#346).
+    @Test func theExpandedStripRunsThePagesWidth() {
+        #expect(StatusBubbleStrip.frame(inPage: CGRect(x: 0, y: 0, width: 862, height: 780), expanded: true) == CGRect(x: 0, y: 0, width: 862, height: 34))
+        #expect(StatusBubbleStrip.frame(inPage: CGRect(x: 20, y: 30, width: 300, height: 20), expanded: true) == CGRect(x: 20, y: 30, width: 300, height: 20))
+        #expect(StatusBubbleStrip.frame(inPage: CGRect(x: 0, y: 0, width: 862, height: 780), expanded: false).width == 540)
+    }
 }
 
 /// GitHub #346 on the engine (0.1.48): pickers that list windows through ScreenCaptureKit see no

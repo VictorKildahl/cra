@@ -88,6 +88,9 @@
 #                               window in the cycle (requires screen) (#1051)
 #   app front                   the copy comes forward from outside (scripts/front-app/front.m), as a click on its Dock icon
 #                               brings it: AppKit gives the keyboard back to the window that had it (requires screen) (#1698)
+#   app dock                    a click on the copy's Dock icon: the Dock's item for it pressed through Accessibility
+#                               (scripts/front-app/dock.m), so the Dock and AppKit take their own reopen path, which
+#                               cra://debug?reopen=1 skips (requires screen) (#2069)
 #   click toolbar-empty double  a real double click the same way on the focused page's toolbar where no button is (#685)
 #   click page-top double       the same 5 pt into the focused page's top (#685)
 #   click page-top move         the pointer only moves there: off the sidebar wherever the hand left it, for a scenario
@@ -872,8 +875,16 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         fi
       fi ;;
     app)
-      [ "${2:-}" = front ] || [ "${2:-}" = previous ] || { problem "app: unknown move ${2:-}"; continue; }
+      [ "${2:-}" = front ] || [ "${2:-}" = previous ] || [ "${2:-}" = dock ] || { problem "app: unknown move ${2:-}"; continue; }
       grep -q '^requires screen' "$FILE" || { problem "app: needs a scenario that requires the screen"; continue; }
+      if [ "$2" = dock ]; then
+        # app dock (#2069): the Dock's item for the copy pressed, as a click on its icon.
+        helper dock dock-build.log "$ROOT/scripts/front-app/dock.m" clang -fobjc-arc -framework AppKit -framework ApplicationServices
+        [ -x "$OUT/dock" ] || { problem "the dock helper did not build (dock-build.log)"; continue; }
+        out=$("$OUT/dock" "$PID") || problem "app dock: $out"
+        echo "  $out"
+        continue
+      fi
       if [ "$2" = front ]; then
         # app front (#1698): Cra comes forward from outside, as a click on its Dock icon brings it, and AppKit gives the
         # keyboard back to the window that had it (not the browser window, as cra://debug?activate=1 makes key).
