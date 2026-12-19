@@ -1058,6 +1058,14 @@ public struct AppSettings: Codable, Equatable {
     /// GitHub #457): while Tab's site search is on, the bar takes the site's colour
     /// (`ScopedSearchFill`). Off, the bar stays Arc's: the site only in the pill and a one-second wash.
     public var commandBarSiteColor: Bool = false
+    /// Settings ▸ Design ▸ Command bar ▸ "Liquid Glass command bar" (Discussion #2011, not in Arc, whose bar is a
+    /// frosted panel): the ⌘T bar is drawn in macOS 26's Liquid Glass, its tint thinned so the glass shows
+    /// (`commandBarGlass`, CommandBarTones.glassPanel). Off by default.
+    public var liquidGlassCommandBar: Bool = false
+    /// Liquid Glass command bar is on and macOS can draw it.
+    public func commandBarGlass(supported: Bool, reduceTransparency: Bool) -> Bool {
+        supported && liquidGlassCommandBar && !reduceTransparency
+    }
     /// GitHub #344, not in Arc: a click on the sidebar's URL field edits the address where it is
     /// (`SidebarAddressEdit`). Off is Arc's, which opens the command bar; ⌘L opens it either way.
     public var editAddressInPlace: Bool = false
@@ -1636,6 +1644,7 @@ extension AppSettings {
         renamedPinnedTabsShowPage = try c.decodeIfPresent(Bool.self, forKey: .renamedPinnedTabsShowPage) ?? false
         showLoadedTabsInClosedFolders = try c.decodeIfPresent(Bool.self, forKey: .showLoadedTabsInClosedFolders) ?? false
         commandBarSiteColor = try c.decodeIfPresent(Bool.self, forKey: .commandBarSiteColor) ?? false
+        liquidGlassCommandBar = try c.decodeIfPresent(Bool.self, forKey: .liquidGlassCommandBar) ?? false
         editAddressInPlace = try c.decodeIfPresent(Bool.self, forKey: .editAddressInPlace) ?? false
         suggestionsUnderToolbarAddress = try c.decodeIfPresent(Bool.self, forKey: .suggestionsUnderToolbarAddress) ?? false
         showReaderButton = try c.decodeIfPresent(Bool.self, forKey: .showReaderButton) ?? false
