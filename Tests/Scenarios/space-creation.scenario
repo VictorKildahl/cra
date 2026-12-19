@@ -4,7 +4,7 @@
 # Cancel leaves everything as it was, and Create Space makes the space in this window.
 budget rss=700 stalls50=10
 seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
-cra://debug?windowSize=1280x900
+cra://debug?windowSize=1280x677
 cra://open?url=${PAGE}?n=creation
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1
@@ -15,7 +15,7 @@ reject-log space editor opens
 cra://debug?urlFieldEdit=shows
 expect-log url field shows: hidden$
 cra://debug?spaceCreation=state
-expect-log space creation state: name="" keys=1 icon=plus profile=Default engine=Default \(Google\) layout=wide searchGlyph=19 create=off field=14,193,301x36 rows=14,235,301x37,14,279,301x37 button=14,724,301x36 dock=🏠@28 💼@28 dot8@28 buttons=00 space=Home spaces=2 pages=0 pull=0\.00
+expect-log space creation state: name="" keys=1 icon=plus profile=Default engine=Default \(Google\) layout=wide searchGlyph=19 create=off field=14,193,301x36 rows=14,235,301x37,14,279,301x37 button=14,501,301x36 dock=🏠@28 💼@28 dot8@28 buttons=00 space=Home spaces=2 pages=0 pull=0\.00
 # The page area shows the new space's empty page while the form is up, as Arc's does.
 reject-log space creation state: .* pages=1
 # Each (i) shows what the sheet said under that choice, in Arc's own bubble as the pointer arrives,
@@ -45,8 +45,8 @@ cra://action/newSpace
 cra://debug?spaceCreation=type:H
 expect-log space creation type:H: name="H" .* create=on
 # The centre of the text belongs to the same press target as the fill.
-cra://debug?hitAt=164,786
-expect-log hit at 164,786: SpaceCreationButton <
+cra://debug?hitAt=164,563
+expect-log hit at 164,563: SpaceCreationButton <
 cra://debug?spaceCreation=type:
 expect-log space creation type:: name="" .* create=off
 # Cancel: the space it came from, its theme and the dock as they were.
@@ -72,7 +72,7 @@ cra://debug?spaceCreation=engine:duckduckgo.com
 expect-log space creation engine:duckduckgo.com: .* engine=DuckDuckGo layout=wide searchGlyph=19 create=on
 cra://debug?spaceCreation=create
 # The picture drops to the card's place on Arc's spring and turns over on the way.
-expect-log space creation plays: the cards drop 359 pt and turn over, 283 frames, card=🧳
+expect-log space creation plays: the cards drop 247 pt and turn over, 283 frames, card=🧳
 wait 3
 expect-log space creation made "Travel" on Default, theme chosen, search duckduckgo\.com
 # The new column replaces the empty form in place. No trip through Home and Work.
