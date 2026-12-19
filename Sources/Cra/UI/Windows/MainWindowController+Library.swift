@@ -1470,9 +1470,12 @@ extension MainWindowController {
 }
 
 extension MainWindowController {
-    /// The frames of the popovers shown from `window` (its `_NSPopoverWindow` children), for FloatingSidebarKeepOut.
+    /// The frames of the popovers shown from `window` (its `_NSPopoverWindow` children, the narrow header's •••, #1939, and
+    /// the + menu, #1981), for FloatingSidebarKeepOut.
     static func popoverFrames(_ window: NSWindow?) -> [CGRect] {
-        (window?.childWindows ?? []).filter { $0.isVisible && ($0 is SidebarMorePanel || NSStringFromClass(type(of: $0)) == "_NSPopoverWindow") }.map(\.frame)
+        (window?.childWindows ?? []).filter {
+            $0.isVisible && ($0 is SidebarMorePanel || $0 is SidebarCreationMenuWindow || NSStringFromClass(type(of: $0)) == "_NSPopoverWindow")
+        }.map(\.frame)
     }
 }
 
