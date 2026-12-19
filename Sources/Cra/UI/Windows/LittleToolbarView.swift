@@ -80,9 +80,9 @@ final class LittleToolbarView: NSView {
     private let puzzle = LittleIconView(symbol: "puzzlepiece.extension", size: 15, weight: ToolbarComposition.littleWindowGlyphWeight)
     private let link = LittleIconView(symbol: "link", size: 14, weight: ToolbarComposition.littleWindowGlyphWeight)
     private let profileChip = LittleProfileChip()
-    /// Back and Forward, left of the pill (`LittleNavButtons`).
-    private let back = LittleIconView(symbol: "chevron.left", size: 14, weight: ToolbarComposition.littleWindowGlyphWeight)
-    private let forward = LittleIconView(symbol: "chevron.right", size: 14, weight: ToolbarComposition.littleWindowGlyphWeight)
+    /// Back and Forward, left of the pill (`LittleNavButtons`): 11 pt chevrons, 6 × 9.75 pt of ink as Arc's 6 × 9.5.
+    private let back = LittleIconView(symbol: "chevron.left", size: 11, weight: ToolbarComposition.littleWindowGlyphWeight)
+    private let forward = LittleIconView(symbol: "chevron.right", size: 11, weight: ToolbarComposition.littleWindowGlyphWeight)
     private let openButton = NSView()
     private let openPart = NSView()
     private let openLabel = NSTextField.sidebarLabel(size: 13, weight: .medium)
@@ -175,9 +175,8 @@ final class LittleToolbarView: NSView {
         puzzle.hovered = hover == .puzzle || extensionsOpen
         puzzle.isHidden = !LittleExtensionsMenu.showsButton(extensions: extensions)
         link.hovered = hover == .link
-        let backStep = LittleWindowBack.step(pageCanGoBack: history.0, hasPage: !url.isEmpty, peek: false)
-        back.isEnabled = LittleNavButtons.isEnabled(.back, back: backStep, canGoForward: history.1)
-        forward.isEnabled = LittleNavButtons.isEnabled(.forward, back: backStep, canGoForward: history.1)
+        back.isEnabled = LittleNavButtons.isEnabled(.back, canGoBack: history.0, canGoForward: history.1)
+        forward.isEnabled = LittleNavButtons.isEnabled(.forward, canGoBack: history.0, canGoForward: history.1)
         back.hovered = hover == .back && back.isEnabled
         forward.hovered = hover == .forward && forward.isEnabled
         profileChip.isHidden = profile == nil
@@ -429,7 +428,7 @@ private final class LittleIconView: NSView {
     let weight: ToolbarComposition.GlyphWeight
     var hovered = false { didSet { paint() } }
     var tones: LittleChromeTones? { didSet { paint() } }
-    /// Dimmed while it can't act (Forward with no page ahead).
+    /// Dimmed while it can't act (Back on a first page, Forward with no page ahead).
     var isEnabled = true { didSet { if isEnabled != oldValue { paint() } } }
 
     private func paint() {

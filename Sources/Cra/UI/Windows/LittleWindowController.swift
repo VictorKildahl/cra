@@ -69,7 +69,7 @@ final class LittleWindowActions {
     var toggleExtensions: () -> Void = {}
     /// A two-finger swipe over the address bar let go (#495).
     var swipe: (LittleBarSwipe.Direction) -> Void = { _ in }
-    /// The strip's Back or Forward arrow clicked: where ⌘[ and ⌘] go.
+    /// The strip's Back or Forward arrow clicked, while it acts: the page's history.
     var navigate: (LittleNavButtons.Button) -> Void = { _ in }
 }
 
@@ -484,9 +484,10 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             case .forward: self?.browser?.goForward()
             }
         }
+        // The strip's arrows act only with a page that way (LittleNavButtons): Back there never closes the window.
         actions.navigate = { [weak self] button in
             switch button {
-            case .back: self?.goBack()
+            case .back: self?.browser?.goBack()
             case .forward: self?.browser?.goForward()
             }
         }

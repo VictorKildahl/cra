@@ -1,7 +1,7 @@
 # The Back and Forward arrows in a Little Window's strip, left of the address pill: Back goes to the page before,
-# Forward to the page after, and Back on the first page closes the window as ⌘[ does. Forward is dimmed and does
-# nothing with no page ahead. A press on either reaches the strip and doesn't move the window, so its mouse up lands.
-# Cra's strip had no arrows (Arc's Little Arc has Back there). The clicks go through the bar's own mouseUp.
+# Forward to the page after. On the window's first page both are dimmed and a click on Back does nothing: it doesn't
+# close the window, as ⌘[ does there. A press on either reaches the strip and doesn't move the window, so its mouse up
+# lands. Cra's strip had no arrows (Arc's Little Arc has Back there). The clicks go through the bar's own mouseUp.
 budget rss=700 stalls50=20
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}}
@@ -11,9 +11,12 @@ cra://debug?externalURL=${PAGE}?n=one
 expect-log "GET /page.html\?n=one
 wait 3
 
-# The first page: Back would close the window, nothing is ahead.
+# The first page: nothing behind or ahead, and Back clicked there leaves the window open.
 cra://debug?littleNav=first
-expect-log little nav first: back=1 forward=0 pressMoves=0 hitBack=bar hitForward=bar url=.*n=one$
+expect-log little nav first: back=0 forward=0 pressMoves=0 hitBack=bar hitForward=bar url=.*n=one$
+cra://debug?littleNav=firstBack&click=back
+wait 2
+expect-log little nav firstBack: clicked=1 back=0 forward=0 .*url=.*n=one$
 
 # A second page, then Back to the first.
 cra://debug?littleCard=go:${PAGE}?n=two
@@ -23,7 +26,7 @@ cra://debug?littleNav=second
 expect-log little nav second: back=1 forward=0 .*url=.*n=two$
 cra://debug?littleNav=wentBack&click=back
 wait 2
-expect-log little nav wentBack: clicked=1 back=1 forward=1 .*url=.*n=one$
+expect-log little nav wentBack: clicked=1 back=0 forward=1 .*url=.*n=one$
 
 # Forward to the second again, then Forward with nothing ahead stays.
 cra://debug?littleNav=wentForward&click=forward
@@ -33,11 +36,12 @@ cra://debug?littleNav=nothingAhead&click=forward
 wait 2
 expect-log little nav nothingAhead: clicked=1 back=1 forward=0 .*url=.*n=two$
 
-# Back twice: the first page, then the window closes.
+# Back to the first page: the arrow stops there, and the window stays.
 cra://debug?littleNav=backAgain&click=back
 wait 2
-expect-log little nav backAgain: clicked=1 back=1 forward=1 .*url=.*n=one$
-cra://debug?littleNav=closes&click=back
+expect-log little nav backAgain: clicked=1 back=0 forward=1 .*url=.*n=one$
+cra://debug?littleNav=stops&click=back
 wait 2
-cra://debug?littleShown=closed
-expect-log little shown closed: windows=0
+expect-log little nav stops: clicked=1 back=0 forward=1 .*url=.*n=one$
+cra://debug?littleShown=kept
+expect-log little shown kept: windows=1

@@ -98,13 +98,25 @@ struct LittleNavButtonsTests {
         #expect(LittleNavButtons.button(at: LittleNavButtons.pillLeft) == nil)
     }
 
-    /// Back acts whenever ⌘[ does, closing the window on its first page; Forward only with a page ahead.
-    @Test func backActsAsCommandBracketAndForwardNeedsAPageAhead() {
-        #expect(LittleNavButtons.isEnabled(.back, back: .history, canGoForward: false))
-        #expect(LittleNavButtons.isEnabled(.back, back: .close, canGoForward: false))
-        #expect(!LittleNavButtons.isEnabled(.back, back: .none, canGoForward: true))
-        #expect(LittleNavButtons.isEnabled(.forward, back: .none, canGoForward: true))
-        #expect(!LittleNavButtons.isEnabled(.forward, back: .history, canGoForward: false))
+    /// On the window's first page neither arrow acts: Back doesn't close the window as ⌘[ does.
+    @Test func onTheFirstPageNeitherArrowActs() {
+        #expect(!LittleNavButtons.isEnabled(.back, canGoBack: false, canGoForward: false))
+        #expect(!LittleNavButtons.isEnabled(.forward, canGoBack: false, canGoForward: false))
+    }
+
+    /// After a link Back acts; after going back Forward does too.
+    @Test func eachArrowActsWithAPageThatWay() {
+        #expect(LittleNavButtons.isEnabled(.back, canGoBack: true, canGoForward: false))
+        #expect(!LittleNavButtons.isEnabled(.forward, canGoBack: true, canGoForward: false))
+        #expect(LittleNavButtons.isEnabled(.forward, canGoBack: false, canGoForward: true))
+    }
+
+    /// Arc's measures: Back's 30 pt square from x 78, its chevron near x 93.5, the pill 5 pt after the arrows.
+    @Test func backSitsWhereArcsDoes() {
+        #expect(LittleNavButtons.size == 30)
+        #expect(LittleNavButtons.backLeft == 78)
+        #expect(abs(LittleNavButtons.backLeft + LittleNavButtons.size / 2 - 93.5) <= 1)
+        #expect(LittleNavButtons.pillLeft == LittleNavButtons.forwardLeft + LittleNavButtons.size + 5)
     }
 }
 

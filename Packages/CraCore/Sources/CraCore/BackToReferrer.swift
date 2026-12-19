@@ -71,18 +71,20 @@ public enum LittleWindowBack {
 }
 
 /// The Back and Forward arrows in a Little Window's strip, between the traffic lights (x 17/39/61) and
-/// the address pill, which starts after them. Arc's Little Arc shows a back arrow there; Cra shows
-/// Forward beside it too, dimmed while the page has nothing ahead. Back goes where ⌘[ goes
-/// (`LittleWindowBack`: the page's history, else the window closes); Forward where ⌘] goes.
+/// the address pill, which starts after them. Arc 1.178.2's Little Arc shows a back arrow there (a 2x
+/// capture, 19 Dec 2026): a 6 × 9.5 pt chevron centred near x 93.5 on a 30 pt hover square from x 78,
+/// the pill 5 pt after it. Cra shows Forward beside it, as a browser window's toolbar does, and keeps
+/// both in place; each is dimmed, and does nothing, while the page has nowhere to go that way. ⌘[ on a
+/// first page still closes the window (`LittleWindowBack`); the arrow doesn't.
 public enum LittleNavButtons {
     public enum Button: Equatable, Sendable { case back, forward }
 
-    /// Each arrow's square, as the pill's other icons (26 pt, the strip's 30 pt controls 2 pt in).
-    public static let size: CGFloat = 26
+    /// Each arrow's hover square: Arc's 30 pt, the strip's control height.
+    public static let size: CGFloat = 30
     public static let backLeft: CGFloat = 78
-    public static let forwardLeft: CGFloat = backLeft + size + 2
-    /// Where the address pill starts, 6 pt clear of Forward.
-    public static let pillLeft: CGFloat = forwardLeft + size + 6
+    public static let forwardLeft: CGFloat = backLeft + size
+    /// Where the address pill starts, 5 pt clear of Forward as Arc's is of Back.
+    public static let pillLeft: CGFloat = forwardLeft + size + 5
 
     /// The arrow under `x` (the strip's own coordinates), nil between or beside them.
     public static func button(at x: CGFloat) -> Button? {
@@ -91,11 +93,11 @@ public enum LittleNavButtons {
         return nil
     }
 
-    /// Whether `button` does something now: Back whenever ⌘[ would (going back or closing the window),
-    /// Forward only with a page ahead.
-    public static func isEnabled(_ button: Button, back: LittleWindowBack.Step, canGoForward: Bool) -> Bool {
+    /// Whether `button` does something now: Back only with a page behind, Forward only with one ahead. A
+    /// window's first page has neither, so a click on Back there doesn't close the window.
+    public static func isEnabled(_ button: Button, canGoBack: Bool, canGoForward: Bool) -> Bool {
         switch button {
-        case .back: back != .none
+        case .back: canGoBack
         case .forward: canGoForward
         }
     }
