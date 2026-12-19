@@ -248,7 +248,16 @@ final class CraWindow: NSWindow {
     /// Arc hides the traffic lights with the sidebar; the floating sidebar carries its
     /// own set (FloatingSidebarController). Full screen keeps them in the revealed title bar.
     var trafficLightsHidden = false {
-        didSet { if trafficLightsHidden != oldValue { updateTrafficLights(animated: isVisible) } }
+        didSet { if trafficLightsHidden != oldValue { updateTrafficLights(animated: fadesTrafficLights && isVisible) } }
+    }
+    private var fadesTrafficLights = true
+
+    /// Shown or hidden at once, without the fade: riding the sidebar's slide (⌘S), they come in from the edge with it
+    /// and go once it has taken them out (TrafficLightLayout.windowButtonsRideSlide, #2022).
+    func setTrafficLightsHidden(_ hidden: Bool, fading: Bool) {
+        fadesTrafficLights = fading
+        defer { fadesTrafficLights = true }
+        trafficLightsHidden = hidden
     }
     private var appliedTrafficLightsHidden = false
 
@@ -401,8 +410,10 @@ final class CraWindow: NSWindow {
         let parked = fullScreen || leavingFullScreen
             ? trafficLightsParked
             : dockedLibraryControls.map { $0.opacity == 0 } ?? trafficLightsParked
+        // While ⌘S slides the docked sidebar they ride in its top row (#2022).
+        let shell = contentView as? ShellView
         let offset = parked || fullScreen ? 0
-            : Double(dockedLibraryControls?.offset ?? (contentView as? ShellView)?.trafficLightsOffset ?? 0)
+            : Double(dockedLibraryControls?.offset ?? ((shell?.trafficLightsOffset ?? 0) + (shell?.trafficLightsSlideShift ?? 0)))
         let xs = TrafficLightLayout.originsX(system: buttons.map { Double($0.frame.minX) }, leading: TrafficLightLayout.leading + offset)
         for (b, x) in zip(buttons, xs) {
             guard let sv = b.superview else { continue }
