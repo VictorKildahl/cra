@@ -17,3 +17,19 @@ echo "ios=$(yn hasIos '^(iOS/|Packages/CraCore/|resources/blocklist/|scripts/ios
 archAny() { [ -n "${ARCH_CODE:-}" ] || archPath; }
 archPath() { has '^(engine/|Sources/CraEngine/|scripts/build\.sh|scripts/fetch-engine\.sh|scripts/fetch-sparkle\.sh|scripts/ci-changes\.sh|Package\.swift|Package\.resolved|\.github/workflows/ci\.yml)'; }
 echo "arch=$(yn archAny)"
+# On a pull request the build job also runs, without blocking, what a contributor often can't run on their Mac:
+#   mcp        the real-app MCP suites (Tests/mcp_*.py), for the MCP server, its pages, input, peer check and CLI
+#   scenarios  the scenarios the change adds or edits, then those Tests/scenario-paths.tsv maps to code it changes,
+#              by name, comma-separated, each once; only plain names, since the workflow puts them on a command line
+echo "mcp=$(yn has '^(Sources/Cra/Services/MCP|Packages/CraCore/Sources/CraCore/MCP|Sources/CraCLI/|Tests/mcp_)')"
+mapped() {
+  local map pattern names
+  map="$(dirname "$0")/../Tests/scenario-paths.tsv"
+  [ -f "$map" ] || return 0
+  while IFS=$'\t' read -r pattern names; do
+    case "$pattern" in ''|'#'*) continue ;; esac
+    has "$pattern" && tr ',' '\n' <<< "$names"
+  done < "$map"
+}
+echo "scenarios=$({ grep -E '^Tests/Scenarios/[A-Za-z0-9._-]+\.scenario$' <<< "$changed" | sed -E 's#^Tests/Scenarios/##; s#\.scenario$##'
+  mapped; } | grep -E '^[A-Za-z0-9._-]+$' | awk '!seen[$0]++' | paste -sd, -)"

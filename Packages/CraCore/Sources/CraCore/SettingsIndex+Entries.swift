@@ -58,7 +58,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .design, page: .sidebar, section: "", title: "Click beside the Library closes it", detail: "Clicking the page beside the open Library closes it.", marked: true),
         SettingsEntry(tab: .design, page: .sidebar, section: "", title: "Tabs", detail: "", marked: true),
         SettingsEntry(tab: .design, page: .sidebar, section: "Tabs", title: "Tab size", detail: "Tab height, text size and corner roundness.", marked: true),
-        SettingsEntry(tab: .design, page: .sidebar, section: "Tabs", title: "Selected tab glow", detail: "A light fill, bright edge and soft glow on the open tab.", marked: true),
+        SettingsEntry(tab: .design, page: .sidebar, section: "Tabs", title: "Selected tab glow", detail: "A bright edge and soft glow on the open tab.", marked: true),
         SettingsEntry(tab: .design, page: .sidebar, section: "Tabs", title: "Tab card on hover", detail: "Hover a tab for a card with its name and quick actions.", marked: true),
         SettingsEntry(tab: .design, page: .sidebar, section: "", title: "Favorites", detail: "", marked: true),
         SettingsEntry(tab: .design, page: .sidebar, section: "Favorites", title: "Colorful favorite outline", detail: "The open favorite’s rim takes every color in its logo.", marked: true),

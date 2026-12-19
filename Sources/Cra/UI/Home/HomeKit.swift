@@ -396,8 +396,23 @@ class HomeSiteControl: NSView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        for a in trackingAreas { removeTrackingArea(a) }
-        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+        // From the pointer, also when it is already inside (#1546, #2110).
+        trackPointer(options: [.activeInKeyWindow, .inVisibleRect])
+    }
+
+    /// The page went (a click opened the site) or came back (the next New Tab): AppKit sends no mouseExited or
+    /// mouseEntered then, so the site takes the pointer's word where it is now (#2110).
+    override func viewDidHide() {
+        super.viewDidHide()
+        set(hovered: false, pressed: false)
+    }
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        recheckPointer()
+    }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        recheckPointer()
     }
 
     override func mouseEntered(with event: NSEvent) { set(hovered: true, pressed: pressed) }
@@ -822,6 +837,19 @@ extension HomeRowView: PointerHovering {
         guard hovered != inside else { return }
         hovered = inside
         needsLayout = true
+    }
+}
+
+/// A site clicked on the page kept its hover look when the page came back with the pointer elsewhere: it set its hover only
+/// from mouseEntered and mouseExited, and the page went before the mouseExited came (#2110). It takes the pointer's word
+/// where it is now, as the page's search rows do (#1765). Not while pressed or carried: the press and the drag have the
+/// pointer.
+extension HomeSiteControl: PointerHovering {
+    var pointerHovered: Bool { hovered }
+    var pointerHoverNeedsActiveApp: Bool { true }
+    func pointerHoverChecked(_ inside: Bool) {
+        guard !pressed, !dragging, !lifted, inside != hovered else { return }
+        set(hovered: inside, pressed: false)
     }
 }
 

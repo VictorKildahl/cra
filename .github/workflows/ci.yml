@@ -34,6 +34,8 @@ jobs:
       app: ${{ steps.diff.outputs.app }}
       ios: ${{ steps.diff.outputs.ios }}
       arch: ${{ steps.diff.outputs.arch }}
+      mcp: ${{ steps.diff.outputs.mcp }}
+      scenarios: ${{ steps.diff.outputs.scenarios }}
     steps:
       # History and trees only: the diff needs the paths, not the files' bytes.
       - uses: actions/checkout@v7
@@ -43,9 +45,12 @@ jobs:
       - name: Files changed
         id: diff
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          # A pull request's run checks out the PR merged into main as it is now (refs/pull/<n>/merge): its first
+          # parent is that main. pull_request.base.sha is main when the PR was opened or last pushed, so main's own
+          # commits since then counted as the PR's (#2112 ran a Home Page scenario it never touched, 19 Dec 2026).
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
         run: |
-          all() { echo "app=true"; echo "ios=true"; echo "arch=true"; }
+          all() { echo "app=true"; echo "ios=true"; echo "arch=true"; echo "mcp=true"; echo "scenarios="; }
           if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             all >> "$GITHUB_OUTPUT"; exit 0
           fi
@@ -164,7 +169,7 @@ jobs:
         if: github.event_name == 'pull_request' || github.event.before != '0000000000000000000000000000000000000000'
         run: |
           set -o pipefail
-          scripts/coverage.py --base "${{ github.event.pull_request.base.sha || github.event.before }}" | tee coverage.md
+          scripts/coverage.py --base "${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}" | tee coverage.md
 
       # A new branch's first push has no base to measure changed lines against.
       - name: CraCore and harnesses
@@ -406,10 +411,55 @@ jobs:
         timeout-minutes: 5
         env:
           CRA_BUDGETS: report
-        run: scripts/scenario.sh sleep-tabs
+        run: scripts/scenario.sh sleep-tabs 2>&1 | tee build/scenario.out
+
+      # Budgets on a debug build stay notes, but a crash doesn't: engine -4 (pinned 67051cb13, 19 Dec 2026) crashed Cra
+      # at launch on these slower runners (a bookmarks CHECK when the sidebar's tree beat the bookmarks file) on every
+      # main commit for an hour while CI stayed green.
+      - name: Cra didn't crash
+        if: always() && github.event_name != 'pull_request'
+        run: |
+          if [ -f build/scenario.out ] && grep -E "Cra ended on signal|crash report" build/scenario.out; then
+            echo "::error::Cra crashed in the Scenario step on this build (the lines above; crash reports in scenario-logs)"
+            exit 1
+          fi
+
+      # What a contributor often can't run on their Mac, on the pull request's own build: the scenarios it adds or edits
+      # (no engine there) and, for MCP code, the real-app MCP suites. On 19 Dec 2026 six contributor PRs reached review
+      # with these never run, and each waited for an idle Mac to run them on. Not blocking until steady on these
+      # runners (a debug build, so budgets are notes): the reviewer reads the step summary before running them again.
+      - name: Changed scenarios
+        if: github.event_name == 'pull_request' && needs.changes.outputs.scenarios != ''
+        continue-on-error: true
+        timeout-minutes: 15
+        env:
+          CRA_BUDGETS: report
+          SCENARIOS: ${{ needs.changes.outputs.scenarios }}
+        run: |
+          rc=0
+          echo "### Changed scenarios" >> "$GITHUB_STEP_SUMMARY"
+          for s in ${SCENARIOS//,/ }; do
+            [ -f "Tests/Scenarios/$s.scenario" ] || continue
+            if scripts/scenario.sh "$s"; then echo "- passed: $s" >> "$GITHUB_STEP_SUMMARY"
+            else rc=1; echo "- FAILED: $s" >> "$GITHUB_STEP_SUMMARY"; fi
+          done
+          exit $rc
+
+      - name: MCP suites
+        if: github.event_name == 'pull_request' && needs.changes.outputs.mcp == 'true'
+        continue-on-error: true
+        timeout-minutes: 30
+        run: |
+          rc=0
+          echo "### MCP suites" >> "$GITHUB_STEP_SUMMARY"
+          for s in mcp_integration mcp_extended mcp_agent mcp_cli; do
+            if python3 "Tests/$s.py" --app build/Cra.app; then echo "- passed: $s" >> "$GITHUB_STEP_SUMMARY"
+            else rc=1; echo "- FAILED: $s" >> "$GITHUB_STEP_SUMMARY"; fi
+          done
+          exit $rc
 
       - name: Keep scenario logs
-        if: always() && github.event_name != 'pull_request'
+        if: always() && (github.event_name != 'pull_request' || needs.changes.outputs.scenarios != '')
         uses: actions/upload-artifact@v7
         with:
           name: scenario-logs

@@ -200,6 +200,8 @@ enum FloatingSidebarTests {
         aSheetSendsTheSidebarAway(window: window, sidebar: sidebar)
         anExposedEdgeRevealsWithoutFocus(sidebar: sidebar)
         theDocksBarDoesNotCoverTheEdge(window: window, sidebar: sidebar)
+        anEdgeTriggerDoesNotCoverTheEdgeInFullScreen(window: window, sidebar: sidebar)
+        theLogSaysWhyTheEdgeBringsNothingOut(window: window, sidebar: sidebar)
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
         expect(sidebar.isPolling, "becoming active starts the pointer timer")
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
@@ -633,6 +635,90 @@ enum FloatingSidebarTests {
         sidebar.debugRestingPointer = nil
         sidebar.pointerOverWindow = nil
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
+    }
+
+    // promise: #2001
+    /// In one reporter's full screen the edge never brought the hidden sidebar out, and their diagnostics said nothing
+    /// about it. A push that brings nothing out now says why once: a window over the strip, a pointer that waits to move.
+    @MainActor
+    private static func theLogSaysWhyTheEdgeBringsNothingOut(window: NSWindow, sidebar: FloatingSidebarController) {
+        let bounds = sidebar.shell.bounds
+        var clock: TimeInterval = 7000
+        sidebar.now = { clock }
+        sidebar.keyWindow = { window }
+        sidebar.shell.sidebarSide = .left
+        sidebar.hide(animated: false)
+        let edge = CGPoint(x: bounds.minX + 2, y: bounds.midY), middle = CGPoint(x: bounds.midX, y: bounds.midY)
+        var covered = true
+        func sample(_ p: CGPoint) {
+            clock += 0.3
+            sidebar.pointerSample(at: p, isOverWindow: !covered, coveredBy: "Some App (layer 3)")
+        }
+        sample(middle)
+        sample(edge)
+        expect(!sidebar.isShown && !sidebar.staged, "a covered edge brings nothing out (#82)")
+        expect(sidebar.lastEdgeNote == "covered by Some App (layer 3)", "the log names what covers the edge")
+        sample(middle)
+        covered = false
+        sidebar.waitForPointerToMove(from: edge)
+        sample(edge)
+        expect(!sidebar.isShown, "a pointer resting where the sidebar went brings nothing out (#635)")
+        expect(sidebar.lastEdgeNote == "waits for the pointer to move", "the log says the edge waits for the pointer to move")
+        sample(CGPoint(x: edge.x, y: edge.y + 3))
+        sample(CGPoint(x: edge.x, y: edge.y + 3))
+        expect(sidebar.isShown, "moved, it comes out")
+        sidebar.hide(animated: false)
+        sidebar.now = { ProcessInfo.processInfo.systemUptime }
+    }
+
+    // promise: #2001
+    /// The reporter's Mac: OpenShelf keeps a 12 pt window on the floating layer along the screen's left edge. In full
+    /// screen it lay over the strip, so the edge never brought the sidebar out there, while Arc's came out under it. In
+    /// a window the strip is away from the screen's edge, and another app's window over it still covers it (#82).
+    @MainActor
+    private static func anEdgeTriggerDoesNotCoverTheEdgeInFullScreen(window: NSWindow, sidebar: FloatingSidebarController) {
+        let bounds = sidebar.shell.bounds
+        var clock: TimeInterval = 8000
+        var fullScreen = true
+        sidebar.now = { clock }
+        sidebar.shell.sidebarSide = .left
+        sidebar.windowFullScreen = { fullScreen }
+        let edge = window.convertPoint(toScreen: sidebar.shell.convert(CGPoint(x: bounds.minX + 2, y: bounds.midY), to: nil))
+        let shelf = 900_011, normal = 900_012
+        var stack: [Int] = []
+        sidebar.windowNumberAt = { point, below in
+            guard point == edge else { return 0 }
+            guard below != 0 else { return stack.first ?? 0 }
+            return stack.firstIndex(of: below).flatMap { $0 + 1 < stack.count ? stack[$0 + 1] : 0 } ?? 0
+        }
+        sidebar.isDockBar = { _ in false }
+        sidebar.windowLayer = { $0 == shelf ? (owner: "OpenShelf", layer: 3, dock: false) : $0 == normal ? (owner: "Finder", layer: 0, dock: false) : nil }
+        sidebar.pointerOverWindow = nil
+        sidebar.debugRestingPointer = edge
+        let wasVisible = window.isVisible
+        if !wasVisible { window.orderBack(nil) }
+        func look(_ windows: [Int]) -> Bool {
+            stack = windows
+            sidebar.lookAtPointer()
+            let waiting = sidebar.staged
+            stack = []
+            sidebar.debugRestingPointer = window.convertPoint(toScreen: sidebar.shell.convert(CGPoint(x: bounds.midX, y: bounds.midY), to: nil))
+            sidebar.lookAtPointer()
+            sidebar.debugRestingPointer = edge
+            clock += 1
+            return waiting
+        }
+        expect(look([shelf, window.windowNumber]), "in full screen another app's edge trigger leaves the edge to Cra's window")
+        expect(!look([normal, window.windowNumber]), "in full screen another app's normal window still covers it")
+        fullScreen = false
+        expect(!look([shelf, window.windowNumber]), "in a window another app's floating window over the strip still covers it (#82)")
+        sidebar.windowFullScreen = { [unowned window] in window.styleMask.contains(.fullScreen) }
+        sidebar.isDockBar = FloatingSidebarController.isDockBar
+        sidebar.windowLayer = FloatingSidebarController.windowLayer
+        sidebar.windowNumberAt = { NSWindow.windowNumber(at: $0, belowWindowWithWindowNumber: $1) }
+        sidebar.debugRestingPointer = nil
+        if !wasVisible { window.orderOut(nil) }
+        sidebar.now = { ProcessInfo.processInfo.systemUptime }
     }
 
     // promise: #1528

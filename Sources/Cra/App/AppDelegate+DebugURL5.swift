@@ -703,6 +703,12 @@ extension AppDelegate {
             NSLog("Cra folderPreview %@: selected=%d", label, preview.debugSelected)
             return true
         }
+        // folderPreviewTips=<label>: "Cra folderPreview <label>: tips=<tip> | …", each row's macOS tooltip, "-" without one.
+        if let label = dict["folderPreviewTips"] {
+            guard let preview = FolderPreviewController.shared.preview else { NSLog("Cra folderPreview %@: closed", label); return true }
+            NSLog("Cra folderPreview %@: tips=%@", label, preview.debugTips.joined(separator: " | "))
+            return true
+        }
         if let label = dict["folderPreviewLit"] {
             guard let preview = FolderPreviewController.shared.preview else { NSLog("Cra folderPreview %@: closed", label); return true }
             NSLog("Cra folderPreview %@: lit=%@ top=%.0f", label, preview.debugLit.map(String.init).joined(separator: ","), preview.debugTop)
@@ -913,6 +919,13 @@ extension AppDelegate {
         if let r = dict["rowShadow"] {
             let shadow = UUID(uuidString: r).flatMap { SpaceListView.debugRowShadow($0, ui: main.sidebarUI) }
             CraLog.note("row shadow \(dict["label"] ?? r): \(shadow ?? "absent")")
+            return true
+        }
+        // rowGlowFade=<id>&label=<label> (#2102): "row glow fade <label>: top=<clear>-><full>|none bottom=…", where that
+        // item's open row's Selected tab glow fades at the list's edges; "absent" without a row.
+        if let r = dict["rowGlowFade"] {
+            let fade = UUID(uuidString: r).flatMap { SpaceListView.debugRowGlowFade($0, ui: main.sidebarUI) }
+            CraLog.note("row glow fade \(dict["label"] ?? r): \(fade ?? "absent")")
             return true
         }
         // rowShadowFalls=<id>&label=<label> (#831): "row shadow falls <label>: inside=<yes|no> below=<yes|no>", whether

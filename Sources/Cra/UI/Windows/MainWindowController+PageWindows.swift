@@ -102,8 +102,10 @@ extension MainWindowController {
     /// Overlay panel above the page windows (and the floating sidebar), the find bar above it.
     func raiseOverlayPanels() {
         guard let window else { return }
-        // Not while the window is on a Space not in front: ordering a child there takes macOS to that Space (#1774).
-        overlayRaiseWaits = !ChildWindowRaise.raisesNow(windowVisible: window.isVisible, onActiveSpace: window.isOnActiveSpace)
+        // Not while the window is on a Space not in front: ordering a child there takes macOS to that Space (#1774), nor
+        // while a web app's launch holds it back: ordering a child orders the window in first (#2072).
+        overlayRaiseWaits = !ChildWindowRaise.raisesNow(windowVisible: window.isVisible, onActiveSpace: window.isOnActiveSpace,
+                                                           heldBack: app.windowsHeldBack)
         if overlayRaiseWaits { return }
         var panels: [NSPanel?] = [overlayPanel]
         if let ringPanel, ringPanel.parent != nil { panels.insert(ringPanel, at: 0) }
@@ -128,9 +130,10 @@ extension MainWindowController {
         }
     }
 
-    /// The status bubble's screen frame: its strip at the bottom left of `page`, the page of the link (`linkPreviewPage`).
+    /// The status bubble's screen frame: its strip at the bottom left of `page`, the page of the link (`linkPreviewPage`),
+    /// the page's width once the preview shows the whole address.
     private func overlayPanelFrame(page: NSRect) -> NSRect {
-        StatusBubbleStrip.frame(inPage: page)
+        StatusBubbleStrip.frame(inPage: page, expanded: overlay.statusExpanded)
     }
 
     /// The page the link preview sits on, window coordinates: the pane whose page reported the link, which in a split
@@ -1128,7 +1131,8 @@ extension MainWindowController {
     /// frontend docks), and the overlay panel above everything.
     private func raisePageWindows() {
         guard let window else { return }
-        guard ChildWindowRaise.raisesNow(windowVisible: window.isVisible, onActiveSpace: window.isOnActiveSpace) else {
+        guard ChildWindowRaise.raisesNow(windowVisible: window.isVisible, onActiveSpace: window.isOnActiveSpace,
+                                         heldBack: app.windowsHeldBack) else {
             overlayRaiseWaits = true
             return
         }
@@ -1509,8 +1513,10 @@ extension MainWindowController {
         applyPeekVeil(animated: false)
     }
 
-    /// cra://debug?peekShown: the page behind a Peek as it is set now (the peek-backdrop scenario): its fade, and how far
-    /// the card and its ground sit in at the sides and at the top and bottom ("inset=9.0,9.0", #1826).
+    /// cra://debug?peekShown: the page behind a Peek as it is set now (the peek-backdrop scenario): its fade, how far
+    /// the card sits in at the sides and at the top and bottom ("inset=9.0,9.0", #1826), and the holes the window's
+    /// blur has under its cards (ShellView.refreshBackdropCutout): none while the page is faded, so it fades over the
+    /// window's own backdrop.
     func peekBackdropShown() -> String {
         func inset(_ v: NSView?) -> String {
             let i = v?.layer.map(PeekTransition.inset(of:)) ?? .zero
@@ -1519,9 +1525,8 @@ extension MainWindowController {
         let content = shell.contentContainer
         // Pages in their own windows (DevTools docked, or CRA_EMBED_PAGES=0); embedded ones go with the content.
         let pages = browsers.runtimes.values.compactMap(\.hostWindow).filter { $0.parent === window && !EmbeddedPages.isHost($0) }
-        let ground = shell.peekGroundInset.map { String(format: "%.1f,%.1f", $0.width, $0.height) } ?? "none"
-        return String(format: "veiled=%d alpha=%.2f inset=%@ ground=%@ windows=%@", peekVeil.isOn ? 1 : 0, content.alphaValue, inset(content),
-                      ground, pages.map { String(format: "%.2f@", $0.alphaValue) + inset($0.contentView) }.joined(separator: ","))
+        return String(format: "veiled=%d alpha=%.2f inset=%@ holes=%d windows=%@", peekVeil.isOn ? 1 : 0, content.alphaValue, inset(content),
+                      shell.backdropHoles.count, pages.map { String(format: "%.2f@", $0.alphaValue) + inset($0.contentView) }.joined(separator: ","))
     }
 
     /// Expand from a Peek (#1827): the page, now the tab's, swells a little in its card and settles, Arc's slight
@@ -1547,18 +1552,23 @@ extension MainWindowController {
         }
     }
 
-    /// The page behind, its card's ground and any page windows to the Peek's look: on Arc's springs (`animated`), else
-    /// at once (a Peek parked or ended, the window resized: the inset holds at 9 pt whatever the size).
+    /// The page behind and any page windows to the Peek's look: on Arc's springs (`animated`), else at once (a Peek
+    /// parked or ended, the window resized: the inset holds at 9 pt whatever the size).
+    ///
+    /// The page fades over the window's own backdrop, the theme as the sidebar shows it, as in Arc 1.178.2: a Peek over
+    /// a black and white page in a yellow space showed 8A8166 and D4D4B5, 30 % of the page over C5B892, the window's
+    /// tan around the card (C8B28D). Cra laid an opaque fill of the theme's first colour under it, which is that colour
+    /// at full strength (a bright yellow there, where the sidebar shows tan or, in dark mode, olive grey).
     func applyPeekVeil(animated: Bool) {
         let look = PeekLayout.backdrop(veiled: peekVeil.isOn, edgeToEdge: shell.fillsWindow)
         let spring = animated ? PeekLayout.backdropSpring(veiled: peekVeil.isOn) : nil
         let content = shell.contentContainer
         let scale = look.scale(of: content.bounds.size)
-        let ground = sidebarUI.shownPalette(of: focusedSpace).gradientColors.first ?? .gray
-        shell.setPeekGround(peekVeil.isOn ? NSColor(ground) : nil, scale: scale, spring: spring)
         let center = CGPoint(x: content.bounds.midX, y: content.bounds.midY)
         PeekTransition.scaleBackdrop(content, around: center, to: scale, spring: spring)
         PeekTransition.fadeBackdrop(content, to: look.alpha, spring: spring)
+        // The blur skips the cards' opaque fills (#1402); faded, they show what is under them, so it covers them again.
+        shell.refreshBackdropCutout()
         // Not a window drawing for releaseHiddenFrames: a child below this one, it stays transparent.
         let pages = browsers.runtimes.filter { !releasingFrames.contains($0.key) }.values.compactMap(\.hostWindow).filter { $0.parent === window }
         if let window {

@@ -224,6 +224,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         store.onChange.append(groupEmoji)
         groupEmoji()
         store.tabChangedSite = { _ in groupAutoColor(); groupEmoji() }
+        // The sidebar in each profile's Chrome bookmarks (chrome://bookmarks, its Export), sent once Chromium is ready.
+        bookmarksMirror = SidebarBookmarksMirror(store: store)
         // A tip takes the tones of the space its browser window is in (the sidebar may be a
         // floating panel, a child of that window).
         ArcTooltipController.shared.tones = { [unowned self] window in
@@ -256,7 +258,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // NSApplicationLaunchIsDefaultLaunchKey isn't used: it is false for any start without
         // LaunchServices, a plain one too.
         let launch = LaunchStart.launch(firstRun: needsOnboarding, automaticUpdate: SoftwareUpdater.shared.launchedByAutoUpdate,
-                                        withLinks: !pendingURLs.isEmpty)
+                                        withLinks: !pendingURLs.isEmpty,
+                                        byWebApp: WebAppLaunch.startedByLauncher(arguments: CommandLine.arguments))
+        // A web app's launcher started Cra to run its app (#2072): only the app's window comes up, as with Safari's and
+        // Chrome's web apps. The browser windows wait, hidden, until Cra is asked for (showWindowsHeldBack). Decided
+        // before any window is made, so nothing orders one in on the way.
+        windowsHeldBack = !LaunchStart.showsBrowserWindows(launch)
         let startOnNewTab = LaunchStart.startsOnNewTab(enabled: store.settings.startOnNewTab, launch: launch)
         CraLog.note("launch: \(launch)\(startOnNewTab ? ", on a new tab" : "")")
         if startOnNewTab { store.selectTab(nil, window: store.activeWindowID) }
@@ -298,14 +305,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if needsOnboarding {
             isOnboarding = true
             main.showImport(firstRun: true)
+        } else if windowsHeldBack {
+            // Hidden, as the launcher starts Cra (NSWorkspace's hides) and as `open -j` would: a window that a page
+            // orders in on the way (its Chrome window attached to the browser window) stays off screen too.
+            if !NSApp.isHidden { NSApp.hide(nil) }
+            CraLog.note("launch: a web app's launcher started Cra, browser windows wait until Cra is opened")
         } else {
-            // The window in use last comes up in front; a background test copy orders straight to the back
-            // in front-to-back order so the first window stays above the rest without flashing over other apps.
-            for step in TestScreen.launchPresentation(windowCount: mainWindows.count, background: HitchMonitor.background) {
-                mainWindows[step.index].showWindow(step.presentation)
-            }
-            for w in mainWindows { w.enterSavedFullScreen() }
-            loadPinnedTabsAtLaunch()
+            presentLaunchWindows()
             // As ⌘T: the command bar makes the new tab, Esc leaves the window empty.
             if startOnNewTab { DispatchQueue.main.async { [weak self] in self?.main.openCommandBar(.newTab) } }
         }
@@ -354,8 +360,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in self?.store.takeWholeHistory(atLaunch: true) }
         // A restart into an update while the user was away leaves the front app alone, and a Cra an agent's bridge
         // opened stays hidden (MCPAgentLaunch.activatesAtLaunch, #1570).
-        if MCPAgentLaunch.activatesAtLaunch(environment: ProcessInfo.processInfo.environment, measured: HitchMonitor.background,
-                                            autoUpdate: SoftwareUpdater.shared.launchedByAutoUpdate) {
+        if windowsHeldBack {
+            CraLog.note("launch: opened for a web app, left hidden in the background")
+        } else if MCPAgentLaunch.activatesAtLaunch(environment: ProcessInfo.processInfo.environment, measured: HitchMonitor.background,
+                                                   autoUpdate: SoftwareUpdater.shared.launchedByAutoUpdate) {
             NSApp.activate(ignoringOtherApps: true)
         } else if ProcessInfo.processInfo.environment[MCPAgentLaunch.environmentKey] == "1" {
             CraLog.note("launch: opened by an agent, left hidden in the background")
@@ -487,7 +495,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 guard let self else { return }
                 // Each URL decides what to raise: a Little Window keeps the main
                 // window where it is (Arc), cra://action/… keeps the key window.
-                if urls.isEmpty { self.main.showWindow(nil); NSApp.activate(ignoringOtherApps: true) }
+                if urls.isEmpty {
+                    self.showWindowsHeldBack("opened again")
+                    self.main.showWindow(nil)
+                    NSApp.activate(ignoringOtherApps: true)
+                }
                 for u in urls { self.openExternalURL(u) }
             }
         }
@@ -495,6 +507,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         pendingURLs = []
         for u in urls { openExternalURL(u) }
         Perf.phase("windowsShown")
+    }
+
+    /// The browser windows as a launch brings them up: the window in use last in front; a background test copy orders
+    /// them straight to the back in front-to-back order, so the first stays above the rest without flashing over other
+    /// apps.
+    private func presentLaunchWindows() {
+        for step in TestScreen.launchPresentation(windowCount: mainWindows.count, background: HitchMonitor.background) {
+            mainWindows[step.index].showWindow(step.presentation)
+        }
+        for w in mainWindows { w.enterSavedFullScreen() }
+        loadPinnedTabsAtLaunch()
+    }
+
+    /// The browser windows a web app's launch held back (#2072), until Cra itself is asked for.
+    private(set) var windowsHeldBack = false
+
+    /// Cra is asked for after a web app's launcher started it (its Dock icon clicked, ⌘⇥ to it, `open -a Cra`): the
+    /// browser windows that launch held back come up as any launch's would.
+    func showWindowsHeldBack(_ why: String) {
+        guard windowsHeldBack else { return }
+        windowsHeldBack = false
+        CraLog.note("launch: browser windows held back for a web app come up (\(why))")
+        if NSApp.isHidden { NSApp.unhide(nil) }
+        presentLaunchWindows()
+        // Their pages and panels waited for them to show (ChildWindowRaise).
+        for w in mainWindows { w.browserManagerPageWindowsChanged(focus: false) }
+    }
+
+    /// Cra hidden since a web app's launch comes back (its Dock icon, ⌘⇥ to it): so do its browser windows.
+    func applicationDidUnhide(_ notification: Notification) {
+        showWindowsHeldBack("unhidden")
     }
 
     /// A fresh install runs Dia's onboarding (cover, default browser, privacy,
@@ -524,14 +567,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Saves, quits and starts again once this process is gone (Chromium's profile is
     /// single-instance). A CRA_DATA_DIR instance is re-executed directly so it keeps
     /// its environment; an installed one goes through LaunchServices.
-    func relaunch() {
+    /// `arguments` go on the new Cra's command line (cra://debug?relaunch=webApp: those a web app's launcher starts it with).
+    func relaunch(arguments: [String] = []) {
         store.saveAll()
         let custom = ProcessInfo.processInfo.environment["CRA_DATA_DIR"] != nil
         let target = custom ? (Bundle.main.executablePath ?? "") : Bundle.main.bundlePath
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.1; done; sleep 0.3; " + (custom ? "exec \"$2\"" : "exec /usr/bin/open \"$2\""),
-                       "cra-relaunch", String(ProcessInfo.processInfo.processIdentifier), target]
+        let start = custom ? "exec \"$2\"" : "exec /usr/bin/open \"$2\"" + (arguments.isEmpty ? "" : " --args")
+        p.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.1; done; sleep 0.3; " + start + " \"${@:3}\"",
+                       "cra-relaunch", String(ProcessInfo.processInfo.processIdentifier), target] + arguments
         // The copy that comes back is the user's, even when an agent's bridge opened this one (MCPAgentLaunch).
         p.environment = MCPAgentLaunch.relaunchEnvironment(ProcessInfo.processInfo.environment)
         p.standardOutput = FileHandle.nullDevice
@@ -634,6 +679,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var memoryPressureSource: DispatchSourceMemoryPressure?
     /// The last pass, timer or wake (TabSleepPolicy.passDue).
     private var lastSleepPass: Date?
+    /// The sidebar in each profile's Chrome bookmarks (SidebarBookmarksMirror).
+    private var bookmarksMirror: SidebarBookmarksMirror?
     /// The level the last pass read, so cra.log says when it changes (#275: a report couldn't
     /// tell a late timer from a level that read normal).
     private var lastPressure: PerfSystemSample.Pressure?
@@ -768,6 +815,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         DarkWebsitesSetting.apply(store: store)
         // …and no "Sync history" card on chrome://history (#1344).
         ChromeSyncPromoSetting.apply(store: store)
+        // …and the sidebar in its bookmarks, a pinned tab's new page title too.
+        bookmarksMirror?.push()
         for w in mainWindows {
             w.browsers.freezeIdleTabs(hiddenLongerThan: freezeAfter)
             w.releaseHiddenFrames(now: composition.clock.now)
@@ -822,11 +871,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// change (#110), and the Settings row follows it (#133).
     private func logSecureDNS() {
         var last: String?
-        CraEngineRuntime.setSecureDNSChangeHandler { [store] in
+        CraEngineRuntime.setSecureDNSChangeHandler { [store, weak self] in
             // Called first once Chromium is ready: Default has loaded, so it takes its name now (#666).
             ChromiumProfileNames.apply(store: store)
             // …and loses Chrome's "Sync history" card, which opens a Google 404 page in Cra (#1344).
             ChromeSyncPromoSetting.apply(store: store)
+            // …and the sidebar in every profile's Chrome bookmarks.
+            self?.bookmarksMirror?.engineReady()
             let setting = SecureDNSSetting.shared
             setting.refresh()
             guard let line = setting.inEffect?.line else { return }
@@ -1046,6 +1097,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// which leave nothing to come back to.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         leaveMenuBarForWindow()
+        showWindowsHeldBack("reopen")
         if main?.raiseImport() == true { return true }
         let own = mainWindows.compactMap(\.window) + littleWindows.filter { !$0.isPeek }.compactMap(\.window)
             + [settingsWindow].compactMap { $0 }

@@ -1,0 +1,13 @@
+# promise: #2057
+# Bitwarden shows a page's passkeys in a popout window: chrome.windows.create({ type: "popup", focused: true }) placed
+# from the asking tab's window (chrome.windows.get), whose page says it is ready. If chrome.windows.onRemoved names that
+# window while the user picks, Bitwarden gives the request back to the browser, and on a Mac macOS's passkey sheet comes
+# up instead of Bitwarden's, as GitHub #2057 saw on Google sign-in. Here the popout opens, its page runs, and it is
+# still there 1.5 s later.
+budget rss=700 stalls50=10
+cra://debug?installExtension=${FIXTURES}/PasskeyExtension
+relaunch
+cra://open?url=${ORIGIN}/passkey-get.html?popout=1
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 3
+expect-log "POST /passkey\?got=from-extension%3Btab%3Dyes%3Bframe%3D0%3Borigin%3Dpage%3BtabURL%3Dpage%3Bpopup%3Dstayed&wrapped=dynamic,static,tag HTTP

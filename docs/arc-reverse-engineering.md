@@ -1358,6 +1358,12 @@ File ▸ Open Command Bar on an open tab, its field set over AX, the `commandBar
   of the folder's own name; SidebarStore.moveTabToFolder moves the tab (or its split) and follows. Scenario
   command-bar-pin-to-folder.
 
+### Creating a Space (Arc 1.177, 19 Dec 2026)
+
+- [O] In a 298 × 820 pt sidebar recorded at 2x, timing from mouse-up put the card edge-on at
+  0.53 s. It faded with its glow before the new Space appeared in place at 2.37 s. The previous
+  column slid back only on cancellation. See [the form and animation measurements](arc-parity.md#create-a-space-measured-arc-11731-18-nov-2026).
+
 ### One space (Arc 1.171, static)
 - [O strings] Defaults key `showSpaceHeaderOnSingleUnnamedSpaces` (+ `…DidChange` action); the space context
   menu has "Show Space Header" / "Hide Space Header" ("Menu item to toggle space header visibility").
@@ -3204,6 +3210,10 @@ Request from a Cra user (DM, 31 Oct): "the split tabs being pinned, I also need 
   (white ~85 %) and age 11 pt (white ~55 %) from x 36. Always dark, whatever the space theme: a blur that lets
   ~12 % of the backdrop through (23/23/23 over a dark page, 45/44/36 over a light yellow one) — a page icon
   under it did not show through.
+- [O live] Arc 1.177 (17 Dec 2026, screenshots of a live folder and a bookmarks folder): a row the pointer rests on
+  shows the macOS tooltip (system grey, square, below and right of the pointer) with the tab's whole name, wrapped
+  onto a second line when long. Every row has it, a name the row cuts short and one that fits alike. Cra:
+  `FolderPreviewRowView.toolTip`, scenario folder-preview-name-tip.
 - Cra: `UI/Sidebar/FolderPreview.swift` (a child panel, since pages are CEF child windows; in Dark, hudWindow +
   rgb 17 @ 77 % over it, as Arc; in Light, Cra's own choice since #1145 (3 Dec 2026): the light palette of the Live
   Calendar and Mail cards, `FolderPreviewColors`), hooked from `SpaceListView.hoverAt`, Settings ▸ Tabs "Preview a folder’s tabs when

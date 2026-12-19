@@ -40,13 +40,16 @@ enum ProfileCleanup {
 enum AppPaths {
     private static var configuredSupportDir: URL {
         // CRA_DATA_DIR runs a second, independent Cra (testing next to the installed one).
-        // Finder launches have no shell environment. The dev bundle must still stay
-        // out of the signed application's profile when opened directly.
-        let folder = Bundle.main.bundleIdentifier == "dk.kildahl.cra.dev" ? "CraDev" : "Cra"
+        // Finder launches have no shell environment.
         let custom = ProcessInfo.processInfo.environment["CRA_DATA_DIR"].flatMap { $0.isEmpty ? nil : $0 }
-        return custom.map { URL(fileURLWithPath: $0, isDirectory: true) }
-            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent(folder, isDirectory: true)
+        return custom.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? defaultSupportDir
+    }
+    /// The data folder without CRA_DATA_DIR. The dev bundle must still stay out of the signed application's profile
+    /// when opened directly.
+    static var defaultSupportDir: URL {
+        let folder = Bundle.main.bundleIdentifier == "dk.kildahl.cra.dev" ? "CraDev" : "Cra"
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent(folder, isDirectory: true)
     }
     static let supportDir: URL = {
         let base = configuredSupportDir

@@ -4,7 +4,7 @@ tag.src = chrome.runtime.getURL("tag-main.js");
 (document.head || document.documentElement).appendChild(tag);
 window.addEventListener("message", (event) => {
   if (event.source !== window || !event.data || event.data.kind !== "cra-passkey-ask") return;
-  chrome.runtime.sendMessage({ kind: "cra-passkey-get" }, (credential) => {
+  chrome.runtime.sendMessage({ kind: "cra-passkey-get", popout: new URLSearchParams(location.search).has("popout") }, (credential) => {
     window.postMessage({ kind: "cra-passkey-answer", id: event.data.id, credential }, "*");
   });
 });

@@ -196,6 +196,11 @@ extension AppDelegate {
             CraLog.note("home page \(label): \(main.debugHomePage)")
             return true
         }
+        // homeSiteHover=<label> (#2110): "home site hover <label>: host@x,y=0|1 …", which of the page's sites show hover.
+        if let label = dict["homeSiteHover"] {
+            CraLog.note("home site hover \(label): \(main.debugHomeSiteHover)")
+            return true
+        }
         // commandPanelShown=<label>: whether the bar's panel is on screen, whatever the bar thinks (home-page-switch-to-
         // command-bar: it stayed over the page after a pick).
         if let label = dict["commandPanelShown"] {
@@ -613,6 +618,13 @@ extension AppDelegate {
         if let label = dict["linkPreview"] {
             let preview = little ? littleWindows.last?.linkPreview.view : main.statusBubble
             CraLog.note(preview?.readout(label) ?? "Cra link preview \(label): none")
+            return true
+        }
+        // linkPreviewSize=<label>: whether the preview shows the whole address yet, whether it cuts the text short, and its
+        // capsule's width (LinkPreviewExpansion); target=little as above.
+        if let label = dict["linkPreviewSize"] {
+            let preview = little ? littleWindows.last?.linkPreview.view : main.statusBubble
+            CraLog.note(preview?.sizeReadout(label) ?? "Cra link preview size \(label): none")
             return true
         }
         if let label = dict["linkPreviewPlace"] {
