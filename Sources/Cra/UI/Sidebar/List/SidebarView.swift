@@ -798,7 +798,9 @@ final class SidebarView: NSView {
         let dockH: CGFloat = 36
         dock.frame = NSRect(x: 10, y: b.height - 6 - dockH, width: b.width - 20, height: dockH)
         let bannerTop = b.height - 6 - dockH - 8 - bannerHeight
-        bannerHost.frame = NSRect(x: 0, y: bannerTop, width: b.width, height: bannerHeight)
+        // Hover expands the notice over the player and list without moving either (#2002).
+        let extra = bannerHost.overhang
+        bannerHost.frame = NSRect(x: 0, y: bannerTop - extra, width: b.width, height: bannerHeight + extra)
         // The player rests where the list ends and takes that room from it; opened, it grows over the list.
         player.frame = NSRect(x: 0, y: th, width: b.width, height: max(0, bannerTop - th))
         let listBottom = bannerTop - player.restHeight

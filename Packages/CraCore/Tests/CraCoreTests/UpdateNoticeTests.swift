@@ -3,6 +3,16 @@ import Testing
 
 /// The update banner's news, and the toast that carries it while the sidebar is hidden (X DM 8 Nov 2026).
 struct UpdateNoticeTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2002"))
+    func sidebarUpdatePill() {
+        #expect(UpdateNotice.pillHeight == 24)
+        #expect(UpdateNotice.expandedHeight == 88)
+        #expect(UpdateNotice.ready(version: "1.2").sidebarAction == "Restart and Update")
+        #expect(UpdateNotice.available(version: "1.2").sidebarAction == "Update")
+        #expect(UpdatedCardRow.cardHeight(rows: 2) == 80)
+        #expect(UpdatedCardRow.cardHeight(rows: 3) == 104)
+    }
+
     @Test func aDownloadedUpdateComesBeforeAFoundOne() {
         #expect(UpdateNotice.current(ready: "0.1.36", found: "0.1.36", dismissed: false) == .ready(version: "0.1.36"))
         #expect(UpdateNotice.current(ready: nil, found: "0.1.36", dismissed: false) == .available(version: "0.1.36"))

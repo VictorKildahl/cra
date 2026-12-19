@@ -361,7 +361,7 @@ extension AppDelegate {
                 return true
             }
             let rows = u.updatedTo == nil ? "none" : u.updatedRows.map(\.title).joined(separator: " | ")
-            CraLog.note("updated card \(label): \(rows) (height \(UpdatedCard.height(rows: u.updatedRows.count)))")
+            CraLog.note("updated card \(label): \(rows) (height \(UpdatedCardRow.cardHeight(rows: u.updatedRows.count)))")
             return true
         }
         if let v = dict["bannerReady"] { SoftwareUpdater.shared.debugReady(v == "none" ? nil : v); return true }

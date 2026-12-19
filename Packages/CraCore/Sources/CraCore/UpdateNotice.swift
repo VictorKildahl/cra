@@ -24,7 +24,19 @@ public enum UpdateNotice: Equatable, Sendable {
         }
     }
 
-    /// Arc's banner title, also the toast's text.
+    /// The sidebar reserves only the resting pill. The extra 64 pt open over the list
+    /// so the action lands under the pointer and the player stays put (Arc, #2002).
+    public static let pillHeight = 24.0
+    public static let expandedHeight = pillHeight + 32 + pillHeight + 8
+
+    public var sidebarAction: String {
+        switch self {
+        case .ready: "Restart and Update"
+        case .available: "Update"
+        }
+    }
+
+    /// The toast in a window with its sidebar hidden keeps its short title and button.
     public var title: String {
         switch self {
         case .ready: "An update is ready!"

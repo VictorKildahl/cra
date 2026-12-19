@@ -53,10 +53,9 @@ public enum UpdatedCardRow: String, CaseIterable, Sendable {
         settings.space(forTypedURL: url)
     }
 
-    /// The card's height for its rows: the title band, then 31.7 pt a row (Arc's 102 pt card
-    /// with two).
+    /// Arc's Update Complete card (#2002) has a 24 pt header and 4 pt either side of the rows.
     public static func cardHeight(rows: Int) -> Double {
-        102 + Double(max(0, rows - 2)) * 31.7
+        UpdateNotice.pillHeight * Double(1 + max(0, rows)) + 8
     }
 }
 
