@@ -1,0 +1,4 @@
+#1268  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::aColoredNameGetsDarkerInItsOwnHueUntilItReadsOnALightSpace  2889b0599006
+#1268  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::aColoredNameGetsLighterInItsOwnHueUntilItReadsOnAMidToneSpace  7989232890c6
+#1268  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::aNameThatAlreadyReadsStaysDiasOwn  4bb352e604ef
+#1268  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::everyColoredNameReadsOnItsCardOverEverySpaceAsFarAsTheSpaceAllows  69d114631fff

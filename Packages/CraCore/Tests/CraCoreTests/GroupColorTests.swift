@@ -77,6 +77,119 @@ struct GroupColorTests {
         }
     }
 
+    /// The WCAG 2 ratio of two Display P3 colors, worked out here apart from GroupColor: the sRGB curve, then the Y row
+    /// of linear Display P3.
+    func ratio(_ a: RGB, _ b: RGB) -> Double {
+        func y(_ c: RGB) -> Double {
+            func lin(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+            return 0.2289746 * lin(c.r) + 0.6917385 * lin(c.g) + 0.0792869 * lin(c.b)
+        }
+        let (x, z) = (y(a), y(b))
+        return (max(x, z) + 0.05) / (min(x, z) + 0.05)
+    }
+
+    /// A color's card over a space: its box laid over it at its share, channel by channel in Display P3 numbers.
+    func card(_ color: GroupColor, dark: Bool, over space: RGB) -> RGB {
+        let t = color.tones(dark: dark)
+        return space.mixed(with: t.box, t.boxAlpha)
+    }
+
+    func rgb(_ h: Int) -> RGB { RGB(Double((h >> 16) & 0xFF) / 255, Double((h >> 8) & 0xFF) / 255, Double(h & 0xFF) / 255) }
+
+    /// The spaces Dia's names were measured on, its near-black and its near-white.
+    static let diasDark = RGB(22.19 / 255, 22.19 / 255, 22.19 / 255)
+    static let diasLight = RGB(244.73 / 255, 244.73 / 255, 244.73 / 255)
+
+    /// #1268: on a mid-tone space the card follows the space, and Dia's fixed name does not. Purple's name #8581B7 on
+    /// its card over a teal space, #547C7B, read at 1.3 : 1, the card #65738F as it was drawn. The name keeps purple's
+    /// hue and gets lighter until it reads at 4.5 : 1 there, and no lighter: #F8F8FF.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1268"))
+    func aColoredNameGetsLighterInItsOwnHueUntilItReadsOnAMidToneSpace() {
+        let teal = rgb(0x547C7B), under = card(.purple, dark: true, over: teal)
+        #expect(zip(bytes(under), hex(0x65738F)).allSatisfy { abs($0 - $1) <= 1 }, "the card as drawn: \(bytes(under))")
+        guard let dia = GroupColor.purple.tones(dark: true).title, let name = GroupColor.purple.title(dark: true, over: [teal])
+        else {
+            Issue.record("no name")
+            return
+        }
+        #expect(ratio(dia, under) < 1.4, "Dia's name there: \(ratio(dia, under))")
+        #expect(ratio(name, under) >= 4.5 && ratio(name, under) < 4.55, "\(ratio(name, under))")
+        #expect(abs(GroupColor.oklch(name).h - GroupColor.oklch(dia).h) < 1, "\(GroupColor.oklch(name)) for \(GroupColor.oklch(dia))")
+        #expect(bytes(name) == hex(0xF8F8FF), "\(bytes(name))")
+    }
+
+    /// On a light space the name gets darker in its own hue until it reads, and no darker. On Dia's own light space
+    /// green's #439F79 read at 2.9 : 1 and amber's #C79732 at 2.3 : 1; on a mid-grey light space, #B4B4B4, purple's
+    /// #53508B read at 3.4 : 1, and on a grey at the switch to dark, #737373, rose's #BA6C7A at 1.0 : 1.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1268"))
+    func aColoredNameGetsDarkerInItsOwnHueUntilItReadsOnALightSpace() {
+        let light = Self.diasLight
+        let cases: [(GroupColor, RGB, Int)] = [
+            (.green, light, 0x1B7E5A), (.blue, light, 0x296FA3), (.amber, light, 0x8D6600), (.rose, light, 0x9F5462),
+            (.red, light, 0xA4474B), (.orange, light, 0xA54D29), (.purple, rgb(0xB4B4B4), 0x413D77), (.rose, rgb(0x737373), 0x420016),
+        ]
+        for (color, space, expected) in cases {
+            let under = card(color, dark: false, over: space)
+            guard let dia = color.tones(dark: false).title, let name = color.title(dark: false, over: [space]) else {
+                Issue.record("\(color) has no name")
+                continue
+            }
+            #expect(ratio(dia, under) < 4.5, "\(color): Dia's name already read there")
+            #expect(ratio(name, under) >= 4.5 && ratio(name, under) < 4.55, "\(color): \(ratio(name, under))")
+            #expect(abs(GroupColor.oklch(name).h - GroupColor.oklch(dia).h) < 1, "\(color): \(GroupColor.oklch(name))")
+            #expect(GroupColor.oklch(name).l < GroupColor.oklch(dia).l, "\(color) got darker")
+            #expect(bytes(name) == hex(expected), "\(color): \(bytes(name))")
+        }
+    }
+
+    /// A name that reads at 4.5 : 1 on its card stays Dia's own, exactly: blue, amber, rose and red on Dia's dark space
+    /// (4.5 to 5.4 : 1), and purple on its light one (6.0 : 1). With no space given, every name is Dia's. Neutral and a
+    /// grey custom color keep the row's own name on any space.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1268"))
+    func aNameThatAlreadyReadsStaysDiasOwn() {
+        for color in [GroupColor.blue, .amber, .rose, .red] {
+            #expect(color.title(dark: true, over: [Self.diasDark]) == color.tones(dark: true).title, "\(color)")
+        }
+        #expect(GroupColor.purple.title(dark: false, over: [Self.diasLight]) == GroupColor.purple.tones(dark: false).title)
+        for color in GroupColor.dias + [.custom(0x4AC925)] {
+            for dark in [true, false] {
+                #expect(color.title(dark: dark, over: []) == color.tones(dark: dark).title, "\(color) dark \(dark)")
+            }
+        }
+        for color in [GroupColor.neutral, .custom(0x808080)] {
+            for dark in [true, false] {
+                #expect(color.title(dark: dark, over: [rgb(0x547C7B), Self.diasDark, Self.diasLight]) == nil, "\(color) dark \(dark)")
+            }
+        }
+    }
+
+    /// Over every space the trace measured, dark and light, each of Dia's 7 names and a custom one reads at 4.5 : 1 on
+    /// its card, or is white or black where no tone of its hue reads: teal leaves green's card no lighter name than white,
+    /// at 3.8 : 1. A name moves only as far as reading needs: under 4.55 : 1 where it moved. Over a space whose top and
+    /// bottom differ, as a gradient's do, the name reads on the card over each.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1268"))
+    func everyColoredNameReadsOnItsCardOverEverySpaceAsFarAsTheSpaceAllows() {
+        let spaces: [(dark: Bool, grounds: [RGB])] = [
+            (true, [Self.diasDark]), (true, [rgb(0x547C7B)]), (true, [rgb(0x727272)]), (true, [Self.diasDark, rgb(0x547C7B)]),
+            (false, [Self.diasLight]), (false, [rgb(0xB4B4B4)]), (false, [rgb(0x737373)]), (false, [Self.diasLight, rgb(0x737373)]),
+        ]
+        var short = [String]()
+        for (dark, grounds) in spaces {
+            for color in GroupColor.dias.filter({ $0 != .neutral }) + [.custom(0x4AC925)] {
+                guard let dia = color.tones(dark: dark).title, let name = color.title(dark: dark, over: grounds) else {
+                    Issue.record("\(color) has no name")
+                    continue
+                }
+                let ratios = grounds.map { ratio(name, card(color, dark: dark, over: $0)) }, least = ratios.min() ?? 0
+                let end = bytes(name) == bytes(dark ? .white : .black)
+                if least < 4.5 && !end { short.append("\(color) dark \(dark) over \(grounds.map(bytes)): \(ratios)") }
+                if name != dia && !end { #expect(least < 4.55, "\(color) dark \(dark): moved past 4.5 : 1, \(least)") }
+            }
+        }
+        #expect(short.isEmpty, "\(short)")
+        #expect(GroupColor.green.title(dark: true, over: [rgb(0x547C7B)]).map(bytes) == hex(0xFFFFFF))
+    }
+
     /// A neutral group's card and box stay the card of #971 that every user of Open folders on cards sees: white 12 % on
     /// a dark space and black 7 % on a light one, with the row's own name. Dia 1.59 draws white 10 % and black 5 % there.
     @Test func neutralKeepsTheCardOf971() {

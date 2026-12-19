@@ -117,7 +117,7 @@ extension SpaceTheme {
                    encoded(-0.0196376 * r - 0.0786361 * g + 1.0982735 * b))
     }
 
-    private static func p3Luminance(_ c: RGB) -> Double {
+    static func p3Luminance(_ c: RGB) -> Double {
         0.2289746 * linear(c.r) + 0.6917385 * linear(c.g) + 0.0792869 * linear(c.b)
     }
 
