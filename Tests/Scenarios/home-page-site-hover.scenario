@@ -1,0 +1,34 @@
+# promise: #2110
+# A site clicked on the Home Page doesn't keep its hover look when the page comes back with the pointer elsewhere
+# (EzraNz, #2110; the page's search rows were #1765). HomeSiteControl set its hover only from mouseEntered and
+# mouseExited, and its mouseUp left it hovered as it opened the site: the page went away before any mouseExited came,
+# and the same tile came back on the next New Tab still lit. The click goes through the window's event queue; the pointer
+# for the hover check is the scenario's (hoverPointer), the real one never moves. home-page's seed: beta and gamma.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false, "newTabOpens": "homePage", "homePage": {"sites": true, "pinnedSites": [{"host": "beta.example", "url": "https://beta.example/", "title": "Beta"}, {"host": "gamma.example", "url": "https://gamma.example/", "title": "Gamma"}]}}
+cra://debug?windowSize=1280x800
+wait 2
+cra://debug?homeSiteHover=start
+expect-log home site hover start: beta\.example@\d+,\d+=0 gamma\.example@\d+,\d+=0$
+# Beta clicked: it opens in a tab, and the page goes.
+cra://debug?hoverPointer=753,475
+cra://debug?clickAt=753,475
+expect-log GET https://beta\.example/|loading https://beta\.example/|beta\.example
+wait 2
+cra://debug?homePage=away
+expect-log home page away: shown=0
+# The pointer elsewhere, a New Tab brings the page back: no site looks hovered.
+cra://debug?hoverPointer=100,700
+cra://action/newTab
+wait 1
+cra://debug?homePage=back
+expect-log home page back: shown=1 on=newtab
+cra://debug?homeSiteHover=back
+expect-log home site hover back: beta\.example@753,475=0 gamma\.example@845,475=0$
+# The site under the pointer still looks hovered, alone.
+cra://debug?hoverPointer=845,475
+wait 1
+cra://debug?homeSiteHover=over
+expect-log home site hover over: beta\.example@753,475=0 gamma\.example@845,475=1$
+cra://debug?hoverPointer=real
+reject-log fault:

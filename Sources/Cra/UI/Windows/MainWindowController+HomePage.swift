@@ -284,6 +284,17 @@ extension MainWindowController {
             + "tiles=\(tiles.compactMap { $0["host"] as? String }.joined(separator: ","))"
     }
 
+    /// cra://debug?homeSiteHover=<label> (#2110): each site of the page, "host@x,y=0|1", its middle from the window's top-left
+    /// corner and whether it shows its hover look; "-" without the page.
+    var debugHomeSiteHover: String {
+        guard homeShown, let w = window, let h = w.contentView?.bounds.height else { return "-" }
+        let sites = homePage.view.siteControls.filter { !$0.isHidden }
+        return sites.isEmpty ? "none" : sites.map { c in
+            let f = c.convert(c.bounds, to: nil)
+            return "\(c.site.host)@\(Int(f.midX)),\(Int(h - f.midY))=\(c.hovered ? 1 : 0)"
+        }.joined(separator: " ")
+    }
+
     /// cra://debug?homePageCaret=<label> (scenario home-page-caret): the colour the page search's caret draws in, "system"
     /// for macOS's own, else its RGB in the field's appearance; "-" without a search holding the keys.
     var debugHomeCaret: String {
