@@ -58,7 +58,7 @@ struct BehaviorPage: View {
                 SettingsCardDivider()
                 // Discussion #1807: read through a batch of links without returning to the page that opened them.
                 SettingsToggleRow("Follow sidebar order when closing tabs",
-                                  detail: "Choose whether closing a Today tab opens the one above or below it.",
+                                  detail: "Choose whether closing a tab opens the one above or below it.",
                                   isOn: $store.settings.followSidebarOrderOnClose) {
                     if store.settings.followSidebarOrderOnClose {
                         SettingsInlinePicker(label: "Prefer the tab", selection: $store.settings.sidebarCloseDirection) {
