@@ -1046,7 +1046,7 @@ extension MCPServer {
         let lease = UUID()
         busyTabs[id] = lease
         let newlyAttachedForHeaders = attachTabForHeaders(id, owner: owner)
-        let cdp = makeCDP(id: id, browser: browser, owner: owner, app: app, canContinue: canContinue)
+        let cdp = makeCDP(id: id, browser: browser, page: page, owner: owner, app: app, canContinue: canContinue)
         Task { @MainActor in
             defer { if busyTabs[id] == lease { busyTabs.removeValue(forKey: id) } }
             await page.attach(cdp)
@@ -1266,8 +1266,8 @@ extension MCPServer {
         return browsers
     }
 
-    private func makeCDP(id: UUID, browser: CraBrowser, owner: UUID, app: AppDelegate, canContinue: @escaping () -> Bool) -> MCPCDP {
-        let cdp = MCPCDP(browser) { [weak self, weak app] in
+    private func makeCDP(id: UUID, browser: CraBrowser, page: MCPPage? = nil, owner: UUID, app: AppDelegate, canContinue: @escaping () -> Bool) -> MCPCDP {
+        let cdp = MCPCDP(browser, page: page) { [weak self, weak app] in
             let agentValid = self?.agentTabs[id]?.owner == owner && self?.agentTabs[id]?.browser === browser
             let normalValid = app?.store.mcpTab(id) != nil && app?.runtime(for: id)?.browser === browser
             // Unchecking the tab's profile in Settings stops the call where it is.
