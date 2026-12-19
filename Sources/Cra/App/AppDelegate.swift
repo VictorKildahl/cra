@@ -140,6 +140,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         installURLEventHandler()
         observeFrontmostApp()
         PerfEngine.install(app: self)
+        // The same favorites can appear in several windows and spaces, including spaces with no grid on screen.
+        LiveCalendarClient.shared.favoriteKeys = { [store] in
+            guard store.settings.liveCalendar else { return [] }
+            var containers = Set<UUID>(), keys = Set<String>()
+            for space in store.spaces.values where containers.insert(space.favoritesContainerID).inserted {
+                for item in store.favoriteTabs(in: space) {
+                    guard let url = item.tab?.url, let embed = CalendarPreview.embedURL(for: url) else { continue }
+                    keys.insert(LiveCalendarClient.key(embed, store.profilePath(item: item.id)))
+                }
+            }
+            return keys
+        }
         HiddenPage.onClose = { [weak self] in
             self?.mainWindows
                 .first { $0.browsers.runtimes.values.contains { $0.browser.isCreated && !$0.browser.isClosed } }?
