@@ -106,6 +106,20 @@ extension SettingsArt {
         }
     }
 
+    /// The browser navigation stays in the toolbar when its sidebar button is hidden.
+    static var showSidebarButton: some View {
+        let t = ArtTint.lemon
+        return ArtCanvas(tint: t) {
+            toolbarWindow(t, address: {
+                Capsule().fill(Color.black.opacity(0.45)).frame(width: 22, height: 1.8)
+            }, trailing: {
+                ArtSymbol(name: "arrow.left", size: 4.5, color: t.ink, weight: .medium)
+                ArtSymbol(name: "arrow.right", size: 4.5, color: t.ink.opacity(0.45), weight: .medium)
+                ArtSymbol(name: "arrow.clockwise", size: 4.5, color: t.ink, weight: .medium)
+            })
+        }
+    }
+
     /// Show full URL (Arc's Advanced switch, with the toolbar on): the address with its whole path, not only the site.
     static var toolbarFullURL: some View {
         let t = ArtTint.mint

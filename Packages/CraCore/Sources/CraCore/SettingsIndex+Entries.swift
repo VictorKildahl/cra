@@ -45,6 +45,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .design, page: .addressBar, section: "", title: "Show suggestions under the toolbar’s address", detail: "Click the toolbar’s address or press \\(KeyBindingRegistry.shared.action(", marked: true),
         SettingsEntry(tab: .design, page: .addressBar, section: "", title: "Show the Reader button", detail: "A Reader button on article pages. \\(KeyBindingRegistry.shared.action(", marked: true),
         SettingsEntry(tab: .design, page: .addressBar, section: "", title: "Show full URL", detail: "The toolbar shows the whole address, not only the site.", marked: true),
+        SettingsEntry(tab: .design, page: .sidebar, section: "", title: "Show the sidebar button", detail: "A toolbar button to open the sidebar when it’s hidden.", marked: true),
         SettingsEntry(tab: .design, page: .sidebar, section: "", title: "Space header", detail: "When the space’s name shows above your tabs.", marked: true),
         SettingsEntry(tab: .design, page: .sidebar, section: "", title: "Translucent sidebar", detail: "The sidebar and window turn to glass.", marked: true),
         SettingsEntry(tab: .design, page: .sidebar, section: "", title: "Liquid Glass sidebar controls", detail: "Tinted or Clear glass on Favorites, the address field and the open tab. macOS 26 or later.", marked: true),

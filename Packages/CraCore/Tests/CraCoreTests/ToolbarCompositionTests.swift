@@ -55,10 +55,30 @@ struct ToolbarCompositionTests {
 
     typealias T = ToolbarComposition
 
-    private func bar(_ kind: T.Kind, split: Bool = false, sidebar: Bool = false, focused: Bool = true, hovered: Bool = false,
+    private func bar(_ kind: T.Kind, split: Bool = false, sidebar: Bool = false, showSidebarButton: Bool = true,
+                     focused: Bool = true, hovered: Bool = false,
                      back: Bool = false, forward: Bool = false, loading: Bool = false, pinned: [String] = []) -> T {
-        T(kind: kind, inSplit: split, sidebarVisible: sidebar, focusedPane: focused, hovered: hovered, canGoBack: back,
+        T(kind: kind, inSplit: split, sidebarVisible: sidebar, showSidebarButton: showSidebarButton,
+          focusedPane: focused, hovered: hovered, canGoBack: back,
           canGoForward: forward, isLoading: loading, pinnedExtensions: pinned)
+    }
+
+    @Test func hidingTheSidebarButtonKeepsNavigation() throws {
+        let hidden = bar(.normal, showSidebarButton: false, back: true, forward: true, loading: true)
+        #expect(hidden.left == [.back(enabled: true), .forward(enabled: true), .reload(loading: true, enabled: true)])
+        #expect(!hidden.left.contains(.toggleSidebar))
+        #expect(bar(.normal, sidebar: true, showSidebarButton: false).left
+                == [.back(enabled: false), .forward(enabled: false), .reload(loading: false, enabled: true)])
+        #expect(bar(.normal, sidebar: false, showSidebarButton: false, back: true).left.first == .back(enabled: true))
+
+        let oldSettings = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(oldSettings.showSidebarButton)
+        var off = AppSettings()
+        off.showSidebarButton = false
+        let restoredOff = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(off))
+        #expect(!restoredOff.showSidebarButton)
+        #expect(UsageStats.reportedSettings.contains("showSidebarButton"))
+        #expect(SettingsIndex.entries.contains { $0.title == "Show the sidebar button" && $0.page == .sidebar })
     }
 
     /// The full bar with the sidebar hidden: the toggle first, then ← → ↻ (#50).
