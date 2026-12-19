@@ -3,11 +3,13 @@
 # and only then is the service told; a later visit shows the compass alone, and a click on it opens the Safari part of
 # the Site Control Center and nothing else. The notice used to sit at the page's top right, over most sites' Sign In,
 # until its ✕, and it stayed there over a Chromium page after a tab switch: now it leaves with its tab, untold.
-# ${WEBKIT} is the fixture server as localhost, which this run lists as a service named "localhost".
+# ${WEBKIT} is the fixture server as localhost, which this run lists as a service named "localhost". Developer Mode is
+# off for it, as for ${PAGE}'s 127.0.0.1: Arc turns it on for both by itself (#228), and the developer bar has no
+# compass, where a service's own page (tv.apple.com) has the plain toolbar.
 # No & in a script: it ends the cra:// query.
 budget rss=900 stalls50=40
 pace 0.5
-seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "disabledDefaultDeveloperHosts": ["127.0.0.1", "localhost"]}
 
 # A Chromium page: no compass.
 cra://open?url=${PAGE}?n=chromium
