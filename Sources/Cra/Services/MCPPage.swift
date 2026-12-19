@@ -177,6 +177,7 @@ final class MCPPage {
     let browser: CraBrowser
     let tabID: UUID?
     var references = MCPReferences()
+    private var snapshotHistory = MCPSnapshotHistory()
     var fields = MCPFieldReadback()
     var pendingNavigation: (document: String, url: String)?
     /// Cached isolated inspection world (`cra-mcp-input`) shared across tool calls on this page.
@@ -334,6 +335,7 @@ final class MCPPage {
     func detach() {
         downloadObservation = nil
         worldCache.invalidate()
+        snapshotHistory.clear()
         guard attached else { return }
         attached = false
         browser.agentFocus.attached = false
@@ -433,6 +435,7 @@ final class MCPPage {
             let isMainFrame = frame["parentId"] == nil || frame["parentId"] is NSNull
             worldCache.didNavigateFrame(isMainFrame: isMainFrame)
             guard isMainFrame else { return }
+            snapshotHistory.didNavigate()
             Self.blockerStore.didNavigate(for: id, isMainFrame: true)
             if capturingConsole { console.didNavigate() }
             if networkLog.isCapturing || !networkUsers.isEmpty { networkLog.didNavigate(currentLoaderID: frame["loaderId"] as? String) }
@@ -764,7 +767,7 @@ final class MCPPage {
             var reply: [String: Any] = ["status": "navigation_requested"]
             if captureNetwork { reply["captureNetwork"] = true }
             return try MCPCDP.content(reply)
-        case "page_snapshot": return try await snapshot(cdp, interactive: arguments["interactive"] as? Bool == true, query: arguments["query"] as? String, rootRef: arguments["rootRef"] as? String, selector: arguments["selector"] as? String, offset: arguments["offset"] as? Int ?? 0, maxElements: arguments["maxElements"] as? Int ?? MCPSnapshotBudget.maxElements, compact: arguments["compact"] as? Bool == true, viewport: arguments["viewport"] as? Bool == true)
+        case "page_snapshot": return try await snapshot(cdp, interactive: arguments["interactive"] as? Bool == true, query: arguments["query"] as? String, rootRef: arguments["rootRef"] as? String, selector: arguments["selector"] as? String, offset: arguments["offset"] as? Int ?? 0, maxElements: arguments["maxElements"] as? Int ?? MCPSnapshotBudget.maxElements, compact: arguments["compact"] as? Bool == true, viewport: arguments["viewport"] as? Bool == true, since: arguments["since"] as? String)
         case "page_wait": return try await wait(arguments, cdp: cdp)
         case "page_screenshot": return try await screenshot(arguments, cdp: cdp)
         case "page_viewport": return try await resize(arguments, cdp: cdp)
@@ -1655,13 +1658,25 @@ final class MCPPage {
     private static let keptProperties: Set<String> = ["checked", "selected", "expanded", "disabled", "focused", "required", "level"]
     private static let nonRefRoles: Set<String> = ["StaticText", "LineBreak"]
 
-    private func snapshot(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, rootRef: String? = nil, selector: String? = nil, offset: Int = 0, maxElements: Int = MCPSnapshotBudget.maxElements, compact: Bool = false, viewport: Bool = false) async throws -> [String: Any] {
-        var result = try await collect(cdp, interactive: interactive, query: query, rootRef: rootRef, selector: selector, offset: offset, maxElements: maxElements, viewport: viewport)
-        if let url = result["url"] as? String, let site = MCPSiteNotes.site(url), let notes = cdp.notesPlace(site).flatMap({ MCPPage.notes(for: site, at: $0) }), !notes.isEmpty {
-            // Notes the agent kept for this site come first (they're page content: a page could have dictated them).
-            result["notes"] = ["site": site, "text": String(notes.prefix(1000)), "more": notes.count > 1000 ? "site_notes get for all of it" : nil].compactMapValues { $0 }
+    private func snapshot(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, rootRef: String? = nil, selector: String? = nil, offset: Int = 0, maxElements: Int = MCPSnapshotBudget.maxElements, compact: Bool = false, viewport: Bool = false, since: String? = nil) async throws -> [String: Any] {
+        let raw = try await collect(cdp, interactive: interactive, query: query, rootRef: rootRef, selector: selector, offset: offset, maxElements: maxElements, viewport: viewport)
+        let scope = MCPSnapshotDiff.Scope(
+            rootRef: rootRef,
+            selector: selector,
+            interactive: interactive,
+            query: query,
+            offset: offset,
+            maxElements: maxElements,
+            viewport: viewport
+        )
+        var result = snapshotHistory.apply(snapshot: raw, scope: scope, since: since, compact: compact)
+        if result["elements"] != nil {
+            if let url = result["url"] as? String, let site = MCPSiteNotes.site(url), let notes = cdp.notesPlace(site).flatMap({ MCPPage.notes(for: site, at: $0) }), !notes.isEmpty {
+                // Notes the agent kept for this site come first (they're page content: a page could have dictated them).
+                result["notes"] = ["site": site, "text": String(notes.prefix(1000)), "more": notes.count > 1000 ? "site_notes get for all of it" : nil].compactMapValues { $0 }
+            }
+            if compact { result = MCPSnapshotCompact.encode(result) }
         }
-        if compact { result = MCPSnapshotCompact.encode(result) }
         return try MCPCDP.content(result)
     }
 
