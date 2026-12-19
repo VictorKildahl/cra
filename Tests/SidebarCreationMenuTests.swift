@@ -40,13 +40,13 @@ enum SidebarCreationMenuTests {
                "turned, its centre and the view's frame stay where they were")
         chevron.turn(to: 0, duration: nil)
         expect(turn.animation(forKey: "turn") == nil && chevron.angle == 0, "without a window it points down again at once")
-        let entries = [
-            ("New Space", "plus.rectangle.on.rectangle", "", true),
-            ("New Folder", "folder", "", true),
-            ("New Easel", "scribble.variable", "⌃⇧E", true),
-            ("New Boost", "paintbrush.pointed", "", false),
-            ("New Split", "rectangle.split.2x1", "⌃⇧=", false),
-            ("New Tab", "plus.rectangle", "⌘T", true),
+        let entries: [(String, SidebarCreationSymbol, String, Bool)] = [
+            ("New Space", .space, "", true),
+            ("New Folder", .folder, "", true),
+            ("New Easel", .easel, "⌃⇧E", true),
+            ("New Boost", .boost, "", false),
+            ("New Split", .split, "⌃⇧=", false),
+            ("New Tab", .tab, "⌘T", true),
         ]
         var actions: [Int] = []
         let items = entries.enumerated().map { index, entry in

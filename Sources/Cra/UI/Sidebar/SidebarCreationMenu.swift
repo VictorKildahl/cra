@@ -53,9 +53,61 @@ struct SidebarCreationMenuColors {
     var isDark = true
 }
 
+enum SidebarCreationSymbol: String {
+    case space = "rectangle.portrait.on.rectangle.portrait.angled"
+    case folder
+    case group = "rectangle.stack"
+    case easel = "scribble"
+    case boost = "paintbrush"
+    case split = "rectangle.split.2x1"
+    case tab = "plus.rectangle"
+
+    func image() -> NSImage? {
+        let config = NSImage.SymbolConfiguration(pointSize: 20, weight: .medium)
+        func symbol(_ name: String) -> NSImage? {
+            NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config)
+        }
+        guard let base = symbol(rawValue) else { return nil }
+        let badge: String
+        let box: NSRect
+        let mark: NSRect
+        switch self {
+        case .space:
+            badge = "plus"
+            box = NSRect(x: 2, y: 1, width: 20, height: 22)
+            mark = NSRect(x: 10, y: 5, width: 7, height: 7)
+        case .boost:
+            badge = "sparkle"
+            box = NSRect(x: 4, y: 1, width: 19, height: 21)
+            mark = NSRect(x: 1, y: 15, width: 8, height: 8)
+        case .split:
+            badge = "plus"
+            box = NSRect(x: 2, y: 3, width: 19, height: 18)
+            mark = NSRect(x: 15, y: 7.5, width: 9, height: 9)
+        default:
+            return base
+        }
+        guard let accent = symbol(badge) else { return base }
+        func draw(_ image: NSImage, fitting box: NSRect) {
+            let scale = min(box.width / image.size.width, box.height / image.size.height)
+            let size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
+            image.draw(in: NSRect(x: box.midX - size.width / 2, y: box.midY - size.height / 2,
+                                  width: size.width, height: size.height))
+        }
+        let image = NSImage(size: NSSize(width: 24, height: 24), flipped: false) { _ in
+            draw(base, fitting: box)
+            if self == .split { mark.insetBy(dx: -0.5, dy: -0.5).fill(using: .clear) }
+            draw(accent, fitting: mark)
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+}
+
 struct SidebarCreationMenuItem {
     let title: String
-    let symbol: String
+    let symbol: SidebarCreationSymbol
     let shortcut: String
     let enabled: Bool
     let action: () -> Void
@@ -286,8 +338,7 @@ final class SidebarCreationMenuView: NSView, ArcMenuContent {
             row.action = #selector(choose(_:))
             row.tag = index
             let icon = NSImageView(frame: NSRect(x: 9, y: 8, width: 24, height: 24))
-            icon.image = NSImage(systemSymbolName: item.symbol, accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: 20, weight: .medium))
+            icon.image = item.symbol.image()
             icon.contentTintColor = item.enabled ? colors.ink : colors.disabled
             icon.imageScaling = .scaleProportionallyDown
             row.addSubview(icon)
