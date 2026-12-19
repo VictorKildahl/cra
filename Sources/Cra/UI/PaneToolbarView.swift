@@ -38,6 +38,8 @@ final class PaneToolbarView: NSView {
         var pinned: [Ext] = []
         /// A WebKit page's service: its extension buttons dim (none run there).
         var protectedMedia: String?
+        /// That service while the compass marks it in the address (SafariEngineNotice.showsCompass).
+        var compass: String?
         /// Chromium's translate state for the page (#310): the translate button.
         var translation: PageTranslation?
         /// Pop-ups Chromium blocked on the page, not opened yet (#357): the blocked pop-ups button.
@@ -140,6 +142,10 @@ final class PaneToolbarView: NSView {
         urlButton.onSiteControls = { [weak self] in
             guard let self else { return }
             if let pane = self.paneTabID { self.actions.paneExtensionsMenu(pane) } else { self.actions.showExtensionsMenu() }
+        }
+        urlButton.onSafariEngine = { [weak self] in
+            guard let self else { return }
+            self.actions.showSafariEngine(self.paneTabID, self.engineCompassFrameOnScreen)
         }
         urlButton.menuProvider = { [weak self] in self?.addressMenu() }
         urlButton.onCommit = { [weak self] typed in
@@ -258,6 +264,7 @@ final class PaneToolbarView: NSView {
             if Easel.id(fromURL: t.url) != nil { m.lead = ""; m.host = item.displayTitle; m.path = "" }
         }
         m.protectedMedia = m.tabID.flatMap { ui.navState(for: $0).protectedMedia }
+        m.compass = SafariEngineNotice.showsCompass(service: m.protectedMedia, webEngine: PageEngines.defaultEngine) ? m.protectedMedia : nil
         m.translation = m.tabID.flatMap { ui.navState(for: $0).translation }
         m.blockedPopups = m.tabID.map { ui.navState(for: $0).blockedPopups } ?? 0
         // Only with Settings ▸ General ▸ "Show the Reader button" on (#1253).
@@ -455,6 +462,20 @@ final class PaneToolbarView: NSView {
     }
 
     func siteControlsButtonFrameOnScreen() -> NSRect? { buttonFrameOnScreen("extensions") }
+
+    /// The compass in the address (SafariEngineNotice) on the screen, nil while the bar or the compass isn't shown.
+    var engineCompassFrameOnScreen: NSRect? {
+        guard !isHiddenOrHasHiddenAncestor, !urlButton.isHidden, let window, let box = urlButton.compassFrame else { return nil }
+        return window.convertToScreen(urlButton.convert(box, to: nil))
+    }
+    func lightEngineCompass(_ lit: Bool, landed: Bool) { urlButton.lightCompass(lit, landed: landed) }
+    var debugEngineCompass: String? { engineCompassFrameOnScreen == nil ? nil : urlButton.debugCompass }
+    /// A click on the compass, as the pointer's: false without one.
+    func debugPressEngineCompass() -> Bool {
+        guard engineCompassFrameOnScreen != nil else { return false }
+        urlButton.onSafariEngine()
+        return true
+    }
     /// Scenarios: where `cra://debug?toolbarDoubleClick=<label>&on=<control>` presses, the address or a button by its key.
     func debugControlFrameOnScreen(_ key: String) -> NSRect? {
         guard key == "address" else { return buttonFrameOnScreen(key) }
@@ -689,7 +710,7 @@ final class PaneToolbarView: NSView {
             // Arc's developer URL has no hover fill (it edits in place on a click).
             let urlHover = m.kind == .developer ? NSColor.clear : m.urlHover
             urlButton.show(lead: m.lead, host: m.host, path: m.path, url: m.url, developer: m.kind == .developer,
-                           fg: m.fg, fgDim: m.fgDim, hover: urlHover, copyHover: m.hover, tabID: m.tabID)
+                           fg: m.fg, fgDim: m.fgDim, hover: urlHover, copyHover: m.hover, tabID: m.tabID, engine: m.compass)
             urlButton.selection = m.selection
         case .noTab, .emptyPane:
             urlButton.isHidden = true
@@ -1219,6 +1240,8 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
     var onCopy: () -> Void = {}
     /// A click on the developer bar's glyph (the lock, or "i" over http): the Site Control Center, as Arc's (#942, #944).
     var onSiteControls: () -> Void = {}
+    /// A click on the compass before the link glyph (SafariEngineNotice): the Safari part of the Site Control Center.
+    var onSafariEngine: () -> Void = {}
     /// The developer bar's glyph, by its SF Symbol name.
     private(set) var developerGlyph = ""
 
@@ -1276,6 +1299,17 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
     private let tip: ArcTooltipAnchorView
     private let copyTip: ArcTooltipAnchorView
     private var developer = false
+    /// The service Safari's engine plays the page for, nil for a Chromium page: Cra's compass before the link glyph, in
+    /// a 24 pt box of its own as Arc's glyph is, 22 pt before it. Arc had no Safari engine and no such mark.
+    private var engine: String?
+    private let compass = NSImageView()
+    private let compassFill = NSView()
+    private let compassTip: ArcTooltipAnchorView
+    /// The notice hangs from the compass: it is lit as under the pointer.
+    private var compassLit = false { didSet { if compassLit != oldValue { refreshFill() } } }
+    private static let compassStep: CGFloat = 22
+    /// Where the copy glyph's box starts: after the compass, on a page Safari's engine plays.
+    private var engineLead: CGFloat { split && engine != nil ? Self.compassStep : 0 }
 
     /// The bar's glyph and address in window coordinates, for the panel ⌘L opens over them (#663 follow-up; any bar's with
     /// ToolbarAddressPanel), and the address's font.
@@ -1299,7 +1333,7 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         }
     }
     private var lead: CGFloat { showsCopy ? Self.pillStart : 0 }
-    private enum Region { case none, copy, address, site }
+    private enum Region { case none, engine, copy, address, site }
     private var region = Region.none { didSet { if region != oldValue { refreshFill() } } }
     private let copyFill = NSView()
     private let addressFill = NSView()
@@ -1312,17 +1346,21 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
     override init(frame: NSRect) {
         tip = ArcTooltipAnchorView(frame: .zero)
         copyTip = ArcTooltipAnchorView(frame: .zero)
+        compassTip = ArcTooltipAnchorView(frame: .zero)
         super.init(frame: frame)
         wantsLayer = true
         layer?.cornerCurve = .continuous
-        for f in [copyFill, addressFill, siteFill] {
+        for f in [compassFill, copyFill, addressFill, siteFill] {
             f.wantsLayer = true
             f.layer?.cornerRadius = f === siteFill ? 5 : 7
             f.layer?.cornerCurve = .continuous
             addSubview(f)
         }
         icon.imageScaling = .scaleNone
+        compass.imageScaling = .scaleNone
+        compass.wantsLayer = true
         content.wantsLayer = true
+        content.addSubview(compass)
         content.addSubview(icon)
         content.addSubview(label)
         addSubview(content)
@@ -1330,7 +1368,9 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         addSubview(tip)
         (copyTip.text, copyTip.keys) = ArcTooltipLabel.split("Copy URL (⇧⌘C)")
         addSubview(copyTip)
-        for v in [icon, label] as [NSView] { v.setAccessibilityElement(false) }
+        addSubview(compassTip)
+        for v in [compass, compassFill, compassTip] as [NSView] { v.isHidden = true }
+        for v in [icon, label, compass] as [NSView] { v.setAccessibilityElement(false) }
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -1364,11 +1404,21 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         return true
     }
     override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
-        guard showsCopy, field == nil else { return nil }
-        return [NSAccessibilityCustomAction(name: "Copy URL") { [weak self] in
-            self?.copyFromGlyph()
-            return true
-        }]
+        guard field == nil else { return nil }
+        var actions: [NSAccessibilityCustomAction] = []
+        if let engine, split {
+            actions.append(NSAccessibilityCustomAction(name: SafariEngineNotice.text(service: engine)) { [weak self] in
+                self?.onSafariEngine()
+                return true
+            })
+        }
+        if showsCopy {
+            actions.append(NSAccessibilityCustomAction(name: "Copy URL") { [weak self] in
+                self?.copyFromGlyph()
+                return true
+            })
+        }
+        return actions.isEmpty ? nil : actions
     }
 
     override var isFlipped: Bool { true }
@@ -1390,7 +1440,7 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
     func idealWidth(withCopy: Bool) -> CGFloat {
         let text = label.attributedStringValue.size().width
         let start = Self.textStart - (withCopy ? 0 : Self.pillStart)
-        return ceil(split ? start + text + Self.pillPad : 10 + iconWidth + 7 + text + 10)
+        return ceil(split ? engineLead + start + text + Self.pillPad : 10 + iconWidth + 7 + text + 10)
     }
 
     /// The glyph's own width, as SwiftUI lays an Image out; developer mode boxes it at 14 pt.
@@ -1399,9 +1449,19 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
     /// What the address reads, for scenarios (#1148).
     var shownText: String { label.stringValue }
 
+    /// `engine`: the service Safari's engine plays the page for, for the compass (nil: none).
     func show(lead: String = "", host: String, path: String, url: String, developer: Bool, fg: NSColor, fgDim: NSColor, hover: NSColor,
-              copyHover: NSColor, tabID: UUID? = nil) {
+              copyHover: NSColor, tabID: UUID? = nil, engine: String? = nil) {
         self.developer = developer
+        self.engine = developer ? nil : engine
+        for v in [compass, compassFill, compassTip] as [NSView] { v.isHidden = self.engine == nil }
+        if let engine = self.engine {
+            compass.image = SidebarSymbols.image("safari", size: 13, weight: .medium)
+            compass.contentTintColor = fgDim
+            compassTip.text = SafariEngineNotice.text(service: engine)
+        } else {
+            compassLit = false
+        }
         self.tabID = tabID
         // Another tab, or this one somewhere else: an edit left on the bar goes (#1736).
         draft = developer ? DeveloperAddressEdit.kept(draft, tabID: tabID, url: url) : nil
@@ -1444,17 +1504,21 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         content.frame = bounds
         let h = bounds.height
         if split {
-            let box = Self.copyBox, y = (h - box) / 2
-            copyFill.frame = NSRect(x: 0, y: y, width: box, height: box)
-            addressFill.frame = NSRect(x: lead, y: y, width: max(0, bounds.width - lead), height: box)
-            icon.frame = NSRect(x: 0, y: 0, width: box, height: h)
+            // The compass, on a page Safari's engine plays, then the copy glyph and the address after it.
+            let box = Self.copyBox, y = (h - box) / 2, e = engineLead
+            compassFill.frame = NSRect(x: 0, y: y, width: box, height: box)
+            compass.frame = NSRect(x: 0, y: 0, width: box, height: h)
+            compassTip.frame = NSRect(x: 0, y: 0, width: e, height: h)
+            copyFill.frame = NSRect(x: e, y: y, width: box, height: box)
+            addressFill.frame = NSRect(x: e + lead, y: y, width: max(0, bounds.width - e - lead), height: box)
+            icon.frame = NSRect(x: e, y: 0, width: box, height: h)
             let lh = label.intrinsicContentSize.height
-            let textStart = lead + Self.textStart - Self.pillStart
+            let textStart = e + lead + Self.textStart - Self.pillStart
             label.frame = NSRect(x: textStart - SidebarText.inset, y: (h - lh) / 2,
                                  width: max(0, bounds.width - textStart - Self.pillPad) + 2 * SidebarText.inset, height: lh)
             field?.frame = fieldFrame
-            copyTip.frame = NSRect(x: 0, y: 0, width: lead, height: h)
-            tip.frame = NSRect(x: lead, y: 0, width: max(0, bounds.width - lead), height: h)
+            copyTip.frame = NSRect(x: e, y: 0, width: lead, height: h)
+            tip.frame = NSRect(x: e + lead, y: 0, width: max(0, bounds.width - e - lead), height: h)
             return
         }
         tip.frame = bounds
@@ -1695,6 +1759,7 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         // The bar's URL has no hover in developer mode (its hover is clear); the glyph, a button, has the bar's (#1731).
         siteFill.layer?.backgroundColor = (developer && region == .site ? copyHover : .clear).cgColor
         copyFill.layer?.backgroundColor = (split && region == .copy ? copyHover : .clear).cgColor
+        compassFill.layer?.backgroundColor = (split && (region == .engine || compassLit) ? copyHover : .clear).cgColor
         addressFill.layer?.backgroundColor = (split && region == .address ? hover : .clear).cgColor
     }
 
@@ -1703,7 +1768,8 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
     private func region(at p: NSPoint) -> Region {
         guard bounds.contains(p) else { return .none }
         if developer && !siteFill.isHidden && siteFill.frame.contains(p) { return .site }
-        return split && p.x < lead ? .copy : .address
+        if split && p.x < engineLead { return .engine }
+        return split && p.x < engineLead + lead ? .copy : .address
     }
 
     override func updateTrackingAreas() {
@@ -1728,6 +1794,7 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         if bar?.endPaneMove() == true { _ = press.finish(); return }
         guard !contextClick, press.finish() else { return }
         switch region(at: event) {
+        case .engine: onSafariEngine()
         case .copy: copyFromGlyph()
         case .address:
             clickInWindow = event.locationInWindow
@@ -1744,6 +1811,38 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
     func copyFromGlyph() {
         onCopy()
         icon.playCopyCheck(glyphSize: 12)
+    }
+
+    /// The compass's box in this button, nil without one: what the Safari engine notice hangs from.
+    var compassFrame: NSRect? { engineLead > 0 ? compassFill.frame : nil }
+
+    /// Lit while the Safari engine notice hangs from the compass; `landed`: the notice folded into it.
+    func lightCompass(_ lit: Bool, landed: Bool) {
+        compassLit = lit && engineLead > 0
+        if landed, engineLead > 0 { compass.bumpAsTheNoticeLands() }
+    }
+
+    /// cra://debug?engineCompass: "<service>, tip '<words>'", nil without a compass.
+    var debugCompass: String? { engineLead > 0 ? engine.map { "\($0), tip '\(compassTip.text)'" } : nil }
+}
+
+extension NSView {
+    /// The compass's bump as the Safari engine notice folds into it: to 130 % and back in 0.4 s, about its centre.
+    func bumpAsTheNoticeLands() {
+        guard let layer, window != nil, !ReduceMotion.isOn else { return }
+        let c = CGPoint(x: layer.bounds.width * (0.5 - layer.anchorPoint.x), y: layer.bounds.height * (0.5 - layer.anchorPoint.y))
+        func scaled(_ s: CGFloat) -> NSValue {
+            var t = CATransform3DMakeTranslation(c.x, c.y, 0)
+            t = CATransform3DScale(t, s, s, 1)
+            return NSValue(caTransform3D: CATransform3DTranslate(t, -c.x, -c.y, 0))
+        }
+        let bump = CAKeyframeAnimation(keyPath: "transform")
+        bump.isAdditive = true
+        bump.values = [scaled(1), scaled(1.3), scaled(1)]
+        bump.keyTimes = [0, 0.3, 1]
+        bump.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeInEaseOut)]
+        bump.duration = 0.4
+        layer.add(bump, forKey: "noticeLanded")
     }
 }
 

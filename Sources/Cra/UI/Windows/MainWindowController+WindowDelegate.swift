@@ -203,6 +203,8 @@ extension MainWindowController {
     }
     func windowWillExitFullScreen(_ notification: Notification) {
         toast.windowWillLeaveFullScreen()
+        // The Safari engine notice goes the same way, untold: it comes again on the next visit.
+        if engineNotice.isShown { dropEngineNotice() }
         // Whether a toast is still over the window as macOS starts drawing its way out (#1398).
         CraLog.note("full screen: leaving, toast \(toast.isShown ? "shown" : "none")")
         fullScreenTransitioning = true

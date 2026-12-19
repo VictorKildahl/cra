@@ -1104,6 +1104,11 @@ extension AppDelegate {
         // siteControlsRead=1, siteControlsPress=<label>[&accessory=1]: the open Site Control
         // Center's action buttons and Boost rows, read or pressed (#478).
         if let label = dict["siteControlsRead"] { main.debugSiteControlsRead(label: label); return true }
+        // engineNotice=<label>, engineCompass=<label>: the Safari engine notice under the compass in the address field and
+        // the compass itself; engineCompassPress=1: a click on the compass, which opens the Safari part alone.
+        if let label = dict["engineNotice"] { main.debugEngineNotice(label); return true }
+        if let label = dict["engineCompass"] { main.debugEngineCompass(label); return true }
+        if dict["engineCompassPress"] != nil { main.debugPressEngineCompass(); return true }
         if let label = dict["siteControlsPress"] { main.debugSiteControlsPress(label, accessory: dict["accessory"] == "1"); return true }
         // The sidebar's URL field (toolbar hidden): hovered, and a press on one of its buttons (#226).
         if let v = dict["urlFieldHover"] { main.debugURLFieldHover(v == "1"); return true }

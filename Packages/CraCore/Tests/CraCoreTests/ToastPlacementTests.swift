@@ -73,6 +73,47 @@ struct ToastPlacementTests {
         #expect(fits == CGRect(x: right - 270, y: min(page.maxY, window.maxY) - 50, width: 270, height: 42), "\(placement)")
     }
 
+    /// The Safari engine notice hangs under the compass in the toolbar's address (SafariEngineNotice), not at the page's
+    /// top right, where it covered tv.apple.com's Sign In. The toolbar is 32 pt over the page, the compass's 24 pt box
+    /// 4 pt from its top and bottom; the pill is centred under the compass, 8 pt into the page, its caret on the compass.
+    @Test func theEngineNoticeHangsUnderTheCompassNotAtTheTopRight() {
+        let page = CGRect(x: 328, y: 10, width: 942, height: 748)
+        let compass = CGRect(x: 700, y: page.maxY + 4, width: 24, height: 24)
+        let notice = CGSize(width: 280, height: 42)
+        let hung = ToastPlacement.hanging(size: notice, under: compass, page: page, window: window, corner: 12, caretHalfWidth: 9)
+        #expect(hung.frame == CGRect(x: 572, y: page.maxY - 8 - 42, width: 280, height: 42))
+        #expect(hung.frame.minX + hung.caretX == compass.midX)
+        // Clear of the top right, where the toast was and the site's Sign In is.
+        let topRight = ToastPlacement.frame(size: notice, page: page, window: window)
+        #expect(!hung.frame.intersects(topRight))
+    }
+
+    /// With the toolbar hidden the compass is in the sidebar's address field, lower than the page's top: the notice
+    /// hangs 8 pt under it, kept 9 pt inside the window, and its caret points as near the compass as the pill's
+    /// rounded corner lets it.
+    @Test func theEngineNoticeHangsFromTheSidebarsField() {
+        let page = CGRect(x: 328, y: 10, width: 942, height: 780)
+        let compass = CGRect(x: 15, y: 724, width: 24, height: 24)
+        let hung = ToastPlacement.hanging(size: CGSize(width: 280, height: 42), under: compass, page: page, window: window,
+                                          corner: 12, caretHalfWidth: 9)
+        #expect(hung.frame == CGRect(x: 9, y: 724 - 8 - 42, width: 280, height: 42))
+        #expect(hung.caretX == 21)
+        #expect(abs(hung.frame.minX + hung.caretX - compass.midX) <= 3)
+    }
+
+    /// A window narrower than the notice: cut to 9 pt in from either edge, as the top right toast is, its caret
+    /// still over the compass.
+    @Test func theEngineNoticeIsCutToANarrowWindow() {
+        let narrow = CGRect(x: 0, y: 0, width: 300, height: 420)
+        let page = CGRect(x: 10, y: 10, width: 280, height: 368)
+        let compass = CGRect(x: 120, y: page.maxY + 4, width: 24, height: 24)
+        let hung = ToastPlacement.hanging(size: CGSize(width: 320, height: 42), under: compass, page: page, window: narrow,
+                                          corner: 12, caretHalfWidth: 9)
+        #expect(hung.frame == CGRect(x: 9, y: page.maxY - 50, width: 282, height: 42))
+        #expect(hung.frame.minX + hung.caretX == compass.midX)
+        #expect(narrow.contains(hung.frame))
+    }
+
     /// The cut comes off the words after a key cap first, then off the words before it; an uncut toast keeps both.
     @Test func theCutComesOffTheLastTextFirst() {
         // "You can use [⌘S] to easily show and hide your Sidebar!": 80 pt before the cap, 247 pt after it.

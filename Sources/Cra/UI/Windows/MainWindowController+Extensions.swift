@@ -549,6 +549,26 @@ extension MainWindowController {
         show(safariEngineRow())
     }
 
+    /// A click on the compass in the address field (SafariEngineNotice): the Site Control Center's Safari part alone,
+    /// hanging from the compass. The Protected Media card says why the site plays there and what that means here, with
+    /// Learn more, and the Safari's Engine switch is the site's. No share, captures, extensions or other settings.
+    /// A click while it is up closes it, as the sliders do theirs.
+    func showSafariEnginePanel(from anchor: NSRect) {
+        if siteControlCenter.closesInstead() { return }
+        guard let window, let content = window.contentView, let tab = browsers.visibleTabID,
+              let service = sidebarUI.navState(for: tab).protectedMedia, let url = currentBrowser?.currentURL else { return }
+        var actions = SiteControlCenterActions()
+        actions.learnAboutProtectedMedia = { [weak self] in self?.openTab(Self.protectedMediaHelp) }
+        actions.pressSafariEngine = { [weak self] row in self?.pressSafariEngine(row, for: url) }
+        siteControlCenterSpaceID = focusedSpaceID
+        let theme = store.space(focusedSpaceID)?.theme.resolved(systemDark: SystemAppearance.shared.isDark)
+        siteControlCenter.show(relativeTo: content.convert(window.convertFromScreen(anchor), from: nil), of: content, url: url, secure: true,
+                               dark: SystemAppearance.shared.isDark, themeColor: theme.flatMap { $0.accent ?? $0.colors.first },
+                               profile: profileDirectoryName, incognito: pageIsIncognito, tab: tab, protectedMedia: service,
+                               safariEngine: url.hasPrefix("http") ? safariEngineRow() : nil, toggleChecked: true, store: store,
+                               actions: actions, safariPart: true)
+    }
+
     func debugChooseSafariEngine(_ on: Bool) {
         if let url = currentBrowser?.currentURL { chooseSafariEngine(on, for: url) }
     }

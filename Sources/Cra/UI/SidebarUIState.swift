@@ -453,6 +453,9 @@ final class SidebarActions {
     /// first, so the action and the Site Control Center describe its page (GitHub #178).
     var paneRunExtension: (UUID, String) -> Void = { _, _ in }
     var paneExtensionsMenu: (UUID) -> Void = { _ in }
+    /// The compass in an address field (SafariEngineNotice): the Safari part of the Site Control Center under it (its
+    /// frame on screen), for a split pane's page when its own bar has it (the pane takes the focus first).
+    var showSafariEngine: (UUID?, NSRect?) -> Void = { _, _ in }
     /// The developer bar's address edited in place changed: the suggestions panel over the bar takes the text, its caret
     /// where it was (Arc, #1736).
     var editDeveloperAddress: (String, Int) -> Void = { _, _ in }

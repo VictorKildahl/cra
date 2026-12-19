@@ -71,6 +71,9 @@ final class SiteControlCenterView: NSView {
     private let protectedMedia: String?
     /// The Safari's Engine row, nil without it (a page that uses no DRM).
     private let safariEngine: SafariEngineRow?
+    /// Only the Safari part, for the compass in the address field (SafariEngineNotice): the Protected Media card and
+    /// the Safari's Engine switch.
+    private let safariPart: Bool
     private var extensions: ExtensionStore { .shared }
     /// The tiles by extension ID, whose icons follow the extensions' own changes in place.
     private var extensionTiles: [String: SiteExtensionTile] = [:]
@@ -79,9 +82,10 @@ final class SiteControlCenterView: NSView {
     var debugURL: String { url }
 
     init(url: String, secure: Bool, dark: Bool, themeColor: String? = nil, profile: String, incognito: Bool = false, tab: UUID?, protectedMedia: String? = nil,
-         safariEngine: SafariEngineRow? = nil, actions: SiteControlCenterActions, store: SidebarStore) {
+         safariEngine: SafariEngineRow? = nil, safariPart: Bool = false, actions: SiteControlCenterActions, store: SidebarStore) {
         self.protectedMedia = protectedMedia
         self.safariEngine = safariEngine
+        self.safariPart = safariPart
         self.url = url
         self.secure = secure
         self.profile = profile
@@ -178,6 +182,7 @@ final class SiteControlCenterView: NSView {
     private func build() {
         subviews.forEach { $0.removeFromSuperview() }
         let x = M.inset, w = M.width - 2 * M.inset
+        if safariPart { return buildSafariPart(x: x, width: w) }
         var y: CGFloat = 9
         // The four raised action buttons.
         let share = actions.share
@@ -287,14 +292,9 @@ final class SiteControlCenterView: NSView {
             let press = actions.pressSafariEngine
             rowsSpec.append(("safari", "Safari’s Engine", row.state, row.isOn, { press(row) }))
         }
-        // The switch's help says what doesn't carry over to Safari's engine (#1203), as its tooltip.
-        let siteName = URL(string: url)?.host.map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 } ?? "This site"
         for (i, r) in rowsSpec.enumerated() {
             let row = SiteSettingRow(symbol: r.0, title: r.1, subtitle: r.2, active: r.3, colors: colors, action: r.4)
-            if r.0 == "safari", let engineRow = safariEngine {
-                row.toolTip = engineRow.help(site: siteName)
-                row.setAccessibilityHelp(row.toolTip)
-            }
+            if r.0 == "safari", let engineRow = safariEngine { explain(row, engineRow) }
             row.frame = NSRect(x: 0, y: 27 + CGFloat(i) * 43, width: 208, height: 33)
             settings.addSubview(row)
         }
@@ -315,11 +315,49 @@ final class SiteControlCenterView: NSView {
         more.frame = NSRect(x: x + w - 32, y: y, width: 32, height: 32)
         addSubview(more)
         y += 32 + M.inset
-        let size = NSSize(width: M.width, height: y)
+        fit(height: y)
+    }
+
+    private func fit(height: CGFloat) {
+        let size = NSSize(width: M.width, height: height)
         if frame.size != size {
             setFrameSize(size)
             onResize(size)
         }
+    }
+
+    /// The Safari's Engine switch's help says what doesn't carry over to Safari's engine (#1203), as its tooltip.
+    private func explain(_ row: SiteSettingRow, _ engineRow: SafariEngineRow) {
+        let siteName = URL(string: url)?.host.map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 } ?? "This site"
+        row.toolTip = engineRow.help(site: siteName)
+        row.setAccessibilityHelp(row.toolTip)
+    }
+
+    /// The compass's panel: the Protected Media card, then under a rule the Safari's Engine switch for the site, the
+    /// same row as in Settings. The Why? of the old notice lives here.
+    private func buildSafariPart(x: CGFloat, width w: CGFloat) {
+        var y: CGFloat = 13
+        if let service = protectedMedia {
+            let card = SiteProtectedMediaCard(service: service, width: w, colors: colors, learnMore: actions.learnAboutProtectedMedia)
+            card.frame.origin = NSPoint(x: x, y: y)
+            addSubview(card)
+            y += card.frame.height + 12
+        }
+        if let engineRow = safariEngine {
+            let divider = NSView(frame: NSRect(x: x, y: y, width: w, height: 1))
+            divider.wantsLayer = true
+            divider.layer?.backgroundColor = colors.divider.cgColor
+            addSubview(divider)
+            y += 1 + 10
+            let press = actions.pressSafariEngine
+            let row = SiteSettingRow(symbol: "safari", title: "Safari’s Engine", subtitle: engineRow.state, active: engineRow.isOn,
+                                     colors: colors, action: { press(engineRow) })
+            explain(row, engineRow)
+            row.frame = NSRect(x: x, y: y, width: 208, height: 33)
+            addSubview(row)
+            y += 33
+        }
+        fit(height: y + M.inset)
     }
 }
 
@@ -1084,9 +1122,10 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
         return closedByThisClick
     }
 
+    /// `safariPart`: only the Protected Media card and the Safari's Engine switch, for the compass in the address field.
     func show(relativeTo rect: NSRect, of view: NSView, url: String, secure: Bool, dark: Bool, themeColor: String? = nil, profile: String, incognito: Bool = false, tab: UUID?,
               protectedMedia: String? = nil, safariEngine: SafariEngineRow? = nil, toggleChecked: Bool = false,
-              store: SidebarStore, actions: SiteControlCenterActions) {
+              store: SidebarStore, actions: SiteControlCenterActions, safariPart: Bool = false) {
         if !toggleChecked, closesInstead() { endPicking(); return }
         if let popover, popover.isShown { replacing = true; popover.performClose(nil); replacing = false }
         let p = NSPopover()
@@ -1116,7 +1155,7 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
         acts.editBoost = { [weak p] id in p?.performClose(nil); actions.editBoost(id) }
         acts.manageBoosts = closing(actions.manageBoosts)
         let content = SiteControlCenterView(url: url, secure: secure, dark: dark, themeColor: themeColor, profile: profile, incognito: incognito, tab: tab, protectedMedia: protectedMedia,
-                                            safariEngine: safariEngine, actions: acts, store: store)
+                                            safariEngine: safariEngine, safariPart: safariPart, actions: acts, store: store)
         let host = NSViewController()
         host.view = content
         host.preferredContentSize = content.frame.size

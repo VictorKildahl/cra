@@ -1,0 +1,82 @@
+# The notice that a page plays with Safari's engine (docs/protected-media.md, CraCore's SafariEngineNotice). On the
+# first visit to a service its words alone hang under the compass in the address field, then fold into it after 3 s,
+# and only then is the service told; a later visit shows the compass alone, and a click on it opens the Safari part of
+# the Site Control Center and nothing else. The notice used to sit at the page's top right, over most sites' Sign In,
+# until its ✕, and it stayed there over a Chromium page after a tab switch: now it leaves with its tab, untold.
+# ${WEBKIT} is the fixture server as localhost, which this run lists as a service named "localhost".
+# No & in a script: it ends the cra:// query.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+
+# A Chromium page: no compass.
+cra://open?url=${PAGE}?n=chromium
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?engineCompass=chromium
+expect-log engine compass chromium: none$
+
+# The first visit to the service: the words alone under the compass, no Why? and no ✕.
+cra://open?url=${WEBKIT}/page.html?n=first
+expect-log loaded localhost \(HTTP 200\)
+expect-log engine notice: shows for localhost
+cra://debug?engineNotice=first
+expect-log engine notice first: up 'localhost plays with Safari's engine', under the compass, no buttons, told none$
+
+# A switch to the Chromium tab takes it away with its tab, before it folded: the service is not told.
+cra://debug?selectTab=n=chromium
+expect-log engine notice: leaves with its tab
+cra://debug?engineNotice=switched
+expect-log engine notice switched: none, told none$
+
+# Back on the service's tab it comes again, never seen whole; closing that tab takes it away, still untold.
+cra://debug?selectTab=n=first
+wait 1.5
+cra://debug?engineNotice=back
+expect-log engine notice back: up 'localhost plays with Safari's engine', under the compass, no buttons, told none$
+cra://action/closeTab
+wait 1
+cra://debug?engineNotice=closed
+expect-log engine notice closed: none, told none$
+
+# A visit left alone: after 3 s the words fold into the compass, and the service is told.
+cra://open?url=${WEBKIT}/page.html?n=third
+wait 1.5
+cra://debug?engineNotice=third
+expect-log engine notice third: up 'localhost plays with Safari's engine', under the compass, no buttons, told none$
+expect-log engine notice: folds into the compass for localhost
+cra://debug?engineNotice=folded
+expect-log engine notice folded: none, told localhost$
+
+# A later visit: the compass alone, its tooltip with the notice's words.
+cra://open?url=${WEBKIT}/page.html?n=later
+wait 2
+cra://debug?engineNotice=later
+expect-log engine notice later: none, told localhost$
+cra://debug?engineCompass=later
+expect-log engine compass later: localhost, tip 'localhost plays with Safari's engine'$
+
+# A click on the compass: only the Safari part, the Protected Media card and the Safari's Engine switch.
+cra://debug?engineCompassPress=1
+expect-log engine compass pressed: toolbar$
+wait 1
+cra://debug?siteControlsRead=compass
+expect-log site controls: actions= boosts=$
+expect-log site controls extensions compass: none card=1$
+expect-log site controls settings: Safari’s Engine, On$
+# The same click closes it.
+cra://debug?engineCompassPress=1
+wait 1
+cra://debug?siteControlsRead=closed
+expect-log site controls: closed
+
+# With the toolbar hidden, the compass sits where the sidebar's address field has its magnifier, and opens the same part.
+cra://action/toggleToolbar
+wait 1
+cra://debug?engineCompass=field
+expect-log engine compass field: localhost, tip 'localhost plays with Safari's engine'$
+cra://debug?engineCompassPress=1
+expect-log engine compass pressed: sidebar$
+wait 1
+cra://debug?siteControlsRead=field
+expect-log site controls extensions field: none card=1$
+cra://debug?checkStore=1

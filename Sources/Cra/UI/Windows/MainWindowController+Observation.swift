@@ -209,6 +209,8 @@ extension MainWindowController {
         // Chrome keeps an extension's side panel opened for one tab to that tab: it hides when
         // another tab comes to the front and comes back with its tab.
         sidePanel.followSelectedTab()
+        // The Safari engine notice is its tab's too: it goes when another tab comes to the front or its tab closes.
+        followEngineNotice()
         // One pill per window (#579): the whole pill only over the agent's tab, from the moment it is in front.
         followAgentPill()
         syncHeaderOverrideBanners()
@@ -893,10 +895,8 @@ extension MainWindowController {
                                   reader: rt.reader != nil ? .open : ReaderArticle.offersReader(score: rt.readerScore) ? .offered : .none)
         }
         if nav != sidebarUI.navStates { sidebarUI.navStates = nav }
-        // A page switched for one video was just answered for: no "plays with Safari's engine" toast on top.
-        if let id = browsers.visibleTabID, let service = nav[id]?.protectedMedia, PageEngines.videoPages.switched[id] == nil {
-            tellAboutProtectedMedia(service)
-        }
+        // The Safari engine notice follows the page in front: it leaves with its tab, and a first visit offers it.
+        followEngineNotice()
         syncProtectedVideoPrompt()
     }
 }
