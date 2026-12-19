@@ -21,6 +21,17 @@ final class ResponsiveTitles {
     private var font: NSFont?
     private var pumping = false
 
+    private init() {
+        // A live resize of a window holds the titles as a drag of the sidebar's edge does.
+        let center = NotificationCenter.default
+        center.addObserver(forName: NSWindow.willStartLiveResizeNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { ResponsiveTitles.shared.resizeBegan() }
+        }
+        center.addObserver(forName: NSWindow.didEndLiveResizeNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { ResponsiveTitles.shared.resizeEnded() }
+        }
+    }
+
     /// What `row` shows for `title` in `width` points of `font`. `apply` sets the row's title when it changes later.
     func title(for title: String, width: CGFloat, font: NSFont, row: AnyObject, apply: @escaping (String) -> Void) -> String {
         if self.font != font {
@@ -86,9 +97,10 @@ final class ResponsiveTitles {
             if raw == nil, !Self.modelAvailable { board.unavailable = true }
             board.answered(question, with: raw)
             let answer = board.answers[question.key] ?? nil
+            let words = ResponsiveTitle.clean(raw, title: question.key.title).map(ResponsiveTitle.words) ?? 0
             CraLog.note("Responsive tab titles (prototype): model \(modelMs) ms, \(question.key.title.count) → "
                 + "\(answer?.count ?? question.key.title.count) characters for \(question.characters), class \(question.key.widthClass), "
-                + "\(answer != nil ? "swapped" : "kept")")
+                + "\(answer != nil ? "taken" : words == 1 ? "kept, one word" : "kept")")
             run()
         }
     }

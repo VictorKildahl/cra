@@ -8,6 +8,11 @@ public enum ResponsiveTitle {
     public static let classWidth = 16.0
     /// A row with room for fewer characters than this keeps the cut title.
     public static let fewestCharacters = 8
+    /// A short title of one word drops what tells the page apart: the prototype's measurement (18 Dec 2026) wrote
+    /// "Arc" for "Arc (web browser) - Wikipedia", "BBC", "Models", "PR" and "Speed". The cut page title keeps its first
+    /// words, usually the subject, so a row keeps that instead; asking again for a wider class would double the
+    /// questions and give a title the row cuts anyway.
+    public static let fewestWords = 2
 
     /// One question to the model: a page title in a width class.
     public struct Key: Hashable, Sendable {
@@ -29,10 +34,17 @@ public enum ResponsiveTitle {
         with the shorter title only: no quotes, no explanation.
         """
 
-    /// The model keeps a word limit better than a character limit, so the prompt gives both.
+    /// The model keeps a word limit better than a character limit, so the prompt gives both, and at least
+    /// `fewestWords`: asked for one word, it gave one.
     public static func prompt(title: String, characters: Int) -> String {
-        let words = max(1, characters / 7)
-        return "Title: \(title)\nWrite it in at most \(words) \(words == 1 ? "word" : "words") and at most \(characters) characters."
+        let words = max(fewestWords, characters / 7)
+        let count = words == fewestWords ? "\(words)" : "\(fewestWords) to \(words)"
+        return "Title: \(title)\nWrite it in \(count) words and at most \(characters) characters."
+    }
+
+    /// The words of a text: its runs between spaces that hold a letter or a digit, so "–" and "|" are none.
+    public static func words(_ text: String) -> Int {
+        text.split(whereSeparator: \.isWhitespace).filter { $0.contains { $0.isLetter || $0.isNumber } }.count
     }
 
     /// The answer's first line without quotes, when it is shorter than the title.
@@ -46,10 +58,10 @@ public enum ResponsiveTitle {
         return text
     }
 
-    /// The short title a row may show for `key`, or nil when the row keeps the page title: an answer wider than its
-    /// class and the next one would be cut too.
+    /// The short title a row may show for `key`, or nil when the row keeps the page title: an answer of one word, or
+    /// one wider than its class and the next, which would be cut too.
     public static func accept(_ raw: String?, for key: Key, measure: (String) -> Double) -> String? {
-        guard let text = clean(raw, title: key.title) else { return nil }
+        guard let text = clean(raw, title: key.title), words(text) >= fewestWords else { return nil }
         return measure(text) <= Double(key.widthClass + 1) * classWidth ? text : nil
     }
 
@@ -65,10 +77,21 @@ public enum ResponsiveTitle {
 }
 
 /// What each sidebar row shows of its tab's title, which question goes to the model next and when rows change. The
-/// app calls `show` from each row's layout, sends each `.ask` of `step()` to the model and hands its answer to
-/// `answered`, and sets the titles each `.change` names. One question is out at a time (questions at once measured
-/// slower on the Mac's model), oldest first, and only for a key a row still waits for. Answers are kept per page title
-/// and width class, so no key is asked twice.
+/// app calls `show` from each row's layout, runs `step()` on the next turn of the run loop and after each answer, sends
+/// each `.ask` to the model and hands its answer to `answered`, and sets the titles each `.change` names.
+///
+/// Rows change in batches, never one after another. The rows that start to wait for the model together (one layout
+/// pass: a launch, a space shown, the end of a resize) form a batch, and its rows change in one go when the last of
+/// its answers comes: the prototype swapped 11 rows one by one over 0.7 to 5.0 s at launch. A row that starts to wait
+/// while a batch is out goes in the next one, so a page that keeps changing its title can't hold the others.
+///
+/// While a drag of the sidebar's edge or a live resize of the window runs (`resizeBegan` to `resizeEnded`), no row
+/// changes and nothing is asked: the label cuts what it shows. When it ends, every row that has to change goes in one
+/// batch for its final width, so it changes once: the prototype asked for every class a drag went through, and a drag
+/// from 260 to 164 pt changed 8 of 18 rows twice, the last 3 s after the drag ended.
+///
+/// One question is out at a time (questions at once measured slower on the Mac's model), oldest first, and only for a
+/// key a row of the batch still waits for. Answers are kept per page title and width class, so no key is asked twice.
 public struct ResponsiveTitleBoard<Row: Hashable> {
     public typealias Key = ResponsiveTitle.Key
 
@@ -87,6 +110,18 @@ public struct ResponsiveTitleBoard<Row: Hashable> {
         case wait
     }
 
+    /// Why a row is in a batch: it waits for the answer to a key, or it knows its new title and waits for the others.
+    private enum Wait: Equatable {
+        case key(Key, batch: Int)
+        case held(batch: Int)
+
+        var batch: Int {
+            switch self {
+            case .key(_, let b), .held(let b): return b
+            }
+        }
+    }
+
     private struct RowState {
         var title: String
         var width: Double
@@ -94,7 +129,7 @@ public struct ResponsiveTitleBoard<Row: Hashable> {
         var shown: String
         /// The width class the shown short title was written for.
         var shownClass: Int?
-        var waits: Key?
+        var waits: Wait?
     }
 
     private enum Target {
@@ -108,73 +143,134 @@ public struct ResponsiveTitleBoard<Row: Hashable> {
     public var unavailable = false
     /// The answers so far; nil: the row keeps its page title.
     public private(set) var answers: [Key: String?] = [:]
+    /// A drag of the sidebar's edge or a live resize of the window runs.
+    public private(set) var resizing = false
     private var rows: [Row: RowState] = [:]
     private var queue: [Question] = []
     private var out: Question?
-    private var changes: [Row: String] = [:]
+    /// The batch whose questions are out, and the one rows join now.
+    private var open: Int?
+    private var next = 0
 
     public init(measure: @escaping (String) -> Double) {
         self.measure = measure
     }
 
-    /// The text `row` shows now for `title` in `width` points.
+    /// Rows that wait for a batch to change.
+    public var waiting: Int { rows.values.filter { $0.waits != nil }.count }
+
+    /// The text `row` shows now for `title` in `width` points. A row shown for the first time, or whose page changed
+    /// its title, shows what it can at once: that is not a change the model made. Else it keeps what it shows, and the
+    /// new title comes with its batch; a row in no batch whose title is known changes at once (a button that came
+    /// into the row, a double click on the sidebar's edge already ended as a resize).
     public mutating func show(_ row: Row, title: String, width: Double) -> String {
-        var r = rows[row] ?? RowState(title: title, width: width, shown: title)
-        if r.title != title { r = RowState(title: title, width: width, shown: title) }
+        let old = rows[row].flatMap { $0.title == title ? $0 : nil }
+        var r = old ?? RowState(title: title, width: width, shown: title)
         r.width = width
+        defer { rows[row] = r }
+        if resizing { return r.shown }
         switch target(r) {
         case .text(let text, let writtenFor):
-            r.waits = nil
-            r.shown = text
-            r.shownClass = writtenFor
-        case .ask(let q):
-            if r.waits != q.key {
-                r.waits = q.key
-                if !queue.contains(q) { queue.append(q) }
+            if text == r.shown {
+                r.waits = nil
+            } else if let w = r.waits {
+                r.waits = .held(batch: w.batch)
+            } else {
+                r.shown = text
+                r.shownClass = writtenFor
             }
-            // While the model works: the short title shown while it fits, else the page title.
-            if r.shown != title, measure(r.shown) > width { r.shown = title; r.shownClass = nil }
+        case .ask(let q):
+            if case .key(q.key, _)? = r.waits { break }
+            r.waits = .key(q.key, batch: next)
+            enqueue(q)
         }
-        rows[row] = r
         return r.shown
     }
 
     /// A row that went away, or that shows a name of its own.
     public mutating func forget(_ row: Row) {
         rows[row] = nil
-        changes[row] = nil
     }
 
-    public mutating func resizeBegan() {}
-
-    public mutating func resizeEnded() {}
-
-    public mutating func step() -> Step {
-        if !changes.isEmpty {
-            defer { changes = [:] }
-            return .change(changes)
-        }
-        guard out == nil else { return .wait }
-        let wanted = Set(rows.values.compactMap(\.waits))
-        queue.removeAll { !wanted.contains($0.key) || answers[$0.key] != nil }
-        guard let next = queue.first else { return .wait }
-        out = next
-        return .ask(next)
+    public mutating func resizeBegan() {
+        resizing = true
     }
 
-    /// The model's answer to `question`, nil when it failed.
-    public mutating func answered(_ question: Question, with raw: String?) {
-        if out == question { out = nil }
-        answers[question.key] = .some(ResponsiveTitle.accept(raw, for: question.key, measure: measure))
-        for (row, var r) in rows where r.waits == question.key {
-            r.waits = nil
-            if case .text(let text, let writtenFor) = target(r), text != r.shown {
-                r.shown = text
-                r.shownClass = writtenFor
-                changes[row] = text
+    /// Every row that has to change for its final width goes in one batch.
+    public mutating func resizeEnded() {
+        guard resizing else { return }
+        resizing = false
+        open = nil
+        let batch = next
+        for (row, var r) in rows {
+            switch target(r) {
+            case .text(let text, _):
+                r.waits = text == r.shown ? nil : .held(batch: batch)
+            case .ask(let q):
+                r.waits = .key(q.key, batch: batch)
+                enqueue(q)
             }
             rows[row] = r
         }
+    }
+
+    public mutating func step() -> Step {
+        guard !resizing, out == nil else { return .wait }
+        while true {
+            if open == nil {
+                guard rows.values.contains(where: { $0.waits?.batch == next }) else { return .wait }
+                open = next
+                next += 1
+            }
+            guard let batch = open else { return .wait }
+            let wanted = Set(rows.values.compactMap { r -> Key? in
+                if case .key(let k, batch)? = r.waits { return k }
+                return nil
+            })
+            let anyWanted = Set(rows.values.compactMap { r -> Key? in
+                if case .key(let k, _)? = r.waits { return k }
+                return nil
+            })
+            queue.removeAll { answers[$0.key] != nil || !anyWanted.contains($0.key) }
+            if let q = queue.first(where: { wanted.contains($0.key) }) {
+                out = q
+                return .ask(q)
+            }
+            open = nil
+            let changed = release(batch)
+            if !changed.isEmpty { return .change(changed) }
+        }
+    }
+
+    /// The model's answer to `question`, nil when it failed. Its rows change with their batch.
+    public mutating func answered(_ question: Question, with raw: String?) {
+        if out == question { out = nil }
+        answers[question.key] = .some(ResponsiveTitle.accept(raw, for: question.key, measure: measure))
+    }
+
+    private mutating func enqueue(_ q: Question) {
+        if !queue.contains(q) { queue.append(q) }
+    }
+
+    /// The batch's rows take the titles for their width, all at once.
+    private mutating func release(_ batch: Int) -> [Row: String] {
+        var changed: [Row: String] = [:]
+        for (row, var r) in rows where r.waits?.batch == batch {
+            r.waits = nil
+            switch target(r) {
+            case .text(let text, let writtenFor):
+                if text != r.shown {
+                    r.shown = text
+                    r.shownClass = writtenFor
+                    changed[row] = text
+                }
+            case .ask(let q):
+                r.waits = .key(q.key, batch: next)
+                enqueue(q)
+            }
+            rows[row] = r
+        }
+        return changed
     }
 
     /// The title when it fits; the short title shown while it fits and the row has not grown by more than one class

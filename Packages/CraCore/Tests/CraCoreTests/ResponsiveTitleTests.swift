@@ -158,4 +158,102 @@ struct ResponsiveTitleTests {
         #expect(ResponsiveTitle.clean("  ", title: titles[5]) == nil)
         #expect(ResponsiveTitle.clean(nil, title: titles[5]) == nil)
     }
+    /// A drag of the sidebar's edge changes no title while it runs and asks the model nothing; after it ends, each row
+    /// changes at most once, to the title for the final width. The prototype asked for every class the drag went
+    /// through and swapped rows as answers came: 21 changes in a drag from 260 to 164 pt, 8 rows twice, the last 3 s
+    /// after the drag ended.
+    @Test func aDragChangesNoTitleUntilItEndsThenEachRowOnce() {
+        var d = Drive(titles)
+        d.layout(wide)
+        d.advance(to: 10)
+        for (from, to) in [(wide, narrow), (narrow, wide)] {
+            let changed = d.changes.count, asked = d.asked.count
+            d.drag(from, to)
+            let end = d.now
+            d.advance(to: end + 10)
+            let changes = d.changes[changed...]
+            #expect(changes.allSatisfy { $0.time >= end }, "no title changes while the drag runs")
+            #expect(d.askedAt[asked...].allSatisfy { $0 >= end }, "no question while the drag runs")
+            #expect(d.asked[asked...].allSatisfy { $0.key.widthClass == ResponsiveTitle.widthClass(to) })
+            #expect(Dictionary(grouping: changes, by: \.row).values.allSatisfy { $0.count == 1 }, "each row changes at most once")
+            #expect(Set(changes.map(\.time)).count <= 1, "the rows change together")
+            #expect(!changes.isEmpty)
+            var fresh = Drive(titles)
+            fresh.layout(to)
+            fresh.advance(to: 10)
+            #expect(d.labels == fresh.labels, "each row ends on the title for the final width")
+        }
+    }
+
+    /// A live resize of the window goes through the same two calls: one in the middle of a batch holds it until it
+    /// ends, and the batch's rows then change once.
+    @Test func aResizeInTheMiddleOfABatchHoldsIt() {
+        var d = Drive(titles)
+        d.layout(wide)
+        d.advance(to: 0.6)
+        d.board.resizeBegan()
+        d.advance(to: 5)
+        #expect(d.changes.isEmpty)
+        d.board.resizeEnded()
+        d.run()
+        let end = d.now
+        d.advance(to: 15)
+        #expect(!d.changes.isEmpty)
+        #expect(Set(d.changes.map(\.time)).count == 1)
+        #expect(d.changes.allSatisfy { $0.time >= end })
+        #expect(Set(d.asked.map(\.key)).count == d.asked.count, "the answers that came during the resize are kept")
+    }
+
+    /// At launch every row that waits for the model changes in one go, when the last answer comes, not one after
+    /// another: the prototype swapped 11 rows over 0.7 to 5.0 s.
+    @Test func atLaunchTheRowsChangeTogether() {
+        var d = Drive(titles)
+        d.layout(wide)
+        d.advance(to: 10)
+        #expect(d.changes.count == 9)
+        #expect(Set(d.changes.map(\.row)).count == d.changes.count)
+        #expect(Set(d.changes.map(\.time)) == [Double(d.asked.count) * d.delay])
+    }
+
+    /// A row that starts to wait while a batch is out goes in the next one, so a page that keeps changing its title
+    /// can't hold the other rows.
+    @Test func aRowThatComesLateWaitsForTheNextBatch() {
+        var d = Drive(Array(titles.prefix(4)))
+        d.layout(wide)
+        d.advance(to: 0.3)
+        d.set(9, d.board.show(9, title: titles[6], width: wide))
+        d.run()
+        d.advance(to: 10)
+        let first = d.changes.filter { $0.row != 9 }, late = d.changes.filter { $0.row == 9 }
+        #expect(Set(first.map(\.time)) == [1.0])
+        #expect(late.map(\.time) == [1.25])
+    }
+
+    /// The page's own title is not the model's: a page that changes its title shows the new one at once, during a
+    /// drag too.
+    @Test func aNewPageTitleShowsAtOnce() {
+        var d = Drive([titles[0]])
+        d.layout(wide)
+        d.advance(to: 5)
+        d.board.resizeBegan()
+        #expect(d.board.show(0, title: "Hacker News", width: 120) == "Hacker News")
+        #expect(d.board.show(0, title: titles[5], width: 110) == titles[5])
+    }
+
+    /// A short title of one word drops what tells the page apart ("Arc", "BBC", "Models", "PR" in the prototype's
+    /// measurement): the row keeps its page title, cut by the row, instead. The prompt asks for two words or more.
+    @Test func aShortTitleIsNeverOneWord() {
+        var d = Drive(titles, fixed: [titles[1]: "Arc", titles[2]: "BBC"])
+        d.layout(wide)
+        d.advance(to: 10)
+        #expect(d.labels[1] == titles[1])
+        #expect(d.labels[2] == titles[2])
+        d.drag(wide, narrow)
+        d.advance(to: d.now + 10)
+        let short = d.changes.filter { $0.text != titles[$0.row] }
+        #expect(!short.isEmpty)
+        #expect(short.allSatisfy { d.words($0.text) >= 2 }, "\(short.filter { d.words($0.text) < 2 }.map(\.text))")
+        #expect(ResponsiveTitle.prompt(title: titles[0], characters: 9).hasSuffix("Write it in 2 words and at most 9 characters."))
+        #expect(ResponsiveTitle.prompt(title: titles[0], characters: 25).hasSuffix("Write it in 2 to 3 words and at most 25 characters."))
+    }
 }

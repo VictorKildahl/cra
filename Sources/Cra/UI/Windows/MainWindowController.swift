@@ -416,6 +416,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self else { return }
             sidebarResize = SidebarResize(startWidth: Double(shell.sidebarWidth))
             hiddenByResize = false
+            // Responsive tab titles hold until the drag ends, then each row changes once (ResponsiveTitleBoard).
+            ResponsiveTitles.shared.resizeBegan()
         }
         shell.resizeHandle.onResize = { [weak self] translation, speed in
             guard let self, var resize = sidebarResize else { return }
@@ -458,13 +460,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             hiddenByResize = false
             store.prefs.sidebarWidth = Double(shell.sidebarWidth)
             lastSidebarWidth = shell.sidebarWidth
+            ResponsiveTitles.shared.resizeEnded()
         }
         // Arc: a double click on the edge gives the sidebar its default width, 228 pt (#819).
         shell.resizeHandle.onDoubleClick = { [weak self] in
             guard let self, sidebarResize == nil else { return }
             let width = CGFloat(SidebarResize.doubleClickWidth)
+            ResponsiveTitles.shared.resizeBegan()
             shell.sidebarWidth = width
             shell.layoutSubtreeIfNeeded()
+            ResponsiveTitles.shared.resizeEnded()
             store.prefs.sidebarWidth = Double(width)
             lastSidebarWidth = width
             CraLog.note("sidebar edge double click: \(Int(width)) pt")
