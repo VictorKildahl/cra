@@ -297,7 +297,7 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
     private func engineChoices(for draft: SpaceCreationDraft) -> (choices: [ChromiumSearchEngine], defaultName: String) {
         let path = store.profilePath(profile: draft.profile)
         let name = SearchEngines.shared.defaultEngine(profilePath: path, legacy: store.settings.searchEngine).name
-        return (ChromiumSearchEngine.spaceChoices(among: SearchEngines.shared.keywords(profilePath: path)), name)
+        return (ChromiumSearchEngine.spaceChoices(among: SearchEngines.shared.keywords(profilePath: path, custom: store.settings.customSearchEngines)), name)
     }
 
     /// The rows of the sheet's picker: Default (the one Settings uses), a line, the engines.

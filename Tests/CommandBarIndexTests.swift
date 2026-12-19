@@ -24,6 +24,7 @@ enum CommandBarIndexTests {
         deleteArchivedTabAndQuickActions()
         searchEnginesCachedKeywordsDoesNotBlock()
         scopeHintReflectsSpaceTriggerSetting()
+        customSearchEnginesTakeTab()
         print("Command bar index: \(checks) checks passed")
     }
 
@@ -256,5 +257,39 @@ enum CommandBarIndexTests {
               "exact keyword advertises Tab alone when Space triggering is off")
         check(engine.spaceScope(before: "yt", after: "yt ", typed: true) == nil,
               "spaceScope agrees with scopeAcceptsSpace when disabled")
+    }
+
+    /// Settings ▸ Profiles' engines (CustomSearchEngine), through the calls its rows make: an engine added with its
+    /// address takes Tab on the keyword made from its host, the pencil's keyword takes it instead and reaches the profile's
+    /// default where the engine is that default, and a removed engine takes Tab no more. Runs last: it leaves Default's
+    /// pick waiting for a profile that never loads here.
+    @MainActor
+    private static func customSearchEnginesTakeTab() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let engine = SuggestionEngine(store: store, bindings: KeyBindingRegistry())
+        let refused = SearchEngines.shared.addCustom("example.test/find?q=", profileID: nil, store: store)
+        check(refused == .failure(.noQuery) && store.settings.customSearchEngines.isEmpty, "an address without %s is not added")
+        guard case .success(let custom) = SearchEngines.shared.addCustom("example.test/find?q=%s", profileID: nil, store: store) else {
+            return check(false, "an address with %s is added")
+        }
+        check(custom.keyword == "example.test" && store.settings.customSearchEngines == [custom], "the app's list holds it, its keyword from its host")
+        let offered = engine.suggestions(for: "example.test", mode: .newTab, currentTabID: nil)
+        check(offered.scope?.hint == "Search Example", "its keyword offers Tab")
+        if case .site(let site) = offered.scope {
+            check(site.searchURL("swift testing") == "https://example.test/find?q=swift%20testing", "Tab searches its address")
+        }
+
+        // Picked as Default's engine, then renamed: the default takes the new keyword.
+        SearchEngines.shared.setDefault(custom.chromium, profileID: nil, store: store)
+        check(SearchEngines.shared.editCustom(custom.id, name: "Example", keyword: "ex", profileID: nil, store: store) == nil, "the pencil's keyword is taken")
+        check(SearchEngines.shared.defaultEngine(profilePath: nil, legacy: .google).keyword == "ex", "the default takes the new keyword")
+        engine.resetIndex()
+        check(engine.suggestions(for: "ex", mode: .newTab, currentTabID: nil).scope?.hint == "Search Example", "the new keyword offers Tab")
+        check(engine.suggestions(for: "example.test", mode: .newTab, currentTabID: nil).scope == nil, "the old keyword offers nothing")
+
+        SearchEngines.shared.removeCustom(custom.id, store: store)
+        engine.resetIndex()
+        check(store.settings.customSearchEngines.isEmpty, "the remove button takes it out of the list")
+        check(engine.suggestions(for: "ex", mode: .newTab, currentTabID: nil).scope == nil, "a removed engine's keyword offers nothing")
     }
 }

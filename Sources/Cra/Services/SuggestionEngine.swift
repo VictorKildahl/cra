@@ -673,16 +673,18 @@ final class SuggestionEngine {
         if let enginesRead { return enginesRead }
         let space = store.focusedSpaceID
         let profile = store.profilePath(space: space)
-        let keywords: [ChromiumSearchEngine]
+        let rows: [ChromiumSearchEngine]
         if inBarSession {
-            keywords = SearchEngines.shared.cachedKeywords(profilePath: profile) { [weak self] in
+            rows = SearchEngines.shared.cachedKeywords(profilePath: profile) { [weak self] in
                 guard let self else { return }
                 self.enginesRead = nil
                 self.onEnginesRefresh?()
             }
         } else {
-            keywords = SearchEngines.shared.keywords(profilePath: profile)
+            rows = SearchEngines.shared.keywords(profilePath: profile)
         }
+        // Settings ▸ Profiles' engines are in every profile, and take Tab as the profile's own keywords do.
+        let keywords = CustomSearchEngine.joined(rows, store.settings.customSearchEngines)
         // A profile that never picked how keyword shortcuts start takes Arc's Tab alone as the bar opens (#944).
         _ = SearchEngines.shared.spaceTriggers(profilePath: profile)
         let fallback = SearchEngines.shared.defaultEngine(profilePath: profile, legacy: store.settings.searchEngine)
