@@ -1,0 +1,3 @@
+#1353  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::readerModeTakesSummarizesSlotWithoutTheModel  b7ba242c6a0b
+#1353  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theReaderModeTileTicksOnPressOnly  e9cad19a2e89
+#1353  iOS/CraUITests/BrowserTests.swift::testReaderModeTileTakesSummarizesSlot  eb243d007b30

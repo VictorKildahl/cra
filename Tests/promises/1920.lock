@@ -1,0 +1,6 @@
+#1920  Packages/CraCore/Tests/CraCoreTests/HomeSpaceSitesTests.swift::aSpaceShowsItsOwnRowOrTheShared  a60443bee337
+#1920  Packages/CraCore/Tests/CraCoreTests/HomeSpaceSitesTests.swift::addingKeepsTheRowsRules  040776d55de6
+#1920  Packages/CraCore/Tests/CraCoreTests/HomeSpaceSitesTests.swift::noOwnRowWritesNothing  b41b3f63f042
+#1920  Packages/CraCore/Tests/CraCoreTests/HomeSpaceSitesTests.swift::savesLoadsAndShrugsOffHandEdits  d85b5f4981ed
+#1920  Packages/CraCore/Tests/CraCoreTests/HomeSpaceSitesTests.swift::theSwitchCopiesThenLetsGo  826632e8a4d9
+#1920  Tests/Scenarios/home-page-space-sites.scenario  a031c6c2712f

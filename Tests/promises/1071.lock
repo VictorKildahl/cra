@@ -1,0 +1,4 @@
+#1071  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::xStaysInCraUnlessALinkFromAnotherSiteGoesToItsApp  8b50825047ff
+#1071  Packages/CraCore/Tests/CraCoreTests/MobileUserAgentTests.swift::pagesSeeSafarisUserAgent  3edd6156cda1
+#1071  Packages/CraCore/Tests/CraCoreTests/MobileUserAgentTests.swift::theUserAgentReadsAsSafari  9c9761cfbff9
+#1071  iOS/CraUITests/ExternalLinkTests.swift::testAPageThatSendsInAppWebViewsToSafariStaysInCra  25c62ede96f3

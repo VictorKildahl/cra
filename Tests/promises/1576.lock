@@ -1,0 +1,4 @@
+#1576  Packages/CraCore/Tests/CraCoreTests/RecentTabOrderTests.swift::onlyThisSessionsTabs  ec9f6901db55
+#1576  Tests/Scenarios/tab-switcher-this-session.scenario  0981b9c56b1f
+#1576  Tests/StoreTests.swift::recentTabsKeepTheLaunchTabLeftBySpace  5d2667693c7f
+#1576  Tests/StoreTests.swift::recentTabsOnlyThisSession  e441cf6e061e

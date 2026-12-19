@@ -1,0 +1,6 @@
+#275   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::sweepThatClosesNothingSaysWhy  046eed78906d
+#275   Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::wakeRunsOnePass  4414a5df9362
+#275   Tests/BrowserManagerLifecycleTests.swift::nowPlayingAfterSleepCase  8f316a63bebf
+#275   Tests/BrowserManagerLifecycleTests.swift::suspendedMediaSleepsCase  ed7cdf678f8b
+#275   Tests/BrowserManagerLifecycleTests.swift::sweepThatClosesNothingCase  1a8cbbe87871
+#275   Tests/Scenarios/silent-media-sleeps.scenario  2daa59945de2

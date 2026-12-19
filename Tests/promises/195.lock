@@ -1,0 +1,12 @@
+#195   Packages/CraCore/Tests/CraCoreTests/ActionSearchScopeTests.swift::barOpenersAreLeftOut  1a36c34470fb
+#195   Packages/CraCore/Tests/CraCoreTests/ActionSearchScopeTests.swift::nothingTypedListsByUseThenMenuOrder  55375f23aad1
+#195   Packages/CraCore/Tests/CraCoreTests/ActionSearchScopeTests.swift::typedRanksByMatchThenUse  4614e4f53f66
+#195   Packages/CraCore/Tests/CraCoreTests/ActionSearchScopeTests.swift::useCannotBuryABetterName  6a44b33e9129
+#195   Packages/CraCore/Tests/CraCoreTests/GlobalShortcutTests.swift::aChordThatTypesIsNeverTakenFromOtherApps  b99280a00c6f
+#195   Packages/CraCore/Tests/CraCoreTests/GlobalShortcutTests.swift::modifiersInCarbonBits  14ae00b2c0cb
+#195   Packages/CraCore/Tests/CraCoreTests/GlobalShortcutTests.swift::theFirstChordIsTakenWhileTheSettingIsOn  6e48513a4d03
+#195   Packages/CraCore/Tests/CraCoreTests/HiddenFrameReleaseTests.swift::eachHidingReleasesOnce  1eb6272ffd89
+#195   Packages/CraCore/Tests/CraCoreTests/HiddenFrameReleaseTests.swift::recentTabsWithinTheCapKeepTheirFrames  28ac27ed2181
+#195   Packages/CraCore/Tests/CraCoreTests/HiddenFrameReleaseTests.swift::tabsHiddenLongerThanTheCullAreDue  eda41aed2bc6
+#195   Packages/CraCore/Tests/CraCoreTests/HiddenFrameReleaseTests.swift::tabsPastTheCapAreDueOldestFirst  9f22e8eec03c
+#195   Packages/CraCore/Tests/CraCoreTests/ShippedWindowsTests.swift::littleWindowShortcutWorksFromAnyAppUnlessTurnedOff  d7c46d24f219

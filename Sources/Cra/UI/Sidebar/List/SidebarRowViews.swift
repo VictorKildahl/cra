@@ -590,10 +590,14 @@ final class SidebarGlyphButton: NSView {
         } else {
             tint = enabled ? colors.glyph : colors.textTertiary.withAlphaComponent(colors.textTertiary.alphaComponent * 0.55)
         }
-        glyph.contentTintColor = self.tint ?? tint
-        plusMark?.strokeColor = (self.tint ?? tint).cgColor
-        mark?.strokeColor = (self.tint ?? tint).cgColor
-        separateMark?.fillColor = (self.tint ?? tint).cgColor
+        // Held, the glyph turns nearly opaque, as Arc's does (#1750).
+        let resting = self.tint ?? tint
+        let ink = pressFill.pressed
+            ? resting.withAlphaComponent(SidebarButtonPress.glyphOpacity(resting: resting.alphaComponent, pressed: true)) : resting
+        glyph.contentTintColor = ink
+        plusMark?.strokeColor = ink.cgColor
+        mark?.strokeColor = ink.cgColor
+        separateMark?.fillColor = ink.cgColor
         let fill = ((hovering || highlighted) && enabled ? colors.hoverFill : .clear).cgColor
         if let hoverFade {
             let animate = hoverChanged && enabled && window != nil && !isHiddenOrHasHiddenAncestor
@@ -608,6 +612,14 @@ final class SidebarGlyphButton: NSView {
         let on = on && enabled
         guard on != pressFill.pressed else { return }
         pressFill.press(on, animated: animated && window != nil, scaling: scalesOnPress ? layer : nil)
+        // The glyph's ink fades to its held tone and back over the fill's time.
+        if animated, window != nil, !ReduceMotion.isOn, let g = glyph.layer {
+            let fade = CATransition()
+            fade.type = .fade
+            fade.duration = SidebarButtonPress.duration
+            g.add(fade, forKey: "pressInk")
+        }
+        refresh()
         guard pressKind != .other, let g = glyph.layer else { return }
         nudged = on ? SidebarButtonPress.nudge(pressKind) : 0
         SidebarPressFill.move(g, keyPath: "transform.translation.x", to: nudged, animated: animated && window != nil)
@@ -617,6 +629,8 @@ final class SidebarGlyphButton: NSView {
 
     /// Scenarios (cra://debug?buttonPress=, #1750): "fill=<scale> nudge=<pt>", where the fill and the glyph are heading.
     var debugPressReadout: String { "fill=\(pressFill.debugScale) nudge=\(String(format: "%+.1f", nudged))" }
+    /// Scenarios (cra://debug?buttonPress=, #1750): the glyph's ink opacity, nearly opaque while held.
+    var debugGlyphInk: String { String(format: "%.2f", glyph.contentTintColor?.alphaComponent ?? 0) }
 
     var debugHoverFill: (frame: NSRect, radius: CGFloat, curve: CALayerCornerCurve) {
         (pressFill.layer.frame, pressFill.layer.cornerRadius, pressFill.layer.cornerCurve)

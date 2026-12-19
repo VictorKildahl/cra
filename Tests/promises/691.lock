@@ -1,0 +1,3 @@
+#691   Packages/CraCore/Tests/CraCoreTests/FloatingSidebarKeepOutTests.swift::theAddressBeingEditedKeepsIt  3f2363b21dd2
+#691   Packages/CraCore/Tests/CraCoreTests/SidebarAddressEditTests.swift::aClickInTheFloatingSidebarClosesTheBar  ea9fc36584aa
+#691   Tests/Scenarios/sidebar-address-panel-click-away.scenario  7305967ee2f9

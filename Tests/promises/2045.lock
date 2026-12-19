@@ -1,0 +1,4 @@
+#2045  Packages/CraCore/Tests/CraCoreTests/NowPlayingArtworkRouteTests.swift::aDirectDownloadKeepsOnlyA2xxPictureUnder4MB  f81cf95503bd
+#2045  Packages/CraCore/Tests/CraCoreTests/NowPlayingArtworkRouteTests.swift::aWebKitPagesCoverIsFetchedDirectly  906938727e4d
+#2045  Packages/CraCore/Tests/CraCoreTests/NowPlayingArtworkRouteTests.swift::onlyWebAddressesAreFetched  8834d8ef98fb
+#2045  Tests/Scenarios/player-island-webkit.scenario  846ccb725914

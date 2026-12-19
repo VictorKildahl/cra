@@ -1,0 +1,5 @@
+#135   Packages/CraCore/Tests/CraCoreTests/PerfStateTests.swift::aShortIdleOrACheapRecorderSaysNothing  6e577e54292b
+#135   Packages/CraCore/Tests/CraCoreTests/PerfStateTests.swift::reportMatchesTheGoldenFile  de1fcab25a26
+#135   Packages/CraCore/Tests/CraCoreTests/PerfStateTests.swift::stallsAreCountedByKindAndHeldMenusAreNotFreezes  128d23a62afd
+#135   Tests/PerfTests.swift::theFirstSlowPassGetsAStack  10a20004d3d5
+#135   Tests/PerfTests.swift::workAcrossATimerBoundaryIsOnePass  f398d95a67d4

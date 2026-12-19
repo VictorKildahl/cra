@@ -1,0 +1,3 @@
+#345   Packages/CraCore/Tests/CraCoreTests/PinnedIconClickTests.swift::doubleClickGoesBackWithoutRenaming  0245d5fc1ed4
+#345   Packages/CraCore/Tests/CraCoreTests/PinnedIconClickTests.swift::otherClicksAreTheRows  75f7631008a4
+#345   Tests/Scenarios/pinned-icon-double-click.scenario  e0383d787f7c

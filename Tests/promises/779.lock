@@ -1,0 +1,10 @@
+#779   Packages/CraCore/Tests/CraCoreTests/SuggestionDeletionTests.swift::anArchivedTabsRowIsDeletedToo  cfebe497c775
+#779   Packages/CraCore/Tests/CraCoreTests/SuggestionDeletionTests.swift::anEntryWithoutProfilesGoes  ea0d30498e7c
+#779   Packages/CraCore/Tests/CraCoreTests/SuggestionDeletionTests.swift::anotherProfileKeepsThePage  6b5988136529
+#779   Packages/CraCore/Tests/CraCoreTests/SuggestionDeletionTests.swift::deletingTakesThePageAndItsLearnedPicks  ffddad2e2cd3
+#779   Packages/CraCore/Tests/CraCoreTests/SuggestionDeletionTests.swift::onlyVisitedPagesAreDeleted  5d7b167025c7
+#779   Packages/CraCore/Tests/CraCoreTests/SuggestionDeletionTests.swift::theArchivedTabsCopiesGoWithIt  061dc7a62ab7
+#779   Packages/CraCore/Tests/CraCoreTests/SuggestionDeletionTests.swift::theSelectionStaysOnItsLine  355481657bdd
+#779   Packages/CraCore/Tests/CraCoreTests/SuggestionDeletionTests.swift::theShortcutIsOptionCommandDelete  c07ecb28e8b7
+#779   Tests/Scenarios/command-bar-delete-archived.scenario  cdc21bb97d9d
+#779   Tests/Scenarios/command-bar-delete-suggestion.scenario  f8182b8185ac

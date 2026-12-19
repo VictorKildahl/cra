@@ -1,0 +1,4 @@
+#740   Packages/CraCore/Tests/CraCoreTests/CloseSuccessorTests.swift::closeTabInAFavoritesMenuLetsItsPageGo  37f7421f67ad
+#740   Packages/CraCore/Tests/CraCoreTests/CloseSuccessorTests.swift::closingAFavoriteKeepsItsPage  cf0f18574cfc
+#740   Tests/Scenarios/favorite-close-keeps-page.scenario  064e7c9c632b
+#740   Tests/Scenarios/favorite-menu-close-tab.scenario  36e494d807e0

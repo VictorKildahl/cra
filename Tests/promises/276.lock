@@ -1,0 +1,7 @@
+#276   Packages/CraCore/Tests/CraCoreTests/LinkMenuTests.swift::newTabItemIsChromiumsOwnLabel  c72dc5e3cbbb
+#276   Packages/CraCore/Tests/CraCoreTests/LinkMenuTests.swift::oneItemThatOpensBehindThePageLikeArc  44744bec098c
+#276   Packages/CraCore/Tests/CraCoreTests/LinkMenuTests.swift::settingOnSwitchesToTheNewTab  31cf13927fcb
+#276   Packages/CraCore/Tests/CraCoreTests/PageMenuLabelsTests.swift::aLabelThatIsNotTheTemplatesKeepsChromiumsItem  474546987849
+#276   Packages/CraCore/Tests/CraCoreTests/PageMenuLabelsTests.swift::englishStillReadsLikeArc  19f1611a7dcc
+#276   Packages/CraCore/Tests/CraCoreTests/PageMenuLabelsTests.swift::imageSearchReadsInChromiumsLanguage  5dbb3f70b1bc
+#276   Packages/CraCore/Tests/CraCoreTests/ShippedSidebarTests.swift::linkTabsOpenBehindThePageUnlessAsked  e17aaf032b28

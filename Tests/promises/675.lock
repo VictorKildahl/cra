@@ -1,0 +1,5 @@
+#675   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theBarsButtonsTickOnlyAsTheFingerComesDown  fcf94e21a913
+#675   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theCapsulesButtonsTickOnlyAsTheFingerLetsGo  d0cc43b0e2ef
+#675   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theMenusTilesAndRowsTickOnPress  c7a41ea96da6
+#675   iOS/CraUITests/BrowserTests.swift::testBarButtonsTickOnceOnPress  3334c9ed75b8
+#675   iOS/CraUITests/BrowserTests.swift::testTheMenusControlsTickOnPressAndRelease  2d86865d61cb

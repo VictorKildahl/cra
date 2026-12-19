@@ -1,0 +1,7 @@
+#1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::aPageCardsFillIsCutOutInsideItsRoundedCorners  911a34fff16a
+#1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::aSplitKeepsTheBlurInTheGapBetweenItsCards  326553dd74f4
+#1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::movingCardsKeepTheWholeBlur  586af011b3f6
+#1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::theStripsCoverEverythingButTheHoles  f64678ec054f
+#1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::whatLetsTheBackdropThroughKeepsTheBlur  1c0053613618
+#1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::withoutAHoleTheBlurCoversTheWindow  a63cb93fc057
+#1402  Tests/Scenarios/translucent-theme-blur-skips-pages.scenario  ed407cf9a31c

@@ -1,0 +1,4 @@
+#205   Packages/CraCore/Tests/CraCoreTests/ModelFixtureTests.swift::stackedSpaceIconLoadsAsItsSymbol  b4a6c64e1ddc
+#205   Packages/CraCore/Tests/CraCoreTests/SpaceIconTests.swift::iconsNeverStack  7ffc5abe0004
+#205   Packages/CraCore/Tests/CraCoreTests/SpaceIconTests.swift::readingTheStoredPair  517e549811b6
+#205   Packages/CraCore/Tests/CraCoreTests/SpaceIconTests.swift::savingTheIconItReadsChangesNothing  d7e745d4f478

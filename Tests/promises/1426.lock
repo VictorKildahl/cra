@@ -1,0 +1,3 @@
+#1426  Packages/CraCore/Tests/CraCoreTests/GroupIconTests.swift::theFolderCanBePickedInPlaceOfTheLogoAndChangedBack  5d4dba1500e5
+#1426  Packages/CraCore/Tests/CraCoreTests/GroupIconTests.swift::theFolderPickedIsSavedOnlyWhenPicked  2e40b9574d9d
+#1426  Tests/Scenarios/tab-group-folder-icon.scenario  373fd5462249

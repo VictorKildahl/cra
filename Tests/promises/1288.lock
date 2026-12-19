@@ -1,0 +1,3 @@
+#1288  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::duplicateKeepsTheIconPickedWithChangeIcon  6906a54d99f8
+#1288  Tests/Scenarios/tab-group-duplicate-icon.scenario  550ae3decf26
+#1288  Tests/StoreTests.swift::duplicateCopiesAGroupBelowIt  bacb6c02eae0

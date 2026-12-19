@@ -1,0 +1,4 @@
+#1015  Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::aSidebarRowIgnoresTheClickThatBroughtCraForward  83113951cf39
+#1015  Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::switchingFromBehindIsASettingThatTakesEveryClick  2f3ef62ae612
+#1015  Tests/Scenarios/sidebar-row-click-behind-setting.scenario  5576a140bd05
+#1015  Tests/Scenarios/sidebar-row-click-behind.scenario  90e1844374ab

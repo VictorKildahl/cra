@@ -1,0 +1,4 @@
+#30    Packages/CraCore/Tests/CraCoreTests/ArcThemeImportTests.swift::solidThemeKeepsItsColour  02956e3cc1bb
+#30    Packages/CraCore/Tests/CraCoreTests/ArcThemeImportTests.swift::unknownStyleFallsBackToThePalettesMidTone  33d9d79c196b
+#30    Tests/Scenarios/solid-spaces.scenario  69283ced9624
+#30    Tests/StoreTests.swift::arcSpacesWithoutAThemeShareOneDefault  f642318e5d34

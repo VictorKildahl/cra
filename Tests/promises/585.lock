@@ -1,0 +1,10 @@
+#585   Packages/CraCore/Tests/CraCoreTests/PictureInPictureRequestTests.swift::aWebKitThatRefusesAnOptedOutVideoIsAskedItsOwnWay  3b5385bb653a
+#585   Packages/CraCore/Tests/CraCoreTests/PictureInPictureRequestTests.swift::anAskThatOpensNothingSaysWhy  3fb80bdd0ce4
+#585   Packages/CraCore/Tests/CraCoreTests/PictureInPictureRequestTests.swift::leavingAWebKitTabTakesAnOptedOutVideo  26e6c6cacf7d
+#585   Packages/CraCore/Tests/CraCoreTests/PictureInPictureRequestTests.swift::optedOutVideoIsFoundAndAskedOnAWebKitPage  6e36d2dba50f
+#585   Packages/CraCore/Tests/CraCoreTests/PictureInPictureRequestTests.swift::optedOutVideoIsTakenOnWebKitOnly  15ed00cdf893
+#585   Packages/CraCore/Tests/CraCoreTests/WebKitPictureInPictureTests.swift::askedForItAWebKitTabTogglesPictureInPicture  a5e004a3ef37
+#585   Tests/BrowserManagerLifecycleTests.swift::webKitPictureInPictureBackToTabCase  4c48bae6117d
+#585   Tests/BrowserManagerLifecycleTests.swift::webKitPictureInPictureCase  216532312674
+#585   Tests/Scenarios/webkit-picture-in-picture.scenario  cb6ed6b0b8b9
+#585   Tests/Scenarios/webkit-pip-opted-out.scenario  dfaa5069ce4f

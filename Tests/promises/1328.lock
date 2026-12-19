@@ -1,0 +1,3 @@
+#1328  Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::stopTheMadnessProInstalledGetsItsManifestWithoutAnImport  71ab414699ba
+#1328  Packages/CraCore/Tests/CraCoreTests/UnpackedCopiesTests.swift::anExtensionAnAppShipsLinksInPlace  f9117e2228da
+#1328  Tests/ExtensionStoreMigrationTests.swift::appBundledExtensionsLoadInPlace  340c00f85553

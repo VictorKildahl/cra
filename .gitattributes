@@ -1,5 +1,5 @@
-# Each pull request that locks a test adds its own line to the lock (scripts/promises.py), and lines for issues filed
-# close together sit side by side, so two such pull requests conflicted on nothing but the lock (#1960, #1961, #2039
-# and #2040 on 18 Dec 2026). A union merge keeps both sides' lines. promises.py reads the lock as a set of lines, so
-# order doesn't matter, and a test whose hash the two sides changed differently still fails its check.
-Tests/promises.lock merge=union
+# Each issue's or crash's locked tests have a file of their own in Tests/promises/ (scripts/promises.py), so two pull
+# requests that lock different issues don't conflict. Two that lock the same one still meet in its file: a union
+# merge keeps both sides' lines when such a pair lands locally (GitHub's own merge ignores this rule). promises.py reads
+# the lines as a set, so order doesn't matter, and a test whose hash the two sides changed differently still fails.
+Tests/promises/*.lock merge=union

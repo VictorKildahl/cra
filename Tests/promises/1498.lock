@@ -1,0 +1,5 @@
+#1498  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupFocusTests.swift::aSheetOnASheetReachesThePopup  8437b9260853
+#1498  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupFocusTests.swift::otherFrameworksWindowsStillCloseIt  8878c5a40c15
+#1498  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupFocusTests.swift::thePasskeyPromptKeepsThePopupWhereverItHangs  d079dcbf8102
+#1498  Tests/ExtensionPopupWindowTests.swift::staysOpenForASheetOnASheetOnIt  e253efad8100
+#1498  Tests/Scenarios/extension-popup-close-reason.scenario  3b1a2f830a3b

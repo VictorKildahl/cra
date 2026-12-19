@@ -46,7 +46,7 @@ which the layer implements. Until the switch CEF implemented the same bridge; CE
 3. **The bridge**, method by method, in the order the scenarios need them: page lifecycle and navigation, popups and
    new tabs, keys and focus, downloads, permissions, DevTools, find, Picture in Picture, extensions, spare pages,
    agent pages, profiles and incognito, prefs and secure DNS, the browser DevTools pipe.
-4. **Switch**: `scripts/test.sh`, every scenario and `Tests/promises.lock` on the new build, then `scripts/perf`
+4. **Switch**: `scripts/test.sh`, every scenario and `Tests/promises/` on the new build, then `scripts/perf`
    against the CEF build, then the release.
 
 ## Start-up (step 3's first piece)
