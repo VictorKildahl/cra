@@ -326,6 +326,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         composition.sync.start()
         SharingService.shared.start(store: store, clock: composition.clock)
         observeSystemWake()
+        observeMemoryPressure()
         logSidebarProblems()
         LiveFolderManager.shared.start(store: store)
         // Max ▸ Notify Me: watched pages checked in the background, whether or not Cra is in front.
@@ -615,11 +616,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// The last memory-pressure sweep (TabSleepPolicy.sweepsForPressure).
     var lastPressureSweep: Date?
+    private var lastPressureSweepLevel: PerfSystemSample.Pressure?
+    private var memoryPressureSource: DispatchSourceMemoryPressure?
     /// The last pass, timer or wake (TabSleepPolicy.passDue).
     private var lastSleepPass: Date?
     /// The level the last pass read, so cra.log says when it changes (#275: a report couldn't
     /// tell a late timer from a level that read normal).
     private var lastPressure: PerfSystemSample.Pressure?
+
+    /// Reacts to macOS memory pressure events without waiting for the 60-second timer: reclaims
+    /// Chromium memory, updates freezing votes, and triggers pressure-based sweeping
+    /// (immediately escalating from warning to critical).
+    private func observeMemoryPressure() {
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
+        source.setEventHandler { [weak self, weak source] in
+            MainActor.assumeIsolated {
+                guard let self, let source else { return }
+                let mask = source.data
+                let pressure: PerfSystemSample.Pressure = mask.contains(.critical) ? .critical
+                    : mask.contains(.warning) ? .warning : .normal
+                guard pressure.isShort else { return }
+                self.handleMemoryPressure(pressure)
+            }
+        }
+        memoryPressureSource = source
+        source.resume()
+    }
+
+    private func handleMemoryPressure(_ pressure: PerfSystemSample.Pressure) {
+        for w in mainWindows where w.browsers.reclaimMemoryNow() { break }
+        for w in mainWindows {
+            w.browsers.freezeIdleTabs(hiddenLongerThan: freezeAfter)
+        }
+        if let lastPressure, lastPressure != pressure { CraLog.note("memory pressure \(lastPressure.rawValue) → \(pressure.rawValue)") }
+        lastPressure = pressure
+        sweepForMemoryPressure(pressure)
+    }
 
     /// Waking the Mac runs a pass at once (#275): the timer doesn't fire in system sleep, and
     /// one that is late, or held back by App Nap, left a full Mac alone for 24 minutes. The
@@ -738,13 +770,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// "Force tabs out of memory when the Mac is short of memory" (GitHub #153): while macOS
     /// reports memory pressure, the pages hidden longest close, a few per sweep, until it doesn't.
     func sweepForMemoryPressure(_ pressure: PerfSystemSample.Pressure) {
-        if TabSleepPolicy.dropsHiddenThumbnails(pressure) {
+        // Caches that come back on their own (the switcher's thumbnails of hidden tabs, decoded favicons beyond the
+        // last 64) go only at critical pressure: macOS reports warning often on an 8 GB Mac.
+        if TabSleepPolicy.dropsCachesUnderPressure(pressure) {
             for w in mainWindows { w.browsers.clearHiddenSnapshots() }
+            favicons.trimForMemoryPressure()
         }
         let now = composition.clock.now
         guard TabSleepPolicy.sweepsForPressure(pressure, enabled: store.settings.tabSleepOnMemoryPressure,
-                                               lastSweep: lastPressureSweep, now: now) else { return }
+                                               lastSweep: lastPressureSweep, lastLevel: lastPressureSweepLevel, now: now) else { return }
         lastPressureSweep = now
+        lastPressureSweepLevel = pressure
         let policy = TabSleepPolicy.memoryPressure(pressure)
         CraLog.note("tab sleep: memory pressure \(pressure.rawValue), closing up to \(policy.limit ?? 0) pages per window")
         for w in mainWindows { w.browsers.sleepIdleTabs(policy) }
@@ -1091,7 +1127,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                       warnBeforeQuitting: store.settings.warnBeforeQuitting)
     }
 
-    func applicationWillShutdown() { MCPServer.shared.stop(); MCPServer.shared.flushSaves(); store.saveAll(); PageWatchService.shared.flush() }
+    func applicationWillShutdown() {
+        memoryPressureSource?.cancel()
+        memoryPressureSource = nil
+        MCPServer.shared.stop()
+        MCPServer.shared.flushSaves()
+        store.saveAll()
+        PageWatchService.shared.flush()
+    }
 
     /// Sparkle quits Cra to install an update and starts it again: no quit confirmation.
     func prepareForUpdateRelaunch() {

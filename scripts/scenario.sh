@@ -46,7 +46,9 @@
 #                               Tests/Snapshots/<name>.png (CRA_SNAPSHOT_RECORD=1 records it)
 #   fresh                       no seeded settings: onboarding shows, as on a new Mac
 #   seed <file> <json>          that data-folder file before launch (a seeded settings.json
-#                               replaces the default one)
+#                               replaces the default one). CraCore's ScenarioSeedTests decodes each
+#                               seeded data file as Cra does, on every pull request; one broken on
+#                               purpose goes after a `# seed-unreadable` line
 #   env <NAME=value>            passed to Cra
 #   arg <--switch=value>        on Cra's command line, for Chromium (the first launch only: a
 #                               relaunch drops it)

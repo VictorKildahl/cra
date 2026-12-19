@@ -337,6 +337,7 @@ enum CredentialImport {
             }
             let cookiesOK = cookies.isEmpty || insertCookies(cookies, into: cookiesDB, key: key)
             let loginsOK = logins.isEmpty || insertLogins(logins, into: loginsDB)
+            if !cookies.isEmpty && cookiesOK { cookiesImported(profileDir: dir) }
             if cookiesOK { pending.cookies.removeAll { ($0.profile ?? "Default") == folder } }
             if loginsOK { pending.logins.removeAll { ($0.profile ?? "Default") == folder } }
             if !cookiesOK || !loginsOK { NSLog("Cra: imported passwords/cookies for \(folder) stay pending (cookies \(cookiesOK), logins \(loginsOK))") }
@@ -440,16 +441,30 @@ enum CredentialImport {
         }
     }
 
+    static let cookiesRepairedMarker = ".cookies-repaired"
+
+    /// Cookies were just written into this profile: the next launch checks them again (repairImportedCookies).
+    static func cookiesImported(profileDir: URL) {
+        try? FileManager.default.removeItem(at: profileDir.appendingPathComponent(cookiesRepairedMarker))
+    }
+
     /// Earlier imports wrote unpartitioned cookies with has_cross_site_ancestor = 0.
     /// Chromium's UPDATE and DELETE never match those rows, so a fresh sign-in sat next
     /// to the stale imported cookie, and at the next launch Chromium dropped the stale
     /// duplicate with a DELETE that hit the fresh row instead: signed out after every
     /// restart. Drops imported rows Chromium has since replaced and fixes the rest.
-    /// Called from main.swift before Chromium starts.
+    /// Called from main.swift before Chromium starts. Once a profile's Cookies table is
+    /// verified clean, a marker file skips future SQLite scans until another cookie import.
     static func repairImportedCookies(profileDir: URL) {
+        let fm = FileManager.default
+        let marker = profileDir.appendingPathComponent(cookiesRepairedMarker)
+        if fm.fileExists(atPath: marker.path) { return }
         guard let db = open(profileDir.appendingPathComponent("Cookies")) else { return }
         defer { sqlite3_close(db) }
-        guard !SQLite.rows(db, "SELECT 1 FROM cookies WHERE top_frame_site_key = '' AND has_cross_site_ancestor = 0 LIMIT 1").isEmpty else { return }
+        guard !SQLite.rows(db, "SELECT 1 FROM cookies WHERE top_frame_site_key = '' AND has_cross_site_ancestor = 0 LIMIT 1").isEmpty else {
+            fm.createFile(atPath: marker.path, contents: Data())
+            return
+        }
         let ok = transaction(db) {
             sqlite3_exec(db, """
                 DELETE FROM cookies WHERE top_frame_site_key = '' AND has_cross_site_ancestor = 0 AND EXISTS (
@@ -459,7 +474,11 @@ enum CredentialImport {
                 UPDATE cookies SET has_cross_site_ancestor = 1 WHERE top_frame_site_key = '' AND has_cross_site_ancestor = 0;
                 """, nil, nil, nil) == SQLITE_OK
         }
-        if !ok { NSLog("Cra: could not repair imported cookies") }
+        if ok {
+            fm.createFile(atPath: marker.path, contents: Data())
+        } else {
+            NSLog("Cra: could not repair imported cookies")
+        }
     }
 
     private static func insertLogins(_ logins: [Pending.Login], into url: URL) -> Bool {

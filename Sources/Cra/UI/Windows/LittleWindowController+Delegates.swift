@@ -380,7 +380,7 @@ extension LittleWindowController {
         favicon = image
         // Its section's and its host's, as a tab's (#909): the badge on the tab it came from reads the section's.
         if let key = FaviconKey.sectionKey(for: browser.currentURL) {
-            for k in FaviconKey.chain(of: key).reversed() { app.favicons.store(image, forKey: k, persist: !isIncognito) }
+            app.favicons.store(image, forKeys: Array(FaviconKey.chain(of: key).reversed()), persist: !isIncognito)
         }
     }
 

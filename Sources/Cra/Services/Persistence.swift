@@ -56,11 +56,11 @@ enum AppPaths {
         return DataFolderPath.resolved(base)
     }()
     static var chromiumCache: URL { supportDir.appendingPathComponent("Chromium", isDirectory: true) }
-    static var favicons: URL {
+    static let favicons: URL = {
         let u = supportDir.appendingPathComponent("Favicons", isDirectory: true)
         try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
         return u
-    }
+    }()
     static var log: URL { supportDir.appendingPathComponent("chromium.log") }
     static func file(_ name: String) -> URL { supportDir.appendingPathComponent(name) }
     /// Resolves a data-folder file without creating the data folder (used by read-only CLI paths such as `cra doctor --mcp`).
@@ -81,22 +81,47 @@ func waitForPersistenceWrites() { persistenceQueue.sync {} }
 /// One JSON file, loaded once, saved with a short debounce. Writes are atomic
 /// and the previous version is kept as `<name>.bak`, which is what Arc does
 /// with its timestamped Storable*.json copies, minus the pile-up.
-final class JSONStore<T: Codable> {
+final class JSONStore<T: Codable>: @unchecked Sendable {
+    private enum Pending {
+        case eager(work: DispatchWorkItem, value: T)
+        case lazy(work: DispatchWorkItem, make: () -> T)
+
+        var work: DispatchWorkItem {
+            switch self {
+            case .eager(let work, _), .lazy(let work, _): return work
+            }
+        }
+    }
+
     let url: URL
-    private var pending: DispatchWorkItem?
-    private let encoder: JSONEncoder = {
-        let e = JSONEncoder()
-        e.outputFormatting = [.prettyPrinted, .sortedKeys]
-        e.dateEncodingStrategy = .iso8601
-        return e
-    }()
+    private let lock = NSLock()
+    private var pending: Pending?
+    private let encoder: JSONEncoder
     private let decoder: JSONDecoder = {
         let d = JSONDecoder()
         d.dateDecodingStrategy = .iso8601
         return d
     }()
 
-    init(_ name: String) { url = AppPaths.file(name) }
+    init(_ name: String, prettyPrinted: Bool = true) {
+        url = AppPaths.file(name)
+        let e = JSONEncoder()
+        if prettyPrinted { e.outputFormatting = [.prettyPrinted, .sortedKeys] }
+        e.dateEncodingStrategy = .iso8601
+        encoder = e
+    }
+
+    deinit {
+        pending?.work.cancel()
+    }
+
+    private func cancelPending() {
+        lock.lock()
+        let old = pending
+        pending = nil
+        lock.unlock()
+        old?.work.cancel()
+    }
 
     func load(or fallback: () -> T) -> T {
         guard let data = try? Data(contentsOf: url) else { return fallback() }
@@ -109,24 +134,63 @@ final class JSONStore<T: Codable> {
     }
 
     func save(_ value: T, delay: TimeInterval = 0.4) {
-        pending?.cancel()
-        let item = DispatchWorkItem { [weak self] in self?.write(value) }
-        pending = item
+        var item: DispatchWorkItem!
+        item = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            guard let current = self.pending, current.work === item else {
+                self.lock.unlock()
+                return
+            }
+            self.pending = nil
+            self.lock.unlock()
+            self.write(value)
+        }
+        lock.lock()
+        let old = pending
+        pending = .eager(work: item, value: value)
+        lock.unlock()
+        old?.work.cancel()
         persistenceQueue.asyncAfter(deadline: .now() + delay, execute: item)
+    }
+
+    /// Defers building the snapshot until the debounce timer fires (or `flush()`), so rapid
+    /// updates never allocate throwaway snapshots on the caller's thread. Runs `make` on the main queue and
+    /// encodes/writes on `persistenceQueue`.
+    func save(delay: TimeInterval = 0.4, make: @escaping () -> T) {
+        var item: DispatchWorkItem!
+        item = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            guard let current = self.pending, current.work === item else {
+                self.lock.unlock()
+                return
+            }
+            self.pending = nil
+            self.lock.unlock()
+            let value = make()
+            persistenceQueue.async { [weak self] in
+                self?.write(value)
+            }
+        }
+        lock.lock()
+        let old = pending
+        pending = .lazy(work: item, make: make)
+        lock.unlock()
+        old?.work.cancel()
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
     }
 
     /// Writes before returning (quit, launch-time bookkeeping), after any write in flight.
     @discardableResult
     func saveNow(_ value: T) -> Bool {
-        pending?.cancel()
-        pending = nil
+        cancelPending()
         return persistenceQueue.sync { write(value) }
     }
 
     /// Deletes the file and its .bak, after any write in flight; a save still waiting out its delay never writes.
     func remove() {
-        pending?.cancel()
-        pending = nil
+        cancelPending()
         let url = url
         persistenceQueue.async {
             try? FileManager.default.removeItem(at: url)
@@ -137,25 +201,58 @@ final class JSONStore<T: Codable> {
     /// Writes a save still waiting out its delay now, after any write in flight, as saveNow does: a test that reads the
     /// file next, as a relaunch would, waits for nothing.
     func flush() {
-        guard let item = pending else { return }
-        pending = nil
-        // On the queue the timer can't run it in between, and cancelled it never runs again.
-        persistenceQueue.sync {
-            item.perform()
-            item.cancel()
+        lock.lock()
+        guard let current = pending else {
+            lock.unlock()
+            return
         }
+        pending = nil
+        lock.unlock()
+        current.work.cancel()
+        let value: T
+        switch current {
+        case .eager(_, let v): value = v
+        case .lazy(_, let make): value = make()
+        }
+        persistenceQueue.sync { _ = write(value) }
     }
 
-    /// Writes `data` over the file at `url` atomically, the copy it replaces kept as `<name>.bak`. Every save does,
-    /// and sync when it writes an easel's file.
-    static func replace(_ url: URL, with data: Data) throws {
+    /// Writes `data` over the file at `url` atomically, keeping the previous version as `<name>.bak`.
+    /// The existing file is hard-linked (or copied) to a temp backup and renamed over `.bak` before
+    /// the new temp file is renamed over `url` in one syscall, so `url` is never missing mid-write.
+    static func replace(_ url: URL, with data: Data, afterBackup: (() throws -> Void)? = nil) throws {
         let fm = FileManager.default
-        let bak = url.appendingPathExtension("bak")
-        if fm.fileExists(atPath: url.path) {
-            try? fm.removeItem(at: bak)
-            try? fm.copyItem(at: url, to: bak)
+        var isDir: ObjCBool = false
+        let exists = fm.fileExists(atPath: url.path, isDirectory: &isDir)
+        if exists && isDir.boolValue {
+            throw POSIXError(.EISDIR)
         }
-        try data.write(to: url, options: .atomic)
+        let dir = url.deletingLastPathComponent()
+        let bak = url.appendingPathExtension("bak")
+        let tmp = dir.appendingPathComponent(".\(url.lastPathComponent).tmp-\(UUID().uuidString)")
+        let bakTmp = dir.appendingPathComponent(".\(url.lastPathComponent).bak.tmp-\(UUID().uuidString)")
+        try data.write(to: tmp)
+        var createdBakTmp = false
+        defer {
+            try? fm.removeItem(at: tmp)
+            if createdBakTmp { try? fm.removeItem(at: bakTmp) }
+        }
+        if exists {
+            if link(url.path, bakTmp.path) == 0 {
+                createdBakTmp = true
+            } else {
+                try fm.copyItem(at: url, to: bakTmp)
+                createdBakTmp = true
+            }
+            guard rename(bakTmp.path, bak.path) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            createdBakTmp = false
+            try afterBackup?()
+        }
+        guard rename(tmp.path, url.path) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
     }
 
     @discardableResult
