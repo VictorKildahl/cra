@@ -782,8 +782,8 @@ public struct AppSettings: Codable, Equatable {
     /// (`GroupLinkClick`). From a tab in no group the click stays a Shift-click.
     public var optionShiftClickOpensTabInGroup: Bool = false
     /// Settings ▸ Links ▸ "Keep links in pinned folders", Cra's own, not in Arc, off by default: a link a tab in a pinned
-    /// folder opens in a new tab (a ⌘-click, a middle click, a target=_blank link) opens in that folder, where new tabs go
-    /// (its top or its end, as `newTabsAtTop` says), not in Today (`LinkTabPlacement.inPinnedFolder`).
+    /// folder opens in a new tab (a ⌘-click, a middle click, a target=_blank link) opens in that folder, right below the
+    /// tab it came from after the ones it opened before, not in Today (`LinkTabPlacement.inPinnedFolder`).
     public var linksStayInPinnedFolders: Bool = false
     /// Cra's own, not in Arc (GitHub #971, after Dia), off by default: an open folder and its rows sit on a rounded
     /// card, Dia's tab group card (`SidebarFolderCards`).

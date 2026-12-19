@@ -1139,11 +1139,12 @@ extension SidebarStore {
         LinkTabPlacement.inGroup(of: source, atTop: settings.newTabsAtTop, cards: settings.folderCards) { self.items[$0] }
     }
 
-    /// Settings ▸ Links ▸ "Keep links in pinned folders": where new tabs go in the pinned folder `source` is in, for a tab
-    /// a link in it opened (`LinkTabPlacement.inPinnedFolder`); nil when the switch is off or `source` is in none.
+    /// Settings ▸ Links ▸ "Keep links in pinned folders": below `source` in the pinned folder it is in, after the tabs it
+    /// opened before, for a tab a link in it opened (`LinkTabPlacement.inPinnedFolder`); nil when the switch is off or
+    /// `source` is in none.
     func pinnedFolderLinkSlot(for source: UUID) -> LinkTabPlacement.Slot? {
         guard settings.linksStayInPinnedFolders else { return nil }
-        return LinkTabPlacement.inPinnedFolder(of: source, atTop: settings.newTabsAtTop) { self.items[$0] }
+        return LinkTabPlacement.inPinnedFolder(of: source) { self.items[$0] }
     }
 
     /// Settings ▸ Links ▸ "⌥⇧-click opens tab in group" (`GroupLinkClick`): where new tabs go in `source`'s group (its top

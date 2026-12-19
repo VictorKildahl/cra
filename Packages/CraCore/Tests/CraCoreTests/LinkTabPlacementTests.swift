@@ -510,7 +510,7 @@ struct LinkTabPlacementTests {
                 case .linkGroup: slot = nil
                 case .belowSource(let afterEarlierLinks): slot = P.belowSource(source, afterEarlierLinks: afterEarlierLinks) { g.s.items[$0] }
                 case .sourcesTabGroup: slot = P.inGroup(of: source, atTop: atTop, cards: true) { g.s.items[$0] }
-                case .pinnedFolder: slot = P.inPinnedFolder(of: source, atTop: atTop) { g.s.items[$0] }
+                case .pinnedFolder: slot = P.inPinnedFolder(of: source) { g.s.items[$0] }
                 }
                 if let slot { return slot }
             }
@@ -552,21 +552,26 @@ struct LinkTabPlacementTests {
     }
 
     /// Settings ▸ Links ▸ "Keep links in pinned folders" (Cra's own): a link from a tab in a folder in Pinned opens in that
-    /// folder, where new tabs go, its top or its end; a folder in a folder keeps it in the inner one, and a split's pane in
-    /// its split's folder. Without it the link went to Today, as Arc puts a pinned tab's links (#999).
-    @Test func aLinkFromAPinnedFolderStaysInTheFolder() {
+    /// folder right below its source, after the tabs the source opened before, so A's links read A, 1, 2 as in Today and
+    /// as Chrome and Firefox line up a tab's links. A folder in a folder keeps it in the inner one, and a split's pane
+    /// below its split. The first build put it at the folder's top with "New tabs at the top" on, above its source.
+    @Test func aLinkFromAPinnedFolderOpensBelowItsSource() {
         var g = Groups()
         let work = g.s.items[g.pinnedTab]!.parentID!, docs = g.s.items[g.pinnedInner]!.parentID!
         let split = g.s.add(.split(parent: work))
         let pane = g.s.tab("https://pane.com", in: split)
-        let s = g.s
-        func slot(_ tab: UUID, atTop: Bool) -> LinkTabPlacement.Slot? {
-            LinkTabPlacement.inPinnedFolder(of: tab, atTop: atTop) { s.items[$0] }
+        func slot(_ tab: UUID) -> LinkTabPlacement.Slot? {
+            LinkTabPlacement.inPinnedFolder(of: tab) { [s = g.s] in s.items[$0] }
         }
-        #expect(slot(g.pinnedTab, atTop: false) == .init(parent: work, index: 3), "after Docs and the split")
-        #expect(slot(g.pinnedTab, atTop: true) == .init(parent: work, index: 0))
-        #expect(slot(g.pinnedInner, atTop: false) == .init(parent: docs, index: 1))
-        #expect(slot(pane, atTop: false) == .init(parent: work, index: 3))
+        #expect(slot(g.pinnedTab) == .init(parent: work, index: 1), "right below work.com, before Docs")
+        #expect(slot(g.pinnedInner) == .init(parent: docs, index: 1))
+        #expect(slot(pane) == .init(parent: work, index: 3), "below the split, never in it")
+
+        // work.com opens 1, then 2: each goes after the one before it, so they read in the order they were clicked.
+        let first = g.s.tab("https://one.com", in: work, from: g.pinnedTab)
+        g.s.items[work]!.children.removeLast()
+        g.s.items[work]!.children.insert(first, at: 1)
+        #expect(slot(g.pinnedTab) == .init(parent: work, index: 2), "after 1, its earlier link")
     }
 
     /// Only a folder in Pinned keeps its links: a loose pinned tab, a favorite in a folder, a tab in a live folder in
@@ -582,7 +587,7 @@ struct LinkTabPlacementTests {
         let issue = g.s.tab("https://github.com/issue/1", in: liveID)
         let s = g.s
         for tab in [loosePinned, favorite, issue, g.alpha, g.louvre, g.venus, g.loose, UUID()] {
-            #expect(LinkTabPlacement.inPinnedFolder(of: tab, atTop: false) { s.items[$0] } == nil)
+            #expect(LinkTabPlacement.inPinnedFolder(of: tab) { s.items[$0] } == nil)
         }
     }
 
