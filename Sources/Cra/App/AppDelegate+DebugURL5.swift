@@ -936,16 +936,18 @@ extension AppDelegate {
             return true
         }
         // reorder=<label>&drag=<id>&path=<row id>:<f>,…[&hold=<s>][&apply=1]: the row dragged over each row f of the
-        // way down (gap:<f>: f of the way down Dia's gap as drawn, on Open folders on cards), as a drag would, resting
-        // `hold` seconds at each (Arc's split wait unless given; 0 passes over without stopping, #942);
+        // way down (gap:<f>: f of the way down Dia's gap as drawn, on Open folders on cards; placeholder:<f>: f of the
+        // way down an empty Pinned's Drop to Pin as drawn), as a drag would, resting `hold` seconds at each (Arc's split
+        // wait unless given; 0 passes over without stopping, #942);
         // "reorder <label>: ticks=<n> places=<…>" (#883). apply=1 drops it on the last place;
         // option=1 as with ⌥ held, which copies a tab there (#1067). keep=1 holds it over the last place, drawn as a drag
         // over it is, until dragDrop=<label> lets go there: "drag drop <label>: <place>|none|nothing kept".
-        // dragGap=<label>: "drag gap <label>: gap <pitch> d<depth> after <row> before <row> moved=<row><dy>,…
+        // dragGap=<label>: "drag gap <label>: gap <pitch>|pin box d<depth> after <row> before <row> moved=<row><dy>,…
         // [box=<folder> <h> <color> slide=<s>] float=l<left> r<right> h<height> [fill=<fill> [stack=<count> cards=<n>
         // badge=red|clear|other [title="<words>"]] [key=row|icon|rows=<drawn>/<rows> kept=<views>]] line=none" for Dia's gap
-        // on Open folders on cards, or "none line=shown|none". stack= is picked tabs' stack with their count, and title= the
-        // words its row shows in its title's place.
+        // on Open folders on cards ("pin box": an empty Pinned's Drop to Pin takes the drop, and no gap opens), or "none
+        // line=shown|none". stack= is picked tabs' stack with their count, and title= the words its row shows in its
+        // title's place.
         if let label = dict["dragDrop"] {
             CraLog.note("drag drop \(label): \(SpaceListView.debugDropKept(ui: main.sidebarUI))")
             return true
@@ -981,12 +983,13 @@ extension AppDelegate {
             return true
         }
         if let label = dict["reorder"] {
-            let path = (dict["path"] ?? "").split(separator: ",").compactMap { step -> (row: UUID?, f: CGFloat)? in
+            let path = (dict["path"] ?? "").split(separator: ",").compactMap { step -> (row: SpaceListView.RowKey, f: CGFloat)? in
                 let parts = step.split(separator: ":")
                 guard parts.count == 2, let f = Double(parts[1]) else { return nil }
-                if parts[0] == "gap" { return (nil, CGFloat(f)) }
+                if parts[0] == "gap" { return (.gap, CGFloat(f)) }
+                if parts[0] == "placeholder" { return (.placeholder, CGFloat(f)) }
                 guard let id = UUID(uuidString: String(parts[0])) else { return nil }
-                return (id, CGFloat(f))
+                return (.item(id), CGFloat(f))
             }
             guard let id = dict["drag"].flatMap(UUID.init(uuidString:)),
                   let r = SpaceListView.debugReorder(id, path: path, hold: dict["hold"].flatMap(Double.init) ?? SidebarSplitHold.delay,
