@@ -1431,6 +1431,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         for id in runtimes.keys where store.item(id)?.isTab != true {
             unload(id)
         }
+        PageEngines.overrides.forgetMissingTabs { store.item($0)?.isTab == true }
         PageEngines.videoPages.forgetMissingTabs { store.item($0)?.isTab == true }
         sleptTabs = sleptTabs.filter { store.item($0)?.isTab == true }
         for id in Array(redirectStates.keys) where store.item(id)?.isTab != true {
@@ -2386,6 +2387,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // A page's own address change (pushState) adds an entry without a load.
         scheduleHistorySave(id)
         if !browser.isIncognito { LiveFolderManager.shared.pageChanged(tab: id, to: url) }
+        PageEngines.overrides.navigated(tab: id, to: url)
         protectedVideoPageChanged(id, browser, url: url)
         routeNewTab(id, browser: browser, url: url)
         delegate?.browserManagerDidUpdate(id)
@@ -3184,6 +3186,21 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         reopen(id, at: url, replacing: rt.browser)
     }
 
+    /// Unlike the site switch, this changes no saved rule and copies no cookies between engines.
+    func choosePageEngine(_ engine: PageEngine, for id: UUID, at url: String) {
+        guard let tab = store.item(id)?.tab, PageEngineOverrides.allows(url) else { return }
+        // A menu may outlive its page. An unloaded tab takes the choice when it next wakes.
+        if let rt = runtimes[id] {
+            guard !rt.movingToWebKit, rt.browser.currentURL == url, !(rt.browser is NativePage),
+                  PageEngines.engine(of: rt.browser) != engine else { return }
+        } else {
+            guard tab.url == url, PageEngines.engine(for: url, tab: id) != engine else { return }
+        }
+        PageEngines.videoPages.forget(tab: id)
+        PageEngines.overrides.choose(engine, tab: id, url: url)
+        reopenInItsEngine(id)
+    }
+
     // MARK: Protected videos on mixed sites (docs/protected-media.md)
 
     /// A page's address changed. A page switched to WebKit for one video goes back to Chromium
@@ -3260,6 +3277,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             guard let self, self.runtimes[id]?.browser === browser, sites.pageKey(for: browser.currentURL) == sites.pageKey(for: from) else { return }
             let target = ProtectedVideoHandoff.address(for: browser.currentURL, at: seconds, sites: sites)
             guard PageEngines.videoPages.switching(tab: id, url: target.url, how: how, resumeAt: target.seek, sites: sites) != nil else { return }
+            PageEngines.overrides.clear(tab: id)
             self.log(id, "moves to WebKit for a protected video on \(self.site(from, id, browser)), \(how == .once ? "once" : "as always")")
             self.reopen(id, at: target.url, replacing: browser)
         }
@@ -3356,7 +3374,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     private func widevineFailed(_ id: UUID, _ browser: CraBrowser, at failedAt: String) {
         let url = browser.currentURL
         // It went to another site since, or the site was chosen meanwhile.
-        guard URL(string: failedAt)?.host?.lowercased() == URL(string: url)?.host?.lowercased(),
+        guard PageEngines.overrides.engine(tab: id, url: url) != .chromium,
+              URL(string: failedAt)?.host?.lowercased() == URL(string: url)?.host?.lowercased(),
               PageEngines.sites.movesWhenWidevineFails(at: url, choices: PageEngines.choices, incognito: browser.isIncognito) else { return }
         log(id, "Widevine failed on \(site(url, id, browser)): moves the site to Safari's engine")
         moveSiteToSafariEngine(id, url: url)
@@ -3368,6 +3387,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// (ProtectedVideoHandoff.cookies(forPageAt:)); a copy that fails or takes over 2 seconds
     /// moves the page all the same.
     func moveSiteToSafariEngine(_ id: UUID, url: String) {
+        PageEngines.overrides.clear(tab: id)
         PageEngines.choose(.webKit, for: url)
         guard let rt = runtimes[id], !rt.movingToWebKit, PageEngines.engine(of: rt.browser) == .chromium,
               PageEngines.engine(for: rt.browser.currentURL, tab: id) == .webKit else { return reopenInItsEngine(id) }
