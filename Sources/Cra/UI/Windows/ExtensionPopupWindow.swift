@@ -911,6 +911,11 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
 
         loadPage(url)
         makeKeyAndOrderFront(nil)
+        // On the Chromium engine the page has no window of its own (hostWindow is nil, so attach never runs): its view
+        // is in this window and takes the keys here, as a tab's does in the browser window (focusEmbeddedPage). Without
+        // it, Return and Esc reached no page and macOS beeped (1Password's popup on a WebKit page). setFocused leaves
+        // Chrome's active tab alone for this page, which is no tab, and a page not made yet takes the keys once it is.
+        if browser?.hostWindow == nil { browser?.setFocused(true) }
         pointerMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
             MainActor.assumeIsolated {
                 self?.handleOwnerPress(event) == true ? nil : event
@@ -1278,7 +1283,16 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
         if event.modifierFlags.contains(.command), event.charactersIgnoringModifiers == "w" { close(); return true }
         return app.handleReservedKey(event)
     }
-    func browser(_ browser: CraBrowser, handleUnhandledKeyEvent event: NSEvent) -> Bool { app.handleUnhandledKey(event) }
+    /// Esc that the page left alone closes the popup, as Chrome's does (ExtensionViewHost::HandleKeyboardEvent) and Arc's:
+    /// a page that takes Esc itself (preventDefault, to empty its search field) keeps it open, as in Chrome.
+    func browser(_ browser: CraBrowser, handleUnhandledKeyEvent event: NSEvent) -> Bool {
+        if event.keyCode == 53, event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty {
+            CraLog.note("extension page window closed by Esc")
+            close()
+            return true
+        }
+        return app.handleUnhandledKey(event)
+    }
     func browser(_ browser: CraBrowser, didUpdateDownload download: CraDownloadInfo) { app.main.browserManager(download: download) }
     func browser(_ browser: CraBrowser, requestsPermissionForOrigin origin: String, kinds: UInt, completion: @escaping (Bool) -> Void) { completion(false) }
     func browserDidReceiveFocus(_ browser: CraBrowser) {}

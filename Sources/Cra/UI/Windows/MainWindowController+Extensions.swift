@@ -605,10 +605,12 @@ extension MainWindowController {
         return id.map { "over \($0)" } ?? "over no button"
     }
 
-    /// Scenario hook (#1379): "extension page window <label>: closed", "window", or "popover, tip over <id>".
+    /// Scenario hook (#1379): "extension page window <label>: closed", "window", or "popover, tip over <id>". Its
+    /// "keys" line names what takes the window's keys: RenderWidgetHostViewCocoa when its page has them.
     func debugExtensionPageWindow(_ label: String) {
         guard let w = ExtensionPageWindow.shown else { return CraLog.note("extension page window \(label): closed") }
         CraLog.note("extension page window \(label) owner: " + (w.parent === window ? "main" : "other"))
+        CraLog.note("extension page window \(label) keys: " + (w.firstResponder.map { NSStringFromClass(type(of: $0)) } ?? "nothing"))
         guard let tip = w.popoverTip else { return CraLog.note("extension page window \(label): window") }
         CraLog.note("extension page window \(label): popover, tip \(debugButton(under: tip)), "
                     + "top=\(Int((w.frame.maxY - tip.y).rounded())) movable=\(w.isMovable ? 1 : 0)")
