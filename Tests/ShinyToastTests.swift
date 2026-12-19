@@ -178,7 +178,8 @@ enum ShinyToastTests {
         guard let tip = toast.caretTip else { return expect(false, "the notice has a caret") }
         expect(tip.x == icon.midX, "its caret points at the compass's middle (\(tip.x) against \(icon.midX))")
         expect(tip.y <= icon.minY, "its caret's tip is under the compass (\(tip.y) against \(icon.minY))")
-        expect(toast.frame.midX == icon.midX, "the pill is centred under the compass (\(toast.frame))")
+        // Its window starts on a whole point, so a pill of an odd width is centred to half a point; its caret is exact.
+        expect(abs(toast.frame.midX - icon.midX) <= 0.5, "the pill is centred under the compass (\(toast.frame))")
         expect(toast.frame.maxY == top - 8, "its top is 8 pt into the page (\(toast.frame.maxY) against \(top - 8))")
         expect(toast.frame.height == ShinyToast.height, "the pill is the toast's 42 pt, the caret over it (\(toast.frame.height))")
         expect(toast.debugButtons.isEmpty, "words only: no Why? and no ✕ (\(toast.debugButtons))")

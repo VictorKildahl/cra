@@ -28,10 +28,15 @@ public enum ToastPlacement {
     /// the page's top (the sidebar's address field). A window too narrow to centre it moves it along to stay 9 pt
     /// inside, and cuts it as `frame` does; the caret keeps to the icon, clear of the pill's corners by `corner`.
     /// `caretX` is the caret's middle from the pill's left edge.
+    ///
+    /// The pill starts on a whole point, because AppKit moves a window that starts between two whole points down to the
+    /// lower one, also on a 2x screen: a pill of an odd width, centred at 481.5, would show at 481 with its caret half a
+    /// point off the icon. Started at 481, it is centred to half a point, and its caret is on the icon's middle.
     public static func hanging(size: CGSize, under anchor: CGRect, page: CGRect, window: CGRect,
                                corner: CGFloat, caretHalfWidth: CGFloat) -> (frame: CGRect, caretX: CGFloat) {
         let width = min(size.width, window.width - 2 * trailingInset)
-        let x = min(max(anchor.midX - width / 2, window.minX + trailingInset), window.maxX - trailingInset - width)
+        let centred = (anchor.midX - width / 2).rounded(.down)
+        let x = min(max(centred, window.minX + trailingInset), window.maxX - trailingInset - width)
         let top = min(page.maxY, window.maxY, anchor.minY) - topInset
         let edge = corner + caretHalfWidth
         let caretX = min(max(anchor.midX - x, edge), width - edge)

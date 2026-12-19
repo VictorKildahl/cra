@@ -114,6 +114,18 @@ struct ToastPlacementTests {
         #expect(narrow.contains(hung.frame))
     }
 
+    /// A notice of an odd width ("Apple TV plays with Safari's engine" is 261 pt) starts on a whole point, where AppKit
+    /// puts its window, not at 481.5, which AppKit moves to 481 and so takes the caret half a point off the compass.
+    @Test func anOddWidthNoticeStartsOnAWholePointWithItsCaretOnTheCompass() {
+        let page = CGRect(x: 0, y: 0, width: 1280, height: 388)
+        let compass = CGRect(x: 600, y: 392, width: 24, height: 24)
+        let hung = ToastPlacement.hanging(size: CGSize(width: 261, height: 42), under: compass, page: page, window: window,
+                                          corner: 12, caretHalfWidth: 9)
+        #expect(hung.frame.minX == 481)
+        #expect(hung.frame.minX + hung.caretX == compass.midX)
+        #expect(abs(hung.frame.midX - compass.midX) <= 0.5)
+    }
+
     /// The cut comes off the words after a key cap first, then off the words before it; an uncut toast keeps both.
     @Test func theCutComesOffTheLastTextFirst() {
         // "You can use [⌘S] to easily show and hide your Sidebar!": 80 pt before the cap, 247 pt after it.
