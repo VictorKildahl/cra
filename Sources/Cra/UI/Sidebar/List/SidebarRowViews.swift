@@ -1887,6 +1887,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         refreshIcon()
         slash.color = (colors.isDark ? NSColor.white : .black).withAlphaComponent(0.3)
         titleLabel.stringValue = m.title
+        refreshResponsiveTitle()
         titleLabel.textColor = colors.textPrimary.multipliedAlpha(m.fade)
         refreshSubtitle()
         setAccessibilityLabel(m.title)
@@ -2589,10 +2590,37 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
             let fh = f.intrinsicContentSize.height
             f.frame = NSRect(x: x - SidebarText.inset, y: (h - fh) / 2, width: max(0, bounds.width - 6 - x + SidebarText.inset), height: fh)
         }
+        refreshResponsiveTitle()  // Responsive tab titles: the title's width is known only now.
         layoutFocusRing()
         sharedRing?.frame = fillRect
         containerBar?.frame = containerBarRect
         refreshRegion()
+    }
+
+    // Responsive tab titles: the shorter title the Mac's model wrote for this row's title, while the row shows it,
+    // and the title's width with the pointer off the row.
+    private var responsiveTitle: (title: String, text: String)?
+    private var responsiveWidth: CGFloat = 0
+
+    /// Responsive tab titles: the model's shorter title when the page's title does not fit the row
+    /// (ResponsiveTitles). A tab with a name of its own, and a row in rename, keep their title. On hover
+    /// the close button takes 24 pt: the row keeps its resting width, so a hover never swaps the title.
+    private func refreshResponsiveTitle() {
+        guard let m = model, let font = titleLabel.font else { return }
+        if !isHovered || responsiveWidth <= 0 { responsiveWidth = titleLabel.frame.width - 2 * SidebarText.inset }
+        let width = responsiveWidth
+        guard !m.customTitle, !m.editing, width > 0 else {
+            ResponsiveTitles.shared.forget(self)
+            responsiveTitle = nil
+            if titleLabel.stringValue != m.title { titleLabel.stringValue = m.title }
+            return
+        }
+        let shown = responsiveTitle?.title == m.title ? responsiveTitle?.text : nil
+        let text = ResponsiveTitles.shared.title(for: m.title, width: width, font: font, shown: shown, row: self) { [weak self] in
+            self?.refreshResponsiveTitle()
+        }
+        responsiveTitle = text == m.title ? nil : (m.title, text)
+        if titleLabel.stringValue != text { titleLabel.stringValue = text }
     }
 
     // MARK: Rename
