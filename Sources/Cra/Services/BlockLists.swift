@@ -73,9 +73,18 @@ final class BlockLists {
     /// after the whole set is built again, which takes seconds with the built-in lists on.
     @ObservationIgnored private var scriptlets = ScriptletTable()
 
+    @ObservationIgnored private var hadSyncedOnce = false
+
+    @ObservationIgnored private var deferredConfirm: (() -> Void)?
+
     private init() {
         styles.totalCostLimit = 4 << 20
         styles.countLimit = 32
+        ChromiumFilterLists.onDeferredBrowserWake = { [weak self] in
+            guard let self, let pending = self.deferredConfirm else { return }
+            self.deferredConfirm = nil
+            pending()
+        }
     }
 }
 
@@ -386,6 +395,20 @@ extension BlockLists {
                     let revision = try ChromiumFilterLists.publish(rules, siteExceptions: exceptions)
                     DispatchQueue.main.async { [self] in
                         guard publishedKey == key else { return }
+                        deferredConfirm = nil
+                        if hasRules {
+                            let woke = ChromiumFilterLists.wakeForRevision(revision)
+                            if !woke && hadSyncedOnce && CraEngineRuntime.liveBrowserCount() == 0 {
+                                networkFailure = limitNotice
+                                deferredConfirm = { [weak self] in
+                                    guard let self, self.publishedKey == key else { return }
+                                    self.confirm(revision, key: key, hasNetworkRules: hasRules, filters: candidate, fallback: domains, notice: limitNotice)
+                                }
+                                return
+                            }
+                        } else {
+                            ChromiumFilterLists.clearSyncedRevisions()
+                        }
                         confirm(revision, key: key, hasNetworkRules: hasRules, filters: candidate, fallback: domains, notice: limitNotice)
                     }
                 } catch {
@@ -424,6 +447,8 @@ extension BlockLists {
                 guard let self, publishedKey == key else { return }
                 let folder = ChromiumFilterLists.directory
                 if (try? String(contentsOf: folder.appendingPathComponent("applied"), encoding: .utf8)) == revision {
+                    hadSyncedOnce = true
+                    ChromiumFilterLists.noteDefaultProfileSynced(revision)
                     queue.async {
                         guard ChromiumFilterLists.isCurrent(revision) else { return }
                         if notice == nil { Self.keep(filters) }

@@ -1635,8 +1635,13 @@ enum BrowserManagerLifecycleTests {
                "a link opened in front takes the spare shown")
 
         clock.advance(by: SparePage.refillDelay)
+        // Filter changes wake every profile's sleeping filter worker through the pages Cra holds, spares included (#2145).
+        let held = SparePages.shared.allSpares
+        expect(held.count == 1 && held.first?.isClosed == false, "the spare made ahead is among the pages a filter change can wake")
         let spare = SparePages.shared.take(profilePath: nil)
         expect(spare != nil && spare?.startedHidden == false, "a spare is made shown: the tab that takes it decides")
+        expect(spare.map { taken in !SparePages.shared.allSpares.contains { $0 === taken } } == true,
+               "a spare a tab took is no longer listed as held")
         spare?.close()
 
         let agent = store.createTab(url: "https://example.test/agent", select: false).id
