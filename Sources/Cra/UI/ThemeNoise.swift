@@ -181,8 +181,18 @@ final class ThemeNoiseView: NSView {
             self.texture = texture
             layer?.backgroundColor = NSColor(patternImage: NoiseTexture.image(texture)).cgColor
         }
-        alphaValue = noise * NoiseTexture.strength(texture, isDark: isDark)
-        layer?.compositingFilter = isDark ? "screenBlendMode" : "multiplyBlendMode"
+        let opacity = noise * NoiseTexture.strength(texture, isDark: isDark)
+        alphaValue = opacity
+        setBlendActive(noise > 0 && ThemeOverlay.isVisible(opacity: opacity), isDark: isDark)
+    }
+
+    /// Hides the layer and clears its blend filter when inactive so WindowServer skips blending it.
+    func setBlendActive(_ active: Bool, isDark: Bool) {
+        let filter: String? = active ? (isDark ? "screenBlendMode" : "multiplyBlendMode") : nil
+        if isHidden == active { isHidden = !active }
+        if (layer?.compositingFilter as? String) != filter {
+            layer?.compositingFilter = filter
+        }
     }
 
     /// cra://debug?themeTexture=: the texture drawn over the theme (#1293).
