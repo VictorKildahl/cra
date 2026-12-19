@@ -63,8 +63,8 @@ enum SidebarCreationSymbol: String {
     case tab = "plus.rectangle"
 
     func image() -> NSImage? {
-        func symbol(_ name: String, size: CGFloat = 20) -> NSImage? {
-            let config = NSImage.SymbolConfiguration(pointSize: size, weight: .medium)
+        func symbol(_ name: String, size: CGFloat = 20, weight: NSFont.Weight = .medium) -> NSImage? {
+            let config = NSImage.SymbolConfiguration(pointSize: size, weight: weight)
             return NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config)
         }
         guard let base = symbol(rawValue) else { return nil }
@@ -75,19 +75,19 @@ enum SidebarCreationSymbol: String {
         case .space:
             badge = "plus"
             box = NSRect(x: 0, y: 0, width: 24, height: 24)
-            mark = NSRect(x: 10, y: 5, width: 8, height: 9)
+            mark = NSRect(x: 8.25, y: 3.75, width: 11.5, height: 11.5)
         case .boost:
             badge = "sparkle"
             box = NSRect(x: 3, y: 0, width: 22, height: 24)
-            mark = NSRect(x: 1, y: 15, width: 8, height: 8)
+            mark = NSRect(x: 2, y: 13, width: 10, height: 10)
         case .split:
             badge = "plus"
             box = NSRect(x: 0, y: 2, width: 24, height: 20)
-            mark = NSRect(x: 16, y: 7.5, width: 9, height: 9)
+            mark = NSRect(x: 12.75, y: 6.25, width: 11.5, height: 11.5)
         default:
             return base
         }
-        guard let accent = symbol(badge, size: mark.height) else { return base }
+        guard let accent = symbol(badge, size: mark.height, weight: badge == "plus" ? .bold : .medium) else { return base }
         func draw(_ image: NSImage, fitting box: NSRect) {
             let scale = min(box.width / image.size.width, box.height / image.size.height)
             let size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
@@ -96,7 +96,7 @@ enum SidebarCreationSymbol: String {
         }
         let image = NSImage(size: NSSize(width: 24, height: 24), flipped: false) { _ in
             draw(base, fitting: box)
-            if self == .split { mark.insetBy(dx: -0.5, dy: -0.5).fill(using: .clear) }
+            if self == .split { mark.insetBy(dx: 0.5, dy: 1).fill(using: .clear) }
             draw(accent, fitting: mark)
             return true
         }
