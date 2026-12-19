@@ -703,6 +703,12 @@ extension AppDelegate {
             NSLog("Cra folderPreview %@: selected=%d", label, preview.debugSelected)
             return true
         }
+        // folderPreviewTips=<label>: "Cra folderPreview <label>: tips=<tip> | …", each row's macOS tooltip, "-" without one.
+        if let label = dict["folderPreviewTips"] {
+            guard let preview = FolderPreviewController.shared.preview else { NSLog("Cra folderPreview %@: closed", label); return true }
+            NSLog("Cra folderPreview %@: tips=%@", label, preview.debugTips.joined(separator: " | "))
+            return true
+        }
         if let label = dict["folderPreviewLit"] {
             guard let preview = FolderPreviewController.shared.preview else { NSLog("Cra folderPreview %@: closed", label); return true }
             NSLog("Cra folderPreview %@: lit=%@ top=%.0f", label, preview.debugLit.map(String.init).joined(separator: ","), preview.debugTop)
