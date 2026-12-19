@@ -656,8 +656,8 @@ space, read frame by frame (CraCore `NewSpaceSwipe`; the app's `NewSpacePlusView
   0.1 s. On a shorter hold the feedback follows the column back to rest. On a committed lift in
   Arc 1.177, the filled disc slides out as the new theme appears, clearing the edge in about 0.1 s.
 - The ring is 2.5 pt (code) and runs from the top, counter-clockwise; the plus is 12 pt across
-  (recording). In dark appearance, the ring and plus have the same white and the disc's inside is
-  black (Arc 1.177, 2x). The filled disc reverses those colours. There are 3 pt of shade under the
+  (recording). The earlier dark-space recording showed a dark disc with a bright plus before
+  activation, and the contrast reversed when the ring filled. There are 3 pt of shade under the
   disc. Arc's asset catalog names them `AddSpacePlusProgressColor`, `…IconTintColor`,
   `…BackgroundColor` and `…IconActivatedTintColor`: white or black in dark, and #2702C2 (Display P3)
   with white in light. The same disc is the Add Space card in
@@ -670,9 +670,9 @@ space, read frame by frame (CraCore `NewSpaceSwipe`; the app's `NewSpacePlusView
   band Cra's space swipe has past its other end, so the ring fills slowly: about 330 pt of fingers
   in a 254 pt sidebar. In a 298 pt sidebar, the same 240 pt swipe moved the column 16.5 pt in
   Arc 1.177 and 16.6 pt in Cra before the feedback was corrected (`NewSpaceSwipe.overscroll`).
-- The disc's colours follow the app's appearance, not the space's: in macOS Dark Mode it is white
-  on every space (the recording's dark space, and other spaces by the report of the Arc user this
-  was built with). The catalog's light variant wasn't seen.
+- A lossless 2× capture of a partial pull on a dark purple Space in Arc 1.177 showed a blue disc
+  with a near-white plus. The rule selecting the disc colours remains unverified. See
+  [the raw pixel values](arc-reverse-engineering.md#pulling-past-the-last-space-arc-1177-19-dec-2026).
 - Not known: the strip's width in Arc's layout, and whether that band's D is the page's width (the
   fit gave 215 pt; over this range it hardly matters).
 
