@@ -1,0 +1,7 @@
+#1519  Packages/CraCore/Tests/CraCoreTests/DialogHostTests.swift::aWindowOfItsOwnKeepsIt  1b575b180ee9
+#1519  Packages/CraCore/Tests/CraCoreTests/DialogHostTests.swift::theFloatingSidebarsPanelHandsItToItsWindow  cb3aec4d1185
+#1519  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarKeepOutTests.swift::aSheetOnItsWindowKeepsIt  539af67d9f4a
+#1519  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarUnderSheetTests.swift::aSheetCoversTheSidebarThatIsOut  ca03f98698a4
+#1519  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarUnderSheetTests.swift::theCoverDimsAsMacOSDoes  c28aadbaf0ab
+#1519  Tests/Scenarios/floating-sidebar-dialog-on-window.scenario  9e25b3000b0d
+#1519  Tests/Scenarios/floating-sidebar-sheet-dims.scenario  44f69679d285

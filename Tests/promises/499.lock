@@ -1,0 +1,4 @@
+#499   Packages/CraCore/Tests/CraCoreTests/SidebarEdgeDragTests.swift::edges  541bacddf659
+#499   Packages/CraCore/Tests/CraCoreTests/SidebarEdgeDragTests.swift::leavingTheEdgeStartsOver  e93abb2a1742
+#499   Packages/CraCore/Tests/CraCoreTests/SidebarEdgeDragTests.swift::pagesAfterTheDelayAndAgainWhileHeld  a917017eb9bf
+#499   Tests/Scenarios/sidebar-edge-drag.scenario  78006ab4e6ca

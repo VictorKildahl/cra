@@ -1,0 +1,40 @@
+# promise: #2048
+# With "Space or Tab" picked on chrome://settings/searchEngines, the command bar draws
+# "Search <name> Tab or Space" when typing a usable keyword in full, and falls back to
+# "Search <name> Tab" on a Tab-only profile, a partial prefix, or the text left after
+# Backspacing out of the scope.
+budget rss=650 stalls50=12
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"searchSuggestions":false}
+cra://open?url=chrome%3A%2F%2Fsettings%2FsearchEngines
+expect-log loaded settings \(HTTP 200\)
+wait 2
+cra://debug?cdp=Runtime.evaluate&params=%7B%22expression%22%3A%22chrome.send%28%27searchEngineEditStarted%27%2C%5Bnull%5D%29%3Bchrome.send%28%27searchEngineEditCompleted%27%2C%5B%27YouTube%27%2C%27yt%27%2C%27https%3A%2F%2Fwww.youtube.com%2Fresults%3Fsearch_query%3D%25s%27%5D%29%3B%20%27saved-2048%27%22%2C%22returnByValue%22%3Atrue%7D
+expect-log Cra cdp Runtime.evaluate.*saved-2048
+wait 6
+# Arc's default (Tab alone): exact keyword draws Tab only.
+cra://commandbar?query=yt
+wait 1
+cra://debug?commandBarScope=tabOnly
+expect-log command bar scope tabOnly: .*drawn Search YouTube Tab$
+# With "Space or Tab" picked: exact keyword draws Tab or Space.
+cra://debug?keywordSpace=picked&set=true
+expect-log keyword space picked: true$
+cra://commandbar?query=yt
+wait 1
+cra://debug?commandBarScope=exactSpace
+expect-log command bar scope exactSpace: .*drawn Search YouTube Tab or Space$
+# Partial prefix stays Tab only.
+cra://commandbar?query=y
+wait 1
+cra://debug?commandBarScope=partialPrefix
+expect-log command bar scope partialPrefix: .*drawn Search YouTube Tab$
+# Enter scope by Space, then Backspace back to "yt ": draws Tab only.
+cra://commandbar?query=yt
+wait 1
+cra://debug?commandBarScope=space
+expect-log command bar space after "yt": scope=YouTube field=""$
+cra://debug?commandBarScope=leaveText
+expect-log command bar left the scope: scope=none field="yt "$
+cra://debug?commandBarScope=afterLeave
+expect-log command bar scope afterLeave: .*drawn Search YouTube Tab$
+reject-log fault:

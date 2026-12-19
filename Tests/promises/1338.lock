@@ -1,0 +1,3 @@
+#1338  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::aPaneOfASplitGetsAGroupInTheSplitsPlace  a40b03b90254
+#1338  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::commandZTakesBackANewGroupWithTheWholeSplit  45648d85bc9b
+#1338  Tests/Scenarios/tab-group-new-group-split.scenario  9688db88b7a5

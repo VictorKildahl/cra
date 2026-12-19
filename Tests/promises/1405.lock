@@ -1,0 +1,3 @@
+#1405  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::aGroupInTodayStaysOnCards  39ff7d0c5d47
+#1405  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::aNewGroupTakesTheTabsPlace  001586d2e3ac
+#1405  Tests/StoreTests.swift::groupsStayInTodayOnCards  ccc906926fdc

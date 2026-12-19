@@ -1,0 +1,3 @@
+#1763  Packages/CraCore/Tests/CraCoreTests/PixelGridTests.swift::aCentredIconGoesToTheNearestPixelNotDown  42ab3b3952b9
+#1763  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::aPagesAddressStartsWhereArcsDoes  85b980aaa050
+#1763  Tests/Scenarios/favorite-icons-on-pixels.scenario  3329fa89f23b

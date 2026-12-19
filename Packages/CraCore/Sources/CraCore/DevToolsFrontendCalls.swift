@@ -5,8 +5,8 @@ import Foundation
 ///
 /// Chrome's own DevToolsToggleAction picks a panel only for DevTools it is creating, and has no Network panel; Inspect
 /// pressed while DevTools were closed opened them with the element picker off (engine 159.0.8154.45). So panels are
-/// switched, and the picker is armed, by the frontend's own API (as the CEF bridge's runDevToolsAction did), once the
-/// frontend is up: once it reports the panel it shows. As Chrome does for DevTools it shows, they take the keys when
+/// switched, and the picker is armed, by the frontend's own API, once the frontend is up: once it reports the panel
+/// it shows. As Chrome does for DevTools it shows, they take the keys when
 /// they open and when a command keeps them shown.
 public struct DevToolsFrontendCalls: Equatable, Sendable {
     /// What happens in the frontend now.

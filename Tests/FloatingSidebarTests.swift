@@ -53,6 +53,12 @@ enum FloatingSidebarTests {
         fullScreenTitleBarBacking()
         scenarioPointerStandsForAnActiveUser()
         ReduceTransparency.shared.force(nil)
+        // CRA_FLAGS=sidebar=window (scripts/test-floating-sidebar.sh's second run): the sidebar drawn in the browser window.
+        if FloatingSidebarController.inWindow {
+            drawnInTheWindow()
+            print("Floating sidebar in the window: \(checks) checks passed")
+            return
+        }
         let window = ButtonWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1400, height: 880),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -73,6 +79,7 @@ enum FloatingSidebarTests {
         buttonsOutliveTheirWindow()
         arcsReveal(window: window, sidebar: sidebar, panel: panel)
         clicksFocusTheWindow(panel: panel, window: window)
+        clicksFocusTheWindowFromSettings(panel: panel, window: window)
         liftsOverPictureInPicture(window: window, sidebar: sidebar, panel: panel)
 
         sidebar.hide(animated: true)
@@ -1032,6 +1039,78 @@ enum FloatingSidebarTests {
         expect(sidebar.isShown && shadow?.parent === window, "the shadow comes back with the sidebar")
     }
 
+    /// A browser window whose lights the in-window sidebar moves into its row (CraWindow's floatingLightsShift).
+    private final class LightsWindow: NSWindow, FloatingLightsWindow {
+        var floatingLightsShift: CGSize?
+    }
+
+    /// With CRA_FLAGS=sidebar=window (#1927) the sidebar's panels are never ordered in: each one's content is a view above
+    /// the page in the browser window, following the panel's frame, so no window of the sidebar's can join a Space. The
+    /// window's own lights stand in for the panel's copies in its top row, except in full screen.
+    @MainActor
+    private static func drawnInTheWindow() {
+        let window = LightsWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1400, height: 880),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let shell = ShellView(frame: NSRect(origin: .zero, size: window.frame.size))
+        let page = NSView(frame: shell.bounds)
+        shell.addSubview(page)
+        window.contentView = shell
+        let sidebar = FloatingSidebarController(shell: shell, window: window, palette: { SpacePalette() }, makeBackground: { NSView() })
+        sidebar.pressedMouseButtons = { 0 }
+        sidebar.sidebarHidden = { true }
+        var full = false
+        sidebar.windowFullScreen = { full }
+        sidebar.show()
+        drainAnimations()
+        expect(sidebar.isShown && shell.sidebarDetached, "show brings the sidebar out")
+        guard let panel = sidebar.panelWindow, let host = (panel as? FloatingSidebarPanelBase)?.inWindowHost else {
+            expect(false, "the sidebar's panel hands its content to a host in the window")
+            return
+        }
+        expect(panel.parent == nil && !panel.isVisible && (window.childWindows ?? []).isEmpty,
+               "its panels are never ordered in or made child windows, so they can't join a Space")
+        expect(sidebar.attachedPanels.isEmpty, "and none counts as on the window")
+        expect(host.superview === shell && shell.subviews.last === host, "the sidebar's host is in the window, above the page")
+        expect(shell.subviews.filter { $0 is FloatingSidebarInWindowHost }.count == 2, "with its shadow's under it")
+        expect(sidebar.contentRoot === host.subviews.first && shell.sidebarHost.window === window,
+               "the sidebar's content is drawn in the browser window")
+        expect(shell.sidebarHost.floatingSidebarPanel === panel && shell.sidebarHost.sheetWindow === panel,
+               "a view in it still knows its floating panel, so its sheets are asked from the sidebar (#1519)")
+        let expected = shell.convert(window.convertFromScreen(panel.frame), from: nil)
+        expect(abs(host.frame.minX - expected.minX) < 0.5 && abs(host.frame.width - expected.width) < 0.5
+               && abs(host.frame.height - expected.height) < 0.5, "the host lies where its panel's frame is")
+        panel.ignoresMouseEvents = true
+        expect(host.hitTest(NSPoint(x: host.frame.midX, y: host.frame.midY)) == nil,
+               "while its panel takes no clicks, a click over the sidebar's room reaches the page")
+        panel.ignoresMouseEvents = false
+        let row = host.convert(NSPoint(x: host.bounds.midX, y: host.bounds.midY), to: shell)
+        expect(host.hitTest(row).map { $0 !== host && $0 !== host.subviews.first } == true,
+               "while it takes them, a click on the sidebar goes to the sidebar's own view, not the host")
+
+        expect(window.floatingLightsShift != nil && sidebar.windowLightsStandIn,
+               "the window's own lights move into the sidebar's top row while it is out")
+        full = true
+        sidebar.windowFullScreenChanged()
+        expect(window.floatingLightsShift == nil && !sidebar.windowLightsStandIn,
+               "in full screen they go back to the system's place: the sidebar out there has no buttons (#1318)")
+        full = false
+        sidebar.windowFullScreenChanged()
+        expect(window.floatingLightsShift != nil && sidebar.windowLightsStandIn, "and into its row again once out of full screen")
+
+        sidebar.hide(animated: false)
+        drainAnimations()
+        expect(!sidebar.isShown && host.superview == nil && window.floatingLightsShift == nil,
+               "hidden, its host leaves the window and the lights go back to the window's corner")
+        expect(!sidebar.windowLightsStandIn, "and no readout takes them for the sidebar's")
+        sidebar.show()
+        drainAnimations()
+        expect(sidebar.isShown && host.superview === shell && !panel.isVisible, "out again, it is back in the window, never in its panel")
+        sidebar.hide(animated: false)
+        drainAnimations()
+        window.close()
+    }
+
     private final class ButtonWindow: NSWindow {
         var pressed: NSWindow.ButtonType?
         override func performClose(_ sender: Any?) { pressed = .closeButton }
@@ -1326,7 +1405,9 @@ enum FloatingSidebarTests {
     /// The view that slides inside the sidebar panel.
     @MainActor
     private static func shell_slider(_ panel: NSWindow) -> NSView? {
-        panel.contentView?.subviews.first
+        // With the sidebar drawn in the browser window (FloatingSidebarController.inWindow), its content is in the host.
+        let content = (panel as? FloatingSidebarPanelBase)?.inWindowHost?.subviews.first ?? panel.contentView
+        return content?.subviews.first
     }
 
     /// Lets the slide and spring play out: 0.6 s, then on a loaded machine (CI's runner, where Core Animation ran late and a
@@ -1453,6 +1534,41 @@ enum FloatingSidebarTests {
         press(.leftMouseUp, at: middle)
         expect(focused.count == 2, "a click once Cra is in use leaves the windows as they are (#1491)")
         expect((panel as? FloatingSidebarPanel)?.craWasActiveAtPress == true, "and remembers Cra was in use")
+    }
+
+    /// GitHub #1978: with Cra in use and Settings holding the keyboard, a click in the floating sidebar's empty space
+    /// brings its browser window back into use, as in Arc; the window stayed grey and the sidebar opaque. A click while
+    /// the browser window, its sidebar or a window hanging from them has the keyboard leaves it.
+    // promise: #1978
+    @MainActor
+    private static func clicksFocusTheWindowFromSettings(panel: NSWindow, window: NSWindow) {
+        var focused: [NSWindow] = []
+        let settings = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+        var key: NSWindow? = settings
+        let savedFocus = FloatingSidebarPanel.focusBrowserWindow, savedActive = FloatingSidebarPanel.craIsActive
+        let savedKey = FloatingSidebarPanel.keyWindow
+        FloatingSidebarPanel.focusBrowserWindow = { focused.append($0) }
+        FloatingSidebarPanel.craIsActive = { true }
+        FloatingSidebarPanel.keyWindow = { key }
+        defer {
+            FloatingSidebarPanel.focusBrowserWindow = savedFocus; FloatingSidebarPanel.craIsActive = savedActive
+            FloatingSidebarPanel.keyWindow = savedKey
+        }
+        func click() {
+            let middle = NSPoint(x: panel.frame.width / 2, y: panel.frame.height / 2)
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                panel.sendEvent(NSEvent.mouseEvent(with: type, location: middle, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber,
+                                                   context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+            }
+        }
+        click()
+        expect(focused.count == 1 && focused.first === window, "a click in the sidebar while Settings has the keyboard focuses its browser window (#1978)")
+        key = panel
+        click()
+        expect(focused.count == 1, "the sidebar itself having the keyboard counts as the window in use (#1978)")
+        key = window
+        click()
+        expect(focused.count == 1, "and so does the browser window (#1978)")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
@@ -1894,7 +2010,7 @@ extension FloatingSidebarTests {
     }
 }
 
-// Lightweight dependencies for compiling the production controller without CEF.
+// Lightweight dependencies for compiling the production controller without Chromium.
 // They provide layout/theme data only; lifecycle and animation code is not copied.
 /// cra.log, kept for the checks.
 enum CraLog {

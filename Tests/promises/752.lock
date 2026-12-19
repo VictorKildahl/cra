@@ -1,0 +1,6 @@
+#752   Packages/CraCore/Tests/CraCoreTests/DevToolsPipeDescriptorsTests.swift::holdsFreeDescriptorsUntilReleased  a61f6e043252
+#752   Packages/CraCore/Tests/CraCoreTests/DevToolsPipeDescriptorsTests.swift::leavesAFileOfMacOSsOwnOpenAtLaunch  6dd77a599e1c
+#752   Packages/CraCore/Tests/CraCoreTests/DevToolsPipeDescriptorsTests.swift::leavesAFileSomethingElsePutThere  0621aafae1ca
+#752   Packages/CraCore/Tests/CraCoreTests/DevToolsPipeDescriptorsTests.swift::logLineSaysWhetherChromiumGetsThePipe  0c763e07cfbc
+#752   Packages/CraCore/Tests/CraCoreTests/DevToolsPipeDescriptorsTests.swift::takesOverDescriptorsALauncherLeftOpen  8e765f726695
+#752   Tests/Scenarios/extension-action-fds-held.scenario  9d2e0eac2056

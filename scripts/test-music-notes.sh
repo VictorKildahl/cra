@@ -1,5 +1,5 @@
 #!/bin/bash
-# Note tint: real sprite pixels at 1x and 2x, without CEF or an on-screen window.
+# Note tint: real sprite pixels at 1x and 2x, without Chromium or an on-screen window.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-music-notes.XXXXXX")"

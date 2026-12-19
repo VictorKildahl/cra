@@ -1,0 +1,3 @@
+#1177  Packages/CraCore/Tests/CraCoreTests/TrafficLightLayoutTests.swift::theEndOfFullScreenSetsThemAgain  931db4e01678
+#1177  Packages/CraCore/Tests/CraCoreTests/TrafficLightLayoutTests.swift::theSidebarOutOverAFullScreenWindowStaysOnItsSpace  ca1f4dd3295e
+#1177  Tests/Scenarios/fullscreen-exit-lights-shown-again.scenario  9604ffbc4d7b

@@ -1,0 +1,3 @@
+#569   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aCertificateExceptionIsForOneHost  6c56d8489ca7
+#569   iOS/CraUITests/CertificateTests.swift::testContinueAnywayOpensThePageAndTheWarningStaysGone  76d9fa9240b7
+#569   iOS/CraUITests/CertificateTests.swift::testGoBackClosesTheWarningAndLeavesThePageUnloaded  f9084acee64c

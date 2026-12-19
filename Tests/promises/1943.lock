@@ -1,0 +1,3 @@
+#1943  Packages/CraCore/Tests/CraCoreTests/SpaceDeletionTests.swift::theWindowGoesToTheSpaceOnTheLeft  5983b3eccce9
+#1943  Tests/Scenarios/delete-empty-space.scenario  49c95f43c4a5
+#1943  Tests/StoreTests.swift::deletingTheShownSpaceShowsTheOneOnItsLeft  309128c82be7

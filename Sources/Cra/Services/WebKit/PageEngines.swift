@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// Which engine draws a page, and the factory every page browser comes from
 /// (ProtectedMediaSites has the rules; docs/protected-media.md the why).
@@ -119,7 +119,7 @@ enum PageEngines {
     static func isInOwnFullscreen(_ browser: CraBrowser) -> Bool { (browser as? WebKitBrowser)?.isContentFullscreen == true }
 
     /// A page browser for `url` in the engine the rules pick. A popup host (`url` nil) takes its
-    /// opener's engine: WebKit can only hand a popup to a web view it made, CEF to a CraBrowser.
+    /// opener's engine: WebKit can only hand a popup to a web view it made, Chromium to a page of its own.
     /// `history`: the tab's saved back and forward list (PageHistory, #273); the page opens with
     /// it when it ends at `url` and that engine wrote it.
     /// `tab`: the tab the page is for, whose page may have been switched to WebKit for one video
@@ -168,7 +168,7 @@ enum PageEngines {
     static func savesHistory(_ browser: CraBrowser) -> Bool { !(browser is NativePage) }
 
     /// Whether a navigation `browser` is about to make has to happen in the other engine.
-    /// Chromium asks for every main-frame request (CraCEF's OnBeforeBrowse); WebKit only for
+    /// Chromium asks for every main-frame request (CraEngine's OnBeforeBrowse); WebKit only for
     /// addresses Cra loads (-loadURL:), never for the page's own navigations.
     /// `tab`: the page's tab; a page switched to WebKit for one video stays for that video's address.
     static func handoffTarget(from browser: CraBrowser, to url: String, method: String, tab: UUID? = nil) -> PageEngine? {

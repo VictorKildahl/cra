@@ -3,12 +3,12 @@ import Foundation
 /// Option-click on a link opens it in Split View, beside the page it was clicked in, as in Arc
 /// ("Option + Click on any link or tab will open it in Split View", Arc's release notes of
 /// 16 Dec 2021; GitHub #298). ⌘⌥-click does too: Chromium 156 calls that click split view
-/// (`kNavigationPolicySplitView`, CEF_WOD_NEW_SPLIT_VIEW). So does ⌥⇧⌘-click, as an Option-click, as in Arc 1.178
+/// (`kNavigationPolicySplitView`). So does ⌥⇧⌘-click, as an Option-click, as in Arc 1.178
 /// (measured 16 Dec 2026 on a Today tab, a split, a frame and a pinned tab, #1771). ⇧ otherwise keeps its own meaning
 /// (Peek, Chrome's new window) and ⌃-click is a right-click on a Mac.
 ///
 /// Chromium itself treats an Option-click as "download the link" (Blink's
-/// `NavigationPolicyFromEventModifiers`), so a CEF page reports it as a download it wants to
+/// `NavigationPolicyFromEventModifiers`), so a Chromium page reports it as a download it wants to
 /// start, a moment after the click. That download opens the split instead when the page's last
 /// click (or Return on a focused link) had Option alone and was just now.
 public enum LinkSplitClick {
@@ -33,7 +33,7 @@ public enum LinkSplitClick {
         clickAge >= 0 && clickAge <= freshness && opensSplit(url, modifiers: clickModifiers)
     }
 
-    /// Whether a download a CEF page asks for is an Option-click on a link to `url`, to open in
+    /// Whether a download a Chromium page asks for is an Option-click on a link to `url`, to open in
     /// Split View instead: the page's last click had ⌥ alone (`clickModifiers`, AppKit's flags)
     /// `clickAge` seconds ago. A page's own blob: or data: file stays a download.
     public static func opensSplit(downloadOf url: String, clickModifiers: UInt, clickAge: TimeInterval) -> Bool {

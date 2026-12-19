@@ -1,0 +1,4 @@
+#544   Packages/CraCore/Tests/CraCoreTests/FolderPreviewRowsTests.swift::aScrollMovesTheHoverToTheRowNowUnderThePointer  8e1dd4220c09
+#544   Packages/CraCore/Tests/CraCoreTests/ListKnobGateTests.swift::aTouchAfterTheKnobFadedHidesIt  337dd9ba81dc
+#544   Packages/CraCore/Tests/CraCoreTests/ListKnobGateTests.swift::aTouchWhileTheListScrollsKeepsTheKnob  dbc9c61c51b4
+#544   Tests/Scenarios/folder-preview-scroll-hover.scenario  45f757584b42

@@ -43,7 +43,7 @@ struct PageViewInsetsTests {
     }
 
     /// Frames that aren't Chromium's layout of this window are ignored: bigger than the client
-    /// area, outside it, or empty (CEF's 10 pt window before the first layout).
+    /// area, outside it, or empty (a 10 pt window before the first layout, as CEF's was).
     @Test func ignoresFramesThatDoNotFit() {
         let client = CGSize(width: 1000, height: 700)
         #expect(PageViewInsets(chromiumFrame: CGRect(x: 0, y: 0, width: 1000, height: 800), superviewFlipped: false, clientSize: client) == nil)

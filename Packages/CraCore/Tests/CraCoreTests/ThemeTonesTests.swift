@@ -148,7 +148,9 @@ struct ThemeTonesTests {
         let rows = ["#7AA982", "#226149", "#34E895"].map { CommandBarTones(theme: SpaceTheme(colors: [$0], intensity: 1, noise: 0, appearance: "light"), dark: true).selection.rgb }
         #expect(rows[0] != rows[1] && rows[1] != rows[2] && rows[0] != rows[2])
         let sage = SpaceTheme.hsl(rows[0]), vivid = SpaceTheme.hsl(rows[2])
-        #expect(sage.s < 0.35 && vivid.s > 0.9)
+        // 0.75, not 0.9, since #1971 gave focus Arc's own mix (0.805, not 0.842): the vivid row's saturation now
+        // hangs on Cra's shadedDark for that green alone.
+        #expect(sage.s < 0.35 && vivid.s > 0.75)
     }
 
     /// Arc's colourless default theme keeps the palette Arc stores for it (no colour rebuilds it):

@@ -1,0 +1,5 @@
+#776   Packages/CraCore/Tests/CraCoreTests/DevToolsFrontendCallsTests.swift::inspectOnClosedDevToolsArmsThePickerOnceUp  7815e7dc488a
+#776   Packages/CraCore/Tests/CraCoreTests/DevToolsFrontendCallsTests.swift::networkOnClosedDevToolsSwitchesOnceTheFrontendIsUp  78eeea00f591
+#776   Packages/CraCore/Tests/CraCoreTests/DevToolsFrontendCallsTests.swift::toggleOpensWithTheKeysAndClosesWithNothing  89198a38c111
+#776   Tests/BrowserManagerLifecycleTests.swift::devToolsFrontendCase  2c126533561a
+#776   Tests/Scenarios/devtools-actions.scenario  24c1417d992a

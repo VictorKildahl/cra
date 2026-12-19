@@ -1,0 +1,2 @@
+#1186  Packages/CraCore/Tests/CraCoreTests/MobileUserAgentTests.swift::signInPagesDoNotTakeCraForAnInAppBrowser  e00877431ce6
+#1186  iOS/CraUITests/ExternalLinkTests.swift::testASignInPageDoesNotTakeCraForAnInAppBrowser  5b48daf720fb

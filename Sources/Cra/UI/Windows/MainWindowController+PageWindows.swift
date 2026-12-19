@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import ObjectiveC
 import QuickLookThumbnailing
 import SwiftUI
@@ -13,6 +13,20 @@ extension MainWindowController {
 
     private func ensureOverlayPanel() {
         guard overlayPanel == nil, let window else { return }
+        if FloatingSidebarController.inWindow {
+            // In the window (CRA_FLAGS=sidebar=window): no overlay panel; the link preview stays in the window (ShellView.moveFindBar).
+            guard findPanel == nil else { return }
+            let find = FindBarPanel()
+            shell.moveFindBar(to: find)
+            let ask = askOnPage.view
+            ask.frame = find.contentView!.bounds
+            ask.autoresizingMask = [.width, .height]
+            ask.isHidden = true
+            find.contentView!.addSubview(ask)
+            findPanel = find
+            if overlay.findVisible { window.addChildWindow(find, ordered: .above) }
+            return
+        }
         func clearPanel() -> NSPanel {
             let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
                                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -88,8 +102,10 @@ extension MainWindowController {
     /// Overlay panel above the page windows (and the floating sidebar), the find bar above it.
     func raiseOverlayPanels() {
         guard let window else { return }
-        // Not while the window is on a Space not in front: ordering a child there takes macOS to that Space (#1774).
-        overlayRaiseWaits = !ChildWindowRaise.raisesNow(windowVisible: window.isVisible, onActiveSpace: window.isOnActiveSpace)
+        // Not while the window is on a Space not in front: ordering a child there takes macOS to that Space (#1774), nor
+        // while a web app's launch holds it back: ordering a child orders the window in first (#2072).
+        overlayRaiseWaits = !ChildWindowRaise.raisesNow(windowVisible: window.isVisible, onActiveSpace: window.isOnActiveSpace,
+                                                           heldBack: app.windowsHeldBack)
         if overlayRaiseWaits { return }
         var panels: [NSPanel?] = [overlayPanel]
         if let ringPanel, ringPanel.parent != nil { panels.insert(ringPanel, at: 0) }
@@ -114,9 +130,10 @@ extension MainWindowController {
         }
     }
 
-    /// The status bubble's screen frame: its strip at the bottom left of `page`, the page of the link (`linkPreviewPage`).
+    /// The status bubble's screen frame: its strip at the bottom left of `page`, the page of the link (`linkPreviewPage`),
+    /// the page's width once the preview shows the whole address.
     private func overlayPanelFrame(page: NSRect) -> NSRect {
-        StatusBubbleStrip.frame(inPage: page)
+        StatusBubbleStrip.frame(inPage: page, expanded: overlay.statusExpanded)
     }
 
     /// The page the link preview sits on, window coordinates: the pane whose page reported the link, which in a split
@@ -200,7 +217,7 @@ extension MainWindowController {
                 }
                 if w.isVisible {
                     w.orderOut(nil)
-                    // A new background page starts in CEF's 10 pt window. Let it lay out at
+                    // On CEF a new background page started in a 10 pt window. Let it lay out at
                     // the pane size before autofocus can scroll its player off the top.
                     let pane = shell.webContainer
                     if w.parent == nil, !pane.bounds.isEmpty {
@@ -383,7 +400,8 @@ extension MainWindowController {
             if !rt.infoBars.isEmpty { card.needsLayout = true }
             guard card.infoBarStrip.height != before else { continue }
             card.needsLayout = true
-            // The line EmbeddedPages writes when Chromium's own bar moves the page down on CEF (#241).
+            // The line EmbeddedPages writes when Chromium's own bar moves a Chrome-style page down (#241),
+            // which the debugger-infobar scenario reads.
             CraLog.note("page view: Chromium insets top=\(Int(card.infoBarStrip.height)) left=0 bottom=0 right=0")
         }
     }
@@ -463,6 +481,28 @@ extension MainWindowController {
         window.makeKey()
         if let render = EmbeddedPages.renderView(in: view) { window.makeFirstResponder(render) }
         if let host = rt.hostWindow { ChromiumPageFocus.focus(host) } else { rt.browser.setFocused(true) }
+    }
+
+    /// Focuses an inactive browser window's or unfocused split pane's Chromium page before AppKit delivers a
+    /// context-menu press (`PageContextMenuActivation`, #1979).
+    func activatePageForContextMenu(_ event: NSEvent) {
+        guard PageContextMenuFocus.isContextMenuEvent(event), let window else { return }
+        // Never steal keys from a panel hanging from this window (the command bar, the find bar, a Peek).
+        if let key = NSApp.keyWindow, key !== window, !EmbeddedPages.isHost(key), key.parent === window { return }
+        let pages = browsers.visibleTabIDs.compactMap { id in
+            browsers.runtime(for: id).map { (id: id, view: $0.browser.containerView) }
+        }
+        let broughtForward = !TestGesture.posted(event) && PageFirstClickPatch.bringsCraForward(event)
+        guard let tabID = PageContextMenuFocus.targetPage(for: event, in: window,
+                                                          broughtCraForward: broughtForward,
+                                                          pages: pages),
+              !(window.isKeyWindow && tabID == browsers.visibleTabID),
+              let rt = browsers.runtime(for: tabID),
+              rt.hostWindow == nil, rt.browser.isMember(of: CraBrowser.self),
+              rt.browser.containerView.window === window else { return }
+        window.makeKey()
+        if let render = EmbeddedPages.renderView(in: rt.browser.containerView) { window.makeFirstResponder(render) }
+        rt.browser.setFocused(true)
     }
 
     /// Diagnostic log shared with the bridge: `defaults write dk.kildahl.cra devToolsLog -bool YES`.
@@ -710,10 +750,10 @@ extension MainWindowController {
     }
 
     /// Shows the visible tabs' DevTools windows (each split pane keeps its own) and hides
-    /// the other tabs'. Chrome-style pages get Chrome's dockable frontend (see CraCEF's
-    /// DevToolsClient): its window spans the pane's body under the page, which is laid
-    /// over the placeholder it reports. Alloy pages keep the shell's own split with CEF's
-    /// window on the right, for the focused tab only.
+    /// the other tabs'. Chrome-style pages get Chrome's dockable frontend: its window spans the
+    /// pane's body under the page, which is laid over the placeholder it reports. The engine's
+    /// pages dock it in their card (EmbeddedDevTools); other embedded pages keep the shell's own
+    /// split with the DevTools window on the right, for the focused tab only.
     /// Arc's "Share this tab instead": the call shares the tab and the tab shows, as when Arc's button is clicked.
     /// The page may live in another window (it was last shown there).
     func shareTabInstead(_ id: UUID) {
@@ -964,7 +1004,7 @@ extension MainWindowController {
             }
             attachDevToolsWindow(w, selfDock: chrome, tab: id)
             // Chrome's frontend spans its pane's body (positionPageWindows keeps it there);
-            // Alloy's sits in the shell's dock.
+            // an embedded page's sits in the shell's dock.
             if !chrome { positionDevToolsWindow((shell.devToolsHost.superview ?? shell.contentContainer).convert(shell.devToolsHost.frame, to: nil), tab: id) }
             w.orderFront(nil)
             attached = true
@@ -1038,7 +1078,7 @@ extension MainWindowController {
     private func attachDevToolsWindow(_ w: NSWindow, selfDock: Bool, tab: UUID) {
         guard let window else { return }
         if w.parent !== window {
-            // CEF made a normal window; strip its chrome so only the DevTools content shows.
+            // Strip the window's chrome so only the DevTools content shows.
             DevToolsWindowChrome.dock(w)
             window.addChildWindow(w, ordered: .above)
             fillContentView(w)
@@ -1060,7 +1100,7 @@ extension MainWindowController {
         layer.cornerRadius = shell.paneCornerRadius
         // Frontend-docked: the window spans the card body, so both bottom corners are
         // card corners, and the top ones too without the toolbar (else they showed past the
-        // page's rounded top corners). Shell-docked (Alloy): it sits right of the page.
+        // page's rounded top corners). Shell-docked (an embedded page): it sits right of the page.
         let selfDock = browsers.runtime(for: tab)?.hostWindow != nil
         let bottom: CACornerMask = cv.isFlipped ? [.layerMinXMaxYCorner, .layerMaxXMaxYCorner] : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
         let all: CACornerMask = [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
@@ -1091,7 +1131,8 @@ extension MainWindowController {
     /// frontend docks), and the overlay panel above everything.
     private func raisePageWindows() {
         guard let window else { return }
-        guard ChildWindowRaise.raisesNow(windowVisible: window.isVisible, onActiveSpace: window.isOnActiveSpace) else {
+        guard ChildWindowRaise.raisesNow(windowVisible: window.isVisible, onActiveSpace: window.isOnActiveSpace,
+                                         heldBack: app.windowsHeldBack) else {
             overlayRaiseWaits = true
             return
         }
@@ -1312,6 +1353,8 @@ extension MainWindowController {
     /// Whether the hidden sidebar, slid out over the page, is in front of the shown Peek's windows
     /// (#295): "above", "below", or "none" while it isn't out. Read from the window server's order.
     private func floatingSidebarOverPeek() -> String {
+        // Drawn in the browser window (FloatingSidebarController.inWindow), it is under the Peek's own windows.
+        if FloatingSidebarController.inWindow { return floatingSidebar?.isShown == true ? "below" : "none" }
         guard let sidebar = floatingSidebar?.attachedPanels.last, sidebar.isVisible else { return "none" }
         // The card's page is a Chromium window of its own, a child of the card's.
         let peekWindows = peeks.flatMap { $0.peekWindows + ($0.peekWindows.isEmpty ? [] : [$0.browser?.hostWindow].compactMap { $0 }) }

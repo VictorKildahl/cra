@@ -1,0 +1,6 @@
+#548   Packages/CraCore/Tests/CraCoreTests/LoadingIndicatorPageGroundTests.swift::aPageWithNoColourYetTakesTheTabsBarColour  5e3e74b8bd60
+#548   Packages/CraCore/Tests/CraCoreTests/LoadingIndicatorPlacementTests.swift::barSitsInTheMarginAboveACardInItsInset  5c2a40bc258e
+#548   Packages/CraCore/Tests/CraCoreTests/LoadingIndicatorPlacementTests.swift::barStaysAtTheTopOverACardThatFillsTheWindow  ea16076c58d6
+#548   Packages/CraCore/Tests/CraCoreTests/LoadingIndicatorPlacementTests.swift::inkFollowsWhatIsUnderTheBar  c1270445b16c
+#548   Tests/Scenarios/loading-bar-edge-to-edge.scenario  ae398c783468
+#548   Tests/Scenarios/loading-bar-full-screen.scenario  5f161d65bdec

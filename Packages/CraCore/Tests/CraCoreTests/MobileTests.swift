@@ -3016,7 +3016,9 @@ struct MobileBrowseFollowUpTests {
         let hit = MobileBrowseForMe.Hit(title: "Oven guide", url: "https://ovens.example/guide", snippet: "")
         let html = MobileBrowseForMe.pageHTML(query: "pizza ovens", answer: answer!, sources: [.init(hit: hit, title: "Oven guide", text: "")],
                                               searchURL: "https://www.google.com/search?q=pizza%20ovens")
-        #expect(html.contains("href=\"\(MobileBrowseForMe.tabAddress(query: "best ovens"))\""))
+        let expectedFollowUp = MobileBrowseForMe.tabAddress(query: "best ovens", context: [.init(query: "pizza ovens", title: "Ovens")])
+            .replacingOccurrences(of: "&", with: "&amp;")
+        #expect(html.contains("href=\"\(expectedFollowUp)\""))
         #expect(!html.contains(">pizza ovens</a>"), "the question itself is not offered again")
         #expect(html.contains("<h2>Sources</h2>") && html.contains("https://ovens.example/guide"))
     }

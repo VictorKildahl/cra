@@ -50,6 +50,21 @@ import Testing
         #expect(!ChromiumStartFeatures.notificationCenterUsable(bundleIdentifier: "dk.kildahl.cra", bundlePath: "/tmp/build"))
     }
 
+    /// An installed site's notifications are posted by its own launcher in Applications ▸ Cra Apps, so macOS shows
+    /// the site's icon and name, as Chrome's and Safari's web apps do, instead of Cra's icon with the site's host under
+    /// the title. Chrome turns its switch for that on by field trial, which Cra doesn't get. The launcher asks macOS
+    /// under its own bundle identifier, so this doesn't hang on whether Cra's own process can use the center.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2071"))
+    func installedSitesNotifyUnderTheirOwnIcon() {
+        for major in [14, 15, 26, 27] {
+            for usable in [true, false] {
+                #expect(ChromiumStartFeatures.forEngine(macOSMajor: major, notificationCenterUsable: usable)
+                    == ChromiumStartFeatures.atStart(macOSMajor: major, notificationCenterUsable: usable)
+                        + ["AppShimNotificationAttribution"])
+            }
+        }
+    }
+
     @Test func aScenarioCanSayWhichMacOSItIs() {
         #expect(ChromiumStartFeatures.macOSMajor(environment: ["CRA_MACOS_MAJOR": "27"], actual: 26) == 27)
         #expect(ChromiumStartFeatures.macOSMajor(environment: [:], actual: 26) == 26)

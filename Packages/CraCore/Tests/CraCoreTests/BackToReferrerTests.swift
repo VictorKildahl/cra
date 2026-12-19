@@ -68,6 +68,15 @@ struct LittleWindowBackTests {
         #expect(LittleWindowBack.step(pageCanGoBack: false, hasPage: false, peek: false) == .none)
         #expect(LittleWindowBack.step(pageCanGoBack: false, hasPage: true, peek: true) == .none)
     }
+
+    /// A Peek on the first page it opened with: Back, and the two-finger swipe that goes where Back goes,
+    /// leave it open, as in Arc 1.178 (its Go Back is disabled there and a real trackpad swipe on the page
+    /// keeps the Peek, Victor, 18 Dec 2026). Only the swipe on the dimmed page around the card closes it (#944).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1976"))
+    func backOnAPeeksFirstPageLeavesItOpen() {
+        #expect(LittleWindowBack.step(pageCanGoBack: false, hasPage: true, peek: true) == .none)
+        #expect(LittleWindowBack.step(pageCanGoBack: true, hasPage: true, peek: true) == .history)
+    }
 }
 
 /// A two-finger swipe over a Little Window's address bar goes where Back and Forward go (GitHub

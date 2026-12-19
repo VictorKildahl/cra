@@ -1,0 +1,4 @@
+#49    Packages/CraCore/Tests/CraCoreTests/TabSearchScopeTests.swift::noTabsNoRows  c4ea01d1f480
+#49    Packages/CraCore/Tests/CraCoreTests/TabSearchScopeTests.swift::nothingTypedListsByRecency  535e122471df
+#49    Packages/CraCore/Tests/CraCoreTests/TabSearchScopeTests.swift::percentAloneOffersTheScope  dce33dc44297
+#49    Packages/CraCore/Tests/CraCoreTests/TabSearchScopeTests.swift::typedRanksByMatchThenRecency  baeabb72626c

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Native pinned-title font and current drawable-width contract, without CEF or visible windows.
+# Native pinned-title font and current drawable-width contract, without Chromium or visible windows.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-tidy-title-layout.XXXXXX")"

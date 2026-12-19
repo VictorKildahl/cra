@@ -1,0 +1,8 @@
+#233   Packages/CraCore/Tests/CraCoreTests/MouseButtonSpaceSwitchTests.swift::aHeldButtonActsOnceButAHeldKeyInTextKeepsMoving  775e786ddd7e
+#233   Packages/CraCore/Tests/CraCoreTests/MouseButtonSpaceSwitchTests.swift::backGoesToThePreviousSpaceAndForwardToTheNext  10b4dc8a4a65
+#233   Packages/CraCore/Tests/CraCoreTests/MouseButtonSpaceSwitchTests.swift::optionArrowSwitchesSpaceOverTheSidebarAndGoesBackOverAPage  13306523e301
+#233   Packages/CraCore/Tests/CraCoreTests/MouseButtonSpaceSwitchTests.swift::optionLeftIsBackAndOptionRightIsForward  33a7f5c03930
+#233   Packages/CraCore/Tests/CraCoreTests/MouseButtonSpaceSwitchTests.swift::otherButtonsDoNotSwitch  07b725a8e6f5
+#233   Packages/CraCore/Tests/CraCoreTests/MouseButtonSpaceSwitchTests.swift::otherChordsAreNotTheMouseKey  378a3da1934b
+#233   Tests/Scenarios/mouse-buttons-library.scenario  af55f1cc8516
+#233   Tests/Scenarios/mouse-buttons-switch-spaces.scenario  79148e8b3ebb

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Picture in Picture hover controls stay inside the window's rounded corners: the real controls in an off-screen window, no CEF (#463).
+# Picture in Picture hover controls stay inside the window's rounded corners: the real controls in an off-screen window, no Chromium (#463).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-pip-corners.XXXXXX")"

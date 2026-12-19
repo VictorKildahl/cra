@@ -1,0 +1,10 @@
+#2072  Packages/CraCore/Tests/CraCoreTests/ChildWindowRaiseTests.swift::aWindowHeldBackForAWebAppWaitsUntilItIsShown  10fca4c57f0b
+#2072  Packages/CraCore/Tests/CraCoreTests/ChildWindowRaiseTests.swift::onceShownItRaisesAsAnyWindow  489a3c45f657
+#2072  Packages/CraCore/Tests/CraCoreTests/WebAppLaunchTests.swift::aLauncherOfACopyOnItsOwnFolderBringsItBackOnThatFolder  ddd9cd6097ec
+#2072  Packages/CraCore/Tests/CraCoreTests/WebAppLaunchTests.swift::aLinkOrOnboardingStillShowsAWindow  7838be227db7
+#2072  Packages/CraCore/Tests/CraCoreTests/WebAppLaunchTests.swift::aWebAppsLauncherStartsCraWithoutItsBrowserWindows  9523dd68e555
+#2072  Packages/CraCore/Tests/CraCoreTests/WebAppLaunchTests.swift::everyOtherStartShowsTheWindows  a6efdb02d44d
+#2072  Packages/CraCore/Tests/CraCoreTests/WebAppLaunchTests.swift::theDefaultFolderAndAnOwnFolderStayAsTheyAre  2f4616ae658b
+#2072  Packages/CraCore/Tests/CraCoreTests/WebAppLaunchTests.swift::theDefaultFolderThroughASymbolicLinkIsStillTheDefault  6e09c8083f90
+#2072  Tests/Scenarios/web-app-launch-app-window.scenario  d36efd56d360
+#2072  Tests/Scenarios/web-app-launch-no-browser-window.scenario  510ee6bf8c00

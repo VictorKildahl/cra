@@ -11,30 +11,7 @@ struct AgentsPane: View {
     @Environment(SidebarStore.self) private var store
     private var server: MCPServer { MCPServer.shared }
 
-    var body: some View {
-        SettingsScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                AgentsBanner()
-                VStack(alignment: .leading, spacing: 0) {
-                    SettingsBlurb("Let the AI agents you already use, like Claude, Codex and Cursor, work in Cra: they open tabs, read pages and act in them, signed in as you. Pick yours and Cra adds itself to it.")
-                        .padding(.top, 20)
-                    statusCard.padding(.top, 16)
-                    profilesNote
-                    SettingsHeader("Connect an agent").padding(.top, 20)
-                    SettingsCard { MCPAgentTiles() }
-                    SettingsHeader("Command line").padding(.top, 20)
-                    SettingsCard { CommandLineRow(server: server) }
-                    SettingsHeader("What agents may do").padding(.top, 20)
-                    access
-                    answered
-                    guide
-                }
-                .padding(.horizontal, SettingsMetrics.paneInset)
-                .padding(.bottom, SettingsMetrics.paneBottom)
-            }
-        }
-    }
-
+    // Kept before body so scripts/settings-index.py indexes these outside any SettingsHeader section.
     /// Allow local agents to control Cra, as a card that says whether agents can use Cra and which ones asked, with
     /// a big switch.
     private var statusCard: some View {
@@ -67,7 +44,7 @@ struct AgentsPane: View {
                         }
                         if card.more > 0 {
                             agentPill { Text("+\(card.more) more").foregroundStyle(.secondary) }
-                                .help("Every agent you answered is listed under What agents may do.")
+                                .help("Every agent you answered is listed under Agents that asked.")
                         }
                     }
                     .padding(.top, 3)
@@ -82,6 +59,40 @@ struct AgentsPane: View {
             .fill(on ? Color.green.opacity(0.06) : Color(nsColor: SettingsPalette.card)))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
             .strokeBorder(on ? Color.green.opacity(0.35) : Color.settingsHairline, lineWidth: 1))
+    }
+
+    private var guide: some View {
+        HStack {
+            Spacer()
+            Button("How agents use Cra") { actions.openURL(AgentsPane.guide) }
+                .buttonStyle(.link)
+                .font(.system(size: 11))
+        }
+        .padding(.top, 14)
+    }
+
+    var body: some View {
+        SettingsScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                AgentsBanner()
+                VStack(alignment: .leading, spacing: 0) {
+                    SettingsBlurb("Let the AI agents you already use, like Claude, Codex and Cursor, work in Cra: they open tabs, read pages and act in them, signed in as you. Pick yours and Cra adds itself to it.")
+                        .padding(.top, 20)
+                    statusCard.padding(.top, 16)
+                    profilesNote
+                    SettingsHeader("Connect an agent").padding(.top, 20)
+                    SettingsCard { MCPAgentTiles() }
+                    SettingsHeader("Command line").padding(.top, 20)
+                    SettingsCard { CommandLineRow(server: server) }
+                    SettingsHeader("What agents may do").padding(.top, 20)
+                    access
+                    answered
+                    guide
+                }
+                .padding(.horizontal, SettingsMetrics.paneInset)
+                .padding(.bottom, SettingsMetrics.paneBottom)
+            }
+        }
     }
 
     private func agentPill<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -113,7 +124,7 @@ struct AgentsPane: View {
         } else {
         SettingsFeatureCard {
             SettingsSwitchRow("Let agents run JavaScript in pages",
-                              detail: "Scripts can read anything on a page, passwords included.",
+                              detail: "Scripts can read pages, passwords, network bodies, headers and mocks.",
                               isOn: Binding(get: { server.allowsScripts }, set: { server.allowsScripts = $0 }), enabled: on) {
                 AgentsArt.scripts
             }
@@ -192,16 +203,6 @@ struct AgentsPane: View {
                              ? "Forgetting an agent clears its saved answer."
                              : "An agent you forget asks again the next time it wants to use Cra.")
         }
-    }
-
-    private var guide: some View {
-        HStack {
-            Spacer()
-            Button("How agents use Cra") { actions.openURL(AgentsPane.guide) }
-                .buttonStyle(.link)
-                .font(.system(size: 11))
-        }
-        .padding(.top, 14)
     }
 
     /// The tools agents get and what each may reach (docs/mcp.md).

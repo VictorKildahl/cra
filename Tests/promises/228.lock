@@ -1,0 +1,4 @@
+#228   Packages/CraCore/Tests/CraCoreTests/SidebarModelTests.swift::localServersStartInDeveloperMode  a5c974f73812
+#228   Tests/Scenarios/localhost-developer-mode.scenario  4a7f7edb5b60
+#228   Tests/Scenarios/manifest-v2-extensions.scenario  79e8ee402189
+#228   Tests/StoreTests.swift::chromiumManifestV2Import  bf235b11b6d1

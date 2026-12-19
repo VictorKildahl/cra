@@ -58,6 +58,15 @@ public struct FloatingSidebarKeepOut: Equatable {
         return !(panelFrame?.contains(pointer) ?? false)
     }
 
+    /// Whether a popover hangs from the sidebar (Change Space Icon…'s picker, #1487): any shown from its own panel, or, with
+    /// the sidebar drawn in the browser window, one shown from the window over the sidebar's frame. The window's others
+    /// (the toolbar's) aren't the sidebar's.
+    public static func popoverHangs(fromPanel: [CGRect], fromWindow: [CGRect], panelFrame: CGRect?) -> Bool {
+        if !fromPanel.isEmpty { return true }
+        guard let panelFrame else { return false }
+        return fromWindow.contains { $0.intersects(panelFrame) }
+    }
+
     /// What ⌃Space does with the sidebar hidden: a press while a ⌃Space reveal has it out slides it back, the
     /// pointer over it or not, as in Arc 1.175 (each press toggles it, 0.3 s to gone); any other press slides it
     /// out (#1094).

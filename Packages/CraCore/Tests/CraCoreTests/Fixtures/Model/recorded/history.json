@@ -1,8 +1,1 @@
-[
-  {
-    "lastVisit" : "2026-10-31T09:30:00Z",
-    "title" : "Example",
-    "url" : "https:\/\/example.com\/",
-    "visitCount" : 12
-  }
-]
+[{"lastVisit":"2026-10-31T09:30:00Z","title":"Example","url":"https:\/\/example.com\/","visitCount":12}]

@@ -1,0 +1,5 @@
+#1928  Packages/CraCore/Tests/CraCoreTests/LittleDownloadCardTests.swift::aDownloadShowsWhileItRuns  6f1684cbf483
+#1928  Packages/CraCore/Tests/CraCoreTests/LittleDownloadCardTests.swift::theCancelShowsUnderThePointer  36182fe8e57e
+#1928  Packages/CraCore/Tests/CraCoreTests/LittleDownloadCardTests.swift::theCardSitsBottomLeftOnThePage  8ba7e080b243
+#1928  Packages/CraCore/Tests/CraCoreTests/LittleDownloadCardTests.swift::theNewestDownloadHasTheCard  65dc1636e32a
+#1928  Tests/Scenarios/little-window-download-card.scenario  07f976b4194a

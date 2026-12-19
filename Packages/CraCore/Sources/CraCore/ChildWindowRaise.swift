@@ -9,4 +9,10 @@ public enum ChildWindowRaise {
     public static func raisesNow(windowVisible: Bool, onActiveSpace: Bool) -> Bool {
         !windowVisible || onActiveSpace
     }
+
+    /// `raisesNow(windowVisible:onActiveSpace:)` for a window that may be held back for a web app's launch (#2072): one
+    /// made but not to be shown waits, since ordering a child in orders its parent in first.
+    public static func raisesNow(windowVisible: Bool, onActiveSpace: Bool, heldBack: Bool) -> Bool {
+        (windowVisible || !heldBack) && raisesNow(windowVisible: windowVisible, onActiveSpace: onActiveSpace)
+    }
 }

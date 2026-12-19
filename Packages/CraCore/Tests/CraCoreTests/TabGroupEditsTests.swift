@@ -725,6 +725,30 @@ struct TabGroupEditsTests {
                 "a ⌘-click group's copy is a plain group, so it stays with one tab")
     }
 
+    /// Arc's folder menu has Duplicate (Arc 1.174, read over AX), and so does a plain folder's in Cra (#2081): a folder
+    /// that is no group, with a folder in it, copies whole, names kept, nothing in it shared with the original.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2081"))
+    func aPlainFolderDuplicatesWithItsSubfolders() throws {
+        var pinned = SidebarItem.container(.pinned(spaceID: space))
+        var projects = SidebarItem.folder("Projects", parent: pinned.id)
+        projects.folderSystemSymbol = "folder"
+        var template = SidebarItem.folder("Template", parent: projects.id)
+        let a = SidebarItem.tab("https://a.example", parent: projects.id)
+        let b = SidebarItem.tab("https://b.example", parent: template.id)
+        template.children = [b.id]
+        projects.children = [a.id, template.id]
+        pinned.children = [projects.id]
+        let copy = try #require(TabGroupEdits.duplicate(projects.id, item: lookup([pinned, projects, template, a, b]), opener: nil,
+                                                        now: Date(timeIntervalSince1970: 1)))
+        let byID = Dictionary(uniqueKeysWithValues: copy.items.map { ($0.id, $0) })
+        let folder = try #require(byID[copy.group])
+        #expect(folder.title == "Projects" && !folder.isTabGroup && folder.folderSystemSymbol == "folder")
+        #expect(folder.children.map { copy.originals[$0] } == [a.id, template.id])
+        let inner = try #require(byID[folder.children[1]])
+        #expect(inner.title == "Template" && inner.isFolder && inner.children.map { copy.originals[$0] } == [b.id])
+        #expect(byID[inner.children[0]]?.tab?.url == "https://b.example")
+    }
+
     /// The icon picked with a group's Change Icon… on cards (`groupIconKey`) goes with its copy, as its color does, so the
     /// copy shows the same icon (GroupIcon.shown), not its first tab's. The copy gets a picture of its own under a new key
     /// of the same kind: a later pick on either group throws away only that group's picture (TabIconPicker.apply), not the

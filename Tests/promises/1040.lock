@@ -1,0 +1,5 @@
+#1040  Packages/CraCore/Tests/CraCoreTests/FolderMoveTargetTests.swift::liveFoldersTabGroupsAndTabsAreNot  dcd75a79613d
+#1040  Packages/CraCore/Tests/CraCoreTests/FolderMoveTargetTests.swift::nestedFoldersAndOtherSpacesAreOffered  9fd56132d2ff
+#1040  Packages/CraCore/Tests/CraCoreTests/FolderMoveTargetTests.swift::rowsReadAsArcsPinTo  63ac35c66a26
+#1040  Tests/Scenarios/command-bar-pin-to-folder.scenario  e0d44ef2948e
+#1040  Tests/StoreTests.swift::moveTabToFolder  65f64c460d50

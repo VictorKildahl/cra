@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 @main
 enum CaptureOverlayTests {
@@ -26,6 +26,7 @@ enum CaptureOverlayTests {
         checkFieldKeepsEditingKeys()
         checkArcsColours()
         checkEditRow()
+        checkEditAgain()
         checkPixelsAreReadyToDraw()
         print("Capture overlay: \(checks) checks, \(failures) failed")
         exit(failures == 0 ? 0 : 1)
@@ -170,6 +171,36 @@ enum CaptureOverlayTests {
         let dark = CaptureMenu(easels: [], choose: { _ in }).debugColors
         expect(bytes(dark.fill) == [18, 15, 46], "Dark mode: the capture menu is Arc's (18,15,46) (\(bytes(dark.fill)))")
         expect(bytes(dark.ink) == [255, 255, 255], "Dark mode: its text is white (\(bytes(dark.ink)))")
+    }
+
+    @MainActor
+    private static func checkEditAgain() {
+        let fixture = Fixture()
+        let make = CaptureEditors.make
+        CaptureEditors.make = { StandInEditor(frame: $0, image: $1) }
+        defer { fixture.close(); CaptureEditors.make = make }
+        pressCapture(fixture)
+        fixture.answerScreenshots()
+        guard let overlay = fixture.main.captureOverlay else { fatalError("no capture overlay") }
+        overlay.lift(CGRect(x: 20, y: 20, width: 160, height: 120))
+        func edit() {
+            _ = overlay.debugMenu(typed: "", run: "Edit")
+            spin { overlay.editor != nil }
+        }
+        edit()
+        guard let first = overlay.editor as? StandInEditor else { fatalError("no first edit") }
+        first.finish()
+        edit()
+        expect(first === overlay.editor, "Edit again keeps the same annotation sheet")
+        overlay.editor?.finish()
+        expect(overlay.editor == nil, "a second edit returns to the menu")
+        overlay.lift(CGRect(x: 40, y: 40, width: 120, height: 100))
+        edit()
+        guard let second = overlay.editor as? StandInEditor else { fatalError("no edit for new selection") }
+        expect(first.discarded && second !== first, "a new selection discards the old edit")
+        second.finish()
+        overlay.close()
+        expect(second.discarded, "ending the capture discards the closed editor")
     }
 
     /// Arc's Edit row (#851): the capture opens in the image editor over the page, Escape and ⌘ keys stay in it
@@ -698,6 +729,8 @@ private final class StandInEditor: NSView, CaptureEditing {
     required init?(coder: NSCoder) { fatalError() }
 
     func focus() {}
+    private(set) var discarded = false
+    func discard() { discarded = true; removeFromSuperview() }
 
     func finish() {
         let ctx = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,

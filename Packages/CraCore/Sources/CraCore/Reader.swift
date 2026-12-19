@@ -51,17 +51,21 @@ public struct ReaderArticle: Equatable, Sendable {
 
     /// Finds the element holding the most paragraph text: the article, main or post body when there is
     /// one, else the div or section with the most paragraphs of its own. Leaves `best` and `bestScore`.
+    /// Reads `textContent` after `checkVisibility` so probing avoids a full layout pass while skipping hidden blocks (including `display:none`, which `innerText` still counts).
     private static let findArticle = """
-      const paragraphs = el => [...el.querySelectorAll('p')].reduce((n, p) => n + Math.min(p.innerText.length, 600), 0);
+      const textLen = p => (p.checkVisibility && !p.checkVisibility({ visibilityProperty: true })) ? 0 : (p.querySelector('script, style, noscript') ? p.innerText.length : (p.textContent || '').trim().length);
+      const paragraphs = el => [...el.querySelectorAll('p')].reduce((n, p) => n + Math.min(textLen(p), 600), 0);
       let best = null, bestScore = 0;
-      for (const el of document.querySelectorAll('article, main, [role=main], [itemprop=articleBody], .post-content, .article-body, .entry-content, #content')) {
-        const score = paragraphs(el);
-        if (score > bestScore) { best = el; bestScore = score; }
-      }
-      if (!best || bestScore < 400) {
-        for (const el of document.querySelectorAll('div, section')) {
-          const own = [...el.children].filter(c => c.tagName === 'P').reduce((n, p) => n + p.innerText.length, 0);
-          if (own > bestScore) { best = el; bestScore = own; }
+      if (document.getElementsByTagName('p').length) {
+        for (const el of document.querySelectorAll('article, main, [role=main], [itemprop=articleBody], .post-content, .article-body, .entry-content, #content')) {
+          const score = paragraphs(el);
+          if (score > bestScore) { best = el; bestScore = score; }
+        }
+        if (!best || bestScore < 400) {
+          for (const el of document.querySelectorAll('div, section')) {
+            const own = [...el.children].filter(c => c.tagName === 'P').reduce((n, p) => n + textLen(p), 0);
+            if (own > bestScore) { best = el; bestScore = own; }
+          }
         }
       }
     """

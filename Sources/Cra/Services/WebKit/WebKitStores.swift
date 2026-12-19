@@ -58,7 +58,7 @@ enum WebKitStores {
         }
     }
 
-    /// The last incognito window closed (CraCEFRuntime.endIncognitoSession): the next incognito
+    /// The last incognito window closed (CraEngineRuntime.endIncognitoSession): the next incognito
     /// page starts with nothing.
     static func endIncognitoSession() { incognito = nil }
 

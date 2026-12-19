@@ -1,5 +1,5 @@
 #!/bin/bash
-# Docked page/DevTools windows stay square however AppKit asks for their corners: real windows off screen, no CEF (#400).
+# Docked page/DevTools windows stay square however AppKit asks for their corners: real windows off screen, no Chromium (#400).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-window-corners.XXXXXX")"

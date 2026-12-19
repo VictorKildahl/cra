@@ -1,0 +1,6 @@
+#537   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theFlickGoesToTheTabInFrontInTheTabButton  3066edd720b9
+#537   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theFlickStartsAnywhereOnTheBarsLeftEnd  d1f9c085a9d4
+#537   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theFlickUpSwitchesByDistanceOrSpeed  3fb25556e309
+#537   iOS/CraUITests/BrowserTests.swift::testFlickingUpBesideTheTabButtonStillSwitches  226529ee3234
+#537   iOS/CraUITests/BrowserTests.swift::testFlickingUpFromTheBarsTopEdgeStillSwitches  ebc58fbb310d
+#537   iOS/CraUITests/BrowserTests.swift::testFlickingUpFromTheTabButtonTogglesTheTwoLatestTabs  beca2ff39551

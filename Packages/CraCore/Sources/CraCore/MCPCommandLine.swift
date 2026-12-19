@@ -74,7 +74,11 @@ public enum MCPCommandLine {
 
     public struct Failure: Error, Equatable {
         public let message: String
-        public init(message: String) { self.message = message }
+        public let json: Bool
+        public init(message: String, json: Bool = false) {
+            self.message = message
+            self.json = json
+        }
     }
 
     /// One piece of the printed answer.
@@ -99,8 +103,8 @@ public enum MCPCommandLine {
                cra install        cra on your PATH (~/.local/bin) and its skill where agents find it
 
         cra is Cra --cli (/Applications/Cra.app/Contents/MacOS/Cra --cli) until Settings ▸ AI ▸ Agents ▸ Command line installs it.
-        It uses the running Cra, with Settings ▸ AI ▸ Agents ▸ "Allow local agents to control Cra" on.
-        Numbers, true/false and JSON arrays are read by the tool's argument types.
+        It uses the running Cra, with Settings ▸ AI ▸ Agents ▸ Allow local agents to control Cra on.
+        Numbers, true/false, JSON arrays (or comma-separated lists) and JSON objects are read by the tool's argument types.
         Example: cra tab_open url=https://example.com
                  cra page_read tabId=<id from tab_open>
         Commands one after another share a session for 30 seconds: the windowless pages, split panes and console logs
@@ -111,129 +115,227 @@ public enum MCPCommandLine {
                  --timeout S     seconds to wait for Cra's answer (default 630)
                  --no-wait       fail at once while Cra asks the user to allow cra (it waits up to 90 s)
                  --version       this Cra's version
+                 -h, --help      this help, or one tool's arguments (-h <tool>)
         Exit status: 0 done, 1 the tool failed or Cra refused, 2 a mistake in the command, 3 Cra isn't reachable.
         """
+
+    private struct Subcommand {
+        let name: String
+        let aliases: [String]
+        let usage: String
+        let description: String
+
+        var allNames: [String] { [name] + aliases }
+    }
+
+    private static let subcommands: [Subcommand] = [
+        Subcommand(name: "help", aliases: ["-h", "--help"],
+                   usage: "Usage: cra help [tool]",
+                   description: "Show general help, a subcommand's usage, or one tool's arguments."),
+        Subcommand(name: "tools", aliases: [],
+                   usage: "Usage: cra tools",
+                   description: "List every tool the running Cra offers."),
+        Subcommand(name: "schema", aliases: [],
+                   usage: "Usage: cra [--json] schema <tool>",
+                   description: "Print one tool's full JSON schema (descriptions, choices and limits)."),
+        Subcommand(name: "doctor", aliases: [],
+                   usage: "Usage: cra [--json] doctor --mcp",
+                   description: "Passive local MCP preflight without connecting or opening Cra."),
+        Subcommand(name: "sessions", aliases: [],
+                   usage: "Usage: cra sessions",
+                   description: "List kept or active sessions for this agent."),
+        Subcommand(name: "close", aliases: [],
+                   usage: "Usage: cra close [session]",
+                   description: "End an idle kept session for this agent."),
+        Subcommand(name: "keepalive", aliases: [],
+                   usage: "Usage: cra keepalive [session] <seconds>",
+                   description: "Extend keepalive TTL for a session (max 1800 seconds)."),
+        Subcommand(name: "skill", aliases: [],
+                   usage: "Usage: cra skill",
+                   description: "Print how an agent uses cra, as a SKILL.md skill."),
+        Subcommand(name: "install", aliases: [],
+                   usage: "Usage: cra install",
+                   description: "Install cra on your PATH (~/.local/bin) and its skill where agents look."),
+    ]
+
+    private static func subcommand(_ name: String) -> Subcommand? {
+        subcommands.first { $0.allNames.contains(name) }
+    }
+
+    private static func hasJSONOption(_ slice: ArraySlice<String>) -> Bool {
+        var remaining = slice
+        while let word = remaining.first, word.hasPrefix("--"), word != "--help" {
+            remaining = remaining.dropFirst()
+            if word == "--json" { return true }
+            if ["--timeout", "--session", "--keep"].contains(word), !remaining.isEmpty {
+                remaining = remaining.dropFirst()
+            }
+        }
+        return false
+    }
 
     /// The options before the tool, then the command. CRA_SESSION names the session when `--session` doesn't.
     public static func invocation(_ words: [String], environment: [String: String],
                                   stdin: () -> String? = { nil }) -> Result<Invocation, Failure> {
         var rest = words[...]
         var json = false, waits = true, timeout = defaultTimeout
+        var version = false, nonVersionOption = false
         var session = environment["CRA_SESSION"] ?? ""
         var keep: TimeInterval?
+        var envKeepError: String?
         if let rawKeep = environment["CRA_SESSION_KEEP"], !rawKeep.isEmpty {
-            guard let seconds = TimeInterval(rawKeep), seconds.isFinite, seconds >= 0 else {
-                return .failure(Failure(message: "CRA_SESSION_KEEP must be non-negative seconds: \(rawKeep)"))
+            if let seconds = TimeInterval(rawKeep), seconds.isFinite, seconds >= 0 {
+                keep = seconds
+            } else {
+                envKeepError = "CRA_SESSION_KEEP must be non-negative seconds: \(rawKeep)"
             }
-            keep = seconds
         }
         while let word = rest.first, word.hasPrefix("--"), !["--help"].contains(word) {
             rest = rest.dropFirst()
             if word == "--json" { json = true; continue }
-            if word == "--no-wait" { waits = false; continue }
-            if word == "--version" { return .success(Invocation(command: .version, json: json)) }
+            if word == "--version" { version = true; continue }
+            if word == "--no-wait" { waits = false; nonVersionOption = true; continue }
             if word == "--timeout" || word.hasPrefix("--timeout=") {
                 let value = word == "--timeout" ? rest.first : String(word.dropFirst("--timeout=".count))
                 if word == "--timeout" { rest = rest.dropFirst() }
                 guard let seconds = value.flatMap(TimeInterval.init), seconds > 0, seconds <= 3600 else {
-                    return .failure(Failure(message: "--timeout is seconds, more than 0 and up to 3600: \(value ?? "")"))
+                    return .failure(Failure(message: "--timeout is seconds, more than 0 and up to 3600: \(value ?? "")",
+                                            json: json || hasJSONOption(rest)))
                 }
                 timeout = seconds
+                nonVersionOption = true
                 continue
             }
             if word == "--session" || word.hasPrefix("--session=") {
                 let name = word == "--session" ? rest.first : String(word.dropFirst("--session=".count))
                 if word == "--session" { rest = rest.dropFirst() }
-                guard let name, !name.isEmpty else { return .failure(Failure(message: "--session needs a name: cra --session research <tool> ...")) }
+                guard let name, !name.isEmpty else {
+                    return .failure(Failure(message: "--session needs a name: cra --session research <tool> ...",
+                                            json: json || hasJSONOption(rest)))
+                }
                 session = name
+                nonVersionOption = true
                 continue
             }
             if word == "--keep" || word.hasPrefix("--keep=") {
                 let value = word == "--keep" ? rest.first : String(word.dropFirst("--keep=".count))
                 if word == "--keep" { rest = rest.dropFirst() }
                 guard let seconds = value.flatMap(TimeInterval.init), seconds.isFinite, seconds >= 0 else {
-                    return .failure(Failure(message: "--keep must be non-negative seconds: \(value ?? "")"))
+                    return .failure(Failure(message: "--keep must be non-negative seconds: \(value ?? "")",
+                                            json: json || hasJSONOption(rest)))
                 }
                 keep = seconds
+                nonVersionOption = true
                 continue
             }
-            return .failure(Failure(message: "cra has no option \(word). Options go before the tool: --json, --session NAME, --keep S, --timeout S, --no-wait, --version."))
+            return .failure(Failure(message: "cra has no option \(word). Options go before the tool: --json, --session NAME, --keep S, --timeout S, --no-wait, --version.",
+                                    json: json || hasJSONOption(rest)))
+        }
+        if version {
+            guard rest.isEmpty, !nonVersionOption else {
+                return .failure(Failure(message: "Usage: cra [--json] --version", json: json))
+            }
+            return .success(Invocation(command: .version, json: json))
+        }
+        if keep == nil, let envKeepError {
+            return .failure(Failure(message: envKeepError, json: json))
         }
         guard session.isEmpty || MCPSessionKeeper.isValidName(session) else {
-            return .failure(Failure(message: "A session name is letters, digits, '.', '_' and '-', up to 64, starting with a letter or digit: \(session)"))
+            return .failure(Failure(message: "A session name is letters, digits, '.', '_' and '-', up to 64, starting with a letter or digit: \(session)",
+                                    json: json))
         }
-        return parse(Array(rest), stdin: stdin).map {
-            Invocation(command: $0, json: json, session: session, keep: keep, timeout: timeout, waitsForApproval: waits)
-        }
+        return parse(Array(rest), stdin: stdin)
+            .map { Invocation(command: $0, json: json, session: session, keep: keep, timeout: timeout, waitsForApproval: waits) }
+            .mapError { Failure(message: $0.message, json: json) }
     }
 
     /// What the words after `--cli` ask for.
     public static func parse(_ words: [String], stdin: () -> String? = { nil }) -> Result<Command, Failure> {
-        guard let first = words.first, !["help", "-h", "--help"].contains(first) || words.count > 1 else { return .success(.help) }
-        if ["help", "-h", "--help"].contains(first) {
-            let name = words[1]
-            return schema(name) == nil ? .failure(unknown(name)) : .success(.usage(name))
-        }
-        if first == "tools", words.count == 1 { return .success(.tools) }
-        if first == "skill", words.count == 1 { return .success(.skill) }
-        if first == "schema" {
-            guard words.count == 2 else { return .failure(Failure(message: "Usage: cra [--json] schema <tool>")) }
-            let name = words[1]
-            return schema(name) == nil ? .failure(unknown(name)) : .success(.schema(name))
-        }
-        if first == "install", words.count == 1 { return .success(.install) }
-        if first == "sessions" {
-            guard words.count == 1 else { return .failure(Failure(message: "Usage: cra sessions")) }
-            return .success(.sessions)
-        }
-        if first == "close" {
-            guard words.count <= 2 else { return .failure(Failure(message: "Usage: cra close [session]")) }
-            if words.count == 2 {
+        guard let first = words.first else { return .success(.help) }
+        if let sub = subcommand(first) {
+            switch sub.name {
+            case "help":
+                if words.count == 1 { return .success(.help) }
+                guard words.count == 2 else { return .failure(Failure(message: sub.usage)) }
                 let target = words[1]
-                guard MCPSessionKeeper.isValidName(target) else {
-                    return .failure(Failure(message: "A session name is letters, digits, '.', '_' and '-', up to 64, starting with a letter or digit: \(target)"))
+                if let targetSub = subcommand(target) { return .success(.usage(targetSub.name)) }
+                return schema(target) == nil ? .failure(unknown(target)) : .success(.usage(target))
+            case "tools":
+                guard words.count == 1 else { return .failure(Failure(message: sub.usage)) }
+                return .success(.tools)
+            case "skill":
+                guard words.count == 1 else { return .failure(Failure(message: sub.usage)) }
+                return .success(.skill)
+            case "install":
+                guard words.count == 1 else { return .failure(Failure(message: sub.usage)) }
+                return .success(.install)
+            case "schema":
+                guard words.count == 2 else { return .failure(Failure(message: sub.usage)) }
+                let name = words[1]
+                return schema(name) == nil ? .failure(unknown(name)) : .success(.schema(name))
+            case "sessions":
+                guard words.count == 1 else { return .failure(Failure(message: sub.usage)) }
+                return .success(.sessions)
+            case "close":
+                guard words.count <= 2 else { return .failure(Failure(message: sub.usage)) }
+                if words.count == 2 {
+                    let target = words[1]
+                    guard MCPSessionKeeper.isValidName(target) else {
+                        return .failure(Failure(message: "A session name is letters, digits, '.', '_' and '-', up to 64, starting with a letter or digit: \(target)"))
+                    }
+                    return .success(.close(session: target))
                 }
-                return .success(.close(session: target))
-            }
-            return .success(.close(session: nil))
-        }
-        if first == "keepalive" {
-            let target: String?
-            let rawSeconds: String?
-            if words.count == 2 {
-                target = nil
-                rawSeconds = words[1]
-            } else if words.count == 3 {
-                guard MCPSessionKeeper.isValidName(words[1]) else {
-                    return .failure(Failure(message: "A session name is letters, digits, '.', '_' and '-', up to 64, starting with a letter or digit: \(words[1])"))
+                return .success(.close(session: nil))
+            case "keepalive":
+                let target: String?
+                let rawSeconds: String?
+                if words.count == 2 {
+                    target = nil
+                    rawSeconds = words[1]
+                } else if words.count == 3 {
+                    guard MCPSessionKeeper.isValidName(words[1]) else {
+                        return .failure(Failure(message: "A session name is letters, digits, '.', '_' and '-', up to 64, starting with a letter or digit: \(words[1])"))
+                    }
+                    target = words[1]
+                    rawSeconds = words[2]
+                } else {
+                    return .failure(Failure(message: sub.usage))
                 }
-                target = words[1]
-                rawSeconds = words[2]
-            } else {
-                return .failure(Failure(message: "Usage: cra keepalive [session] <seconds>"))
+                guard let seconds = rawSeconds.flatMap(TimeInterval.init), seconds.isFinite, seconds > 0 else {
+                    return .failure(Failure(message: "keepalive seconds must be more than 0: \(rawSeconds ?? "")"))
+                }
+                return .success(.keepalive(session: target, seconds: seconds))
+            case "doctor":
+                return words == ["doctor", "--mcp"] ? .success(.doctorMCP) : .failure(Failure(message: sub.usage))
+            default:
+                break
             }
-            guard let seconds = rawSeconds.flatMap(TimeInterval.init), seconds.isFinite, seconds > 0 else {
-                return .failure(Failure(message: "keepalive seconds must be more than 0: \(rawSeconds ?? "")"))
-            }
-            return .success(.keepalive(session: target, seconds: seconds))
-        }
-        if first == "doctor" {
-            return words == ["doctor", "--mcp"] ? .success(.doctorMCP) : .failure(Failure(message: "Usage: cra [--json] doctor --mcp"))
         }
         guard let schema = schema(first) else { return .failure(unknown(first)) }
         var rest = Array(words.dropFirst())
         let properties = schema["properties"] as? [String: [String: Any]] ?? [:]
         var arguments: [String: Any] = [:]
         // `-`: one JSON object on stdin, for long text and JSON a shell would mangle.
-        if rest == ["-"] {
+        let fromStdin = rest == ["-"]
+        if fromStdin {
             guard let input = stdin(), !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 return .failure(Failure(message: "No arguments on stdin. `-` reads one JSON object: echo '{\"tabId\": \"…\"}' | cra \(first) -"))
             }
             rest = [input.trimmingCharacters(in: .whitespacesAndNewlines)]
         }
-        if rest.count == 1, rest[0].hasPrefix("{") {
+        if fromStdin || (rest.count == 1 && rest[0].hasPrefix("{")) {
             guard let object = try? JSONSerialization.jsonObject(with: Data(rest[0].utf8)) as? [String: Any] else {
                 return .failure(Failure(message: "The arguments aren't a JSON object."))
+            }
+            for key in object.keys.sorted() {
+                guard let property = properties[key] else {
+                    let guess = nearest(key, among: Array(properties.keys)).map { " Did you mean \($0)?" } ?? ""
+                    return .failure(Failure(message: "\(first) has no argument \(key).\(guess)\n\n" + usage(first)))
+                }
+                let type = property["type"] as? String ?? "string"
+                guard matchesJSONType(object[key]!, as: type) else {
+                    return .failure(Failure(message: "\(key) must be \(article(type, json: true))."))
+                }
             }
             arguments = object
         } else {
@@ -261,7 +363,7 @@ public enum MCPCommandLine {
               let json = String(data: data, encoding: .utf8) else {
             return .failure(Failure(message: "The arguments can't be sent."))
         }
-        // Cra reads at most messageLimit a line and would end the connection: say so here, where nothing has run.
+        // Cra rejects lines over messageLimit with an error rather than running them: say so here, where nothing has run.
         guard data.count <= MCPProtocol.messageLimit - 1024 else {
             return .failure(Failure(message: "The arguments are over 1 MB, more than Cra takes in one call. Send long text in parts."))
         }
@@ -312,13 +414,13 @@ public enum MCPCommandLine {
         return ["/bin", "/usr/bin"].contains(folder) && ["sh", "bash", "zsh", "dash", "ksh", "tcsh", "csh", "env", "login"].contains(name)
     }
 
-    /// What to print for the reply, and whether the command failed (exit status 1).
-    public static func output(for line: Data, command: Command, json: Bool = false) -> (outputs: [Output], failed: Bool) {
+    /// What to print for the reply, whether the command failed (exit status 1), and any canonical JSON `structuredContent`.
+    public static func output(for line: Data, command: Command, json: Bool = false) -> (outputs: [Output], failed: Bool, structuredContent: String?) {
         guard let reply = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] else {
-            return ([.text("Cra sent an answer that isn't JSON.")], true)
+            return ([.text("Cra sent an answer that isn't JSON.")], true, nil)
         }
         if let error = reply["error"] as? [String: Any] {
-            return ([.text(error["message"] as? String ?? "Cra refused the request.")], true)
+            return ([.text(error["message"] as? String ?? "Cra refused the request.")], true, nil)
         }
         let result = reply["result"] as? [String: Any] ?? [:]
         if command == .tools {
@@ -329,13 +431,13 @@ public enum MCPCommandLine {
                     return ["name": name, "description": tool["description"] as? String ?? ""]
                 }
                 let data = (try? JSONSerialization.data(withJSONObject: list, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data("[]".utf8)
-                return ([.text(String(decoding: data, as: UTF8.self))], false)
+                return ([.text(String(decoding: data, as: UTF8.self))], false, nil)
             }
             let lines = tools.compactMap { tool -> String? in
                 guard let name = tool["name"] as? String else { return nil }
                 return name + "\n    " + firstSentence(tool["description"] as? String ?? "")
             }
-            return ([.text(lines.joined(separator: "\n"))], false)
+            return ([.text(lines.joined(separator: "\n"))], false, nil)
         }
         var outputs: [Output] = []
         for item in result["content"] as? [[String: Any]] ?? [] {
@@ -347,11 +449,83 @@ public enum MCPCommandLine {
             default: continue
             }
         }
-        return (outputs, result["isError"] as? Bool == true)
+        let failed = result["isError"] as? Bool == true
+        let structuredObject = (result["structuredContent"] as? [String: Any]).flatMap { $0.isEmpty ? nil : $0 }
+        let structuredContent = structuredObject.flatMap(canonicalJSON)
+        if json, let notices = structuredObject?["notices"] as? [String], !notices.isEmpty {
+            for notice in notices.reversed() {
+                guard outputs.last == .text(notice) else { break }
+                outputs.removeLast()
+            }
+        }
+        if !json, failed, let structuredObject {
+            for line in structuredDiagnostics(from: structuredObject, includeInput: outputs.isEmpty) {
+                outputs.append(.text(line))
+            }
+        }
+        return (outputs, failed, structuredContent)
     }
 
-    /// One tool's arguments, from the schema this Cra was built with.
+    private static func canonicalJSON(_ object: Any) -> String? {
+        guard JSONSerialization.isValidJSONObject(object),
+              let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes]) else {
+            return nil
+        }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    private static func formatDiagnosticValue(_ value: Any) -> String {
+        if let string = value as? String { return string }
+        if let number = value as? NSNumber {
+            if CFGetTypeID(number) == CFBooleanGetTypeID() { return number.boolValue ? "true" : "false" }
+            return number.stringValue
+        }
+        return canonicalJSON(value) ?? String(describing: value)
+    }
+
+    private static func structuredDiagnostics(from structured: [String: Any], depth: Int = 0, includeInput: Bool = true) -> [String] {
+        var lines: [String] = []
+        if let blocker = structured["blocker"], !(blocker is NSNull) {
+            lines.append("blocker: \(formatDiagnosticValue(blocker))")
+        }
+        if let wait = structured["wait"] as? [String: Any], let unmet = wait["unmet"], !(unmet is NSNull) {
+            lines.append("wait.unmet: \(formatDiagnosticValue(unmet))")
+        }
+        if includeInput, let input = structured["input"], !(input is NSNull) {
+            lines.append("input: \(formatDiagnosticValue(input))")
+        }
+        if depth < 2, let steps = structured["steps"] as? [[String: Any]] {
+            for (index, step) in steps.enumerated() {
+                let status = step["status"] as? String ?? ""
+                let nested = (step["structuredContent"] as? [String: Any]).flatMap { $0.isEmpty ? nil : $0 }
+                let notableStatus = status != "succeeded" && status != "not_run" && !status.isEmpty
+                let number = (step["step"] as? NSNumber)?.intValue ?? (index + 1)
+                let tool = step["tool"] as? String ?? "step"
+                let header = status.isEmpty ? "step \(number) (\(tool))" : "step \(number) (\(tool)) \(status)"
+                if notableStatus {
+                    if let nested {
+                        let details = structuredDiagnostics(from: nested, depth: depth + 1, includeInput: true)
+                        let detailText = details.isEmpty ? (canonicalJSON(nested) ?? formatDiagnosticValue(nested)) : details.joined(separator: "; ")
+                        lines.append("\(header): \(detailText)")
+                    } else {
+                        lines.append(header)
+                    }
+                } else if let nested {
+                    let details = structuredDiagnostics(from: nested, depth: depth + 1, includeInput: false)
+                    if !details.isEmpty {
+                        lines.append("\(header): \(details.joined(separator: "; "))")
+                    }
+                }
+            }
+        }
+        return lines
+    }
+
+    /// One built-in subcommand's usage or one tool's arguments, from the schema this Cra was built with.
     public static func usage(_ name: String) -> String {
+        if let sub = subcommand(name) {
+            return "\(sub.usage)\n  \(sub.description)"
+        }
         guard let schema = schema(name), let tool = MCPProtocol.tools.first(where: { $0["name"] as? String == name }) else { return "" }
         let properties = schema["properties"] as? [String: [String: Any]] ?? [:]
         let required = Set(schema["required"] as? [String] ?? [])
@@ -369,7 +543,7 @@ public enum MCPCommandLine {
     }
 
     private static func unknown(_ name: String) -> Failure {
-        let names = MCPProtocol.tools.compactMap { $0["name"] as? String } + ["tools", "help", "schema", "doctor", "sessions", "close", "keepalive", "skill", "install"]
+        let names = MCPProtocol.tools.compactMap { $0["name"] as? String } + subcommands.map(\.name)
         let guess = nearest(name, among: names).map { " Did you mean \($0)?" } ?? ""
         return Failure(message: "Cra has no tool \(name).\(guess) `cra tools` lists them.")
     }
@@ -398,7 +572,7 @@ public enum MCPCommandLine {
     static func typed(_ value: String, as type: String) -> Any? {
         switch type {
         case "integer": return Int(value)
-        case "number": return Double(value)
+        case "number": return Double(value).flatMap { $0.isFinite ? $0 : nil }
         case "boolean":
             switch value.lowercased() {
             case "true", "yes", "1": return true
@@ -413,12 +587,34 @@ public enum MCPCommandLine {
         }
     }
 
-    private static func article(_ type: String) -> String {
+    /// Whether a value parsed by `JSONSerialization` matches the schema's JSON type.
+    /// `CFBooleanGetTypeID()` separates JSON booleans from numbers, which Foundation both bridges to `NSNumber`.
+    static func matchesJSONType(_ value: Any, as type: String) -> Bool {
+        switch type {
+        case "boolean":
+            guard let number = value as? NSNumber else { return false }
+            return CFGetTypeID(number) == CFBooleanGetTypeID()
+        case "integer":
+            guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return false }
+            return Int(exactly: number) != nil
+        case "number":
+            guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return false }
+            return number.doubleValue.isFinite
+        case "array":
+            return value is [Any]
+        case "object":
+            return value is [String: Any]
+        default:
+            return value is String
+        }
+    }
+
+    private static func article(_ type: String, json: Bool = false) -> String {
         switch type {
         case "integer": return "a whole number"
         case "number": return "a number"
         case "boolean": return "true or false"
-        case "array": return "a JSON array or a comma-separated list"
+        case "array": return json ? "a JSON array" : "a JSON array or a comma-separated list"
         case "object": return "a JSON object"
         default: return "text"
         }
@@ -431,9 +627,9 @@ public enum MCPCommandLine {
 
     // MARK: --json
 
-    /// The answer as one JSON object: `{"ok": true, "result", "images"}` (result parsed when the tool's text is JSON)
-    /// or `{"ok": false, "code", "error"}`, code one of failed, usage, unreachable.
-    public static func json(printed: [Printed], exit: Exit) -> String {
+    /// The answer as one JSON object: `{"ok": true, "result", "images", "structuredContent"}` (result parsed when the
+    /// tool's text is JSON) or `{"ok": false, "code", "error", "structuredContent"}`, code one of failed, usage, unreachable.
+    public static func json(printed: [Printed], exit: Exit, structuredContent: String? = nil) -> String {
         var texts: [String] = [], files: [String] = []
         for piece in printed {
             switch piece {
@@ -445,10 +641,14 @@ public enum MCPCommandLine {
         let text = texts.joined(separator: "\n")
         if exit == .ok {
             object["result"] = texts.count == 1 ? ((try? JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed])) ?? text) : text
-            if !files.isEmpty { object["images"] = files }
         } else {
             object["code"] = ["failed", "failed", "usage", "unreachable"][Int(exit.rawValue)]
             object["error"] = text
+        }
+        if !files.isEmpty { object["images"] = files }
+        if let structuredContent,
+           let parsed = try? JSONSerialization.jsonObject(with: Data(structuredContent.utf8)) {
+            object["structuredContent"] = parsed
         }
         let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data("{}".utf8)
         // JSONSerialization escapes C0 but leaves DEL and C1 (U+009B is a terminal's CSI) raw: escape them too.
@@ -476,6 +676,13 @@ public enum MCPCommandLine {
     }
 
     // MARK: Doctor
+
+    /// What `cra doctor --mcp` prints for a passive preflight report, preserving structured fields on `--json` failure.
+    public static func doctorOutput(for report: Doctor.Report, json: Bool) -> (printed: [Printed], structuredContent: String?) {
+        guard json else { return ([.text(report.text())], nil) }
+        if report.exit == .ok { return ([.text(report.json())], nil) }
+        return ([.text(report.errorMessage())], report.json())
+    }
 
     /// Passive local MCP preflight (`cra doctor --mcp` / `cra --json doctor --mcp`).
     /// Uses filesystem, saved-setting, and running-copy clues only: never connects to the socket
@@ -535,7 +742,7 @@ public enum MCPCommandLine {
                 return Report(
                     status: "permission_denied", exit: .unreachable,
                     summary: reason,
-                    next: "Ensure the data folder is a real directory owned by your user (not group/world writable, e.g. chmod 0700) and mcp.sock is owned by you (mode 0600).")
+                    next: "Ensure the data folder is a real directory owned by your user (not group/world writable, e.g. chmod 0700) and mcp.sock / mcp.sock.lock are owned by you (mode 0600).")
             case .invalidEndpoint(let kind):
                 return Report(
                     status: "invalid_endpoint", exit: .unreachable,
@@ -625,8 +832,8 @@ public enum MCPCommandLine {
 
         `\(c)` runs one of Cra's agent tools against the user's running Cra and prints the answer: JSON text, or the path
         of a saved image. `\(c) tools` lists the tools, `\(c) help <tool>` shows a tool's arguments and
-        `\(c) schema <tool>` its full JSON schema. Arguments are
-        `name=value` words (numbers, true/false and JSON arrays are typed for you) or one JSON object.
+        `\(c) schema <tool>` its full JSON schema. Arguments are `name=value` words (numbers, true/false, JSON/comma arrays,
+        JSON objects) or one JSON object.
 
         ## A task
 
@@ -646,26 +853,28 @@ public enum MCPCommandLine {
 
         - `tab_open` prints the `tabId` every page tool takes. `tabs_list` lists the user's tabs; the one they're looking
           at is `active`. `tabs_search query=mail` finds one.
-        - `page_snapshot` gives refs (`e12`) to click, type and fill. Each action prints what changed, so another
-          snapshot is rarely needed.
+        - `page_snapshot` gives refs (`e12`) to click, type and fill; narrow big pages with `viewport=true`, `compact=true`,
+          `maxElements`, or `rootRef`. Each action prints what changed, so another snapshot is rarely needed.
         - Several steps in one command:
 
         ```sh
         \(c) page_batch '{"tabId": "<id>", "steps": [{"tool": "page_fill", "arguments": {"ref": "e7", "text": "ana@example.com"}}, {"tool": "page_press", "arguments": {"key": "Enter"}}]}'
         ```
 
-        - A page's JavaScript dialog (alert, confirm, prompt) stops the page tools on that tab until answered:
-          `\(c) page_dialog tabId=<id> action=accept` (or `action=dismiss`, `promptText=...`).
+        - A page's JavaScript dialog (alert, confirm, prompt) stops page tools on that tab until answered:
+          `\(c) page_dialog tabId=<id> action=accept` (or `action=dismiss`, `promptText=...`). Native prompts (`permission`,
+          `bubble`, `external_app`) report read-only as `blocker` in `tabs_list` and action replies; `page_dialog` doesn't
+          handle them.
         - Long text or JSON the shell would mangle goes on stdin: `\(c) page_fill -` reads one JSON object.
         - `tab_open windowless=true` makes a hidden page outside the sidebar (needed for `page_download`).
-        - `page_console` and `page_network` show what the page logged and loaded.
+        - `page_console` and `page_network` show logs and requests; `page_mock` stubs or fails loopback HTTP(S) (`localhost`,
+          `127.0.0.1`, `::1`) when Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages is on.
 
         ## Sessions
 
-        Commands run one after another share a session for 30 seconds after each (override with `--keep S` or
-        `CRA_SESSION_KEEP`, up to 1800 seconds; `0` ends it immediately): the windowless pages, split panes and
-        console logs they started stay. Give independent work its own session, list with `sessions`, extend with
-        `keepalive`, or end an idle kept session with `close`:
+        Commands share a session for 30 s after each (`--keep S` or `CRA_SESSION_KEEP`, max 1800 s; `0` ends now),
+        keeping windowless pages, split panes and console logs. Isolate work with `--session`, or manage via `sessions`,
+        `keepalive` and `close`:
 
         ```sh
         \(c) --session research --keep 300 tab_open url=https://example.com windowless=true
@@ -676,9 +885,9 @@ public enum MCPCommandLine {
 
         ## Answers
 
-        - Exit 0: done, the answer on stdout. 1: the tool failed or Cra refused (the reason on stderr). 2: a mistake in
-          the command. 3: Cra isn't reachable: ask the user to open Cra and turn on Settings ▸ AI ▸ Agents ▸ Allow local
-          agents to control Cra.
+        - Exit 0: done (stdout). 1: tool failed or Cra refused (stderr). 2: bad command. 3: Cra unreachable (`\(c) doctor --mcp`
+          runs passive preflight without opening Cra) - ask the user to open Cra and turn on Settings ▸ AI ▸ Agents ▸ Allow
+          local agents to control Cra.
         - The first command asks the user to allow it in Cra and waits up to 90 seconds for their answer. If it then
           fails with "Cra is asking the user to allow", tell the user and run it again once they have.
         - `\(c) --json <tool> ...` prints one JSON object: `{"ok": true, "result": ..., "images": [...]}` or
@@ -692,7 +901,7 @@ public enum MCPCommandLine {
         """
     }
 
-    /// Full JSON schema (`name`, `description`, `inputSchema`) for one tool in `MCPProtocol.tools`.
+    /// Full JSON schema (`name`, `description`, `inputSchema`, `annotations`) for one tool in `MCPProtocol.tools`.
     public static func schemaText(for name: String, pretty: Bool = false) -> String {
         guard let tool = MCPProtocol.tools.first(where: { $0["name"] as? String == name }) else { return "{}" }
         let options: JSONSerialization.WritingOptions = pretty
@@ -780,5 +989,27 @@ public enum MCPCommandLine {
         }
         words.append(((parts.last ?? "") as NSString).deletingPathExtension)
         return words
+    }
+
+    // MARK: Bridge launch (`Cra --mcp <socket-path>`)
+
+    /// How `main.swift` handles `--mcp` launch arguments (`CommandLine.arguments`).
+    public enum BridgeLaunch: Equatable, Sendable {
+        /// Not a `--mcp` invocation; continue normal startup.
+        case notBridge
+        /// Valid `Cra --mcp <socket-path>`; connect the stdio bridge to that socket.
+        case connect(socketPath: String)
+        /// Malformed `--mcp` invocation (missing, empty, or extra arguments); print usage and exit 2.
+        case usage(String)
+    }
+
+    public static let bridgeUsage = "Usage: Cra --mcp <socket-path>"
+
+    /// Inspects `CommandLine.arguments` for `Cra --mcp`: rejects missing, empty, or extra arguments
+    /// instead of falling through to launch the desktop GUI.
+    public static func bridgeLaunch(arguments: [String]) -> BridgeLaunch {
+        guard arguments.count >= 2, arguments[1] == "--mcp" else { return .notBridge }
+        guard arguments.count == 3, !arguments[2].isEmpty else { return .usage(bridgeUsage) }
+        return .connect(socketPath: arguments[2])
     }
 }

@@ -139,6 +139,7 @@ enum TidyDownloadsServiceTests {
         try await replacementDuringEligibility(root)
         try await replacementDuringInference(root)
         try await destinationCallbackOwnership(root)
+        try await extensionFoldersAreMade(root)
         await savePanelGoesOnTheLittleWindow()
         try await replacementBeforeSnapshot(root)
         try await missingSnapshotCanRetry(root)
@@ -170,7 +171,7 @@ enum TidyDownloadsServiceTests {
         try await storeLifetime(root)
         stalledDownloadTimeLeft()
         quietRowKeepsAddress()
-        print("Tidy Downloads lifecycle/filesystem/undo: 33 cases passed")
+        print("Tidy Downloads lifecycle/filesystem/undo: 34 cases passed")
     }
 
     // promise: #1948
@@ -324,7 +325,7 @@ enum TidyDownloadsServiceTests {
         let f = try DownloadFixture(root), path = try f.file(), old = f.finish(path: path)
         await f.model.waitForRequests()
         // The exact production boundary both save-panel handlers use releases the destination
-        // only after retirement/barrier. CEF performs its own approved replacement afterward.
+        // only after retirement/barrier. Chromium performs its own approved replacement afterward.
         let chosen: URL? = await withCheckedContinuation { continuation in
             DownloadDestinations.prepare(URL(fileURLWithPath: path), replacing: false, service: f.service) { continuation.resume(returning: $0) }
         }
@@ -340,6 +341,33 @@ enum TidyDownloadsServiceTests {
             DownloadDestinations.prepare(nil, replacing: true, service: f.service) { continuation.resume(returning: $0) }
         }
         precondition(cancelled == nil, "cancelling a destination must not release a writer")
+    }
+
+    /// GitHub #1982: an extension's chrome.downloads.download({ filename: "Pins/Board/01.jpg" }) is saved in those
+    /// folders below the download folder, made for it, as in Chrome and Arc. A folder that can't be made (a file has its
+    /// name) leaves the file in the download folder, as before.
+    // promise: #1982
+    private static func extensionFoldersAreMade(_ root: URL) async throws {
+        let downloads = root.appendingPathComponent("extension-downloads", isDirectory: true)
+        try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
+        let saved = ProcessInfo.processInfo.environment["CRA_TEST_DOWNLOADS_DIR"]
+        setenv("CRA_TEST_DOWNLOADS_DIR", downloads.path, 1)
+        defer { if let saved { setenv("CRA_TEST_DOWNLOADS_DIR", saved, 1) } else { unsetenv("CRA_TEST_DOWNLOADS_DIR") } }
+        func destination(_ name: String) async -> URL? {
+            await withCheckedContinuation { continuation in
+                DownloadDestinations.destination(profilePath: nil, suggestedName: name) { continuation.resume(returning: $0) }
+            }
+        }
+        let pin = await destination("Pins/Board 2026/01.jpg")
+        precondition(pin?.path == downloads.appendingPathComponent("Pins/Board 2026/01.jpg").path, "saved in the extension's folders (#1982): \(pin?.path ?? "nil")")
+        var dir: ObjCBool = false
+        precondition(FileManager.default.fileExists(atPath: downloads.appendingPathComponent("Pins/Board 2026").path, isDirectory: &dir) && dir.boolValue,
+                     "and the folders are made (#1982)")
+        try Data().write(to: downloads.appendingPathComponent("Blocked"))
+        let blocked = await destination("Blocked/02.jpg")
+        precondition(blocked?.path == downloads.appendingPathComponent("02.jpg").path, "a folder that can't be made leaves it in the download folder: \(blocked?.path ?? "nil")")
+        let plain = await destination("report.pdf")
+        precondition(plain?.path == downloads.appendingPathComponent("report.pdf").path, "a plain name is saved as before")
     }
 
     private static func replacementBeforeSnapshot(_ root: URL) async throws {

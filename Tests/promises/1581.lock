@@ -1,0 +1,8 @@
+#1581  Packages/CraCore/Tests/CraCoreTests/ArcThemeImportTests.swift::vibrantLightGradient  4e5c1bbe2753
+#1581  Packages/CraCore/Tests/CraCoreTests/ArcThreeColourTests.swift::anImportFromBeforeStillFindsItsDots  993858e6a1a5
+#1581  Packages/CraCore/Tests/CraCoreTests/ArcThreeColourTests.swift::importKeepsTheThirdColour  c12f512dfda0
+#1581  Packages/CraCore/Tests/CraCoreTests/ArcThreeColourTests.swift::overASeeThroughBaseTheOverlayKeepsItsShare  30cfa988a5d4
+#1581  Packages/CraCore/Tests/CraCoreTests/ArcThreeColourTests.swift::theOverlayFitsArcsPixels  1fe427c58237
+#1581  Packages/CraCore/Tests/CraCoreTests/ArcThreeColourTests.swift::theOverlayIsClearAtTheTopAndStrongestAtTheBottom  aa3f586b0ee1
+#1581  Packages/CraCore/Tests/CraCoreTests/ArcThreeColourTests.swift::threeColoursAreABaseAndAnOverlay  dd155cf5ff95
+#1581  Tests/Scenarios/space-three-colours-overlay.scenario  712bd4b99a1f

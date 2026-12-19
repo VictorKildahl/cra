@@ -1,0 +1,27 @@
+# promise: #1979
+# Right-clicking a Little Window while the main browser window has the keys must make the Little
+# Window's page Chrome's active tab before Chromium opens its page menu and runs Reload (IDC_RELOAD).
+# Before #1979, Chrome's TabStripModel still had the main window's tab active (active=main2), so
+# choosing Reload in the Little Window's context menu reloaded the main window instead.
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"defaultLinkDestination":{"littleWindow":{}}}
+budget rss=1100 stalls50=40
+extension ${FIXTURES}/TabsQueryExtension
+cra://open?url=${ORIGIN}/extension-context.html?n=main
+wait 2
+cra://debug?externalURL=${ORIGIN}/extension-context.html?n=little
+wait 3
+# Open another tab in the main browser window so the main window has Chrome's active tab while
+# the Little Window stays open.
+cra://open?url=${ORIGIN}/extension-context.html?n=main2
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"checkExtensionContext('main-key')","awaitPromise":true,"returnByValue":true}
+expect-log "value":"main-key .*page=main2 active=main2"
+# Right-click the Little Window's page through its window event queue: Chrome's active tab must move
+# to the Little Window before the page menu runs Reload.
+cra://debug?menuShown=next
+expect-log Cra menu shown: waiting
+cra://debug?clickAt=200,200&target=little&button=right
+expect-log Cra menu shown: .*Reload
+cra://debug?cdp=Runtime.evaluate&params={"expression":"checkExtensionContext('little-menu')","awaitPromise":true,"returnByValue":true}
+expect-log "value":"little-menu .*active=little"
+reject-log fault:

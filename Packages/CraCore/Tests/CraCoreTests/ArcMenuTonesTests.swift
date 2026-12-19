@@ -2,15 +2,19 @@ import CraCore
 import Testing
 
 /// Arc 1.172.1's sidebar + menu, measured live 9 Nov 2026 (offline Arc, sRGB window captures) on a gold
-/// space (primaries shadedDark #6F5600, midTone #E9B300, tintedLight #FCEDBC) and on Arc's default theme
+/// space (#F8D558: primaries shadedDark #6F5600, midTone #E9B300, tintedLight #FCEDBC in hex, whose blue Arc keeps
+/// below sRGB, as built here) and on Arc's default theme
 /// (shadedDark #212AFB, shaded #3139FB, midTone #8489FB, tintedLight #ECEDFE).
 struct ArcMenuTonesTests {
     static func rgb(_ hex: Int) -> RGB { RGB(Double(hex >> 16 & 0xff) / 255, Double(hex >> 8 & 0xff) / 255, Double(hex & 0xff) / 255) }
+    /// Channel gap as the screen shows it: a channel below sRGB (the gold's blue) shows as 0.
     static func gap(_ a: RGB, _ b: (Int, Int, Int)) -> Int {
-        [abs(Int((a.r * 255).rounded()) - b.0), abs(Int((a.g * 255).rounded()) - b.1), abs(Int((a.b * 255).rounded()) - b.2)].max()!
+        func c(_ v: Double) -> Int { Int((max(0, v) * 255).rounded()) }
+        return [abs(c(a.r) - b.0), abs(c(a.g) - b.1), abs(c(a.b) - b.2)].max()!
     }
 
-    static let gold = ArcMenuTones(shadedDark: rgb(0x6F5600), shaded: rgb(0xE9B300), midTone: rgb(0xE9B300), tintedLight: rgb(0xFCEDBC))
+    static let gold = ArcMenuTones(shadedDark: RGB(0.4369, 0.3362, -0.0802), shaded: RGB(0.9136, 0.7032, -0.2314),
+                                   midTone: RGB(0.9136, 0.7032, -0.2314), tintedLight: RGB(0.9890, 0.9306, 0.7378))
     static let arcDefault = ArcMenuTones(shadedDark: rgb(0x212AFB), shaded: rgb(0x3139FB), midTone: rgb(0x8489FB), tintedLight: rgb(0xECEDFE))
 
     @Test func fillIsTheDarkBackgroundExtraOfTheSpace() {

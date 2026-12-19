@@ -1,0 +1,5 @@
+#1971  Packages/CraCore/Tests/CraCoreTests/ArcMenuTonesTests.swift::lightShortcutsTakeTheSpacesDarkestShade  7675588693d1
+#1971  Packages/CraCore/Tests/CraCoreTests/ArcThemeDataTests.swift::focusAndHoverAreArcsStoredMixes  644924e9a95a
+#1971  Packages/CraCore/Tests/CraCoreTests/ArcThemeDataTests.swift::lightSubtitleIsWhiteMixedWithShadedDark  d1cea3ee7091
+#1971  Tests/Scenarios/arc-theme-data-focus-hover.scenario  b1815eb43203
+#1971  Tests/Scenarios/plus-menu-shortcut-light.scenario  29e95bb3e9f5

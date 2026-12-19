@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import ImageIO
 
 /// Bounded CDP calls shared by page inspection and native input. No DevTools port is opened.
@@ -13,11 +13,14 @@ final class MCPCDP {
     }
     let browser: CraBrowser
     let canContinue: () -> Bool
+    /// Back-reference to the owning `MCPPage` so isolated worlds persist across CLI calls instead of
+    /// paying `Page.createIsolatedWorld` on every command.
+    weak var page: MCPPage?
     /// Where the page's site notes are for the agent (MCPNotesLocation): the tab's profile decides, given by MCPServer;
     /// nil for a clean tab, which has none (#1362).
     var notesPlace: (String) -> MCPNotesLocation? = { _ in .shared }
-    init(_ browser: CraBrowser, canContinue: @escaping () -> Bool) {
-        self.browser = browser; self.canContinue = canContinue
+    init(_ browser: CraBrowser, page: MCPPage? = nil, canContinue: @escaping () -> Bool) {
+        self.browser = browser; self.page = page; self.canContinue = canContinue
     }
     func check() throws {
         guard !Task.isCancelled, canContinue() else { throw Failure(message: "Operation cancelled: tab, connection or server changed.") }
@@ -81,7 +84,14 @@ final class MCPCDP {
               let data = try? JSONSerialization.data(withJSONObject: ["handle": stream]) else { return }
         browser.sendDevToolsMethod("IO.close", params: String(decoding: data, as: UTF8.self)) { _, _ in }
     }
-    private var cachedWorld: (frameID: String, loaderID: String, contextID: Int)?
+    private var localWorldCache = MCPIsolatedWorldCache()
+    private var worldCache: MCPIsolatedWorldCache {
+        get { page?.worldCache ?? localWorldCache }
+        set {
+            localWorldCache = newValue
+            page?.worldCache = newValue
+        }
+    }
     func frame() async throws -> [String: Any] {
         let tree = try await call("Page.getFrameTree")
         guard let tree = tree["frameTree"] as? [String: Any], var frame = tree["frame"] as? [String: Any] else {
@@ -99,19 +109,19 @@ final class MCPCDP {
         else { frame = try await self.frame() }
         let frameID = frame["id"] as? String ?? ""
         let loaderID = frame["loaderId"] as? String ?? ""
-        if let cached = cachedWorld, !frameID.isEmpty, !loaderID.isEmpty,
-           cached.frameID == frameID, cached.loaderID == loaderID {
-            return cached.contextID
+        if !frameID.isEmpty, !loaderID.isEmpty,
+           let cached = worldCache.contextID(frameID: frameID, loaderID: loaderID) {
+            return cached
         }
         let world = try await call("Page.createIsolatedWorld", ["frameId": frameID, "worldName": "cra-mcp-input"])
         guard let context = world["executionContextId"] as? Int else { throw Failure(message: "Inspection context unavailable.") }
         if !frameID.isEmpty, !loaderID.isEmpty {
-            cachedWorld = (frameID, loaderID, context)
+            worldCache.store(frameID: frameID, loaderID: loaderID, contextID: context)
         }
         return context
     }
     func inspect(_ expression: String, frame existingFrame: [String: Any]? = nil) async throws -> Any {
-        let usedCache = cachedWorld != nil
+        let usedCache = worldCache.current != nil
         let context = try await self.context(for: existingFrame)
         do {
             let response = try await call("Runtime.evaluate", ["expression": expression, "contextId": context, "returnByValue": true, "timeout": 1000])
@@ -120,14 +130,28 @@ final class MCPCDP {
             }
             return value
         } catch let failure as Failure where usedCache && failure.dialog == nil &&
-            (failure.message.contains("Cannot find context") || failure.message.contains("Execution context was destroyed")) {
-            cachedWorld = nil
+            worldCache.invalidateIfStaleContextError(failure.message) {
             let freshContext = try await self.context(for: existingFrame)
             let response = try await call("Runtime.evaluate", ["expression": expression, "contextId": freshContext, "returnByValue": true, "timeout": 1000])
             guard let result = response["result"] as? [String: Any], let value = result["value"] else {
                 throw Failure(message: "Inspection returned no value.")
             }
             return value
+        }
+    }
+    /// Evaluates `expression` directly in the page's already-cached isolated world without a leading
+    /// `Page.getFrameTree` round-trip, returning `(value, loaderID)` on hit or nil on cache miss / stale context.
+    func inspectCached(_ expression: String) async throws -> (value: Any, loaderID: String)? {
+        guard let cached = worldCache.current else { return nil }
+        do {
+            let response = try await call("Runtime.evaluate", ["expression": expression, "contextId": cached.contextID, "returnByValue": true, "timeout": 1000])
+            guard let result = response["result"] as? [String: Any], let value = result["value"] else {
+                throw Failure(message: "Inspection returned no value.")
+            }
+            return (value, cached.loaderID)
+        } catch let failure as Failure where failure.dialog == nil &&
+            worldCache.invalidateIfStaleContextError(failure.message) {
+            return nil
         }
     }
     static func content(_ value: Any) throws -> [String: Any] {
@@ -155,6 +179,9 @@ final class MCPPage {
     var references = MCPReferences()
     var fields = MCPFieldReadback()
     var pendingNavigation: (document: String, url: String)?
+    /// Cached isolated inspection world (`cra-mcp-input`) shared across tool calls on this page.
+    /// Cleared on main-frame navigation, context destruction, and detach.
+    var worldCache = MCPIsolatedWorldCache()
     private var attached = false
     private var capturingConsole = false
     private var console = MCPConsoleLog()
@@ -306,6 +333,7 @@ final class MCPPage {
 
     func detach() {
         downloadObservation = nil
+        worldCache.invalidate()
         guard attached else { return }
         attached = false
         browser.agentFocus.attached = false
@@ -391,15 +419,20 @@ final class MCPPage {
         case "Log.entryAdded" where capturingConsole:
             guard let object = Self.json(params) else { return }
             releaseObjects(console.recordLogEntry(object))
-        case "Runtime.executionContextsCleared" where capturingConsole:
-            console.didNavigate()
-        case "Runtime.executionContextDestroyed" where capturingConsole:
-            guard let object = Self.json(params), let ctxID = object["executionContextId"] as? Int else { return }
-            console.executionContextDestroyed(ctxID)
+        case "Runtime.executionContextsCleared":
+            worldCache.didClearExecutionContexts()
+            if capturingConsole { console.didNavigate() }
+        case "Runtime.executionContextDestroyed":
+            if let object = Self.json(params), let ctxID = object["executionContextId"] as? Int {
+                worldCache.didDestroyExecutionContext(ctxID)
+                if capturingConsole { console.executionContextDestroyed(ctxID) }
+            }
         case "Page.frameNavigated":
             guard let object = Self.json(params),
-                  let frame = object["frame"] as? [String: Any],
-                  frame["parentId"] == nil || frame["parentId"] is NSNull else { return }
+                  let frame = object["frame"] as? [String: Any] else { return }
+            let isMainFrame = frame["parentId"] == nil || frame["parentId"] is NSNull
+            worldCache.didNavigateFrame(isMainFrame: isMainFrame)
+            guard isMainFrame else { return }
             Self.blockerStore.didNavigate(for: id, isMainFrame: true)
             if capturingConsole { console.didNavigate() }
             if networkLog.isCapturing || !networkUsers.isEmpty { networkLog.didNavigate(currentLoaderID: frame["loaderId"] as? String) }
@@ -507,40 +540,70 @@ final class MCPPage {
     /// Optionally crops `crop` (in `viewportSize` CSS coordinates) and scales `image` to `size` pixels
     /// (or keeps native cropped pixel dimensions when `size` is nil), encoding as JPEG or PNG so
     /// viewport and in-viewport element captures avoid CDP `clip` (#1180).
-    static func encode(_ image: Data, size: CGSize?, format: MCPScreenshot.Format, crop: CGRect? = nil, viewportSize: CGSize? = nil) -> Data? {
+    nonisolated static func encode(_ image: Data, size: CGSize?, format: MCPScreenshot.Format, crop: CGRect? = nil, viewportSize: CGSize? = nil) -> Data? {
         if let size {
             guard Int(size.width) > 0, Int(size.height) > 0 else { return nil }
         }
-        guard let source = CGImageSourceCreateWithData(image as CFData, nil),
-              var picture = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
-        if let crop, let viewportSize, viewportSize.width > 0, viewportSize.height > 0 {
-            let sx = Double(picture.width) / Double(viewportSize.width)
-            let sy = Double(picture.height) / Double(viewportSize.height)
-            let bounds = CGRect(x: 0, y: 0, width: picture.width, height: picture.height)
-            let pixelCrop = CGRect(
-                x: (Double(crop.minX) * sx).rounded(),
-                y: (Double(crop.minY) * sy).rounded(),
-                width: max(1, (Double(crop.width) * sx).rounded()),
-                height: max(1, (Double(crop.height) * sy).rounded())
-            ).intersection(bounds)
-            guard !pixelCrop.isNull, pixelCrop.width >= 1, pixelCrop.height >= 1,
-                  let cropped = picture.cropping(to: pixelCrop) else { return nil }
-            picture = cropped
-        }
-        let targetSize = size ?? CGSize(width: picture.width, height: picture.height)
-        let width = Int(targetSize.width), height = Int(targetSize.height)
-        guard width > 0, height > 0 else { return nil }
+        guard let source = CGImageSourceCreateWithData(image as CFData, nil) else { return nil }
         let finalImage: CGImage
-        if picture.width == width && picture.height == height {
-            finalImage = picture
+        if crop == nil, let size {
+            let width = Int(size.width), height = Int(size.height)
+            guard width > 0, height > 0 else { return nil }
+            // ImageIO's thumbnail path uses DCT-domain JPEG downscaling when scaling down, avoiding a full-res
+            // bitmap decode + software resample on Retina viewports.
+            let maxPixel = max(width, height)
+            let thumbOptions: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixel,
+            ]
+            if let thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbOptions as CFDictionary),
+               thumb.width == width && thumb.height == height {
+                finalImage = thumb
+            } else {
+                guard let picture = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+                if picture.width == width && picture.height == height {
+                    finalImage = picture
+                } else {
+                    guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+                          let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                                  space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+                    context.interpolationQuality = .medium
+                    context.draw(picture, in: CGRect(origin: .zero, size: CGSize(width: width, height: height)))
+                    guard let drawn = context.makeImage() else { return nil }
+                    finalImage = drawn
+                }
+            }
         } else {
-            guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-                  let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                          space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
-            context.interpolationQuality = .high
-            context.draw(picture, in: CGRect(origin: .zero, size: CGSize(width: width, height: height)))
-            guard let drawn = context.makeImage() else { return nil }
-            finalImage = drawn
+            guard var picture = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+            if let crop, let viewportSize, viewportSize.width > 0, viewportSize.height > 0 {
+                let sx = Double(picture.width) / Double(viewportSize.width)
+                let sy = Double(picture.height) / Double(viewportSize.height)
+                let bounds = CGRect(x: 0, y: 0, width: picture.width, height: picture.height)
+                let pixelCrop = CGRect(
+                    x: (Double(crop.minX) * sx).rounded(),
+                    y: (Double(crop.minY) * sy).rounded(),
+                    width: max(1, (Double(crop.width) * sx).rounded()),
+                    height: max(1, (Double(crop.height) * sy).rounded())
+                ).intersection(bounds)
+                guard !pixelCrop.isNull, pixelCrop.width >= 1, pixelCrop.height >= 1,
+                      let cropped = picture.cropping(to: pixelCrop) else { return nil }
+                picture = cropped
+            }
+            let targetSize = size ?? CGSize(width: picture.width, height: picture.height)
+            let width = Int(targetSize.width), height = Int(targetSize.height)
+            guard width > 0, height > 0 else { return nil }
+            if picture.width == width && picture.height == height {
+                finalImage = picture
+            } else {
+                guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+                      let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+                context.interpolationQuality = .medium
+                context.draw(picture, in: CGRect(origin: .zero, size: CGSize(width: width, height: height)))
+                guard let drawn = context.makeImage() else { return nil }
+                finalImage = drawn
+            }
         }
         let out = NSMutableData()
         let uti: CFString = (format == .png ? "public.png" : "public.jpeg") as CFString
@@ -557,7 +620,6 @@ final class MCPPage {
         switch name {
         case "page_read":
             if let ref = arguments["ref"] as? String { return try await readField(ref, cdp: cdp) }
-            let before = try await cdp.frame()
             let offset = arguments["offset"] as? Int ?? 0
             let selector = arguments["selector"] as? String
             let selectorLiteral: String
@@ -569,7 +631,7 @@ final class MCPPage {
             } else {
                 selectorLiteral = "null"
             }
-            var value = try await cdp.inspect("""
+            let readExpression = """
             (() => {
               const cut = (s,n) => { let end=Math.min(s.length,n); if (end<s.length && /[\\uD800-\\uDBFF]/.test(s[end-1])) end--; return s.slice(0,end); };
               const selArg = \(selectorLiteral);
@@ -651,9 +713,31 @@ final class MCPPage {
                 ...(includeLinks ? {links} : {}),
                 contentTrust:'untrusted'};
             })()
-            """) as? [String: Any] ?? [:]
-            let after = try await cdp.frame()
-            guard before["loaderId"] as? String == after["loaderId"] as? String else { throw MCPCDP.Failure(message: "Document changed during read. Read again from offset zero.") }
+            """
+            var value: [String: Any]
+            let after: [String: Any]
+            if let fast = try await cdp.inspectCached(readExpression) {
+                let checked = try await cdp.frame()
+                if checked["loaderId"] as? String == fast.loaderID {
+                    value = fast.value as? [String: Any] ?? [:]
+                    after = checked
+                } else {
+                    worldCache.invalidate()
+                    value = try await cdp.inspect(readExpression, frame: checked) as? [String: Any] ?? [:]
+                    let verified = try await cdp.frame()
+                    guard checked["loaderId"] as? String == verified["loaderId"] as? String else {
+                        throw MCPCDP.Failure(message: "Document changed during read. Read again from offset zero.")
+                    }
+                    after = verified
+                }
+            } else {
+                let before = try await cdp.frame()
+                value = try await cdp.inspect(readExpression, frame: before) as? [String: Any] ?? [:]
+                after = try await cdp.frame()
+                guard before["loaderId"] as? String == after["loaderId"] as? String else {
+                    throw MCPCDP.Failure(message: "Document changed during read. Read again from offset zero.")
+                }
+            }
             if let error = value["error"] as? String { throw MCPCDP.Failure(message: error) }
             value["url"] = String((after["url"] as? String ?? browser.currentURL).prefix(4000))
             value["title"] = String(browser.currentTitle.prefix(500))
@@ -1350,34 +1434,57 @@ final class MCPPage {
                         }
                         return rawData
                     }
-                    guard let decoded = Data(base64Encoded: rawData) else {
-                        throw MCPCDP.Failure(message: "Invalid screenshot image data.")
-                    }
                     let targetSize = MCPScreenshot.ImageSize(width: plan.expectedWidth, height: plan.expectedHeight)
-                    if elementViewportCrop == nil, options.format == .png,
-                       let size = MCPScreenshot.imageSize(of: decoded, format: .png), size == targetSize {
-                        actualSize = size
-                        return rawData
-                    }
-                    guard let encoded = Self.encode(
-                        decoded,
-                        size: options.nativeResolution ? nil : CGSize(width: plan.expectedWidth, height: plan.expectedHeight),
-                        format: options.format,
-                        crop: elementViewportCrop?.crop,
-                        viewportSize: elementViewportCrop.map { CGSize(width: $0.viewport.clientWidth, height: $0.viewport.clientHeight) }
-                    ) else {
-                        throw MCPCDP.Failure(message: "Screenshot unavailable.")
-                    }
-                    if options.nativeResolution || elementViewportCrop != nil {
-                        guard let size = MCPScreenshot.imageSize(of: encoded, format: options.format) else {
-                            throw MCPCDP.Failure(message: "Invalid screenshot image data.")
+                    let cropRect = elementViewportCrop?.crop
+                    let cropViewport = elementViewportCrop.map { CGSize(width: $0.viewport.clientWidth, height: $0.viewport.clientHeight) }
+                    let targetFormat = options.format
+                    let isNative = options.nativeResolution
+                    let encodeResult = await Task.detached(priority: .userInitiated) { () -> (base64: String, actualSize: MCPScreenshot.ImageSize?, error: String?) in
+                        guard let decoded = Data(base64Encoded: rawData) else {
+                            return ("", nil, "Invalid screenshot image data.")
                         }
+                        // Zero-reencode fast path when Chromium's capture already matches target dimensions
+                        // (e.g. 1x windowless viewport) and fits inside the inline payload budget.
+                        if let size = MCPScreenshot.imageSize(of: decoded, format: targetFormat),
+                           MCPScreenshot.canPassThroughEncodedImage(
+                               hasCrop: cropRect != nil,
+                               actualSize: size,
+                               targetSize: targetSize,
+                               format: targetFormat,
+                               base64ByteCount: rawData.utf8.count
+                           ) {
+                            return (rawData, size, nil)
+                        }
+                        guard let encoded = MCPPage.encode(
+                            decoded,
+                            size: isNative ? nil : CGSize(width: targetSize.width, height: targetSize.height),
+                            format: targetFormat,
+                            crop: cropRect,
+                            viewportSize: cropViewport
+                        ) else {
+                            return ("", nil, "Screenshot unavailable.")
+                        }
+                        let encodedSize: MCPScreenshot.ImageSize?
+                        if isNative || cropRect != nil {
+                            guard let size = MCPScreenshot.imageSize(of: encoded, format: targetFormat) else {
+                                return ("", nil, "Invalid screenshot image data.")
+                            }
+                            encodedSize = size
+                        } else {
+                            encodedSize = nil
+                        }
+                        return (encoded.base64EncodedString(), encodedSize, nil)
+                    }.value
+                    if let message = encodeResult.error {
+                        throw MCPCDP.Failure(message: message)
+                    }
+                    if let size = encodeResult.actualSize {
                         if options.nativeResolution, let error = MCPScreenshot.validateNativeSize(size) {
                             throw error
                         }
                         actualSize = size
                     }
-                    return encoded.base64EncodedString()
+                    return encodeResult.base64
                 },
                 onCaptureFailure: restoreLiveView,
                 finish: { data in
@@ -1500,6 +1607,10 @@ final class MCPPage {
     /// Roles a page_snapshot with interactive=true keeps (with headings, to tell sections apart).
     private static let interactiveRoles: Set<String> = ["button", "link", "textbox", "searchbox", "combobox", "checkbox", "radio", "switch",
         "slider", "spinbutton", "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "option", "listbox", "treeitem", "heading", "Iframe"]
+    private static let skippedRoles: Set<String> = ["InlineTextBox", "generic", "none"]
+    private static let skippedChildRoles: Set<String> = ["InlineTextBox", "generic", "none", "RootWebArea"]
+    private static let keptProperties: Set<String> = ["checked", "selected", "expanded", "disabled", "focused", "required", "level"]
+    private static let nonRefRoles: Set<String> = ["StaticText", "LineBreak"]
 
     private func snapshot(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, rootRef: String? = nil, selector: String? = nil, offset: Int = 0, maxElements: Int = MCPSnapshotBudget.maxElements, compact: Bool = false, viewport: Bool = false) async throws -> [String: Any] {
         var result = try await collect(cdp, interactive: interactive, query: query, rootRef: rootRef, selector: selector, offset: offset, maxElements: maxElements, viewport: viewport)
@@ -1625,7 +1736,12 @@ final class MCPPage {
         } else {
             viewportFilter = nil
         }
-        let liveNodes = Set(trees.joined().lazy.compactMap { $0["backendDOMNodeId"] as? Int })
+        var liveNodes = Set<Int>(minimumCapacity: trees.reduce(0) { $0 + $1.count })
+        for nodes in trees {
+            for node in nodes {
+                if let backend = node["backendDOMNodeId"] as? Int { liveNodes.insert(backend) }
+            }
+        }
         references.retain(nodes: liveNodes, document: document)
         refInfo.refresh(document: document, references: references)
         let suppressedByTree = trees.map(MCPSnapshotSubtree.suppressedNodeIDs(in:))
@@ -1664,7 +1780,7 @@ final class MCPPage {
                 }
                 if let id = node["nodeId"] as? String, suppressed.contains(id) { continue }
                 let role = (node["role"] as? [String: Any])?["value"] as? String ?? ""
-                if ["InlineTextBox", "generic", "none", "RootWebArea"].contains(role) && index > 0 || ["InlineTextBox", "generic", "none"].contains(role) { continue }
+                if (index > 0 ? Self.skippedChildRoles : Self.skippedRoles).contains(role) { continue }
                 let name = (node["name"] as? [String: Any])?["value"] as? String ?? ""
                 let backend = node["backendDOMNodeId"] as? Int
                 let inViewport = viewportFilter.map { filter in
@@ -1679,10 +1795,10 @@ final class MCPPage {
                     var row: [String: Any] = ["role": role, "name": label]
                     if depth > 0 { row["frame"] = depth }
                     for property in node["properties"] as? [[String: Any]] ?? [] {
-                        if let key = property["name"] as? String, ["checked", "selected", "expanded", "disabled", "focused", "required", "level"].contains(key),
+                        if let key = property["name"] as? String, Self.keptProperties.contains(key),
                            let value = (property["value"] as? [String: Any])?["value"] { row[key] = value }
                     }
-                    if !["StaticText", "LineBreak"].contains(role), let backend, let ref = references.reference(node: backend, document: document) {
+                    if !Self.nonRefRoles.contains(role), let backend, let ref = references.reference(node: backend, document: document) {
                         row["ref"] = ref
                         refInfo.record(ref, role: role, name: label)
                     }
@@ -1784,8 +1900,16 @@ final class MCPPage {
         var pollDelayMs = 20
         while true {
             let pending = networkLog.hasPending(after: before.network)
-            let quiet = clock.now - lastNetworkEvent > .milliseconds(networkLog.hasEvents(after: before.network) ? 120 : 50)
-            let ready = (try? await cdp.inspect("document.readyState")) as? String ?? "loading"
+            let hasEvents = networkLog.hasEvents(after: before.network)
+            let quietElapsed = clock.now - lastNetworkEvent
+            let quietMs = Int(quietElapsed.components.seconds * 1000 + quietElapsed.components.attoseconds / 1_000_000_000_000_000)
+            let quiet = MCPIsolatedWorldCache.isNetworkQuiet(hasEventsAfterBaseline: hasEvents, quietMilliseconds: quietMs)
+            let ready: String
+            if let fast = try? await cdp.inspectCached("document.readyState") {
+                ready = fast.value as? String ?? "loading"
+            } else {
+                ready = (try? await cdp.inspect("document.readyState")) as? String ?? "loading"
+            }
             if !pending, quiet, ready != "loading" { break }
             if clock.now >= deadline { unsettled = true; break }
             try? await Task.sleep(for: .milliseconds(pollDelayMs))
@@ -2049,6 +2173,11 @@ final class MCPPage {
     }
 
     private func wait(_ arguments: [String: Any], cdp: MCPCDP) async throws -> [String: Any] {
+        for key in ["text", "notText", "title", "url"] {
+            if let value = arguments[key] as? String, value.isEmpty {
+                throw MCPCDP.Failure(message: "\(key) must not be empty.")
+            }
+        }
         // A failed/cancelled wait must not permanently fence subsequent inspection of this tab.
         defer { pendingNavigation = nil }
         let literal = String(decoding: try JSONSerialization.data(withJSONObject: arguments), as: UTF8.self)

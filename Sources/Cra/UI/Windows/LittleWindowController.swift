@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// Arc's Little Arc, here a "Little Window": links from other apps (and ⌥⌘N)
@@ -164,6 +164,22 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     let actions = LittleWindowActions()
     let commandBar: CommandBarController
     var browser: CraBrowser?
+    /// The page's view this window hid as Cra hid, shown again as Cra unhides (#1912).
+    private weak var pageHiddenWithApp: NSView?
+
+    /// Hides the page's view as Cra hides, so it stops drawing and its document is hidden, and shows it again as Cra
+    /// unhides; a view something else hid in between stays as it is (AppHiddenPages, #1912).
+    private func appHiddenChanged(_ hidden: Bool) {
+        if hidden {
+            guard let v = browser?.containerView, !v.isHidden,
+                  AppHiddenPages.viewHidden(appHidden: true, inOwnSpace: false) else { return }
+            v.isHidden = true
+            pageHiddenWithApp = v
+        } else if let v = pageHiddenWithApp {
+            pageHiddenWithApp = nil
+            if v === browser?.containerView { v.isHidden = false }
+        }
+    }
     var handoff: AgentHandoffSession?
     private(set) var isHandoff = false
     /// The page (a video) is in element fullscreen; the shell drops the bar for it.
@@ -337,7 +353,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     var hasPage: Bool { !currentURL.isEmpty && currentURL != "about:blank" }
 
     /// `url` nil makes a popup host: the browser adopts the next window.open
-    /// CEF hands it (see `CraBrowserDelegate.browser:popupHostForURL:`).
+    /// Chromium hands it (see `CraBrowserDelegate.browser:popupHostForURL:`).
     /// `opener` is the page a link or popup came from; `fromTab` the tab a Peek came from, or a container's tab whose
     /// ⌥⌘-clicked link the window opens (#1751): it takes that tab's profile and container.
     /// `space` is the space a cra://open asked for (#168).
@@ -386,11 +402,13 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         // Tab (with Full Keyboard Access) reaches a Peek's bar buttons as they are now (ToolbarKeyboard).
         window.autorecalculatesKeyViewLoop = true
         if parent != nil {
-            // Arc's Peek is a card: no title bar or traffic lights, 8 pt corners, a shadow.
+            // Arc's Peek is a card: no title bar or traffic lights, 8 pt corners, a soft shadow with no line round it.
+            // The window server's shadow drew a black line round the card (and a white one inside it over a dark
+            // page), so the dim panel behind the card casts Arc's instead (PeekDimPanel.castShadow, #2005).
             shell.isPeek = true
             window.isOpaque = false
             window.backgroundColor = .clear
-            window.hasShadow = true
+            window.hasShadow = false
             let bar = PeekBarView(state: state)
             bar.onBack = { [weak self] in self?.browser?.goBack() }
             bar.onForward = { [weak self] in self?.browser?.goForward() }
@@ -479,6 +497,12 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.commandBarCraLeft() }
         }
+        // Cra hidden (⌘H): the page stops drawing, as a browser window's do (AppHiddenPages, #1912).
+        for (name, hidden) in [(NSApplication.didHideNotification, true), (NSApplication.willUnhideNotification, false)] {
+            NotificationCenter.default.addObserver(forName: name, object: NSApp, queue: nil) { [weak self] _ in
+                MainActor.assumeIsolated { self?.appHiddenChanged(hidden) }
+            }
+        }
         commandBar.onNoticeSettings = { [weak self] in self?.app.showSettingsWindow(on: SettingsPlace(.profiles)) }
         commandBar.onNoticeLearnMore = { [weak self] in self?.app.openInNormalWindow(MainWindowController.privacyPage) }
 
@@ -544,7 +568,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
 
     func attach(_ b: CraBrowser) {
         browser = b
-        // Embedded (Alloy) hosting: the Chromium view lives inside the page area.
+        // Embedded hosting: the page's view lives inside the page area.
         // Chrome-style hosting delivers a window later (-browser:didCreateHostWindow:).
         let v = b.containerView
         v.frame = shell.page.bounds
@@ -579,7 +603,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         w.backgroundColor = .clear
         ChromiumChildFullscreen.attach(w)
         w.contentView?.isHidden = false   // a background tab's page (MainWindowController hides it)
-        // CEF hands the page window over at its own small frame: shown during a Peek's open it
+        // CEF handed the page window over at its own small frame: shown during a Peek's open it
         // flashed as a black block in the corner.
         // A Peek waiting on its tab shows it when it is back (unparkPeek).
         if openingPeek || isParked || isCard { w.contentView?.isHidden = true }
@@ -678,6 +702,18 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         // the browser window rose over this one as it finished growing in (#500). It comes back on
         // top, with the page keeping the keys.
         if !isPeek, let window, window.isVisible { window.orderFront(nil) }
+    }
+
+    /// Focuses the Chromium page before AppKit delivers a context-menu press (`PageContextMenuActivation`, #1979).
+    func activatePageForContextMenu(_ event: NSEvent) {
+        guard PageContextMenuFocus.isContextMenuEvent(event),
+              !isParked, !isCard, let browser, browser.isMember(of: CraBrowser.self), let window else { return }
+        if window.isKeyWindow, let render = EmbeddedPages.renderView(in: browser.containerView),
+           window.firstResponder === render { return }
+        let broughtForward = !TestGesture.posted(event) && PageFirstClickPatch.bringsCraForward(event)
+        guard PageContextMenuFocus.targetPage(for: event, in: window, broughtCraForward: broughtForward,
+                                              pages: [(id: pageID, view: browser.containerView)]) != nil else { return }
+        focusPage()
     }
 
     /// The browser windows another app's window covered before this window came up for a link (#607).

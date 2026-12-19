@@ -1,0 +1,5 @@
+#2000  Packages/CraCore/Tests/CraCoreTests/ToolbarAddressTextTests.swift::aChromePageReadsUnderCra  608457d46ca2
+#2000  Packages/CraCore/Tests/CraCoreTests/ToolbarAddressTextTests.swift::anAddressWithoutTheHostReadsWhole  fe72d5160756
+#2000  Packages/CraCore/Tests/CraCoreTests/ToolbarAddressTextTests.swift::offReadsTheHostOnly  f66e3e9c5957
+#2000  Packages/CraCore/Tests/CraCoreTests/ToolbarAddressTextTests.swift::onReadsTheWholeAddress  0578725a780a
+#2000  Tests/Scenarios/toolbar-full-url.scenario  fe1a1dd66130
