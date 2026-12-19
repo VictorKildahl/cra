@@ -20,6 +20,11 @@ final class ResponsiveTitles {
     private var entries: [ObjectIdentifier: Entry] = [:]
     private var font: NSFont?
     private var pumping = false
+    /// What each row showed last, for cra://debug?responsiveTitles, and what the rows did since its last mark.
+    private var shown: [ObjectIdentifier: (title: String, text: String)] = [:]
+    private var changes: [ObjectIdentifier: Int] = [:]
+    private var releases = 0
+    private var changedDuringResize = 0
 
     private init() {
         // A live resize of a window holds the titles as a drag of the sidebar's edge does.
@@ -41,6 +46,7 @@ final class ResponsiveTitles {
         let id = ObjectIdentifier(row)
         entries[id] = Entry(row: row, apply: apply)
         let text = board.show(id, title: title, width: Double(width))
+        if note(id, title: title, text: text) { releases += 1 }
         pump()
         return text
     }
@@ -49,6 +55,7 @@ final class ResponsiveTitles {
     func forget(_ row: AnyObject) {
         let id = ObjectIdentifier(row)
         entries[id] = nil
+        shown[id] = nil
         board.forget(id)
     }
 
@@ -74,6 +81,7 @@ final class ResponsiveTitles {
     private func run() {
         for (id, entry) in entries where entry.row == nil {
             entries[id] = nil
+            shown[id] = nil
             board.forget(id)
         }
         while true {
@@ -81,7 +89,12 @@ final class ResponsiveTitles {
             case .wait:
                 return
             case .change(let rows):
-                for (id, text) in rows { entries[id]?.apply(text) }
+                var changed = false
+                for (id, text) in rows {
+                    if let title = shown[id]?.title { changed = note(id, title: title, text: text) || changed }
+                    entries[id]?.apply(text)
+                }
+                if changed { releases += 1 }
             case .ask(let question):
                 ask(question)
                 return
@@ -112,8 +125,44 @@ final class ResponsiveTitles {
         return false
     }
 
-    /// The model's shorter title, or nil when the Mac has no model or it fails.
+    /// A row's text changed while its title stayed: one change for the readout.
+    private func note(_ id: ObjectIdentifier, title: String, text: String) -> Bool {
+        defer { shown[id] = (title, text) }
+        guard let last = shown[id], last.title == title, last.text != text else { return false }
+        changes[id, default: 0] += 1
+        if board.resizing { changedDuringResize += 1 }
+        return true
+    }
+
+    /// cra://debug?responsiveTitles=<label>: what the rows did since the last mark (changes, the most one row made,
+    /// the times rows changed, changes while a resize ran), the rows that wait, whether a resize runs, and the fewest
+    /// words of a short title shown now.
+    func debugReadout(_ label: String) -> String {
+        let short = shown.values.filter { $0.text != $0.title }.map { ResponsiveTitle.words($0.text) }
+        return "responsive titles \(label): changes=\(changes.values.reduce(0, +)) most=\(changes.values.max() ?? 0) "
+            + "releases=\(releases) duringResize=\(changedDuringResize) waiting=\(board.waiting) resizing=\(board.resizing ? 1 : 0) "
+            + "shortest=\(short.min().map(String.init) ?? "-")"
+    }
+
+    func debugMark() {
+        changes = [:]
+        releases = 0
+        changedDuringResize = 0
+    }
+
+    /// The model's shorter title, or nil when the Mac has no model or it fails. A test copy with the fake model
+    /// (CRA_TIDY_FAKE_MODEL=1) answers 0.25 s later, about the Mac's model's median (265 ms), with the title's first
+    /// words that fit the characters: at a narrow width that is one word, which leaves the row on its page title.
     static func ask(title: String, characters: Int) async -> String? {
+        if TidyTabsService.fakeModel {
+            try? await Task.sleep(for: .milliseconds(250))
+            var words: [Substring] = []
+            for w in title.split(separator: " ") where w.contains(where: { $0.isLetter || $0.isNumber }) {
+                guard (words + [w]).joined(separator: " ").count <= characters else { break }
+                words.append(w)
+            }
+            return words.joined(separator: " ")
+        }
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *) {
             guard modelAvailable else { return nil }
