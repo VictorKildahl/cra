@@ -45,7 +45,8 @@ final class NewSpacePlusView: NSView {
                       startAngle: -.pi / 2, endAngle: -.pi / 2 - 2 * .pi, clockwise: true)
         ring.path = circle
         ring.fillColor = nil
-        ring.lineWidth = NewSpaceSwipe.ring
+        ring.cornerRadius = side / 2
+        ring.masksToBounds = true
         ring.lineCap = .round
         ring.strokeEnd = 0
         let arm = NewSpaceSwipe.glyph / 2, mid = side / 2
@@ -139,7 +140,9 @@ final class NewSpacePlusView: NSView {
         let look = NewSpaceSwipe.look(activated: activated, dark: isDark)
         CATransaction.begin()
         if animated { CATransaction.setAnimationDuration(0.12) } else { CATransaction.setDisableActions(true) }
-        fill.fillColor = Self.color(look.fill)
+        fill.fillColor = Self.color(NewSpaceSwipe.look(activated: false, dark: isDark).fill)
+        // The circle stays the same size while its stroke grows inward to meet at the centre.
+        ring.lineWidth = activated ? NewSpaceSwipe.disc - NewSpaceSwipe.ring : NewSpaceSwipe.ring
         ring.strokeColor = Self.color(look.ring)
         plus.strokeColor = Self.color(look.plus)
         CATransaction.commit()
@@ -166,5 +169,6 @@ final class NewSpacePlusView: NSView {
         return "shown=\(String(format: "%.2f", spring.value)) disc=\(n(disc.position.x - NewSpaceSwipe.disc / 2))"
             + " ring=\(String(format: "%.2f", Double(ring.strokeEnd))) activated=\(activated ? 1 : 0)"
             + " bulge=\(n(bulge.frame.minX)),\(n(bulge.frame.width)) hidden=\(isHidden ? 1 : 0)"
+            + " ringWidth=\(n(ring.lineWidth))"
     }
 }

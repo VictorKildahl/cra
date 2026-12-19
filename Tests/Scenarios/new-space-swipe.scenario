@@ -21,10 +21,15 @@ reject-log new space pull: lifted
 cra://debug?newSpacePull=7.5
 expect-log new space plus: 7\.5 pt out, column=7\.5 shown=0\.50 disc=63\.5 ring=0\.33 activated=0 bulge=36\.0,164\.0 hidden=0
 cra://debug?newSpacePull=15
-expect-log new space plus: 15\.0 pt out, column=15\.0 shown=1\.00 disc=40\.0 ring=0\.67 activated=0 bulge=0\.0,164\.0 hidden=0
+expect-log new space plus: 15\.0 pt out, column=15\.0 shown=1\.00 disc=40\.0 ring=0\.67 activated=0 bulge=0\.0,164\.0 hidden=0 ringWidth=2\.5
 cra://debug?newSpacePull=lift
 expect-log new space pull: lifted 15\.0 pt out, nothing
 reject-log space creation opens
+# Crossing the threshold fills the disc inward. Pulling back restores the thin progress stroke.
+cra://debug?newSpacePull=22.5
+expect-log new space plus: .* activated=1 .* ringWidth=27\.5
+cra://debug?newSpacePull=21
+expect-log new space plus: .* activated=0 .* ringWidth=2\.5
 # The ring full, held, then let go.
 cra://debug?newSpacePull=30
 expect-log new space plus: 30\.0 pt out, column=30\.0 shown=1\.00 disc=40\.0 ring=1\.00 activated=1
