@@ -477,10 +477,10 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         actions.showProfileMenu = { [weak self] v in self?.showProfileMenu(from: v) }
         actions.toggleExtensions = { [weak self] in self?.toggleExtensions() }
         observeExtensions()
-        // A swipe over the bar goes where Back (closing the window on its first page) and Forward go (#495).
+        // A swipe over the bar goes where the swipe over the page goes: back, closing the window on its first page, and forward (#495).
         actions.swipe = { [weak self] direction in
             switch direction {
-            case .back: self?.goBack()
+            case .back: self?.swipeBack()
             case .forward: self?.browser?.goForward()
             }
         }

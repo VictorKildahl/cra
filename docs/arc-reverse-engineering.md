@@ -767,7 +767,8 @@ from the focused space). That was a dark Mac: 1.174.3 draws a light strip on a l
   there is no arrow and the pill starts at x 83. No Forward.
 - Cra: Back and Forward (30 pt squares at x 78 and 108, 11 pt chevrons) stay in place, and the pill starts at x 143
   (`LittleNavButtons`), as a browser window's toolbar keeps both; each is dimmed and does nothing while the page has
-  nowhere to go that way, so Back on a first page doesn't close the window (⌘[ still does). Forward is Cra's own.
+  nowhere to go that way, so Back on a first page doesn't close the window, and neither does ⌘[ (only the swipe
+  does). Forward is Cra's own.
   Scenario `little-window-back-forward-buttons`;
 - "Open in **Victor** ⌘O | ⌄" button, 7pt from the right edge, 30pt tall, radius 7, fill
   #050625 with a 1px #1D1E37 border; "Open in" 13pt medium #828392, the space name 13pt
@@ -5633,7 +5634,8 @@ Read from the arm64 slice's Swift field metadata (`__swift5_fieldmd`, case and f
   referrer. Forward stays Chromium's. Readout `cra://debug?swipeBack=<label>[&go=1]` calls the page's real
   delegate (scenario `swipe-back`).
 - Cra (#495, reporter's Arc recording): in a Little Arc window the same swipe with no page behind closes
-  the window. `LittleWindowBack` (CraCore) decides for the swipe and for ⌘[; a Peek keeps its own history
+  the window. `LittleWindowBack` (CraCore) decides for the swipe; ⌘[ goes back in the page only, as Arc 1.178's
+  Little Arc does (tested 19 Dec 2026), and never closes the window. A Peek keeps its own history
   only (unverified in Arc). Readout `cra://debug?littleSwipeBack=<label>[&go=1]` (scenario
   `little-window-swipe-back`).
 - Cra (#495 follow-up, bensk): the address bar above a Little Window's page isn't the page, so Chromium's

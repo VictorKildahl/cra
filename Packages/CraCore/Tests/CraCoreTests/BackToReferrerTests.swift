@@ -69,6 +69,14 @@ struct LittleWindowBackTests {
         #expect(LittleWindowBack.step(pageCanGoBack: false, hasPage: true, peek: true) == .none)
     }
 
+    /// ⌘[ and the menu's Go Back on a Little Window's first page leave it open, as the strip's dimmed
+    /// arrow does and as Arc 1.178's Little Arc does; only the swipe closes it there.
+    @Test func commandBackOnAFirstPageLeavesTheWindowOpen() {
+        #expect(LittleWindowBack.step(pageCanGoBack: false, hasPage: true, peek: false, by: .command) == .none)
+        #expect(LittleWindowBack.step(pageCanGoBack: true, hasPage: true, peek: false, by: .command) == .history)
+        #expect(LittleWindowBack.step(pageCanGoBack: false, hasPage: true, peek: false, by: .swipe) == .close)
+    }
+
     /// A Peek on the first page it opened with: Back, and the two-finger swipe that goes where Back goes,
     /// leave it open, as in Arc 1.178 (its Go Back is disabled there and a real trackpad swipe on the page
     /// keeps the Peek, Victor, 18 Dec 2026). Only the swipe on the dimmed page around the card closes it (#944).

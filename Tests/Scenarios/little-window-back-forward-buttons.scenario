@@ -1,6 +1,6 @@
 # The Back and Forward arrows in a Little Window's strip, left of the address pill: Back goes to the page before,
 # Forward to the page after. On the window's first page both are dimmed and a click on Back does nothing: it doesn't
-# close the window, as ⌘[ does there. A press on either reaches the strip and doesn't move the window, so its mouse up
+# close the window, and ⌘[ doesn't either (only the swipe back does). A press on either reaches the strip and doesn't move the window, so its mouse up
 # lands. Cra's strip had no arrows (Arc's Little Arc has Back there). The clicks go through the bar's own mouseUp.
 budget rss=700 stalls50=20
 pace 0.5
