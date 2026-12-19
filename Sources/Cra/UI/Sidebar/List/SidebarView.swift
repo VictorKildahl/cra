@@ -1132,6 +1132,7 @@ final class SidebarTopBarView: NSView {
         let toggle = narrowWidth
             ? button("toggleS", symbol: store.settings.sidebarSide.toggleSymbol, help: help, size: 28, height: 28, iconSize: 15.5, weight: toggleWeight, active: active) { [weak self] in self?.actions.toggleSidebar() }
             : button("toggle", symbol: store.settings.sidebarSide.toggleSymbol, help: help, size: 32, height: 32, iconSize: 15.5, weight: toggleWeight, active: active) { [weak self] in self?.actions.toggleSidebar() }
+        toggle.scalesOnPress = true
         var shown = narrow ? [] : [toggle]
         if narrow {
             shown.append(button("nback", symbol: "arrow.left", help: "Go Back (⌘[)", size: 28, height: 28, iconSize: navIconSize(narrow: true), weight: narrowNavWeight, active: active, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
@@ -2877,7 +2878,6 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         super.init(frame: .zero)
         wantsLayer = true
         roundSidebarButton(layer)
-        // The hover fill, on its own layer so a press shrinks it (#1750).
         pressFill = SidebarPressFill(in: self)
         emojiHolder.wantsLayer = true
         emojiHolder.layerUsesCoreImageFilters = true
@@ -2949,8 +2949,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         refreshInk(fade: fade)
         // Arc fills a hovered cell only when the dock has room; a squeezed one shows the icon instead.
         refreshFill(pressed || (hovered && !squeezed), fade: fade)
-        // Held, the fill shrinks as Arc's does (#1750).
-        pressFill.press(pressed && !squeezed, animated: window != nil)
+        pressFill.press(pressed && !squeezed, animated: window != nil, scaling: layer)
     }
 
     func setSwipeInk(_ ink: CGFloat?, settleVelocity: Double? = nil) {

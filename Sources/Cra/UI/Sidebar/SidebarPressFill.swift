@@ -83,6 +83,8 @@ final class SidebarPressFill {
         CATransaction.commit()
     }
 
-    /// Scenarios (#1750): the fill's scale it is heading for.
-    var debugScale: String { String(format: "%.2f", (layer.value(forKeyPath: "transform.scale") as? NSNumber)?.doubleValue ?? 1) }
+    /// Scenarios (#1750): the effective fill scale, whether the fill or the whole button shrinks.
+    var debugScale: String {
+        String(format: "%.2f", Double(layer.transform.m11 * (layer.superlayer?.transform.m11 ?? 1)))
+    }
 }

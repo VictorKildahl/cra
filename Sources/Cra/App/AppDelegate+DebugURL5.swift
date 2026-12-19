@@ -1163,10 +1163,16 @@ extension AppDelegate {
                 func ink() -> String {
                     (t.view as? SidebarGlyphButton)?.debugGlyphInk ?? (t.view as? LibraryButtonView)?.debugGlyphInk ?? "-"
                 }
+                func logScale(_ phase: String) {
+                    let scale = t.view.layer?.transform.m11 ?? 1
+                    CraLog.note("button scale \(name) \(phase): " + String(format: "%.2f", Double(scale)))
+                }
+                logScale("held")
                 CraLog.note("button press \(name) held: " + t.readout())
                 CraLog.note("button press \(name) ink held: \(ink())")
                 if let up = event(.leftMouseUp) { receiver.mouseUp(with: up) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    logScale("let go")
                     CraLog.note("button press \(name) let go: " + t.readout())
                     CraLog.note("button press \(name) ink let go: \(ink())")
                 }
