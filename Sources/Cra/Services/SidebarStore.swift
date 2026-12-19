@@ -183,50 +183,7 @@ final class SidebarStore {
     init(clock: Scheduler? = nil) {
         self.clock = clock ?? LiveScheduler.shared
         sessionStart = self.clock.now
-        let doc = sidebarFile.load(or: SidebarDocument.fresh)
-        for var s in doc.spaces {
-            // An Auto theme saved before #677 gets today's dark half: its colours as Arc keeps them, not darkened.
-            if let theme = SpaceThemeVariants.upgradedDarkHalf(s.theme) { s.theme = theme }
-            // And one saved with the lifted light half (a pale lavender grey) gets the pad's colours as they are, as Light.
-            if let theme = SpaceThemeVariants.upgradedLightHalf(s.theme) { s.theme = theme }
-            spaces[s.id] = s
-            if s.standaloneWindowID != nil { blankSpaceIDs.insert(s.id) }
-        }
-        profiles = doc.profiles ?? []
-        tabContainers = TabContainerRule.shown(saved: doc.tabContainers)
-        tabContainersChanged = doc.tabContainers != nil
-        defaultProfileName = doc.defaultProfileName
-        profileFavorites = doc.profileFavorites ?? []
-        spaceOrder = BlankWindow.spaceOrder(saved: doc.spaceOrder, spaces: doc.spaces)
-        for it in doc.items { items[it.id] = it }
-        archive = archiveFile.load(or: { [] })
-        archiveChanged = false
-        prefs = prefsStore.load(or: { WindowPrefs() })
-        var loaded = settingsStore.load(or: { AppSettings() })
-        loaded.migrateToolbarDefault(arcShowsToolbar: ArcImporter.showsToolbar)
-        settings = loaded
-        // Settings ▸ General ▸ "Reset pinned tabs when Cra opens" (PinnedLaunchReset): back on their pinned pages before
-        // any page loads, so the selected one opens there too.
-        if settings.resetPinnedTabsOnLaunch { for it in PinnedLaunchReset.reset(doc.items) { items[it.id] = it } }
-        for h in historyFile.load(or: { [] }) { history[h.url] = h }
-        ranking = rankingFile.load(or: { RankingData() })
-        quickActions = QuickActions(Self.quickActionsFile.load(or: { [:] }))
-        // A Blank Window's space without its window goes; repair drops what was in it.
-        for sid in BlankWindow.orphans(spaces: Array(spaces.values), windows: prefs.windows) {
-            spaces[sid] = nil
-            blankSpaceIDs.remove(sid)
-        }
-        repair()
-        if prefs.windows.isEmpty { prefs.windows = [WindowSession()] }
-        for i in prefs.windows.indices where prefs.windows[i].focusedSpaceID.flatMap({ spaces[$0] }) == nil {
-            prefs.windows[i].focusedSpaceID = spaceOrder.first
-        }
-        activeWindowID = prefs.windows[0].id
-        lastNormalWindowID = prefs.windows.first { !isStandalone(window: $0.id) }?.id ?? activeWindowID
-        lastSavedPrefs = prefs.withoutIncognito
-        splitSharedFavorites(doc.favoritesContainerID)
-        // Lists as the setting has them, also in a file an older Cra or a hand edit wrote.
-        settings.sharedFavorites ? shareFavorites() : unshareFavorites()
+        loadInitialState()
     }
 
     /// Whether asOneChange is running, and whether a touch() came while it ran.
@@ -309,6 +266,89 @@ final class SidebarStore {
 }
 
 extension SidebarStore {
+    private func loadInitialState() {
+        // Decode archive.json, history.json, commandbar.json and quick-actions.json concurrently while the main thread
+        // decodes sidebar.json, windows.json, settings.json and runs startup repair.
+        let group = DispatchGroup()
+        let loadQueue = DispatchQueue.global(qos: .userInitiated)
+        let archiveStore = archiveFile
+        let historyStore = historyFile
+        let rankingStore = rankingFile
+        let quickActionsStore = Self.quickActionsFile
+        var loadedArchive: [ArchivedItem] = []
+        var loadedHistory: [HistoryEntry] = []
+        var loadedRanking = RankingData()
+        var loadedQuickActions: [String: String] = [:]
+
+        group.enter()
+        loadQueue.async {
+            loadedArchive = archiveStore.load(or: { [] })
+            group.leave()
+        }
+        group.enter()
+        loadQueue.async {
+            loadedHistory = historyStore.load(or: { [] })
+            group.leave()
+        }
+        group.enter()
+        loadQueue.async {
+            loadedRanking = rankingStore.load(or: { RankingData() })
+            group.leave()
+        }
+        group.enter()
+        loadQueue.async {
+            loadedQuickActions = quickActionsStore.load(or: { [:] })
+            group.leave()
+        }
+
+        let doc = sidebarFile.load(or: SidebarDocument.fresh)
+        for var s in doc.spaces {
+            // An Auto theme saved before #677 gets today's dark half: its colours as Arc keeps them, not darkened.
+            if let theme = SpaceThemeVariants.upgradedDarkHalf(s.theme) { s.theme = theme }
+            // And one saved with the lifted light half (a pale lavender grey) gets the pad's colours as they are, as Light.
+            if let theme = SpaceThemeVariants.upgradedLightHalf(s.theme) { s.theme = theme }
+            spaces[s.id] = s
+            if s.standaloneWindowID != nil { blankSpaceIDs.insert(s.id) }
+        }
+        profiles = doc.profiles ?? []
+        tabContainers = TabContainerRule.shown(saved: doc.tabContainers)
+        tabContainersChanged = doc.tabContainers != nil
+        defaultProfileName = doc.defaultProfileName
+        profileFavorites = doc.profileFavorites ?? []
+        spaceOrder = BlankWindow.spaceOrder(saved: doc.spaceOrder, spaces: doc.spaces)
+        for it in doc.items { items[it.id] = it }
+        prefs = prefsStore.load(or: { WindowPrefs() })
+        var loaded = settingsStore.load(or: { AppSettings() })
+        loaded.migrateToolbarDefault(arcShowsToolbar: ArcImporter.showsToolbar)
+        settings = loaded
+        // Settings ▸ General ▸ "Reset pinned tabs when Cra opens" (PinnedLaunchReset): back on their pinned pages before
+        // any page loads, so the selected one opens there too.
+        if settings.resetPinnedTabsOnLaunch { for it in PinnedLaunchReset.reset(doc.items) { items[it.id] = it } }
+        // A Blank Window's space without its window goes; repair drops what was in it.
+        for sid in BlankWindow.orphans(spaces: Array(spaces.values), windows: prefs.windows) {
+            spaces[sid] = nil
+            blankSpaceIDs.remove(sid)
+        }
+        repair()
+        if prefs.windows.isEmpty { prefs.windows = [WindowSession()] }
+        for i in prefs.windows.indices where prefs.windows[i].focusedSpaceID.flatMap({ spaces[$0] }) == nil {
+            prefs.windows[i].focusedSpaceID = spaceOrder.first
+        }
+        activeWindowID = prefs.windows[0].id
+        lastNormalWindowID = prefs.windows.first { !isStandalone(window: $0.id) }?.id ?? activeWindowID
+        lastSavedPrefs = prefs.withoutIncognito
+        splitSharedFavorites(doc.favoritesContainerID)
+        // Lists as the setting has them, also in a file an older Cra or a hand edit wrote.
+        settings.sharedFavorites ? shareFavorites() : unshareFavorites()
+
+        group.wait()
+        archive = loadedArchive
+        archiveChanged = false
+        for h in loadedHistory { history[h.url] = h }
+        ranking = loadedRanking
+        quickActions = QuickActions(loadedQuickActions)
+    }
+
     func withPinningWindow(_ windowID: UUID, _ change: () -> Void) {
         let previous = pinningWindowID
         pinningWindowID = windowID

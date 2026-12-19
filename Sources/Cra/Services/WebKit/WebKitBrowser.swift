@@ -1033,6 +1033,23 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         }
     }
 
+    /// The island player's artwork for this page (#2045): a WebKit page has no DevTools session to load it through, so
+    /// it is fetched as the page's icon is, with no cookies, and kept only as NowPlayingArtworkRoute.accepts says.
+    func fetchArtwork(_ url: URL) async -> Data? {
+        guard NowPlayingArtworkRoute.route(for: url.absoluteString, pageHasDevTools: false) == .direct,
+              let (bytes, response) = try? await Self.iconSession.bytes(from: url),
+              let status = (response as? HTTPURLResponse)?.statusCode,
+              NowPlayingArtworkRoute.accepts(status: status, expected: response.expectedContentLength, received: 1) else { return nil }
+        var data = Data()
+        do {
+            for try await byte in bytes {
+                data.append(byte)
+                if data.count > NowPlayingArtworkRoute.maxBytes { bytes.task.cancel(); return nil }
+            }
+        } catch { return nil }
+        return NowPlayingArtworkRoute.accepts(status: status, expected: response.expectedContentLength, received: data.count) ? data : nil
+    }
+
     private static let iconSession: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.httpCookieStorage = nil

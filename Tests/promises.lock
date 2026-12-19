@@ -3799,11 +3799,13 @@
 #1748  Packages/CraCore/Tests/CraCoreTests/SidebarHoverRevealTests.swift::hidingWhenNothingIsOutChangesNothing  30835a80e7f3
 #1748  Tests/Scenarios/sidebar-hover-reveal-arc.scenario  738edbe7f6c7
 #1748  Tests/Scenarios/today-clear-lit-after-sidebar-return.scenario  23ee15d9bf94
+#1750  Packages/CraCore/Tests/CraCoreTests/SidebarButtonPressTests.swift::aHeldButtonsGlyphTurnsNearlyOpaque  dd644e4dc41d
 #1750  Packages/CraCore/Tests/CraCoreTests/SidebarButtonPressTests.swift::backAndForwardPushTheirArrowTheWayItPoints  6953dde86618
 #1750  Packages/CraCore/Tests/CraCoreTests/SidebarButtonPressTests.swift::draggedOffTheButtonTheFillGrowsBack  76ceb1a62db8
 #1750  Packages/CraCore/Tests/CraCoreTests/SidebarButtonPressTests.swift::itTakesTheReportersHundredFiftyMilliseconds  d609d5c11bec
 #1750  Packages/CraCore/Tests/CraCoreTests/SidebarButtonPressTests.swift::theFillShrinksWhileHeldAndGrowsBack  2539f4ac76ea
 #1750  Tests/Scenarios/sidebar-button-press-arc.scenario  9d9dcb37cd41
+#1750  Tests/Scenarios/sidebar-button-press-ink.scenario  2e32b1b0c23e
 #1751  Tests/Scenarios/peek-option-command-click-little-window.scenario  b0003ddb7bcf
 #1751  Tests/Scenarios/tab-container-split-little.scenario  4e55a1052288
 #1751  Tests/StoreTests.swift::aSplitPaneALinkOpensStaysInItsContainer  3e0792f04970
@@ -4195,6 +4197,11 @@
 #2010  Packages/CraCore/Tests/CraCoreTests/CommandBarShortcutTests.swift::aSecondCommandTClosesTheBar  5b32e69e1973
 #2010  Packages/CraCore/Tests/CraCoreTests/CommandBarShortcutTests.swift::commandTOtherwiseOpensTheBar  071a94933052
 #2010  Tests/Scenarios/command-bar-second-cmd-t-closes.scenario  e3c82998715d
+#2021  Tests/Scenarios/settings-close-shortcut-no-tab.scenario  307cd72126be
+#2045  Packages/CraCore/Tests/CraCoreTests/NowPlayingArtworkRouteTests.swift::aDirectDownloadKeepsOnlyA2xxPictureUnder4MB  f81cf95503bd
+#2045  Packages/CraCore/Tests/CraCoreTests/NowPlayingArtworkRouteTests.swift::aWebKitPagesCoverIsFetchedDirectly  906938727e4d
+#2045  Packages/CraCore/Tests/CraCoreTests/NowPlayingArtworkRouteTests.swift::onlyWebAddressesAreFetched  8834d8ef98fb
+#2045  Tests/Scenarios/player-island-webkit.scenario  846ccb725914
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
