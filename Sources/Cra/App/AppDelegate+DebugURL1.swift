@@ -666,6 +666,13 @@ extension AppDelegate {
             }
             return true
         }
+        // keyboardLayout=<input source id>: shortcuts match keys as on that layout (Hebrew types "א" on the T key, #2135);
+        // empty: the Mac's own again.
+        if let id = dict["keyboardLayout"] {
+            KeyboardLayoutCharacters.testLayout = id.isEmpty ? nil : id
+            CraLog.note("keyboard layout: \(id.isEmpty ? "the Mac's" : id), types t: \(KeyboardLayoutCharacters.types("t") ? 1 : 0)")
+            return true
+        }
         if let k = dict["key"]?.split(separator: ",", omittingEmptySubsequences: false), k.count == 3,
            let code = UInt16(k[1]), let mods = UInt(k[2]), let w = main.window {
             let flags = NSEvent.ModifierFlags(rawValue: mods)

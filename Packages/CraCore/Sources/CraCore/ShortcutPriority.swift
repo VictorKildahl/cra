@@ -75,8 +75,10 @@ public enum ShortcutPriority: String, CaseIterable, Codable, Hashable, Sendable 
 /// counts as kept. If a slow page's answer comes later after all, Cra still runs the shortcut then
 /// and drops the offer (`pageLeft`).
 public struct UseBothPresses: Equatable, Sendable {
-    /// How long a page has to hand a press back before Cra counts it as the page's.
-    public static let answerTime: TimeInterval = 0.5
+    /// How long a page has to hand a press back before Cra counts it as the page's. Chromium hands a key the
+    /// page left alone back as soon as the renderer has run its handlers, well inside this; Arc's toast comes
+    /// about as soon (#2135, was 0.5 s). A slower page's late answer still runs the shortcut (`pageLeft`).
+    public static let answerTime: TimeInterval = 0.2
 
     struct Press: Equatable, Sendable {
         var action: String
@@ -106,9 +108,19 @@ public struct UseBothPresses: Equatable, Sendable {
 
     /// The page left the press of `action` alone (OnKeyEvent): Cra runs the shortcut, and there is
     /// nothing to offer.
-    public mutating func pageLeft(_ action: String) {
+    /// Returns true when an offer of it stood: the toast that made it goes too (#2135).
+    @discardableResult
+    public mutating func pageLeft(_ action: String) -> Bool {
         if waiting?.action == action { waiting = nil }
-        if offered?.action == action { offered = nil }
+        guard offered?.action == action else { return false }
+        offered = nil
+        return true
+    }
+
+    /// The toast's words after the keys' cap, as Arc's "[⌘S] again to Hide Sidebar" (#2135): the action's
+    /// name without a menu's "…".
+    public static func againText(_ action: String) -> String {
+        "again to " + action.trimmingCharacters(in: CharacterSet(charactersIn: "…"))
     }
 
     /// `answerTime` after the press of `action` at `pressedAt`: true when the page kept it. Cra then

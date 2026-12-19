@@ -358,10 +358,11 @@ extension LittleWindowController {
     }
 
     /// The toast sits 8 pt under the window's top, over the toolbar (Arc's Little Arc).
-    func showToast(_ text: String, keyCap: (keys: String, after: String)? = nil, action: ShinyToast.Action? = nil) {
+    func showToast(_ text: String, keyCap: (keys: String, after: String)? = nil, action: ShinyToast.Action? = nil,
+                   accessory: ShinyToast.Action? = nil) {
         guard let window, let content = window.contentView else { return }
-        toast.show(text, keyCap: keyCap, action: action, page: content.convert(content.bounds, to: nil), in: window,
-                   colors: LittlePalette.toast)
+        toast.show(text, keyCap: keyCap, action: action, accessory: accessory, page: content.convert(content.bounds, to: nil),
+                   in: window, colors: LittlePalette.toast)
     }
 
     /// The Peek's user closes (its Close button, ⌘W, Esc, a click outside) go through here. A Peek on
