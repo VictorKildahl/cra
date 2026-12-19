@@ -3,8 +3,9 @@ import Testing
 
 /// Settings search (Discussion #1089): what a query finds, in what order, and where picking it goes.
 @Suite struct SettingsSearchTests {
-    private func entry(_ tab: SettingsTab, _ title: String, section: String = "", detail: String = "", marked: Bool = true) -> SettingsEntry {
-        SettingsEntry(tab: tab, section: section, title: title, detail: detail, marked: marked)
+    private func entry(_ tab: SettingsTab, _ title: String, section: String = "", detail: String = "", marked: Bool = true,
+                       keywords: String = "") -> SettingsEntry {
+        SettingsEntry(tab: tab, section: section, title: title, detail: detail, marked: marked, keywords: keywords)
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1089"))
@@ -57,6 +58,15 @@ import Testing
             "Peek at links to other sites", "Peek at links to other sites in every tab",
             "Archive after", "Open links in the background",
         ])
+    }
+
+    /// A keyword, which Settings doesn't show, finds its row the way a word of the row's detail does.
+    @Test func aKeywordFindsItsRowAsADetailDoes() {
+        let rows = [entry(.tabs, "Group links you ⌘-click", keywords: "Dia"), entry(.system, "Export Diagnostics…"),
+                    entry(.system, "Sound effects", detail: "Plays a sound")]
+        #expect(SettingsSearch.results(for: "DIA", in: rows).map(\.title) == ["Export Diagnostics…", "Group links you ⌘-click"])
+        #expect(SettingsSearch.results(for: "dia group", in: rows).map(\.title) == ["Group links you ⌘-click"])
+        #expect(SettingsSearch.results(for: "sound", in: rows).map(\.title) == ["Sound effects"])
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1089"))

@@ -53,6 +53,8 @@ LABEL = re.compile(r"\b(?:Button|Toggle|Picker)\(\s*" + LIT)
 DETAIL = re.compile(r"\bdetail:\s*(?:Text\(\s*)?(" + LIT + r"(?:\s*\+\s*" + LIT + r")*)")
 # Labels too plain to find anything by.
 PLAIN = {"done", "remove", "remove…", "forget", "cancel", "ok", "add", "edit", "clear", "close", "delete", "reset"}
+# Words a row is also found by, though Settings doesn't show them (SettingsEntry.keywords), by the row's title.
+KEYWORDS = {}
 
 
 def text(literal: str) -> str:
@@ -132,8 +134,9 @@ def render(rows) -> str:
     for place, section, title, detail, marked in rows:
         tab, _, page = place.partition("/")
         where = f"tab: .{tab}, page: .{page}" if page else f"tab: .{tab}"
+        keywords = f", keywords: {swift(KEYWORDS[title])}" if title in KEYWORDS else ""
         lines.append(f"        SettingsEntry({where}, section: {swift(section)}, title: {swift(title)}, "
-                     f"detail: {swift(detail)}, marked: {'true' if marked else 'false'}),")
+                     f"detail: {swift(detail)}, marked: {'true' if marked else 'false'}{keywords}),")
     lines += ["    ]", "}", ""]
     return "\n".join(lines)
 
@@ -162,7 +165,13 @@ def check_tabs():
 
 def main():
     check_tabs()
-    new = render(entries())
+    rows = entries()
+    gone = sorted(set(KEYWORDS) - {title for _, _, title, _, _ in rows})
+    if gone:
+        print(f"settings-index: KEYWORDS names rows no pane has: {', '.join(gone)}; use the row's new title, "
+              "or take it out")
+        sys.exit(1)
+    new = render(rows)
     if "--check" in sys.argv:
         old = open(OUT, encoding="utf-8").read() if os.path.exists(OUT) else ""
         if old != new:
