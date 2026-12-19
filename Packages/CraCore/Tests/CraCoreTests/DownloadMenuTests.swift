@@ -112,3 +112,22 @@ struct DownloadMenuTests {
         #expect(requests == [.new, .new])
     }
 }
+
+/// Arc's General ▸ Warn before quitting is on until turned off, so a ⌘Q meant as ⌘W asks "Quit Arc?" first (#1999). Cra
+/// had Dia's default, off, and quit at once. A settings.json that never stored it (older than the switch) asks too; one
+/// that stored off, from "Quit, and don't ask again" or the switch, keeps it.
+struct WarnBeforeQuittingDefaultTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1999"))
+    func quitAsksFirstAsInArc() throws {
+        #expect(AppSettings().warnBeforeQuitting)
+        let unstored = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(unstored.warnBeforeQuitting)
+        #expect(QuitPrompt.on(source: .appMenu, downloadsRunning: false, warnBeforeQuitting: unstored.warnBeforeQuitting) == .confirmQuit)
+        #expect(QuitPrompt.on(source: .menuBarItem, downloadsRunning: false, warnBeforeQuitting: true) == .confirmQuit)
+        // A logout, restart, the Dock's Quit or a script: no question, or macOS's restart would wait on it.
+        #expect(QuitPrompt.on(source: .appleEvent, downloadsRunning: false, warnBeforeQuitting: true) == .none)
+        #expect(QuitPrompt.on(source: .appleEvent, downloadsRunning: true, warnBeforeQuitting: true) == .downloadsInProgress)
+        let turnedOff = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"warnBeforeQuitting": false}"#.utf8))
+        #expect(!turnedOff.warnBeforeQuitting)
+    }
+}

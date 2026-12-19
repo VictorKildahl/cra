@@ -1,0 +1,8 @@
+# promise: #1999
+# A new Mac: ⌘Q asks "Quit Cra?" first, as Arc's General ▸ Warn before quitting does until it is turned off, so a ⌘Q
+# meant as ⌘W doesn't close the browser. Cra had Dia's default and quit at once.
+fresh
+wait 3
+cra://debug?downloadGuards=new-mac
+expect-log download guards new-mac: quit=Quit Cra\? 
+reject-log fault:

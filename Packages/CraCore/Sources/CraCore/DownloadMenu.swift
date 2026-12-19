@@ -75,7 +75,9 @@ public enum QuitPrompt: Equatable, Sendable {
     public static func on(source: MenuBarMode.QuitSource, downloadsRunning: Bool, warnBeforeQuitting: Bool) -> QuitPrompt {
         guard source != .relaunch, source != .agentsDone else { return .none }
         if downloadsRunning { return .downloadsInProgress }
-        return warnBeforeQuitting ? .confirmQuit : .none
+        // Warn before quitting is for a ⌘Q or a Quit picked by hand (#1999): a logout, restart or script never stops at
+        // it now that it is on by default, as Arc's is.
+        return warnBeforeQuitting && source != .appleEvent ? .confirmQuit : .none
     }
 }
 

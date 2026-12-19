@@ -797,6 +797,9 @@ extension AppDelegate {
         // glassStyle=tinted|clear, selectedTabGlow=off|soft|full: Settings ▸ Design ▸ Sidebar's Glass style and Selected tab glow.
         if let v = dict["glassStyle"].flatMap(GlassStyle.init(rawValue:)) { store.settings.glassStyle = v; return true }
         if let v = dict["selectedTabGlow"].flatMap(SelectedTabGlow.init(rawValue:)) { store.settings.selectedTabGlow = v; return true }
+        // warnBeforeQuitting=0|1: Settings ▸ Warn before quitting, on by default as in Arc (#1999); scenario.sh turns it off
+        // before the run's own quit, so a fresh data folder's quit doesn't stop at "Quit Cra?".
+        if let v = dict["warnBeforeQuitting"] { store.settings.warnBeforeQuitting = v == "1"; return true }
         if let v = dict["sidebarGlassActiveOnly"] { store.settings.sidebarGlassActiveOnly = v == "on"; return true }
         if let value = dict["sidebarGlassOpacity"].flatMap(Double.init) {
             store.settings.sidebarGlassOpacity = AppSettings.clampedSidebarGlassOpacity(value)

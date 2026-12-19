@@ -21,6 +21,7 @@ struct ArcHabitsImportTests {
         (\.fiveSecondPreviews, "fiveSecondPreviews", "hoverCardsEnabled", false),
         (\.askOnPage, "askOnPage", "askOnPageEnabled", false),
         (\.instantLinks, "instantLinks", "instantLinksEnabled", false),
+        (\.warnBeforeQuitting, "warnBeforeQuitting", "shouldWarnBeforeQuitting", true),
     ]
 
     /// The fixture's preferences, read as the app reads Arc's file under CRA_ARC_DIR (NSDictionary): a <true/> is a

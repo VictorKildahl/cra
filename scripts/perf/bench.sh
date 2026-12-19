@@ -31,7 +31,7 @@ run() {
   local MODE="$1" OUT="$ROOT_OUT/$1"
   rm -rf "$OUT"; mkdir -p "$OUT"; : > "$OUT/marks.jsonl"; : > "$OUT/result.jsonl"
   local DATA; DATA="$(cd "$(mktemp -d /tmp/cra-bench.XXXXXX)" && pwd -P)"
-  echo '{"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "disabledDefaultDeveloperHosts": ["127.0.0.1"]}' > "$DATA/settings.json"
+  echo '{"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "warnBeforeQuitting": false, "disabledDefaultDeveloperHosts": ["127.0.0.1"]}' > "$DATA/settings.json"
   python3 -I -u "$B/server.py" "$B/pages" 0 "$OUT/marks.jsonl" > "$OUT/port" 2>"$OUT/server.err" &
   local SRV=$! PORT=""
   for _ in $(seq 50); do PORT=$(head -1 "$OUT/port"); [ -n "$PORT" ] && break; sleep 0.1; done

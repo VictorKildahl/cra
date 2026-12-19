@@ -407,6 +407,7 @@ fi
 # scenario was written the launch's archive pass took its Today tabs and their rows were gone
 # (split-without-panes, sidebar-option-click-split). A settings.json that names autoArchive,
 # autoArchiveEnabled or profileAutoArchive keeps its own.
+# Quitting doesn't ask "Quit Cra?" (on by default, as in Arc, #1999) unless the seeded settings.json names warnBeforeQuitting.
 if [ -f "$DATA/settings.json" ]; then
   python3 -I -c '
 import json, sys
@@ -414,6 +415,7 @@ p = sys.argv[1]; s = json.load(open(p))
 s.setdefault("disabledDefaultDeveloperHosts", ["127.0.0.1"])
 if not {"autoArchive", "autoArchiveEnabled", "profileAutoArchive"} & s.keys():
     s["autoArchiveEnabled"] = False
+s.setdefault("warnBeforeQuitting", False)
 json.dump(s, open(p, "w"))' "$DATA/settings.json"
 fi
 
@@ -1136,8 +1138,10 @@ PY
   fi
 fi
 
-# A clean quit, within 20 s.
+# A clean quit, within 20 s. Not one "Quit Cra?" stops: it is on by default, as in Arc (#1999), and a fresh run's
+# settings never turned it off.
 if alive; then
+  send "cra://debug?warnBeforeQuitting=0"
   send "cra://debug?quit=1"
   for _ in $(seq 1 400); do alive || break; sleep 0.05; done
   alive && { problem "Cra did not quit within 20 s"; where_stuck sample-quit.txt; }
