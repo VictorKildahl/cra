@@ -431,7 +431,9 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
                 window.backgroundColor = color
                 self.shell.stripColor = color
                 // The grey traffic lights are drawn for the strip: dark aqua's pale discs vanish on a light one.
-                window.standardWindowButton(.closeButton)?.superview?.appearance = NSAppearance(named: tones.light ? .aqua : .darkAqua)
+                let stripAppearance = NSAppearance(named: tones.light ? .aqua : .darkAqua)
+                window.standardWindowButton(.closeButton)?.superview?.appearance = stripAppearance
+                self.shell.handoffBanner?.appearance = stripAppearance
             }
             shell.setToolbar(bar)
         }
@@ -471,6 +473,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
                 waiterState: handoff.waiterState
             )
             let banner = LittleHandoffBannerView(presentation: presentation)
+            banner.appearance = NSAppearance(named: state.openedDark ? .darkAqua : .aqua)
             banner.onReturn = { [weak self] in self?.returnHandoffToAgent() }
             shell.handoffBanner = banner
         }
