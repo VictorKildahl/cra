@@ -2630,7 +2630,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let persist = !browser.isIncognito
         // The tab's own, its section's and its host's: a row elsewhere in the section borrows the
         // section's, and only a section never seen falls back to the host's (#909).
-        for k in FaviconKey.chain(of: key).reversed() { favicons.store(image, forKey: k, persist: persist) }
+        favicons.store(image, forKeys: Array(FaviconKey.chain(of: key).reversed()), persist: persist)
         store.setFaviconKey(id, key)
     }
 

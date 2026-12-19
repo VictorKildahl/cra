@@ -738,8 +738,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// "Force tabs out of memory when the Mac is short of memory" (GitHub #153): while macOS
     /// reports memory pressure, the pages hidden longest close, a few per sweep, until it doesn't.
     func sweepForMemoryPressure(_ pressure: PerfSystemSample.Pressure) {
-        if TabSleepPolicy.dropsHiddenThumbnails(pressure) {
+        // Caches that come back on their own (the switcher's thumbnails of hidden tabs, decoded favicons beyond the
+        // last 64) go only at critical pressure: macOS reports warning often on an 8 GB Mac.
+        if TabSleepPolicy.dropsCachesUnderPressure(pressure) {
             for w in mainWindows { w.browsers.clearHiddenSnapshots() }
+            favicons.trimForMemoryPressure()
         }
         let now = composition.clock.now
         guard TabSleepPolicy.sweepsForPressure(pressure, enabled: store.settings.tabSleepOnMemoryPressure,
