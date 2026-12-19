@@ -19,6 +19,7 @@ final class SpaceListView: NSView, NSDraggingSource {
     enum RowKey: Hashable {
         case item(UUID)
         case liveStatus(UUID)
+        case pullRequestControl(UUID, CompactPullRequests.Section, more: Bool)
         case instantLinks(UUID)
         case placeholder
         case divider
@@ -58,6 +59,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         /// Item rows: what their model needs that the build works out anyway.
         var pinned = false
         var peeked = false
+        var pullRequest: LiveFolderPluginItem.Details?
         /// The tab, or one of the split's tabs, is the one shown (selectedRow, activeRowKey).
         var selected = false
         /// A folder: open, shows a peeked tab, and its tab count when closed.
@@ -489,6 +491,13 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     // MARK: Model
 
+    private var toggledControls = Set<RowKey>()
+
+    func togglePullRequestControl(_ key: RowKey) {
+        if !toggledControls.insert(key).inserted { toggledControls.remove(key) }
+        scheduleSync()
+    }
+
     private func scheduleSync() {
         observation.schedule { [weak self] in self?.sync() }
     }
@@ -646,7 +655,8 @@ final class SpaceListView: NSView, NSDraggingSource {
             }
         }
 
-        func add(_ item: SidebarItem, depth: Int, pinned: Bool, parent: UUID, index: Int, peeked: Bool = false) {
+        func add(_ item: SidebarItem, depth: Int, pinned: Bool, parent: UUID, index: Int, peeked: Bool = false,
+                 pullRequest: LiveFolderPluginItem.Details? = nil) {
             var row = Row(key: .item(item.id), kind: .newTab, decor: decor(item.id), itemID: item.id, parent: parent, index: index, depth: depth)
             if item.isTabGroup {
                 // Arc lists a group's tabs under its header without an indent and always open. On Open folders on cards
@@ -675,11 +685,47 @@ final class SpaceListView: NSView, NSDraggingSource {
                 row.color = GroupColor.drawn(item.id, cards: cards, item: store.item)
                 row.expanded = expanded
                 row.folderPeeks = !peeked.isEmpty
-                row.folderTabCount = expanded ? 0 : store.tabs(under: item.id).count
-                out.append(row)
-                guard expanded else { return addPeeked(peeked, under: item.id, depth: depth + 1, pinned: pinned) }
-                for (index, c) in SidebarChildOrder.listed(item.children, lookup: store.item) {
-                    add(c, depth: depth + 1, pinned: pinned, parent: item.id, index: index)
+                guard expanded else {
+                    row.folderTabCount = store.tabs(under: item.id).count
+                    out.append(row)
+                    return addPeeked(peeked, under: item.id, depth: depth + 1, pinned: pinned)
+                }
+                let children = SidebarChildOrder.listed(item.children, lookup: store.item)
+                if let plugin = item.liveFolder?.plugin, plugin.id == "cra.github",
+                   let view = CompactPullRequests(rawValue: plugin.settings["view"] ?? "") {
+                    let groups = view.groups(children, snapshot: plugin.snapshot?.items ?? [])
+                    row.folderTabCount = groups.filter { $0.section != .removed }.reduce(0) { $0 + $1.rows.count }
+                    out.append(row)
+                    for group in groups {
+                        let header = RowKey.pullRequestControl(item.id, group.section, more: false)
+                        let more = RowKey.pullRequestControl(item.id, group.section, more: true)
+                        let expanded = toggledControls.contains(header) == (group.section == .removed)
+                        let title = LiveStatusModel(text: group.section.title, depth: depth + 1,
+                                                    symbol: expanded ? "chevron.down" : "chevron.right", count: group.rows.count)
+                        out.append(Row(key: header, content: .liveStatus(title), depth: depth + 1))
+                        guard expanded else { continue }
+                        let all = toggledControls.contains(more)
+                        let limit = group.rows.count - group.hiddenCount
+                        var hidden = 0
+                        for (offset, child) in group.rows.enumerated() {
+                            if offset >= limit && child.item.id != openTab {
+                                hidden += 1
+                                if !all { continue }
+                            }
+                            add(child.item, depth: depth + 1, pinned: pinned, parent: item.id, index: child.index,
+                                pullRequest: child.details)
+                        }
+                        if hidden > 0 {
+                            let text = all ? "Show Less" : "Show \(hidden) More"
+                            let link = LiveStatusModel(text: text, depth: depth + 1, symbol: "ellipsis")
+                            out.append(Row(key: more, content: .liveStatus(link), depth: depth + 1))
+                        }
+                    }
+                } else {
+                    out.append(row)
+                    for (index, c) in children {
+                        add(c, depth: depth + 1, pinned: pinned, parent: item.id, index: index)
+                    }
                 }
                 if item.isLiveFolder, let m = Self.liveStatus(item, hasTabs: !store.tabs(under: item.id).isEmpty) {
                     out.append(Row(key: .liveStatus(item.id), content: .liveStatus(LiveStatusModel(text: m.text, url: m.url, depth: depth + 1)),
@@ -689,6 +735,8 @@ final class SpaceListView: NSView, NSDraggingSource {
                 row.kind = .tab
                 row.pinned = pinned
                 row.peeked = peeked
+                row.pullRequest = pullRequest
+                if pullRequest?.authored == true { row.height = 30 }
                 row.selected = item.id == openTab
                 out.append(row)
             } else if item.isSplit {
@@ -758,8 +806,9 @@ final class SpaceListView: NSView, NSDraggingSource {
                     : HomePage.rowShowsMark(opens: store.settings.newTabOpens, emptyTab: item.isEmptyTab, customIcon: tab.customIconKey != nil) ? HomeRowMark.image : nil
                 return .tab(TabRowModel(
                     id: item.id, depth: row.depth, pinned: pinned, title: title, customTitle: item.title != nil,
-                    renameText: item.title ?? title, subtitle: subtitle,
-                    icon: img, flipIcon: flip, liveIcon: liveIcon,
+                    renameText: item.title ?? title,
+                    subtitle: row.pullRequest?.authored == true && !navigatedAway && tidyRename == nil ? nil : subtitle,
+                    icon: img, flipIcon: flip, liveIcon: liveIcon, pullRequest: row.pullRequest,
                     editing: renaming == item.id, selected: selected,
                     highlighted: pickLook == .open, picked: pickLook == .picked,
                     glassOpacity: selected ? glassOpacity : nil,

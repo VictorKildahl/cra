@@ -128,6 +128,9 @@ public struct LiveFolderPluginItem: Codable, Equatable, Identifiable {
                 }
             }
         }
+        public enum Status: String, Codable { case failed, pending, passed, changesRequested }
+        public var authored: Bool?
+        public var status: Status?
         public var draft: Bool?
         public var commentCount: Int?
         public var labels: [Label]?
@@ -135,13 +138,15 @@ public struct LiveFolderPluginItem: Codable, Equatable, Identifiable {
         public init(draft: Bool? = nil, commentCount: Int? = nil, labels: [Label]? = nil, tasks: Tasks? = nil) {
             self.draft = draft; self.commentCount = commentCount; self.labels = labels; self.tasks = tasks
         }
-        private enum CodingKeys: String, CodingKey { case draft, commentCount, labels, tasks }
+        private enum CodingKeys: String, CodingKey { case authored, status, draft, commentCount, labels, tasks }
         private struct SoftLabel: Decodable {
             var value: Label?
             init(from decoder: Decoder) { value = try? Label(from: decoder) }
         }
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
+            authored = try? c.decode(Bool.self, forKey: .authored)
+            status = try? c.decode(Status.self, forKey: .status)
             draft = try? c.decode(Bool.self, forKey: .draft)
             commentCount = (try? c.decode(Int.self, forKey: .commentCount)).flatMap { $0 >= 0 ? $0 : nil }
             labels = (try? c.decode([SoftLabel].self, forKey: .labels))?.compactMap(\.value)

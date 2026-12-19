@@ -88,6 +88,18 @@ enum LiveFolderProviderTests {
                                      tasks: .init(done: 2, total: 4)), "confirmed dashboard details")
         check(open.details == .init(draft: false, commentCount: 0, labels: []) && open.details?.tasks == nil, "zero comments, labels and tasks")
         let plain = #"{"payload":{"pullsDashboardSurfaceContentRoute":{"results":[{"number":3,"title":"Plain","permalink":"https://github.com/example/widget/pull/3"}]}}}"#
+        var compactQueries = [String]()
+        let compact = try refresh(github, executable: executable, origins: origins, filters: ["authored"],
+                                  settings: ["view": "priority", "signInRequired": "false"]) { request in
+            let query = request.url.removingPercentEncoding ?? ""
+            compactQueries.append(query)
+            let body = query.contains("author:@me") ? dashboard : plain
+            return LiveFolderPluginResponse(status: query.contains("status:pending") ? 429 : 200, url: request.url, body: body)
+        }.get()
+        check(compactQueries.count == 4 && !compactQueries.contains { $0.contains("/checks") }, "stop optional searches at the rate limit")
+        check(compact.items.count == 2 && compact.items.allSatisfy { $0.details?.authored == true }, "retain authored results")
+        check(compact.items[0].details?.status == .changesRequested && compact.items[1].details?.status == nil,
+              "changes requested takes precedence and missing checks stay unknown")
         let without = try refresh(github, executable: executable, origins: origins, filters: ["authored"]) { request in
             LiveFolderPluginResponse(status: 200, url: request.url, body: request.headers?["Accept"] == "application/json" ? plain : "<html></html>")
         }.get().items[0]
