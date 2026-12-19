@@ -1,0 +1,6 @@
+#1196  Packages/CraCore/Tests/CraCoreTests/SpaceColorPresetsTests.swift::plusAndMinusGoOnFromTheHeldColour  cbb0385def07
+#1196  Packages/CraCore/Tests/CraCoreTests/SpaceColorPresetsTests.swift::theKnobStaysUnderThePointerThroughTheMiddle  8b0b4447a31a
+#1196  Packages/CraCore/Tests/CraCoreTests/ThemeEditorRevealTests.swift::itStandsAtTheClick  b585c5fc42af
+#1196  Tests/Scenarios/theme-editor-at-click.scenario  a8cbc04fec63
+#1196  Tests/Scenarios/theme-editor-pad-drag.scenario  9f41f04f6217
+#1196  Tests/Scenarios/theme-editor-pad-middle.scenario  b68370c5b6f1

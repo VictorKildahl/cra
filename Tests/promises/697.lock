@@ -1,0 +1,4 @@
+#697   Packages/CraCore/Tests/CraCoreTests/LiveFolderModelTests.swift::aTabOnAPullRequestsOwnPagesStillShowsIt  f913bea636c6
+#697   Tests/Scenarios/live-folder-closed-request-pages.scenario  bbecb6b6f7ef
+#697   Tests/StoreTests.swift::closedPullRequestsLeaveFromTheirOwnPages  7471cc27d91a
+#697   Tests/StoreTests.swift::closedPullRequestsStayOutAcrossRefreshes  2cba4265f7b8

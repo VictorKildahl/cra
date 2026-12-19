@@ -1,0 +1,3 @@
+#1232  Packages/CraCore/Tests/CraCoreTests/MobilePageSideScrollTests.swift::anUprightIPhoneHasNone  d81a576c225e
+#1232  Packages/CraCore/Tests/CraCoreTests/MobilePageSideScrollTests.swift::landscapeKeepsTheNotchSides  87aedc1c1528
+#1232  Packages/CraCore/Tests/CraCoreTests/MobilePageSideScrollTests.swift::theClosedDuoGivesPagesNoRoomToSlideSideways  3a7e1506869d

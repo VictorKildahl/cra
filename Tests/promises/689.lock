@@ -1,0 +1,4 @@
+#689   Packages/CraCore/Tests/CraCoreTests/LinkPreviewTests.swift::aHeldKeySaysWhatAClickWillDo  2c24d1b0aa7b
+#689   Packages/CraCore/Tests/CraCoreTests/LinkPreviewTests.swift::theHintFollowsWhatCraDoesWithTheClick  92e55c40efe3
+#689   Packages/CraCore/Tests/CraCoreTests/LinkPreviewTests.swift::withNoKeyHeldTheAddressShowsWithoutItsSchemeOrTrailingSlash  05b5fbd0e437
+#689   Tests/Scenarios/link-preview-arc.scenario  e6e3c18dc61a

@@ -1,0 +1,3 @@
+#1171  Packages/CraCore/Tests/CraCoreTests/SidebarPresentationTests.swift::aSecondPressSlidesItBack  dd7249f6d13f
+#1171  Packages/CraCore/Tests/CraCoreTests/SidebarPresentationTests.swift::commandSOverAFullscreenPageSlidesTheSidebarOut  fdc2ce2b49b6
+#1171  Tests/Scenarios/fullscreen-video-toggle-sidebar.scenario  f2e4637e15e6

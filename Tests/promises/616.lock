@@ -1,0 +1,5 @@
+#616   Packages/CraCore/Tests/CraCoreTests/RetainedPageBudgetTests.swift::aWindowKeepsItsLatestSleptPages  318f272da9bc
+#616   Packages/CraCore/Tests/CraCoreTests/RetainedPageBudgetTests.swift::theTimerAsksSixteenPagesAPass  d199ebf2a55d
+#616   Tests/BrowserManagerLifecycleTests.swift::sleptPagesBudgetCase  57eaa6cdf655
+#616   Tests/BrowserManagerLifecycleTests.swift::timerAsksSixteenCase  e84ca7cd1028
+#616   Tests/Scenarios/slept-pages-budget.scenario  70106c2dcee6

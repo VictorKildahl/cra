@@ -1,0 +1,3 @@
+#1916  Packages/CraCore/Tests/CraCoreTests/MobileDuoLayoutTests.swift::barWhenClosedIsSaved  e6772664605a
+#1916  Packages/CraCore/Tests/CraCoreTests/MobileDuoLayoutTests.swift::barWhenClosedKeepsTheRailOnlyOpen  39efcd6f38cf
+#1916  iOS/CraUITests/SideRailTests.swift::testBarWhenClosedGivesTheClosedScreenTheBar  acff5e6ddda5

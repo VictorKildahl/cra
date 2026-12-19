@@ -1,0 +1,2 @@
+crash-mcp-bridge-sandboxed-launch Tests/MCPBridgeLaunchTests.swift::bundledFrameworksLinkWeakly  1a6244bf8497
+crash-mcp-bridge-sandboxed-launch Tests/MCPBridgeLaunchTests.swift::checkCatchesAStrongLink  e20973648378

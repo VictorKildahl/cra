@@ -1,0 +1,3 @@
+#1483  Packages/CraCore/Tests/CraCoreTests/PowerSavingTests.swift::atTwentyPercentActsOnlyOnALowBattery  7638afb5c67b
+#1483  Packages/CraCore/Tests/CraCoreTests/PowerSavingTests.swift::atTwentyPercentIsKeptSoAnOlderCraReadsOnBattery  1d3f581db141
+#1483  Tests/Scenarios/power-saving-low-battery.scenario  b7ca17c732a4

@@ -1,0 +1,8 @@
+#299   Packages/CraCore/Tests/CraCoreTests/DataFolderOwnerTests.swift::aFolderNoOneLocksIsFree  23be5ccbb5d0
+#299   Packages/CraCore/Tests/CraCoreTests/UnpackedCopiesTests.swift::aManifestKeyGivesBothTheSameID  01c437e8c044
+#299   Packages/CraCore/Tests/CraCoreTests/UnpackedCopiesTests.swift::addUnpackedCopyOfAFolderLoadedInPlace  525ccb2ef3b7
+#299   Packages/CraCore/Tests/CraCoreTests/UnpackedCopiesTests.swift::importedCopyIsNamedAfterTheOriginalsID  4b08e525f482
+#299   Packages/CraCore/Tests/CraCoreTests/UnpackedCopiesTests.swift::onlyAnUnpackedInstallFromElsewhereCounts  488a8fe49c8e
+#299   Packages/CraCore/Tests/CraCoreTests/UnpackedCopiesTests.swift::theCopyStopsLoadingInThatProfileOnly  7878314f97fd
+#299   Tests/ExtensionStoreMigrationTests.swift::unpackedCopiesStepAside  08285bc0b759
+#299   Tests/Scenarios/unpacked-extension-copy.scenario  efff14c35635

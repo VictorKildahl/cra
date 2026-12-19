@@ -1,0 +1,6 @@
+#80    Packages/CraCore/Tests/CraCoreTests/DisplayDiagnosticsTests.swift::differentTopRatesAreMixed  e6736f0fff82
+#80    Packages/CraCore/Tests/CraCoreTests/DisplayDiagnosticsTests.swift::fixedRateDisplayShowsOneRate  7c3babaccb16
+#80    Packages/CraCore/Tests/CraCoreTests/DisplayDiagnosticsTests.swift::intervalsBecomeWholeHertz  7fba8a629c39
+#80    Packages/CraCore/Tests/CraCoreTests/DisplayDiagnosticsTests.swift::sameTopRateOrUnknownIsNotMixed  c1cf7d725296
+#80    Packages/CraCore/Tests/CraCoreTests/DisplayDiagnosticsTests.swift::variableRateDisplayShowsItsRange  bd4f54224644
+#80    Tests/BrowserManagerLifecycleTests.swift::pageProbeCase  6cd5b47ee6e3

@@ -1,0 +1,3 @@
+#989   Packages/CraCore/Tests/CraCoreTests/PeekScreenshotTests.swift::aPeekAsksChromiumForAJPEGNotAPNG  a05476bbdced
+#989   Packages/CraCore/Tests/CraCoreTests/PeekScreenshotTests.swift::itTakesTheWholeViewportWithoutAClip  56d74537c34f
+#989   Tests/Scenarios/peek-large-window-picture.scenario  96a9a54827b2

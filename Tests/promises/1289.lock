@@ -1,0 +1,9 @@
+#1289  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::aFailedEntryBehindALockedScreenIsNotRetried  117775486eb0
+#1289  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::aFailedEntryIsTriedOnceMore  6f113daf26b0
+#1289  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::aSecondAskWhileTheWindowIsOnItsWayInIsLeftAlone  e73caf93e629
+#1289  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::aWindowBelowTheCameraHousingFillsItsScreen  ec3896953c88
+#1289  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::aWindowNotMeantForFullScreenOrNotShownIsLeftAsItIs  d1b20ce37f8f
+#1289  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::aWindowNotYetOnTheActiveSpaceIsAskedAgain  f33d911826bb
+#1289  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::aWindowThatNeverReachesTheActiveSpaceGoesInAfterAWhile  0fd22d8cba96
+#1289  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::anEntryAppKitNeverAnswersStopsHoldingLaterAsks  bed2c5446f93
+#1289  Tests/Scenarios/new-window-fullscreen-entry-fails.scenario  534cf74eb2e4

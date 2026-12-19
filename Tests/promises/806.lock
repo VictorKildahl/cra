@@ -1,0 +1,4 @@
+#806   Packages/CraCore/Tests/CraCoreTests/ReopenClosedTabTests.swift::undoBringsBackTheFavoriteRemovedLast  f99d1d62b206
+#806   Packages/CraCore/Tests/CraCoreTests/ReopenClosedTabTests.swift::undoReopensWhatClosedAfterTheRemovalFirst  65638b964046
+#806   Tests/Scenarios/favorite-remove-undo.scenario  4da25de30200
+#806   Tests/StoreTests.swift::removedFavoriteComesBackOnUndo  c33625f266f6

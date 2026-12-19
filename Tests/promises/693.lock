@@ -1,0 +1,5 @@
+#693   Packages/CraCore/Tests/CraCoreTests/ProfileAutoArchiveTests.swift::aProfileNeverSetArchivesAsBeforeAndDefaultsChangeLeavesIt  7fc10c60baf0
+#693   Packages/CraCore/Tests/CraCoreTests/ProfileAutoArchiveTests.swift::dueTabsFollowTheirSpacesTimer  6c456fc170d1
+#693   Packages/CraCore/Tests/CraCoreTests/ProfileAutoArchiveTests.swift::eachProfileKeepsItsOwnTimer  739585095060
+#693   Packages/CraCore/Tests/CraCoreTests/ProfileAutoArchiveTests.swift::theTimersSurviveTheFileAndAnUnknownOneArchivesLater  69c7bf730123
+#693   Tests/StoreTests.swift::profileAutoArchive  3915a5e88140

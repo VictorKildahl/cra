@@ -1,0 +1,6 @@
+#1703  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupCornerTests.swift::aDropIsKeptFromWherePopupWouldHaveOpened  71edf42e9a37
+#1703  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupCornerTests.swift::aShortcutsPopupOpensAtTheWindowsTopLeft  e730975c7ce1
+#1703  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupCornerTests.swift::onlyAPopupWithoutAButtonGoesToTheCorner  c683095364ca
+#1703  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupCornerTests.swift::theCornerHoldsTheLeftEdgeAndAButtonTheRight  eccc66d18045
+#1703  Tests/ExtensionPopupWindowTests.swift::hangsFromTheWindowCornerWithoutAButton  b6c1013fd024
+#1703  Tests/Scenarios/extension-popup-corner.scenario  8ebc08532309

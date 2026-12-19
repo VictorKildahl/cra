@@ -1,0 +1,5 @@
+#12    Packages/CraCore/Tests/CraCoreTests/FavoritesLayoutTests.swift::fourFavoritesMatchArc  5b32a86494ff
+#12    Packages/CraCore/Tests/CraCoreTests/PeekTriggerTests.swift::pinnedTabPeeksAtOtherHosts  78eb016aceed
+#12    Packages/CraCore/Tests/CraCoreTests/PeekTriggerTests.swift::shiftClickPeeksFromAnyTab  894f7cc98ad5
+#12    Packages/CraCore/Tests/CraCoreTests/PeekTriggerTests.swift::todayTabsLoadUnlessEveryTabIsOn  1da8b221f2dc
+#12    Packages/CraCore/Tests/CraCoreTests/ShippedSidebarTests.swift::peekOptionsDefaultToArcs  d9ae2dbf0f29

@@ -1,0 +1,6 @@
+#105   Packages/CraCore/Tests/CraCoreTests/CloseSuccessorTests.swift::aPinnedSplitHandsOverToNothing  65ca9ac3cd8c
+#105   Packages/CraCore/Tests/CraCoreTests/CloseSuccessorTests.swift::aPreviousTabWithoutAPageDoesNotCount  14f1a58e7343
+#105   Packages/CraCore/Tests/CraCoreTests/CloseSuccessorTests.swift::backToTheTabShownBeforeWhileItHasAPage  ad1d79b16290
+#105   Packages/CraCore/Tests/CraCoreTests/CloseSuccessorTests.swift::theClosingTabIsNeverItsOwnSuccessor  5a06926fbfaa
+#105   Packages/CraCore/Tests/CraCoreTests/CloseSuccessorTests.swift::theNeighbourAboveThenBelow  46b623268396
+#105   Tests/StoreTests.swift::closeSuccessor  71512a5a2a4d

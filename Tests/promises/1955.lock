@@ -1,0 +1,4 @@
+#1955  Packages/CraCore/Tests/CraCoreTests/CommandPeriodKeyTests.swift::aPlainEscForCommandPeriodIsCommandPeriod  1ec29441cf20
+#1955  Packages/CraCore/Tests/CraCoreTests/CommandPeriodKeyTests.swift::aRealEscStaysEsc  b79f15b0d646
+#1955  Tests/BrowserManagerLifecycleTests.swift::commandPeriodFromPageCase  2b9960567a88
+#1955  Tests/Scenarios/window-fullscreen-command-period.scenario  e54791ee4f38
