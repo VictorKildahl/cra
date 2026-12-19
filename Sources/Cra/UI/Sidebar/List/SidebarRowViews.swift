@@ -1049,6 +1049,11 @@ class SidebarRowView: NSView {
     /// fill: the fill is translucent white, and a shadow under it showed through as grey (#831).
     private let shadowLayer = CALayer()
     private let shadowMask = CAShapeLayer()
+    /// Selected tab glow fades out where the list stops drawing (#2102): the shape mask's own mask, clear at the list's
+    /// edge and full at the row's (CraCore SelectedTabGlowFade). Opaque all over when the glow has room.
+    private let glowFade = CAGradientLayer()
+    /// The fades last placed, for cra://debug?rowGlowFade.
+    private var glowFadeSpans = SelectedTabGlowFade()
     /// Selected tab glow's hairline round the open row's fill: a vertical gradient, shown through a stroke of the fill's
     /// outline half a hairline inside its edge.
     private let hairlineLayer = CAGradientLayer()
@@ -1092,6 +1097,10 @@ class SidebarRowView: NSView {
         fillLayer.addSublayer(hairlineLayer)
         shadowMask.fillRule = .evenOdd
         shadowLayer.mask = shadowMask
+        glowFade.actions = ["position": NSNull(), "bounds": NSNull(), "colors": NSNull(), "locations": NSNull(),
+                            "startPoint": NSNull(), "endPoint": NSNull()]
+        glowFade.colors = [NSColor.black.cgColor, NSColor.black.cgColor]
+        shadowMask.mask = glowFade
         fillLayer.addSublayer(shadowLayer)
     }
 
@@ -1380,7 +1389,49 @@ class SidebarRowView: NSView {
         outside.addPath(shape)
         shadowMask.frame = l.bounds
         shadowMask.path = outside
+        placeGlowFade(look: look, reach: reach)
         CATransaction.commit()
+    }
+
+    /// The glow's fade at the list's top and bottom edges (#2102), in the shadow layer's coordinates, top down as the
+    /// row is flipped. Arc's own lift (no Selected tab glow) is left as it was.
+    private func placeGlowFade(look: SelectedTabLook?, reach: CGFloat) {
+        let l = shadowLayer
+        let area = l.bounds.insetBy(dx: -reach - 1, dy: -reach - 1)
+        glowFade.frame = area
+        var spans = SelectedTabGlowFade()
+        if let look, let clip = enclosingScrollView?.contentView {
+            let visible = convert(clip.bounds, from: clip)
+            let top = fillFrame.minY
+            spans = SelectedTabGlowFade.fade(fillTop: 0, fillBottom: l.bounds.height,
+                                             visibleTop: visible.minY - top, visibleBottom: visible.maxY - top, reach: look.reach)
+        }
+        glowFadeSpans = spans
+        let black = NSColor.black.cgColor, clear = NSColor.clear.cgColor
+        func at(_ y: Double) -> NSNumber { NSNumber(value: min(1, max(0, (y - area.minY) / max(1, area.height)))) }
+        var colors: [CGColor] = [], locations: [NSNumber] = []
+        if let t = spans.top { colors += [clear, clear, black]; locations += [0, at(t.clear), at(t.full)] } else { colors += [black]; locations += [0] }
+        if let b = spans.bottom { colors += [black, clear, clear]; locations += [at(b.full), at(b.clear), 1] } else { colors += [black]; locations += [1] }
+        glowFade.colors = colors
+        glowFade.locations = locations
+        // Top to bottom whichever way the layer is flipped, as the hairline.
+        glowFade.startPoint = CGPoint(x: 0.5, y: isFlipped ? 0 : 1)
+        glowFade.endPoint = CGPoint(x: 0.5, y: isFlipped ? 1 : 0)
+    }
+
+    /// The list scrolled: the open row's glow fades at the list's edges where it is now (#2102).
+    func listScrolled() {
+        guard colors.selectedTab != nil, shadowLayer.shadowOpacity > 0 else { return }
+        placeShadow()
+    }
+
+    /// cra://debug?rowGlowFade (#2102): where the open row's glow fades, "top=<clear>-><full> bottom=…", each "none"
+    /// when the glow has room there, in points from the fill's top.
+    var debugGlowFade: String {
+        func text(_ s: SelectedTabGlowFade.Span?) -> String {
+            s.map { String(format: "%.0f->%.0f", $0.clear, $0.full) } ?? "none"
+        }
+        return "top=\(text(glowFadeSpans.top)) bottom=\(text(glowFadeSpans.bottom))"
     }
 
     override func layout() {

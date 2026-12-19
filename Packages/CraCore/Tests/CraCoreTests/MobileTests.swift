@@ -3092,6 +3092,48 @@ struct MobileSpacesSheetTests {
         #expect(MobileSpaces.spaces(in: document).first?.theme == space.theme)
     }
 
+    /// A live folder carries its plugin, whose icon the Mac prints on the folder (GitHub's mark on Pull Requests):
+    /// the phone drew a plain folder. A folder from before plugins finds the bundled one that took over its source.
+    @Test func liveFolderRowsCarryTheirPlugin() throws {
+        var document = SidebarDocument.fresh()
+        let space = document.spaces[0]
+        var pulls = SidebarItem.folder("Pull Requests", parent: space.pinnedContainerID)
+        var live = LiveFolderData()
+        live.source = .plugin
+        live.plugin = LiveFolderPluginConfiguration(id: "cra.github", settings: [:], filters: [], sessionOrigins: [])
+        pulls.liveFolder = live
+        var legacy = SidebarItem.folder("Merge Requests", parent: space.pinnedContainerID)
+        legacy.liveFolder = LiveFolderData()
+        legacy.liveFolder?.source = .gitlab
+        let plain = SidebarItem.folder("Plain", parent: space.pinnedContainerID)
+        document.items += [pulls, legacy, plain]
+        if let i = document.items.firstIndex(where: { $0.id == space.pinnedContainerID }) {
+            document.items[i].children = [pulls.id, legacy.id, plain.id]
+        }
+        let rows = try #require(MobileSpaces.spaces(in: document).first).rows
+        let plugins = Dictionary(uniqueKeysWithValues: rows.compactMap { row in row.folder.map { (row.title, $0.livePlugin) } })
+        #expect(plugins["Pull Requests"] == "cra.github")
+        #expect(plugins["Merge Requests"] == "cra.gitlab")
+        #expect(plugins["Plain"] == .some(nil))
+    }
+
+    /// A Space whose icon is a picture brings it to the phone's Space bar, which showed "•" for it.
+    @Test func spacePictureIconReachesThePhone() throws {
+        var document = SidebarDocument.fresh()
+        let png = Data([0x89, 0x50, 0x4E, 0x47])
+        document.spaces[0].emoji = ""
+        document.spaces[0].iconImage = png
+        document.spaces[0].iconImageTinted = true
+        let view = try #require(MobileSpaces.spaces(in: document).first)
+        #expect(view.iconImage == png)
+        #expect(view.iconImageTinted)
+        // Through the synced file too, as the phone reads it.
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let read = try #require(MobileSpaces.document(from: encoder.encode(document)))
+        #expect(MobileSpaces.spaces(in: read).first?.iconImage == png)
+    }
+
     /// The Mac's "More folder icons" from its synced settings.json; while that file isn't on the phone, the
     /// sidebar's own picks show (only a Mac with the switch on writes an emoji or Replace Folder).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1446"))

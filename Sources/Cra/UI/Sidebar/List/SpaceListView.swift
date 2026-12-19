@@ -1681,6 +1681,8 @@ final class SpaceListView: NSView, NSDraggingSource {
     // MARK: Scrolling
 
     @objc private func scrolled() {
+        // Selected tab glow fades at the list's edges where the open row is now (#2102).
+        for v in views.values { v.listScrolled() }
         // The room that kept the rows in place when rows left near the end (documentHeight) goes as the list scrolls up.
         fitDocumentHeight()
         if abs(scrollView.contentView.bounds.minY - materializedAt) > 120 { materialize() }
@@ -1931,6 +1933,15 @@ final class SpaceListView: NSView, NSDraggingSource {
                   !row.isHiddenOrHasHiddenAncestor else { continue }
             w.contentView?.layoutSubtreeIfNeeded()
             return row.debugSplitLine
+        }
+        return nil
+    }
+
+    /// Scenarios (cra://debug?rowGlowFade=<id>, #2102): where that item's row's glow fades at the list's edges.
+    static func debugRowGlowFade(_ itemID: UUID, ui: SidebarUIState) -> String? {
+        for l in all.allObjects where l.ui === ui {
+            guard let row = l.views[.item(itemID)], let w = row.window, w.isVisible, !row.isHiddenOrHasHiddenAncestor else { continue }
+            return row.debugGlowFade
         }
         return nil
     }

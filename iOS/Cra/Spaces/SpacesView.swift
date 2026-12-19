@@ -253,6 +253,11 @@ struct SpacesView: View {
         let state = open ? "Open" : "Closed"
         guard LaunchOptions.value("CraFolderGlyphReadout") == "YES", let look else { return state }
         var parts = [state]
+        if let plugin = look.livePlugin, UIImage(named: "live-folder-\(plugin)") != nil {
+            parts.append("\(plugin) inside")
+            if let style = look.style { parts.append(style.rawValue) }
+            return parts.joined(separator: ", ")
+        }
         switch look.icon.pick {
         case .arc(let symbol)?: parts.append("\(symbol.rawValue) \(look.icon.replacesFolder ? "alone" : "inside")")
         case .system(let name)?: parts.append("\(name) \(look.icon.replacesFolder ? "alone" : "inside")")
@@ -325,7 +330,15 @@ struct SpacesView: View {
             ForEach(spaces) { space in
                 Button { model.selected = space.id } label: {
                     Group {
-                        if let symbol = space.symbol, UIImage(systemName: symbol) != nil {
+                        if let data = space.iconImage, let picture = UIImage(data: data) {
+                            // The Space's own picture, tinted in the sheet's ink when the Mac tints it.
+                            if space.iconImageTinted {
+                                Image(uiImage: picture.withRenderingMode(.alwaysTemplate)).resizable().interpolation(.high)
+                                    .scaledToFit().frame(width: 20, height: 20).foregroundStyle(palette.text)
+                            } else {
+                                Image(uiImage: picture).resizable().interpolation(.high).scaledToFit().frame(width: 20, height: 20)
+                            }
+                        } else if let symbol = space.symbol, UIImage(systemName: symbol) != nil {
                             Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(palette.text)
                         } else {
                             Text(space.emoji.isEmpty ? "•" : space.emoji).font(.system(size: 20))
@@ -339,11 +352,21 @@ struct SpacesView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(space.title)
+                .accessibilityValue(iconValue(space))
                 .accessibilityAddTraits(space.id == model.selected ? .isSelected : [])
                 .accessibilityIdentifier("space-icon-\(space.title)")
                 .id(space.id)
             }
         }
+    }
+
+    /// `-CraFolderGlyphReadout YES`: what the bar draws for a Space, for a UI test: "picture" (", tinted"), its
+    /// symbol, its emoji, or "•".
+    private func iconValue(_ space: MobileSpaces.SpaceView) -> String {
+        guard LaunchOptions.value("CraFolderGlyphReadout") == "YES" else { return "" }
+        if let data = space.iconImage, UIImage(data: data) != nil { return space.iconImageTinted ? "picture, tinted" : "picture" }
+        if let symbol = space.symbol, UIImage(systemName: symbol) != nil { return symbol }
+        return space.emoji.isEmpty ? "•" : space.emoji
     }
 
     private var empty: some View {
@@ -489,12 +512,20 @@ private struct FolderGlyph: View {
 
     var body: some View {
         Group {
-            if let pick = look?.icon.pick, look?.icon.replacesFolder == true {
+            if look?.livePlugin == nil, let pick = look?.icon.pick, look?.icon.replacesFolder == true {
                 // Alone in the folder's place, filling its height as Arc's glyph fills the Mac's 16 pt square.
                 FolderEmblem(pick: pick, side: Self.size.height, tint: colors.edge)
             } else {
                 folder.overlay(alignment: .topLeading) {
-                    if let pick = look?.icon.pick {
+                    // A live folder's plugin icon wins over any Change Icon… pick, as on the Mac.
+                    if let plugin = look?.livePlugin, let mark = UIImage(named: "live-folder-\(plugin)") {
+                        let frontHeight = Self.size.height * (open ? 0.58 : 0.7)
+                        Image(uiImage: mark.withRenderingMode(.alwaysTemplate)).resizable().scaledToFit()
+                            .foregroundStyle(colors.edge)
+                            .frame(width: (frontHeight - 2.8) * 0.8, height: (frontHeight - 2.8) * 0.8)
+                            .frame(width: Self.size.width, height: frontHeight)
+                            .offset(x: open ? Self.size.width * 0.02 : 0, y: Self.size.height - frontHeight)
+                    } else if let pick = look?.icon.pick {
                         // On the front panel, 2.5 pt inside its shorter side as on the Mac, following it as it tips.
                         let frontHeight = Self.size.height * (open ? 0.58 : 0.7)
                         FolderEmblem(pick: pick, side: frontHeight - 2.8, tint: colors.edge)
