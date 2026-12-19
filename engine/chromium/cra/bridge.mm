@@ -2558,6 +2558,12 @@ void RunReadyBlocks() {
   g_block_request = &BlockRequest;
   g_boost_tint = &BoostTint;
   g_page_menu_built = &BuildArcMenu;
+  g_image_copied_toast = [](content::WebContents* contents) -> bool {
+    CraBrowser* page = BrowserFor(contents);
+    id<CraBrowserDelegate> delegate = page.delegate;
+    return [delegate respondsToSelector:@selector(browserShowImageCopiedToast:)] &&
+           [delegate browserShowImageCopiedToast:page];
+  };
   g_page_menu_command = &PageMenuCommand;
   g_page_menu_show = &PageMenuShow;
   g_relaunch = &Relaunch;

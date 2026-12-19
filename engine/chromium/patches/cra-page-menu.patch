@@ -45,6 +45,16 @@ diff --git a/chrome/browser/renderer_context_menu/render_view_context_menu.cc b/
    RenderViewContextMenuBase::ExecuteCommand(id, event_flags);
    if (command_executed_) {
      return;
+@@ -5568,6 +5584,9 @@
+   if (enterprise_data_protection::IsClipboardCopyAllowedByPolicyForUI(
+           GetWebContentsForDataControls()) &&
+       toast_features::IsEnabled(toast_features::kImageCopiedToast)) {
++    if (cra::g_image_copied_toast && cra::g_image_copied_toast(source_web_contents_)) {
++      return;
++    }
+     auto* const toast_controller = GetToastController();
+     if (toast_controller) {
+       toast_controller->MaybeShowToast(ToastParams(ToastId::kImageCopied));
 diff --git a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views_mac.mm b/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views_mac.mm
 --- a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views_mac.mm
 +++ b/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views_mac.mm

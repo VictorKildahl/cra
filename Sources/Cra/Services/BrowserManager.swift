@@ -252,6 +252,7 @@ protocol BrowserManagerDelegate: AnyObject {
     func browserManagerOpenLinkInSplit(_ url: String, fromTab tabID: UUID)
     /// The page's context menu on an image: Capture Image… (page points from the top left).
     func browserManagerCaptureImage(at point: NSPoint, tabID: UUID)
+    func browserManagerShowImageCopiedToast(tabID: UUID) -> Bool
     /// A page made tab `tabID` behind it (a ⌘-click, a middle click, Open Link in New Tab, a Peek's
     /// ⌘-click): Arc says so in its toast while the sidebar is hidden (BackgroundTabToast, #543).
     func browserManagerOpenedInBackground(_ tabID: UUID)
@@ -2908,6 +2909,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         PageMiddleClick.taken()
         CraLog.note("middle click: pane for a link in a split")
         return true
+    }
+
+    func browserShowImageCopiedToast(_ browser: CraBrowser) -> Bool {
+        guard let id = tabID(of: browser) else { return false }
+        return delegate?.browserManagerShowImageCopiedToast(tabID: id) ?? false
     }
 
     func browser(_ browser: CraBrowser, requestsCaptureOfImageAt point: NSPoint) {

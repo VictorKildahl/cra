@@ -169,6 +169,7 @@ CRA_EXPORT @interface CraSSLStatus : NSObject
 /// The page's context menu on an image: Capture Image… at `point` (page points from the top
 /// left). Without it the menu has no such item.
 - (void)browser:(CraBrowser *)browser requestsCaptureOfImageAt:(NSPoint)point;
+- (BOOL)browserShowImageCopiedToast:(CraBrowser *)browser;
 /// The page's context menu: "Translate to <language>" (GitHub #1201). The app translates the page as Arc's
 /// translate popover does (on the Mac from macOS 15); without it Chromium translates. Engine only.
 - (void)browserRequestsPageTranslation:(CraBrowser *)browser;

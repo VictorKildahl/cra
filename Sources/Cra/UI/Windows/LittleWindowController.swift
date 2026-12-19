@@ -1249,6 +1249,12 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         app.openLink(url, in: kind, space: state.targetSpaceID, fromIncognito: browser.isIncognito)
     }
 
+    func browserShowImageCopiedToast(_ browser: CraBrowser) -> Bool {
+        guard browser === self.browser else { return false }
+        showToast("Image copied")
+        return true
+    }
+
     func browser(_ browser: CraBrowser, requestsCaptureOfImageAt point: NSPoint) {
         guard browser === self.browser else { return }
         captureImage(at: point)

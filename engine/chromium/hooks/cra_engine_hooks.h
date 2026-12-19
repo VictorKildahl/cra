@@ -147,6 +147,8 @@ using PageMenuCommandHook = bool (*)(content::WebContents* contents,
                                      const content::ContextMenuParams& params,
                                      int command_id);
 inline PageMenuCommandHook g_page_menu_command = nullptr;
+// Return true when the page's window handled the confirmation.
+inline bool (*g_image_copied_toast)(content::WebContents* contents) = nullptr;
 using PageMenuShowHook = bool (*)(content::WebContents* contents, RenderViewContextMenuBase* menu);
 inline PageMenuShowHook g_page_menu_show = nullptr;
 
