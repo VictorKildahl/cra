@@ -588,6 +588,12 @@ extension AppDelegate {
             CraLog.note("space list \(label): \(store.spaceOrder.compactMap { store.space($0)?.title }.joined(separator: ","))")
             return true
         }
+        // spaceColumns=<label>: mounted count and readiness of columns on screen or crossed by the current transition.
+        if let label = dict["spaceColumns"] {
+            let readout = (main.shell.sidebarHost as? SidebarView)?.debugSpaceColumns ?? "none"
+            CraLog.note("space columns \(label): \(readout)")
+            return true
+        }
         // currentSpace=<label>: the window's space and the profile its pages use, so a scenario set up with spaces on
         // other profiles shows it really ran there (#621's scenarios ran on Default while their seed didn't load).
         if let label = dict["currentSpace"] {

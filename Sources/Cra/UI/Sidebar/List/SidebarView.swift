@@ -149,6 +149,7 @@ final class SidebarView: NSView {
     private let newSpacePlus = NewSpacePlusView()
     /// How far left of its page the shown space's column stands, for a scenario's reading.
     var debugSpaceColumnShift: CGFloat { pager.debugShift }
+    var debugSpaceColumns: String { pager.debugColumnReadout }
     /// The "+" as it rests for what it was last asked to show, for a scenario's reading.
     var debugNewSpacePlus: String {
         newSpacePlus.settleNow()

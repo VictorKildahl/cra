@@ -19,6 +19,16 @@ final class SpaceColumnView: NSView {
         list.preparesControlGlass = prepare
     }
 
+    @discardableResult
+    func setPagerVisible(_ visible: Bool) -> Bool {
+        list.setPagerVisible(visible)
+    }
+
+    /// True once this column is laid out at a non-zero size and its list is synced and current.
+    var isPagerReady: Bool {
+        bounds.width > 0 && bounds.height > 0 && list.isPagerReady
+    }
+
     /// How far SpacePagerView holds the favorites left of their place (see holdFavorites).
     private var favoritesShift: CGFloat = 0
 
