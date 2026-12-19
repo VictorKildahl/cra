@@ -536,10 +536,7 @@ CRA_EXPORT @interface CraBrowser : NSObject
 - (void)close;
 @end
 
-// Chrome's framework exports this class as CraCEFRuntime, its name when CEF implemented the bridge: the engine
-// pinned in scripts/fetch-engine.sh was built with it. Drop objc_runtime_name (and the name in
-// engine/chromium/apply-patches.py's CLASSES) together with an engine build, in the same change as its pin.
-CRA_EXPORT __attribute__((objc_runtime_name("CraCEFRuntime"))) @interface CraEngineRuntime : NSObject
+CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// Call once, after NSApplication exists, before creating browsers.
 /// Experiment: a Chrome-style (extension-capable) Views window; the handler gets its NSWindow.
 + (void)spikeChromeWindowWithURL:(NSString *)url handler:(void (^)(NSWindow *))handler;
