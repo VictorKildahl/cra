@@ -2,8 +2,8 @@ import Foundation
 
 /// Arc's press on the sidebar's buttons (#1750): the fill under the glyph shrinks while the button is held and grows back
 /// on release, and Back and Forward push their arrow the way it points. Measured on the reporter's 1x recordings of Arc
-/// 1.177: the hovered fill, about 30 pt across, comes in about a point on every side (0.93), and the arrow moves 1.5 to
-/// 2 pt and back in about 0.1 s; the reporter puts the fill's change at 150 ms. Arc does it on the sidebar toggle, Back,
+/// 1.177: the hovered fill, about 30 pt across, comes in about a point on every side (0.93), and the arrow moves and back
+/// in about 0.1 s, about 3 pt (2.9 measured live in Arc 1.178.2 at 2x, Victor's Arc, 19 Dec; the 1x recordings read 1.5 to 2); the reporter puts the fill's change at 150 ms. Arc does it on the sidebar toggle, Back,
 /// Forward, Refresh (which also turns its arrow), the Library button and the Space icons; its + doesn't, which the
 /// reporter takes for an oversight, and Cra's + shrinks with the others. Cra's fill didn't move at all.
 public enum SidebarButtonPress {
@@ -30,8 +30,8 @@ public enum SidebarButtonPress {
     /// How far the glyph moves while held, in points along x: Back's arrow to the left, Forward's to the right.
     public static func nudge(_ kind: Kind) -> Double {
         switch kind {
-        case .back: -1.5
-        case .forward: 1.5
+        case .back: -3
+        case .forward: 3
         case .other: 0
         }
     }

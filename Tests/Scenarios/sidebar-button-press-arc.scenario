@@ -1,7 +1,7 @@
 # promise: #1750
 # Arc's sidebar buttons answer a press (#1750, the reporter's 1x recordings of Arc 1.177): the hover fill under the glyph
 # shrinks while the button is held, about a point in on every side, and grows back on release, and Back's and Forward's
-# arrow moves 1.5 pt the way it points. Arc does it on the header's buttons, the Library button and the Space icons, and
+# arrow moves about 3 pt the way it points (Arc 1.178.2, measured live at 2x). Arc does it on the header's buttons, the Library button and the Space icons, and
 # Cra's + does it too (Arc's doesn't, which the reporter takes for an oversight). Cra's fill and glyphs stayed still.
 budget rss=900 stalls50=30
 pace 0.5
@@ -14,11 +14,11 @@ wait 1.5
 cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href='${PAGE}?n=three'","userGesture":true}
 wait 1.5
 cra://debug?buttonPress=back
-expect-log button press back held: fill=0\.93 nudge=-1\.5$
+expect-log button press back held: fill=0\.93 nudge=-3\.0$
 expect-log button press back let go: fill=1\.00 nudge=\+0\.0$
 wait 1.5
 cra://debug?buttonPress=forward
-expect-log button press forward held: fill=0\.93 nudge=\+1\.5$
+expect-log button press forward held: fill=0\.93 nudge=\+3\.0$
 expect-log button press forward let go: fill=1\.00 nudge=\+0\.0$
 wait 1
 cra://debug?buttonPress=reload

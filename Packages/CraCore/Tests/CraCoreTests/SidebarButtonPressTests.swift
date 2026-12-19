@@ -21,7 +21,7 @@ import Testing
         #expect(SidebarButtonPress.nudge(.back) < 0)
         #expect(SidebarButtonPress.nudge(.forward) > 0)
         #expect(SidebarButtonPress.nudge(.back) == -SidebarButtonPress.nudge(.forward))
-        #expect(abs(SidebarButtonPress.nudge(.forward)) >= 1 && abs(SidebarButtonPress.nudge(.forward)) <= 2)
+        #expect(abs(SidebarButtonPress.nudge(.forward)) >= 2.5 && abs(SidebarButtonPress.nudge(.forward)) <= 3.5)
         #expect(SidebarButtonPress.nudge(.other) == 0)
     }
 
