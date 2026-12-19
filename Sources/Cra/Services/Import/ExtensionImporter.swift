@@ -75,6 +75,17 @@ enum ExtensionImporter {
         return settings
     }
 
+    /// Memoizes profile preferences reads so repeated lookups across extensions read each profile once.
+    static func memoizedSettingsLookup(_ read: @escaping (String) -> [String: Any]) -> (String) -> [String: Any] {
+        var cache: [String: [String: Any]] = [:]
+        return { profile in
+            if let cached = cache[profile] { return cached }
+            let loaded = read(profile)
+            cache[profile] = loaded
+            return loaded
+        }
+    }
+
     /// Chromium's DISABLE_UNSUPPORTED_MANIFEST_VERSION: Chrome 139 and later turn every
     /// Manifest V2 extension off with it. Cra runs them (GitHub #228), so it doesn't count.
     static let unsupportedManifestVersion = 1 << 23

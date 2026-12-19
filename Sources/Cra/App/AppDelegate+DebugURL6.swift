@@ -1049,6 +1049,16 @@ extension AppDelegate {
             poll(0)
             return true
         }
+        // webAppLaunch=<label>: how many browser windows are on screen, and whether a web app's launch holds them
+        // back (#2072).
+        if let label = dict["webAppLaunch"] {
+            // On screen as the window server has them: a hidden app's windows aren't, whatever AppKit's isVisible says.
+            let onScreen = Set((CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [])
+                .compactMap { $0[kCGWindowNumber as String] as? Int })
+            let shown = mainWindows.filter { $0.window.map { onScreen.contains($0.windowNumber) } ?? false }.count
+            CraLog.note("web app launch \(label): browser windows shown=\(shown) of \(mainWindows.count) heldBack=\(windowsHeldBack ? 1 : 0) hidden=\(NSApp.isHidden ? 1 : 0)")
+            return true
+        }
         if dict["windows"] != nil {
             for w in NSApp.windows {
                 let line = "Cra windows: \(w.windowController.map { String(describing: type(of: $0)) } ?? "-") '\(w.title)' frame=\(NSStringFromRect(w.frame)) parent=\(w.parent.map { NSStringFromRect($0.frame) } ?? "-") visible=\(w.isVisible) key=\(w.isKeyWindow) mask=\(w.styleMask.rawValue) class=\(NSStringFromClass(type(of: w))) children=\(w.childWindows?.count ?? 0) contentView=\(w.contentView.map { NSStringFromClass(type(of: $0)) } ?? "-")"

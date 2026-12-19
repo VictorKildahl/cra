@@ -19,6 +19,16 @@ final class SpaceColumnView: NSView {
         list.preparesControlGlass = prepare
     }
 
+    @discardableResult
+    func setPagerVisible(_ visible: Bool) -> Bool {
+        list.setPagerVisible(visible)
+    }
+
+    /// True once this column is laid out at a non-zero size and its list is synced and current.
+    var isPagerReady: Bool {
+        bounds.width > 0 && bounds.height > 0 && list.isPagerReady
+    }
+
     /// How far SpacePagerView holds the favorites left of their place (see holdFavorites).
     private var favoritesShift: CGFloat = 0
 
@@ -621,7 +631,7 @@ enum SpaceMenu {
                      from origin: SpaceMenuLayout.Origin = .header, rename: (() -> Void)? = nil) -> NSMenu? {
         guard let space = store.space(id) else { return nil }
         let isOpen = store.focusedSpaceID(window: ui.windowID) == id
-        let m = SpaceContextMenu(sidebar: anchor.window as? FloatingSidebarPanel)
+        let m = SpaceContextMenu(sidebar: anchor.floatingSidebarPanel)
         m.autoenablesItems = false
         let containers = SpaceContainerRule.offers(spaceProfile: space.profileID, incognito: store.isIncognito(space: id))
             && !store.tabContainers.isEmpty
@@ -677,7 +687,7 @@ enum SpaceMenu {
                 ui.renamingID = store.newFolder(inSpace: id)?.id
             }
         case .liveFolders:
-            SidebarMenus.addLiveFolderPlugins(to: MenuItems.submenu(m, "Live Folders"), space: id, store: store, window: anchor.window)
+            SidebarMenus.addLiveFolderPlugins(to: MenuItems.submenu(m, "Live Folders"), space: id, store: store, window: anchor.sheetWindow)
         case .export:
             let into = TabGroupEdits.containerName(cards: store.settings.folderCards)
             let title = SpaceMenuTitle.named(space.title, prefix: "Export “", suffix: "” into \(into)")
@@ -3064,6 +3074,13 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         guard let grid else { return }
         grid.store.selectTab(itemID, window: grid.ui.windowID)
         (window?.windowController as? MainWindowController)?.loadInSelectedTab(url)
+    }
+
+    /// The Join card follows this tile between the docked sidebar and the floating one, each its own window (#1983).
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard window != nil else { return }
+        MeetingReminder.shared.tileMoved(self) { DispatchQueue.main.async { [weak self] in self?.calendarChanged() } }
     }
 
     private func calendarChanged() {

@@ -20,7 +20,10 @@ struct MCPPeer {
     /// The nearest known agent above the bridge (Claude Code, Codex…), for the pill of a `cra` command. Display only.
     var agent: String?
 
+    @MainActor private static var cache = MCPPeerCache()
+
     /// The peer of an accepted Unix socket, from its process id (LOCAL_PEERPID).
+    @MainActor
     static func of(socket fd: Int32) -> MCPPeer {
         var pid: pid_t = 0
         var size = socklen_t(MemoryLayout<pid_t>.size)
@@ -29,40 +32,91 @@ struct MCPPeer {
         }
         // The bridge is Cra itself; what launched it is the agent. A shell between them (an agent running
         // `Cra --cli` through `zsh -c`) isn't the agent: its approval would cover every program that starts one.
-        var launcher = parent(of: pid) ?? pid
+        let directParent = procInfo(of: pid)
+        var launcher = directParent?.ppid ?? pid
+        var launcherInfo = procInfo(of: launcher)
+        var shellChain: [MCPCommandLine.Process] = []
+        var launcherPath = path(of: launcher)
         for _ in 0..<8 {
-            guard let shell = path(of: launcher), MCPCommandLine.isShell(shell), let above = parent(of: launcher), above > 1 else { break }
+            guard let shell = launcherPath, MCPCommandLine.isShell(shell),
+                  let above = launcherInfo?.ppid, above > 1 else { break }
+            shellChain.append(MCPCommandLine.Process(path: shell, arguments: arguments(of: launcher)))
             launcher = above
+            launcherInfo = procInfo(of: launcher)
+            launcherPath = path(of: launcher)
         }
-        let launcherPath = path(of: launcher)
+        let startTime = launcherInfo?.startTime
+        let launcherToken = startTime.map { "\(launcher):\($0)" } ?? ""
+
+        // Fast path: cache signing, containing app, and ancestor agent keyed by
+        // (pid, startTime, path, fileIdentity). A reused pid changes startTime; execve to another binary
+        // changes path; replacing the binary at the same path changes inode/mtime/size; an unlinked
+        // executable fails stat and bypasses the cache. Intermediate shells are still inspected per
+        // connection so argv[0] overrides (e.g. `exec -a codex /bin/zsh`) still show on the pill.
+        if let startTime, let launcherPath, let file = fileIdentity(of: launcherPath) {
+            let cacheKey = MCPPeerCache.LauncherKey(pid: launcher, startTime: startTime, path: launcherPath, file: file)
+            if let cached = cache.launcher(for: cacheKey) {
+                let agent = MCPPeerCache.agentName(shellChain: shellChain, cached: cached)
+                return MCPPeer(signer: cached.signer, via: cached.via, path: launcherPath,
+                               signingID: cached.signingID, launcher: launcherToken, agent: agent)
+            }
+            let signing = signingInfo(of: launcher)
+            let signer = signing.teamID.map { "team:" + $0 } ?? ("path:" + launcherPath)
+            let (via, ancestorAgent) = resolveAncestors(startingAt: launcher, firstPath: launcherPath, firstParent: launcherInfo?.ppid, maxSteps: max(0, 12 - shellChain.count))
+            let entry = MCPPeerCache.LauncherEntry(signer: signer, via: via, signingID: signing.identifier, ancestorAgent: ancestorAgent)
+            cache.store(entry, for: cacheKey)
+            let agent = MCPPeerCache.agentName(shellChain: shellChain, cached: entry)
+            return MCPPeer(signer: signer, via: via, path: launcherPath, signingID: signing.identifier,
+                           launcher: launcherToken, agent: agent)
+        }
+
         let signing = signingInfo(of: launcher)
         let signer = signing.teamID.map { "team:" + $0 } ?? launcherPath.map { "path:" + $0 } ?? "unknown"
-        var chain: [MCPCommandLine.Process] = []
-        var above: pid_t? = parent(of: pid)
-        for _ in 0..<12 {
-            guard let process = above, process > 1, let executable = path(of: process) else { break }
-            chain.append(MCPCommandLine.Process(path: executable, arguments: arguments(of: process)))
-            above = parent(of: process)
-        }
-        var via = ""
-        var current: pid_t? = launcher
-        for _ in 0..<12 {
-            guard let process = current, process > 1 else { break }
-            if let name = appName(containing: path(of: process)) { via = name; break }
-            current = parent(of: process)
-        }
+        let (via, ancestorAgent) = resolveAncestors(startingAt: launcher, firstPath: launcherPath, firstParent: launcherInfo?.ppid, maxSteps: max(0, 12 - shellChain.count))
+        let agent = MCPCommandLine.agentName(shellChain) ?? ancestorAgent
         return MCPPeer(signer: signer, via: via, path: launcherPath, signingID: signing.identifier,
-                       launcher: started(launcher).map { "\(launcher):\($0)" } ?? "", agent: MCPCommandLine.agentName(chain))
+                       launcher: launcherToken, agent: agent)
     }
 
-    /// When a process started, as seconds.microseconds since 1970.
-    private static func started(_ pid: pid_t) -> String? {
+    @MainActor
+    private static func resolveAncestors(startingAt launcher: pid_t, firstPath: String?, firstParent: pid_t?, maxSteps: Int) -> (via: String, agent: String?) {
+        var via = ""
+        var chain: [MCPCommandLine.Process] = []
+        var current: pid_t? = launcher
+        for step in 0..<12 {
+            guard let process = current, process > 1 else { break }
+            let executable = step == 0 ? firstPath : path(of: process)
+            if via.isEmpty, let name = appName(containing: executable) { via = name }
+            if step < maxSteps, let executable {
+                chain.append(MCPCommandLine.Process(path: executable, arguments: arguments(of: process)))
+            }
+            current = step == 0 ? firstParent : procInfo(of: process)?.ppid
+        }
+        return (via, MCPCommandLine.agentName(chain))
+    }
+
+    /// Parent pid and start time ("seconds.microseconds" since 1970) in a single sysctl.
+    private static func procInfo(of pid: pid_t) -> (ppid: pid_t?, startTime: String?)? {
         var info = kinfo_proc()
         var size = MemoryLayout<kinfo_proc>.stride
         var name: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
         guard sysctl(&name, 4, &info, &size, nil, 0) == 0, size > 0 else { return nil }
+        let ppid = info.kp_eproc.e_ppid
         let start = info.kp_proc.p_un.__p_starttime
-        return start.tv_sec > 0 ? "\(start.tv_sec).\(start.tv_usec)" : nil
+        let started = start.tv_sec > 0 ? "\(start.tv_sec).\(start.tv_usec)" : nil
+        return (ppid > 0 ? ppid : nil, started)
+    }
+
+    private static func fileIdentity(of path: String) -> MCPPeerCache.FileIdentity? {
+        var st = stat()
+        guard stat(path, &st) == 0 else { return nil }
+        return MCPPeerCache.FileIdentity(
+            device: UInt64(st.st_dev),
+            inode: UInt64(st.st_ino),
+            mtimeSec: Int64(st.st_mtimespec.tv_sec),
+            mtimeNsec: Int64(st.st_mtimespec.tv_nsec),
+            size: Int64(st.st_size)
+        )
     }
 
     /// A process's arguments (KERN_PROCARGS2: argc, the executable path, then argv), at most 4: enough for an
@@ -85,15 +139,6 @@ struct MCPPeer {
             index += 1
         }
         return result
-    }
-
-    private static func parent(of pid: pid_t) -> pid_t? {
-        var info = kinfo_proc()
-        var size = MemoryLayout<kinfo_proc>.stride
-        var name: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
-        guard sysctl(&name, 4, &info, &size, nil, 0) == 0, size > 0 else { return nil }
-        let ppid = info.kp_eproc.e_ppid
-        return ppid > 0 ? ppid : nil
     }
 
     private static func path(of pid: pid_t) -> String? {
@@ -119,11 +164,16 @@ struct MCPPeer {
     }
 
     /// The name of the outermost .app bundle around an executable path.
+    @MainActor
     private static func appName(containing path: String?) -> String? {
         guard let path, let range = path.range(of: ".app/") else { return nil }
         let bundle = String(path[..<range.lowerBound]) + ".app"
+        let key = MCPPeerCache.AppNameKey(bundlePath: bundle, infoPlist: fileIdentity(of: bundle + "/Contents/Info.plist"))
+        if let cached = cache.appName(for: key) { return cached }
         let info = Bundle(path: bundle)?.infoDictionary
-        return info?["CFBundleDisplayName"] as? String ?? info?["CFBundleName"] as? String
+        let name = info?["CFBundleDisplayName"] as? String ?? info?["CFBundleName"] as? String
             ?? URL(fileURLWithPath: bundle).deletingPathExtension().lastPathComponent
+        cache.storeAppName(name, for: key)
+        return name
     }
 }

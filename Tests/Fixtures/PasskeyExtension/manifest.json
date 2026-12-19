@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Cra Passkey Fixture",
+  "version": "1.0",
+  "description": "Made up for scripts/scenario.sh: answers a page's passkey request the way Bitwarden does, from scripts in the page's main world (GitHub #2057).",
+  "permissions": ["scripting"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    { "matches": ["<all_urls>"], "js": ["static-main.js"], "world": "MAIN", "run_at": "document_start", "all_frames": true },
+    { "matches": ["<all_urls>"], "js": ["isolated.js"], "run_at": "document_start", "all_frames": true }
+  ],
+  "web_accessible_resources": [{ "resources": ["tag-main.js"], "matches": ["<all_urls>"] }]
+}

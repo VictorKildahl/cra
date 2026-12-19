@@ -62,19 +62,23 @@ public struct TabSleepPolicy: Equatable, Sendable {
 
     /// Whether the minute's pass sweeps for memory pressure. macOS reports a level for a while
     /// after pages close, so at warning a sweep skips a pass for the last one to tell (every
-    /// 2 minutes); at critical it sweeps every pass (#237). Half a pass of slack absorbs the
+    /// 2 minutes); at critical it sweeps every pass (#237), and an escalation from warning to
+    /// critical is never suppressed by the warning cooldown. Half a pass of slack absorbs the
     /// timer's jitter.
-    public static func sweepsForPressure(_ pressure: PerfSystemSample.Pressure, enabled: Bool, lastSweep: Date?, now: Date) -> Bool {
+    public static func sweepsForPressure(_ pressure: PerfSystemSample.Pressure, enabled: Bool, lastSweep: Date?,
+                                         lastLevel: PerfSystemSample.Pressure? = nil, now: Date) -> Bool {
         guard enabled, pressure.isShort else { return false }
         guard let lastSweep else { return true }
+        if pressure == .critical, lastLevel == .warning { return true }
         let passes: TimeInterval = pressure == .critical ? 1 : 2
         return now.timeIntervalSince(lastSweep) >= (passes - 0.5) * passInterval
     }
 
-    /// Whether memory pressure takes the tab switcher's thumbnails of the tabs not on screen. Only at critical: macOS
-    /// reports warning often on an 8 GB Mac, and the switcher then showed every hidden tab's card empty. A thumbnail
-    /// comes back the next time its tab is on screen.
-    public static func dropsHiddenThumbnails(_ pressure: PerfSystemSample.Pressure) -> Bool { pressure == .critical }
+    /// Whether memory pressure drops caches that come back on their own: the tab switcher's thumbnails of the tabs not
+    /// on screen (#2030) and the decoded favicons beyond the last 64 used (#2028). Only at critical: macOS reports
+    /// warning often on an 8 GB Mac, and the switcher then showed every hidden tab's card empty, and each sidebar
+    /// rebuild read its icons from disk again on the main thread.
+    public static func dropsCachesUnderPressure(_ pressure: PerfSystemSample.Pressure) -> Bool { pressure == .critical }
 
     /// What one pass closed, as one line per way of closing in cra.log (#237: a sweep of twelve
     /// pages wrote twelve identical lines). Hosts only, as everywhere in the log.

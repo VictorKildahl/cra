@@ -880,8 +880,12 @@ extension AppDelegate {
                 // The floating sidebar's buttons, which follow the browser window's (#1321); `-` while it isn't out.
                 CraLog.note("window buttons \(label): main\(i) floating colour=\(m.floatingSidebar?.lightsColourReadout ?? "-")")
                 // Close, minimize and zoom as three equal discs, the window's and the floating sidebar's (#1548).
-                CraLog.note("window buttons \(label): main\(i) discs \(Self.discsReadout(w))"
-                    + " floating=\((m.floatingSidebar?.isShown == true ? m.floatingSidebar?.panelWindow : nil).map(Self.discsReadout) ?? "-")")
+                // With the sidebar drawn in the window the window's own buttons are the sidebar's while it is out
+                // (windowLightsStandIn): none at the window's corner, and the sidebar's are those.
+                let standIn = m.floatingSidebar?.windowLightsStandIn == true
+                let floating: NSWindow? = m.floatingSidebar?.isShown == true ? (standIn ? w : m.floatingSidebar?.panelWindow) : nil
+                CraLog.note("window buttons \(label): main\(i) discs \(standIn ? "hidden" : Self.discsReadout(w))"
+                    + " floating=\(floating.map(Self.discsReadout) ?? "-")")
             }
         }
         // fullScreenSpaces=<label>: the full-screen Spaces the displays have beyond those at `&baseline=1` (other apps'
@@ -897,10 +901,12 @@ extension AppDelegate {
             return true
         }
         if let label = dict["windowState"] {
-            func lights(_ w: NSWindow) -> String {
+            // The window's lights at its corner. With the sidebar drawn in the window they can be out in the sidebar's top
+            // row instead, as its lights (FloatingSidebarController.windowLightsStandIn): floatLights reads them then.
+            func lights(_ w: NSWindow, standIn: Bool = false) -> String {
                 [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].map { type in
                     guard let b = w.standardWindowButton(type) else { return "-" }
-                    return b.isHidden ? "hidden" : String(format: "%.1f", b.alphaValue)
+                    return b.isHidden || standIn ? "hidden" : String(format: "%.1f", b.alphaValue)
                 }.joined(separator: ",")
             }
             func flag(_ b: Bool) -> Int { b ? 1 : 0 }
@@ -916,7 +922,7 @@ extension AppDelegate {
                 CraLog.note("window state \(label): main\(i) fullscreen=\(flag(w.styleMask.contains(.fullScreen))) "
                     + "visible=\(flag(w.isVisible)) onSpace=\(flag(w.isOnActiveSpace)) "
                     + "layout=\(flag(m.shell.windowFullscreen)) sidebarUI=\(flag(m.sidebarUI.windowFullscreen)) "
-                    + "lightsHidden=\(flag((w as? CraWindow)?.trafficLightsHidden ?? false)) lights=\(lights(w)) "
+                    + "lightsHidden=\(flag((w as? CraWindow)?.trafficLightsHidden ?? false)) lights=\(lights(w, standIn: m.floatingSidebar?.windowLightsStandIn == true)) "
                     + "movable=\(flag(w.isMovable)) backgroundMovable=\(flag(w.isMovableByWindowBackground)) "
                     + "lightsIn=\(lightsPlace(w)) bar=\(w.styleMask.contains(.fullScreen) ? MainWindowController.fullScreenTitleBarReadout(w).replacingOccurrences(of: " ", with: "_") : "-") barFill=\(MainWindowController.fullScreenTitleBarFill(w).replacingOccurrences(of: " ", with: "_")) card=\(m.shell.cardReadout) sidebar=\(m.shell.sidebarReadout) "
                     + "floating=\(m.floatingSidebar?.edgeReadout ?? "-") shadow=\(m.floatingSidebar?.shadowReadout ?? "-") "

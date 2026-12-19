@@ -1,0 +1,43 @@
+# promise: #2071
+# An installed site's notification goes to its own launcher in Applications ▸ Cra Apps (Chrome's app shim), which
+# posts it under the site's icon and name, as Chrome's and Safari's web apps do; Cra's own process posted it under
+# Cra's icon with the site's host under the title. Chrome's switch for that, AppShimNotificationAttribution, is off in
+# Chromium 159 unless a field trial turns it on, which Cra doesn't get; Cra turns it on (ChromiumStartFeatures).
+# Chrome counts where each installed site's notification went in Notifications.macOS.AttributionOutcome: 1 is "fell
+# back, the switch is off" (every one before #2071). Here the launcher hasn't been allowed by macOS yet, so Chrome
+# hands it the notification, hears "not determined" (3) or can't reach it (6), and shows Cra's banner instead, as
+# before; 7 is the launcher's own banner, on a Mac that has allowed it. That the banner shows the site's icon once
+# macOS allows the launcher is docs/release-checklist.md's.
+home
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${ORIGIN}/webapp/index.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?installApp=
+expect-log installed apps: Fixture App \(Default, launcher in Cra Apps\)
+
+# Chrome's command line has the switch, which an app shim it launches is handed too.
+cra://open?url=chrome://version
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'attribution:'+document.getElementById('command_line').innerText.includes('AppShimNotificationAttribution')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"attribution:true"
+
+# A notification from a page inside the installed site's scope, allowed in Cra.
+cra://open?url=${ORIGIN}/webapp/second.html
+expect-log GET /webapp/second\.html HTTP
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"Notification.requestPermission().then(r=>'permission:'+r)","awaitPromise":true,"userGesture":true}
+expect-log permission card: http://127\.0\.0\.1:[0-9]+/? wants to show notifications$
+cra://debug?permissionCard=Allow
+expect-log "value":"permission:granted"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Notification('Fixture App',{body:'From the installed site'}),'posted'"}
+expect-log "value":"posted"
+wait 3
+
+cra://open?url=chrome://histograms/Notifications.macOS.AttributionOutcome
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(r=>{const t=Date.now(),f=()=>{const m=document.body.innerText.match(/Notifications\\.macOS\\.AttributionOutcome recorded (\\d+) samples?, mean = ([0-9.]+)/);if(m||Date.now()-t>8000)r('attribution outcome:'+(m?m[1]+' mean '+m[2]:'none'));else setTimeout(f,250)};f()})","awaitPromise":true}
+expect-log "value":"attribution outcome:1 mean (3|6|7)\.0"
+reject-log "value":"attribution outcome:[0-9]+ mean 1\.0"
+reject-log fault:

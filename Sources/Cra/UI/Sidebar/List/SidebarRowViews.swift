@@ -1226,7 +1226,7 @@ class SidebarRowView: NSView {
         let f = boxed ? "box" : same(colors.selectedFill) ? "selected" : same(colors.pickedFill) ? "picked"
             : same(colors.hoverFill) ? "hover" : same(.clear) ? "clear" : "other"
         let lifted = shadowLayer.shadowOpacity > 0
-        return "fill=\(f) lifted=\(lifted ? 1 : 0) panel=\(window is FloatingSidebarPanel ? "floating" : "docked")"
+        return "fill=\(f) lifted=\(lifted ? 1 : 0) panel=\(floatingSidebarPanel != nil ? "floating" : "docked")"
     }
 
     var debugDrawnFillCorner: CGFloat { fillLayer.cornerRadius }
@@ -4119,6 +4119,11 @@ final class DividerRowView: SidebarRowView {
             let keys = KeyBindingRegistry.shared.action("clearToday")?.primary?.display
             (tip.text, tip.keys) = ArcTooltipLabel.split("Clear Today tabs" + (keys.map { " (\($0))" } ?? ""))
         }
+
+        /// A press a test posted (`TestGesture.posted`) is taken, as on the rows: with the floating sidebar drawn in the
+        /// browser window (`CRA_FLAGS=sidebar=window`), AppKit kept a background copy's click and Clear never heard it
+        /// (EzraNz, PR #1941). A real click is unchanged.
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { event.map(TestGesture.posted) == true }
 
         /// The word's own frame: its ink starts SidebarText.inset in, and 0.6 pt more for the "C"'s side bearing.
         override var fittingSize: NSSize { label.frame.size }

@@ -543,7 +543,7 @@ extension AppDelegate {
         // queue as clickAt's click (#547); target=floating as for clickAt.
         if let g = dict["dragAt"]?.split(separator: ",").compactMap({ Double($0) }), g.count == 2,
            let d = dict["by"]?.split(separator: ",").compactMap({ Double($0) }), d.count == 2,
-           let w = dict["target"] == "floating" ? main.floatingSidebar?.panelWindow : main.window {
+           let w = dict["target"] == "floating" ? main.floatingSidebar?.contentRoot?.window : main.window {
             TestGesture.drag(from: NSPoint(x: g[0], y: w.frame.height - g[1]), by: NSPoint(x: d[0], y: -d[1]), in: w)
             return true
         }
@@ -554,7 +554,7 @@ extension AppDelegate {
         // target=floating: the sidebar sliding out at the edge, in its own panel (#424).
         if let g = dict["clickAt"]?.split(separator: ",").compactMap({ Double($0) }), g.count == 2,
            let w = dict["target"] == "little" ? littleWindows.last?.window
-                : dict["target"] == "floating" ? main.floatingSidebar?.panelWindow
+                : dict["target"] == "floating" ? main.floatingSidebar?.contentRoot?.window
                 : dict["target"] == "historyMenu" ? main.backForwardMenu.content?.window : main.window {
             let point = NSPoint(x: g[0], y: w.frame.height - g[1])
             if let b = dict["button"], let button = ["back": MouseButtonSpaceSwitch.back, "forward": MouseButtonSpaceSwitch.forward][b] {
@@ -615,6 +615,13 @@ extension AppDelegate {
             CraLog.note(preview?.readout(label) ?? "Cra link preview \(label): none")
             return true
         }
+        // linkPreviewSize=<label>: whether the preview shows the whole address yet, whether it cuts the text short, and its
+        // capsule's width (LinkPreviewExpansion); target=little as above.
+        if let label = dict["linkPreviewSize"] {
+            let preview = little ? littleWindows.last?.linkPreview.view : main.statusBubble
+            CraLog.note(preview?.sizeReadout(label) ?? "Cra link preview size \(label): none")
+            return true
+        }
         if let label = dict["linkPreviewPlace"] {
             CraLog.note(little ? littleWindows.last?.linkPreview.placeReadout(label) ?? "Cra link preview place \(label): none"
                                : main.linkPreviewPlaceReadout(label))
@@ -666,7 +673,7 @@ extension AppDelegate {
                     : dict["target"] == "iconPicker" ? IconPickerEscapeView.shownWindow
                     : dict["target"] == "find" ? main.debugFindPanel
                     : dict["target"] == "sheet" ? w.attachedSheet
-                    : dict["target"] == "floating" ? main.floatingSidebar?.panelWindow
+                    : dict["target"] == "floating" ? main.floatingSidebar?.contentRoot?.window
                     : dict["target"] == "key" ? NSApp.keyWindow
                     : dict["target"] == "settings" ? settingsWindow
                     : dict["target"] == "folderPreview" ? FolderPreviewController.shared.preview?.window
@@ -715,6 +722,13 @@ extension AppDelegate {
             _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: true)
             return true
         }
+        // appDelegate=<label>: the class of NSApp's delegate, Cra.AppDelegate unless Chrome's AppController took it (#2069);
+        // &ask=1 first asks for Chrome's controller as Chrome's code does when an installed site's window opens.
+        if let label = dict["appDelegate"] {
+            let asked = dict["ask"] == "1" ? ", after asking: \(ChromeAppController.askAsChromeDoes())" : ""
+            CraLog.note("app delegate \(label): \(ChromeAppController.delegateName)\(asked)")
+            return true
+        }
         // secureInput=<label>: whether macOS Secure Input is on (it is for one app at a time, and it stops
         // every other app's global shortcuts), whether Chromium holds it for a page's password field, and
         // whether Cra is the app in front (#511).
@@ -728,8 +742,11 @@ extension AppDelegate {
         // keys=<label>: which window has the keyboard and what in it takes typed keys (#424).
         if let label = dict["keys"] {
             let key = NSApp.keyWindow
-            let kind = key == nil ? "none" : key === main.window ? "window"
-                : key === main.floatingSidebar?.panelWindow ? "floating sidebar" : "other"
+            // With the sidebar drawn in the window (CRA_FLAGS=sidebar=window) its fields are in the browser window: what
+            // takes the keys there is the sidebar's when it is in the sidebar's host.
+            let inSidebar = key === main.window && (key?.firstResponder as? NSView)?.floatingSidebarPanel != nil
+            let kind = key == nil ? "none" : inSidebar || key === main.floatingSidebar?.panelWindow ? "floating sidebar"
+                : key === main.window ? "window" : "other"
             let to = key?.firstResponder.map { NSStringFromClass(type(of: $0)) } ?? "nothing"
             CraLog.note("keys \(label): \(kind), to \(to)\(NSApp.isActive ? "" : " (Cra inactive)")")
             return true
@@ -766,6 +783,7 @@ extension AppDelegate {
         // autoArchiveToast=on|off: Settings ▸ Tabs ▸ "Show a toast when tabs are archived" switched (#1422).
         if let v = dict["autoArchiveToast"] { store.settings.autoArchiveToast = v == "on"; return true }
         // revealToolbarAtOnce=on|off: Settings ▸ Design ▸ Pages ▸ "Show the toolbar without waiting" switched.
+        if let v = dict["autoHideToolbar"] { store.settings.autoHideToolbar = v == "on"; return true }
         if let v = dict["revealToolbarAtOnce"] { store.settings.revealToolbarAtOnce = v == "on"; return true }
         // memberName=<name>: the name chosen for the member card, empty for macOS's (Discussion #1585).
         if let v = dict["memberName"] { store.settings.memberName = v.isEmpty ? nil : v; return true }

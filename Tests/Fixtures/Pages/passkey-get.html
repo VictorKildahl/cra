@@ -1,0 +1,14 @@
+<!doctype html>
+<title>passkey get</title>
+<p>Asks for a passkey once loaded and posts what answered it (GitHub #2057).</p>
+<script>
+// The tag-loaded script and the run-time registration land after the parser starts: give them a moment, as a
+// sign-in page's own scripts take one before asking.
+setTimeout(() => {
+  const wrapped = (window.__craWrapped || []).slice().sort().join(",") || "none";
+  const post = (what) => fetch("/passkey?" + what + "&wrapped=" + wrapped, { method: "POST" });
+  navigator.credentials.get({ publicKey: { challenge: new Uint8Array(16), timeout: 3000, userVerification: "discouraged" } })
+    .then((credential) => post("got=" + encodeURIComponent(credential && credential.id)))
+    .catch((error) => post("error=" + error.name));
+}, 1500);
+</script>
