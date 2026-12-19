@@ -111,13 +111,14 @@ public struct ToolbarComposition: Equatable, Sendable {
     /// `translatable`: the page offers translation (PageTranslation.offersTranslation).
     /// `blockedPopups`: Chromium holds back pop-ups the page opened (BlockedPopups.waiting).
     /// `reader`: Reader's button (#1202).
-    public init(kind: Kind, inSplit: Bool, sidebarVisible: Bool, sidebarSide: SidebarSide = .left, focusedPane: Bool,
+    public init(kind: Kind, inSplit: Bool, sidebarVisible: Bool, showSidebarButton: Bool = true,
+                sidebarSide: SidebarSide = .left, focusedPane: Bool,
                 hovered: Bool = false, canGoBack: Bool, canGoForward: Bool, isLoading: Bool, pinnedExtensions: [String],
                 translatable: Bool = false, blockedPopups: Bool = false, reader: ReaderButton = .none) {
         // Arc's essential controls only: a split pane that neither has the focus nor the pointer.
         let essentialOnly = inSplit && !focusedPane && !hovered
         // Never in a split pane or an empty one.
-        let toggles = !inSplit && !sidebarVisible && kind != .emptyPane
+        let toggles = showSidebarButton && !inSplit && !sidebarVisible && kind != .emptyPane
         defer { if toggles, sidebarSide == .right { right.append(.toggleSidebar) } }
         if toggles, sidebarSide == .left { left.append(.toggleSidebar) }
         switch kind {

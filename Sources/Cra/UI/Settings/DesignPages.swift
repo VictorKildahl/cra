@@ -56,6 +56,10 @@ struct DesignSidebarPage: View {
         let glassEnabled = store.settings.liquidGlassSidebarControls && SidebarControlGlass.isSupported
         SettingsCardPane {
             SettingsFeatureCard {
+                SettingsSwitchRow("Show the sidebar button",
+                                  detail: "A toolbar button to open the sidebar when it’s hidden.",
+                                  isOn: $store.settings.showSidebarButton) { SettingsArt.showSidebarButton }
+                SettingsCardDivider()
                 // Arc's single-space mode ("Hide Space Header" on the space's menu) and SherpaScott's "never" (Discord,
                 // 30 Nov 2026), one menu since 10 Dec 2026 (SpaceHeaderChoice).
                 SettingsFeatureRow("Space header",

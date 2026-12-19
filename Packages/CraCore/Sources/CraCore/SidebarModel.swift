@@ -1051,6 +1051,8 @@ public struct AppSettings: Codable, Equatable {
     /// Mac: Reader's button in the toolbar, after the Extensions button, and in the sidebar's URL field
     /// (`ToolbarComposition.ReaderButton.shown`). ⌥⌘R, View ▸ Show Reader and the command bar open Reader either way.
     public var showReaderButton: Bool = false
+    /// Settings ▸ Design ▸ Sidebar ▸ "Show the sidebar button": off hides the toolbar's sidebar toggle while keeping navigation buttons.
+    public var showSidebarButton: Bool = true
     /// Settings ▸ Tabs ▸ Space header (not in Arc; SherpaScott on Discord, 30 Nov 2026): off, no space shows its
     /// header, with any number of spaces (SpaceHeaderVisibility). On by default.
     public var showSpaceHeader: Bool = true
@@ -1615,6 +1617,7 @@ extension AppSettings {
         editAddressInPlace = try c.decodeIfPresent(Bool.self, forKey: .editAddressInPlace) ?? false
         suggestionsUnderToolbarAddress = try c.decodeIfPresent(Bool.self, forKey: .suggestionsUnderToolbarAddress) ?? false
         showReaderButton = try c.decodeIfPresent(Bool.self, forKey: .showReaderButton) ?? false
+        showSidebarButton = try c.decodeIfPresent(Bool.self, forKey: .showSidebarButton) ?? true
         showSpaceHeaderOnSingleSpace = try c.decodeIfPresent(Bool.self, forKey: .showSpaceHeaderOnSingleSpace) ?? true
         showSpaceHeader = (try? c.decodeIfPresent(Bool.self, forKey: .showSpaceHeader)) ?? true
         sharedFavorites = try c.decodeIfPresent(Bool.self, forKey: .sharedFavorites) ?? false

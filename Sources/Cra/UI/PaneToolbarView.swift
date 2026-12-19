@@ -35,6 +35,7 @@ final class PaneToolbarView: NSView {
         var path = ""
         var sidebarVisible = true
         var sidebarSide = SidebarSide.left
+        var showSidebarButton = true
         var pinned: [Ext] = []
         /// A WebKit page's service: its extension buttons dim (none run there).
         var protectedMedia: String?
@@ -240,6 +241,7 @@ final class PaneToolbarView: NSView {
         m.isLoading = nav.isLoading
         m.sidebarVisible = store.window(ui.windowID).sidebarVisible && !ui.libraryOpenedFromHidden
         m.sidebarSide = store.settings.sidebarSide
+        m.showSidebarButton = store.settings.showSidebarButton
         if let item, item.isEmptyTab {
             m.kind = .emptyPane
         } else if let item, let t = item.tab {
@@ -534,7 +536,8 @@ final class PaneToolbarView: NSView {
         (superview as? PaneCardView)?.developerBar = m.kind == .developer ? m.fill : nil
         hairline.isHidden = m.hairline == nil
         hairline.layer?.backgroundColor = m.hairline?.cgColor
-        let bar = ToolbarComposition(kind: m.kind, inSplit: m.inSplit, sidebarVisible: m.sidebarVisible, sidebarSide: m.sidebarSide,
+        let bar = ToolbarComposition(kind: m.kind, inSplit: m.inSplit, sidebarVisible: m.sidebarVisible,
+                                     showSidebarButton: m.showSidebarButton, sidebarSide: m.sidebarSide,
                                      focusedPane: m.focusedPane,
                                      hovered: m.hovered, canGoBack: m.canGoBack, canGoForward: m.canGoForward, isLoading: m.isLoading,
                                      pinnedExtensions: m.pinned.map(\.id), translatable: m.translation?.offersTranslation == true,
