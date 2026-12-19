@@ -128,11 +128,11 @@ final class LittleToolbarView: NSView {
     override var isFlipped: Bool { true }
 
     private func observe() {
-        let (url, hover, popupOpen, space, spaces, profile, waiting, tones, extensions, extensionsOpen) = withObservationTracking {
+        let (url, hover, popupOpen, space, spaces, profile, waiting, tones, extensions, extensionsOpen, alignment) = withObservationTracking {
             (state.url, state.hover, state.popupOpen, store.space(state.targetSpaceID) ?? store.focusedSpace, store.spaceOrder.count,
              // Arc's shouldShowProfileIndicators: only once there is a profile besides Default.
              store.profiles.isEmpty ? nil : store.profileName(state.profileID), state.awaitsFirstResponse,
-             state.chromeTones(store: store), state.extensionCount, state.extensionsOpen)
+             state.chromeTones(store: store), state.extensionCount, state.extensionsOpen, store.settings.addressAlignment)
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
@@ -164,7 +164,19 @@ final class LittleToolbarView: NSView {
         openPart.layer?.backgroundColor = hover == .open ? NSColor(tones.buttonHover).cgColor : nil
         chevronPart.layer?.backgroundColor = hover == .chevron ? NSColor(tones.buttonHover).cgColor : nil
         chevron.image = SidebarSymbols.image(popupOpen ? "chevron.up" : "chevron.down", size: 10, weight: .bold)
+        addressAlignment = alignment
+        urlLabel.alignment = alignment == .center ? .center : .left
         needsLayout = true
+    }
+
+    /// Settings ▸ Design ▸ Address bar ▸ "Address position".
+    private var addressAlignment = AddressAlignment.center
+    /// Where the address's text starts in the pill, as last laid out.
+    private var addressTextX: CGFloat = 0
+    /// For `cra://debug?littleAddress`: "text <x> of <pill width>", where the address's text starts in the pill.
+    var debugAddressPlace: String {
+        layoutSubtreeIfNeeded()
+        return "text \(Int(addressTextX.rounded())) of \(Int(pill.frame.width.rounded()))"
     }
 
     /// Draws the strip and its controls in `tones`: the page's colour, or Arc's strip for the Mac's
@@ -239,12 +251,18 @@ final class LittleToolbarView: NSView {
         profileChip.frame = NSRect(x: LittleMetrics.profileChipLeading, y: (ch - LittleProfileChip.height) / 2,
                                    width: chipW, height: LittleProfileChip.height)
         if state.profileChipWidth != chipW { state.profileChipWidth = chipW }
-        // The URL stays centred, clear of the chip on both sides.
+        // The URL stays centred, clear of the chip on both sides; on the left ("Address position") it starts after the
+        // magnifier or the chip, and the padlock before it, 4 pt clear.
         let clear = max(80, chipW > 0 ? LittleMetrics.profileChipLeading + chipW + 8 : 80)
-        urlLabel.frame = NSRect(x: clear - SidebarText.inset, y: (ch - 16) / 2, width: max(0, pillW - 2 * clear) + 2 * SidebarText.inset, height: 16)
-        // The padlock before the centred address, 4 pt clear of it.
-        let textW = min(ceil(urlLabel.attributedStringValue.size().width), max(0, pillW - 2 * clear))
-        labelPadlock.frame = NSRect(x: pillW / 2 - textW / 2 - 4 - 14, y: (ch - 14) / 2, width: 14, height: 14)
+        let padlockW: CGFloat = labelPadlock.isHidden ? 0 : 14 + 4
+        let lo = (chipW > 0 ? LittleMetrics.profileChipLeading + chipW + 8 : 34) + padlockW, hi = pillW - clear
+        let textW = min(ceil(urlLabel.attributedStringValue.size().width), max(0, addressAlignment == .center ? pillW - 2 * clear : hi - lo))
+        let textX = addressAlignment.x(width: textW, middle: pillW / 2, lo: addressAlignment == .center ? clear : lo, hi: hi)
+        urlLabel.frame = addressAlignment == .center
+            ? NSRect(x: clear - SidebarText.inset, y: (ch - 16) / 2, width: max(0, pillW - 2 * clear) + 2 * SidebarText.inset, height: 16)
+            : NSRect(x: lo - SidebarText.inset, y: (ch - 16) / 2, width: max(0, hi - lo) + 2 * SidebarText.inset, height: 16)
+        labelPadlock.frame = NSRect(x: textX - 4 - 14, y: (ch - 14) / 2, width: 14, height: 14)
+        addressTextX = textX
     }
 
     // MARK: Swipes

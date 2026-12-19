@@ -773,6 +773,7 @@ extension MainWindowController {
         case "state": CraLog.note("toolbar address state: " + (bar?.debugAddressState ?? "none") + place)
         case "shows": CraLog.note("toolbar address shows: " + (bar?.debugAddressShows ?? "none"))
         case "centre": CraLog.note("toolbar address centre: " + (bar?.debugAddressCentre ?? "none"))
+        case "left": CraLog.note("toolbar address left: " + (bar?.debugAddressLeft ?? "none"))
         // #1736: Arc's developer bar edited in place: a click at a character, typing, the keys going to the page, the ink.
         case "blur":
             // The panel over the bar goes as a click into the page closes it; the field gives up the keys.

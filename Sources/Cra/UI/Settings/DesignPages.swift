@@ -30,6 +30,17 @@ struct DesignAddressBarPage: View {
                                       isOn: $store.settings.suggestionsUnderToolbarAddress) { SettingsArt.toolbarSuggestions }
                 }
                 SettingsCardDivider()
+                // Not in Arc, which centres it: on the left a click to edit it in place doesn't move it.
+                SettingsFeatureRow("Address position",
+                                   detail: "Where the address sits in the toolbar, a Little Window and a Peek.",
+                                   picture: { SettingsArt.addressPosition(store.settings.addressAlignment) },
+                                   trailing: {
+                                       Picker("Address position", selection: $store.settings.addressAlignment) {
+                                           ForEach(AddressAlignment.allCases, id: \.self) { Text($0.title).tag($0) }
+                                       }
+                                       .labelsHidden().fixedSize()
+                                   })
+                SettingsCardDivider()
                 // Not in Arc (#1253), which has no Reader on the Mac: the button is off until asked for.
                 SettingsSwitchRow("Show the Reader button",
                                   detail: "A Reader button on article pages. \(KeyBindingRegistry.shared.action("readerMode")?.primary?.display ?? "⌥⌘R") opens Reader either way.",

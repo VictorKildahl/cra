@@ -807,6 +807,8 @@ extension AppDelegate {
         if let v = dict["showReaderButton"] { store.settings.showReaderButton = v == "on"; return true }
         // showLoadedTabsInClosedFolders=on|off: Settings ▸ General ▸ "Show loaded tabs in closed folders" switched (Discussion #1031).
         if let v = dict["showLoadedTabsInClosedFolders"] { store.settings.showLoadedTabsInClosedFolders = v == "on"; return true }
+        // addressAlignment=center|leading: Settings ▸ Design ▸ Address bar ▸ "Address position" chosen.
+        if let v = dict["addressAlignment"], let a = AddressAlignment(rawValue: v) { store.settings.addressAlignment = a; return true }
         // editAddressInPlace=on|off: Settings ▸ Tabs ▸ "Edit the address in place" switched (#344).
         if let v = dict["editAddressInPlace"] { store.settings.editAddressInPlace = v == "on"; return true }
         // pageMarginSetting=<points>: Settings ▸ Pages ▸ Margin moved to that value, as the slider does (Ideas #366).
