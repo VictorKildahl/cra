@@ -546,4 +546,19 @@ public enum MCPProtocol {
         }
         return ["content": [["type": "text", "text": text]], "isError": failed]
     }
+
+    /// Appends a trailing notice to `content` (for MCP clients and plain-text CLI) and records it in
+    /// `structuredContent.notices` so `cra --json` can strip the duplicate trailing text block without losing it.
+    public static func attachingNotice(_ notice: String, to result: [String: Any]) -> [String: Any] {
+        var updated = result
+        var items = (updated["content"] as? [[String: Any]]) ?? []
+        items.append(["type": "text", "text": notice])
+        updated["content"] = items
+        var structured = (updated["structuredContent"] as? [String: Any]) ?? [:]
+        var notices = (structured["notices"] as? [String]) ?? []
+        notices.append(notice)
+        structured["notices"] = notices
+        updated["structuredContent"] = structured
+        return updated
+    }
 }
