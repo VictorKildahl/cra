@@ -764,6 +764,9 @@ public struct AppSettings: Codable, Equatable {
     /// Cra's own, not in Arc (Discussion #1050), off by default: a split of four or more panes shows
     /// them in a grid, two by two for four, instead of one row or column (`SplitGridLayout`).
     public var splitGrid: Bool = false
+    /// Cra's own, not in Arc, off by default: a tab's menu and a split pane's offer Pin to Left Side and Pin to Right
+    /// Side, which keep its page beside every tab of the window (`SideTab`).
+    public var sideTabs: Bool = false
     /// Cra's own, not in Arc (after a split Joyce sent on X, 7 Dec 2026), on by default (Victor, 8 Dec 2026): a tab
     /// dropped on a split pane's top or bottom edge (its sides when the split is flipped) is stacked with that pane
     /// instead of taking its place (`SplitStacks`, `SplitDropProposal`), and a pane's split menu lists the layouts.
@@ -1352,9 +1355,12 @@ public struct WindowSession: Codable, Equatable, Identifiable {
     public var isIncognito = false
     /// The window's own open and closed folders (FolderState, #1664): Arc's per-window `expandedItems`.
     public var folders = FolderState()
+    /// The tab pinned to one side of the window, beside every page it shows (SideTab), if any.
+    public var sideTab: SideTab?
 
     public init(id: UUID = UUID(), focusedSpaceID: UUID? = nil, selectedTabPerSpace: [UUID: UUID] = [:], frame: String? = nil,
-                sidebarVisible: Bool = true, fullScreen: Bool = false, isIncognito: Bool = false, folders: FolderState = FolderState()) {
+                sidebarVisible: Bool = true, fullScreen: Bool = false, isIncognito: Bool = false, folders: FolderState = FolderState(),
+                sideTab: SideTab? = nil) {
         self.id = id
         self.focusedSpaceID = focusedSpaceID
         self.selectedTabPerSpace = selectedTabPerSpace
@@ -1363,6 +1369,7 @@ public struct WindowSession: Codable, Equatable, Identifiable {
         self.fullScreen = fullScreen
         self.isIncognito = isIncognito
         self.folders = folders
+        self.sideTab = sideTab
     }
 }
 
@@ -1531,6 +1538,7 @@ extension AppSettings {
         openLinksInForeground = try c.decodeIfPresent(Bool.self, forKey: .openLinksInForeground) ?? false
         splitMorePanes = try c.decodeIfPresent(Bool.self, forKey: .splitMorePanes) ?? false
         splitGrid = try c.decodeIfPresent(Bool.self, forKey: .splitGrid) ?? false
+        sideTabs = (try? c.decodeIfPresent(Bool.self, forKey: .sideTabs)) ?? false
         if try c.decodeIfPresent(Bool.self, forKey: .splitStacksDefaultMigrated) == true {
             splitStacks = try c.decodeIfPresent(Bool.self, forKey: .splitStacks) ?? true
         }
@@ -1727,6 +1735,8 @@ extension WindowSession {
         sidebarVisible = try c.decodeIfPresent(Bool.self, forKey: .sidebarVisible) ?? true
         fullScreen = try c.decodeIfPresent(Bool.self, forKey: .fullScreen) ?? false
         folders = (try? c.decodeIfPresent(FolderState.self, forKey: .folders)) ?? FolderState()
+        // Not one Cra wrote (a hand edit): no side tab, and the window loads.
+        sideTab = (try? c.decodeIfPresent(SideTab.self, forKey: .sideTab)) ?? nil
     }
 }
 

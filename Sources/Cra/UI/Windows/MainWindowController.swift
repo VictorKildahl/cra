@@ -166,7 +166,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var isStandalone: Bool { isIncognito || isBlank }
     var focusedSpaceID: UUID { store.focusedSpaceID(window: windowID) }
     var focusedSpace: Space { store.focusedSpace(window: windowID) }
-    var selectedTabID: UUID? { store.selectedTabID(window: windowID) }
+    /// The tab the keys are in: the side tab (SideTab) once its row is picked or its page clicked, else the window's own.
+    var selectedTabID: UUID? { sideTabFocusedID ?? store.selectedTabID(window: windowID) }
+    /// The window's side tab, while it has the keys.
+    var sideTabFocusedID: UUID? {
+        guard store.sideTabFocused.contains(windowID), let id = store.window(windowID).sideTab?.tabID, store.item(id)?.isTab == true else { return nil }
+        return id
+    }
     /// A sidebar tab or a link dragged over the panes (#419).
     private(set) lazy var splitDrop = PageSplitDrop(owner: self)
     /// The sidebar holds the content area's edge on its side: shown and docked, not floating over the page.
@@ -177,7 +183,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                             folderPreviewOpen: FolderPreviewController.shared.isOpen, pageFullscreen: shell.contentFullscreen,
                             homePageFillsWindow: HomePage.fillsEmptyWindow(opens: store.settings.newTabOpens))
     }
-    var selectedTab: SidebarItem? { store.selectedTab(window: windowID) }
+    var selectedTab: SidebarItem? { sideTabFocusedID.flatMap { store.item($0) } ?? store.selectedTab(window: windowID) }
     var sidebarVisible: Bool {
         get { store.window(windowID).sidebarVisible }
         set { store.updateWindow(windowID) { $0.sidebarVisible = newValue } }
@@ -354,6 +360,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             return PaneToolbarView(paneTabID: id, store: self.store, ui: self.sidebarUI, actions: self.sidebarActions)
         }
         shell.onPaneResizeBegan = { [weak self] in self?.pageWindowsFollowLive = true }
+        shell.onSideTabResizeBegan = { [weak self] in self?.pageWindowsFollowLive = true }
+        shell.onSideTabWidthChange = { [weak self] width in
+            guard let self else { return }
+            self.pageWindowsFollowLive = false
+            self.store.setSideTabWidth(Double(width), window: self.windowID)
+        }
         // The divider's 50/50 snap (#1417) ticks like a tab reorder does, with the same setting.
         shell.onDividerSnap = { [weak self] in
             guard self?.store.settings.hapticFeedbackOnReorder == true else { return }
@@ -362,21 +374,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         shell.onPaneResizeEnded = { [weak self] factors in
             guard let self else { return }
             self.pageWindowsFollowLive = false
-            if let sel = self.selectedTabID, let split = self.store.splitContaining(sel) {
+            if let sel = self.store.selectedTabID(window: self.windowID), let split = self.store.splitContaining(sel) {
                 self.store.setSplitWidthFactors(split.id, factors.mapValues { Double($0) })
             }
         }
         shell.onStacksResizeEnded = { [weak self] stacks in
             guard let self else { return }
             self.pageWindowsFollowLive = false
-            if let sel = self.selectedTabID, let split = self.store.splitContaining(sel) {
+            if let sel = self.store.selectedTabID(window: self.windowID), let split = self.store.splitContaining(sel) {
                 self.store.setSplitStacks(split.id, stacks)
             }
         }
         shell.onGridResizeEnded = { [weak self] factors in
             guard let self else { return }
             self.pageWindowsFollowLive = false
-            if let sel = self.selectedTabID, let split = self.store.splitContaining(sel) {
+            if let sel = self.store.selectedTabID(window: self.windowID), let split = self.store.splitContaining(sel) {
                 self.store.setSplitGridFactors(split.id, factors)
             }
         }

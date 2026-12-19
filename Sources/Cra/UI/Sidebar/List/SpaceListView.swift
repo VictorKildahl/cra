@@ -809,7 +809,10 @@ final class SpaceListView: NSView, NSDraggingSource {
                 let developerMode = store.settings.isDeveloperMode(url: tab.url)
                 // Tidy Tab Titles' rename: "Double-click to rename" under the new name for a few seconds.
                 let tidyRename = tidyEffects[item.id]
-                let subtitle = tidyRename != nil ? TidyTitlesService.subtitle : tab.sidebarSubtitle(developerMode: developerMode)
+                // The window's side tab (SideTab) says which side it is pinned to.
+                let sideTab = store.window(ui.windowID).sideTab.flatMap { $0.tabID == item.id ? $0 : nil }
+                let subtitle = tidyRename != nil ? TidyTitlesService.subtitle
+                    : sideTab?.rowSubtitle ?? tab.sidebarSubtitle(developerMode: developerMode)
                 let title = Self.shownTitle(item, showsPage: RenamedTabTitle.showsPage(
                     enabled: store.settings.renamedPinnedTabsShowPage, renamed: item.title != nil, pinned: pinned, navigatedAway: navigatedAway))
                 let liveIcon = tab.liveItemURL != nil && tab.customIconKey == nil

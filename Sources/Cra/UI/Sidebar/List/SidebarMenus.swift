@@ -179,6 +179,7 @@ enum SidebarMenus {
         } else if store.selectedTabID(window: ui.windowID) != nil, store.spaceID(ofItem: id) == store.focusedSpaceID(window: ui.windowID) {
             add(menu, "Open in Split View") { actions.performAction("openInSplit:\(id.uuidString)") }
         }
+        sideTabItems(menu, id, store: store, window: ui.windowID)
         add(menu, action: "duplicateTab", "Duplicate") { store.duplicateTab(id, window: ui.windowID) }
         if store.settings.folderCards { groupItems(menu, id, list: list) }
         moveToItems(menu, [id], list: list)
@@ -205,6 +206,19 @@ enum SidebarMenus {
             alternate(add(menu, "Archive Tabs Above", enabled: store.hasTodayTabs(above: id)) { store.archiveTabsAbove(id) }, of: below)
         }
         return menu
+    }
+
+    /// Not in Arc (SideTab), with Settings ▸ Links ▸ "Pin tabs to the side of the window" on: Pin to Left Side and Pin to
+    /// Right Side keep the page beside every tab of the window;
+    /// Unpin from Side on the tab pinned there. On the tab's row and in a split pane's menu.
+    static func sideTabItems(_ menu: NSMenu, _ id: UUID, store: SidebarStore, window: UUID) {
+        // Unpin stays reachable with the setting off, for a tab pinned before it was turned off.
+        if store.window(window).sideTab?.tabID == id {
+            add(menu, "Unpin from Side") { store.unpinSideTab(window: window, show: true) }
+        } else if store.settings.sideTabs {
+            add(menu, "Pin to Left Side") { store.pinToSide(id, side: .left, window: window) }
+            add(menu, "Pin to Right Side") { store.pinToSide(id, side: .right, window: window) }
+        }
     }
 
     /// Change Icon… (Arc's Emoji | Icon picker, with a picture too; #640), and Use Site Icon while it has

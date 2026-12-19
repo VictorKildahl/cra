@@ -248,6 +248,7 @@ enum StoreTests {
             { openLinkInSplit() },
             { openLinkInSplitAddsAtTheEnd() },
             { fullSplitTakesNoMorePanes() },
+            { sideTabStaysBesideEveryTab() },
             { backToReferrer() },
             { recentTabsTakeBackgroundTabs() },
             { recentTabsOnlyThisSession() },
@@ -10601,6 +10602,58 @@ enum StoreTests {
         store.archiveTab(panes[3], reason: .manual)
         store.moveItem(fifth.id, to: split.id, index: nil)
         expect(store.children(of: split.id).map(\.id) == Array(panes.prefix(3)) + [fifth.id], "with room again the split takes it")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// A tab pinned to one side of the window (SideTab): out of its split, beside every tab and space of the window, its row
+    /// puts the keys in it without changing the window's tab or space, and unpinned it shows as a tab picked.
+    @MainActor
+    private static func sideTabStaysBesideEveryTab() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let sid = store.createSpace(title: "Side", emoji: "📌").id
+        let main = store.activeWindowID
+        let video = store.createTab(url: "https://example.com/video", in: sid, window: main)
+        let code = store.createTab(url: "https://example.com/code", in: sid, window: main)
+        guard let split = store.createSplit(with: [video.id, code.id]) else { return expect(false, "two tabs make a split") }
+        store.selectTab(video.id, window: main)
+
+        store.pinToSide(video.id, side: .left, window: main)
+        expect(store.window(main).sideTab == SideTab(tabID: video.id, side: .left), "pinned to the left from its split")
+        expect(store.item(split.id) == nil && store.splitContaining(video.id) == nil, "out of its split, which had one pane left")
+        expect(store.selectedTabID(window: main) == code.id, "the window shows the split's other pane")
+        expect(store.visiblePaneTabIDs(in: sid, window: main) == [code.id], "and only that beside the side tab")
+
+        let new = store.createTab(url: "https://example.com/new", in: sid, window: main)
+        store.selectTab(new.id, window: main)
+        expect(store.selectedTabID(window: main) == new.id && store.window(main).sideTab?.tabID == video.id,
+               "a new tab opens beside the side tab, which stays")
+
+        store.selectTab(video.id, window: main)
+        expect(store.selectedTabID(window: main) == new.id && store.sideTabFocused.contains(main),
+               "its row puts the keys in it; the window keeps showing its tab")
+        store.selectTab(code.id, window: main)
+        expect(!store.sideTabFocused.contains(main) && store.selectedTabID(window: main) == code.id, "another tab picked takes the keys back")
+
+        let other = store.createSpace(title: "Other", emoji: "🌊").id
+        let elsewhere = store.createTab(url: "https://example.com/elsewhere", in: other, window: main)
+        store.selectTab(elsewhere.id, window: main)
+        expect(store.focusedSpaceID(window: main) == other && store.window(main).sideTab?.tabID == video.id,
+               "the side tab stays beside another space's tabs")
+        store.selectTab(video.id, window: main)
+        expect(store.focusedSpaceID(window: main) == other && store.sideTabFocused.contains(main),
+               "clicking it from another space leaves the window on that space")
+        store.focusSpace(sid, window: main)
+        expect(!store.sideTabFocused.contains(main), "a space switch takes the keys back too")
+
+        store.setSideTabWidth(512, window: main)
+        store.selectTab(new.id, window: main)
+        store.pinToSide(new.id, side: .right, window: main)
+        expect(store.window(main).sideTab == SideTab(tabID: new.id, side: .right, width: 512),
+               "another tab pinned takes the place, on its side, at the column's width")
+        expect(store.selectedTabID(window: main) != new.id, "the window no longer shows the tab it pinned")
+
+        store.unpinSideTab(window: main, show: true)
+        expect(store.window(main).sideTab == nil && store.selectedTabID(window: main) == new.id, "unpinned, it shows as a tab picked")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 

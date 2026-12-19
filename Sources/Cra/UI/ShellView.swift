@@ -97,6 +97,18 @@ final class ShellView: NSView {
     private var handles: [SplitDraggerHandleView] = []
     /// The split's dividers, for scenarios.
     var dividerHandles: [SplitDraggerHandleView] { handles }
+    /// The tab pinned to one side of the window (SideTab): its card beside the panes, nil when the window has none.
+    private(set) var sideCard: PaneCardView?
+    private(set) var sideTabSide: SidebarSide = .left
+    /// The column's width as dragged; `SideTabLayout` keeps it within the window.
+    private(set) var sideTabWidth: CGFloat = CGFloat(SideTabLayout.initialWidth)
+    let sideTabHandle = SplitDraggerHandleView(frame: .zero)
+    private var sideTabDragStart: CGFloat?
+    /// The column dragged to a new width, told once the drag ends.
+    var onSideTabWidthChange: ((CGFloat) -> Void)?
+    var onSideTabResizeBegan: (() -> Void)?
+    /// Every card: the panes', then the side tab's.
+    private var allCards: [PaneCardView] { paneCards + (sideCard.map { [$0] } ?? []) }
     /// Keeps embedded page views that no pane shows right now.
     let parkingView = NSView()
     /// DevTools dock on the right of the focused page, like Chrome's default.
@@ -183,19 +195,19 @@ final class ShellView: NSView {
     private(set) var emptyPaneIDs: Set<UUID> = []
     var isDarkTheme = false {
         didSet {
-            for c in paneCards { c.isDark = isDarkTheme }
-            for h in handles { h.darkSpace = isDarkTheme }
+            for c in allCards { c.isDark = isDarkTheme }
+            for h in handles + [sideTabHandle] { h.darkSpace = isDarkTheme }
             if isDarkTheme != oldValue { updateFocusRings() }
             refreshLoadingInk()
         }
     }
     /// The space's Auto, Light or Dark and how light its colours are, for a card with no tab (CardVeil.noTabCard, #669).
     var cardGround: (appearance: String, lightness: Double) = ("auto", 0.5) {
-        didSet { for c in paneCards { c.ground = cardGround } }
+        didSet { for c in allCards { c.ground = cardGround } }
     }
     /// An Incognito window: its card with no tab stays dark whatever View ▸ Appearance says (CraCore IncognitoLook, #1702).
     var isIncognito = false {
-        didSet { for c in paneCards { c.incognito = isIncognito } }
+        didSet { for c in allCards { c.incognito = isIncognito } }
     }
     func followEmptyCard(from: SpaceTheme, to: SpaceTheme, progress: Double, tracking: Bool, settling: Bool, velocity: Double) {
         guard let card = paneCards.first(where: { $0.tabID == Self.noTabID }) else { return }
@@ -224,20 +236,20 @@ final class ShellView: NSView {
     /// Each tab's page background ("#RRGGBB"), painted under its page window (PaneCardView.pageColor).
     var pageColors: [UUID: String] = [:] {
         didSet {
-            for c in paneCards where c.pageColor != pageColors[c.tabID] { c.pageColor = pageColors[c.tabID] }
+            for c in allCards where c.pageColor != pageColors[c.tabID] { c.pageColor = pageColors[c.tabID] }
             refreshLoadingInk()
         }
     }
     /// Each tab's Reader (#1202), laid over its page in the card that shows the tab (PaneCardView.reader).
     var readers: [UUID: NSView] = [:] {
         didSet {
-            for c in paneCards where c.reader !== readers[c.tabID] { c.reader = readers[c.tabID] }
+            for c in allCards where c.reader !== readers[c.tabID] { c.reader = readers[c.tabID] }
         }
     }
     /// Each tab's toolbar colour ("#RRGGBB"), painted behind its toolbar (PaneCardView.toolbarColor).
     var toolbarColors: [UUID: String] = [:] {
         didSet {
-            for c in paneCards where c.toolbarColor != toolbarColors[c.tabID] { c.toolbarColor = toolbarColors[c.tabID] }
+            for c in allCards where c.toolbarColor != toolbarColors[c.tabID] { c.toolbarColor = toolbarColors[c.tabID] }
             refreshLoadingInk()
         }
     }
@@ -322,7 +334,7 @@ final class ShellView: NSView {
     var showToolbar = true { didSet { needsLayout = true } }
     /// Whether the cards carry their bars. Arc keeps every pane's bar in a split even with the
     /// toolbar hidden (View ▸ Show Toolbar is disabled while a split is open, GitHub #178).
-    var panesShowBars: Bool { barsShown(panes: paneCards.count, fullscreen: contentFullscreen) }
+    var panesShowBars: Bool { barsShown(panes: allCards.count, fullscreen: contentFullscreen) }
     private func barsShown(panes: Int, fullscreen: Bool) -> Bool { !fullscreen && (showToolbar || panes > 1) }
     /// Settings ▸ Design ▸ Pages ▸ "Hide the toolbar until you need it", for the page on screen
     /// (AppSettings.hidesToolbar(above:)): a lone card's bar floats over its page and the pointer at
@@ -338,7 +350,7 @@ final class ShellView: NSView {
         }
     }
     /// Whether the card's bar floats over its page instead of sitting above it.
-    var toolbarFloats: Bool { floats(panes: paneCards.count, fullscreen: contentFullscreen) }
+    var toolbarFloats: Bool { floats(panes: allCards.count, fullscreen: contentFullscreen) }
     private func floats(panes: Int, fullscreen: Bool) -> Bool {
         // With pages in their own windows (embedPages off) the page is a window over the card,
         // as with DevTools open, and a bar in the card can't float over it.
@@ -751,6 +763,18 @@ final class ShellView: NSView {
         sidePanelHandle.isHidden = true
         contentContainer.addSubview(sidePanel)
         contentContainer.addSubview(sidePanelHandle)
+        sideTabHandle.isHidden = true
+        sideTabHandle.onDragBegan = { [weak self] in
+            self?.sideTabDragStart = self?.sideTabWidth
+            self?.onSideTabResizeBegan?()
+        }
+        sideTabHandle.onDrag = { [weak self] d in self?.dragSideTab(d) }
+        sideTabHandle.onDragEnded = { [weak self] in
+            guard let self, self.sideTabDragStart != nil else { return }
+            self.sideTabDragStart = nil
+            self.onSideTabWidthChange?(self.sideTabWidth)
+        }
+        contentContainer.addSubview(sideTabHandle, positioned: .below, relativeTo: sidePanel)
         for h in [statusHost, findHost] as [NSView] {
             h.isHidden = true
             contentContainer.addSubview(h)
@@ -781,10 +805,10 @@ final class ShellView: NSView {
     // MARK: Panes
 
     var focusedCard: PaneCardView? {
-        if let id = focusedPaneID, let c = paneCards.first(where: { $0.tabID == id }) { return c }
+        if let id = focusedPaneID, let c = allCards.first(where: { $0.tabID == id }) { return c }
         return paneCards.first
     }
-    func card(for id: UUID) -> PaneCardView? { paneCards.first { $0.tabID == id } }
+    func card(for id: UUID) -> PaneCardView? { allCards.first { $0.tabID == id } }
     /// The focused pane's page area; the parking view when there is none.
     var webContainer: NSView { (hasTab ? focusedCard?.webArea : nil) ?? parkingView }
 
@@ -831,18 +855,7 @@ final class ShellView: NSView {
             if let existing = paneCards.first(where: { $0.tabID == id }) {
                 cards.append(existing)
             } else {
-                let card = PaneCardView(tabID: id, toolbar: makeToolbar?(id == ShellView.noTabID ? nil : id) ?? NSView())
-                card.isDark = isDarkTheme
-                card.ground = cardGround
-                card.incognito = isIncognito
-                card.pageColor = pageColors[id]
-                card.toolbarColor = toolbarColors[id]
-                card.reader = readers[id]
-                card.showToolbar = barsShown(panes: shownIDs.count, fullscreen: contentFullscreen)
-                card.onToolbarHeightChange = { [weak self] in self?.needsLayout = true }
-                card.onBackdropCoverChange = { [weak self] in self?.refreshBackdropCutout() }
-                contentContainer.addSubview(card, positioned: .below, relativeTo: sidePanel)
-                cards.append(card)
+                cards.append(makeCard(id, panes: shownIDs.count))
             }
         }
         let removed = paneCards.filter { c in !shownIDs.contains(c.tabID) }
@@ -920,6 +933,92 @@ final class ShellView: NSView {
         }
     }
 
+    private func makeCard(_ id: UUID, panes: Int) -> PaneCardView {
+        let card = PaneCardView(tabID: id, toolbar: makeToolbar?(id == ShellView.noTabID ? nil : id) ?? NSView())
+        card.isDark = isDarkTheme
+        card.ground = cardGround
+        card.incognito = isIncognito
+        card.pageColor = pageColors[id]
+        card.toolbarColor = toolbarColors[id]
+        card.reader = readers[id]
+        card.showToolbar = barsShown(panes: panes, fullscreen: contentFullscreen)
+        card.onToolbarHeightChange = { [weak self] in self?.needsLayout = true }
+        card.onBackdropCoverChange = { [weak self] in self?.refreshBackdropCutout() }
+        contentContainer.addSubview(card, positioned: .below, relativeTo: sidePanel)
+        return card
+    }
+
+    /// Shows `id` pinned to `side` of the window (SideTab) in a column `width` wide, or no side tab (nil).
+    func setSideTab(_ id: UUID?, side: SidebarSide, width: CGFloat, empty: Bool) {
+        if sideCard?.tabID != id {
+            sideCard?.removeFromSuperview()
+            sideCard = id.map { makeCard($0, panes: 2) }
+        }
+        sideCard?.hasPage = !empty
+        sideTabSide = side
+        if sideTabDragStart == nil { sideTabWidth = width }
+        updateFocusRings()
+        needsLayout = true
+    }
+
+    private func dragSideTab(_ delta: CGFloat) {
+        guard let start = sideTabDragStart else { return }
+        // Dragged toward the panes, the column grows.
+        sideTabWidth = max(CGFloat(SideTabLayout.minimumWidth), start + (sideTabSide == .left ? delta : -delta))
+        layoutContentChildren()
+    }
+
+    /// The side tab's column and the panes' area in `area`, nil without a side tab or while a page is in full screen.
+    private func sideTabFrames(in area: NSRect) -> (column: CGRect, panes: CGRect)? {
+        guard sideCard != nil, !contentFullscreen else { return nil }
+        return SideTabLayout.frames(in: area, side: sideTabSide, width: Double(sideTabWidth), gap: Double(SplitPaneLayout.Constants.gap),
+                                    pages: sidePanelPageMinimum)
+    }
+
+    private func layoutSideTab(in cb: NSRect) {
+        guard let card = sideCard else { sideTabHandle.isHidden = true; return }
+        let full = contentFullscreen && contentFullscreenTabID == card.tabID
+        let frames = sideTabFrames(in: sidePanelArea(in: cb))
+        // Out of sight while a pane's page is in full screen, as a split's other panes are (#1111); its own fills the area.
+        card.isHidden = frames == nil && !full
+        sideTabHandle.isHidden = frames == nil
+        card.showToolbar = !full && panesShowBars
+        card.castsShadow = !fillsWindow && !contentFullscreen
+        card.cornerRadius = full ? cardCornerRadius : paneCornerRadius
+        if full {
+            card.frame = cb
+            for c in paneCards { c.isHidden = true }
+        } else if let frames {
+            if card.frame != frames.column { card.frame = frames.column }
+            let gap = SplitPaneLayout.Constants.gap
+            sideTabHandle.orientation = .horizontal
+            sideTabHandle.frame = NSRect(x: sideTabSide == .left ? frames.column.maxX : frames.column.minX - gap, y: cb.minY, width: gap, height: cb.height)
+        }
+        card.cornerRadii = cardRadii(for: contentContainer.convert(card.frame, to: self), uniform: card.cornerRadius)
+        card.layoutSubtreeIfNeeded()
+    }
+
+    /// The side tab's page area in window coordinates; nil when it is out of sight.
+    private func sideTabWebFrame() -> NSRect? {
+        guard let c = sideCard, !c.isHidden else { return nil }
+        let f = c.frame
+        let th = barInset(c, panes: allCards.count, fullscreen: contentFullscreen)
+        let hh = c.headerBannerHeight(forCardSize: f.size, topBarInset: th)
+        let bh = c.bottomBarHeight
+        return contentContainer.convert(NSRect(x: f.minX, y: f.minY + bh, width: f.width, height: max(0, f.height - th - hh - bh)), to: nil)
+    }
+
+    /// For `cra://debug?sideTab=`: the side tab's column and the panes beside it, in the content area from its top left
+    /// (`x,y wxh`), e.g. `side=left column=0,0 420x780 panes=430,0 770x780 focused=1`; `none` without one.
+    var sideTabReadout: String {
+        guard let card = sideCard else { return "none" }
+        let h = contentContainer.bounds.height
+        func box(_ r: NSRect) -> String { String(format: "%.0f,%.0f %.0fx%.0f", r.minX, h - r.maxY, r.width, r.height) }
+        let panes = paneCards.filter { !$0.isHidden }.map(\.frame).reduce(NSRect.null) { $0.union($1) }
+        return "side=\(sideTabSide.rawValue) column=\(card.isHidden ? "hidden" : box(card.frame)) panes=\(panes.isNull ? "none" : box(panes)) "
+            + "focused=\(focusedPaneID == card.tabID ? 1 : 0)"
+    }
+
     /// The tabs calls share (TabSharing): their cards are ringed in yellow.
     var sharedTabIDs: Set<UUID> = [] { didSet { if sharedTabIDs != oldValue { updateFocusRings() } } }
 
@@ -927,15 +1026,16 @@ final class ShellView: NSView {
     /// unmarked, unless a call shares it (TabSharing.paneRing). A page in full screen has no card around it.
     private func updateFocusRings() {
         let ringID = dropReplaceID ?? focusedPaneID
-        for c in paneCards {
-            let ring: NSColor? = switch TabSharing.paneRing(panes: paneCards.count, focused: c.tabID == ringID,
+        let count = allCards.count
+        for c in allCards {
+            let ring: NSColor? = switch TabSharing.paneRing(panes: count, focused: c.tabID == ringID,
                                                             shared: sharedTabIDs.contains(c.tabID), fullscreen: contentFullscreen) {
             case .none: nil
             case .focus: focusRingColor
             case .shared: .systemYellow
             }
             if c.focusRing != ring { c.focusRing = ring }
-            c.focusGlow = SplitPaneLook.glow(panes: paneCards.count, focused: c.tabID == ringID, fullscreen: contentFullscreen,
+            c.focusGlow = SplitPaneLook.glow(panes: count, focused: c.tabID == ringID, fullscreen: contentFullscreen,
                                              darkSpace: isDarkTheme)
         }
     }
@@ -959,11 +1059,17 @@ final class ShellView: NSView {
                                                    gap: Double(SplitPaneLayout.Constants.gap), sideBySide: grid != nil || splitOrientation == .horizontal)
     }
 
-    /// The panes' share of `bounds`: all of it, less the side panel and its gap on the right.
-    private func paneArea(in bounds: NSRect) -> NSRect {
+    /// `bounds` less the extension side panel and its gap on the right.
+    private func sidePanelArea(in bounds: NSRect) -> NSRect {
         let w = sidePanelShownWidth(in: bounds)
         guard w > 0 else { return bounds }
         return NSRect(x: bounds.minX, y: bounds.minY, width: bounds.width - w - SplitPaneLayout.Constants.gap, height: bounds.height)
+    }
+
+    /// The panes' share of `bounds`: all of it, less the side panel and the side tab's column with their gaps.
+    private func paneArea(in bounds: NSRect) -> NSRect {
+        let area = sidePanelArea(in: bounds)
+        return sideTabFrames(in: area)?.panes ?? area
     }
 
     private func paneLayout(in bounds: NSRect) -> SplitPaneLayout.Result {
@@ -971,6 +1077,16 @@ final class ShellView: NSView {
     }
 
     private func paneLayout(in bounds: NSRect, preview: SplitDropProposal.Target?) -> SplitPaneLayout.Result {
+        // The layouts start at the area's corner; beside a side tab on the left the area starts past its column.
+        let origin = paneArea(in: bounds).origin
+        var result = unplacedPaneLayout(in: bounds, preview: preview)
+        guard origin != .zero else { return result }
+        result.frames = result.frames.mapValues { $0.offsetBy(dx: origin.x, dy: origin.y) }
+        result.gaps = result.gaps.map { $0.offsetBy(dx: origin.x, dy: origin.y) }
+        return result
+    }
+
+    private func unplacedPaneLayout(in bounds: NSRect, preview: SplitDropProposal.Target?) -> SplitPaneLayout.Result {
         let ids = paneCards.map(\.tabID)
         var panes = ids.map { SplitPaneLayout.Pane(id: $0, factor: paneFactors[$0] ?? (1 / CGFloat(max(1, ids.count)))) }
         var orientation = splitOrientation
@@ -1019,7 +1135,7 @@ final class ShellView: NSView {
         var out: [UUID: NSRect] = [:]
         for c in paneCards where c.tabID != ShellView.noTabID {
             guard let f = layout.frames[c.tabID] else { continue }
-            let th = barInset(c, panes: paneCards.count, fullscreen: contentFullscreen)
+            let th = barInset(c, panes: allCards.count, fullscreen: contentFullscreen)
             let hh = c.headerBannerHeight(forCardSize: f.size, topBarInset: th)
             let bh = c.bottomBarHeight
             var web = NSRect(x: f.minX, y: f.minY + bh, width: f.width, height: max(0, f.height - th - hh - bh))
@@ -1028,6 +1144,7 @@ final class ShellView: NSView {
             }
             out[c.tabID] = contentContainer.convert(web, to: nil)
         }
+        if let id = sideCard?.tabID, let web = sideTabWebFrame() { out[id] = web }
         return out
     }
 
@@ -1066,7 +1183,7 @@ final class ShellView: NSView {
         lastDropSlotMotion = duration
         for c in paneCards {
             guard let f = target.frames[c.tabID] else { continue }
-            let th = barInset(c, panes: paneCards.count, fullscreen: contentFullscreen)
+            let th = barInset(c, panes: allCards.count, fullscreen: contentFullscreen)
             let hh = c.headerBannerHeight(forCardSize: f.size, topBarInset: th)
             c.frozenWebBounds = NSRect(x: 0, y: 0, width: f.width, height: max(0, f.height - th - hh - c.bottomBarHeight))
         }
@@ -1604,7 +1721,7 @@ final class ShellView: NSView {
         guard let host = backdropLayer, let first = captures.first else { return }
         let bounds = backdropHost.bounds
         let shown = !contentContainer.isHidden && contentContainer.alphaValue == 1
-        let fills: [BackdropCutout.Fill] = cutoutMode == .off || !shown ? [] : paneCards.compactMap { card in
+        let fills: [BackdropCutout.Fill] = cutoutMode == .off || !shown ? [] : allCards.compactMap { card in
             guard card.superview === contentContainer, !card.isHidden else { return nil }
             var fill = card.backdropCover
             fill.frame = backdropHost.convert(fill.frame, from: card)
@@ -1698,7 +1815,7 @@ final class ShellView: NSView {
     private var loadingGround: LoadingIndicator.Ground {
         guard LoadingIndicator.overCard(window: bounds, card: contentContainer.frame) else { return .margin }
         let x = contentContainer.convert(NSPoint(x: loadingIndicator.frame.midX, y: 0), from: self).x
-        guard let card = paneCards.first(where: { !$0.isHidden && $0.frame.minX <= x && x < $0.frame.maxX }) ?? focusedCard,
+        guard let card = allCards.first(where: { !$0.isHidden && $0.frame.minX <= x && x < $0.frame.maxX }) ?? focusedCard,
               card.hasPage else { return .margin }
         let barOnTop = card.showToolbar && (!card.toolbarIsFloating || card.toolbarRevealed)
         guard barOnTop else { return LoadingIndicator.pageGround(page: card.pageColor, tab: card.toolbarColor) }
@@ -1741,7 +1858,7 @@ final class ShellView: NSView {
             c.castsShadow = !fillsWindow && !contentFullscreen
             // Several panes: every card is rounded; a single card follows the window state (square in fullscreen).
             // Edge to edge every card is square, unless Rounded corners keeps the round (#582).
-            let several = paneCards.count + (dropPreview == nil ? 0 : 1) > 1
+            let several = allCards.count + (dropPreview == nil ? 0 : 1) > 1
             c.cornerRadius = several ? paneCornerRadius : cardCornerRadius
             if !animatingPanes, let f = layout.frames[c.tabID] {
                 if animated { c.animator().frame = f } else if c.frame != f { c.frame = f }
@@ -1764,6 +1881,7 @@ final class ShellView: NSView {
         }
         syncFloatingToolbar()
         layoutSidePanel(in: cb)
+        layoutSideTab(in: cb)
         parkingView.frame = cb
 
         // DevTools docks inside the focused card, right of its page.
@@ -1909,7 +2027,7 @@ final class ShellView: NSView {
             guard let f = targetLayout.frames[c.tabID] else { continue }
             var w = f.width
             if c.tabID == focusedPaneID, devToolsVisible, !devToolsFrontendDocked, f.width > 640 { w -= min(max(320, devToolsWidth), f.width * 0.7) }
-            let toolbarH = barInset(c, panes: paneCards.count, fullscreen: fullscreen)
+            let toolbarH = barInset(c, panes: allCards.count, fullscreen: fullscreen)
             let bannerH = c.headerBannerHeight(forCardSize: f.size, topBarInset: toolbarH)
             let page = convert(NSRect(x: target.content.minX + f.minX, y: target.content.minY + f.minY + c.bottomBarHeight, width: w, height: max(0, f.height - toolbarH - bannerH - c.bottomBarHeight)), to: nil)
             webTargets[c.tabID] = page
