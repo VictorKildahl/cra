@@ -76,6 +76,10 @@ struct MCPDocsSyncTests {
                     "extended page_screenshot \(args) should use \(Int(extendedTimeout)) s")
         }
 
+        let waitTimeout = Self.responseTimeout(tool: "page_wait")
+        #expect(waitTimeout == MCPProtocol.waitResponseTimeout)
+        #expect(waitTimeout == 45)
+
         let defaultTimeout = Self.responseTimeout(tool: "tabs_list")
         #expect(defaultTimeout == 20)
         #expect(Self.responseTimeout(tool: "page_screenshot") == defaultTimeout)
@@ -95,6 +99,8 @@ struct MCPDocsSyncTests {
                 "page_batch timeout mismatch in docs/mcp.md: \(collapsed)")
         #expect(collapsed.contains("input calls, PDFs (`page_pdf`) and non-default screenshots (full-page, element, PNG or `nativeResolution=true`) up to \(Int(extendedTimeout)) seconds"),
                 "extended timeout mismatch in docs/mcp.md: \(collapsed)")
+        #expect(collapsed.contains("`page_wait` up to \(Int(waitTimeout)) seconds"),
+                "page_wait timeout mismatch in docs/mcp.md: \(collapsed)")
         #expect(collapsed.contains("everything else \(Int(defaultTimeout))"),
                 "default timeout mismatch in docs/mcp.md: \(collapsed)")
 
