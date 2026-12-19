@@ -1705,7 +1705,11 @@ bool PageMenuCommand(content::WebContents* contents, const content::ContextMenuP
     case IDC_CONTENT_CONTEXT_INSPECTELEMENT:
       [page showDevToolsInspectingPoint:NSMakePoint(params.x, params.y)];
       return true;
+    // Chrome runs the rest. Some act on its Browser's active tab (Reload is chrome::Reload(GetBrowser())), which
+    // follows the page Cra focuses; a right-click leaves a window that isn't key as it is, so Reload in a Little
+    // Window on another display reloaded the browser window's page (#1979). The page right-clicked is the one.
     default:
+      [page makeChromeActiveTab];
       return false;
   }
 }
@@ -5071,6 +5075,9 @@ class HeldTaskRunner : public base::TaskRunner {
     @"IDC_CONTENT_CONTEXT_OPENLINKOFFTHERECORD" : @(IDC_CONTENT_CONTEXT_OPENLINKOFFTHERECORD),
     @"IDC_CONTENT_CONTEXT_COPYLINKLOCATION" : @(IDC_CONTENT_CONTEXT_COPYLINKLOCATION),
     @"IDC_CONTENT_CONTEXT_TRANSLATE" : @(IDC_CONTENT_CONTEXT_TRANSLATE),
+    @"IDC_RELOAD" : @(IDC_RELOAD),
+    @"IDC_BACK" : @(IDC_BACK),
+    @"IDC_FORWARD" : @(IDC_FORWARD),
   };
   NSNumber* command = commands[name];
   g_next_page_menu_command = command ? command.intValue : -1;
