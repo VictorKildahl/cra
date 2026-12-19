@@ -79,6 +79,35 @@ struct LittleWindowBackTests {
     }
 }
 
+/// The Back and Forward arrows in a Little Window's strip: where they sit and when they act.
+struct LittleNavButtonsTests {
+    /// Both arrows sit between the traffic lights (the last at x 61, 12 pt wide) and the pill, apart.
+    @Test func theArrowsSitBetweenTheTrafficLightsAndThePill() {
+        #expect(LittleNavButtons.backLeft > 61 + 6)
+        #expect(LittleNavButtons.backLeft + LittleNavButtons.size <= LittleNavButtons.forwardLeft)
+        #expect(LittleNavButtons.forwardLeft + LittleNavButtons.size < LittleNavButtons.pillLeft)
+    }
+
+    @Test func aPointFindsTheArrowUnderIt() {
+        let back = LittleNavButtons.backLeft, forward = LittleNavButtons.forwardLeft, size = LittleNavButtons.size
+        #expect(LittleNavButtons.button(at: back) == .back)
+        #expect(LittleNavButtons.button(at: back + size - 1) == .back)
+        #expect(LittleNavButtons.button(at: forward + size / 2) == .forward)
+        #expect(LittleNavButtons.button(at: back - 1) == nil)
+        #expect(LittleNavButtons.button(at: forward + size) == nil)
+        #expect(LittleNavButtons.button(at: LittleNavButtons.pillLeft) == nil)
+    }
+
+    /// Back acts whenever ⌘[ does, closing the window on its first page; Forward only with a page ahead.
+    @Test func backActsAsCommandBracketAndForwardNeedsAPageAhead() {
+        #expect(LittleNavButtons.isEnabled(.back, back: .history, canGoForward: false))
+        #expect(LittleNavButtons.isEnabled(.back, back: .close, canGoForward: false))
+        #expect(!LittleNavButtons.isEnabled(.back, back: .none, canGoForward: true))
+        #expect(LittleNavButtons.isEnabled(.forward, back: .none, canGoForward: true))
+        #expect(!LittleNavButtons.isEnabled(.forward, back: .history, canGoForward: false))
+    }
+}
+
 /// A two-finger swipe over a Little Window's address bar goes where Back and Forward go (GitHub
 /// #495, bensk: "Could a swipe over the address bar work as well?").
 struct LittleBarSwipeTests {

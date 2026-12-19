@@ -54,7 +54,7 @@ final class LittleWindowState {
     init(targetSpaceID: UUID) { self.targetSpaceID = targetSpaceID }
 }
 
-enum LittleHover { case none, pill, profile, puzzle, link, open, chevron }
+enum LittleHover { case none, back, forward, pill, profile, puzzle, link, open, chevron }
 
 /// What the strip needs AppKit to do.
 @MainActor
@@ -69,13 +69,16 @@ final class LittleWindowActions {
     var toggleExtensions: () -> Void = {}
     /// A two-finger swipe over the address bar let go (#495).
     var swipe: (LittleBarSwipe.Direction) -> Void = { _ in }
+    /// The strip's Back or Forward arrow clicked: where ⌘[ and ⌘] go.
+    var navigate: (LittleNavButtons.Button) -> Void = { _ in }
 }
 
 /// Arc's Little Arc chrome, measured at 2x (window 1688×1010, profile "default").
 enum LittleMetrics {
     static let barHeight: CGFloat = 46
     static let controlHeight: CGFloat = 30      // pill and button: y 8…38
-    static let pillLeft: CGFloat = 83
+    /// After the Back and Forward arrows (`LittleNavButtons`); Arc's pill, with no arrows, starts at x 83.
+    static let pillLeft: CGFloat = LittleNavButtons.pillLeft
     static let pillGap: CGFloat = 10            // pill → button
     static let rightMargin: CGFloat = 7
     static let chevronWidth: CGFloat = 29
@@ -477,6 +480,12 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         // A swipe over the bar goes where Back (closing the window on its first page) and Forward go (#495).
         actions.swipe = { [weak self] direction in
             switch direction {
+            case .back: self?.goBack()
+            case .forward: self?.browser?.goForward()
+            }
+        }
+        actions.navigate = { [weak self] button in
+            switch button {
             case .back: self?.goBack()
             case .forward: self?.browser?.goForward()
             }
@@ -887,6 +896,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         tooltipTimer?.invalidate()
         hideTooltip()
         let spec: (String, [String])? = switch h {
+        case .back: ("Go Back", ["⌘", "["])
+        case .forward: ("Go Forward", ["⌘", "]"])
         case .puzzle: ("Extensions", [])
         case .link: ("Copy URL", ["⇧", "⌘", "C"])
         case .chevron: ("More Spaces", [])
@@ -907,6 +918,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         let w = window.frame.width
         // Centred under the control; the chevron tip hugs the right edge like Arc's.
         let cx: CGFloat = switch h {
+        case .back: LittleNavButtons.backLeft + LittleNavButtons.size / 2
+        case .forward: LittleNavButtons.forwardLeft + LittleNavButtons.size / 2
         case .puzzle: w - LittleMetrics.rightMargin - state.openButtonWidth - LittleMetrics.pillGap - 46
         case .link: w - LittleMetrics.rightMargin - state.openButtonWidth - LittleMetrics.pillGap - 15
         default: w - LittleMetrics.rightMargin - LittleMetrics.chevronWidth / 2
