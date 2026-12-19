@@ -567,6 +567,24 @@ public enum MCPScreenshot {
         return try await finish(data)
     }
 
+    /// Whether Chromium's raw base64 screenshot can be returned without decoding/re-encoding:
+    /// no crop is requested, pixel dimensions already match the target size, and for JPEG
+    /// the raw base64 payload already fits inside `inlineBase64Limit`.
+    public static func canPassThroughEncodedImage(
+        hasCrop: Bool,
+        actualSize: ImageSize,
+        targetSize: ImageSize,
+        format: Format,
+        base64ByteCount: Int
+    ) -> Bool {
+        guard !hasCrop,
+              actualSize.width > 0, actualSize.height > 0,
+              actualSize == targetSize else {
+            return false
+        }
+        return format == .png || base64ByteCount < inlineBase64Limit
+    }
+
     private static func readUInt32BE(_ bytes: UnsafeRawBufferPointer, at offset: Int) -> UInt32 {
         (UInt32(bytes[offset]) << 24)
             | (UInt32(bytes[offset + 1]) << 16)
