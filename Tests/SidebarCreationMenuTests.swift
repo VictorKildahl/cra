@@ -120,11 +120,15 @@ enum SidebarCreationMenuTests {
         let small = (openingScale.fromValue as! NSValue).caTransform3DValue
         expect(abs(small.m11 - 0.95) < 0.00001 && abs(small.m22 - 0.95) < 0.00001,
                "the menu grows from 95 percent of its resting size")
-        let tip = CGPoint(x: popupMenu.arrowX - layer.bounds.width * layer.anchorPoint.x,
-                          y: popupMenu.bounds.height - layer.bounds.height * layer.anchorPoint.y)
-        expect(abs(tip.x * small.m11 + small.m41 - tip.x) < 0.00001
-               && abs(tip.y * small.m22 + small.m42 - tip.y) < 0.00001,
-               "the disclosure tip stays fixed while the menu grows")
+        let tip = CGPoint(x: popupMenu.arrowX, y: popupMenu.bounds.maxY)
+        popup.displayIfNeeded()
+        let parentLayer = layer.superlayer!
+        let restingTip = layer.convert(popupMenu.convertToLayer(tip), to: parentLayer)
+        layer.transform = small
+        let openingTip = layer.convert(popupMenu.convertToLayer(tip), to: parentLayer)
+        layer.transform = CATransform3DIdentity
+        expect(hypot(openingTip.x - restingTip.x, openingTip.y - restingTip.y) < 0.00001,
+               "the bottom tail stays fixed in the window when the menu starts opening")
         expect((openingFade.fromValue as? NSNumber)?.doubleValue == 0
                && (openingFade.toValue as? NSNumber)?.doubleValue == 1,
                "the menu fades in rather than showing its first frame fully opaque")
@@ -137,6 +141,9 @@ enum SidebarCreationMenuTests {
         expect(closingScale.duration == 0.07 && closingFade.duration == 0.07
                && (closingFade.toValue as? NSNumber)?.doubleValue == 0,
                "Arc closes with a 70 ms shrink and fade")
+        let closingTip = layer.convert(popupMenu.convertToLayer(tip), to: parentLayer)
+        expect(hypot(closingTip.x - restingTip.x, closingTip.y - restingTip.y) < 0.00001,
+               "the menu shrinks back to the same bottom tail on dismissal")
         closingFade.delegate?.animationDidStop?(closingFade, finished: true)
         expect(parent.childWindows?.isEmpty != false && !popup.isVisible,
                "the animation's completion detaches and hides the old menu")
