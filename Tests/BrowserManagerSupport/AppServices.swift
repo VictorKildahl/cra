@@ -86,6 +86,8 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
         var splitMiddleClickAddsPane = false
         /// Settings ▸ Links ▸ "Open background tabs below the current tab" (#532), on by default.
         var backgroundTabsBelowCurrent = true
+        /// Settings ▸ Links ▸ "Keep links in pinned folders", off by default.
+        var linksStayInPinnedFolders = false
         /// Settings ▸ Tabs ▸ "New tabs at the top", on by default.
         var newTabsAtTop = true
         /// Settings ▸ Tabs ▸ "Always keep these sites active" (#458), by host; AppSettings matches subdomains.
@@ -193,6 +195,14 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
     func linkTabGroupSlot(for source: UUID) -> LinkSlot? {
         tabGroupSlotRequests.append(source)
         return tabGroupSlot
+    }
+    /// Settings ▸ Links ▸ "Keep links in pinned folders": the sources asked for, in order, each answered with
+    /// `pinnedFolderSlot` (nil: the source isn't in a pinned folder); CraCore's LinkTabPlacementTests pin the rule.
+    var pinnedFolderSlotRequests: [UUID] = []
+    var pinnedFolderSlot: LinkSlot?
+    func pinnedFolderLinkSlot(for source: UUID) -> LinkSlot? {
+        pinnedFolderSlotRequests.append(source)
+        return pinnedFolderSlot
     }
     /// The error page's title a tab's row shows while it shows one (SidebarItem.errorPageTitle), never saved.
     var errorPageTitles: [UUID: String] = [:]
