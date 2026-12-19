@@ -63,9 +63,9 @@ enum SidebarCreationSymbol: String {
     case tab = "plus.rectangle"
 
     func image() -> NSImage? {
-        let config = NSImage.SymbolConfiguration(pointSize: 20, weight: .medium)
-        func symbol(_ name: String) -> NSImage? {
-            NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config)
+        func symbol(_ name: String, size: CGFloat = 20) -> NSImage? {
+            let config = NSImage.SymbolConfiguration(pointSize: size, weight: .medium)
+            return NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config)
         }
         guard let base = symbol(rawValue) else { return nil }
         let badge: String
@@ -74,20 +74,20 @@ enum SidebarCreationSymbol: String {
         switch self {
         case .space:
             badge = "plus"
-            box = NSRect(x: 2, y: 1, width: 20, height: 22)
-            mark = NSRect(x: 10, y: 5, width: 7, height: 7)
+            box = NSRect(x: 0, y: 0, width: 24, height: 24)
+            mark = NSRect(x: 10, y: 5, width: 8, height: 9)
         case .boost:
             badge = "sparkle"
-            box = NSRect(x: 4, y: 1, width: 19, height: 21)
+            box = NSRect(x: 3, y: 0, width: 22, height: 24)
             mark = NSRect(x: 1, y: 15, width: 8, height: 8)
         case .split:
             badge = "plus"
-            box = NSRect(x: 2, y: 3, width: 19, height: 18)
-            mark = NSRect(x: 15, y: 7.5, width: 9, height: 9)
+            box = NSRect(x: 0, y: 2, width: 24, height: 20)
+            mark = NSRect(x: 16, y: 7.5, width: 9, height: 9)
         default:
             return base
         }
-        guard let accent = symbol(badge) else { return base }
+        guard let accent = symbol(badge, size: mark.height) else { return base }
         func draw(_ image: NSImage, fitting box: NSRect) {
             let scale = min(box.width / image.size.width, box.height / image.size.height)
             let size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
