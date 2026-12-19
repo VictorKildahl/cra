@@ -3300,6 +3300,11 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         MenuItems.add(m, action: "duplicateTab", title: "Duplicate") { store.duplicateTab(id, window: ui.windowID) }
         Self.moveToProfile(m, id, store)
         m.addItem(.separator())
+        // Not in Arc: the row menu's Unload Tab (TabUnload, SidebarMenus.tab), dimmed while the page isn't live. Unlike
+        // Close Tab, the Favorite stays on the page it was on, with its back and forward list.
+        MenuItems.add(m, action: "unloadTab", title: "Unload Tab", enabled: TabUnload.isEnabled(awake: ui.awakeTabIDs.contains(id))) {
+            actions.performAction("unloadTab:\(id.uuidString)")
+        }
         if open || ui.loadedTabIDs.contains(id) {
             MenuItems.add(m, action: "closeTab", title: "Close Tab") { actions.closeTabFromItsMenu(id) }
         }
