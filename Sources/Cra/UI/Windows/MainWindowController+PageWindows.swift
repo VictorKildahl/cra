@@ -130,9 +130,10 @@ extension MainWindowController {
         }
     }
 
-    /// The status bubble's screen frame: its strip at the bottom left of `page`, the page of the link (`linkPreviewPage`).
+    /// The status bubble's screen frame: its strip at the bottom left of `page`, the page of the link (`linkPreviewPage`),
+    /// the page's width once the preview shows the whole address.
     private func overlayPanelFrame(page: NSRect) -> NSRect {
-        StatusBubbleStrip.frame(inPage: page)
+        StatusBubbleStrip.frame(inPage: page, expanded: overlay.statusExpanded)
     }
 
     /// The page the link preview sits on, window coordinates: the pane whose page reported the link, which in a split

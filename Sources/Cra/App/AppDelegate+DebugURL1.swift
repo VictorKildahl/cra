@@ -615,6 +615,13 @@ extension AppDelegate {
             CraLog.note(preview?.readout(label) ?? "Cra link preview \(label): none")
             return true
         }
+        // linkPreviewSize=<label>: whether the preview shows the whole address yet, whether it cuts the text short, and its
+        // capsule's width (LinkPreviewExpansion); target=little as above.
+        if let label = dict["linkPreviewSize"] {
+            let preview = little ? littleWindows.last?.linkPreview.view : main.statusBubble
+            CraLog.note(preview?.sizeReadout(label) ?? "Cra link preview size \(label): none")
+            return true
+        }
         if let label = dict["linkPreviewPlace"] {
             CraLog.note(little ? littleWindows.last?.linkPreview.placeReadout(label) ?? "Cra link preview place \(label): none"
                                : main.linkPreviewPlaceReadout(label))
