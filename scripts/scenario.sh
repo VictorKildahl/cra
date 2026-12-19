@@ -129,6 +129,11 @@
 #                               framework's versioned folder has lost its ICU data, as when Cra.app is replaced under
 #                               a helper that is starting (crash-helper-app-replaced); fails unless it exits in 10 s
 #                               without a signal. The scenario runs its own copy of the app, as replace-app does
+#   app-framework-gone          starts a second Cra from the scenario's copy (a data folder of its own) while the
+#                               engine's versioned folder has lost its ICU data, as when Cra.app is replaced under a Cra
+#                               that is starting (crash-app-replaced-at-launch), and puts the file back 3 s later; fails
+#                               unless that Cra ends without a signal and a new one from the same bundle reads commands.
+#                               The scenario runs its own copy of the app, as replace-app does
 #   replace-app [chrome]        Cra.app replaced while Cra runs, as `brew upgrade --greedy` does: a scenario with this
 #                               line runs its own copy of the app (an APFS clone in its output folder), which goes,
 #                               and a copy of it one version on takes its place; with `chrome`, that copy's engine
@@ -353,9 +358,10 @@ fi
 
 OUT="$ROOT/build/scenarios/$NAME${CRA_FLAGS:+-${CRA_FLAGS//[^a-z]/}}"
 rm -rf "$OUT" && mkdir -p "$OUT"
-# replace-app replaces the app it runs and info-plist-unreadable and helper-framework-gone change it, so that is a copy
+# replace-app replaces the app it runs and info-plist-unreadable, helper-framework-gone and app-framework-gone change
+# it, so that is a copy
 # of the build.
-if grep -qE '^(replace-app|info-plist-unreadable|helper-framework-gone)' "$FILE"; then
+if grep -qE '^(replace-app|info-plist-unreadable|helper-framework-gone|app-framework-gone)' "$FILE"; then
   if ! mkdir -p "$OUT/app" || ! cp -c -R "$APP" "$OUT/app/Cra.app"; then
     echo "No copy of $APP"; exit 2
   fi
@@ -1064,6 +1070,40 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         if [ "$hs" -lt 0 ]; then problem "$helper with its framework gone still runs after 10 s"
         elif [ "$hs" -gt 128 ]; then problem "$helper with its framework gone ended on signal $((hs - 128))"
         fi
+      fi ;;
+    app-framework-gone)
+      icu="$APP/Contents/Frameworks/Cra Framework.framework/Versions/Current/Resources/icudtl.dat"
+      second="$DATA/second"; mkdir -p "$second"; : > "$OUT/second-commands"
+      if [ ! -f "$icu" ]; then problem "no ICU data in the engine"
+      else
+        mv "$icu" "$icu.gone"
+        CRA_DATA_DIR="$second" CRA_COMMAND_FILE="$OUT/second-commands" CRA_TEST_BACKGROUND=1 \
+          "$EXE" -ApplePersistenceIgnoreState YES >"$OUT/app-framework-gone.log" 2>&1 & ap=$!
+        PIDS+=("$ap")
+        sleep 3
+        mv "$icu.gone" "$icu"
+        for _ in $(seq 1 100); do kill -0 "$ap" 2>/dev/null || break; sleep 0.2; done
+        if kill -0 "$ap" 2>/dev/null; then as=-1; else wait "$ap"; as=$?; fi
+        echo "  Cra starting with its framework gone: exit $as"
+        if [ "$as" -lt 0 ]; then problem "Cra starting with its framework gone still runs 20 s after the files came back"
+        elif [ "$as" -gt 128 ]; then problem "Cra starting with its framework gone ended on signal $((as - 128))"
+        else
+          np=""
+          for _ in $(seq 1 150); do
+            np=$(grep -ho 'starts, pid [0-9]*' "$second"/cra*.log 2>/dev/null | awk '{print $3}' | grep -vx "$ap" | tail -1)
+            [ -n "$np" ] && grep -q "pid $np reads commands" "$second"/cra*.log 2>/dev/null && break
+            sleep 0.2
+          done
+          if [ -z "$np" ] || ! grep -q "pid $np reads commands" "$second"/cra*.log 2>/dev/null; then
+            problem "no new Cra read commands after its framework came back"
+          else
+            PIDS+=("$np"); echo "  reopened: pid $np"
+            printf '%s\n' "cra://debug?quit=1" >> "$OUT/second-commands"
+            for _ in $(seq 1 400); do kill -0 "$np" 2>/dev/null || break; sleep 0.05; done
+            kill -0 "$np" 2>/dev/null && problem "the reopened Cra did not quit within 20 s"
+          fi
+        fi
+        for f in "$second"/cra*.log; do [ -f "$f" ] && cp "$f" "$OUT/second-$(basename "$f")"; done
       fi ;;
     replace-app)
       next="$OUT/app-next/Cra.app"
