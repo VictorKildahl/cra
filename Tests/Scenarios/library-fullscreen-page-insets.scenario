@@ -1,0 +1,41 @@
+# The Library can temporarily dock where the tab sidebar was hidden. In window full screen
+# the page keeps its edge-to-edge layout until the user actually docks the tab sidebar.
+requires screen
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"sidebarSide":"left","edgeToEdgeContent":false,"pageMargin":10}
+cra://open?url=${PAGE}?n=fullscreen-library-insets
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/toggleSidebar
+cra://debug?fullscreen=1
+wait 4
+cra://debug?windowState=hidden-rest
+expect-log window state hidden-rest: main0 fullscreen=1 .* card=0,0,0,0 r0 fills=1
+
+cra://action/openLibrary
+wait 1.5
+expect-log library swipe from the hidden sidebar: lands docked 417 pt wide
+cra://debug?windowState=hidden-library
+expect-log window state hidden-library: main0 fullscreen=1 .* card=417,0,-417,0 r0 fills=1
+cra://debug?libraryReveal=0.25
+cra://debug?windowState=hidden-library-closing
+expect-log window state hidden-library-closing: main0 fullscreen=1 .* card=[0-9]+,0,-[0-9]+,0 r0 fills=1
+cra://debug?libraryReveal=lift
+wait 1.5
+cra://debug?windowState=hidden-after-library
+expect-log window state hidden-after-library: main0 fullscreen=1 .* card=0,0,0,0 r0 fills=1
+
+# The same Library transition keeps the normal margin if the tab sidebar was already docked.
+cra://action/toggleSidebar
+wait 0.5
+cra://debug?windowState=docked-rest
+expect-log window state docked-rest: main0 fullscreen=1 .* card=[0-9]+,10,10,10 r6 fills=0
+cra://action/openLibrary
+wait 1.5
+cra://debug?windowState=docked-library
+expect-log window state docked-library: main0 fullscreen=1 .* card=417,10,-?[0-9]+,10 r6 fills=0
+cra://debug?libraryBack=1
+wait 1.5
+cra://debug?windowState=docked-after-library
+expect-log window state docked-after-library: main0 fullscreen=1 .* card=[0-9]+,10,10,10 r6 fills=0
+cra://debug?fullscreen=0
+wait 2

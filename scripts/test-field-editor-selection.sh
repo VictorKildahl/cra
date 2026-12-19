@@ -1,5 +1,5 @@
 #!/bin/bash
-# The command bar's address comes up selected from its start, not the end the field was scrolled to: a real NSTextField off screen, no CEF.
+# The command bar's address comes up selected from its start, not the end the field was scrolled to: a real NSTextField off screen, no Chromium.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-field-editor-selection.XXXXXX")"

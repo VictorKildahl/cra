@@ -1,7 +1,7 @@
 import Foundation
 
-/// Making a Chromium page costs the main thread ~34 ms on average and up to ~100 ms (CEF makes a
-/// whole macOS window per page: measured 12 Nov 2026 on a real sidebar, docs/speed.md), paid by a
+/// Making a Chromium page cost the main thread ~34 ms on average and up to ~100 ms on CEF, which made a
+/// whole macOS window per page (measured 12 Nov 2026 on a real sidebar, docs/speed.md), paid by a
 /// new tab, a link opened in a tab and the first visit to a restored tab. Cra keeps one page per
 /// profile made ahead, when nothing waits on it, and the next tab that needs a page takes it.
 public enum SparePage {

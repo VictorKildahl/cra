@@ -1,0 +1,5 @@
+#792   Packages/CraCore/Tests/CraCoreTests/MobileAISwitchTests.swift::onByDefaultAndKept  749d58c0b0d5
+#792   Packages/CraCore/Tests/CraCoreTests/MobileAISwitchTests.swift::switchedOffNothingOffersThem  0f6711c3ed71
+#792   Packages/CraCore/Tests/CraCoreTests/MobileAISwitchTests.swift::switchedOnThePhoneDecides  a5a7c92e9fa6
+#792   Packages/CraCore/Tests/CraCoreTests/MobileAISwitchTests.swift::theSwitchShowsWhereTheFeaturesCould  4a21fcc21e76
+#792   iOS/CraUITests/BrowserTests.swift::testSwitchingAppleIntelligenceOffTakesBrowseForMeAway  453574528caf

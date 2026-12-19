@@ -26,6 +26,8 @@ final class RiseHomeView: HomeDesignView {
     private let scopePillLabel = NSTextField(labelWithString: "")
     private let scopeHint = NSTextField(labelWithString: "")
     private let scopeKey = HomeKeycap()
+    private let scopeOr = NSTextField(labelWithString: CommandBarScopeHint.connector)
+    private let scopeSpaceKey = HomeKeycap()
     private let infoBadge = CommandBarBadge()
     private let mic = RiseCapsule()
     private let go = HomeDialogButton(.go)
@@ -120,10 +122,12 @@ final class RiseHomeView: HomeDesignView {
         scopePill.addSubview(scopePillLabel)
         scopeHint.font = .systemFont(ofSize: 13, weight: .semibold)
         scopeKey.text = "Tab"
+        scopeOr.font = .systemFont(ofSize: 13, weight: .semibold)
+        scopeSpaceKey.text = "Space"
         infoBadge.image = NSImage(systemSymbolName: "info.circle", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 15, weight: .medium))
         infoBadge.imageScaling = .scaleNone
         infoBadge.onPress = { [weak self] in self?.search?.controller.showNotice() }
-        for v in [scopePill, scopeHint, scopeKey, infoBadge] as [NSView] {
+        for v in [scopePill, scopeHint, scopeKey, scopeOr, scopeSpaceKey, infoBadge] as [NSView] {
             v.isHidden = true
             bar.addSubview(v)
         }
@@ -184,18 +188,30 @@ final class RiseHomeView: HomeDesignView {
         var right = bw - 18
         let mid: CGFloat = 0.5 + 30
         placeholderLabel.frame = NSRect(x: textX, y: 0.5 + (60 - th) / 2, width: max(0, bw - textX - 18), height: th)
-        // The ⌘T bar's row, in the page's look: the (i), then the offered scope's hint and its key cap at the end; the
+        // The ⌘T bar's row, in the page's look: the (i), then the offered scope's hint and key cap(s) at the end; the
         // scope's pill before the text.
         if !infoBadge.isHidden {
             infoBadge.frame = NSRect(x: right - 24, y: mid - 12, width: 24, height: 24)
             right = infoBadge.frame.minX - 10
         }
         if !scopeKey.isHidden {
-            let kw = scopeKey.fittingWidth
-            scopeKey.frame = NSRect(x: right - kw, y: mid - HomeKeycap.height / 2, width: kw, height: HomeKeycap.height)
             let hw = ceil(scopeHint.attributedStringValue.size().width) + 4, hh = ceil(scopeHint.intrinsicContentSize.height)
-            scopeHint.frame = NSRect(x: scopeKey.frame.minX - 8 - hw, y: mid - hh / 2, width: hw, height: hh)
-            right = scopeHint.frame.minX - 10
+            let frames = CommandBarScopeHint.layout(
+                rightEdge: right, midY: mid,
+                hintSize: CGSize(width: hw, height: hh),
+                tabKeycapSize: CGSize(width: scopeKey.fittingWidth, height: HomeKeycap.height),
+                connectorSize: scopeSpaceKey.isHidden ? nil : CGSize(width: ceil(scopeOr.attributedStringValue.size().width) + 4,
+                                                                     height: ceil(scopeOr.intrinsicContentSize.height)),
+                spaceKeycapSize: scopeSpaceKey.isHidden ? nil : CGSize(width: scopeSpaceKey.fittingWidth, height: HomeKeycap.height),
+                hintToKeycapGap: CommandBarScopeHint.homeHintToKeycapGap,
+                leadingGap: CommandBarScopeHint.homeLeadingGap)
+            scopeKey.frame = frames.tabKeycap
+            if let connFrame = frames.connector, let spaceFrame = frames.spaceKeycap {
+                scopeOr.frame = connFrame
+                scopeSpaceKey.frame = spaceFrame
+            }
+            scopeHint.frame = frames.hint
+            right = frames.fieldMaxX
         }
         if !scopePill.isHidden {
             let lw = ceil(scopePillLabel.attributedStringValue.size().width) + 4, lh = ceil(scopePillLabel.intrinsicContentSize.height)
@@ -353,7 +369,7 @@ final class RiseHomeView: HomeDesignView {
 
     /// The glyph and the Go button follow the selected row.
     private struct Picked: Equatable {
-        var selected: Int, query: String, items: Int, scope: CommandBarScope?, offered: CommandBarScope?, preview: Bool, badge: Bool
+        var selected: Int, query: String, items: Int, scope: CommandBarScope?, offeredHint: CommandBarScopeHint?, preview: Bool, badge: Bool
     }
 
     private func observeSelection(_ s: HomeSearch) {
@@ -361,7 +377,7 @@ final class RiseHomeView: HomeDesignView {
         observeChanges(of: { [weak self, weak s] () -> Picked? in
             guard let self, let s, self.search === s else { return nil }
             let c = s.controller
-            return Picked(selected: c.selectedIndex, query: c.query, items: c.result.items.count, scope: c.scope, offered: c.result.scope,
+            return Picked(selected: c.selectedIndex, query: c.query, items: c.result.items.count, scope: c.scope, offeredHint: c.offeredScopeHint,
                           preview: c.previewText != nil, badge: c.showsNoticeBadge)
         }) { [weak self] picked in
             if picked != nil { self?.syncGo() }
@@ -386,7 +402,7 @@ final class RiseHomeView: HomeDesignView {
             go.title = "Go"
             go.enabled = false
             setGlyph(.symbol("magnifyingglass"))
-            for v in [scopePill, scopeHint, scopeKey, infoBadge] as [NSView] { v.isHidden = true }
+            for v in [scopePill, scopeHint, scopeKey, scopeOr, scopeSpaceKey, infoBadge] as [NSView] { v.isHidden = true }
             needsLayout = true
             return
         }
@@ -414,14 +430,20 @@ final class RiseHomeView: HomeDesignView {
             scopePill.layer?.backgroundColor = color.cgColor
             scopePillLabel.stringValue = scope.name
         }
-        let offered = scope == nil && c.previewText == nil && c.result.scope != .actions ? c.result.scope : nil
+        let offered = c.offeredScopeHint
         scopeHint.isHidden = offered == nil
         scopeKey.isHidden = offered == nil
+        let showsSpace = offered?.showsSpace == true
+        scopeOr.isHidden = !showsSpace
+        scopeSpaceKey.isHidden = !showsSpace
         if let offered {
-            scopeHint.stringValue = offered.hint
-            scopeHint.textColor = light ? NSColor(white: 0, alpha: 0.35) : NSColor(white: 1, alpha: 0.4)
+            let hintColor = light ? NSColor(white: 0, alpha: 0.35) : NSColor(white: 1, alpha: 0.4)
+            scopeHint.stringValue = offered.text
+            scopeHint.textColor = hintColor
+            scopeOr.textColor = hintColor
         }
         scopeKey.light = light
+        scopeSpaceKey.light = light
         infoBadge.isHidden = !c.showsNoticeBadge
         infoBadge.contentTintColor = light ? NSColor(white: 0, alpha: 0.45) : NSColor(white: 1, alpha: 0.5)
         needsLayout = true
@@ -554,12 +576,20 @@ final class RiseHomeView: HomeDesignView {
                     back.indentationLevel = 1
                     menu.addItem(back)
                 }
+                // #1920, not in Arc: this space's row apart from the others'.
+                let own = NSMenuItem(title: "Sites for This Space Only", action: #selector(toggleOwnSites), keyEquivalent: "")
+                own.target = self
+                own.indentationLevel = 1
+                own.state = extras.ownSites ? .on : .off
+                menu.addItem(own)
             }
         }
         return menu
     }
 
     @objc private func showRemovedSites() { host?.designExtra(.showRemovedSites) }
+
+    @objc private func toggleOwnSites() { host?.designExtra(.ownSites) }
 
     /// Eight added: Add Website… is off (HomePageChoices.canAdd).
     private var rowIsFull: Bool { extras.choices.pinnedSites.count >= FrequentSites.limit }

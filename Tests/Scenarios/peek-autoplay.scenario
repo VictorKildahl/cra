@@ -1,0 +1,38 @@
+# promise: #2103
+# A video a Shift-clicked link opens in a Peek starts itself, as it does in the tab a ⌘-click opens: YouTube's watch
+# page plays in Arc's Peek (GitHub #2103, c0nfsd: in Cra's it stayed paused, while a new tab played). Chromium lets an
+# unmuted video start only in a page the user activated, and a page a click on a link of the same site opened counts
+# (NavigationRequest's was_activated), as the second part's ⇧⌘-clicked tab shows. The Peek loaded the link afresh, as if typed, so its page never had that click.
+# The engine now gives the Peek's load the click (bridge.mm, PeekClick). A page opened from outside still doesn't play:
+# the first part shows the fixture's video waits for a click when nothing gave it one.
+budget rss=1200 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/autoplay-sound.html?typed
+expect-log POST /typed-autoplay-NotAllowedError
+reject-log POST /typed-autoplay-allowed
+
+cra://open?url=${PAGE}?n=source
+expect-log GET /page\.html\?n=source
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.id='video-link',a.href='${ORIGIN}/autoplay-sound.html?tab',a.textContent='video',a.style.cssText='position:fixed;inset:0;z-index:99999;background:pink',document.body.append(a),'placed link'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed link"
+# ⇧⌘ (1<<17 | 1<<20): a tab in front, Chromium's page for the click, whose video starts.
+cra://debug?clickAt=600,400&mods=1179648
+expect-log POST /tab-autoplay-allowed
+wait 1
+cra://debug?selectTab=n=source
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('video-link').href='${ORIGIN}/autoplay-sound.html?peek';'peek link ready'"}
+expect-log peek link ready
+# ⇧ (1<<17): a Peek, whose video starts.
+cra://debug?clickAt=600,400&mods=131072
+expect-log peek: from
+expect-log POST /peek-autoplay-allowed
+wait 1
+cra://debug?peeks=open
+expect-log Cra peeks open: shown \S+autoplay-sound\.html\?peek$
+reject-log POST /peek-autoplay-NotAllowedError
+reject-log fault:

@@ -1,0 +1,16 @@
+# A file from the Finder let go on an ordinary site's drop zone reaches the page, and the next one does too (#2009:
+# "the page never gets it, and drag and drop stays stuck until Cra quits", macOS 27.3). The drop goes through the
+# page view's dragging methods with Cra's PageDropRouter and PageDropActivation in front, as AppKit calls them; a
+# drag those leave half done would keep the second file from the page.
+# promise: #2009
+cra://debug?windowSize=1000x700
+cra://open?url=${ORIGIN}/file-drop.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?dropFile=${FIXTURES}/Pages/drop-file.pdf
+expect-log dropFile: entered=.* performed=true
+expect-log "POST /dropped\?drop-file\.pdf HTTP
+cra://debug?dropFile=${FIXTURES}/Pages/icon-blue.png
+expect-log dropFile: entered=.* performed=true
+expect-log "POST /dropped\?icon-blue\.png HTTP
+reject-log fault:

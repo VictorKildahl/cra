@@ -1,0 +1,3 @@
+#1668  Packages/CraCore/Tests/CraCoreTests/SplitPaneLayoutTests.swift::everyStackedRowIsWholePointsWhateverTheHeightOrDivider  fc468076457a
+#1668  Packages/CraCore/Tests/CraCoreTests/SplitPaneLayoutTests.swift::stackedPanesShareAnOddHeightInWholePoints  8b4c6c2851e2
+#1668  Tests/Scenarios/split-stacked-resize.scenario  dec58f9ec544

@@ -1,0 +1,19 @@
+# promise: #1819
+# The page's corners follow the window's one at a time (#1819, not in Arc; Victor 18 Dec): only on macOS 27, where a
+# window by a rounded screen corner rounds that corner more. Every other window has one radius, so the page keeps
+# the one round it always had, at Arc's margin and a narrow one, with nothing cut corner by corner (no pageCorners=
+# in the readout). The macOS 27 side is a line in docs/release-checklist.md.
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${ORIGIN}/page.html
+wait 3
+cra://debug?windowState=corners-arc
+expect-log window state corners-arc: main0 .* pageRound=6 windowRound=16 inside=1
+reject-log window state corners-arc: .*pageCorners=
+cra://action/toggleSidebar
+wait 2
+cra://debug?pageMarginSetting=3
+wait 1
+cra://debug?windowState=corners-narrow
+expect-log window state corners-narrow: main0 .* pageRound=13 windowRound=16 inside=1
+reject-log window state corners-narrow: .*pageCorners=

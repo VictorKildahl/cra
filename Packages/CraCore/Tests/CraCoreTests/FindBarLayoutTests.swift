@@ -49,4 +49,31 @@ struct FindBarLayoutTests {
         #expect(FindBarLayout.textTrailingEdge(in: FindBarLayout.size, arrows: true) == 205)
         #expect(FindBarLayout.textTrailingEdge(in: FindBarLayout.size, arrows: false) == 263)
     }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1812")) func theArrowsAreArcsShortThickOnes() {
+        // Arc's ↑ ↓ in giladgd's picture (1 px a point): 11 pt tip to tail, a head 10 pt across and 5 pt deep, a line about
+        // 1.75 pt; SF Symbols' arrow Cra drew was 13 × 9 and a hairline.
+        typealias A = FindBarLayout.Arrow
+        #expect(A.length == 11 && A.headWidth == 10 && A.headDepth == 5 && A.line == 1.75)
+        for up in [true, false] {
+            let s = A.strokes(up: up)
+            #expect(s.count == 3)
+            let tip = s[0].to
+            #expect(abs(s[0].from.y - tip.y) == A.length)
+            #expect(up ? tip.y > s[0].from.y : tip.y < s[0].from.y)
+            // The head's sides at 45°, out to 5 pt either side of the shaft.
+            for side in s.dropFirst() {
+                #expect(side.from == tip)
+                #expect(abs(abs(side.to.x - tip.x) - A.headWidth / 2) < 1e-9)
+                #expect(abs(abs(side.to.y - tip.y) - A.headDepth) < 1e-9)
+            }
+            // Every stroke inside the box with half a line to spare.
+            for p in s.flatMap({ [$0.from, $0.to] }) {
+                #expect(p.x >= A.line / 2 - 1e-9 && p.x <= A.box.width - A.line / 2 + 1e-9)
+                #expect(p.y >= A.line / 2 - 1e-9 && p.y <= A.box.height - A.line / 2 + 1e-9)
+            }
+        }
+        // Shorter than the bar's other glyphs' 26 pt squares leave room for, and wider than tall is not: Arc's is about square.
+        #expect(A.box.width < FindBarButtons.side && A.box.height < FindBarButtons.side)
+    }
 }

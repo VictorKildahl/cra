@@ -171,16 +171,17 @@ enum TestGesture {
     }
 
     /// A key press handed to a page's view as CraApplication.sendEvent forwards one to the page that has
-    /// the keyboard, for a background test copy, whose windows are never key: CEF's OnPreKeyEvent, the
-    /// page's own handlers and OnKeyEvent see it as they see a typed one (who gets a shortcut, #374).
+    /// the keyboard, for a background test copy, whose windows are never key: the bridge's key check before
+    /// the page, the page's own handlers and the one after see it as they see a typed one (who gets a shortcut, #374).
     /// The page's view is found under `roots` (Chromium's own window when Chrome hosts the page), else
     /// it is `window`'s first responder (an embedded page that has the keyboard).
+    /// `throughQueue`: posted into the application's event queue, as a typed key comes, its key monitors first (#1955).
     /// `throughApp`: through the application's sendEvent:, its key monitors first, as a typed key comes in to
     /// a page in Cra's own window (⌘Z's undo close is decided there, #1010).
     /// `label`: logs "page key <label>: page|window", whether the page's view had the key down or the window kept it. A view
     /// with a text field focused asks macOS's text input about a key first, which beeps at a command it doesn't know.
     static func pageKey(_ characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags, in roots: [NSView], window: NSWindow?,
-                        fromKeyboard: Bool = false, throughApp: Bool = false, label: String? = nil) {
+                        fromKeyboard: Bool = false, throughApp: Bool = false, throughQueue: Bool = false, label: String? = nil) {
         func isPage(_ v: NSView) -> Bool { NSStringFromClass(type(of: v)) == "RenderWidgetHostViewCocoa" }
         func pageView(_ v: NSView) -> NSView? { isPage(v) ? v : v.subviews.lazy.compactMap(pageView).first }
         let focused = (window?.firstResponder as? NSView).flatMap { isPage($0) ? $0 : nil }
@@ -197,7 +198,9 @@ enum TestGesture {
             guard let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
                                            windowNumber: target.windowNumber, context: nil, characters: characters,
                                            charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode) else { return }
-            if throughApp { NSApp.sendEvent(asTyped(e, fromKeyboard: fromKeyboard)) } else { target.sendEvent(asTyped(e, fromKeyboard: fromKeyboard)) }
+            // `throughQueue`: into the app's event queue, as a typed key comes, so the app's key monitors see it on the way (#1955).
+            if throughQueue { NSApp.postEvent(asTyped(e, fromKeyboard: fromKeyboard), atStart: false) }
+            else if throughApp { NSApp.sendEvent(asTyped(e, fromKeyboard: fromKeyboard)) } else { target.sendEvent(asTyped(e, fromKeyboard: fromKeyboard)) }
         }
     }
 

@@ -1,0 +1,4 @@
+#855   Packages/CraCore/Tests/CraCoreTests/ChromeCommandPagesTests.swift::shiftEscapeCanBeTheTaskManagersShortcut  2282d24656df
+#855   Packages/CraCore/Tests/CraCoreTests/ChromeCommandPagesTests.swift::theTaskManagerOpensWithNoPageInFront  2f99e20db13e
+#855   Tests/Scenarios/task-manager-shortcut.scenario  2600af90f19a
+#855   Tests/Scenarios/task-manager.scenario  27ef3e294f9e

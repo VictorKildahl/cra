@@ -1,0 +1,5 @@
+#1113  Packages/CraCore/Tests/CraCoreTests/SplitCopyPageTests.swift::nothingLiveToHandOver  aad37bd0bfb4
+#1113  Packages/CraCore/Tests/CraCoreTests/SplitCopyPageTests.swift::pictureInPictureStaysWithItsTab  9610fc54cade
+#1113  Packages/CraCore/Tests/CraCoreTests/SplitCopyPageTests.swift::theCopyTakesThePinnedTabsLivePage  9603bac58753
+#1113  Tests/BrowserManagerLifecycleTests.swift::splitCopySleepsPinnedTabCase  146bbde8d9cb
+#1113  Tests/Scenarios/split-pinned-keeps-page.scenario  faa73e306f2c

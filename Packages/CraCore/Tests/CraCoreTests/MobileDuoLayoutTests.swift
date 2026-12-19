@@ -51,6 +51,27 @@ struct MobileDuoLayoutTests {
         #expect(saved.duoLayout == .bottomBar)
         let unknown = try JSONDecoder().decode(MobileSettings.self, from: Data(#"{"duoLayout":"floating"}"#.utf8))
         #expect(unknown.duoLayout == .sideColumn)
-        #expect(MobileDuoLayout.allCases.map(\.label) == ["Side Column", "Bottom Bar"])
+        #expect(MobileDuoLayout.allCases.map(\.label) == ["Side Column", "Bottom Bar", "Bar When Closed"])
+    }
+
+    /// Bar When Closed (#1916): the rail on the open screen, where the page has room beside it, and the bar
+    /// along the bottom on the closed one, where the column would cut the page short.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1916")) func barWhenClosedKeepsTheRailOnlyOpen() {
+        #expect(MobileSideRail.rail(size: Self.open, safeLeft: 0, safeRight: 69, layout: .barWhenClosed) == .init(edge: .right, width: 69))
+        #expect(MobileSideRail.rail(size: Self.open, safeLeft: 69, safeRight: 0, layout: .barWhenClosed) == .init(edge: .left, width: 69))
+        #expect(MobileSideRail.rail(size: Self.closed, safeLeft: 0, safeRight: 84, layout: .barWhenClosed) == nil)
+        #expect(MobileSideRail.rail(size: Self.closed, safeLeft: 84, safeRight: 0, layout: .barWhenClosed) == nil)
+        // Elsewhere there's no column to keep: an iPhone, an iPad.
+        #expect(MobileSideRail.rail(size: CGSize(width: 402, height: 874), safeLeft: 0, safeRight: 0, layout: .barWhenClosed) == nil)
+        #expect(MobileSideRail.rail(size: CGSize(width: 1032, height: 1376), safeLeft: 0, safeRight: 0, layout: .barWhenClosed) == nil)
+    }
+
+    /// The pick is kept in settings.json. A Cra from before it reads the unknown value as the side column, its default.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1916")) func barWhenClosedIsSaved() throws {
+        var settings = MobileSettings()
+        settings.duoLayout = .barWhenClosed
+        let json = String(decoding: try JSONEncoder().encode(settings), as: UTF8.self)
+        #expect(json.contains(#""duoLayout":"barWhenClosed""#))
+        #expect(try JSONDecoder().decode(MobileSettings.self, from: Data(json.utf8)).duoLayout == .barWhenClosed)
     }
 }

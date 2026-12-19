@@ -139,7 +139,8 @@ GitHub's. On a simulator without the Duo runtime, `-CraFakeSideColumn 84` adds t
 App Settings ▸ Duo Layout (#1734, `MobileDuoLayout`, shown only where `MobileSideRail.column` finds the Duo's column)
 picks between that Side Column (the default) and Bottom Bar: no rail, the page the full width with the bar along the
 bottom as on other iPhones, the column over the page's side. Either way a page gets no side scroll room from the
-column (`MobileSideInsets.pageScroll`), so it can't slide over by its width.
+column (`MobileSideInsets.pageScroll`), so it can't slide over by its width. Bar When Closed (#1916) takes the rail on the
+open screen and the bar on the closed one, where the column would cut the page short.
 
 On the closed screen, the search field and the tab switcher’s cards stay left of the status column; the rule applies only to a portrait-shaped window with a side inset, so iPhones keep their layout.
 
@@ -236,7 +237,7 @@ Expected failures on the **open and half-open** Duo:
 
 These lists record the research expectations, not exemptions in the harness. Other failures
 need hierarchy or `simctl` screenshot evidence to distinguish a harness miss from a Cra bug.
-Locked test bodies and `Tests/promises.lock` stay unchanged.
+Locked test bodies and `Tests/promises/` stay unchanged.
 
 ## App Store
 

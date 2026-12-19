@@ -7,3 +7,8 @@ expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1
 cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{const d=document.createElement('div');d.id='onetrust-banner-sdk';d.textContent='We use cookies';document.body.append(d);const k=document.createElement('div');k.id='kept';document.body.append(k);return 'banner-'+getComputedStyle(d).display+'-'+getComputedStyle(k).display})()"}
 expect-log Cra cdp Runtime.evaluate .*"value":"banner-none-block"
+# A consent manager's lock class can take the pointer as well as scrolling: Didomi's popup sets
+# body.didomi-popup-open { pointer-events: none !important }. With its banner hidden, the page must
+# still take clicks (fcbarcelona.com, PR #1906).
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{const s=document.createElement('style');s.textContent='body.didomi-popup-open{pointer-events:none!important;overflow:hidden!important}';document.head.append(s);document.body.classList.add('didomi-popup-open');const b=getComputedStyle(document.body);return 'locked-'+b.pointerEvents+'-'+b.overflow})()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"locked-auto-auto"

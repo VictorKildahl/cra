@@ -1,0 +1,12 @@
+#373   Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::aLinkClickedWithOptionCommandOpensOneWhenTheSwitchIsOn  321009d2af63
+#373   Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::onlyAClickInThisPageJustNowCounts  28d9c5ecab0f
+#373   Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::onlyPagesATabCanShowOpenOne  4f0de1686b25
+#373   Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::theKeysAreTheClicksNotTheOnesHeldWhenChromiumAsks  f11c691ec55b
+#373   Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::theSwitchIsKeptInSettingsAndOlderFilesGetTheDefault  e7f261461a85
+#373   Packages/CraCore/Tests/CraCoreTests/TranslateResetTests.swift::aFileWithNothingToForgetIsLeftAlone  e3968b3e5341
+#373   Packages/CraCore/Tests/CraCoreTests/TranslateResetTests.swift::aProfileThatIsNotLoadedHasItsFileReset  67524aae3776
+#373   Packages/CraCore/Tests/CraCoreTests/TranslateResetTests.swift::theOfferSwitchAndYourLanguagesStay  6207148a36a6
+#373   Packages/CraCore/Tests/CraCoreTests/TranslateResetTests.swift::theSitesAndLanguagesYouChoseAreForgotten  17eb0f68daa4
+#373   Tests/BrowserManagerLifecycleTests.swift::optionCommandLittleWindowCase  9c1e7cd05fcc
+#373   Tests/Scenarios/option-command-click-little-window.scenario  9ac2618b3196
+#373   Tests/Scenarios/settings-translate-reset.scenario  f0a23ee9fa70

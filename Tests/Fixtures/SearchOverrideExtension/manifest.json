@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Cra Search Override Fixture",
+  "version": "1.0",
+  "description": "Made up for scripts/scenario.sh: makes its own engine the profile's default search engine, as the Kagi Search extension does (GitHub #1987).",
+  "chrome_settings_overrides": {
+    "search_provider": {
+      "name": "Cra Fixture Search",
+      "keyword": "@crafixture",
+      "search_url": "https://search.cra-fixture.example/search?q={searchTerms}",
+      "favicon_url": "https://search.cra-fixture.example/favicon.ico",
+      "encoding": "UTF-8",
+      "is_default": true
+    }
+  }
+}

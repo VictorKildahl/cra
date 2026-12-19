@@ -25,6 +25,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     let store: TabStore
     let settings: MobileSettingsStore
     let suggestions = SuggestionService()
+    /// What the engine's completions show while the user types: steady rows, answers kept for the session (#1940).
+    private var completionFlow = MobileCompletionFlow()
     let favicons = FaviconStore()
     lazy var favorites = FavoritesStore(directory: LaunchOptions.dataDirectory)
 
@@ -549,7 +551,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             let opensTo = self.opensTo
             let screen = { (hasSpaces: Bool) in
                 opensTo.screen(opensKeyboard: self.settings.value.opensKeyboardOnLaunch, skipsSearch: LaunchOptions.skipsSearch,
-                               hasTab: self.store.selected != nil, hasSpaces: hasSpaces)
+                               hasTab: self.store.selected != nil, hasSpaces: hasSpaces, openedLink: self.launchedWithLink)
             }
             if opensTo == .spaces {
                 SyncedSidebar.hasSpaces { [weak self] has in
@@ -581,6 +583,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     }
 
     var didOfferSearchOnLaunch = false
+    /// Cra was launched with a link from another app, already open: the launch shows its page (#2119).
+    var launchedWithLink = false
     /// App Settings ▸ Open To, or a test's `-CraOpenTo`.
     var opensTo: MobileOpenTo { LaunchOptions.opensTo ?? settings.value.opensTo }
     /// The tabs started from the Mac's Spaces sheet: the Space each goes back to, and which are the Mac's own.
@@ -934,6 +938,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             // The card that opens fills the page's view, under the bar too: the page it becomes
             // has its bottom there, from the first frame.
             if switcher.pageBottom != pageViewBottom { switcher.pageBottom = pageViewBottom }
+            if switcher.pageSize != restingPageViewFrame.size { switcher.pageSize = restingPageViewFrame.size }
         }
         // The bar and the page it covers are one layout, shared with the drag's own frames.
         layoutBarAndPage()
@@ -1488,11 +1493,16 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         let engine = settings.value.search
         // Incognito keeps what is typed on the phone until Go, and leaves the phone's own pages out.
         let sites = incognitoSearch ? [] : knownSites()
-        showSuggestions(typed: text, completions: [], sites: sites)
-        guard !incognitoSearch else { return }
+        guard !incognitoSearch else { return showSuggestions(typed: text, completions: [], sites: sites) }
+        // The completions that still fit stay until the engine answers, and text typed before is answered at once (#1940).
+        let key = suggestions.key(for: text, engine: engine)
+        let now = completionFlow.typed(text, key: key)
+        showSuggestions(typed: text, completions: now.shown, sites: sites)
+        guard now.ask, let key else { return suggestions.cancel() }
         suggestions.completions(for: text, engine: engine) { [weak self, weak sheet] found in
             guard let self, let sheet, self.isSearching, sheet.text == text else { return }
-            self.showSuggestions(typed: text, completions: found, sites: self.incognitoSearch ? [] : self.knownSites())
+            let shown = self.completionFlow.answered(found, typed: text, key: key)
+            self.showSuggestions(typed: text, completions: shown, sites: self.incognitoSearch ? [] : self.knownSites())
         }
     }
 
@@ -1590,9 +1600,9 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             return
         }
         setSearching(false)
-        if let query = MobileBrowseForMe.query(fromTabAddress: address) {
-            store.update(page.tabID, url: address, title: query)
-            browse(for: query, in: page)
+        if let request = MobileBrowseForMe.request(fromTabAddress: address) {
+            store.update(page.tabID, url: address, title: request.query)
+            browse(for: request, in: page)
         } else {
             page.load(address)
         }
@@ -1773,8 +1783,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     func startContent(of page: WebPage, for tab: MobileTab) {
         guard page.webView.url == nil, !page.isBrowsing, !page.webKitOwnsInitialNavigation else { return }
         page.restoresAtTop = false
-        if let query = MobileBrowseForMe.query(fromTabAddress: tab.url) {
-            browse(for: query, in: page)
+        if let request = MobileBrowseForMe.request(fromTabAddress: tab.url) {
+            browse(for: request, in: page)
         } else if let history = store.history(for: tab) {
             // Where the tab was, scrolled as it was, with its back and forward list (#656).
             page.restoresAtTop = history.restoresAtTop
@@ -1940,6 +1950,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         switcher.delegate = self
         switcher.bandHeight = view.safeAreaInsets.top
         switcher.pageBottom = pageViewBottom
+        switcher.pageSize = restingPageViewFrame.size
         let tabs = store.rowTabs
         let selected = store.selected?.id
         // The row opens focused on the card behind the page: the one to its left, which is the

@@ -4,6 +4,13 @@
 /// lies in front of the top of the space's name (#1095); a drag that reaches the strip first brings the card back too,
 /// so the first favorite lands on Arc's card and not on the strip's own "Add to Favorites".
 public enum FavoritesEmptyCardDrop {
+    /// Fit whole dash-gap pairs around the rounded outline, keeping the original 5.5:4.5 ratio.
+    public static func borderPattern(width: Double, height: Double, radius: Double) -> [Double] {
+        let perimeter = 2 * (width + height) - (8 - 2 * .pi) * radius
+        let period = perimeter / max(1, (perimeter / 10).rounded())
+        return [0.55 * period, 0.45 * period]
+    }
+
     /// Whether the card stands in for the tiles: no favorites yet, not a Blank or incognito window's space (which has no
     /// card), and either never closed or a drag that these favorites take has come over the space's name.
     public static func shows(hasFavorites: Bool, standalone: Bool, closed: Bool, draggedOverName: Bool) -> Bool {

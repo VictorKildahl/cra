@@ -91,13 +91,15 @@ public enum PageHostStrip {
 
 /// Where the link status bubble's panel goes over the focused page: just the bubble's strip at
 /// the page's bottom left, not the whole page. A page-sized clear panel was the window
-/// screenshot apps took over the page (#346).
+/// screenshot apps took over the page (#346). Once the preview shows the whole address
+/// (`LinkPreviewExpansion`) the strip runs the page's width, as Arc's capsule grows past its usual width.
 public enum StatusBubbleStrip {
     public static let maxWidth: CGFloat = 540
     public static let height: CGFloat = 34
 
     /// The strip in `page`'s coordinates, which run up from the bottom left (AppKit's).
-    public static func frame(inPage page: CGRect) -> CGRect {
-        CGRect(x: page.minX, y: page.minY, width: max(0, min(maxWidth, page.width)), height: max(0, min(height, page.height)))
+    public static func frame(inPage page: CGRect, expanded: Bool = false) -> CGRect {
+        CGRect(x: page.minX, y: page.minY, width: max(0, expanded ? page.width : min(maxWidth, page.width)),
+               height: max(0, min(height, page.height)))
     }
 }

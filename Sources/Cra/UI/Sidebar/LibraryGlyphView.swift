@@ -12,6 +12,23 @@ final class LibraryGlyphView: NSView {
     private(set) var drawn = LibraryGlyph.Frame(pose: LibraryGlyph.rest)
     private(set) var framesSinceChange = 0
     var dark = false { didSet { if dark != oldValue { needsDisplay = true } } }
+    /// Held, the ink turns nearly opaque, as Arc's does (#1750).
+    private(set) var pressed = false
+
+    func setPressed(_ on: Bool, animated: Bool) {
+        guard on != pressed else { return }
+        pressed = on
+        if animated, !ReduceMotion.isOn, let l = layer {
+            let fade = CATransition()
+            fade.type = .fade
+            fade.duration = SidebarButtonPress.duration
+            l.add(fade, forKey: "pressInk")
+        }
+        needsDisplay = true
+    }
+
+    /// The ink's opacity: Arc's resting tone, or nearly opaque while held (SidebarButtonPress).
+    var inkOpacity: CGFloat { SidebarButtonPress.glyphOpacity(resting: dark ? 0.55 : 0.26, pressed: pressed) }
 
     override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -59,7 +76,7 @@ final class LibraryGlyphView: NSView {
         let f = motion.frame(at: link?.targetTimestamp ?? CACurrentMediaTime())
         if f != drawn || framesSinceChange == 0 { framesSinceChange += 1 }
         drawn = f
-        let ink = dark ? NSColor.white.withAlphaComponent(0.55) : NSColor.black.withAlphaComponent(0.26)
+        let ink = (dark ? NSColor.white : NSColor.black).withAlphaComponent(inkOpacity)
         ctx.saveGState()
         ctx.translateBy(x: bounds.midX, y: bounds.midY)
         // One layer at the ink's alpha, so where the shapes meet is no darker than elsewhere.

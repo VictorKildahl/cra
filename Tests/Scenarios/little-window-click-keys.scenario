@@ -51,7 +51,7 @@ wait 2
 cra://debug?littleShown=second
 expect-log little shown second: windows=2
 # In front of the first one, which a window opened behind it raised again. The browser window may be over both: a test
-# copy never comes forward (CraCEF.mm, allowsActivation), so while another app's window covers the browser window, #607
+# copy never comes forward (bridge.mm, allowsActivation), so while another app's window covers the browser window, #607
 # puts the browser window back right behind it, over the copy's Little Windows (little-window-mission-control reads so too).
 # Read until it holds, not once: the order is the window server's, which catches up with AppKit's raise only later
 # (LittleWindowRaise.goesBack). The app raises the second window last, in the turn that makes its page (show, focusPage),

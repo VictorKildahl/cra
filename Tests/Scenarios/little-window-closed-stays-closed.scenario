@@ -1,0 +1,131 @@
+# promise: #2007
+# A closed Little Window kept the engine's page window as a child. When Chromium later showed or let go of that page
+# window, AppKit put the closed window back on screen: a blank Little Window behind the browser window, alive for as long
+# as Cra ran, with its views and its full-size window for the window server to draw. One more for each Little Window or
+# Peek closed that way, so Cra got slower and used more power the longer it was open, until it was quit (Discord, 18 Dec
+# 2026: Daniel J. Lewis on an Intel Mac, typing and clicking laggy; nyx: only after Cra has been open a long time). A
+# closed Little Window now lets go of every window hanging on it, as a browser window does. Three rounds of Little Windows
+# opened and closed, then Peeks: no closed one comes back, and they don't pile up.
+budget rss=1500 stalls50=80
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "peekInEveryTab": true}
+pace 0.25
+
+cra://open?url=${PAGE}?n=hub
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/pinTab
+wait 1
+cra://debug?littleWindows=start
+expect-log little windows start: listed=0 closed=0 closedOnScreen=0$
+
+cra://action/newLittleWindow
+wait 0.6
+cra://debug?littleCard=go:${PAGE}?n=little11
+wait 1
+cra://action/closeLittleWindows
+wait 0.5
+cra://action/newLittleWindow
+wait 0.6
+cra://debug?littleCard=go:${PAGE}?n=little12
+wait 1
+cra://action/closeLittleWindows
+wait 0.5
+cra://action/newLittleWindow
+wait 0.6
+cra://debug?littleCard=go:${PAGE}?n=little13
+wait 1
+cra://action/closeLittleWindows
+wait 0.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek11'))","userGesture":true}
+expect-log peek: from
+wait 1.2
+cra://debug?key=%1B,53,0&page=1&target=little
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek12'))","userGesture":true}
+expect-log peek: from
+wait 1.2
+cra://debug?key=%1B,53,0&page=1&target=little
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek13'))","userGesture":true}
+expect-log peek: from
+wait 1.2
+cra://debug?key=%1B,53,0&page=1&target=little
+wait 1
+wait 1
+cra://debug?littleWindows=round1
+expect-log little windows round1: listed=0 closed=[01] closedOnScreen=0$
+
+cra://action/newLittleWindow
+wait 0.6
+cra://debug?littleCard=go:${PAGE}?n=little21
+wait 1
+cra://action/closeLittleWindows
+wait 0.5
+cra://action/newLittleWindow
+wait 0.6
+cra://debug?littleCard=go:${PAGE}?n=little22
+wait 1
+cra://action/closeLittleWindows
+wait 0.5
+cra://action/newLittleWindow
+wait 0.6
+cra://debug?littleCard=go:${PAGE}?n=little23
+wait 1
+cra://action/closeLittleWindows
+wait 0.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek21'))","userGesture":true}
+expect-log peek: from
+wait 1.2
+cra://debug?key=%1B,53,0&page=1&target=little
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek22'))","userGesture":true}
+expect-log peek: from
+wait 1.2
+cra://debug?key=%1B,53,0&page=1&target=little
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek23'))","userGesture":true}
+expect-log peek: from
+wait 1.2
+cra://debug?key=%1B,53,0&page=1&target=little
+wait 1
+wait 1
+cra://debug?littleWindows=round2
+expect-log little windows round2: listed=0 closed=[01] closedOnScreen=0$
+
+cra://action/newLittleWindow
+wait 0.6
+cra://debug?littleCard=go:${PAGE}?n=little31
+wait 1
+cra://action/closeLittleWindows
+wait 0.5
+cra://action/newLittleWindow
+wait 0.6
+cra://debug?littleCard=go:${PAGE}?n=little32
+wait 1
+cra://action/closeLittleWindows
+wait 0.5
+cra://action/newLittleWindow
+wait 0.6
+cra://debug?littleCard=go:${PAGE}?n=little33
+wait 1
+cra://action/closeLittleWindows
+wait 0.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek31'))","userGesture":true}
+expect-log peek: from
+wait 1.2
+cra://debug?key=%1B,53,0&page=1&target=little
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek32'))","userGesture":true}
+expect-log peek: from
+wait 1.2
+cra://debug?key=%1B,53,0&page=1&target=little
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek33'))","userGesture":true}
+expect-log peek: from
+wait 1.2
+cra://debug?key=%1B,53,0&page=1&target=little
+wait 1
+wait 1
+cra://debug?littleWindows=round3
+expect-log little windows round3: listed=0 closed=[01] closedOnScreen=0$
+reject-log fault:

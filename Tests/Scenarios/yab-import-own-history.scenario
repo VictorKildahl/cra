@@ -1,0 +1,18 @@
+# promise: #2108
+# Yab keeps a history of its own in history.json, back further than its Chromium history and with what Yab brought in
+# from other browsers (spirosbax's #2107: 52,589 pages there against 1,760 in the Chromium history). The import brings
+# it into the profile's Chromium history beside the Chromium one, so ⌘T knows those pages too. The made-up Yab
+# (Tests/Fixtures/Yab) has two pages in history.json that its Chromium history doesn't.
+budget rss=900 stalls50=40
+fresh
+env CRA_YAB_DIR=${FIXTURES}/Yab
+wait 3
+cra://import?source=yab
+expect-log imported 2 spaces, [0-9]+ tabs
+expect-log import: 2 pages into the profile's Chromium history$
+expect-log import: 3 pages into the profile's Chromium history$
+cra://debug?chromiumHistory=yab.example
+expect-log chromium history yab.example: .*https://yab\.example\.com/older ⟨Yab Older⟩ visits=9
+expect-log chromium history yab.example: .*https://yab\.example\.com/from-chrome ⟨Yab From Chrome⟩ visits=1
+expect-log chromium history yab.example: .*https://yab\.example\.com/ ⟨Yab Example⟩ visits=40
+reject-log import: a whole history the engine couldn't read

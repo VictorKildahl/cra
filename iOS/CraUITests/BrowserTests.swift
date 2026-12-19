@@ -1846,6 +1846,38 @@ final class BrowseFollowUpTests: BrowserTestCase {
         XCTAssertTrue(app.staticTexts["browse-query"].waitForExistence(timeout: 8))
         XCTAssertEqual(app.staticTexts["browse-query"].label, "best pizza ovens")
     }
+
+    // promise: #2064
+    /// An elliptical follow-up chip ("what about next year" after "when is thanksgiving") carries
+    /// the earlier question's context into its search, answer and editable query capsule (#2064).
+    func testAnEllipticalFollowUpKeepsTheFirstQuestionsContext() {
+        launch(["-CraFakeModel", "YES"])
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.typeText("when is thanksgiving")
+        let chip = app.buttons["browse-for-me"].firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 5))
+        chip.tap()
+        XCTAssertTrue(app.webViews.staticTexts["About when is thanksgiving"].waitForExistence(timeout: 15))
+        let followUp = app.webViews.links["what about next year"]
+        for _ in 0..<4 where !followUp.isHittable { app.webViews.firstMatch.swipeUp() }
+        XCTAssertTrue(followUp.waitForExistence(timeout: 5), "the elliptical follow-up is offered")
+        settle(followUp)
+        followUp.tap()
+        XCTAssertTrue(app.staticTexts["browse-query"].waitForExistence(timeout: 8))
+        XCTAssertEqual(app.staticTexts["browse-query"].label, "what about next year")
+        XCTAssertTrue(app.webViews.staticTexts["About when is thanksgiving what about next year"].waitForExistence(timeout: 15),
+                      "the follow-up answer keeps the first question's context")
+        XCTAssertTrue(app.webViews.staticTexts["Alpha on when is thanksgiving what about next year"].exists,
+                      "the search query carried the first question's context")
+        let capsule = app.webViews.links["what about next year"].firstMatch
+        XCTAssertTrue(capsule.waitForExistence(timeout: 5))
+        settle(capsule)
+        capsule.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "when is thanksgiving what about next year",
+                       "editing the follow-up capsule keeps the full contextual query")
+    }
 }
 
 final class BrowseQueryEditTests: BrowserTestCase {
@@ -2196,6 +2228,27 @@ final class SpacesTests: BrowserTestCase {
             XCTAssertTrue(app.buttons["space-tab-Docs"].waitForExistence(timeout: 2))
             XCTAssertEqual(work.value as? String, "Open, star inside")
             keep("spaces-folder-icons-\(appearance)")
+            app.terminate()
+        }
+    }
+
+    /// A Space whose icon is a picture shows it in the bar, tinted as the Mac tints it, and a GitHub live folder wears
+    /// GitHub's mark as on the Mac. The bar showed "•" for the picture and the folder was plain.
+    func testPictureSpaceIconsAndLiveFolderIconsShowInTheSpaces() {
+        for appearance in ["light", "dark"] {
+            launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraSyncDir", "demo", "-CraDemoFolderIcons", "YES",
+                    "-CraFolderGlyphReadout", "YES", "-CraAppearance", appearance])
+            waitForPage("First")
+            app.buttons["bar-tabs"].tap()
+            XCTAssertTrue(app.buttons["bar-spaces"].waitForExistence(timeout: 5))
+            app.buttons["bar-spaces"].tap()
+            let noThanks = app.buttons["share-prompt-no-thanks"]
+            if noThanks.waitForExistence(timeout: 5) { noThanks.tap() }
+            let pulls = app.buttons["space-folder-Pull Requests"]
+            XCTAssertTrue(pulls.waitForExistence(timeout: 5))
+            XCTAssertEqual(pulls.value as? String, "Closed, cra.github inside")
+            XCTAssertEqual(app.buttons["space-icon-Play"].value as? String, "picture, tinted")
+            keep("spaces-live-folder-picture-icon-\(appearance)")
             app.terminate()
         }
     }
@@ -3398,6 +3451,27 @@ final class SuggestionScrollTests: BrowserTestCase {
     }
 }
 
+final class SuggestionSteadyTests: BrowserTestCase {
+    // promise: #1940
+    /// With the engine slow to answer (two seconds here), a keystroke keeps the completions that still fit the text
+    /// instead of emptying them until it answers, and a backspace shows the answer for the shorter text at once.
+    func testTheCompletionsStayWhileTheEngineAnswers() {
+        launch(["-CraFakeSuggestions", "YES", "-CraFakeSuggestionsDelay", "2"])
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.typeText("oven")
+        let fits = app.staticTexts["ovens 1"]
+        XCTAssertTrue(fits.waitForExistence(timeout: 8), "the engine's answer for oven")
+        field.typeText("s")
+        usleep(500_000)
+        XCTAssertTrue(fits.exists, "ovens 1 still fits ovens: it stays while the engine is asked")
+        keep("suggestions stay while typing")
+        XCTAssertTrue(app.staticTexts["ovenss 1"].waitForExistence(timeout: 6), "the answer for ovens")
+        field.typeText(XCUIKeyboardKey.delete.rawValue)
+        XCTAssertTrue(fits.waitForExistence(timeout: 1), "oven's answer again at once, not asked again")
+    }
+}
+
 final class AppLinkTests: BrowserTestCase {
     /// With links going to native apps (the default), a tapped link that no app claims still
     /// loads in Cra. Needs the network for example.com.
@@ -3865,6 +3939,37 @@ final class FavoriteOrderTests: BrowserTestCase {
         app.buttons["bar-search"].tap()
         XCTAssertTrue(row(0).staticTexts["Docs"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.scrollViews["suggestion-list"].staticTexts["Inbox"].exists)
+    }
+
+    /// The phone's own closed tabs under the empty search field swipe away the same way (#1950: the reporter's rows
+    /// were pages closed on the phone, where #1407's test swipes the Mac's): Remove takes the row out and the next
+    /// closed tab moves up into its place.
+    // promise: #1950
+    func testAClosedPhoneTabSwipedLeftLeavesTheList() throws {
+        let data = FileManager.default.temporaryDirectory.appendingPathComponent("Cra-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: data) }
+        let now = Date()
+        let open = MobileTab(url: Self.page("First"), title: "First", lastActive: now)
+        let closed = [MobileTab(url: "https://haul.invalid/", title: "Your haul", lastActive: now.addingTimeInterval(-60)),
+                      MobileTab(url: "https://econ.invalid/", title: "ECON", lastActive: now.addingTimeInterval(-120))]
+        try JSONEncoder().encode(MobileTabsDocument(tabs: [open], selected: open.id, archived: closed))
+            .write(to: data.appendingPathComponent("tabs.json"))
+        try Data(#"{"hasSearched":true}"#.utf8).write(to: data.appendingPathComponent("settings.json"))
+        app.launchArguments = ["-CraDataDir", data.path, "-CraSearch", "NO"]
+        app.launch()
+        waitForPage("First")
+        app.buttons["bar-search"].tap()
+        let row = { (n: Int) in self.app.descendants(matching: .any)["suggestion-\(n)"] }
+        XCTAssertTrue(row(0).staticTexts["Your haul"].waitForExistence(timeout: 10), "the newest closed tab first")
+        XCTAssertTrue(row(1).staticTexts["ECON"].exists)
+        row(0).swipeLeft()
+        let delete = app.buttons["favorite-delete"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 3) && delete.isHittable, "swiped left, the closed tab shows Remove")
+        keep("closed tab swiped")
+        delete.tap()
+        XCTAssertTrue(row(0).staticTexts["ECON"].waitForExistence(timeout: 3), "the next closed tab moves up")
+        XCTAssertFalse(app.scrollViews["suggestion-list"].staticTexts["Your haul"].exists, "swiped away")
     }
 
     /// A pinned site swiped open closes as another is dragged to a new place: its row takes the other site as the

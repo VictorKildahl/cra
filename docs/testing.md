@@ -36,7 +36,7 @@ Commands for each piece are in [development.md](development.md#tests).
    kept binary at once (`CRA_TEST_KEEP`): two checks passed alone and failed most of those runs.
 8. **What a closed issue shipped is pinned.** The test that proves an issue's fix carries
    `.bug("https://github.com/VictorKildahl/cra/issues/<n>")` (`// promise: #<n>` above a harness
-   func or an iPhone UI test in iOS/CraUITests), and `Tests/promises.lock` holds a
+   func or an iPhone UI test in iOS/CraUITests), and `Tests/promises/` holds a
    hash of each such test (`scripts/promises.py`, run by `scripts/test.sh` and by a hook before
    every `git push`). Changing, renaming or deleting one fails until `scripts/promises.py --update`;
    do that only when the issue's behaviour is meant to change, say why in the commit and tell the
@@ -108,12 +108,12 @@ a finding fails, and when one loses a finding the baseline comes down
 - `raw-observation-tracking`: `withObservationTracking` outside CraCore's
   `observeChanges(of:apply:)`. A struct copied out before the closure is never tracked.
 - `importer-without-fixture`: an `…Importer` with no profile under `Tests/Fixtures`.
-- `core-platform-import`: `Packages/CraCore` importing AppKit, Cocoa, SwiftUI, UIKit or CraCEF
+- `core-platform-import`: `Packages/CraCore` importing AppKit, Cocoa, SwiftUI, UIKit or CraEngine
   ([CLAUDE.md](../CLAUDE.md) has the layers).
 - `perf-no-network`: networking under either Perf folder. The performance recorder never sends
   anything ([performance.md](performance.md)).
-- `perf-boundary`: the recorder reached from a file outside its list, or `CraCEF` imported in
-  `Sources/Cra/Perf` anywhere but `PerfCEF.swift`, so it stays removable and testable.
+- `perf-boundary`: the recorder reached from a file outside its list, or `CraEngine` imported in
+  `Sources/Cra/Perf` anywhere but `PerfEngine.swift`, so it stays removable and testable.
 
 ## Faults
 
@@ -201,6 +201,12 @@ AddressSanitizer, ThreadSanitizer and UBSan (`CRA_TEST_SWIFTC_FLAGS`), 400 000 f
 macOS, so the fuzzer mutates the fixtures itself with a fixed seed; a crash leaves its input
 in `build/fuzz/crash-input`. One job builds the release app and the eight scenario jobs share
 it; each runs its off-screen scenarios three at a time (`CRA_LANES=3`).
+
+On a pull request, CI's debug build also runs the scenarios the change adds or edits, and for MCP
+code (`Sources/Cra/Services/MCP*`, CraCore's `MCP*`, `Sources/CraCLI/`) the real-app suites
+`Tests/mcp_integration.py`, `mcp_extended.py`, `mcp_agent.py` and `mcp_cli.py`
+(`scripts/ci-changes.sh` picks them). Neither blocks yet; their results are in the build job's
+summary, so a reviewer reads them there before running them again on a Mac.
 
 On GitHub's runners the scenarios run with `CRA_BUDGETS=report`: budgets (stalls, memory, the
 recorder's cost) and snapshot differences go in the job summary but don't fail the job, because

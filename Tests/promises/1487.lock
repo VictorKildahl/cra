@@ -1,0 +1,3 @@
+#1487  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarKeepOutTests.swift::aPopoverFromItKeepsIt  b58f4416011a
+#1487  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarKeepOutTests.swift::aPopoverFromTheWindowOverTheSidebarKeepsItOut  adf42358ffcc
+#1487  Tests/Scenarios/floating-sidebar-popover-keeps.scenario  3fa674b4987b

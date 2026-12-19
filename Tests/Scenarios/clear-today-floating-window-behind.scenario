@@ -1,0 +1,23 @@
+# promise: #1941
+# With the floating sidebar drawn in the browser window (`CRA_FLAGS=sidebar=window`, #1927), a test's click on
+# Today's Clear button lands while the test copy is behind another app. AppKit keeps the click that would bring
+# Cra forward, so Clear only heard it when the copy happened to be in front (EzraNz, PR #1941: 9 of 9 in front,
+# 0 of 5 behind). The rows already take a click a test posted (`TestGesture.posted`); Clear takes it too. A real
+# click is unchanged.
+budget rss=1000 stalls50=35
+pace 0.4
+env CRA_FLAGS=sidebar=window
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false}
+cra://open?url=${PAGE}?n=clear-a
+cra://open?url=${PAGE}?n=clear-b
+wait 1
+cra://debug?selectTab=n=clear-b
+cra://action/toggleSidebar
+cra://debug?floatingSidebar=hold
+expect-log floating sidebar out: a scenario
+wait 1
+cra://debug?deactivate=1
+wait 1
+cra://debug?clickTodayClear=behind
+expect-log today clear click behind: posted
+until-log cra://debug?todayOrder=behind today order behind: \S+n=clear-b$

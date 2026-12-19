@@ -473,7 +473,16 @@ import Testing
         }
     }
 
-    /// The rim under a lifted lid is drawn, and not while the lid is on.
+    /// At either end of the animation there is no rounded shoulder under the lid.
+    @Test(arguments: [1.0, 35]) func theSeatedLidMeetsStraightSides(_ frame: Double) {
+        let box = Bitmap(scale: 8)
+        I.draw(.archive, frame: frame, in: box.ctx, primary: Self.white, secondary: Self.navy)
+        for x in [9.625, 26.375] {
+            #expect(box.pixel(x, 14.875) == [255, 255, 255, 255])
+        }
+    }
+
+    /// With the lid lifted, the sides are rounded into the visible rim.
     @Test(arguments: [24.0, 27]) func theBoxShowsItsRimWhileItsLidIsOff(_ frame: Double) {
         let lifted = Bitmap(scale: 8)
         I.draw(.archive, frame: frame, in: lifted.ctx, primary: Self.white, secondary: Self.navy)

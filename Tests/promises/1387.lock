@@ -1,0 +1,9 @@
+#1387  Packages/CraCore/Tests/CraCoreTests/SidebarKeyRingTests.swift::aRingOnAGoneRowStartsFromAnEnd  0e4359ea86fc
+#1387  Packages/CraCore/Tests/CraCoreTests/SidebarKeyRingTests.swift::arrowsWalkTheSidebarAndGoRound  fdca15ad2967
+#1387  Packages/CraCore/Tests/CraCoreTests/SidebarKeyRingTests.swift::keysAsTheSidebarsFieldTakesThem  e00d12dacc5c
+#1387  Packages/CraCore/Tests/CraCoreTests/SidebarKeyRingTests.swift::onlyTheSidebarsAddressStartsTheRing  1f067ab90f6e
+#1387  Packages/CraCore/Tests/CraCoreTests/SidebarKeyRingTests.swift::theFieldReadsSearchWhileTheRingIsUp  9b6193676b08
+#1387  Packages/CraCore/Tests/CraCoreTests/SidebarKeyRingTests.swift::theRingStartsOnTheOpenTab  9880ddf7490a
+#1387  Packages/CraCore/Tests/CraCoreTests/SidebarKeyRingTests.swift::theStopsAreTheSidebarInOrder  6a64c39186eb
+#1387  Packages/CraCore/Tests/CraCoreTests/SidebarKeyRingTests.swift::whatEachKeyDoes  aa3f1a28db09
+#1387  Tests/Scenarios/sidebar-key-ring.scenario  c7781c75d170

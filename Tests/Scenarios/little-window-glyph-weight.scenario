@@ -1,0 +1,13 @@
+# The Little Window's puzzle piece and Copy Link are drawn in the address pill's medium
+# (ToolbarComposition.littleWindowGlyphWeight), as the main toolbar's and the sidebar's buttons are. They were regular
+# and read thinner than the main window's (ikoshura, PR #1905).
+budget rss=700 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}}
+pace 0.5
+
+cra://debug?externalURL=${PAGE}?e=glyphs
+expect-log "GET /page.html\?e=glyphs
+cra://debug?littleShown=glyphs
+expect-log little shown glyphs: windows=1
+cra://debug?littleGlyphs=drawn
+expect-log little glyphs drawn: puzzle=medium link=medium$

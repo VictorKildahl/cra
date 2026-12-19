@@ -48,9 +48,12 @@ enum StoreTests {
             { try arcIconsBeyondTheSidebarCache() },
             { try diaImport() },
             { try diaIconsFromItsDatabase() },
+            { try diaProfiles() },
             { try importBringsTypedAddresses() },
             { try zenAndFirefoxBringTypedAddresses() },
+            { try importHandsTheWholeHistoryToTheEngine() },
             { try arcImportBringsCommandBarPicks() },
+            { repeatedCommandBarPickSkipsSave() },
             { try secondArcImportAddsNoPicks() },
             { try arcImportWithoutRankingFile() },
             { try ardiaImport() },
@@ -64,6 +67,8 @@ enum StoreTests {
             { try ardiaImportReport() },
             { try yabImportReport() },
             { try yabFavoritesCountAsYabHoldsThem() },
+            { try yabSharedSpacesReadTheSharedHistory() },
+            { yabOwnHistoryIsCopiedForTheEngine() },
             { try arcCraAddressesAreListed() },
             { diaSidebarCraAddressesAreListed() },
             { try diaLegacyLeftOutAreListed() },
@@ -211,6 +216,7 @@ enum StoreTests {
             { tabContainersShareTheirLoginsAcrossSpaces() },
             { aSpaceUsesAProfileOrContainers() },
             { aSpaceOpensNewTabsInItsDefaultContainer() },
+            { deletingTheShownSpaceShowsTheOneOnItsLeft() },
             { aContainerTabMovedIntoAProfileSpaceAsks() },
             { aSplitPaneALinkOpensStaysInItsContainer() },
             { optionDragCopiesTab() },
@@ -248,12 +254,21 @@ enum StoreTests {
             { recentTabsTakeBackgroundTabs() },
             { recentTabsOnlyThisSession() },
             { recentTabsKeepTheLaunchTabLeftBySpace() },
+            { recentTabsPerWindow() },
             { recentTabsInAllSpacesGoBack() },
             { recentCardsKeepSplitsWhole() },
+            { try repairImportedCookiesMarkerSkipsSubsequentScans() },
+            { trimHistoryBatchesDownToTarget() },
+            { lazyJSONStoreEvaluatesOnlyWhenTimerFires() },
+            { saveAllWritesAllSixStoresUnconditionally() },
+            { jsonStoreCompactOutputAndReplaceEISDIR() },
+            { jsonStoreReplaceStoppedAfterBackupKeepsOldFile() },
+            { incognitoTabUpdatesAndSwitchesSkipSaves() },
             { incognitoSpaceKeepsItsContext() },
             { newWindowsTakeTheLastSidebarChoice() },
             { rerouteTabKeepsOriginSelection() },
             { quickActionsSurviveRelaunch() },
+            { tabCountAndHasTabsMatchStore() },
         ]
         var k = 1, n = 1
         if let i = arguments.firstIndex(of: "--rest") {
@@ -683,6 +698,94 @@ enum StoreTests {
                "Dia's spaces bring Profile 1's typing: \(dia.spaces.map(\.historySource))")
     }
 
+    // promise: #1726
+    // promise: #1761
+    /// GitHub #1726 (Ian-Georgii) and #1761 (giladgd, about 400,000 pages in Arc): an import brings the other browser's
+    /// whole history into the profile's Chromium history, which ⌘T searches (#730), as Arc's own import fills its
+    /// profiles' history. history.json kept the 3,000 visited last, so older pages never came up. The import doesn't wait
+    /// for it: the rest is copied into a file of the data folder after the import is done, the engine takes it in on its
+    /// history thread, and the file stays until the engine has every row, so a quit halfway goes on at the next launch.
+    @MainActor
+    private static func importHandsTheWholeHistoryToTheEngine() throws {
+        let fm = FileManager.default
+        let folder = AppPaths.file(WholeHistoryImport.folder)
+        try? fm.removeItem(at: folder)
+        defer { try? fm.removeItem(at: folder) }
+        let root = fm.temporaryDirectory.appendingPathComponent("cra-whole-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: root) }
+        let dir = root.appendingPathComponent("Default", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        // From 1 November 2026 back, one page a minute, in Chromium's microseconds since 1601.
+        let newest: Int64 = (1_793_491_200 + 11_644_473_600) * 1_000_000
+        var sql = """
+            CREATE TABLE urls(id INTEGER PRIMARY KEY AUTOINCREMENT, url LONGVARCHAR, title LONGVARCHAR, visit_count INTEGER DEFAULT 0 NOT NULL,
+              typed_count INTEGER DEFAULT 0 NOT NULL, last_visit_time INTEGER NOT NULL, hidden INTEGER DEFAULT 0 NOT NULL);
+            BEGIN;
+            INSERT INTO urls(url, title, visit_count, typed_count, last_visit_time, hidden) VALUES ('https://frame.example/', '', 4, 0, \(newest), 1);
+
+            """
+        for i in 0..<6_000 {
+            sql += "INSERT INTO urls(url, title, visit_count, last_visit_time) VALUES ('https://page.example/\(i)', 'Page \(i)', 1, \(newest - Int64(i) * 60_000_000));\n"
+        }
+        writeSQLite(dir.appendingPathComponent("History"), sql + "COMMIT;")
+
+        let store = AppComposition(clock: ManualScheduler()).store
+        var asked: [(file: URL, query: String, profilePath: String?)] = []
+        var answer: (@MainActor (Int) -> Void)?
+        SidebarStore.wholeHistory.engine = { file, query, profilePath, done in
+            asked.append((file, query, profilePath))
+            answer = done
+        }
+        var askedWhenDone: Int?
+        store.importTypedHistory(userData: root, sources: [ImportHistorySource(folder: "Default", profile: nil)]) { _ in askedWhenDone = asked.count }
+        let deadline = Date().addingTimeInterval(20)
+        while asked.isEmpty && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        expect(askedWhenDone == 0, "the import is done before the engine is asked: nothing waits on the whole history")
+        expect(store.history.count == ImportedVisitHistory.limit, "history.json still gets the pages visited last at once: \(store.history.count)")
+        guard let job = asked.first else { expect(false, "the engine is handed the whole history"); return }
+        expect(job.query == WholeHistoryImport.engineQuery && job.profilePath == store.profilePath(profile: nil),
+               "read with the engine's query, into Default's history")
+        var db: OpaquePointer?
+        sqlite3_open_v2(job.file.path, &db, SQLITE_OPEN_READONLY, nil)
+        let rows = SQLite.rows(db, job.query)
+        sqlite3_close(db)
+        expect(rows.count == 6_000, "every visited page, not the 3,000 history.json keeps: \(rows.count)")
+        expect(rows.last?["url"] as? String == "https://page.example/5999", "the oldest page comes too, last")
+
+        // Cra quits while the engine takes it in: the file stays, and the next launch hands it over again.
+        answer?(-2)
+        expect(fm.fileExists(atPath: job.file.path) && !SidebarStore.wholeHistory.taking, "a quit leaves the file for the next launch")
+        store.takeWholeHistory(atLaunch: true)
+        expect(asked.count == 2 && asked[1].file == job.file, "the next launch goes on with it")
+        store.takeWholeHistory()
+        expect(asked.count == 2, "one file at a time")
+        answer?(6_000)
+        expect(!fm.fileExists(atPath: job.file.path), "taken in: the file goes")
+
+        // A file for a profile deleted since goes without the engine.
+        let gone = folder.appendingPathComponent(WholeHistoryImport.Job(profile: UUID()).fileName)
+        fm.createFile(atPath: gone.path, contents: Data())
+        store.takeWholeHistory()
+        expect(asked.count == 2 && !fm.fileExists(atPath: gone.path), "a deleted profile's file is removed")
+
+        // The launch's clean-up comes 10 s in, when an import begun at once (the first launch's) may still be copying: its
+        // half-written file stays. Before, a slow copy of 100,000 pages lost its file this way and nothing went in.
+        let writing = folder.appendingPathComponent(WholeHistoryImport.Job(profile: nil).fileName + ".part")
+        var again = false
+        store.importTypedHistory(userData: root, sources: [ImportHistorySource(folder: "Default", profile: nil)]) { _ in again = true }
+        fm.createFile(atPath: writing.path, contents: Data())
+        store.takeWholeHistory(atLaunch: true)
+        expect(fm.fileExists(atPath: writing.path), "a copy being written as the launch cleans up is left to finish")
+        while (!again || asked.count < 3) && Date() < deadline.addingTimeInterval(20) { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        expect(asked.count == 3, "the second import's copy goes to the engine")
+        answer?(6_000)
+        // With nothing copying, a half-written file is one a quit cut short: the launch removes it.
+        store.takeWholeHistory(atLaunch: true)
+        expect(!fm.fileExists(atPath: writing.path), "a copy a quit cut short is removed")
+        SidebarStore.wholeHistory.engine = nil
+        JSONStore<[HistoryEntry]>("history.json").saveNow([])
+    }
+
     // promise: #1341
     // promise: #1761
     /// A Zen or Firefox import brings what was typed in its address bar, as a Chromium browser's import does (#809):
@@ -733,6 +836,31 @@ enum StoreTests {
         }
         // The tests after this one share history.json.
         JSONStore<[HistoryEntry]>("history.json").saveNow([])
+    }
+
+    @MainActor
+    private static func repeatedCommandBarPickSkipsSave() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let url = "https://example.com/guide"
+        store.recordQuerySelection(query: "Guide", url: url)
+        store.flushSaves()
+        waitForPersistenceWrites()
+
+        Perf.attach(nil)
+        var writes = 0
+        Perf.attach { fact in
+            if case .count(.fileSaved, "commandbar.json", _, _) = fact { writes += 1 }
+        }
+        defer { Perf.attach(nil) }
+
+        store.recordQuerySelection(query: " guide ", url: url)
+        store.flushSaves()
+        expect(writes == 0, "picking the same address for the same text skips the ranking write")
+        store.recordQuerySelection(query: "guide", url: url + "/new")
+        store.flushSaves()
+        expect(writes == 1, "a different address still writes once")
+        let saved = JSONStore<RankingData>("commandbar.json").load(or: { RankingData() })
+        expect(saved.queriesToSelected["guide"] == url + "/new", "the next launch remembers the new address")
     }
 
     // promise: #1726
@@ -819,6 +947,44 @@ enum StoreTests {
         let home = plan.spaces.first { $0.title == "Home" }
         expect(home?.favorites.first?.url == "https://example.com/mail" && pixelsWide(home?.favorites.first?.faviconPath) == 21,
                "a Dia tab comes with its host's icon from Dia's Favicons database")
+    }
+
+    // promise: #1913
+    /// Dia's profiles become Cra profiles (GitHub #1913): Tests/Fixtures/DiaProfiles has Dia's first profile
+    /// (Profile 1, "Personal") with Home and Work and a second one (Profile 3, "Side Project") with Side.
+    /// Dia names even its only profile "Profile <n>", so the first one in Local State's order stays on Default.
+    @MainActor
+    private static func diaProfiles() throws {
+        let fixture = DiaImporter.supportDir.deletingLastPathComponent().appendingPathComponent("DiaProfiles", isDirectory: true)
+        let userData = fixture.appendingPathComponent("User Data", isDirectory: true)
+        let plan = try DiaImporter.plan(secret: "cra-test-secret", supportDir: fixture, userData: userData)
+        expect(plan.spaces.map(\.title) == ["Home", "Work", "Side"], "both Dia profiles' spaces come over")
+        let side = plan.spaces.first { $0.title == "Side" }
+        expect(plan.spaces.filter { $0.title != "Side" }.allSatisfy { $0.profile == nil && $0.historySource == "Profile 1" },
+               "the first Dia profile's spaces stay on Default and bring its typed addresses")
+        expect(side?.profile == ImportedProfile(folder: "Profile 3", name: "Side Project") && side?.pinned.compactMap(\.url) == ["https://example.com/side"],
+               "a second Dia profile's space carries it, with Local State's name")
+
+        let store = AppComposition(clock: ManualScheduler()).store
+        let result = store.apply(plan, includeArchive: false, includeSettings: false)
+        let spaces = result.spaceIDs.compactMap { store.space($0) }
+        let sideSpace = spaces.first { $0.title == "Side" }, home = spaces.first { $0.title == "Home" }
+        expect(sideSpace?.profileID != nil && store.profile(sideSpace?.profileID)?.name == "Side Project" && home?.profileID == nil,
+               "the import makes a Cra profile for Dia's second profile and puts its space on it, Home stays on Default")
+        expect(result.profiles.craFolder(forSource: "Profile 3") != "Default", "Side's sign-ins go to that profile")
+        expect(store.integrityProblems().isEmpty, "the imported sidebar is sound")
+        for id in result.spaceIDs { store.deleteSpace(id) }
+
+        // Local State puts Profile 3 first: then Side is the one on Default.
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cra-dia-profiles-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.copyItem(at: fixture, to: root)
+        let state = #"{"profile":{"info_cache":{"Profile 1":{"name":"Personal"},"Profile 3":{"name":"Side Project"}},"profiles_order":["Profile 3","Profile 1"]}}"#
+        try Data(state.utf8).write(to: root.appendingPathComponent("User Data/Local State"))
+        let swapped = try DiaImporter.plan(secret: "cra-test-secret", supportDir: root, userData: root.appendingPathComponent("User Data"))
+        expect(swapped.spaces.first { $0.title == "Side" }?.profile == nil
+               && swapped.spaces.first { $0.title == "Home" }?.profile == ImportedProfile(folder: "Profile 1", name: "Personal"),
+               "the profile Dia lists first is the one that stays on Default")
     }
 
     /// Dia 1.55's encrypted sidebar (Tests/Fixtures/Dia, rebuilt by its make-fixture.py with the
@@ -1087,6 +1253,58 @@ enum StoreTests {
         expect(own.copied == 2 && own.skipped == [settings, settings], "each space's own tiles count for that space: 2 GitHub tiles, 2 rows")
         let shared = try YabImporter.plan(supportDir: dir, pinsInEverySpace: true).report(includeArchive: false)[.favorites]
         expect(shared.copied == 1 && shared.skipped == [settings], "the shared tiles count once, though every space shows them")
+    }
+
+    // promise: #2107
+    /// A Yab space on the first space's sign-ins brings its history from the shared Chromium folder,
+    /// `space-<physical>` (from `<firstID>-shared.json`, else the first space's id), not from the empty
+    /// `Default` Yab leaves unused (#2107). A space with sign-ins of its own reads its own folder.
+    private static func yabSharedSpacesReadTheSharedHistory() throws {
+        let plan = try YabImporter.plan(supportDir: YabImporter.supportDir, pinsInEverySpace: nil)
+        expect(plan.spaces.map(\.historySource)
+               == ["space-\(YabImporter.firstID)", "space-9C6B1E52-3D1F-4C2B-8E37-5A0F1D2C3B4A"],
+               "the shared space reads space-<first id> without a receipt; Work reads its own folder")
+
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("cra-yab-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: dir) }
+        try fm.createDirectory(at: dir.appendingPathComponent("ChromiumProfiles"), withIntermediateDirectories: true)
+        func write(_ name: String, _ json: Any) throws { try JSONSerialization.data(withJSONObject: json).write(to: dir.appendingPathComponent(name)) }
+        let physical = "7E1D0C9B-0000-4000-8000-0000000000CC"
+        try write("spaces.json", [["id": YabImporter.firstID, "name": "Personal", "ownSignIns": false],
+                                  ["id": "4D3C2B1A-0000-4000-8000-0000000000AA", "name": "Work", "ownSignIns": false]])
+        try fm.createDirectory(at: dir.appendingPathComponent("Chromium/Default"), withIntermediateDirectories: true)
+        let before = try YabImporter.plan(supportDir: dir, pinsInEverySpace: nil).spaces.map(\.historySource)
+        expect(before == ["Default", "Default"],
+               "without a shared folder on disk, the history stays on Default")
+        try fm.createDirectory(at: dir.appendingPathComponent("Chromium/space-\(physical)"), withIntermediateDirectories: true)
+        try write("ChromiumProfiles/\(YabImporter.firstID)-shared.json",
+                  ["physical": physical.lowercased(), "shared": true, "logical": YabImporter.firstID])
+        let after = try YabImporter.plan(supportDir: dir, pinsInEverySpace: nil).spaces.map(\.historySource)
+        expect(after == ["space-\(physical)", "space-\(physical)"],
+               "every space on the shared sign-ins reads the folder the receipt names")
+    }
+
+    // promise: #2108
+    /// Yab's own history.json (Tests/Fixtures/Yab) is written into a file of the shape the engine reads, its times turned
+    /// into Chromium's; nothing without one.
+    private static func yabOwnHistoryIsCopiedForTheEngine() {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("cra-yab-history-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: dir) }
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appendingPathComponent("Default.\(UUID().uuidString).sqlite")
+        expect(ImportSource.Kind.yab.copyOwnHistory(dataDir: YabImporter.userData, to: file), "Yab's history.json is copied")
+        let rows = SQLiteSnapshot(copying: file)?.rows(WholeHistoryImport.engineQuery) ?? []
+        expect(rows.map { "\($0["url"] ?? "") \($0["title"] ?? "") \($0["visit_count"] ?? "") \($0["typed_count"] ?? "") \($0["last_visit_time"] ?? "")" }
+               == ["https://yab.example.com/older Yab Older 9 0 13348627200000000",
+                   "https://yab.example.com/from-chrome Yab From Chrome 1 0 13348540800250000"],
+               "the engine reads both pages, the newest first, at Chromium's times")
+        expect(!fm.fileExists(atPath: file.appendingPathExtension("part").path), "no half-written file is left")
+        let none = dir.appendingPathComponent("none.sqlite")
+        expect(!ImportSource.Kind.yab.copyOwnHistory(dataDir: dir.appendingPathComponent("Chromium"), to: none)
+               && !fm.fileExists(atPath: none.path), "a Yab without history.json writes nothing")
+        expect(!ImportSource.Kind.arc.copyOwnHistory(dataDir: YabImporter.userData, to: none), "only Yab keeps a history of its own")
     }
 
     /// Arc's cra: tab, favorite and archived tab are listed, each on its own tile.
@@ -7070,6 +7288,28 @@ enum StoreTests {
                "removing a container deletes its folder")
     }
 
+    // promise: #1943
+    /// Deleting the space a window shows takes the window to the space on its left, as Arc does (ikoshura's videos);
+    /// Cra went to the first space. The first space has nothing on its left, so its window goes to the next one.
+    @MainActor
+    private static func deletingTheShownSpaceShowsTheOneOnItsLeft() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let a = store.createSpace(title: "A", emoji: "🅰️").id
+        let b = store.createSpace(title: "B", emoji: "🅱️").id
+        let c = store.createSpace(title: "C", emoji: "🌊").id
+        let d = store.createSpace(title: "D", emoji: "🌲").id
+        store.focusSpace(c)
+        store.deleteSpace(c)
+        expect(store.focusedSpaceID == b, "deleting C, shown, shows B on its left, not the first space")
+        store.focusSpace(a)
+        store.deleteSpace(d)
+        expect(store.focusedSpaceID == a, "deleting a space the window doesn't show leaves the window where it is")
+        let first = store.spaceOrder[0]
+        store.focusSpace(first)
+        store.deleteSpace(first)
+        expect(store.focusedSpaceID == store.spaceOrder[0], "deleting the first space, shown, shows the one that comes first now")
+    }
+
     /// A space on Default picks a default container (Discussion #1749, YamauchiT, Victor 17 Dec 2026): a tab from nothing opens
     /// in it, a tab opened from another keeps that one's, a space on a profile takes none, and removing the container clears it.
     @MainActor
@@ -10888,6 +11128,40 @@ enum StoreTests {
         expect(!store.recentTabs(in: sid, limit: .max).contains(c.id), "the one not shown since stays out")
     }
 
+    // promise: #1910
+    /// Each window keeps its own recent tabs (Arc saves `itemLastActiveDates` per window in StorableWindows.json): a tab
+    /// shown in another window since doesn't lead this window's ⌃Tab, so a tap doesn't take the other window's tab. A tab
+    /// this window showed earlier counts from then; one it never showed stays out.
+    @MainActor
+    private static func recentTabsPerWindow() {
+        let clock = ManualScheduler()
+        let store = AppComposition(clock: clock).store
+        let sid = store.focusedSpaceID
+        let first = store.activeWindowID
+        let a = store.createTab(url: "https://example.com/a", in: sid)
+        clock.advance(by: 1)
+        let b = store.createTab(url: "https://example.com/b", in: sid)
+        clock.advance(by: 1)
+        let c = store.createTab(url: "https://example.com/c", in: sid, select: false)
+        let d = store.createTab(url: "https://example.com/d", in: sid, select: false)
+        let other = store.addWindow(spaceID: sid, frame: nil).id
+        clock.advance(by: 1)
+        store.selectTab(c.id, window: other)
+        clock.advance(by: 1)
+        store.selectTab(a.id, window: other)
+        clock.advance(by: 1)
+        store.selectTab(d.id, window: other)
+        expect(store.recentTabs(in: sid, limit: .max, window: other) == [d.id, a.id, c.id],
+               "the second window lists the tabs it showed, newest first")
+        expect(store.recentTabs(in: sid, limit: 2, window: first) == [b.id, a.id],
+               "the first window's ⌃Tab still goes back to its own previous tab, not the other window's")
+        expect(!store.recentTabs(in: sid, limit: .max, window: first).contains(c.id),
+               "a tab only the other window showed stays out of the first window's list")
+        store.removeWindow(other)
+        expect(store.recentTabs(in: sid, limit: .max, window: first).contains(c.id),
+               "once the other window closes, its tabs count by when they were last shown again")
+    }
+
     // promise: #1576
     /// The tab on screen since launch, left by switching space (⌘2, a swipe, the space dots) rather than by picking
     /// another tab, was shown this session too: ⌃Tab, which lists every space's tabs, keeps it.
@@ -11055,6 +11329,280 @@ enum StoreTests {
         let blank = store.addBlankWindow(frame: nil).focusedSpaceID!
         store.rerouteTab(redirected.id, toSpace: blank, window: nil)
         expect(store.spaceID(ofItem: redirected.id) == personal, "rerouteTab never targets a standalone space")
+    }
+
+    private static func repairImportedCookiesMarkerSkipsSubsequentScans() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("cra-cookie-repair-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: dir) }
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dbURL = dir.appendingPathComponent("Cookies")
+        var db: OpaquePointer?
+        expect(sqlite3_open_v2(dbURL.path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil) == SQLITE_OK, "create test Cookies db")
+        let schema = """
+            CREATE TABLE cookies (
+                host_key TEXT NOT NULL, name TEXT NOT NULL, path TEXT NOT NULL,
+                top_frame_site_key TEXT NOT NULL, source_scheme INTEGER NOT NULL,
+                source_port INTEGER NOT NULL, has_cross_site_ancestor INTEGER NOT NULL
+            );
+            INSERT INTO cookies VALUES ('.example.test', 'sid', '/', '', 2, 443, 0);
+            """
+        expect(sqlite3_exec(db, schema, nil, nil, nil) == SQLITE_OK, "seed broken cookie row")
+        sqlite3_close(db)
+
+        CredentialImport.repairImportedCookies(profileDir: dir)
+        let marker = dir.appendingPathComponent(CredentialImport.cookiesRepairedMarker)
+        expect(fm.fileExists(atPath: marker.path), "marker written after repairing Cookies")
+
+        var checkDB: OpaquePointer?
+        expect(sqlite3_open_v2(dbURL.path, &checkDB, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK, "reopen Cookies db")
+        let remainingBroken = SQLite.rows(checkDB, "SELECT 1 FROM cookies WHERE has_cross_site_ancestor = 0").count
+        expect(remainingBroken == 0, "broken cookie row was repaired")
+        // Insert another broken row while marker is present: repairImportedCookies must skip scanning.
+        expect(sqlite3_exec(checkDB, "INSERT INTO cookies VALUES ('.example.test', 'sid2', '/', '', 2, 443, 0);", nil, nil, nil) == SQLITE_OK, "seed second row")
+        sqlite3_close(checkDB)
+
+        CredentialImport.repairImportedCookies(profileDir: dir)
+        var skipDB: OpaquePointer?
+        expect(sqlite3_open_v2(dbURL.path, &skipDB, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, "reopen after marker skip")
+        let untouched = SQLite.rows(skipDB, "SELECT 1 FROM cookies WHERE name = 'sid2' AND has_cross_site_ancestor = 0").count
+        sqlite3_close(skipDB)
+        expect(untouched == 1, "marker skips SQLite scan on subsequent launches")
+
+        // A new cookie import takes the marker away, so repair runs again.
+        CredentialImport.cookiesImported(profileDir: dir)
+        expect(!fm.fileExists(atPath: marker.path), "a cookie import takes the marker away")
+        CredentialImport.repairImportedCookies(profileDir: dir)
+        var rerunDB: OpaquePointer?
+        expect(sqlite3_open_v2(dbURL.path, &rerunDB, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, "reopen after marker removal")
+        let repaired = SQLite.rows(rerunDB, "SELECT 1 FROM cookies WHERE has_cross_site_ancestor = 0").count
+        sqlite3_close(rerunDB)
+        expect(repaired == 0 && fm.fileExists(atPath: marker.path), "removing marker allows repair to run and recreate marker")
+
+        // A table with nothing to repair is marked too, so the next launch doesn't scan it.
+        let clean = fm.temporaryDirectory.appendingPathComponent("cra-cookie-clean-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: clean) }
+        try fm.createDirectory(at: clean, withIntermediateDirectories: true)
+        var cleanDB: OpaquePointer?
+        expect(sqlite3_open_v2(clean.appendingPathComponent("Cookies").path, &cleanDB, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil) == SQLITE_OK,
+               "create clean Cookies db")
+        expect(sqlite3_exec(cleanDB, schema + "UPDATE cookies SET has_cross_site_ancestor = 1;", nil, nil, nil) == SQLITE_OK, "seed clean row")
+        sqlite3_close(cleanDB)
+        CredentialImport.repairImportedCookies(profileDir: clean)
+        expect(fm.fileExists(atPath: clean.appendingPathComponent(CredentialImport.cookiesRepairedMarker).path),
+               "marker written for a Cookies table with nothing to repair")
+    }
+
+    @MainActor
+    private static func trimHistoryBatchesDownToTarget() {
+        let clock = ManualScheduler()
+        let store = AppComposition(clock: clock).store
+        for i in 0..<SidebarStore.historyCap {
+            clock.advance(by: 1)
+            store.recordVisit(url: "https://example.test/page/\(i)", title: "Page \(i)", profile: nil)
+        }
+        expect(store.history.count == SidebarStore.historyCap, "history reaches cap cleanly (\(store.history.count))")
+        clock.advance(by: 1)
+        store.recordVisit(url: "https://example.test/page/overflow", title: "Overflow", profile: nil)
+        expect(store.history.count == SidebarStore.historyTrimTarget,
+               "crossing cap trims in one batch to \(SidebarStore.historyTrimTarget) (\(store.history.count))")
+        expect(store.history["https://example.test/page/0"] == nil, "oldest entries are evicted")
+        expect(store.history["https://example.test/page/overflow"] != nil, "newest entry is retained")
+        for i in 0..<100 {
+            clock.advance(by: 1)
+            store.recordVisit(url: "https://example.test/after/\(i)", title: "After \(i)", profile: nil)
+        }
+        expect(store.history.count == SidebarStore.historyTrimTarget + 100,
+               "subsequent navigations do not re-trim until cap is exceeded again (\(store.history.count))")
+    }
+
+    @MainActor
+    private static func tabCountAndHasTabsMatchStore() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let space = store.orderedSpaces[0]
+        let emptyFolder = store.createFolder(named: "Empty", in: space.pinnedContainerID)
+        expect(store.tabCount(under: emptyFolder.id) == 0 && !store.hasTabs(under: emptyFolder.id),
+               "empty folder reports 0 tabs and hasTabs false")
+
+        let outer = store.createFolder(named: "Outer", in: space.pinnedContainerID)
+        let inner = store.createFolder(named: "Inner", in: outer.id)
+        let t1 = store.createTab(url: "https://example.com/1", title: "One", in: space.id, pinned: true, select: false)
+        let t2 = store.createTab(url: "https://example.com/2", title: "Two", in: space.id, pinned: true, select: false)
+        let t3 = store.createTab(url: "https://example.com/3", title: "Three", in: space.id, pinned: true, select: false)
+        store.moveItem(t1.id, to: outer.id, index: 0)
+        store.moveItem(t2.id, to: inner.id, index: 0)
+        store.moveItem(t3.id, to: inner.id, index: 1)
+        let split = store.createSplit(with: [t2.id, t3.id])
+        expect(split != nil, "split created inside nested folder")
+
+        for id in [emptyFolder.id, outer.id, inner.id, space.pinnedContainerID, space.todayContainerID] {
+            let expected = store.tabs(under: id).count
+            expect(store.tabCount(under: id) == expected, "tabCount(under:) matches tabs(under:).count (\(expected))")
+            expect(store.hasTabs(under: id) == (expected > 0), "hasTabs(under:) matches !tabs(under:).isEmpty")
+        }
+    }
+
+    private static func lazyJSONStoreEvaluatesOnlyWhenTimerFires() {
+        let name = "lazy-test-\(UUID().uuidString).json"
+        let store = JSONStore<[String]>(name)
+        defer { store.remove(); waitForPersistenceWrites() }
+        var evaluations = 0
+        store.save(delay: 0.25) {
+            evaluations += 1
+            return ["first"]
+        }
+        store.save(delay: 0.25) {
+            evaluations += 1
+            return ["second"]
+        }
+        store.save(delay: 0.05) {
+            evaluations += 1
+            return ["third"]
+        }
+        expect(evaluations == 0, "cancelled and pending lazy saves do not evaluate eagerly (\(evaluations))")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+        waitForPersistenceWrites()
+        expect(evaluations == 1, "only the final timer fire evaluates the snapshot closure (\(evaluations))")
+        expect(store.load(or: { [] }) == ["third"], "the final lazy snapshot is written to disk")
+
+        // A pending lazy save cancelled by saveNow never evaluates its closure.
+        store.save(delay: 1.0) {
+            evaluations += 1
+            return ["cancelled"]
+        }
+        store.saveNow(["immediate"])
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        expect(evaluations == 1, "saveNow cancels the pending lazy closure without evaluating it (\(evaluations))")
+        expect(store.load(or: { [] }) == ["immediate"], "saveNow writes the immediate value")
+
+        // flush() evaluates a pending lazy closure once and writes synchronously.
+        store.save(delay: 5.0) {
+            evaluations += 1
+            return ["flushed"]
+        }
+        expect(evaluations == 1, "not yet evaluated before flush")
+        store.flush()
+        expect(evaluations == 2, "flush evaluates the pending lazy closure once (\(evaluations))")
+        expect(store.load(or: { [] }) == ["flushed"], "flush writes the snapshot synchronously")
+    }
+
+    @MainActor
+    private static func saveAllWritesAllSixStoresUnconditionally() {
+        let initial = AppComposition(clock: ManualScheduler()).store
+        initial.saveAll()
+        Perf.attach(nil) // drain early buffer from prior tests in this shard
+        var savedFiles: [String] = []
+        Perf.attach { fact in
+            if case .count(.fileSaved, let key, _, _) = fact { savedFiles.append(key) }
+        }
+        defer { Perf.attach(nil) }
+
+        let reloaded = AppComposition(clock: ManualScheduler()).store
+        reloaded.saveAll()
+        let expected: Set<String> = [
+            "sidebar.json", "archive.json", "windows.json",
+            "settings.json", "history.json", "commandbar.json",
+        ]
+        expect(Set(savedFiles) == expected, "saveAll writes all six stores unconditionally at quit (\(savedFiles))")
+    }
+
+    private static func jsonStoreCompactOutputAndReplaceEISDIR() {
+        let fm = FileManager.default
+        let name = "compact-test-\(UUID().uuidString).json"
+        let store = JSONStore<[String: Int]>(name, prettyPrinted: false)
+        defer { store.remove(); waitForPersistenceWrites() }
+        expect(store.saveNow(["a": 1, "b": 2]), "compact save succeeds")
+        let firstData = try! Data(contentsOf: store.url)
+        let firstText = String(decoding: firstData, as: UTF8.self)
+        expect(!firstText.contains("\n"), "compact JSON omits newlines (\(firstText))")
+
+        expect(store.saveNow(["a": 10, "b": 20]), "second compact save succeeds")
+        let bakURL = store.url.appendingPathExtension("bak")
+        expect(try! Data(contentsOf: bakURL) == firstData, "previous version is kept in .bak")
+
+        let dirURL = fm.temporaryDirectory.appendingPathComponent("cra-eisdir-\(UUID().uuidString)", isDirectory: true)
+        let dirBak = dirURL.appendingPathExtension("bak")
+        defer {
+            try? fm.removeItem(at: dirURL)
+            try? fm.removeItem(at: dirBak)
+        }
+        try! fm.createDirectory(at: dirURL, withIntermediateDirectories: true)
+        var threwEISDIR = false
+        do {
+            try JSONStore<[String: Int]>.replace(dirURL, with: Data("{}".utf8))
+        } catch let error as POSIXError where error.code == .EISDIR {
+            threwEISDIR = true
+        } catch {
+            expect(false, "replace on directory threw unexpected error: \(error)")
+        }
+        expect(threwEISDIR, "replace throws POSIXError.EISDIR when target is a directory")
+        var isDir: ObjCBool = false
+        expect(fm.fileExists(atPath: dirURL.path, isDirectory: &isDir) && isDir.boolValue, "directory target stays intact")
+        expect(!fm.fileExists(atPath: dirBak.path), "directory target is not moved to .bak")
+    }
+
+    @MainActor
+    private static func incognitoTabUpdatesAndSwitchesSkipSaves() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let incognito = store.addIncognitoWindow(frame: nil)
+        let sid = incognito.focusedSpaceID!
+        let tab1 = store.createTab(url: "https://example.com/one", window: incognito.id)
+        let tab2 = store.createTab(url: "https://example.com/two", window: incognito.id)
+        store.flushSaves()
+        waitForPersistenceWrites()
+
+        Perf.attach(nil)
+        var savedFiles: [String] = []
+        Perf.attach { fact in
+            if case .count(.fileSaved, let key, _, _) = fact { savedFiles.append(key) }
+        }
+        defer { Perf.attach(nil) }
+
+        store.updateTab(tab1.id, url: "https://example.com/one-next", title: "Private One")
+        store.setFaviconKey(tab1.id, "private.example")
+        store.selectTab(tab2.id, in: sid, window: incognito.id)
+        store.savePrefsIfChanged()
+        store.flushSaves()
+        waitForPersistenceWrites()
+        expect(savedFiles.isEmpty, "incognito tab updates and switches skip disk writes (\(savedFiles))")
+    }
+
+    private static func jsonStoreReplaceStoppedAfterBackupKeepsOldFile() {
+        let fm = FileManager.default
+        let name = "replace-backup-test-\(UUID().uuidString).json"
+        let store = JSONStore<[String: String]>(name, prettyPrinted: false)
+        let bakURL = store.url.appendingPathExtension("bak")
+        defer { store.remove(); waitForPersistenceWrites() }
+
+        let oldDoc = ["version": "old"]
+        expect(store.saveNow(oldDoc), "initial save succeeds")
+        let oldData = try! Data(contentsOf: store.url)
+
+        let dir = store.url.deletingLastPathComponent()
+        var sawOldFileAtTarget = false
+        var sawOldFileAtBak = false
+        var threw = false
+        do {
+            try JSONStore<[String: String]>.replace(store.url, with: Data("{\"version\":\"new\"}".utf8)) {
+                sawOldFileAtTarget = (try? Data(contentsOf: store.url)) == oldData
+                sawOldFileAtBak = (try? Data(contentsOf: bakURL)) == oldData
+                throw POSIXError(.ECANCELED)
+            }
+        } catch let error as POSIXError where error.code == .ECANCELED {
+            threw = true
+        } catch {
+            expect(false, "replace threw unexpected error: \(error)")
+        }
+
+        expect(threw, "afterBackup error aborts replace before final rename")
+        expect(sawOldFileAtTarget, "url still holds the complete old document after .bak is written")
+        expect(sawOldFileAtBak, ".bak holds the complete old document before final rename")
+        expect(store.load(or: { [:] }) == oldDoc, "load still returns old document after aborted replace")
+        expect((try? Data(contentsOf: bakURL)) == oldData, ".bak keeps old document after aborted replace")
+        let leftovers = (try? fm.contentsOfDirectory(atPath: dir.path))?.filter {
+            $0.hasPrefix(".\(name).tmp-") || $0.hasPrefix(".\(name).bak.tmp-")
+        } ?? []
+        expect(leftovers.isEmpty, "temp files are cleaned up after aborted replace (\(leftovers))")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

@@ -4,6 +4,16 @@ import Testing
 /// Arc's empty Favorites card, closed with its ×, comes back while a tab that the favorites take is dragged over the
 /// space's name, so the tab can still become the first favorite.
 struct FavoritesEmptyCardDropTests {
+    @Test func dashesCloseEvenlyAtDifferentSidebarWidths() {
+        for width in [164.0, 249.5, 297, 327, 450] {
+            let pattern = FavoritesEmptyCardDrop.borderPattern(width: width, height: 92.5, radius: 11.5)
+            let perimeter = 2 * (width + 92.5 - 4 * 11.5) + 2 * Double.pi * 11.5
+            let count = perimeter / pattern.reduce(0, +)
+            #expect(abs(count - count.rounded()) < 0.000001)
+            #expect(abs(pattern[0] - 5.5) < 0.1 && abs(pattern[1] - 4.5) < 0.1)
+        }
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1095")) func aDragOverTheNameBringsTheClosedCardBack() {
         // Closed with its ×: hidden at rest.
         #expect(!FavoritesEmptyCardDrop.shows(hasFavorites: false, standalone: false, closed: true, draggedOverName: false))

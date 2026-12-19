@@ -1,0 +1,6 @@
+#1333  Packages/CraCore/Tests/CraCoreTests/CommandBarRowWindowTests.swift::rowCountsAreSettings  dca2242dab88
+#1333  Packages/CraCore/Tests/CraCoreTests/CommandBarRowWindowTests.swift::scrollingMovesTheListARowAtATime  cec35d848121
+#1333  Packages/CraCore/Tests/CraCoreTests/CommandBarRowWindowTests.swift::trackpadScrollingFollowsTheFingers  6977ce708021
+#1333  Packages/CraCore/Tests/CraCoreTests/CommandBarRowWindowTests.swift::wheelTurnsDeltasIntoRows  2b0b9c3381d9
+#1333  Tests/Scenarios/command-bar-row-settings.scenario  245eafd2ae52
+#1333  Tests/Scenarios/command-bar-scroll.scenario  92e159dd6d0e

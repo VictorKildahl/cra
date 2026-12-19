@@ -5,7 +5,22 @@ import Observation
 @MainActor
 @Observable
 final class OverlayState {
-    var status = ""
+    /// The link under the pointer, "" for none.
+    var status = "" {
+        didSet {
+            guard status != oldValue else { return }
+            linkChanged()
+        }
+    }
+    /// The link preview shows the whole address: the pointer has stayed on the link `LinkPreview.expandDelay`
+    /// (LinkPreviewExpansion), as Arc's grows past its usual width. Until then it is cut in the middle.
+    private(set) var statusExpanded = false
+    /// Whether the preview cuts the address short (StatusBubbleView): only then does it grow.
+    @ObservationIgnored var statusCut: () -> Bool = { true }
+    /// The preview grew: its owner widens the strip it sits in (StatusBubbleStrip, `expanded`).
+    @ObservationIgnored var onStatusExpand: (() -> Void)?
+    @ObservationIgnored private var expansion = LinkPreviewExpansion()
+    @ObservationIgnored private var expandWork: DispatchWorkItem?
     var findVisible = false
     var findQuery = "" {
         didSet {
@@ -21,12 +36,41 @@ final class OverlayState {
     /// Find in page results ("2/7" in the bar); nil until the page answers.
     var findMatchCount: Int?
     var findActiveMatch = 0
+
+    /// The preview has gone off screen (StatusBubbleView, LinkPreviewFade): the next link shows cut short first.
+    func statusGone() {
+        expandWork?.cancel()
+        expandWork = nil
+        expansion.gone()
+        if statusExpanded { statusExpanded = false }
+    }
+
+    /// Another link: the address is cut short again, and a link the pointer stays on grows after the wait. None: the wait
+    /// ends, and the preview stays as it is while it goes.
+    private func linkChanged() {
+        expandWork?.cancel()
+        expandWork = nil
+        let waits = expansion.linkChanged(to: status)
+        if statusExpanded != expansion.expanded { statusExpanded = expansion.expanded }
+        guard waits else { return }
+        let link = status
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.expansion.waitEnded(for: link, cut: self.statusCut()) else { return }
+                self.expandWork = nil
+                self.statusExpanded = true
+                self.onStatusExpand?()
+            }
+        }
+        expandWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + LinkPreview.expandDelay, execute: work)
+    }
 }
 
 /// The link under the pointer, bottom left over the page, as Arc's link preview (#689): a dark
 /// capsule in the space's colour (LinkPreview.fill, #1771) with the address in dim 12 pt text, and while ⇧, ⌥ or ⌘ is held what a click will do
-/// ("Open <address> in Peek"), the address bright (LinkPreview). AppKit: it changes on every link
-/// the pointer crosses.
+/// ("Open <address> in Peek"), the address bright (LinkPreview). It comes and goes as Chrome's status bubble does
+/// (LinkPreviewFade, #1811): up once the pointer rests on a link, kept up across short gaps between links, faded in and out.
 final class StatusBubbleView: NSView {
     /// Measured on the reporter's Arc screenshots (2x): 24 pt tall, 1 pt border at white 20 % on
     /// black, 12 pt medium text 10 pt in from each end, dim text at 175/255 and the address white.
@@ -51,7 +95,17 @@ final class StatusBubbleView: NSView {
     /// Where the link is, so the words follow what a click does there (#1771): a Peek's or a Little Window's preview names
     /// other clicks than a tab's.
     var surface: () -> LinkPreview.Surface = { .tab }
+    /// The window shows the preview's strip while it is on screen and takes it away once it has gone (#1811).
+    var onScreenChanged: (Bool) -> Void = { _ in }
     private var fill = LinkPreview.fill(themeColor: nil)
+    /// When it comes and goes (#1811), and the address it shows: the last link's, kept while it waits to go and fades out.
+    private var fade = LinkPreviewFade()
+    private var shownStatus = ""
+    /// What the window was last told: `fade` has already moved on when `run` gets its step.
+    private var reportedOnScreen = false
+    private var pendingWait: DispatchWorkItem?
+    /// A fade's end counts only if no other fade or hide came after it.
+    private var fadeGeneration = 0
     private var modifiers: NSEvent.ModifierFlags = []
     private var flagsMonitor: Any?
     private(set) var text = LinkPreview.Text(lead: "", emphasis: "", trail: "")
@@ -68,6 +122,12 @@ final class StatusBubbleView: NSView {
         label.lineBreakMode = .byTruncatingMiddle
         addSubview(bubble)
         addSubview(label)
+        alphaValue = 0
+        overlay.statusCut = { [weak self] in
+            guard let self else { return false }
+            self.layoutSubtreeIfNeeded()
+            return self.cutsText
+        }
         observe()
     }
 
@@ -75,6 +135,7 @@ final class StatusBubbleView: NSView {
 
     deinit {
         if let flagsMonitor { NSEvent.removeMonitor(flagsMonitor) }
+        pendingWait?.cancel()
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -95,11 +156,69 @@ final class StatusBubbleView: NSView {
             NSEvent.removeMonitor(monitor)
             flagsMonitor = nil
         }
-        render()
+        let now = ProcessInfo.processInfo.systemUptime
+        if status.isEmpty {
+            run(fade.hide(at: now))
+        } else {
+            shownStatus = status
+            render()
+            run(fade.show(at: now))
+        }
+    }
+
+    /// Does what LinkPreviewFade answers, and tells the window when the preview comes on screen and when it has gone.
+    private func run(_ step: LinkPreviewFade.Step) {
+        // On screen from the fade in's start: the window shows the strip before the fade runs in it.
+        if fade.isOnScreen, !reportedOnScreen {
+            reportedOnScreen = true
+            appeared += 1
+            onScreenChanged(true)
+        }
+        switch step {
+        case .nothing:
+            break
+        case .wait(let seconds):
+            pendingWait?.cancel()
+            let work = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.run(self.fade.waitEnded(at: ProcessInfo.processInfo.systemUptime))
+            }
+            pendingWait = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+        case .cancelWait:
+            pendingWait?.cancel()
+            pendingWait = nil
+        case .fade(let to, let over):
+            pendingWait?.cancel()
+            pendingWait = nil
+            fadeGeneration += 1
+            let generation = fadeGeneration
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = over
+                ctx.timingFunction = CAMediaTimingFunction(name: .linear)
+                animator().alphaValue = CGFloat(to)
+            }, completionHandler: { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, generation == self.fadeGeneration else { return }
+                    self.run(self.fade.fadeEnded())
+                }
+            })
+        case .hide:
+            pendingWait?.cancel()
+            pendingWait = nil
+            fadeGeneration += 1
+            alphaValue = 0
+        }
+        if !fade.isOnScreen, reportedOnScreen {
+            reportedOnScreen = false
+            hid += 1
+            overlay.statusGone()
+            onScreenChanged(false)
+        }
     }
 
     private func render() {
-        let status = overlay.status
+        let status = shownStatus
         text = LinkPreview.text(status, modifiers: modifiers.rawValue, surface: surface(), peekOnShiftClick: peekOnShiftClick(),
                                 optionShiftOpensTab: optionShiftOpensTab(), optionCommandOpensLittleWindow: optionCommandOpensLittleWindow())
         let paragraph = NSMutableParagraphStyle()
@@ -113,8 +232,12 @@ final class StatusBubbleView: NSView {
             fill = LinkPreview.fill(themeColor: themeColor())
             bubble.layer?.backgroundColor = NSColor(srgbRed: fill.r, green: fill.g, blue: fill.b, alpha: 1).cgColor
         }
-        bubble.isHidden = status.isEmpty
-        label.isHidden = status.isEmpty
+        needsLayout = true
+    }
+
+    /// Its strip widened to show the whole address, or narrowed again: the capsule fits the new width.
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
         needsLayout = true
     }
 
@@ -129,9 +252,28 @@ final class StatusBubbleView: NSView {
                              width: max(0, w - 2 * Self.padding) + 2 * SidebarText.inset, height: th)
     }
 
+    /// For scenarios (#1811): how often the preview came on screen and went since `resetCounts`.
+    private var appeared = 0, hid = 0
+    func resetCounts() { appeared = 0; hid = 0 }
+    func sweepReadout(_ label: String) -> String {
+        "Cra link preview sweep \(label): appeared=\(appeared) hid=\(hid) shown=\(fade.isOnScreen ? "yes" : "no")"
+    }
+
+    /// Whether the capsule cuts its text short: the text is wider than the room the capsule gives it.
+    private var cutsText: Bool {
+        label.attributedStringValue.size().width.rounded(.up) > label.frame.width - 2 * SidebarText.inset
+    }
+
+    /// For scenarios: whether the preview shows the whole address yet (LinkPreviewExpansion), whether its capsule cuts
+    /// the text short, and the capsule's width.
+    func sizeReadout(_ label: String) -> String {
+        "Cra link preview size \(label): expanded=\(overlay.statusExpanded ? "yes" : "no") cut=\(cutsText ? "yes" : "no")"
+            + " width=\(Int(bubble.frame.width.rounded()))"
+    }
+
     /// For scenarios (#689): what the preview shows, its parts and its capsule.
     func readout(_ label: String) -> String {
-        let shown = !bubble.isHidden && !overlay.status.isEmpty
+        let shown = fade.isOnScreen && !shownStatus.isEmpty
         return "Cra link preview \(label): shown=\(shown ? "yes" : "no") text=\(text.string) bright=\(text.emphasis.isEmpty ? "-" : text.emphasis)"
             + " height=\(Int(bubble.frame.height)) radius=\(Int(bubble.layer?.cornerRadius ?? 0)) fill=\(String(format: "#%02X%02X%02X", Int((fill.r * 255).rounded()), Int((fill.g * 255).rounded()), Int((fill.b * 255).rounded())))"
     }
@@ -159,10 +301,9 @@ final class FindBarView: NSView, NSTextFieldDelegate {
         self.onFind = onFind
         self.onClose = onClose
         super.init(frame: .zero)
-        // Arc's card has no border and casts a soft shadow onto the page (the panel's own shadow where it has one).
+        // Arc's card has no border and casts a soft shadow onto the page: the panel's own (viewDidMoveToWindow).
         wantsLayer = true
         layer?.shadowColor = NSColor.black.cgColor
-        layer?.shadowOpacity = 0.25
         layer?.shadowRadius = 6
         layer?.shadowOffset = CGSize(width: 0, height: -2)
         addSubview(card)
@@ -186,11 +327,12 @@ final class FindBarView: NSView, NSTextFieldDelegate {
         notFound.attributedStringValue = NSAttributedString(string: FindBarLayout.notFound, attributes: [
             .font: NSFont.systemFont(ofSize: 10, weight: .medium), .kern: 0.6, .foregroundColor: Self.notFoundColor])
         addSubview(notFound)
-        // Arc's ✕ is a 10 pt cross with a semibold stroke (Arc 1.176.1); its ↑ ↓ arrows are 12 pt tall, medium.
+        // Arc's ✕ is a 10 pt cross with a semibold stroke (Arc 1.176.1); its ↑ ↓ arrows are drawn (FindBarLayout.Arrow, #1812).
         for (symbol, label, weight, run) in [("arrow.up", "Previous", NSFont.Weight.medium, { [weak self] in self.map { $0.onFind($0.overlay.findQuery, false) } }),
                                              ("arrow.down", "Next", .medium, { [weak self] in self.map { $0.onFind($0.overlay.findQuery, true) } }),
                                              ("xmark", "Close", .semibold, { [weak self] in self?.onClose() })] as [(String, String, NSFont.Weight, () -> Void)] {
             let b = FindBarButton(symbol: symbol, label: label, weight: weight, onPress: run)
+            if symbol != "xmark" { b.image = Self.arrowImage(up: symbol == "arrow.up") }
             buttons.append(b)
             addSubview(b)
         }
@@ -221,7 +363,30 @@ final class FindBarView: NSView, NSTextFieldDelegate {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        // In its own bar-sized panel the window server's shadow is the bar's. A layer shadow there filled the panel's
+        // corners outside the card's rounded ones, and the window's shadow then took that near-square shape: a dark
+        // rectangle behind the bar (#1812).
+        layer?.shadowOpacity = window is FindBarPanel ? 0 : 0.25
         if overlay.findVisible, !isHidden { window?.makeFirstResponder(field) }
+    }
+
+    /// Arc's ↑ or ↓ (FindBarLayout.Arrow), a template the button tints.
+    static func arrowImage(up: Bool) -> NSImage {
+        let image = NSImage(size: FindBarLayout.Arrow.box, flipped: false) { _ in
+            let path = NSBezierPath()
+            for s in FindBarLayout.Arrow.strokes(up: up) {
+                path.move(to: s.from)
+                path.line(to: s.to)
+            }
+            path.lineWidth = FindBarLayout.Arrow.line
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+            NSColor.black.setStroke()
+            path.stroke()
+            return true
+        }
+        image.isTemplate = true
+        return image
     }
 
     func controlTextDidChange(_ obj: Notification) {
@@ -295,7 +460,16 @@ extension FindBarView {
         let editor = window?.firstResponder as? NSTextView
         let caret = editor.map { "\($0.selectedRange().location)+\($0.selectedRange().length)" } ?? "-"
         return "\(shown) \(arrows) close=\(Int(buttons[2].frame.midX)) placeholder=\(field.placeholderString ?? "") "
-            + "border=\(Int(card.layer?.borderWidth ?? 0)) shadow=\(layer?.shadowOpacity ?? 0 > 0 ? 1 : 0) caret=\(caret)"
+            + "border=\(Int(card.layer?.borderWidth ?? 0)) shadow=\(layer?.shadowOpacity ?? 0 > 0 || (window is FindBarPanel && window?.hasShadow == true) ? 1 : 0) caret=\(caret)"
+    }
+
+    /// For `cra://debug?findBarLook=`: whose shadow the bar has (the panel's, the window server's, or its layer's), its
+    /// window's own pixel just inside the bottom leading corner, outside the card's rounded one ("RRGGBBAA", AA 00 where
+    /// nothing is drawn, read by the caller), and the ↑ arrow's box in points (#1812).
+    func lookReadout(corner: String) -> String {
+        let panelShadow = window is FindBarPanel && window?.hasShadow == true
+        let arrow = buttons[0].image.map { String(format: "%.2fx%.2f", $0.size.width, $0.size.height) } ?? "-"
+        return "panelShadow=\(panelShadow ? 1 : 0) layerShadow=\((layer?.shadowOpacity ?? 0) > 0 ? 1 : 0) corner=\(corner) arrow=\(arrow)"
     }
 
     /// For `cra://debug?findBar=`: the ✕'s square and whether its hover fill shows.

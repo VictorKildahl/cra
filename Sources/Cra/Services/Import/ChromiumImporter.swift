@@ -235,6 +235,13 @@ enum ChromiumImporter {
         return (rows(ImportedTypedHistory.query), rows(ImportedVisitHistory.query))
     }
 
+    /// Every page visited in a profile, from a copy of its History, into `file` (WholeHistoryImport, #1726).
+    static func copyWholeHistory(profile dir: URL, to file: URL) -> Bool {
+        guard let db = SQLiteSnapshot(copying: dir.appendingPathComponent("History")),
+              db.columns(of: "urls").isSuperset(of: ["url", "title", "typed_count", "visit_count", "last_visit_time", "hidden"]) else { return false }
+        return db.copy(into: file, WholeHistoryImport.copyChromium(into:))
+    }
+
     /// The largest cached icon for each host, from the profiles' Favicons databases.
     static func favicons(userData: URL, hosts: [String]) -> [String: Data] {
         var out: [String: Data] = [:]

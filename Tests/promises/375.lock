@@ -1,0 +1,6 @@
+#375   Packages/CraCore/Tests/CraCoreTests/NewDocumentAppTests.swift::arcsOptionsInArcsOrder  adbbae53e235
+#375   Packages/CraCore/Tests/CraCoreTests/NewDocumentAppTests.swift::eachProfileOffersOnlyItsOwnApp  f06a3d630641
+#375   Packages/CraCore/Tests/CraCoreTests/NewDocumentAppTests.swift::noChoiceIsArcsDashAndNoCommand  cc437f475846
+#375   Packages/CraCore/Tests/CraCoreTests/NewDocumentAppTests.swift::pickingTheDashDropsTheEntry  09bac8f4dadb
+#375   Tests/Scenarios/new-document-command.scenario  408aeb22db4e
+#375   Tests/StoreTests.swift::newDocumentApps  908960d5fe0a

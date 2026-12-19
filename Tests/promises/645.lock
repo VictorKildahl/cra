@@ -1,0 +1,3 @@
+#645   Packages/CraCore/Tests/CraCoreTests/SplitPanePickTests.swift::aTabAlreadyInTheSplitIsSelectedAndTheEmptyPaneGoes  987c6354b097
+#645   Packages/CraCore/Tests/CraCoreTests/SplitPanePickTests.swift::anOpenTabTakesTheEmptyPanesPlace  1818ce3ad167
+#645   Tests/Scenarios/split-add-open-tab.scenario  822c0891043c

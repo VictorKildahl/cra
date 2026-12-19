@@ -13,12 +13,12 @@ leaves the Mac unless the user exports it.
 | `Packages/CraCore/Sources/CraCore/Perf/` | metrics, histograms, rings, stall rules, process kinds, history, session rules, insights, the summary text, site names, the report schema | Foundation |
 | `Sources/Cra/Perf/Perf.swift` | the facade the rest of the app calls: `time`, `count`, `mark`, `phase`, `begin`/`end` | Foundation |
 | `Sources/Cra/Perf/` (the rest) | run-loop observer and watchdog, libproc and system samplers, files, the recorder | Foundation, Darwin |
-| `Sources/Cra/Perf/PerfCEF.swift` | Chromium's process events, the visible page's long tasks, tab counts, the Settings switch | AppKit, CraCEF |
+| `Sources/Cra/Perf/PerfEngine.swift` | Chromium's process events, the visible page's long tasks, tab counts, the Settings switch | AppKit, CraEngine |
 | `Sources/Cra/Perf/PerformancePane.swift` | Settings ▸ System ▸ Reports | SwiftUI |
 
 `scripts/lint.py` holds the line: `perf-no-network` rejects networking in both Perf folders,
 and `perf-boundary` allows Perf calls only in the files listed under "Removing it" and
-`CraCEF` only in `PerfCEF.swift`.
+`CraEngine` only in `PerfEngine.swift`.
 
 Data flows one way. The main thread records small facts under one lock. The watchdog thread
 (2 Hz) writes a hang file itself while the main thread is blocked. One serial utility queue
@@ -105,7 +105,7 @@ text, an installation id. Incognito pages give counts only.
 | `hang-<session>-<n>.json` | at a 2 s hang; this session's and the last one's | 1–10 KB each |
 
 A `session.open` found at launch means that session ended without quitting (crash, force quit,
-`kill -9`, power loss). It is made only after `CraCEFRuntime.initialize` succeeds, so the
+`kill -9`, power loss). It is made only after `CraEngineRuntime.initialize` succeeds, so the
 "another Cra is running" and failed-start exits never leave one.
 
 ## Measured (3 Nov 2026, M-series Mac)
@@ -169,14 +169,14 @@ real export. On `fifty-tabs` the 13.5 ms were: observer 6.7, process sample 5.1 
    (`Tests/PerfTests.swift`, `scripts/test-perf.sh`, the `Perf*` and `SiteNames` tests and
    `Fixtures/Perf` in CraCore) and the `Perf recorder` line in `scripts/test.sh`.
 2. Remove the calls in the files `perf-boundary` allows: `App/main.swift`, `App/AppDelegate.swift`
-   (`PerfCEF.install`, the `stall` and `perfReport` hooks, `exportDiagnostics` in the settings
+   (`PerfEngine.install`, the `stall` and `perfReport` hooks, `exportDiagnostics` in the settings
    actions), `Services/BrowserManager.swift`, `Services/Persistence.swift`,
    `Services/HitchMonitor.swift`, `Services/Diagnostics.swift`, `Services/ExtensionActions.swift`
    (the popup's `Perf.time`), `UI/Settings/SettingsWindowController.swift`
    (the pane, `isOpen`). Then the two rules in `scripts/lint.py`.
 3. `CraLog.sitesSeen` and `SiteNames` serve "Hide site names"; keep them if that stays.
 4. The `lt` and `lf` observers in `PageScript.isolatedWorld`, the `load-start`/`load-end` and
-   `diagnostics-export` marks, and `setProcessEventHandler` in CraCEF.
+   `diagnostics-export` marks, and `setProcessEventHandler` in CraEngine.
 5. `perfRecording` and `perfHidesSiteNames` in `AppSettings` (old files keep loading: unknown
    keys are ignored) and their lines in `Fixtures/Model`.
 6. The harness lists that compile `Perf.swift` and `CraCore/Perf/*.swift`

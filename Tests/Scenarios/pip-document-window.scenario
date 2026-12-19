@@ -3,7 +3,7 @@
 # controls don't belong on it. Chromium tells a page's observers about it the same way as a video
 # going into Picture in Picture (WebContentsObserver::MediaPictureInPictureChanged), and the engine
 # passed that on as a video: Cra laid its hover controls (address, ±15 s, play/pause, close) over the
-# site's, two sets at once (GitHub #460). CEF only ever told Cra about videos.
+# site's, two sets at once (GitHub #460).
 # promise: #460
 requires real-mac passes on a Mac; on GitHub's virtual Mac it fails every night (no readout Cra docPip bottom, 7 Dec 2026)
 cra://open?url=file://${FIXTURES}/Pages/video.html

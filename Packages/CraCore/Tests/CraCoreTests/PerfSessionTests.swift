@@ -78,7 +78,7 @@ struct PerfProcessTableTests {
 
     @Test(arguments: [("renderer", PerfProcessKind.renderer), ("gpu-process", .gpu), ("utility", .utility), ("zygote", .utility)])
     func chromiumsTypeArgumentWinsOverTheName(type: String, kind: PerfProcessKind) {
-        // CEF's GPU process runs from the plain helper app.
+        // A GPU process run from the plain helper app, as CEF's was.
         #expect(PerfProcessKind.of(name: "Cra Helper", isSelf: false, type: type) == kind)
         #expect(PerfProcessKind.of(name: "Cra", isSelf: true, type: type) == .browser)
     }

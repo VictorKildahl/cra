@@ -91,4 +91,15 @@ struct SecureDNSTests {
         #expect(!SecureDNS(mode: "secure", templates: "https://dns.nextdns.io/a1b2c3").summary.contains("a1b2c3"))
         #expect(SecureDNS(mode: "", templates: "").summary.isEmpty)
     }
+
+    /// The DNS row shows the summary as its description, one short line in every state (Victor, 18 Dec 2026: "make
+    /// them all very short and precise").
+    @Test func everySummaryIsOneShortLine() {
+        for mode in ["off", "secure", "automatic"] {
+            for templates in ["", "https://dns.google/dns-query{?dns}"] {
+                let summary = SecureDNS(mode: mode, templates: templates).summary
+                #expect(!summary.isEmpty && summary.count <= 75, "\(mode) \(templates): \(summary)")
+            }
+        }
+    }
 }

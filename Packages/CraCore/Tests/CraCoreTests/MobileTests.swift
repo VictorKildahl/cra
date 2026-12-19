@@ -3016,7 +3016,9 @@ struct MobileBrowseFollowUpTests {
         let hit = MobileBrowseForMe.Hit(title: "Oven guide", url: "https://ovens.example/guide", snippet: "")
         let html = MobileBrowseForMe.pageHTML(query: "pizza ovens", answer: answer!, sources: [.init(hit: hit, title: "Oven guide", text: "")],
                                               searchURL: "https://www.google.com/search?q=pizza%20ovens")
-        #expect(html.contains("href=\"\(MobileBrowseForMe.tabAddress(query: "best ovens"))\""))
+        let expectedFollowUp = MobileBrowseForMe.tabAddress(query: "best ovens", context: [.init(query: "pizza ovens", title: "Ovens")])
+            .replacingOccurrences(of: "&", with: "&amp;")
+        #expect(html.contains("href=\"\(expectedFollowUp)\""))
         #expect(!html.contains(">pizza ovens</a>"), "the question itself is not offered again")
         #expect(html.contains("<h2>Sources</h2>") && html.contains("https://ovens.example/guide"))
     }
@@ -3088,6 +3090,48 @@ struct MobileSpacesSheetTests {
         #expect(off["Gem"]?.icon == .init(pick: nil, replacesFolder: false))
         #expect(off["Star"]?.icon.pick == .arc(.star))
         #expect(MobileSpaces.spaces(in: document).first?.theme == space.theme)
+    }
+
+    /// A live folder carries its plugin, whose icon the Mac prints on the folder (GitHub's mark on Pull Requests):
+    /// the phone drew a plain folder. A folder from before plugins finds the bundled one that took over its source.
+    @Test func liveFolderRowsCarryTheirPlugin() throws {
+        var document = SidebarDocument.fresh()
+        let space = document.spaces[0]
+        var pulls = SidebarItem.folder("Pull Requests", parent: space.pinnedContainerID)
+        var live = LiveFolderData()
+        live.source = .plugin
+        live.plugin = LiveFolderPluginConfiguration(id: "cra.github", settings: [:], filters: [], sessionOrigins: [])
+        pulls.liveFolder = live
+        var legacy = SidebarItem.folder("Merge Requests", parent: space.pinnedContainerID)
+        legacy.liveFolder = LiveFolderData()
+        legacy.liveFolder?.source = .gitlab
+        let plain = SidebarItem.folder("Plain", parent: space.pinnedContainerID)
+        document.items += [pulls, legacy, plain]
+        if let i = document.items.firstIndex(where: { $0.id == space.pinnedContainerID }) {
+            document.items[i].children = [pulls.id, legacy.id, plain.id]
+        }
+        let rows = try #require(MobileSpaces.spaces(in: document).first).rows
+        let plugins = Dictionary(uniqueKeysWithValues: rows.compactMap { row in row.folder.map { (row.title, $0.livePlugin) } })
+        #expect(plugins["Pull Requests"] == "cra.github")
+        #expect(plugins["Merge Requests"] == "cra.gitlab")
+        #expect(plugins["Plain"] == .some(nil))
+    }
+
+    /// A Space whose icon is a picture brings it to the phone's Space bar, which showed "•" for it.
+    @Test func spacePictureIconReachesThePhone() throws {
+        var document = SidebarDocument.fresh()
+        let png = Data([0x89, 0x50, 0x4E, 0x47])
+        document.spaces[0].emoji = ""
+        document.spaces[0].iconImage = png
+        document.spaces[0].iconImageTinted = true
+        let view = try #require(MobileSpaces.spaces(in: document).first)
+        #expect(view.iconImage == png)
+        #expect(view.iconImageTinted)
+        // Through the synced file too, as the phone reads it.
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let read = try #require(MobileSpaces.document(from: encoder.encode(document)))
+        #expect(MobileSpaces.spaces(in: read).first?.iconImage == png)
     }
 
     /// The Mac's "More folder icons" from its synced settings.json; while that file isn't on the phone, the

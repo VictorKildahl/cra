@@ -1,0 +1,5 @@
+#528   Packages/CraCore/Tests/CraCoreTests/NewWindowPlacementTests.swift::aFullScreenWindowOpensTheNewOneFullScreen  e19dd577b458
+#528   Packages/CraCore/Tests/CraCoreTests/NewWindowPlacementTests.swift::aSmallScreenShrinksTheWindowedFrame  a91436ef3f7a
+#528   Packages/CraCore/Tests/CraCoreTests/NewWindowPlacementTests.swift::aWindowedWindowOpensAWindowedOne  6d7ccc825ecc
+#528   Packages/CraCore/Tests/CraCoreTests/NewWindowPlacementTests.swift::fullScreenOnTheSecondDisplayStaysThere  1f29b6e7c82f
+#528   Tests/Scenarios/new-window-fullscreen.scenario  adc2cce0ac62

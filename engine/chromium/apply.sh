@@ -13,13 +13,14 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 [ -f "$SRC/chrome/app/chrome_main.cc" ] || { echo "not a Chromium src: $SRC" >&2; exit 1; }
 
 rsync -a --delete "$HERE/cra/" "$SRC/cra/"
-# The bridge implements the app's header (Sources/CraCEF/include/CraCEF.h).
-cp "$HERE/../../Sources/CraCEF/include/CraCEF.h" "$SRC/cra/CraCEF.h"
-cp "$HERE/../../Sources/CraCEF/CraContentBlocker.h" "$SRC/cra/CraContentBlocker.h"
-cp "$HERE/../../Sources/CraCEF/CraSafeBrowsingUpdate.h" "$SRC/cra/CraSafeBrowsingUpdate.h"
+# The bridge implements the app's header (Sources/CraEngine/include/CraEngine.h).
+cp "$HERE/../../Sources/CraEngine/include/CraEngine.h" "$SRC/cra/CraEngine.h"
+cp "$HERE/../../Sources/CraEngine/CraContentBlocker.h" "$SRC/cra/CraContentBlocker.h"
+cp "$HERE/../../Sources/CraEngine/CraSafeBrowsingUpdate.h" "$SRC/cra/CraSafeBrowsingUpdate.h"
 cp "$HERE/hooks/cra_engine_hooks.h" "$SRC/chrome/browser/cra_engine_hooks.h"
 cp "$HERE/hooks/cra_permission_hook.h" "$SRC/chrome/browser/cra_permission_hook.h"
 cp "$HERE/hooks/cra_extension_install_hook.h" "$SRC/chrome/browser/cra_extension_install_hook.h"
+cp "$HERE/hooks/cra_password_prompt_hook.h" "$SRC/chrome/browser/cra_password_prompt_hook.h"
 # Cra's name, bundle id and icon for Chrome's framework and helpers ("Cra Framework", "Cra Helper (Renderer)", and
 # the Alerts helper macOS lists notifications under). Written only when different, so a rerun rebuilds nothing.
 cmp -s "$HERE/branding/BRANDING" "$SRC/chrome/app/theme/chromium/BRANDING" ||

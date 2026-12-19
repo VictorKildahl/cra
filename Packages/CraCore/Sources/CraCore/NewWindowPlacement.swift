@@ -19,8 +19,8 @@ public enum NewWindowPlacement: Equatable, Sendable {
 
     /// - Parameters:
     ///   - source: the frame of the window in use, nil when none is on screen.
-    ///   - sourceFullScreen: that window is in macOS full screen because the person put it there,
-    ///     not only because a page's video went full screen in it.
+    ///   - sourceFullScreen: that window is in macOS full screen, put there by the person or by a page's video,
+    ///     or a page's video is full screen in a window of its own (#1843).
     ///   - screen: the visible frame of the screen the window in use is on.
     ///   - defaultSize: the size of a new window with nothing to go by.
     public static func of(source: CGRect?, sourceFullScreen: Bool, screen: CGRect?, defaultSize: CGSize) -> Self {

@@ -1,0 +1,31 @@
+# promise: #1750
+# A held sidebar button's glyph turns nearly opaque and goes back to its tone when let go (giladgd on #1750; measured live
+# in Arc 1.178.2 at 2x on Back and Reload: the ink over the fill goes from about 57 % to 92 %, black on a light sidebar,
+# white on a dark one). Cra's glyph kept its resting tone while the fill shrank under it.
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href='${PAGE}?n=two'","userGesture":true}
+wait 1.5
+cra://debug?buttonPress=back
+expect-log button press back ink held: 0\.92$
+expect-log button press back ink let go: 0\.[0-8][0-9]$
+wait 1.5
+cra://debug?buttonPress=forward
+expect-log button press forward ink held: 0\.92$
+expect-log button press forward ink let go: 0\.[0-8][0-9]$
+wait 1.5
+cra://debug?buttonPress=reload
+expect-log button press reload ink held: 0\.92$
+expect-log button press reload ink let go: 0\.[0-8][0-9]$
+wait 1.5
+cra://debug?buttonPress=plus
+expect-log button press plus ink held: 0\.92$
+expect-log button press plus ink let go: 0\.[0-8][0-9]$
+wait 1.5
+cra://debug?buttonPress=library
+expect-log button press library ink held: 0\.92$
+expect-log button press library ink let go: 0\.[0-8][0-9]$

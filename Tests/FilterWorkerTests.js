@@ -234,6 +234,36 @@ test('empty dynamic rules install and clean up session sentinel without keeping 
     assert.deepEqual(state.session, []);
 });
 
+test('pausing header rules clears active session rules while keeping sentinel warm until resume', async () => {
+    const state = worker();
+    const headerSession = {
+        id: 100000, priority: 100,
+        action: { type: 'modifyHeaders', requestHeaders: [{ header: 'x-canary-env', operation: 'set', value: 'canary-1' }] },
+        condition: { tabIds: [12], resourceTypes: ['main_frame', 'xmlhttprequest'] },
+    };
+    assert.deepEqual(await state.apply('empty', [], []), { applied: 'empty' });
+    assert.deepEqual(await state.applyHeaders('hdr-active', [headerSession], true), { headerApplied: 'hdr-active' });
+    assert.deepEqual(state.session, [headerSession]);
+    assert.equal(state.dynamic.length, 1);
+    assert.equal(state.dynamic[0].id, 99999);
+
+    // Pausing pushes empty headerRules with keepSentinel=true: strips DNR session rules immediately, keeps sentinel.
+    assert.deepEqual(await state.applyHeaders('hdr-paused', [], true), { headerApplied: 'hdr-paused' });
+    assert.deepEqual(state.session, []);
+    assert.equal(state.dynamic.length, 1);
+    assert.equal(state.dynamic[0].id, 99999);
+
+    // Resuming re-applies the exact stored session rule.
+    assert.deepEqual(await state.applyHeaders('hdr-resumed', [headerSession], true), { headerApplied: 'hdr-resumed' });
+    assert.deepEqual(state.session, [headerSession]);
+    assert.equal(state.dynamic.length, 1);
+
+    // Aborting clears both session rules and sentinel.
+    assert.deepEqual(await state.applyHeaders('hdr-aborted', [], false), { headerApplied: 'hdr-aborted' });
+    assert.deepEqual(state.session, []);
+    assert.deepEqual(state.dynamic, []);
+});
+
 test('tab probe command replies with the extension tab id', async () => {
     const state = worker();
     assert.deepEqual(state.triggerCommand('cra-tab-probe:abc', { id: 77 }), { tabProbe: 'cra-tab-probe:abc', tabId: 77 });

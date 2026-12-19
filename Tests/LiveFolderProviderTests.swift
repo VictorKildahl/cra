@@ -22,7 +22,9 @@ enum LiveFolderProviderTests {
         try azureDevOps(azure, executable: executable)
         let rss = try LiveFolderPluginPackage(directory: URL(fileURLWithPath: "resources/live-folder-plugins/rss"))
         try rssFeed(rss, executable: executable)
-        print("Bundled providers: GitHub, GitLab, Azure DevOps and RSS cases passed")
+        let documents = try LiveFolderPluginPackage(directory: URL(fileURLWithPath: "resources/live-folder-plugins/documents"))
+        try documentsFolder(documents, executable: executable)
+        print("Bundled providers: GitHub, GitLab, Azure DevOps, RSS and Documents cases passed")
     }
 
     // MARK: Helpers
@@ -475,6 +477,111 @@ enum LiveFolderProviderTests {
             LiveFolderPluginResponse(status: 200, url: request.url, body: answer)
         }.get()
         check(on.warning != nil && on.actions.count == 2, "any other value leaves SSO required")
+    }
+
+    // MARK: Documents
+
+    /// Drive's Recent page as Google serves it: the rows are JSON inside a single-quoted JavaScript string whose
+    /// brackets, quotes and slashes are escaped (\x5b, \x22, \/), while other text stays as it is.
+    private static func driveRecentPage(_ rows: [[Any]]) -> String {
+        let json = String(data: try! JSONSerialization.data(withJSONObject: [rows, NSNull(), NSNull(), "token", [1]]), encoding: .utf8)!
+        var literal = ""
+        for ch in json {
+            switch ch {
+            case "\\": literal += "\\\\"
+            case "\"": literal += "\\x22"
+            case "'": literal += "\\x27"
+            case "[": literal += "\\x5b"
+            case "]": literal += "\\x5d"
+            case "/": literal += "\\/"
+            case "\n": literal += "\\n"
+            default: literal.append(ch)
+            }
+        }
+        return "<!doctype html><script nonce=\"x\">window['_DRIVE_ivd'] = '\(literal)';</script>"
+    }
+
+    /// One of Drive's rows: 0 ID, 2 title, 3 MIME type, 12 last opened by you (ms), 114 the editor's address.
+    private static func driveRow(_ id: String, _ title: String, _ mime: String, opened: Double?, address: String? = nil) -> [Any] {
+        var row = [Any](repeating: NSNull(), count: 120)
+        row[0] = id; row[2] = title; row[3] = mime; row[4] = 0
+        if let opened { row[12] = opened }
+        if let address { row[114] = address }
+        return row
+    }
+
+    // promise: #1918
+    private static func documentsFolder(_ documents: LiveFolderPluginPackage, executable: URL) throws {
+        let origins = ["https://drive.google.com"]
+        let doc = "application/vnd.google-apps.document", sheet = "application/vnd.google-apps.spreadsheet"
+        let slides = "application/vnd.google-apps.presentation"
+        let docID = "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcd", sheetID = "1SheetSheetSheetSheetSheetSheetSheet-_0123"
+        let slidesID = "1SlidesSlidesSlidesSlidesSlidesSlides_0001", pdfID = "1PdfPdfPdfPdfPdfPdfPdfPdfPdfPdfPdf000001"
+        let rows: [[Any]] = [
+            driveRow(sheetID, "Budget \"2027\" ∕ Q1", sheet, opened: 1_797_000_000_000,
+                     address: "https://docs.google.com/spreadsheets/d/\(sheetID)/edit?usp=drivesdk"),
+            driveRow(pdfID, "Scan.pdf", "application/pdf", opened: 1_798_000_000_000),
+            driveRow(docID, "Roadmap\\notes 計畫 'draft'", doc, opened: 1_796_000_000_000),
+            driveRow(slidesID, "   ", slides, opened: 1_799_000_000_000,
+                     address: "https://evil.example/presentation/d/\(slidesID)/edit"),
+            driveRow(docID, "Roadmap again", doc, opened: 1_795_000_000_000)
+        ]
+        var asked: [LiveFolderPluginRequest] = []
+        let page = driveRecentPage(rows)
+        func refresh(_ filters: [String] = ["docs", "sheets", "slides"], respond: @escaping Respond) throws -> Result<LiveFolderPluginSnapshot, Failure> {
+            try Self.refresh(documents, executable: executable, origins: origins, filters: filters, respond: respond)
+        }
+
+        // Drive's Recent page, signed in: Docs, Sheets and Slides newest-opened first; a PDF and a repeated file left out.
+        let all = try refresh { request in
+            asked.append(request)
+            return LiveFolderPluginResponse(status: 200, url: "https://drive.google.com/drive/recent", body: page)
+        }
+        guard case .success(let snapshot) = all else { fatalError("FAILED: Documents refresh failed: \(all)") }
+        check(asked.count == 1 && asked[0].url == "https://drive.google.com/drive/recent", "Documents reads Drive's Recent page once")
+        check(asked[0].headers?.keys.map { $0.lowercased() } == ["accept"], "Documents sends no header beyond Accept")
+        check(snapshot.items.map(\.id) == [slidesID, sheetID, docID], "Docs, Sheets and Slides come newest opened first, no PDF, no repeat")
+        check(snapshot.items.map(\.title) == ["Untitled", "Budget \"2027\" ∕ Q1", "Roadmap\\notes 計畫 'draft'"],
+              "titles keep their quotes, backslashes and other scripts; a blank one reads Untitled")
+        check(snapshot.items.map(\.url) == ["https://docs.google.com/presentation/d/\(slidesID)/edit",
+                                            "https://docs.google.com/spreadsheets/d/\(sheetID)/edit?usp=drivesdk",
+                                            "https://docs.google.com/document/d/\(docID)/edit"],
+              "each opens in its Google editor; an address that isn't the file's own Docs address is not followed")
+        check(snapshot.items.map(\.subtitle) == ["Google Slides", "Google Sheets", "Google Docs"], "each row says what it is")
+        check(snapshot.items[0].createdAt == Date(timeIntervalSince1970: 1_799_000_000), "the time is when the file was last opened")
+
+        // A switched-off kind stays out.
+        let docsOnly = try refresh(["docs"]) { _ in LiveFolderPluginResponse(status: 200, url: "https://drive.google.com/drive/recent", body: page) }
+        check((try? docsOnly.get().items.map(\.id)) == [docID], "only Google Docs when Sheets and Slides are off")
+
+        // At most 25 files.
+        let many = (0..<40).map { driveRow(String(format: "1DocDocDocDocDocDocDocDocDocDocDoc%06d", $0), "Doc \($0)", doc, opened: Double(1_790_000_000_000 - $0 * 1000)) }
+        let capped = try refresh { _ in LiveFolderPluginResponse(status: 200, url: "https://drive.google.com/drive/recent", body: driveRecentPage(many)) }
+        check((try? capped.get().items.count) == 25, "the folder keeps the 25 most recent files")
+
+        // Signed out: Google redirects to its sign-in page, which the session reports as 401, or serves a sign-in page.
+        check(code(try refresh { _ in LiveFolderPluginResponse(status: 401, url: "https://drive.google.com/drive/recent", body: "") }) == "notSignedIn",
+              "a redirect to Google's sign-in asks to sign in")
+        let signInPage = #"<a href="https://accounts.google.com/ServiceLogin?service=wise">Sign in</a>"#
+        check(code(try refresh { _ in LiveFolderPluginResponse(status: 200, url: "https://drive.google.com/drive/recent", body: signInPage) }) == "notSignedIn",
+              "a sign-in page asks to sign in")
+        check(code(try refresh { _ in LiveFolderPluginResponse(status: 200, url: "https://drive.google.com/", body: "<html>") }) == "notSignedIn",
+              "landing outside Drive's folders asks to sign in")
+        check(code(try refresh { _ in LiveFolderPluginResponse(status: 200, url: "https://drive.google.com/drive/recent", body: "<html>new Drive</html>") }) == "unexpectedPage",
+              "a Drive page without its file list is an unexpected page")
+        check(code(try refresh { _ in LiveFolderPluginResponse(status: 0, url: "https://drive.google.com/drive/recent", body: "") }) == "network",
+              "no answer is a network failure")
+        check(code(try refresh { _ in LiveFolderPluginResponse(status: 429, url: "https://drive.google.com/drive/recent", body: "") }) == "rateLimited",
+              "Too Many Requests is a rate limit")
+        // An empty Recent list is an empty folder, not an error.
+        let empty = try refresh { _ in LiveFolderPluginResponse(status: 200, url: "https://drive.google.com/drive/recent",
+                                                                 body: "<script>window['_DRIVE_ivd'] = '\\x5bnull,null\\x5d';</script>") }
+        check((try? empty.get().items.isEmpty) == true, "an empty Recent list is an empty folder")
+
+        let signIn = json(try invoke(documents, "signIn", input: ["settings": [:], "state": [:]], origins: [], executable: executable))
+        check((signIn["url"] as? String)?.hasPrefix("https://accounts.google.com/ServiceLogin") == true, "signing in opens Google's sign-in")
+        let described = json(try invoke(documents, "describe", input: [:], origins: [], executable: executable))
+        check(described["folderTitle"] as? String == "Documents", "the folder is called Documents")
     }
 
     // MARK: GitLab

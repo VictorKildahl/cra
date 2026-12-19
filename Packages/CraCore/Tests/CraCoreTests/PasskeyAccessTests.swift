@@ -43,4 +43,13 @@ import Testing
         #expect(Access.allowed.isReady)
         #expect(!Access.notAsked.isReady)
     }
+
+    /// The row's description is one short line in every state (Victor, 18 Dec 2026: "make them all very short and
+    /// precise"); the longest had run to three lines.
+    @Test func everyExplanationIsOneShortLine() {
+        for access in [Access.needsEntitlement, .notSetUp, .notAsked, .allowed, .denied] {
+            #expect(access.explanation.count <= 75, "\(access): \(access.explanation)")
+            #expect(!access.explanation.isEmpty)
+        }
+    }
 }

@@ -51,57 +51,12 @@ final class ShellView: NSView {
     let resizeHandle = ResizeHandleView()
     /// The content area (card minus nothing): holds the pane cards and handles.
     let contentContainer = NSView()
-    let headerBannerView = HeaderOverrideBannerView()
-    let headerStripView = HeaderOverrideStripView()
-    private var headerBannerSummary: BrowserHeaders.BannerSummary?
-    private var headerBannerDismissed = false
-    /// A Peek fades the page above this fill, even where the material skips blur under an opaque card. The fill
-    /// is the card's own ground: it draws back with the card (#1826: it stayed the content area's full size, so
-    /// the card looked as large as ever and only the page inside it shrank).
-    private let peekGround = NSView()
-    private let peekGroundFill = CALayer()
-    private var peekGroundRelease: DispatchWorkItem?
-    var hasPeekGround: Bool { !peekGround.isHidden }
-
-    func setPeekGround(_ color: NSColor?, scale: CGSize = CGSize(width: 1, height: 1), spring: PeekControlLook.Spring?) {
-        peekGroundRelease?.cancel()
-        peekGroundRelease = nil
-        if let color {
-            peekGround.frame = contentContainer.frame
-            syncPeekGroundFill()
-            peekGroundFill.backgroundColor = color.withAlphaComponent(1).cgColor
-            peekGround.isHidden = false
-        } else if let spring {
-            let release = DispatchWorkItem { [weak self] in self?.peekGround.isHidden = true }
-            peekGroundRelease = release
-            DispatchQueue.main.asyncAfter(deadline: .now() + PeekTransition.settles(spring), execute: release)
-        } else {
-            peekGround.isHidden = true
-        }
-        PeekTransition.scaleBackdrop(peekGround, around: CGPoint(x: peekGround.bounds.midX, y: peekGround.bounds.midY),
-                                     to: scale, spring: spring)
-    }
-
-    private func syncPeekGroundFill(radius: CGFloat? = nil) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        peekGroundFill.frame = peekGround.bounds
-        peekGroundFill.cornerRadius = radius ?? paneCornerRadius
-        CATransaction.commit()
-    }
-
-    /// `cra://debug?peekShown`: how far the card's ground behind a Peek draws in at its sides and at its top and bottom,
-    /// e.g. "9.0,9.0" (#1826); nil without one.
-    var peekGroundInset: CGSize? {
-        guard hasPeekGround, let layer = peekGround.layer else { return nil }
-        return PeekTransition.inset(of: layer)
-    }
     /// Pane cards in pane order (one card, `noTabID`, when nothing is selected).
     private(set) var paneCards: [PaneCardView] = []
     private var handles: [SplitDraggerHandleView] = []
     /// The split's dividers, for scenarios.
     var dividerHandles: [SplitDraggerHandleView] { handles }
-    /// Keeps Alloy-hosted Chromium views that no pane shows right now.
+    /// Keeps embedded page views that no pane shows right now.
     let parkingView = NSView()
     /// DevTools dock on the right of the focused page, like Chrome's default.
     let devToolsHost = NSView()
@@ -252,6 +207,8 @@ final class ShellView: NSView {
     /// moves with the Library's edge and past the window's instead of narrowing (LibraryWidth.page, #340).
     var pageBesideLibrary: () -> PageBesideLibrary? = { nil }
     struct PageBesideLibrary { var tabSidebar: CGFloat? }
+    /// The Library can dock temporarily after coming out over a page with the tab sidebar hidden.
+    var libraryOpenedFromHidden: () -> Bool = { false }
     /// The Library on its way in from a hidden sidebar (LibrarySwipe, "From a hidden sidebar"): the
     /// page card rides the Library's edge from where it rests. nil at rest.
     var libraryRevealFromHidden: (reveal: CGFloat, library: CGFloat)? { didSet { needsLayout = true } }
@@ -293,8 +250,10 @@ final class ShellView: NSView {
     /// (CraCore CardFill, #315), or a page in full screen.
     var fillsWindow: Bool { contentFullscreen || fills(sidebarVisible: sidebarVisible) }
     private func fills(sidebarVisible: Bool) -> Bool {
-        CardFill.fillsWindow(edgeToEdge: edgeToEdge, fullScreen: windowFullscreen, sidebarShown: sidebarVisible)
+        CardFill.fillsWindow(edgeToEdge: edgeToEdge, fullScreen: windowFullscreen, sidebarShown: cardHasDockedSidebar(sidebarVisible))
     }
+
+    private func cardHasDockedSidebar(_ visible: Bool) -> Bool { visible && !libraryOpenedFromHidden() }
     /// For `cra://debug?windowState`: how far the card sits from the window's left, bottom, right and
     /// top edges, its corner radius and whether it fills the window, e.g. `0,0,0,0 r0 fills=1`.
     var cardReadout: String {
@@ -660,6 +619,8 @@ final class ShellView: NSView {
         vibrancy.appearance = NSAppearance(named: t.darkBlur ? .darkAqua : .aqua)
     }
     var statusVisible = false
+    /// The link preview shows the whole address: its strip runs the page's width (StatusBubbleStrip, `expanded`).
+    var statusExpanded = false
     /// The pane whose page has the link under the pointer: the link preview sits over it, not over the focused one (#1771).
     var statusPaneID: UUID?
     var findVisible = false
@@ -679,6 +640,12 @@ final class ShellView: NSView {
         vibrancy.state = .active
         vibrancy.isHidden = true
         addSubview(vibrancy)
+        if #available(macOS 27.0, *) {
+            let probe = WindowCornerProbe()
+            probe.onChange = { [weak self] in self?.needsLayout = true }
+            addSubview(probe, positioned: .below, relativeTo: nil)
+            cornerProbe = probe
+        }
         addSubview(activeAppearance)
         backdropHost.wantsLayer = true
         // A CABackdropLayer only blurs what is behind the window through Core
@@ -716,17 +683,9 @@ final class ShellView: NSView {
         vibrancyLift.isHidden = true
         addSubview(vibrancyLift)
         addSubview(backgroundHost)
-        peekGround.wantsLayer = true
-        peekGround.isHidden = true
-        peekGround.layer?.addSublayer(peekGroundFill)
-        addSubview(peekGround)
         contentContainer.wantsLayer = true
         contentContainer.layer?.backgroundColor = NSColor.clear.cgColor
         addSubview(contentContainer)
-        headerBannerView.isHidden = true
-        headerStripView.isHidden = true
-        addSubview(headerBannerView)
-        addSubview(headerStripView)
         addSubview(loadingIndicator)
         parkingView.isHidden = true
         parkingView.autoresizesSubviews = false
@@ -875,12 +834,16 @@ final class ShellView: NSView {
             guard let f = target.frames[c.tabID] else { continue }
             c.frame = horizontal ? NSRect(x: f.minX, y: f.minY, width: 0, height: f.height) : NSRect(x: f.minX, y: f.maxY, width: f.width, height: 0)
             c.alphaValue = 0
-            c.frozenWebBounds = NSRect(x: 0, y: 0, width: f.width, height: max(0, f.height - barInset(c, panes: shownIDs.count, fullscreen: contentFullscreen)))
+            let th = barInset(c, panes: shownIDs.count, fullscreen: contentFullscreen)
+            let hh = c.headerBannerHeight(forCardSize: f.size, topBarInset: th)
+            c.frozenWebBounds = NSRect(x: 0, y: 0, width: f.width, height: max(0, f.height - th - hh - c.bottomBarHeight))
             c.layoutSubtreeIfNeeded()
         }
         for c in paneCards where oldFrames[c.tabID] != nil {
             guard let f = target.frames[c.tabID] else { continue }
-            c.frozenWebBounds = NSRect(x: 0, y: 0, width: f.width, height: max(0, f.height - barInset(c, panes: shownIDs.count, fullscreen: contentFullscreen)))
+            let th = barInset(c, panes: shownIDs.count, fullscreen: contentFullscreen)
+            let hh = c.headerBannerHeight(forCardSize: f.size, topBarInset: th)
+            c.frozenWebBounds = NSRect(x: 0, y: 0, width: f.width, height: max(0, f.height - th - hh - c.bottomBarHeight))
         }
         animatingPanes = true
         let webTargets = paneWebFrames(target)
@@ -1012,8 +975,9 @@ final class ShellView: NSView {
         for c in paneCards where c.tabID != ShellView.noTabID {
             guard let f = layout.frames[c.tabID] else { continue }
             let th = barInset(c, panes: paneCards.count, fullscreen: contentFullscreen)
+            let hh = c.headerBannerHeight(forCardSize: f.size, topBarInset: th)
             let bh = c.bottomBarHeight
-            var web = NSRect(x: f.minX, y: f.minY + bh, width: f.width, height: max(0, f.height - th - bh))
+            var web = NSRect(x: f.minX, y: f.minY + bh, width: f.width, height: max(0, f.height - th - hh - bh))
             if c.tabID == focusedPaneID, devToolsVisible, !devToolsFrontendDocked, f.width > 640 {
                 web.size.width -= min(max(320, devToolsWidth), f.width * 0.7)
             }
@@ -1057,7 +1021,9 @@ final class ShellView: NSView {
         lastDropSlotMotion = duration
         for c in paneCards {
             guard let f = target.frames[c.tabID] else { continue }
-            c.frozenWebBounds = NSRect(x: 0, y: 0, width: f.width, height: max(0, f.height - barInset(c, panes: paneCards.count, fullscreen: contentFullscreen)))
+            let th = barInset(c, panes: paneCards.count, fullscreen: contentFullscreen)
+            let hh = c.headerBannerHeight(forCardSize: f.size, topBarInset: th)
+            c.frozenWebBounds = NSRect(x: 0, y: 0, width: f.width, height: max(0, f.height - th - hh - c.bottomBarHeight))
         }
         animatingPanes = true
         onAnimatePaneFrames?(paneWebFrames(target), duration, timing)
@@ -1517,18 +1483,38 @@ final class ShellView: NSView {
     /// square where it fills the window, unless edge to edge keeps the round (#582). Edge to edge the
     /// round is the window's own: a page's corner that meets the window's corner can only take one
     /// radius (its window is a child, not clipped by this one), and the inner corners then match it.
-    private func cardRadius(sidebarVisible: Bool) -> CGFloat {
-        let windowRound = window.map(LittleWindow.cornerRadius(of:)) ?? CraMetrics.contentCornerRadius
+    private func cardRadius(sidebarVisible: Bool, windowRound given: CGFloat? = nil) -> CGFloat {
+        let windowRound = given ?? window.map(LittleWindow.cornerRadius(of:)) ?? CraMetrics.contentCornerRadius
         // In a margin the round follows the window's, concentric, so a page window's corner stays inside the
         // window's at a narrow margin (PageMargin.cardRadius, #366); Arc's 6 pt at Arc's 10.
         let round = edgeToEdge ? windowRound
             : CGFloat(PageMargin.cardRadius(margin: pageMargin, windowRadius: windowFullscreen ? 0 : Double(windowRound),
                                             base: Double(CraMetrics.contentCornerRadius), roundness: cornerRoundness))
         return CGFloat(CardFill.cornerRadius(edgeToEdge: edgeToEdge, roundedCorners: edgeToEdgeRoundedCorners, fullScreen: windowFullscreen,
-                                             sidebarShown: sidebarVisible, radius: Double(round)))
+                                             sidebarShown: cardHasDockedSidebar(sidebarVisible), radius: Double(round)))
     }
     /// The same for the window as it stands, 0 while a page is in full screen.
     var paneCornerRadius: CGFloat { contentFullscreen ? 0 : cardRadius(sidebarVisible: sidebarVisible) }
+
+    /// The window's corners one by one on macOS 27, nil before it, where a window has one radius (#1819).
+    var windowCorners: WindowCorners? {
+        if #available(macOS 27.0, *) { return (cornerProbe as? WindowCornerProbe)?.corners }
+        return nil
+    }
+    private var cornerProbe: NSView?
+
+    /// A card at `rect` (this view's coordinates) corner by corner, where the window's corners differ (#1819, not in
+    /// Arc; Victor 18 Dec): on macOS 27 a window by a rounded screen corner rounds that corner more, and the card's
+    /// corner in it stays concentric with it (CraCore WindowCorners.meeting), the rest as `uniform` has them. nil where
+    /// that changes nothing: up to macOS 26, a window with one radius on macOS 27, square cards and full screen, so those
+    /// draw exactly as before.
+    func cardRadii(for rect: NSRect, uniform: CGFloat) -> WindowCorners? {
+        guard uniform > 0, !contentFullscreen, !windowFullscreen, let corners = windowCorners, !corners.isUniform else { return nil }
+        let reach = PageMargin.inset(margin: pageMargin, fillsWindow: fills(sidebarVisible: sidebarVisible))
+        let radii = corners.meeting(rect, in: bounds, within: reach)
+            .map { Double(cardRadius(sidebarVisible: sidebarVisible, windowRound: CGFloat($0))) }
+        return radii == WindowCorners(uniform: Double(uniform)) ? nil : radii
+    }
     /// Edge to edge with Rounded corners (#582): the cards fill the window but keep a round, so the
     /// pages are clipped to it rather than only at the window's corners.
     var roundsFilledCards: Bool { fillsWindow && paneCornerRadius > 0 }
@@ -1536,6 +1522,7 @@ final class ShellView: NSView {
     override func layout() {
         super.layout()
         vibrancy.frame = bounds
+        if let cornerProbe, cornerProbe.frame != bounds { cornerProbe.frame = bounds }
         backdropHost.frame = bounds
         CATransaction.begin(); CATransaction.setDisableActions(true)
         backdropLayer?.frame = backdropHost.bounds
@@ -1624,56 +1611,14 @@ final class ShellView: NSView {
             + " captures=\(live.count)[\(live.map { r($0.frame) }.joined(separator: ";"))] masked=\(backdropLayer?.mask != nil ? 1 : 0)"
     }
 
-    func updateHeaderOverrideBanner(summary: BrowserHeaders.BannerSummary?, dismissed: Bool) {
-        let changed = (headerBannerSummary != summary) || (headerBannerDismissed != dismissed)
-        headerBannerSummary = summary
-        headerBannerDismissed = dismissed
-        if let summary {
-            headerBannerView.configure(with: summary)
-            headerStripView.configure(with: summary)
-        }
-        if changed {
-            needsLayout = true
-            layoutSubtreeIfNeeded()
-        }
-    }
-
     func apply(_ f: Frames) {
         if !sidebarDetached { sidebarHost.frame = f.sidebar }
         if !resizeHandle.dragging {
             resizeHandle.frame = f.handle
             resizeHandle.isHidden = f.handle.isEmpty || !sidebarResizable
         }
-        var contentFrame = f.content
-        if let _ = headerBannerSummary {
-            if !headerBannerDismissed && contentFrame.width >= 120 && contentFrame.height >= HeaderOverrideBannerView.height + 40 {
-                let bannerH = HeaderOverrideBannerView.height
-                let gap: CGFloat = contentFullscreen ? 0 : 6
-                headerBannerView.frame = NSRect(x: contentFrame.minX, y: contentFrame.maxY - bannerH, width: contentFrame.width, height: bannerH)
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                headerBannerView.layer?.cornerRadius = min(f.cornerRadius, 10)
-                CATransaction.commit()
-                headerBannerView.isHidden = false
-                headerStripView.isHidden = true
-                contentFrame.size.height = max(0, contentFrame.height - bannerH - gap)
-            } else if headerBannerDismissed && contentFrame.width >= 120 && contentFrame.height >= HeaderOverrideStripView.height + 40 {
-                let stripH = HeaderOverrideStripView.height
-                let gap: CGFloat = contentFullscreen ? 0 : 2
-                headerStripView.frame = NSRect(x: contentFrame.minX, y: contentFrame.maxY - stripH, width: contentFrame.width, height: stripH)
-                headerBannerView.isHidden = true
-                headerStripView.isHidden = false
-                contentFrame.size.height = max(0, contentFrame.height - stripH - gap)
-            } else {
-                headerBannerView.isHidden = true
-                headerStripView.isHidden = true
-            }
-        } else {
-            headerBannerView.isHidden = true
-            headerStripView.isHidden = true
-        }
+        let contentFrame = f.content
         contentContainer.frame = contentFrame
-        if hasPeekGround { peekGround.frame = contentFrame; syncPeekGroundFill(radius: f.cornerRadius) }
         if sidebarSide == .right { (window as? CraWindow)?.positionTrafficLights() }
         placeLoadingIndicator(over: contentFrame)
         cardCornerRadius = f.cornerRadius
@@ -1755,6 +1700,8 @@ final class ShellView: NSView {
             if !animatingPanes, let f = layout.frames[c.tabID] {
                 if animated { c.animator().frame = f } else if c.frame != f { c.frame = f }
             }
+            // On macOS 27 a corner by a rounded screen corner rounds more (#1819); nil up to macOS 26.
+            c.cornerRadii = cardRadii(for: contentContainer.convert(layout.frames[c.tabID] ?? c.frame, to: self), uniform: c.cornerRadius)
             // Out of sight while another pane's page is in full screen (#1111).
             let hidden = layout.hidden.contains(c.tabID)
             if c.isHidden != hidden { c.isHidden = hidden }
@@ -1777,8 +1724,9 @@ final class ShellView: NSView {
         let focus = focusedCard
         let fb = focus?.bounds ?? .zero
         let th: CGFloat = toolbarVisible ? focus?.barInset ?? CraMetrics.toolbarHeight : 0
+        let hh: CGFloat = focus?.headerBannerInset ?? 0
         let bh = focus?.bottomBarHeight ?? 0
-        let bodyH = max(0, fb.height - th - bh)
+        let bodyH = max(0, fb.height - th - hh - bh)
         let selfDock = devToolsFrontendDocked
         let showDev = devToolsVisible && hasTab && focus != nil && (selfDock || fb.width > 640)
         let devW: CGFloat = showDev && !selfDock ? min(max(320, devToolsWidth), fb.width * 0.7) : 0
@@ -1804,7 +1752,8 @@ final class ShellView: NSView {
         if showDev, selfDock, let pr = frontendPageRect { webInContainer = contentContainer.convert(pr, from: nil) }
         let wb = overlayParent === contentContainer ? webInContainer : NSRect(origin: .zero, size: webInContainer.size)
         if overlayParent === contentContainer {
-            for h in [statusHost, findHost] where contentContainer.subviews.last !== h {
+            // A find bar in its own panel (CRA_FLAGS=sidebar=window, moveFindBar) stays there.
+            for h in [statusHost, findHost] where (h.superview == nil || h.superview === contentContainer) && contentContainer.subviews.last !== h {
                 contentContainer.addSubview(h, positioned: .above, relativeTo: nil)
             }
         }
@@ -1814,7 +1763,7 @@ final class ShellView: NSView {
         let statusInContainer = statusCard.map { contentContainer.convert($0.webArea.frame, from: $0) } ?? webInContainer
         let sb = overlayParent === contentContainer ? statusInContainer : NSRect(origin: .zero, size: statusInContainer.size)
         // In the overlay panel this fills it: the panel is just this strip of the page (#346).
-        statusHost.frame = StatusBubbleStrip.frame(inPage: sb)
+        statusHost.frame = StatusBubbleStrip.frame(inPage: sb, expanded: statusExpanded)
         if findHost.superview === overlayParent {
             let size = CraMetrics.findBarSize, inset = CraMetrics.findBarInset
             findHost.isHidden = !findVisible
@@ -1867,6 +1816,17 @@ final class ShellView: NSView {
         needsLayout = true
     }
 
+    /// In the window (FloatingSidebarController.inWindow): only the find bar goes into its panel. The link preview stays over the
+    /// page in the window, where pages have lived since EmbeddedPages, so no strip of a window rides on the page for it.
+    func moveFindBar(to findBar: NSPanel) {
+        findHost.removeFromSuperview()
+        findHost.isHidden = false
+        findHost.autoresizingMask = [.width, .height]
+        findHost.frame = findBar.contentView!.bounds
+        findBar.contentView!.addSubview(findHost)
+        needsLayout = true
+    }
+
     /// Animate between sidebar states by interpolating frames.
     /// While the sidebar's width follows the fingers (a Library swipe) the pages keep their size
     /// and their cards move over them: resizing a page makes Chromium lay it out again, and once
@@ -1904,7 +1864,8 @@ final class ShellView: NSView {
             var w = f.width
             if c.tabID == focusedPaneID, devToolsVisible, !devToolsFrontendDocked, f.width > 640 { w -= min(max(320, devToolsWidth), f.width * 0.7) }
             let toolbarH = barInset(c, panes: paneCards.count, fullscreen: fullscreen)
-            let page = convert(NSRect(x: target.content.minX + f.minX, y: target.content.minY + f.minY, width: w, height: max(0, f.height - toolbarH)), to: nil)
+            let bannerH = c.headerBannerHeight(forCardSize: f.size, topBarInset: toolbarH)
+            let page = convert(NSRect(x: target.content.minX + f.minX, y: target.content.minY + f.minY + c.bottomBarHeight, width: w, height: max(0, f.height - toolbarH - bannerH - c.bottomBarHeight)), to: nil)
             webTargets[c.tabID] = page
             c.frozenWebBounds = NSRect(x: 0, y: 0, width: w, height: page.height)
             c.frozenPageInWindow = page
@@ -1920,8 +1881,10 @@ final class ShellView: NSView {
         let timing = CAMediaTimingFunction(controlPoints: Float(c.0), Float(c.1), Float(c.2), Float(c.3))
         if freeze { onAnimatePaneFrames?(webTargets, duration, timing) }
         // Real frames each display frame: a layer animation left the toolbar and page at their final size.
+        // Timed from its first drawn frame (SidebarMotion.Slide / SettleClock, #1957) so a stall before the
+        // display link's first tick doesn't skip past the 85 ms slide and snap in a frame or two.
         sidebarSlide = SidebarSlide(fromSidebar: sidebarHost.frame, toSidebar: target.sidebar, fromContent: contentContainer.frame,
-                                    toContent: target.content, start: CACurrentMediaTime(), duration: duration,
+                                    toContent: target.content, motion: SidebarMotion.Slide(started: CACurrentMediaTime(), duration: duration),
                                     visible: visible, floating: floating, fullscreen: fullscreen)
         guard duration > 0, window != nil else { return finishSidebarSlide() }
         if sidebarSlideLink == nil {
@@ -1930,15 +1893,15 @@ final class ShellView: NSView {
             sidebarSlideLink = link
         }
         // A display link stops when the window leaves the screen; the slide still ends.
-        let id = sidebarSlide!.start
+        let id = sidebarSlide!.motion.clock.started
         DispatchQueue.main.asyncAfter(deadline: .now() + duration + 0.25) { [weak self] in
-            if self?.sidebarSlide?.start == id { self?.finishSidebarSlide() }
+            if self?.sidebarSlide?.motion.clock.started == id { self?.finishSidebarSlide() }
         }
     }
 
     private struct SidebarSlide {
         let fromSidebar: NSRect, toSidebar: NSRect, fromContent: NSRect, toContent: NSRect
-        let start: CFTimeInterval, duration: TimeInterval
+        var motion: SidebarMotion.Slide
         let visible: Bool, floating: Bool, fullscreen: Bool
     }
 
@@ -1956,20 +1919,43 @@ final class ShellView: NSView {
     }
     /// The sidebar is sliding in or out (⌘S): the page area's edge is where the slide has it.
     var slidingSidebar: Bool { sidebarSlide != nil }
+
+    /// How far left (or right) of their docked spot the window's traffic lights sit while ⌘S slides the docked sidebar:
+    /// as far as the sidebar is from where it docks, so they ride in its top row (CraCore
+    /// TrafficLightLayout.windowButtonsRideSlide, GitHub #2022). 0 with no such slide.
+    var trafficLightsSlideShift: CGFloat {
+        guard let s = sidebarSlide, !sidebarDetached,
+              TrafficLightLayout.windowButtonsRideSlide(sidebarFloats: s.floating, pageFullScreen: s.fullscreen) else { return 0 }
+        let docked = s.visible ? s.toSidebar : s.fromSidebar
+        return CGFloat(TrafficLightLayout.slideShift(sidebarX: Double(sidebarHost.frame.minX), dockedX: Double(docked.minX)))
+    }
+
+    /// For the sidebar-toggle-lights scenario: the most the shown close button was off its spot in the sliding
+    /// sidebar's top row, over the frames it showed (#2022).
+    private var slideLightsLag: (max: CGFloat, frames: Int)?
+    private func sampleSlideLights() {
+        guard Self.samplesSidebarSlide, let close = window?.standardWindowButton(.closeButton), !close.isHidden,
+              close.alphaValue > 0.01 else { return }
+        let lag = abs(close.frame.minX - (sidebarHost.frame.minX + CGFloat(TrafficLightLayout.leading)))
+        let seen = slideLightsLag ?? (0, 0)
+        slideLightsLag = (max(seen.max, lag), seen.frames + 1)
+    }
     /// Each frame of the slide and its end, once the page area has moved (a Peek follows it, #402).
     var onSidebarSlideFrame: (() -> Void)?
 
     @objc private func stepSidebarSlide(_ link: CADisplayLink) {
-        guard let s = sidebarSlide else { return finishSidebarSlide() }
-        let t = link.targetTimestamp - s.start
-        guard t < s.duration else { return finishSidebarSlide() }
-        let p = SidebarMotion.progress(at: t, duration: s.duration)
+        guard var s = sidebarSlide else { return finishSidebarSlide() }
+        guard let p = s.motion.progress(atFrame: link.targetTimestamp, interval: link.duration) else {
+            return finishSidebarSlide()
+        }
+        sidebarSlide = s
         let content = SidebarSlidePage.frame(from: s.fromContent, to: s.toContent, progress: p)
         if !sidebarDetached { sidebarHost.frame = SidebarSlidePage.frame(from: s.fromSidebar, to: s.toSidebar, progress: p) }
         contentContainer.frame = content
-        if hasPeekGround { peekGround.frame = content; syncPeekGroundFill() }
         loadingIndicator.frame = loadingIndicatorFrame(over: content)
         layoutContentChildren()
+        (window as? CraWindow)?.positionTrafficLights()
+        sampleSlideLights()
         slideAlongside?(p)
         onSidebarSlideFrame?()
     }
@@ -1986,6 +1972,8 @@ final class ShellView: NSView {
         contentFullscreen = s.fullscreen
         needsLayout = true
         layoutSubtreeIfNeeded()
+        // Back at their docked spot (or, sliding out, hidden by the completion below in this same turn).
+        (window as? CraWindow)?.positionTrafficLights()
         endSlideReadout()
         onSidebarSlideFrame?()
         finishSlideCompanions()
@@ -1999,10 +1987,18 @@ final class ShellView: NSView {
     /// The completed slide's page drift, so a transition-specific readout can identify its own slide.
     private(set) var lastSidebarSlidePageDrift: Int?
 
+    private static let samplesSidebarSlide: Bool = {
+        let env = ProcessInfo.processInfo.environment
+        return env["CRA_COMMAND_FILE"] != nil || env["CRA_SLIDE_LOG"] != nil
+    }()
+
     private func startSlideReadout() {
         slideSampler?.invalidate()
-        slidingPage = SidebarSlidePage()
+        slideSampler = nil
+        slideLightsLag = nil
         lastSidebarSlidePageDrift = nil
+        guard Self.samplesSidebarSlide else { slidingPage = nil; return }
+        slidingPage = SidebarSlidePage()
         let timer = Timer(timeInterval: 1.0 / 240, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.sampleSlidingPage() }
         }
@@ -2028,6 +2024,10 @@ final class ShellView: NSView {
             CraLog.note("sidebar slide: page moved \(drift) pt over \(slide.samples) frames (near edge \(near) pt, far edge \(far) pt, \(FeatureFlags.current.sidebarSlide.rawValue))")
         }
         slidingPage = nil
+        if let lights = slideLightsLag {
+            CraLog.note("sidebar slide: lights off the sidebar's top row by \(Int(lights.max.rounded())) pt over \(lights.frames) frames")
+        }
+        slideLightsLag = nil
     }
 }
 

@@ -1,0 +1,24 @@
+# promise: #2022
+# ⌘S slides the docked sidebar in and out, and the window's traffic lights ride in its top row with the icons under
+# them, as in Arc. They faded over 85 ms at the spot where they rest while the sidebar slid, so on ⌘S they were
+# there at once, before the sidebar. Each frame of the slide the close button shown sits TrafficLightLayout.leading
+# (13 pt) into the sliding sidebar: "lights off the sidebar's top row by N pt" is the most it was off.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://open?url=${PAGE}?n=lights
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+
+# Out: the lights go with the sidebar, then hide.
+cra://action/toggleSidebar
+wait 1
+cra://debug?windowState=hidden
+expect-log window state hidden: main0 .* lightsHidden=1 lights=hidden,hidden,hidden
+# In: they come in from the window's edge with it.
+cra://action/toggleSidebar
+wait 1
+expect-log sidebar slide: lights off the sidebar's top row by [01] pt over [1-9][0-9]* frames
+reject-log sidebar slide: lights off the sidebar's top row by ([2-9]|[1-9][0-9]+) pt
+cra://debug?windowState=docked
+expect-log window state docked: main0 .* lightsHidden=0 lights=1.0,1.0,1.0 .* sidebar=left edge=left w=[0-9]+ lights=\+13

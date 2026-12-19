@@ -17,8 +17,9 @@ public enum FloatingSidebarUnderSheet {
 
     /// Whether a sheet coming up on the window sends the floating sidebar away. Arc's slides away under Quit's sheet
     /// (⌘Q, the reporter's capture on GitHub #1841) and the scrim covers the window; a question asked from the sidebar
-    /// itself (Delete Live Folder) keeps it out under the dim (#1519).
-    public static func hidesSidebar(askedFromSidebar: Bool) -> Bool { !askedFromSidebar }
+    /// itself (Delete Live Folder) keeps it out under the dim (#1519). So does a blank window with no tab, which holds the
+    /// sidebar open (`SidebarPresentation.heldOpen`): Arc's stays out there whatever the sheet (GitHub #1977, ikoshura).
+    public static func hidesSidebar(askedFromSidebar: Bool, heldOpen: Bool = false) -> Bool { !askedFromSidebar && !heldOpen }
 
     /// macOS 26's sheet underlay (NSSheetEffectDimmingView), measured on 11 Dec 2026 over flat black and 50 % grey:
     /// Dark turns them to 0.065 and 0.324, a darkening; Light to 0.476 and 0.668, a pale wash.
@@ -43,4 +44,24 @@ public enum FloatingSidebarUnderSheet {
 /// under the dim (#1519), any other sends it away (#1841).
 @MainActor public protocol SidebarAskedSheet: AnyObject {
     var askedFromSidebar: Bool { get }
+}
+
+/// The sheet a dialog is hanging on its window at this moment. AppKit posts willBeginSheet before it sets the window's
+/// attachedSheet, and the run loop's next turn came only once the sheet had slid in, so the floating sidebar waited out
+/// that whole slide before it went; Arc's goes as the sheet starts (GitHub #1841, ikoshura's captures). With this the
+/// sidebar knows at willBeginSheet which of Cra's dialogs is coming.
+@MainActor public enum SheetBeginning {
+    public private(set) static weak var current: (any SidebarAskedSheet)?
+
+    /// Runs `begin` (the dialog's beginSheet) with `sheet` as the one coming.
+    public static func hanging(_ sheet: any SidebarAskedSheet, _ begin: () -> Void) {
+        current = sheet
+        defer { current = nil }
+        begin()
+    }
+
+    /// Whether the sheet coming up was asked from the sidebar, as far as willBeginSheet can tell: the dialog being hung
+    /// says so; nil for a sheet hung some other way (an NSAlert, a save panel), which the window's attachedSheet answers a
+    /// turn later, as before.
+    public static var askedFromSidebar: Bool? { current?.askedFromSidebar }
 }

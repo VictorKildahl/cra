@@ -48,6 +48,21 @@ public enum ChromiumStartFeatures {
         notificationCenterUsable ? atStart(macOSMajor: macOSMajor) : all(macOSMajor: macOSMajor)
     }
 
+    /// Chrome's switch that posts an installed site's notifications from its own launcher in Applications ▸ Cra Apps
+    /// (the app shim), so macOS shows them under the site's icon and name, as Chrome's and Safari's web apps do, instead
+    /// of Cra's icon with the site's host under the title (GitHub #2071). Off by default in Chromium 159; Chrome turns
+    /// it on by field trial, which Cra doesn't get. The launcher asks macOS for permission under its own bundle
+    /// identifier when the site is allowed to notify in its window; until macOS has answered, and when the launcher
+    /// can't be reached, the notification falls back to Cra's own, as before.
+    public static let webAppNotifications = "AppShimNotificationAttribution"
+
+    /// What Cra hands the engine: `atStart(macOSMajor:notificationCenterUsable:)`, then installed sites' notifications
+    /// from their launchers. A launcher is a process and a bundle of its own, so whether Cra's process can use
+    /// UNUserNotificationCenter doesn't decide it.
+    public static func forEngine(macOSMajor: Int, notificationCenterUsable: Bool) -> [String] {
+        atStart(macOSMajor: macOSMajor, notificationCenterUsable: notificationCenterUsable) + [webAppNotifications]
+    }
+
     /// Whether this process can ask for UNUserNotificationCenter. macOS raises an NSInternalInconsistencyException,
     /// which ends the app, unless the main bundle is an app with an identifier it can read: Cra's Info.plist unreadable
     /// (an app copied in by another account, without read access for this one), or a Cra binary run outside its app.

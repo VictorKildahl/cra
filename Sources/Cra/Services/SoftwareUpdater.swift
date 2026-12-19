@@ -81,7 +81,7 @@ final class SoftwareUpdater: NSObject {
     @ObservationIgnored private var inactiveSince: Date?
 
     /// The last release Sparkle offered, so a staged copy of it can be found (showReady has no item).
-    @ObservationIgnored private var offeredBuild: String?
+    private(set) var offeredRelease: Release?
 
     @ObservationIgnored private lazy var prewarmer = UpdatePrewarmer(clock: app?.composition.clock ?? LiveScheduler.shared)
 
@@ -242,23 +242,30 @@ extension SoftwareUpdater {
         runningBundle = (info?["CFBundleShortVersionString"] as? String).flatMap { short in
             (info?["CFBundleVersion"] as? String).map { InstalledBundle.Version(short: short, build: $0) }
         }
-        bundleCheck = clock.every(30) { [weak self] in self?.checkInstalledBundle() }
+        bundleCheck = clock.every(30) { [weak self] in
+            guard NSApp.isActive else { return }
+            self?.checkInstalledBundle()
+        }
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkInstalledBundle() }
         }
     }
 
-    /// Reads Cra.app's Info.plist on disk: every 30 s, when Cra comes forward, and at once when a page's
-    /// process ended (PerfCEF): one that can't start is how a replaced bundle shows itself first.
+    /// Reads Cra.app's Info.plist on disk: every 30 s while active, when Cra comes forward, and at once when a page's
+    /// process ended (PerfEngine): one that can't start is how a replaced bundle shows itself first.
     func checkInstalledBundle() {
         guard let runningBundle else { return }
         let plist = Bundle.main.bundleURL.appendingPathComponent("Contents/Info.plist")
-        let onDisk = (try? Data(contentsOf: plist)).flatMap(InstalledBundle.Version.init(infoPlist:))
-        let version = InstalledBundle.replacement(running: runningBundle, onDisk: onDisk)
-        guard version != replacedBy else { return }
-        replacedBy = version
-        if let version {
-            CraLog.note("updater: Cra.app on disk is \(version) (\(onDisk?.build ?? "")), not this copy; restart offered")
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let onDisk = (try? Data(contentsOf: plist)).flatMap(InstalledBundle.Version.init(infoPlist:))
+            let version = InstalledBundle.replacement(running: runningBundle, onDisk: onDisk)
+            DispatchQueue.main.async {
+                guard let self, version != self.replacedBy else { return }
+                self.replacedBy = version
+                if let version {
+                    CraLog.note("updater: Cra.app on disk is \(version) (\(onDisk?.build ?? "")), not this copy; restart offered")
+                }
+            }
         }
     }
 
@@ -404,6 +411,29 @@ extension SoftwareUpdater {
     /// clicked the way a person's click arrives (an event through the window, so through SwiftUI's button), and once
     /// "Downloads in progress" asks, `button` clicked the same way. Logs the window the question hangs from and
     /// whether the answer got through (X, 17 Nov 2026: over the updater window neither button answered).
+    /// `cra://debug?updaterOffer=<label>&phase=offer|checking`: the updater window offering a release whose appcast
+    /// carries its notes (no request leaves the Mac), or checking, then "updater window <label>: <w>x<h> <phase>"
+    /// once SwiftUI has sized it, and the window closed. The offer has Arc's changelog column beside the
+    /// controls; every other state stays the 270 pt column (#1890).
+    func debugUpdaterWindow(label: String, offer: Bool) {
+        if offer {
+            var release = Release(version: "9.9.9", build: "999999999999")
+            release.notesHTML = "<ul><li>One change</li><li>Another change</li></ul>"
+            offeredRelease = release
+            phase = .found(release, downloaded: false)
+        } else {
+            phase = .checking
+        }
+        showWindow()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, let w = window?.window else { CraLog.note("updater window \(label): none"); return }
+            CraLog.note("updater window \(label): \(Int(w.frame.width))x\(Int(w.frame.height)) \(offer ? "offer" : "checking")")
+            phase = .idle
+            offeredRelease = nil
+            window?.close()
+        }
+    }
+
     func debugRelaunchClick(answer: String) {
         let label = "updater relaunch \(answer)"
         phase = .readyToInstall
@@ -534,7 +564,7 @@ extension SoftwareUpdater: SPUUserDriver {
         cancellation = nil
         choiceReply = reply
         let release = Release(appcastItem)
-        offeredBuild = release.build
+        offeredRelease = release
         phase = .found(release, downloaded: state.stage != .notDownloaded)
         if state.userInitiated {
             showWindow()
@@ -548,6 +578,8 @@ extension SoftwareUpdater: SPUUserDriver {
         let html = String(data: downloadData.data, encoding: .utf8)
         if case .found(var r, let downloaded) = phase, let html {
             r.notesHTML = html
+            offeredRelease = r
+            if foundRelease?.build == r.build { foundRelease = r }
             phase = .found(r, downloaded: downloaded)
         }
     }
@@ -596,7 +628,7 @@ extension SoftwareUpdater: SPUUserDriver {
     func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) {
         choiceReply = reply
         phase = .readyToInstall
-        if let build = offeredBuild ?? readyRelease?.build { prewarmer.staged(build: build) }
+        if let build = offeredRelease?.build ?? readyRelease?.build { prewarmer.staged(build: build) }
     }
 
     func showInstallingUpdate(withApplicationTerminated applicationTerminated: Bool,

@@ -225,7 +225,9 @@ final class SidebarCreationMenuController {
     }
 }
 
-private final class SidebarCreationMenuWindow: NSWindow, CAAnimationDelegate {
+/// The + menu's window, and the Arc menus SidebarCreationMenuController presents: a floating sidebar stays out while one
+/// hangs from it (#1981).
+final class SidebarCreationMenuWindow: NSWindow, CAAnimationDelegate {
     private var isDismissing = false
 
     override var canBecomeKey: Bool { !isDismissing }

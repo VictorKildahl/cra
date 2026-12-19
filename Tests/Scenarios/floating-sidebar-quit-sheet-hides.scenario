@@ -15,7 +15,7 @@ cra://debug?floatingSidebar=state:before
 expect-log floating sidebar before: out$
 cra://debug?dialogLook=quit&hold=1
 wait 2
-expect-log floating sidebar sheet: away$
+expect-log floating sidebar sheet: away after=([0-9]|[1-4][0-9])ms$
 cra://debug?floatingSidebar=state:quit
 expect-log floating sidebar quit: in$
 cra://debug?answerDialog=Cancel

@@ -1,0 +1,4 @@
+#1103  Packages/CraCore/Tests/CraCoreTests/LinkHandlerSitesTests.swift::allowedSitesComeFirstEmailFirstTheDefaultFirst  4da7d782a0b4
+#1103  Packages/CraCore/Tests/CraCoreTests/LinkHandlerSitesTests.swift::eachKindOfLinkHasItsWords  ff2bee038ebd
+#1103  Packages/CraCore/Tests/CraCoreTests/LinkHandlerSitesTests.swift::rowsFromTheEngineReadAsSites  d38b2cbd3fe1
+#1103  Tests/Scenarios/link-handler-sites.scenario  62b1864429ee

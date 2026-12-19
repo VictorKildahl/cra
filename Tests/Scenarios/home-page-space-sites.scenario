@@ -1,0 +1,36 @@
+# promise: #1920
+# Sites for This Space Only in the home page's menu (#1920, not in Arc): ticked, the space keeps a row of sites of its own,
+# starting as a copy of the row it showed; sites added there show only in that space, and the other spaces keep the shared
+# row. Unticked, the space shows the shared row again.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"searchSuggestions":false,"newTabOpens":"homePage","homePage":{"sites":true,"pinnedSites":[{"host":"mail.example","url":"https://mail.example/","title":"Mail"}]}}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Work","emoji":"\ud83d\udcbc","theme":{"colors":["#2E8B57","#2E8B57"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#2E8B57","solid":true,"key":["#2E8B57"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Home","emoji":"\ud83c\udfe0","theme":{"colors":["#3B6FD4","#3B6FD4"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#3B6FD4","solid":true,"key":["#3B6FD4"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://debug?windowSize=1280x800
+wait 2
+cra://debug?homePageSites=start
+expect-log home page sites start: tiles=mail\.example own=0 shared=mail\.example$
+cra://debug?homePageMenu=Sites%20for%20This%20Space%20Only
+expect-log home page menu Sites for This Space Only: pressed
+cra://debug?homePageSites=own
+expect-log home page sites own: tiles=mail\.example own=1 shared=mail\.example$
+cra://debug?homePageAddSite=docs.example&name=Docs
+wait 1
+cra://debug?homePageSites=added
+expect-log home page sites added: tiles=mail\.example,docs\.example own=1 shared=mail\.example$
+# The other space keeps the shared row, and what it adds goes there.
+cra://action/nextSpace
+wait 2
+cra://debug?homePageSites=other
+expect-log home page sites other: tiles=mail\.example own=0 shared=mail\.example$
+cra://debug?homePageAddSite=news.example&name=News
+wait 1
+cra://debug?homePageSites=other-added
+expect-log home page sites other-added: tiles=mail\.example,news\.example own=0 shared=mail\.example,news\.example$
+cra://action/previousSpace
+wait 2
+cra://debug?homePageSites=back
+expect-log home page sites back: tiles=mail\.example,docs\.example own=1 shared=mail\.example,news\.example$
+# Unticked: the shared row again.
+cra://debug?homePageMenu=Sites%20for%20This%20Space%20Only
+cra://debug?homePageSites=shared-again
+expect-log home page sites shared-again: tiles=mail\.example,news\.example own=0 shared=mail\.example,news\.example$

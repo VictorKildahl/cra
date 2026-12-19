@@ -173,10 +173,61 @@ public enum LinkPreview {
         return RGB(m + o.0 * chroma, m + o.1 * chroma, m + o.2 * chroma)
     }
 
+    /// How long the pointer stays on one link before the preview grows to show the whole address, which it cuts in the
+    /// middle until then (`StatusBubbleStrip.maxWidth`). Arc 1.177 (17 Dec 2026, a 120 fps recording): a capsule ~400 pt
+    /// wide with a long download link's address cut in the middle turned ~597 pt wide with the whole address 0.94 s
+    /// after it showed, at once, with no animation. One sample, rounded to a second.
+    public static let expandDelay: TimeInterval = 1.0
+
     /// A site's address, http or https with a host: what the preview names, and the only link a frame's ⇧-click on Safari's
     /// engine asks a Peek for (PeekTrigger.webKitAsks).
     static func isWebAddress(_ status: String) -> Bool {
         guard let url = URL(string: status), let scheme = url.scheme?.lowercased(), url.host?.isEmpty == false else { return false }
         return scheme == "http" || scheme == "https"
+    }
+}
+
+/// Whether the link preview shows the whole address (`LinkPreview.expandDelay`): once the pointer has stayed on one link
+/// that long, and only an address the preview cuts short; one that fits stays as it is, its strip as narrow. Another
+/// link cuts the address short again and starts the wait over; the same link reported again changes nothing. Off the
+/// links the wait ends, but the preview stays as it is while it waits to go and fades out (LinkPreviewFade, #1811), so a
+/// whole address doesn't shrink as it fades; back on that link in time, it is still whole. Once gone, it starts over.
+public struct LinkPreviewExpansion: Equatable, Sendable {
+    public private(set) var link = ""
+    public private(set) var expanded = false
+    /// A wait for `link` is running: the pointer has been on it since, the address cut short.
+    public private(set) var waiting = false
+
+    public init() {}
+
+    /// The page reported the link under the pointer, "" for none. Returns whether a wait for expanding starts.
+    public mutating func linkChanged(to new: String) -> Bool {
+        guard !new.isEmpty else {
+            waiting = false
+            return false
+        }
+        if new != link {
+            link = new
+            expanded = false
+        }
+        waiting = !expanded
+        return waiting
+    }
+
+    /// The preview has gone off screen: the next link shows cut short first, the same one too.
+    public mutating func gone() {
+        link = ""
+        expanded = false
+        waiting = false
+    }
+
+    /// The wait that started for `waited` ended: whether the preview grows now, which it does only while the pointer is
+    /// still on that link and the preview `cut` its text short.
+    public mutating func waitEnded(for waited: String, cut: Bool) -> Bool {
+        guard waiting, waited == link else { return false }
+        waiting = false
+        guard cut else { return false }
+        expanded = true
+        return true
     }
 }

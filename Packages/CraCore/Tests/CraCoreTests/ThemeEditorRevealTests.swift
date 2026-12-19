@@ -111,4 +111,28 @@ struct ThemeEditorDismissalTests {
         }
         #expect((firstNearTransparent ?? 0) > 0.58)
     }
+
+    /// From a Spaces page card the editor stands flush with the card's right edge, as Arc's, also past the window's
+    /// edge; but a card near the screen's right edge put the editor past the screen's, its pad and swatches out of
+    /// reach (#1984). It then stands against the card's left edge instead, so the card it colours stays in sight, and
+    /// where neither side has room it is kept on the screen.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1984"))
+    func besideACardItStaysOnTheScreen() {
+        func x(_ minX: CGFloat, _ maxX: CGFloat, screen: ClosedRange<CGFloat> = 0...1920) -> CGFloat {
+            ThemeEditorPlacement.besideCard(cardMinX: minX, cardMaxX: maxX, panelWidth: 382, side: 13.5,
+                                            screenMinX: screen.lowerBound, screenMaxX: screen.upperBound)
+        }
+        // Room on the right: flush with the card's right edge, as before (Arc's Games card at 1339 in a window ending at 1491).
+        #expect(x(1100, 1339) == 1339)
+        // Exactly room: the card's right edge on the screen's, the shadow's margin past it.
+        #expect(x(1300, 1551.5) == 1551.5)
+        // The reporter's last card (1460–1700 on a 1920 pt screen): its editor ran to 2082. Now it stands to the card's left.
+        #expect(x(1460, 1700) == 1078)
+        // On a screen to the left of the main one, the same.
+        #expect(x(-460, -220, screen: -1920...0) == -842)
+        // No room on either side (a narrow screen): kept on it, its card's right edge on the screen's.
+        #expect(x(300, 540, screen: 0...800) == 431.5)
+        // A screen narrower than the editor: its left edge stays on it.
+        #expect(x(50, 250, screen: 0...300) == -13.5)
+    }
 }

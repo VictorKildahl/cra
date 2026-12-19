@@ -1,0 +1,98 @@
+# New Window (⌘N) and New Incognito Window (⇧⌘N) from a video in full screen go full screen on a Space of their own,
+# straight in, as from a window the person put in full screen (#528, #1318), and closing them takes that Space with
+# them. A video's full screen didn't count: on Chrome's engine it takes the window into full screen without saving it,
+# and on Safari's engine the video is full screen in WebKit's own window. The new window showed windowed over the video,
+# macOS 27 then moved it to a black full-screen Space of its own by itself, and that Space stayed in Mission Control
+# once the window closed (#1843). It takes over Spaces, so it runs only with CRA_SCENARIO_SCREEN=1 (CI).
+# promise: #1843
+requires screen
+# Cra has to come to the front to have a key window; a page only takes focus in a key window.
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/sound-video.html?n=video
+expect-log GET /sound-video.html\?n=video
+wait 2
+cra://debug?activate=1
+wait 1
+
+# Chrome's engine: the video takes the window into full screen.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.documentElement.requestFullscreen().then(()=>'entered')","awaitPromise":true,"userGesture":true}
+expect-log "value":"entered"
+wait 3
+cra://debug?windowState=video
+expect-log window state video: main0 fullscreen=1
+cra://debug?fullScreenSpaces=start&baseline=1
+expect-log full screen spaces start: extra=0 windows=1 browser=1
+
+cra://action/newWindow
+expect-log full screen ask: entering before the window shows
+wait 4
+reject-log full screen: window shown windowed
+cra://debug?windowState=new
+expect-log window state new: main1 fullscreen=1 visible=1 onSpace=1
+expect-log full screen: in, window [0-9]+x[0-9]+ on a [0-9]+x[0-9]+ screen \(fills it\)
+reject-log full screen: in, .*doesn't fill it
+cra://dismiss
+cra://debug?fullScreenSpaces=new
+expect-log full screen spaces new: extra=1 windows=2 browser=2
+cra://action/closeWindow
+wait 4
+cra://debug?fullScreenSpaces=new-closed
+expect-log full screen spaces new-closed: extra=0 windows=1 browser=1
+
+cra://debug?activate=1
+wait 1
+cra://action/newIncognitoWindow
+wait 4
+cra://debug?windowState=incognito
+expect-log window state incognito: main1 fullscreen=1 visible=1 onSpace=1
+cra://action/closeWindow
+wait 4
+cra://debug?fullScreenSpaces=incognito-closed
+expect-log full screen spaces incognito-closed: extra=0 windows=1 browser=1
+
+# The video leaves full screen: the window is windowed again, and ⌘N opens a windowed window.
+cra://debug?activate=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.exitFullscreen().then(()=>'left')","awaitPromise":true}
+expect-log "value":"left"
+wait 3
+cra://debug?windowState=out
+expect-log window state out: main0 fullscreen=0
+cra://action/newWindow
+wait 3
+cra://dismiss
+cra://debug?windowState=windowed
+expect-log window state windowed: main1 fullscreen=0 visible=1 onSpace=1
+cra://action/closeWindow
+wait 2
+
+# Safari's engine: the video is full screen in WebKit's own window, and the browser window isn't.
+cra://debug?activate=1
+wait 1
+cra://open?url=${WEBKIT}/media.html?n=webkit
+expect-log loaded localhost \(HTTP 200\)
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(document.getElementById('player').requestFullscreen(),'enter webkit')"}
+wait 4
+cra://debug?fullScreenSpaces=webkit&baseline=1
+expect-log full screen spaces webkit: extra=0
+cra://action/newIncognitoWindow
+expect-log full screen ask: entering before the window shows
+wait 4
+cra://debug?windowState=webkit-new
+expect-log window state webkit-new: main1 fullscreen=1 visible=1 onSpace=1
+cra://debug?fullScreenSpaces=webkit-new
+expect-log full screen spaces webkit-new: extra=1
+cra://action/closeWindow
+wait 4
+cra://debug?fullScreenSpaces=webkit-closed
+expect-log full screen spaces webkit-closed: extra=0
+cra://debug?activate=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(document.exitFullscreen(),'leave webkit')"}
+wait 4
+reject-log fault:

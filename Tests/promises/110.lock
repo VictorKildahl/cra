@@ -1,0 +1,5 @@
+#110   Packages/CraCore/Tests/CraCoreTests/SecureDNSTests.swift::aTemplateWithoutAHostIsNamedButNotShown  756f41421548
+#110   Packages/CraCore/Tests/CraCoreTests/SecureDNSTests.swift::customTemplatesKeepOnlyTheirHost  fd28b95e0a33
+#110   Packages/CraCore/Tests/CraCoreTests/SecureDNSTests.swift::line  fe1dcfb4701b
+#110   Packages/CraCore/Tests/CraCoreTests/SecureDNSTests.swift::severalTemplatesAreOneServerEach  dc2fe791c93f
+#110   Tests/Scenarios/secure-dns-default.scenario  1042904fb8ce

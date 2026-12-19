@@ -1,0 +1,3 @@
+#1926  Packages/CraCore/Tests/CraCoreTests/MobileDuoSheetAndCardsTests.swift::aCardOnTheOpenDuoHasThePagesShape  112488ef13e9
+#1926  Packages/CraCore/Tests/CraCoreTests/MobileDuoSheetAndCardsTests.swift::theSuggestionsKeepClearOfTheStatusColumn  515c1c8c2b63
+#1926  iOS/CraUITests/SideRailTests.swift::testTheSearchSheetsSuggestionsKeepClearOfTheColumn  f164ba7cafba

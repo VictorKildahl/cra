@@ -219,4 +219,32 @@ import Testing
         let standard = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
         #expect(standard.customBlocklists.isEmpty)
     }
+
+    @Test func hostGateExpressionMatchesTableShape() throws {
+        let gate = "G"
+        var targeted = ScriptletTable()
+        targeted.add(lines: [
+            "youtube.com##+js(json-prune, adSlots)",
+            "sub.parent.example##+js(json-prune, adSlots)",
+            "foo.*##+js(json-prune, adSlots)",
+        ], trusted: false)
+        let expr = try #require(ScriptletTable.hostGateExpression(for: targeted.json(paused: []), gate: gate))
+        #expect(expr == #"G(["sub.parent.example","youtube.com"],["foo"])"#)
+
+        var twentyFour = ScriptletTable()
+        twentyFour.add(lines: (1...24).map { "s\($0).example##+js(json-prune, adSlots)" }, trusted: false)
+        #expect(ScriptletTable.hostGateExpression(for: twentyFour.json(paused: []), gate: gate) != nil)
+
+        var twentyFive = twentyFour
+        twentyFive.add(lines: ["s25.example##+js(json-prune, adSlots)"], trusted: false)
+        #expect(ScriptletTable.hostGateExpression(for: twentyFive.json(paused: []), gate: gate) == nil)
+
+        var global = targeted
+        global.add(lines: ["##+js(json-prune, adSlots)"], trusted: false)
+        #expect(ScriptletTable.hostGateExpression(for: global.json(paused: []), gate: gate) == nil)
+
+        #expect(ScriptletTable.hostGateExpression(for: #"{"h":"\n"}"#, gate: gate) == "false")
+        #expect(ScriptletTable.hostGateExpression(for: targeted.json(paused: []), gate: "  ") == nil)
+        #expect(ScriptletTable.hostGateExpression(for: "{}", gate: gate) == nil)
+    }
 }

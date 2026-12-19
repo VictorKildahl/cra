@@ -75,6 +75,8 @@ final class SiteControlCenterView: NSView {
     /// The tiles by extension ID, whose icons follow the extensions' own changes in place.
     private var extensionTiles: [String: SiteExtensionTile] = [:]
     var debugColours: String { colors.debugDescription }
+    /// The page the popover is for (a Peek's in the field, #1891), for cra.log.
+    var debugURL: String { url }
 
     init(url: String, secure: Bool, dark: Bool, themeColor: String? = nil, profile: String, incognito: Bool = false, tab: UUID?, protectedMedia: String? = nil,
          safariEngine: SafariEngineRow? = nil, actions: SiteControlCenterActions, store: SidebarStore) {
@@ -1058,6 +1060,9 @@ final class BlockMenuItem: NSMenuItem {
 @MainActor
 final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
     private var popover: NSPopover?
+    /// Esc closes the popover wherever the keyboard is, as Arc's (#1938): with the floating sidebar's panel key it went
+    /// to the panel, which closed the browser window.
+    private var escapeMonitor: Any?
     /// When the mouse-down that closed the popover from outside happened (event time).
     private var closingClick: TimeInterval?
 
@@ -1119,6 +1124,14 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
         p.contentViewController = host
         popover = p
         p.show(relativeTo: rect, of: view, preferredEdge: .minY)
+        if let m = escapeMonitor { NSEvent.removeMonitor(m) }
+        escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            MainActor.assumeIsolated {
+                guard event.keyCode == 53, let self, self.picker == nil, self.isShown else { return event }
+                self.close()
+                return nil
+            }
+        }
         onShown(true)
         showPicked()
         if letGoBeforeShown { letGo() }
@@ -1214,6 +1227,7 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
         }
         walk(root)
         CraLog.note("site controls: actions=\(actions.joined(separator: "|")) boosts=\(rows.joined(separator: "|"))")
+        CraLog.note("site controls page \(label): \((root as? SiteControlCenterView)?.debugURL ?? "none")")
         // Each action button's scale and its fill after it (#1215: Arc's grow a little under the pointer).
         var scales: [String] = []
         func scalesOf(_ v: NSView) {
@@ -1334,6 +1348,8 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
     func popoverDidClose(_ notification: Notification) {
         guard (notification.object as? NSPopover) === popover else { return }
         popover = nil
+        if let m = escapeMonitor { NSEvent.removeMonitor(m) }
+        escapeMonitor = nil
         onShown(false)
         if !replacing { endPicking() }
     }

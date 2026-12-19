@@ -1,0 +1,10 @@
+# The updater window offering a release shows its notes in a second column beside the download controls, as
+# Arc's "New Version Available" does (Arc 0.101 Check for Updates, TidBITS May 2023). Checking, and every other
+# state, keeps the 270 pt column measured on Arc 1.170 (#1890). The notes come from the appcast here, so no
+# request leaves the Mac.
+cra://debug?updaterOffer=checking&phase=checking
+wait 2
+expect-log updater window checking: 270x[0-9]+ checking$
+cra://debug?updaterOffer=offer&phase=offer
+wait 2
+expect-log updater window offer: (6[5-9][0-9]|7[0-4][0-9])x[0-9]+ offer$

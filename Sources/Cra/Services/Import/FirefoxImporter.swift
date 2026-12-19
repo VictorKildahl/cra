@@ -168,6 +168,15 @@ enum FirefoxImporter {
                 db.rows(ImportedVisitHistory.firefoxQuery).compactMap(ImportedTypedHistory.firefoxRow))
     }
 
+    /// Every page visited in the default profile, from a copy of its places.sqlite, into `file` (WholeHistoryImport, #1726).
+    static func copyWholeHistory(root: URL, to file: URL) -> Bool {
+        guard let profile = defaultProfile(root: root),
+              let db = SQLiteSnapshot(copying: profile.appendingPathComponent("places.sqlite")),
+              db.columns(of: "moz_places").isSuperset(of: ["id", "url", "title", "visit_count", "hidden", "last_visit_date"]),
+              db.columns(of: "moz_historyvisits").isSuperset(of: ["place_id", "visit_type"]) else { return false }
+        return db.copy(into: file, WholeHistoryImport.copyFirefox(into:))
+    }
+
     static func topSites(root: URL, limit: Int) -> [TopSite] {
         guard let profile = defaultProfile(root: root),
               let db = SQLiteSnapshot(copying: profile.appendingPathComponent("places.sqlite")) else { return [] }

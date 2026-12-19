@@ -171,3 +171,33 @@ struct DrawnShadowLookTests {
         #expect(center.width > 0 && center.width < 0.01 && center.height > 0 && center.height < 0.01)
     }
 }
+
+/// A window without the system's shadow draws the light line macOS draws inside the edge with it (#1881).
+struct WindowRimTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1881"))
+    func aWindowWithoutTheSystemShadowDrawsTheLine() {
+        #expect(WindowRim.drawn(kind: .drawn, fullScreen: false))
+        #expect(WindowRim.drawn(kind: .none, fullScreen: false))
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1881"))
+    func theSystemShadowAndFullScreenBringNone() {
+        // The system's shadow brings its own line: a second one would show twice as bright.
+        #expect(!WindowRim.drawn(kind: .system, fullScreen: false))
+        #expect(!WindowRim.drawn(kind: .none, fullScreen: true))
+        #expect(!WindowRim.drawn(kind: .drawn, fullScreen: true))
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1881"))
+    func theLineIsTheSystems() {
+        // Measured at 2x on macOS 26: 67 over a body of 20 (Dark, key), 62 over 20 (Dark, not key), 237 over 235 (Light).
+        #expect(WindowRim.look(dark: true, active: true) == WindowRim(white: 0.2, width: 1))
+        #expect(WindowRim.look(dark: true, active: false) == WindowRim(white: 0.18, width: 1))
+        #expect(WindowRim.look(dark: false, active: true) == WindowRim(white: 0.1, width: 0.5))
+        #expect(WindowRim.look(dark: false, active: false) == WindowRim(white: 0.1, width: 0.5))
+        for (dark, body, edge) in [(true, 20.0, 67.0), (false, 235.0, 237.0)] {
+            let rim = WindowRim.look(dark: dark, active: true)
+            #expect(abs(body + rim.white * (255 - body) - edge) < 1.5)
+        }
+    }
+}

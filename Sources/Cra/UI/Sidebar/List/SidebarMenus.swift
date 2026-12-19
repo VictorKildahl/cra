@@ -40,9 +40,10 @@ enum SidebarMenus {
         return sub
     }
 
+    /// The Mac's clipboard, or with CRA_TEST_PASTEBOARD the test copy's own (AppDelegate.pasteboard).
     private static func copy(_ string: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(string, forType: .string)
+        AppDelegate.pasteboard.clearContents()
+        AppDelegate.pasteboard.setString(string, forType: .string)
     }
 
     /// UserDefaults key: "Never show me this again." was ticked on the share warning.
@@ -156,7 +157,7 @@ enum SidebarMenus {
         // Arc's Share on an easel copied an arc.net link; Cra's carries the easel after its # (EaselShare).
         if let easel = Easel.id(fromURL: tab.url) {
             let toast = list.actions.showToast
-            add(menu, "Share Easel…") { EaselShare.share(easel, over: list.window, toast: toast) }
+            add(menu, "Share Easel…") { EaselShare.share(easel, over: list.sheetWindow, toast: toast) }
         }
         menu.addItem(.separator())
         changeIconItems(menu, id, custom: tab.customIconKey, list: list)
@@ -260,10 +261,21 @@ enum SidebarMenus {
 
     /// Move to Container ▸ (#1535, not in Arc; Firefox's and Ardia's tab containers): No Container, then each container with
     /// its colour, ✓ on the tab's, then New Container. The page loads again in the container's own cookies and storage.
-    /// Only in a space on Default: a space on a profile has none, as in Arc (Discussion #1749), and incognito none either.
+    /// Only in a space on Default (Discussion #1749): in a space on a profile it is dimmed with the reason under it
+    /// (SpaceContainerRule.menuRow), and incognito has none.
     private static func containerItems(_ menu: NSMenu, _ ids: [UUID], list: SpaceListView) {
         let store = list.store
-        guard ids.contains(where: { store.offersContainers(item: $0) }) else { return }
+        let rows = ids.map { store.containerMenuRow(item: $0) }
+        guard !rows.contains(.offered) else { return offeredContainerItems(menu, ids, list: list) }
+        guard case .dimmed(let reason)? = rows.first(where: { $0 != .hidden }) else { return }
+        let item = add(menu, "Move to Container", enabled: false) {}
+        item.action = nil
+        item.toolTip = reason
+        if #available(macOS 14.4, *) { item.subtitle = reason }
+    }
+
+    private static func offeredContainerItems(_ menu: NSMenu, _ ids: [UUID], list: SpaceListView) {
+        let store = list.store
         let sub = submenu(menu, "Move to Container")
         let own = ids.first.flatMap { store.container(ofItem: $0)?.id }
         let offered = store.containersForMenu
@@ -332,12 +344,15 @@ enum SidebarMenus {
         let store = list.store, ui = list.ui, actions = list.actions
         let menu = menu()
         let tabs = ids.compactMap { id in store.item(id)?.tab.map { (id, $0) } }
+        let folders = ids.filter { store.item($0)?.isFolder == true }
+        // Copy Links and Share take a picked folder's tabs too (#1972).
+        let links = ids.flatMap { id in store.item(id)?.isFolder == true ? store.tabs(under: id).compactMap(\.tab) : store.item(id)?.tab.map { [$0] } ?? [] }
         let picks = PickedTabsMenu.Picks(count: ids.count, anyEasel: tabs.contains { Easel.id(fromURL: $0.1.url) != nil },
                                          clickedInToday: !store.isPinned(clicked),
                                          allMuted: !tabs.isEmpty && tabs.allSatisfy { $0.1.muted },
                                          anySound: tabs.contains { $0.1.muted || ui.audibleTabIDs.contains($0.0) },
                                          anyInSplit: ids.contains { store.splitContaining($0) != nil },
-                                         paneLimit: store.splitPaneLimit, cards: store.settings.folderCards)
+                                         paneLimit: store.splitPaneLimit, cards: store.settings.folderCards, anyFolder: !folders.isEmpty)
         for (i, section) in PickedTabsMenu.shown(for: picks).enumerated() {
             if i > 0 { menu.addItem(.separator()) }
             for row in section {
@@ -345,17 +360,17 @@ enum SidebarMenus {
                 switch row {
                 case "copyLinks":
                     // What ⇧⌘C copies with tabs picked (#322): each link without trackers, one per line.
-                    add(menu, title) {
-                        copy(CleanURL.links(tabs.map { $0.1.url }))
+                    add(menu, title, enabled: !links.isEmpty) {
+                        copy(CleanURL.links(links.map(\.url)))
                         actions.showToast("Copied item links")
                     }
                 case "share":
                     // Arc's Share N Items… copied an arc.net folder link ("Copied Folder URL"); Cra's link
                     // carries the picks after its #, as Share Folder… does (FolderShareLink, #357).
-                    let link = FolderShareLink.url(for: FolderShareLink.picked(ids.compactMap(store.item)))
+                    let link = FolderShareLink.url(for: FolderShareLink.picked(ids.compactMap(store.item)) { store.children(of: $0) })
                     add(menu, title, enabled: link != nil) {
                         guard let link else { return }
-                        confirmShare(over: list.window) {
+                        confirmShare(over: list.sheetWindow) {
                             copy(link)
                             actions.showToast("Copied Folder URL")
                         }
@@ -402,11 +417,14 @@ enum SidebarMenus {
                     }
                 case "archive":
                     // Arc archives every pick, pinned ones too, without asking; a Today tab goes as ⌘W does, and on cards
-                    // takes a group whose last tab it is, as ⌘W over the picks does.
+                    // takes a group whose last tab it is, as ⌘W over the picks does. With folders picked it is Delete: each
+                    // folder goes as its Delete Folder does, its tabs archived (#1972).
                     add(menu, title) {
                         let open = store.selectedTabID(window: ui.windowID)
                         let cards = store.settings.folderCards
-                        for id in ids.filter({ $0 != open }) + ids.filter({ $0 == open }) {
+                        for id in folders { store.deleteFolder(id) }
+                        let tabIDs = ids.filter { !folders.contains($0) && store.item($0) != nil }
+                        for id in tabIDs.filter({ $0 != open }) + tabIDs.filter({ $0 == open }) {
                             if store.isPinned(id) {
                                 store.archiveTab(id, reason: .manual)
                             } else if cards {
@@ -472,7 +490,7 @@ enum SidebarMenus {
         let kind = TabGroupEdits.containerName(cards: cards)
         add(menu, TabGroupEdits.shareRow(cards: cards), enabled: link != nil) {
             guard let link else { return }
-            confirmShare(over: list.window, kind: kind) {
+            confirmShare(over: list.sheetWindow, kind: kind) {
                 copy(link)
                 toast("Copied \(kind) URL")
             }
@@ -496,6 +514,10 @@ enum SidebarMenus {
         iconColor(menu, item, list: list)
         menu.addItem(.separator())
         shareFolderItem(menu, item, list: list)
+        // Arc 1.174's Duplicate, right before Move to: the folder and everything in it, below it, as a group's Duplicate
+        // makes it (TabGroupEdits.duplicate, #2081).
+        let favicons = list.favicons
+        add(menu, "Duplicate") { store.duplicateGroup(id, window: ui.windowID, copyIcon: favicons.copyCustomIcon) }
         moveToItems(menu, [id], list: list)
         menu.addItem(.separator())
         // Arc's Delete Folder; on cards the group's menu ends in Close or Delete instead (TabGroupEdits.removeRow).
@@ -603,11 +625,13 @@ enum SidebarMenus {
         iconColor(menu, item, list: list)
         add(menu, "Rename…") { ui.renamingID = id }
         add(menu, "Copy All Links as Markdown", enabled: !item.children.isEmpty) {
-            let lines = store.tabs(under: id).compactMap { c in c.tab.map { "- [\(c.displayTitle)](\($0.liveItemURL ?? $0.url))" } }
+            let lines = store.tabs(under: id).compactMap { c in
+                c.tab.map { "- " + CleanURL.markdown(title: c.displayTitle, url: $0.liveItemURL ?? $0.url) }
+            }
             copy(lines.joined(separator: "\n"))
         }
         menu.addItem(.separator())
-        let window = list.window
+        let window = list.sheetWindow
         add(menu, "Delete Live Folder") { confirmDeleteLiveFolder(item, store: store, in: window) }
         return menu
     }
@@ -781,8 +805,10 @@ enum SidebarMenus {
             store.setMuted(id, !tab.muted)
             actions.performAction("muteTab:\(id)")
         }
-        add(menu, "Copy Link") { copy(tab.url) }
-        add(menu, "Copy link as Markdown") { copy("[\(store.item(id)?.displayTitle ?? tab.savedTitle)](\(tab.url))") }
+        add(menu, "Copy Link") { copy(CleanURL.withoutTrackers(tab.url)) }
+        add(menu, "Copy link as Markdown") {
+            copy(CleanURL.markdown(title: store.item(id)?.displayTitle ?? tab.savedTitle, url: tab.url))
+        }
         menu.addItem(.separator())
         add(menu, "Archive Item") { store.archiveTab(id, reason: .manual) }
     }

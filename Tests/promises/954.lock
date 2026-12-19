@@ -1,0 +1,3 @@
+#954   Packages/CraCore/Tests/CraCoreTests/BlankWindowTests.swift::aBlankWindowTakesTheProfileOfTheSpaceItCameFrom  089fc749b5ae
+#954   Tests/Scenarios/blank-window-profile.scenario  3955690f9049
+#954   Tests/StoreTests.swift::blankWindowKeepsItsSpacesProfile  2c02bf68b38b

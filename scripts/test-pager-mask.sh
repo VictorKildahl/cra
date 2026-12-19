@@ -1,6 +1,6 @@
 #!/bin/bash
 # The mask over the sidebar's space pages on real Core Animation layers: its size follows the column at once, its
-# downloads fade eases (#679). No CEF or window.
+# downloads fade eases (#679). No Chromium or window.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-pager-mask.XXXXXX")"

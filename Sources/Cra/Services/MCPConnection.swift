@@ -48,18 +48,26 @@ enum MCPConnection {
     /// A bounded newline reader retains any following messages from the same read (MCPLines).
     final class Reader {
         private var lines = MCPLines()
-        private var ready: [MCPLines.Piece] = []
+        private var ready: ArraySlice<MCPLines.Piece> = []
+        /// POSIX errno from the last failed `read`, or 0 on data / clean EOF.
+        private(set) var lastError: Int32 = 0
 
         /// The next message, or a skipped one over the limit; nil at the end of the input.
         func piece(_ fd: Int32) -> MCPLines.Piece? {
+            lastError = 0
             while ready.isEmpty {
                 var buffer = [UInt8](repeating: 0, count: 4096)
                 let n = Darwin.read(fd, &buffer, buffer.count)
                 if n < 0 && errno == EINTR { continue }
-                guard n > 0 else { return nil }
-                ready = lines.feed(Data(buffer.prefix(n)))
+                guard n > 0 else {
+                    lastError = n < 0 ? errno : 0
+                    return nil
+                }
+                ready = lines.feed(Data(buffer.prefix(n)))[...]
             }
-            return ready.removeFirst()
+            let next = ready.removeFirst()
+            if ready.isEmpty { ready = [] }
+            return next
         }
 
         /// The next message; nil at the end of the input or at a line over the limit.
@@ -69,6 +77,15 @@ enum MCPConnection {
             case .oversize?, nil: return nil
             }
         }
+    }
+
+    static func formattedTimeout(_ seconds: TimeInterval) -> String {
+        let rounded = seconds.rounded()
+        if abs(seconds - rounded) < 0.000_001 { return "\(Int(rounded))" }
+        var text = String(format: "%.3f", seconds)
+        while text.last == "0" { text.removeLast() }
+        if text.last == "." { text.removeLast() }
+        return text
     }
 
     /// Whether a new connection fits beside `open` others. One that doesn't is answered with why
@@ -88,21 +105,14 @@ enum MCPConnection {
     }
 
     /// `Cra --cli`: one MCP session for one command, its answer on stdout (images as files), exit status 1 when it
-    /// failed. Runs before AppKit/CEF initialization, like the bridge. `path` is lazy so local-only commands
+    /// failed. Runs before AppKit/Chromium initialization, like the bridge. `path` is lazy so local-only commands
     /// (help, doctor) never create the data folder on disk.
     static func command(_ words: [String], path: @autoclosure () -> String, readOnlyPath: (() -> String)? = nil) -> Never {
         let environment = ProcessInfo.processInfo.environment
-        // --json from the options before the tool, also for a mistake in the command line itself.
-        var json = false
-        var index = 0
-        while index < words.count, words[index].hasPrefix("--") {
-            if words[index] == "--json" { json = true }
-            index += ["--session", "--timeout", "--keep"].contains(words[index]) ? 2 : 1
-        }
-        func finish(_ printed: [MCPCommandLine.Printed], _ status: MCPCommandLine.Exit) -> Never {
+        func finish(_ printed: [MCPCommandLine.Printed], _ status: MCPCommandLine.Exit, json: Bool, structuredContent: String? = nil) -> Never {
             let text: String
             if json {
-                text = MCPCommandLine.json(printed: printed, exit: status)
+                text = MCPCommandLine.json(printed: printed, exit: status, structuredContent: structuredContent)
             } else {
                 // Page titles, text and dialog messages reach the terminal without their control characters.
                 text = MCPCommandLine.printable(printed.map { piece -> String in
@@ -121,25 +131,29 @@ enum MCPConnection {
             return String(data: data, encoding: .utf8)
         }
         switch MCPCommandLine.invocation(words, environment: environment, stdin: stdin) {
-        case .failure(let failure): finish([.text(failure.message)], .usage)
+        case .failure(let failure): finish([.text(failure.message)], .usage, json: failure.json)
         case .success(let parsed): invocation = parsed
         }
+        let json = invocation.json
         switch invocation.command {
-        case .help: finish([.text(MCPCommandLine.help)], .ok)
-        case .usage(let name): finish([.text(MCPCommandLine.usage(name))], .ok)
-        case .skill: finish([.text(MCPCommandLineSetup.skill)], .ok)
+        case .help: finish([.text(MCPCommandLine.help)], .ok, json: json)
+        case .usage(let name): finish([.text(MCPCommandLine.usage(name))], .ok, json: json)
+        case .skill: finish([.text(MCPCommandLineSetup.skill)], .ok, json: json)
         case .schema(let name):
-            finish([.text(MCPCommandLine.schemaText(for: name, pretty: !json))], .ok)
+            finish([.text(MCPCommandLine.schemaText(for: name, pretty: !json))], .ok, json: json)
         case .version:
             let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
-            finish([.text("\(MCPCommandLineSetup.command) \(version)")], .ok)
+            finish([.text("\(MCPCommandLineSetup.command) \(version)")], .ok, json: json)
         case .install:
-            let report = MCPCommandLineSetup.install()
-            finish([.text(report.message)], report.ok ? .ok : .failed)
+            let agentsOn: Bool? = Bundle.main.bundleURL.pathExtension == "app" && Bundle.main.bundleIdentifier != nil
+                ? UserDefaults.standard.bool(forKey: "mcpEnabled")
+                : nil
+            let report = MCPCommandLineSetup.install(agentsEnabled: agentsOn)
+            finish([.text(report.message)], report.ok ? .ok : .failed, json: json)
         case .doctorMCP:
             let report = doctor(path: readOnlyPath?() ?? path(), environment: environment)
-            let output = json ? (report.exit == .ok ? report.json() : report.errorMessage()) : report.text()
-            finish([.text(output)], report.exit)
+            let output = MCPCommandLine.doctorOutput(for: report, json: json)
+            finish(output.printed, report.exit, json: json, structuredContent: output.structuredContent)
         case .tools, .call, .sessions, .close, .keepalive: break
         }
         let socketPath = path()
@@ -148,7 +162,9 @@ enum MCPConnection {
         var told = false
         while true {
             let answer = call(invocation, path: socketPath, json: json)
-            guard answer.asking, invocation.waitsForApproval, Date().addingTimeInterval(1).isAtOrBefore(waitUntil) else { finish(answer.printed, answer.status) }
+            guard answer.asking, invocation.waitsForApproval, Date().addingTimeInterval(1).isAtOrBefore(waitUntil) else {
+                finish(answer.printed, answer.status, json: json, structuredContent: answer.structuredContent)
+            }
             if !told {
                 told = true
                 _ = write(Data("Waiting for the user to allow \(MCPCommandLine.clientName) in Cra…\n".utf8), to: STDERR_FILENO)
@@ -159,7 +175,7 @@ enum MCPConnection {
 
     /// One command's connection: initialize, the call, its answer (images saved to private files).
     private static func call(_ invocation: MCPCommandLine.Invocation, path: String, json: Bool)
-        -> (printed: [MCPCommandLine.Printed], status: MCPCommandLine.Exit, asking: Bool) {
+        -> (printed: [MCPCommandLine.Printed], status: MCPCommandLine.Exit, asking: Bool, structuredContent: String?) {
         let command = invocation.command
         var sent = false
         do {
@@ -170,7 +186,8 @@ enum MCPConnection {
             var gid: gid_t = 0
             guard getpeereid(fd, &uid, &gid) == 0, uid == getuid() else { throw POSIXError(.EACCES) }
             // A Cra that stops answering (hung, or a call longer than --timeout) doesn't hold the command forever.
-            var wait = timeval(tv_sec: Int(invocation.timeout), tv_usec: Int32((invocation.timeout.truncatingRemainder(dividingBy: 1)) * 1_000_000))
+            let totalMicros = max(1, Int64((invocation.timeout * 1_000_000).rounded()))
+            var wait = timeval(tv_sec: Int(totalMicros / 1_000_000), tv_usec: Int32(totalMicros % 1_000_000))
             setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
             for line in MCPCommandLine.requests(for: command, session: invocation.session, keep: invocation.keep) {
                 guard write(line + Data([10]), to: fd) else { throw POSIXError(.EPIPE) }
@@ -195,19 +212,19 @@ enum MCPConnection {
                     }
                 }
                 shutdown(fd, SHUT_RDWR)
-                return (printed, answer.failed ? .failed : .ok, answer.failed && MCPProtocol.isAsking(reply: line))
+                return (printed, answer.failed ? .failed : .ok, answer.failed && MCPProtocol.isAsking(reply: line), answer.structuredContent)
             }
-            if errno == EAGAIN || errno == EWOULDBLOCK {
-                return ([.text("Cra didn't answer within \(Int(invocation.timeout)) s, so the tool may or may not have run.")], .failed, false)
+            if reader.lastError == EAGAIN || reader.lastError == EWOULDBLOCK {
+                return ([.text("Cra didn't answer within \(formattedTimeout(invocation.timeout)) s, so the tool may or may not have run.")], .failed, false, nil)
             }
             throw POSIXError(.ECONNRESET)
         } catch is AgentsOff {
-            return ([.text(MCPAgentLaunch.agentsOffMessage)], .unreachable, false)
+            return ([.text(MCPAgentLaunch.agentsOffMessage)], .unreachable, false, nil)
         } catch {
             // Cra ended the connection after the call went out (it quit, or the user stopped the agent): the tool may
             // have run, so this isn't "unreachable".
-            if sent { return ([.text("Cra closed the connection before answering, so the tool may or may not have run.")], .failed, false) }
-            return ([.text(MCPCommandLine.unreachable)], .unreachable, false)
+            if sent { return ([.text("Cra closed the connection before answering, so the tool may or may not have run.")], .failed, false, nil) }
+            return ([.text(MCPCommandLine.unreachable)], .unreachable, false, nil)
         }
     }
 
@@ -283,7 +300,8 @@ enum MCPConnection {
     }
 
     /// Passive filesystem check matching `MCPListener.init` / `bind`: rejects overlong paths, parent symlinks,
-    /// unsafe parent permissions (`st_mode & 0o022 != 0`), non-socket entries, and unreadable sockets.
+    /// unsafe parent permissions (`st_mode & 0o022 != 0`), non-socket entries, unsafe socket permissions, and
+    /// unsafe `mcp.sock.lock` entries (strictly via `lstat`, never `open` or `flock`).
     private static func passiveProbe(path: String) -> MCPCommandLine.Doctor.Probe {
         let maxPathBytes = MemoryLayout.size(ofValue: sockaddr_un().sun_path) - 1
         let pathBytes = path.utf8.count
@@ -318,6 +336,7 @@ enum MCPConnection {
             }
         }
 
+        let lockPath = path + ".lock"
         var entry = stat()
         if lstat(path, &entry) == 0 {
             switch entry.st_mode & S_IFMT {
@@ -325,8 +344,14 @@ enum MCPConnection {
                 if entry.st_uid != getuid() {
                     return .permissionDenied("MCP socket is not owned by the current macOS user.")
                 }
+                if (entry.st_mode & 0o077) != 0 {
+                    return .permissionDenied("MCP socket permissions are too broad; group/other access must be removed (mode 0600).")
+                }
                 if (entry.st_mode & 0o600) != 0o600 {
                     return .permissionDenied("MCP socket permissions prevent the current macOS user from accessing it.")
+                }
+                if let lockProblem = passiveLockProbe(lockPath: lockPath, maxPathBytes: maxPathBytes) {
+                    return lockProblem
                 }
                 return .socketPresent
             case S_IFLNK: return .invalidEndpoint("symbolic link")
@@ -337,10 +362,54 @@ enum MCPConnection {
         }
         let code = errno
         switch code {
-        case ENOENT: return .missing
+        case ENOENT:
+            if let lockProblem = passiveLockProbe(lockPath: lockPath, maxPathBytes: maxPathBytes) {
+                return lockProblem
+            }
+            return .missing
         case EACCES, EPERM: return .permissionDenied("Permission denied accessing the MCP socket path.")
         case ENOTDIR, ELOOP: return .invalidPath(code)
         case ENAMETOOLONG: return .pathTooLong(bytes: pathBytes, maxBytes: maxPathBytes)
+        default: return .invalidPath(code)
+        }
+    }
+
+    /// Read-only `lstat` check for `mcp.sock.lock`, matching `MCPListener.init` without ever calling `open` or `flock`.
+    private static func passiveLockProbe(lockPath: String, maxPathBytes: Int) -> MCPCommandLine.Doctor.Probe? {
+        var lock = stat()
+        if lstat(lockPath, &lock) == 0 {
+            let lockType = lock.st_mode & S_IFMT
+            if lockType != S_IFREG {
+                let kind: String
+                switch lockType {
+                case S_IFLNK: kind = "symbolic link"
+                case S_IFDIR: kind = "directory"
+                case S_IFSOCK: kind = "socket"
+                case S_IFIFO: kind = "FIFO"
+                default: kind = "non-regular file"
+                }
+                return .permissionDenied("MCP socket lock file is a \(kind); MCP listener requires a private regular file.")
+            }
+            if lock.st_uid != getuid() {
+                return .permissionDenied("MCP socket lock file is not owned by the current macOS user.")
+            }
+            if lock.st_nlink != 1 {
+                return .permissionDenied("MCP socket lock file has multiple hard links; MCP listener requires a single-link private file.")
+            }
+            if (lock.st_mode & 0o077) != 0 {
+                return .permissionDenied("MCP socket lock file permissions are too broad; group/other access must be removed (mode 0600).")
+            }
+            if (lock.st_mode & 0o600) != 0o600 {
+                return .permissionDenied("MCP socket lock file permissions prevent the current macOS user from accessing it.")
+            }
+            return nil
+        }
+        let code = errno
+        switch code {
+        case ENOENT: return nil
+        case EACCES, EPERM: return .permissionDenied("Permission denied accessing the MCP socket lock file.")
+        case ENOTDIR, ELOOP: return .invalidPath(code)
+        case ENAMETOOLONG: return .pathTooLong(bytes: lockPath.utf8.count, maxBytes: maxPathBytes)
         default: return .invalidPath(code)
         }
     }
@@ -436,7 +505,7 @@ enum MCPConnection {
         }
     }
 
-    /// Runs before AppKit/CEF initialization. The client launches this mode as its MCP server. `start` gives Cra's
+    /// Runs before AppKit/Chromium initialization. The client launches this mode as its MCP server. `start` gives Cra's
     /// socket, or nil to answer the agent's handshake here and reach Cra with `connect` on its first tool call
     /// (MCPOnDemand, #1570): connectUnlessOnDemand and connectOrOpenCra, unless a test gives its own.
     static func bridge(path: String, start: ((String) throws -> Int32?)? = nil, connect: ((String) throws -> Int32)? = nil) -> Never {

@@ -59,6 +59,13 @@ public enum MobileSearchSheet {
                width: width - sideInsets.left - sideInsets.right - 2 * fieldSideInset, height: fieldHeight)
     }
 
+    /// The suggestion rows under the field, `top` down: across the sheet, less its side insets, so on the closed Duo
+    /// they keep to the left of the status column as the field does (#1926; they ran under the clock and a live activity).
+    public static func listFrame(width: CGFloat, top: CGFloat, rows: Int, sideInsets: (left: CGFloat, right: CGFloat)) -> CGRect {
+        CGRect(x: sideInsets.left, y: top, width: max(0, width - sideInsets.left - sideInsets.right),
+               height: CGFloat(rows) * rowHeight)
+    }
+
     /// The sheet's height above the keyboard: 302 pt, whatever is typed.
     public static var height: CGFloat {
         topInset + fieldHeight + rowsTopGap + CGFloat(visibleRows) * rowHeight + bottomInset
