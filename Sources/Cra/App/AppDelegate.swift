@@ -43,6 +43,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     lazy var extensionInstallPrompts = ExtensionInstallPrompts(clock: composition.clock)
     let passwordSavePrompts = PasswordSavePrompts()
     private lazy var spacesMenu = SpacesMenu(app: self)
+    /// Windows as they went to the Dock, the last one minimized last (the reopen's pick, #2069).
+    private let minimizedOrder = NSPointerArray.weakObjects()
     /// Arc's Little Arc windows: small, sidebar-less, disposable (see LittleWindowController).
     private(set) var littleWindows: [LittleWindowController] = []
     /// The browser window's frame when `cra://debug?toolbarDoubleClick` last looked for the toolbar's empty part (#685).
@@ -1045,12 +1047,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         leaveMenuBarForWindow()
         if main?.raiseImport() == true { return true }
-        let windows = (mainWindows.compactMap(\.window) + littleWindows.filter { !$0.isPeek }.compactMap(\.window)
-            + [settingsWindow].compactMap { $0 }).filter { $0.isVisible && !$0.isMiniaturized && $0.alphaValue > 0 }
+        let own = mainWindows.compactMap(\.window) + littleWindows.filter { !$0.isPeek }.compactMap(\.window)
+            + [settingsWindow].compactMap { $0 }
+        let windows = own.filter { ReopenWindow.countsOnScreen(visible: $0.isVisible, minimized: $0.isMiniaturized, alpha: Double($0.alphaValue)) }
         var key = NSApp.keyWindow
         while let parent = key?.parent { key = parent }
         let keyed = windows.first { $0 === key }
-        switch ReopenWindow.on(craWindowOnScreen: !windows.isEmpty, craWindowHasKeyboard: keyed != nil) {
+        // The one minimized last, of Cra's own (#2069).
+        let minimized = minimizedOrder.allObjects.reversed().compactMap { $0 as? NSWindow }
+            .first { w in w.isMiniaturized && own.contains { $0 === w } } ?? own.first(where: \.isMiniaturized)
+        switch ReopenWindow.on(craWindowOnScreen: !windows.isEmpty, craWindowHasKeyboard: keyed != nil,
+                               craWindowMinimized: minimized != nil) {
         case .keyWindow:
             guard let keyed else { return true }
             CraLog.note("reopen: \(reopenName(keyed)) has the keyboard and comes in front")
@@ -1059,7 +1066,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             let front = NSApp.orderedWindows.first { w in windows.contains { $0 === w } } ?? windows[0]
             CraLog.note("reopen: no window had the keyboard, \(reopenName(front)) comes forward (#1789)")
             front.makeKeyAndOrderFront(nil)
+        case .minimizedWindow:
+            guard let minimized else { return true }
+            CraLog.note("reopen: nothing on screen, \(reopenName(minimized)) comes back from the Dock (#2069)")
+            if let c = mainWindows.first(where: { $0.window === minimized }) { c.showWindow(nil) } else { minimized.makeKeyAndOrderFront(nil) }
         case .browserWindow:
+            CraLog.note("reopen: nothing on screen, the browser window comes back")
             main?.showWindow(nil)
         }
         return true
@@ -1459,6 +1471,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     }
                     self.littleWindows.first { $0.window === w }?.refreshTarget()
                 }
+            }
+        }
+        // The order windows went to the Dock in, for the reopen: the one minimized last comes back first (#2069).
+        NotificationCenter.default.addObserver(forName: NSWindow.didMiniaturizeNotification, object: nil, queue: .main) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let self, let w = note.object as? NSWindow else { return }
+                self.minimizedOrder.compact()
+                self.minimizedOrder.addPointer(Unmanaged.passUnretained(w).toOpaque())
             }
         }
     }

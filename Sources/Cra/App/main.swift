@@ -57,6 +57,8 @@ MainActor.assumeIsolated {
     let app = CraBrowserApplication.shared
     let delegate = AppDelegate()
     app.delegate = delegate
+    // And stays Cra's: Chrome's AppController, made on first use, would take it (#2069).
+    ChromeAppController.keepOut()
     Perf.phase("storeLoaded")
 
     // The newest copy of Cra runs: an older install opens a newer one, and an older

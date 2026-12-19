@@ -715,6 +715,13 @@ extension AppDelegate {
             _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: true)
             return true
         }
+        // appDelegate=<label>: the class of NSApp's delegate, Cra.AppDelegate unless Chrome's AppController took it (#2069);
+        // &ask=1 first asks for Chrome's controller as Chrome's code does when an installed site's window opens.
+        if let label = dict["appDelegate"] {
+            let asked = dict["ask"] == "1" ? ", after asking: \(ChromeAppController.askAsChromeDoes())" : ""
+            CraLog.note("app delegate \(label): \(ChromeAppController.delegateName)\(asked)")
+            return true
+        }
         // secureInput=<label>: whether macOS Secure Input is on (it is for one app at a time, and it stops
         // every other app's global shortcuts), whether Chromium holds it for a page's password field, and
         // whether Cra is the app in front (#511).
