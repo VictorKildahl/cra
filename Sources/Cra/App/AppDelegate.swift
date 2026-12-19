@@ -1685,7 +1685,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Settings ▸ Containers ▸ Clear Data… (#1535): Chrome's Delete browsing data in a new tab in that container, in a
     /// normal window, as Clear Browsing Data opens it for the space's profile. The tab's row shows the container's colour.
     func openContainerClearData(_ id: UUID) {
-        let (normal, space) = useContainerSpace()
+        let (normal, space) = useContainerSpace(containerProfile: store.container(id)?.profileID)
         _ = store.createTab(url: TabContainerRule.clearDataPage, in: space, select: true, window: normal.windowID, container: id)
         normal.showWindow(nil)
     }
@@ -1698,11 +1698,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return window
     }
 
-    /// The normal window and the space on Default a tab opened straight into a container goes to (Discussion #1749): the
-    /// window's own space when it is on Default, else the first on Default, a new one when every space is on a profile.
-    func useContainerSpace() -> (MainWindowController, UUID) {
+    /// The normal window and the space on the container's profile (nil: Default) a tab opened straight into a container
+    /// goes to (Discussion #1749, #2012): the window's own space when it is on that profile, else the first on it, a new
+    /// one when there is none.
+    func useContainerSpace(containerProfile: UUID? = nil) -> (MainWindowController, UUID) {
         let last = useNormalWindow()
-        let space = store.spaceForContainerTab(window: last.windowID) ?? store.focusedSpaceID(window: last.windowID)
+        let space = store.spaceForContainerTab(window: last.windowID, containerProfile: containerProfile)
+            ?? store.focusedSpaceID(window: last.windowID)
         return (useNormalWindow(forSpace: space), space)
     }
 
