@@ -151,11 +151,8 @@ final class SidebarView: NSView {
     /// How far left of its page the shown space's column stands, for a scenario's reading.
     var debugSpaceColumnShift: CGFloat { pager.debugShift }
     var debugSpaceColumns: String { pager.debugColumnReadout }
-    /// The "+" as it rests for what it was last asked to show, for a scenario's reading.
-    var debugNewSpacePlus: String {
-        newSpacePlus.settleNow()
-        return newSpacePlus.debugLine
-    }
+    var debugNewSpacePlus: String { newSpacePlus.debugLine }
+    func finishNewSpacePull() { newSpacePlus.finishForCreation() }
     private var libraryHost: LibraryView?
     /// Scenarios (#649): the Library's first download row hovered, its ••• and menu.
     var debugLibraryDownloadMore: String { libraryHost?.debugDownloadMore() ?? "no library" }
@@ -248,7 +245,12 @@ final class SidebarView: NSView {
             guard let self else { return }
             // Arc's disc takes the app's appearance, not the space's (NewSpaceSwipe.look).
             self.newSpacePlus.isDark = SystemAppearance.shared.isDark
-            self.newSpacePlus.show(overscroll: self.ui.newSpacePull)
+            let pull = self.ui.newSpacePull
+            if pull == 0, !self.ui.spaceSwipeTracking {
+                self.newSpacePlus.settle { [weak pager = self.pager] in pager?.newSpaceReleaseOffset ?? 0 }
+            } else {
+                self.newSpacePlus.show(overscroll: pull)
+            }
         }
         player.onCountChange = { [weak self] in self?.needsLayout = true }
         ui.observeLibraryReveal { [weak self] in self?.applyLibraryReveal() }
