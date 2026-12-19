@@ -886,6 +886,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // A new space is made in the sidebar (Arc's Create a Space page).
         sidebarActions.newSpace = { [weak self] in self?.beginSpaceCreation() }
         sidebarActions.cancelSpaceCreation = { [weak self] in self?.cancelSpaceCreation() }
+        sidebarActions.leaveSpaceCreation = { [weak self] in self?.leaveSpaceCreation() }
         sidebarActions.commitSpaceCreation = { [weak self] in self?.commitSpaceCreation() }
         sidebarActions.chooseCreationTheme = { [weak self] row in self?.showCreationThemeEditor(beside: row) }
         sidebarActions.newProfileForCreation = { [weak self] in

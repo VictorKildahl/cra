@@ -1288,7 +1288,7 @@ extension MainWindowController {
         let pull = sidebar.creationPull
         let leaves = SpaceCreationSwipe.leaves(pull: pull, velocity: velocity)
         CraLog.note("space creation swipe: lifted \(String(format: "%.2f", Double(pull))) out, \(leaves ? "leaves" : "goes back")")
-        if leaves { cancelSpaceCreation() } else { sidebar.setCreationPull(0, animated: true) }
+        if leaves { leaveSpaceCreation() } else { sidebar.setCreationPull(0, animated: true) }
     }
 
     /// Scenario hook: a swipe back of `travel` points held (`swipe:<pt>`), then let go (`lift`).
@@ -1333,22 +1333,26 @@ extension MainWindowController {
         (shell.sidebarHost as? SidebarView)?.closeSpaceCreationPopovers()
     }
 
-    /// Cancel, Escape, or another space picked: the space it was opened on comes back as it was. Once
-    /// Create Space was pressed the page is past that: the space is made, and the window stays where it is.
+    /// Cancel or Escape, also during Create Space's animation: the space it was opened on comes back as it was.
     func cancelSpaceCreation() {
         guard sidebarUI.spaceCreation != nil else { return }
-        if let commit = creationCommit {
-            CraLog.note("space creation left during Create Space: the space is made, and the window does not switch to it")
-            return finishSpaceCreation(commit, focus: false)
-        }
         closeCreationPanels()
         if let origin = creationOrigin { store.endThemePreview(forSpace: origin, keep: false) }
         creationOrigin = nil
         creationDone = nil
+        creationCommit = nil
         store.windowsMakingSpace.remove(windowID)
         sidebarUI.spaceCreation = nil
         currentBrowser?.setFocused(true)
         CraLog.note("space creation cancelled")
+    }
+
+    /// Another space picked, a swipe back, or the window going: before Create Space, as Cancel. Once Create
+    /// Space was pressed, the space is made, and the window stays where it is, as Arc's does.
+    func leaveSpaceCreation() {
+        guard let commit = creationCommit, sidebarUI.spaceCreation != nil else { return cancelSpaceCreation() }
+        CraLog.note("space creation left during Create Space: the space is made, and the window does not switch to it")
+        finishSpaceCreation(commit, focus: false)
     }
 
     /// Create Space: Arc's animation plays, then the space is made in this window, on the draft's
