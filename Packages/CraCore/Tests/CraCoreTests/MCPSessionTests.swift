@@ -160,4 +160,25 @@ struct MCPSessionTests {
         #expect(instructions.contains("read-only"))
         #expect(instructions.contains("cannot be answered with page_dialog"))
     }
+
+    @Test func preParsedObjectAvoidsReparsingRawData() throws {
+        let session = MCPSession()
+        let parsed: [String: Any] = ["jsonrpc": "2.0", "id": 42, "method": "ping"]
+        var response: Data?
+        // Pass invalid raw bytes to prove `parsedObject` is consumed directly without re-parsing `data`.
+        session.receive(Data("not json".utf8), parsedObject: parsed, perform: { _, _, _ in
+            Issue.record("Ping should not execute a tool")
+        }) { response = $0 }
+        let bytes = try #require(response)
+        let reply = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        #expect(reply["id"] as? Int == 42)
+        #expect(reply["result"] != nil)
+
+        // When `parsedObject` is nil, raw invalid JSON still produces a JSON-RPC Parse error (-32700).
+        var errResponse: Data?
+        session.receive(Data("not json".utf8), parsedObject: nil, perform: { _, _, _ in }) { errResponse = $0 }
+        let errBytes = try #require(errResponse)
+        let errReply = try #require(JSONSerialization.jsonObject(with: errBytes) as? [String: Any])
+        #expect((errReply["error"] as? [String: Any])?["code"] as? Int == -32700)
+    }
 }

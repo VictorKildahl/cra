@@ -149,6 +149,9 @@ Legend: [O] observed in shipped artifact or data file, [I] inference, [U] unknow
   in the site's colour (hard-coded, e.g. YouTube #FF0000, GitHub #743FC7; glow in the same colour) before the
   field, placeholder "Search…", rows reduced to the typed search tinted with that colour. Backspace on the empty
   field drops the pill and puts back what was typed; Escape returns to how the bar opened. Cra: SiteSearch.all.
+- [O capture] Site Search with "Space or Tab" enabled (19 Dec 2026, reporter's Arc capture in #2048): when
+  `Space or Tab` is picked in `chrome://settings/searchEngines`, Arc draws `Search <name> [Tab] or [Space]`,
+  with "or" in the hint's grey and equal gaps around "or" matching the hint-to-Tab gap. Cra: CommandBarScopeHint.
 - [O] Site Search colour key (19 Nov, Arc 1.173.1, `strings` on the binary; PR #562): the command bar's state keeps
   `autoActivatedEngineURLToPrimaryColor` and `_siteSearchDominantColor`, an `(NSColor?, isFromAutoActivatedList: Bool)`
   filled by a `loadedSiteSearchDominantColor` action from `FaviconDominantColorFetcher.fetchColor`. So the hard-coded
@@ -3201,6 +3204,10 @@ Request from a Cra user (DM, 31 Oct): "the split tabs being pinned, I also need 
   (white ~85 %) and age 11 pt (white ~55 %) from x 36. Always dark, whatever the space theme: a blur that lets
   ~12 % of the backdrop through (23/23/23 over a dark page, 45/44/36 over a light yellow one) — a page icon
   under it did not show through.
+- [O live] Arc 1.177 (17 Dec 2026, screenshots of a live folder and a bookmarks folder): a row the pointer rests on
+  shows the macOS tooltip (system grey, square, below and right of the pointer) with the tab's whole name, wrapped
+  onto a second line when long. Every row has it, a name the row cuts short and one that fits alike. Cra:
+  `FolderPreviewRowView.toolTip`, scenario folder-preview-name-tip.
 - Cra: `UI/Sidebar/FolderPreview.swift` (a child panel, since pages are CEF child windows; in Dark, hudWindow +
   rgb 17 @ 77 % over it, as Arc; in Light, Cra's own choice since #1145 (3 Dec 2026): the light palette of the Live
   Calendar and Mail cards, `FolderPreviewColors`), hooked from `SpaceListView.hoverAt`, Settings ▸ Tabs "Preview a folder’s tabs when

@@ -1,0 +1,24 @@
+# promise: #2072
+# web-app-launch-no-browser-window, with the app's window: Cra started as a web app's launcher starts it (#2072), then
+# asked for the app as the launcher asks once Cra answers. The app's window opens (Chrome's app window, in the
+# launcher's own process: lsappinfo lists it as a Foreground app) and no browser window comes up with it.
+requires screen
+home
+budget perfcpu=0.2   # the recorder that counts is the relaunched Cra's, which records for a few seconds, so its
+                     # start-up sampling weighs more: 0.119 to 0.138 % measured with the same steps
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${ORIGIN}/webapp/index.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?installApp=
+expect-log installed apps: Fixture App \(Default, launcher in Cra Apps\)
+relaunch cra://debug?relaunch=webApp
+expect-log launch: a web app's launcher started Cra, browser windows wait until Cra is opened
+cra://debug?openApp=Fixture%20App
+expect-log installed apps: opened Fixture App
+wait 4
+cra://debug?clickInApp=%23inside
+expect-log app click: #inside in http://127\.0\.0\.1:[0-9]+/webapp/index\.html
+cra://debug?webAppLaunch=app
+expect-log web app launch app: browser windows shown=0 of 1 heldBack=1
+reject-log launch: browser windows held back for a web app come up

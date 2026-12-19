@@ -1598,9 +1598,9 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             return
         }
         setSearching(false)
-        if let query = MobileBrowseForMe.query(fromTabAddress: address) {
-            store.update(page.tabID, url: address, title: query)
-            browse(for: query, in: page)
+        if let request = MobileBrowseForMe.request(fromTabAddress: address) {
+            store.update(page.tabID, url: address, title: request.query)
+            browse(for: request, in: page)
         } else {
             page.load(address)
         }
@@ -1781,8 +1781,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     func startContent(of page: WebPage, for tab: MobileTab) {
         guard page.webView.url == nil, !page.isBrowsing, !page.webKitOwnsInitialNavigation else { return }
         page.restoresAtTop = false
-        if let query = MobileBrowseForMe.query(fromTabAddress: tab.url) {
-            browse(for: query, in: page)
+        if let request = MobileBrowseForMe.request(fromTabAddress: tab.url) {
+            browse(for: request, in: page)
         } else if let history = store.history(for: tab) {
             // Where the tab was, scrolled as it was, with its back and forward list (#656).
             page.restoresAtTop = history.restoresAtTop

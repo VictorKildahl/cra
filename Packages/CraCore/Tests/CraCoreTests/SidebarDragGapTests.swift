@@ -489,4 +489,207 @@ struct SidebarDragGapTests {
         #expect(keep(onOuterPad, rest, items: items) == Gap.Kept(folder: group, end: .bottom))
         #expect(keep(rest.frames[4].midY, rest, items: items) == nil)
     }
+
+    /// The space between two consecutive open cards (GitHub #2051): dragging a loose tab from below into the 6 pt room
+    /// between the two cards opens a gap between them (before the second folder) and keeps the gap there while the
+    /// pointer moves across it, even where the second folder's row sat at rest. On either card's pad the drop still
+    /// goes into that card.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2051"))
+    func aTabDraggedUpBetweenTwoOpenCardsOpensAndKeepsTheGapBetweenThem() {
+        let second = UUID(), s1 = UUID()
+        // Group (open: g1, g2), Second (open: s1), B (dragged up)
+        let list = rows([(group, 0), (g1, 1), (g2, 1), (second, 0), (s1, 1), (b, 0)])
+        let open = [true, false, false, true, false, false]
+        let rest = layout(depths: list.map(\.depth), open: open, heights: Array(repeating: rowHeight, count: 6))
+        let lifted = Gap.lifted([b], rows: list)
+        func items(_ order: [Int?]) -> [UUID?] { order.map { $0.flatMap { list[$0].item } } }
+        func cardFrame(_ i: Int, _ drawn: (frames: [CGRect], plan: SidebarFolderCards.Plan)) -> CGRect {
+            SidebarFolderCards.frame(of: drawn.plan.cards[i], rows: drawn.frames, area: CGRect(x: 8, y: 0, width: 312, height: 0), indent: 16)
+        }
+        func restTop(_ id: UUID) -> CGFloat? {
+            list.firstIndex { $0.item == id }.map { rest.frames[$0].minY - pad }
+        }
+
+        // Before the gap opens between them (gap at B's own place): 6 pt separate the two cards.
+        guard let own = Gap.ownPlace(lifted: lifted, rows: list) else { Issue.record("no own place"); return }
+        let ownOrder = Gap.order(count: list.count, lifted: lifted, place: own)
+        let still = drawn(list, open: open, order: ownOrder, place: own, height: rowHeight)
+        let stillItems = items(ownOrder)
+        let cardA = cardFrame(0, still), cardB = cardFrame(1, still)
+        #expect(cardB.minY - cardA.maxY == spacing + SidebarFolderCards.between)
+
+        // On Group's bottom pad: inside Group, not between.
+        let onPadA = cardA.maxY - 2
+        #expect(Gap.between(pointerY: onPadA, plan: still.plan, frames: still.frames, items: stillItems, gap: ownOrder.firstIndex(of: nil), restTop: restTop) == nil)
+        #expect(keep(onPadA, still, items: stillItems) == Gap.Kept(folder: group, end: .bottom))
+
+        // In the 6 pt space between the two cards: no row at rest, no card holds it, `between` picks Second.
+        for y in [cardA.maxY, (cardA.maxY + cardB.minY) / 2, cardB.minY - 0.5] {
+            #expect(rowAtRest(y, rest.frames) == nil)
+            #expect(keep(y, still, items: stillItems) == nil)
+            #expect(Gap.between(pointerY: y, plan: still.plan, frames: still.frames, items: stillItems, gap: ownOrder.firstIndex(of: nil), restTop: restTop) == second)
+        }
+
+        // On Second's top pad: inside Second, not between.
+        let onPadB = cardB.minY + 2
+        #expect(Gap.between(pointerY: onPadB, plan: still.plan, frames: still.frames, items: stillItems, gap: ownOrder.firstIndex(of: nil), restTop: restTop) == nil)
+        #expect(keep(onPadB, still, items: stillItems) == Gap.Kept(folder: second, end: .top))
+
+        // Once the gap opens between the two cards (before Second, depth 0), it covers Second's row at rest.
+        guard let betweenPlace = Gap.place(insertAt: 1, children: [group, second, b], parent: today, rows: list) else {
+            Issue.record("no between place"); return
+        }
+        #expect(betweenPlace == Gap.Place(before: 3, depth: 0))
+        let order = Gap.order(count: list.count, lifted: lifted, place: betweenPlace)
+        #expect(order == [0, 1, 2, nil, 3, 4])
+        let now = drawn(list, open: open, order: order, place: betweenPlace, height: rowHeight)
+        let nowItems = items(order)
+        let gapIdx = order.firstIndex(of: nil)
+        let drawnA = cardFrame(0, now), drawnB = cardFrame(1, now)
+        let gapFrame = now.frames[3]
+        #expect(drawnA.maxY + spacing == gapFrame.minY && gapFrame.maxY + spacing == drawnB.minY)
+
+        // Anywhere in the opened gap (even over Second's middle at rest): stays before Second.
+        for y in [drawnA.maxY, gapFrame.minY + 2, gapFrame.midY, gapFrame.maxY - 2, drawnB.minY - 0.5] {
+            #expect(Gap.between(pointerY: y, plan: now.plan, frames: now.frames, items: nowItems, gap: gapIdx, restTop: restTop) == second)
+        }
+        #expect(rowAtRest(gapFrame.midY, rest.frames) == 3)
+        // Above Group's bottom edge or on Second's top edge: leaves the space between them for that card.
+        #expect(Gap.between(pointerY: drawnA.maxY - 1, plan: now.plan, frames: now.frames, items: nowItems, gap: gapIdx, restTop: restTop) == nil)
+        #expect(Gap.between(pointerY: drawnB.minY, plan: now.plan, frames: now.frames, items: nowItems, gap: gapIdx, restTop: restTop) == nil)
+    }
+
+    /// Dragging a tab down from above the first open card (or out of the first open card) into the 6 pt space between
+    /// two open cards removes `SidebarFolderCards.between` (5 pt) under the first card when the gap opens there, pulling
+    /// the second card up by 5 pt. A pointer left in the lower part of that 6 pt space must stay between the cards and
+    /// not immediately snap into the second card on the next tick.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2051"))
+    func aTabDraggedDownBetweenTwoOpenCardsDoesNotSnapIntoTheLowerCard() {
+        let second = UUID(), s1 = UUID()
+        // A (dragged down), Group (open: g1), Second (open: s1)
+        let list = rows([(a, 0), (group, 0), (g1, 1), (second, 0), (s1, 1)])
+        let open = [false, true, false, true, false]
+        let rest = layout(depths: list.map(\.depth), open: open, heights: Array(repeating: rowHeight, count: 5))
+        let lifted = Gap.lifted([a], rows: list)
+        func items(_ order: [Int?]) -> [UUID?] { order.map { $0.flatMap { list[$0].item } } }
+        func cardFrame(_ i: Int, _ drawn: (frames: [CGRect], plan: SidebarFolderCards.Plan)) -> CGRect {
+            SidebarFolderCards.frame(of: drawn.plan.cards[i], rows: drawn.frames, area: CGRect(x: 8, y: 0, width: 312, height: 0), indent: 16)
+        }
+        func restTop(_ id: UUID) -> CGFloat? {
+            list.firstIndex { $0.item == id }.map { rest.frames[$0].minY - pad }
+        }
+
+        // First, with the gap at Group's end, the pointer enters the middle of the 6 pt space between Group and Second.
+        let inGroup = Gap.Place(before: 3, depth: 1)
+        let inGroupOrder = Gap.order(count: list.count, lifted: lifted, place: inGroup)
+        let grown = drawn(list, open: open, order: inGroupOrder, place: inGroup, height: rowHeight)
+        let beforeA = cardFrame(0, grown), beforeB = cardFrame(1, grown)
+        let entryY = (beforeA.maxY + beforeB.minY) / 2
+        #expect(Gap.between(pointerY: entryY, plan: grown.plan, frames: grown.frames, items: items(inGroupOrder), gap: inGroupOrder.firstIndex(of: nil), restTop: restTop) == second)
+
+        // The gap opens between Group and Second: Group shrinks up and Second shifts up by `between` (5 pt).
+        let betweenPlace = Gap.Place(before: 3, depth: 0)
+        let order = Gap.order(count: list.count, lifted: lifted, place: betweenPlace)
+        let now = drawn(list, open: open, order: order, place: betweenPlace, height: rowHeight)
+        let nowItems = items(order)
+        let gapIdx = order.firstIndex(of: nil)
+        let drawnA = cardFrame(0, now), drawnB = cardFrame(1, now)
+        #expect(beforeB.minY - drawnB.minY == SidebarFolderCards.between)
+        #expect(entryY >= drawnB.minY && entryY < beforeB.minY)
+
+        // On the next tick at the very same pointerY, it stays between the cards instead of snapping into Second.
+        #expect(Gap.between(pointerY: entryY, plan: now.plan, frames: now.frames, items: nowItems, gap: gapIdx, restTop: restTop) == second)
+        // Moving up into the opened gap (over g1 at rest) stays between the cards too.
+        let gapMid = now.frames[2].midY
+        #expect(rowAtRest(gapMid, rest.frames) == 2)
+        #expect(Gap.between(pointerY: gapMid, plan: now.plan, frames: now.frames, items: nowItems, gap: gapIdx, restTop: restTop) == second)
+        // Moving up onto Group, or down past where Second's top sat, leaves the space between them.
+        #expect(Gap.between(pointerY: drawnA.maxY - 1, plan: now.plan, frames: now.frames, items: nowItems, gap: gapIdx, restTop: restTop) == nil)
+        #expect(Gap.between(pointerY: beforeB.minY, plan: now.plan, frames: now.frames, items: nowItems, gap: gapIdx, restTop: restTop) == nil)
+
+        // Dragging a tab out of Group (g2) down between Group and Second works the same way, including over g2's rest frame.
+        let fromTop = rows([(group, 0), (g1, 1), (g2, 1), (second, 0), (s1, 1)])
+        let fromTopOpen = [true, false, false, true, false]
+        let fromTopRest = layout(depths: fromTop.map(\.depth), open: fromTopOpen, heights: Array(repeating: rowHeight, count: 5))
+        let liftedG2 = Gap.lifted([g2], rows: fromTop)
+        let g2Between = Gap.Place(before: 3, depth: 0)
+        let g2Order = Gap.order(count: fromTop.count, lifted: liftedG2, place: g2Between)
+        let g2Drawn = drawn(fromTop, open: fromTopOpen, order: g2Order, place: g2Between, height: rowHeight)
+        let g2RestTop: (UUID) -> CGFloat? = { id in fromTop.firstIndex { $0.item == id }.map { fromTopRest.frames[$0].minY - pad } }
+        let g2RestSpaceMid = (cardFrame(0, fromTopRest).maxY + cardFrame(1, fromTopRest).minY) / 2
+        #expect(Gap.between(pointerY: g2RestSpaceMid, plan: g2Drawn.plan, frames: g2Drawn.frames, items: g2Order.map { $0.flatMap { fromTop[$0].item } }, gap: g2Order.firstIndex(of: nil), restTop: g2RestTop) == second)
+        #expect(Gap.between(pointerY: g2Drawn.frames[2].midY, plan: g2Drawn.plan, frames: g2Drawn.frames, items: g2Order.map { $0.flatMap { fromTop[$0].item } }, gap: g2Order.firstIndex(of: nil), restTop: g2RestTop) == second)
+
+        // Even when a card sits far above its rest top, the hold is capped at one `between` (5 pt) so it does not
+        // eat further into Second's header.
+        let drawnBTop = drawnB.minY
+        let farRest: (UUID) -> CGFloat? = { _ in drawnBTop + 20 }
+        #expect(Gap.between(pointerY: drawnBTop + SidebarFolderCards.between - 0.5, plan: now.plan, frames: now.frames, items: nowItems, gap: gapIdx, restTop: farRest) == second)
+        #expect(Gap.between(pointerY: drawnBTop + SidebarFolderCards.between, plan: now.plan, frames: now.frames, items: nowItems, gap: gapIdx, restTop: farRest) == nil)
+    }
+
+    /// Dropping between nested open cards, empty open cards, across the Pinned/Today divider, and with non-adjacent cards
+    /// (a loose tab or closed folder between them).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2051"))
+    func betweenCardsRespectsNestingEmptyFoldersDividersAndNonAdjacentCards() {
+        let outer = UUID(), innerA = UUID(), innerB = UUID(), ia = UUID(), ib = UUID(), second = UUID(), s1 = UUID()
+        func cardFrame(_ card: SidebarFolderCards.Card, _ frames: [CGRect]) -> CGRect {
+            SidebarFolderCards.frame(of: card, rows: frames, area: CGRect(x: 8, y: 0, width: 312, height: 0), indent: 16)
+        }
+
+        // 1. Nested: Outer (open) holds InnerA (open: ia) and InnerB (open: ib), followed by top-level Second (open: s1).
+        let nested = rows([(outer, 0), (innerA, 1), (ia, 2), (innerB, 1), (ib, 2), (second, 0), (s1, 1)])
+        let nestedOpen = [true, true, false, true, false, true, false]
+        let nestedRest = layout(depths: nested.map(\.depth), open: nestedOpen, heights: Array(repeating: rowHeight, count: 7))
+        let nestedItems = nested.map(\.item)
+        let cardOuter = cardFrame(nestedRest.plan.cards[0], nestedRest.frames)
+        let cardInnerA = cardFrame(nestedRest.plan.cards[1], nestedRest.frames)
+        let cardInnerB = cardFrame(nestedRest.plan.cards[2], nestedRest.frames)
+        let cardSecond = cardFrame(nestedRest.plan.cards[3], nestedRest.frames)
+
+        // Between InnerA and InnerB (inside Outer): picks InnerB, not Outer.
+        let betweenInner = (cardInnerA.maxY + cardInnerB.minY) / 2
+        #expect(Gap.between(pointerY: betweenInner, plan: nestedRest.plan, frames: nestedRest.frames, items: nestedItems) == innerB)
+        // On Outer's bottom pad (between InnerB.maxY and Outer.maxY): not between cards; `keep` handles Outer.
+        let onOuterPad = (cardInnerB.maxY + cardOuter.maxY) / 2
+        #expect(Gap.between(pointerY: onOuterPad, plan: nestedRest.plan, frames: nestedRest.frames, items: nestedItems) == nil)
+        #expect(keep(onOuterPad, nestedRest, items: nestedItems) == Gap.Kept(folder: outer, end: .bottom))
+        // Between Outer and Second (level 0, even though level-1 cards appear between them in plan.cards): picks Second.
+        let betweenOuterAndSecond = (cardOuter.maxY + cardSecond.minY) / 2
+        #expect(Gap.between(pointerY: betweenOuterAndSecond, plan: nestedRest.plan, frames: nestedRest.frames, items: nestedItems) == second)
+
+        // 2. Two empty open folders back to back: space between them picks the second.
+        let empty = rows([(group, 0), (second, 0)])
+        let emptyRest = layout(depths: [0, 0], open: [true, true], heights: [rowHeight, rowHeight])
+        let emptyA = cardFrame(emptyRest.plan.cards[0], emptyRest.frames)
+        let emptyB = cardFrame(emptyRest.plan.cards[1], emptyRest.frames)
+        #expect(Gap.between(pointerY: (emptyA.maxY + emptyB.minY) / 2, plan: emptyRest.plan, frames: emptyRest.frames, items: empty.map(\.item)) == second)
+
+        // 3. Pinned open folder, divider (nil item/depth), Today open folder: never treated as adjacent cards.
+        let divided = rows([(group, 0), (g1, 1), (nil, nil), (second, 0), (s1, 1)])
+        let divRest = layout(depths: divided.map(\.depth), open: [true, false, false, true, false], heights: [rowHeight, rowHeight, 18, rowHeight, rowHeight])
+        #expect(Gap.between(pointerY: divRest.frames[2].midY, plan: divRest.plan, frames: divRest.frames, items: divided.map(\.item)) == nil)
+
+        // 4. Loose tab between two open cards: not adjacent (unless that tab is lifted and replaced by the gap).
+        let spaced = rows([(group, 0), (g1, 1), (c, 0), (second, 0), (s1, 1)])
+        let spacedRest = layout(depths: spaced.map(\.depth), open: [true, false, false, true, false], heights: Array(repeating: rowHeight, count: 5))
+        #expect(Gap.between(pointerY: spacedRest.frames[2].midY, plan: spacedRest.plan, frames: spacedRest.frames, items: spaced.map(\.item)) == nil)
+
+        // When C (already between Group and Second) is lifted at its own place, Second did not shift up, so touching
+        // Second's drawn top enters Second immediately (no extra 5 pt hold).
+        let liftedC = Gap.lifted([c], rows: spaced)
+        guard let ownC = Gap.ownPlace(lifted: liftedC, rows: spaced) else { Issue.record("no own place"); return }
+        let ownCOrder = Gap.order(count: spaced.count, lifted: liftedC, place: ownC)
+        let ownCDrawn = drawn(spaced, open: [true, false, false, true, false], order: ownCOrder, place: ownC, height: rowHeight)
+        let ownCSecondTop = cardFrame(ownCDrawn.plan.cards[1], ownCDrawn.frames).minY
+        let spacedRestTop: (UUID) -> CGFloat? = { id in spaced.firstIndex { $0.item == id }.map { spacedRest.frames[$0].minY - pad } }
+        #expect(Gap.between(pointerY: ownCDrawn.frames[2].midY, plan: ownCDrawn.plan, frames: ownCDrawn.frames, items: ownCOrder.map { $0.flatMap { spaced[$0].item } }, gap: ownCOrder.firstIndex(of: nil), restTop: spacedRestTop) == second)
+        #expect(Gap.between(pointerY: ownCSecondTop, plan: ownCDrawn.plan, frames: ownCDrawn.frames, items: ownCOrder.map { $0.flatMap { spaced[$0].item } }, gap: ownCOrder.firstIndex(of: nil), restTop: spacedRestTop) == nil)
+
+        // 5. Open folder followed by a closed folder: only one card, so `between` returns nil.
+        let closedSecond = rows([(group, 0), (g1, 1), (second, 0)])
+        let closedRest = layout(depths: [0, 1, 0], open: [true, false, false], heights: [rowHeight, rowHeight, rowHeight])
+        let closedCardA = cardFrame(closedRest.plan.cards[0], closedRest.frames)
+        #expect(Gap.between(pointerY: closedCardA.maxY + 0.5, plan: closedRest.plan, frames: closedRest.frames, items: closedSecond.map(\.item)) == nil)
+    }
 }

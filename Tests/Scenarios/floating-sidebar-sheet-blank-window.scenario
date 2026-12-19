@@ -1,0 +1,22 @@
+# promise: #1977
+# On a blank window with no tab the hidden sidebar is held out (#483), and Arc keeps it out whatever sheet comes up on
+# the window; with a tab open the sheet sends it away (#1841). Cra's went away on the blank window too (GitHub #1977, ikoshura).
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=blank-sheet
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://action/closeTab
+wait 2
+cra://debug?floatingSidebar=state:blank
+expect-log floating sidebar blank: out$
+cra://debug?dialogLook=quit&hold=1
+wait 2
+expect-log floating sidebar sheet: stays asked=0 held=1$
+cra://debug?floatingSidebar=state:quit
+expect-log floating sidebar quit: out$
+cra://debug?answerDialog=Cancel
+expect-log dialog Quit Cra\? answered Cancel
+reject-log floating sidebar sheet: away

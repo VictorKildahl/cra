@@ -17,8 +17,9 @@ public enum FloatingSidebarUnderSheet {
 
     /// Whether a sheet coming up on the window sends the floating sidebar away. Arc's slides away under Quit's sheet
     /// (⌘Q, the reporter's capture on GitHub #1841) and the scrim covers the window; a question asked from the sidebar
-    /// itself (Delete Live Folder) keeps it out under the dim (#1519).
-    public static func hidesSidebar(askedFromSidebar: Bool) -> Bool { !askedFromSidebar }
+    /// itself (Delete Live Folder) keeps it out under the dim (#1519). So does a blank window with no tab, which holds the
+    /// sidebar open (`SidebarPresentation.heldOpen`): Arc's stays out there whatever the sheet (GitHub #1977, ikoshura).
+    public static func hidesSidebar(askedFromSidebar: Bool, heldOpen: Bool = false) -> Bool { !askedFromSidebar && !heldOpen }
 
     /// macOS 26's sheet underlay (NSSheetEffectDimmingView), measured on 11 Dec 2026 over flat black and 50 % grey:
     /// Dark turns them to 0.065 and 0.324, a darkening; Light to 0.476 and 0.668, a pale wash.

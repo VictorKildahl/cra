@@ -186,6 +186,9 @@ final class SidebarView: NSView {
     func debugSpaceCreationTip(_ row: String) -> String { creationHost?.debugTip(row) ?? "none" }
     /// For scenarios (#822): the colours the dock's + menu opens with.
     func debugCreationMenuColors() -> String { dock.debugCreationMenuColors() }
+    /// Scenarios (#1981): the + menu opened as a click on the + opens it, and whether it is open.
+    func debugOpenCreationMenu() { dock.debugOpenCreationMenu() }
+    var debugCreationMenuOpen: Bool { dock.debugCreationMenuOpen }
     /// The colours the header's ••• menu opens with (#822).
     func moreMenuColors() -> SidebarCreationMenuColors { topBar.moreMenuColors() }
     func closeSpaceCreationPopovers() { creationHost?.closeIconPicker() }
@@ -2343,6 +2346,9 @@ final class SpaceDockView: NSView {
         return "fill=\(hex(c.fill)) ink=\(hex(c.ink)) disabled=\(hex(c.disabled)) dark=\(SystemAppearance.shared.isDark ? 1 : 0)"
             + " shortcut=\(hex(c.shortcut))"
     }
+
+    func debugOpenCreationMenu() { if !creationMenu.isOpen { toggleCreationMenu() } }
+    var debugCreationMenuOpen: Bool { creationMenu.isOpen }
 
     private func toggleCreationMenu() {
         guard !store.isBlank(window: ui.windowID) else { return }

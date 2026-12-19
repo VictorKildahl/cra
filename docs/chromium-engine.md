@@ -563,3 +563,9 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
   `apply-patches.py` rebuilds them from Chrome's copies either way). Every patch applied unchanged, with -9's history
   import, -10's and -11's changes; `blink-xr-camera-update-uaf.patch` still isn't on the branch and stays.
   `scripts/check-engine-update.sh --check` passes.
+- 19 Dec 2026: **engine-159.0.8154.113-2**, the first engine built with the CraCEF → CraEngine rename (0308b8463; the
+  class keeps its CraCEFRuntime runtime name). The page menu's Chrome commands Cra doesn't take over make the page
+  right-clicked Chrome's active tab first, so Reload in a Little Window that isn't key reloads its own page, not the
+  browser window's (#1979, scenario `page-menu-reload-little-window`; the test hook runs IDC_RELOAD, IDC_BACK and
+  IDC_FORWARD). An extension's `chrome.downloads.download` path below Downloads reaches the app whole, folders and
+  all (#1982, `extension-download-folders`). arm64 passed `web-features` (109 scenarios).

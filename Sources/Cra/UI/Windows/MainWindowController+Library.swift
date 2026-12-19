@@ -326,6 +326,8 @@ extension MainWindowController {
             return keep.staysOut(now: Date()) || self?.sidebarPresentation.mayRetract == false || self?.hiddenLibrary != nil
                 || self?.siteControlsComing == true
         }
+        // A blank window holds the sidebar open, and a sheet on it leaves the sidebar out as Arc's (#1977).
+        f.heldOpen = { [weak self] in self?.sidebarPresentation.mode == .heldOpen }
         f.didAttachPanel = { [weak self] in
             // Keep the find bar above the floating sidebar.
             self?.raiseOverlayPanels()
@@ -1470,9 +1472,12 @@ extension MainWindowController {
 }
 
 extension MainWindowController {
-    /// The frames of the popovers shown from `window` (its `_NSPopoverWindow` children), for FloatingSidebarKeepOut.
+    /// The frames of the popovers shown from `window` (its `_NSPopoverWindow` children, the narrow header's •••, #1939, and
+    /// the + menu, #1981), for FloatingSidebarKeepOut.
     static func popoverFrames(_ window: NSWindow?) -> [CGRect] {
-        (window?.childWindows ?? []).filter { $0.isVisible && ($0 is SidebarMorePanel || NSStringFromClass(type(of: $0)) == "_NSPopoverWindow") }.map(\.frame)
+        (window?.childWindows ?? []).filter {
+            $0.isVisible && ($0 is SidebarMorePanel || $0 is SidebarCreationMenuWindow || NSStringFromClass(type(of: $0)) == "_NSPopoverWindow")
+        }.map(\.frame)
     }
 }
 

@@ -152,8 +152,8 @@ enum MCPConnection {
             finish([.text(report.message)], report.ok ? .ok : .failed, json: json)
         case .doctorMCP:
             let report = doctor(path: readOnlyPath?() ?? path(), environment: environment)
-            let output = json ? (report.exit == .ok ? report.json() : report.errorMessage()) : report.text()
-            finish([.text(output)], report.exit, json: json)
+            let output = MCPCommandLine.doctorOutput(for: report, json: json)
+            finish(output.printed, report.exit, json: json, structuredContent: output.structuredContent)
         case .tools, .call, .sessions, .close, .keepalive: break
         }
         let socketPath = path()
