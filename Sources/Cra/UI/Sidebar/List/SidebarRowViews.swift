@@ -406,6 +406,19 @@ final class SidebarGlyphButton: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    /// Opt in where the glyph is a separate control, rather than part of a labelled row.
+    func exposeAsButton(_ label: String) {
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(label)
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        guard isAccessibilityElement(), accessibilityRole() == .button, enabled, !isHiddenOrHasHiddenAncestor else { return false }
+        action()
+        return true
+    }
+
     /// Shows Arc's 14 × 14 pt menu + in place of the image; `open` turns it into an × on a spring.
     func setMenuOpen(_ open: Bool, animated: Bool = true) {
         let m: CAShapeLayer

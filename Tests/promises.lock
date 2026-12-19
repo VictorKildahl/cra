@@ -4199,6 +4199,10 @@
 #2022  Packages/CraCore/Tests/CraCoreTests/TrafficLightLayoutTests.swift::onlyTheDockedSlideCarriesThem  1c4e28dce65a
 #2022  Packages/CraCore/Tests/CraCoreTests/TrafficLightLayoutTests.swift::theyKeepTheSidebarsDistance  8938a277ed6c
 #2022  Tests/Scenarios/sidebar-toggle-lights-slide.scenario  f8d5884ca188
+#2045  Packages/CraCore/Tests/CraCoreTests/NowPlayingArtworkRouteTests.swift::aDirectDownloadKeepsOnlyA2xxPictureUnder4MB  f81cf95503bd
+#2045  Packages/CraCore/Tests/CraCoreTests/NowPlayingArtworkRouteTests.swift::aWebKitPagesCoverIsFetchedDirectly  906938727e4d
+#2045  Packages/CraCore/Tests/CraCoreTests/NowPlayingArtworkRouteTests.swift::onlyWebAddressesAreFetched  8834d8ef98fb
+#2045  Tests/Scenarios/player-island-webkit.scenario  846ccb725914
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
