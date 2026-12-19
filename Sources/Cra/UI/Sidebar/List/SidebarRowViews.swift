@@ -4120,6 +4120,11 @@ final class DividerRowView: SidebarRowView {
             (tip.text, tip.keys) = ArcTooltipLabel.split("Clear Today tabs" + (keys.map { " (\($0))" } ?? ""))
         }
 
+        /// A press a test posted (`TestGesture.posted`) is taken, as on the rows: with the floating sidebar drawn in the
+        /// browser window (`CRA_FLAGS=sidebar=window`), AppKit kept a background copy's click and Clear never heard it
+        /// (EzraNz, PR #1941). A real click is unchanged.
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { event.map(TestGesture.posted) == true }
+
         /// The word's own frame: its ink starts SidebarText.inset in, and 0.6 pt more for the "C"'s side bearing.
         override var fittingSize: NSSize { label.frame.size }
 
