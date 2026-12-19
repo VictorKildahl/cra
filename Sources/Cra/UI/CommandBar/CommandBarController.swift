@@ -475,10 +475,12 @@ extension CommandBarController {
     }
 
     /// Visit from clipboard, the first row of an empty ⌘T in a browser window (CraCore VisitFromClipboard). None once
-    /// something is typed, in a scope, for ⌘L, on the home page, or with no link on the clipboard.
+    /// something is typed, in a scope, for ⌘L, on the home page, with no link on the clipboard, or for the link of the
+    /// page in front.
     private func clipboardRow() -> Suggestion? {
         guard mode == .newTab, window == .browser, scope == nil, !quiet, query.trimmingCharacters(in: .whitespaces).isEmpty,
-              let listed = ClipboardLinks.shared.row(cameIn: { [weak self] in self?.clipboardRowCameIn() }) else { return nil }
+              let listed = ClipboardLinks.shared.row(pageInFront: store.selectedTab?.tab?.url,
+                                                     cameIn: { [weak self] in self?.clipboardRowCameIn() }) else { return nil }
         clipboardListed = listed
         let texts = VisitFromClipboard.texts(listed.row)
         return Suggestion(id: VisitFromClipboard.rowID, kind: .navigate, title: texts.title, subtitle: "", url: nil,

@@ -148,6 +148,34 @@ struct VisitFromClipboardTests {
         #expect(!v.spent)
     }
 
+    /// A link to the page in front (⇧⌘C, Copy URL) lists no row: it would open the page you are on. Compared as the bar
+    /// compares rows, without `www.`, a trailing slash or trackers, as Copy URL copies it. The copy isn't spent: another
+    /// tab in front lists it.
+    @Test func allowedTheLinkOfThePageInFrontListsNoRow() {
+        var v = VisitFromClipboard()
+        let board = Board("https://example.com/a?id=1")
+        #expect(v.listing(copy: 40, hasText: true, access: .allowed, pageInFront: "https://example.com/a?id=1", read: board.read) == .none)
+        for page in ["https://www.example.com/a/?id=1", "https://EXAMPLE.com/a?id=1&utm_source=x", "https://example.com/a?utm_medium=y&id=1"] {
+            #expect(v.listing(copy: 40, hasText: true, access: .allowed, pageInFront: page, read: board.read) == .none, "\(page)")
+        }
+        // The bar counts a close only for a row it listed (CommandBarController's clipboardListed).
+        #expect(v.closes == 0 && !v.spent, "listing no row spends nothing")
+        let row = VisitFromClipboard.Listing.row(.link("https://example.com/a?id=1"))
+        for page in [nil, "", "https://example.com/a?id=2", "https://example.com/b?id=1", "https://example.org/a?id=1"] {
+            #expect(v.listing(copy: 40, hasText: true, access: .allowed, pageInFront: page, read: board.read) == row, "\(page.debugDescription)")
+        }
+    }
+
+    /// Under the guard the address is unknown until Return, so the row lists for the page in front too, unread.
+    @Test func guardedThePageInFrontStillListsTheUnreadRow() {
+        var v = VisitFromClipboard()
+        let board = Board("https://example.com/a")
+        #expect(v.listing(copy: 41, hasText: true, access: .guarded, pageInFront: "https://example.com/a", read: board.read) == .ask)
+        v.answered(probableLink: true, copy: 41)
+        #expect(v.listing(copy: 41, hasText: true, access: .guarded, pageInFront: "https://example.com/a", read: board.read) == .row(.unread))
+        #expect(board.reads == 0)
+    }
+
     /// macOS answers after the bar listed: on the top row the selection goes to the new row, else it stays on its row.
     @Test func aRowThatComesInLateTakesTheTopSelection() {
         #expect(VisitFromClipboard.selectionWhenRowComesIn(selected: 0, arrowed: false) == 0)

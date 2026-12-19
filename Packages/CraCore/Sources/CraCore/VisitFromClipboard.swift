@@ -11,8 +11,10 @@ import Foundation
 /// Since macOS 15.4 a read of the clipboard that the user didn't ask for raises macOS's paste alert, unless the user
 /// allowed Cra always. Under that guard the bar never reads it on ⌘T: it asks macOS whether the copy is likely a web
 /// address, which raises no alert, lists "Visit from clipboard" without the address, and reads it on Return, which the
-/// user asked for. With Cra allowed always the bar reads it as it opens, and the row shows the address. What Return
-/// reads there may be no full address, as macOS calls `example.com` a web address: it opens as Paste and Go opens it.
+/// user asked for. What Return reads may be no full address, as macOS calls `example.com` a web address: it opens as
+/// Paste and Go opens it. With Cra allowed always the bar reads it as it opens, and the row shows the address, but
+/// none for the page in front: a link copied from it (⇧⌘C) would open the page you are on. Under the guard that link
+/// still lists, since its address is unknown before Return.
 public struct VisitFromClipboard: Equatable, Sendable {
     /// What macOS lets Cra do with the clipboard (NSPasteboard.AccessBehavior).
     public enum Access: Equatable, Sendable {
@@ -82,6 +84,15 @@ public struct VisitFromClipboard: Equatable, Sendable {
         return line
     }
 
+    /// Whether the link is the address of the page in front, as after ⇧⌘C (Copy URL): no row for it, since it would open
+    /// the page you are on. Compared as the bar compares rows (CommandBarDedupe.comparableURL: no `www.`, no trailing
+    /// slash, the host in lower case) and without trackers, as Copy URL copies it (CleanURL.withoutTrackers).
+    public static func isPage(_ link: String, _ pageInFront: String?) -> Bool {
+        guard let pageInFront, !pageInFront.isEmpty else { return false }
+        func page(_ url: String) -> String { CommandBarDedupe.comparableURL(CleanURL.withoutTrackers(url)) }
+        return page(link) == page(pageInFront)
+    }
+
     /// Whether listing the row reads the clipboard's text: only where that raises no alert.
     public static func readsWhenListing(_ access: Access) -> Bool { access == .allowed }
 
@@ -95,15 +106,18 @@ public struct VisitFromClipboard: Equatable, Sendable {
     }
 
     /// What an empty ⌘T lists for the copy on the clipboard (`copy`, its change count). `read` gets the clipboard's
-    /// text and is called only where `access` lets Cra read without an alert.
-    public mutating func listing(copy: Int, hasText: Bool, access: Access, read: () -> String?) -> Listing {
+    /// text and is called only where `access` lets Cra read without an alert. `pageInFront` is the address of the tab
+    /// in front of the window, nil for none.
+    public mutating func listing(copy: Int, hasText: Bool, access: Access, pageInFront: String? = nil,
+                                 read: () -> String?) -> Listing {
         moveTo(copy)
         guard hasText, !spent else { return .none }
         switch access {
         case .denied:
             return .none
         case .allowed:
-            return Self.link(read()).map { .row(.link($0)) } ?? .none
+            guard let link = Self.link(read()), !Self.isPage(link, pageInFront) else { return .none }
+            return .row(.link(link))
         case .guarded:
             switch probable {
             case nil: return .ask

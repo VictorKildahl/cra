@@ -1,9 +1,10 @@
 # Visit from clipboard (Zen's, not in Arc): an empty ⌘T lists the copied link as its first row, and Return opens it.
 # Only a full http:// or https:// address takes the row, and only once per copy: opened, or two bars closed with it
-# listed, and that copy shows no more. Typed text and ⌘L show no row, and Paste and Go stays. Under macOS's paste guard
-# ⌘T reads nothing: macOS says whether the copy is likely a link, the row comes without the address, and Return reads
-# the clipboard once; a short address read there opens as Paste and Go opens it. The test copy reads a pasteboard of its own (CRA_TEST_PASTEBOARD), never the Mac's; macOS never
-# guards that board, so cra://debug?clipboardAccess= sets the guard. The rules themselves are VisitFromClipboardTests.
+# listed, and that copy shows no more. Typed text, ⌘L and the link of the page in front show no row, and Paste and Go
+# stays. Under macOS's paste guard ⌘T reads nothing: macOS says whether the copy is likely a link, the row comes
+# without the address, and Return reads the clipboard once; a short address read there opens as Paste and Go opens
+# it. The test copy reads a pasteboard of its own (CRA_TEST_PASTEBOARD), never the Mac's; macOS never guards that
+# board, so cra://debug?clipboardAccess= sets the guard. The rules themselves are VisitFromClipboardTests.
 budget rss=900 stalls50=20
 port 47114
 pace 0.5
@@ -78,6 +79,28 @@ cra://dismiss
 wait 0.5
 cra://debug?visitFromClipboard=edit-closed
 expect-log visit from clipboard edit-closed: open=0 row=none at=- selected=[0-9]+ access=allowed closes=1 spent=0
+
+# The link of the page in front (⇧⌘C, Copy URL) lists no row: it would open the page you are on. That bar counts no
+# close, and with another tab in front the same copy lists.
+cra://action/copyURL
+wait 0.5
+cra://debug?pasteboard=front
+expect-log pasteboard front: http://127\.0\.0\.1:47114/page\.html\?n=copied$
+cra://action/newTab
+wait 1
+cra://debug?visitFromClipboard=front
+expect-log visit from clipboard front: open=1 row=none at=- selected=[0-9]+ access=allowed closes=0 spent=0
+cra://dismiss
+wait 0.5
+cra://open?url=${PAGE}?n=other
+expect-log GET /page\.html\?n=other
+wait 1
+cra://action/newTab
+wait 1
+cra://debug?visitFromClipboard=front-other
+expect-log visit from clipboard front-other: open=1 row=link http://127\.0\.0\.1:47114/page\.html\?n=copied at=0 selected=0 access=allowed closes=0 spent=0
+cra://dismiss
+wait 0.5
 
 # A half address is no link.
 cra://debug?setPasteboard=example.com/page

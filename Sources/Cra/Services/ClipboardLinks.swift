@@ -35,9 +35,11 @@ final class ClipboardLinks {
     /// The row an empty ⌘T lists now and the copy it is for, nil for none. It reads the change count and the types, which
     /// raise no alert, and the text only where macOS allows that without one. Under the guard, with macOS not yet asked
     /// about this copy, it asks (no alert either) and calls `cameIn` once macOS says it is likely a web address.
-    func row(cameIn: @escaping () -> Void) -> (copy: Int, row: VisitFromClipboard.Row)? {
+    /// `pageInFront`: the address of the tab in front, whose own link lists no row.
+    func row(pageInFront: String?, cameIn: @escaping () -> Void) -> (copy: Int, row: VisitFromClipboard.Row)? {
         let copy = board.changeCount
-        switch memory.listing(copy: copy, hasText: board.types?.contains(.string) == true, access: access, read: read) {
+        switch memory.listing(copy: copy, hasText: board.types?.contains(.string) == true, access: access,
+                              pageInFront: pageInFront, read: read) {
         case .none:
             return nil
         case .row(let row):
