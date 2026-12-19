@@ -704,6 +704,18 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         if !isPeek, let window, window.isVisible { window.orderFront(nil) }
     }
 
+    /// Focuses the Chromium page before AppKit delivers a context-menu press (`PageContextMenuActivation`, #1979).
+    func activatePageForContextMenu(_ event: NSEvent) {
+        guard PageContextMenuFocus.isContextMenuEvent(event),
+              !isParked, !isCard, let browser, browser.isMember(of: CraBrowser.self), let window else { return }
+        if window.isKeyWindow, let render = EmbeddedPages.renderView(in: browser.containerView),
+           window.firstResponder === render { return }
+        let broughtForward = !TestGesture.posted(event) && PageFirstClickPatch.bringsCraForward(event)
+        guard PageContextMenuFocus.targetPage(for: event, in: window, broughtCraForward: broughtForward,
+                                              pages: [(id: pageID, view: browser.containerView)]) != nil else { return }
+        focusPage()
+    }
+
     /// The browser windows another app's window covered before this window came up for a link (#607).
     var browsersBehind = BrowserWindowsBehind.none
 
