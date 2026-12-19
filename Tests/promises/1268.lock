@@ -2,3 +2,4 @@
 #1268  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::aColoredNameGetsLighterInItsOwnHueUntilItReadsOnAMidToneSpace  7989232890c6
 #1268  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::aNameThatAlreadyReadsStaysDiasOwn  4bb352e604ef
 #1268  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::everyColoredNameReadsOnItsCardOverEverySpaceAsFarAsTheSpaceAllows  69d114631fff
+#1268  Tests/Scenarios/tab-group-name-contrast.scenario  03c8d44564e2

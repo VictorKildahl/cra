@@ -20,6 +20,9 @@ struct SidebarColors: Equatable {
     var countBadgeFill = NSColor.clear
     /// Settings ▸ Design ▸ Sidebar ▸ Selected tab glow: the open row's fill, hairline and glow; nil for Arc's row.
     var selectedTab: SelectedTabLook?
+    /// The space under the list at its top and its bottom, in Display P3 numbers: what a group's card lies on, which its
+    /// name reads against (GroupColor.title, #1268). None outside a space's list, where a name keeps Dia's tone.
+    var grounds: [RGB] = []
 
     init() {}
 
@@ -40,6 +43,7 @@ struct SidebarColors: Equatable {
         pillFill = NSColor(p.pillFill)
         pillHoverFill = NSColor(p.pillHoverFill)
         countBadgeFill = NSColor(p.countBadgeFill)
+        grounds = [p.ground, p.playerGround].compactMap { NSColor($0).displayP3 }
     }
 
     /// SidebarIconButton's glyph tone outside the header (no active state).
@@ -2828,7 +2832,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
                    tint: m.tint, fillColor: m.fill, backColor: m.back, motion: toggled ? motion : nil)
         showIcon(m)
         titleLabel.stringValue = m.title
-        let tone = m.color.titleColor(dark: colors.isDark)
+        let tone = m.color.titleColor(on: colors)
         titleLabel.textColor = tone ?? colors.textPrimary
         if header.semibold != semibold {
             semibold = header.semibold
@@ -4730,7 +4734,7 @@ final class GroupHeaderRowView: SidebarRowView {
         if toggled, m.expanded { FolderPreviewController.shared.folderDidExpand(m.id) }
         header = TabGroupCards.header(.tidyTabs, expanded: m.expanded, cards: m.cards)
         titleLabel.stringValue = m.title
-        let tone = m.color.titleColor(dark: colors.isDark)
+        let tone = m.color.titleColor(on: colors)
         titleLabel.textColor = m.cards ? tone ?? colors.textPrimary : colors.sectionTitle
         if cardsChanged {
             titleLabel.font = .systemFont(ofSize: m.cards ? CraMetrics.titleSize : 13, weight: .semibold)

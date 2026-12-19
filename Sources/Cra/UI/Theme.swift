@@ -54,6 +54,9 @@ struct SpacePalette {
     /// The sidebar's colour at the bottom of the tab list, opaque, as it shows over its material: what a
     /// now-playing card in the theme's colour is laid over (NowPlayingTint.theme, Ideas #366).
     var playerGround: Color = .clear
+    /// The sidebar's colour at the top of the tab list, opaque, as it shows over its material: with `playerGround`, what
+    /// a group's card is laid over, which its name reads against (GroupColor.title, #1268).
+    var ground: Color = .clear
     /// Added to every channel of the gradient as drawn: an opaque theme in a window that isn't in front, as Arc's
     /// (OpaqueThemeInactive, #1401). Set per window by `shown(windowActive:)`; 0 everywhere else.
     var inactiveShift = 0.0
@@ -230,6 +233,7 @@ extension SpaceTheme {
             solid: overMaterial
         )
         palette.playerGround = playerGround
+        palette.ground = ground
         palette.overlay = overlay
         palette.texture = texture
         palette.themeIntensity = intensity

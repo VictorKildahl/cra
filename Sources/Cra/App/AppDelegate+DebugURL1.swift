@@ -1086,6 +1086,12 @@ extension AppDelegate {
             CraLog.note("group colors \(label): \(SpaceListView.debugGroupColors(ui: main.sidebarUI) ?? "no list")")
             return true
         }
+        // groupNameContrast=<label>: "group name contrast <label>: Key Project name=#F8F8FF ratio=4.50, …", each carded
+        // folder and Tidy Tabs header's name as drawn and its least WCAG ratio on its card over the space (#1268).
+        if let label = dict["groupNameContrast"] {
+            CraLog.note("group name contrast \(label): \(SpaceListView.debugGroupNameContrast(ui: main.sidebarUI) ?? "no list")")
+            return true
+        }
         // groupIcons=<label>: "group icons <label>: Trip=tab:Alpha, Project=folder, Inbox=empty, Notes=picked:emoji, …",
         // each folder header with a view and the picture its row draws (Open folders on cards, GroupIcon,
         // GroupIconReadout). groupIcon=<title>&pick=picker|emoji:<e>|symbol:<name>|none|folder|logo: Change Icon… on that

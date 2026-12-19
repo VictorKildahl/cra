@@ -1619,8 +1619,8 @@ final class SpaceListView: NSView, NSDraggingSource {
             let view = list.views[r.key]
             guard let t = (view as? FolderRowView)?.debugTones ?? (view as? GroupHeaderRowView)?.debugTones else { return nil }
             let card = named(list.cardLayers[r.key]?.backgroundColor.flatMap(NSColor.init(cgColor:))) { $0.boxFill(dark: dark) }
-            let name = named(t.name) { $0.titleColor(dark: dark) ?? colors.textPrimary }
-            let chevron = named(t.chevron) { $0.titleColor(dark: dark) ?? colors.textTertiary }
+            let name = named(t.name) { $0.titleColor(on: colors) ?? colors.textPrimary }
+            let chevron = named(t.chevron) { $0.titleColor(on: colors) ?? colors.textTertiary }
             let box = t.box.map { fill in
                 " box=" + named(fill) { $0.boxFill(dark: dark) } + " rest=" + named(t.rest) { $0.boxFill(dark: dark) }
             } ?? ""
@@ -1629,10 +1629,30 @@ final class SpaceListView: NSView, NSDraggingSource {
         let tab = list.rows.compactMap { r -> String? in
             guard let id = r.itemID, let parent = list.store.item(id)?.parentID, list.store.item(parent)?.isFolder == true,
                   let t = (list.views[r.key] as? TabRowView)?.debugTitleTone else { return nil }
-            let tone = named(t.tone) { $0.titleColor(dark: dark) ?? colors.textPrimary }
+            let tone = named(t.tone) { $0.titleColor(on: colors) ?? colors.textPrimary }
             return "tab \(t.title) name=\(tone == GroupColor.neutral.rawValue ? "own" : tone)"
         }.first ?? "tab none"
         return (headers.isEmpty ? "none" : headers.joined(separator: ", ")) + " | " + tab
+    }
+
+    /// cra://debug?groupNameContrast=: each folder and Tidy Tabs header with a view and a card in the shown list, top to
+    /// bottom, as "<title> name=#RRGGBB ratio=<r>": its name as the label draws it, in Display P3, and the least WCAG
+    /// ratio it reaches on its card's fill laid over the space at the list's top and bottom (SidebarColors.grounds),
+    /// which GroupColor.title makes 4.5 : 1 where the space allows (#1268). "ratio=none" with no space to lay it over.
+    static func debugGroupNameContrast(ui: SidebarUIState) -> String? {
+        guard let list = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
+        else { return nil }
+        let headers = list.rows.compactMap { r -> String? in
+            let view = list.views[r.key]
+            guard let t = (view as? FolderRowView)?.debugTones ?? (view as? GroupHeaderRowView)?.debugTones,
+                  let name = t.name?.displayP3,
+                  let fill = list.cardLayers[r.key]?.backgroundColor.flatMap(NSColor.init(cgColor:))?.usingColorSpace(.displayP3),
+                  let box = fill.displayP3 else { return nil }
+            let least = list.colors.grounds.map { GroupColor.contrast(name, $0.mixed(with: box, Double(fill.alphaComponent))) }.min()
+            let hex = String(format: "#%02X%02X%02X", Int((name.r * 255).rounded()), Int((name.g * 255).rounded()), Int((name.b * 255).rounded()))
+            return "\(t.title) name=\(hex) ratio=\(least.map { String(format: "%.2f", $0) } ?? "none")"
+        }
+        return headers.isEmpty ? "none" : headers.joined(separator: ", ")
     }
 
     private func updateDropChrome() {
