@@ -1680,6 +1680,7 @@ struct TabRowModel: Equatable {
     var icon: NSImage?
     var flipIcon: Bool
     var liveIcon: NSImage?
+    var pullRequest: LiveFolderPluginItem.Details? = nil
     var editing: Bool
     var selected: Bool
     /// The open tab's white (SidebarRowPicks.Look.open).
@@ -1727,6 +1728,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     private let subtitleLabel = NSTextField.sidebarLabel(size: 11)
     private var renameField: NSTextField?
     private var accessories: [NSView] = []
+    private lazy var checkStatus = NSImageView(frame: NSRect(x: 0, y: 0, width: 14, height: 14))
     private var focusRing: FocusRingLayer?
     /// Arc's ring round a tab a call shares (TabSharing): 2 pt systemYellow along the fill's edge.
     private var sharedRing: CALayer?
@@ -2092,6 +2094,9 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         guard let m = model else { return }
         if overIcon && !separating {
             favicon.show(m.homeIcon, flip: m.homeFlipIcon, colors: colors, opacity: m.fade)
+        } else if let details = m.pullRequest, m.liveIcon != nil,
+                  let mark = NSImage(systemSymbolName: "arrow.triangle.pull", accessibilityDescription: nil) {
+            favicon.showPluginMark(mark, colors: colors, color: details.draft == true ? colors.textTertiary : .systemGreen)
         } else if let icon = m.liveIcon {
             favicon.showPluginMark(icon, colors: colors)
         } else {
@@ -2327,8 +2332,20 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
             peekBadge.show(peek, flip: false, colors: colors)
             shown.append(peekBadge)
         }
+        if let status = m.pullRequest?.status, !isHovered, !m.editing {
+            let (symbol, color, label): (String, NSColor, String) = switch status {
+            case .passed: ("checkmark", .systemGreen, "Checks passed")
+            case .pending: ("circle.fill", .systemYellow, "Checks pending")
+            case .failed: ("xmark.circle.fill", .systemRed, "Checks failed")
+            case .changesRequested: ("arrow.turn.up.left", .systemOrange, "Changes requested")
+            }
+            checkStatus.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+            checkStatus.symbolConfiguration = .init(pointSize: status == .pending ? 8 : 12, weight: .bold)
+            checkStatus.contentTintColor = color
+            shown.append(checkStatus)
+        }
         if m.unread && !m.selected && !isHovered {
-            unreadDot.layer?.backgroundColor = colors.textPrimary.withAlphaComponent(0.55).cgColor
+            unreadDot.layer?.backgroundColor = (m.pullRequest == nil ? colors.textPrimary.withAlphaComponent(0.55) : .systemBlue).cgColor
             shown.append(unreadDot)
         }
         showsShareInsteadButton = TabSharing.showsShareInstead(hovered: isHovered, editing: m.editing,
@@ -2398,12 +2415,16 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         }
         // The unread dot and a peek badge are centred where the close button shows on hover, which
         // is also under a live folder's refresh button (FolderRowView, Arc lines them up too).
-        let trailing = TabRowTrailing.layout(rowWidth: bounds.width, textX: x, controls: accessories.map {
+        let controls = m.pullRequest == nil || showsCaptureDot ? accessories : accessories.filter { $0 !== unreadDot }
+        if controls.count != accessories.count {
+            unreadDot.frame.origin = NSPoint(x: favicon.frame.minX - 8, y: (h - unreadDot.frame.height) / 2)
+        }
+        let trailing = TabRowTrailing.layout(rowWidth: bounds.width, textX: x, controls: controls.map {
             TabRowTrailing.Control(width: $0.frame.width,
                                    slot: $0 === unreadDot || ($0 === peekBadge && !isHovered) || $0 === agentFace ? Self.closeSize : nil,
                                    gapAfter: $0 === shareInsteadButton ? 0 : TabRowTrailing.controlGap)
         })
-        for (v, vx) in zip(accessories, trailing.controlX) {
+        for (v, vx) in zip(controls, trailing.controlX) {
             let s = v.frame.size
             v.frame = NSRect(x: vx, y: (h - s.height) / 2, width: s.width, height: s.height)
         }
@@ -2768,7 +2789,9 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         } else if hover && TabGroupCards.closesTabsInSight(group, expanded: m.expanded, cards: m.cards, inSight: m.peeked) {
             accessory = closeInSightButton(id, list: list)
             closesInSight = true
-        } else if hover && !m.expanded && header.countOnHover {
+        }
+        if accessory == nil && ((hover && !m.expanded && header.countOnHover) ||
+                                (m.live && m.expanded && m.tabCount > 0 && !m.editing)) {
             let l = NSTextField.sidebarLabel(size: 11, weight: .medium)
             l.stringValue = "\(m.tabCount)"
             l.textColor = colors.textTertiary
@@ -3552,11 +3575,15 @@ struct LiveStatusModel: Equatable {
     var text: String
     var url: String?
     var depth: Int
+    var symbol: String?
+    var count: Int?
 }
 
-/// A line inside an open live folder with nothing to show, or when GitHub can't be read.
+/// A status message or section control inside an open live folder.
 final class LiveStatusRowView: SidebarRowView {
     private(set) var model: LiveStatusModel?
+    private let mark = NSImageView()
+    private let count = NSTextField(labelWithString: "")
     private let label: NSTextField = {
         let l = NSTextField(wrappingLabelWithString: "")
         l.font = .systemFont(ofSize: 12)
@@ -3571,6 +3598,10 @@ final class LiveStatusRowView: SidebarRowView {
     override init(key: SpaceListView.RowKey, list: SpaceListView, colors: SidebarColors) {
         super.init(key: key, list: list, colors: colors)
         addSubview(label)
+        addSubview(mark)
+        addSubview(count)
+        count.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        count.alignment = .right
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -3578,6 +3609,7 @@ final class LiveStatusRowView: SidebarRowView {
     static func leading(depth: Int) -> CGFloat { CraMetrics.rowLeading + CGFloat(depth) * CraMetrics.indent + CraMetrics.favicon + 11 }
 
     static func height(_ m: LiveStatusModel, width: CGFloat) -> CGFloat {
+        if m.symbol != nil { return 26 }
         let w = max(1, width - leading(depth: m.depth) - 10)
         let font = NSFont.systemFont(ofSize: 12)
         let line = ceil(font.ascender - font.descender + font.leading)
@@ -3590,12 +3622,27 @@ final class LiveStatusRowView: SidebarRowView {
         guard m != model else { return }
         model = m
         label.stringValue = m.text
+        if let symbol = m.symbol {
+            label.font = .systemFont(ofSize: 12, weight: m.count == nil ? .medium : .semibold)
+            label.maximumNumberOfLines = 1
+            label.lineBreakMode = .byTruncatingTail
+            mark.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            mark.symbolConfiguration = .init(pointSize: 10, weight: .bold)
+            count.stringValue = m.count.map(String.init) ?? ""
+            setAccessibilityElement(true)
+            setAccessibilityRole(.button)
+            setAccessibilityLabel(m.text + (m.count.map { ", \($0)" } ?? ""))
+            if m.count != nil { setAccessibilityExpanded(symbol == "chevron.down") }
+        }
         refreshColors()
         needsLayout = true
     }
 
     private func refreshColors() {
-        label.textColor = model?.url != nil && isHovered ? colors.textSecondary : colors.textTertiary
+        label.textColor = model?.symbol != nil ? (isHovered ? colors.textPrimary : colors.textSecondary)
+            : model?.url != nil && isHovered ? colors.textSecondary : colors.textTertiary
+        mark.contentTintColor = label.textColor
+        count.textColor = label.textColor
     }
 
     override func setColors(_ c: SidebarColors) {
@@ -3603,7 +3650,7 @@ final class LiveStatusRowView: SidebarRowView {
         refreshColors()
     }
 
-    override func baseFill() -> NSColor { model?.url != nil && isHovered ? colors.hoverFill : .clear }
+    override func baseFill() -> NSColor { (model?.url != nil || model?.symbol != nil) && isHovered ? colors.hoverFill : .clear }
     override var fillLeading: CGFloat { CGFloat(model?.depth ?? 0) * CraMetrics.indent }
 
     override func hoverChanged() {
@@ -3615,11 +3662,24 @@ final class LiveStatusRowView: SidebarRowView {
         super.layout()
         guard let m = model else { return }
         let x = Self.leading(depth: m.depth)
+        if m.symbol != nil {
+            mark.frame = NSRect(x: x - 27, y: 6, width: 16, height: 14)
+            count.frame = NSRect(x: bounds.width - 46, y: 6, width: 34, height: 15)
+            label.frame = NSRect(x: x - SidebarText.inset, y: 5, width: max(0, bounds.width - x - 48), height: 17)
+            return
+        }
         label.frame = NSRect(x: x - SidebarText.inset, y: 8, width: max(0, bounds.width - x - 10) + 2 * SidebarText.inset, height: max(0, bounds.height - 16))
     }
 
     override func click(_ event: NSEvent, at point: NSPoint) {
+        _ = accessibilityPerformPress()
+    }
+
+    override func accessibilityPerformPress() -> Bool {
         if let url = model?.url { list?.actions.openURL(url) }
+        else if model?.symbol != nil { list?.togglePullRequestControl(key) }
+        else { return false }
+        return true
     }
 }
 

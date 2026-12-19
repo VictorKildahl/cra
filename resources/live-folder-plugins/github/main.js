@@ -5,6 +5,11 @@ const presentation = {
         {id: "review", title: "Review Requests", enabledByDefault: true},
         {id: "teamReview", title: "Team Review Requests", enabledByDefault: true}
     ],
+    optionGroups: [{id: "view", title: "View", choices: [
+        {id: "standard", title: "Standard", enabledByDefault: true},
+        {id: "priority", title: "Compact by Priority"},
+        {id: "repository", title: "Compact by Repository"}
+    ]}],
     groups: {title: "Repositories", description: "This list is generated based on your currently active pull requests."},
     // Arc's Single Sign-On ▸ Required (requireSSO): off, organisations behind SSO don't hold the folder back (#1279).
     signInSwitch: {title: "Single Sign-On", item: "Required", note: "SSO ensures all of your organizations’ PRs appear"},
@@ -196,6 +201,25 @@ function search(query) {
     try { return read("https://github.com/search?q=" + encodeURIComponent(query) + "&type=pullrequests"); }
     catch (_) { if (first) return first; throw error; }
 }
+// The dashboard omits checks and reviews. Intersect a fixed set of searches with
+// the filtered list, leaving missing or conflicting results unknown.
+function compactStatuses(items) {
+    const checks = new Map();
+    for (const [qualifier, status] of [["review:changes_requested", "changesRequested"],
+        ["status:failure", "failed"], ["status:pending", "pending"], ["status:success", "passed"]]) {
+        const query = "is:pr is:open archived:false involves:@me " + qualifier + " sort:updated-desc";
+        let page;
+        try { page = read("https://github.com/pulls?q=" + encodeURIComponent(query)); }
+        catch (_) { break; }
+        for (const match of page.items) {
+            const item = items.get(match.url);
+            if (!item || (match.revision && item.revision && match.revision !== item.revision)) continue;
+            if (status === "changesRequested") item.details.status = status;
+            else checks.set(item.url, checks.has(item.url) ? null : status);
+        }
+    }
+    for (const [url, status] of checks) if (status) items.get(url).details.status ??= status;
+}
 function refresh(input) {
     currentState = {...input.state};
     const queries = {authored: "author:@me", review: "user-review-requested:@me", teamReview: "review-requested:@me"};
@@ -219,6 +243,11 @@ function refresh(input) {
             previous.revision ??= item.revision;
             previous.details ??= item.details;
         } else items.set(item.url, item);
+    }
+    if (items.size && ["priority", "repository"].includes(input.settings?.view)) {
+        const authored = new Set(pages.find(page => page.filter === "authored")?.items.map(item => item.url));
+        for (const item of items.values()) (item.details ??= {}).authored = authored.has(item.url);
+        compactStatuses(items);
     }
     const ssoRequired = input.settings?.signInRequired !== "false";
     const sso = ssoRequired ? pages.flatMap(page => page.sso) : [];
