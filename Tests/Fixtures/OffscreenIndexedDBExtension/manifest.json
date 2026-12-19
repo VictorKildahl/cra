@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "Cra Offscreen IndexedDB Fixture",
+  "version": "1.0",
+  "description": "Made up for scripts/scenario.sh: an offscreen document that keeps an IndexedDB connection open while a newer version waits on it, as Cra quits (crash-feature-observer-after-performance-manager).",
+  "permissions": ["offscreen"],
+  "background": { "service_worker": "worker.js" }
+}

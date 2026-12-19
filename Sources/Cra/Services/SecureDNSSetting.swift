@@ -1,4 +1,4 @@
-import CraCEF
+import CraEngine
 import Observation
 
 /// Settings ▸ Privacy ▸ Secure DNS (#133): Chromium's own setting in Local State, read live and
@@ -19,14 +19,14 @@ final class SecureDNSSetting {
     private init() {}
 
     func refresh() {
-        prefs = CraCEFRuntime.secureDNSMode().map { SecureDNSPrefs(mode: $0, templates: CraCEFRuntime.secureDNSTemplates() ?? "") }
-        isManaged = CraCEFRuntime.secureDNSIsManaged()
+        prefs = CraEngineRuntime.secureDNSMode().map { SecureDNSPrefs(mode: $0, templates: CraEngineRuntime.secureDNSTemplates() ?? "") }
+        isManaged = CraEngineRuntime.secureDNSIsManaged()
     }
 
     /// False when Chromium refused it (not ready, managed, write failed).
     @discardableResult
     func apply(_ new: SecureDNSPrefs) -> Bool {
-        let ok = CraCEFRuntime.setSecureDNSMode(new.mode, templates: new.templates)
+        let ok = CraEngineRuntime.setSecureDNSMode(new.mode, templates: new.templates)
         refresh()
         return ok
     }

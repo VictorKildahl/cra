@@ -1,0 +1,13 @@
+# The first Media tile grows under the pointer and returns to its resting size.
+# Only a file name is needed here; the thumbnail is unrelated to the tile's hover.
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"mediaLibraryEnabled":true,"mediaFolders":["downloads"]}
+seed home/Downloads/media-fixture.png fixture
+cra://debug?windowSize=1100x680
+cra://debug?reduceMotion=off
+cra://action/viewMedia
+until-log cra://debug?hoverPointer=191,125 cra://debug?mediaTileScale=entered media tile entered: scale=1\.05$
+until-log cra://debug?hoverPointer=460,125 cra://debug?mediaTileScale=left media tile left: scale=1\.00$
+cra://debug?reduceMotion=on
+cra://debug?hoverPointer=191,125
+cra://debug?mediaTileScale=reduced
+expect-log media tile reduced: scale=1\.00$

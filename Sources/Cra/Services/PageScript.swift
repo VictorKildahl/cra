@@ -1,6 +1,6 @@
 import Foundation
 
-/// Scripts that run in every page before its own (CraCEFRuntime.setDocumentStartScript), so Cra
+/// Scripts that run in every page before its own (CraEngineRuntime.setDocumentStartScript), so Cra
 /// can read what the page itself doesn't expose. Almost all of it runs in an isolated world the
 /// page can't see (Chrome extensions' content scripts work the same way); `window.__cra` exists
 /// only there:
@@ -143,9 +143,11 @@ enum PageScript {
         for (const frame of frames) if (frame.closed) frames.delete(frame);
         return frames.size !== before;
       };
-      const roots = new WeakSet(), captured = new WeakSet();
+      // Capture survives a stop; only roots with playing video need an insertion watch.
+      const captured = new WeakSet();
+      let roots = new WeakSet();
       // Open shadow roots holding a frame, or a shadow host on the way down to one, looked for as the frames change:
-      // a frame or host removed from one changes only it.
+      // a frame or host removed from one changes only it. Don't hold detached roots alive until the next frame plays.
       let framed = [];
       const framedRoots = (root, out) => {
         for (const element of root.querySelectorAll('*')) {
@@ -153,7 +155,7 @@ enum PageScript {
           if (!shadow) continue;
           const before = out.length;
           framedRoots(shadow, out);
-          if (out.length > before || shadow.querySelector('iframe, frame')) out.push(shadow);
+          if (out.length > before || shadow.querySelector('iframe, frame')) out.push(new WeakRef(shadow));
         }
         return out;
       };
@@ -162,7 +164,10 @@ enum PageScript {
         const targets = [];
         if (players.size > 0 || frames.size > 0) {
           if (!roots.has(document)) targets.push(document);
-          for (const root of framed) if (!roots.has(root)) targets.push(root);
+          for (const ref of framed) {
+            const root = ref.deref();
+            if (root?.isConnected && !roots.has(root)) targets.push(root);
+          }
           for (const p of players) {
             for (let node = p.getRootNode(); node instanceof ShadowRoot; ) {
               const parent = node.host?.getRootNode();
@@ -204,6 +209,10 @@ enum PageScript {
       };
       const report = () => {
         const now = players.size > 0;
+        if (!now && playing) {
+          mutations.disconnect();
+          roots = new WeakSet();
+        }
         syncRemovalObserver();
         if (now === playing) return;
         playing = now;
@@ -212,31 +221,27 @@ enum PageScript {
       };
       const onPage = v => v.isConnected && v.ownerDocument === document;
       const read = v => {
-        if (onPage(v) && v.videoWidth && !v.paused && !v.ended && v.readyState >= 2) players.add(v);
-        else players.delete(v);
+        if (onPage(v) && v.videoWidth && !v.paused && !v.ended && v.readyState >= 2) {
+          players.add(v);
+          const root = v.getRootNode();
+          if (roots.has(root)) return;
+          roots.add(root);
+          if (removalObserver) { removalObserver.disconnect(); removalObserver = undefined; }
+          mutations.observe(root, {childList: true, subtree: true});
+        } else players.delete(v);
       };
       const update = e => {
-        if (e.isTrusted && e.target instanceof HTMLVideoElement) { read(e.target); report(); }
-      };
-      const onFirstPlay = e => {
-        if (!e.isTrusted || !(e.target instanceof HTMLVideoElement)) return;
-        observe(e.currentTarget);
-        read(e.target);
+        const v = e.target;
+        if (!e.isTrusted || !(v instanceof HTMLVideoElement)) return;
+        // 'timeupdate' catches a video started off the page, not one we already track.
+        if (e.type === 'timeupdate' && (!v.videoWidth || (players.has(v) && roots.has(e.currentTarget)))) return;
+        read(v);
         report();
       };
-      // 'timeupdate' sees a video that started playing off the page before it was put in.
       const capture = root => {
-        if (roots.has(root) || captured.has(root)) return;
+        if (captured.has(root)) return;
         captured.add(root);
-        for (const name of ['playing', 'timeupdate']) root.addEventListener(name, onFirstPlay, true);
-      };
-      const observe = root => {
-        if (roots.has(root)) return;
-        roots.add(root);
-        if (captured.has(root)) for (const name of ['playing', 'timeupdate']) root.removeEventListener(name, onFirstPlay, true);
-        if (removalObserver) { removalObserver.disconnect(); removalObserver = undefined; }
-        for (const name of ['playing', 'pause', 'ended', 'emptied', 'resize']) root.addEventListener(name, update, true);
-        mutations.observe(root, {childList: true, subtree: true});
+        for (const name of ['playing', 'timeupdate', 'pause', 'ended', 'emptied', 'resize']) root.addEventListener(name, update, true);
       };
       const visit = element => {
         if (element instanceof HTMLVideoElement) read(element);
@@ -248,20 +253,8 @@ enum PageScript {
         if (node.childElementCount) for (const element of node.querySelectorAll('*')) visit(element);
       };
       const inspectRoot = root => {
-        const hasVideo = root instanceof Document
-          ? root.getElementsByTagName('video').length > 0
-          : !!root.querySelector('video');
-        if (hasVideo) {
-          observe(root);
-          scan(root);
-        } else {
-          capture(root);
-          if (root.childElementCount) {
-            for (const element of root.querySelectorAll('*')) {
-              if (element.shadowRoot && !roots.has(element.shadowRoot)) inspectRoot(element.shadowRoot);
-            }
-          }
-        }
+        capture(root);
+        scan(root);
       };
       const mutations = new MutationObserver(records => {
         const added = new Set();
@@ -282,7 +275,7 @@ enum PageScript {
       });
       addEventListener('\(channel)s', e => {
         const shadow = e.composedPath()[0]?.shadowRoot;
-        if (shadow && !roots.has(shadow)) { observe(shadow); scan(shadow); report(); }
+        if (shadow && !roots.has(shadow)) { inspectRoot(shadow); report(); }
       }, true);
       if (document.readyState !== 'loading' || document.documentElement?.childElementCount) {
         inspectRoot(document);

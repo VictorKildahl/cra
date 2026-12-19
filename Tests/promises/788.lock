@@ -1,0 +1,4 @@
+#788   Packages/CraCore/Tests/CraCoreTests/NewTabRowLookTests.swift::atRestItIsBare  b309d752e1ab
+#788   Packages/CraCore/Tests/CraCoreTests/NewTabRowLookTests.swift::hoveredIsAnOrdinaryHoveredRow  2cb70b0a584a
+#788   Packages/CraCore/Tests/CraCoreTests/NewTabRowLookTests.swift::theOpenBarStillMakesItTheSelectedRow  6bf41727ea47
+#788   Tests/Scenarios/new-tab-row-hover.scenario  334910194caa

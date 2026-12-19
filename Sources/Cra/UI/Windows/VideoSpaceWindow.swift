@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 
 /// Settings ▸ Advanced ▸ "Full-screen videos in their own Space" (FullscreenVideoSpaces, not in Arc): a page in its own
 /// full screen, alone in a window that is full screen on a Space of its own, beside its browser window's. The page

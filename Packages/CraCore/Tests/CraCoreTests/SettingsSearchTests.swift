@@ -96,4 +96,27 @@ import Testing
         #expect(SettingsSearch.results(for: "little window").first?.tab == .tabs)
         #expect(SettingsSearch.results(for: "plugin").contains { $0.tab == .extensions })
     }
+
+    /// Top-of-pane card entries and the bottom guide link sit outside any SettingsHeader section,
+    /// card subview buttons carry their section header, and the JavaScript switch indexes its gated capabilities.
+    @Test func agentsEntriesKeepAccurateSectionsAndKeywords() {
+        for title in ["Profiles agents can access", "Allow local agents to control Cra", "How agents use Cra"] {
+            let entry = SettingsIndex.entries.first { $0.page == .agents && $0.title == title }
+            #expect(entry?.section == "", "\(title) should not inherit a section header")
+        }
+        for title in ["Copy MCP Configuration", "Remove Cra from …", "Show Settings File in Finder"] {
+            let entry = SettingsIndex.entries.first { $0.page == .agents && $0.title == title }
+            #expect(entry?.section == "Connect an agent", "\(title) belongs under Connect an agent")
+            #expect(entry?.target == "Connect an agent", "\(title) should resolve to a scroll target")
+        }
+        for query in ["network", "bodies", "network bodies", "headers", "mocks"] {
+            let hits = SettingsSearch.results(for: query)
+            #expect(hits.contains { $0.page == .agents && $0.section == "What agents may do" && $0.title == "Let agents run JavaScript in pages" },
+                    "query '\(query)' should find Let agents run JavaScript in pages")
+        }
+        let accessRows = SettingsIndex.entries.filter { $0.page == .agents && $0.section == "What agents may do" && $0.marked }
+        for row in accessRows {
+            #expect(SettingsGate.gate(titled: row.title) != nil, "\(row.title) should have a matching SettingsGate")
+        }
+    }
 }

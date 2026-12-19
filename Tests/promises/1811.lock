@@ -1,0 +1,8 @@
+#1811  Packages/CraCore/Tests/CraCoreTests/LinkPreviewFadeTests.swift::aLinkDuringTheFadeOutTurnsItBackFromWhereItIs  3ae31e349081
+#1811  Packages/CraCore/Tests/CraCoreTests/LinkPreviewFadeTests.swift::aLinkShowsAfter80msAndFadesInOver120  75342b62455c
+#1811  Packages/CraCore/Tests/CraCoreTests/LinkPreviewFadeTests.swift::aLinkWithin250msKeepsItUp  4ca3187fc051
+#1811  Packages/CraCore/Tests/CraCoreTests/LinkPreviewFadeTests.swift::aSweepAcrossLinksShowsNothingUntilThePointerStops  17b788c6adc7
+#1811  Packages/CraCore/Tests/CraCoreTests/LinkPreviewFadeTests.swift::endsThatComeLateChangeNothing  e12d19e1dec2
+#1811  Packages/CraCore/Tests/CraCoreTests/LinkPreviewFadeTests.swift::offTheLinksDuringTheFadeInTurnsItBack  dbf90f81afa7
+#1811  Packages/CraCore/Tests/CraCoreTests/LinkPreviewFadeTests.swift::offTheLinksItWaits250msThenFadesOutOver200  dbfdc9868cf6
+#1811  Tests/Scenarios/link-preview-calm-sweep.scenario  ffc2d78afad5

@@ -41,10 +41,15 @@ public enum PeekAddress {
         showToolbar ? nil : peek
     }
 
-    /// The field's accessories while it shows a Peek: Copy Link, which copies the Peek's address.
-    /// Pinned extensions and the Site Control Center act on the tab's page, so they wait for the Peek
-    /// to go rather than act on a page the field doesn't show.
+    /// The field's accessories while it shows a Peek: the tab's, each acting on the Peek's page, as Arc's do
+    /// (GitHub #1891; measured live in Arc 1.178.1 on 17 Dec 2026: the field shows the Peek's host, its hover brings
+    /// the pins, Copy Link and the sliders, and the Site Control Center opens with the Peek still up): its pinned
+    /// extensions run on it, Copy Link copies its address and the Site Control Center is its site's. With the
+    /// toolbar shown, Arc's Peek has its own bar instead (back, forward, reload, its host) with no pins or sliders,
+    /// as Cra's card bar (`cardHasBar`, PeekBarView). Before, only Copy Link showed (#648), so a Peek's site
+    /// had no extensions and no site settings until it was opened as a tab. Reader (Cra's own, #1202) is for the
+    /// tab's page and stays out.
     public static func fieldAccessories(_ items: [ToolbarComposition.Item]) -> [ToolbarComposition.Item] {
-        items.filter { $0 == .copyURL }
+        items.filter { if case .reader = $0 { return false } else { return true } }
     }
 }

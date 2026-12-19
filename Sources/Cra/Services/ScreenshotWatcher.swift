@@ -22,7 +22,7 @@ final class ScreenshotWatcher {
         guard self.store == nil else { return }
         self.store = store
         self.scheduler = scheduler
-        DownloadHistory.shared.hideScreenshot = { [weak store] path in
+        DownloadHistory.shared.hideFile = { [weak store] path in
             guard let store, !store.settings.mediaHidden.contains(path) else { return }
             store.settings.mediaHidden.append(path)
         }

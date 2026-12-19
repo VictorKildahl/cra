@@ -6,10 +6,11 @@ import ObjectiveC
 /// resizes and animates with the card, and clicks and keys reach it without making another
 /// window key.
 ///
-/// CEF 156 only makes Chrome-style browsers (extensions, Chrome's DevTools) inside its own
-/// window, so that window stays: empty, click-through, never key, laid over the card as
-/// before so Chromium's menus, popups and layout still have the right screen position. Its
-/// page view (WebContentsViewCocoa) moves into the card's web area.
+/// A Chrome-style page lives inside Chrome's own window (CEF 156 made only those, for
+/// extensions and Chrome's DevTools), so that window stays: empty, click-through, never key,
+/// laid over the card as before so Chromium's menus, popups and layout still have the right
+/// screen position. Its page view (WebContentsViewCocoa) moves into the card's web area. The
+/// engine's pages have no window of their own: their view goes into the card as it is.
 ///
 /// On by default. Off with `defaults write dk.kildahl.cra embedPages -bool NO` or
 /// CRA_EMBED_PAGES=0 (pages then stay in their own child windows, as before 0.1.17).

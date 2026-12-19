@@ -1,0 +1,23 @@
+# promise: #1929
+# Tidy Tabs put a tab that fits a group Today already has into a new group of its own: the model named the Rust page's
+# group "Rust" beside the "Rust Programming" group an earlier tidy made, and a tab joined only a group with the very
+# same name. A name whose words are all in the group's name (or that holds all of the group's) now joins it
+# (TidyTabs.looseMatch). The fake model names each group after its tab's site: the nts.live tab is "nts.live",
+# which joins the "NTS Live Radio" group seeded in Today, and the three local tabs make one new group.
+env CRA_TIDY_FAKE_MODEL=1
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"tidyTabs":true,"autoArchiveEnabled":false}
+seed windows.json {"sidebarWidth":347}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-18T01:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-18T01:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-18T01:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["F0000000-0000-0000-0000-000000000005"],"isUnread":false,"createdAt":"2026-12-18T01:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000013","title":"NTS Live Radio","children":["E0000000-0000-0000-0000-000000000006","E0000000-0000-0000-0000-000000000008"],"isUnread":false,"createdAt":"2026-12-18T01:00:00Z","data":{"folder":{}},"tabGroup":true},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"F0000000-0000-0000-0000-000000000005","children":[],"isUnread":false,"createdAt":"2026-12-18T01:00:00Z","data":{"tab":{"_0":{"url":"https://www.nts.live/1","savedTitle":"NTS 1","timeLastActiveAt":"2026-12-18T01:00:00Z"}}}},{"id":"E0000000-0000-0000-0000-000000000008","parentID":"F0000000-0000-0000-0000-000000000005","children":[],"isUnread":false,"createdAt":"2026-12-18T01:00:00Z","data":{"tab":{"_0":{"url":"https://www.nts.live/2","savedTitle":"NTS 2","timeLastActiveAt":"2026-12-18T01:00:00Z"}}}}]}
+arg --host-resolver-rules=MAP nts.live 127.0.0.1
+budget rss=900 stalls50=30
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://open?url=${PAGE}?n=two
+cra://open?url=${PAGE}?n=three
+cra://open?url=${MUSIC}/page.html?n=radio
+expect-log n=radio HTTP
+until-log cra://debug?hover=DividerRowView cra://debug?snapshot=TidyButton&out=/dev/null snapshot: TidyButton at
+cra://debug?tidy=1
+expect-log Tidy Tabs: completed 4 tabs, 2 proposed groups, 1 new, 1 joined$
+cra://debug?checkStore=1

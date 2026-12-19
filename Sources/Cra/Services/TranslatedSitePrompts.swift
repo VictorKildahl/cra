@@ -1,4 +1,4 @@
-import CraCEF
+import CraEngine
 import CraCore
 import Foundation
 
@@ -21,7 +21,7 @@ enum TranslatedSitePrompts {
     static func reset(store: SidebarStore) -> Int {
         var reached = 0
         for (_, path) in profiles(store) {
-            switch CraCEFRuntime.loadState(ofProfile: path) {
+            switch CraEngineRuntime.loadState(ofProfile: path) {
             case 2:
                 resetLoaded(path)
                 reached += 1
@@ -45,7 +45,7 @@ enum TranslatedSitePrompts {
 
     /// Each choice back to Chromium's default, as TranslatePrefs::ResetToDefaults clears it.
     private static func resetLoaded(_ path: String?) {
-        for name in TranslateReset.preferences { CraCEFRuntime.resetPreference(name, forProfile: path) }
+        for name in TranslateReset.preferences { CraEngineRuntime.resetPreference(name, forProfile: path) }
     }
 
     /// A profile no one has asked for this session: nothing in Cra has its Preferences file open, and Chromium
@@ -63,7 +63,7 @@ enum TranslatedSitePrompts {
         }
     }
 
-    /// Default (nil) first, then the profiles Cra made, as CraCEFRuntime names them.
+    /// Default (nil) first, then the profiles Cra made, as CraEngineRuntime names them.
     private static func profiles(_ store: SidebarStore) -> [(name: String, path: String?)] {
         [("Default", nil)] + store.profiles.map {
             ($0.name, AppPaths.chromiumCache.appendingPathComponent($0.directoryName, isDirectory: true).path)
@@ -80,24 +80,24 @@ enum TranslatedSitePrompts {
         if command.hasPrefix("never:") {
             let host = String(command.dropFirst("never:".count))
             let json = (try? JSONSerialization.data(withJSONObject: [host: "13345678901234567"])).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-            let ok = CraCEFRuntime.setPreference(neverSites, json: json, forProfile: path)
+            let ok = CraEngineRuntime.setPreference(neverSites, json: json, forProfile: path)
             CraLog.note("translate prompts: never \(host) \(ok ? "set" : "refused")")
         } else if command.hasPrefix("block:") {
-            let current = CraCEFRuntime.preference(blockedLanguages, forProfile: path)
+            let current = CraEngineRuntime.preference(blockedLanguages, forProfile: path)
                 .flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String] } ?? []
             let json = (try? JSONSerialization.data(withJSONObject: current + [String(command.dropFirst("block:".count))]))
                 .flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
-            let ok = CraCEFRuntime.setPreference(blockedLanguages, json: json, forProfile: path)
+            let ok = CraEngineRuntime.setPreference(blockedLanguages, json: json, forProfile: path)
             CraLog.note("translate prompts: block \(command.dropFirst("block:".count)) \(ok ? "set" : "refused")")
         } else if command == "reset" {
             reset(store: store)
         }
         for (name, path) in all {
-            let state = CraCEFRuntime.loadState(ofProfile: path)
+            let state = CraEngineRuntime.loadState(ofProfile: path)
             var prefs: [String: Any] = [:]
             if state == 2 {
                 for key in [neverSites, blockedLanguages] {
-                    if let json = CraCEFRuntime.preference(key, forProfile: path),
+                    if let json = CraEngineRuntime.preference(key, forProfile: path),
                        let value = try? JSONSerialization.jsonObject(with: Data(json.utf8), options: .fragmentsAllowed) { prefs[key] = value }
                 }
             } else if let path, let data = try? Data(contentsOf: URL(fileURLWithPath: path).appendingPathComponent("Preferences")) {

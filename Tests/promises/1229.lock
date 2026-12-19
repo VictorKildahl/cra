@@ -1,0 +1,5 @@
+#1229  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarGeometryTests.swift::theSettingTakesAwayTheStripsWait  5e9c40949902
+#1229  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarGeometryTests.swift::theStripsWaitSaysWhenItEnds  5d224ec53682
+#1229  Tests/FloatingSidebarTests.swift::theWaitEndsOnTime  5b58c4851a1a
+#1229  Tests/Scenarios/floating-sidebar-reveal-at-once.scenario  7e1ed2a8e6d2
+#1229  Tests/Scenarios/floating-sidebar-reveal-on-time.scenario  9702dc39d583

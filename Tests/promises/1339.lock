@@ -1,0 +1,5 @@
+#1339  Packages/CraCore/Tests/CraCoreTests/LinkGroupFolderTests.swift::aPanesTitleTellsItsSplitsGroup  2fa55ecebbc7
+#1339  Packages/CraCore/Tests/CraCoreTests/LinkGroupFolderTests.swift::aSplitsPaneGroupsTheWholeSplit  a2ea50570098
+#1339  Tests/Scenarios/link-group-split-command-click.scenario  5484dad19e6c
+#1339  Tests/TidyGroupNamesServiceTests.swift::aPanesLateTitleNamesTheGroup  5e12a15c80db
+#1339  Tests/TidyGroupNamesServiceTests.swift::aSplitsPanesCountForTheName  bfd14fc5c89f

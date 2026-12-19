@@ -1,0 +1,7 @@
+#601   Packages/CraCore/Tests/CraCoreTests/ReopenClosedTabTests.swift::onlyThisSpaceKeepsOtherSpacesPinnedTabs  0a684ba0fd54
+#601   Packages/CraCore/Tests/CraCoreTests/ReopenClosedTabTests.swift::onlyThisSpaceReopensTheTabClosedHere  fb422863c018
+#601   Packages/CraCore/Tests/CraCoreTests/ReopenClosedTabTests.swift::onlyThisSpaceSettingIsOffByDefaultAndSaved  84ce8a563ddd
+#601   Packages/CraCore/Tests/CraCoreTests/ReopenClosedTabTests.swift::onlyThisSpaceSkipsAnotherSpacesPeek  fa70d1b29f8a
+#601   Packages/CraCore/Tests/CraCoreTests/ReopenClosedTabTests.swift::onlyThisSpaceWithNothingClosedHereStays  8c1082fa6684
+#601   Tests/Scenarios/reopen-closed-tab-this-space.scenario  187bee3640c1
+#601   Tests/StoreTests.swift::reopenClosedTabInThisSpaceOnly  2600e34f494e

@@ -1,0 +1,27 @@
+arg --host-resolver-rules=MAP * ~NOTFOUND
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"searchSuggestions":false}
+
+cra://commandbar?query=you
+cra://debug?commandBarScope=enter
+expect-log command bar scope enter: YouTube,
+cra://debug?commandBarReturn=youtube
+wait 1
+cra://debug?selectedTab=youtube
+expect-log selected tab youtube: https://youtube\.com/( |$)
+
+cra://commandbar?query=li
+cra://debug?commandBarScope=enter
+expect-log command bar scope enter: LinkedIn,
+cra://debug?commandBarReturn=linkedin
+wait 1
+cra://debug?selectedTab=linkedin
+expect-log selected tab linkedin: https://linkedin\.com/( |$)
+
+cra://commandbar?query=li
+cra://debug?commandBarScope=enter
+cra://commandbar?query=swift
+cra://debug?commandBarReturn=search
+wait 1
+cra://debug?selectedTab=search
+expect-log selected tab search: https://linkedin\.com/search/results/all/\?keywords=swift
+reject-log fault:

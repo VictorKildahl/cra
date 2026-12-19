@@ -21,6 +21,31 @@ public enum FindBarLayout {
     /// From the count's last digit, or "NOT FOUND"'s last letter, to the next button's square.
     public static let textGap: CGFloat = 8
 
+    /// Arc's ↑ and ↓ (its bar in giladgd's picture on #1812, 1 px a point, 18 Dec 2026): drawn lines, 11 pt from tip to
+    /// tail, the head 10 pt across and 5 pt deep (its sides at 45°), a 1.75 pt line with round ends. SF Symbols' arrow
+    /// Cra drew was 13 pt tall, 9 across and a hairline thin: "thicker, with shorter stems".
+    public enum Arrow {
+        public static let length: CGFloat = 11
+        public static let headWidth: CGFloat = 10
+        public static let headDepth: CGFloat = 5
+        public static let line: CGFloat = 1.75
+
+        /// The box the arrow is drawn in: its strokes with half a line all round.
+        public static let box = CGSize(width: headWidth + line, height: length + line)
+
+        /// The arrow's three strokes in `box` (origin bottom left, y up), pointing up or down: the shaft from tail to
+        /// tip, then the head's two sides from the tip.
+        public static func strokes(up: Bool) -> [(from: CGPoint, to: CGPoint)] {
+            let inset = line / 2, mid = box.width / 2
+            let tipY = up ? inset + length : inset, tailY = up ? inset : inset + length
+            let sideY = up ? tipY - headDepth : tipY + headDepth
+            let tip = CGPoint(x: mid, y: tipY)
+            return [(CGPoint(x: mid, y: tailY), tip),
+                    (tip, CGPoint(x: mid - headWidth / 2, y: sideY)),
+                    (tip, CGPoint(x: mid + headWidth / 2, y: sideY))]
+        }
+    }
+
     /// What the bar shows after the field.
     public enum Trailing: Equatable {
         /// An empty field, or a page that hasn't answered: only the ✕.

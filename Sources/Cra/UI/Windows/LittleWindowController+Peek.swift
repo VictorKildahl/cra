@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// Peek: the window over its parent, and swiping it away (#944).
@@ -23,6 +23,7 @@ extension LittleWindowController {
                                onClick: { [weak self] in self?.attemptPeekClose(.background) },
                                onScroll: { [weak self] in self?.peekScrolled($0) })
         self.dim = dim
+        (window as? LittleWindow)?.onCardChange = { [weak self] in self?.syncPeekShadow() }
         pw.addChildWindow(dim, ordered: .above)
         dim.orderFront(nil)
         // Arc's Peek of an easel (Library ▸ Easels, 8 Nov 2026): no toolbar, the canvas on #0B0B0B,
@@ -86,6 +87,13 @@ extension LittleWindowController {
         }
     }
 
+    /// The card's shadow where the card is while it shows, none while it doesn't (#2005): its pictures carry their own
+    /// as it opens, closes or follows a swipe, while the card itself waits unseen.
+    func syncPeekShadow() {
+        guard let window, let dim else { return }
+        dim.castShadow(of: window.alphaValue > 0 ? window.frame : nil)
+    }
+
     func landPeek(_ t: PeekTransition) {
         t.open { [weak self, weak t] in
             guard let self, let window = self.window, !self.closingPeek else { return }
@@ -107,6 +115,7 @@ extension LittleWindowController {
     func parkPeek() {
         guard isPeek, !isParked, !closingPeek, let window, let parent = peekParent else { return }
         isParked = true
+        browser?.endCaptureFreeze()
         closeCapture()
         openingPeek = false
         transition?.remove()
@@ -489,6 +498,7 @@ extension LittleWindowController {
         }
         if let window, let p = window.parent { p.removeChildWindow(window) }
         peekParent?.endPeekVeil(for: peekID)
+        if expandsIntoTab { peekParent?.popExpandedPage() }
         // On its way out however it goes: Expand, Add to Split, the page's window.close() end it here, in
         // windowWillClose, with its window still visible. Unmarked, it stayed the Peek in front, and the
         // sidebar's address field kept its page for every tab after (#706). The flag syncs the field.
@@ -499,6 +509,7 @@ extension LittleWindowController {
     /// The Expand button: the page becomes a new tab, or with ⌘ held and Settings ▸ Links ▸ "⌘-click
     /// Expand opens in the tab" on, loads in the tab the Peek came from (PeekExpand, GitHub #380).
     func expandPeek(commandClick: Bool) {
+        expandsIntoTab = true
         let source = peekSourceTab.flatMap { store.item($0) != nil ? $0 : nil }
         switch PeekExpand.target(commandClick: commandClick, hasSourceTab: source != nil, settings: store.settings) {
         case .newTab: promote(to: nil)

@@ -51,7 +51,7 @@ struct SyncSection: View {
             // Per Mac, off by default until CloudKit is the only way (#1670, CloudKitSwitch). Takes effect at once.
             SettingsCardDivider()
             SettingsPlainRow("Sync through CloudKit",
-                             detail: "Syncs even with iCloud Drive off. While iCloud Drive is on, your other Macs and iPhone keep syncing with this Mac either way.",
+                             detail: "Syncs even with iCloud Drive off.",
                              trailing: {
                 Toggle("Sync through CloudKit", isOn: Binding(get: { sync.cloudKitSwitch.usesCloudKit }, set: { sync.setThroughCloudKit($0) }))
                     .settingsSwitch().labelsHidden()
@@ -105,7 +105,7 @@ struct SyncSection: View {
                     .disabled(sync.transferring)
             }
         }
-        SettingsFootnote(notice ?? "Spaces, pinned tabs, favorites, folders, easels, settings and shortcuts sync. Logins, cookies, history and extensions stay on each Mac.")
+        SettingsFootnote(notice ?? "Spaces, tabs, settings and shortcuts sync. Logins and history stay on each Mac.")
     }
 
     static let appleAccountSettings = URL(string: "x-apple.systempreferences:com.apple.systempreferences.AppleIDSettings")!

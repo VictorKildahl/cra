@@ -1,0 +1,7 @@
+#2048  Packages/CraCore/Tests/CraCoreTests/CommandBarScopeHintTests.swift::keysAndSummaryReflectWhetherSpaceIsAccepted  bf32ee2a879a
+#2048  Packages/CraCore/Tests/CraCoreTests/CommandBarScopeHintTests.swift::layoutHonorsCustomGapsForHomeSearchBar  0f5abb9b1070
+#2048  Packages/CraCore/Tests/CraCoreTests/CommandBarScopeHintTests.swift::layoutPlacesHintTabOrSpaceRightToLeftWithoutOverlap  deac1aaed105
+#2048  Packages/CraCore/Tests/CraCoreTests/CommandBarScopeHintTests.swift::layoutPlacesTabOnlyWithoutConnectorOrSpaceKeycap  7bf1722479c0
+#2048  Packages/CraCore/Tests/CraCoreTests/KeywordSpaceTests.swift::acceptsSpaceMatchesOnlyExactUsableKeywordsWhenEnabled  c599e97499a8
+#2048  Tests/CommandBarIndexTests.swift::scopeHintReflectsSpaceTriggerSetting  380a4ba28aec
+#2048  Tests/Scenarios/command-bar-scope-hint-space.scenario  6cc8a42780d6

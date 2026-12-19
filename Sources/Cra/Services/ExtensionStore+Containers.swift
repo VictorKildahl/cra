@@ -1,4 +1,4 @@
-import CraCEF
+import CraEngine
 import Foundation
 
 /// A tab container's folder has the profiles' extensions, with their data (ContainerExtensions; Discord, Macstein23
@@ -77,7 +77,7 @@ extension ExtensionStore {
         let removed = Set(plan.uninstall.filter { uninstallShared($0, profile: folder, using: browser) })
         for id in plan.turnOn + plan.turnOff {
             let on = plan.turnOn.contains(id)
-            let ok = CraCEFRuntime.setExtensionEnabled(id, enabled: on, profilePath: Self.profilePath(folder))
+            let ok = CraEngineRuntime.setExtensionEnabled(id, enabled: on, profilePath: Self.profilePath(folder))
             CraLog.note("container extension \(id): \(on ? "on" : "off") in \(folder) as in the profiles\(ok ? "" : " (refused)")")
         }
         for id in plan.install where !sharedAsked.contains("\(folder)/\(id)") {
@@ -96,7 +96,7 @@ extension ExtensionStore {
         var next = containerRecord
         // A container that's gone: what Cra put in its folder is no one's to remove now.
         if next.keep(only: Set(containers)) { saveContainerRecord(next) }
-        for folder in containers where CraCEFRuntime.loadState(ofProfile: Self.profilePath(folder)) == 2 {
+        for folder in containers where CraEngineRuntime.loadState(ofProfile: Self.profilePath(folder)) == 2 {
             reconcileContainer(folder)
         }
     }

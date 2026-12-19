@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import SwiftUI
 
 /// The navy strip on top, the page edge to edge below.
@@ -8,8 +8,8 @@ final class LittleShellView: NSView {
     let page = NSView()
     let headerBannerView = HeaderOverrideBannerView()
     let headerStripView = HeaderOverrideStripView()
-    private var headerBannerSummary: BrowserHeaders.BannerSummary?
-    private var headerBannerDismissed = false
+    private(set) var headerBannerSummary: BrowserHeaders.BannerSummary?
+    private(set) var headerBannerDismissed = false
     /// Reports the page area (window coordinates) so a Chrome-style page window can follow it.
     var onPageFrame: ((NSRect) -> Void)?
     var onHover: ((LittleHover) -> Void)?
@@ -366,6 +366,13 @@ final class LittleWindow: NSPanel {
     /// waits on its tab out of sight (#242).
     var isParked = false
     override var canBecomeKey: Bool { !isParked && !CraWindow.stayBehindWhileComingForward }
+    /// A Peek's card casts its shadow from the dim panel behind it (#2005): told when the card moves, shows or hides.
+    var onCardChange: (() -> Void)?
+    override var alphaValue: CGFloat { didSet { onCardChange?() } }
+    override func setFrame(_ frameRect: NSRect, display flag: Bool) {
+        super.setFrame(frameRect, display: flag)
+        onCardChange?()
+    }
     /// A panel never becomes main; a titled window did, and the browser window's active look
     /// and the page's hover state follow the main window.
     override var canBecomeMain: Bool { styleMask.contains(.titled) && !CraWindow.stayBehindWhileComingForward }
@@ -406,6 +413,7 @@ final class LittleWindow: NSPanel {
            NSApp.isActive, NSApp.keyWindow?.parent === self {
             makeKey()
         }
+        (windowController as? LittleWindowController)?.activatePageForContextMenu(event)
         super.sendEvent(event)
     }
 

@@ -1,0 +1,7 @@
+#1734  Packages/CraCore/Tests/CraCoreTests/MobileDuoLayoutTests.swift::onlyTheDuoOffersTheSetting  cb5caf87ef1e
+#1734  Packages/CraCore/Tests/CraCoreTests/MobileDuoLayoutTests.swift::settingsKeepTheLayoutAndOlderFilesLoadTheSideColumn  6552178ba064
+#1734  Packages/CraCore/Tests/CraCoreTests/MobileDuoLayoutTests.swift::theBottomBarGivesTheDuoNoRail  14ce5daab468
+#1734  Packages/CraCore/Tests/CraCoreTests/MobileDuoLayoutTests.swift::theBottomBarStillGivesPagesNoRoomToSlideSideways  4131e56071d9
+#1734  Packages/CraCore/Tests/CraCoreTests/MobileDuoLayoutTests.swift::theSideColumnKeepsTheRail  65783f162a25
+#1734  Packages/CraCore/Tests/CraCoreTests/MobilePageSideScrollTests.swift::theOpenDuoGivesPagesNoRoomToSlideSideways  a30aa6d63ccd
+#1734  iOS/CraUITests/SideRailTests.swift::testDuoLayoutPicksTheBottomBarOrTheSideColumn  247a1623b46a

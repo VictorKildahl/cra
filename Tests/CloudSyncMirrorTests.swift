@@ -46,6 +46,9 @@ enum CloudSyncMirrorTests {
             mirror = CloudSyncMirror(folder: folder, transport: InMemoryCloudSyncTransport(server: server))
         }
 
+        /// Every run made two of these folders and left them in the temporary directory (1,628 of them, 1.5 GB by 18 Dec).
+        deinit { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
+
         /// Writes a bundle into the mirror as SettingsSyncService does: the files, then the manifest last.
         func writeBundle(_ files: [String: String], device: String = "Mac", leaveOut: Set<String> = []) throws {
             let bundle = mirror.bundle

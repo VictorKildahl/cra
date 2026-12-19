@@ -10,7 +10,7 @@ struct CommandLineRow: View {
 
     var body: some View {
         SettingsPlainRow("The cra command",
-                         detail: "For agents that run commands but not MCP servers: cra tab_open url=… opens a tab. Cra puts cra in ~/.local/bin and a skill where Claude Code, Codex and Cursor find it.") {
+                         detail: "Lets agents without MCP drive Cra from the shell.") {
             Button(word) { install() }
                 .disabled(state == .current)
         } below: {

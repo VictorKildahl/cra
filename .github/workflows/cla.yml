@@ -17,9 +17,13 @@ permissions:
   pull-requests: write
   statuses: write
 
-# Two signatures at once would both rewrite cla.json.
+# Two signatures at once would both rewrite cla.json, so signatures wait for each other. A check or a recheck only reads
+# it and waits only for its own pull request's runs: GitHub keeps one waiting run per group and cancels the one before,
+# so with one group for all, five rechecks posted in a row cancelled four of them (18 Dec 2026).
 concurrency:
-  group: cla
+  group: >-
+    cla-${{ github.event_name == 'issue_comment' && contains(github.event.comment.body, 'I hereby sign the CLA')
+    && 'sign' || format('pr-{0}', github.event.pull_request.number || github.event.issue.number) }}
   cancel-in-progress: false
 
 jobs:
@@ -30,8 +34,12 @@ jobs:
         if: >-
           github.event_name == 'pull_request_target' ||
           (github.event.issue.pull_request &&
-           (github.event.comment.body == 'recheck' ||
-            github.event.comment.body == 'I have read the CLA Document and I hereby sign the CLA'))
+           (startsWith(github.event.comment.body, 'recheck') ||
+            contains(github.event.comment.body, 'I hereby sign the CLA')))
+        # Any comment holding the sentence runs the check, which reads every comment on the PR: the action
+        # trims and lowercases each and accepts the sentence with anything after it on its line, so a trailing
+        # full stop or spaces count (#1960, #1997 were skipped when this asked for the exact text). A sentence
+        # followed by more lines still doesn't count: the action's pattern stops at the first line break.
         # v2.6.1, pinned by commit: the action's repository is archived and read-only.
         uses: contributor-assistant/github-action@ca4a40a7d1004f18d9960b404b97e5f30a505a08
         env:
@@ -46,8 +54,9 @@ jobs:
             [Contributor License Agreement](https://github.com/VictorKildahl/cra/blob/main/CLA.md).
             It transfers the copyright in your work to Cra's owner, so all of Cra has one
             owner, and gives you a licence to keep using your own work however you like.
-            You sign once, and it covers every contribution you've sent. To sign, post this
-            as a comment here:
+            You sign once, and it covers every contribution you've sent. To sign, post the
+            sentence below as a new comment here, exactly as written and with nothing else in
+            the comment (the bot skips a comment with any other text in it):
           custom-allsigned-prcomment: Everyone on this pull request has signed the CLA. Thank you!
           signed-commit-message: "$contributorName signed the CLA in $owner/$repo#$pullRequestNo"
           create-file-commit-message: Start the CLA signatures file

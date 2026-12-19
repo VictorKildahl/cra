@@ -293,13 +293,16 @@ final class DialogPanel: NSPanel, SidebarAskedSheet {
 
     /// The window a sheet asked for over `window` hangs on: a child panel's browser window (the floating sidebar's, #1519).
     static func host(for window: NSWindow) -> NSWindow {
+        // A panel whose content is drawn in another window (the floating sidebar in the browser window) hangs its sheets there.
+        if let drawnIn = (window as? DialogHostingPanel)?.dialogHost { return drawnIn }
         guard DialogHost.hangsOnParent(isPanel: window is NSPanel, hasParent: window.parent != nil), let parent = window.parent else { return window }
         return parent
     }
 
     func show() {
         if let owner {
-            owner.beginSheet(self) { [weak self] _ in self?.finishClose() }
+            // The floating sidebar reads at willBeginSheet which sheet is coming (#1841).
+            SheetBeginning.hanging(self) { owner.beginSheet(self) { [weak self] _ in self?.finishClose() } }
         } else {
             makeKeyAndOrderFront(nil)
         }
@@ -343,4 +346,9 @@ final class DialogPanel: NSPanel, SidebarAskedSheet {
         window.show()
         return true
     }
+}
+
+/// A panel whose content may be drawn in another window, which then holds its sheets (DialogPanel.host(for:)).
+protocol DialogHostingPanel: NSWindow {
+    var dialogHost: NSWindow? { get }
 }

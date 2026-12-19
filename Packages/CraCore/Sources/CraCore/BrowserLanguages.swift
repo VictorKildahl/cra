@@ -17,7 +17,7 @@ public enum BrowserLanguages {
     public static let pref = "intl.accept_languages"
 
     /// The codes in a pref value, in order: "da,en-GB" or its JSON form "\"da,en-GB\"", which is
-    /// how CraCEFRuntime.preference returns it. Empty for anything else.
+    /// how CraEngineRuntime.preference returns it. Empty for anything else.
     public static func codes(_ value: String) -> [String] {
         var list = value.trimmingCharacters(in: .whitespacesAndNewlines)
         if list.hasPrefix("\"") {

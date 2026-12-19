@@ -1,0 +1,2 @@
+#1530  Tests/BrowserManagerLifecycleTests.swift::openedPageKeptCase  c098e814308f
+#1530  Tests/Scenarios/window-open-keeps-opener.scenario  679f0520a2ed

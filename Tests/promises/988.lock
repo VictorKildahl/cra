@@ -1,0 +1,8 @@
+#988   Packages/CraCore/Tests/CraCoreTests/NarrowSidebarTests.swift::aWideSidebarsTilesKeepTheirHeight  a82cff12a0ef
+#988   Packages/CraCore/Tests/CraCoreTests/NarrowSidebarTests.swift::fourSquareFavoritesPerRow  004e3c8e567c
+#988   Packages/CraCore/Tests/CraCoreTests/NarrowSidebarTests.swift::iconsShrinkWithTheirCell  5d19cb929f0e
+#988   Packages/CraCore/Tests/CraCoreTests/NarrowSidebarTests.swift::sevenPinnedExtensionsTakeOneRow  32788d8213f6
+#988   Packages/CraCore/Tests/CraCoreTests/NarrowSidebarTests.swift::sixSpacesShowTheirIcons  82156c88c274
+#988   Packages/CraCore/Tests/CraCoreTests/NarrowSidebarTests.swift::theSettingIsOffByDefault  80685c285170
+#988   Packages/CraCore/Tests/CraCoreTests/NarrowSidebarTests.swift::tooManySpacesStillSqueeze  ec1966181ef5
+#988   Tests/Scenarios/narrow-sidebar.scenario  a592b5f5d6e0

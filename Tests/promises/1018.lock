@@ -1,0 +1,4 @@
+#1018  Packages/CraCore/Tests/CraCoreTests/PickedTabsPinTests.swift::picksAlreadyThereStay  dc01c6823bda
+#1018  Packages/CraCore/Tests/CraCoreTests/PickedTabsPinTests.swift::pinningTakesEveryPickInOrder  ee3679797c70
+#1018  Packages/CraCore/Tests/CraCoreTests/PickedTabsPinTests.swift::unpinningTakesEveryPickBottomFirst  71056d6879f5
+#1018  Tests/Scenarios/pin-picked-tabs.scenario  b9d5091e413f

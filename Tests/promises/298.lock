@@ -1,0 +1,5 @@
+#298   Packages/CraCore/Tests/CraCoreTests/LinkSplitClickTests.swift::optionAloneOrWithCommandSplitsALinkClick  cdd1f21b9a46
+#298   Packages/CraCore/Tests/CraCoreTests/LinkSplitClickTests.swift::optionClickedLinkOpensInSplitInsteadOfDownloading  0bb35690a4d5
+#298   Packages/CraCore/Tests/CraCoreTests/LinkSplitClickTests.swift::otherDownloadsStayDownloads  d9fe10373142
+#298   Tests/BrowserManagerLifecycleTests.swift::optionClickSplitCase  aa8e58149cbf
+#298   Tests/Scenarios/link-option-click-split.scenario  320bc078aa44

@@ -1,13 +1,13 @@
 #!/bin/bash
-# Compile production LiveCalendarClient.swift + HiddenPage against the deterministic CraCEF double.
+# Compile production LiveCalendarClient.swift + HiddenPage against the deterministic CraEngine double.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-live-calendar-tests.XXXXXX")"
 trap 'rm -rf "$TEST_DIR"' EXIT
-xcrun swiftc -swift-version 5 -emit-module -emit-library -module-name CraCEF \
-  Tests/BrowserManagerSupport/CraCEF.swift -o "$TEST_DIR/libCraCEF.dylib" -Xlinker -install_name -Xlinker @rpath/libCraCEF.dylib \
-  -emit-module-path "$TEST_DIR/CraCEF.swiftmodule"
-xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} -I "$TEST_DIR" -L "$TEST_DIR" -lCraCEF \
+xcrun swiftc -swift-version 5 -emit-module -emit-library -module-name CraEngine \
+  Tests/BrowserManagerSupport/CraEngine.swift -o "$TEST_DIR/libCraEngine.dylib" -Xlinker -install_name -Xlinker @rpath/libCraEngine.dylib \
+  -emit-module-path "$TEST_DIR/CraEngine.swiftmodule"
+xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} -I "$TEST_DIR" -L "$TEST_DIR" -lCraEngine \
   -Xlinker -rpath -Xlinker @executable_path \
   Packages/CraCore/Sources/CraCore/DateComparison.swift \
   Packages/CraCore/Sources/CraCore/CalendarPreview.swift \

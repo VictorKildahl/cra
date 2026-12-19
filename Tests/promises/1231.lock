@@ -1,0 +1,9 @@
+#1231  Packages/CraCore/Tests/CraCoreTests/MobilePageColorTests.swift::cssColoursBecomeHex  f42943e54225
+#1231  Packages/CraCore/Tests/CraCoreTests/MobilePageColorTests.swift::onlyScreensWithoutABandReadThePage  4633e9a31aa9
+#1231  Packages/CraCore/Tests/CraCoreTests/MobilePageColorTests.swift::readerOverThePageDecidesWhileItIsUp  b1c78e84cbb1
+#1231  Packages/CraCore/Tests/CraCoreTests/MobilePageColorTests.swift::theBarsColourIsReadWhereTheBarStands  18ab5010465e
+#1231  Packages/CraCore/Tests/CraCoreTests/MobilePageColorTests.swift::whereABandShowsTheDeclaredColourDecides  295e5d3ebcc7
+#1231  Packages/CraCore/Tests/CraCoreTests/MobilePageColorTests.swift::withNoBandThePageShownUnderTheBarDecides  992ef7b1deff
+#1231  Packages/CraCore/Tests/CraCoreTests/MobilePageColorTests.swift::withNothingOpaqueShownTheDeclaredColourStands  d0aa9cc6971b
+#1231  iOS/CraUITests/BarColourTests.swift::testWithNoStatusBandTheBarTakesReadersColour  ab7ad3392c20
+#1231  iOS/CraUITests/BarColourTests.swift::testWithNoStatusBandTheBarTakesThePageUnderIt  a170fa04ecd2

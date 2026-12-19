@@ -1,0 +1,39 @@
+# promise: #1938
+# Esc on the floating sidebar's ••• or its site control center closes that and nothing else, as Arc's and the docked
+# sidebar's do (ikoshura's videos). The panel, key after the click, took Esc as NSPanel does: it pressed its close
+# button, which is the browser window's, and the whole window closed.
+budget rss=1000 stalls50=35
+pace 0.4
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false}
+# Narrow enough for the header's ••• (SidebarHeaderLayout.narrowBelow, 212 pt).
+seed windows.json {"sidebarWidth":200}
+cra://open?url=${PAGE}?n=escape
+wait 2
+cra://action/toggleSidebar
+cra://debug?floatingSidebar=hold
+expect-log floating sidebar out: a scenario
+wait 1
+cra://debug?sidebarMore=open&open=1
+expect-log sidebar more open: .* opened=1$
+cra://debug?key=%1B,53,0&target=floating
+wait 1
+cra://debug?sidebarMore=more-esc&state=1
+expect-log sidebar more more-esc: .* shown=0 siteControls=0 windows=1$
+cra://debug?urlFieldPress=siteControls
+expect-log url field press siteControls: pressed true, site control center shown
+cra://debug?key=%1B,53,0&target=floating
+wait 1
+cra://debug?sidebarMore=controls-esc&state=1
+expect-log sidebar more controls-esc: .* shown=0 siteControls=0 windows=1$
+# Nothing open: Esc in the panel is still the window's, never a close.
+cra://debug?key=%1B,53,0&target=floating
+wait 1
+cra://debug?sidebarMore=bare-esc&state=1
+expect-log sidebar more bare-esc: .* windows=1$
+# Esc as AppKit hands it to the panel when it has the keyboard: cancelOperation: closed the panel by its close button,
+# the browser window's.
+cra://debug?floatingSidebar=cancelOperation
+wait 1
+cra://debug?sidebarMore=panel-esc&state=1
+expect-log sidebar more panel-esc: .* windows=1$
+reject-log fault:

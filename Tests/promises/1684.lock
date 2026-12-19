@@ -1,0 +1,10 @@
+#1684  Packages/CraCore/Tests/CraCoreTests/HomeBackgroundTests.swift::choosingAPictureReplacesTheCopy  1c0b4af259b4
+#1684  Packages/CraCore/Tests/CraCoreTests/HomeBackgroundTests.swift::choosingKeepsThePicture  1ea2dac7d54a
+#1684  Packages/CraCore/Tests/CraCoreTests/HomeBackgroundTests.swift::lookOnThePicture  22cb7fd61471
+#1684  Packages/CraCore/Tests/CraCoreTests/HomeBackgroundTests.swift::menu  eb528d1b7ba1
+#1684  Packages/CraCore/Tests/CraCoreTests/HomeBackgroundTests.swift::noPictureWritesNothing  137c504b30eb
+#1684  Packages/CraCore/Tests/CraCoreTests/HomeBackgroundTests.swift::onlyCrasOwnFileNames  8aeff9262988
+#1684  Packages/CraCore/Tests/CraCoreTests/HomeBackgroundTests.swift::sidebarLoadsAsRecorded  6a4224f057b5
+#1684  Packages/CraCore/Tests/CraCoreTests/HomeBackgroundTests.swift::storedSize  a236f1269445
+#1684  Packages/CraCore/Tests/CraCoreTests/HomeBackgroundTests.swift::unusedFiles  451a527b0b5f
+#1684  Tests/Scenarios/home-page-background.scenario  2ec621a52dc7

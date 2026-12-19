@@ -24,4 +24,12 @@ public enum ExtensionPopupPlacement {
     public static func window(_ frame: CGRect, holds anchor: CGPoint) -> Bool {
         anchor.x >= frame.minX && anchor.x <= frame.maxX && anchor.y >= frame.minY && anchor.y <= frame.maxY
     }
+
+    /// Whether the page's window or one it floats over holds `anchor`: `frames` is the page's own window first, then
+    /// each parent in turn. A Peek's card is a window over its browser window, and a pin in the sidebar's address field
+    /// runs on the Peek's page with its popup under the pin, outside the card: checked against the card alone, the
+    /// popup was never framed and stayed where Chrome put it, over the card, until a click elsewhere left it behind (#1975).
+    public static func windows(_ frames: [CGRect], hold anchor: CGPoint) -> Bool {
+        frames.contains { window($0, holds: anchor) }
+    }
 }

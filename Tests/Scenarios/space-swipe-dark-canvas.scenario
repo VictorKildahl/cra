@@ -1,0 +1,55 @@
+# promise: #1889
+# The same dark site in two spaces, swiped between with two fingers, as the report does (#1889: a white frame or two
+# about half the time). No white or grey may show over the page while it slides in, only Arc's canvas and the page's
+# own colour. Colours are sampled at the page's centre every frame from just before each swipe.
+budget rss=900 stalls50=60
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "websiteAppearance": "dark"}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001", "A0000000-0000-0000-0000-000000000002"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-06T08:00:00Z"}, {"id": "A0000000-0000-0000-0000-000000000002", "title": "Work", "emoji": "\ud83d\udcbc", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000021", "pinnedContainerID": "C0000000-0000-0000-0000-000000000022", "todayContainerID": "C0000000-0000-0000-0000-000000000023", "createdAt": "2026-11-06T08:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000021", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000022", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000023", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}]}
+
+cra://open?url=${ORIGIN}/dark-late-paint.html?n=home&space=A0000000-0000-0000-0000-000000000001
+wait 3
+cra://open?url=${ORIGIN}/dark-late-paint.html?n=first&space=A0000000-0000-0000-0000-000000000002
+wait 3
+cra://debug?pageColours=swipe0&seconds=3
+cra://debug?swipe=38,12
+wait 4
+expect-log Cra page colours swipe0: 
+reject-log Cra page colours swipe0: (.* )?([2-9A-F][0-9A-F]){3}x
+cra://debug?pageColours=swipe1&seconds=3
+cra://debug?swipe=-38,12
+wait 4
+expect-log Cra page colours swipe1: 
+reject-log Cra page colours swipe1: (.* )?([2-9A-F][0-9A-F]){3}x
+cra://debug?pageColours=swipe2&seconds=3
+cra://debug?swipe=38,12
+wait 4
+expect-log Cra page colours swipe2: 
+reject-log Cra page colours swipe2: (.* )?([2-9A-F][0-9A-F]){3}x
+cra://debug?pageColours=swipe3&seconds=3
+cra://debug?swipe=-38,12
+wait 4
+expect-log Cra page colours swipe3: 
+reject-log Cra page colours swipe3: (.* )?([2-9A-F][0-9A-F]){3}x
+cra://debug?pageColours=swipe4&seconds=3
+cra://debug?swipe=38,12
+wait 4
+expect-log Cra page colours swipe4: 
+reject-log Cra page colours swipe4: (.* )?([2-9A-F][0-9A-F]){3}x
+cra://debug?pageColours=swipe5&seconds=3
+cra://debug?swipe=-38,12
+wait 4
+expect-log Cra page colours swipe5: 
+reject-log Cra page colours swipe5: (.* )?([2-9A-F][0-9A-F]){3}x
+
+# The space swiped away from put to sleep, then swiped back to: its page is made again and draws late.
+cra://debug?sleepTabs=1
+wait 2
+cra://debug?closeSleptPages=1
+wait 1
+cra://debug?pageColours=slept&seconds=4
+cra://debug?swipe=-38,12
+wait 5
+expect-log Cra page colours slept: 
+reject-log Cra page colours slept: (.* )?([2-9A-F][0-9A-F]){3}x
+reject-log fault:

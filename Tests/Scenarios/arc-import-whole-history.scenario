@@ -1,0 +1,17 @@
+# promise: #1726
+# promise: #1761
+# An import brings the other browser's whole history into the profile's Chromium history, as Arc's own import fills
+# its profiles' history, so ⌘T (which asks that history, #730) knows every page visited there, however old. Cra put
+# only the newest 3,000 into history.json, and the Chromium history stayed empty of them (Ian-Georgii's #1726,
+# giladgd's #1761 with about 400,000 pages in Arc). The import doesn't wait for it: the pages go in on the history
+# thread once the import is done. The made-up Arc profile's History has example.com/ (40 visits) and two Today pages.
+budget rss=900 stalls50=40
+fresh
+wait 3
+cra://import?source=arc
+expect-log imported 2 spaces, [0-9]+ tabs
+expect-log import: 3 pages into the profile's Chromium history$
+cra://debug?chromiumHistory=example
+expect-log chromium history example: .*https://example\.com/ ⟨Example⟩ visits=40
+expect-log chromium history example: .*https://example\.com/today/2 ⟨Today two⟩ visits=5
+reject-log import: a whole history the engine couldn't read

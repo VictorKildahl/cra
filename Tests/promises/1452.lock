@@ -1,0 +1,5 @@
+#1452  Packages/CraCore/Tests/CraCoreTests/AbidRequestsTests.swift::keptInSettingsAndNeverReported  c1fec9fd9dda
+#1452  Packages/CraCore/Tests/CraCoreTests/AbidRequestsTests.swift::pagesGetTheStylesheetOnlyWhileDarkWebsitesIsOn  09ab9116da0e
+#1452  Packages/CraCore/Tests/CraCoreTests/AbidRequestsTests.swift::theRowTogglesTheSiteWithItsSubdomains  c5f1d866262b
+#1452  Tests/BrowserManagerLifecycleTests.swift::keptLightCase  adfeb69da87e
+#1452  Tests/Scenarios/dark-websites-kept-light.scenario  39d4035f0126

@@ -55,11 +55,68 @@ public struct MCPSnapshotBudget {
             let noun = skipped == 1 ? "element" : "elements"
             return "Offset \(offset) is past the end of the \(skipped) matching \(noun) (page changes can shift results). Read again from offset=0."
         }
-        let narrow = "interactive=true (controls and headings) or query (words of a name)."
+        let narrow = "rootRef or selector, viewport=true, interactive=true (controls and headings), query (words matching a name or role), maxElements, or compact=true."
         guard let nextOffset else {
             return "\(prefix) The next element alone exceeds the limit, so pagination cannot continue. Narrow it with \(narrow)"
         }
         return "\(prefix) Pass offset=\(nextOffset) to continue (page changes can shift offsets), or narrow it with \(narrow)"
+    }
+
+    /// Pure-Swift UTF-8 JSON byte size for a snapshot row dictionary, avoiding per-row
+    /// `JSONSerialization.data` allocations inside hot accessibility tree loops.
+    public static func estimatedJSONBytes(of row: [String: Any]) -> Int {
+        guard !row.isEmpty else { return 2 }
+        var total = 2 + (row.count - 1) // {} and commas
+        for (key, value) in row {
+            total += jsonStringBytes(key) + 1 + jsonValueBytes(value) // "key":value
+        }
+        return total
+    }
+
+    private static func jsonStringBytes(_ string: String) -> Int {
+        var bytes = 2 // surrounding quotes
+        for scalar in string.unicodeScalars {
+            switch scalar.value {
+            case 0x22, 0x2F, 0x5C, 0x08, 0x0C, 0x0A, 0x0D, 0x09: bytes += 2 // \", \\, \b, \f, \n, \r, \t
+            case 0x00..<0x20: bytes += 6 // \u00XX
+            default: bytes += UTF8.width(scalar)
+            }
+        }
+        return bytes
+    }
+
+    private static func jsonValueBytes(_ value: Any) -> Int {
+        if let string = value as? String { return jsonStringBytes(string) }
+        if let number = value as? NSNumber {
+            if CFGetTypeID(number) == CFBooleanGetTypeID() { return number.boolValue ? 4 : 5 }
+            return number.stringValue.utf8.count
+        }
+        if value is NSNull { return 4 }
+        return (try? JSONSerialization.data(withJSONObject: value).count) ?? 4
+    }
+}
+
+/// Multi-word case-insensitive matcher for `page_snapshot(query:)`.
+/// Matches when every query word appears in the element's accessible name or equals its role.
+public struct MCPSnapshotQuery: Equatable, Sendable {
+    private let words: [String]
+
+    public init(_ query: String?) {
+        self.words = (query ?? "")
+            .lowercased()
+            .split(whereSeparator: \.isWhitespace)
+            .map(String.init)
+    }
+
+    public var isEmpty: Bool { words.isEmpty }
+
+    public func matches(name: String, role: String) -> Bool {
+        guard !words.isEmpty else { return true }
+        let roleLower = role.lowercased()
+        let nameLower = name.lowercased()
+        return words.allSatisfy { word in
+            roleLower == word || nameLower.contains(word)
+        }
     }
 }
 

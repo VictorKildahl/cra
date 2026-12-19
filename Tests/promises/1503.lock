@@ -1,0 +1,5 @@
+#1503  Packages/CraCore/Tests/CraCoreTests/PinTabToastTests.swift::aSpaceWithNoNameIsSpace  e484979b1e32
+#1503  Packages/CraCore/Tests/CraCoreTests/PinTabToastTests.swift::aTabPutInAFolderSaysWhichFolder  6f3600115f25
+#1503  Packages/CraCore/Tests/CraCoreTests/PinTabToastTests.swift::saysWhereTheTabWent  810d48523b2d
+#1503  Tests/Scenarios/command-bar-pin-to-folder-toast.scenario  287e5bb36b37
+#1503  Tests/Scenarios/pin-tab-toast.scenario  f9444e575866

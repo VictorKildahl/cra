@@ -1,0 +1,5 @@
+#870   Packages/CraCore/Tests/CraCoreTests/CloseSuccessorTests.swift::aFavoriteClosedWithCmdWIsNotSomewhereToGoBackTo  f8ee7d9ffebe
+#870   Packages/CraCore/Tests/CraCoreTests/CloseSuccessorTests.swift::repeatedCmdWOnFavoritesWalksBackThroughTheOnesVisitedBefore  066a8833c6ab
+#870   Packages/CraCore/Tests/CraCoreTests/CloseSuccessorTests.swift::shownTabsKeepsEachTabOnceNewestFirst  ba079f79128d
+#870   Packages/CraCore/Tests/CraCoreTests/CloseSuccessorTests.swift::theWalkSkipsWhatIsNotOpen  ef546e417a9e
+#870   Tests/Scenarios/favorite-close-walks-back.scenario  645dbb578cab

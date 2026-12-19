@@ -25,6 +25,7 @@ enum DialogTests {
         checkKeyBadges()
         checkReturnGlyphAtEveryScale()
         checkLightSheet()
+        checkPanelDrawnInAnotherWindow()
         let parent = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 900, height: 700),
                               styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         parent.isReleasedWhenClosed = false
@@ -102,6 +103,7 @@ enum DialogTests {
 
         checkShareWarning(over: parent)
         checkExtensionInstallSheet(over: parent)
+        checkPasswordSaveSheet(over: parent)
 
         let confirmation = AppDialog(title: "Quit Cra?", actions: [DialogAction("Quit"), .cancel])
         RunLoop.current.perform(inModes: [.modalPanel]) {
@@ -169,6 +171,26 @@ enum DialogTests {
         RunLoop.current.perform(inModes: [.modalPanel]) { MainActor.assumeIsolated { errorWindow.sendEvent(key(53, window: errorWindow)) } }
         expect(error.runModal(over: nil) == .alertFirstButtonReturn, "Escape acknowledges a one-button error")
         print("Dialogs: \(checks) checks passed")
+    }
+
+    /// A panel whose content is drawn in another window (the floating sidebar in the browser window) hangs a sheet asked
+    /// from it on that window, and the sheet still counts as asked from the sidebar, which keeps it out under the dim
+    /// (#1519). Asked over the window, it hung there as any sheet does and sent the sidebar away (#1841's rule).
+    @MainActor
+    private static func checkPanelDrawnInAnotherWindow() {
+        let browser = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 900, height: 700),
+                               styleMask: [.titled], backing: .buffered, defer: false)
+        browser.isReleasedWhenClosed = false
+        let panel = DrawnElsewherePanel(contentRect: NSRect(x: 0, y: 0, width: 260, height: 600), styleMask: [.borderless],
+                                        backing: .buffered, defer: false)
+        panel.drawnIn = browser
+        expect(DialogPanel.host(for: panel) === browser, "a panel drawn in the browser window hands its sheets to that window")
+        let sheet = DialogPanel(over: panel, content: Text("Delete?"))
+        expect(sheet.askedFromSidebar, "a sheet asked from a panel drawn in the window counts as asked from the sidebar")
+        let plain = DialogPanel(over: browser, content: Text("Quit?"))
+        expect(!plain.askedFromSidebar, "a sheet asked over the window itself doesn't")
+        panel.drawnIn = nil
+        expect(DialogPanel.host(for: panel) === panel, "drawn in no other window, the panel keeps its own sheets")
     }
 
     @MainActor
@@ -447,6 +469,48 @@ enum DialogTests {
         expect(pixels(install([]), palette.arrow) > 40, "the arrow is drawn in Arc's #575B6B")
     }
 
+    // promise: #1513
+    /// Arc's save-password sheet: "Save password for <host>?" over the key tile, Never on this site at the left, No (Esc)
+    /// and Save (Return) at the right. Return saves, Escape is No, Never on this site blocks the site, and the window
+    /// closing under it (or Chromium taking the prompt back) is no answer; each answers once. A window with a sheet up
+    /// leaves the prompt to Chromium.
+    @MainActor
+    private static func checkPasswordSaveSheet(over parent: NSWindow) {
+        let prompts = PasswordSavePrompts()
+        var answers: [PasswordSavePrompt.Answer] = []
+        expect(prompts.readout() == "none", "no sheet reads none")
+        guard let dialog = prompts.offer(PasswordSavePrompt(host: "the-internet.herokuapp.com"), over: parent, answer: { answers.append($0) }) else {
+            fatalError("a save prompt shows Cra's sheet")
+        }
+        let window = sheet(over: parent)
+        expect(dialog.title == "Save password for the-internet.herokuapp.com?" && dialog.message == "That way, it’ll be auto-filled next time"
+               && dialog.icon == .passwordKey, "the sheet says Arc's words over the key tile")
+        expect(prompts.readout().contains("buttons=Never on this site|No|Save"), "Never on this site at the left, Save last: \(prompts.readout())")
+        expect(dialog.actions.key(at: 0) == "↩" && dialog.actions.key(at: 1) == "ESC", "Save takes Return and No Escape")
+        expect(prompts.offer(PasswordSavePrompt(host: "b.test"), over: parent) { answers.append($0) } == nil,
+               "a second prompt while a sheet is up is left to Chromium")
+        window.sendEvent(key(36, window: window))
+        expect(answers == [.save] && parent.attachedSheet == nil && prompts.readout() == "none", "Return saves")
+
+        _ = prompts.offer(PasswordSavePrompt(host: "a.test"), over: parent) { answers.append($0) }
+        let escaped = sheet(over: parent)
+        escaped.sendEvent(key(53, window: escaped))
+        expect(answers == [.save, .notNow], "Escape is No")
+        prompts.offer(PasswordSavePrompt(host: "a.test"), over: parent) { answers.append($0) }?.select(2)
+        expect(answers == [.save, .notNow, .never], "Never on this site blocks the site")
+        prompts.offer(PasswordSavePrompt(host: "a.test"), over: parent) { answers.append($0) }?.close()
+        expect(answers == [.save, .notNow, .never, .dismissed] && parent.attachedSheet == nil,
+               "taken back by Chromium, the sheet goes with no answer")
+
+        let other = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 900, height: 700), styleMask: [.titled, .closable],
+                             backing: .buffered, defer: false)
+        other.isReleasedWhenClosed = false
+        other.orderBack(nil)
+        _ = prompts.offer(PasswordSavePrompt(host: "a.test"), over: other) { answers.append($0) }
+        other.close()
+        expect(answers == [.save, .notNow, .never, .dismissed, .dismissed], "closing the window under the sheet is no answer, once")
+    }
+
     @MainActor
     private static func snapshots(in directory: String) throws {
         let examples: [(String, AppDialog)] = [
@@ -466,7 +530,8 @@ enum DialogTests {
             ("extension-install", ExtensionInstallPrompts.sheet(for: ExtensionInstallAsk(name: "Snake"), icon: nil)),
             ("extension-install-permissions", ExtensionInstallPrompts.sheet(for: ExtensionInstallAsk(name: "Claude", permissions: [
                 .init("Access the page debugger backend"), .init("Read and change all your data on all websites"), .init("Display notifications"),
-                .init("Manage your downloads")]), icon: nil))
+                .init("Manage your downloads")]), icon: nil)),
+            ("password-save", PasswordSavePrompts.sheet(for: PasswordSavePrompt(host: "the-internet.herokuapp.com")))
         ]
         let folder = URL(fileURLWithPath: directory, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -536,4 +601,10 @@ enum DialogTests {
         }
         return nil
     }
+}
+
+/// A panel drawn in another window, as the floating sidebar's is in the browser window (checkPanelDrawnInAnotherWindow).
+private final class DrawnElsewherePanel: NSPanel, DialogHostingPanel {
+    weak var drawnIn: NSWindow?
+    var dialogHost: NSWindow? { drawnIn }
 }

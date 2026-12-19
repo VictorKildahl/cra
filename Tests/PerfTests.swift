@@ -24,6 +24,7 @@ enum PerfTests {
         ("theObserversCostIsCPUNotWaiting", { theObserversCostIsCPUNotWaiting() }),
         ("aThreadClockThatStepsBackIsNoCost", { aThreadClockThatStepsBackIsNoCost() }),
         ("aNoteBeforeTheLogOpensIsKept", { aNoteBeforeTheLogOpensIsKept() }),
+        ("pausingStopsSamplingAndWatchdogUntilResumed", { pausingStopsSamplingAndWatchdogUntilResumed() }),
     ]
 
     /// No arguments: every test, one after another. `--list`: their names. A name: that test only.
@@ -417,6 +418,43 @@ enum PerfTests {
         expect(lines.contains("early: before the log opens"), "the line noted before the log opened is in it (\(lines))")
         expect(lines.firstIndex(of: "early: before the log opens") ?? .max < lines.firstIndex(of: "later: after it opens") ?? .max,
                "in the order they were noted (\(lines))")
+    }
+
+    @MainActor static func pausingStopsSamplingAndWatchdogUntilResumed() {
+        let c = config("paused")
+        start(c)
+        spin(0.6)
+        let files = PerfFiles(folder: c.folder)
+        if let raw = try? String(contentsOf: files.blackBox, encoding: .utf8) {
+            expect(!raw.contains("\n  "), "blackbox.json is written compactly without pretty indentation")
+        } else {
+            expect(false, "blackbox.json exists before pausing")
+        }
+        PerfRecorder.setPaused(true)
+        spin(0.2)
+        let writesBefore = report()?.selfCost.writes ?? 0
+        spin(0.7)
+        let writesWhilePaused = report()?.selfCost.writes ?? 0
+        expect(writesWhilePaused == writesBefore, "paused recorder performs no periodic blackbox writes (\(writesBefore) -> \(writesWhilePaused))")
+
+        // Watchdog thread pauses and resumes cleanly without waking while paused.
+        var looks = 0
+        let observer = MainLoopObserver(stallMs: 60_000, slowMs: 60_000, hangMs: 60_000,
+                                        onStall: { _, _, _ in }, onSlow: { _, _, _ in }, onHang: { _, _, _ in },
+                                        onWatch: { looks += 1 })
+        observer.setPaused(true)
+        observer.start()
+        spin(0.7)
+        expect(looks == 0, "paused watchdog wakes zero times (\(looks))")
+        observer.setPaused(false)
+        let limit = Date().addingTimeInterval(3)
+        while looks == 0, Date() < limit { spin(0.1) }
+        observer.stop()
+        expect(looks >= 1, "resumed watchdog wakes normally (\(looks))")
+
+        // Quitting while paused must resume the suspended timer cleanly before cancelling.
+        PerfRecorder.quit()
+        expect(PerfRecorder.shared == nil, "quitting while paused succeeds cleanly")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

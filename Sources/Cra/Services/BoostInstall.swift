@@ -3,7 +3,7 @@ import CraCore
 
 /// Boosts from the gallery (crabrowser.app/boosts) and Share Boost… links. The site's Open in Cra
 /// button is a `cra-boost:` address with the boost packed in it (SharedBoost): macOS hands it to Cra
-/// from any browser, and a Cra page's click on one comes here directly (AppLinkPrompt, CraCEF's
+/// from any browser, and a Cra page's click on one comes here directly (AppLinkPrompt, CraEngine's
 /// OnBeforeBrowse). Nothing is added without the user's yes, and only a boost's look ever is: the
 /// format has no JavaScript, and CSS that would load anything is refused (`SharedBoost.problems`).
 @MainActor

@@ -144,9 +144,11 @@ extension CommandBarController {
 
     func open(mode: CommandBarMode, prefill: String?, group: UUID? = nil) {
         openings += 1
-        engine.resetIndex()
-        // Its keys are built off the main thread while the bar comes up (#617).
-        engine.prepareIndex()
+        let hasPrefill = !(prefill?.trimmingCharacters(in: .whitespaces).isEmpty ?? true)
+        engine.beginSession(spaceShown: spaceShown, prepareAsync: !hasPrefill) { [weak self] in
+            guard let self, self.isOpen else { return }
+            self.relist()
+        }
         searchEngineWatcher?.cancel()
         searchEngineWatcher = engine.watchSearchEngines { [weak self] in self?.relist() }
         self.mode = mode
@@ -440,6 +442,9 @@ extension CommandBarController {
     /// The row Return runs and the text it takes, nil when it runs nothing.
     private var target: (Suggestion?, String)? {
         if quiet { return nil }
+        if case .site(let site)? = scope, result.query.isEmpty {
+            return site.homeURL.map { (nil, $0) }
+        }
         let selected = result.items.indices.contains(selectedIndex) ? result.items[selectedIndex] : nil
         // No tab or action matched: Return has nowhere to go, and neither scope searches the web.
         if scope == .tabs || scope == .actions, selected == nil { return nil }
@@ -467,10 +472,16 @@ extension CommandBarController {
 
     private var noticeDismissed: Bool { store.prefs.searchSuggestionsNoticeDismissed }
 
+    /// The trailing shortcut hint offered on the field while unscoped and not arrowed onto a row;
+    /// nil for actions (Arc shows no hint on the empty field).
+    var offeredScopeHint: CommandBarScopeHint? {
+        guard scope == nil, previewText == nil, let offered = result.scope, offered != .actions else { return nil }
+        return CommandBarScopeHint(text: offered.hint, acceptsSpace: result.scopeAcceptsSpace)
+    }
+
     var showsNoticeBadge: Bool {
-        let offersSite = scope == nil && previewText == nil && result.scope != nil && result.scope != .actions
-        return SearchSuggestionsNotice.showsBadge(suggestionsOn: suggestionsOn, dismissed: noticeDismissed, bannerShown: noticePressed,
-                                                  scoped: scope != nil, offersSite: offersSite)
+        SearchSuggestionsNotice.showsBadge(suggestionsOn: suggestionsOn, dismissed: noticeDismissed, bannerShown: noticePressed,
+                                           scoped: scope != nil, offersSite: offeredScopeHint != nil)
     }
 
     var showsNoticeBanner: Bool {
@@ -508,14 +519,15 @@ extension CommandBarController {
         onNoticeLearnMore()
     }
 
-    /// Whether row `index` is a visited page's, which Arc's ✕ and ⌥⌘⌫ delete (#779).
+    /// Whether row `index` is a visited page's or an archived tab's, which Arc's ✕ and ⌥⌘⌫ delete (#779).
     func canDelete(row index: Int) -> Bool {
         guard scope == nil, result.items.indices.contains(index), !store.window().isIncognito else { return false }
-        return SuggestionDeletion.page(rowID: result.items[index].id) != nil
+        return SuggestionDeletion.deletes(rowID: result.items[index].id)
     }
 
     /// Arc's Delete Suggestion (#779): row `index` (the ✕ clicked) or the selected row (⌥⌘⌫) leaves the bar's
-    /// profile's history and the list; the selection stays on its line. false when the row isn't a visited page's.
+    /// profile's history and the list (an archived tab's row leaves the archive too); the selection stays on its line.
+    /// false when the row is neither a visited page's nor an archived tab's.
     @discardableResult
     func delete(row index: Int? = nil) -> Bool {
         let i = index ?? selectedIndex
@@ -594,7 +606,7 @@ extension CommandBarController {
         scope = nil
         searchEngineWatcher?.cancel()
         searchEngineWatcher = nil
-        engine.resetIndex()
+        engine.endSession()
         onClose()
     }
 }

@@ -1,0 +1,39 @@
+# With an inline completion up ("twitch" completed to "twitch.tv", ".tv" selected), ⌘A then Delete empties the bar in
+# one press, as in Arc, and so does ⇧⌘← then Delete. Delete on the completion alone still takes only it away and keeps
+# what was typed. Cra checked only that a completion was up and something was selected, so Delete put back "twitch"
+# whatever was selected, and it took a second Delete (CraCore InlineCompletionDelete, #1846). The commands go through
+# the live field editor as the keys send them; nothing goes through the window server.
+# promise: #1846
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"searchSuggestions":false}
+seed history.json [{"url":"https://www.twitch.tv/","title":"Twitch","lastVisit":"2025-01-01T00:00:00Z","visitCount":20}]
+cra://open?url=${PAGE}
+expect-log loaded 127\.0\.0\.1
+cra://commandbar
+wait 1
+cra://debug?commandBarEdit=twitc
+wait 1
+cra://debug?commandBarEdit=h
+expect-log command bar edit: query="twitch" field="twitch\.tv" suffix=3$
+
+# Delete on the completion: what was typed stays.
+cra://debug?commandBarCommands=deleteBackward&label=suggestion
+expect-log command bar commands suggestion: query="twitch" field="twitch" selected=6\+0$
+
+# With no completion up, ⌘A then Delete empties the bar, as before.
+cra://debug?commandBarCommands=selectAll,deleteBackward&label=plain
+expect-log command bar commands plain: query="" field="" selected=0\+0$
+
+# Typed again, completed again; ⌘A then Delete: the bar is empty.
+cra://debug?commandBarEdit=twitc
+wait 1
+cra://debug?commandBarEdit=h
+cra://debug?commandBarCommands=selectAll,deleteBackward&label=all
+expect-log command bar commands all: query="" field="" selected=0\+0$
+
+# ⇧⌘← then Delete, with the completion up: the bar is empty as well.
+cra://debug?commandBarEdit=twitc
+wait 1
+cra://debug?commandBarEdit=h
+cra://debug?commandBarCommands=moveToBeginningOfLineAndModifySelection,deleteBackward&label=start
+expect-log command bar commands start: query="" field="" selected=0\+0$
+reject-log fault:

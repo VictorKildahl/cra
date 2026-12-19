@@ -1,0 +1,4 @@
+#435   Packages/CraCore/Tests/CraCoreTests/ToolbarAutoHideTests.swift::floatsOnlyOverAPageInTheWindowsOwnView  684578ecc041
+#435   Packages/CraCore/Tests/CraCoreTests/ToolbarAutoHideTests.swift::offByDefaultAndKeptInSettingsJSON  e887bbd620e2
+#435   Packages/CraCore/Tests/CraCoreTests/ToolbarAutoHideTests.swift::theStripIsTheWindowsTopEdge  596caea6a094
+#435   Tests/Scenarios/little-window-toolbar-auto-hide.scenario  b685a0d571c8

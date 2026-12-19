@@ -1,6 +1,6 @@
 # A page without a video doesn't have Cra's isolated world watch every change to its DOM: Speedometer's frames build
 # and tear down thousands of nodes, and the walk of each inserted branch cost its score ~9 %. Watching starts when a
-# video plays. A player added later, in the page or in a shadow root (attachShadow's or the parser's), is still seen,
+# video plays and stops with the last player. A player added later, in the page or in an open shadow root, is still seen,
 # and its removal still says the page stopped playing (#1007's little-window scenarios lock the windows' side).
 # No & in a script: it ends the cra:// query. expect-log reads the whole log, so every check carries its own label.
 budget rss=900 stalls50=30
@@ -24,17 +24,36 @@ wait 1
 cra://debug?isolatedJS=['shadow after',__craVideo.debug()].join(' ')
 expect-log Cra isolatedJS → .*"value":"shadow after waiting idle"
 
-# A video added to the page itself and played: from then on the document is watched.
+# A video added to the page itself and played: the watch stops on pause and restarts on replay.
 cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"expression":"const added = document.createElement('video'); added.src = 'clip.mp4'; added.muted = true; added.loop = true; document.body.append(added); added.play().then(() => 'added playing=' + !added.paused)"}
 expect-log "value":"added playing=true"
 wait 1
 cra://debug?isolatedJS=['added before',__craVideo.debug()].join(' ')
 expect-log Cra isolatedJS → .*"value":"added before watching playing"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"added.pause(); 'added paused'"}
+expect-log "value":"added paused"
+cra://debug?isolatedJS=['paused',__craVideo.debug()].join(' ')
+expect-log Cra isolatedJS → .*"value":"paused waiting idle"
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"expression":"added.play().then(() => 'added replayed')"}
+expect-log "value":"added replayed"
+cra://debug?isolatedJS=['replayed',__craVideo.debug()].join(' ')
+expect-log Cra isolatedJS → .*"value":"replayed watching playing"
 cra://debug?cdp=Runtime.evaluate&params={"expression":"added.remove(); 'added removed'"}
 expect-log "value":"added removed"
 wait 1
 cra://debug?isolatedJS=['added after',__craVideo.debug()].join(' ')
-expect-log Cra isolatedJS → .*"value":"added after watching idle"
+expect-log Cra isolatedJS → .*"value":"added after waiting idle"
+
+# An unplayed video in the markup and an audio-only track in it both leave the page unwatched.
+cra://open?url=${ORIGIN}/pause-media.html
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?isolatedJS=['unplayed',__craVideo.debug()].join(' ')
+expect-log Cra isolatedJS → .*"value":"unplayed waiting idle"
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"expression":"loop.src = wav(5); loop.play().then(() => 'audio playing=' + !loop.paused + ' width=' + loop.videoWidth)"}
+expect-log "value":"audio playing=true width=0"
+cra://debug?isolatedJS=['audio',__craVideo.debug()].join(' ')
+expect-log Cra isolatedJS → .*"value":"audio waiting idle"
 
 # A video that has played off the page for a while before it is put in: its playing event came and went (Greptile on #1265).
 cra://open?url=${ORIGIN}/blue-mark.html%3Fn%3Dearly
@@ -67,6 +86,16 @@ expect-log "value":"frame added"
 wait 2
 cra://debug?isolatedJS=['framed before',__craVideo.debug()].join(' ')
 expect-log Cra isolatedJS → .*"value":"framed before waiting playing"
+
+# Stopping the last local player hands frame removal back to the lighter watch.
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"expression":"const local = document.createElement('video'); local.src = 'clip.mp4'; local.muted = local.loop = true; document.body.append(local); local.play().then(() => 'local playing')"}
+expect-log "value":"local playing"
+cra://debug?isolatedJS=['both',__craVideo.debug()].join(' ')
+expect-log Cra isolatedJS → .*"value":"both watching playing"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"local.remove(); 'local removed'"}
+expect-log "value":"local removed"
+cra://debug?isolatedJS=['frame only',__craVideo.debug()].join(' ')
+expect-log Cra isolatedJS → .*"value":"frame only waiting playing"
 cra://debug?cdp=Runtime.evaluate&params={"expression":"shadowFrame.remove(); 'frame removed'"}
 expect-log "value":"frame removed"
 wait 1
@@ -87,6 +116,20 @@ expect-log "value":"inner host removed"
 wait 1
 cra://debug?isolatedJS=['nested after',__craVideo.debug()].join(' ')
 expect-log Cra isolatedJS → .*"value":"nested after waiting idle"
+
+# The same two roots, now with a video. Reattaching the host doesn't call attachShadow again.
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"expression":"nestedFrame.remove(); outerHost.shadowRoot.append(innerHost); const nested = document.createElement('video'); nested.src = 'clip.mp4'; nested.muted = nested.loop = true; innerHost.shadowRoot.append(nested); nested.play().then(() => 'nested playing')"}
+expect-log "value":"nested playing"
+cra://debug?isolatedJS=['nested video',__craVideo.debug()].join(' ')
+expect-log Cra isolatedJS → .*"value":"nested video waiting playing"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"innerHost.remove(); 'nested detached'"}
+expect-log "value":"nested detached"
+cra://debug?isolatedJS=['detached',__craVideo.debug()].join(' ')
+expect-log Cra isolatedJS → .*"value":"detached waiting idle"
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"expression":"outerHost.shadowRoot.append(innerHost); nested.play().then(() => 'nested replayed')"}
+expect-log "value":"nested replayed"
+cra://debug?isolatedJS=['nested replay',__craVideo.debug()].join(' ')
+expect-log Cra isolatedJS → .*"value":"nested replay waiting playing"
 
 # A shadow root the parser attaches (<template shadowrootmode>) never goes through attachShadow.
 cra://open?url=${ORIGIN}/declarative-shadow-video.html

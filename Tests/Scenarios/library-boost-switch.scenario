@@ -1,0 +1,31 @@
+# Toggling a boost saves both states while the Library stays open, and its switch slides there (#1952): the row keeps
+# its view, so the knob moves from where it was. With Reduce Motion on it jumps.
+budget rss=750 stalls50=15
+seed boosts.json [{"id":"0E5B6E0A-5C3B-4F8D-9C55-4A7C5F2B9E11","host":"127.0.0.1","name":"Test Boost","enabled":true,"hue":0,"strength":0,"invert":false,"contrast":50,"brightness":50,"saturation":50,"textScale":1,"textCase":"none","zapped":[],"css":"body { background: rgb(1, 2, 3) !important; }","js":""}]
+cra://open?url=${PAGE}?n=boost-switch
+expect-log n=boost-switch HTTP
+cra://debug?windowSize=1100x580
+cra://debug?reduceMotion=off
+cra://action/viewBoosts
+wait 1
+cra://debug?hoverPointer=285,84
+cra://debug?clickAt=380,84
+expect-file boosts.json "enabled" *: *false
+cra://debug?libraryBoostSwitch=off
+expect-log library boost switch off: slides=1$
+cra://debug?libraryShown=disabled
+expect-log library shown disabled: boosts$
+cra://debug?hoverPointer=285,84
+cra://debug?clickAt=380,84
+expect-file boosts.json "enabled" *: *true
+cra://debug?libraryBoostSwitch=on
+expect-log library boost switch on: slides=2$
+cra://debug?libraryShown=enabled
+expect-log library shown enabled: boosts$
+cra://debug?reduceMotion=on
+cra://debug?hoverPointer=285,84
+cra://debug?clickAt=380,84
+expect-file boosts.json "enabled" *: *false
+cra://debug?libraryBoostSwitch=reduced
+expect-log library boost switch reduced: slides=2$
+cra://debug?reduceMotion=system

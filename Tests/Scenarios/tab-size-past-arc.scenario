@@ -18,11 +18,12 @@ expect-log sidebar rows default: row=40 pitch=41 corner=10 tile=[0-9]+x47 text=1
 cra://debug?tabHeight=44
 cra://debug?tabTextSize=16
 wait 1
+# The tile grows with the 16 pt text too since #1919 (Victor, 18 Dec 2026): 60 pt, was 53.
 cra://debug?sidebarRowMetrics=largest
-expect-log sidebar rows largest: row=44 pitch=45 corner=11 tile=[0-9]+x53 text=16$
+expect-log sidebar rows largest: row=44 pitch=45 corner=11 tile=[0-9]+x60 text=16$
 cra://debug?developerRow=largest
 expect-log developer row largest: row=44 subtitle=shown inside=1 ring=1$
 relaunch
 wait 3
 cra://debug?sidebarRowMetrics=relaunched
-expect-log sidebar rows relaunched: row=44 pitch=45 corner=11 tile=[0-9]+x53 text=16$
+expect-log sidebar rows relaunched: row=44 pitch=45 corner=11 tile=[0-9]+x60 text=16$

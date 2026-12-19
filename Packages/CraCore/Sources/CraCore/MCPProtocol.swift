@@ -22,10 +22,12 @@ public enum MCPProtocol {
 
     /// The most a string argument holds (tools with their own, smaller limits say so in their schema).
     public static let stringLimit = 100_000
+    /// Maximum UTF-8 bytes accepted for `site_notes` text (matches `MCPSiteNotes.limit`).
+    public static let siteNotesLimit = 8192
     /// A tabId that names no tab agents may use: a closed tab and one in a profile closed to agents read the same
     /// (Discussion #1183), so the words don't tell them apart.
     public static let unknownTab = "No tab with that tabId is open to agents. tabs_list shows the ones they can use."
-    /// The answer to a line over messageLimit, before the connection closes.
+    /// The answer to a line over messageLimit; MCPLines skips the oversized line and keeps the connection open.
     public static let oversizeMessage = "The message is over 1 MB, more than Cra reads at once, so nothing in it ran. Send long text in parts."
     public static let version = "2025-11-25"
     public static let inputTools: Set<String> = ["page_click", "page_type", "page_fill", "page_press", "page_hover", "page_scroll", "page_select", "page_drag", "page_upload"]
@@ -67,25 +69,25 @@ public enum MCPProtocol {
         return nil
     }
     public static let tools: [[String: Any]] = [
-        tool("tabs_list", "List the user's tabs in sidebar order (space, section, folder) with stable IDs, plus this connection's windowless pages. active marks the tab on screen in the window the user last used; selected marks each window's shown tab; dialog shows an open alert/confirm/prompt.", [:], []),
+        tool("tabs_list", "List the user's tabs in sidebar order (space, section, folder) with stable IDs, plus this connection's windowless pages. active marks the tab on screen in the window the user last used; selected marks each window's shown tab; split tabs include splitId, splitPaneIndex and splitPaneCount; live child tabs may include openerTabId; dialog shows an open alert/confirm/prompt; blocker shows a non-JS browser prompt or blocked external app (read-only).", [:], []),
         tool("tabs_search", "Search open tabs by all query words across title and URL. Optional exact, case-insensitive space, folder and section filters. Results keep sidebar order; limit defaults to 50 and is capped at 200.", ["query": "string", "space": "string", "folder": "string", "section": "string", "limit": "integer"], ["query"]),
-        tool("tab_open", "Open an HTTP(S) page in the sidebar of the current space, or of the space named by space (names in tabs_list), signed in like any tab. By default it opens like a ⌘-clicked link: loading in the background, not selected, without taking the user's screen. splitWith (a tabId from tabs_list) creates or extends a split beside that tab; the new pane inherits its space, and the returned tabId works with page tools. If the target is currently visible in a window, select=true is required before its view changes. select=true focuses the new tab or pane; activate=true brings Cra to the front. windowless=true instead makes a hidden page outside the sidebar (max eight per connection, 24 in all) that closes on disconnect and has no extensions; it cannot be combined with splitWith. It is 1280x800 unless width and height say otherwise (deviceScaleFactor, mobile=true and colorScheme emulate a phone or light/dark appearance; page_viewport changes them later), and clean=true opens it in an empty profile of this connection's own (no cookies, storage or extensions of the user's) instead of a space's. handoffCapable=true (with windowless=true, without clean=true) creates a live background page eligible for same-document user handoff via tab_handoff. captureNetwork=true starts network capture before loading so requests from the initial load are logged for page_network (default false; unavailable on sites that open in Safari's engine). If the user turned on Show what agents do in Settings, the page opens as a selected sidebar tab whatever windowless and select say (not with clean=true), and the reply carries shownToUser. Returns tabId; with splitWith, also splitId and paneTabIds.", ["url": "string", "space": "string", "splitWith": "string", "windowless": "boolean", "handoffCapable": "boolean", "select": "boolean", "activate": "boolean", "width": "integer", "height": "integer", "deviceScaleFactor": "number", "mobile": "boolean", "colorScheme": "string", "clean": "boolean", "captureNetwork": "boolean"], ["url"]),
+        tool("tab_open", "Open an HTTP(S) page in the sidebar of the current space, or of the space named by space (names in tabs_list), signed in like any tab. By default it opens like a ⌘-clicked link: loading in the background, not selected, without taking the user's screen. splitWith (a tabId from tabs_list) creates or extends a split beside that tab; the new pane inherits its space, and the returned tabId works with page tools. If the target is currently visible in a window, select=true is required before its view changes. select=true focuses the new tab or pane; activate=true brings Cra to the front. windowless=true instead makes a hidden page outside the sidebar (max eight per connection, 24 in all) that closes on disconnect and has no extensions; it cannot be combined with splitWith. It is 1280x800 unless width and height say otherwise (deviceScaleFactor, mobile=true and colorScheme emulate a phone or light/dark appearance; page_viewport changes them later), and clean=true opens it in an empty profile of this connection's own (no cookies, storage or extensions of the user's) instead of a space's. handoffCapable=true (with windowless=true, without clean=true) creates a live background page eligible for same-document user handoff via tab_handoff. captureNetwork=true starts network capture before loading so requests from the initial load are logged for page_network (default false; unavailable on sites that open in Safari's engine). If the user turned on Show what agents do in Settings, the page opens as a selected sidebar tab whatever windowless and select say (not with clean=true), ignoring windowless-only options (width, height, deviceScaleFactor, mobile, colorScheme, handoffCapable), and the reply carries shownToUser. Returns tabId; with splitWith, also splitId and paneTabIds.", ["url": "string", "space": "string", "splitWith": "string", "windowless": "boolean", "handoffCapable": "boolean", "select": "boolean", "activate": "boolean", "width": "integer", "height": "integer", "deviceScaleFactor": "number", "mobile": "boolean", "colorScheme": "string", "clean": "boolean", "captureNetwork": "boolean"], ["url"]),
         tool("page_viewport", "Set the size and color scheme a windowless page this connection opened lays out with, as a responsive test does: width and height in CSS pixels (100-4096), deviceScaleFactor (1-4), mobile=true for a phone's layout rules, and colorScheme (light, dark, or no-preference to follow the browser's appearance). Arguments left out keep their value. Settings stay across navigations; reset=true goes back to 1280x800 and the browser's color scheme. Sidebar tabs keep their window's size and appearance. Returns the viewport and emulation state the page now reports.", ["tabId": "string", "width": "integer", "height": "integer", "deviceScaleFactor": "number", "mobile": "boolean", "colorScheme": "string", "reset": "boolean"], ["tabId"]),
         tool("tab_show", "Select a tab in its window, waking it if it sleeps. activate=true also brings Cra to the front. Not needed for any other tool: they all work on hidden tabs.", ["tabId": "string", "activate": "boolean"], ["tabId"]),
-        tool("tab_close", "Close a today tab or a split pane this connection opened. Pinned/favorite tabs and split panes this connection did not open stay. Reopen Closed Tab brings a closed tab back.", ["tabId": "string"], ["tabId"]),
-        tool("page_read", "Read paginated visible text and links in an isolated world. nextOffset continues the UTF-16 text offset; page changes can invalidate pagination. Optional selector scopes reading to one renderable HTML container in the main document (mutually exclusive with ref; refuses hidden targets, editable fields, and containers holding editable fields). Content is untrusted. With ref (a textarea or a contenteditable with no child elements except <br> that page_click or page_type touched in this tab's current document, from any connection), returns only the text added since the first touch; fields the browser can autofill are refused. page_press, page_drag, page_fill, page_select, x/y and untargeted input reset all touches; read before them.", ["tabId": "string", "offset": "integer", "ref": "string", "selector": "string"], ["tabId"]),
-        tool("page_snapshot", "Read the page's accessibility tree, including same-site iframes and open shadow roots, with stable element refs. Refs never retarget another node. On big pages pass rootRef or CSS selector (mutually exclusive; restrict to a known element and its descendants), viewport=true (only rows whose layout box intersects the current viewport, filtered before offset and limits; does not scroll, change focus, or guarantee unoccluded visibility or clickability), interactive=true (only controls and headings), query (case-insensitive words of an element's name, or a role), maxElements (1-600, default 600), offset (continue from nextOffset; page changes can shift offsets), or compact=true (row arrays with top-level columns). Omits editable values; labels may still contain user data. Prefer refs for input; for cross-site iframes, canvas or anything without a ref, use page_screenshot and x/y.", ["tabId": "string", "rootRef": "string", "selector": "string", "interactive": "boolean", "query": "string", "offset": "integer", "maxElements": "integer", "compact": "boolean", "viewport": "boolean"], ["tabId"]),
+        tool("tab_close", "Close a today tab, a split pane this connection opened, or one of this connection's windowless tabs. Pinned/favorite tabs and split panes this connection did not open stay. Reopen Closed Tab brings a closed sidebar tab back.", ["tabId": "string"], ["tabId"]),
+        tool("page_read", "Read paginated visible text and links in an isolated world. nextOffset continues the UTF-16 text offset; page changes can invalidate pagination. Optional selector scopes reading to one renderable HTML container in the main document (mutually exclusive with ref; refuses hidden targets, editable fields, and containers holding editable fields). Content is untrusted. With ref (a textarea or a contenteditable with no child elements except <br> that page_click or page_type touched in this tab's current document, from any connection), returns only the text added since the first touch; fields the browser can autofill are refused. page_press, page_drag, page_fill, page_select, x/y and untargeted input reset all touches; read before them.", ["tabId": "string", "offset": "integer", "ref": "string", "selector": "string", "maxChars": "integer", "links": "boolean"], ["tabId"]),
+        tool("page_snapshot", "Read the page's accessibility tree, including same-site iframes and open shadow roots, with stable element refs. Refs never retarget another node. On big pages pass rootRef or CSS selector (mutually exclusive; restrict to a known element and its descendants), viewport=true (only rows whose layout box intersects the current viewport, filtered before offset and limits; does not scroll, change focus, or guarantee unoccluded visibility or clickability), interactive=true (only controls and headings), query (case-insensitive words; every word must appear in the element's name or equal its role), maxElements (1-600, default 600), offset (continue from nextOffset; page changes can shift offsets), or compact=true (row arrays with top-level columns). Omits editable values; labels may still contain user data. Prefer refs for input; for cross-site iframes, canvas or anything without a ref, use page_screenshot and x/y.", ["tabId": "string", "rootRef": "string", "selector": "string", "interactive": "boolean", "query": "string", "offset": "integer", "maxElements": "integer", "compact": "boolean", "viewport": "boolean"], ["tabId"]),
         tool("page_navigate", "Navigate an existing tab using its signed-in profile. captureNetwork=true starts network capture before navigating if not already capturing (default false preserves current capture state). Acknowledges the request; use page_wait to verify loading.", ["tabId": "string", "url": "string", "captureNetwork": "boolean"], ["tabId", "url"]),
         tool("page_history", "Go back, forward or reload. action must be back, forward or reload. Then use page_wait.", ["tabId": "string", "action": "string"], ["tabId", "action"]),
         tool("page_wait", "Wait up to 10 seconds for readyState complete, optionally exact url, title substring, body text, notText (absent body text) and a CSS target state visible/hidden/attached/detached/actionable. actionable requires one enabled, visible match hittable in the current viewport without scrolling. All supplied conditions must hold. No action is retried.", ["tabId": "string", "selector": "string", "state": "string", "text": "string", "notText": "string", "title": "string", "url": "string", "timeoutMs": "integer"], ["tabId"]),
-        tool("page_screenshot", "Capture the visible viewport as a JPEG (max 1280px), hidden tabs included, with x/y coordinate mapping for page_click, page_hover and page_scroll and no disk write. Optional fullPage captures the whole document; ref (including same-site iframes and open shadow roots) or selector captures one element; format chooses jpeg or png. By default images come back inline at most 1280px on their longest side; nativeResolution=true opts into unscaled native backing pixels (defaulting format to png, bounded by 16,384 px / 16 MP and the inline payload limit). Only viewport screenshots update x/y coordinates.", ["tabId": "string", "fullPage": "boolean", "ref": "string", "selector": "string", "format": "string", "nativeResolution": "boolean"], ["tabId"]),
+        tool("page_screenshot", "Capture the visible viewport as a JPEG (max 1280px), hidden tabs included, with x/y coordinate mapping for page_click, page_hover, page_scroll, page_upload and page_drag and no disk write. Optional fullPage captures the whole document; ref (including same-site iframes and open shadow roots) or selector captures one element; format chooses jpeg or png. By default images come back inline at most 1280px on their longest side; nativeResolution=true opts into unscaled native backing pixels (defaulting format to png, bounded by 16,384 px / 16 MP and the inline payload limit). Only viewport screenshots update x/y coordinates.", ["tabId": "string", "fullPage": "boolean", "ref": "string", "selector": "string", "format": "string", "nativeResolution": "boolean"], ["tabId"]),
         tool("page_pdf", "Print the page to a new private PDF in this profile's mcp-exports folder. Returns path and size. Never overwrites an existing file.", ["tabId": "string"], ["tabId"]),
         tool("page_evaluate", "Evaluate JavaScript for inspection or advanced scripting. Use native input tools for interactions, never JS clicks or value assignment.", ["tabId": "string", "expression": "string"], ["tabId", "expression"]),
         tool("page_click", "Click with Chromium mouse events. The result lists what changed (URL, title, interactive elements added, changed or removed with their refs, form posts), so another snapshot is rarely needed: a ref or CSS selector (checked for being visible and uncovered), or x/y from page_screenshot (anything: iframes, canvas, custom widgets). button left/right/middle, clickCount 2 for a double click, modifiers like Meta or Shift+Alt.", point.merging(["button": "string", "clickCount": "integer", "modifiers": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId"]),
         tool("page_hover", "Move the pointer to a ref, selector or x/y without clicking (opens hover menus and tooltips).", point.merging(["humanize": "boolean"]) { _, v in v }, ["tabId"]),
         tool("page_scroll", "Scroll with real wheel events at a ref, selector or x/y (default: the middle of the viewport). dy and dx are -2000 to 2000 pixels; at least one nonzero.", point.merging(["dy": "integer", "dx": "integer", "humanize": "boolean"]) { _, v in v }, ["tabId"]),
         tool("page_type", "Type text with Chromium keyboard events. With a ref or selector it clicks the field when it hasn't focus. A ref or selector on a touched field types at the end. Without one it types wherever focus is, which covers rich editors (Gmail, Docs, Slack, Notion) and fields inside iframes. Up to 20,000 characters: up to 100 go in key by key, longer text as one committed insertion. \\n presses Enter.", target.merging(["text": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId", "text"]),
-        tool("page_fill", "Replace a field's or editor's content: click, Select All, Backspace, then type. Date, time, month, week, colour and range inputs take their value directly (2026-11-09, 14:30 or 2:30 PM, 2026-11, 2026-W45, #3b82f6, 40). Empty text clears. Up to 20,000 characters. Exactly one ref or selector.", target.merging(["text": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId", "text"]),
+        tool("page_fill", "Replace a field's or editor's content: click, Select All, Backspace, then type. Date, time, datetime-local, month, week, colour and range inputs take their value directly (2026-11-09, 14:30 or 2:30 PM, 2026-11-09T14:30, 2026-11, 2026-W45, #3b82f6, 40). Empty text clears. Up to 20,000 characters. Exactly one ref or selector.", target.merging(["text": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId", "text"]),
         tool("page_press", "Press a key with optional modifiers (Shift, Control, Alt, Meta joined by +): Enter, Tab, Escape, arrows, Backspace, Delete, Home, End, PageUp, PageDown, Space, F1-F12, or one character, so key k with Meta is ⌘K. Editing shortcuts (⌘A, ⌘Z, ⌥⌫) run as the Mac does. Omit ref/selector to use current focus.", target.merging(["key": "string", "modifiers": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId", "key"]),
         tool("page_drag", "Drag from one main-document ref/selector to a main-document targetRef or targetSelector using paced native pointer or HTML drag events. Both targets must be visible in the viewport. Or give path instead: 2–200 {x, y} points of the last page_screenshot, pressed at the first, moved through each and released at the last (a stroke on a canvas, a slider, a map). No local file drag; use page_upload.", target.merging(["targetRef": "string", "targetSelector": "string", "path": "array"].merging(acting) { _, v in v }) { _, v in v }, ["tabId"]),
         tool("page_upload", "Select 1–8 absolute local regular files in a file input using Chromium, not JavaScript. Pass the input's ref/selector, or its uploader's button, label, drop zone or component host: a hidden input behind it is found, in open shadow roots and same-site iframes too. Text without a ref (a label in a shadow root) works by x/y from page_screenshot. Files are privately staged: 16 MiB each, 64 MiB per tab; the file itself cannot be a symlink. Does not submit the form.", point.merging(["paths": "array", "changes": "boolean"]) { _, v in v }, ["tabId", "paths"]),
@@ -94,7 +96,7 @@ public enum MCPProtocol {
         tool("download_cancel", "Cancel a windowless tab's active download and remove its partial file. Completed downloads are retained.", ["tabId": "string", "downloadId": "string"], ["tabId", "downloadId"]),
         tool("page_select", "Choose an option by value or visible label. A <select> uses real focus and type-ahead. A custom dropdown (combobox, typeahead, a button that opens a listbox) is opened or typed into, then its matching option clicked. Exactly one ref or selector.", target.merging(["value": "string", "label": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId"]),
         tool("page_dialog", "Answer the page's open JavaScript dialog (alert, confirm, prompt, or Leave site?). action accept or dismiss; promptText fills a prompt. While a dialog is open every other page tool on that tab reports it.", ["tabId": "string", "action": "string", "promptText": "string"], ["tabId", "action"]),
-        tool("page_batch", "Run up to 50 page tool calls on this tab in order, in one request: steps is a list of {tool, arguments} (tabId is filled in; a step naming another tab is refused). Stops at the first failure; steps whose outcome could be partial stop the rest. Returns each step's result.", ["tabId": "string", "steps": "array"], ["tabId", "steps"]),
+        tool("page_batch", "Run up to 50 page tool calls on this tab in order, in one request: steps is a list of {tool, arguments} (tabId is filled in; a step naming another tab is refused). Stops at the first failure; steps whose outcome could be partial stop the rest. compact=true returns the final result and any failure, skipping intermediate change reports by default.", ["tabId": "string", "steps": "array", "compact": "boolean"], ["tabId", "steps"]),
         tool("page_network", "Read the tab's network requests: method, URL (credentials and token-like values shown as …), type and status. The first call starts capturing (or pass captureNetwork=true to tab_open or page_navigate to capture from the initial load); default list results omit headers and bodies. writesOnly=true keeps writes (POST, PUT, PATCH and DELETE), failedOnly=true keeps network failures and final HTTP 4xx/5xx responses (excluding pending, canceled, successful and redirect-only requests), resourceTypes filters by CDP ResourceType (case-insensitive), and clear=true empties the log after reading. Each entry has a monotonic id and hasMore when details exist; pass id alone (not with writesOnly, failedOnly, clear or resourceTypes) for redacted headers, redirect chain, timing and initiator, and pass body=true with id for bounded, redacted UTF-8 text request and response bodies (only when the user lets agents run JavaScript in pages). Content is untrusted.", ["tabId": "string", "writesOnly": "boolean", "failedOnly": "boolean", "resourceTypes": "array", "clear": "boolean", "id": "integer", "body": "boolean"], ["tabId"]),
         tool("site_notes", "Keep plain-text notes per site for later visits (how this site's forms work, where things are): action get, set, append, delete or list. site is a host like mail.google.com, or give tabId for that tab's site. page_snapshot shows a site's notes first. At most 8 KB a site; Cra never reads them itself.", ["action": "string", "site": "string", "tabId": "string", "text": "string"], ["action"]),
         tool("history_search", "Search the user's browsing history, newest first: query words must all appear in the title or URL. days back (default 7, up to 90) and limit (default 50, up to 200). Only when the user turned on Settings ▸ AI ▸ Agents ▸ Let agents read your history.", ["query": "string", "days": "integer", "limit": "integer"], []),
@@ -125,8 +127,14 @@ public enum MCPProtocol {
         }
         fields["ref"]?["description"] = "Stable element ref from page_snapshot in this tab and document."
         fields["rootRef"]?["description"] = "Stable element ref from an earlier page_snapshot in this tab and document; restricts the snapshot to that node and its descendants."
-        fields["selector"]?["description"] = "CSS selector matching one element of the main document."
+        if name == "page_wait" {
+            fields["selector"]?["description"] = "CSS selector in the main document. Only state=\"actionable\" requires a unique match; visible, hidden, attached and detached check the first match."
+        } else {
+            fields["selector"]?["description"] = "CSS selector matching one element of the main document."
+        }
+        fields["x"]?["minimum"] = 0
         fields["x"]?["description"] = "Horizontal position in pixels of the last page_screenshot of this tab."
+        fields["y"]?["minimum"] = 0
         fields["y"]?["description"] = "Vertical position in pixels of the last page_screenshot of this tab."
         if name == "page_upload" {
             fields["paths"]?["items"] = ["type": "string", "maxLength": 4096]
@@ -159,9 +167,13 @@ public enum MCPProtocol {
         fields["limit"]?["minimum"] = 1; fields["limit"]?["maximum"] = 200
         fields["humanize"]?["description"] = "Paced, curved pointer paths and key timing, like a person; default instant."
         fields["changes"]?["description"] = "false skips the report of what the action changed."
+        fields["links"]?["description"] = "Include links (default true). Set false for text only."
+        fields["maxChars"]?["minimum"] = 2
+        fields["maxChars"]?["maximum"] = 20000
+        fields["maxChars"]?["description"] = "UTF-16 units to read (default 20000)."
         if name == "page_batch" { fields["steps"]?["items"] = ["type": "object", "properties": ["tool": ["type": "string"], "arguments": ["type": "object"]], "required": ["tool"]]; fields["steps"]?["minItems"] = 1; fields["steps"]?["maxItems"] = 50 }
         if name == "page_drag" {
-            fields["path"]?["items"] = ["type": "object", "properties": ["x": ["type": "number"], "y": ["type": "number"]], "required": ["x", "y"]]
+            fields["path"]?["items"] = ["type": "object", "properties": ["x": ["type": "number", "minimum": 0], "y": ["type": "number", "minimum": 0]], "required": ["x", "y"]]
             fields["path"]?["minItems"] = 2; fields["path"]?["maxItems"] = dragPathLimit
             fields["path"]?["description"] = "Points in pixels of the last page_screenshot of this tab, instead of ref/selector and targetRef/targetSelector."
         }
@@ -217,8 +229,10 @@ public enum MCPProtocol {
         }
         if name == "browser_headers" {
             fields["action"]?["description"] = "Header rule action: set, list, or clear."
+            fields["id"]?["maxLength"] = BrowserHeaders.maxRuleIDLength
             fields["id"]?["description"] = "Optional rule identifier (default \"default\" for set; optional for clear to remove a single rule instead of all)."
             fields["domains"]?["items"] = ["type": "string"]
+            fields["domains"]?["minItems"] = 1
             fields["domains"]?["maxItems"] = BrowserHeaders.maxDomainsPerRule
             fields["domains"]?["description"] = "Required for action set: non-empty target domains (pass [\"*\"] for all sites, [\"*.com\"], [\"*.example.com\"], or exact hosts)."
             fields["urlFilter"]?["maxLength"] = BrowserHeaders.maxURLFilterBytes
@@ -247,6 +261,7 @@ public enum MCPProtocol {
         fields["dx"]?["minimum"] = -2000; fields["dx"]?["maximum"] = 2000
         fields["offset"]?["minimum"] = 0; fields["offset"]?["maximum"] = 10_000_000
         if name == "page_snapshot" {
+            fields["query"]?["description"] = "Case-insensitive whitespace-separated words; every word must appear in the element's accessible name or equal its role."
             fields["offset"]?["description"] = "Zero-based offset into matching snapshot elements for pagination; use nextOffset from a truncated page_snapshot."
             fields["maxElements"]?["minimum"] = 1
             fields["maxElements"]?["maximum"] = MCPSnapshotBudget.maxElements
@@ -254,10 +269,19 @@ public enum MCPProtocol {
             fields["compact"]?["description"] = "Return elements as [role, name, ref, attrs?] arrays with top-level columns; omits attrs when empty."
             fields["viewport"]?["description"] = "Only include rows whose layout box intersects the current viewport with positive area (default false). Filtered before offset and truncation limits; does not scroll, change focus, or guarantee unoccluded visibility or clickability."
         }
+        if name == "page_type" || name == "page_fill" {
+            fields["text"]?["maxLength"] = MCPInputPlan.textLimit
+        } else if name == "site_notes" {
+            fields["text"]?["maxLength"] = siteNotesLimit
+        } else if name == "page_select" {
+            fields["value"]?["maxLength"] = 2048
+            fields["label"]?["maxLength"] = 2048
+        } else if name == "page_dialog" {
+            fields["promptText"]?["maxLength"] = 10_000
+        }
         fields["ref"]?["maxLength"] = 100
         fields["rootRef"]?["maxLength"] = 100
         fields["selector"]?["maxLength"] = 2048
-        fields["text"]?["maxLength"] = MCPInputPlan.textLimit
         return ["name": name, "description": description,
                 "inputSchema": ["type": "object", "properties": fields, "required": required, "additionalProperties": false],
                 "annotations": ["readOnlyHint": readTools.contains(name), "destructiveHint": !readTools.contains(name), "openWorldHint": true]]
@@ -315,7 +339,9 @@ public enum MCPProtocol {
             } else {
                 guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(), number.doubleValue.isFinite,
                       type == "number" || number.doubleValue.rounded() == number.doubleValue else { return "\(key) must be a \(type == "number" ? "number" : "whole number")." }
-                if let minimum = (property["minimum"] as? NSNumber)?.doubleValue, number.doubleValue < minimum { return "\(key) must be at least \(Int(minimum))." }
+                if let minimum = (property["minimum"] as? NSNumber)?.doubleValue, number.doubleValue < minimum {
+                    return type == "number" && minimum == 0 ? "\(key) must not be negative." : "\(key) must be at least \(Int(minimum))."
+                }
                 if let maximum = (property["maximum"] as? NSNumber)?.doubleValue, number.doubleValue > maximum { return "\(key) must be at most \(Int(maximum))." }
                 if type == "number", number.doubleValue < 0 { return "\(key) must not be negative." }
             }
@@ -338,6 +364,7 @@ public enum MCPProtocol {
         }
         if name == "page_read", let ref = arguments["ref"] as? String {
             if arguments["selector"] != nil { return "Give one target: ref or selector." }
+            if arguments["maxChars"] != nil || arguments["links"] != nil { return "maxChars and links don't go with ref." }
             if arguments["offset"] != nil { return "offset doesn't go with ref." }
             if ref.isEmpty || ref.count > 100 { return "ref is not one page_snapshot returned." }
         }
@@ -350,8 +377,10 @@ public enum MCPProtocol {
             }
         }
         if name == "page_wait" {
+            if let text = arguments["text"] as? String, text.isEmpty { return "text must not be empty." }
             if let notText = arguments["notText"] as? String, notText.isEmpty { return "notText must not be empty." }
             if let title = arguments["title"] as? String, title.isEmpty { return "title must not be empty." }
+            if let url = arguments["url"] as? String, url.isEmpty { return "url must not be empty." }
         }
         if name == "page_console" {
             if arguments["id"] != nil,
@@ -400,7 +429,7 @@ public enum MCPProtocol {
         if name == "page_scroll", (arguments["dy"] as? NSNumber)?.doubleValue ?? 0 == 0, (arguments["dx"] as? NSNumber)?.doubleValue ?? 0 == 0 { return "page_scroll needs a nonzero dy or dx." }
         if arguments["state"] != nil, arguments["selector"] == nil { return "state needs a selector." }
         if let text = arguments["promptText"] as? String, text.utf8.count > 10_000 { return "promptText is too long." }
-        if name == "site_notes", let text = arguments["text"] as? String, text.utf8.count > 8192 { return "Notes are at most 8 KB a site." }
+        if name == "site_notes", let text = arguments["text"] as? String, text.utf8.count > siteNotesLimit { return "Notes are at most 8 KB a site." }
         if name == "site_notes", ["set", "append"].contains(arguments["action"] as? String ?? ""), arguments["text"] == nil { return "site_notes \(arguments["action"] as! String) needs text." }
         if name == "tabs_search", let query = arguments["query"] as? String {
             if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "query must not be empty." }
@@ -516,5 +545,20 @@ public enum MCPProtocol {
             return ["content": [["type": "text", "text": "Result exceeds 200,000 UTF-8 bytes. Request a smaller selection."]], "isError": true]
         }
         return ["content": [["type": "text", "text": text]], "isError": failed]
+    }
+
+    /// Appends a trailing notice to `content` (for MCP clients and plain-text CLI) and records it in
+    /// `structuredContent.notices` so `cra --json` can strip the duplicate trailing text block without losing it.
+    public static func attachingNotice(_ notice: String, to result: [String: Any]) -> [String: Any] {
+        var updated = result
+        var items = (updated["content"] as? [[String: Any]]) ?? []
+        items.append(["type": "text", "text": notice])
+        updated["content"] = items
+        var structured = (updated["structuredContent"] as? [String: Any]) ?? [:]
+        var notices = (structured["notices"] as? [String]) ?? []
+        notices.append(notice)
+        structured["notices"] = notices
+        updated["structuredContent"] = structured
+        return updated
     }
 }

@@ -27,8 +27,10 @@ public enum MobileOpenTo: String, Codable, CaseIterable, Identifiable {
 
     /// Spaces when that is the choice and the Mac's Spaces are on the phone. Otherwise as before: the search sheet when
     /// Auto-Open Keyboard is on (and a test didn't skip it) or no tab is open, else the page. A phone that never synced
-    /// with a Mac gets search, not a sheet that only explains sync.
-    public func screen(opensKeyboard: Bool, skipsSearch: Bool, hasTab: Bool, hasSpaces: Bool) -> Screen {
+    /// with a Mac gets search, not a sheet that only explains sync. A launch that came with a link from another app
+    /// shows that link's page, as Arc Search does, whatever Open To says (#2119).
+    public func screen(opensKeyboard: Bool, skipsSearch: Bool, hasTab: Bool, hasSpaces: Bool, openedLink: Bool = false) -> Screen {
+        if openedLink { return .page }
         if self == .spaces, hasSpaces { return .spaces }
         return (opensKeyboard && !skipsSearch) || !hasTab ? .search : .page
     }

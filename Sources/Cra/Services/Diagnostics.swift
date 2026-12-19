@@ -1,5 +1,5 @@
 import AppKit
-import CraCEF
+import CraEngine
 import UniformTypeIdentifiers
 
 /// Help ▸ Export Diagnostics…: a zip a user can attach to an issue or send by mail. Holds
@@ -15,7 +15,7 @@ enum Diagnostics {
         CraLog.note("diagnostics export started")
         HitchMonitor.mark("diagnostics-export")
         collectPages(windows: windows, store: store) { pages in
-            CraCEFRuntime.sendBrowserDevToolsMethod("SystemInfo.getInfo", params: "{}") { gpu, error in
+            CraEngineRuntime.sendBrowserDevToolsMethod("SystemInfo.getInfo", params: "{}") { gpu, error in
                 // The profile's size is measured off the main thread.
                 PerfRecorder.exportFiles { perf, perfSites in
                     save(pages: pages, gpu: gpu ?? "{\"error\": \"\(error ?? "no answer")\"}", perf: perf, perfSites: perfSites,
@@ -160,7 +160,7 @@ enum Diagnostics {
         let stageManager = UserDefaults.standard.persistentDomain(forName: "com.apple.WindowManager")?["GloballyEnabled"] as? Bool ?? false
         var lines = [
             "Cra \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))",
-            EngineVersion.label(chromium: CraCEFRuntime.chromiumVersion()),
+            EngineVersion.label(chromium: CraEngineRuntime.chromiumVersion()),
             "macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion), \(String(cString: model)), \(ProcessInfo.processInfo.physicalMemory >> 30) GB, \(ProcessInfo.processInfo.activeProcessorCount) cores",
             DisplayDiagnostics.summary(displays),
             "Stage Manager: \(stageManager ? "on" : "off")",
@@ -168,8 +168,8 @@ enum Diagnostics {
             "Reduce transparency: \(NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? "on" : "off"), increase contrast: \(NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast ? "on" : "off")",
             "Running from: \(Bundle.main.bundlePath)",
             "Up for: \(Int(ProcessInfo.processInfo.systemUptime / 60)) min (Mac), \(Int(-(NSRunningApplication.current.launchDate ?? Date()).timeIntervalSinceNow / 60)) min (Cra)",
-            "Embedded pages: \(EmbeddedPages.isEnabled), Chrome-style hosting: \(CraCEFRuntime.chromeHosting())",
-            "Secure DNS: \(CraCEFRuntime.secureDNSMode().map { SecureDNS(mode: $0, templates: CraCEFRuntime.secureDNSTemplates() ?? "").line } ?? "unknown")",
+            "Embedded pages: \(EmbeddedPages.isEnabled), Chrome-style hosting: \(CraEngineRuntime.chromeHosting())",
+            "Secure DNS: \(CraEngineRuntime.secureDNSMode().map { SecureDNS(mode: $0, templates: CraEngineRuntime.secureDNSTemplates() ?? "").line } ?? "unknown")",
             "",
             "Spaces: \(store.spaces.count), profiles: \(store.profiles.count), tabs: \(store.allTabs().count)",
         ]

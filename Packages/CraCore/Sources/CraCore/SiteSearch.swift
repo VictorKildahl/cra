@@ -291,6 +291,16 @@ public struct SiteSearch: Equatable, Sendable {
     /// The scoped row's caption: "Search YouTube"; ChatGPT's row has none.
     public var rowCaption: String? { self == ChatGPTCommandBar.site ? nil : "Search \(name)" }
 
+    /// Built-in sites can search on another host (Maps on www.google.com). A Chromium keyword
+    /// like "li" isn't necessarily a hostname, so take the origin of its expanded search URL.
+    public var homeURL: String? {
+        if Self.all.contains(self) { return "https://\(host)/" }
+        guard let page = URL(string: searchURL("")), let scheme = page.scheme?.lowercased(),
+              scheme == "https" || scheme == "http", page.host?.isEmpty == false,
+              page.user == nil, page.password == nil else { return nil }
+        return URL(string: "/", relativeTo: page)?.absoluteString
+    }
+
     public func searchURL(_ query: String) -> String {
         if url.contains("{") { return ChromiumSearchEngine.expand(url, query: query) }
         let q = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)?
@@ -330,6 +340,14 @@ public struct SiteSearch: Equatable, Sendable {
         if t.hasPrefix("www.") { t.removeFirst(4) }
         guard !t.isEmpty, !t.contains(" ") else { return nil }
         return keywords.first { $0.takesTab && $0.keyword.lowercased() == t }.map(SiteSearch.init)
+    }
+
+    /// Whether typing Space right after `rawQuery` scopes the bar to `site` (#2048). Shares `spaceMatch`'s exact
+    /// rules so the trailing hint advertises Space only when pressing Space actually triggers the offered scope
+    /// (never on a partial prefix, built-in-only site, or the keyword-plus-space left after Backspace).
+    public static func acceptsSpace(for rawQuery: String, site: SiteSearch, keywords: [ChromiumSearchEngine],
+                                    spaceTriggers: Bool) -> Bool {
+        spaceMatch(before: rawQuery, after: rawQuery + " ", typed: true, keywords: keywords, spaceTriggers: spaceTriggers) == site
     }
 
     /// Arc ships its keyword shortcuts on Tab alone (#854); Chromium's default is Space or Tab. A loaded profile whose

@@ -68,6 +68,12 @@ final class SidebarMorePanel: NSPanel {
             }
             return nil
         } as Any)
+        // Esc closes it, as Arc's (#1938): it never has the keyboard, so the key goes to the window under it first.
+        monitors.append(NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+            guard let self, e.keyCode == 53 else { return e }
+            self.dismiss()
+            return nil
+        } as Any)
         // A click in another app dismisses it; not in a test copy behind other apps (CRA_TEST_BACKGROUND), whose
         // other apps' clicks are the person's at the Mac.
         if !HitchMonitor.background {

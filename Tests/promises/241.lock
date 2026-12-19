@@ -1,0 +1,4 @@
+#241   Packages/CraCore/Tests/CraCoreTests/PageInfoBarTests.swift::decodesTheDebuggerBar  2268630d7ed3
+#241   Packages/CraCore/Tests/CraCoreTests/PageViewInsetsTests.swift::placesTheViewBelowTheBarInTheCard  7ba2374d493e
+#241   Packages/CraCore/Tests/CraCoreTests/PageViewInsetsTests.swift::readsTheBarAboveThePageInEitherSuperview  548a9473598d
+#241   Tests/Scenarios/debugger-infobar.scenario  189c93dc5b96

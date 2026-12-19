@@ -1,0 +1,19 @@
+# promise: #1971
+# In Light mode the + menu's shortcuts (⌃⇧E, ⌃+, ⌘T) are Arc's light `subtitle`: white mixed 0.4 with the space's darkest
+# shade, so they take the space's colour. Cra mixed the light tint with black, a neutral grey on pale spaces (reported on
+# a pink space: Arc (213,177,167), Cra (198,196,195)). On Arc's default blue theme Arc stores #A5AAFF (Victor's Arc
+# 1.178.1, StorableSidebar.json, 18 Dec 2026); the old mix drew #B9B9C8. View ▸ Appearance stands in for the Mac's setting.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Blue","emoji":"🔵","theme":{"accent":"#C8CAFF","appearance":"auto","colors":["#C8CAFF"],"dark":{"accent":"#010220","colors":["#010220"],"intensity":0.8,"noise":0,"solid":true,"vibrant":false},"intensity":0.8,"key":["#010220"],"noise":0,"solid":true,"vibrant":false},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}}]}
+cra://open?url=${PAGE}?n=1
+wait 2
+cra://action/appearanceLight
+wait 1
+cra://debug?plusMenu=light
+expect-log plus menu light: fill=#F[0-9A-F]{5} ink=#000000 disabled=#ABABAB dark=0 shortcut=#A5AAFF
+cra://action/appearanceDark
+wait 1
+cra://debug?plusMenu=dark
+expect-log plus menu dark: fill=#[0-2][0-9A-F]{5} ink=#FFFFFF disabled=#797881 dark=1 shortcut=#767780
+cra://action/appearanceAutomatic

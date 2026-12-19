@@ -8,6 +8,7 @@ const test = require('node:test');
 const plain = v => JSON.parse(JSON.stringify(v));
 const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../resources/blocklist/scriptlets.js'), 'utf8');
+const hostGateSource = fs.readFileSync(path.join(__dirname, '../resources/blocklist/scriptlet-host-gate.js'), 'utf8').trim();
 
 // CraCore ScriptletTable.json's format: {host: [[name, args…]]} and the rest as its lines.
 function encode(calls, exceptions, excluded, paused) {
@@ -172,4 +173,84 @@ test('several set-constant rules under one object all hold, as uBlock filters se
     vm.runInContext('globalThis.ytInitialPlayerResponse = { playerAds: [1], adPlacements: [2], adSlots: [3], videoDetails: { videoId: "v" } }', g);
     assert.equal(vm.runInContext('[ytInitialPlayerResponse.playerAds, ytInitialPlayerResponse.adPlacements, ytInitialPlayerResponse.adSlots].join("|")', g), '||');
     assert.equal(vm.runInContext('ytInitialPlayerResponse.videoDetails.videoId', g), 'v');
+});
+
+// Mirrors ScriptletTable.hostGateExpression so Tests/ScriptletTests.js exercises the checked-in gate resource directly.
+function buildHostGate(table) {
+    if (!table || typeof table.h !== 'string') return null;
+    const exact = [];
+    const wildcard = [];
+    for (const rawLine of table.h.split('\n')) {
+        if (!rawLine) continue;
+        const tab = rawLine.indexOf('\t');
+        if (tab < 0) continue;
+        const key = rawLine.slice(0, tab);
+        if (!key) return null;
+        if (key.endsWith('.*')) wildcard.push(key.slice(0, -2));
+        else exact.push(key);
+        if (exact.length + wildcard.length > 24) return null;
+    }
+    if (!exact.length && !wildcard.length) return 'false';
+    return hostGateSource + '(' + JSON.stringify(exact) + ',' + JSON.stringify(wildcard) + ')';
+}
+
+function runHostGate(expr, host) {
+    if (expr === null) return true;
+    const ctx = vm.createContext({ location: { hostname: host } });
+    return Boolean(vm.runInContext(expr, ctx));
+}
+
+test('host gate resource matches every host the scriptlets runtime runs on and rejects lookalikes', () => {
+    const call = [['json-prune', 'adSlots']];
+    const tableCases = [
+        { name: 'exact, wildcard, and parent domain', calls: { 'youtube.com': call, 'foo.*': call, 'parent.example': call } },
+        { name: '24 exact hosts (gated)', calls: Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`h${i + 1}.example`, call])) },
+        { name: '25 exact hosts (ungated)', calls: Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`h${i + 1}.example`, call])) },
+        { name: 'global rule (ungated)', calls: { '': call, 'youtube.com': call } },
+    ];
+    const hosts = [
+        'youtube.com',
+        'www.youtube.com',
+        'm.music.youtube.com',
+        'WWW.YOUTUBE.COM',
+        'notyoutube.com',
+        'fake-youtube.com',
+        'youtube.com.evil.org',
+        'foo.com',
+        'www.foo.co.uk',
+        'a.b.foo.org',
+        'notfoo.com',
+        'fooish.com',
+        'parent.example',
+        'sub.parent.example',
+        'deep.sub.parent.example',
+        'notparent.example',
+        'h1.example',
+        'www.h24.example',
+        'h25.example',
+        'unrelated.org',
+        '',
+    ];
+    for (const tc of tableCases) {
+        const table = encode(tc.calls, {}, {}, []);
+        const expr = buildHostGate(table);
+        if (tc.name.includes('(ungated)')) {
+            assert.equal(expr, null, tc.name);
+        } else {
+            assert.ok(expr && expr.startsWith(hostGateSource), tc.name);
+        }
+        for (const host of hosts) {
+            const gatedIn = runHostGate(expr, host);
+            const g = page(host, tc.calls);
+            const pruned = vm.runInContext('JSON.parse(\'{"adSlots":[1]}\').adSlots', g) === undefined;
+            if (pruned) {
+                assert.equal(gatedIn, true, `${tc.name}: gate skipped matching host ${JSON.stringify(host)}`);
+            }
+        }
+    }
+    const lookalikeTable = encode({ 'youtube.com': call, 'foo.*': call, 'parent.example': call }, {}, {}, []);
+    const expr = buildHostGate(lookalikeTable);
+    for (const miss of ['notyoutube.com', 'fake-youtube.com', 'youtube.com.evil.org', 'notfoo.com', 'fooish.com', 'notparent.example', '']) {
+        assert.equal(runHostGate(expr, miss), false, `expected gate to skip ${JSON.stringify(miss)}`);
+    }
 });

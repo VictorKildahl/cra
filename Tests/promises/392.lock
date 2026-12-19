@@ -1,0 +1,4 @@
+#392   Packages/CraCore/Tests/CraCoreTests/ArcThemeImportTests.swift::darkColoursKeepTheirOwnTone  180984317a3e
+#392   Packages/CraCore/Tests/CraCoreTests/ArcThemeImportTests.swift::darkGradientFollowsTheSlider  fd13db337106
+#392   Packages/CraCore/Tests/CraCoreTests/ArcThemeImportTests.swift::greysStayNeutralInTheDark  108d3170efef
+#392   Packages/CraCore/Tests/CraCoreTests/ArcThemeImportTests.swift::lightAndDarkKeepThePickedColourAsArcDoes  aff895b8b551

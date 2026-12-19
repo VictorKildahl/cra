@@ -1,0 +1,3 @@
+#83    Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::fullscreenSwapsTheBlurForTheDesktopTint  dbfce1b4413d
+#83    Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::lightVibrantThemesKeepTheirCalibration  71fe23c0c000
+#83    Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::logLineNamesTheState  16b128ce2bbf

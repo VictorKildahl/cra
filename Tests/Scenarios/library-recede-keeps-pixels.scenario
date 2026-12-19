@@ -1,0 +1,30 @@
+# A swipe into the Library redrew the space's whole tab list at every step (Victor, 18 Dec 2026: the swipe felt
+# laggy, ~6 ms of each frame with 40 tabs). The shrink the content recedes with (#942) was the tab list's own
+# sublayerTransform, and AppKit gives every view under a layer whose scale changes a matching contents scale
+# (2 x 0.97, ...), so every row's title and icon drew again. Held by an animation, the shrink shows the same and
+# the rows keep the window's pixels.
+# The same swipe on 1.0.2 from a reporter: smooth between spaces, sluggish into the Library (#2023).
+# promise: #2023
+budget rss=700 stalls50=10
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000004","E0000000-0000-0000-0000-000000000005","E0000000-0000-0000-0000-000000000006","E0000000-0000-0000-0000-000000000007","E0000000-0000-0000-0000-000000000008"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-01T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.invalid/pinned-1","savedTitle":"Pinned page 1"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-01T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.invalid/pinned-2","savedTitle":"Pinned page 2"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-01T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.invalid/pinned-3","savedTitle":"Pinned page 3"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-01T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.invalid/pinned-4","savedTitle":"Pinned page 4"}}}},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-01T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.invalid/pinned-5","savedTitle":"Pinned page 5"}}}},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-01T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.invalid/pinned-6","savedTitle":"Pinned page 6"}}}},{"id":"E0000000-0000-0000-0000-000000000007","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-01T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.invalid/pinned-7","savedTitle":"Pinned page 7"}}}},{"id":"E0000000-0000-0000-0000-000000000008","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-01T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.invalid/pinned-8","savedTitle":"Pinned page 8"}}}}]}
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=library-recede-pixels
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?libraryReveal=0.3
+wait 0.5
+cra://debug?libraryRevealPixels=0.3
+expect-log library reveal pixels 0\.3: shown=0\.970 drawn=[1-9][0-9]* off-scale=0$
+cra://debug?libraryReveal=0.45
+wait 0.5
+cra://debug?libraryRevealPixels=0.45
+expect-log library reveal pixels 0\.45: shown=0\.955 drawn=[1-9][0-9]* off-scale=0$
+cra://debug?libraryReveal=0
+wait 0.5
+cra://debug?libraryRevealPixels=0
+expect-log library reveal pixels 0: shown=1\.000 drawn=[1-9][0-9]* off-scale=0$
+cra://debug?libraryReveal=lift
+expect-log library left in place
+wait 0.5
+cra://debug?libraryRevealPixels=rest
+expect-log library reveal pixels rest: shown=1\.000 drawn=[1-9][0-9]* off-scale=0$

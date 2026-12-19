@@ -371,6 +371,7 @@ public extension AppSettings {
         s.askedToShare = false
         s.downloadLocations = [:]
         s.hasSeenImportPrompt = false
+        s.introPlayed = false
         s.chromeEngine = AppSettings().chromeEngine
         s.perfRecording = AppSettings.perfRecordingDefault
         s.perfHidesSiteNames = false
@@ -392,6 +393,7 @@ public extension AppSettings {
         s.askedToShare = askedToShare
         s.downloadLocations = downloadLocations
         s.hasSeenImportPrompt = hasSeenImportPrompt
+        s.introPlayed = introPlayed
         s.chromeEngine = chromeEngine
         s.perfRecording = perfRecording
         s.perfHidesSiteNames = perfHidesSiteNames
@@ -444,7 +446,9 @@ extension SidebarDocument {
                 s.timeLastActiveAt = nil
                 s.focusTabID = nil
                 doc.items[i].data = .split(s)
-            case .folder, .container: break
+            case .folder:
+                doc.items[i].liveFolder?.lastFetch = nil
+            case .container: break
             }
         }
         return doc

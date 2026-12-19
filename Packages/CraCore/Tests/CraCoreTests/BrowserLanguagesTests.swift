@@ -6,7 +6,7 @@ import Testing
 struct BrowserLanguagesTests {
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/209")) func readsThePrefAsChromiumListsIt() {
         #expect(BrowserLanguages.codes("da,en-GB,en-US,en") == ["da", "en-GB", "en-US", "en"])
-        // CraCEFRuntime.preference hands back JSON.
+        // CraEngineRuntime.preference hands back JSON.
         #expect(BrowserLanguages.codes("\"zh-CN,zh,en\"") == ["zh-CN", "zh", "en"])
         #expect(BrowserLanguages.codes(" en-US , en ") == ["en-US", "en"])
     }

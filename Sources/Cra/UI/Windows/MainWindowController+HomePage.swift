@@ -102,6 +102,9 @@ extension MainWindowController {
         for c in shell.paneCards where c !== card && c.homeView != nil { c.homeView = nil; c.homeDim = nil }
         let wasShown = homeShown
         homeShown = card != nil
+        if homeShown != wasShown {
+            CraLog.note("home page \(homeShown ? "shown" : "gone"): panes=\(panes.count) tab=\(lone?.tab?.url.isEmpty == false ? "page" : lone == nil ? "none" : "empty")")
+        }
         guard let card else {
             // The page went (a site loaded, another space): its search goes with it.
             if wasShown, homePage.searching, commandBar.isOpen { commandBar.close() }
@@ -155,6 +158,7 @@ extension MainWindowController {
     func startHomeSearch() {
         guard homeSearchWaits else { return }
         guard homeShown else { homeSearchWaits = false; return }
+        takeKeysFromFloatingSidebar()
         // Not in a window behind another app's: opening the search brings Cra forward. A background test instance has no key
         // window and never comes forward.
         guard !commandBar.isOpen, !homeTabBarPending, let window, window.isVisible, window.isKeyWindow || HitchMonitor.background,
@@ -166,17 +170,33 @@ extension MainWindowController {
     /// The sites added to the row (HomeSites.row); worked out again when they change.
     private func homeSites(fresh: Bool) -> [FrequentSites.Site] {
         let space = focusedSpace
-        let choices = store.settings.homePage
-        guard choices.sites, !homeIsPrivate else {
+        guard store.settings.homePage.sites, !homeIsPrivate else {
             homeSitesKey = ""
             return []
         }
-        let key = "\(space.id)|" + choices.pinnedSites.map { "\($0.host)=\($0.url)=\($0.title)" }.joined(separator: ",") + "|"
-            + choices.siteOrder.joined(separator: ",")
+        let row = homeRow
+        let key = "\(space.id)|" + row.pinned.map { "\($0.host)=\($0.url)=\($0.title)" }.joined(separator: ",") + "|"
+            + row.order.joined(separator: ",")
         if key == homeSitesKey, !fresh { return homePage.sites }
         homeSitesKey = key
         // Only the sites added (Victor, 11 Dec 2026): none from history, so nothing until one is added.
-        return HomeSites.row(added: choices.pinnedSites, order: choices.siteOrder)
+        return HomeSites.row(added: row.pinned, order: row.order)
+    }
+
+    /// The row the focused space's page shows and edits (#1920): its own once Sites for This Space Only is ticked there,
+    /// otherwise the shared one in settings.json.
+    var homeRow: HomeSpaceSites {
+        get { HomeSpaceSites.row(own: focusedSpace.homeSites, shared: store.settings.homePage) }
+        set {
+            if focusedSpace.homeSites != nil {
+                store.setHomeSites(newValue, forSpace: focusedSpaceID)
+            } else {
+                var choices = store.settings.homePage
+                choices.pinnedSites = newValue.pinned
+                choices.siteOrder = newValue.order
+                store.settings.homePage = choices
+            }
+        }
     }
 
     /// ⌘T with Home Page chosen: a New Tab, selected; the bar opens on its box once the card shows it.
@@ -211,6 +231,13 @@ extension MainWindowController {
         // The keys back to the page, unless a click gave them to something else in the window (the sidebar's address
         // edited in place, a rename): the search closing must not take them from it (review, 11 Dec 2026).
         if homeShown, let window, window.isKeyWindow, keysAreFree(in: window) { window.makeFirstResponder(homePage) }
+    }
+
+    /// A click in the floating sidebar makes its panel key. The browser window takes the keys back, so typing reaches the
+    /// home page's search, and the sidebar stays out. A field being edited in the sidebar keeps them.
+    func takeKeysFromFloatingSidebar() {
+        guard let window, let panel = floatingSidebar?.panelWindow, panel.isKeyWindow, !(panel.firstResponder is NSText) else { return }
+        window.makeKey()
     }
 
     /// Nothing in `window` holds the keys but the window itself, the home page or what was its search's field.
@@ -255,6 +282,17 @@ extension MainWindowController {
             + "box=\(Int(box[2]))x\(Int(box[3])) bar=\(commandBar.isOpen ? 1 : 0) "
             + "onBox=\(commandBarOnHome ? 1 : 0) inPage=\(inPage) rows=\(page.search?.rows ?? 0) keys=\(window?.firstResponder === page ? 1 : 0) "
             + "tiles=\(tiles.compactMap { $0["host"] as? String }.joined(separator: ","))"
+    }
+
+    /// cra://debug?homeSiteHover=<label> (#2110): each site of the page, "host@x,y=0|1", its middle from the window's top-left
+    /// corner and whether it shows its hover look; "-" without the page.
+    var debugHomeSiteHover: String {
+        guard homeShown, let w = window, let h = w.contentView?.bounds.height else { return "-" }
+        let sites = homePage.view.siteControls.filter { !$0.isHidden }
+        return sites.isEmpty ? "none" : sites.map { c in
+            let f = c.convert(c.bounds, to: nil)
+            return "\(c.site.host)@\(Int(f.midX)),\(Int(h - f.midY))=\(c.hovered ? 1 : 0)"
+        }.joined(separator: " ")
     }
 
     /// cra://debug?homePageCaret=<label> (scenario home-page-caret): the colour the page search's caret draws in, "system"
@@ -325,6 +363,11 @@ extension MainWindowController {
         let preview = homeExtrasState.preview
         let now = app.composition.clock.now
         d.choices = choices
+        // The page's menu counts the row it shows: the space's own or the shared one (#1920).
+        let row = homeRow
+        d.choices.pinnedSites = row.pinned
+        d.choices.siteOrder = row.order
+        d.ownSites = focusedSpace.homeSites != nil
         d.greeting = HomeGreeting.text(hour: Calendar.current.component(.hour, from: now))
         let space = focusedSpace
         d.spaceTitle = [space.emoji, space.title].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " ")
@@ -426,13 +469,13 @@ extension MainWindowController {
                 }
             }
         case .pin(let site):
-            store.settings.homePage.pinnedSites = store.settings.homePage.pinnedSites.filter { $0.host != site.host } + [site]
+            homeRow.pinned = homeRow.pinned.filter { $0.host != site.host } + [site]
             refreshHomeSites()
         case .unpin(let site):
-            store.settings.homePage.pinnedSites = store.settings.homePage.pinnedSites.filter { $0.host != site.host }
+            homeRow.pinned = homeRow.pinned.filter { $0.host != site.host }
             refreshHomeSites()
         case .reorder(let hosts):
-            store.settings.homePage.siteOrder = hosts
+            homeRow.order = hosts
             refreshHomeSites()
         case .toggle(let extra):
             let on = !store.settings.homePage.shows(extra)
@@ -440,30 +483,36 @@ extension MainWindowController {
             refreshHomeSites()
             homePage.extrasChanged()
         case .addWebsite(let url, let name):
-            guard let site = HomePage.site(typed: url, name: name), store.settings.homePage.canAdd(site) else { NSSound.beep(); return }
-            store.settings.homePage.add(site)
+            guard let site = HomePage.site(typed: url, name: name), homeRow.canAdd(site) else { NSSound.beep(); return }
+            homeRow.add(site)
+            // The row turns on to show it (HomePageChoices.add).
+            store.settings.homePage.sites = true
             store.settings.homeHiddenSites.removeAll { $0 == site.host }
             refreshHomeSites()
             homePage.extrasChanged()
         case .editSite(let old, let url, let name):
             guard let site = HomePage.site(typed: url, name: name) else { NSSound.beep(); return }
-            let e = HomeSites.edit(old, to: site, row: homePage.sites.map(\.host), pinned: store.settings.homePage.pinnedSites,
+            let e = HomeSites.edit(old, to: site, row: homePage.sites.map(\.host), pinned: homeRow.pinned,
                                    hidden: store.settings.homeHiddenSites)
-            store.settings.homePage.pinnedSites = e.pinned
-            store.settings.homePage.siteOrder = e.order
+            homeRow = HomeSpaceSites(pinned: e.pinned, order: e.order)
             store.settings.homeHiddenSites = e.hidden
             refreshHomeSites()
             homePage.extrasChanged()
         case .removeSite(let site):
-            let r = HomeSites.remove(site, pinned: store.settings.homePage.pinnedSites, hidden: store.settings.homeHiddenSites)
-            store.settings.homePage.pinnedSites = r.pinned
+            let r = HomeSites.remove(site, pinned: homeRow.pinned, hidden: store.settings.homeHiddenSites)
+            homeRow.pinned = r.pinned
             store.settings.homeHiddenSites = r.hidden
             refreshHomeSites()
             homePage.extrasChanged()
         case .moveSite(let host, let step):
             guard let order = HomeSites.move(host, by: step, in: homePage.sites.map(\.host)) else { return }
-            store.settings.homePage.siteOrder = order
+            homeRow.order = order
             refreshHomeSites()
+        case .ownSites:
+            guard !homeIsPrivate else { return }
+            store.setHomeSites(HomeSpaceSites.toggled(focusedSpace.homeSites, shared: store.settings.homePage), forSpace: focusedSpaceID)
+            refreshHomeSites()
+            homePage.extrasChanged()
         case .showRemovedSites:
             store.settings.homeHiddenSites = []
             refreshHomeSites()

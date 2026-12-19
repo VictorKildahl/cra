@@ -1,0 +1,4 @@
+#1982  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::extensionFolderNamesGetANumber  7278d921e967
+#1982  Packages/CraCore/Tests/CraCoreTests/DownloadLocationTests.swift::extensionFolders  ffaf87546a97
+#1982  Tests/Scenarios/extension-download-folders.scenario  4786c36c6204
+#1982  Tests/TidyDownloadsServiceTests.swift::extensionFoldersAreMade  8ef68cdfd4a3

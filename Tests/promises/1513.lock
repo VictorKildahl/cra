@@ -1,0 +1,14 @@
+#1513  Packages/CraCore/Tests/CraCoreTests/ChromeToolbarBubbleTests.swift::centredOnThePageAtItsTop  f24b4919ddf3
+#1513  Packages/CraCore/Tests/CraCoreTests/ChromeToolbarBubbleTests.swift::centredOnThePageNotTheWindow  63f78eeb82d1
+#1513  Packages/CraCore/Tests/CraCoreTests/ChromeToolbarBubbleTests.swift::othersAreNot  71f9365ed8e1
+#1513  Packages/CraCore/Tests/CraCoreTests/ChromeToolbarBubbleTests.swift::staysOnTheScreen  ab9e2a204940
+#1513  Packages/CraCore/Tests/CraCoreTests/ChromeToolbarBubbleTests.swift::theChooserAndThePasswordBubbleAreOnes  f8b0d3736878
+#1513  Packages/CraCore/Tests/CraCoreTests/PasswordSavePromptTests.swift::aDictionaryOfTheWrongTypesReadsAsNothing  a918e935de65
+#1513  Packages/CraCore/Tests/CraCoreTests/PasswordSavePromptTests.swift::eachButtonAnswersAsChromiumsBubble  dc3b5f1ce84b
+#1513  Packages/CraCore/Tests/CraCoreTests/PasswordSavePromptTests.swift::theButtonsSitAsArcs  1311c37e7eb7
+#1513  Packages/CraCore/Tests/CraCoreTests/PasswordSavePromptTests.swift::theEnginesPromptReadsAsArcs  a0fd0afc6bf2
+#1513  Packages/CraCore/Tests/CraCoreTests/PasswordSavePromptTests.swift::withoutAHostArcAsksPlainly  6a625638ec79
+#1513  Tests/DialogTests.swift::checkPasswordSaveSheet  1e4f92c3d6d7
+#1513  Tests/Scenarios/page-device-chooser.scenario  306e19c8e144
+#1513  Tests/Scenarios/page-save-password.scenario  ca93bf71e015
+#1513  Tests/Scenarios/password-save-dialog-drawn.scenario  4e40de3d2b21

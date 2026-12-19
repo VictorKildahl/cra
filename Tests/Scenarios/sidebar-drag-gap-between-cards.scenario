@@ -1,0 +1,45 @@
+# promise: #2051
+# Settings ▸ Tabs ▸ "Open folders on cards" (#971, #2051): dragging a tab into the 6 pt space between two consecutive
+# open folders' cards opens a d0 gap between them and drops the tab there as a loose tab, from above and from below,
+# rather than sending it into either folder or to the end of Today.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "folderCards": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["E0000000-0000-0000-0000-000000000009"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000002","F0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000007"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000009","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=pinned","savedURL":"http://127.0.0.1:9/?n=pinned","savedTitle":"Pinned"}}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=alpha","savedTitle":"Alpha"}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","title":"Reading","children":["E0000000-0000-0000-0000-000000000004","E0000000-0000-0000-0000-000000000005"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"tabGroup":true},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=wiki","savedTitle":"Wiki"}}}},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=docs","savedTitle":"Docs"}}}},{"id":"F0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","title":"Notes","children":["E0000000-0000-0000-0000-000000000006"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"tabGroup":true,"groupColor":"orange"},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"F0000000-0000-0000-0000-000000000002","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=old","savedTitle":"Old"}}}},{"id":"F0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","title":"Work","children":["E0000000-0000-0000-0000-000000000008"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"tabGroup":true,"groupColor":"green"},{"id":"E0000000-0000-0000-0000-000000000008","parentID":"F0000000-0000-0000-0000-000000000003","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=spec","savedTitle":"Spec"}}}},{"id":"E0000000-0000-0000-0000-000000000007","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=delta","savedTitle":"Delta"}}}}]}
+wait 3
+cra://debug?folderCards=rest
+expect-log folder cards rest: Reading L0 .* Notes L0 .* Work L0
+# Dragging Alpha down from above into the 6 pt space between Reading and Notes opens a d0 gap between them.
+cra://debug?reorder=down&drag=E0000000-0000-0000-0000-000000000001&path=F0000000-0000-0000-0000-000000000002:-0.18&hold=0&keep=1
+expect-log reorder down: ticks=[0-9]+ places=insert 2$
+wait 0.5
+cra://debug?dragGap=down
+expect-log drag gap down: gap 41 d0 after Docs before Notes .* line=none$
+# Holding in the middle of that gap keeps it between the two cards instead of snapping into Notes.
+cra://debug?reorder=downmid&drag=E0000000-0000-0000-0000-000000000001&path=gap:0.5&hold=0&keep=1
+expect-log reorder downmid: ticks=[0-9]+ places=insert 2$
+wait 0.5
+cra://debug?dragGap=downmid
+expect-log drag gap downmid: gap 41 d0 after Docs before Notes .* line=none$
+# Drop Alpha there: it lands loose between Reading and Notes.
+cra://debug?dragDrop=down
+expect-log drag drop down: insert 2$
+wait 0.5
+cra://debug?groupRows=down
+expect-log group rows down: Pinned d0, Reading d0 glyph=[^,]+, Wiki d1, Docs d1, Alpha d0, Notes d0 glyph=[^,]+, Old d1, Work d0 glyph=[^,]+, Spec d1, Delta d0$
+# Dragging Delta up from below into the 6 pt space between Notes and Work opens a d0 gap between them.
+cra://debug?reorder=up&drag=E0000000-0000-0000-0000-000000000007&path=F0000000-0000-0000-0000-000000000003:-0.18&hold=0&keep=1
+expect-log reorder up: ticks=[0-9]+ places=insert 3$
+wait 0.5
+cra://debug?dragGap=up
+expect-log drag gap up: gap 41 d0 after Old before Work .* line=none$
+cra://debug?reorder=upmid&drag=E0000000-0000-0000-0000-000000000007&path=gap:0.5&hold=0&keep=1
+expect-log reorder upmid: ticks=[0-9]+ places=insert 3$
+wait 0.5
+cra://debug?dragGap=upmid
+expect-log drag gap upmid: gap 41 d0 after Old before Work .* line=none$
+# Drop Delta there: it lands loose between Notes and Work.
+cra://debug?dragDrop=up
+expect-log drag drop up: insert 3$
+wait 0.5
+cra://debug?groupRows=up
+expect-log group rows up: Pinned d0, Reading d0 glyph=[^,]+, Wiki d1, Docs d1, Alpha d0, Notes d0 glyph=[^,]+, Old d1, Delta d0, Work d0 glyph=[^,]+, Spec d1$

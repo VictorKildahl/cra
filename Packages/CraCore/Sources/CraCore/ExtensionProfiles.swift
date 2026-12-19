@@ -2,8 +2,8 @@ import Foundation
 
 /// extension-profiles.json: the Chromium profile folders ("Default", "Profile <id>") each folder in
 /// Extensions/ loads in, by folder name. Chromium loads those folders with --load-extension, which
-/// installs them in every profile; Cra's CEF build skips a profile the list leaves out
-/// (--cra-load-extension-profiles), so such an extension is not installed there at all. A folder
+/// installs them in every profile; Cra's engine skips a profile the list leaves out
+/// (--cra-load-extension-profiles, patches/extension-profiles.patch), so such an extension is not installed there at all. A folder
 /// with no list loads in every profile, as every one did before GitHub #131. The import fills it
 /// from the browser profiles that had the extension, as Arc keeps extensions per profile.
 public struct ExtensionProfiles: Codable, Equatable, Sendable {

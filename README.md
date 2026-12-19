@@ -143,7 +143,7 @@ Cra is open source and built in the open, with contributors sending everything f
 features. One rule keeps that pace from breaking things.
 
 - **Every bug fix ships with a test that fails without it.** Once a fix is released, its test is locked in
-  [Tests/promises.lock](Tests/promises.lock), and no release goes out while one of them fails.
+  [Tests/promises/](Tests/promises/), and no release goes out while one of them fails.
 - **Unit and UI tests and end-to-end scenarios**, each scenario driving the real app, run on every change.
 - **Before each release**, the release gate tries everything a page can ask the browser for, like uploads, print,
   dialogs, permission prompts and choosers. See [docs/web-features.md](docs/web-features.md).
