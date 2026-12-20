@@ -1854,9 +1854,16 @@ A screen recording of Arc 1.176.0 beside Cra, 54 frames read one by one, and the
   window).
 - [O capture] The same capture of Library ▸ Spaces: a card with many Today tabs shows "↓ Clear" alone on its line, no
   Tidy before it. Cra shows Tidy on a card only while it sorts; on the shown space's line it shows with Clear.
+- [O capture, 18 Dec 2026] In Arc 1.177's sidebar, "Clear" matches system 10 pt bold drawn at 1x and 2x. Its ink ends
+  about 18 pt from the sidebar edge and begins 10 pt after the line, at both 298 and 347 pt sidebar widths. Moving
+  within the sidebar off the word restores its resting tone while the line stays shortened.
+- [O capture, 18 Dec 2026] In Arc 1.177, holding down "Clear" keeps the text at about 82% of its hovered contrast
+  against the sidebar. Dragging out while holding keeps this tone until release. Releasing outside cancels the action.
+- [O artwork] The thumbnail for Arc's Tidy Tabs introduction on YouTube shows the broom with a rounded handle
+  and band, and three notches in the bristles. Cra draws it as a 14 pt template.
 - Cra: the sidebar's tracking area (SidebarView, the one that brings out the URL field's buttons, #942) sets
   SidebarUIState.pointerInSidebar, and the line above Today in that window follows it (TodayClear.buttonShown). A
-  Spaces card's line shows Clear whenever its Today has tabs. The arrow is SF Symbol arrow.down at 10 pt semibold; the
+  Spaces card's line shows Clear whenever its Today has tabs. Clear has no arrow (#1748). The
   button is white 0.30 at rest over a dark space and black 0.38 over a light one (SidebarTones.todayClear), the
   palette's primary text under the pointer, and its tip is "Clear Today tabs" with Clear Today's keys (⇧⌘K unless
   rebound).

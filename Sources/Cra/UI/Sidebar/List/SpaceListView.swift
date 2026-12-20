@@ -287,8 +287,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         (shownList(ui: ui)?.views[.divider] as? DividerRowView)?.debugReveal ?? "no line"
     }
 
-    static func debugClickTodayClear(ui: SidebarUIState) -> Bool {
-        (shownList(ui: ui)?.views[.divider] as? DividerRowView)?.debugClickClear() ?? false
+    static func debugClickTodayClear(ui: SidebarUIState, press: String?) -> Bool {
+        (shownList(ui: ui)?.views[.divider] as? DividerRowView)?.debugClickClear(press: press) ?? false
     }
 
     /// The shown space's list in the sidebar of `ui`'s window, not a Spaces card's.
