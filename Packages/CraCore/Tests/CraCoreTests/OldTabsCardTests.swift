@@ -1,0 +1,145 @@
+import CraCore
+import Foundation
+import Testing
+
+/// The sidebar's card for old tabs, after Dia's "24 tabs haven't been touched in a while": when it shows in a Space, what
+/// its answers keep, and Settings ▸ Profiles ▸ "Ask to clean up tabs".
+struct OldTabsCardTests {
+    static let space = UUID(uuidString: "00000000-0000-0000-0000-0000000000C1")!
+    static let other = UUID(uuidString: "00000000-0000-0000-0000-0000000000C2")!
+    static let work = UUID(uuidString: "00000000-0000-0000-0000-00000000000A")!
+    static let now = Date(timeIntervalSinceReferenceDate: 1_000_000)
+    static let day: TimeInterval = 86400
+
+    /// `count` Today tabs, each last looked at `idle` seconds ago.
+    static func tabs(_ count: Int, idle: TimeInterval) -> [AutoArchive.Tab] {
+        (0..<count).map { _ in AutoArchive.Tab(id: UUID(), lastActive: now.addingTimeInterval(-idle)) }
+    }
+
+    static func card(_ today: [AutoArchive.Tab], selected: Set<UUID> = [], archive: AutoArchiveChoice = .after(.thirtyDays),
+                     ask: CleanUpTabsAsk = .onceAWeek, answered: OldTabsCard.Answered? = nil, now: Date = now) -> OldTabsCard.Card? {
+        OldTabsCard.card(spaceID: space, today: today, selected: selected, archive: archive, ask: ask, answered: answered, now: now)
+    }
+
+    @Test(arguments: [
+        (AutoArchiveChoice.after(.twelveHours), false), (.after(.twentyFourHours), false), (.after(.sevenDays), true),
+        (.after(.thirtyDays), true), (.after(.ninetyDays), true), (.after(.oneHundredEightyDays), true), (.never, true),
+    ])
+    func onlyWhereTheArchiveWaitsAWeekOrLonger(archive: AutoArchiveChoice, shows: Bool) {
+        // At 12 or 24 hours the archive takes a day-old tab itself, so the card would do its work twice.
+        #expect(OldTabsCard.applies(to: archive) == shows)
+        #expect((Self.card(Self.tabs(12, idle: 2 * Self.day), archive: archive) != nil) == shows)
+    }
+
+    @Test func tenTabsNotLookedAtForADay() throws {
+        #expect(Self.card(Self.tabs(9, idle: 2 * Self.day)) == nil, "nine old tabs are not enough")
+        let ten = Self.tabs(10, idle: Self.day + 1)
+        let card = try #require(Self.card(ten))
+        #expect(card.tabs == ten.map(\.id), "it counts them in the sidebar's order")
+        #expect(card.title == "10 tabs haven’t been touched in a while")
+        #expect(!card.offersDontAskAgain, "a first card has no Don't Ask Again")
+        // A tab looked at less than a day ago is not old, and one selected in a window is being looked at.
+        let fresh = Self.tabs(10, idle: Self.day - 60)
+        #expect(Self.card(Self.tabs(9, idle: 2 * Self.day) + fresh) == nil)
+        #expect(Self.card(ten, selected: [ten[0].id]) == nil, "the tab a window shows does not count")
+    }
+
+    @Test func neverAsksNever() {
+        #expect(Self.card(Self.tabs(30, idle: 30 * Self.day), ask: .never) == nil)
+        #expect(Self.card(Self.tabs(30, idle: 30 * Self.day), archive: .never, ask: .never) == nil)
+    }
+
+    /// Not Now hides it in its Space for the time of the profile's row; the card that comes back adds Don't Ask Again.
+    @Test(arguments: [(CleanUpTabsAsk.onceADay, 1.0), (.onceAWeek, 7.0)])
+    func notNowHidesItForTheRowsTime(ask: CleanUpTabsAsk, days: Double) throws {
+        let old = Self.tabs(12, idle: 40 * Self.day)
+        var s = AppSettings()
+        s.answerOldTabsCard(.notNow, spaceID: Self.space, profileID: nil, otherProfiles: [], spaces: [Self.space], now: Self.now)
+        let answered = try #require(s.oldTabsCardAnswers[Self.space.uuidString])
+        #expect(answered == OldTabsCard.Answered(at: Self.now, declined: true))
+        let wait = days * Self.day
+        #expect(Self.card(old, ask: ask, answered: answered, now: Self.now.addingTimeInterval(wait - 60)) == nil)
+        let back = try #require(Self.card(old, ask: ask, answered: answered, now: Self.now.addingTimeInterval(wait)))
+        #expect(back.offersDontAskAgain)
+        // Another Space keeps its own card.
+        #expect(Self.card(old, ask: ask, answered: s.oldTabsCardAnswers[Self.other.uuidString]) != nil)
+    }
+
+    @Test func cleanUpOnceWaitsTooAndKeepsAnEarlierNotNow() throws {
+        var s = AppSettings()
+        s.answerOldTabsCard(.cleanUpOnce, spaceID: Self.space, profileID: nil, otherProfiles: [], spaces: [Self.space], now: Self.now)
+        #expect(s.oldTabsCardAnswers[Self.space.uuidString] == OldTabsCard.Answered(at: Self.now, declined: false))
+        let later = Self.now.addingTimeInterval(Self.day)
+        s.answerOldTabsCard(.notNow, spaceID: Self.space, profileID: nil, otherProfiles: [], spaces: [Self.space], now: later)
+        s.answerOldTabsCard(.cleanUpOnce, spaceID: Self.space, profileID: nil, otherProfiles: [], spaces: [Self.space],
+                            now: later.addingTimeInterval(8 * Self.day))
+        #expect(s.oldTabsCardAnswers[Self.space.uuidString]?.declined == true, "Clean Up Once leaves the earlier Not Now")
+        #expect(s.autoArchive(profileID: nil) == .after(.twelveHours) && s.askToCleanUpTabs(profileID: nil) == .onceAWeek,
+                "Clean Up Once changes no setting")
+    }
+
+    @Test func cleanUpDailySetsTheArchiveTo24HoursForTheSpacesProfile() {
+        var s = AppSettings()
+        s.setAutoArchive(.after(.thirtyDays), profileID: Self.work, otherProfiles: [Self.work])
+        s.answerOldTabsCard(.cleanUpDaily, spaceID: Self.space, profileID: Self.work, otherProfiles: [Self.work],
+                            spaces: [Self.space], now: Self.now)
+        #expect(s.autoArchive(profileID: Self.work) == .after(.twentyFourHours))
+        #expect(s.autoArchive(profileID: nil) == .after(.twelveHours), "another profile keeps its own")
+        #expect(!OldTabsCard.applies(to: s.autoArchive(profileID: Self.work)), "the card and its row go with it")
+        // From Default, the profiles that followed Default keep the time they had.
+        var d = AppSettings()
+        d.setAutoArchive(.never, profileID: nil, otherProfiles: [])
+        d.answerOldTabsCard(.cleanUpDaily, spaceID: Self.space, profileID: nil, otherProfiles: [Self.work], spaces: [Self.space], now: Self.now)
+        #expect(d.autoArchive(profileID: nil) == .after(.twentyFourHours) && d.autoArchive(profileID: Self.work) == .never)
+    }
+
+    @Test func dontAskAgainTurnsTheProfilesRowToNever() {
+        var s = AppSettings()
+        #expect(s.askToCleanUpTabs(profileID: Self.work) == .onceAWeek, "a profile asks once a week until someone changes it")
+        s.answerOldTabsCard(.dontAskAgain, spaceID: Self.space, profileID: Self.work, otherProfiles: [Self.work],
+                            spaces: [Self.space], now: Self.now)
+        #expect(s.askToCleanUpTabs(profileID: Self.work) == .never)
+        #expect(s.askToCleanUpTabs(profileID: nil) == .onceAWeek)
+    }
+
+    @Test func anAnswerForASpaceThatWentIsDropped() {
+        var s = AppSettings()
+        s.answerOldTabsCard(.notNow, spaceID: Self.other, profileID: nil, otherProfiles: [], spaces: [Self.other, Self.space], now: Self.now)
+        s.answerOldTabsCard(.notNow, spaceID: Self.space, profileID: nil, otherProfiles: [], spaces: [Self.space], now: Self.now)
+        #expect(Set(s.oldTabsCardAnswers.keys) == [Self.space.uuidString])
+    }
+
+    @Test func theRowAndTheAnswersSurviveTheFile() throws {
+        var s = AppSettings()
+        s.setAskToCleanUpTabs(.onceADay, profileID: Self.work)
+        s.answerOldTabsCard(.notNow, spaceID: Self.space, profileID: nil, otherProfiles: [], spaces: [Self.space], now: Self.now)
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .iso8601
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        let loaded = try d.decode(AppSettings.self, from: e.encode(s))
+        #expect(loaded.askToCleanUpTabs(profileID: Self.work) == .onceADay)
+        #expect(loaded.oldTabsCardAnswers == s.oldTabsCardAnswers)
+        // A choice from a newer Cra asks as a profile never set does; a broken entry leaves the rest of the file alone.
+        let json = #"{"askToCleanUpTabs": {"\#(Self.work.uuidString)": "onceAMonth"}, "oldTabsCardAnswers": 3, "autoArchive": "sevenDays"}"#
+        let newer = try d.decode(AppSettings.self, from: Data(json.utf8))
+        #expect(newer.askToCleanUpTabs(profileID: Self.work) == .onceAWeek)
+        #expect(newer.oldTabsCardAnswers.isEmpty && newer.autoArchive == .sevenDays)
+    }
+
+    @Test func neitherSettingGoesIntoAReport() {
+        #expect(UsageStats.unreportedSettings.isSuperset(of: ["askToCleanUpTabs", "oldTabsCardAnswers"]))
+    }
+
+    @Test(arguments: [
+        // 24 icons 21 pt apart in 254 pt: as many as leave room for "+14" after them.
+        (24, 254.0, 10),
+        // All of them when they fit, with no label.
+        (10, 254.0, 10), (12, 247.0, 12),
+        // A narrow sidebar shows fewer; no room shows none.
+        (24, 120.0, 4), (24, 20.0, 0),
+    ])
+    func iconsFitTheRow(count: Int, width: Double, shown: Int) {
+        #expect(OldTabsCard.iconsShown(of: count, width: width, step: 21, gap: 5, moreWidth: 25) == shown)
+    }
+}

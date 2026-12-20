@@ -1,0 +1,139 @@
+import Foundation
+
+/// Settings ▸ Profiles ▸ "Ask to clean up tabs", one per profile under Archive tabs after: how long Not Now hides the
+/// sidebar's card for old tabs (OldTabsCard) in a Space, or Never for no card.
+public enum CleanUpTabsAsk: String, CaseIterable, Identifiable, Sendable {
+    case onceADay, onceAWeek, never
+
+    public var id: String { rawValue }
+
+    /// What a profile asks until someone changes it: once a day would be a card a day in each Space with old tabs.
+    public static let standard: CleanUpTabsAsk = .onceAWeek
+
+    public var label: String {
+        switch self {
+        case .onceADay: "Once a day"
+        case .onceAWeek: "Once a week"
+        case .never: "Never"
+        }
+    }
+
+    /// How long Not Now hides the card in its Space; nil, no card at all.
+    public var wait: TimeInterval? {
+        switch self {
+        case .onceADay: 86400
+        case .onceAWeek: 7 * 86400
+        case .never: nil
+        }
+    }
+}
+
+public extension AppSettings {
+    /// A profile that never set its row asks once a week; a name from a newer Cra does too.
+    func askToCleanUpTabs(profileID: UUID?) -> CleanUpTabsAsk {
+        askToCleanUpTabs[DownloadLocation.key(profileID: profileID)].flatMap(CleanUpTabsAsk.init(rawValue:)) ?? .standard
+    }
+
+    mutating func setAskToCleanUpTabs(_ ask: CleanUpTabsAsk, profileID: UUID?) {
+        askToCleanUpTabs[DownloadLocation.key(profileID: profileID)] = ask.rawValue
+    }
+
+    /// The card's answer in `spaceID`, a Space on `profileID`. Not Now (or the ✕) and Clean Up Once start the profile's
+    /// wait in that Space, so the card asks no more often than its row says; Not Now also marks the Space, so the card that
+    /// comes back offers Don't Ask Again, as Dia 1.62's does after one earlier decline. Clean Up Daily sets the profile's
+    /// Archive tabs after to 24 hours, the existing setting (no new switch), where the card does not show; Don't Ask Again
+    /// sets its row to Never. A Space not in `spaces` any more loses its entry.
+    mutating func answerOldTabsCard(_ answer: OldTabsCard.Answer, spaceID: UUID, profileID: UUID?, otherProfiles: [UUID],
+                                    spaces: Set<UUID>, now: Date) {
+        let key = spaceID.uuidString
+        switch answer {
+        case .notNow:
+            oldTabsCardAnswers[key] = OldTabsCard.Answered(at: now, declined: true)
+        case .cleanUpOnce:
+            oldTabsCardAnswers[key] = OldTabsCard.Answered(at: now, declined: oldTabsCardAnswers[key]?.declined ?? false)
+        case .cleanUpDaily:
+            setAutoArchive(.after(.twentyFourHours), profileID: profileID, otherProfiles: otherProfiles)
+        case .dontAskAgain:
+            setAskToCleanUpTabs(.never, profileID: profileID)
+        }
+        oldTabsCardAnswers = oldTabsCardAnswers.filter { UUID(uuidString: $0.key).map(spaces.contains) ?? false }
+    }
+}
+
+/// The card at the bottom of the sidebar that offers to archive Today tabs nobody looked at for a day, after Dia's "24
+/// tabs haven't been touched in a while". Cra already archives Today tabs by itself, after 12 hours by default, so the
+/// card only shows where that archive waits a week or longer, or never: there it counts exactly the tabs Clean Up Daily
+/// would hand to the archive. It counts the Space the window shows, and only that one.
+public enum OldTabsCard {
+    /// The card shows from this many Today tabs not looked at for `idle`.
+    public static let minimumTabs = 10
+    public static let idle: AutoArchiveThreshold = .twentyFourHours
+
+    /// Whether a profile's Archive tabs after leaves the card anything to do, and so whether its Settings row shows: 7 days
+    /// or longer, or Never. At 12 or 24 hours the archive takes a day-old tab first.
+    public static func applies(to archive: AutoArchiveChoice) -> Bool {
+        guard case .after(let threshold) = archive else { return true }
+        return threshold.seconds >= AutoArchiveThreshold.sevenDays.seconds
+    }
+
+    /// One Space's last answer, kept in settings.json by the Space's id.
+    public struct Answered: Codable, Equatable, Sendable {
+        /// When Not Now, the ✕ or Clean Up Once answered the card: it waits the profile's time from then.
+        public var at: Date
+        /// Not Now or the ✕ answered it at least once.
+        public var declined: Bool
+
+        public init(at: Date, declined: Bool) {
+            self.at = at
+            self.declined = declined
+        }
+    }
+
+    public enum Answer: String, CaseIterable, Sendable {
+        /// Not Now, and the ✕, which does the same.
+        case notNow
+        case cleanUpOnce
+        case cleanUpDaily
+        case dontAskAgain
+
+        /// Clean Up archives the card's tabs now, into the archive Archive tabs after uses.
+        public var archives: Bool { self == .cleanUpOnce || self == .cleanUpDaily }
+    }
+
+    public struct Card: Equatable, Sendable {
+        public var spaceID: UUID
+        /// The tabs it counts, in the sidebar's order: what Clean Up archives.
+        public var tabs: [UUID]
+        /// The card came back after a Not Now in this Space.
+        public var offersDontAskAgain: Bool
+
+        public init(spaceID: UUID, tabs: [UUID], offersDontAskAgain: Bool) {
+            self.spaceID = spaceID
+            self.tabs = tabs
+            self.offersDontAskAgain = offersDontAskAgain
+        }
+
+        /// It shows from 10 tabs, so the count is never one.
+        public var title: String { "\(tabs.count) tabs haven’t been touched in a while" }
+        public static let message = "Cra can archive them for you. You can always reopen them from the Archive menu."
+    }
+
+    /// The card for one Space, or nil. `today` is the Space's Today tabs (asked for only when the card may show), and a tab
+    /// selected in a window is being looked at, as for the archive pass.
+    public static func card(spaceID: UUID, today: @autoclosure () -> [AutoArchive.Tab], selected: Set<UUID>,
+                            archive: AutoArchiveChoice, ask: CleanUpTabsAsk, answered: Answered?, now: Date) -> Card? {
+        guard applies(to: archive), let wait = ask.wait else { return nil }
+        if let answered, now.timeIntervalSince(answered.at) < wait { return nil }
+        let old = AutoArchive.due(today(), selected: selected, choice: .after(idle), now: now)
+        guard old.count >= minimumTabs else { return nil }
+        return Card(spaceID: spaceID, tabs: old, offersDontAskAgain: answered?.declined == true)
+    }
+
+    /// How many of `count` icons a row of `width` shows, each `step` wide with its gap: all when they fit, otherwise as
+    /// many as leave room for the "+N" label of `moreWidth` after them.
+    public static func iconsShown(of count: Int, width: Double, step: Double, gap: Double, moreWidth: Double) -> Int {
+        guard count > 0, step > 0 else { return 0 }
+        if Double(count) * step - gap <= width { return count }
+        return max(0, min(count, Int(((width - moreWidth) / step).rounded(.down))))
+    }
+}
