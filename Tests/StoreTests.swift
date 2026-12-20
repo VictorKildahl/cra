@@ -2632,7 +2632,10 @@ enum StoreTests {
         expect(store.oldTabsCard(window: nil) == nil, "new tabs bring no card")
         clock.advance(by: 86400 + AppComposition.autoArchiveInterval + 1)
         guard let card = store.oldTabsCard(window: nil) else { return expect(false, "the pass after a day brings the card") }
-        expect(card.tabs == old && card.spaceID == space.id, "it counts the 10 old tabs in order, not the one the window shows")
+        // New tabs go to the top of Today (newTabsAtTop), so the sidebar lists the old tabs last made first.
+        let listed = (store.item(space.todayContainerID)?.children ?? []).filter { $0 != shown }
+        expect(card.tabs == listed && Set(listed) == Set(old) && card.spaceID == space.id,
+               "it counts the 10 old tabs in the sidebar's order, not the one the window shows")
         expect(!card.offersDontAskAgain, "a first card has no Don't Ask Again")
 
         expect(store.answerOldTabsCard(.notNow, space: space.id) == 0, "Not Now archives nothing")
