@@ -31,6 +31,8 @@ suite "Engine strings say Cra in every language (#1768)" python3 Tests/test_rebr
 suite "Adaptive dark mode engine" python3 Tests/test_adaptive_dark_engine.py
 suite "Chromium filter worker and loader" Tests/test-filter-worker.sh
 suite "Filter list scriptlets (#845)" node --test Tests/ScriptletTests.js
+suite "Procedural element hiding" node --test Tests/ProceduralTests.js
+suite "Page recovery and sleep probe" node --test Tests/PageRecoveryTests.js
 suite "Engine security check" python3 Tests/test_engine_security.py
 suite "Web features map" python3 -I scripts/web-features.py
 suite "Settings search index (#1089)" python3 -I scripts/settings-index.py --check
