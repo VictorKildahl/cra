@@ -146,10 +146,10 @@ extension MainWindowController {
         guard (notification.object as? NSWindow) === commandPanel, commandBar.isOpen else { return }
         // A page made behind the bar takes the keys while it opens: it takes them back. A click took them
         // (#807): that closes it, however soon after ⌘T.
-        let click = NSApp.currentEvent.map { [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains($0.type) && $0.window !== commandPanel } ?? false
+        let click = NSApp.currentEvent.map { [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains($0.type) && !commandPanel.owns($0) } ?? false
         let open = Date().timeIntervalSince(commandBarOpenedAt)
-        CraLog.note(String(format: "command bar lost the keys %.2f s after opening%@%@", open, click ? " to a click" : "",
-                           NSApp.isActive ? "" : ", Cra not active"))
+        CraLog.note(String(format: "command bar lost the keys %.2f s after opening%@%@ (key window: %@)", open, click ? " to a click" : "",
+                           NSApp.isActive ? "" : ", Cra not active", NSApp.keyWindow.map { String(describing: type(of: $0)) } ?? "none"))
         if CommandBarClosing.takesKeysBack(secondsOpen: open, byClick: click) {
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.commandBar.isOpen else { return }
@@ -965,10 +965,13 @@ extension MainWindowController {
     /// the sidebar) and it lets go of everything that would keep it alive.
     func tearDown() {
         isTornDown = true
+        shell.autoHideToolbar = false
         // The glow's looks and resize observer end with the window.
         agentGlow?.hide(why: "the window closes", tookOver: true)
         for pill in Array(agentPills.values) { pill.dismiss() }
         windowAgentPill.dismiss()
+        downloadWatchdog.tearDown()
+        DownloadHistory.shared.cancelBin(window: windowID)
         endOffScreenWait()
         dismissTransientUI()
         sidePanel.closeAll()

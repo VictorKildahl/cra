@@ -333,6 +333,44 @@ extension AppDelegate {
         // findBarPlace=<label>: the find bar over or under the Peek in front, whether its own window
         // shows, and who has the window's keyboard.
         if let label = dict["findBarPlace"] { CraLog.note(debugWindow(dict).debugFindBarPlace(label)); return true }
+        // overlaysDrawn=<label> (#1927): "overlays drawn <label>: command=<…> find=<…> folder=<…> windows=<n>", where each
+        // overlay of the window is (drawn: in the browser window, window: a window of its own on screen, hidden), and
+        // how many overlay panels of Cra's are windows on screen.
+        if let label = dict["overlaysDrawn"] {
+            let main = debugWindow(dict)
+            func state(_ p: InWindowPanel?) -> String {
+                guard let p, p.isVisible else { return "hidden" }
+                return p.hosted ? "drawn" : "window"
+            }
+            let folder = FolderPreviewController.shared.preview?.window.flatMap { _ in FolderPreviewController.shared.preview?.inWindowPanel
+                ?? FolderPreviewController.shared.preview?.window as? InWindowPanel }
+            let onScreen = Set((CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [])
+                .compactMap { $0[kCGWindowNumber as String] as? Int })
+            // The find bar is drawn by its own host (PeekInWindowHost, #2137), not as an InWindowPanel.
+            let find = main.findPanel.map { p in !p.isVisible ? "hidden" : p.inWindowHost != nil ? "drawn" : "window" } ?? "hidden"
+            let windows = NSApp.windows.filter { ($0 is InWindowPanel || $0 is FindBarPanel) && onScreen.contains($0.windowNumber) }.count
+            CraLog.note("overlays drawn \(label): command=\(state(main.commandPanel)) find=\(find) "
+                + "folder=\(state(folder)) windows=\(windows)")
+            return true
+        }
+        // overlaysOverPeek=<label> (#1927, #2137): "overlays over peek <label>: peek=<drawn|window|none> command=<…> above=<0|1>
+        // keys=<bar|card|other>": whether the Peek in front is drawn in the window, the ⌘T bar is drawn over its card there,
+        // and which of them has the window's keyboard.
+        if let label = dict["overlaysOverPeek"] {
+            let main = debugWindow(dict)
+            let front = main.peeks.first { !$0.isParked && $0.window?.isVisible == true }
+            let card = (front?.window as? LittleWindow)?.host
+            let peek = front == nil ? "none" : card != nil ? "drawn" : "window"
+            let bar = main.commandPanel
+            let command = bar.map { !$0.isVisible ? "hidden" : $0.hosted ? "drawn" : "window" } ?? "hidden"
+            let above = command == "drawn" && bar?.host.flatMap { b in card.map { c in
+                b.superview != nil && b.superview === c.superview && (b.layer?.zPosition ?? 0) > (c.layer?.zPosition ?? 0) } } == true
+            let responder = main.window?.firstResponder as? NSView
+            let keys = bar?.host.map { responder?.isDescendant(of: $0) == true } == true ? "bar"
+                : card.map { responder?.isDescendant(of: $0) == true } == true ? "card" : "other"
+            CraLog.note("overlays over peek \(label): peek=\(peek) command=\(command) above=\(above ? 1 : 0) keys=\(keys)")
+            return true
+        }
         // findBarHit=<label>&dx=<pt>&dy=<pt>[&press=1]: what a click that far from the ✕'s centre (y down) hits in the bar,
         // pressed if press=1. findBarHover=<previous|next|close|none>: that button as the pointer over it shows it.
         if let label = dict["findBarHit"] {
