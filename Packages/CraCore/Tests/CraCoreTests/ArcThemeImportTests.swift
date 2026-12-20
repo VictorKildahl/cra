@@ -207,6 +207,30 @@ struct SpaceThemeTests {
         #expect(try JSONDecoder().decode(SpaceTheme.self, from: JSONEncoder().encode(theme)) == theme)
     }
 
+    @Test func editingColorsClearsExtendedColors() throws {
+        var imported = try #require(ArcThemeImportTests.theme("solidBlueDark") { v in
+            var style = v["style"] as! [String: Any], color = style["color"] as! [String: Any], c0 = color["_0"] as! [String: Any]
+            var single = c0["blendedSingleColor"] as! [String: Any], s = single["_0"] as! [String: Any]
+            s["color"] = ["red": 1.09, "green": -0.05, "blue": 0.2, "alpha": 1.0]
+            single["_0"] = s; c0["blendedSingleColor"] = single; color["_0"] = c0; style["color"] = color; v["style"] = style
+        })
+        #expect(imported.extendedColors == [[1.09, -0.05, 0.2], [1.09, -0.05, 0.2]])
+
+        // Changing colors drops extendedColors so edits are never shadowed by old imported channels.
+        imported.colors = ["#112233", "#445566"]
+        #expect(imported.extendedColors == nil)
+        let saved = try JSONDecoder().decode(SpaceTheme.self, from: JSONEncoder().encode(imported))
+        #expect(saved.extendedColors == nil && saved.colors == ["#112233", "#445566"])
+
+        // Editing an Auto theme's dark half clears that half's extendedColors too.
+        var auto = SpaceTheme(light: imported, dark: SpaceTheme(colors: ["#FF0033", "#FF0033"], intensity: 0.9, noise: 0.1, appearance: "dark"))
+        auto.dark?.extendedColors = [[1.09, -0.05, 0.2], [1.09, -0.05, 0.2]]
+        auto.dark?.colors = ["#223344", "#223344"]
+        #expect(auto.dark?.extendedColors == nil)
+        #expect(auto.resolved(systemDark: true).extendedColors == nil)
+        #expect(auto.resolved(systemDark: true).colors == ["#223344", "#223344"])
+    }
+
     /// A theme that says its appearance keeps it, whatever its colours.
     @Test func explicitAppearanceWinsOverTheColours() {
         #expect(SpaceTheme(colors: ["#FFFFFF", "#FFFFFF"], intensity: 1, noise: 0, appearance: "dark").isDark)

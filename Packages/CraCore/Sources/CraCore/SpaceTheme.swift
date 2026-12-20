@@ -11,7 +11,9 @@ public enum SpaceThemeWheel: String, Codable, Sendable, CaseIterable {
 
 public struct SpaceTheme: Codable, Equatable {
     /// One or two hex colors blended into a gradient (Arc: blendedGradient.baseColors).
-    public var colors: [String]
+    public var colors: [String] {
+        didSet { if colors != oldValue { extendedColors = nil } }
+    }
     /// 0...1, how saturated the gradient is rendered (Arc: intensityFactor).
     public var intensity: Double
     /// 0...1 grain overlay (Arc: noiseFactor).
@@ -54,7 +56,9 @@ public struct SpaceTheme: Codable, Equatable {
 
     /// One half of an Auto theme: everything but the appearance, which is the half's own.
     public struct Variant: Codable, Equatable {
-        public var colors: [String]
+        public var colors: [String] {
+            didSet { if colors != oldValue { extendedColors = nil } }
+        }
         public var intensity: Double
         public var noise: Double
         public var vibrant: Bool = false
@@ -165,6 +169,29 @@ public struct SpaceTheme: Codable, Equatable {
         return shown.accent ?? shown.colors.first ?? "#808080"
     }
 
+    /// Extended-sRGB channels at `index` only while clamping and rounding them still matches `hex` (or `colors[index]`).
+    public func extendedColor(at index: Int, matching hex: String? = nil) -> RGB? {
+        guard let ext = extendedColors, ext.indices.contains(index) else { return nil }
+        let raw = ext[index]
+        guard raw.count >= 3, raw[0].isFinite, raw[1].isFinite, raw[2].isFinite else { return nil }
+        guard let target = hex ?? (colors.indices.contains(index) ? colors[index] : nil),
+              let expected = HexColor.normalized(target),
+              HexColor.hex(r: raw[0], g: raw[1], b: raw[2]) == expected else { return nil }
+        return RGB(raw[0], raw[1], raw[2])
+    }
+
+    /// Base and overlay stops as drawn, using `extendedColors` only where each entry still matches `colors`.
+    public func resolvedStops() -> (base: [RGB], overlay: RGB?) {
+        let layers = SpaceGradient.layers(colors.isEmpty ? ["#DDDDDD"] : colors)
+        func rgb(at index: Int, hex: String) -> RGB {
+            if let ext = extendedColor(at: index, matching: hex) { return ext }
+            let c = HexColor.components(hex) ?? (0.5, 0.5, 0.5)
+            return RGB(c.r, c.g, c.b)
+        }
+        return (layers.base.enumerated().map { rgb(at: $0.offset, hex: $0.element) },
+                layers.overlay.map { rgb(at: 2, hex: $0) })
+    }
+
     /// Whether a one-colour sidebar is drawn over Arc's light material rather than its dark one. Arc's
     /// follows its own appearance (View ▸ Appearance, which the theme editor's sun and moon set) and
     /// never changes the colour for it (offline Arc 1.172, 17 Nov 2026); a Cra space's Light or Dark
@@ -263,6 +290,16 @@ public enum HexColor {
     public static func luminance(_ hex: String) -> Double? {
         guard let c = components(hex) else { return nil }
         return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+    }
+    public static func hex(r: Double, g: Double, b: Double) -> String {
+        func byte(_ v: Double) -> Int { Int((max(0, min(1, v)) * 255).rounded()) }
+        return String(format: "#%02X%02X%02X", byte(r), byte(g), byte(b))
+    }
+    public static func normalized(_ hex: String) -> String? {
+        var s = hex.trimmingCharacters(in: .whitespaces)
+        if s.hasPrefix("#") { s.removeFirst() }
+        guard s.count == 6, UInt32(s, radix: 16) != nil else { return nil }
+        return "#" + s.uppercased()
     }
 }
 
