@@ -32,7 +32,7 @@ public enum NowPlayingTint: String, Codable, Sendable, CaseIterable {
     /// `floatingLift`: the card is in the auto-hiding sidebar's panel, which draws the HUD material over the page
     /// with this white lift (SidebarGlass.floatingLift), not the docked backdrop (GitHub #1114). Its layers are then
     /// the lift, the space's colour and `glassWhite`, laid over that same material (`GlassGround.floatingMaterial`).
-    public static func glassOverlay(sidebarGlass: Bool, colour c: (r: Double, g: Double, b: Double),
+    public static func glassOverlay(sidebarGlass: Bool, active: Bool = true, colour c: (r: Double, g: Double, b: Double),
                                     colourAlpha: Double, dark: Bool, reduceTransparency: Bool,
                                     floatingLift: Double? = nil)
         -> (r: Double, g: Double, b: Double, a: Double)? {
@@ -40,7 +40,8 @@ public enum NowPlayingTint: String, Codable, Sendable, CaseIterable {
         if let floatingLift {
             return over([(1, 1, 1, floatingLift), (c.r, c.g, c.b, colourAlpha), (1, 1, 1, glassWhite(dark: dark))])
         }
-        let backdrop = SidebarGlass.backdrop(dark: dark, fullscreen: false, reduceTransparency: reduceTransparency, tintAvailable: false)
+        let backdrop = SidebarGlass.backdrop(dark: dark, active: active, fullscreen: false, reduceTransparency: reduceTransparency,
+                                             tintAvailable: false)
         return over([(0, 0, 0, backdrop.dim), (1, 1, 1, backdrop.liftBottom), (c.r, c.g, c.b, colourAlpha), (1, 1, 1, glassWhite(dark: dark))])
     }
 
@@ -52,11 +53,12 @@ public enum NowPlayingTint: String, Codable, Sendable, CaseIterable {
     /// `floating`: the card is in the auto-hiding sidebar's panel, so it stands on that panel's own material wherever
     /// it is glass (GitHub #1114): the material sees the page under the panel, in full screen too, and goes opaque by
     /// itself with Reduce transparency, so it needs no capture.
-    public static func glassGround(glass: Bool, fullScreen: Bool, reduceTransparency: Bool,
+    /// `active`: the window draws its active look; inactive, the docked sidebar's glass is flat, and so is the card (#2132).
+    public static func glassGround(glass: Bool, active: Bool = true, fullScreen: Bool, reduceTransparency: Bool,
                                    captureAvailable: Bool, tintAvailable: Bool, floating: Bool = false) -> GlassGround {
         if glass, floating { return .floatingMaterial }
         guard glass, captureAvailable else { return .fill }
-        switch SidebarGlass.backdrop(dark: true, fullscreen: fullScreen, reduceTransparency: reduceTransparency,
+        switch SidebarGlass.backdrop(dark: true, active: active, fullscreen: fullScreen, reduceTransparency: reduceTransparency,
                                      tintAvailable: tintAvailable).source {
         case .none: return .flat
         case .desktopTint: return .desktopTint

@@ -35,6 +35,14 @@ extension LinkTabPlacement {
         return slots
     }
 
+    /// The slots to try for the tab a Peek's Expand makes (PeekExpand.newTab), when the Peek came from a tab in the space
+    /// it opens in: a page's tab in front of it (`popupSlots`), so it lands right below the tab the Peek came from, after
+    /// the tabs that one opened before, as in Arc (#2201). "Open background tabs below the current tab" doesn't change it:
+    /// the expanded page is in front, like a target=_blank link's tab (#1106). Before, it went where new tabs go.
+    public static func peekExpandSlots(standalone: Bool, pinnedFolderLinks: Bool) -> [PopupSlot] {
+        popupSlots(background: false, backgroundTabsBelowCurrent: false, standalone: standalone, pinnedFolderLinks: pinnedFolderLinks)
+    }
+
     /// The slots to try for a link's tab that Cra opens itself (BrowserManager.openLinkTab). A link that a page on Safari's
     /// engine opens in a new tab (`pagesNewTab`: a ⌘-click, a middle click, a ⇧⌘- or ⇧-click, a target=_blank link) is a
     /// page's new tab, which a Chromium page makes itself: it tries the same slots (`popupSlots`), so a ⌘-click from a tab in

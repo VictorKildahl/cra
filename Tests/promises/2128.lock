@@ -1,0 +1,3 @@
+#2128  Packages/CraCore/Tests/CraCoreTests/GlobalShortcutTests.swift::aLayoutWithoutTheLetterStillGetsAKey  f10cff63cfe4
+#2128  Tests/GlobalHotkeyTests.swift::everyLayoutGetsAKey  a5dba8474f7e
+#2128  Tests/Scenarios/global-shortcut-any-layout.scenario  03c7148e7839

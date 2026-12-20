@@ -138,6 +138,10 @@ extension SoftwareUpdater {
     /// Shows the "An update is ready!" banner for `version` (screenshots, cra://debug?bannerReady=).
     func debugReady(_ version: String?) { readyRelease = version.map { Release(version: $0, build: $0) } }
 
+    /// Shows "New Cra Version Available" for `version` as a scheduled check found it, with no answer for Sparkle
+    /// pending, as after Sparkle ended its session (dismissUpdateInstallation): cra://debug?bannerFound= (#2002).
+    func debugFound(_ version: String?) { foundRelease = version.map { Release(version: $0, build: $0) } }
+
     /// What the "ready" banner says, and the toast says for a window whose sidebar is hidden.
     var notice: UpdateNotice? {
         UpdateNotice.current(ready: readyRelease?.version ?? replacedBy, found: foundRelease?.version, dismissed: bannerDismissed)
@@ -348,12 +352,15 @@ extension SoftwareUpdater {
     }
 
     /// The banner's close button. A found update is answered "later" so Sparkle goes back
-    /// to its schedule; the others hide until the next launch.
+    /// to its schedule; the others hide until the next launch. The found one goes whether or
+    /// not Sparkle still waits for that answer: once its session was over there was nothing to
+    /// answer, and the banner couldn't be dismissed (#2002).
     func dismissBanner() {
         if readyRelease != nil {
             bannerDismissed = true
         } else if foundRelease != nil {
             dismissWindowAction()
+            foundRelease = nil
         } else {
             updatedTo = nil
         }

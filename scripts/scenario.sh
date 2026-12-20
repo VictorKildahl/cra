@@ -389,6 +389,9 @@ touch "$STARTED"
 # own `env CRA_TEST_DOWNLOADS_DIR=` comes later and wins.
 mkdir -p "$DATA/home/Downloads"
 app_env=(env CRA_TEST_DOWNLOADS_DIR="$DATA/home/Downloads")
+# Standard fetches EasyList for its $popup rules (StandardPopupRules). A run doesn't, unless it says which list to use
+# (popup-filter-standard): the download landing mid-run rebuilt the filter set under popup-filter-rules' own rule.
+app_env+=(CRA_STANDARD_POPUP_LISTS=)
 while read -r _ seed json; do echo "$json" > "$DATA/$seed"; done < <(grep '^seed ' "$FILE")
 while read -r _ kv; do app_env+=("$kv"); done < <(grep '^env ' "$FILE")
 # Hover follows a resting pointer (#1546), so wherever the real one rests on this Mac would hover the copy's toolbar

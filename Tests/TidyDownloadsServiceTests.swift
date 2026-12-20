@@ -136,6 +136,9 @@ enum TidyDownloadsServiceTests {
         defer { try? FileManager.default.removeItem(at: root) }
         setenv("CRA_DATA_DIR", root.appendingPathComponent("profile").path, 1)
         setenv("CRA_TIDY_FAKE_MODEL", "off", 1)
+        try downloadWatchdog(root)
+        pausedBins()
+        if CommandLine.arguments.contains("--watchdog") { return }
         try await replacementDuringEligibility(root)
         try await replacementDuringInference(root)
         try await destinationCallbackOwnership(root)
@@ -171,7 +174,89 @@ enum TidyDownloadsServiceTests {
         try await storeLifetime(root)
         stalledDownloadTimeLeft()
         quietRowKeepsAddress()
-        print("Tidy Downloads lifecycle/filesystem/undo: 34 cases passed")
+        print("Tidy Downloads lifecycle/filesystem/undo: 36 cases passed")
+    }
+
+    private static func downloadWatchdog(_ root: URL) throws {
+        let clock = ManualScheduler(now: Date(timeIntervalSince1970: 1_800_000_000))
+        let history = DownloadHistory(clock: clock)
+        let file = root.appendingPathComponent("quiet.txt")
+        try Data("hello".utf8).write(to: file)
+        var finished: [UInt32] = []
+        func watch() -> DownloadWatchdog {
+            DownloadWatchdog(history: history) { row, ending, size in
+                precondition(ending == .complete && size == 5 && row.url == "data:text/plain,hello")
+                finished.append(row.id)
+                history.removedByChrome(id: row.id, now: clock.now)
+            }
+        }
+        let old = watch(), next = watch()
+        func report(_ id: UInt32, to owner: DownloadWatchdog, paused: Bool) {
+            history.report(id: id, name: "quiet.txt", path: file.path, received: 1, total: 5, percent: 20,
+                           complete: false, cancelled: false, failed: false, paused: paused, url: "data:text/plain,hello", now: clock.now)
+            owner.report(id, active: !paused)
+        }
+        report(1, to: old, paused: false)
+        report(1, to: old, paused: true)
+        clock.advance(by: 60)
+        precondition(history.hasRunningDownloads && finished.isEmpty && clock.pendingCount == 0,
+                     "a paused file must neither poll nor finish from disk")
+        next.adopt([1], from: old)
+        precondition(clock.pendingCount == 0, "adopting a paused download doesn't wake either window")
+        report(1, to: next, paused: false)
+        report(2, to: next, paused: true)
+        clock.advance(by: 4)
+        precondition(finished.isEmpty, "resume starts a fresh quiet interval")
+        old.adopt([1], from: next)
+        precondition(clock.pendingCount == 1, "only the new owner watches the running download")
+        next.tearDown()
+        next.adopt([1], from: old)
+        report(3, to: next, paused: false)
+        let partial = file.appendingPathExtension("crdownload")
+        try Data().write(to: partial)
+        clock.advance(by: 8)
+        precondition(finished.isEmpty, "a partial file beside the destination prevents a false completion")
+        try FileManager.default.removeItem(at: partial)
+        clock.advance(by: 2)
+        precondition(finished == [1] && clock.pendingCount == 0, "a late report cannot revive a torn-down window")
+        report(4, to: old, paused: false)
+        old.tearDown()
+        precondition(clock.pendingCount == 0, "teardown stops the active watchdog immediately")
+        var orphan: DownloadWatchdog? = watch()
+        report(5, to: orphan!, paused: false)
+        orphan = nil
+        clock.advance(by: 60)
+        precondition(finished == [1] && clock.pendingCount == 0, "the run loop must not keep an orphaned watchdog firing")
+        print("Download watchdog: pause, resume, transfer and teardown passed")
+    }
+
+    private static func pausedBins() {
+        let clock = ManualScheduler(now: Date(timeIntervalSince1970: 1_800_000_000))
+        let history = DownloadHistory(clock: clock)
+        var hidden = 0
+        func pause(_ paused: Bool) {
+            history.report(id: 1, name: "a", path: "", received: 1, total: 5, percent: 20,
+                           complete: false, cancelled: false, failed: false, paused: paused, now: clock.now)
+        }
+        pause(true)
+        let closed = UUID()
+        history.whenBinCanHide(window: closed) { hidden += 1 }
+        history.whenBinCanHide(window: UUID()) { hidden += 1 }
+        history.whenBinCanHide(window: UUID()) { hidden += 1 }
+        history.cancelBin(window: closed)
+        clock.advance(by: 60)
+        precondition(hidden == 0 && clock.pendingCount == 0, "paused downloads hold the bins without polling every window")
+        pause(false)
+        precondition(clock.pendingCount == 1, "all bins wait on the same check")
+        clock.advance(by: 10)
+        pause(true)
+        precondition(clock.pendingCount == 0, "pausing again cancels the outstanding check")
+        history.removedByChrome(id: 1, now: clock.now)
+        clock.advance(by: 29)
+        precondition(hidden == 0)
+        clock.advance(by: 1)
+        precondition(hidden == 2 && clock.pendingCount == 0, "only open windows hide their bins 30 seconds after removal")
+        print("Download bin: pause, removal and shared expiry passed")
     }
 
     // promise: #1948

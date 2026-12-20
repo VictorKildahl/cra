@@ -247,6 +247,8 @@ final class AgentCursor {
             window.addChildWindow(panel, ordered: .above)
             panel.orderFront(nil)
             Self.showing.add(panel)
+            // On top of the window's children now: back under the floating sidebar (#1719).
+            (window.windowController as? MainWindowController)?.raiseOverlayPanels()
         }
         return frame
     }
@@ -354,9 +356,10 @@ final class AgentCursor {
         point = nil
         guard isShown else { return }
         CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak self] in
+        // Held until the fade is over, as AgentPill's: the window drops a tab's cursor as it hides it (#2213).
+        CATransaction.setCompletionBlock { [self] in
             MainActor.assumeIsolated {
-                guard let self, self.point == nil else { return }
+                guard self.point == nil else { return }
                 Self.showing.remove(self.panel)
                 self.panel.parent?.removeChildWindow(self.panel)
                 self.panel.orderOut(nil)

@@ -193,4 +193,16 @@ struct ThemeTonesTests {
         let theme = SpaceTheme(colors: ["#2861B3", "#FFFFFF"], intensity: 1, noise: 0, appearance: "dark")
         #expect(theme.shadedDark == SpaceTheme.shadedDark("#2861B3"))
     }
+
+    @Test func folderTonesFromExtendedSRGBPreserveWideGamut() {
+        let p3Pink = RGB(1.09, -0.06, 0.5)
+        let tones = FolderTones(themeRGB: p3Pink, dark: false)
+        for c in [tones.outline, tones.front, tones.back] {
+            #expect(!c.r.isNaN && !c.g.isNaN && !c.b.isNaN)
+        }
+        // Extended-sRGB tones stay distinct from clamped sRGB and can leave [0, 1].
+        let clamped = FolderTones(themeRGB: RGB(1, 0, 0.5), dark: false)
+        #expect(tones.outline != clamped.outline)
+        #expect(tones.outline.g < 0 || tones.back.r > 1 || tones.back.g < 0)
+    }
 }

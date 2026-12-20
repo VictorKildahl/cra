@@ -1,0 +1,5 @@
+#2166  Packages/CraCore/Tests/CraCoreTests/ArchiveSyncTests.swift::aRestoreOrRemoveOnOneMacTakesTheEntryOutOfTheOthers  7d15f7075de7
+#2166  Packages/CraCore/Tests/CraCoreTests/ArchiveSyncTests.swift::aTabArchivedOnOneMacIsInTheOthersArchive  ab23e81faa67
+#2166  Packages/CraCore/Tests/CraCoreTests/ArchiveSyncTests.swift::entriesDroppedForTheLimitStayInTheOtherMacsArchive  3d13efa60062
+#2166  Packages/CraCore/Tests/CraCoreTests/ArchiveSyncTests.swift::theLastRoundsEntriesSurviveARelaunch  730b15a43685
+#2166  Tests/CloudSyncServiceTests.swift::theArchiveReachesTheOtherMacThroughCloudKit  073d68981cb0

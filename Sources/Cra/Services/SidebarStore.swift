@@ -463,15 +463,16 @@ extension SidebarStore {
     }
 
     private func scheduleSidebarSave(delay: TimeInterval = 0.4) {
-        sidebarFile.save(delay: delay) { [unowned self] in self.document }
+        sidebarFile.save(delay: delay) { [weak self] in self?.document }
     }
 
     private func scheduleArchiveSave() {
-        archiveFile.save(delay: 0.4) { [unowned self] in self.archive }
+        archiveFile.save(delay: 0.4) { [weak self] in self?.archive }
     }
 
     private func schedulePrefsSave(delay: TimeInterval = 0.4) {
-        prefsStore.save(delay: delay) { [unowned self] in
+        prefsStore.save(delay: delay) { [weak self] in
+            guard let self else { return nil }
             let clean = self.prefs.withoutIncognito
             self.lastSavedPrefs = clean
             return clean
@@ -479,15 +480,15 @@ extension SidebarStore {
     }
 
     private func scheduleSettingsSave() {
-        settingsStore.save(delay: 0.4) { [unowned self] in self.settings }
+        settingsStore.save(delay: 0.4) { [weak self] in self?.settings }
     }
 
     private func scheduleHistorySave(delay: TimeInterval = 5) {
-        historyFile.save(delay: delay) { [unowned self] in Array(self.history.values) }
+        historyFile.save(delay: delay) { [weak self] in self.map { Array($0.history.values) } }
     }
 
     private func scheduleRankingSave(delay: TimeInterval = 0.4) {
-        rankingFile.save(delay: delay) { [unowned self] in self.ranking }
+        rankingFile.save(delay: delay) { [weak self] in self?.ranking }
     }
 
     func save() {
@@ -1286,9 +1287,10 @@ extension SidebarStore {
             && it.tab.flatMap { URL(string: $0.url)?.host } != was.tab.flatMap { URL(string: $0.url)?.host }
         items[id] = it
         if retitled, let g = LinkGroupFolder.group(of: id, item: { self.items[$0] }) { linkGroupChanged(g) }
-        // The window's layout (refresh) only depends on a tab becoming or ceasing to be an
-        // empty pane; the rows and the toolbar observe the tab themselves.
-        if it.isEmptyTab != was.isEmptyTab { revision &+= 1 }
+        // The window's layout (refresh) depends on a tab becoming or ceasing to be an empty pane, and on whether its
+        // page's site carries the developer bar or a floating toolbar (#2142: a link onto a Developer Mode site showed the
+        // bar only at the next tab switch); the rows and the toolbar observe the tab themselves.
+        if it.isEmptyTab != was.isEmptyTab || settings.changesWindowBar(from: was.tab?.url, to: it.tab?.url) { revision &+= 1 }
         // The document leaves incognito windows' tabs out, and the error page's title isn't saved.
         if it.data != was.data, !isIncognito(item: id) { scheduleSidebarSave(delay: 2) }
         if otherSite { tabChangedSite(id) }
@@ -3447,7 +3449,7 @@ extension SidebarStore {
                 let list = lists[w] ?? []
                 let follow = followSidebarOrder && split == nil && focusedSpaceID(window: w) == sid
                 let next = split.flatMap { s in items[s.id]?.children.first { items[$0]?.isTab == true } }
-                    ?? (follow ? CloseSuccessor.inSidebarOrder(closing: id, list: list) : nil)
+                    ?? (follow ? CloseSuccessor.inSidebarOrder(closing: id, list: list, prefer: settings.sidebarCloseDirection) : nil)
                     ?? closeSuccessor(of: id, openedFrom: it.tab?.referrerID, in: sid, window: w, list: list)
                 updateWindow(w) { $0.selectedTabPerSpace[sid] = next }
                 guard focusedSpaceID(window: w) == sid else { continue }
@@ -3503,6 +3505,11 @@ extension SidebarStore {
         return CloseSuccessor.afterPinned(closing: id, isSplit: splitContaining(id) != nil, shownBefore: shownTabs[w]?.newestFirst ?? []) {
             canGoBack(to: $0, in: sid)
         }
+    }
+
+    /// The Archive with another Mac's merged in, through CloudKit (ArchiveSync, #2166).
+    func takeSyncedArchive(_ merged: [ArchivedItem]) {
+        if merged != archive { archive = merged }
     }
 
     /// `inPlace` is ⇧⌘T's: a tab closed right in Today goes back at its place there, as Arc 1.176.0's Restore Last

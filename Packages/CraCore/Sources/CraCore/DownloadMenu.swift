@@ -82,6 +82,12 @@ public enum QuitPrompt: Equatable, Sendable {
         if downloadsRunning { return .downloadsInProgress }
         return warnBeforeQuitting && source == .appMenu ? .confirmQuit : .none
     }
+
+    /// The key that answers this question with Quit while it shows: ⌘Q again, as Arc's "Quit Arc?" takes it (Arc 1.17x,
+    /// 20 Dec 2026), so ⌘Q twice quits. "Downloads in progress" waits for its answer.
+    public var quitKey: KeyChord? {
+        self == .confirmQuit ? KeyChord(key: "q", modifiers: KeyChord.Modifiers.command.rawValue) : nil
+    }
 }
 
 /// One quit at a time (#426). Once a quit is asked about, more requests are part of it. macOS

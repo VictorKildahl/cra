@@ -1,0 +1,26 @@
+# A Peek drawn in the browser window (CRA_FLAGS=sidebar=window, #1927) has no window of its own to see a right-click: the
+# browser window gives it the press, so its page is Chrome's active tab before its menu opens, as a Little Window's is
+# (#1979). Another browser window had the keys, and kept the active tab through a right-click on the Peek.
+env CRA_FLAGS=sidebar=window
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"peekInEveryTab":true}
+budget rss=1100 stalls50=40
+extension ${FIXTURES}/TabsQueryExtension
+cra://open?url=${ORIGIN}/extension-context.html?n=source
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.open('${ORIGIN}/extension-context.html?n=peek')","userGesture":true}
+wait 2
+cra://action/newWindow
+wait 2
+cra://open?url=${ORIGIN}/extension-context.html?n=second
+wait 2
+cra://debug?cdp=Page.bringToFront
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"checkExtensionContext('second-key')","awaitPromise":true,"returnByValue":true}
+expect-log "value":"second-key .*page=second active=second"
+cra://debug?menuShown=next
+expect-log Cra menu shown: waiting
+cra://debug?clickAt=200,200&target=little&button=right
+expect-log Cra menu shown: .*Reload
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"checkExtensionContext('peek-menu')","awaitPromise":true,"returnByValue":true}
+expect-log "value":"peek-menu .*page=peek active=peek"
+reject-log fault:

@@ -69,6 +69,17 @@ struct LittleWindowBackTests {
         #expect(LittleWindowBack.step(pageCanGoBack: false, hasPage: true, peek: true) == .none)
     }
 
+    /// ⌘[ and the menu's Go Back on a Little Window's first page leave it open, as Arc 1.178's Little Arc does
+    /// (its strip shows no arrow there); only the swipe closes it there.
+    @Test func commandBackOnAFirstPageLeavesTheWindowOpen() {
+        #expect(LittleWindowBack.step(pageCanGoBack: false, hasPage: true, peek: false, by: .command) == .none)
+        #expect(LittleWindowBack.step(pageCanGoBack: true, hasPage: true, peek: false, by: .command) == .history)
+        #expect(LittleWindowBack.step(pageCanGoBack: false, hasPage: true, peek: false, by: .swipe) == .close)
+        // A Peek keeps #2062's setting for both: with it on, ⌘[ on its first page closes it as the swipe does.
+        #expect(LittleWindowBack.step(pageCanGoBack: false, hasPage: true, peek: true, peekClosesOnBack: true, by: .command) == .close)
+        #expect(LittleWindowBack.step(pageCanGoBack: false, hasPage: true, peek: true, peekClosesOnBack: false, by: .command) == .none)
+    }
+
     /// A Peek on the first page it opened with: Back, and the two-finger swipe that goes where Back goes,
     /// leave it open, as in Arc 1.178 (its Go Back is disabled there and a real trackpad swipe on the page
     /// keeps the Peek, Victor, 18 Dec 2026). Only the swipe on the dimmed page around the card closes it (#944).
@@ -100,6 +111,42 @@ struct LittleWindowBackTests {
         let old = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
         #expect(!old.peekClosesOnBack)
         #expect(UsageStats.reportedSettings.contains("peekClosesOnBack"))
+    }
+}
+
+/// The Back arrow in a Little Window's strip: when it shows and where the pill goes, as in Arc's Little Arc.
+struct LittleNavButtonsTests {
+    /// Arc shows Back only while the page has one behind: a first page has no arrow, so nothing in the strip
+    /// closes the window there.
+    @Test func backShowsOnlyWithAPageBehind() {
+        #expect(!LittleNavButtons.showsBack(canGoBack: false))
+        #expect(LittleNavButtons.showsBack(canGoBack: true))
+    }
+
+    /// Arc's pill starts at x 83 with no arrow and moves to 5 pt after Back once it shows (x 113).
+    @Test func thePillMovesAsArcsDoes() {
+        #expect(LittleNavButtons.pillLeft(showsBack: false) == 83)
+        #expect(LittleNavButtons.pillLeft(showsBack: true) == 113)
+        #expect(LittleNavButtons.pillLeft(showsBack: true) == LittleNavButtons.backLeft + LittleNavButtons.size + 5)
+    }
+
+    /// A point is on Back only while it shows; with no arrow the same x is the strip, not a button.
+    @Test func aPointIsOnBackOnlyWhileItShows() {
+        let back = LittleNavButtons.backLeft, size = LittleNavButtons.size
+        #expect(LittleNavButtons.isOnBack(back, showsBack: true))
+        #expect(LittleNavButtons.isOnBack(back + size - 1, showsBack: true))
+        #expect(!LittleNavButtons.isOnBack(back - 1, showsBack: true))
+        #expect(!LittleNavButtons.isOnBack(back + size, showsBack: true))
+        #expect(!LittleNavButtons.isOnBack(back + size / 2, showsBack: false))
+    }
+
+    /// Arc's measures: Back's 30 pt square from x 78, clear of the traffic lights (the last at x 61, 12 pt wide),
+    /// its chevron near x 93.5.
+    @Test func backSitsWhereArcsDoes() {
+        #expect(LittleNavButtons.size == 30)
+        #expect(LittleNavButtons.backLeft == 78)
+        #expect(LittleNavButtons.backLeft > 61 + 6)
+        #expect(abs(LittleNavButtons.backLeft + LittleNavButtons.size / 2 - 93.5) <= 1)
     }
 }
 

@@ -1,1 +1,5 @@
+#2130  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupFocusTests.swift::aPressBehindThePopupOnlyClosesIt  f6577c4b24f0
+#2130  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::extensionPopupWithTheKeysMakesTheWindowInactive  005967051190
+#2130  Tests/Scenarios/extension-popup-press-only-closes.scenario  01b0c3349230
+#2130  Tests/Scenarios/extension-popup-window-inactive.scenario  bade41150833
 #2130  Tests/Scenarios/peek-extension-shortcut.scenario  438cb02fc5a1

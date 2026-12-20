@@ -554,9 +554,9 @@ try:
     check("dismissing the re-prompted agent closes its connection", eventually(lambda: auto.proc.poll() is not None))
 
     advertised = client.call("tools/list")["result"]["tools"]
-    check("38 tools advertised (history off)", len(advertised) == 38 and any(t["name"] == "page_mock" for t in advertised) and any(t["name"] == "tab_handoff" for t in advertised) and any(t["name"] == "browser_headers" for t in advertised), [tool["name"] for tool in advertised])
+    check("40 tools advertised (history off)", len(advertised) == 40 and any(t["name"] == "page_mock" for t in advertised) and any(t["name"] == "tab_handoff" for t in advertised) and any(t["name"] == "browser_headers" for t in advertised), [tool["name"] for tool in advertised])
     command("cra://debug?mcpScripts=off")
-    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 35)
+    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 37)
     off_names = [t["name"] for t in client.call("tools/list")["result"]["tools"]]
     check("script-gated tools are off unless the user turns scripts on",
           "page_evaluate" not in off_names and "page_mock" not in off_names and "browser_headers" not in off_names
@@ -564,7 +564,7 @@ try:
           and "page_mock is off" in failure(client.tool("page_mock", tabId="x", action="list"))
           and "browser_headers is off" in failure(client.tool("browser_headers", action="list")))
     command("cra://debug?mcpScripts=on")
-    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 38)
+    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 40)
     def js(tab, expression):
         return value(client.tool("page_evaluate", tabId=tab, expression=expression))["result"].get("value")
     def events(tab):
@@ -730,9 +730,13 @@ try:
 
     value(client.tool("page_type", tabId=tab, selector="#q", text="cra mcp\n"))
     check("a newline in a search box submits it", "searched=cra mcp" in events(tab))
+    # Over a plain heading, not the viewport's middle: in a short window (CI's runners show 686×614) the middle is
+    # the 10,000-character textarea filled above, which takes the wheel itself, as a real wheel over it would.
+    # The heading is centred first, so page_scroll has nothing to scroll into view and only the wheel moves the page.
+    js(tab, "document.querySelector('section:has(#search) h2').scrollIntoView({block: 'center'}); 1")
     small = js(tab, "scrollY")
-    value(client.tool("page_scroll", tabId=tab, dy=12))
-    check("a small scroll is one real wheel step", js(tab, "scrollY") != small)
+    value(client.tool("page_scroll", tabId=tab, selector="section:has(#search) h2", dy=12))
+    check("a small scroll is one real wheel step", 0 < js(tab, "scrollY") - small <= 40)
     compact = value(client.tool("page_snapshot", tabId=tab, interactive=True))["elements"]
     check("interactive snapshot keeps controls only", compact and all(e["role"] not in ("StaticText", "paragraph") for e in compact) and any(e["name"] == "Bottom button" for e in compact))
     found = value(client.tool("page_snapshot", tabId=tab, query="frame input"))["elements"]
@@ -2075,6 +2079,14 @@ try:
     value(client.tool("tab_move", tabId=spare, section="today"))
     check("tab_move unpins it again", row()["section"] == "today" and "folder" not in row())
     check("tab_move names the spaces when one isn't found", "Spaces:" in failure(client.tool("tab_move", tabId=spare, space="Nowhere")))
+    # promise: #2133
+    # Folders an agent makes can be renamed and deleted; a delete never archives the user's tabs unasked.
+    value(client.tool("tab_move", tabId=spare, folder="Agent work"))
+    check("folder_rename renames", value(client.tool("folder_rename", folder="Agent work", name="Agent done"))["folder"] == "Agent done" and row().get("folder") == "Agent done")
+    check("folder_delete refuses a folder that holds tabs", "moveTabsToToday" in failure(client.tool("folder_delete", folder="Agent done")) and row().get("folder") == "Agent done")
+    gone = value(client.tool("folder_delete", folder="Agent done", moveTabsToToday=True))
+    check("folder_delete moves its tabs to Today, open", gone["movedToToday"] == 1 and row()["section"] == "today" and "folder" not in row() and row()["loaded"])
+    check("the folder is gone", "No folder is called Agent done" in failure(client.tool("folder_rename", folder="Agent done", name="x")))
 
     # Pages can't tell an agent is there. (Console capture's Runtime domain stays off until asked;
     # Chromium 156 no longer reads the Error.stack bait pages once used to spot it, so it isn't checked.)

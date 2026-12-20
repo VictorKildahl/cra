@@ -83,5 +83,9 @@ struct IDNDisplayTests {
         #expect(IDNDisplay.url("http://user:pw@xn--e1afmkfd.com:8080/x") == "http://user:pw@пример.com:8080/x")
         #expect(IDNDisplay.url("about:blank") == "about:blank")
         #expect(IDNDisplay.url("https://example.com/xn--e1afmkfd") == "https://example.com/xn--e1afmkfd")
+        #expect(IDNDisplay.url("https://XN--e1afmkfd.com/path") == "https://пример.com/path")
+        #expect(IDNDisplay.host("Xn--e1afmkfd.com") == "пример.com")
+        #expect(IDNDisplay.url("") == "")
+        #expect(IDNDisplay.host("xn-") == "xn-")
     }
 }

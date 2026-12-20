@@ -26,6 +26,8 @@ enum CloudSyncServiceTests {
         await anInvalidTestZoneSyncsNothing(data)
         await theCloudKitSwitchMovesSyncAndBackWithICloudDriveOn(data)
         await theCloudKitSwitchOffWithICloudDriveOffTurnsSyncOff(data)
+        await tabsRestoredAfterManyBundlesSurviveTheOtherMacsMerge(data)
+        await theArchiveReachesTheOtherMacThroughCloudKit(data)
         print("CloudKit sync service: \(checks) checks passed")
     }
 
@@ -161,6 +163,132 @@ enum CloudSyncServiceTests {
         await a.settle()
         expect(a.sync.error == nil && server.data(path: SettingsSync.sidebarName).map { String(decoding: $0, as: UTF8.self).contains("Offline Space") } == true,
                "signed in again, sync resumes and what changed meanwhile goes up")
+
+        a.sync.disable()
+        b.sync.disable()
+    }
+
+    // promise: #2165
+    /// GitHub #2165: tabs restored from the Archive right after an archive pass were deleted by the next merge. Each
+    /// restore is a bundle, so the one written after the pass left the first Mac's last few; the second Mac, idle, had
+    /// applied that one, merged the restores against an older bundle that still had the tabs, took them for tabs it
+    /// closed, and the first Mac applied that. Its restored tabs went from the sidebar and weren't in the Archive.
+    private static func tabsRestoredAfterManyBundlesSurviveTheOtherMacsMerge(_ data: URL) async {
+        let server = InMemoryCloudSyncTransport.Server()
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        func fresh() {
+            for name in ["sidebar.json", "archive.json", "sync.json", "sync-history.json"] { try? FileManager.default.removeItem(at: AppPaths.file(name)) }
+        }
+        fresh()
+        let a = Mac("Air", server: server, data: data, drive: false, push: false, clock: ManualScheduler(now: start))
+        let tabs = (0...SyncHistory.limit).map { a.store.createTab(url: "https://example.com/restored-\($0)", title: "Restored \($0)", select: false).id }
+        await a.sync.refreshCloudAccount()
+        _ = a.sync.enableICloud()
+        await a.settle()
+        a.store.flushSaves()
+        fresh()
+        let b = Mac("Mini", server: server, data: data, drive: false, push: false, clock: ManualScheduler(now: start))
+        await b.sync.refreshCloudAccount()
+        _ = b.sync.enableICloud()
+        await b.settle()
+        b.sync.useRemote()
+        await b.settle()
+        func holds(_ store: SidebarStore) -> Int { tabs.filter { store.items[$0] != nil }.count }
+        expect(holds(b.store) == tabs.count, "the second Mac took the first's tabs")
+        // A change on the second Mac reaches the first: a bundle both have, older than what comes next.
+        _ = b.store.createSpace(title: "Mini Space", emoji: "🖥️")
+        b.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        await b.settle()
+        a.clock.advance(by: SettingsSyncService.pollInterval)
+        await a.settle()
+        expect(a.store.orderedSpaces.map(\.title).contains("Mini Space"), "the first Mac applied the second's bundle")
+
+        // The first Mac archives them (by hand here: the archive pass's own keep rule, SyncAutoArchive, isn't the point);
+        // the second, idle, applies that.
+        a.store.archiveTabs(tabs, reason: .manual)
+        a.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        await a.settle()
+        b.clock.advance(by: SettingsSyncService.pollInterval)
+        await b.settle()
+        expect(holds(b.store) == 0, "the archive pass reached the second Mac")
+
+        // Restored one by one from the Library within half a minute, before the first Mac looks again: a bundle each, as
+        // many as the history keeps and one more, so the one after the archive is no longer among the parents named.
+        for t in tabs {
+            _ = a.store.restoreArchived(t, select: false)
+            a.clock.advance(by: SettingsSync.writeSoonDelay + 0.1)
+            await a.settle()
+        }
+        expect(holds(a.store) == tabs.count, "the first Mac has them back")
+
+        // The second Mac merges the last restore bundle and writes its result; the first applies it.
+        b.clock.advance(by: SettingsSyncService.pollInterval)
+        await b.settle()
+        expect(holds(b.store) == tabs.count, "the second Mac keeps the restored tabs, not reading them as closed there (#2165)")
+        b.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        await b.settle()
+        a.clock.advance(by: SettingsSyncService.pollInterval)
+        await a.settle()
+        expect(holds(a.store) == tabs.count, "and the first Mac still has them after the second's next bundle (#2165)")
+
+        a.sync.disable()
+        b.sync.disable()
+    }
+
+    // promise: #2166
+    /// GitHub #2166: the Archive stayed on each Mac, so a tab one Mac archived went from the other's sidebar into no
+    /// Archive there. Through CloudKit the Archive travels as a record of its own: the tab lands in the other Mac's
+    /// Archive, a restore there takes it out of both, and the bundle's manifest never lists it (the Documents container,
+    /// the iPhone and an older Cra see nothing new).
+    private static func theArchiveReachesTheOtherMacThroughCloudKit(_ data: URL) async {
+        let server = InMemoryCloudSyncTransport.Server()
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        func fresh() {
+            for name in ["sidebar.json", "archive.json", "sync.json", "sync-history.json"] { try? FileManager.default.removeItem(at: AppPaths.file(name)) }
+        }
+        fresh()
+        let a = Mac("ArchiveAir", server: server, data: data, drive: false, push: false, clock: ManualScheduler(now: start))
+        let tabs = (0..<3).map { a.store.createTab(url: "https://example.com/archived-\($0)", title: "Archived \($0)", select: false).id }
+        await a.sync.refreshCloudAccount()
+        _ = a.sync.enableICloud()
+        await a.settle()
+        a.store.flushSaves()
+        fresh()
+        let b = Mac("ArchiveMini", server: server, data: data, drive: false, push: false, clock: ManualScheduler(now: start))
+        await b.sync.refreshCloudAccount()
+        _ = b.sync.enableICloud()
+        await b.settle()
+        b.sync.useRemote()
+        await b.settle()
+        expect(tabs.allSatisfy { b.store.items[$0] != nil }, "the second Mac took the first's tabs")
+
+        // The first Mac archives one; the second applies the bundle, and a round later has it in its Archive.
+        a.store.archiveTabs([tabs[0]], reason: .manual)
+        a.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        await a.settle()
+        expect(server.paths.values.contains(ArchiveSync.path), "the first Mac's Archive is a record in the zone (#2166)")
+        for _ in 0..<2 {
+            b.clock.advance(by: SettingsSyncService.pollInterval)
+            await b.settle()
+        }
+        expect(b.store.items[tabs[0]] == nil, "the archive reached the second Mac's sidebar")
+        expect(b.store.archive.contains { $0.id == tabs[0] }, "and the tab is in the second Mac's Archive (#2166)")
+        let manifest = server.data(path: SettingsSync.manifestName).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        expect(!manifest.isEmpty && !manifest.contains("Archive/"), "the bundle's manifest doesn't list the Archive")
+
+        // Restored on the second Mac: back in both sidebars, out of both Archives.
+        _ = b.store.restoreArchived(tabs[0], select: false)
+        b.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        await b.settle()
+        b.clock.advance(by: SettingsSyncService.pollInterval)
+        await b.settle()
+        for _ in 0..<2 {
+            a.clock.advance(by: SettingsSyncService.pollInterval)
+            await a.settle()
+        }
+        expect(a.store.items[tabs[0]] != nil, "the restore reached the first Mac's sidebar")
+        expect(!a.store.archive.contains { $0.id == tabs[0] }, "and took the tab out of the first Mac's Archive (#2166)")
+        expect(server.paths.values.contains(ArchiveSync.path), "bundle uploads leave the Archive's record in the zone")
 
         a.sync.disable()
         b.sync.disable()

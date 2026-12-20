@@ -183,10 +183,14 @@ public extension AppSettings {
 /// the windows behind it, counts them as occluded, and a see-through window's costs (#1068) go. A translucent theme
 /// counted as see-through even where its backdrop was the flat fill, under a full black dim with no capture (an
 /// inactive window, Reduce transparency). A Space swipe can uncover a material mid-way, so it stays see-through.
+/// In full screen nothing is behind the window: the sidebar draws the desktop tint, Cra's own layer, in place of the
+/// blur. A see-through full-screen window made the window server hit-test its pixels one by one, and a sidebar drag,
+/// which asks it for the window under the pointer at every move, held the Mac up to 16 s (a beachball).
 public enum WindowOpacity {
-    public static func opaque(backdrop: SidebarBackdrop?, swiping: Bool, hasSolidBackground: Bool) -> Bool {
+    public static func opaque(backdrop: SidebarBackdrop?, swiping: Bool, hasSolidBackground: Bool,
+                              fullScreen: Bool = false) -> Bool {
         guard !swiping else { return false }
-        if hasSolidBackground { return true }
+        if hasSolidBackground || fullScreen { return true }
         guard let backdrop else { return false }
         return backdrop.source == .none && backdrop.dim >= 1
     }

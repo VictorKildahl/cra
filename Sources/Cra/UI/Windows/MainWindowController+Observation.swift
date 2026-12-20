@@ -296,6 +296,7 @@ extension MainWindowController {
             // A swipe in the floating sidebar changes space under it (issue #12).
             floatingSidebar?.refreshBackdrop()
             shell.isDarkTheme = palette.isDark
+            shell.glowSpaceDark = SplitPaneLook.glowSpaceIsDark(shown: theme.shown)
             shell.cardGround = theme.emptyCardGround
             // The space's light or dark goes to the window's content (sidebar, toolbar, pages'
             // frame), not to the window: AppKit hands a window's appearance to every menu, sheet,

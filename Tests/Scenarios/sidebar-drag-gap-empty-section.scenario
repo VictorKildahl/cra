@@ -1,7 +1,8 @@
 # Settings ▸ Tabs ▸ "Open folders on cards" (#971): a tab dragged into an empty section opens Dia's gap in that section,
 # where its first row will go (SidebarDragGap.place, start), not where the tab was. A pinned tab over an empty Today: the
 # gap opens under the divider and New Tab, the pinned tab after it slides up, and Today lights up. A Today tab over an
-# empty Pinned: the gap opens at the top, above Drop to Pin, and the rows under it slide down. The drop lands there.
+# empty Pinned: its Drop to Pin box takes the drop where the box stands, no gap opens, and no row moves. The drop lands
+# there, also with the pointer on the box as drawn.
 budget rss=900 stalls50=20
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "folderCards": true}
 seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=one","savedURL":"http://127.0.0.1:9/?n=one","savedTitle":"One"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=two","savedURL":"http://127.0.0.1:9/?n=two","savedTitle":"Two"}}}}]}
@@ -26,15 +27,23 @@ expect-log reorder unpin: ticks=[0-9]+ places=insert 1$
 wait 0.5
 cra://debug?groupRows=unpinned
 expect-log group rows unpinned: One d0, Two d0$
-# Two held over the empty Pinned, above the divider: the gap opens at the top, above Drop to Pin, and One slides down by
-# it. With no start the gap stayed in Today, where Two was ("after One before end moved=none").
+# Two held over the empty Pinned, above the divider: the Drop to Pin box takes the drop where it stands, with no gap,
+# and One stays where it is. The floating row takes the box's level. With no start the gap stayed in Today, where Two
+# was ("gap 41 d0 after One before end moved=none"); with the gap at the top, above the box, the box and One slid a
+# row down ("gap 41 d0 after top before One moved=One+41").
 cra://debug?reorder=pinned&drag=E0000000-0000-0000-0000-000000000002&path=E0000000-0000-0000-0000-000000000001:-1.4&hold=0&keep=1
 expect-log reorder pinned: ticks=[0-9]+ places=insert 0$
 wait 0.5
 cra://debug?dragGap=pinned
-expect-log drag gap pinned: gap 41 d0 after top before One moved=One\+41 float=l8 r8 h38 fill=selected line=none$
-cra://debug?dragDrop=pinned
-expect-log drag drop pinned: insert 0$
+expect-log drag gap pinned: pin box d0 after top before One moved=none float=l8 r8 h38 fill=selected line=none$
+# The pointer on the middle of the box as drawn, and let go there: Two is pinned, and Today keeps One alone. With the
+# gap above the box, the box as drawn was over Today at rest: the drop went there, before One, and the box jumped up.
+cra://debug?reorder=box&drag=E0000000-0000-0000-0000-000000000002&path=placeholder:0.5&hold=0&apply=1
+expect-log reorder box: ticks=[0-9]+ places=insert 0$
 wait 0.5
+cra://debug?todayOrder=box
+expect-log today order box: http://127.0.0.1:9/\?n=one$
+cra://debug?todayOrder=boxpinned&section=pinned
+expect-log today order boxpinned: http://127.0.0.1:9/\?n=two$
 cra://debug?groupRows=pinned
 expect-log group rows pinned: Two d0, One d0$
