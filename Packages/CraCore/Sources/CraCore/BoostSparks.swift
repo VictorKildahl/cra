@@ -60,35 +60,3 @@ public enum BoostSparks {
         return path
     }
 }
-
-extension SiteControlsGlyph {
-    /// The boosted glyph's ink in a `side`-point square: the squircle filled to its outer edge, with the tracks and the
-    /// knobs' rings cut out of it (BoostSparks).
-    public static func filledOutline(side: Double) -> CGPath {
-        let s = side / box, m = box / 2, half = frameHalf + frameStroke / 2
-        func p(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x * s, y: y * s) }
-        let frame = CGMutablePath()
-        let steps = 144
-        for i in 0..<steps {
-            let t = Double(i) / Double(steps) * 2 * .pi
-            let c = cos(t), n = sin(t), e = 2 / frameExponent
-            let pt = p(m + half * copysign(pow(abs(c), e), c), m + half * copysign(pow(abs(n), e), n))
-            if i == 0 { frame.move(to: pt) } else { frame.addLine(to: pt) }
-        }
-        frame.closeSubpath()
-        var cut = CGMutablePath() as CGPath
-        let reach = knobRadius + trackStroke / 2 - knobStroke / 2
-        for (y, knob) in [(m - trackOffset, m + knobOffset), (m + trackOffset, m - knobOffset)] {
-            let tracks = CGMutablePath()
-            tracks.move(to: p(m - trackHalf, y))
-            tracks.addLine(to: p(knob - reach, y))
-            tracks.move(to: p(knob + reach, y))
-            tracks.addLine(to: p(m + trackHalf, y))
-            cut = cut.union(tracks.copy(strokingWithWidth: trackStroke * s, lineCap: .round, lineJoin: .round, miterLimit: 10))
-            let ring = CGPath(ellipseIn: CGRect(x: (knob - knobRadius) * s, y: (y - knobRadius) * s,
-                                                width: 2 * knobRadius * s, height: 2 * knobRadius * s), transform: nil)
-            cut = cut.union(ring.copy(strokingWithWidth: knobStroke * s, lineCap: .round, lineJoin: .round, miterLimit: 10))
-        }
-        return frame.subtracting(cut)
-    }
-}
