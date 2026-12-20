@@ -146,6 +146,11 @@ struct SpaceStyleEditor: View {
                 if controls { pad.texture = pad.texture.next }
                 CraLog.note("theme editor texture: \(pad.texture.rawValue) controls=\(controls ? "on" : "off")")
             }
+            // …or presses a paging arrow, page:1 the next and page:-1 the one before, as a click does (#2206).
+            if let d = note.userInfo?["page"] as? Double {
+                turn(to: swatchPage + Int(d))
+                CraLog.note("theme editor page: \(swatchPage)")
+            }
             // …or presses swatch <page><index> (swatch:13 is page 2's fourth), + or −, and reads the pad (#632).
             var pressed = false
             if let v = note.userInfo?["swatch"] as? Double, v >= 0, v < 100,
@@ -198,12 +203,17 @@ struct SpaceStyleEditor: View {
         }
     }
 
+    /// What a paging arrow does: Arc slides the row there, a critically damped spring of about 0.2 s (#2206).
+    private func turn(to page: Int) {
+        guard SpaceColorPresets.pages.indices.contains(page) else { return }
+        withAnimation(reduceMotion ? nil : .spring(response: SpaceColorPresets.pageSlideResponse, dampingFraction: 1)) { swatchPage = page }
+        UserDefaults.standard.set(page, forKey: Self.pageKey)
+    }
+
     private func pageArrow(_ symbol: String, to page: Int, label: String) -> some View {
         let ok = SpaceColorPresets.pages.indices.contains(page)
         return PageArrow(symbol: symbol, enabled: ok, label: label) {
-            // Arc slides the row there: a critically damped spring of about 0.2 s (#2206).
-            withAnimation(reduceMotion ? nil : .spring(response: SpaceColorPresets.pageSlideResponse, dampingFraction: 1)) { swatchPage = page }
-            UserDefaults.standard.set(page, forKey: Self.pageKey)
+            turn(to: page)
         }
     }
 }
