@@ -33,8 +33,13 @@ final class DrawnWindowShadow {
         var scale: CGFloat
     }
 
-    /// One image per look, corner radius and screen scale: a few hundred KB each, made once.
+    /// One image per look, corner radius and screen scale, made once.
     private static var images: [ImageKey: CGImage] = [:]
+
+    /// Drops cached shadow tiles under memory pressure; active layers retain their own `contents`.
+    static func clearCache() {
+        images.removeAll()
+    }
 
     /// The macOS it runs on, for WindowShadow.kind (#1672). `cra://debug?shadowMacOS=<n>` plays another one, 0 the real one.
     static var macOSMajorOverride: Int?
@@ -57,7 +62,7 @@ final class DrawnWindowShadow {
             CATransaction.setDisableActions(true)
             layer.contents = image
             layer.contentsScale = key.scale
-            layer.contentsCenter = look.stretchableCenter(cornerRadius: Double(key.radius))
+            layer.contentsCenter = Self.renderStretchableCenter(for: look, radius: Double(key.radius))
             CATransaction.commit()
             imageKey = key
         }
@@ -260,12 +265,26 @@ final class DrawnWindowShadow {
         return 16
     }
 
-    /// The shadow of the window's shape at its size in the image (DrawnShadowLook.shapeSize), cut out where the window is,
+    /// The window shape inside the cached nine-part tile needs only corner radius + blur on each side of the
+    /// stretchable center (the outer reach already lives in the left/right/top/bottom margins).
+    private static func renderShapeSize(for look: DrawnShadowLook, radius: Double) -> CGSize {
+        let side = 2 * (radius + look.blur) + 2
+        return CGSize(width: side, height: side)
+    }
+
+    private static func renderStretchableCenter(for look: DrawnShadowLook, radius: Double) -> CGRect {
+        let shape = renderShapeSize(for: look, radius: radius)
+        let width = shape.width + look.left + look.right, height = shape.height + look.top + look.bottom
+        return CGRect(x: (look.left + shape.width / 2 - 0.5) / width, y: (look.bottom + shape.height / 2 - 0.5) / height,
+                      width: 1 / width, height: 1 / height)
+    }
+
+    /// The shadow of the window's shape at its size in the image (renderShapeSize), cut out where the window is,
     /// with the ring round it: what the system draws, in pixels at `key.scale`.
     private static func image(for key: ImageKey, look: DrawnShadowLook) -> CGImage? {
         if let made = images[key] { return made }
         let s = key.scale
-        let shape = look.shapeSize(cornerRadius: Double(key.radius))
+        let shape = renderShapeSize(for: look, radius: Double(key.radius))
         let width = Int(((shape.width + look.left + look.right) * s).rounded()), height = Int(((shape.height + look.top + look.bottom) * s).rounded())
         let ring = CGFloat(look.ringWidth) * s
         // CoreGraphics is y up here: the bottom reach comes first.

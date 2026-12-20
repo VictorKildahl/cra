@@ -511,6 +511,10 @@ CRA_EXPORT @interface CraBrowser : NSObject
 /// What the page area shows before a page reports its background: Arc's black while
 /// websites are dark, white while they are light.
 @property (class, nonatomic, readonly) NSColor *pageCanvasColor;
+/// The colour the page area shows between this page and the next one in the tab, from when the next takes the
+/// screen until it first draws ("#RRGGBB", CraCore's PageHandover); nil: +pageCanvasColor (GitHub #2070).
+/// Engines before 159.0.8154.113-3 don't have it.
+@property (nonatomic, copy, nullable) NSString *handoverColor;
 /// Runs script in this browser's DevTools frontend, if open (debug aid behind cra://debug?devtoolsjs=).
 - (void)executeJavaScript:(NSString *)script inDevTools:(BOOL)inDevTools;
 /// Runtime.evaluate (`params` without a context) in the main frame's isolated world `world`,
@@ -536,10 +540,7 @@ CRA_EXPORT @interface CraBrowser : NSObject
 - (void)close;
 @end
 
-// Chrome's framework exports this class as CraCEFRuntime, its name when CEF implemented the bridge: the engine
-// pinned in scripts/fetch-engine.sh was built with it. Drop objc_runtime_name (and the name in
-// engine/chromium/apply-patches.py's CLASSES) together with an engine build, in the same change as its pin.
-CRA_EXPORT __attribute__((objc_runtime_name("CraCEFRuntime"))) @interface CraEngineRuntime : NSObject
+CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// Call once, after NSApplication exists, before creating browsers.
 /// Experiment: a Chrome-style (extension-capable) Views window; the handler gets its NSWindow.
 + (void)spikeChromeWindowWithURL:(NSString *)url handler:(void (^)(NSWindow *))handler;
@@ -668,6 +669,15 @@ CRA_EXPORT __attribute__((objc_runtime_name("CraCEFRuntime"))) @interface CraEng
 /// ("Default", "Profile <id>"; nil off the record); Chrome's own window for it is closed.
 /// Popup-type windows (windows.create({type: "popup"})) stay Chrome's windows.
 + (void)setStrayPageHandler:(void (^)(NSString *url, NSString * _Nullable profile))handler;
+/// Tab groups in the hidden Browsers that hold Cra's pages, which only an extension makes (chrome.tabs.group,
+/// chrome.tabGroups.update, chrome.tabs.ungroup): after a change to a group, once the change is done, the handler gets
+/// on the main thread the group's id (the engine's, for as long as the group lives), its title, its colour
+/// (tab_groups::TabGroupColorId: 0 grey, 1 blue, 2 red, 3 yellow, 4 green, 5 pink, 6 purple, 7 cyan, 8 orange) and
+/// its pages of Cra's in the tab strip's order; no pages once the group closed. Several changes to a group in one task
+/// come as one call. Chrome's ephemeral groups (its focus mode) are left out until Chrome promotes one. Not in an
+/// engine built before it: ask respondsToSelector: first.
++ (void)setExtensionTabGroupHandler:(nullable void (^)(NSString *groupID, NSString *title, NSInteger color,
+                                                       NSArray<CraBrowser *> *pages))handler;
 /// Where a new page's (or DevTools') Chromium window is first shown, in screen coordinates, given
 /// its size; an empty rect leaves it where Chromium made it, the top left corner of the primary
 /// display (GitHub #354). Asked on the main thread, before the window shows.
@@ -691,6 +701,9 @@ CRA_EXPORT __attribute__((objc_runtime_name("CraCEFRuntime"))) @interface CraEng
 /// Test hook: the next page context menu runs Chromium's command `name` (an IDC name, such as
 /// "IDC_VIEW_SOURCE") as if it had been picked, instead of showing. NO for an unknown name.
 + (BOOL)runNextPageMenuCommand:(NSString *)name;
+/// Test hook: the toast Chrome shows over a page host window (its "Image copied", #2058): "none", or
+/// "showing <n>" with its ToastId number.
++ (NSString *)chromeToastState;
 /// Where a page's download is saved (GitHub #190): the handler gets the browser's profile folder
 /// (nil for Default and off the record) and the file name Chromium suggests, and calls `completion`
 /// on the main thread with the full path to save to, or nil to cancel the download (a save panel
@@ -825,6 +838,14 @@ CRA_EXPORT __attribute__((objc_runtime_name("CraCEFRuntime"))) @interface CraEng
 /// Arc's command bar Delete Suggestion does (GitHub #779). NO when the profile hasn't loaded or `url` isn't an
 /// address; this doesn't load the profile.
 + (BOOL)deleteHistoryURL:(NSString *)url profilePath:(nullable NSString *)profilePath;
+/// Cra's sidebar in the profile's Chrome bookmarks (nil profilePath is Default; SidebarBookmarks in CraCore), so
+/// chrome://bookmarks lists its spaces, folders and pinned tabs and its Export writes them: `folders` is
+/// SidebarBookmarks.plist's tree, kept in the profile's bookmarks bar ahead of bookmarks made in Chrome, which stay as
+/// they are. A profile that hasn't loaded takes it when it loads; this doesn't load one. Only the Chromium engine.
++ (void)setSidebarBookmarks:(NSArray<NSDictionary<NSString *, id> *> *)folders profilePath:(nullable NSString *)profilePath;
+/// The profile's bookmarks bar for cra://debug, a line a bookmark ("<indent><title> <url>", "<title>/" for a folder,
+/// " *" after one that is Cra's); nil while the profile or its bookmarks haven't loaded. Only the Chromium engine.
++ (nullable NSString *)sidebarBookmarksOutlineForProfile:(nullable NSString *)profilePath;
 /// Brings another browser's whole history into the profile's Chromium history (nil profilePath is Default), as Arc's
 /// import fills its profiles' history (GitHub #1726, #1761): the rows `query` reads from the SQLite file at `database`
 /// (url, title, visit_count, typed_count, last_visit_time in Chromium's microseconds since 1601), a batch per turn of

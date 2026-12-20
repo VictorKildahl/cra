@@ -222,10 +222,11 @@ struct DesktopFilterListsTests {
         #expect(hiding.css(host: "www.20min.ch") == selector + "{display:none!important}")
         #expect(hiding.css(host: "reader.20min.ch").isEmpty)
         #expect(hiding.css(host: "other.ch").isEmpty)
-        // Copies written by older Cra say an older format (1 up to 0.1.58, 3 until scriptlets came, #845): they
-        // read as having no network source, so the next launch fetches them again and newly kept rules arrive.
-        #expect(list.text.contains("# network-format: 4"))
-        let previous = list.text.replacingOccurrences(of: "# network-format: 4", with: "# network-format: 3")
+        // Copies written by older Cra say an older format (1 up to 0.1.58, 3 until scriptlets came, #845, 4 until
+        // `$popup` rules were kept): they read as having no network source, so the next launch fetches them again and
+        // newly kept rules arrive.
+        #expect(list.text.contains("# network-format: 5"))
+        let previous = list.text.replacingOccurrences(of: "# network-format: 5", with: "# network-format: 4")
         #expect(CachedBlocklist(text: previous)?.hasNetworkSource == false)
     }
 

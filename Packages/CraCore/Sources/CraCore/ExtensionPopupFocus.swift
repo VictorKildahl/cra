@@ -78,4 +78,12 @@ public enum ExtensionPopupFocus {
     public static func closes(whileModalDialogUp modal: Bool) -> Bool {
         !modal
     }
+
+    /// Whether a press in `window` does nothing but close the popup, as in Arc (#2130): there the press on the window
+    /// behind takes the keys back and closes the popup on the way down, and goes no further (no tab selected, no
+    /// button pressed, no link followed). Cra closed the popup and passed the press on, so it also picked the tab under
+    /// it. A press the popup keeps, or one under its page's dialog (which leaves the popup open), is the window's own.
+    public static func pressOnlyCloses(in window: Window, modalDialogUp: Bool) -> Bool {
+        !keepsPopup(for: window) && closes(whileModalDialogUp: modalDialogUp)
+    }
 }

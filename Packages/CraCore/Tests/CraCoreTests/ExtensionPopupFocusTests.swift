@@ -74,4 +74,17 @@ struct ExtensionPopupFocusTests {
         a.sheetParent = b
         #expect(ExtensionPopupFocus.sheetChain(from: a, sheetParent: { $0.sheetParent }).count == 2)
     }
+
+    /// A press in Cra's window behind the popup only closes it, as in Arc (#2130): Cra closed it and passed the press
+    /// on, so the tab under the pointer was picked too. The popup's own windows, its DevTools and its page's dialogs
+    /// keep their presses, and so does every window while the page's alert is up (the popup stays then).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2130"))
+    func aPressBehindThePopupOnlyClosesIt() {
+        #expect(ExtensionPopupFocus.pressOnlyCloses(in: .init(classBundle: "dk.kildahl.cra"), modalDialogUp: false))
+        #expect(ExtensionPopupFocus.pressOnlyCloses(in: .init(classBundle: "org.chromium.Chromium.framework"), modalDialogUp: false))
+        #expect(!ExtensionPopupFocus.pressOnlyCloses(in: .init(isPopup: true), modalDialogUp: false))
+        #expect(!ExtensionPopupFocus.pressOnlyCloses(in: .init(isChildOfPopup: true), modalDialogUp: false))
+        #expect(!ExtensionPopupFocus.pressOnlyCloses(in: .init(title: "DevTools - chrome-extension://x/popup.html"), modalDialogUp: false))
+        #expect(!ExtensionPopupFocus.pressOnlyCloses(in: .init(classBundle: "dk.kildahl.cra"), modalDialogUp: true))
+    }
 }

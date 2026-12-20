@@ -1,0 +1,22 @@
+# promise: #1750
+# Exercise the actual glyph animations on press, including the overshoot of the reload arrow.
+budget rss=900 stalls50=30
+pace 0.5
+env CRA_TEST_REDUCE=off
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "disabledDefaultDeveloperHosts": ["127.0.0.1"]}
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href='${PAGE}?n=two'","userGesture":true}
+wait 1.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href='${PAGE}?n=three'","userGesture":true}
+wait 1.5
+cra://debug?buttonPress=back&motion=1
+expect-log button motion back: slideSpring=true turnPastRest=false crossfade=false$
+wait 1
+cra://debug?buttonPress=forward&motion=1
+expect-log button motion forward: slideSpring=true turnPastRest=false crossfade=false$
+wait 1
+cra://debug?buttonPress=reload&motion=1
+expect-log button motion reload: slideSpring=false turnPastRest=true crossfade=false$
+wait 1

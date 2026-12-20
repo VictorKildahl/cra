@@ -37,6 +37,44 @@ final class ClosureButton: NSButton {
     @objc private func fire() { onPress() }
 }
 
+/// The shadow of a MaterialCardView drawn in the browser window, with none under the card (CardShadow).
+final class CardShadowLayer: CALayer {
+    private let around = CAShapeLayer()
+
+    override init() {
+        super.init()
+        shadowColor = NSColor.black.cgColor
+        shadowRadius = CardShadow.radius
+        shadowOffset = CGSize(width: 0, height: -CardShadow.drop)
+        shadowOpacity = 0
+        around.fillRule = .evenOdd
+        mask = around
+    }
+
+    override init(layer: Any) { super.init(layer: layer) }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// It follows its card at once, as the card moves.
+    override func action(forKey event: String) -> CAAction? { nil }
+
+    var shows: Bool {
+        get { shadowOpacity > 0 }
+        set { shadowOpacity = newValue ? CardShadow.opacity : 0 }
+    }
+
+    func fit(_ card: CGRect, cornerRadius: CGFloat) {
+        frame = card
+        shadowPath = CGPath(roundedRect: bounds, cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil)
+        around.frame = bounds
+        around.path = CardShadow.mask(card: bounds, cornerRadius: cornerRadius)
+    }
+
+    /// For `cra://debug?findBarLook=`: whether any of it shows under the card's middle.
+    var liesUnderCard: Bool {
+        shows && around.path?.contains(CGPoint(x: bounds.midX, y: bounds.midY), using: .evenOdd) != false
+    }
+}
+
 /// SwiftUI's `.background(.regularMaterial, in: RoundedRectangle(cornerRadius:))` with the
 /// hairline `.strokeBorder(Color.primary.opacity(0.1))` most of Cra's floating bits wear.
 final class MaterialCardView: NSVisualEffectView {

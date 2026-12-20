@@ -21,6 +21,8 @@ final class LittleShellView: NSView {
     var showsChevron: () -> Bool = { true }
     /// The puzzle piece is shown: the page's profile has an extension (#1157).
     var showsPuzzle: () -> Bool = { false }
+    /// Whether the strip shows its Back arrow (`LittleNavButtons`: only with a page behind), which moves the pill.
+    var showsBack: () -> Bool = { false }
     /// While the window grows open, lay out for this (final) size anchored top-left.
     var frozenSize: NSSize? { didSet { needsLayout = true } }
     /// Arc's Peek card: its own 32 pt bar, the page edge to edge, 8 pt corners all round.
@@ -190,18 +192,21 @@ final class LittleShellView: NSView {
         onPointer?(p)
     }
 
-    /// Mirrors LittleToolbarView's layout (pill from x 83, 10pt gap, button, 7pt margin).
+    /// Mirrors LittleToolbarView's layout (Back while it shows, the pill after it, 10pt gap, button, 7pt margin).
     private func hoverTarget(x: CGFloat, y: CGFloat) -> LittleHover {
         guard y >= 8, y <= 8 + LittleMetrics.controlHeight else { return .none }
         let w = bounds.width
         let buttonLeft = w - LittleMetrics.rightMargin - openButtonWidth()
         let pillRight = buttonLeft - LittleMetrics.pillGap
-        if x >= LittleMetrics.pillLeft, x < pillRight {
+        let showsBack = showsBack()
+        if LittleNavButtons.isOnBack(x, showsBack: showsBack) { return .back }
+        let pillLeft = LittleNavButtons.pillLeft(showsBack: showsBack)
+        if x >= pillLeft, x < pillRight {
             if showsPuzzle(), abs(x - (pillRight - 46)) <= 13 { return .puzzle }
             if abs(x - (pillRight - 15)) <= 13 { return .link }
             // The profile indicator at the pill's left, where the magnifier would be (#1157).
             let chipW = profileChipWidth()
-            let chipLeft = LittleMetrics.pillLeft + LittleMetrics.profileChipLeading
+            let chipLeft = pillLeft + LittleMetrics.profileChipLeading
             if chipW > 0, x >= chipLeft, x < chipLeft + chipW { return .profile }
             return .pill
         }
@@ -285,6 +290,9 @@ final class LittleShellView: NSView {
         onPageFrame?(convert(page.frame, to: nil))
     }
 
+    /// A press on a Peek's card in the browser window doesn't drag that window (PeekInWindow.swift).
+    override var mouseDownCanMoveWindow: Bool { !isPeek && super.mouseDownCanMoveWindow }
+
     /// The page's bottom corners follow the window's, just inside its rim.
     var pageCornerRadius: CGFloat {
         if isPeek { return PeekLayout.cornerRadius }
@@ -365,12 +373,102 @@ final class LittleWindow: NSPanel {
     /// A Peek is borderless (Arc's card has no title bar) but still takes the keyboard, unless it
     /// waits on its tab out of sight (#242).
     var isParked = false
+
+    // MARK: Drawn in the browser window (PeekInWindow.swift, CRA_FLAGS=sidebar=window)
+
+    /// The Peek's card in the browser window, and that window; nil for a window of its own. With them this window is never
+    /// ordered in, and answers for the browser window below.
+    private(set) var host: PeekInWindowHost?
+    private(set) weak var browserWindow: NSWindow?
+
+    func draw(in window: NSWindow) {
+        guard host == nil, let content = super.contentView else { return }
+        super.contentView = NSView()
+        let h = PeekInWindowHost(content, level: .card, panel: self)
+        h.alphaValue = alphaValue
+        browserWindow = window
+        host = h
+    }
+
+    override var contentView: NSView? {
+        get { host?.content ?? super.contentView }
+        set { super.contentView = newValue }
+    }
+    override var isVisible: Bool { host.map { $0.superview != nil && browserWindow?.isVisible == true } ?? super.isVisible }
+    override var parent: NSWindow? {
+        get { host.map { $0.superview == nil ? nil : browserWindow } ?? super.parent }
+        set { super.parent = newValue }
+    }
+    override var childWindows: [NSWindow]? {
+        guard host != nil else { return super.childWindows }
+        return browserWindow?.childWindows?.filter { PeekChildWindows.owner(of: $0) === self }
+    }
+    override func addChildWindow(_ child: NSWindow, ordered place: NSWindow.OrderingMode) {
+        guard host != nil else { super.addChildWindow(child, ordered: place); return }
+        browserWindow?.addChildWindow(child, ordered: place)
+        PeekChildWindows.set(self, for: child)
+    }
+    override func removeChildWindow(_ child: NSWindow) {
+        guard host != nil else { super.removeChildWindow(child); return }
+        browserWindow?.removeChildWindow(child)
+        PeekChildWindows.set(nil, for: child)
+    }
+    override func convertToScreen(_ rect: NSRect) -> NSRect { host == nil ? super.convertToScreen(rect) : browserWindow?.convertToScreen(rect) ?? rect }
+    override func convertFromScreen(_ rect: NSRect) -> NSRect { host == nil ? super.convertFromScreen(rect) : browserWindow?.convertFromScreen(rect) ?? rect }
+    override func convertPoint(toScreen point: NSPoint) -> NSPoint { host == nil ? super.convertPoint(toScreen: point) : browserWindow?.convertPoint(toScreen: point) ?? point }
+    override func convertPoint(fromScreen point: NSPoint) -> NSPoint { host == nil ? super.convertPoint(fromScreen: point) : browserWindow?.convertPoint(fromScreen: point) ?? point }
+    override var isOnActiveSpace: Bool { host == nil ? super.isOnActiveSpace : browserWindow?.isOnActiveSpace ?? false }
+    override var screen: NSScreen? { host == nil ? super.screen : browserWindow?.screen }
+    override var backingScaleFactor: CGFloat { host == nil ? super.backingScaleFactor : browserWindow?.backingScaleFactor ?? 2 }
+    override var occlusionState: NSWindow.OcclusionState { host == nil ? super.occlusionState : browserWindow?.occlusionState ?? [] }
+    override var isKeyWindow: Bool { host == nil ? super.isKeyWindow : browserWindow?.isKeyWindow == true && holdsFirstResponder }
+    override var firstResponder: NSResponder? { host == nil ? super.firstResponder : holdsFirstResponder ? browserWindow?.firstResponder : nil }
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        guard let host else { return super.makeFirstResponder(responder) }
+        return browserWindow?.makeFirstResponder(responder ?? host) ?? false
+    }
+    override func beginSheet(_ sheet: NSWindow, completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {
+        guard host != nil, let browserWindow else { super.beginSheet(sheet, completionHandler: handler); return }
+        browserWindow.beginSheet(sheet, completionHandler: handler)
+    }
+    override var attachedSheet: NSWindow? { host == nil ? super.attachedSheet : browserWindow?.attachedSheet }
+
+    private var holdsFirstResponder: Bool {
+        guard let host, let view = browserWindow?.firstResponder as? NSView else { return false }
+        // Its find bar, in the card too, has keys of its own, as the bar's panel does.
+        return view.isDescendant(of: host) && PeekInWindowHost.around(view) === host
+    }
+    /// The card has the browser window's keys until its page takes them.
+    private func takeKeysInWindow() {
+        guard let host, !isParked, !holdsFirstResponder else { return }
+        browserWindow?.makeFirstResponder(host)
+    }
+    override func makeKey() {
+        guard host != nil else { super.makeKey(); return }
+        guard canBecomeKey else { return }
+        browserWindow?.makeKey()
+        takeKeysInWindow()
+    }
+    override func orderFront(_ sender: Any?) {
+        guard let host, let browserWindow else { super.orderFront(sender); return }
+        host.attach(to: browserWindow)
+    }
+    override func orderFrontRegardless() {
+        guard let host, let browserWindow else { super.orderFrontRegardless(); return }
+        host.attach(to: browserWindow)
+    }
+    override func orderOut(_ sender: Any?) {
+        guard let host else { super.orderOut(sender); return }
+        host.removeFromSuperview()
+    }
+
     override var canBecomeKey: Bool { !isParked && !CraWindow.stayBehindWhileComingForward }
     /// A Peek's card casts its shadow from the dim panel behind it (#2005): told when the card moves, shows or hides.
     var onCardChange: (() -> Void)?
-    override var alphaValue: CGFloat { didSet { onCardChange?() } }
+    override var alphaValue: CGFloat { didSet { host?.alphaValue = alphaValue; onCardChange?() } }
     override func setFrame(_ frameRect: NSRect, display flag: Bool) {
         super.setFrame(frameRect, display: flag)
+        host?.follow()
         onCardChange?()
     }
     /// A panel never becomes main; a titled window did, and the browser window's active look
@@ -454,6 +552,13 @@ final class LittleWindow: NSPanel {
     }
 
     override func makeKeyAndOrderFront(_ sender: Any?) {
+        if let host, let browserWindow {
+            host.attach(to: browserWindow)
+            guard canBecomeKey else { return }
+            browserWindow.makeKeyAndOrderFront(sender)
+            takeKeysInWindow()
+            return
+        }
         super.makeKeyAndOrderFront(sender)
         positionTrafficLights()
     }
@@ -613,17 +718,21 @@ final class LittleHandoffBannerView: NSView {
     static let height: CGFloat = 34
     private let label = NSTextField(labelWithString: "")
     private let returnButton = NSButton(title: "Return to Agent", target: nil, action: nil)
+    private let bottomHairline = NSView()
+    private var lastPresentation: MCPHandoffBanner.Presentation?
+    private var reduceTransparencyObserver: NSObjectProtocol?
     var onReturn: (() -> Void)?
 
-    init(agentName: String, reason: String?) {
+    var displayedText: String { label.stringValue }
+    var buttonTitle: String { returnButton.title }
+    var isButtonVisible: Bool { !returnButton.isHidden }
+
+    init(presentation: MCPHandoffBanner.Presentation) {
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.backgroundColor = NSColor(srgbRed: 0.22, green: 0.16, blue: 0.08, alpha: 0.96).cgColor
-        let suffix = reason.map { " (\($0))" } ?? ""
-        label.stringValue = "Controlled by \(agentName) earlier — not isolated for sensitive passwords\(suffix)"
-        label.font = .systemFont(ofSize: 11, weight: .medium)
-        label.textColor = NSColor(srgbRed: 0.99, green: 0.88, blue: 0.68, alpha: 1)
         label.lineBreakMode = .byTruncatingTail
+        label.usesSingleLineMode = true
+        label.cell?.truncatesLastVisibleLine = true
         label.maximumNumberOfLines = 1
         addSubview(label)
 
@@ -633,19 +742,143 @@ final class LittleHandoffBannerView: NSView {
         returnButton.target = self
         returnButton.action = #selector(returnPressed)
         addSubview(returnButton)
+
+        bottomHairline.wantsLayer = true
+        addSubview(bottomHairline)
+
+        reduceTransparencyObserver = NotificationCenter.default.addObserver(
+            forName: ReduceTransparency.changed,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyColors() }
+        }
+        configure(with: presentation)
+    }
+
+    deinit {
+        if let reduceTransparencyObserver {
+            NotificationCenter.default.removeObserver(reduceTransparencyObserver)
+        }
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    func configure(with presentation: MCPHandoffBanner.Presentation) {
+        guard presentation != lastPresentation else { return }
+        lastPresentation = presentation
+        toolTip = presentation.bannerToolTip
+        returnButton.isHidden = !presentation.buttonVisible
+        returnButton.isEnabled = presentation.buttonVisible
+        returnButton.title = presentation.buttonTitle ?? ""
+        returnButton.toolTip = presentation.buttonToolTip
+        returnButton.bezelColor = presentation.buttonProminent ? .controlAccentColor : nil
+        applyColors()
+        needsLayout = true
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        applyColors()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyColors()
+    }
+
+    private func applyColors() {
+        let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let reduceTransparency = ReduceTransparency.shared.isOn
+        let bg = dark
+            ? NSColor(srgbRed: 0.22, green: 0.16, blue: 0.08, alpha: reduceTransparency ? 1.0 : 0.96)
+            : NSColor(srgbRed: 0.99, green: 0.95, blue: 0.86, alpha: reduceTransparency ? 1.0 : 0.98)
+        let border = dark
+            ? NSColor(srgbRed: 0.45, green: 0.31, blue: 0.12, alpha: reduceTransparency ? 1.0 : 0.90)
+            : NSColor(srgbRed: 0.90, green: 0.76, blue: 0.48, alpha: reduceTransparency ? 1.0 : 0.95)
+        let fg = dark
+            ? NSColor(srgbRed: 0.99, green: 0.88, blue: 0.68, alpha: 1.0)
+            : NSColor(srgbRed: 0.41, green: 0.26, blue: 0.03, alpha: 1.0)
+        let originFg = dark
+            ? NSColor.white
+            : NSColor(srgbRed: 0.22, green: 0.13, blue: 0.01, alpha: 1.0)
+        let reasonFg = fg.withAlphaComponent(dark ? 0.78 : 0.82)
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer?.backgroundColor = bg.cgColor
+        bottomHairline.layer?.backgroundColor = border.cgColor
+        CATransaction.commit()
+
+        if let presentation = lastPresentation {
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.lineBreakMode = .byTruncatingTail
+            let text = NSMutableAttributedString(
+                string: presentation.origin,
+                attributes: [
+                    .font: NSFont.systemFont(ofSize: 11.5, weight: .bold),
+                    .foregroundColor: originFg,
+                    .paragraphStyle: paragraph,
+                ]
+            )
+            text.append(NSAttributedString(
+                string: presentation.warningText,
+                attributes: [
+                    .font: NSFont.systemFont(ofSize: 11, weight: .medium),
+                    .foregroundColor: fg,
+                    .paragraphStyle: paragraph,
+                ]
+            ))
+            if let quotedReason = presentation.quotedReason {
+                text.append(NSAttributedString(
+                    string: quotedReason,
+                    attributes: [
+                        .font: NSFont.systemFont(ofSize: 11, weight: .regular),
+                        .foregroundColor: reasonFg,
+                        .paragraphStyle: paragraph,
+                    ]
+                ))
+            }
+            label.attributedStringValue = text
+            if presentation.buttonVisible {
+                if presentation.buttonProminent {
+                    returnButton.font = .systemFont(ofSize: 11, weight: .semibold)
+                    returnButton.title = presentation.buttonTitle ?? "Return to Agent"
+                } else {
+                    returnButton.attributedTitle = NSAttributedString(
+                        string: presentation.buttonTitle ?? "Return (Not Waiting)",
+                        attributes: [
+                            .font: NSFont.systemFont(ofSize: 11, weight: .medium),
+                            .foregroundColor: NSColor.secondaryLabelColor,
+                        ]
+                    )
+                }
+            }
+        }
+    }
 
     @objc private func returnPressed() { onReturn?() }
 
     override func layout() {
         super.layout()
-        returnButton.sizeToFit()
-        let btnW = max(106, ceil(returnButton.frame.width))
-        let btnH = returnButton.frame.height
-        returnButton.frame = NSRect(x: max(8, bounds.width - btnW - 8), y: (bounds.height - btnH) / 2, width: btnW, height: btnH)
-        let labelW = max(0, returnButton.frame.minX - 16)
-        label.frame = NSRect(x: 10, y: (bounds.height - 15) / 2, width: labelW, height: 15)
+        let scale = max(1, window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2)
+        func px(_ value: CGFloat) -> CGFloat { (value * scale).rounded() / scale }
+
+        bottomHairline.frame = NSRect(x: 0, y: 0, width: bounds.width, height: 1 / scale)
+        let labelX = px(10)
+        let labelH = px(16)
+        let labelY = px((bounds.height - labelH) / 2)
+        if returnButton.isHidden {
+            label.frame = NSRect(x: labelX, y: labelY, width: max(0, bounds.width - px(20)), height: labelH)
+        } else {
+            returnButton.sizeToFit()
+            let btnW = ceil(max(106, returnButton.frame.width))
+            let btnH = ceil(returnButton.frame.height)
+            let btnX = px(max(8, bounds.width - btnW - 8))
+            let btnY = px((bounds.height - btnH) / 2)
+            returnButton.frame = NSRect(x: btnX, y: btnY, width: btnW, height: btnH)
+            let labelW = max(0, btnX - labelX - px(8))
+            label.frame = NSRect(x: labelX, y: labelY, width: labelW, height: labelH)
+        }
     }
 }

@@ -36,8 +36,8 @@ enum ContainerLinkOpen {
             // The list may have changed while the question was up.
             let container = parsed.existing(in: store.tabContainers)
                 ?? store.addContainer(name: parsed.name, color: parsed.colorForNew(among: store.tabContainers))
-            // In a space on Default: a space on a profile has no containers (Discussion #1749).
-            let (normal, space) = app.useContainerSpace()
+            // In a space on the container's profile (#2012); a new one is Default's, as Firefox's are.
+            let (normal, space) = app.useContainerSpace(containerProfile: container.profileID)
             _ = store.createTab(url: parsed.url, in: space, select: true, window: normal.windowID, container: container.id)
             normal.showWindow(nil)
             CraLog.note("container link: opened \(site) in \(container.name) (\(container.color.rawValue)), \(store.tabContainers.count) containers")

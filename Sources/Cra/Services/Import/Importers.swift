@@ -16,6 +16,8 @@ struct ImportedItem {
     var faviconPath: String?
     /// A live folder's source and filter (Arc's GitHub live folder, #215): it keeps refreshing.
     var liveFolder: LiveFolderData?
+    /// An imported folder's custom icon (Arc: `data.list.customInfo.iconType`).
+    var folderIconPick: FolderIconPick? = nil
     /// The live item a tab in a live folder stands for (Arc: `liveItemID.url`).
     var liveItemURL: String?
     /// The source's list a favorite came from, when it isn't its space's (Arc: the Top Apps
@@ -309,9 +311,11 @@ enum ArcImporter {
                                     faviconPath: faviconFile(forItemID: id), liveItemURL: tagged(tab["liveItemID"], "url"))
             }
             if let list = dataDict["list"] as? [String: Any] {
+                let iconType = (list["customInfo"] as? [String: Any])?["iconType"] as? [String: Any]
+                let folderIcon = FolderIconPick.fromArcIconType(iconType, symbolExists: { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil })
                 return ImportedItem(customTitle: custom, pageTitle: custom ?? "Folder", url: nil, isFolder: true,
                                     children: childIDs.compactMap(convert), createdAt: created,
-                                    liveFolder: liveFolder(list["automaticLiveFolderData"]))
+                                    liveFolder: liveFolder(list["automaticLiveFolderData"]), folderIconPick: folderIcon)
             }
             if dataDict["splitView"] != nil || dataDict["tabGroup"] != nil {
                 // A split view comes over as a split of its panes (#979); with one pane left it is that
@@ -737,6 +741,9 @@ extension SidebarStore {
                         folder = createFolder(named: name, in: parent, open: false)
                         result.folders += 1
                     }
+                    if let pick = it.folderIconPick, self.items[folder.id]?.folderIconPick == nil {
+                        self.items[folder.id]?.folderIconPick = pick
+                    }
                     insert(it.children, into: folder.id, skip: existingURLs(under: folder.id), pinned: pinned)
                 } else if let url = it.url, !skip.contains(url) {
                     skip.insert(url)
@@ -896,7 +903,6 @@ extension SidebarStore {
             defer {
                 // Then the whole history, for the profiles' Chromium history (#1726): after `done`, so nothing about the
                 // import waits for it, a file per source profile that the engine takes in on its history thread.
-                defer { DispatchQueue.main.async { Self.wholeHistory.copying -= 1 } }
                 let folder = AppPaths.file(WholeHistoryImport.folder)
                 try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 var copied = 0
@@ -909,7 +915,12 @@ extension SidebarStore {
                     let job = WholeHistoryImport.Job(profile: first.profile)
                     if kind.copyOwnHistory(dataDir: userData, to: folder.appendingPathComponent(job.fileName)) { copied += 1 }
                 }
-                if copied > 0 { DispatchQueue.main.async { [weak self] in self?.takeWholeHistory() } }
+                // Done copying before the engine is handed a file, in the same block: a launch's clean-up between the two
+                // took the next half-written copy for one still being written and left it.
+                DispatchQueue.main.async { [weak self] in
+                    Self.wholeHistory.copying -= 1
+                    if copied > 0 { self?.takeWholeHistory() }
+                }
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }

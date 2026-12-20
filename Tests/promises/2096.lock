@@ -1,0 +1,16 @@
+#2096  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupTests.swift::aGroupShowsInItsFirstTabsPlaceWithTheExtensionsNameAndColor  07f9528fb338
+#2096  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupTests.swift::aGroupThePersonRemovedIsNotMadeAgain  b9c3a76580af
+#2096  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupTests.swift::aGroupWhosePagesClosedInCraStaysAsThePersons  721e42e88c2d
+#2096  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupTests.swift::aLaterTabOfAnotherSpaceOrPinnedStaysWhereItIs  033ef677d098
+#2096  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupTests.swift::aMadeGroupIsLinkedInMemory  b44676718ab6
+#2096  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupTests.swift::aSpaceThatTakesNoGroupsShowsNone  681eb90bc7d6
+#2096  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupTests.swift::aTabInAGroupGetsTheGroupInItsPlace  5e57166305e2
+#2096  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupTests.swift::aTabTheExtensionUngroupsGoesOutRightAfterTheGroup  34e7141a85a0
+#2096  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupTests.swift::aTabThePersonDraggedOutIsNotPutBack  f27f6c3cbfdc
+#2096  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupTests.swift::anUntitledGroupIsGroupNAndItsColorIsDias  be18f584acc9
+#2096  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupTests.swift::onlyTheFirstTabsTodayJoins  f31d4b8b80c4
+#2096  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupTests.swift::theExtensionsNameAndColorApplyUntilThePersonChangesThem  4ce71d144d04
+#2096  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupTests.swift::ungroupingEveryTabRemovesTheGroup  fb44aa144470
+#2096  Packages/CraCore/Tests/CraCoreTests/EngineTabGroupTests.swift::withCardsOffNothingShows  97ffe2c311ce
+#2096  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::chromiumsNineColorsMapOntoDiasEight  2139828ee991
+#2096  Tests/Scenarios/tab-group-from-extension.scenario  5131fef314ad

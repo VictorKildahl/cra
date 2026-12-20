@@ -174,4 +174,40 @@ public enum MCPInputPlan {
     public static func needsClearBeforeFill(existingValue: String) -> Bool {
         !existingValue.isEmpty
     }
+
+    /// Maximum horizontal or vertical shift (CSS px) tolerated before a pointer target counts as moved.
+    public static let moveTolerance: Double = 2
+    /// Total time budget (ms) for pre-press pointer settle when a target shifts during movement.
+    public static let moveSettleBudgetMs: Int = 300
+    /// Polling interval (ms) between consecutive target inspections during pre-press settle.
+    public static let moveSettlePollMs: Int = 45
+
+    public enum MoveSettleAction: Equatable, Sendable {
+        case settled(point: CGPoint, realign: Bool)
+        case retry(delayMs: Int)
+        case fail
+    }
+
+    public static func withinMoveTolerance(_ a: CGPoint, _ b: CGPoint) -> Bool {
+        a.x.isFinite && a.y.isFinite && b.x.isFinite && b.y.isFinite
+            && abs(a.x - b.x) < moveTolerance && abs(a.y - b.y) < moveTolerance
+    }
+
+    /// Decides whether `move()` accepts the observed target position, waits to sample again, or fails.
+    /// On the first sample (`previous == end`), a stationary target settles immediately with zero extra delay.
+    public static func moveSettleStep(aimedAt end: CGPoint, previous: CGPoint, observed: CGPoint,
+                                      elapsedMs: Int, allowRetry: Bool) -> MoveSettleAction {
+        guard end.x.isFinite, end.y.isFinite,
+              previous.x.isFinite, previous.y.isFinite,
+              observed.x.isFinite, observed.y.isFinite else {
+            return .fail
+        }
+        if withinMoveTolerance(observed, previous) {
+            return .settled(point: observed, realign: !withinMoveTolerance(observed, end))
+        }
+        guard allowRetry else { return .fail }
+        let remaining = moveSettleBudgetMs - max(0, elapsedMs)
+        guard remaining > 0 else { return .fail }
+        return .retry(delayMs: min(moveSettlePollMs, remaining))
+    }
 }

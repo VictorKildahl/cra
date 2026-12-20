@@ -1,8 +1,8 @@
 #600   Packages/CraCore/Tests/CraCoreTests/SidebarModelTests.swift::splitIcon  05a9196e97d2
 #600   Tests/Scenarios/favorite-duplicate.scenario  5df8702e3c36
-#600   Tests/Scenarios/pinned-url-rows.scenario  41076d8a9946
+#600   Tests/Scenarios/pinned-url-rows.scenario  2e3eef090559
 #600   Tests/Scenarios/split-menu-arc.scenario  10935539dd24
-#600   Tests/Scenarios/tab-menu-arc.scenario  764d9e7b9ada
+#600   Tests/Scenarios/tab-menu-arc.scenario  0495846a193c
 #600   Tests/StoreTests.swift::archiveTabsAboveAndOthers  ba0f7add3191
 #600   Tests/StoreTests.swift::duplicateFavoritesAndSplits  63a22561dc03
 #600   Tests/StoreTests.swift::splitIconAndReset  e6b28707383e

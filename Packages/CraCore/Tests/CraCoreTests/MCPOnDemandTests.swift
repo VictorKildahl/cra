@@ -59,6 +59,31 @@ struct MCPOnDemandTests {
         #expect(result["isError"] as? Bool == true)
     }
 
+    @Test func failedCallAttachesStructuredError() throws {
+        let call = line(["jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": ["name": "tabs_list"]])
+        let data = try #require(MCPOnDemand.failedCall(call, message: "Cra didn't open."))
+        let answer = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let result = try #require(answer["result"] as? [String: Any])
+        let structured = try #require(result["structuredContent"] as? [String: Any])
+        #expect((structured["error"] as? [String: String]) == ["code": "failed"])
+    }
+
+    @Test func disabledToolsCapabilityIsAnsweredWithoutCra() throws {
+        let bridge = MCPOnDemand(disabledTools: ["page_evaluate", "history_search"])
+        let initWithDisabled: [String: Any] = ["jsonrpc": "2.0", "id": 0, "method": "initialize", "params": [
+            "protocolVersion": "2025-06-18",
+            "capabilities": ["experimental": ["cra.disabledTools": [:] as [String: Any]]],
+            "clientInfo": ["name": "claude-code", "version": "2.1.332"]]]
+        let hello = try reply(bridge.receive(line(initWithDisabled)))
+        let caps = try #require((hello["result"] as? [String: Any])?["capabilities"] as? [String: Any])
+        let exp = try #require(caps["experimental"] as? [String: Any])
+        let advertised = try #require(exp["cra.disabledTools"] as? [String: [[String: String]]])
+        #expect(advertised["tools"] == [
+            ["name": "history_search", "setting": "allowsHistory"],
+            ["name": "page_evaluate", "setting": "allowsScripts"],
+        ])
+    }
+
     /// tools/list leaves out what that Cra's mcp.json turns off, and turns off by default what it does with none.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1570")) func turnedOffToolsFollowTheSettingsFile() {
         #expect(MCPOnDemand.disabledTools(settings: nil) == ["page_evaluate", "page_mock", "browser_headers", "history_search"])

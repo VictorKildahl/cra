@@ -41,6 +41,31 @@ struct WindowOpacityTests {
     func aSwipeIsNot() {
         #expect(!WindowOpacity.opaque(backdrop: .solidInactive, swiping: true, hasSolidBackground: true))
     }
+
+    /// Nothing is behind a full-screen window: its sidebar draws the desktop tint, under the glass (Translucent sidebar)
+    /// and under a one-colour theme alike. See-through, it made a sidebar drag hold the Mac with a beachball, as the
+    /// window server hit-tested its pixels one by one.
+    @Test
+    func aFullScreenWindowIsOpaque() {
+        let glass = SidebarGlass.backdrop(dark: true, fullscreen: true, reduceTransparency: false, tintAvailable: true)
+        #expect(glass.source == .desktopTint)
+        #expect(WindowOpacity.opaque(backdrop: glass, swiping: false, hasSolidBackground: false, fullScreen: true))
+        let oneColour = SidebarBackdrop.resolve(
+            solid: true, active: true, fullscreen: true, reduceTransparency: false, tintAvailable: true,
+            vibrant: .init(dim: 0.5, liftTop: 0.2, liftBottom: 0.2, dimInactive: 1, liftInactive: 0.8))
+        #expect(oneColour.source == .desktopTint)
+        #expect(WindowOpacity.opaque(backdrop: oneColour, swiping: false, hasSolidBackground: false, fullScreen: true))
+        // The material path (no CABackdropLayer) draws no backdrop of its own.
+        #expect(WindowOpacity.opaque(backdrop: nil, swiping: false, hasSolidBackground: false, fullScreen: true))
+    }
+
+    /// In a window the glass shows the desktop behind it, so the window stays see-through.
+    @Test
+    func aWindowedGlassStaysSeeThrough() {
+        let glass = SidebarGlass.backdrop(dark: true, fullscreen: false, reduceTransparency: false, tintAvailable: true)
+        #expect(glass.source == .blur)
+        #expect(!WindowOpacity.opaque(backdrop: glass, swiping: false, hasSolidBackground: false, fullScreen: false))
+    }
 }
 
 /// A see-through window's shadow is drawn once, under it, not redrawn by macOS on every change on screen (#1068).
