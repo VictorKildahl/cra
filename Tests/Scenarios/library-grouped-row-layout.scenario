@@ -1,0 +1,28 @@
+# Library row layout: date headings, the 56 pt card, the favicon and the download thumbnail.
+budget rss=750 stalls50=15
+port 41239
+cra://debug?windowSize=1100x580
+cra://open?url=${PAGE}?n=keep
+expect-log n=keep HTTP
+cra://open?url=${ORIGIN}/blue-mark.html
+expect-log GET /icon-blue\.png HTTP
+cra://action/closeTab
+cra://action/showArchive
+cra://debug?libraryShown=layout
+expect-log library shown layout: archive$
+wait 1
+cra://debug?hoverPointer=650,250
+snapshot LibraryTable library-grouped-row-layout
+
+cra://action/openLibrary
+cra://open?url=file://${FIXTURES}/Pages/downloads.html
+expect-log loaded file:
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":36,"y":88,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":36,"y":88,"button":"left","clickCount":1}
+expect-log Download finished
+cra://action/viewDownloads
+cra://debug?libraryShown=download-layout
+expect-log library shown download-layout: downloads$
+wait 2
+cra://debug?hoverPointer=650,250
+snapshot LibraryTable library-download-row-layout

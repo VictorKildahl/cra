@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
 /// - Rail tiles 97×80 at x 8, 100 pt apart, the group centred vertically; what is on a tile and how it
 ///   looks is `LibraryRailTile` and `LibraryRailIcons` in CraCore (Arc 1.174's rules, from its code).
 /// - The list column: a 36 pt search field ("Search Archive…") from x 120 and a Filter button
-///   at the top, 10 pt from the window top; day headers ("Today", 13 pt semibold); rows 56 pt
+///   at the top, 10 pt from the window top; day headers ("Today", 12 pt semibold); rows 56 pt
 ///   apart with a 24 pt icon at x 130, the title at x 164 (14 pt) and the URL under it (12 pt).
 /// - A back arrow (32×32 at x 8, 8 pt above the bottom) leaves the Library; a gift button at x 73 on its row opens
 ///   "Share Arc with a friend", Cra's Share Cra with a Friend (LibraryRailTile.giftFrame).
@@ -819,12 +819,12 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         let fx: CGFloat = 44
         field.frame = NSRect(x: fx - SidebarText.inset, y: (36 - fh) / 2, width: max(0, searchBox.bounds.width - fx - 12) + 2 * SidebarText.inset, height: fh)
         // Arc leaves room between the search and the first item (Arc 1.172.1, 8 Nov 2026, 2x stills):
-        // 10.5 pt to a boost's card, 14 pt to a Media tile and 15 pt to an Easel; day headers have their own gap.
+        // 10.5 pt to a boost's card, 14 pt to a Media tile and 15 pt to an Easel; 10 pt before the grouped list.
         let gap: CGFloat
         switch rows.first {
         case .media?: gap = 14
         case .easels?: gap = 15
-        case .header?, nil: gap = 0
+        case nil: gap = 0
         default: gap = 10
         }
         var top: CGFloat = 46
@@ -1005,7 +1005,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
     }
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        if case .header = rows[row] { return 40 }
+        if case .header = rows[row] { return 27 }
         // The list's own width: the table may not have its width yet when this is first asked.
         if case .media = rows[row] {
             let m = MediaGridMetrics.self
@@ -1151,7 +1151,7 @@ private final class LibraryTable: NSTableView {
 }
 
 private final class LibraryHeaderCell: NSView {
-    private let label = NSTextField.sidebarLabel(size: 13, weight: .semibold)
+    private let label = NSTextField.sidebarLabel(size: 12, weight: .semibold)
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -1169,14 +1169,14 @@ private final class LibraryHeaderCell: NSView {
 
     override func layout() {
         super.layout()
-        // 11 pt in, 18 pt above, 6 pt below.
-        label.frame = NSRect(x: 11 - SidebarText.inset, y: 18, width: bounds.width - 11, height: 16)
+        // Arc 1.177 leaves 8 pt above the heading and 4 pt below its 15 pt line.
+        label.frame = NSRect(x: 11 - SidebarText.inset, y: 8, width: bounds.width - 11, height: 15)
     }
 }
 
-/// An archived tab (24 pt icon tile, title over URL) or a download (32 pt thumbnail, name over
-/// age): 52 pt tall inside 4 × 2 pt of padding, the space's hover fill under the pointer.
+/// A 56 pt card for a download or an archived tab, with a 24 pt slot for its artwork.
 private final class LibraryItemCell: NSView, NSDraggingSource {
+    private static let tileSide: CGFloat = 24
     private let card = FlippedView()
     private let tile = NSView()
     /// A running download's ring in the tile's place (#1172).
@@ -1204,7 +1204,7 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
     override init(frame: NSRect) {
         super.init(frame: frame)
         card.wantsLayer = true
-        card.layer?.cornerRadius = 10
+        card.layer?.cornerRadius = 12
         card.layer?.cornerCurve = .continuous
         addSubview(card)
         tile.wantsLayer = true
@@ -1260,7 +1260,7 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
         self.remove = remove
         let ink: NSColor = colors.isDark ? .white : .black
         tile.layer?.contents = nil
-        tile.layer?.backgroundColor = ink.withAlphaComponent(0.04).cgColor
+        tile.layer?.backgroundColor = image == nil ? ink.withAlphaComponent(0.04).cgColor : nil
         icon.isHidden = image == nil
         icon.image = image
         title.stringValue = e.item.displayTitle
@@ -1307,7 +1307,7 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
             tile.layer?.contents = nil
             tile.layer?.backgroundColor = nil
         } else if let image {
-            var rect = NSRect(x: 0, y: 0, width: 32, height: 32)
+            var rect = NSRect(x: 0, y: 0, width: Self.tileSide, height: Self.tileSide)
             let scale = window?.backingScaleFactor ?? 2
             tile.layer?.contents = image.cgImage(forProposedRect: &rect, context: nil, hints: [.ctm: AffineTransform(scale: scale)])
             tile.layer?.contentsScale = scale
@@ -1341,12 +1341,12 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
 
     override func layout() {
         super.layout()
-        card.frame = bounds.insetBy(dx: 4, dy: 2)
+        // Arc's card is 8 pt in from either edge. Cra's list starts 1 pt to the right of Arc's.
+        card.frame = bounds.insetBy(dx: 8, dy: 0).offsetBy(dx: -1, dy: 0)
         let h = card.bounds.height
-        // Archived: 24 pt tile 9 pt in; download: 32 pt thumbnail 5 pt in; the text 10 pt after.
-        let isDownload = isDownloadRow
-        let t: CGFloat = isDownload ? 32 : 24
-        let x: CGFloat = isDownload ? 5 : 9
+        // Both page types align their text 44 pt into the card, 10 pt after the artwork.
+        let t = Self.tileSide
+        let x: CGFloat = 10
         tile.frame = NSRect(x: x, y: (h - t) / 2, width: t, height: t)
         let b = progressBadge.side
         progressBadge.frame = NSRect(x: tile.frame.midX - b / 2, y: tile.frame.midY - b / 2, width: b, height: b)
@@ -1366,10 +1366,10 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
         // HStack(spacing: 10) ends in a Spacer, so the text stops 10 + 8 pt short of the edge.
         let end = showsButtons ? binButton.frame.minX - 4 : showsMore ? moreButton.frame.minX - 8 : card.bounds.width - 18
         let tx = x + t + 10, tw = max(0, end - tx)
-        // VStack(spacing: 1) of 17 + 15, centred.
-        let top = (h - 33) / 2
+        // Arc centres the 17 and 15 pt lines with 2 pt between them.
+        let top = (h - 34) / 2
         title.frame = NSRect(x: tx - SidebarText.inset, y: top, width: tw + 2 * SidebarText.inset, height: 17)
-        detail.frame = NSRect(x: tx - SidebarText.inset, y: top + 18, width: tw + 2 * SidebarText.inset, height: 15)
+        detail.frame = NSRect(x: tx - SidebarText.inset, y: top + 19, width: tw + 2 * SidebarText.inset, height: 15)
     }
 
     // MARK: Pointer
