@@ -10,7 +10,7 @@ cra://open?url=${PAGE}?n=share-menu
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1
 cra://debug?menuRows=Cra
-expect-log menu rows Cra: About Cra\|──\|Settings…\|Share Cra\|Set as Default Browser\|Clear Browsing Data…\|──\|Import from Arc or Dia…\|Connect an Agent…\|Check for Updates…\|──\|Hide Cra\|Hide Others\|Show All\|──\|Quit Cra$
+expect-log menu rows Cra: About Cra\|──\|Settings…\|Share Cra\|Set as Default Browser\|Clear Browsing Data…\|──\|Import from Arc or Dia…\|Connect an Agent…\|Check for Updates…\|Services\|──\|Hide Cra\|Hide Others\|Show All\|──\|Quit Cra$
 cra://debug?windowState=before
 expect-log window state before: main0 .* sheet=0
 cra://debug?menuPress=Cra/Share%20Cra

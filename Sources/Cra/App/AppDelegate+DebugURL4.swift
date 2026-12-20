@@ -523,6 +523,16 @@ extension AppDelegate {
             CraLog.note("menu rows \(dict["label"] ?? title): \(rows.joined(separator: "|"))")
             return true
         }
+        // servicesMenu=<label> (#2205): whether AppKit has Cra's Services menu (NSApp.servicesMenu), the menu macOS
+        // routes Services and Shortcuts-app keyboard shortcuts through, and whether it is the Cra menu's Services row.
+        if let label = dict["servicesMenu"] {
+            let services = NSApp.servicesMenu
+            let craMenu = NSApp.mainMenu?.items.first { $0.title == "Cra" }?.submenu
+            let row = craMenu?.items.first { $0.title == AppMenu.servicesTitle }
+            let same = row?.submenu != nil && row?.submenu === services
+            CraLog.note("services menu \(label): registered=\(services == nil ? 0 : 1) row=\(row == nil ? "none" : same ? "Services" : "other")")
+            return true
+        }
         // exportData=1: Settings ▸ Advanced ▸ Export Data's click (#1200). With CRA_TEST_EXPORT_DATA the file goes to
         // the data folder instead of the save panel.
         if dict["exportData"] != nil { SidebarExport.runDataExport(store, in: nil); return true }
