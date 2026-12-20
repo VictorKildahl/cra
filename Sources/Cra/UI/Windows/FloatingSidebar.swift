@@ -347,7 +347,10 @@ final class FloatingSidebarController {
     var isMonitoringPointer: Bool { !backgroundMonitors.isEmpty }
 
     /// The anchored sidebar was shown or hidden, or a page entered or left full screen.
-    func sidebarVisibilityChanged() { refreshPointerTracking() }
+    func sidebarVisibilityChanged() {
+        if waitingAtEdge && !sidebarHidden() { cancelEdgeWait() }
+        refreshPointerTracking()
+    }
 
     /// One look at the pointer now, moved or not: a ⌃Space reveal's hold has run out, and a still pointer over the
     /// page sends no event to look at (#1094).

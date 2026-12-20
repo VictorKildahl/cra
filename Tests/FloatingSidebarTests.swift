@@ -221,9 +221,11 @@ enum FloatingSidebarTests {
         hidden = true
         sidebar.sidebarVisibilityChanged()
         expect(sidebar.isPolling, "hiding the sidebar starts the pointer timer")
+        sidebar.pointerSample(at: CGPoint(x: sidebar.shell.bounds.minX + 2, y: sidebar.shell.bounds.midY))
+        expect(sidebar.debugDwellEnd != nil, "the strip is waiting for the pointer")
         hidden = false
         sidebar.sidebarVisibilityChanged()
-        expect(!sidebar.isPolling, "showing it again stops it")
+        expect(!sidebar.isPolling && sidebar.debugDwellEnd == nil && !sidebar.staged, "anchoring cancels the edge wait")
         inFrontEventsBringTheMoves(window: window, sidebar: sidebar, hide: { hidden = $0 })
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
         window.close()
