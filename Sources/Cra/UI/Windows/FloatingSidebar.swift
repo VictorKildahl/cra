@@ -160,7 +160,7 @@ final class FloatingSidebarController {
     /// Chromium's child windows cover the shell, so its tracking areas miss some moves: the app's mouse events
     /// (a local monitor, and a global one for the pointer over other apps' windows) bring each move instead. A
     /// timer looks 30 times a second only while the pointer waits at the edge, where a resting pointer sends
-    /// nothing. In front a slow one goes on as a backstop, for a window that moves under a still pointer.
+    /// nothing. In front, activation and window moves check a still pointer; a slow timer catches missed events.
     /// A continuous 30 Hz timer was most of the run loop's background wake-ups (#136), and in front, with the
     /// sidebar hidden, most of the browser process's wake-ups (#1068).
     func install() {
@@ -171,7 +171,7 @@ final class FloatingSidebarController {
                 MainActor.assumeIsolated {
                     self?.appActive = on
                     self?.refreshPointerTracking()
-                    if !on { self?.resignedActive() }
+                    if on { self?.checkRestingPointer() } else { self?.resignedActive() }
                 }
             }
         }
@@ -287,13 +287,20 @@ final class FloatingSidebarController {
     private func refreshPointerTracking() {
         guard !activation.isEmpty else { return }
         let needsPointer = isShown || sidebarHidden()
-        setPolling(needsPointer && (appActive || waitingAtEdge), every: waitingAtEdge ? Self.edgePoll : Self.backstopPoll)
         setPointerMonitoring(needsPointer)
+        // Keep the old beat for dismissals (a menu's hold can expire without a move) or a missing monitor.
+        let backstop = isShown || backgroundMonitors.count < 2 ? 0.25 : Self.backstopPoll
+        setPolling(needsPointer && (appActive || waitingAtEdge), every: waitingAtEdge ? Self.edgePoll : backstop)
     }
 
-    /// The timer's beat while the pointer waits at the edge, and in front otherwise, where events bring the moves.
     static let edgePoll: TimeInterval = 1.0 / 30
-    static let backstopPoll: TimeInterval = 1.0 / 4
+    static let backstopPoll: TimeInterval = 0.5
+
+    /// A window can come forward or move under the pointer without a mouse event.
+    private func checkRestingPointer() {
+        guard appActive, !isShown, poll != nil else { return }
+        pointerMoved()
+    }
 
     private func setPointerMonitoring(_ on: Bool) {
         if !on {
@@ -349,12 +356,7 @@ final class FloatingSidebarController {
     private func pointerMoved() {
         let onScreen = pointerOverWindow != nil || debugRestingPointer != nil || (window.isOnActiveSpace && window.occlusionState.contains(.visible))
         guard window.isVisible, !NSApp.isHidden, onScreen else {
-            if staged || waitingAtEdge {
-                unstage()
-                waitingAtEdge = false
-                dwell.reset()
-                offEdge.reset()
-            }
+            if staged || waitingAtEdge { cancelEdgeWait() }
             return
         }
         let screenPoint = mouseLocation
@@ -514,9 +516,7 @@ final class FloatingSidebarController {
     /// Whether the pointer may bring the sidebar out now; while it may not, a wait at the edge starts over (#1583).
     private func pointerMayReveal() -> Bool {
         if FloatingSidebarGeometry.pointerMayReveal(capturing: capturing(), sheetOpen: sheetUp) { return true }
-        dwell.reset()
-        offEdge.reset()
-        if staged { unstage() }
+        cancelEdgeWait()
         return false
     }
 
@@ -524,6 +524,11 @@ final class FloatingSidebarController {
     /// Library a hidden sidebar opened; #635): the strip under a resting pointer waits for it to move.
     func waitForPointerToMove(from p: CGPoint? = nil) {
         stillPointer = p ?? pointerInShell
+        cancelEdgeWait()
+    }
+
+    private func cancelEdgeWait() {
+        waitingAtEdge = false
         dwell.reset()
         offEdge.reset()
         if staged { unstage() }
@@ -1889,7 +1894,8 @@ final class FloatingSidebarController {
     }
 
     func reposition() {
-        guard isShown, let p = panel else { return }
+        guard isShown else { checkRestingPointer(); return }
+        guard let p = panel else { return }
         p.setFrame(panelFrame, display: true)
         shadowPanel?.setFrame(shadowPanelFrame, display: true)
         clipToWindow()

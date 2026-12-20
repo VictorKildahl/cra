@@ -209,6 +209,7 @@ enum FloatingSidebarTests {
         expect(sidebar.isPolling, "becoming active starts the pointer timer")
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
         expect(!sidebar.isPolling, "leaving the app stops it")
+        aWindowMovesUnderAStillPointer(window: window, sidebar: sidebar)
         theWaitEndsOnTime(window: window, sidebar: sidebar)
 
         // With the sidebar anchored there is nothing to float: no timer, so an idle Cra in front
@@ -549,6 +550,37 @@ enum FloatingSidebarTests {
         window.removeChildWindow(page)
         page.close()
         front.close()
+    }
+
+    @MainActor
+    private static func aWindowMovesUnderAStillPointer(window: NSWindow, sidebar: FloatingSidebarController) {
+        let origin = window.frame.origin
+        let edge = CGPoint(x: 2, y: sidebar.shell.bounds.midY)
+        let wasVisible = window.isVisible
+        if !wasVisible { window.orderBack(nil) }
+        sidebar.debugRestingPointer = window.convertPoint(toScreen: sidebar.shell.convert(edge, to: nil))
+        sidebar.pointerOverWindow = { _ in true }
+        sidebar.now = { 1000 }
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+        expect(sidebar.staged && sidebar.debugDwellEnd != nil, "activation finds a pointer already at the edge")
+
+        window.setFrameOrigin(CGPoint(x: origin.x - 500, y: origin.y))
+        sidebar.reposition()
+        expect(!sidebar.staged && sidebar.debugDwellEnd == nil, "moving the strip away cancels the wait")
+        expect(sidebar.isMonitoringPointer && (sidebar.pollInterval ?? 0) >= 0.5, "at rest the backstop looks at most twice a second")
+        window.setFrameOrigin(origin)
+        sidebar.reposition()
+        expect(sidebar.staged && sidebar.pollInterval == FloatingSidebarController.edgePoll, "moving the strip back starts the usual wait")
+        NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
+        expect(sidebar.isPolling, "a background wait can still finish")
+        sidebar.capturing = { true }
+        sidebar.lookAtPointer()
+        expect(!sidebar.isPolling && sidebar.debugDwellEnd == nil && !sidebar.staged, "interrupting the wait leaves no background timer")
+        sidebar.capturing = { false }
+        sidebar.pointerOverWindow = nil
+        sidebar.debugRestingPointer = nil
+        sidebar.now = { ProcessInfo.processInfo.systemUptime }
+        if !wasVisible { window.orderOut(nil) }
     }
 
     // promise: #1068
