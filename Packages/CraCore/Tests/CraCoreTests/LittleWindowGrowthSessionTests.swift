@@ -39,6 +39,19 @@ struct LittleWindowGrowthSessionTests {
         return done
     }
 
+    /// A call that runs beside the test gets a thread of its own, as MCPAgentsTests' flush does. Handed to
+    /// `DispatchQueue.global()` it did not start while more of these tests held their own thread in a wait than
+    /// the machine has cores (24 at once on 18 cores), and each waited for a queue that never ran. The thread
+    /// keeps `server` until the call returns, so a call that outlives a test that gave up still finds it.
+    private func beside(_ group: DispatchGroup, _ server: Server, _ call: @escaping @Sendable (LittleWindowGrowthSession) -> Void) {
+        let session = server.session
+        group.enter()
+        Thread.detachNewThread {
+            withExtendedLifetime(server) { call(session) }
+            group.leave()
+        }
+    }
+
     @Test func childrenJoinAtTheParentScaleBeforeAndAfterTheFirstFrame() {
         let server = Server()
         server.session.add(1, frame: frame)
@@ -197,15 +210,12 @@ struct LittleWindowGrowthSessionTests {
         }
         let group = DispatchGroup(), attempted = DispatchSemaphore(value: 0)
         let session = server.session, frame = frame
-        group.enter()
-        DispatchQueue.global().async { _ = session.step(scale: 0.7); group.leave() }
+        beside(group, server) { _ = $0.step(scale: 0.7) }
         _ = arrived(inStep, "the step reached the transform")
-        group.enter()
-        DispatchQueue.global().async {
+        beside(group, server) { session in
             attempted.signal()
             _ = session.move(1, frame: frame.offsetBy(dx: 10, dy: 0))
             _ = session.add(2, frame: frame)
-            group.leave()
         }
         _ = arrived(attempted, "the second call started")
         release.signal()
@@ -225,11 +235,9 @@ struct LittleWindowGrowthSessionTests {
         }
         let group = DispatchGroup(), attempted = DispatchSemaphore(value: 0)
         let session = server.session, frame = frame
-        group.enter()
-        DispatchQueue.global().async { _ = session.add(2, frame: frame); group.leave() }
+        beside(group, server) { _ = $0.add(2, frame: frame) }
         _ = arrived(joining, "the child's first transform started")
-        group.enter()
-        DispatchQueue.global().async { attempted.signal(); _ = session.begin(scale: 0.24); group.leave() }
+        beside(group, server) { attempted.signal(); _ = $0.begin(scale: 0.24) }
         _ = arrived(attempted, "the second call started")
         release.signal()
         guard finished(group) else { return }
@@ -248,11 +256,9 @@ struct LittleWindowGrowthSessionTests {
         }
         let group = DispatchGroup(), attempted = DispatchSemaphore(value: 0)
         let session = server.session
-        group.enter()
-        DispatchQueue.global().async { _ = session.step(scale: 0.7); group.leave() }
+        beside(group, server) { _ = $0.step(scale: 0.7) }
         _ = arrived(inStep, "the step reached the transform")
-        group.enter()
-        DispatchQueue.global().async { attempted.signal(); _ = session.end(); group.leave() }
+        beside(group, server) { attempted.signal(); _ = $0.end() }
         _ = arrived(attempted, "the second call started")
         release.signal()
         guard finished(group) else { return }
