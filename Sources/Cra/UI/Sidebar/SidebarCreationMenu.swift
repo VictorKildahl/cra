@@ -79,7 +79,7 @@ enum SidebarCreationSymbol: String {
         case .boost:
             badge = "sparkle"
             box = NSRect(x: 3, y: 0, width: 22, height: 24)
-            mark = NSRect(x: 1.5, y: 13.5, width: 10, height: 10)
+            mark = NSRect(x: 2, y: 14.5, width: 10, height: 10)
         case .split:
             badge = Self.tab.rawValue
             box = NSRect(x: 0, y: 2, width: 24, height: 20)

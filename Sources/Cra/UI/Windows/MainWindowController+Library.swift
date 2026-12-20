@@ -301,8 +301,11 @@ extension MainWindowController {
             // Its address being edited keeps it too: Arc's panel hanging from it (#691), or in place (#692).
             let addressOpen = (self?.commandBar.isOpen == true && self?.commandBar.compact == true)
                 || (self?.shell.sidebarHost as? SidebarView)?.isEditingAddress == true
-            // A tab's card on hover (TabHoverCard) lies beside it as a folder's preview does.
-            let keep = FloatingSidebarKeepOut(folderPreviewOpen: FolderPreviewController.shared.isOpen || TabHoverCardController.shared.isShown,
+            // A tab's card on hover (TabHoverCard) lies beside it as a folder's preview does, and so does a favorite's
+            // card (Gmail's inbox), which Arc keeps the sidebar out for until the pointer leaves the card too (#2157).
+            let favoriteCard = FavoritePreviewCard.shared.hangs(from: f?.contentRoot?.window ?? f?.panelWindow)
+            let keep = FloatingSidebarKeepOut(folderPreviewOpen: FolderPreviewController.shared.isOpen || TabHoverCardController.shared.isShown
+                                                  || favoriteCard,
                                               siteControlsOpen: self?.siteControlCenter.isShown == true, addressOpen: addressOpen,
                                               popupAnchor: ExtensionPopupWindow.shownAnchor, panelFrame: f?.panelWindow?.frame,
                                               popupAwaitedUntil: self?.floatingSidebarPopupHold,
@@ -336,6 +339,8 @@ extension MainWindowController {
             // A folder's preview hanging from it goes with it, not back with the next reveal (#1527).
             // It hangs from the window the sidebar is drawn in: its panel, or the browser window with the sidebar in it.
             FolderPreviewController.shared.hostGoesAway(f?.contentRoot?.window ?? f?.panelWindow)
+            // So does a favorite's card (#2157).
+            FavoritePreviewCard.shared.hostGoesAway(f?.contentRoot?.window ?? f?.panelWindow)
             self?.floatingOpenedByKey = false
             self?.floatingRevealedAt = nil
         }
