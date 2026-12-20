@@ -78,7 +78,9 @@ struct SidebarRowPressTests {
         #expect(click(option: true, open: true) == .select, "the open tab has nothing to split with")
         #expect(click(option: true, canSplit: false) == .select, "no open tab with a page in this space: a plain click")
         #expect(click(option: true, count: 2) == .rename)
-        #expect(click(command: true, option: true) == .pick(range: false))
+        // ⌥⌘ is answered before tabClick: it opens the page in a Little Window, as Arc 1.178.2 does (#2161, Victor 20 Dec
+        // 2026), where it used to pick the row.
+        #expect(SidebarRowPress.opensLittleWindow(modifiers: KeyChord.Modifiers([.option, .command]).rawValue, hasPage: true))
         #expect(click(shift: true) == .pick(range: true))
         #expect(click() == .select)
         #expect(click(count: 2) == .rename)
