@@ -95,14 +95,12 @@ struct MaxPane: View {
                     TidyTabTitlesPicture()
                 }
                 // Cra's own, after Dia's demo, beside Tidy Tab Titles: a title too long for its row gets a shorter one from
-                // the model (ResponsiveTitle). Hidden, not greyed, while Apple Intelligence can't run.
-                if available {
-                    SettingsCardDivider()
-                    SettingsSwitchRow("Responsive tab titles",
-                                      detail: "Tab titles too long for the sidebar get a shorter version that fits its width.",
-                                      isOn: $store.settings.responsiveTabTitles) {
-                        ResponsiveTabTitlesPicture()
-                    }
+                // the model (ResponsiveTitle). Greyed like the other Max switches while Apple Intelligence can't run.
+                SettingsCardDivider()
+                SettingsSwitchRow("Responsive tab titles",
+                                  detail: "Tab titles too long for the sidebar get a shorter version that fits its width.",
+                                  isOn: $store.settings.responsiveTabTitles, enabled: available) {
+                    ResponsiveTabTitlesPicture()
                 }
                 SettingsCardDivider()
                 SettingsSwitchRow("Tidy Downloads",
