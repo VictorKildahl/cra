@@ -9,8 +9,8 @@ extension AppDelegate {
     /// True when one of its commands took the URL, false to go on to the next part.
     func debugURL6(_ u: URL, _ dict: [String: String]) -> Bool {
         // oldTabsCard=<label>[&window=<n>]: the sidebar's card for old tabs in that window (OldTabsCard), and the settings
-        // of its Space's profile: "old tabs card <label>: 12 tabs, dontAskAgain=no, icons=10+2 in Home; ask onceAWeek,
-        // archive never", or "none in Home; …" (also while an update or sharing card stands in its place).
+        // of its Space's profile: "old tabs card <label>: 12 tabs, dontAskAgain=no, icons=10+2, text=whole in Home; ask
+        // onceAWeek, archive never", or "none in Home; …" (also while an update or sharing card stands in its place).
         if let label = dict["oldTabsCard"] {
             let w = debugWindow(dict)
             let space = store.focusedSpace(window: w.windowID)

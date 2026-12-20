@@ -123,11 +123,11 @@ final class UpdateBannerView: NSView {
         CraLog.note("old tabs card: \(answer.rawValue) in \(store.space(old.spaceID)?.title ?? "?"), \(archived) tabs archived")
     }
 
-    /// For cra://debug?oldTabsCard: the card for old tabs this banner shows, as "12 tabs, dontAskAgain=no, icons=10+2", or
-    /// "none" (also when another card stands in its place).
+    /// For cra://debug?oldTabsCard: the card for old tabs this banner shows, as "12 tabs, dontAskAgain=no, icons=10+2,
+    /// text=whole", or "none" (also when another card stands in its place).
     var debugOldTabsCard: String {
         guard case .oldTabs(let old)? = shown, let v = card as? OldTabsCardView else { return "none" }
-        return "\(old.tabs.count) tabs, dontAskAgain=\(old.offersDontAskAgain ? "yes" : "no"), \(v.debugIcons)"
+        return "\(old.tabs.count) tabs, dontAskAgain=\(old.offersDontAskAgain ? "yes" : "no"), \(v.debugIcons), \(v.debugText)"
     }
 
     /// For cra://debug?oldTabsCardPress: presses a button of the card for old tabs as a click does ("close" is its ✕).
@@ -802,13 +802,21 @@ final class OldTabsCardView: BannerCard {
                             width: ceil(more.attributedStringValue.size().width) + 2 * SidebarText.inset, height: mh)
     }
 
-    /// A wrapping label's height at `width`, at most its line limit.
+    /// A wrapping label's height for text `width` wide (its frame is SidebarText.inset wider on each side), at most its
+    /// line limit: what its cell asks for to draw every line. The text's own height is 2 pt short of that, and a field one
+    /// point short draws only its first line, with an ellipsis (the window batch of 2026-12-20).
     private static func textHeight(_ label: NSTextField, width: CGFloat) -> CGFloat {
-        guard let font = label.font else { return 0 }
-        let line = ceil(NSLayoutManager().defaultLineHeight(for: font))
-        let text = label.attributedStringValue.boundingRect(with: NSSize(width: max(1, width), height: .greatestFiniteMagnitude),
-                                                            options: [.usesLineFragmentOrigin, .usesFontLeading])
-        return min(ceil(text.height), line * CGFloat(max(1, label.maximumNumberOfLines))) + 1
+        guard let cell = label.cell else { return 0 }
+        return ceil(cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: max(1, width + 2 * SidebarText.inset), height: 10_000)).height)
+    }
+
+    /// "text=whole" when the title and the line under the icons each have the height their cell needs to draw every line,
+    /// "text=cut" when one would lose a line.
+    var debugText: String {
+        let whole = [title, message].allSatisfy { label in
+            label.frame.height >= ceil(label.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: label.frame.width, height: 10_000)).height ?? 0)
+        }
+        return "text=\(whole ? "whole" : "cut")"
     }
 
     override func mouseUp(with event: NSEvent) { _ = handleClose(event) }
