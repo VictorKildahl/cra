@@ -1196,7 +1196,7 @@ private final class LibraryItemCell: NSView, NSDraggingSource {
     private let binButton = LibraryRowAction(symbol: "trash", label: "Delete")
     private let restoreButton = LibraryRowAction(symbol: "arrow.uturn.backward", label: "Restore")
     /// A download's ••• on hover (Arc 1.17x, #649): Arc's row menu from a click, as a right-click gives it.
-    private let moreButton = LibraryRowAction(symbol: "ellipsis", label: "More", weight: .semibold)
+    private let moreButton = LibraryRowAction(symbol: "ellipsis", label: "More")
     private var listed: DownloadHistory.Listed?
     private var downAt: NSPoint?
     private var hovering = false { didSet { if hovering != oldValue { refreshHover(); needsLayout = true } } }
@@ -1419,9 +1419,9 @@ private final class LibraryRowAction: NSImageView, PointerHovering {
     var ink = NSColor.black { didSet { if ink != oldValue { refresh() } } }
     private(set) var pointerHovered = false { didSet { if pointerHovered != oldValue { refresh() } } }
 
-    init(symbol: String, label: String, weight: NSFont.Weight = .regular) {
+    init(symbol: String, label: String) {
         super.init(frame: .zero)
-        image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)?.withSymbolConfiguration(.init(pointSize: 14, weight: weight))
+        image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)?.withSymbolConfiguration(.init(pointSize: 14, weight: .medium))
         imageScaling = .scaleNone
         wantsLayer = true
         layer?.cornerRadius = 8
