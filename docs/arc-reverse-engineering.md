@@ -2973,6 +2973,8 @@ Library button's hover list (downloads) and its click (the archive) showed diffe
 - [O recording at 2x, Arc 1.177, 18 Dec 2026] Hovering a Media tile grows it about its centre. On a wide video,
   the rim grows from 114 to 120 pt and the backing lightens from about 4% to 13% of white ink. Both settle
   in about a tenth of a second and return when the pointer leaves.
+- [O live, Arc 1.177, 18 Dec 2026, 2x] Comparing contrast-normalized row action captures against 14 pt SF Symbol
+  renders gives the closest match at Medium for `trash`, `arrow.uturn.backward`, and `ellipsis`.
 - [O 60 fps] opening: the Library is in place within 2–3 frames, sliding in from a little to the left. Closing: it
   slides left and fades while the tab list fades back in, ~6 frames, the card edge easing from 417 to 347.
 - [O recording, Arc 1.177, 17 Dec 2026, 120 Hz] Entering empty Downloads from Easels fades in the
