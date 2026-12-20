@@ -23,6 +23,22 @@ struct LittleWindowGrowthSessionTests {
     }
     let frame = CGRect(x: 10, y: 20, width: 300, height: 200)
 
+    /// No wait here is without a limit: a signal that never comes fails the test and lets the run go on.
+    static var limit: DispatchTime { .now() + .seconds(10) }
+
+    /// False, and recorded as a failure, when the signal did not come in time.
+    private func arrived(_ semaphore: DispatchSemaphore, _ what: Comment) -> Bool {
+        let came = semaphore.wait(timeout: Self.limit) == .success
+        #expect(came, what)
+        return came
+    }
+
+    private func finished(_ group: DispatchGroup) -> Bool {
+        let done = group.wait(timeout: Self.limit) == .success
+        #expect(done, "the calls on the other threads returned")
+        return done
+    }
+
     @Test func childrenJoinAtTheParentScaleBeforeAndAfterTheFirstFrame() {
         let server = Server()
         server.session.add(1, frame: frame)
@@ -177,13 +193,13 @@ struct LittleWindowGrowthSessionTests {
         let inStep = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
         var first = true
         server.onTransform = { id, scale in
-            if id == 1 && scale == 0.7 && first { first = false; inStep.signal(); release.wait() }
+            if id == 1 && scale == 0.7 && first { first = false; inStep.signal(); _ = release.wait(timeout: Self.limit) }
         }
         let group = DispatchGroup(), attempted = DispatchSemaphore(value: 0)
         let session = server.session, frame = frame
         group.enter()
         DispatchQueue.global().async { _ = session.step(scale: 0.7); group.leave() }
-        inStep.wait()
+        _ = arrived(inStep, "the step reached the transform")
         group.enter()
         DispatchQueue.global().async {
             attempted.signal()
@@ -191,9 +207,9 @@ struct LittleWindowGrowthSessionTests {
             _ = session.add(2, frame: frame)
             group.leave()
         }
-        attempted.wait()
+        _ = arrived(attempted, "the second call started")
         release.signal()
-        group.wait()
+        guard finished(group) else { return }
         #expect(server.scales[1] == 0.7 && server.scales[2] == 0.7)
         server.onTransform = nil
         #expect(session.step(scale: 0.3))
@@ -205,18 +221,18 @@ struct LittleWindowGrowthSessionTests {
         server.session.add(1, frame: frame)
         let joining = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
         server.onTransform = { id, scale in
-            if id == 2 && scale == LittleWindowGrowth.startScale { joining.signal(); release.wait() }
+            if id == 2 && scale == LittleWindowGrowth.startScale { joining.signal(); _ = release.wait(timeout: Self.limit) }
         }
         let group = DispatchGroup(), attempted = DispatchSemaphore(value: 0)
         let session = server.session, frame = frame
         group.enter()
         DispatchQueue.global().async { _ = session.add(2, frame: frame); group.leave() }
-        joining.wait()
+        _ = arrived(joining, "the child's first transform started")
         group.enter()
         DispatchQueue.global().async { attempted.signal(); _ = session.begin(scale: 0.24); group.leave() }
-        attempted.wait()
+        _ = arrived(attempted, "the second call started")
         release.signal()
-        group.wait()
+        guard finished(group) else { return }
         #expect(server.scales == [1: 0.24, 2: 0.24])
         #expect(session.end().isEmpty)
         #expect(server.scales == [1: 1, 2: 1])
@@ -228,18 +244,18 @@ struct LittleWindowGrowthSessionTests {
         #expect(server.session.begin(scale: 0.24))
         let inStep = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
         server.onTransform = { _, scale in
-            if scale == 0.7 { inStep.signal(); release.wait() }
+            if scale == 0.7 { inStep.signal(); _ = release.wait(timeout: Self.limit) }
         }
         let group = DispatchGroup(), attempted = DispatchSemaphore(value: 0)
         let session = server.session
         group.enter()
         DispatchQueue.global().async { _ = session.step(scale: 0.7); group.leave() }
-        inStep.wait()
+        _ = arrived(inStep, "the step reached the transform")
         group.enter()
         DispatchQueue.global().async { attempted.signal(); _ = session.end(); group.leave() }
-        attempted.wait()
+        _ = arrived(attempted, "the second call started")
         release.signal()
-        group.wait()
+        guard finished(group) else { return }
         #expect(server.scales[1] == 1)
         #expect(!session.step(scale: 0.9))
     }
