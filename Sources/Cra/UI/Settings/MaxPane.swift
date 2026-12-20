@@ -314,29 +314,39 @@ private struct TidyTabTitlesPicture: View {
     }
 }
 
-/// Responsive tab titles' picture: two rows of one width, the page title cut above the shorter title that fits, on
-/// periwinkle.
+/// Responsive tab titles' picture: two rows of one width, the page title cut by its row above the short title that
+/// fits it whole, with sparkles round them, on periwinkle. The short title is never cut: it is 39 pt of the row's 51.
 private struct ResponsiveTabTitlesPicture: View {
     private let ink = Color(red: 0.20, green: 0.27, blue: 0.55)
     var body: some View {
         ZStack {
             Color(red: 0.62, green: 0.70, blue: 0.96)
-            VStack(spacing: 3) {
-                row("Foundation Models | Apple Developer Documentation", short: false)
-                row("Foundation Models docs", short: true)
+            VStack(spacing: 4) {
+                row(ink.opacity(0.45)) {
+                    Text("The 25 Best Things to Do in Lisbon, Portugal").font(.system(size: 5.5)).foregroundStyle(ink.opacity(0.6))
+                        .lineLimit(1).truncationMode(.tail)
+                }
+                row(ink) {
+                    Text("Lisbon Sights").font(.system(size: 5.5, weight: .medium)).foregroundStyle(ink)
+                        .lineLimit(1).fixedSize()
+                }
+            }
+            ForEach(0..<7, id: \.self) { i in
+                Circle().fill(Color.white.opacity(i % 2 == 0 ? 0.9 : 0.6))
+                    .frame(width: i % 3 == 0 ? 1.6 : 1.1, height: i % 3 == 0 ? 1.6 : 1.1)
+                    .offset(x: [-38, -24, 36, 39, -36, 25, 8][i], y: [-14, 19, -17, 4, 6, 19, -20][i])
             }
         }
     }
 
-    private func row(_ title: String, short: Bool) -> some View {
+    private func row(_ icon: Color, @ViewBuilder _ title: () -> some View) -> some View {
         HStack(spacing: 3) {
-            RoundedRectangle(cornerRadius: 1.5).fill(ink.opacity(short ? 1 : 0.45)).frame(width: 6, height: 6)
-            Text(title).font(.system(size: 5.5, weight: short ? .medium : .regular)).foregroundStyle(ink.opacity(short ? 1 : 0.6))
-                .lineLimit(1).truncationMode(.tail)
+            RoundedRectangle(cornerRadius: 1.5).fill(icon).frame(width: 6, height: 6)
+            title()
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 5).padding(.vertical, 2.5)
-        .frame(width: 64)
+        .frame(width: 70)
         .background(Capsule().fill(Color.white))
     }
 }
