@@ -266,7 +266,9 @@ enum CommandBarIndexTests {
     @MainActor
     private static func customSearchEnginesTakeTab() {
         let store = AppComposition(clock: ManualScheduler()).store
-        let engine = SuggestionEngine(store: store, bindings: KeyBindingRegistry())
+        // SuggestionEngine holds its bindings unowned: the local keeps the registry alive, as in the tests above.
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
         let refused = SearchEngines.shared.addCustom("example.test/find?q=", profileID: nil, store: store)
         check(refused == .failure(.noQuery) && store.settings.customSearchEngines.isEmpty, "an address without %s is not added")
         guard case .success(let custom) = SearchEngines.shared.addCustom("example.test/find?q=%s", profileID: nil, store: store) else {
