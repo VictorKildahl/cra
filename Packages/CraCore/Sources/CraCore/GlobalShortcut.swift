@@ -18,6 +18,15 @@ public enum GlobalShortcut {
         }
     }
 
+    /// The key (virtual key code) to register for the chord's `key`: the one that types it on the current layout, so a
+    /// Dvorak "n" is Dvorak's key. A layout that can't type it (Russian, Ukrainian, Greek and Hebrew have no "n") takes
+    /// the key that types it on the ASCII-capable layout, the one macOS's own ⌘ shortcuts use there, or its ANSI place.
+    /// Cra registered no key then: the shortcut is re-registered whenever any app switches layouts, so a Cyrillic layout
+    /// in the app in front left it dead until Cra was in front again (#2128).
+    public static func keyCode(for key: String, onCurrentLayout: UInt32?, onASCIICapableLayout: UInt32?) -> UInt32? {
+        onCurrentLayout ?? onASCIICapableLayout ?? KeyChord.letterKeyCode[key].map(UInt32.init)
+    }
+
     /// NSEvent-style modifier bits (KeyChord.Modifiers) as Carbon's.
     public static func carbonModifiers(_ modifiers: KeyChord.Modifiers) -> UInt32 {
         var out: UInt32 = 0

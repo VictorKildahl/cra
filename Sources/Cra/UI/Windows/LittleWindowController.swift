@@ -151,10 +151,13 @@ struct AgentHandoffSession {
     let handoffID: UUID
     let agentName: String
     let reason: String?
+    var url: String
+    var waiterState: MCPHandoffWaiterState
     let onReturn: (CraBrowser) -> Void
     let onCancel: () -> Void
     let onPromote: () -> Void
     let onTakeOver: () -> Void
+    let onURLChange: (String) -> Void
 }
 
 @MainActor
@@ -428,7 +431,9 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
                 window.backgroundColor = color
                 self.shell.stripColor = color
                 // The grey traffic lights are drawn for the strip: dark aqua's pale discs vanish on a light one.
-                window.standardWindowButton(.closeButton)?.superview?.appearance = NSAppearance(named: tones.light ? .aqua : .darkAqua)
+                let stripAppearance = NSAppearance(named: tones.light ? .aqua : .darkAqua)
+                window.standardWindowButton(.closeButton)?.superview?.appearance = stripAppearance
+                self.shell.handoffBanner?.appearance = stripAppearance
             }
             shell.setToolbar(bar)
         }
@@ -461,7 +466,14 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             if let url, url.isEmpty || url == "about:blank", adoptedBrowser == nil { enterCard() } else { placeWindow() }
         }
         if let handoff {
-            let banner = LittleHandoffBannerView(agentName: handoff.agentName, reason: handoff.reason)
+            let presentation = MCPHandoffBanner.presentation(
+                agentName: handoff.agentName,
+                url: handoff.url,
+                reason: handoff.reason,
+                waiterState: handoff.waiterState
+            )
+            let banner = LittleHandoffBannerView(presentation: presentation)
+            banner.appearance = NSAppearance(named: state.openedDark ? .darkAqua : .aqua)
             banner.onReturn = { [weak self] in self?.returnHandoffToAgent() }
             shell.handoffBanner = banner
         }
@@ -1139,6 +1151,40 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         shell.handoffBanner = nil
         window?.close()
         app.removeLittleWindow(self)
+    }
+
+    func updateHandoffWaiterState(_ waiterState: MCPHandoffWaiterState) {
+        guard var current = handoff, current.waiterState != waiterState else { return }
+        current.waiterState = waiterState
+        handoff = current
+        let presentation = MCPHandoffBanner.presentation(
+            agentName: current.agentName,
+            url: current.url,
+            reason: current.reason,
+            waiterState: current.waiterState
+        )
+        shell.handoffBanner?.configure(with: presentation)
+    }
+
+    func updateHandoffURL(_ url: String) {
+        guard var current = handoff, current.url != url else { return }
+        current.url = url
+        handoff = current
+        let presentation = MCPHandoffBanner.presentation(
+            agentName: current.agentName,
+            url: current.url,
+            reason: current.reason,
+            waiterState: current.waiterState
+        )
+        shell.handoffBanner?.configure(with: presentation)
+        current.onURLChange(url)
+    }
+
+    var debugHandoffBannerSummary: String {
+        guard let banner = shell.handoffBanner else { return "none" }
+        let origin = MCPHandoffBanner.originDisplay(for: handoff?.url)
+        let waiter = handoff.map { String(describing: $0.waiterState) } ?? "none"
+        return "origin=\(origin) waiter=\(waiter) buttonVisible=\(banner.isButtonVisible) button=\(banner.buttonTitle) text=\(banner.displayedText)"
     }
 
     func takeOverHandoff() -> Bool {

@@ -27,4 +27,16 @@ struct GlobalShortcutTests {
         #expect(GlobalShortcut.carbonModifiers([.shift, .control]) == 0x1200)
         #expect(GlobalShortcut.carbonModifiers([]) == 0)
     }
+
+    /// A layout that can't type the chord's letter (Russian in the app in front) still registers a key: the
+    /// ASCII-capable layout's, as macOS's ⌘ shortcuts use there, or the letter's ANSI place. Cra registered none, so
+    /// New Little Window's shortcut did nothing until Cra was in front again (#2128). A layout that types it keeps its key.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2128")) func aLayoutWithoutTheLetterStillGetsAKey() {
+        // ANSI N is 45; Dvorak types "n" on the ANSI L key, 37.
+        #expect(GlobalShortcut.keyCode(for: "n", onCurrentLayout: nil, onASCIICapableLayout: 45) == 45)
+        #expect(GlobalShortcut.keyCode(for: "n", onCurrentLayout: nil, onASCIICapableLayout: 37) == 37)
+        #expect(GlobalShortcut.keyCode(for: "n", onCurrentLayout: nil, onASCIICapableLayout: nil) == 45)
+        #expect(GlobalShortcut.keyCode(for: "n", onCurrentLayout: 37, onASCIICapableLayout: 45) == 37)
+        #expect(GlobalShortcut.keyCode(for: "ß", onCurrentLayout: nil, onASCIICapableLayout: nil) == nil)
+    }
 }

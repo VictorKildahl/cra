@@ -20,6 +20,8 @@
 	<true/>
 	<key>renamePinnedTabsEnabled</key>
 	<true/>
+	<key>shouldWarnBeforeQuitting</key>
+	<false/>
 	<key>shiftClickModalEntryPointEnabled</key>
 	<false/>
 	<key>tidyTabsEnabled</key>

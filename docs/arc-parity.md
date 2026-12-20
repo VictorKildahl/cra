@@ -204,6 +204,14 @@ in Arc), and ⇧ alone is always one. Chromium reports a ⌥⇧-click as a Shift
 click's own (`GroupLinkClick`, scenario tab-group-option-shift-click). The rule works with "Open folders on cards" on or
 off.
 
+Cra's own, not in Arc (pending Victor): Settings ▸ Links ▸ "Keep links in pinned folders", off by default. A link that a
+tab in a folder in Pinned opens in a new tab (a ⌘-click, a middle click, a target=_blank link, the page menu's Open Link
+in New Tab) opens in that folder, right below the tab it came from after the ones it opened before (as a Today tab's
+links line up, and as Chrome and Firefox place a link's tab), not in Today as Arc puts a pinned tab's links (#999). It
+wins over "Group links you ⌘-click". A loose pinned tab, a favorite and a live folder's tab keep Arc's rule
+(`LinkTabPlacement.inPinnedFolder`). New Tab in Group (⌥⌘T) is offered with "Open folders on cards" off as well, so a
+new tab opens in the open tab's folder, a pinned one included, from the keyboard.
+
 Max ▸ Notify Me (Cra's own, not in Arc; Safari has one), off by default: "Notify Me When This Page Changes..." in the
 command bar and a tab's context menu asks what to look for and how often (every hour,
 day or week). Cra loads the page unseen in the tab's profile (so a page behind a sign-in works), compares its text with the
@@ -636,8 +644,12 @@ space, read frame by frame (CraCore `NewSpaceSwipe`; the app's `NewSpacePlusView
   drives the feedback at the sidebar's right edge. From the code: shown = overscroll / 15 pt and
   ring = overscroll / 22.5 pt, each held to 0…1. In the recording the ring read 0.64 to 0.70 with
   the list 14.5 pt out (0.64 by the code).
-- The feedback rides a spring toward "shown" (response 0.4 s, damping 0.8), not the overscroll
-  itself, so it swings a little past and settles. On every step of it: the disc's left edge is at
+- In Arc 1.177, the feedback follows the visible column through the pull and through its settle.
+  In a 2x recording of a step to 15 pt, the disc was already about 27 pt inside the edge on the
+  same frame, measured at its centre. On the way back, 13.5 and 9.5 pt of column displacement
+  put that centre 22 and 10 pt inside. The ring emptied in step with the same displacement after
+  the lift. Cra uses the visible overscroll for the ring. On an uncommitted lift the disc and
+  bulge return on the edge spring (0.4 s response, 0.8 damping). The disc's left edge is at
   width + 5 − 47 × shown (30 pt disc, half way down, resting 12 pt inside the strip's edge; 10.75 pt
   inside the sidebar's visible edge in the recording), its alpha is shown / 0.2, and the bulge's
   opacity is 2 × shown.
@@ -650,10 +662,11 @@ space, read frame by frame (CraCore `NewSpaceSwipe`; the app's `NewSpacePlusView
 - With the ring full the disc turns over within 0.2 s, growing to 1.14 and back (recording), and
   Arc plays a generic haptic tick (`performFeedbackPattern: 0`), as it does when the ring stops
   being full. Lifting the fingers starts a new space only if the ring has been full for more than
-  0.1 s; otherwise the feedback springs back out and nothing happens.
+  0.1 s. On a shorter hold the feedback follows the column back to rest. On a committed lift in
+  Arc 1.177, the filled disc slides out as the new theme appears, clearing the edge in about 0.1 s.
 - The ring is 2.5 pt (code) and runs from the top, counter-clockwise; the plus is 12 pt across
-  (recording). Colours on the dark space: ring white 93 %, plus white 80 %, the disc's inside darker
-  than the sidebar (black 22 % fits), turned over a plus of black 68 %, and 3 pt of shade under the
+  (recording). The earlier dark-space recording showed a dark disc with a bright plus before
+  activation, and the contrast reversed when the ring filled. There are 3 pt of shade under the
   disc. Arc's asset catalog names them `AddSpacePlusProgressColor`, `…IconTintColor`,
   `…BackgroundColor` and `…IconActivatedTintColor`: white or black in dark, and #2702C2 (Display P3)
   with white in light. The same disc is the Add Space card in
@@ -664,10 +677,12 @@ space, read frame by frame (CraCore `NewSpaceSwipe`; the app's `NewSpacePlusView
   Library (docs/arc-reverse-engineering.md, "Swipe into the Library": 300 px of fingers for 20.5 pt,
   D(1 − 1/(0.15 x / D + 1)) with x half the fingers' travel). It is about a quarter as giving as the
   band Cra's space swipe has past its other end, so the ring fills slowly: about 330 pt of fingers
-  in a 254 pt sidebar. Cra uses it past the last space (`NewSpaceSwipe.overscroll`).
-- The disc's colours follow the app's appearance, not the space's: in macOS Dark Mode it is white
-  on every space (the recording's dark space, and other spaces by the report of the Arc user this
-  was built with). The catalog's light variant wasn't seen.
+  in a 254 pt sidebar. In a 298 pt sidebar, the same 240 pt swipe moved the column 16.5 pt in
+  Arc 1.177 and 16.6 pt in Cra before the feedback was corrected (`NewSpaceSwipe.overscroll`).
+- A lossless 2× capture of a partial pull on a dark purple Space in Arc 1.177 showed a blue disc
+  with a near-white plus. The rule selecting the disc colours remains unverified. Cra keeps its
+  existing 22 % black fill in dark mode. See
+  [the raw pixel values](arc-reverse-engineering.md#pulling-past-the-last-space-arc-1177-19-dec-2026).
 - Not known: the strip's width in Arc's layout, and whether that band's D is the page's width (the
   fit gave 215 pt; over this range it hardly matters).
 

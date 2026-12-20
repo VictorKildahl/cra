@@ -12,8 +12,8 @@ import Foundation
 ///   a new space, if the ring had been full for a tenth of a second. Less, or a pull back first,
 ///   and nothing happens.
 ///
-/// The disc and the bulge don't follow the overscroll itself but a spring toward it, which is
-/// what gives the edge its elastic feel.
+/// During the pull the disc and bulge follow the overscroll directly. On an uncommitted lift
+/// they return on the edge spring while the ring follows the column.
 public enum NewSpaceSwipe {
     // MARK: What the overscroll asks for (0x100215fc8…0x100216064)
 

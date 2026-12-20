@@ -302,7 +302,12 @@ extension LittleWindowController {
     }
 
     func browser(_ browser: CraBrowser, didChangeURL url: String) {
-        if browser === self.browser { finder.addressChanged() }
+        if browser === self.browser {
+            finder.addressChanged()
+            if handoff != nil {
+                updateHandoffURL(url)
+            }
+        }
         if url.hasPrefix("data:text/html;base64,") { return }
         pageStyle.addressChanged(to: url, in: browser, settings: pageStyleSettings)
         state.url = url == "about:blank" ? "" : url
@@ -391,6 +396,7 @@ extension LittleWindowController {
     /// The page window trails the shell during a fast resize; the gap shows the page's colour
     /// (Arc's canvas while a new page has none yet).
     func browser(_ browser: CraBrowser, didReportBackgroundColor hex: String) {
+        browser.pageReportedBackground(hex)
         if browser === self.browser {
             pageBackground = hex
             stripColor.background(hex)

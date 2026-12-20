@@ -14,6 +14,8 @@ final class CommandBarView: NSView {
     private let controller: CommandBarController
     private let favicons: FaviconCache
     private let material = NSVisualEffectView()
+    /// Liquid Glass in the material's place (Discussion #2011), only while that setting is on.
+    private let glass = SidebarControlGlass()
     private let tint = NSView()
     private let border = CAShapeLayer()
     private let shape = CAShapeLayer()
@@ -50,12 +52,14 @@ final class CommandBarView: NSView {
     private var shownRows = 0
     /// cra://debug?commandBarIcon (#755): the n-th row's favicon as it is drawn.
     func debugRowIcon(_ i: Int) -> String { rows.indices.contains(i) && !rows[i].isHidden ? rows[i].debugIcon : "none" }
-    /// The selected row's colour as last drawn, which the field's selection takes too (#1759).
+    /// The selected row's colour as last drawn (#1759), and what the field fills selected text with: the space's
+    /// subtitle colour, or the site's colour while the bar searches a site (#2115).
     private var shownHighlight: NSColor?
+    private var shownFieldFill: NSColor?
     /// cra://debug?commandBarType (#1759): the field's type and selection, and the n-th row's type and arrow, as drawn.
     func debugType(_ i: Int) -> String {
         let field = text.field.font.map(Self.describe) ?? "none"
-        let selection = shownHighlight.map { text.debugSelection(row: $0) } ?? "none"
+        let selection = shownHighlight.map { text.debugSelection(row: $0, subtitle: shownFieldFill) } ?? "none"
         let row = rows.indices.contains(i) && !rows[i].isHidden ? rows[i].debugType : "none"
         return "field=\(field) selection=\(selection) \(row)"
     }
@@ -226,6 +230,10 @@ final class CommandBarView: NSView {
         return String(format: "#%02X%02X%02X at %.2f", Int((c.redComponent * 255).rounded()), Int((c.greenComponent * 255).rounded()),
                       Int((c.blueComponent * 255).rounded()), c.alphaComponent)
     }
+    /// Liquid Glass command bar (#2011): "glass=1 material=hidden" while the glass is in the material's place.
+    var debugGlass: String {
+        "glass=\(glass.background?.superview === self ? 1 : 0) material=\(material.isHidden ? "hidden" : "shown")"
+    }
     /// The drawn shortcut hint from the visible label and keycaps (#2048), or "-" when hidden.
     var debugScopeHint: String {
         guard !hint.isHidden, !keycap.isHidden else { return "-" }
@@ -328,8 +336,17 @@ final class CommandBarView: NSView {
         text.setCompact(compact, barFont: developer?.font)
         // Arc's dark bar shows the page through it: 26 over black, ≈ 47 over white (CraCore CommandBarTones.panel, #502).
         material.material = dark ? .hudWindow : .popover
-        let panel = CommandBarTones.panel(dark: dark)
+        // Liquid Glass command bar (#2011): the glass in the material's place and a thinner tint over it; a Little
+        // Window's card bar stays Little Arc's opaque one.
+        let glassy = c.liquidGlass && card == nil
+        let panel = glassy ? CommandBarTones.glassPanel(dark: dark) : CommandBarTones.panel(dark: dark)
         tint.layer?.backgroundColor = Self.ink(panel.rgb, panel.alpha).cgColor
+        if glassy {
+            glass.show(in: self, opacity: 1, dark: dark, cornerRadius: compact ? CGFloat(SidebarAddressPanel.cornerRadius) : 12)
+            glass.fit(to: bounds)
+        } else {
+            glass.remove()
+        }
         // Arc 1.172.1 live: the badge is the space's backgroundExtra, its glyph (148,146,140) on a gold space.
         let tones = self.tones(dark: dark)
         info.layer?.backgroundColor = Self.ink(tones.badge).cgColor
@@ -337,7 +354,7 @@ final class CommandBarView: NSView {
         border.strokeColor = NSColor.labelColor.withAlphaComponent(dark ? 0.12 : 0.08).cgColor
         divider.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.08).cgColor
         // The card's bar is Little Arc's own: opaque, a light hairline round it, a ✕ tile (Arc 1.172.1, #337).
-        material.isHidden = card != nil
+        material.isHidden = card != nil || glassy
         closeTile.isHidden = card == nil && !closable
         if card == nil {
             // A Little Window's bar: the tile in the ⓘ badge's tones, as Arc's on its dark bar.
@@ -359,9 +376,19 @@ final class CommandBarView: NSView {
         // A site's brand colour; the tabs scope and Chromium's other keywords take the space's, the
         // colour of its rows (Arc's rows take theirs from the theme's palette, CommandBar.SuggestionsView).
         let highlight: NSColor
-        if case .site(let site) = scope, let hex = site.color { highlight = NSColor(hex: hex) } else { highlight = Self.ink(tones.selection.rgb, tones.selection.alpha) }
+        let fieldFill: NSColor
+        if case .site(let site) = scope, let hex = site.color {
+            highlight = NSColor(hex: hex)
+            fieldFill = highlight
+        } else {
+            highlight = Self.ink(tones.selection.rgb, tones.selection.alpha)
+            // Arc 1.178 fills the field's selection with the space's subtitle colour, opaque, not the row's: on a grey
+            // or black space the row's is a faint grey a shade above the dark bar (#2115).
+            fieldFill = Self.ink(tones.fieldSelection)
+        }
         shownHighlight = highlight
-        text.setSelectionFill(highlight)
+        shownFieldFill = fieldFill
+        text.setSelectionFill(fieldFill)
         // Not in Arc (#457, off by default): the site's colour fills the bar until its search ends. The wash
         // still plays on Tab and fades into it.
         shownFill = if c.isOpen, case .site(let site) = scope {
@@ -512,6 +539,7 @@ final class CommandBarView: NSView {
         if let splash, let window { splash.setFrame(window.frame.insetBy(dx: -Self.splashMargin, dy: -Self.splashMargin), display: false) }
         material.frame = b
         tint.frame = b
+        glass.fit(to: b)
         defer { syncShadow() }
         let radius = CGFloat(SidebarAddressPanel.cornerRadius)
         let top: CGFloat = card?.top ?? developer?.topRadius ?? (compact ? radius : attached ? 10 : 12)

@@ -91,6 +91,43 @@ struct ShortcutPriorityTests {
         #expect(!r9)
     }
 
+    /// The "again" toast comes as soon as the page has had a moment to hand the press back, as Arc's does,
+    /// not half a second later (GitHub #2135).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2135"))
+    func useBothOffersWithinAFifthOfASecond() {
+        #expect(UseBothPresses.offerAfter <= 0.2)
+        var presses = UseBothPresses()
+        _ = presses.beforePage("toggleSidebar", at: 10)
+        let kept = presses.pageKept("toggleSidebar", pressedAt: 10, now: 10 + UseBothPresses.offerAfter, offerTime: 4.85)
+        #expect(kept)
+    }
+
+    /// Arc's toast: the keys in a cap, then "again to <action>", with "Edit the shortcut ↗" under it (GitHub #2135).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2135"), arguments: [
+        ("Hide Sidebar", "again to Hide Sidebar"),
+        ("Settings…", "again to Settings"),
+        ("Find…", "again to Find"),
+    ])
+    func useBothToastSaysItLikeArc(action: String, text: String) {
+        #expect(UseBothPresses.againText(action) == text)
+    }
+
+    /// A slow page that hands the press back after the toast came: Cra ran the shortcut, so the
+    /// toast that offered it goes as well (GitHub #2135).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2135"))
+    func useBothLateAnswerTakesTheToastAway() {
+        var presses = UseBothPresses()
+        _ = presses.beforePage("find", at: 10)
+        let early = presses.pageLeft("find")
+        #expect(!early)
+        _ = presses.beforePage("find", at: 11)
+        _ = presses.pageKept("find", pressedAt: 11, now: 11.2, offerTime: 4.85)
+        let late = presses.pageLeft("find")
+        #expect(late)
+        let again = presses.pageLeft("find")
+        #expect(!again)
+    }
+
     /// The offer ends with the toast, is for that shortcut only, and a held key's repeats aren't presses.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/374"))
     func useBothOfferIsForThatShortcutWhileItStands() {

@@ -140,11 +140,16 @@ final class ShellView: NSView {
     var dropReplaceID: UUID? { didSet { if dropReplaceID != oldValue { updateFocusRings() } } }
     /// Panes without a page (Arc's tinted "Search or Enter URL…" pane).
     private(set) var emptyPaneIDs: Set<UUID> = []
+    /// The space is dark for the focused pane's glow (SplitPaneLook.glowSpaceIsDark), which the translucent
+    /// sidebar's dark glass doesn't decide.
+    var glowSpaceDark = false {
+        didSet { if glowSpaceDark != oldValue { updateFocusRings() } }
+    }
+
     var isDarkTheme = false {
         didSet {
             for c in paneCards { c.isDark = isDarkTheme }
             for h in handles { h.darkSpace = isDarkTheme }
-            if isDarkTheme != oldValue { updateFocusRings() }
             refreshLoadingInk()
         }
     }
@@ -433,7 +438,8 @@ final class ShellView: NSView {
         let t = CraTuning.shared
         let light = palette?.lightMaterial ?? solidLightMaterial
         if palette?.glass ?? glass {
-            return SidebarGlass.backdrop(dark: !light, fullscreen: windowFullscreen,
+            // An inactive window goes flat under the glass too (#2132).
+            return SidebarGlass.backdrop(dark: !light, active: windowActive || t.forceActiveBlur, fullscreen: windowFullscreen,
                                          reduceTransparency: reduceTransparency, tintAvailable: desktopTintLayer != nil)
         }
         let darkImport = palette.map { $0.vibrant && $0.isDark && !$0.solid } ?? (vibrantDark && !solidBackdrop)
@@ -892,7 +898,7 @@ final class ShellView: NSView {
             }
             if c.focusRing != ring { c.focusRing = ring }
             c.focusGlow = SplitPaneLook.glow(panes: paneCards.count, focused: c.tabID == ringID, fullscreen: contentFullscreen,
-                                             darkSpace: isDarkTheme)
+                                             darkSpace: glowSpaceDark)
         }
     }
 

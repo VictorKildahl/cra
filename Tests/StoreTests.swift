@@ -52,6 +52,7 @@ enum StoreTests {
             { try importBringsTypedAddresses() },
             { try zenAndFirefoxBringTypedAddresses() },
             { try importHandsTheWholeHistoryToTheEngine() },
+            { try theWholeHistoryIsCopiedBeforeTheEngineTakesIt() },
             { try arcImportBringsCommandBarPicks() },
             { repeatedCommandBarPickSkipsSave() },
             { try secondArcImportAddsNoPicks() },
@@ -149,6 +150,7 @@ enum StoreTests {
             { closeSuccessor() },
             { closeSuccessorWalksFurtherBack() },
             { closeInSidebarOrder() },
+            { closeAboveWithNewLinksBelow() },
             { closedFolderLoadedTabsOnClose() },
             { favoritesEmptyState() },
             { sharedFavorites() },
@@ -160,6 +162,7 @@ enum StoreTests {
             { themePreview() },
             { pageThemeAndCookieCSS() },
             { try arcSpacesWithoutAThemeShareOneDefault() },
+            { try arcFolderIconsImport() },
             { try arcItemListedTwice() },
             { try arcLiveFolderImportsLive() },
             { linkGroupsFormAndGo() },
@@ -784,6 +787,45 @@ enum StoreTests {
         expect(!fm.fileExists(atPath: writing.path), "a copy a quit cut short is removed")
         SidebarStore.wholeHistory.engine = nil
         JSONStore<[HistoryEntry]>("history.json").saveNow([])
+    }
+
+    // promise: #1726
+    /// The copy counts as finished by the time the engine is handed its file. The count went down in a block of its own
+    /// after the one that handed the file over, so a launch's clean-up between the two (10 s in, while a first import
+    /// copies) took the next half-written copy for one still being written and left it; a test caught it under load.
+    @MainActor
+    private static func theWholeHistoryIsCopiedBeforeTheEngineTakesIt() throws {
+        let fm = FileManager.default
+        let folder = AppPaths.file(WholeHistoryImport.folder)
+        try? fm.removeItem(at: folder)
+        defer { try? fm.removeItem(at: folder) }
+        let root = fm.temporaryDirectory.appendingPathComponent("cra-whole-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: root) }
+        let dir = root.appendingPathComponent("Default", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let newest: Int64 = (1_793_491_200 + 11_644_473_600) * 1_000_000
+        writeSQLite(dir.appendingPathComponent("History"), """
+            CREATE TABLE urls(id INTEGER PRIMARY KEY AUTOINCREMENT, url LONGVARCHAR, title LONGVARCHAR, visit_count INTEGER DEFAULT 0 NOT NULL,
+              typed_count INTEGER DEFAULT 0 NOT NULL, last_visit_time INTEGER NOT NULL, hidden INTEGER DEFAULT 0 NOT NULL);
+            INSERT INTO urls(url, title, visit_count, last_visit_time) VALUES ('https://page.example/a', 'A', 1, \(newest));
+            INSERT INTO urls(url, title, visit_count, last_visit_time) VALUES ('https://page.example/b', 'B', 1, \(newest - 60_000_000));
+            """)
+        let store = AppComposition(clock: ManualScheduler()).store
+        var copyingWhenAsked: [Int] = []
+        var answer: (@MainActor (Int) -> Void)?
+        SidebarStore.wholeHistory.engine = { _, _, _, done in
+            copyingWhenAsked.append(SidebarStore.wholeHistory.copying)
+            answer = done
+        }
+        defer {
+            SidebarStore.wholeHistory.engine = nil
+            JSONStore<[HistoryEntry]>("history.json").saveNow([])
+        }
+        store.importTypedHistory(userData: root, sources: [ImportHistorySource(folder: "Default", profile: nil)])
+        let deadline = Date().addingTimeInterval(20)
+        while copyingWhenAsked.isEmpty && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        expect(copyingWhenAsked == [0], "nothing is copying any more when the engine is handed the file: \(copyingWhenAsked)")
+        answer?(2)
     }
 
     // promise: #1341
@@ -3883,6 +3925,47 @@ enum StoreTests {
                "every themeless Arc space gets the same default theme")
     }
 
+    @MainActor
+    private static func arcFolderIconsImport() throws {
+        let root: [String: Any] = [
+            "sidebar": [
+                "containers": [[
+                    "spaces": ["S1", [
+                        "id": "S1", "title": "Work", "profile": ["default": [:]], "customInfo": [:],
+                        "containerIDs": ["pinned", "P1", "unpinned", "U1"],
+                    ] as [String: Any]],
+                    "items": [
+                        "P1", ["id": "P1", "childrenIds": ["F1", "F1b", "F2", "F3", "F4", "F4b"],
+                               "data": ["itemContainer": ["containerType": ["spaceItems": ["_0": "S1"]]]]] as [String: Any],
+                        "U1", ["id": "U1", "childrenIds": [],
+                               "data": ["itemContainer": ["containerType": ["spaceItems": ["_0": "S1"]]]]] as [String: Any],
+                        "F1", ["id": "F1", "title": "Flights", "childrenIds": [],
+                               "data": ["list": ["customInfo": ["iconType": ["icon": "airplane"]]]]] as [String: Any],
+                        "F1b", ["id": "F1b", "title": "Flights", "childrenIds": [],
+                                "data": ["list": ["customInfo": ["iconType": ["emoji_v2": "🔥"]]]]] as [String: Any],
+                        "F2", ["id": "F2", "title": "Launch", "childrenIds": [],
+                               "data": ["list": ["customInfo": ["iconType": ["icon": "flash"]]]]] as [String: Any],
+                        "F3", ["id": "F3", "title": "Ideas", "childrenIds": [],
+                               "data": ["list": ["customInfo": ["iconType": ["emoji_v2": "🚀"]]]]] as [String: Any],
+                        "F4", ["id": "F4", "title": "Later", "childrenIds": [],
+                               "data": ["list": ["customInfo": [:]]]] as [String: Any],
+                        "F4b", ["id": "F4b", "title": "Later", "childrenIds": [],
+                                "data": ["list": ["customInfo": ["iconType": ["icon": "star"]]]]] as [String: Any],
+                    ] as [Any],
+                ]],
+            ],
+        ]
+        let plan = try ArcImporter.plan(sidebar: JSONSerialization.data(withJSONObject: root), archive: nil, ranking: nil)
+        let store = AppComposition(clock: ManualScheduler()).store
+        let imported = store.apply(plan, includeArchive: false, includeSettings: false)
+        let space = store.spaces[imported.spaceIDs[0]]!
+        let folders = Dictionary(uniqueKeysWithValues: store.children(of: space.pinnedContainerID).map { ($0.title ?? "", $0) })
+        expect(folders["Flights"]?.folderIconPick == .arc(.airplane), "Arc airplane folder icon imports and is not overwritten by a later duplicate")
+        expect(folders["Launch"]?.folderIconPick == .arc(.bolt), "Arc flash folder icon imports as FolderSymbol.bolt")
+        expect(folders["Ideas"]?.folderIconPick == .emoji("🚀"), "Arc emoji folder icon imports as FolderIconPick.emoji")
+        expect(folders["Later"]?.folderIconPick == .arc(.star), "merging into an existing plain folder backfills its imported icon")
+    }
+
     // promise: #172
     /// A Little Window loads in the profile of the space it opens into and a Peek in its tab's
     /// (#172): the store answers both with that profile's Chromium folder, nil for Default, and
@@ -4775,6 +4858,29 @@ enum StoreTests {
         expect(store.selectedTabID == y.id, "closing X goes back to Y, shown before it, not the neighbour above")
         store.archiveTab(y.id, reason: .manual)
         expect(store.selectedTabID == v.id, "and closing Y goes back to V, the first tab shown")
+    }
+
+    /// A new link below the tab being read doesn't reverse an upward run of closes.
+    @MainActor
+    private static func closeAboveWithNewLinksBelow() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let old = store.settings
+        defer { store.settings = old }
+        store.settings.followSidebarOrderOnClose = true
+        store.settings.sidebarCloseDirection = .above
+        let space = store.createSpace(title: "Queue", emoji: "📚")
+        let a = store.createTab(url: "https://example.com/a")
+        let b = store.createTab(url: "https://example.com/b", index: 1)
+        let c = store.createTab(url: "https://example.com/c", index: 2)
+        store.hasPage = { _ in true }
+        store.archiveTabClosedWithCommandW(c.id)
+        expect(store.selectedTabID == b.id, "start at the bottom")
+        let link = store.createTab(url: "https://example.com/link", select: false, index: 2, referrer: b.id)
+        expect(store.shownTabs(under: space.todayContainerID) == [a.id, b.id, link.id], "a new link is below B")
+        store.archiveTabClosedWithCommandW(b.id)
+        expect(store.selectedTabID == a.id, "Above keeps going up instead of following the new link")
+        store.archiveTab(a.id, reason: .manual)
+        expect(store.selectedTabID == link.id, "the sidebar close button at the top falls back below")
     }
 
     /// Discussion #1807: closing links from the same page follows visible Today rows, even unloaded ones.
@@ -7353,7 +7459,8 @@ enum StoreTests {
         let side = store.createSpace(title: "Side", emoji: "🎲").id
         store.setProfile(acme.id, forSpace: side)
         guard let work = store.containersForMenu.first(where: { $0.name == "Work" }) else { return expect(false, "Work is offered") }
-        expect(store.offersContainers(space: home) && !store.offersContainers(space: side), "only the space on Default offers containers")
+        // Each profile has its own (#2012): both offer containers, the profile space only Acme's, so Work stays out of it.
+        expect(store.offersContainers(space: home) && store.offersContainers(space: side), "every space offers its profile's containers")
         let mail = store.createTab(url: "https://mail.example.com/", in: home)
         store.setContainer(work.id, forTabs: [mail.id])
         let there = store.createTab(url: "https://mail.example.com/", in: side)

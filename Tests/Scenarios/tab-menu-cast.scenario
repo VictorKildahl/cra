@@ -15,7 +15,7 @@ wait 2
 
 # Listed: b (open), then a. Cast… on a shows a, and the Cast dialog opens over its page.
 cra://debug?tabMenu=2&label=cast&run=Cast…
-expect-log tab menu cast: Copy Link\|Share ▸\|──\|Change Icon…\|Rename…\|Mute \(off\)\|Cast…\|──\|
+expect-log tab menu cast: Copy Link\|Share ▸\|──\|Change Icon…\|Rename…\|Mute \(off\)\|Cast…\|Engines ▸\|──\|
 expect-log tab menu cast ran Cast…: .* open: n=a$
 wait 2
 cra://debug?pageDialogs=cast-tab

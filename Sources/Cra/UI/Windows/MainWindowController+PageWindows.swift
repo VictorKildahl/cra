@@ -797,7 +797,8 @@ extension MainWindowController {
             CraLog.note("sidebar control materials \(label): glass tiles=\(count)/\(tiles.count) supported=\(SidebarControlGlass.isSupported) rims=\(rims)")
         } else if let part = row {
             let row = debugTabRow(part)
-            CraLog.note("sidebar control materials \(label): tab=\(material(row)) \(row?.debugDrawnLook ?? "missing") supported=\(SidebarControlGlass.isSupported)")
+            CraLog.note("sidebar control materials \(label): tab=\(material(row)) \(row?.debugDrawnLook ?? "missing") supported=\(SidebarControlGlass.isSupported)"
+                        + " developer=\(row?.debugDeveloperRing ?? "missing")")
         } else {
             let favorite = ViewSnapshot.find("FavoriteTileView", in: sidebarWindow)
             let address = ViewSnapshot.find("SidebarURLPill", in: sidebarWindow)
@@ -885,7 +886,7 @@ extension MainWindowController {
     func rowContainerReadout(_ label: String, row part: String, move: String?) -> String {
         func matches(_ id: UUID) -> Bool { (browsers.runtime(for: id)?.browser.currentURL ?? store.item(id)?.tab?.url ?? "").contains(part) }
         if let move, let id = store.allTabs().map(\.id).first(where: matches) {
-            let offered = store.containersForMenu
+            let offered = store.containersForMenu(item: id)
             store.moveTabs([id], to: offered.first { $0.name == move }, offered: offered)
             refresh()
         }

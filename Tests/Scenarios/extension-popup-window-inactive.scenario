@@ -1,0 +1,37 @@
+# promise: #2130
+# While an extension's popup has the keys, the window behind it draws inactive, its sidebar the flat fill of a window not
+# in use, as Arc's does under its popup (giladgd's recording). Arc's popup is a window of its own that takes key and
+# main; Cra's is a child of the window, so it counted as the window and the sidebar stayed see-through. Closed by a
+# press in the window, the window is active again. The decision is SidebarBackdrop.windowActive; this is the wiring.
+# It takes the screen: a background copy never has the keys.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-27T18:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-27T18:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-27T18:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": ["B0000000-0000-0000-0000-000000000101", "B0000000-0000-0000-0000-000000000102"], "isUnread": false, "createdAt": "2026-11-27T18:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "B0000000-0000-0000-0000-000000000101", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-27T18:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=left", "savedURL": "http://127.0.0.1/page.html?n=left", "savedTitle": "Left"}}}}, {"id": "B0000000-0000-0000-0000-000000000102", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-27T18:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=right", "savedURL": "http://127.0.0.1/page.html?n=right", "savedTitle": "Right"}}}}]}
+cra://debug?installExtension=${FIXTURES}/Extension
+relaunch
+cra://open?url=${PAGE}?n=popup-inactive
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?activate=1
+wait 1
+cra://debug?windowActive=before
+expect-log window active before: 1$
+expect-log window active before keys: app=1 popup=0
+
+cra://debug?extensionAction=${EXTENSION_ID}
+expect-log extension popup shown
+wait 1
+cra://debug?windowActive=popup
+expect-log window active popup: 0$
+expect-log window active popup keys: app=1 popup=1
+
+# A press on a tab's row closes it, and the window is active again.
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000102
+expect-log click row: Right
+wait 1
+cra://debug?windowActive=after
+expect-log window active after: 1$
+expect-log window active after keys: app=1 popup=0
+cra://debug?removeExtension=${EXTENSION_ID}
+wait 1

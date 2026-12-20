@@ -42,6 +42,8 @@ source_set("core") {
     "//chrome/browser/profiles:profile",
     "//chrome/browser/permissions/system",
     "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/toasts",
+    "//chrome/browser/ui/toasts/api:toasts",
     "//chrome/browser/ui/passwords",
     "//chrome/browser/ui/passwords/bubble_controllers",
     "//chrome/browser/ui/browser_active_state_manager",

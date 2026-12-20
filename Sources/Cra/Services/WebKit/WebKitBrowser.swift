@@ -462,6 +462,15 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         // goes ahead here (not a link that opens in a new tab, a Peek or a split).
         let mainFrame = action.targetFrame?.isMainFrame ?? true
         let allow = { [weak self] in
+            // Only a temporary WebKit page hands an ordinary link back to the normal engine.
+            // Keep form submissions, popups and subframes in WebKit with their original requests.
+            if let self, action.targetFrame?.isMainFrame == true, action.navigationType == .linkActivated,
+               action.request.httpMethod == "GET", ["http", "https"].contains(scheme),
+               let manager = self.delegate as? BrowserManager, let tab = manager.tabID(of: self),
+               PageEngines.overrides.engine(tab: tab, url: self.currentURL) == .webKit,
+               manager.browser(self, handsOffNavigationToURL: url.absoluteString, method: "GET") {
+                return decisionHandler(.cancel, preferences)
+            }
             if mainFrame, ["http", "https"].contains(scheme) { self?.applyContentRules(for: url) }
             decisionHandler(.allow, preferences)
         }
