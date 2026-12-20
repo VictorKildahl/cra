@@ -413,6 +413,18 @@ extension MainWindowController {
     /// Arc's ⌘-click on the favicon of a pinned tab away from its page ("Separate From Pinned
     /// Tab", GitHub #139): the page moves to a new Today tab at the top, the pinned tab goes back
     /// to its page and stays open.
+    /// A sidebar tab's ⌥⌘-click: its page in a Little Window, in the tab's space, profile and container. An
+    /// incognito tab's opens in a normal one, as in Arc: no Little Window of its own is incognito, so it takes
+    /// nothing from the incognito space.
+    func openTabInLittleWindow(_ id: UUID) {
+        guard let url = store.item(id)?.tab?.url else { return }
+        if isIncognito {
+            app.openLittleWindow(url: url)
+            return
+        }
+        app.openLittleWindow(url: url, space: store.spaceID(ofItem: id, window: windowID), fromTab: id)
+    }
+
     func separatePinnedTab(_ id: UUID) {
         guard let t = store.item(id)?.tab, store.isPinned(id), t.url != t.savedURL else { return }
         _ = store.createTab(url: t.url, title: t.savedTitle, in: store.spaceID(ofItem: id), select: false, index: 0)

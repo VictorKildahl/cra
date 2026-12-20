@@ -6599,3 +6599,10 @@ Space 1 ⌘O"). The page reported what it saw to the server that served it.
 - Cra (#1739): a Little Window's or Peek's page gets the same as a tab's (`PageStyle`): the boost, the lists' element
   hiding, the cookie banner rules, Dark websites' kept-light sheet and the theme data of the space "Open in" names (a
   Peek's: its tab's space). "Open in" hands the page's PageStyle to the tab, so the boost's script doesn't run twice.
+
+## ⌥⌘-click on a sidebar tab (Arc 1.177.0, 18 Dec 2026)
+
+Clicked by hand in Arc:
+- [O] ⌥⌘-click on a Today tab, a pinned tab or a favorite opens its page in a Little Arc.
+- [O] In an incognito window it does too, and that Little Arc is not incognito.
+- [U] A split's pane was not tried.
