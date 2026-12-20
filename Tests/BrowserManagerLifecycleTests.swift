@@ -485,6 +485,7 @@ enum BrowserManagerLifecycleTests {
         await widevineFailureCase()
         liveTabOpenerCase()
         await backgroundTabToastCase()
+        popupFilterCase()
         backgroundTabsBelowCurrentCase()
         tidyGroupLinkCase()
         pinnedFolderLinkCase()
@@ -1355,6 +1356,32 @@ enum BrowserManagerLifecycleTests {
         expect(observer.backgroundTabs.count == 2, "a tab opened in front is no background tab")
         manager.browser(page, requestsNewTabWithURL: "cra://action/nextTab", inBackground: true)
         expect(observer.backgroundTabs.count == 2, "a cra:// link opens nothing, so nothing is said")
+        manager.closeAll()
+    }
+
+    /// A page that opens an ad in a new tab on any click: Chromium's pop-up blocker lets it through, since a click asked, and
+    /// the lists' `$popup` rules stop it (PopupFilters). No tab opens and Chromium gets no host, so it drops the page; the
+    /// rules are asked with the address of the page that opened it. A tab the rules allow opens as before.
+    @MainActor
+    private static func popupFilterCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let source = store.createTab(url: "https://streams.example/watch").id
+        manager.show(source, focus: false)
+        let page = manager.runtime(for: source)!.browser
+        let lists = BlockLists.shared
+        lists.stoppedPopups = ["https://popads.example/serve"]
+        defer { lists.stoppedPopups = [] }
+        let before = store.items.count
+
+        let host = manager.browser(page, popupHostForURL: "https://popads.example/serve", inBackground: false)
+        expect(host == nil, "a pop-up a $popup rule stops gets no host, so Chromium drops it")
+        expect(store.items.count == before, "and no tab opens for it")
+        expect(lists.popupOpeners.last == page.currentURL, "the rules are asked with the opening page's address")
+
+        expect(manager.browser(page, popupHostForURL: "https://streams.example/next", inBackground: false) != nil,
+               "a pop-up no rule stops opens as before")
+        expect(store.items.values.contains { $0.tab?.url == "https://streams.example/next" }, "in a tab of its own")
         manager.closeAll()
     }
 
