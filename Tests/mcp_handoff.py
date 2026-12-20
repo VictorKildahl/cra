@@ -196,19 +196,35 @@ class Client:
         self.proc.stdin.write(b'{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
         self.proc.stdin.flush()
 
-    def call(self, method, params=None):
+    def send_request(self, method, params=None):
         self.next_id += 1
-        request = {"jsonrpc": "2.0", "id": self.next_id, "method": method}
+        req_id = self.next_id
+        request = {"jsonrpc": "2.0", "id": req_id, "method": method}
         if params is not None:
             request["params"] = params
         self.proc.stdin.write(json.dumps(request).encode() + b"\n")
         self.proc.stdin.flush()
-        assert select.select([self.proc.stdout], [], [], self.timeout)[0], "MCP response timeout"
+        return req_id
+
+    def send_notification(self, method, params=None):
+        note = {"jsonrpc": "2.0", "method": method}
+        if params is not None:
+            note["params"] = params
+        self.proc.stdin.write(json.dumps(note).encode() + b"\n")
+        self.proc.stdin.flush()
+
+    def read_response(self, timeout=None):
+        wait = self.timeout if timeout is None else timeout
+        assert select.select([self.proc.stdout], [], [], wait)[0], "MCP response timeout"
         line = self.proc.stdout.readline()
         if not line:
             raise EOFError("MCP connection closed: " + self.proc.stderr.read().decode(errors="replace"))
-        response = json.loads(line)
-        assert response["id"] == self.next_id
+        return json.loads(line)
+
+    def call(self, method, params=None):
+        req_id = self.send_request(method, params)
+        response = self.read_response()
+        assert response["id"] == req_id
         return response
 
     def tool(self, name, arguments=None):
@@ -266,7 +282,7 @@ try:
     # Ensure tools/list advertises tab_handoff (38 when history_search is off by default) and leaves existing contracts intact.
     tools_resp = c1.call("tools/list")["result"]["tools"]
     tool_names = [t["name"] for t in tools_resp]
-    check("tools/list includes tab_handoff (38 with history_search off)", len(tools_resp) == 38 and "tab_handoff" in tool_names and "history_search" not in tool_names, (len(tools_resp), "tab_handoff" in tool_names))
+    check("tools/list includes tab_handoff (40 with history_search off)", len(tools_resp) == 40 and "tab_handoff" in tool_names and "history_search" not in tool_names, (len(tools_resp), "tab_handoff" in tool_names))
 
     # Remember baseline sidebar tabs (non-windowless).
     baseline_sidebar = [t["id"] for t in tabs(c1) if not t.get("windowless")]
@@ -457,6 +473,89 @@ try:
     c4.close()
     eventually(lambda: "waiting=0 windows=0" in command_and_wait("cra://debug?handoffAction=state", "handoff state:"), 15)
     check("Disconnect EOF destroys unpromoted handoff tab", True)
+
+    # --- TEST 4b: tab_handoff(action="wait"), duplicate reject, cancel notification, EOF, bidi sanitization ---
+    cw = Client()
+    tw1 = value(cw.tool("tab_open", {"url": base_url + "/wait-timeout", "windowless": True, "handoffCapable": True}))["tabId"]
+    ready(cw, tw1)
+    check("pure bidi reason rejected", failure(cw.tool("tab_handoff", {"tabId": tw1, "action": "start", "reason": "\u202e\u200f\u061c"})) is not None)
+    sw1 = value(cw.tool("tab_handoff", {"tabId": tw1, "action": "start", "reason": "\u202eSign in\u200f"}))
+    hid_w1 = sw1["handoffId"]
+    banner_log = command_and_wait(f"cra://debug?handoffAction=banner&tab={tw1}", "handoff banner:")
+    check("banner sanitizes bidi and shows real origin",
+          base_url in banner_log and "\u202e" not in banner_log and "\u200f" not in banner_log and "Return (Not Waiting)" in banner_log,
+          banner_log)
+
+    # Timeout returns timedOut=true without disconnecting.
+    timed = value(cw.tool("tab_handoff", {"tabId": tw1, "action": "wait", "handoffId": hid_w1, "timeoutMs": 1000}))
+    check("wait timeout returns waiting_user with timedOut=true",
+          timed["state"] == "waiting_user" and timed["timedOut"] is True and timed["handoffId"] == hid_w1, timed)
+    check("connection stays alive after wait timeout",
+          value(cw.tool("tab_handoff", {"tabId": tw1, "action": "status"}))["state"] == "waiting_user")
+
+    # Concurrent duplicate wait is rejected.
+    wait_req_id = cw.send_request("tools/call", {"name": "tab_handoff", "arguments": {"tabId": tw1, "action": "wait", "handoffId": hid_w1, "timeoutMs": 10000}})
+    eventually(lambda: "waiters=1" in command_and_wait("cra://debug?handoffAction=state", "handoff state:"), 5)
+    banner_waiting = command_and_wait(f"cra://debug?handoffAction=banner&tab={tw1}", "handoff banner:")
+    check("banner switches to Return to Agent while wait is active", "Return to Agent" in banner_waiting, banner_waiting)
+    dup_req_id = cw.send_request("tools/call", {"name": "tab_handoff", "arguments": {"tabId": tw1, "action": "wait", "handoffId": hid_w1, "timeoutMs": 5000}})
+    dup_resp = cw.read_response(timeout=5)
+    check("duplicate wait rejected", dup_resp["id"] == dup_req_id and failure(dup_resp) is not None, dup_resp)
+
+    # notifications/cancelled stops active wait and keeps connection healthy.
+    cw.send_notification("notifications/cancelled", {"requestId": wait_req_id})
+    cancel_resp = cw.read_response(timeout=5)
+    check("notifications/cancelled aborts wait", cancel_resp["id"] == wait_req_id and failure(cancel_resp) is not None, cancel_resp)
+    eventually(lambda: "waiters=0" in command_and_wait("cra://debug?handoffAction=state", "handoff state:"), 5)
+
+    # Wait woken by explicit Return.
+    wait_ret_id = cw.send_request("tools/call", {"name": "tab_handoff", "arguments": {"tabId": tw1, "action": "wait", "handoffId": hid_w1, "timeoutMs": 10000}})
+    eventually(lambda: "waiters=1" in command_and_wait("cra://debug?handoffAction=state", "handoff state:"), 5)
+    command_and_wait(f"cra://debug?handoffAction=open&tab={tw1}", "handoff open:")
+    command_and_wait(f"cra://debug?handoffAction=return&tab={tw1}", "handoff return:")
+    ret_resp = cw.read_response(timeout=5)
+    ret_val = value(ret_resp)
+    check("wait woken by Return", ret_resp["id"] == wait_ret_id and ret_val["state"] == "returned_by_user" and ret_val["timedOut"] is False, ret_val)
+    # Immediate wait after Return does not block.
+    imm_val = value(cw.tool("tab_handoff", {"tabId": tw1, "action": "wait", "handoffId": hid_w1, "timeoutMs": 5000}))
+    check("immediate wait after Return returns immediately", imm_val["state"] == "returned_by_user" and imm_val["timedOut"] is False, imm_val)
+    value(cw.tool("tab_handoff", {"tabId": tw1, "action": "cancel"}))
+
+    # Wait woken by user Cancel.
+    tw2 = value(cw.tool("tab_open", {"url": base_url + "/wait-cancel", "windowless": True, "handoffCapable": True}))["tabId"]
+    ready(cw, tw2)
+    hid_w2 = value(cw.tool("tab_handoff", {"tabId": tw2, "action": "start"}))["handoffId"]
+    wait_can_id = cw.send_request("tools/call", {"name": "tab_handoff", "arguments": {"tabId": tw2, "action": "wait", "handoffId": hid_w2, "timeoutMs": 10000}})
+    eventually(lambda: "waiters=1" in command_and_wait("cra://debug?handoffAction=state", "handoff state:"), 5)
+    command_and_wait(f"cra://debug?handoffAction=open&tab={tw2}", "handoff open:")
+    command_and_wait(f"cra://debug?handoffAction=cancel&tab={tw2}", "handoff cancel:")
+    can_resp = cw.read_response(timeout=5)
+    can_val = value(can_resp)
+    check("wait woken by user Cancel", can_resp["id"] == wait_can_id and can_val["state"] == "cancelled" and can_val["timedOut"] is False, can_val)
+
+    # Wait woken by Promote.
+    tw3 = value(cw.tool("tab_open", {"url": base_url + "/wait-promote", "windowless": True, "handoffCapable": True}))["tabId"]
+    ready(cw, tw3)
+    hid_w3 = value(cw.tool("tab_handoff", {"tabId": tw3, "action": "start"}))["handoffId"]
+    wait_pro_id = cw.send_request("tools/call", {"name": "tab_handoff", "arguments": {"tabId": tw3, "action": "wait", "handoffId": hid_w3, "timeoutMs": 10000}})
+    eventually(lambda: "waiters=1" in command_and_wait("cra://debug?handoffAction=state", "handoff state:"), 5)
+    command_and_wait(f"cra://debug?handoffAction=open&tab={tw3}", "handoff open:")
+    command_and_wait(f"cra://debug?handoffAction=promote&tab={tw3}", "handoff promote:")
+    pro_resp = cw.read_response(timeout=5)
+    pro_val = value(pro_resp)
+    check("wait woken by Promote", pro_resp["id"] == wait_pro_id and pro_val["state"] == "promoted_to_user" and pro_val["timedOut"] is False, pro_val)
+    promoted_w = eventually(lambda: next((t for t in tabs(c2) if not t.get("windowless") and "/wait-promote" in t.get("url", "")), None))
+    value(c2.tool("tab_close", {"tabId": promoted_w["id"]}))
+
+    # Disconnect EOF during active wait immediately releases waiter and destroys handoff tab.
+    tw4 = value(cw.tool("tab_open", {"url": base_url + "/wait-eof", "windowless": True, "handoffCapable": True}))["tabId"]
+    ready(cw, tw4)
+    hid_w4 = value(cw.tool("tab_handoff", {"tabId": tw4, "action": "start"}))["handoffId"]
+    cw.send_request("tools/call", {"name": "tab_handoff", "arguments": {"tabId": tw4, "action": "wait", "handoffId": hid_w4, "timeoutMs": 60000}})
+    eventually(lambda: "waiters=1" in command_and_wait("cra://debug?handoffAction=state", "handoff state:"), 5)
+    cw.close()
+    eventually(lambda: "waiting=0 windows=0 waiters=0" in command_and_wait("cra://debug?handoffAction=state", "handoff state:"), 10)
+    check("disconnect EOF cancels active wait immediately", True)
 
     # --- TEST 5: Short-lived CLI refusal + CRA_LAUNCHED_BY_AGENT=1 hidden launch ---
     cli = Client(cra_session="cli-short")

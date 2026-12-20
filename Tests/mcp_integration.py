@@ -446,7 +446,7 @@ try:
     quit_browser()
     launch(True)
     client = Client()
-    check("38 tools advertised (history off)", len(client.call("tools/list")["result"]["tools"]) == 38)
+    check("40 tools advertised (history off)", len(client.call("tools/list")["result"]["tools"]) == 40)
     check("socket mode 0600", socket_path.stat().st_mode & 0o777 == 0o600)
     command("cra://open?url=" + quote(url + "/regression", safe=""))
     tab = eventually(lambda: next((t["id"] for t in tabs(client) if t["url"] == url + "/regression"), None))
@@ -586,10 +586,13 @@ try:
     check("wait timeout is a tool error", client.tool("page_wait", {"tabId": tab, "selector": "#absent", "timeoutMs": 100})["result"]["isError"])
     value(client.tool("page_wait", {"tabId": tab, "selector": "#absent", "state": "detached"}))
     check("wait supports detached target", True)
-    for condition, requested in [("url", url + "/private-path"), ("text", "private-text"), ("selector", "#private-id")]:
+    for condition, requested in [("url", url + "/private-path"), ("urlPrefix", url + "/private-prefix"), ("text", "private-text"), ("selector", "#private-id")]:
         timeout = client.tool("page_wait", {"tabId": tab, condition: requested, "timeoutMs": 0})["result"]
+        expected_unmet = "url" if condition == "urlPrefix" else condition
         check("wait identifies unmet " + condition, timeout["isError"] and
-              timeout.get("structuredContent") == {"wait": {"unmet": condition}} and requested not in json.dumps(timeout), timeout)
+              timeout.get("structuredContent") == {"wait": {"unmet": expected_unmet}, "error": {"code": "timed_out"}} and requested not in json.dumps(timeout), timeout)
+    value(client.tool("page_wait", {"tabId": tab, "urlPrefix": url + "/"}))
+    check("wait matches urlPrefix", True)
     timeout = client.tool("page_wait", {"tabId": tab, "text": "Ready to continue", "selector": "#delayed-status",
                                         "state": "hidden", "timeoutMs": 100})["result"]
     check("wait reports the unmet state of an existing selector", timeout["structuredContent"]["wait"]["unmet"] == "selector")

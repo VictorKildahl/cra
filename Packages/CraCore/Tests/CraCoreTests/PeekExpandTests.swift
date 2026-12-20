@@ -29,4 +29,17 @@ struct PeekExpandTests {
         let saved = try ModelFixtureTests.encoder.encode(on)
         #expect(try decoder.decode(AppSettings.self, from: saved).peekExpandInSourceTab)
     }
+
+    /// GitHub #2201: Expand's tab went to the top of Today. It tries the slots a page's tab in front does: right below the
+    /// tab the Peek came from first, whatever "Open background tabs below the current tab" says, then that tab's group.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2201"))
+    func expandsTabGoesBelowTheTabThePeekCameFrom() {
+        let front = LinkTabPlacement.popupSlots(background: false, backgroundTabsBelowCurrent: true, standalone: false)
+        #expect(LinkTabPlacement.peekExpandSlots(standalone: false, pinnedFolderLinks: false) == front)
+        #expect(LinkTabPlacement.peekExpandSlots(standalone: false, pinnedFolderLinks: false).first == .belowSource(afterEarlierLinks: true))
+        #expect(LinkTabPlacement.peekExpandSlots(standalone: false, pinnedFolderLinks: true).first == .pinnedFolder,
+                "a pinned folder keeps its links first")
+        #expect(LinkTabPlacement.peekExpandSlots(standalone: true, pinnedFolderLinks: true) == [.belowSource(afterEarlierLinks: true)],
+                "an Incognito or Blank Window has no group or pinned folder")
+    }
 }

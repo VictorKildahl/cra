@@ -679,7 +679,7 @@ private final class Matcher {
 
     func blocks(url: String, pageHost: String?) -> Bool {
         guard !blocking.rules.isEmpty, let host = URL(string: url)?.host?.lowercased() else { return false }
-        let thirdParty = pageHost.map { Self.site($0) != Self.site(host) } ?? true
+        let thirdParty = pageHost.map { FilterList.site($0) != FilterList.site(host) } ?? true
         func matches(_ rule: Indexed) -> Bool {
             let trigger = rule.trigger
             if trigger.loadTypes == ["third-party"] && !thirdParty { return false }
@@ -801,7 +801,9 @@ private final class Matcher {
         let domain = entry.hasPrefix("*") ? String(entry.dropFirst()) : entry
         return host == domain || host.hasSuffix("." + domain)
     }
+}
 
+extension FilterList {
     /// The site a host belongs to, near enough for first or third party: its last two labels, or
     /// three under a country's "co.", "com." and the like.
     static func site(_ host: String) -> String {

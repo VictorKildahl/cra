@@ -10,6 +10,7 @@ final class PeekDimPanel: NSPanel {
         var onClick: () -> Void = {}
         var onScroll: (NSEvent) -> Void = { _ in }
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override var mouseDownCanMoveWindow: Bool { false }
         override func mouseDown(with event: NSEvent) { onClick() }
         override func rightMouseDown(with event: NSEvent) { onClick() }
         override func scrollWheel(with event: NSEvent) { onScroll(event) }
@@ -34,6 +35,7 @@ final class PeekDimPanel: NSPanel {
         shade.layer?.cornerCurve = .continuous
         shade.autoresizingMask = [.width, .height]
         contentView = shade
+        self.shade = shade
         cardShadow.shadowColor = NSColor.black.cgColor
         cardShadow.shadowOpacity = PeekLayout.shadowOpacity
         cardShadow.shadowRadius = PeekLayout.shadowRadius
@@ -46,6 +48,17 @@ final class PeekDimPanel: NSPanel {
     /// The Peek card's shadow, cast here behind it rather than by the window server, whose shadow drew a line round
     /// the card that Arc's has none of (#2005). Only its shape draws: the layer itself is clear.
     private let cardShadow = CALayer()
+    private weak var shade: NSView?
+
+    /// With the Peek in the browser window (PeekInWindow.swift), the view there that holds what this panel shows, and what
+    /// follows its frame.
+    var inWindowHost: NSView?
+    var onFrame: (() -> Void)?
+    override func setFrame(_ frameRect: NSRect, display flag: Bool) {
+        super.setFrame(frameRect, display: flag)
+        onFrame?()
+    }
+
     private var shadowCard: NSRect?
 
     /// The card's frame on screen while it shows, nil while it doesn't.
@@ -85,12 +98,12 @@ final class PeekDimPanel: NSPanel {
     /// Only the corners on the window's own edge are rounded; beside the sidebar it is straight.
     private func roundCorners(of parent: NSWindow) {
         let besideSidebar = frame.minX > parent.frame.minX + PeekLayout.dismissInset + 0.5
-        contentView?.layer?.maskedCorners = besideSidebar ? [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]
+        shade?.layer?.maskedCorners = besideSidebar ? [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]
             : [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
     }
 
     /// A scroll event as the window server hands one to the panel (cra://debug?peekSwipe).
-    func scroll(_ event: NSEvent) { contentView?.scrollWheel(with: event) }
+    func scroll(_ event: NSEvent) { shade?.scrollWheel(with: event) }
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }

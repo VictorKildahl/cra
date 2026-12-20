@@ -139,6 +139,10 @@ extension CommandBarController {
     /// Settings ▸ Advanced ▸ Command bar (#457, not in Arc): a site search fills the bar with the
     /// site's colour (CraCore ScopedSearchFill).
     var fillsSiteScope: Bool { store.settings.commandBarSiteColor }
+    /// Settings ▸ Design ▸ Command bar ▸ Liquid Glass command bar, where macOS can draw it (Discussion #2011).
+    var liquidGlass: Bool {
+        store.settings.commandBarGlass(supported: SidebarControlGlass.isSupported, reduceTransparency: ReduceTransparency.shared.isOn)
+    }
 
     var placeholder: String {
         if case .site(let site)? = scope { return site.placeholder }
@@ -691,7 +695,7 @@ extension CommandBarController {
 }
 
 /// Borderless floating panel that can take keyboard focus.
-final class CommandBarPanel: NSPanel {
+final class CommandBarPanel: InWindowPanel {
     /// The panel lost the keys: tells `finish` which window holds them, which decides whether the bar
     /// closes (#551) and where the keys go (#429). A click says at once, so a click on the bar's own
     /// window still closes the bar and focuses its page before the click lands; anything else (⌘`, the Window menu) is read once AppKit has handed the keys over.
@@ -733,12 +737,16 @@ final class CommandBarPanel: NSPanel {
     /// ⌥⌘⌫ deletes the selected visited page, as Arc's Delete Suggestion (#779). The field editor never turns it into a
     /// command (⌘⌫ and ⌥⌫ are its own), so the panel takes it as it arrives; on any other row it does nothing.
     override func sendEvent(_ event: NSEvent) {
-        if event.type == .keyDown, SuggestionDeletion.isShortcut(keyCode: event.keyCode, modifiers: event.modifierFlags.rawValue),
-           let bar = contentView as? CommandBarView {
-            bar.deleteSelectedSuggestion()
-            return
-        }
+        if takesHostedKey(event) { return }
         super.sendEvent(event)
+    }
+
+    /// Drawn in the browser window (#1927), the panel's keys come through the window's sendEvent, which asks here.
+    override func takesHostedKey(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown, SuggestionDeletion.isShortcut(keyCode: event.keyCode, modifiers: event.modifierFlags.rawValue),
+              let bar = content as? CommandBarView else { return false }
+        bar.deleteSelectedSuggestion()
+        return true
     }
 
     init() {

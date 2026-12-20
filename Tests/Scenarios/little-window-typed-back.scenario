@@ -1,6 +1,6 @@
 # promise: #495
-# Back on the first page of a Little Window you opened yourself (⌥⌘N, then an address typed in
-# its card) closes it, as on one a link opened. The empty window's page is about:blank, so loading
+# The swipe back on the first page of a Little Window you opened yourself (⌥⌘N, then an address
+# typed in its card) closes it, as on one a link opened; Back (⌘[) there leaves it open. The empty window's page is about:blank, so loading
 # the typed address on top of it left a blank entry behind: Back went to a black page and the
 # window stayed, and the swipe back did the same.
 budget rss=700 stalls50=20
@@ -18,8 +18,15 @@ expect-log little shown typed: windows=1 .* card=0
 cra://debug?littleSwipeBack=typed
 expect-log little swipe back typed: can=1$
 
-# Back closes it.
+# Back (⌘[) leaves it open, as the strip's dimmed arrow does.
 cra://action/goBack
 wait 1.5
 cra://debug?littleShown=back
-expect-log little shown back: windows=0
+expect-log little shown back: windows=1 .* card=0
+
+# The swipe's end closes it.
+cra://debug?littleSwipeBack=swiped&go=1
+expect-log little swipe back swiped: can=1$
+wait 1.5
+cra://debug?littleShown=swiped
+expect-log little shown swiped: windows=0

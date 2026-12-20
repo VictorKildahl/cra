@@ -102,4 +102,16 @@ struct UnloadedTabFadeTests {
         #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(on)).fadeUnloadedFavorites)
         #expect(UsageStats.reportedSettings.contains("fadeUnloadedFavorites"))
     }
+
+    /// #2233 asked for unloaded tabs to show see-through, as a Zen mod draws them: Cra has it on its switches, pinned,
+    /// Today and Favorites, a row without a live page at half opacity and the open one whole.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2233"))
+    func unloadedTabsShowSeeThroughOnTheirSwitches() {
+        #expect(UnloadedTabFade.opacity == 0.5)
+        #expect(UnloadedTabFade.opacity(fadePinned: true, fadeToday: false, pinned: true, awake: false, selected: false) == 0.5)
+        #expect(UnloadedTabFade.opacity(fadePinned: false, fadeToday: true, pinned: false, awake: false, selected: false) == 0.5)
+        #expect(UnloadedTabFade.favoriteOpacity(fadeFavorites: true, awake: false, selected: false) == 0.5)
+        #expect(UnloadedTabFade.opacity(fadePinned: true, fadeToday: true, pinned: true, awake: true, selected: false) == 1)
+        #expect(UnloadedTabFade.opacity(fadePinned: true, fadeToday: true, pinned: false, awake: false, selected: true) == 1)
+    }
 }

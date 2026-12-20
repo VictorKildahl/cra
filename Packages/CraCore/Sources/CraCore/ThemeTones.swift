@@ -89,8 +89,14 @@ extension SpaceTheme {
     /// that, then `above` when it is darker than that; hue and saturation stay.
     private static func paletteTone(_ hex: String?, below: Double? = nil, above: Double? = nil) -> RGB {
         let c = HexColor.components(hex ?? "") ?? (0.5, 0.5, 0.5)
-        let p3 = displayP3(RGB(c.r, c.g, c.b))
-        var (h, s, l) = hsl(p3)
+        return paletteTone(RGB(c.r, c.g, c.b), below: below, above: above)
+    }
+
+    public static func paletteTone(_ source: RGB, below: Double? = nil, above: Double? = nil) -> RGB {
+        let p3 = displayP3(source)
+        // Clamp Display P3 channels to [0, 1] after converting from extended-sRGB so HSL saturation stays well-formed.
+        let clampedP3 = RGB(max(0, min(1, p3.r)), max(0, min(1, p3.g)), max(0, min(1, p3.b)))
+        var (h, s, l) = hsl(clampedP3)
         func luminance(_ l: Double) -> Double { p3Luminance(fromHSL(h, s, l)) }
         // Bisect the lightness in lo...hi whose luminance is `target` (luminance rises with lightness).
         func solve(_ target: Double, _ lo: Double, _ hi: Double) -> Double {
@@ -170,6 +176,14 @@ public struct FolderTones: Equatable, Sendable {
     public init(themeColor hex: String?, dark: Bool) {
         let light = SpaceTheme.tintedLight(hex), shaded = SpaceTheme.shadedDark(hex)
         self.init(outline: dark ? light : shaded, front: dark ? shaded : light, back: SpaceTheme.midTone(hex))
+    }
+
+    /// Derives folder tones from wide-gamut extended-sRGB theme colors without clamping to sRGB first.
+    public init(themeRGB source: RGB, dark: Bool) {
+        let light = SpaceTheme.paletteTone(source, above: 0.856)
+        let shaded = SpaceTheme.paletteTone(source, below: 0.1)
+        let mid = SpaceTheme.paletteTone(source, below: 0.495, above: 0.306)
+        self.init(outline: dark ? light : shaded, front: dark ? shaded : light, back: mid)
     }
 }
 

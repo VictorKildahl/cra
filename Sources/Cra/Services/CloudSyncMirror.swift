@@ -19,7 +19,10 @@ final class CloudSyncMirror {
     let bundle: URL
     private let remote: URL
     private let stateURL: URL
+    private let archiveStateURL: URL
     private let transport: CloudSyncTransport
+    /// This Mac's Archive as the last round saw it, and what left it (ArchiveSync.Local, #2166).
+    private(set) var archiveLocal: ArchiveSync.Local
     private(set) var state: CloudSyncState
     /// Records the last round saved or deleted in the zone, and fetched from it (Settings ▸ Sync ▸ Details…).
     private(set) var lastSent = 0
@@ -32,6 +35,9 @@ final class CloudSyncMirror {
         stateURL = folder.appendingPathComponent(CloudSync.stateFileName)
         self.transport = transport
         state = (try? Data(contentsOf: stateURL)).flatMap { try? JSONDecoder().decode(CloudSyncState.self, from: $0) } ?? CloudSyncState()
+        archiveStateURL = folder.appendingPathComponent("archive-sync.json")
+        archiveLocal = (try? Data(contentsOf: archiveStateURL)).flatMap { try? JSONDecoder().decode(ArchiveSync.Local.self, from: $0) }
+            ?? ArchiveSync.Local()
     }
 
     static func hash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
@@ -210,6 +216,15 @@ final class CloudSyncMirror {
                 state.synced = nil
                 continue
             }
+            // The Archive's record (#2166) is no bundle file: kept apart, for the service to merge.
+            for p in changes.changed where p.record.kind == .file && p.record.path == ArchiveSync.path && Self.hash(p.data) == p.record.hash {
+                try write(p.data, to: remoteURL(p.record.name))
+                state.archive = .init(path: p.record.path, hash: p.record.hash, tag: changes.tags[p.record.name])
+            }
+            if changes.deleted.contains(archiveRecordName) {
+                state.archive = nil
+                try? FileManager.default.removeItem(at: remoteURL(archiveRecordName))
+            }
             var kept: [CloudSyncRecord] = []
             for p in changes.changed where Self.hash(p.data) == p.record.hash
                 && (p.record.kind == .manifest || CloudSync.isBundlePath(p.record.path)) {
@@ -222,6 +237,38 @@ final class CloudSyncMirror {
             more = changes.moreComing
         }
         try saveState()
+    }
+
+    // MARK: Archive
+
+    private var archiveRecordName: String { CloudSync.recordName(path: ArchiveSync.path, hash: Self.hash) }
+
+    /// The zone's Archive record as the last fetch left it (ArchiveSync, #2166), or nil when there is none.
+    func remoteArchive() -> Data? {
+        guard state.archive != nil else { return nil }
+        return try? Data(contentsOf: remoteURL(archiveRecordName))
+    }
+
+    func rememberArchive(_ local: ArchiveSync.Local) throws {
+        guard local != archiveLocal else { return }
+        archiveLocal = local
+        try write(JSONEncoder().encode(local), to: archiveStateURL)
+    }
+
+    /// Sends this Mac's Archive record over the version this Mac last fetched, unless the zone already holds those bytes.
+    /// Another Mac sent first: CloudKit refuses it (changedOnServer), and the next round fetches theirs and merges.
+    @discardableResult
+    func sendArchive(_ data: Data) async throws -> Bool {
+        let hash = Self.hash(data)
+        guard hash != state.archive?.hash else { return false }
+        let record = CloudSyncRecord(kind: .file, path: ArchiveSync.path, hash: hash, hashing: Self.hash)
+        let tags = state.archive?.tag.map { [record.name: $0] } ?? [:]
+        let saved = try await transport.save([CloudSyncPayload(record: record, data: data)], tags: tags, delete: [], atomically: true)
+        try write(data, to: remoteURL(record.name))
+        state.archive = .init(path: ArchiveSync.path, hash: hash, tag: saved[record.name])
+        lastSent += 1
+        try saveState()
+        return true
     }
 
     private func forgetZone() {

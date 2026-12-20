@@ -59,18 +59,44 @@ public struct MCPPeerCache: Sendable {
         }
     }
 
+    public struct BridgeKey: Hashable, Sendable {
+        public let path: String
+        public let file: FileIdentity
+        public let cdhash: String
+
+        public init(path: String, file: FileIdentity, cdhash: String) {
+            self.path = path
+            self.file = file
+            self.cdhash = cdhash
+        }
+    }
+
+    public struct BridgeEntry: Equatable, Sendable {
+        public let classification: MCPPeerIdentity.DirectPeerClass
+        public let identity: MCPPeerIdentity.CodeIdentity
+
+        public init(classification: MCPPeerIdentity.DirectPeerClass, identity: MCPPeerIdentity.CodeIdentity) {
+            self.classification = classification
+            self.identity = identity
+        }
+    }
+
     public let maxLaunchers: Int
     public let maxAppNames: Int
+    public let maxBridges: Int
     private var launchers: [LauncherKey: LauncherEntry] = [:]
     private var appNames: [AppNameKey: String] = [:]
+    private var bridges: [BridgeKey: BridgeEntry] = [:]
 
-    public init(maxLaunchers: Int = 64, maxAppNames: Int = 64) {
+    public init(maxLaunchers: Int = 64, maxAppNames: Int = 64, maxBridges: Int = 64) {
         self.maxLaunchers = max(1, maxLaunchers)
         self.maxAppNames = max(1, maxAppNames)
+        self.maxBridges = max(1, maxBridges)
     }
 
     public var launcherCount: Int { launchers.count }
     public var appNameCount: Int { appNames.count }
+    public var bridgeCount: Int { bridges.count }
 
     public func launcher(for key: LauncherKey) -> LauncherEntry? {
         launchers[key]
@@ -98,5 +124,16 @@ public struct MCPPeerCache: Sendable {
             appNames.removeAll(keepingCapacity: true)
         }
         appNames[key] = name
+    }
+
+    public func bridgeVerdict(for key: BridgeKey) -> BridgeEntry? {
+        bridges[key]
+    }
+
+    public mutating func storeBridgeVerdict(_ entry: BridgeEntry, for key: BridgeKey) {
+        if bridges[key] == nil, bridges.count >= maxBridges {
+            bridges.removeAll(keepingCapacity: true)
+        }
+        bridges[key] = entry
     }
 }

@@ -146,3 +146,18 @@ struct SidebarSlideLightsTests {
         #expect(TrafficLightLayout.slideShift(sidebarX: 1100, dockedX: 936) == 164)
     }
 }
+
+/// The floating sidebar drawn in the window takes the window's own lights into its top row, on either side.
+struct FloatingSidebarLightsTests {
+    /// A 328 pt sidebar resting 5 pt in: from the docked spot, the lights go 5 pt right on the left, 5 pt left on the right.
+    @Test func theyGoFromTheDockedSpotToTheFloatingOne() {
+        #expect(TrafficLightLayout.floatingShift(sidebarX: 5, dockedX: 0, retreat: 0, side: .left) == 5)
+        #expect(TrafficLightLayout.floatingShift(sidebarX: 947, dockedX: 952, retreat: 0, side: .right) == -5)
+    }
+
+    /// As the Library comes in the sidebar backs out by its own edge, and the lights with it.
+    @Test func theyBackOutWithTheSidebar() {
+        #expect(TrafficLightLayout.floatingShift(sidebarX: 5, dockedX: 0, retreat: 100, side: .left) == -95)
+        #expect(TrafficLightLayout.floatingShift(sidebarX: 947, dockedX: 952, retreat: 100, side: .right) == 95)
+    }
+}

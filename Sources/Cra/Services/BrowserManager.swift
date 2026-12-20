@@ -79,6 +79,8 @@ final class TabRuntime {
     /// Cra asked the page for its video in Picture in Picture when the tab was left. Coming back
     /// takes the video out of Picture in Picture even if Cra never heard the window open (#1061).
     var askedPictureInPictureOnLeave = false
+    /// When Cra heard the page enter Picture in Picture; nil once it left (#2210).
+    var pictureInPictureSince: Date?
     /// When Cra last ran the page's own `enterpictureinpicture` handler on leaving the tab (a
     /// Google Meet call opens its Document Picture in Picture window); coming back closes it.
     var sessionPictureInPictureAt: Date?
@@ -203,6 +205,8 @@ protocol BrowserManagerDelegate: AnyObject {
     func browserManager(findState state: AskOnPage.FindState)
     /// The page `tabID` loaded after its load ended the find bar's search there (FindAfterLoad): the bar may search it again.
     func browserManager(findPageLoaded tabID: UUID)
+    /// `tabID` went to another page (FindAfterLoad.closesBar): a find bar over it closes, as Arc's does (#2149).
+    func browserManager(findPageLeft tabID: UUID)
     func browserManagerDidLoadFormPage(_ browser: CraBrowser)
     func browserManager(findAction action: CraFindAction)
     func browserManager(download: CraDownloadInfo)
@@ -271,6 +275,7 @@ protocol BrowserManagerDelegate: AnyObject {
 
 extension BrowserManagerDelegate {
     func browserManager(findPageLoaded tabID: UUID) {}
+    func browserManager(findPageLeft tabID: UUID) {}
     func browserManagerDidLoadFormPage(_ browser: CraBrowser) {}
     func browserManagerProtectedVideoPromptChanged(_ tabID: UUID) {}
     func browserManagerAsksExtensionInstall(_ prompt: [String: Any], icon: NSImage?, acceptDelay: TimeInterval,
@@ -590,6 +595,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // at once. Its hold starts playing, so that pause holds 2 s as any other. A page made here is never audible.
         if browser.reportsMediaSession, browser.isAudible { _ = rt.audibleHold.setPlaying(true) }
         add(rt)
+        ChromiumFilterLists.syncIfNeeded(for: browser)
         return rt
     }
 
@@ -1404,8 +1410,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             : e.type === 'checkbox' || e.type === 'radio' ? e.checked !== e.defaultChecked
             : e.tagName === 'SELECT' ? [...e.options].some(o => o.selected !== o.defaultSelected)
             : (e.value ?? '') !== '';
-          for (const [e, href] of window.__cra?.typed ?? []) {
-            if (!e.isConnected || href !== location.href) { window.__cra.typed.delete(e); continue; }
+          for (const entry of window.__cra?.typed ?? []) {
+            const e = entry.ref.deref();
+            if (!e || entry.href !== location.href) { window.__cra.typed.delete(entry); continue; }
+            if (!e.isConnected) continue;
             if (edited(e)) return 'typed';
           }
           return '';
@@ -1565,6 +1573,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// skips that (a silent page when the window goes out of sight). The Site Control Center turns
     /// it off or on for one site (#326).
     private func leaveTab(_ tabID: UUID, video: Bool = true, switchingTabs: Bool = true) {
+        if let rt = runtimes[tabID] { forgetLostPictureInPicture(rt) }
         guard let rt = runtimes[tabID], store.settings.allowsAutoPictureInPicture(url: rt.browser.currentURL),
               !rt.browser.isInPictureInPicture else { return }
         rt.pendingAutoPictureInPicture = true
@@ -1676,6 +1685,16 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// The window is out of sight: covered by another app, on another desktop or in the Dock.
     private(set) var windowCovered = false
 
+    /// Whether any visible tab could enter automatic Picture in Picture if this window became covered.
+    var hasAutoPiPCandidate: Bool {
+        visibleTabIDs.contains { id in
+            guard !videoSpaces.contains(id), let rt = runtimes[id], !rt.browser.isInPictureInPicture else { return false }
+            if rt.pendingAutoPictureInPicture { return true }
+            guard rt.isAudible || rt.browser.isCapturingMedia, !PageEngines.isInOwnFullscreen(rt.browser) else { return false }
+            return store.settings.allowsAutoPictureInPicture(url: rt.browser.currentURL)
+        }
+    }
+
     /// Arc's presentPipForOccludedWindow: a window out of sight and not key leaves its video tabs
     /// the way a tab switch does (a four-finger swipe to another desktop, another app on top), and
     /// the video comes back when the window is key again. Only pages playing sound get the video
@@ -1741,10 +1760,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
     }
 
-    /// Back on the tab: the video comes home. Arc closes its Picture in Picture
-    /// window whenever the tab it came from is in front again, however it was
-    /// opened (observed on 1.168: the window went away the moment its source
-    /// window became key).
+    /// Back on the tab: the video Cra put in Picture in Picture on leaving comes home, as Chrome's automatic
+    /// Picture in Picture does. One the user opened (the page's button, the sidebar player's) stays in its window
+    /// until they close it or press Back to Tab, so a click on its tab, meant or not, doesn't undo it. Arc 1.168
+    /// closed the window whenever the tab it came from was in front again, however it was opened.
     ///
     /// A video Cra asked for on leaving comes out even when Cra never heard its window open (#1061: after
     /// a few switches YouTube stayed on "Playing in picture-in-picture" with a black player, its window up
@@ -1755,7 +1774,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let asked = rt.askedPictureInPictureOnLeave
         rt.askedPictureInPictureOnLeave = false
         if rt.browser.isInPictureInPicture {
-            rt.browser.exitPictureInPicture()
+            if rt.autoPictureInPicture { rt.browser.exitPictureInPicture() }
         } else if asked {
             takeBackUnheardPictureInPicture(rt)
         }
@@ -1793,6 +1812,55 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 }
             }
         }
+    }
+
+    /// A Chromium page that still says it's in Picture in Picture with no window up lost its window without Chromium
+    /// saying so (AutoPictureInPictureMoment.lostWindow, #2210): it leaves Picture in Picture here, as it would have
+    /// then, so leaving its tab asks for the window again.
+    private func forgetLostPictureInPicture(_ rt: TabRuntime) {
+        guard rt.browser.isInPictureInPicture, !(rt.browser is WebKitBrowser),
+              AutoPictureInPictureMoment.lostWindow(inPictureInPictureSince: rt.pictureInPictureSince, now: clock.now,
+                                                    windowUp: PictureInPictureChrome.shared.windowUp
+                                                        || !DocumentPictureInPictureSpring.windows().isEmpty) else { return }
+        log(rt.tabID, "lost its Picture in Picture window without Chromium saying so")
+        // The engine's flag has no setter: Chromium alone moves it, and here it never did.
+        rt.browser.setValue(false, forKey: "isInPictureInPicture")
+        browser(rt.browser, didChangePictureInPicture: false)
+    }
+
+    /// `cra://debug?pipLoseWindow=1`: this window's Picture in Picture videos go back to their pages without Cra
+    /// hearing it, and their tabs go on saying they are in Picture in Picture with no window up (the state #2210 was
+    /// left in after Hotstar autoplayed the next episode).
+    func debugLosePictureInPictureWindow() {
+        for (id, rt) in runtimes where rt.browser.isInPictureInPicture && !(rt.browser is WebKitBrowser) {
+            let browser = rt.browser
+            browser.delegate = nil
+            browser.exitPictureInPicture()
+            clock.after(1) { [weak self, weak browser] in
+                guard let self, let browser else { return }
+                self.debugRelisten(id, browser, polls: 20)
+            }
+        }
+    }
+
+    /// Cra listens again once Chromium has dropped the video from Picture in Picture: on a slow Mac its leave can come
+    /// after a second, and Cra must not hear it (it was heard on CI's runners). A tab whose flag still says so is waited
+    /// for, a quarter second at a time for up to five more seconds, then given half a second for the leave to land.
+    private func debugRelisten(_ id: UUID, _ browser: CraBrowser, polls: Int, waited: Bool = false) {
+        if browser.isInPictureInPicture, polls > 0 {
+            clock.after(0.25) { [weak self, weak browser] in
+                guard let self, let browser else { return }
+                self.debugRelisten(id, browser, polls: polls - 1, waited: true)
+            }
+            return
+        }
+        let relisten: @MainActor () -> Void = { [weak self, weak browser] in
+            guard let self, let browser else { return }
+            browser.setValue(true, forKey: "isInPictureInPicture")
+            browser.delegate = self
+            self.log(id, "loses its Picture in Picture window unheard (debug)")
+        }
+        if waited { clock.after(0.5, relisten) } else { relisten() }
     }
 
     /// `cra://debug?pipForget=1`: Cra forgets this window's Picture in Picture videos as if it never heard
@@ -1875,11 +1943,13 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             rt.pictureInPictureSpaceID = visibleTabIDs.contains(id) ? focused : (rt.lastShownSpaceID ?? focused)
             rt.autoPictureInPicture = rt.pendingAutoPictureInPicture
             rt.pendingAutoPictureInPicture = false
+            rt.pictureInPictureSince = clock.now
             // The request from leaving the tab landed after the user came back.
             if rt.autoPictureInPicture, id == visibleTabID, !windowCovered { browser.exitPictureInPicture() }
         } else {
             rt.autoPictureInPicture = false
             rt.pictureInPictureSpaceID = nil
+            rt.pictureInPictureSince = nil
             // The window a waiting call needs is free once no page here has it (#1044); Chrome lets go of it just after.
             if !callsWaitingForPictureInPicture.isEmpty, !runtimes.values.contains(where: { $0.browser.isInPictureInPicture }) {
                 clock.after(0.1) { [weak self] in self?.askWaitingCalls() }
@@ -2194,6 +2264,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let browser = rt.browser
         let webKit = browser is WebKitBrowser
         if automatic, !webKit { rt.askedPictureInPictureOnLeave = true }
+        // The user's own ask: the window it opens is theirs, even after a leave that found no video to take.
+        if !automatic { rt.pendingAutoPictureInPicture = false }
         if automatic {
             awaitPictureInPicture(id, true)
             clock.after(SidebarPlayerCards.pictureInPictureWait) { [weak self] in self?.awaitPictureInPicture(id, false) }
@@ -2384,6 +2456,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if runtimes[id]?.isAudible != true { nowPlaying?.remove(id) }
         // Our own error page is a data: URL; keep the real address in the model.
         if url.hasPrefix("data:text/html;base64,") { return }
+        // A new address in the tab closes its find bar, an anchor on the page included; a reload doesn't (#2149).
+        if FindAfterLoad.closesBar(leaving: store.item(id)?.tab?.url, for: url) { delegate?.browserManager(findPageLeft: id) }
         runtimes[id]?.style.addressChanged(to: url, in: browser, settings: styleSettings(id))
         // A restored page has no address yet when it is shown.
         if id == visibleTabID { Perf.visibleSite(browser.isIncognito ? nil : SiteNames.siteHost(of: url)) }
@@ -3080,6 +3154,12 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func browser(_ browser: CraBrowser, popupHostForURL url: String, inBackground background: Bool) -> CraBrowser? {
         if url.lowercased().hasPrefix("cra:") { return nil }
+        // An ad the page opens in a new tab, often on a click anywhere on it, which Chromium's pop-up blocker lets
+        // through: the lists' `$popup` rules stop it, as uBlock Origin's do (PopupFilters).
+        if BlockLists.shared.blocksPopup(url: url, opener: browser.currentURL) {
+            CraLog.note("pop-up to \(URL(string: url)?.host ?? "?") stopped by a $popup rule")
+            return nil
+        }
         let source = tabID(of: browser)
         // The page opened a pop-up Chromium blocked before (a shared folder's next click): the
         // blocked pop-ups button no longer offers it (#357).
@@ -3157,6 +3237,14 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         guard PeekPage.clickAsksForTab(clickModifiers: click.modifiers, clickAge: click.age) else { return false }
         PageLastClick.taken()
         return true
+    }
+
+    /// Where a Peek's Expand puts its new tab when the Peek came from `source` in `space`: right below `source`, after
+    /// the tabs it opened before, as a page's tab in front goes (LinkTabPlacement.peekExpandSlots, #2201); nil where new tabs go.
+    func peekExpandSlot(from source: UUID, space: UUID) -> LinkTabPlacement.Slot? {
+        let standalone = store.isStandalone(window: windowID) || store.isStandalone(space: space)
+        return firstLinkTabSlot(from: source, space: space, trying: LinkTabPlacement.peekExpandSlots(
+            standalone: standalone, pinnedFolderLinks: store.settings.linksStayInPinnedFolders)).slot
     }
 
     /// The slot for a link's tab from `source`: the first of `kinds` that gives one, each asked once and in order (asking can

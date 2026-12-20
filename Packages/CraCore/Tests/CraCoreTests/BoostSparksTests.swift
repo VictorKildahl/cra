@@ -47,6 +47,31 @@ struct BoostSparksTests {
         }
     }
 
+    @Test
+    func sparksFollowTheTopAndBottomEdgesAndFadeByArea() {
+        let middle = SiteControlsGlyph.box / 2
+        let edge = SiteControlsGlyph.frameHalf + SiteControlsGlyph.frameStroke / 2
+        let sparks = BoostSparks.sparks
+        #expect(sparks[1].radius > sparks[0].radius && sparks[0].radius > sparks[2].radius)
+        for (index, spark) in sparks.enumerated() {
+            #expect(abs(abs(spark.y - middle) - edge) < 0.1)
+            #expect((9.5...10).contains(abs(spark.x - middle)))
+            // A quarter of the way through the twinkle Arc shows about 70% of the peak ink.
+            let scale = BoostSparks.scales(at: spark.start + spark.life / 4)[index]
+            #expect((0.6...0.8).contains(scale * scale))
+        }
+    }
+
+    @Test
+    func sparksTurnTogetherThroughoutTheBurst() {
+        // Approximate clockwise angles at the three peaks in #1769.
+        for (spark, degrees) in zip(BoostSparks.sparks, [41.0, 57, 72]) {
+            let peak = spark.start + spark.life / 2
+            #expect(abs(BoostSparks.rotation(at: peak) * 180 / .pi - degrees) < 5)
+        }
+        #expect(BoostSparks.rotation(at: BoostSparks.period) == 0)
+    }
+
     /// The boosted glyph is the squircle filled to its outer edge with the sliders cut out: its middle and a corner of
     /// the fill are ink, a track and a knob's ring are not, and a knob's own middle is.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1769"))

@@ -3,6 +3,18 @@ import Testing
 @testable import CraCore
 
 @Suite struct SiteControlsGlyphTests {
+    @Test(arguments: [18.0, 36.0])
+    func boostingPreservesTheOuterCorners(side: Double) {
+        let outline = SiteControlsGlyph.outline(side: side)
+        let filled = SiteControlsGlyph.filledOutline(side: side)
+        // Sample both sides of the outer edge along the diagonal.
+        for inset in [2.35, 2.45] {
+            let d = inset * side / SiteControlsGlyph.box
+            let point = CGPoint(x: d, y: d)
+            #expect(filled.contains(point) == outline.contains(point))
+        }
+    }
+
     /// Arc's site controls glyph fills 16 of its 18 pt and is square; SF's slider.horizontal.2.square, which Cra drew,
     /// is 14 × 15 pt of ink.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1742"))

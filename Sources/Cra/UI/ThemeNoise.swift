@@ -1,34 +1,24 @@
 import AppKit
 
-/// A tiny tiled grain texture, like Arc's "grain" overlay modifier: 96 pt, one random grey a point, drawn at 2x
-/// whatever screen is main. Made with lockFocus it took the main screen's scale, so a Cra started on a 1x monitor
-/// tiled a 1x grain, scaled up and blurred, on a Retina screen; at 2x a 1x screen averages each 2 × 2 block back
-/// to its one grey.
+/// A fine tiled grain texture matching Arc's "grain" overlay: 96 pt at 2x (192x192 independent physical pixels)
+/// with a seeded bell-shaped luminance distribution so Retina displays show crisp 1x1 matte grain instead of 2x2 blocks.
 enum NoiseTexture {
     static let points = 96
 
     static let image: NSImage = {
         let px = points * 2
-        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8,
-                                   samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
-                                   bytesPerRow: px * 4, bitsPerPixel: 32)!
-        let data = rep.bitmapData!
-        var rng = SystemRandomNumberGenerator()
-        for y in 0..<points {
-            for x in 0..<points {
-                let v = UInt8.random(in: 0...255, using: &rng)
-                for dy in 0..<2 {
-                    for dx in 0..<2 {
-                        let i = ((y * 2 + dy) * px + (x * 2 + dx)) * 4
-                        data[i] = v; data[i + 1] = v; data[i + 2] = v; data[i + 3] = 255
-                    }
-                }
-            }
+        var rng = SplitMix(state: 1293_0)
+        var raw = [Double](repeating: 0, count: px * px)
+        for i in 0..<(px * px) {
+            raw[i] = (Double.random(in: 0...1, using: &rng) + Double.random(in: 0...1, using: &rng)) * 0.5
         }
-        rep.size = NSSize(width: points, height: points)
-        let img = NSImage(size: rep.size)
-        img.addRepresentation(rep)
-        return img
+        // Gentle 10% neighbor correlation matches photographic film grain without creating 2x2 blocks.
+        return tile(points: points) { x, y in
+            let c = raw[y * px + x]
+            let n = raw[y * px + (x + 1) % px] + raw[y * px + (x + px - 1) % px]
+                  + raw[((y + 1) % px) * px + x] + raw[((y + px - 1) % px) * px + x]
+            return 0.86 * c + 0.035 * n
+        }
     }()
 
     /// The texture a theme's grain is drawn with (Arc's overlay, #1293). Cra's own, made here, not Arc's pictures:
@@ -55,14 +45,20 @@ enum NoiseTexture {
         }
     }
 
-    /// How strongly each texture is laid over the gradient at full grain (multiplied over light themes, screened
-    /// over dark ones), so a theme's grain amount reads about as strong whichever texture it has.
+    /// How strongly each texture is laid over the gradient at full grain. Dark grain uses hard-light at low opacity
+    /// so texture stays consistent from near-black spaces through midtones without milky grey washout.
     static func strength(_ texture: ThemeOverlay, isDark: Bool) -> Double {
         switch texture {
-        case .grain, .tweed: return isDark ? 0.1 : 0.09
+        case .grain: return isDark ? 0.062 : 0.09
+        case .tweed: return isDark ? 0.1 : 0.09
         case .sand: return isDark ? 0.12 : 0.11
         case .denim: return isDark ? 0.14 : 0.13
         }
+    }
+
+    static func compositingFilter(_ texture: ThemeOverlay, isDark: Bool) -> String {
+        guard isDark else { return "multiplyBlendMode" }
+        return texture == .grain ? "hardLightBlendMode" : "screenBlendMode"
     }
 
     /// A seeded generator, so a texture is the same at every launch.
@@ -188,7 +184,7 @@ final class ThemeNoiseView: NSView {
 
     /// Hides the layer and clears its blend filter when inactive so WindowServer skips blending it.
     func setBlendActive(_ active: Bool, isDark: Bool) {
-        let filter: String? = active ? (isDark ? "screenBlendMode" : "multiplyBlendMode") : nil
+        let filter: String? = active ? NoiseTexture.compositingFilter(texture, isDark: isDark) : nil
         if isHidden == active { isHidden = !active }
         if (layer?.compositingFilter as? String) != filter {
             layer?.compositingFilter = filter
