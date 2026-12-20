@@ -1788,6 +1788,7 @@ extension FloatingSidebarTests {
             sidebar.followSpaceGround(from: from, to: to, progress: 0.5, tracking: true, settling: false, velocity: 0)
             expect(sidebar.backdropOpacityReadout == opaque, "two uncalibrated grounds still have an opaque cover while swiping")
             palette = darkMaterial
+            let fadesBefore = sidebar.coverFadesStarted
             sidebar.followSpaceGround(from: darkMaterial, to: darkMaterial, progress: 0, tracking: false, settling: true, velocity: 0)
             expect(sidebar.backdropOpacityReadout == opaque, "the cover survives release until the tint has settled")
             let deadline = Date(timeIntervalSinceNow: 2)
@@ -1795,8 +1796,7 @@ extension FloatingSidebarTests {
                 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.025))
             }
             expect(sidebar.backdropOpacityReadout == resting, "the native dark material returns after the settle")
-            let panelLayers = sidebar.panelWindow.flatMap { FloatingSidebarTests.shell_slider($0) }?.layer?.sublayers ?? []
-            expect(panelLayers.contains { $0.animation(forKey: "spaceCoverFade") != nil },
+            expect(sidebar.coverFadesStarted > fadesBefore,
                    "the outgoing opaque backing fades instead of disappearing in one frame")
         }
         palette = flatTint

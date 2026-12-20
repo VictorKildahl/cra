@@ -53,4 +53,22 @@ struct SplitPaneLookTests {
     func noGlowElsewhere(panes: Int, focused: Bool, fullscreen: Bool, dark: Bool) {
         #expect(SplitPaneLook.glow(panes: panes, focused: focused, fullscreen: fullscreen, darkSpace: dark) == nil)
     }
+
+    /// The glow's dark is the space's own colours as macOS shows them, not the translucent sidebar's glass, which an
+    /// Auto space takes from macOS. An Auto orange from the theme editor (#D87249, which Arc 1.178.2 saves Light) has
+    /// no glow on a dark Mac, as in Arc; a dark space and an Auto space's dark half still glow.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1522"))
+    func glowFollowsTheSpaceColoursNotTheGlass() {
+        let orange = SpaceTheme(colors: ["#D87249", "#D87249"], intensity: 0.56, noise: 0, appearance: "auto", solid: true, key: ["#D87249"])
+        #expect(SidebarGlass.isDark(orange, systemDark: true), "the glass on a dark Mac is dark")
+        #expect(!SplitPaneLook.glowSpaceIsDark(shown: orange.resolved(systemDark: true)), "the orange itself is light: no glow")
+
+        let night = SpaceTheme(colors: ["#1B1E3A", "#1B1E3A"], intensity: 0.8, noise: 0, appearance: "dark", solid: true)
+        #expect(SplitPaneLook.glowSpaceIsDark(shown: night.resolved(systemDark: false)))
+
+        let linen = SpaceTheme(colors: ["#F4F1EA", "#E6DCC8"], intensity: 0.6, noise: 0.15, appearance: "auto",
+                               dark: .init(colors: ["#1C242B", "#3A3660"], intensity: 0.6, noise: 0))
+        #expect(SplitPaneLook.glowSpaceIsDark(shown: linen.resolved(systemDark: true)), "an Auto space's dark half glows")
+        #expect(!SplitPaneLook.glowSpaceIsDark(shown: linen.resolved(systemDark: false)), "its light half doesn't")
+    }
 }

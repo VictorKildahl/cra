@@ -653,8 +653,9 @@ enum SpaceMenu {
         let isOpen = store.focusedSpaceID(window: ui.windowID) == id
         let m = SpaceContextMenu(sidebar: anchor.floatingSidebarPanel)
         m.autoenablesItems = false
-        let containers = SpaceContainerRule.offers(spaceProfile: space.profileID, incognito: store.isIncognito(space: id))
-            && !store.tabContainers.isEmpty
+        let containers = SpaceContainerRule.offers(spaceProfile: space.profileID, incognito: store.isIncognito(space: id),
+                                                   enabled: store.settings.tabContainersEnabled)
+            && !store.containers(forSpace: id).isEmpty
         let sections = SpaceMenuLayout.sections(spaceCount: store.orderedSpaces.count, incognito: store.isIncognito(space: id),
                                                 headerHidden: store.hidesSpaceHeader(id), from: origin, containers: containers)
         for (i, section) in sections.enumerated() {
@@ -739,7 +740,7 @@ extension SpaceMenu {
                                                          incognito: store.isIncognito(space: space.id), in: store.tabContainers)
         MenuItems.add(menu, "No Container", on: current == nil) { store.setDefaultContainer(nil, forSpace: space.id) }
         menu.addItem(.separator())
-        for c in store.containersForMenu {
+        for c in store.containers(forSpace: space.id) {
             MenuItems.add(menu, c.name, on: c.id == current, image: SidebarMenus.containerDot(c.color)) {
                 store.setDefaultContainer(c.id, forSpace: space.id)
             }

@@ -115,4 +115,304 @@ struct MCPCommandLineCompactTests {
         let jsonMode = MCPCommandLine.output(for: data, command: .call("tabs_list", arguments: "{}"), json: true, compact: true)
         #expect(jsonMode.outputs == [.text(#"[{"id":"T1","title":"Home","url":"https://example.com","space":"Main","active":true}]"#)])
     }
+
+    @Test func pageSnapshotFormatsSnapshotIdUnchangedDeltaAndFallback() throws {
+        // Unchanged response
+        let unchangedRaw = #"{"snapshotId":"s-a1b2c3d4-1","since":"s-a1b2c3d4-1","unchanged":true,"url":"https://example.com","frames":0,"contentTrust":"untrusted","document":"d1"}"#
+        let unchangedFormatted = MCPCommandLineCompact.format(tool: "page_snapshot", text: unchangedRaw)
+        #expect(unchangedFormatted == "https://example.com [s-a1b2c3d4-1]\n[unchanged]")
+
+        // Delta response with added, changed (previous incl. NSNull and bool), removed, and reordered
+        let delta: [String: Any] = [
+            "snapshotId": "s-a1b2c3d4-2",
+            "since": "s-a1b2c3d4-1",
+            "url": "https://example.com",
+            "frames": 0,
+            "contentTrust": "untrusted",
+            "document": "d1",
+            "added": [["role": "button", "name": "New", "ref": "e-9"]],
+            "changed": [["role": "button", "name": "Menu", "ref": "e-1", "expanded": true, "previous": ["expanded": false, "required": NSNull()]]],
+            "removed": [["role": "link", "name": "Old", "ref": "e-2"]],
+            "reordered": true,
+        ]
+        let deltaRaw = String(decoding: try JSONSerialization.data(withJSONObject: delta), as: UTF8.self)
+        let deltaFormatted = MCPCommandLineCompact.format(tool: "page_snapshot", text: deltaRaw)
+        #expect(deltaFormatted.contains("https://example.com [s-a1b2c3d4-2]"))
+        #expect(deltaFormatted.contains(#"+ button "New" [e-9]"#))
+        #expect(deltaFormatted.contains(#"~ button "Menu" [e-1] expanded (was expanded=false, required=null)"#))
+        #expect(deltaFormatted.contains(#"- link "Old" [e-2]"#))
+        #expect(deltaFormatted.contains("[reordered]"))
+
+        // Full fallback response
+        let fallback: [String: Any] = [
+            "snapshotId": "s-a1b2c3d4-3",
+            "since": "s-a1b2c3d4-1",
+            "diffFallback": "navigated",
+            "url": "https://example.com/next",
+            "elements": [["role": "button", "name": "Go", "ref": "e-3"]],
+        ]
+        let fallbackRaw = String(decoding: try JSONSerialization.data(withJSONObject: fallback), as: UTF8.self)
+        let fallbackFormatted = MCPCommandLineCompact.format(tool: "page_snapshot", text: fallbackRaw)
+        #expect(fallbackFormatted.hasPrefix("https://example.com/next [s-a1b2c3d4-3]\n[diffFallback: navigated]\n"))
+        #expect(fallbackFormatted.contains(#"- button "Go" [e-3]"#))
+
+        // Delta byte budget truncation when maxElements is omitted
+        let bigAdded: [[String: Any]] = (1...250).map { i in
+            ["role": "link", "name": "Added workspace item number \(i) with descriptive title", "ref": "e-add-\(i)"]
+        }
+        let bigDelta: [String: Any] = [
+            "snapshotId": "s-a1b2c3d4-4",
+            "since": "s-a1b2c3d4-3",
+            "url": "https://example.com/big",
+            "added": bigAdded,
+        ]
+        let bigDeltaRaw = String(decoding: try JSONSerialization.data(withJSONObject: bigDelta), as: UTF8.self)
+        let bigDeltaCompact = MCPCommandLineCompact.format(tool: "page_snapshot", text: bigDeltaRaw, argumentsJSON: #"{"tabId":"T1"}"#)
+        #expect(bigDeltaCompact.contains("of 250 changes; pass --json"))
+        #expect(!bigDeltaCompact.contains("maxElements"))
+        #expect(bigDeltaCompact.utf8.count <= MCPCommandLineCompact.defaultSnapshotByteLimit + 200)
+
+        let bigDeltaExplicit = MCPCommandLineCompact.format(tool: "page_snapshot", text: bigDeltaRaw, argumentsJSON: #"{"tabId":"T1","maxElements":250}"#)
+        #expect(bigDeltaExplicit.contains("[e-add-250]"))
+        #expect(!bigDeltaExplicit.contains("of 250 changes"))
+    }
+
+    @Test func changingMaxElementsTriggersScopeMismatch() throws {
+        var history = MCPSnapshotHistory(prefix: "test")
+        let snap: [String: Any] = [
+            "url": "https://example.com",
+            "document": "d1",
+            "frames": 0,
+            "contentTrust": "untrusted",
+            "truncated": false,
+            "elements": [["role": "button", "name": "Save", "ref": "e-1"]],
+        ]
+        let first = history.apply(snapshot: snap, scope: MCPSnapshotDiff.Scope(maxElements: 600), since: nil, compact: false)
+        let cursor = try #require(first["snapshotId"] as? String)
+        let second = history.apply(snapshot: snap, scope: MCPSnapshotDiff.Scope(maxElements: 100), since: cursor, compact: false)
+        #expect(second["diffFallback"] as? String == "scope_mismatch")
+    }
+
+    @Test func pageSnapshotDecodesCompactRowArraysAndEmptyElements() throws {
+        let payload: [String: Any] = [
+            "title": "Compact Page",
+            "url": "https://example.com/compact",
+            "snapshotId": "s-abc-1",
+            "columns": ["role", "name", "ref", "attrs"],
+            "elements": [
+                ["button", "Submit", "e1"],
+                ["StaticText", "Plain label", NSNull()],
+                ["checkbox", "Opt in", "e2", ["checked": false, "disabled": true, "level": 2]],
+                ["Iframe", "Widget", NSNull(), ["frame": 1, "crossSite": "Content of another site: use page_screenshot and x/y."]],
+            ],
+            "truncated": false,
+        ]
+        let raw = String(decoding: try JSONSerialization.data(withJSONObject: payload), as: UTF8.self)
+        let formatted = MCPCommandLineCompact.format(tool: "page_snapshot", text: raw)
+        #expect(formatted.contains("Compact Page (https://example.com/compact) [s-abc-1]"))
+        #expect(formatted.contains(#"- button "Submit" [e1]"#))
+        #expect(formatted.contains(#"- StaticText "Plain label""#))
+        #expect(!formatted.contains("<null>"))
+        #expect(formatted.contains(#"- checkbox "Opt in" [e2] checked=false disabled l2"#))
+        #expect(formatted.contains(#"- Iframe "Widget" f1 crossSite"#))
+
+        // Custom column order
+        let customCols: [String: Any] = [
+            "url": "https://example.com/custom",
+            "columns": ["name", "role", "attrs", "ref"],
+            "elements": [
+                ["Go", "link", ["expanded": false, "required": true], "e9"],
+            ],
+        ]
+        let customRaw = String(decoding: try JSONSerialization.data(withJSONObject: customCols), as: UTF8.self)
+        let customFormatted = MCPCommandLineCompact.format(tool: "page_snapshot", text: customRaw)
+        #expect(customFormatted.contains(#"- link "Go" [e9] expanded=false required"#))
+
+        // Empty elements array formats cleanly (does not return raw JSON)
+        let empty: [String: Any] = [
+            "url": "https://example.com/empty",
+            "columns": ["role", "name", "ref", "attrs"],
+            "elements": [] as [[Any]],
+        ]
+        let emptyRaw = String(decoding: try JSONSerialization.data(withJSONObject: empty), as: UTF8.self)
+        #expect(MCPCommandLineCompact.format(tool: "page_snapshot", text: emptyRaw) == "https://example.com/empty")
+    }
+
+    @Test func pageSnapshotPreservesNotesFalseBooleansAndCrossSiteInFullAndDelta() throws {
+        let full: [String: Any] = [
+            "title": "Workspace",
+            "url": "https://example.com/ws",
+            "notes": ["site": "example.com", "text": "Line 1\nLine 2", "more": "site_notes get for all of it"],
+            "elements": [
+                ["role": "button", "name": "Menu", "ref": "e1", "expanded": false],
+                ["role": "Iframe", "name": "Embed", "crossSite": "Content of another site: use page_screenshot and x/y."],
+            ],
+        ]
+        let fullRaw = String(decoding: try JSONSerialization.data(withJSONObject: full), as: UTF8.self)
+        let fullOut = MCPCommandLineCompact.format(tool: "page_snapshot", text: fullRaw)
+        #expect(fullOut.hasPrefix("Workspace (https://example.com/ws)\n[notes (example.com): Line 1 Line 2 (site_notes get for all of it)]\n"))
+        #expect(fullOut.contains(#"- button "Menu" [e1] expanded=false"#))
+        #expect(fullOut.contains(#"- Iframe "Embed" crossSite"#))
+
+        // Delta changed from expanded: true -> false must emit expanded=false.
+        let delta: [String: Any] = [
+            "snapshotId": "s-abc-2",
+            "url": "https://example.com/ws",
+            "changed": [
+                ["role": "button", "name": "Menu", "ref": "e1", "expanded": false, "previous": ["expanded": true]],
+            ],
+        ]
+        let deltaRaw = String(decoding: try JSONSerialization.data(withJSONObject: delta), as: UTF8.self)
+        let deltaOut = MCPCommandLineCompact.format(tool: "page_snapshot", text: deltaRaw)
+        #expect(deltaOut.contains(#"~ button "Menu" [e1] expanded=false (was expanded=true)"#))
+    }
+
+    @Test func pageSnapshotPreservesServerTruncationSummaryAcrossLocalAndFullOutput() throws {
+        let many: [[String: Any]] = (1...300).map { i in
+            ["role": "link", "name": "Very descriptive catalog entry item number \(i) on page", "ref": "e-\(i)"]
+        }
+        // Locally truncated AND server truncated with hint + totalMatched + omittedRoles.
+        let payload: [String: Any] = [
+            "url": "https://example.com/big",
+            "elements": many,
+            "truncated": true,
+            "truncatedBy": "elements",
+            "nextOffset": 300,
+            "hint": "Cut off at 300 elements. Pass offset=300 to continue.",
+            "totalMatched": 1200,
+            "omittedRoles": ["link": 190, "StaticText": 410, "button": 190],
+        ]
+        let raw = String(decoding: try JSONSerialization.data(withJSONObject: payload), as: UTF8.self)
+        let localCut = MCPCommandLineCompact.format(tool: "page_snapshot", text: raw, argumentsJSON: #"{"tabId":"T1"}"#)
+        #expect(localCut.contains("of 300 elements; narrow with interactive=true viewport=true"))
+        #expect(localCut.contains("[Cut off at 300 elements. Pass offset=300 to continue.]"))
+        #expect(localCut.contains("[totalMatched=1200; omitted: StaticText 410, button 190, link 190]"))
+
+        // Locally truncated with server truncated=true and nextOffset but NO hint.
+        var noHint = payload
+        noHint.removeValue(forKey: "hint")
+        let noHintRaw = String(decoding: try JSONSerialization.data(withJSONObject: noHint), as: UTF8.self)
+        let noHintOut = MCPCommandLineCompact.format(tool: "page_snapshot", text: noHintRaw, argumentsJSON: #"{"tabId":"T1"}"#)
+        #expect(noHintOut.contains("[server truncated; nextOffset=300]"))
+        #expect(noHintOut.contains("[totalMatched=1200; omitted: StaticText 410, button 190, link 190]"))
+
+        // Not locally truncated: still emits hint + summary (and handles totalMatched-only & omittedRoles-only).
+        let notLocal = MCPCommandLineCompact.format(tool: "page_snapshot", text: raw, argumentsJSON: #"{"tabId":"T1","maxElements":600}"#)
+        #expect(!notLocal.contains("showing "))
+        #expect(notLocal.contains("[Cut off at 300 elements. Pass offset=300 to continue.]"))
+        #expect(notLocal.contains("[totalMatched=1200; omitted: StaticText 410, button 190, link 190]"))
+
+        let onlyTotal: [String: Any] = [
+            "url": "https://example.com/t",
+            "elements": [["role": "button", "name": "Ok", "ref": "e1"]],
+            "totalMatched": 42,
+        ]
+        let onlyTotalRaw = String(decoding: try JSONSerialization.data(withJSONObject: onlyTotal), as: UTF8.self)
+        #expect(MCPCommandLineCompact.format(tool: "page_snapshot", text: onlyTotalRaw).contains("[totalMatched=42]"))
+
+        let onlyRoles: [String: Any] = [
+            "url": "https://example.com/r",
+            "elements": [["role": "button", "name": "Ok", "ref": "e1"]],
+            "omittedRoles": ["button": 5],
+        ]
+        let onlyRolesRaw = String(decoding: try JSONSerialization.data(withJSONObject: onlyRoles), as: UTF8.self)
+        #expect(MCPCommandLineCompact.format(tool: "page_snapshot", text: onlyRolesRaw).contains("[omitted: button 5]"))
+    }
+
+    @Test func tabsSearchAppendsTruncationFooterWhenTruncated() {
+        let truncated = #"""
+        {"tabs":[{"id":"T1","title":"Docs","url":"https://example.com/docs","space":"Work"}],"count":12,"returned":1,"truncated":true}
+        """#
+        let out = MCPCommandLineCompact.format(tool: "tabs_search", text: truncated)
+        #expect(out.contains("T1 Docs | https://example.com/docs"))
+        #expect(out.hasSuffix("\n[showing 1 of 12 tabs; pass limit=... or --json]"))
+
+        // Falls back to tabs.count when returned is omitted.
+        let noReturned = #"""
+        {"tabs":[{"id":"T1","title":"Docs","url":"https://example.com/docs","space":"Work"}],"count":5,"truncated":true}
+        """#
+        #expect(MCPCommandLineCompact.format(tool: "tabs_search", text: noReturned).hasSuffix("\n[showing 1 of 5 tabs; pass limit=... or --json]"))
+
+        // Non-truncated search omits footer.
+        let complete = #"""
+        {"tabs":[{"id":"T1","title":"Docs","url":"https://example.com/docs","space":"Work"}],"count":1,"returned":1,"truncated":false}
+        """#
+        #expect(!MCPCommandLineCompact.format(tool: "tabs_search", text: complete).contains("showing "))
+
+        // Empty tabs with truncated=true keeps the truncation footer.
+        let emptyTruncated = #"{"tabs":[],"count":5,"returned":0,"truncated":true}"#
+        #expect(MCPCommandLineCompact.format(tool: "tabs_search", text: emptyTruncated) == "No tabs.\n[showing 0 of 5 tabs; pass limit=... or --json]")
+
+        // Non-empty tabs without valid IDs (order.isEmpty) with truncated=true also keeps footer.
+        let noIDsTruncated = #"{"tabs":[{"title":"Broken"}],"count":5,"returned":0,"truncated":true}"#
+        #expect(MCPCommandLineCompact.format(tool: "tabs_search", text: noIDsTruncated) == "No tabs.\n[showing 0 of 5 tabs; pass limit=... or --json]")
+
+        // Boolean returned/count are ignored rather than bridged as 1.
+        let boolFields = #"{"tabs":[{"id":"T1","title":"Docs"}],"count":true,"returned":true,"truncated":true}"#
+        #expect(MCPCommandLineCompact.format(tool: "tabs_search", text: boolFields).hasSuffix("\n[showing 1 of 1 tabs; pass limit=... or --json]"))
+    }
+
+    @Test func pageSnapshotEdgeCasesRejectNullAndBoolNumbersAndMalformedRows() throws {
+        // Locally truncated with truncated=false and nextOffset=null must NOT emit [server truncated].
+        let many: [[String: Any]] = (1...300).map { i in
+            ["role": "link", "name": "Very descriptive catalog entry item number \(i) on page", "ref": "e-\(i)"]
+        }
+        let nullNext: [String: Any] = [
+            "url": "https://example.com/null-next",
+            "elements": many,
+            "truncated": false,
+            "nextOffset": NSNull(),
+        ]
+        let nullNextRaw = String(decoding: try JSONSerialization.data(withJSONObject: nullNext), as: UTF8.self)
+        let nullNextOut = MCPCommandLineCompact.format(tool: "page_snapshot", text: nullNextRaw)
+        #expect(nullNextOut.contains("of 300 elements"))
+        #expect(!nullNextOut.contains("[server truncated]"))
+
+        // Boolean nextOffset/totalMatched/omittedRoles must not be coerced to 1.
+        let boolMeta: [String: Any] = [
+            "url": "https://example.com/bool-meta",
+            "elements": many,
+            "truncated": false,
+            "nextOffset": true,
+            "totalMatched": true,
+            "omittedRoles": ["button": true],
+        ]
+        let boolMetaRaw = String(decoding: try JSONSerialization.data(withJSONObject: boolMeta), as: UTF8.self)
+        let boolMetaOut = MCPCommandLineCompact.format(tool: "page_snapshot", text: boolMetaRaw)
+        #expect(!boolMetaOut.contains("[server truncated"))
+        #expect(!boolMetaOut.contains("totalMatched="))
+        #expect(!boolMetaOut.contains("omitted:"))
+
+        // Non-dict attrs, shorter/longer columns, and NSNumber(0) vs Bool(false) distinction.
+        let trickyRows: [String: Any] = [
+            "url": "https://example.com/tricky",
+            "columns": ["role", "name", "ref", "attrs"],
+            "elements": [
+                ["button", "NonDictAttrs", "e1", "oops"],
+                ["link", "ShortRow"],
+                ["checkbox", "BoolVsZero", "e2", ["checked": false, "disabled": NSNumber(value: 0), "level": false, "frame": true]],
+            ],
+        ]
+        let trickyRaw = String(decoding: try JSONSerialization.data(withJSONObject: trickyRows), as: UTF8.self)
+        let trickyOut = MCPCommandLineCompact.format(tool: "page_snapshot", text: trickyRaw)
+        #expect(trickyOut == """
+        https://example.com/tricky
+        - button "NonDictAttrs" [e1]
+        - link "ShortRow"
+        - checkbox "BoolVsZero" [e2] checked=false disabled=0
+        """)
+
+        // Fewer columns than row elements safely ignores trailing extras.
+        let shortCols: [String: Any] = [
+            "url": "https://example.com/short-cols",
+            "columns": ["role", "name"],
+            "elements": [["button", "Extra", "ignored-ref", ["disabled": true]]],
+        ]
+        let shortColsRaw = String(decoding: try JSONSerialization.data(withJSONObject: shortCols), as: UTF8.self)
+        #expect(MCPCommandLineCompact.format(tool: "page_snapshot", text: shortColsRaw) == "https://example.com/short-cols\n- button \"Extra\"")
+
+        // Mixed/malformed elements fall back safely to raw JSON.
+        let mixedRaw = #"{"url":"https://example.com/bad","elements":[{"role":"button","name":"Ok"},["button","Array"]]}"#
+        #expect(MCPCommandLineCompact.format(tool: "page_snapshot", text: mixedRaw) == mixedRaw)
+    }
 }

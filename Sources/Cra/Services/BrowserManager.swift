@@ -590,6 +590,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // at once. Its hold starts playing, so that pause holds 2 s as any other. A page made here is never audible.
         if browser.reportsMediaSession, browser.isAudible { _ = rt.audibleHold.setPlaying(true) }
         add(rt)
+        ChromiumFilterLists.syncIfNeeded(for: browser)
         return rt
     }
 
@@ -927,7 +928,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     private func scheduleSnapshot(_ id: UUID, after delay: TimeInterval = 1) {
         guard let rt = runtimes[id] else { return }
         rt.snapshotWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.captureSnapshot(id) }
+        // Not before the page has drawn its content: the capture would put its empty document on screen (#2070).
+        let work = DispatchWorkItem { [weak self] in
+            guard let browser = self?.runtimes[id]?.browser else { return }
+            browser.whenContentPainted { self?.captureSnapshot(id) }
+        }
         rt.snapshotWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
@@ -1737,10 +1742,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
     }
 
-    /// Back on the tab: the video comes home. Arc closes its Picture in Picture
-    /// window whenever the tab it came from is in front again, however it was
-    /// opened (observed on 1.168: the window went away the moment its source
-    /// window became key).
+    /// Back on the tab: the video Cra put in Picture in Picture on leaving comes home, as Chrome's automatic
+    /// Picture in Picture does. One the user opened (the page's button, the sidebar player's) stays in its window
+    /// until they close it or press Back to Tab, so a click on its tab, meant or not, doesn't undo it. Arc 1.168
+    /// closed the window whenever the tab it came from was in front again, however it was opened.
     ///
     /// A video Cra asked for on leaving comes out even when Cra never heard its window open (#1061: after
     /// a few switches YouTube stayed on "Playing in picture-in-picture" with a black player, its window up
@@ -1751,7 +1756,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let asked = rt.askedPictureInPictureOnLeave
         rt.askedPictureInPictureOnLeave = false
         if rt.browser.isInPictureInPicture {
-            rt.browser.exitPictureInPicture()
+            if rt.autoPictureInPicture { rt.browser.exitPictureInPicture() }
         } else if asked {
             takeBackUnheardPictureInPicture(rt)
         }
@@ -2190,6 +2195,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let browser = rt.browser
         let webKit = browser is WebKitBrowser
         if automatic, !webKit { rt.askedPictureInPictureOnLeave = true }
+        // The user's own ask: the window it opens is theirs, even after a leave that found no video to take.
+        if !automatic { rt.pendingAutoPictureInPicture = false }
         if automatic {
             awaitPictureInPicture(id, true)
             clock.after(SidebarPlayerCards.pictureInPictureWait) { [weak self] in self?.awaitPictureInPicture(id, false) }
@@ -2677,6 +2684,16 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let appearance = toolbarAppearanceRevision
         let previous = rt.themeColor
         rt.readNavigation = navigation
+        // Not before the page has drawn its content: the capture would put its empty document on screen (#2070).
+        rt.browser.whenContentPainted { [weak self, weak rt] in
+            guard let self, let rt, self.runtimes[id] === rt else { return }
+            self.readToolbarColor(id, rt, navigation: navigation, revision: revision, appearance: appearance,
+                                  previous: previous, retryUnchanged: retryUnchanged)
+        }
+    }
+
+    private func readToolbarColor(_ id: UUID, _ rt: TabRuntime, navigation: Int, revision: UInt, appearance: Int,
+                                  previous: String, retryUnchanged: Bool) {
         ToolbarSampler.sample(rt.browser, background: { [weak rt] in rt?.backgroundColor }) { [weak self, weak rt] hex in
             guard let self, let rt, self.runtimes[id] === rt,
                   self.toolbarAppearanceRevision == appearance else { return }
@@ -2721,6 +2738,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     func browser(_ browser: CraBrowser, didReportBackgroundColor hex: String) {
+        browser.pageReportedBackground(hex)
         guard let id = tabID(of: browser), let rt = runtimes[id], !rt.discarded, rt.backgroundColor != hex else { return }
         rt.backgroundColor = hex
         delegate?.browserManagerDidUpdate(id)

@@ -653,6 +653,63 @@ struct SidebarMergeTests {
         #expect(try JSONDecoder().decode(SyncHistory.self, from: old).appliedFrom == nil)
     }
 
+    /// Tabs restored from the Archive right after an archive pass on the other Mac (#2165). Each restore is a bundle, so the
+    /// one written after the pass fell out of that Mac's last few, and its restore bundle no longer named it: this Mac,
+    /// which had applied it, merged against an older bundle that still had the tabs, read them as closed here, and the
+    /// other Mac then took that deletion. Every later bundle from that Mac was written from the one applied here, so it
+    /// is the base when it is newer than the parent found, and the restored tabs stay.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2165")) func aRestoreAfterManyBundlesMergesAgainstTheBundleAppliedFromThatMac() {
+        let f = Fixture()
+        let today = f.doc.spaces[0].todayContainerID
+        // Before the pass: both Macs had the Today tab (this Mac wrote it, the other applied it).
+        var history = SyncHistory()
+        let before = UUID(), afterPass = UUID()
+        history.remember(before, f.doc)
+        // The other Mac's pass archived it; this Mac applied that bundle and changed nothing since.
+        let archived = without(f.today.id, f.doc)
+        history.remember(afterPass, archived, from: "mac-a")
+        // The other Mac restored it, and wrote more bundles than its history keeps: the post-pass one isn't named.
+        let restored = f.doc
+        let unseen = (0..<SyncHistory.limit).map { _ in UUID() }
+        let restore = SyncManifest(device: "Mac A", deviceID: "mac-a", writtenAt: Date(timeIntervalSince1970: 0), files: [:],
+                                   id: unseen[0], parentIDs: unseen + [before])
+        let base = history.base(for: restore)
+        #expect(base == archived)
+        let merged = SidebarMerge.merge(base: base ?? f.doc, local: archived, remote: restored)
+        #expect(item(today, in: merged)?.children.contains(f.today.id) == true)
+
+        // A parent named that is newer here than the bundle applied from that Mac is the base, as before.
+        let wroteHere = UUID(), hereDoc = without(f.second.id, archived)
+        history.remember(wroteHere, hereDoc)
+        let named = SyncManifest(device: "Mac A", deviceID: "mac-a", writtenAt: Date(timeIntervalSince1970: 0), files: [:],
+                                 id: UUID(), parentIDs: [UUID(), wroteHere, before])
+        #expect(history.base(for: named) == hereDoc)
+        // Another Mac's bundle isn't tied to what came from this one.
+        let other = SyncManifest(device: "Mac C", deviceID: "mac-c", writtenAt: Date(timeIntervalSince1970: 0), files: [:],
+                                 id: UUID(), parentIDs: [UUID(), before])
+        #expect(history.base(for: other) == f.doc)
+        // With no parent in common (that Mac's history started over), there is still no base: nothing is deleted.
+        let fresh = SyncManifest(device: "Mac A", deviceID: "mac-a", writtenAt: Date(timeIntervalSince1970: 0), files: [:],
+                                 id: UUID(), parentIDs: [UUID()])
+        #expect(history.base(for: fresh) == nil)
+        // Fewer newer bundles than the history keeps, yet the applied one isn't named: that Mac didn't grow from it (its
+        // data folder put back from a backup), so the parent named stays the base, and nothing it lacks reads as closed.
+        let backup = SyncManifest(device: "Mac A", deviceID: "mac-a", writtenAt: Date(timeIntervalSince1970: 0), files: [:],
+                                  id: UUID(), parentIDs: [UUID(), UUID(), before])
+        #expect(history.base(for: backup) == f.doc)
+
+        // Easels the same way: the bundle applied from that Mac, when it has easels and is newer than the one named.
+        var easels = SyncHistory()
+        let kept = Easel(id: UUID(), title: "Kept"), gone = Easel(id: UUID(), title: "Gone")
+        easels.remember(before, f.doc, easels: [kept, gone])
+        easels.remember(afterPass, archived, easels: [kept], from: "mac-a")
+        var later = restore
+        later.easelParentIDs = unseen + [before]
+        #expect(easels.baseEasels(for: later)?.map(\.id) == [kept.id])
+        later.easelParentIDs = [UUID()]
+        #expect(easels.baseEasels(for: later) == nil)
+    }
+
     /// No bundle both Macs had (#1199): the other Mac's put together with this one, nothing deleted. Pinned tabs made
     /// here stay, so do the other Mac's new tabs, and an item both have is the other Mac's.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1199")) func withoutABaseNothingIsDeleted() {

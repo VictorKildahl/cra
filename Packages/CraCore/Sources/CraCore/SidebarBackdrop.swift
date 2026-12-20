@@ -121,10 +121,16 @@ public struct SidebarBackdrop: Equatable, Sendable {
     /// Arc's sidebar keeps the desktop tint through a ⌃← / ⌃→ round trip (probe, 5 Nov 2026). Cra's own rule
     /// dropped to the flat fill there and stepped back about 5 frames after the slide had landed. The rule
     /// above still counts on its own, because AppKit's answer doesn't know about Cra's child page windows.
+    ///
+    /// An extension's popup holding the keys over the window makes it inactive, as Arc's own window is under its
+    /// popup's (giladgd's recording, #2130): Arc's popup is a window of its own that takes key and main, so the window
+    /// under it goes to its flat inactive fill until the popup closes. Cra's popup is a child of the window, so it
+    /// counted as the window and the sidebar stayed see-through, and AppKit's own answer still says active.
     public static func windowActive(
-        appActive: Bool, miniaturized: Bool, holdsKeyOrMain: Bool, activeAppearance: Bool = false
+        appActive: Bool, miniaturized: Bool, holdsKeyOrMain: Bool, activeAppearance: Bool = false,
+        extensionPopupHoldsKeys: Bool = false
     ) -> Bool {
-        !miniaturized && (appActive && holdsKeyOrMain || activeAppearance)
+        !miniaturized && !extensionPopupHoldsKeys && (appActive && holdsKeyOrMain || activeAppearance)
     }
 
     /// Whether the floating sidebar's panel lays its theme over the dark material. A theme drawn over the material (one

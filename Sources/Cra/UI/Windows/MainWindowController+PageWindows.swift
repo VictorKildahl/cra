@@ -911,7 +911,7 @@ extension MainWindowController {
     func rowContainerReadout(_ label: String, row part: String, move: String?) -> String {
         func matches(_ id: UUID) -> Bool { (browsers.runtime(for: id)?.browser.currentURL ?? store.item(id)?.tab?.url ?? "").contains(part) }
         if let move, let id = store.allTabs().map(\.id).first(where: matches) {
-            let offered = store.containersForMenu
+            let offered = store.containersForMenu(item: id)
             store.moveTabs([id], to: offered.first { $0.name == move }, offered: offered)
             refresh()
         }

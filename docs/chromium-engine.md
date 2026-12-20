@@ -591,3 +591,26 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
   hadn't seen load. It now adds them in a task posted after the notice (crash-sidebar-bookmarks-before-load, scenario
   `sidebar-bookmarks-before-load`: a second profile loading after its tree came; the engine logs whether that apply ran
   inside the notice). Bridge only, no patch.
+- 19 Dec 2026: **engine-159.0.8154.113-6**: two Blink patches and a bridge change.
+  - Links between sites (#2070): `cra-paint-holding.patch` keeps the page left on screen until the next one draws
+    content, for up to 4 s (`kCommitDelayDefaultInMs`, Chrome's 500 ms), and a contentful document's first empty
+    paint doesn't end that wait. The bridge's `CraBrowser.handoverColor` paints the gap in the colour of the page
+    left. Arc 1.178 holds the page left the same way. Scenario `cross-site-link-no-white`.
+  - Dark websites (#2109): `cra-dark-site-own-theme.patch` leaves force dark off while a page's own background is
+    dark, as for `color-scheme: dark` (YouTube declares `normal`). Scenario `dark-websites-undeclared-dark`.
+- 20 Dec 2026: **engine-159.0.8154.113-7**: a Blink patch and a bridge change, both from pull requests.
+  - Dark websites (#1921, Yegor Korobeynikov): `cra-dark-websites-background-threshold.patch` inverts a background
+    from brightness 150, the threshold text uses, instead of Chrome's 205, so a mid-bright background (NS.nl's
+    yellow, 196) is darkened with the dark text on it instead of staying bright under text made light. Scenario
+    `dark-websites-mid-bright`.
+  - Copy Image (#2058, PR #2129 by DuroCodes): the bridge adds `ImageCopiedToast` to `--disable-features`, so Copy
+    Image shows no "Image copied" pill, as in Arc. Scenario `silent-copy-image` (the switch); the toast itself is a
+    release-checklist line.
+- 20 Dec 2026: **engine-159.0.8154.113-8**: test hooks for Copy Image (#2058) and a patch that keeps scenarios off the
+  Mac's clipboard.
+  - `cra-test-pasteboard.patch`: with `CRA_TEST_PASTEBOARD` set (a scenario's test copy), Chromium copies to and
+    pastes from that named pasteboard, the one `cra://debug?pasteboard` reads, instead of the Mac's.
+  - The bridge's page menu hook runs `IDC_CONTENT_CONTEXT_COPYIMAGE`, and `CraEngineRuntime.chromeToastState` reports
+    Chrome's own toast over a page (`cra://debug?chromeToast=`). Scenario `copy-image-no-toast`: the image is on the
+    pasteboard and no toast shows. Copy Link Address still shows Chrome's "Link copied" toast (`showing 0`), which is
+    how the readout was checked.

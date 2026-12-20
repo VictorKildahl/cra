@@ -1,0 +1,13 @@
+<!doctype html>
+<title>Light link</title>
+<!-- A light page (#F2F2F2, so a white frame after it reads apart from it) that is one big link to ?to=<address>.
+     ?block=1 puts a blue square in its middle (#3366CC): while that shows, the page itself is still on screen, not
+     its colour. -->
+<body style="margin:0;background:#f2f2f2;color:#111;font:16px sans-serif">
+<a id="go" style="position:fixed;inset:0;display:block;color:inherit">A light page: anywhere is the link.</a>
+<div id="block" hidden style="position:fixed;left:calc(50% - 150px);top:calc(50% - 150px);width:300px;height:300px;background:#3366cc;pointer-events:none"></div>
+<script>
+const query = new URLSearchParams(location.search);
+go.href = query.get("to") || "";
+block.hidden = !query.get("block");
+</script>

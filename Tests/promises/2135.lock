@@ -1,0 +1,6 @@
+#2135  Packages/CraCore/Tests/CraCoreTests/KeyChordTests.swift::dvorakLettersStayCharacters  d729b9d94cf6
+#2135  Packages/CraCore/Tests/CraCoreTests/KeyChordTests.swift::hebrewLetterKeysTakeTheirPlace  37c4bb294418
+#2135  Packages/CraCore/Tests/CraCoreTests/ShortcutPriorityTests.swift::useBothLateAnswerTakesTheToastAway  ee6bf5700d2e
+#2135  Packages/CraCore/Tests/CraCoreTests/ShortcutPriorityTests.swift::useBothOffersWithinAFifthOfASecond  c7095151d5ed
+#2135  Packages/CraCore/Tests/CraCoreTests/ShortcutPriorityTests.swift::useBothToastSaysItLikeArc  a862af69feff
+#2135  Tests/Scenarios/shortcut-layout-and-use-both-toast.scenario  566673abb294

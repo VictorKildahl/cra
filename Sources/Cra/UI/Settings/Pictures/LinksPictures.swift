@@ -218,6 +218,19 @@ extension SettingsArt {
         }
     }
 
+    /// Two fingers swipe right over a Peek on its first page: it goes.
+    static var peekClosesOnBack: some View {
+        let t = ArtTint.lavender
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t)
+                .overlay(Color.black.opacity(0.22).clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous)))
+                .at(9, 5)
+            ArtPeek(tint: t, width: 40, height: 34).opacity(0.55).at(34, 13)
+            ArtSymbol(name: "arrow.right", size: 7, color: t.ink, weight: .heavy).at(22, 27)
+            ArtSymbol(name: "xmark", size: 6, color: t.ink, weight: .heavy).at(78, 10)
+        }
+    }
+
     /// The link's new tab comes to the front.
     static var switchToLinksInNewTabs: some View {
         let t = ArtTint.peach

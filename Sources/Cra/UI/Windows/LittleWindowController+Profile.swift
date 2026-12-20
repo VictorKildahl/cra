@@ -358,10 +358,11 @@ extension LittleWindowController {
     }
 
     /// The toast sits 8 pt under the window's top, over the toolbar (Arc's Little Arc).
-    func showToast(_ text: String, keyCap: (keys: String, after: String)? = nil, action: ShinyToast.Action? = nil) {
+    func showToast(_ text: String, keyCap: (keys: String, after: String)? = nil, action: ShinyToast.Action? = nil,
+                   accessory: ShinyToast.Action? = nil) {
         guard let window, let content = window.contentView else { return }
-        toast.show(text, keyCap: keyCap, action: action, page: content.convert(content.bounds, to: nil), in: window,
-                   colors: LittlePalette.toast)
+        toast.show(text, keyCap: keyCap, action: action, accessory: accessory, page: content.convert(content.bounds, to: nil),
+                   in: window, colors: LittlePalette.toast)
     }
 
     /// The Peek's user closes (its Close button, ⌘W, Esc, a click outside) go through here. A Peek on
@@ -395,7 +396,8 @@ extension LittleWindowController {
     /// Back (⌘[, the menu): the page's own history, else the window closes, as in Arc (#495).
     func goBack() {
         guard let b = browser else { return }
-        switch LittleWindowBack.step(pageCanGoBack: b.canGoBack, hasPage: hasPage, peek: isPeek) {
+        switch LittleWindowBack.step(pageCanGoBack: b.canGoBack, hasPage: hasPage, peek: isPeek,
+                                     peekClosesOnBack: store.settings.peekClosesOnBack) {
         case .history: b.goBack()
         case .close: closeWindow()
         case .none: break
@@ -406,7 +408,8 @@ extension LittleWindowController {
     /// has nothing behind it (#495); nil otherwise (ChromiumHistorySwipe).
     func swipeBackClose(pageView view: NSView) -> (() -> Void)? {
         guard let b = browser, owns(pageView: view, of: b),
-              LittleWindowBack.step(pageCanGoBack: false, hasPage: hasPage, peek: isPeek) == .close else { return nil }
+              LittleWindowBack.step(pageCanGoBack: false, hasPage: hasPage, peek: isPeek,
+                                    peekClosesOnBack: store.settings.peekClosesOnBack) == .close else { return nil }
         return { [weak self] in self?.closeWindow() }
     }
 

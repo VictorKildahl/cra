@@ -12,7 +12,8 @@ cra://open?url=${ORIGIN}/find.html
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1
 cra://debug?chromeWindows=before
-expect-log chrome windows before: seen=0 of [0-9]+ \(BrowserNativeWidgetWindow on a0\.0 1200x1 parent=Cra\.CraWindow
+# The page host's strip is 1184 wide, 8 pt inside the 1200 window's sides since #1711 (the top edge resizes).
+expect-log chrome windows before: seen=0 of [0-9]+ \(BrowserNativeWidgetWindow on a0\.0 1184x1 parent=Cra\.CraWindow
 cra://action/find
 cra://debug?findQuery=cobalt
 expect-log find generation=\S+ identifier=[0-9]+ count=3 ordinal=1 final=true purpose=ordinary

@@ -314,3 +314,141 @@ test('a header rule that changes a protected header is refused and changes nothi
         assert.deepEqual(state.session, before, header);
     }
 });
+
+function timedWorker() {
+    const state = {
+        dynamic: [], session: [], scripts: [], cache: {}, replies: [],
+        connects: 0, disconnects: 0, alarms: [], now: 1000,
+    };
+    let receive;
+    let onDisconnect;
+    let onCommand;
+    let nextTimer = 1;
+    const timers = new Map();
+    const event = { addListener() {} };
+    function makePort() {
+        state.connects++;
+        let closed = false;
+        return {
+            onMessage: { addListener(fn) { receive = fn; } },
+            onDisconnect: { addListener(fn) { onDisconnect = fn; } },
+            postMessage(message) { state.replies.push(structuredClone(message)); },
+            disconnect() {
+                if (closed) return;
+                closed = true;
+                state.disconnects++;
+                if (onDisconnect) onDisconnect();
+            },
+        };
+    }
+    const runtime = vm.createContext({
+        console: { error() {}, warn() {} }, TextDecoder, atob,
+        Date: { now: () => state.now },
+        setTimeout(fn, ms) {
+            const id = nextTimer++;
+            timers.set(id, { at: state.now + ms, fn });
+            return id;
+        },
+        clearTimeout(id) { timers.delete(id); },
+        chrome: {
+            runtime: { connectNative: () => makePort(), onStartup: event, onInstalled: event },
+            alarms: { onAlarm: event, create(name, info) { state.alarms.push({ name, info }); } },
+            commands: { onCommand: { addListener(fn) { onCommand = fn; } } },
+            scripting: {
+                getRegisteredContentScripts: async () => state.scripts,
+                registerContentScripts: async next => { state.scripts = structuredClone(next); },
+                unregisterContentScripts: async () => { state.scripts = []; },
+                updateContentScripts: async ([next]) => { state.scripts = [{ ...state.scripts[0], ...next }]; },
+            },
+            declarativeNetRequest: {
+                getDynamicRules: async () => state.dynamic, getSessionRules: async () => state.session,
+                updateDynamicRules: async next => {
+                    const remove = new Set(next.removeRuleIds || []);
+                    state.dynamic = state.dynamic.filter(r => !remove.has(r.id)).concat(structuredClone(next.addRules || []));
+                },
+                updateSessionRules: async next => {
+                    const remove = new Set(next.removeRuleIds || []);
+                    state.session = state.session.filter(r => !remove.has(r.id)).concat(structuredClone(next.addRules || []));
+                },
+            },
+            storage: { session: {
+                get: async () => state.cache,
+                remove: async key => { delete state.cache[key]; },
+                set: async fields => { state.cache = structuredClone(fields); },
+            } },
+        },
+    });
+    vm.runInContext(source, runtime);
+    state.advance = ms => {
+        state.now += ms;
+        for (const [id, t] of [...timers.entries()]) {
+            if (t.at <= state.now) { timers.delete(id); t.fn(); }
+        }
+    };
+    state.apply = async (revision, rules = [loaderRule], siteExceptions = []) => {
+        receive({ revision });
+        const payload = Buffer.from(JSON.stringify({ revision, rules, siteExceptions }));
+        receive({ id: revision, chunk: payload.toString('base64') });
+        receive({ id: revision, done: true });
+        await vm.runInContext('updates', runtime);
+        return state.replies.at(-1);
+    };
+    state.applyHeaders = async (headerRevision, headerRules = [], keepSentinel = false) => {
+        receive({ headerRevision });
+        const payload = Buffer.from(JSON.stringify({ headerRevision, headerRules, keepSentinel }));
+        receive({ headerId: headerRevision, chunk: payload.toString('base64') });
+        receive({ headerId: headerRevision, done: true });
+        await vm.runInContext('updates', runtime);
+        return state.replies.at(-1);
+    };
+    state.triggerCommand = (command, tab) => { if (onCommand) onCommand(command, tab); };
+    state.dropPort = () => { if (onDisconnect) onDisconnect(); };
+    return state;
+}
+
+test('disconnects native port when idle without scheduling reconnect alarm and wakes on cra-filter-sync', async () => {
+    const state = timedWorker();
+    assert.equal(state.connects, 1);
+    assert.deepEqual(await state.apply('rev-1'), { applied: 'rev-1' });
+    state.advance(4999);
+    assert.equal(state.disconnects, 0);
+    state.advance(1);
+    assert.equal(state.disconnects, 1);
+    assert.deepEqual(state.alarms, []);
+
+    state.triggerCommand('cra-filter-sync', { id: 5 });
+    assert.equal(state.connects, 2);
+    assert.deepEqual(await state.apply('rev-2', [], []), { applied: 'rev-2' });
+    state.advance(5000);
+    assert.equal(state.disconnects, 2);
+    assert.deepEqual(state.alarms, []);
+});
+
+test('unexpected disconnect still schedules reconnect alarm', async () => {
+    const state = timedWorker();
+    state.dropPort();
+    assert.equal(state.alarms.length, 1);
+    assert.equal(state.alarms[0].name, 'reconnect');
+});
+
+test('active browser_headers and tab probes hold port open until cleared', async () => {
+    const state = timedWorker();
+    const headerSession = {
+        id: 100000, priority: 100,
+        action: { type: 'modifyHeaders', requestHeaders: [{ header: 'x-canary-env', operation: 'set', value: '1' }] },
+        condition: { tabIds: [11], resourceTypes: ['main_frame'] },
+    };
+    assert.deepEqual(await state.apply('rev-1'), { applied: 'rev-1' });
+    state.triggerCommand('cra-tab-probe:tok1', { id: 11 });
+    state.advance(5000);
+    assert.equal(state.disconnects, 0);
+
+    assert.deepEqual(await state.applyHeaders('hdr-1', [headerSession], true), { headerApplied: 'hdr-1' });
+    state.advance(30000);
+    assert.equal(state.disconnects, 0);
+
+    assert.deepEqual(await state.applyHeaders('hdr-clear', [], false), { headerApplied: 'hdr-clear' });
+    state.advance(5000);
+    assert.equal(state.disconnects, 1);
+    assert.deepEqual(state.alarms, []);
+});

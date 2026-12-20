@@ -34,6 +34,7 @@ struct MCPProtocolTests {
         #expect(MCPProtocol.problem(name: "tab_update", arguments: ["tabId": "id", "title": 5]) == "title must be a string.")
         // Names agents give the sidebar are one plain line.
         #expect(MCPProtocol.label("\u{202E}\u{1B}[2Jevil\nname\u{2066}") == "[2Jevil name")
+        #expect(MCPProtocol.label("\u{061C}\u{200E}safe\u{200F}👩‍💻") == "safe👩‍💻")
         #expect(MCPProtocol.label("  Research  ") == "Research")
         #expect(MCPProtocol.label("Café 日本 👩‍💻") == "Café 日本 👩‍💻")
         #expect(MCPProtocol.label(String(repeating: "x", count: 500)).count == 200)
@@ -236,6 +237,18 @@ struct MCPProtocolTests {
         let snapshotProps = try #require(snapshotSchema["properties"] as? [String: [String: Any]])
         #expect(snapshotProps["rootRef"]?["type"] as? String == "string")
         #expect(snapshotProps["rootRef"]?["maxLength"] as? Int == 100)
+        #expect(snapshotProps["since"]?["type"] as? String == "string")
+        #expect(snapshotProps["since"]?["maxLength"] as? Int == MCPSnapshotDiff.maxCursorBytes)
+        #expect((snapshotProps["since"]?["description"] as? String)?.isEmpty == false)
+        #expect((snapshotTool["description"] as? String)?.contains("snapshotId") == true)
+        #expect((snapshotTool["description"] as? String)?.contains("since") == true)
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "since": "s-abcd1234-1"]))
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "since": String(repeating: "a", count: MCPSnapshotDiff.maxCursorBytes)]))
+        for badSince in ["", " ", " s-abcd1234-1", "s-abcd1234-1 ", "s-abcd1234-1\n", String(repeating: "a", count: MCPSnapshotDiff.maxCursorBytes + 1)] {
+            #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "since": badSince]) == "since is not a snapshotId page_snapshot returned.")
+        }
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "since": 123]) == "since must be a string.")
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "since": true]) == "since must be a string.")
         #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "rootRef": "e-abc-1"]))
         #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "rootRef": "e-abc-1", "interactive": true, "query": "save"]))
         #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "rootRef": "e-abc-1", "interactive": true, "query": "save", "offset": 10]))
@@ -540,11 +553,34 @@ struct MCPProtocolTests {
         #expect(waitProps["notText"]?["type"] as? String == "string")
         #expect(waitProps["title"]?["type"] as? String == "string")
         #expect(waitProps["url"]?["type"] as? String == "string")
+        #expect(waitProps["urlPrefix"]?["type"] as? String == "string")
+        #expect(waitProps["timeoutMs"]?["maximum"] as? Int == 30_000)
         #expect(MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "text": "Ready", "notText": "Loading...", "title": "Dashboard", "url": "https://example.com/"]))
+        #expect(MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "urlPrefix": "https://example.com/orders/"]))
+        #expect(MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "timeoutMs": 0]))
+        #expect(MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "timeoutMs": 10_000]))
+        #expect(MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "timeoutMs": 30_000]))
+        #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "timeoutMs": 30_001]) == "timeoutMs must be at most 30000.")
         #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "text": ""]) == "text must not be empty.")
         #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "notText": ""]) == "notText must not be empty.")
         #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "title": ""]) == "title must not be empty.")
         #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "url": ""]) == "url must not be empty.")
+        #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "urlPrefix": ""]) == "urlPrefix must not be empty.")
+        #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "url": "https://example.com/", "urlPrefix": "https://example.com/"]) == "Give one URL condition: url or urlPrefix.")
+        let waitCall = try JSONSerialization.data(withJSONObject: ["method": "tools/call", "params": ["name": "page_wait", "arguments": ["tabId": "id", "timeoutMs": 30_000]]])
+        #expect(MCPProtocol.responseTimeout(waitCall) == 45)
+        #expect(MCPProtocol.clampedWaitTimeoutMs(nil) == 10_000)
+        #expect(MCPProtocol.clampedWaitTimeoutMs(-5) == 0)
+        #expect(MCPProtocol.clampedWaitTimeoutMs(0) == 0)
+        #expect(MCPProtocol.clampedWaitTimeoutMs(15_000) == 15_000)
+        #expect(MCPProtocol.clampedWaitTimeoutMs(30_000) == 30_000)
+        #expect(MCPProtocol.clampedWaitTimeoutMs(99_999) == 30_000)
+        for tool in MCPProtocol.inputTools {
+            #expect(MCPProtocol.requiresOpenPeer(tool), "\(tool) should require an open peer")
+        }
+        #expect(MCPProtocol.requiresOpenPeer("page_wait"))
+        #expect(!MCPProtocol.requiresOpenPeer("page_read"))
+        #expect(!MCPProtocol.requiresOpenPeer("page_batch"))
     }
 
     @Test func schemaMaxLengthMatchesValidatorAcrossAllTools() throws {
@@ -759,5 +795,194 @@ struct MCPProtocolTests {
         #expect(snapshotDesc.contains("every word must appear in the element's name or equal its role"))
         let snapshotQueryDesc = try #require(try properties("page_snapshot")["query"]?["description"] as? String)
         #expect(snapshotQueryDesc.contains("name") && snapshotQueryDesc.contains("role"))
+    }
+
+    @Test func toolsListWireSizeStaysWithinBudget() throws {
+        // Match MCPSession.swift wire serialization (compact JSON, sorted keys).
+        let fullResponse = MCPProtocol.result(id: 1, value: ["tools": MCPProtocol.tools])
+        let fullData = try JSONSerialization.data(withJSONObject: fullResponse, options: [.sortedKeys])
+        let disabled = MCPSettings(allowsScripts: false, allowsHistory: false).disabledTools
+        let defaultTools = MCPProtocol.tools.filter { !disabled.contains($0["name"] as? String ?? "") }
+        let defaultResponse = MCPProtocol.result(id: 1, value: ["tools": defaultTools])
+        let defaultData = try JSONSerialization.data(withJSONObject: defaultResponse, options: [.sortedKeys])
+
+        #expect(MCPProtocol.tools.count == 39)
+        #expect(defaultTools.count == 35)
+        #expect(fullData.count <= 34_000, "tools/list full wire size \(fullData.count) B exceeds 34,000 B budget")
+        #expect(defaultData.count <= 30_000, "tools/list default wire size \(defaultData.count) B exceeds 30,000 B budget")
+
+        for tool in MCPProtocol.tools {
+            let name = try #require(tool["name"] as? String)
+            let desc = try #require(tool["description"] as? String)
+            #expect(!desc.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "\(name) description is empty")
+            let schema = try #require(tool["inputSchema"] as? [String: Any])
+            let props = try #require(schema["properties"] as? [String: [String: Any]])
+            for (propName, propSchema) in props {
+                if let propDesc = propSchema["description"] as? String {
+                    #expect(!propDesc.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "\(name).\(propName) description is empty")
+                }
+            }
+        }
+    }
+
+    @Test func resilienceConstantsAndRequestIDs() {
+        #expect(MCPProtocol.inFlightLimit == 32)
+        #expect(MCPProtocol.requestTimeoutCode == -32002)
+        #expect(MCPProtocol.overloadCode == -32003)
+        #expect(MCPProtocol.requestTimeoutCode != MCPProtocol.fullCode)
+        #expect(MCPProtocol.overloadCode != MCPProtocol.fullCode)
+
+        #expect(MCPProtocol.isValidRequestID("abc"))
+        #expect(MCPProtocol.isValidRequestID(String(repeating: "a", count: 256)))
+        #expect(!MCPProtocol.isValidRequestID(String(repeating: "a", count: 257)))
+        #expect(!MCPProtocol.isValidRequestID(String(repeating: "é", count: 129)))
+        #expect(MCPProtocol.isValidRequestID(NSNumber(value: 0)))
+        #expect(MCPProtocol.isValidRequestID(NSNumber(value: 1)))
+        #expect(MCPProtocol.isValidRequestID(NSNumber(value: 42)))
+        #expect(!MCPProtocol.isValidRequestID(NSNumber(value: true)))
+        #expect(!MCPProtocol.isValidRequestID(NSNumber(value: false)))
+        #expect(!MCPProtocol.isValidRequestID(NSNull()))
+        #expect(!MCPProtocol.isValidRequestID(["id"]))
+
+        #expect(MCPProtocol.requestKey("1") == "s:1")
+        #expect(MCPProtocol.requestKey(NSNumber(value: 1)) == "n:1")
+        #expect(MCPProtocol.requestKey("1") != MCPProtocol.requestKey(NSNumber(value: 1)))
+        #expect(MCPProtocol.requestKey(NSNumber(value: true)) == nil)
+        #expect(MCPProtocol.requestKey(NSNumber(value: false)) == nil)
+        #expect(MCPProtocol.requestKey(String(repeating: "x", count: 257)) == nil)
+        #expect(MCPProtocol.requestKey(NSNull()) == nil)
+    }
+
+    @Test func cancelledRequestKeyAndResponseTimeoutParsed() throws {
+        let cancelInt: [String: Any] = [
+            "jsonrpc": "2.0",
+            "method": "notifications/cancelled",
+            "params": ["requestId": NSNumber(value: 7)]
+        ]
+        #expect(MCPProtocol.cancelledRequestKey(in: cancelInt) == "n:7")
+
+        let cancelStr: [String: Any] = [
+            "jsonrpc": "2.0",
+            "method": "notifications/cancelled",
+            "params": ["requestId": "req-7"]
+        ]
+        #expect(MCPProtocol.cancelledRequestKey(in: cancelStr) == "s:req-7")
+
+        // Non-notifications or invalid requestIds are rejected.
+        let withID = cancelInt.merging(["id": 1]) { _, v in v }
+        let withNullID = cancelInt.merging(["id": NSNull()]) { _, v in v }
+        let wrongVersion = cancelInt.merging(["jsonrpc": "1.0"]) { _, v in v }
+        let wrongMethod = cancelInt.merging(["method": "notifications/other"]) { _, v in v }
+        let boolTarget: [String: Any] = [
+            "jsonrpc": "2.0",
+            "method": "notifications/cancelled",
+            "params": ["requestId": NSNumber(value: true)]
+        ]
+        let longTarget: [String: Any] = [
+            "jsonrpc": "2.0",
+            "method": "notifications/cancelled",
+            "params": ["requestId": String(repeating: "z", count: 257)]
+        ]
+        for bad in [withID, withNullID, wrongVersion, wrongMethod, boolTarget, longTarget, ["jsonrpc": "2.0", "method": "notifications/cancelled"]] {
+            #expect(MCPProtocol.cancelledRequestKey(in: bad) == nil)
+        }
+        #expect(MCPProtocol.cancelledRequestKey(in: nil) == nil)
+
+        let payloads: [([String: Any], Double)] = [
+            (["jsonrpc": "2.0", "id": 1, "method": "ping"], 20),
+            (["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "tabs_list", "arguments": [:]]], 20),
+            (["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "page_wait", "arguments": ["tabId": "t"]]], MCPProtocol.waitResponseTimeout),
+            (["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "page_click", "arguments": ["tabId": "t", "ref": "r1"]]], 120),
+            (["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "page_pdf", "arguments": ["tabId": "t"]]], 120),
+            (["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "page_batch", "arguments": ["tabId": "t", "steps": []]]], 600),
+            (["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "page_screenshot", "arguments": ["tabId": "t"]]], 20),
+            (["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "page_screenshot", "arguments": ["tabId": "t", "fullPage": true]]], 120),
+            (["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "tab_handoff", "arguments": ["tabId": "t", "action": "wait", "timeoutMs": 5000]]], 10)
+        ]
+        for (obj, expected) in payloads {
+            let data = try JSONSerialization.data(withJSONObject: obj)
+            #expect(MCPProtocol.responseTimeout(parsed: obj) == expected)
+            #expect(MCPProtocol.responseTimeout(data) == expected)
+        }
+        #expect(MCPProtocol.responseTimeout(parsed: nil) == 20)
+    }
+
+    @Test func timeoutOverloadRepliesAndFullMessageIsolation() throws {
+        let timeoutData = MCPProtocol.timeoutReply(id: 9, seconds: 20)
+        let timeoutObj = try #require(try JSONSerialization.jsonObject(with: timeoutData) as? [String: Any])
+        #expect(timeoutObj["id"] as? Int == 9)
+        let timeoutErr = try #require(timeoutObj["error"] as? [String: Any])
+        #expect(timeoutErr["code"] as? Int == MCPProtocol.requestTimeoutCode)
+        #expect((timeoutErr["message"] as? String)?.contains("20 s") == true)
+        #expect((timeoutErr["message"] as? String)?.contains("inspect state") == true)
+        #expect(MCPProtocol.fullMessage(in: timeoutData) == nil)
+
+        let fractionalTimeout = try #require(try JSONSerialization.jsonObject(with: MCPProtocol.timeoutReply(id: "x", seconds: 0.25)) as? [String: Any])
+        #expect(((fractionalTimeout["error"] as? [String: Any])?["message"] as? String)?.contains("0.25 s") == true)
+
+        let invalidIDTimeout = try #require(try JSONSerialization.jsonObject(with: MCPProtocol.timeoutReply(id: NSNumber(value: true), seconds: .infinity)) as? [String: Any])
+        #expect(invalidIDTimeout["id"] is NSNull)
+
+        let overloadData = MCPProtocol.overloadReply(id: "req-33")
+        let overloadObj = try #require(try JSONSerialization.jsonObject(with: overloadData) as? [String: Any])
+        #expect(overloadObj["id"] as? String == "req-33")
+        let overloadErr = try #require(overloadObj["error"] as? [String: Any])
+        #expect(overloadErr["code"] as? Int == MCPProtocol.overloadCode)
+        #expect((overloadErr["message"] as? String)?.contains("limit \(MCPProtocol.inFlightLimit)") == true)
+        #expect(MCPProtocol.fullMessage(in: overloadData) == nil)
+
+        let invalidIDOverload = try #require(try JSONSerialization.jsonObject(with: MCPProtocol.overloadReply(id: String(repeating: "a", count: 257))) as? [String: Any])
+        #expect(invalidIDOverload["id"] is NSNull)
+    }
+
+    @Test func admitInFlightHandlesAllBranches() throws {
+        let ping = Data(#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#.utf8)
+        let cancel = Data(#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}"#.utf8)
+        let note = Data(#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#.utf8)
+        let malformed = Data("{not-json".utf8)
+        let boolID = Data(#"{"jsonrpc":"2.0","id":true,"method":"ping"}"#.utf8)
+        let nonV2 = Data(#"{"jsonrpc":"1.0","id":5,"method":"ping"}"#.utf8)
+        let missingMethod = Data(#"{"jsonrpc":"2.0"}"#.utf8)
+
+        if case .dispatch(let parsed) = MCPProtocol.admitInFlight(line: ping, inFlight: 31, limit: 32) {
+            #expect((parsed as? [String: Any])?["method"] as? String == "ping")
+        } else {
+            Issue.record("expected dispatch under limit")
+        }
+
+        if case .dispatch = MCPProtocol.admitInFlight(line: note, inFlight: 0, limit: 32) {
+        } else {
+            Issue.record("expected notification dispatch under limit")
+        }
+
+        // notifications/cancelled always bypasses the limit.
+        if case .cancel(let key) = MCPProtocol.admitInFlight(line: cancel, inFlight: 32, limit: 32) {
+            #expect(key == "n:1")
+        } else {
+            Issue.record("expected cancel bypass at limit")
+        }
+
+        if case .dropNotification = MCPProtocol.admitInFlight(line: note, inFlight: 32, limit: 32) {
+        } else {
+            Issue.record("expected notification drop at limit")
+        }
+
+        if case .rejectOverload(let data) = MCPProtocol.admitInFlight(line: ping, inFlight: 32, limit: 32) {
+            let obj = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+            #expect(obj["id"] as? Int == 1)
+            #expect((obj["error"] as? [String: Any])?["code"] as? Int == MCPProtocol.overloadCode)
+        } else {
+            Issue.record("expected overload reject for id 1")
+        }
+
+        for nullReplyInput in [malformed, boolID, nonV2, missingMethod] {
+            if case .rejectOverload(let data) = MCPProtocol.admitInFlight(line: nullReplyInput, inFlight: 32, limit: 32) {
+                let obj = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+                #expect(obj["id"] is NSNull)
+                #expect((obj["error"] as? [String: Any])?["code"] as? Int == MCPProtocol.overloadCode)
+            } else {
+                Issue.record("expected overload reject with null id")
+            }
+        }
     }
 }
