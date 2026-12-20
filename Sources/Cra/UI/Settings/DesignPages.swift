@@ -359,6 +359,12 @@ struct DesignCommandBarPage: View {
                                   detail: "Site searches, like YouTube’s, take the site’s color.",
                                   isOn: $store.settings.commandBarSiteColor) { SettingsArt.commandBarSiteColor }
                 SettingsCardDivider()
+                // Discussion #2011, not in Arc (its bar is a frosted panel): macOS 26's Liquid Glass behind the bar.
+                SettingsSwitchRow("Liquid Glass command bar",
+                                  detail: "The command bar is drawn in Liquid Glass. macOS 26 or later.",
+                                  isOn: $store.settings.liquidGlassCommandBar) { SettingsArt.liquidGlassCommandBar }
+                    .disabled(!SidebarControlGlass.isSupported)
+                SettingsCardDivider()
                 // GitHub #1333, not in Arc: Arc's bar lists five recent tabs and fifteen results.
                 SettingsFeatureRow("Recent tabs",
                                  detail: "Recent tabs listed before you type.",

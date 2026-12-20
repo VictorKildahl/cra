@@ -1,0 +1,14 @@
+# promise: #1921
+# Dark websites on, a light-only page whose background is mid-bright (NS.nl's yellow, Blink brightness 196): Chrome
+# inverts text darker than 150 but kept backgrounds up to 205 as they are, so the dark text turned light on a bright
+# yellow. The background is now inverted from 150 too, so it is drawn dark under the lightened text.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "websiteAppearance": "dark", "darkenWebsites": true}
+cra://debug?darkWebsites=state
+expect-log dark websites setting: on pref=true$
+cra://open?url=${ORIGIN}/dark-websites-mid-bright.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?pagePixel=mid-bright&x=20&y=20
+expect-log Cra page pixel mid-bright: ([0-9]|[1-9][0-9])/([0-9]|[1-9][0-9])/([0-9]|[1-9][0-9])$
+reject-log Cra page pixel mid-bright: 255/20[01]/2[0-9]$

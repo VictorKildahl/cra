@@ -1,0 +1,27 @@
+# promise: #2002
+# The update banner keeps its look (Victor, 20 Dec 2026) and is dismissed with the ✕ that shows only while the pointer
+# is over it, as in Arc. giladgd found "New Cra Version Available" couldn't be dismissed: for an update a scheduled
+# check found, the ✕ only answered Sparkle, so once Sparkle's session was over (dismissUpdateInstallation) there was
+# nothing to answer and the banner stayed. The ✕ now hides it whatever Sparkle's state; the downloaded update's
+# "An update is ready!" hides the same way until the next launch.
+budget rss=600 stalls50=5
+cra://debug?bannerFound=9.9.9
+cra://debug?updateNotice=found
+expect-log update notice found: New Cra Version Available Cra 9\.9\.9 \(9\.9\.9\)
+wait 1
+cra://debug?updateNotice=hover
+expect-log update banner hover: close away=hidden over=shown$
+cra://debug?updateNotice=close
+expect-log update banner close: close away=hidden over=shown pressed$
+wait 1
+cra://debug?updateNotice=found-closed
+expect-log update notice found-closed: none
+cra://debug?bannerReady=9.9.9
+cra://debug?updateNotice=ready
+expect-log update notice ready: An update is ready! Click to restart \(9\.9\.9\)
+wait 1
+cra://debug?updateNotice=close
+expect-log update banner close: close away=hidden over=shown pressed$
+wait 1
+cra://debug?updateNotice=ready-closed
+expect-log update notice ready-closed: none

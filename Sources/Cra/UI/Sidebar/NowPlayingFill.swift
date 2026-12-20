@@ -214,7 +214,7 @@ final class NowPlayingFillView: NSView {
         // The sidebar is glass only where it has its capture (ShellView.usesBackdropLayer), so the card asks the same.
         // The floating panel's material needs none.
         let captureAvailable = wantsGlass && !floating && makeGround()
-        ground = NowPlayingTint.glassGround(glass: wantsGlass, fullScreen: fullScreen, reduceTransparency: reduce,
+        ground = NowPlayingTint.glassGround(glass: wantsGlass, active: colors.glassActive, fullScreen: fullScreen, reduceTransparency: reduce,
                                             captureAvailable: captureAvailable, tintAvailable: tint != nil,
                                             floating: floating)
         if ground == .floatingMaterial {

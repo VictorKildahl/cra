@@ -145,6 +145,8 @@ final class SidebarView: NSView {
     /// column past the column's edge (PagerMask, #679), for cra.log.
     var pagesMaskTrails: Bool { PagerMask.trails(trayMask) }
     private let bannerHost: UpdateBannerView
+    /// The update banner's ✕ (cra://debug?updateNotice=hover|close, #2002).
+    func debugUpdateBannerClose(press: Bool) -> String { bannerHost.debugClose(press: press) }
     private let dock: SpaceDockView
     /// Arc's "+" past the last space, over the column (NewSpaceSwipe).
     private let newSpacePlus = NewSpacePlusView()
@@ -214,7 +216,7 @@ final class SidebarView: NSView {
     }
     private var shownTheme: SpaceTheme?
     /// The player's colour setting and the glass it was drawn for (Ideas #366), to recolour it on a change.
-    private var shownPlayerLook: (tint: NowPlayingTint, glass: Bool, reduceTransparency: Bool)?
+    private var shownPlayerLook: (tint: NowPlayingTint, glass: Bool, reduceTransparency: Bool, active: Bool)?
     private var shownLibrary: LibraryPage?
 
     init(store: SidebarStore, ui: SidebarUIState, actions: SidebarActions, favicons: FaviconCache) {
@@ -353,6 +355,7 @@ final class SidebarView: NSView {
             _ = store.settings.nowPlayingStyle
             _ = SidebarGlassSetting.shared.isOn
             _ = ReduceTransparency.shared.isOn
+            _ = ui.windowActive
             return (space, ui.libraryPage, ui.downloadsListOpen, DownloadHistory.shared.recent(incognito: ui.isIncognito).count,
                     SidebarControlGlass.isClear(in: store.settings) ? CGFloat(ClearGlass.controlStrength)
                         : SidebarControlGlass.opacity(in: store.settings))
@@ -360,8 +363,10 @@ final class SidebarView: NSView {
             Task { @MainActor in self?.observe() }
         }
         // Reduce transparency recolours the glass player at once, as it does the sidebar (Ady on Discord, 30 Nov 2026).
+        // An inactive window's glass is flat, and the glass player with it (#2132).
         let playerLook = (tint: store.settings.nowPlayingTint, glass: SidebarGlassSetting.shared.isOn,
-                          reduceTransparency: ReduceTransparency.shared.isOn)
+                          reduceTransparency: ReduceTransparency.shared.isOn,
+                          active: !SidebarGlassSetting.shared.isOn || ui.windowActive)
         player.setStyle(store.settings.nowPlayingStyle)
         player.controlOpacity = controlOpacity
         let changingSpace = lastSpaceID != nil && space.id != lastSpaceID
@@ -389,7 +394,7 @@ final class SidebarView: NSView {
             let bottom = SpaceBackground.stops(palette).last.map(\.color)
             func glass(floatingLift: Double?) -> (r: Double, g: Double, b: Double, a: Double)? {
                 bottom.flatMap { c in
-                    NowPlayingTint.glassOverlay(sidebarGlass: palette.glass,
+                    NowPlayingTint.glassOverlay(sidebarGlass: palette.glass, active: floatingLift != nil || playerLook.active,
                                                 colour: (Double(c.redComponent), Double(c.greenComponent), Double(c.blueComponent)),
                                                 // A page's colour fading into the glass is the glass's at the bottom (PageTint).
                                                 colourAlpha: palette.glassFade ?? Double(c.alphaComponent), dark: palette.isDark,
@@ -403,7 +408,7 @@ final class SidebarView: NSView {
             player.setTheme(shown.accent ?? shown.colors.first, dark: palette.isDark, tint: playerLook.tint,
                             ground: NSColor(palette.playerGround), glass: glass(floatingLift: nil),
                             floatingGlass: glass(floatingLift: FloatingSidebarController.glassLift(dark: palette.isDark)),
-                            retainingColorsFor: returningPanes)
+                            glassActive: playerLook.active, retainingColorsFor: returningPanes)
             libraryHost?.palette = palette
             creationHost?.palette = palette
             newSpacePlus.ink = colors.textPrimary

@@ -134,6 +134,8 @@ struct NowPlayingColors {
     private(set) var fill: NSColor
     private(set) var glass: NSColor?
     private(set) var floatingGlass: NSColor?
+    /// The docked sidebar's glass is live: false while the window is inactive, when it is flat (#2132).
+    let glassActive: Bool
     let foreground: NSColor
     let title: NSColor
     let hover: NSColor
@@ -144,7 +146,8 @@ struct NowPlayingColors {
 
     init(themeColor hex: String?, dark: Bool, tint: NowPlayingTint = .arc, ground: NSColor? = nil,
          glass: (r: Double, g: Double, b: Double, a: Double)? = nil,
-         floatingGlass: (r: Double, g: Double, b: Double, a: Double)? = nil) {
+         floatingGlass: (r: Double, g: Double, b: Double, a: Double)? = nil, glassActive: Bool = true) {
+        self.glassActive = glassActive
         let c = HexColor.components(hex ?? "") ?? (0.5, 0.5, 0.5)
         let (h, s, _) = SpaceTheme.hsb(c.r, c.g, c.b)
         let grey = s < 0.05
@@ -286,10 +289,10 @@ final class NowPlayingTrayView: NSView {
     /// translucent sidebar (`floatingGlass` in the auto-hiding sidebar's panel, #1114).
     func setTheme(_ hex: String?, dark: Bool, tint: NowPlayingTint = .arc, ground: NSColor? = nil,
                   glass: (r: Double, g: Double, b: Double, a: Double)? = nil,
-                  floatingGlass: (r: Double, g: Double, b: Double, a: Double)? = nil,
+                  floatingGlass: (r: Double, g: Double, b: Double, a: Double)? = nil, glassActive: Bool = true,
                   retainingColorsFor incoming: Set<UUID> = []) {
         colors = NowPlayingColors(themeColor: hex, dark: dark, tint: tint, ground: ground, glass: glass,
-                                  floatingGlass: floatingGlass)
+                                  floatingGlass: floatingGlass, glassActive: glassActive)
         // The visibility observer may not have removed the returning tab's card yet.
         // Keep its old colours through the fade; surviving and newly made cards use the new palette.
         let onScreen = ui.nowPlaying.onScreen

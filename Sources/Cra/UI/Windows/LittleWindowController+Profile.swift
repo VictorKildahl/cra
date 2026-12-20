@@ -222,7 +222,7 @@ extension LittleWindowController {
         closeCapture()
         endDevTools(of: old)
         old.delegate = nil
-        if let w = old.hostWindow, w.parent === window { window?.removeChildWindow(w); w.orderOut(nil) }
+        if let w = old.hostWindow, w.hangs(on: window) { window?.removeChildWindow(w); w.orderOut(nil) }
         old.containerView.removeFromSuperview()
         let b = PageEngines.makeBrowser(frame: shell.page.bounds, url: url, delegate: self, incognito: false,
                                         profilePath: store.container(state.containerID).map(store.containerPath)
@@ -511,7 +511,7 @@ extension LittleWindowController {
         let t = PeekTransition(over: pw, card: pw.convertFromScreen(window.frame),
                                cardImage: PeekTransition.picture(of: shell, page: closingPicture, pageRect: shell.page.frame),
                                column: controls.map { pw.convertFromScreen($0.frame) } ?? .zero,
-                               columnImage: controls?.contentView.flatMap { PeekTransition.picture(of: $0) },
+                               columnImage: controls?.content.flatMap { PeekTransition.picture(of: $0) },
                                source: source)
         closingPicture = nil
         transition = t
