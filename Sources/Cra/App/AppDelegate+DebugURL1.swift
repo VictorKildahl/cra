@@ -1159,8 +1159,12 @@ extension AppDelegate {
             }
             return true
         }
-        // gmailPreview=<unread>: the Gmail favorite's preview card for a sample inbox.
-        if let n = dict["gmailPreview"].flatMap(Int.init), let w = main.window { FavoritePreviewCard.shared.demoGmail(unread: n, in: w); return true }
+        // gmailPreview=<unread>: the Gmail favorite's preview card for a sample inbox. With previewOn=sidebar it hangs from
+        // the floating sidebar's panel, as a favorite's card does while the sidebar is out (#2157).
+        if let n = dict["gmailPreview"].flatMap(Int.init), let w = main.window {
+            let host = dict["previewOn"] == "sidebar" ? main.floatingSidebar?.contentRoot?.window ?? w : w
+            FavoritePreviewCard.shared.demoGmail(unread: n, in: host); return true
+        }
         // calendarPreview=1: the Calendar favorite's card for a sample day (a call in 90 s).
         if dict["calendarPreview"] != nil, let w = main.window { FavoritePreviewCard.shared.demoCalendar(in: w); return true }
         // outlookPreview=mail|calendar|signedOut&unread=<n>: an Outlook favorite's card; notionCalendarPreview=1: Notion Calendar's.
@@ -1207,7 +1211,8 @@ extension AppDelegate {
         // PR scenario: persist the checkbox across relaunch, and read the real panel.
         if let value = dict["pullRequestPreviews"] { store.settings.pullRequestPreviews = value == "1"; return true }
         if let label = dict["previewShown"] {
-            CraLog.note("preview card \(label): \(FavoritePreviewCard.shared.isShown ? "shown" : "none")"); return true
+            let on = FavoritePreviewCard.shared.hostWindow.map { $0 === main.floatingSidebar?.contentRoot?.window ? " on the floating sidebar" : " on the window" } ?? ""
+            CraLog.note("preview card \(label): \(FavoritePreviewCard.shared.isShown ? "shown" : "none")\(on)"); return true
         }
         // previewFill=<label>[&out=<png>]: "preview card fill <label>: #RRGGBB", the shown card's background as drawn,
         // and the card saved there (#992).
