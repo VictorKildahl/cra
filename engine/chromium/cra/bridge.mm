@@ -102,6 +102,7 @@
 #include "chrome/browser/ui/browser_window/public/create_browser_window.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 #include "chrome/browser/ui/browser_active_state_manager/browser_active_state_manager.h"
+#include "chrome/browser/ui/tabs/tab_group_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
 #include "chrome/browser/ui/unload_controller.h"
@@ -111,9 +112,11 @@
 #include "components/saved_tab_groups/public/types.h"
 #include "components/tab_groups/tab_group_color.h"
 #include "components/tab_groups/tab_group_id.h"
+#include "components/tab_groups/tab_group_visual_data.h"
 #include "chrome/common/chrome_result_codes.h"
 #include "components/keep_alive_registry/keep_alive_types.h"
 #include "components/keep_alive_registry/scoped_keep_alive.h"
+#include "components/tabs/public/tab_group.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_entry.h"
@@ -206,6 +209,9 @@
 #include "ui/views/widget/widget.h"
 #include "chrome/browser/ui/browser_element_identifiers.h"
 #include "chrome/browser/ui/interaction/browser_elements.h"
+#include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
+#include "chrome/browser/ui/toasts/api/toast_id.h"
+#include "chrome/browser/ui/toasts/toast_controller.h"
 #include "ui/base/interaction/element_tracker.h"
 #include "ui/views/view.h"
 #include "ui/views/view_class_properties.h"
@@ -313,6 +319,7 @@ ScopedKeepAlive* g_keep_alive = nullptr;
 // The app's handlers (CraEngine.h says what each is for).
 CraBrowser* _Nullable (^g_extension_tab_handler)(NSString*, NSString* _Nullable, BOOL, CraBrowser* _Nullable) = nil;
 void (^g_stray_page_handler)(NSString*, NSString* _Nullable) = nil;
+void (^g_tab_group_handler)(NSString*, NSString*, NSInteger, NSArray<CraBrowser*>*) = nil;
 void (^g_process_event_handler)(NSString*, NSString*, NSString* _Nullable) = nil;
 void (^g_view_source_handler)(CraBrowser*, NSString*) = nil;
 void (^g_relaunch_handler)(NSArray<NSString*>*) = nil;
@@ -1146,6 +1153,31 @@ class PageHost : public TabStripModelObserver {
     }
   }
 
+  // A tab group in this Browser changed. Chrome's own group UI is never seen here, so an extension changed it
+  // (chrome.tabs.group, chrome.tabGroups.update, chrome.tabs.ungroup). The app hears of each group once the change is
+  // done (SendGroups): TabStripModel tells observers of some steps while a group's tabs are still moving.
+  void TabGroupedStateChanged(TabStripModel* model,
+                              std::optional<tab_groups::TabGroupId> old_group,
+                              std::optional<tab_groups::TabGroupId> new_group,
+                              tabs::TabInterface* tab,
+                              int index) override {
+    if (old_group) {
+      QueueGroup(*old_group);
+    }
+    if (new_group) {
+      QueueGroup(*new_group);
+    }
+  }
+
+  void OnTabGroupChanged(const TabGroupChange& change) override {
+    if (change.type != TabGroupChange::kEditorOpened && change.type != TabGroupChange::kMoved) {
+      QueueGroup(change.group);
+    }
+  }
+
+  // An ephemeral group (Chrome's focus mode), which the app doesn't hear of, became a regular one.
+  void OnTabGroupPromoted(const tab_groups::TabGroupId& group) override { QueueGroup(group); }
+
   void OnTabStripModelDestroyed(TabStripModel* model) override;
 
   // A page that was in the window before it became a host: a Cra tab, as an extension's tabs.create page is.
@@ -1154,6 +1186,63 @@ class PageHost : public TabStripModelObserver {
   }
 
  private:
+  void QueueGroup(const tab_groups::TabGroupId& group) {
+    if (!g_tab_group_handler) {
+      return;
+    }
+    if (changed_groups_.empty()) {
+      Later(base::BindOnce(&PageHost::SendGroups, base::Unretained(this)));
+    }
+    changed_groups_.insert(group);
+  }
+
+  // Each changed group as it is now, to the app: its title, colour and pages of Cra's, or no pages once it closed. A
+  // group the app never heard of (an ephemeral one) closes unheard. Nothing once quitting starts: Chrome closes every
+  // page then, and so every group, which the app keeps.
+  void SendGroups() {
+    std::set<tab_groups::TabGroupId> changed;
+    changed.swap(changed_groups_);
+    if (!browser_ || !g_tab_group_handler || g_quitting) {
+      return;
+    }
+    TabStripModel* model = browser_->GetTabStripModel();
+    TabGroupModel* groups = model->group_model();
+    struct Change {
+      NSString* group;
+      NSString* title;
+      NSInteger color;
+      NSArray<CraBrowser*>* pages;
+    };
+    std::vector<Change> changes;
+    for (const tab_groups::TabGroupId& group : changed) {
+      NSString* identifier = NS(group.ToString());
+      if (!groups || !groups->ContainsTabGroup(group) || model->IsEphemeralTabGroup(group)) {
+        if (sent_groups_.erase(group)) {
+          changes.push_back({identifier, @"", 0, @[]});
+        }
+        continue;
+      }
+      NSMutableArray<CraBrowser*>* pages = [NSMutableArray array];
+      for (int i = 0; i < model->count(); ++i) {
+        if (model->GetTabGroupForTab(i) == group) {
+          if (CraBrowser* page = BrowserFor(model->GetWebContentsAt(i))) {
+            [pages addObject:page];
+          }
+        }
+      }
+      const tab_groups::TabGroupVisualData* visuals = groups->GetTabGroup(group)->visual_data();
+      sent_groups_.insert(group);
+      changes.push_back({identifier, base::SysUTF16ToNSString(visuals->title()),
+                         static_cast<NSInteger>(visuals->color()), pages});
+    }
+    // After the walk: the app's handler may change the tab strip.
+    for (const Change& change : changes) {
+      if (g_tab_group_handler) {
+        g_tab_group_handler(change.group, change.title, change.color, change.pages);
+      }
+    }
+  }
+
   void Adopt(base::WeakPtr<content::WebContents> page,
              base::WeakPtr<content::WebContents> opener,
              base::WeakPtr<content::WebContents> before,
@@ -1212,10 +1301,24 @@ class PageHost : public TabStripModelObserver {
       return;
     }
     [host adoptContents:page.get()];
+    // An extension may have grouped the page before it was Cra's (chrome.tabs.create, then chrome.tabs.group), when
+    // the app heard of the group without it.
+    if (browser_ && page) {
+      TabStripModel* model = browser_->GetTabStripModel();
+      int index = model->GetIndexOfWebContents(page.get());
+      if (index != TabStripModel::kNoTab) {
+        if (std::optional<tab_groups::TabGroupId> group = model->GetTabGroupForTab(index)) {
+          QueueGroup(*group);
+        }
+      }
+    }
   }
 
   raw_ptr<BrowserWindowInterface> browser_;
   base::WeakPtr<content::WebContents> placeholder_;
+  // Groups changed since the app last heard (QueueGroup), and the groups it heard of and not yet of their closing.
+  std::set<tab_groups::TabGroupId> changed_groups_;
+  std::set<tab_groups::TabGroupId> sent_groups_;
 };
 
 std::map<Profile*, PageHost*>& Hosts() {
@@ -4914,6 +5017,8 @@ class HeldTaskRunner : public base::TaskRunner {
   // copies this switch to every renderer.
   args.push_back("--disable-blink-features=AutomationControlled");
   std::string disabled =
+      // Like Arc, copy images without showing Chrome's confirmation toast (#2058).
+      "ImageCopiedToast,"
       "WebUIOmniboxPopup,WebUIOmniboxAimPopup,AutofillAiWalletPrivatePasses,"
       "ScalableFrameEviction,OptimizationHints,PreloadingHeuristicsMLModel,HistoryEmbeddings,Glic,LensOverlay,"
       // Chrome 158 makes the "v10" key (the Keychain item's) unavailable outside Chrome's own data folder and
@@ -5174,6 +5279,9 @@ class HeldTaskRunner : public base::TaskRunner {
 + (void)setStrayPageHandler:(void (^)(NSString*, NSString* _Nullable))handler {
   g_stray_page_handler = [handler copy];
 }
++ (void)setExtensionTabGroupHandler:(void (^)(NSString*, NSString*, NSInteger, NSArray<CraBrowser*>*))handler {
+  g_tab_group_handler = [handler copy];
+}
 + (void)setPageWindowStartHandler:(NSRect (^)(NSSize))handler {
   g_page_window_start = [handler copy];
 }
@@ -5202,6 +5310,7 @@ class HeldTaskRunner : public base::TaskRunner {
     @"IDC_CONTENT_CONTEXT_OPENLINKNEWWINDOW" : @(IDC_CONTENT_CONTEXT_OPENLINKNEWWINDOW),
     @"IDC_CONTENT_CONTEXT_OPENLINKOFFTHERECORD" : @(IDC_CONTENT_CONTEXT_OPENLINKOFFTHERECORD),
     @"IDC_CONTENT_CONTEXT_COPYLINKLOCATION" : @(IDC_CONTENT_CONTEXT_COPYLINKLOCATION),
+    @"IDC_CONTENT_CONTEXT_COPYIMAGE" : @(IDC_CONTENT_CONTEXT_COPYIMAGE),
     @"IDC_CONTENT_CONTEXT_TRANSLATE" : @(IDC_CONTENT_CONTEXT_TRANSLATE),
     @"IDC_RELOAD" : @(IDC_RELOAD),
     @"IDC_BACK" : @(IDC_BACK),
@@ -5210,6 +5319,17 @@ class HeldTaskRunner : public base::TaskRunner {
   NSNumber* command = commands[name];
   g_next_page_menu_command = command ? command.intValue : -1;
   return command != nil;
+}
+// Test hook: the toast Chrome shows over a page host window ("Image copied", #2058), "none" or "showing <ToastId>".
++ (NSString*)chromeToastState {
+  for (BrowserWindowInterface* browser : GetAllBrowserWindowInterfaces()) {
+    ToastController* toasts = ToastController::From(browser);
+    if (toasts && toasts->IsShowingToast()) {
+      std::optional<ToastId> toast = toasts->GetCurrentToastId();
+      return [NSString stringWithFormat:@"showing %d", toast ? static_cast<int>(*toast) : -1];
+    }
+  }
+  return @"none";
 }
 + (void)setDownloadDestinationHandler:(void (^)(NSString* _Nullable, NSString*, void (^)(NSString* _Nullable)))handler {
   g_download_destination_handler = [handler copy];

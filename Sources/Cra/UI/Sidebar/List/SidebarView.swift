@@ -145,6 +145,8 @@ final class SidebarView: NSView {
     /// column past the column's edge (PagerMask, #679), for cra.log.
     var pagesMaskTrails: Bool { PagerMask.trails(trayMask) }
     private let bannerHost = UpdateBannerView()
+    /// The update banner's ✕ (cra://debug?updateNotice=hover|close, #2002).
+    func debugUpdateBannerClose(press: Bool) -> String { bannerHost.debugClose(press: press) }
     private let dock: SpaceDockView
     /// Arc's "+" past the last space, over the column (NewSpaceSwipe).
     private let newSpacePlus = NewSpacePlusView()
@@ -214,7 +216,7 @@ final class SidebarView: NSView {
     }
     private var shownTheme: SpaceTheme?
     /// The player's colour setting and the glass it was drawn for (Ideas #366), to recolour it on a change.
-    private var shownPlayerLook: (tint: NowPlayingTint, glass: Bool, reduceTransparency: Bool)?
+    private var shownPlayerLook: (tint: NowPlayingTint, glass: Bool, reduceTransparency: Bool, active: Bool)?
     private var shownLibrary: LibraryPage?
 
     init(store: SidebarStore, ui: SidebarUIState, actions: SidebarActions, favicons: FaviconCache) {
@@ -316,6 +318,7 @@ final class SidebarView: NSView {
     var debugPlayerLastHiddenFill: String { player.debugLastHiddenFill ?? "none" }
     /// cra://debug's readout of the player's cards, front first (Discussion #761).
     var debugPlayerCards: [String] { player.debugCards }
+    var debugPlayerLayouts: Int { player.debugLayouts }
     var debugPlayerTitles: [String] { player.debugTitles }
     /// cra://debug?agentCards=<label>: the agent cards in the player's stack, front first (Discussion #1123).
     var debugAgentCards: [String] { player.debugAgentCards }
@@ -351,6 +354,7 @@ final class SidebarView: NSView {
             _ = store.settings.nowPlayingStyle
             _ = SidebarGlassSetting.shared.isOn
             _ = ReduceTransparency.shared.isOn
+            _ = ui.windowActive
             bannerHeight = UpdateBannerView.preferredHeight
             return (space, ui.libraryPage, ui.downloadsListOpen, DownloadHistory.shared.recent(incognito: ui.isIncognito).count,
                     SidebarControlGlass.isClear(in: store.settings) ? CGFloat(ClearGlass.controlStrength)
@@ -359,8 +363,10 @@ final class SidebarView: NSView {
             Task { @MainActor in self?.observe() }
         }
         // Reduce transparency recolours the glass player at once, as it does the sidebar (Ady on Discord, 30 Nov 2026).
+        // An inactive window's glass is flat, and the glass player with it (#2132).
         let playerLook = (tint: store.settings.nowPlayingTint, glass: SidebarGlassSetting.shared.isOn,
-                          reduceTransparency: ReduceTransparency.shared.isOn)
+                          reduceTransparency: ReduceTransparency.shared.isOn,
+                          active: !SidebarGlassSetting.shared.isOn || ui.windowActive)
         player.setStyle(store.settings.nowPlayingStyle)
         player.controlOpacity = controlOpacity
         let changingSpace = lastSpaceID != nil && space.id != lastSpaceID
@@ -388,7 +394,7 @@ final class SidebarView: NSView {
             let bottom = SpaceBackground.stops(palette).last.map(\.color)
             func glass(floatingLift: Double?) -> (r: Double, g: Double, b: Double, a: Double)? {
                 bottom.flatMap { c in
-                    NowPlayingTint.glassOverlay(sidebarGlass: palette.glass,
+                    NowPlayingTint.glassOverlay(sidebarGlass: palette.glass, active: floatingLift != nil || playerLook.active,
                                                 colour: (Double(c.redComponent), Double(c.greenComponent), Double(c.blueComponent)),
                                                 // A page's colour fading into the glass is the glass's at the bottom (PageTint).
                                                 colourAlpha: palette.glassFade ?? Double(c.alphaComponent), dark: palette.isDark,
@@ -402,7 +408,7 @@ final class SidebarView: NSView {
             player.setTheme(shown.accent ?? shown.colors.first, dark: palette.isDark, tint: playerLook.tint,
                             ground: NSColor(palette.playerGround), glass: glass(floatingLift: nil),
                             floatingGlass: glass(floatingLift: FloatingSidebarController.glassLift(dark: palette.isDark)),
-                            retainingColorsFor: returningPanes)
+                            glassActive: playerLook.active, retainingColorsFor: returningPanes)
             libraryHost?.palette = palette
             creationHost?.palette = palette
             newSpacePlus.ink = colors.textPrimary
@@ -833,7 +839,7 @@ final class SidebarView: NSView {
         topBar.frame = NSRect(x: 0, y: 0, width: b.width, height: th)
         // Arc's list viewport ends 50 pt above the window bottom; the dock sits centred in that band.
         let dockH: CGFloat = 36
-        dock.frame = NSRect(x: 10, y: b.height - 6 - dockH, width: b.width - 20, height: dockH)
+        dock.frame = NSRect(x: 8, y: b.height - 6 - dockH, width: b.width - 16, height: dockH)
         let bannerTop = b.height - 6 - dockH - 8 - bannerHeight
         bannerHost.frame = NSRect(x: 0, y: bannerTop, width: b.width, height: bannerHeight)
         // The player rests where the list ends and takes that room from it; opened, it grows over the list.
@@ -1256,15 +1262,16 @@ final class SidebarTopBarView: NSView {
 
     func sidebarToggleFrame(_ toggle: SidebarGlyphButton) -> NSRect {
         // With no traffic lights in fullscreen, the toggle occupies their spot.
-        let afterLights: CGFloat = fullscreen ? 13 : 79
+        let afterLights: CGFloat = fullscreen ? 13 : CGFloat(SidebarHeaderLayout.toggleAfterLights)
         // Leave 2 pt before the navigation buttons when they are also in the header.
         let x = (navRow || devNav) && !narrow
             ? SidebarHeaderLayout.toggleX(width: Double(bounds.width), afterLights: afterLights, developer: devNav)
             : afterLights
         let size = toggle.size.width
-        // Arc's box stands 1 pt above the lights, its glyph on them (#1730, from giladgd's captures in #942).
+        // Arc's box stands 1 pt above the lights, its glyph on them (#1730, from giladgd's captures in #942); the
+        // toggle's glyph drops half a point less, its ink then centred on them (#2206).
         let box = SidebarHeaderLayout.titleRowBox(centre: Double(CraMetrics.titleRowCenter), height: Double(size))
-        toggle.glyphDrop = CGFloat(box.glyphDrop)
+        toggle.glyphDrop = CGFloat(SidebarHeaderLayout.toggleGlyphDrop)
         return NSRect(x: x, y: CGFloat(box.y), width: size, height: size)
     }
 
@@ -2300,7 +2307,7 @@ final class TranslateLineButton: NSView {
 final class SpaceDockView: NSView {
     static let cell = CGSize(width: 34, height: 32)
     /// The Library button at the dock's left end, a square this wide.
-    static let librarySide: CGFloat = 28
+    static let librarySide: CGFloat = 32
     private let store: SidebarStore
     private let ui: SidebarUIState
     private let actions: SidebarActions
@@ -2574,8 +2581,11 @@ final class SpaceDockView: NSView {
         }
     }
 
+    // Library reaches 8 pt from the sidebar edge. The space strip and + keep their 10 pt inset.
+    private var strip: NSRect { bounds.insetBy(dx: 2, dy: 0) }
+
     /// The room between the Library and + buttons: 217 pt in a 300 pt sidebar.
-    private var room: CGFloat { max(0, bounds.width - 63) }
+    private var room: CGFloat { max(0, strip.width - 63) }
 
     /// Settings ▸ Tabs ▸ "Fit more in a narrow sidebar" (Discussions #988): icons in narrower cells before dots.
     private var narrow: Bool { SidebarDensitySetting.current.narrow }
@@ -2642,7 +2652,7 @@ final class SpaceDockView: NSView {
     /// (or the hovered one, #252) keeps 22 and the others split the rest. The strip stays centred,
     /// so it never runs past the buttons.
     private var cellWidths: [CGFloat] {
-        if creating { return SpaceDock.widthsWhileCreating(count: order.count - 1, room: max(0, bounds.width - 20)) }
+        if creating { return SpaceDock.widthsWhileCreating(count: order.count - 1, room: max(0, strip.width - 20)) }
         return SpaceDock.widths(count: order.count, open: wide.flatMap { order.firstIndex(of: $0) }, room: room, narrow: narrow)
     }
 
@@ -2660,7 +2670,7 @@ final class SpaceDockView: NSView {
         super.layout()
         let h = bounds.height
         library.frame = NSRect(x: 0, y: (h - Self.librarySide) / 2, width: Self.librarySide, height: Self.librarySide)
-        plus.frame = NSRect(x: bounds.width - plus.size.width, y: (h - plus.size.height) / 2,
+        plus.frame = NSRect(x: strip.maxX - plus.size.width, y: (h - plus.size.height) / 2,
                             width: plus.size.width, height: plus.size.height)
         // A narrower sidebar can squeeze the dock into dots.
         refreshCells()
@@ -3434,9 +3444,9 @@ final class LibraryButtonView: NSView {
 /// An ArcMenu's colours from CraCore's tones (the + menu, the ••• menu, Back and Forward's history; #822).
 extension SidebarCreationMenuColors {
     init(_ tones: ArcMenuTones) {
-        func color(_ c: RGB) -> NSColor { NSColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: 1) }
-        self.init(fill: color(tones.fill), hover: color(tones.hover), separator: color(tones.separator),
-                  shortcut: color(tones.shortcut), disabled: color(tones.disabled), ink: color(tones.ink),
+        self.init(fill: SpaceBackground.extendedColor(tones.fill), hover: SpaceBackground.extendedColor(tones.hover),
+                  separator: SpaceBackground.extendedColor(tones.separator), shortcut: SpaceBackground.extendedColor(tones.shortcut),
+                  disabled: SpaceBackground.extendedColor(tones.disabled), ink: SpaceBackground.extendedColor(tones.ink),
                   isDark: tones.ink == RGB(1, 1, 1))
     }
 }

@@ -123,7 +123,11 @@ public enum SpaceGradient {
         init(L: Double, a: Double, b: Double) { self.L = L; self.a = a; self.b = b }
 
         init(_ c: RGBA) {
-            func lin(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+            func lin(_ v: Double) -> Double {
+                let a = abs(v)
+                let y = a <= 0.04045 ? a / 12.92 : pow((a + 0.055) / 1.055, 2.4)
+                return v < 0 ? -y : y
+            }
             let (r, g, b) = (lin(c.r), lin(c.g), lin(c.b))
             let l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
             let m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
@@ -138,8 +142,9 @@ public enum SpaceGradient {
             let m = pow(L - 0.1055613458 * a - 0.0638541728 * b, 3)
             let s = pow(L - 0.0894841775 * a - 1.2914855480 * b, 3)
             func enc(_ v: Double) -> Double {
-                let x = max(0, min(1, v))
-                return x <= 0.0031308 ? x * 12.92 : 1.055 * pow(x, 1 / 2.4) - 0.055
+                let a = abs(v)
+                let y = a <= 0.0031308 ? a * 12.92 : 1.055 * pow(a, 1 / 2.4) - 0.055
+                return v < 0 ? -y : y
             }
             return (enc(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
                     enc(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),

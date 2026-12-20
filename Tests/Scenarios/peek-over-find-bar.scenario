@@ -1,0 +1,43 @@
+# ⌘F on a page, then a link of it in a Peek: the page's find bar stays with its page, under the Peek. With the Peek drawn in
+# the browser window (CRA_FLAGS=sidebar=window) the bar, a window of its own, showed over it. The Peek keeps the keyboard,
+# another tab and back changes nothing, and once the Peek closes the bar is still there.
+budget rss=1200 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "peekInEveryTab": true}
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=other
+expect-log GET /page\.html\?n=other
+cra://open?url=${PAGE}?n=hub
+expect-log GET /page\.html\?n=hub
+wait 1
+cra://action/find
+wait 1
+cra://debug?findBarPlace=alone
+expect-log findBarPlace alone: no peek 
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peeked'))","userGesture":true}
+expect-log peek: from
+expect-log GET /page\.html\?n=peeked
+wait 2
+cra://debug?findBarPlace=peeked
+expect-log findBarPlace peeked: under the peek
+cra://debug?findBar=peeked
+expect-log findBar peeked: visible=1 top=10 trailing=10
+cra://debug?selectTab=n=other
+wait 1.5
+cra://debug?findBar=away
+expect-log findBar away: visible=0
+cra://debug?selectTab=n=hub
+wait 2
+cra://debug?peeks=back
+expect-log Cra peeks back: shown \S+n=peeked$
+cra://debug?findBarPlace=back
+expect-log findBarPlace back: under the peek
+cra://action/closeTab
+wait 2
+cra://debug?peeks=closed
+expect-log Cra peeks closed: none$
+cra://debug?findBarPlace=closed
+expect-log findBarPlace closed: no peek 
+cra://debug?findBar=closed
+expect-log findBar closed: visible=1 top=10 trailing=10
+reject-log fault:

@@ -1,0 +1,5 @@
+#2156  Packages/CraCore/Tests/CraCoreTests/ShortcutKeyCapColorsTests.swift::darkChipsAreDarkAsArcs  3499af524255
+#2156  Packages/CraCore/Tests/CraCoreTests/ShortcutKeyCapColorsTests.swift::lightChipsStayWhite  b1983e4c840e
+#2156  Packages/CraCore/Tests/CraCoreTests/ShortcutKeyCapColorsTests.swift::theBlueAccentKeepsTheBlueCap  a7ca7fdca061
+#2156  Packages/CraCore/Tests/CraCoreTests/ShortcutKeyCapColorsTests.swift::theKeysTakeTheAccentColour  72178379fad7
+#2156  Tests/Scenarios/settings-shortcut-keys-accent.scenario  78adf8174d22

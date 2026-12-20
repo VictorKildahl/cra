@@ -70,6 +70,11 @@ gains a finding fails, one that loses one is reported so the baseline can come d
       since #1242 it only opened the search sheet. It runs the app's Voice Search intent instead:
       the widget declares VoiceSearchIntent again, with openAppWhenRun as the app's has, and
       links nowhere with `cra://voice`.
+  widget-without-cracore
+      The iPhone widget extension (iOS/CraWidgets) importing or linking CraCore. #1949 linked it for one enum and made
+      the extension 20 MB of CraCore; on an iPhone every Cra widget then stayed a grey placeholder (#2063): a widget
+      extension has a small memory budget and iOS shows the placeholder when the real view can't be drawn. The widget
+      target compiles the CraCore files it needs (Foundation only) itself.
   swiftpm-bin-guess
       A shell script spelling SwiftPM's bin folder (<scratch>/<arch>-apple-macosx/<config>) instead of
       asking `swift build … --show-bin-path`. With --arch, as build.sh builds, Xcode 27's SwiftPM puts
@@ -222,6 +227,38 @@ def noescape_block_in_c_type(line):
     return bool(NOESCAPE_BLOCK.search(code(line)))
 
 
+WIDGET_IMPORTS_CORE = re.compile(r"^\s*(@\w+\s+)*import\s+CraCore\b")
+WIDGET_TARGET = re.compile(r"/\* CraWidgets \*/ = \{\s*isa = PBXNativeTarget;.*?\n\t\t\};", re.S)
+
+
+def widget_cracore_links(sources, pbxproj):
+    """(file, line) of each place the widget extension takes in CraCore (widget-without-cracore): an import in one of
+    its `sources` ({path: text}) or CraCore among the CraWidgets target's package products in `pbxproj`."""
+    out = []
+    for rel, text in sources.items():
+        for i, line in enumerate(text.splitlines(), 1):
+            if WIDGET_IMPORTS_CORE.match(code(line)):
+                out.append((rel, i))
+    target = WIDGET_TARGET.search(pbxproj)
+    if target:
+        deps = re.search(r"packageProductDependencies = \((.*?)\);", target.group(0), re.S)
+        if deps and "CraCore" in deps.group(1):
+            out.append((os.path.join("iOS", "Cra.xcodeproj", "project.pbxproj"), pbxproj[:target.start()].count("\n") + 1))
+    return out
+
+
+def widget_sources():
+    folder = os.path.join(ROOT, "iOS", "CraWidgets")
+    out = {}
+    for dirpath, _, names in os.walk(folder):
+        for n in sorted(names):
+            if n.endswith(".swift"):
+                full = os.path.join(dirpath, n)
+                with open(full, encoding="utf-8") as f:
+                    out[os.path.relpath(full, ROOT)] = f.read()
+    return out
+
+
 def swift_files():
     for dirpath, _, names in os.walk(SOURCES):
         for n in sorted(names):
@@ -354,6 +391,11 @@ def findings():
         for i, line in enumerate(texts[widget].splitlines(), 1):
             if "cra://voice" in line and not line.lstrip().startswith("///"):
                 hit("widget-voice-intent", widget, i)
+    project = os.path.join(ROOT, "iOS", "Cra.xcodeproj", "project.pbxproj")
+    if os.path.isfile(project):
+        with open(project, encoding="utf-8") as f:
+            for rel, i in widget_cracore_links(widget_sources(), f.read()):
+                hit("widget-without-cracore", rel, i)
     return out, where
 
 

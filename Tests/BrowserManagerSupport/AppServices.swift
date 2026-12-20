@@ -57,6 +57,13 @@ enum TestRoot { case today }
     var styles: [String: String] = [:]
     var procedurals: [String: [String]] = [:]
     func isPaused(url: String) -> Bool { false }
+    /// The pop-ups a case's `$popup` rules stop, by address, and the page each was asked from (PopupFilters).
+    var stoppedPopups: Set<String> = []
+    private(set) var popupOpeners: [String] = []
+    func blocksPopup(url: String, opener: String) -> Bool {
+        popupOpeners.append(opener)
+        return stoppedPopups.contains(url)
+    }
     func style(for host: String) -> String { styles[host] ?? "" }
     func procedural(for host: String) -> [String] { procedurals[host] ?? [] }
 }
@@ -359,6 +366,8 @@ final class PictureInPictureChrome {
     var isPlaying = false
     var time: (position: Double, duration: Double) = (0, 0)
     var address = ""
+    /// Whether Chromium's video window is up (#2210): a test puts one up or takes it away.
+    var windowUp = false
     func videoEntered() {}
     func videoLeft() {}
 }

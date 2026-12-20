@@ -1,0 +1,18 @@
+# promise: #2156
+# Settings ▸ Shortcuts' big keys are in the Mac's accent colour, as Arc's are (giladgd's recordings of Arc with a red
+# accent: red rims and glyphs on pale red caps). Cra's were a fixed blue whatever the accent. This copy runs with
+# a red accent (AppleAccentColor 0), in dark mode. The list's small key chips are dark in dark mode too, as Arc's
+# (#2D2D2D on its #1B1B1B list); Cra's were white. The decisions are CraCore's ShortcutKeyCapColors and
+# ShortcutChipStyle; this is the wiring.
+arg -AppleAccentColor
+arg 0
+arg -AppleInterfaceStyle
+arg Dark
+budget rss=700 stalls50=10
+cra://open?url=${PAGE}?n=keys
+wait 2
+cra://debug?settingsPane=shortcuts
+wait 1
+cra://debug?keycapColours=red
+expect-log keycap colours red: accent=(#\S+) rim=\1 glyph=\1 top=#FF\S+ bottom=#FF\S+$
+expect-log keycap chips red: dark=1 fill=1\.0/0\.08 keys=1\.0/0\.85$

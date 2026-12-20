@@ -17,6 +17,28 @@ struct CloseSuccessorTests {
         #expect(CloseSuccessor.inSidebarOrder(closing: "hidden", list: rows) == nil)
     }
 
+    @Test func preferringAboveFallsBackBelowOnlyAtTheTop() {
+        let rows = ["A", "B", "C"]
+        #expect(CloseSuccessor.inSidebarOrder(closing: "C", list: rows, prefer: .above) == "B")
+        #expect(CloseSuccessor.inSidebarOrder(closing: "B", list: rows, prefer: .above) == "A")
+        #expect(CloseSuccessor.inSidebarOrder(closing: "A", list: rows, prefer: .above) == "B")
+        #expect(CloseSuccessor.inSidebarOrder(closing: "A", list: ["A"], prefer: .above) == nil)
+        #expect(CloseSuccessor.inSidebarOrder(closing: "hidden", list: rows, prefer: .above) == nil)
+    }
+
+    @Test func existingSidebarOrderKeepsBelowAndRemembersAboveWhileOff() throws {
+        let existing = Data(#"{"followSidebarOrderOnClose":true}"#.utf8)
+        var settings = try JSONDecoder().decode(AppSettings.self, from: existing)
+        #expect(settings.followSidebarOrderOnClose)
+        #expect(settings.sidebarCloseDirection == .below)
+        settings.sidebarCloseDirection = .above
+        settings.followSidebarOrderOnClose = false
+        let saved = try JSONEncoder().encode(settings)
+        let restored = try JSONDecoder().decode(AppSettings.self, from: saved)
+        #expect(!restored.followSidebarOrderOnClose)
+        #expect(restored.sidebarCloseDirection == .above)
+    }
+
     @Test func sidebarOrderIsOffByDefaultAndSaved() throws {
         var settings = AppSettings()
         #expect(!settings.followSidebarOrderOnClose)

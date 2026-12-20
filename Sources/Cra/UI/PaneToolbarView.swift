@@ -589,7 +589,7 @@ final class PaneToolbarView: NSView {
                     bar.actions.performAction("capturePortrait")
                 }
             case .capture:
-                return glyph("capture", "camera", help: "Capture (⇧⌘2)", width: 28) { $0.actions.performAction("capturePage") }
+                return glyph("capture", "camera", help: "Capture a portion of this page" + (KeyBindingRegistry.shared.action("capturePage")?.primary.map { " (\($0.display))" } ?? ""), width: 28) { $0.actions.performAction("capturePage") }
             case .console:
                 return glyph("console", "terminal", help: "Toggle Console (⌥⌘J)", width: 28) { $0.actions.performAction("jsConsole") }
             case .network:

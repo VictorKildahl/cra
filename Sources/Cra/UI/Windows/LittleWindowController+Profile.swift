@@ -222,7 +222,7 @@ extension LittleWindowController {
         closeCapture()
         endDevTools(of: old)
         old.delegate = nil
-        if let w = old.hostWindow, w.parent === window { window?.removeChildWindow(w); w.orderOut(nil) }
+        if let w = old.hostWindow, w.hangs(on: window) { window?.removeChildWindow(w); w.orderOut(nil) }
         old.containerView.removeFromSuperview()
         let b = PageEngines.makeBrowser(frame: shell.page.bounds, url: url, delegate: self, incognito: false,
                                         profilePath: store.container(state.containerID).map(store.containerPath)
@@ -393,11 +393,16 @@ extension LittleWindowController {
         return "open=\(closingPeek ? 0 : 1) capturing=\(capturing) hold=\(hold) close=\(controls?.closeReadout() ?? "-")"
     }
 
-    /// Back (⌘[, the menu): the page's own history, else the window closes, as in Arc (#495).
-    func goBack() {
+    /// Back (⌘[, the menu): the page's own history only, as the strip's arrow; it never closes the window.
+    func goBack() { back(by: .command) }
+
+    /// A two-finger swipe back over the address bar: the page's own history, else the window closes, as in Arc (#495).
+    func swipeBack() { back(by: .swipe) }
+
+    private func back(by input: LittleWindowBack.Input) {
         guard let b = browser else { return }
         switch LittleWindowBack.step(pageCanGoBack: b.canGoBack, hasPage: hasPage, peek: isPeek,
-                                     peekClosesOnBack: store.settings.peekClosesOnBack) {
+                                     peekClosesOnBack: store.settings.peekClosesOnBack, by: input) {
         case .history: b.goBack()
         case .close: closeWindow()
         case .none: break
@@ -511,7 +516,7 @@ extension LittleWindowController {
         let t = PeekTransition(over: pw, card: pw.convertFromScreen(window.frame),
                                cardImage: PeekTransition.picture(of: shell, page: closingPicture, pageRect: shell.page.frame),
                                column: controls.map { pw.convertFromScreen($0.frame) } ?? .zero,
-                               columnImage: controls?.contentView.flatMap { PeekTransition.picture(of: $0) },
+                               columnImage: controls?.content.flatMap { PeekTransition.picture(of: $0) },
                                source: source)
         closingPicture = nil
         transition = t

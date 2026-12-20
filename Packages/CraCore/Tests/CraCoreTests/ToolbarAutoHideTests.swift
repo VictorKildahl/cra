@@ -173,6 +173,50 @@ struct ToolbarAutoHideTests {
 
     // MARK: Coming out and going
 
+    /// A window can move under a still pointer, or Chromium can take the move. The slow look must
+    /// still find the strip, then use the normal beat for the wait and for letting the bar go.
+    @Test func idlePollingIsOnlyABackstop() throws {
+        var tracker = ToolbarAutoHideTracker()
+        let idle = try #require(tracker.pollInterval(receivesPointer: true))
+        #expect(idle == 0.25)
+        #expect(tracker.pollInterval(receivesPointer: false) == nil)
+        let point = CGPoint(x: card.midX, y: container.maxY + ToolbarAutoHide.revealOutside)
+        let strip = ToolbarAutoHide.classify(point, card: card, container: container, barHeight: bar, shown: false)
+        tracker.sample(strip, at: idle)
+        let fast = try #require(tracker.pollInterval(receivesPointer: true))
+        #expect(fast == 0.05)
+        tracker.sample(strip, at: idle + ToolbarAutoHide.revealDwell)
+        #expect(tracker.shown)
+        tracker.sample(.away, held: true, at: 1)
+        #expect(tracker.pollInterval(receivesPointer: true) == fast)
+        // Another window took the keys. Finish dismissing, then stop waking this one.
+        tracker.sample(.away, at: 2)
+        #expect(tracker.pollInterval(receivesPointer: false) == fast)
+        tracker.sample(.away, at: 2 + ToolbarAutoHide.hideDelay)
+        #expect(!tracker.shown)
+        #expect(tracker.pollInterval(receivesPointer: false) == nil)
+        #expect(tracker.pollInterval(receivesPointer: true) == idle)
+    }
+
+    @Test func aCancelledWaitOrDismissalReturnsToSlowPolling() throws {
+        var tracker = ToolbarAutoHideTracker()
+        let idle = try #require(tracker.pollInterval(receivesPointer: true))
+        tracker.sample(.strip, at: 0)
+        tracker.sample(.away, at: 0.01)
+        #expect(tracker.pollInterval(receivesPointer: true) == idle)
+        tracker.focus(true, at: 1)
+        #expect(tracker.pollInterval(receivesPointer: false) == nil)
+        tracker.focus(false, at: 2)
+        #expect(tracker.pollInterval(receivesPointer: true) == 0.05)
+        tracker.reset()
+        #expect(tracker.pollInterval(receivesPointer: true) == idle)
+        tracker.bringOut()
+        #expect(tracker.pollInterval(receivesPointer: true) == 0.05)
+        tracker.hideDelay = 0
+        tracker.sample(.away, at: 3)
+        #expect(tracker.pollInterval(receivesPointer: true) == idle)
+    }
+
     @Test func comesOutOnceThePointerHasRestedInTheStrip() {
         var tracker = ToolbarAutoHideTracker()
         let look = tracker.sample(.strip, at: 10)

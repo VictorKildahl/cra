@@ -56,6 +56,10 @@ open class CraBrowser {
     public var isLoading = false
     public var hasCommittedLoad = true
     public var isInPictureInPicture = false
+    /// The real engine's flag has no setter; Cra moves it by key-value coding when Chromium never did (#2210).
+    public func setValue(_ value: Any?, forKey key: String) {
+        if key == "isInPictureInPicture" { isInPictureInPicture = value as? Bool ?? false }
+    }
     public var isPictureInPicturePlaying = false
     public var isCapturingMedia = false
     public var isAudible = false

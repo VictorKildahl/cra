@@ -229,6 +229,23 @@ extension AppDelegate {
             CraLog.note("little puzzle point: \(Int(p.x)) \(Int(top - p.y))")
             return true
         }
+        // littleNav=<label>: whether the newest Little Window shows its Back arrow, where its address pill starts, whether a
+        // press on Back would move the window, what a press there reaches, and its page's address:
+        // "little nav <label>: back=<0|1> pillX=<x> pressMoves=<0|1> hitBack=bar url=<url>".
+        if let label = dict["littleNav"] {
+            let w = littleWindows.last(where: { !$0.isPeek })
+            // &click=back: a mouse up where Back sits first, through the bar's own mouseUp; the line says whether it
+            // landed (clicked=1) and what the window shows a moment later.
+            if dict["click"] == "back", let w {
+                let clicked = w.debugClickBack()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak w] in
+                    CraLog.note("little nav \(label): clicked=\(clicked ? 1 : 0) \(w.map { "\($0.debugNav) url=\($0.currentURL)" } ?? "closed")")
+                }
+                return true
+            }
+            CraLog.note("little nav \(label): \(w.map { "\($0.debugNav) url=\($0.currentURL)" } ?? "none")")
+            return true
+        }
         // littleEdge=point (#1698): the middle of the newest Little Window's right edge, 1 pt inside, where a press
         // resizes it, the same way: "little edge point: <x> <y>", for scenario.sh's `drag little-edge`.
         if dict["littleEdge"] != nil {
@@ -576,6 +593,11 @@ extension AppDelegate {
         // littleFindQuery=<text>: that text in its field, as typed (each change searches).
         if let q = dict["littleFindQuery"] { littleWindows.last?.finder.overlay.findQuery = q; return true }
         if let label = dict["littleFind"] { CraLog.note(littleWindows.last?.finder.readout(label) ?? "little find \(label): no window"); return true }
+        // littleFindPlace=<label>: whether that bar's own window is on screen, and who has the keyboard.
+        if let label = dict["littleFindPlace"] {
+            let w = littleWindows.last
+            CraLog.note(w?.finder.placeReadout(label, page: w?.browser?.containerView) ?? "little find place \(label): no window"); return true
+        }
         // Ask on Page in a Peek (#1097), as askOnPage=, askQuery=, ask= and askFindQuote= in a browser window:
         // littleAskOnPage=<label> logs which the panel shows (card, bar or none) and the card's state;
         // littleAskQuery=<text> opens ⌘F, types it and presses Return; littleAsk=<question> asks;
@@ -952,7 +974,8 @@ extension AppDelegate {
                 CraLog.note("window lights \(label): main\(i) floatLights=\(m.floatingSidebar?.lightsReadout ?? "-") "
                     + "windowLightsFromSidebar=\(m.floatingSidebar?.windowLightsReadout ?? "-") "
                     + "libraryToggle=\((m.shell.sidebarHost as? SidebarView)?.debugLibraryToggle ?? "-")"
-                    + " titlePreview=\((m.shell.sidebarHost as? SidebarView)?.debugSpaceTitlePreview ?? "-")")
+                    + " titlePreview=\((m.shell.sidebarHost as? SidebarView)?.debugSpaceTitlePreview ?? "-")"
+                    + " lightsHover=\((w as? CraWindow)?.lightsHoverReadout ?? "-")")
             }
             // overMain: in front of every browser window on this Space, 0 when it or they are elsewhere (window server
             // order, panels included); shown: Little Windows and Peeks on screen, counted from NSApp.windows, so one

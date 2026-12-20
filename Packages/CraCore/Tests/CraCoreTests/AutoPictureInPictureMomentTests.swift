@@ -72,4 +72,20 @@ struct AutoPictureInPictureMomentTests {
         #expect(!AutoPictureInPictureMoment.callWaitsForWindow(isCall: false, videoComesHome: true),
                 "a video left: its own request, which replaces the window")
     }
+
+    /// A tab that still says it's in Picture in Picture with no window up has lost its window once the window had
+    /// time to come, and leaving it asks for the window again (#2210: Hotstar's next episode closed it unheard).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2210"))
+    func aPageInPictureInPictureWithNoWindowUpHasLostIt() {
+        let entered = Date(timeIntervalSinceReferenceDate: 1000)
+        let later = entered.addingTimeInterval(AutoPictureInPictureMoment.windowGrace)
+        #expect(AutoPictureInPictureMoment.lostWindow(inPictureInPictureSince: entered, now: later, windowUp: false))
+        #expect(!AutoPictureInPictureMoment.lostWindow(inPictureInPictureSince: entered, now: later, windowUp: true),
+                "its window is up")
+        #expect(!AutoPictureInPictureMoment.lostWindow(inPictureInPictureSince: entered, now: entered.addingTimeInterval(0.5),
+                                                       windowUp: false),
+                "just entered: the window is still on its way")
+        #expect(!AutoPictureInPictureMoment.lostWindow(inPictureInPictureSince: nil, now: later, windowUp: false),
+                "not in Picture in Picture")
+    }
 }

@@ -47,6 +47,9 @@ final class AppDialog {
     /// The default button is off, and Return does nothing, while this is set: the install sheet's first half second (#998).
     var holdsDefault = false
 
+    /// A key besides Return that presses the first button, auto-repeats aside: ⌘Q again on "Quit Cra?", as in Arc.
+    var firstButtonKey: ((NSEvent) -> Bool)?
+
     /// Arc's sheet in the app's appearance, read when its window is made: dark in Dark mode, light in Light (#990).
     private(set) var palette = DialogPalette.dark
 
@@ -213,6 +216,10 @@ extension AppDialog {
         // The panel sees a key before its field and the field's input method do.
         window.handleKey = { [weak self] event in
             guard let self else { return false }
+            if !event.isARepeat, firstButtonKey?(event) == true {
+                select(0)
+                return true
+            }
             let hasMarkedText = (event.window?.firstResponder as? NSTextInputClient)?.hasMarkedText() == true
             switch actions.keyOutcome(keyCode: event.keyCode, modifiers: event.modifierFlags.rawValue, hasMarkedText: hasMarkedText) {
             case .press(let index):

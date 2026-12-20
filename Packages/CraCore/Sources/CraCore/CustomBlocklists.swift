@@ -286,9 +286,10 @@ public struct CachedBlocklist: Equatable {
     public var domains: [String]
     public var hidingRules: [String] = []
     public var networkRules: [String] = []
-    /// 4 (#845): scriptlet and procedural hiding lines are kept, and `!#if` blocks for Chromium are read. A copy of
-    /// an older format reads as having no network source, so the next launch fetches it again.
-    private static let formatVersion = "4"
+    /// 4 (#845): scriptlet and procedural hiding lines are kept, and `!#if` blocks for Chromium are read. 5: `$popup`
+    /// rules are kept (PopupFilters). A copy of an older format reads as having no network source, so the next launch
+    /// fetches it again.
+    private static let formatVersion = "5"
     public var hasNetworkSource = false
     // Mixed lists keep the original hosts independently of their legacy ABP domain projection.
     public var sourceHosts: [String]?

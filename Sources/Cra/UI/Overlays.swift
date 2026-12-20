@@ -286,6 +286,7 @@ final class FindBarView: NSView, NSTextFieldDelegate {
     private let onFind: (String, Bool) -> Void   // query, forward
     private let onClose: () -> Void
     private let card = MaterialCardView(radius: 10, border: false)
+    private let shade = CardShadowLayer()
     private let glyph = NSImageView()
     private let field = NSTextField()
     private let count = NSTextField.sidebarLabel(size: 12)
@@ -303,9 +304,7 @@ final class FindBarView: NSView, NSTextFieldDelegate {
         super.init(frame: .zero)
         // Arc's card has no border and casts a soft shadow onto the page: the panel's own (viewDidMoveToWindow).
         wantsLayer = true
-        layer?.shadowColor = NSColor.black.cgColor
-        layer?.shadowRadius = 6
-        layer?.shadowOffset = CGSize(width: 0, height: -2)
+        layer?.addSublayer(shade)
         addSubview(card)
         glyph.image = SidebarSymbols.addressImage("magnifyingglass", size: 13)
         glyph.contentTintColor = .secondaryLabelColor
@@ -355,10 +354,24 @@ final class FindBarView: NSView, NSTextFieldDelegate {
         notFound.isHidden = !visible || trailing != .notFound
         for b in buttons.dropLast() { b.isHidden = !visible || !trailing.showsArrows }
         // Ask on Page's card stands in for the bar while its setting is on: its field takes the keys.
-        if visible, !isHidden, !wasVisible || token != lastFocusToken { window?.makeFirstResponder(field) }
+        if visible, !isHidden, (!wasVisible && !inBrowserWindow) || token != lastFocusToken { window?.makeFirstResponder(field) }
         wasVisible = visible
         lastFocusToken = token
         needsLayout = true
+    }
+
+    /// Drawn in the browser window (FindBarPanel.draw): the page has its keys there too, so the field takes them only when
+    /// Find asks, not as the bar comes back with its tab.
+    private var inBrowserWindow: Bool { PeekInWindowHost.around(self) != nil }
+
+    /// The field takes the keys now, not a turn later as the observation does: a letter typed right after ⌘F would go to
+    /// the page, whose window this is too.
+    func takeKeys() {
+        guard !isHidden, let window else { return }
+        for v in [card, glyph, field] as [NSView] { v.isHidden = false }
+        if field.stringValue != overlay.findQuery { field.stringValue = overlay.findQuery }
+        lastFocusToken = overlay.findFocusToken
+        window.makeFirstResponder(field)
     }
 
     override func viewDidMoveToWindow() {
@@ -366,8 +379,8 @@ final class FindBarView: NSView, NSTextFieldDelegate {
         // In its own bar-sized panel the window server's shadow is the bar's. A layer shadow there filled the panel's
         // corners outside the card's rounded ones, and the window's shadow then took that near-square shape: a dark
         // rectangle behind the bar (#1812).
-        layer?.shadowOpacity = window is FindBarPanel ? 0 : 0.25
-        if overlay.findVisible, !isHidden { window?.makeFirstResponder(field) }
+        shade.shows = !(window is FindBarPanel)
+        if overlay.findVisible, !isHidden, !inBrowserWindow { window?.makeFirstResponder(field) }
     }
 
     /// Arc's ↑ or ↓ (FindBarLayout.Arrow), a template the button tints.
@@ -406,6 +419,11 @@ final class FindBarView: NSView, NSTextFieldDelegate {
             guard let forward = FindBarLayout.step(for: selector == #selector(NSResponder.moveUp(_:)) ? .up : .down) else { return false }
             if trailing.showsArrows { onFind(overlay.findQuery, forward) }
             return true
+        // In its own window Tab had nowhere else to go.
+        case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:)):
+            guard inBrowserWindow, !FindBarKeys.tabLeavesField(buttonTakesKeys: buttons.contains(where: \.canBecomeKeyView)) else { return false }
+            field.selectText(nil)
+            return true
         default:
             return false
         }
@@ -414,7 +432,7 @@ final class FindBarView: NSView, NSTextFieldDelegate {
     override func layout() {
         super.layout()
         card.frame = bounds
-        layer?.shadowPath = CGPath(roundedRect: bounds, cornerWidth: 10, cornerHeight: 10, transform: nil)
+        shade.fit(bounds, cornerRadius: 10)
         if window is FindBarPanel { window?.invalidateShadow() }
         let h = bounds.height
         // padding 10, glyph, 6, field (flexible), then "1/27" ↑ ↓ or "NOT FOUND", then the ✕ in Arc's 26 pt squares
@@ -460,16 +478,18 @@ extension FindBarView {
         let editor = window?.firstResponder as? NSTextView
         let caret = editor.map { "\($0.selectedRange().location)+\($0.selectedRange().length)" } ?? "-"
         return "\(shown) \(arrows) close=\(Int(buttons[2].frame.midX)) placeholder=\(field.placeholderString ?? "") "
-            + "border=\(Int(card.layer?.borderWidth ?? 0)) shadow=\(layer?.shadowOpacity ?? 0 > 0 || (window is FindBarPanel && window?.hasShadow == true) ? 1 : 0) caret=\(caret)"
+            + "border=\(Int(card.layer?.borderWidth ?? 0)) shadow=\(shade.shows || (window is FindBarPanel && window?.hasShadow == true) ? 1 : 0) caret=\(caret)"
     }
 
     /// For `cra://debug?findBarLook=`: whose shadow the bar has (the panel's, the window server's, or its layer's), its
     /// window's own pixel just inside the bottom leading corner, outside the card's rounded one ("RRGGBBAA", AA 00 where
-    /// nothing is drawn, read by the caller), and the ↑ arrow's box in points (#1812).
+    /// nothing is drawn, read by the caller), the ↑ arrow's box in points (#1812), whether a shadow lies under the card,
+    /// which darkens it, and whether the card is dark.
     func lookReadout(corner: String) -> String {
         let panelShadow = window is FindBarPanel && window?.hasShadow == true
         let arrow = buttons[0].image.map { String(format: "%.2fx%.2f", $0.size.width, $0.size.height) } ?? "-"
-        return "panelShadow=\(panelShadow ? 1 : 0) layerShadow=\((layer?.shadowOpacity ?? 0) > 0 ? 1 : 0) corner=\(corner) arrow=\(arrow)"
+        return "panelShadow=\(panelShadow ? 1 : 0) layerShadow=\(shade.shows ? 1 : 0) corner=\(corner) arrow=\(arrow) under=\(shade.liesUnderCard ? 1 : 0)"
+            + " dark=\(card.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? 1 : 0)"
     }
 
     /// For `cra://debug?findBar=`: the ✕'s square and whether its hover fill shows.
@@ -569,6 +589,98 @@ final class FindBarButton: NSButton {
 /// The find bar's own window, just the bar's size, over the page windows. The
 /// page-sized overlay panel can't take key and would swallow every click on the page.
 final class FindBarPanel: NSPanel {
+    // MARK: Drawn in the browser window (PeekInWindow.swift, CRA_FLAGS=sidebar=window)
+
+    /// The bar in the browser window, or in a Peek's card there, and that window; nil for a window of its own. With them
+    /// this panel is never ordered in, and answers for the bar below, as LittleWindow does for a Peek's card.
+    private(set) var inWindowHost: PeekInWindowHost?
+    private(set) weak var browserWindow: NSWindow?
+
+    /// Into `window`'s content, or a Peek's card when `window` is one drawn in its browser window; nothing for any other.
+    func draw(in window: NSWindow) {
+        guard inWindowHost == nil, PeekInWindowHost.isOn, let content = super.contentView else { return }
+        let card = window as? LittleWindow
+        if let card, card.host == nil { return }
+        super.contentView = NSView()
+        inWindowHost = PeekInWindowHost(content, level: .find, panel: self)
+        browserWindow = card?.browserWindow ?? window
+    }
+
+    /// On `window`, on top of what is there: a child window, or in its content.
+    func attach(to window: NSWindow) {
+        guard let host = inWindowHost else {
+            if !hangs(on: window) { window.addChildWindow(self, ordered: .above) }
+            return
+        }
+        guard let card = (window as? LittleWindow)?.host else { host.attach(to: window); return }
+        if host.superview !== card { card.addSubview(host) }
+        host.follow()
+    }
+
+    func detach() {
+        if inWindowHost == nil { parent?.removeChildWindow(self) }
+        orderOut(nil)
+    }
+
+    /// The bar slides to `frame` inside an animation group.
+    func slide(to frame: NSRect) {
+        // Through NSWindow: animator() is AppKit's proxy, not a FindBarPanel, and this final class's own setFrame, called
+        // on it directly, read the proxy's memory as the panel's and crashed.
+        guard let host = inWindowHost else { let proxy: NSWindow = animator(); proxy.setFrame(frame, display: true); return }
+        super.setFrame(frame, display: false)
+        if let target = host.target { host.animator().frame = target }
+    }
+
+    /// The browser window moved, and the bar with it: only this panel's frame needs to know. Returns by how much.
+    func followWindow() -> NSPoint? {
+        guard let host = inWindowHost, let shown = host.onScreen else { return nil }
+        let by = NSPoint(x: shown.minX - frame.minX, y: shown.minY - frame.minY)
+        super.setFrame(shown, display: false)
+        return by
+    }
+
+    /// For tests: this panel itself is on screen.
+    var ownWindowShows: Bool { super.isVisible }
+
+    /// The bar has the keys of its window, whether or not that window has the Mac's.
+    var holdsFirstResponder: Bool {
+        guard let host = inWindowHost else { return isKeyWindow }
+        guard let view = browserWindow?.firstResponder as? NSView else { return false }
+        return view.isDescendant(of: host)
+    }
+
+    override var contentView: NSView? {
+        get { inWindowHost?.content ?? super.contentView }
+        set { super.contentView = newValue }
+    }
+    override var isVisible: Bool { inWindowHost.map { $0.superview != nil && browserWindow?.isVisible == true } ?? super.isVisible }
+    override var parent: NSWindow? {
+        get { inWindowHost.map { $0.superview == nil ? nil : browserWindow } ?? super.parent }
+        set { super.parent = newValue }
+    }
+    override var isKeyWindow: Bool { inWindowHost == nil ? super.isKeyWindow : browserWindow?.isKeyWindow == true && holdsFirstResponder }
+    override var firstResponder: NSResponder? { inWindowHost == nil ? super.firstResponder : holdsFirstResponder ? browserWindow?.firstResponder : nil }
+    override func setFrame(_ frameRect: NSRect, display flag: Bool) {
+        super.setFrame(frameRect, display: flag)
+        inWindowHost?.follow()
+    }
+    override func makeKey() {
+        guard let host = inWindowHost else { super.makeKey(); return }
+        browserWindow?.makeKey()
+        // Ask on Page's card, in the bar's place, takes them itself (AskOnPageTextField).
+        host.content.subviews.lazy.compactMap { $0 as? FindBarView }.first?.takeKeys()
+    }
+    override func orderFront(_ sender: Any?) { if inWindowHost == nil { super.orderFront(sender) } }
+    override func makeKeyAndOrderFront(_ sender: Any?) {
+        guard inWindowHost != nil else { super.makeKeyAndOrderFront(sender); return }
+        browserWindow?.makeKeyAndOrderFront(sender)
+        makeKey()
+    }
+    override func orderOut(_ sender: Any?) {
+        guard let host = inWindowHost else { super.orderOut(sender); return }
+        host.removeFromSuperview()
+    }
+
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
