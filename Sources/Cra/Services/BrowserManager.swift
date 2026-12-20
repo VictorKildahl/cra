@@ -1408,8 +1408,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             : e.type === 'checkbox' || e.type === 'radio' ? e.checked !== e.defaultChecked
             : e.tagName === 'SELECT' ? [...e.options].some(o => o.selected !== o.defaultSelected)
             : (e.value ?? '') !== '';
-          for (const [e, href] of window.__cra?.typed ?? []) {
-            if (!e.isConnected || href !== location.href) { window.__cra.typed.delete(e); continue; }
+          for (const entry of window.__cra?.typed ?? []) {
+            const e = entry.ref.deref();
+            if (!e || entry.href !== location.href) { window.__cra.typed.delete(entry); continue; }
+            if (!e.isConnected) continue;
             if (edited(e)) return 'typed';
           }
           return '';

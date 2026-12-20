@@ -45,4 +45,18 @@ import Testing
         }
         #expect(QuitPrompt.on(source: .appMenu, downloadsRunning: false, warnBeforeQuitting: AppSettings().warnBeforeQuitting) == .confirmQuit)
     }
+
+    /// As in Arc, ⌘Q again while "Quit Cra?" shows quits: the question takes it as Quit. Cra ignored it, the Quit menu
+    /// item being off while the question runs. ⇧⌘Q and ⌥⌘Q don't answer it, and "Downloads in progress" keeps waiting.
+    @Test func commandQAgainAnswersQuit() {
+        let command = KeyChord.Modifiers.command.rawValue
+        let any: (String) -> Bool = { _ in true }
+        let key = try! #require(QuitPrompt.confirmQuit.quitKey)
+        #expect(key.match(.init(characters: "q", keyCode: 12, modifiers: command), typable: any) != nil)
+        #expect(key.match(.init(characters: "q", keyCode: 12, modifiers: command | KeyChord.Modifiers.shift.rawValue), typable: any) == nil)
+        #expect(key.match(.init(characters: "q", keyCode: 12, modifiers: command | KeyChord.Modifiers.option.rawValue), typable: any) == nil)
+        #expect(key.match(.init(characters: "w", keyCode: 13, modifiers: command), typable: any) == nil)
+        #expect(QuitPrompt.downloadsInProgress.quitKey == nil)
+        #expect(QuitPrompt.none.quitKey == nil)
+    }
 }

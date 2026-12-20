@@ -230,4 +230,27 @@ struct CommandBarRankingTests {
         #expect(collector.items.count == 3)
         #expect(collector.items[1] == "e1" && collector.items[2] == "b1")
     }
+
+    @Test func topScoredSkipsKeyClosureBelowMinScore() {
+        var collector = CommandBarRanking.TopScored<String>(capacity: 2)
+        var keyCalls = 0
+        func add(_ key: String, _ score: Double, _ label: String) {
+            collector.consider(score: score, key: {
+                keyCalls += 1
+                return key
+            }) { label }
+        }
+        add("a", 80, "a1")
+        add("b", 90, "b1")
+        #expect(keyCalls == 2)
+        // Below or equal to current minimum (80): rejected before evaluating key closure.
+        add("c", 80, "c1")
+        add("d", 50, "d1")
+        add("a", 75, "a-low")
+        #expect(keyCalls == 2)
+        // Above minimum: evaluates key closure and updates collector.
+        add("a", 95, "a-high")
+        #expect(keyCalls == 3)
+        #expect(collector.items == ["a-high", "b1"])
+    }
 }

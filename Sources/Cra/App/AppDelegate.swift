@@ -10,14 +10,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     var store: SidebarStore { composition.store }
     let bindings = KeyBindingRegistry.shared
     let favicons = FaviconCache()
-    lazy var engine: SuggestionEngine = {
+    private var suggestionEngine: SuggestionEngine?
+    var engine: SuggestionEngine {
+        if let suggestionEngine { return suggestionEngine }
         let engine = SuggestionEngine(store: store, bindings: bindings)
         // The browser window's page in front (#1203): which engine the command bar offers to open it in.
         engine.safariEngineCommand = { [weak self] in self?.main?.safariEngineCommandTitle }
         // Its extensions, as "Extension: <name>" rows (#1580).
         engine.extensionCommands = { [weak self] in self?.main?.extensionCommandItems ?? [] }
+        suggestionEngine = engine
         return engine
-    }()
+    }
 
     /// Browser windows, one per WindowSession. Closing the last one only hides it.
     private(set) var mainWindows: [MainWindowController] = []
@@ -862,10 +865,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// reports memory pressure, the pages hidden longest close, a few per sweep, until it doesn't.
     func sweepForMemoryPressure(_ pressure: PerfSystemSample.Pressure) {
         // Caches that come back on their own (the switcher's thumbnails of hidden tabs, decoded favicons beyond the
-        // last 64) go only at critical pressure: macOS reports warning often on an 8 GB Mac.
+        // last 64, cached drawn shadow tiles, the command bar's search index) go only at critical pressure: macOS
+        // reports warning often on an 8 GB Mac.
         if TabSleepPolicy.dropsCachesUnderPressure(pressure) {
             for w in mainWindows { w.browsers.clearHiddenSnapshots() }
             favicons.trimForMemoryPressure()
+            suggestionEngine?.evictCachedIndex()
+            DrawnWindowShadow.clearCache()
         }
         let now = composition.clock.now
         // Follow the same tabSleepOnMemoryPressure switch and 5-minute idle threshold as user tabs.
@@ -1279,6 +1285,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let alert = AppDialog(title: "Quit Cra?",
                               actions: [DialogAction("Quit"), .cancel, DialogAction("Quit, and don’t ask again", role: .secondary)],
                               icon: .application, buttonSpacing: 45.5)
+        // Arc takes ⌘Q again as Quit. The Quit menu item is off while the question runs modal, so the sheet reads it.
+        alert.firstButtonKey = { QuitPrompt.confirmQuit.quitKey?.matches($0) == true }
         switch alert.runModal() {
         case .alertFirstButtonReturn: return true
         case .alertThirdButtonReturn:
