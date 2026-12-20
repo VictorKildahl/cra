@@ -3090,6 +3090,12 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func browser(_ browser: CraBrowser, popupHostForURL url: String, inBackground background: Bool) -> CraBrowser? {
         if url.lowercased().hasPrefix("cra:") { return nil }
+        // An ad the page opens in a new tab, often on a click anywhere on it, which Chromium's pop-up blocker lets
+        // through: the lists' `$popup` rules stop it, as uBlock Origin's do (PopupFilters).
+        if BlockLists.shared.blocksPopup(url: url, opener: browser.currentURL) {
+            CraLog.note("pop-up to \(URL(string: url)?.host ?? "?") stopped by a $popup rule")
+            return nil
+        }
         let source = tabID(of: browser)
         // The page opened a pop-up Chromium blocked before (a shared folder's next click): the
         // blocked pop-ups button no longer offers it (#357).

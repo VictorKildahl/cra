@@ -61,6 +61,9 @@ final class BlockLists {
     /// The lists' procedural hiding (#845), by host; their scriptlets go to FilterPageScripts.
     @ObservationIgnored private var procedural = ProceduralTable()
 
+    /// The lists' `$popup` rules: the new tabs a page may not open (PopupFilters).
+    @ObservationIgnored private var popups = PopupFilters()
+
     @ObservationIgnored private let styles = NSCache<NSString, NSString>()
 
     @ObservationIgnored private var personal = ""
@@ -125,6 +128,11 @@ extension BlockLists {
         }
         hidingChanged?()
         publish()
+    }
+
+    /// Whether a page at `opener` may not open a tab at `url`, by the lists' `$popup` rules; never from a paused site.
+    func blocksPopup(url: String, opener: String) -> Bool {
+        !isPaused(url: opener) && popups.blocks(url: url, opener: opener)
     }
 
     func isPaused(url: String) -> Bool {
@@ -322,6 +330,8 @@ extension BlockLists {
             let user = DesktopHidingRules.read(personalText, address: "", fetched: .distantPast)
             let sources = lists + [user]
             let lines = sources.flatMap(\.networkRules)
+            // Cra checks these itself when a page opens a tab, so Chromium's rule limit doesn't apply to them.
+            let popupFilters = PopupFilters(lines: lines)
             let mergedDomains = CustomBlocklist.merged([base] + sources.map(\.domains))
             let hosts = ChromiumFilterLists.available ? (lines.isEmpty ? mergedDomains : CustomBlocklist.merged([base] + sources.map(\.plainDomains))) : []
             let useNetwork = ChromiumFilterLists.available && (!lines.isEmpty || !hosts.isEmpty)
@@ -379,6 +389,7 @@ extension BlockLists {
                 self.hiding = hiding
                 self.procedural = procedural
                 self.scriptlets = scriptlets
+                popups = popupFilters
                 styles.removeAllObjects()
                 FilterPageScripts.install(table: scriptletTable)
                 WebKitContentBlocking.shared.set(webKitLists.lists, rules: webKitLists.rules)
