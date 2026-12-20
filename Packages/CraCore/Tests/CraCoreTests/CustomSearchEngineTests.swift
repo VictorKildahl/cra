@@ -106,6 +106,21 @@ struct CustomSearchEngineTests {
         #expect(first.filter { $0.keyword == "kagi.com" } == [mine.chromium])
     }
 
+    @Test func aBuiltInEngineUnderAKeywordOfItsOwnIsNoSecondOfCrasEngines() {
+        // Google's keyword set to "g" on Chromium's page: Chromium keeps the row's built-in id (prepopulate_id 1) and its
+        // template, {google:baseURL}, which has no site to read, so only that id says the profile holds Google.
+        var g = E.google
+        g.keyword = "g"
+        g.safeForAutoreplace = false
+        let rest = ["duckduckgo.com", "bing.com", "search.brave.com", "kagi.com", "ecosia.org", "startpage.com"]
+        #expect(ChromiumSearchEngine.settingsChoices(builtIn: [g, E.duck], current: g).map(\.keyword) == ["g"] + rest)
+        #expect(ChromiumSearchEngine.spaceChoices(among: [g, E.duck]).map(\.keyword) == ["g"] + rest)
+        // The bar: "g" takes Tab to Google, and no second Google takes it on google.com.
+        let keywords = ChromiumSearchEngine.withCrasOwnKeywords([g, E.duck])
+        #expect(keywords.map(\.keyword) == ["g"] + rest)
+        #expect(SiteSearch.match("g", completion: nil, keywords: keywords)?.name == "Google")
+    }
+
     @Test func aProfilesOwnKeywordWinsAndARowOfCrasEngineGivesWay() throws {
         var gh = try added("https://github.com/search?q=%s")
         gh.keyword = "gh"

@@ -239,26 +239,30 @@ extension ChromiumSearchEngine {
         return list
     }
 
-    /// `engines` and then Cra's own additions (SearchEngine.beyondChromium) that aren't among them already, by keyword
-    /// or by the site they search, so a Startpage the user added on the settings page isn't offered twice.
+    /// `engines` and then Cra's own additions (SearchEngine.beyondChromium) that aren't among them already, by keyword,
+    /// by Chromium's built-in id or by the site they search, so a Startpage the user added on the settings page isn't
+    /// offered twice.
     static func withCrasOwn(_ engines: [ChromiumSearchEngine]) -> [ChromiumSearchEngine] {
         engines + crasOwn(lackedBy: engines)
     }
 
     /// What the command bar takes Tab on in a profile: `keywords`, its own with Settings ▸ Profiles' list joined
-    /// (CustomSearchEngine.joined), then each of Cra's own additions that its usable keywords lack, by keyword or by
-    /// site, as the menus offer them, so Kagi's keyword takes Tab where Kagi is in the menu. Read each time, as the list
+    /// (CustomSearchEngine.joined), then each of Cra's own additions that its usable keywords lack, by keyword, by
+    /// Chromium's built-in id or by site, as the menus offer them, so Kagi's keyword takes Tab where Kagi is in the menu. Read each time, as the list
     /// is: nothing goes into the profile's Chromium list.
     public static func withCrasOwnKeywords(_ keywords: [ChromiumSearchEngine]) -> [ChromiumSearchEngine] {
         keywords + crasOwn(lackedBy: keywords.filter(\.isUsableKeyword))
     }
 
-    /// Cra's own additions (SearchEngine.beyondChromium) that `engines` lack, by keyword or by the site they search.
+    /// Cra's own additions (SearchEngine.beyondChromium) that `engines` lack, by keyword, by the site they search, or by
+    /// Chromium's built-in id (prepopulate_id), which a row keeps under a keyword the user changed on the settings page:
+    /// Google's address is a template, {google:baseURL}, with no site to read.
     private static func crasOwn(lackedBy engines: [ChromiumSearchEngine]) -> [ChromiumSearchEngine] {
         let hosts = Set(engines.compactMap(\.searchHost))
         let keywords = Set(engines.map { $0.keyword.lowercased() })
+        let builtIn = Set(engines.map(\.prepopulateID).filter { $0 > 0 })
         return SearchEngine.beyondChromium.map { ChromiumSearchEngine($0) }
-            .filter { !keywords.contains($0.keyword) && !hosts.contains($0.searchHost ?? "") }
+            .filter { !keywords.contains($0.keyword) && !hosts.contains($0.searchHost ?? "") && !builtIn.contains($0.prepopulateID) }
     }
 
     /// The host the engine's results come from, without `www.`.
