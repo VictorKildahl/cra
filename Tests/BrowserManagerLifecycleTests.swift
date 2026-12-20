@@ -500,6 +500,7 @@ enum BrowserManagerLifecycleTests {
         await askOnPageSnapshotCase()
         findCorrelationCase()
         findAfterLoadCase()
+        findBarLeavesWithThePageCase()
         await linkAndRedirectSpaceRoutingCase()
         await linkTabLeftBehindCase()
         blockedPopupsFromSharedFavoriteCase()
@@ -572,6 +573,32 @@ enum BrowserManagerLifecycleTests {
         browser.setFrameLoading(true)
         browser.setFrameLoading(false)
         expect(observer.findPagesLoaded == [tab, tab], "once the linked page has loaded, the window is told to search it again")
+    }
+
+    // promise: #2149
+    // Arc's find bar closes when its tab's address changes, an anchor on the same page included, and stays through a
+    // reload: the window is told when the tab it searched changes address, not for a reload.
+    @MainActor
+    private static func findBarLeavesWithThePageCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let observer = Observer()
+        manager.delegate = observer
+        let tab = store.createTab(url: "https://example.test/find").id
+        manager.show(tab, focus: false)
+        let browser = manager.visibleRuntime!.browser
+        manager.find("link", forward: true)
+        manager.browser(browser, didChangeURL: "https://example.test/find")
+        expect(observer.findPagesLeft.isEmpty, "a reload keeps the bar")
+        manager.browser(browser, didChangeURL: "https://example.test/find#section")
+        expect(observer.findPagesLeft == [tab], "an anchor on the same page: the window is told, as Arc closes its bar")
+        manager.browser(browser, didChangeURL: "https://example.test/next")
+        expect(observer.findPagesLeft == [tab, tab], "another page in the tab: the window is told, and closes the bar")
+        let other = store.createTab(url: "https://example.test/other", select: false).id
+        let otherPage = manager.ensureRuntime(for: other)!.browser
+        manager.browser(otherPage, didChangeURL: "https://example.test/elsewhere")
+        expect(observer.findPagesLeft == [tab, tab, other], "every tab is reported; the window closes the bar only over its own")
+        manager.closeAll()
     }
 
     @MainActor
@@ -6126,6 +6153,8 @@ private final class Observer: BrowserManagerDelegate {
     func browserManager(findState state: AskOnPage.FindState) { findStates.append(state) }
     var findPagesLoaded: [UUID] = []
     func browserManager(findPageLoaded tabID: UUID) { findPagesLoaded.append(tabID) }
+    var findPagesLeft: [UUID] = []
+    func browserManager(findPageLeft tabID: UUID) { findPagesLeft.append(tabID) }
     func browserManager(findAction action: CraFindAction) { findActions.append(action) }
     func browserManager(download: CraDownloadInfo) { onDownload?(download) }
     var fullscreenChanges: [(fullscreen: Bool, tab: UUID)] = []
