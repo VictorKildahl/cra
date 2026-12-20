@@ -1439,7 +1439,7 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
             icon.image = SidebarSymbols.image(developerGlyph, size: CGFloat(DeveloperBarAddress.glyphPointSize), weight: .semibold)
             icon.contentTintColor = glyph == .insecure ? NSColor(DeveloperBarAddress.insecureRed) : fgDim
             // A Punycode host as people read it (#1148); what an edit left on the bar instead (#1736).
-            label.attributedStringValue = NSAttributedString(string: draft?.text ?? IDNDisplay.url(url),
+            label.attributedStringValue = NSAttributedString(string: draft?.text ?? DeveloperBarAddress.displayURL(url),
                                                              attributes: [.font: Self.developerFont, .foregroundColor: fg])
         } else {
             icon.image = SidebarSymbols.image("link", size: 12, weight: .medium)
@@ -1673,7 +1673,7 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         draft = kept
         guard developer else { return }
         let attributes = label.attributedStringValue.length > 0 ? label.attributedStringValue.attributes(at: 0, effectiveRange: nil) : [:]
-        label.attributedStringValue = NSAttributedString(string: kept?.text ?? IDNDisplay.url(url), attributes: attributes)
+        label.attributedStringValue = NSAttributedString(string: kept?.text ?? DeveloperBarAddress.displayURL(url), attributes: attributes)
         needsLayout = true
     }
 

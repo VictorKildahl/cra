@@ -2,6 +2,16 @@ import Testing
 @testable import CraCore
 
 struct DeveloperBarAddressTests {
+    @Test func hidesOnlyTheWebRootSlash() {
+        #expect(DeveloperBarAddress.displayURL("https://www.tesla.com/") == "https://www.tesla.com")
+        #expect(DeveloperBarAddress.displayURL("http://localhost:8080/") == "http://localhost:8080")
+        for url in ["https://example.com", "https://example.com/docs/", "https://example.com//",
+                    "https://example.com/%2F/", "https://example.com/?q=/", "https://example.com/#/",
+                    "file:///tmp/", "cra://settings/"] {
+            #expect(DeveloperBarAddress.displayURL(url) == url)
+        }
+    }
+
     /// Arc's developer bar (@giladgd, #942): a lock over https, its red crossed-out lock over http off this Mac, and the
     /// "i" only for this Mac's own addresses.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1731"))

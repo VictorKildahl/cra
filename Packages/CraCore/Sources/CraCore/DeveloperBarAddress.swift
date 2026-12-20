@@ -3,6 +3,16 @@ import Foundation
 /// The Developer Mode bar's address, as Arc draws it (#1731, from @giladgd's pixel-aligned captures of Arc and Cra in
 /// #942): the glyph before the URL, its size and hover box, and the URL's type.
 public enum DeveloperBarAddress {
+    /// Hide the root slash Chromium adds at rest. The editor and Copy URL keep the full address.
+    public static func displayURL(_ address: String) -> String {
+        let shown = IDNDisplay.url(address)
+        guard address.hasSuffix("/"), let url = URLComponents(string: address),
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              url.host?.isEmpty == false, url.percentEncodedPath == "/",
+              url.query == nil, url.fragment == nil else { return shown }
+        return String(shown.dropLast())
+    }
+
     /// The glyph before the URL.
     public enum Glyph: String, Equatable, Sendable {
         /// An https page: Arc's lock.
