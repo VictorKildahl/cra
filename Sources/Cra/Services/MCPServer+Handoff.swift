@@ -32,18 +32,19 @@ extension MCPServer {
             startHandoff(id, reason: arguments["reason"] as? String, owner: owner, app: app, completion: completion)
         case "status":
             guard let snap = handoffs.status(tabID: id, owner: owner) else {
-                completion(MCPProtocol.content(MCPProtocol.unknownTab, failed: true)); return
+                completion(MCPError.content(MCPProtocol.unknownTab, code: .tabUnavailable)); return
             }
             var result: [String: Any] = ["tabId": id.uuidString, "state": snap.statusName]
             if let hid = snap.lastHandoffID { result["handoffId"] = hid.uuidString }
-            completion((try? MCPCDP.content(result)) ?? MCPProtocol.content("Could not read handoff status.", failed: true))
+            completion((try? MCPCDP.content(result)) ?? MCPError.content("Could not read handoff status.", code: .failed))
         case "wait":
             waitHandoff(id, arguments: arguments, owner: owner, clientID: clientID, reply: reply,
                         finishOnEOF: finishOnEOF, app: app, completion: completion)
         case "resume":
             let requestedID = (arguments["handoffId"] as? String).flatMap(UUID.init(uuidString:))
             guard allowsTab(id, owner: owner, app: app), let agent = agentTabs[id], !agent.browser.isClosed else {
-                completion(MCPProtocol.content(MCPHandoffError.revoked.localizedDescription, failed: true)); return
+                let err = MCPHandoffError.revoked
+                completion(MCPError.content(err.localizedDescription, code: err.mcpErrorCode, reason: err.mcpErrorReason)); return
             }
             do {
                 let hid = try handoffs.resume(tabID: id, owner: owner, handoffID: requestedID)
@@ -59,9 +60,9 @@ extension MCPServer {
                     "url": agent.browser.currentURL,
                     "title": agent.browser.currentTitle
                 ]
-                completion((try? MCPCDP.content(result)) ?? MCPProtocol.content("Could not resume tab.", failed: true))
+                completion((try? MCPCDP.content(result)) ?? MCPError.content("Could not resume tab.", code: .failed))
             } catch {
-                completion(MCPProtocol.content(error.localizedDescription, failed: true))
+                completion(Self.handoffErrorContent(error))
             }
         case "cancel":
             do {
@@ -70,13 +71,20 @@ extension MCPServer {
                 completeHandoffWaiter(forTab: id, state: "cancelled", handoffID: hid)
                 destroyUnpromotedHandoffTab(id)
                 let result: [String: Any] = ["tabId": id.uuidString, "state": "cancelled"]
-                completion((try? MCPCDP.content(result)) ?? MCPProtocol.content("Could not cancel handoff.", failed: true))
+                completion((try? MCPCDP.content(result)) ?? MCPError.content("Could not cancel handoff.", code: .failed))
             } catch {
-                completion(MCPProtocol.content(error.localizedDescription, failed: true))
+                completion(Self.handoffErrorContent(error))
             }
         default:
-            completion(MCPProtocol.content("action must be one of start, status, wait, resume, cancel.", failed: true))
+            completion(MCPError.content("action must be one of start, status, wait, resume, cancel.", code: .invalidArgument))
         }
+    }
+
+    private static func handoffErrorContent(_ error: Error) -> [String: Any] {
+        if let err = error as? MCPHandoffError {
+            return MCPError.content(err.localizedDescription, code: err.mcpErrorCode, reason: err.mcpErrorReason)
+        }
+        return MCPError.content(error.localizedDescription, code: .failed)
     }
 
     private func waitHandoff(_ id: UUID, arguments: [String: Any], owner: UUID, clientID: Int32,
@@ -92,7 +100,7 @@ extension MCPServer {
                 keptSession: keptSessionOwners.contains(owner)
             )
         } catch {
-            completion(MCPProtocol.content(error.localizedDescription, failed: true))
+            completion(Self.handoffErrorContent(error))
             return
         }
         switch decision {
@@ -103,7 +111,7 @@ extension MCPServer {
             do {
                 try handoffWaiters.register(waiterID: waiterID, tabID: id, owner: owner, handoffID: currentID, clientID: clientID)
             } catch {
-                completion(MCPProtocol.content(error.localizedDescription, failed: true))
+                completion(Self.handoffErrorContent(error))
                 return
             }
             let timeoutMs = MCPHandoffValidation.waitTimeoutMs(from: arguments)
@@ -147,7 +155,7 @@ extension MCPServer {
         if let handoffID {
             result["handoffId"] = handoffID.uuidString
         }
-        return (try? MCPCDP.content(result)) ?? MCPProtocol.content("Could not finish handoff wait.", failed: true)
+        return (try? MCPCDP.content(result)) ?? MCPError.content("Could not finish handoff wait.", code: .failed)
     }
 
     private func refreshHandoffBannerWaiterState(for tabID: UUID, owner: UUID, excludingClient: Int32? = nil) {
@@ -181,7 +189,7 @@ extension MCPServer {
         guard let waiter = handoffWaiters.remove(waiterID: waiterID),
               let handle = popWaiterHandle(waiter) else { return }
         refreshHandoffBannerWaiterState(for: waiter.tabID, owner: waiter.owner)
-        handle.completion(MCPProtocol.content("Handoff wait cancelled.", failed: true))
+        handle.completion(MCPError.content("Handoff wait cancelled.", code: .failed))
     }
 
     func completeHandoffWaiter(forTab tabID: UUID, state: String, handoffID: UUID? = nil) {
@@ -213,7 +221,7 @@ extension MCPServer {
             if let finishOnEOF = handle.finishOnEOF {
                 finishOnEOF()
             } else {
-                handle.completion(MCPProtocol.content("Handoff wait cancelled.", failed: true))
+                handle.completion(MCPError.content("Handoff wait cancelled.", code: .failed))
             }
         }
     }
@@ -221,18 +229,19 @@ extension MCPServer {
     private func startHandoff(_ id: UUID, reason: String?, owner: UUID, app: AppDelegate,
                               completion: @escaping ([String: Any]) -> Void) {
         guard !keptSessionOwners.contains(owner) else {
-            completion(MCPProtocol.content(MCPHandoffError.shortLivedSessionUnsupported.localizedDescription, failed: true)); return
+            let err = MCPHandoffError.shortLivedSessionUnsupported
+            completion(MCPError.content(err.localizedDescription, code: err.mcpErrorCode, reason: err.mcpErrorReason)); return
         }
         guard allowsTab(id, owner: owner, app: app), let agent = agentTabs[id], agent.owner == owner,
               agent.browser.isCreated, !agent.browser.isClosed else {
-            completion(MCPProtocol.content("Tab is not an active background page owned by this connection.", failed: true)); return
+            completion(MCPError.content("Tab is not an active background page owned by this connection.", code: .tabUnavailable)); return
         }
         let sanitizedReason = reason.map(MCPProtocol.label).flatMap { $0.isEmpty ? nil : $0 }
         let handoffID = UUID()
         do {
             try handoffs.start(tabID: id, owner: owner, handoffID: handoffID, reason: sanitizedReason, keptSession: false)
         } catch {
-            completion(MCPProtocol.content(error.localizedDescription, failed: true)); return
+            completion(Self.handoffErrorContent(error)); return
         }
         pages[id]?.clearAndPauseObservation()
         if BrowserHeadersService.shared.hasActiveRules {
@@ -279,7 +288,7 @@ extension MCPServer {
             "shownToUser": false,
             "needsUserOpen": true
         ]
-        completion((try? MCPCDP.content(result)) ?? MCPProtocol.content("Could not start handoff.", failed: true))
+        completion((try? MCPCDP.content(result)) ?? MCPError.content("Could not start handoff.", code: .failed))
     }
 
     private func updateHandoffCardURL(_ id: UUID, owner: UUID, agentName: String, reason: String?, url: String) {

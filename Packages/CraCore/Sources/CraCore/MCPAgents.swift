@@ -233,6 +233,15 @@ public struct MCPSettings: Codable, Equatable, Sendable {
         return off
     }
 
+    /// The `mcp.json` setting key that enables a gated tool, or nil for non-gated tools.
+    public static func setting(forDisabledTool tool: String) -> String? {
+        switch tool {
+        case "page_evaluate", "page_mock", "browser_headers": return "allowsScripts"
+        case "history_search": return "allowsHistory"
+        default: return nil
+        }
+    }
+
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         // Each value falls back on its own (#1361): one damaged by hand or by another app threw the whole file away,

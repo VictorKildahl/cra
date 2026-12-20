@@ -38,6 +38,7 @@ final class MCPInput {
     private var observed: MCPInputOutcome?
     private typealias TargetFailure = MCPInputOutcome.TargetFailure
     private var targetFailure: TargetFailure?
+    private var errorCode: MCPError.Code?
     private var dragIntercepted = false
     private var choosersIntercepted = false
     private var mouseDown = false
@@ -116,6 +117,7 @@ final class MCPInput {
                                   "next": "The page opened a JavaScript dialog and waits for it. Answer it with page_dialog."])
             } else {
                 targetFailure = error as? TargetFailure
+                errorCode = (error as? MCPCDP.Failure)?.code
                 let suffix = dispatched ? " Input may be partial; inspect the page before retrying." : " No input was sent."
                 result = MCPProtocol.content(error.localizedDescription + suffix, failed: true)
             }
@@ -1471,7 +1473,11 @@ final class MCPInput {
 
     /// Add the outcome after the server has appended changes or a fresh ref.
     func reportingOutcome(in result: [String: Any]) -> [String: Any] {
-        MCPInputOutcome.adding(to: result, dispatched: dispatched, observed: observed, target: targetFailure)
+        let reported = MCPInputOutcome.adding(to: result, dispatched: dispatched, observed: observed, target: targetFailure)
+        if let errorCode, (errorCode == .timedOut || errorCode == .tabBusy), reported["isError"] as? Bool == true {
+            return MCPError.adding(to: reported, code: errorCode, overwrite: true)
+        }
+        return reported
     }
 
     private func content(_ value: [String: Any]) -> [String: Any] {

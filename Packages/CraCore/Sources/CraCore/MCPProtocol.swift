@@ -574,7 +574,9 @@ public enum MCPProtocol {
 
     public static func content(_ text: String, failed: Bool = false) -> [String: Any] {
         guard text.utf8.count <= 200_000 else {
-            return ["content": [["type": "text", "text": "Result exceeds 200,000 UTF-8 bytes. Request a smaller selection."]], "isError": true]
+            return ["content": [["type": "text", "text": "Result exceeds 200,000 UTF-8 bytes. Request a smaller selection."]],
+                    "isError": true,
+                    "structuredContent": ["error": MCPError.payload(code: .failed)]]
         }
         return ["content": [["type": "text", "text": text]], "isError": failed]
     }

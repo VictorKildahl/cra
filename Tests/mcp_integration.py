@@ -590,7 +590,7 @@ try:
         timeout = client.tool("page_wait", {"tabId": tab, condition: requested, "timeoutMs": 0})["result"]
         expected_unmet = "url" if condition == "urlPrefix" else condition
         check("wait identifies unmet " + condition, timeout["isError"] and
-              timeout.get("structuredContent") == {"wait": {"unmet": expected_unmet}} and requested not in json.dumps(timeout), timeout)
+              timeout.get("structuredContent") == {"wait": {"unmet": expected_unmet}, "error": {"code": "timed_out"}} and requested not in json.dumps(timeout), timeout)
     value(client.tool("page_wait", {"tabId": tab, "urlPrefix": url + "/"}))
     check("wait matches urlPrefix", True)
     timeout = client.tool("page_wait", {"tabId": tab, "text": "Ready to continue", "selector": "#delayed-status",
