@@ -256,6 +256,14 @@ public struct MCPHandoffStore: Sendable {
         return false
     }
 
+    public func isActive(tabID: UUID) -> Bool {
+        guard let entry = entries[tabID] else { return false }
+        switch entry.state {
+        case .waitingUser, .returnedByUser: return true
+        case .background, .cancelled, .promotedToUser, .revoked: return false
+        }
+    }
+
     public func waitingTabs() -> Set<UUID> {
         Set(entries.values.compactMap { entry in
             if case .waitingUser = entry.state { return entry.tabID }

@@ -114,6 +114,15 @@ public enum PerfRunawaySleep {
         return hosting.map(\.id)
     }
 
+    /// Variant distinguishing ephemeral (agent) pages from regular tabs. When a renderer is shared,
+    /// only hidden regular pages sleep so an unrelated agent tab isn't closed alongside them.
+    public static func pages<ID: Equatable>(for pid: Int32, among pages: [(id: ID, pids: Set<Int32>, shown: Bool, ephemeral: Bool)]) -> [ID] {
+        let hosting = pages.filter { $0.pids.contains(pid) }
+        guard !hosting.contains(where: \.shown) else { return [] }
+        let regular = hosting.filter { !$0.ephemeral }
+        return (regular.isEmpty ? hosting : regular).map(\.id)
+    }
+
     /// Whether a watch line calls for it: memory past `bytes`, not CPU alone (a video or a game
     /// keeps cores busy on purpose), and only a page's process.
     public static func applies(_ r: PerfRunaway, bytes: Int64 = bytes) -> Bool {

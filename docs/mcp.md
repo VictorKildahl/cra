@@ -445,7 +445,12 @@ On tool errors, `structuredContent.error` gives a stable `code` across all tools
 `input_failed`, `invalid_argument`, `timed_out`, `failed`), keeping `content` text, `_meta`, and
 sibling fields (`input`, `wait`, `blocker`, `notices`, `steps`) unchanged. On `tool_disabled`,
 optional `setting` names the `mcp.json` switch (`allowsScripts` or `allowsHistory`) that turns the
-tool on; optional `reason` names `handed_off` or `handoff_terminal` for handoff refusals. Error
+tool on; optional `reason` names `handed_off` or `handoff_terminal` for handoff refusals, or
+`reclaimed_idle`, `reclaimed_memory_pressure`, or `reclaimed_runaway` when a windowless tab was
+reclaimed: after 30 minutes idle, after 5 minutes idle under macOS memory pressure when Settings'
+"Force tabs out of memory when the Mac is short of memory" is enabled, or when its renderer process
+exclusively crossed the 8 GB runaway limit (tabs with active tool calls, `page_batch`, handoffs, or
+in-flight transfers are protected). Error
 payloads never echo page text, selectors, URLs, or secrets. Clients offering
 `capabilities.experimental["cra.disabledTools"]` at initialization receive a snapshot of the
 disabled tools with optional `setting` keys (reflecting saved `mcp.json` when answered on demand;
@@ -643,7 +648,10 @@ refused. Pass `nativeResolution=true` to opt into full native backing pixels (de
 and eight a page. The site's file name never chooses the path: files go into new 0700 folders
 under `mcp-transfers` as 0600 files. Cancelling or disconnecting removes partial files; finished
 ones stay for you or the agent. A download still running after 60 seconds closes its page;
-`download_status` then says `timed_out` and how to recover.
+`download_status` then says `timed_out` and how to recover. If a windowless tab with a completed
+download is later closed because it sat idle, under memory pressure, or for exceeding the runaway
+memory limit, `download_status` returns `tab_unavailable` with the corresponding `reclaimed_*`
+reason, while the downloaded file remains on disk.
 
 ### Console
 
