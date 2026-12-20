@@ -59,9 +59,7 @@ public final class MCPSession {
             completion(nil)
             return
         }
-        let validID = (id as? String).map { $0.utf8.count <= 256 }
-            ?? (id is NSNumber && CFGetTypeID(id as CFTypeRef) != CFBooleanGetTypeID())
-        guard validID else {
+        guard MCPProtocol.isValidRequestID(id) else {
             send(MCPProtocol.error(id: NSNull(), code: -32600, message: "Invalid request ID"))
             return
         }

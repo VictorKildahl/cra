@@ -519,8 +519,8 @@ public enum MCPProtocol {
         return meta?[askingKey] as? Bool == true
     }
 
-    public static func responseTimeout(_ data: Data) -> Double {
-        let request = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    public static func responseTimeout(parsed: Any?) -> Double {
+        let request = parsed as? [String: Any]
         let params = request?["params"] as? [String: Any]
         let name = params?["name"] as? String ?? ""
         guard request?["method"] as? String == "tools/call" else { return 20 }
@@ -535,6 +535,10 @@ public enum MCPProtocol {
         return name == "page_batch" ? 600 : inputTools.contains(name) || name == "page_pdf" ? 120 : 20
     }
 
+    public static func responseTimeout(_ data: Data) -> Double {
+        responseTimeout(parsed: try? JSONSerialization.jsonObject(with: data))
+    }
+
     public static func navigable(_ value: String) -> Bool {
         guard let url = URL(string: value), let scheme = url.scheme?.lowercased(),
               ["http", "https"].contains(scheme), url.host != nil else { return false }
@@ -545,9 +549,86 @@ public enum MCPProtocol {
     /// mostly idle (a Claude Code session from launch, Codex two per process), so eight
     /// turned away the ninth session of an ordinary day (#459).
     public static let clientLimit = 32
+    /// In-flight requests a single connection may hold at once.
+    public static let inFlightLimit = 32
     /// JSON-RPC error code of the answer that turns a connection away past clientLimit.
     public static let fullCode = -32001
+    /// JSON-RPC error code for a single request that timed out (must not reuse fullCode, which makes the bridge exit).
+    public static let requestTimeoutCode = -32002
+    /// JSON-RPC error code for a request rejected because this connection already has inFlightLimit active requests.
+    public static let overloadCode = -32003
     public static let fullMessage = "Cra already has \(clientLimit) agent connections open. Close an agent session you aren't using, then reconnect."
+
+    public static func isValidRequestID(_ id: Any) -> Bool {
+        (id as? String).map { $0.utf8.count <= 256 }
+            ?? (id is NSNumber && CFGetTypeID(id as CFTypeRef) != CFBooleanGetTypeID())
+    }
+
+    public static func requestKey(_ id: Any) -> String? {
+        if let text = id as? String { return text.utf8.count <= 256 ? "s:" + text : nil }
+        if let number = id as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() {
+            return "n:" + number.stringValue
+        }
+        return nil
+    }
+
+    public static func cancelledRequestKey(in parsed: Any?) -> String? {
+        guard let request = parsed as? [String: Any],
+              request["jsonrpc"] as? String == "2.0",
+              request["id"] == nil,
+              request["method"] as? String == "notifications/cancelled",
+              let params = request["params"] as? [String: Any],
+              let requestID = params["requestId"] else { return nil }
+        return requestKey(requestID)
+    }
+
+    private static func formattedSeconds(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds >= 0, seconds < Double(Int.max) else { return "\(seconds)" }
+        let rounded = seconds.rounded()
+        if abs(seconds - rounded) < 0.000_001 { return "\(Int(rounded))" }
+        var text = String(format: "%.3f", seconds)
+        while text.last == "0" { text.removeLast() }
+        if text.last == "." { text.removeLast() }
+        return text
+    }
+
+    public static func timeoutReply(id: Any, seconds: Double) -> Data {
+        let safeID = isValidRequestID(id) ? id : NSNull()
+        let message = "Request timed out after \(formattedSeconds(seconds)) s. The operation may still be finishing in Cra, so inspect state before retrying."
+        return (try? JSONSerialization.data(withJSONObject: error(id: safeID, code: requestTimeoutCode, message: message), options: [.sortedKeys])) ?? Data()
+    }
+
+    public static func overloadReply(id: Any) -> Data {
+        let safeID = isValidRequestID(id) ? id : NSNull()
+        let message = "Too many in-flight requests on this connection (limit \(inFlightLimit)). Wait for an active request to finish or cancel one before retrying."
+        return (try? JSONSerialization.data(withJSONObject: error(id: safeID, code: overloadCode, message: message), options: [.sortedKeys])) ?? Data()
+    }
+
+    public enum InFlightAdmission {
+        case dispatch(parsed: Any?)
+        case cancel(String)
+        case dropNotification
+        case rejectOverload(Data)
+    }
+
+    public static func admitInFlight(line: Data, inFlight: Int, limit: Int = inFlightLimit) -> InFlightAdmission {
+        let parsed = try? JSONSerialization.jsonObject(with: line, options: [.fragmentsAllowed])
+        if let key = cancelledRequestKey(in: parsed) {
+            return .cancel(key)
+        }
+        if inFlight < limit {
+            return .dispatch(parsed: parsed)
+        }
+        if let request = parsed as? [String: Any], request["jsonrpc"] as? String == "2.0" {
+            if request["id"] == nil, request["method"] is String {
+                return .dropNotification
+            }
+            if let id = request["id"], isValidRequestID(id) {
+                return .rejectOverload(overloadReply(id: id))
+            }
+        }
+        return .rejectOverload(overloadReply(id: NSNull()))
+    }
 
     /// What a connection past clientLimit gets for its first message: an error that says why,
     /// with that request's id so the agent shows it (null when the message had none).
