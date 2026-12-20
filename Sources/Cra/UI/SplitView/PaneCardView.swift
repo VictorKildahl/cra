@@ -590,6 +590,8 @@ final class PaneCardView: NSView {
         ring.frame = b
     }
 
+    private static let blurContext = CIContext(options: [.cacheIntermediates: false])
+
     /// The snapshot (the tab switcher's thumbnail of the top of the page), blurred hard enough
     /// that its low resolution doesn't show, cropped back to its own size so the edges stay opaque.
     private static func blurred(_ image: NSImage) -> CGImage? {
@@ -598,7 +600,7 @@ final class PaneCardView: NSView {
         let radius = Double(cg.width) * 0.03
         guard let filter = CIFilter(name: "CIGaussianBlur", parameters: [kCIInputImageKey: input.clampedToExtent(), kCIInputRadiusKey: radius]),
               let output = filter.outputImage?.cropped(to: input.extent),
-              let result = CIContext().createCGImage(output, from: input.extent) else { return nil }
+              let result = blurContext.createCGImage(output, from: input.extent) else { return nil }
         return result
     }
 }
