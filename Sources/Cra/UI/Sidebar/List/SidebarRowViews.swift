@@ -4605,11 +4605,12 @@ final class TidyButton: NSView {
 
     /// The broom, label and separator share one frame, ending at the separator's right edge.
     override var fittingSize: NSSize {
-        NSSize(width: separatorX + DividerRowView.lineThickness, height: max(14, label.frame.height))
+        NSSize(width: separatorX + separatorWidth, height: max(14, label.frame.height))
     }
 
     /// The broom's ink ends about 11 pt into its box. "Tidy" starts 5 pt later.
     private static let labelX: CGFloat = 11 + 5 - SidebarText.inset
+    private var separatorWidth: CGFloat { 1 / (window?.backingScaleFactor ?? 2) }
     private var separatorX: CGFloat { Self.labelX + label.frame.width - SidebarText.inset + Self.separatorGap }
 
     override func layout() {
@@ -4623,9 +4624,7 @@ final class TidyButton: NSView {
         broom.position = CGPoint(x: 14 * pivot.x, y: (h - 14) / 2 + 14 * (isFlipped ? 1 - pivot.y : pivot.y))
         broomMask.frame = broom.bounds
         label.frame = NSRect(x: Self.labelX, y: (h - l.height) / 2, width: l.width, height: l.height)
-        let thickness = DividerRowView.lineThickness
-        bar.frame = backingAlignedRect(NSRect(x: bounds.maxX - thickness, y: (h - 12.5) / 2,
-                                              width: thickness, height: 12.5), options: .alignAllEdgesNearest)
+        bar.frame = CGRect(x: bounds.maxX - separatorWidth, y: (h - 12.5) / 2, width: separatorWidth, height: 12.5)
         broomMask.contentsScale = window?.backingScaleFactor ?? 2
     }
 
