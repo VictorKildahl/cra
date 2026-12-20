@@ -535,8 +535,9 @@ extension AppDelegate {
         }
         // rowLook=<label> (#2206): "row look <label>: <title>{icon=<square|globe|favicon> gap=<pt>}|… newTab gap=<pt>
         // toggle x=<pt> drop=<pt>", what each tab row in the window's sidebar draws for its icon and where its name starts
-        // after it, top to bottom, the New Tab row's, and the sidebar toggle's box and glyph drop.
-        if let label = dict["rowLook"] {
+        // after it, top to bottom, the New Tab row's, and the sidebar toggle's box and glyph drop. Only without `label=`:
+        // `rowLook=<id>&label=<label>` is one row's fill and lift (#831, AppDelegate+DebugURL5), which this ran before.
+        if let label = dict["rowLook"], dict["label"] == nil {
             func views<T: NSView>(_ type: T.Type, in v: NSView?) -> [T] {
                 guard let v, !v.isHidden else { return [] }
                 return (v as? T).map { [$0] } ?? v.subviews.flatMap { views(type, in: $0) }
