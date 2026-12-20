@@ -681,7 +681,7 @@ private final class SiteActionButton: SiteHoverView {
         outline.strokeColor = colors.actionOutline.cgColor
         outline.lineWidth = 0.5
         layer?.addSublayer(outline)
-        glyph.image = symbol == BoostGlyph.symbol ? BoostGlyph.image(size: 15) : SidebarSymbols.image(symbol, size: 15)
+        glyph.image = symbol == BoostGlyph.symbol ? BoostGlyph.creationImage() : SidebarSymbols.image(symbol, size: 15)
         glyph.contentTintColor = colors.text
         glyph.imageScaling = .scaleNone
         addSubview(glyph)
@@ -788,7 +788,7 @@ private final class SiteSettingRow: SiteHoverView {
         circle.layer?.cornerRadius = 16
         circle.layer?.backgroundColor = (active ? colors.accent : colors.inactive).cgColor
         let glyph = NSImageView(frame: circle.bounds)
-        glyph.image = symbol == BoostGlyph.symbol ? BoostGlyph.image(size: 13, filled: true) : SidebarSymbols.image(symbol, size: 13, weight: .semibold)
+        glyph.image = symbol == BoostGlyph.symbol ? BoostGlyph.filledImage(size: 13) : SidebarSymbols.image(symbol, size: 13, weight: .semibold)
         glyph.contentTintColor = active ? colors.glyphOnAccent : colors.glyphOnInactive
         glyph.imageScaling = .scaleNone
         circle.addSubview(glyph)
@@ -836,8 +836,14 @@ enum BoostGlyph {
     /// What callers pass for it where a symbol name goes.
     static let symbol = "cra.boost"
 
-    static func image(size: CGFloat, filled: Bool = false) -> NSImage? {
-        guard let brush = SidebarSymbols.image(filled ? "paintbrush.fill" : "paintbrush", size: size * 0.92, weight: filled ? .semibold : .regular),
+    static func creationImage() -> NSImage? {
+        let image = SidebarCreationSymbol.boost.image()
+        image?.size = NSSize(width: 18, height: 18)
+        return image
+    }
+
+    static func filledImage(size: CGFloat) -> NSImage? {
+        guard let brush = SidebarSymbols.image("paintbrush.fill", size: size * 0.92, weight: .semibold),
               let spark = SidebarSymbols.image("sparkle", size: size * 0.5, weight: .semibold) else { return nil }
         let w = brush.size.width + spark.size.width * 0.45, h = brush.size.height + spark.size.height * 0.45
         let img = NSImage(size: NSSize(width: w, height: h), flipped: false) { _ in
