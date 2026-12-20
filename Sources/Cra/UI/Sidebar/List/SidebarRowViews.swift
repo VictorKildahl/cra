@@ -340,6 +340,44 @@ final class SidebarLabel: NSTextField {
     }
 }
 
+extension NSView {
+    /// The address button and each enabled Boost share the same twinkle, centred in their own bounds.
+    @discardableResult
+    func addBoostSparks(color: NSColor, spread: CGFloat = 1) -> [CAShapeLayer] {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, let layer else { return [] }
+        let middle = SiteControlsGlyph.box / 2
+        let steps = 120
+        let times = (0...steps).map { Double($0) / Double(steps) * BoostSparks.period }
+        let curves = times.map { time in
+            let angle = BoostSparks.rotation(at: time)
+            let turn = CATransform3DMakeRotation(isFlipped ? angle : -angle, 0, 0, 1)
+            return BoostSparks.scales(at: time).map { scale in
+                NSValue(caTransform3D: CATransform3DScale(turn, scale, scale, 1))
+            }
+        }
+        let now = CACurrentMediaTime()
+        return BoostSparks.sparks.enumerated().map { i, spark in
+            let star = CAShapeLayer()
+            star.path = BoostSparks.star(radius: spark.radius)
+            effectiveAppearance.performAsCurrentDrawingAppearance { star.fillColor = color.cgColor }
+            let dx = (spark.x - middle) * spread
+            let dy = (spark.y - middle) * spread
+            star.position = CGPoint(x: bounds.midX + dx, y: bounds.midY + (isFlipped ? dy : -dy))
+            star.setAffineTransform(CGAffineTransform(scaleX: 0, y: 0))
+            let grow = CAKeyframeAnimation(keyPath: "transform")
+            grow.values = curves.map { $0[i] }
+            grow.keyTimes = times.map { NSNumber(value: $0 / BoostSparks.period) }
+            grow.duration = BoostSparks.period
+            grow.repeatCount = .infinity
+            grow.beginTime = now
+            grow.isRemovedOnCompletion = false
+            star.add(grow, forKey: "sparks")
+            layer.addSublayer(star)
+            return star
+        }
+    }
+}
+
 /// SidebarIconButton for AppKit rows: a glyph with a rounded hover fill and an Arc tooltip.
 final class SidebarGlyphButton: NSView {
     var action: () -> Void
@@ -548,39 +586,9 @@ final class SidebarGlyphButton: NSView {
     private var sparks: [CAShapeLayer] = []
     func showSparks(_ on: Bool, color: NSColor) {
         sparks.forEach { $0.removeFromSuperlayer() }
-        sparks = []
-        guard on, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, let layer else { return }
-        let box = CGFloat(SiteControlsGlyph.box)
-        let origin = CGPoint(x: (bounds.width - box) / 2, y: (bounds.height - box) / 2)
-        let steps = 120
-        let times = (0...steps).map { Double($0) / Double(steps) * BoostSparks.period }
-        let curves = times.map { time in
-            let angle = BoostSparks.rotation(at: time)
-            let turn = CATransform3DMakeRotation(isFlipped ? angle : -angle, 0, 0, 1)
-            return BoostSparks.scales(at: time).map { scale in
-                NSValue(caTransform3D: CATransform3DScale(turn, scale, scale, 1))
-            }
-        }
-        let now = CACurrentMediaTime()
-        for (i, spark) in BoostSparks.sparks.enumerated() {
-            let star = CAShapeLayer()
-            star.path = BoostSparks.star(radius: spark.radius)
-            effectiveAppearance.performAsCurrentDrawingAppearance { star.fillColor = color.cgColor }
-            // The box is flipped (y down); this layer isn't.
-            star.position = CGPoint(x: origin.x + spark.x, y: isFlipped ? origin.y + spark.y : bounds.height - origin.y - spark.y)
-            star.setAffineTransform(CGAffineTransform(scaleX: 0, y: 0))
-            let grow = CAKeyframeAnimation(keyPath: "transform")
-            grow.values = curves.map { $0[i] }
-            grow.keyTimes = times.map { NSNumber(value: $0 / BoostSparks.period) }
-            grow.duration = BoostSparks.period
-            grow.repeatCount = .infinity
-            grow.beginTime = now
-            grow.isRemovedOnCompletion = false
-            star.add(grow, forKey: "sparks")
-            layer.addSublayer(star)
-            sparks.append(star)
-        }
+        sparks = on ? addBoostSparks(color: color) : []
     }
+
     /// Scenarios (#1769): " sparks=<n> period=<s>" while the sparks twinkle, "" otherwise.
     var debugSparks: String {
         guard let grow = sparks.first?.animation(forKey: "sparks") else { return "" }
