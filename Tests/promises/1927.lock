@@ -4,4 +4,4 @@
 #1927  Tests/InWindowPanelTests.swift::windowsWhileAPeekIsOver  7fee94163615
 #1927  Tests/Scenarios/floating-sidebar-panels-close-with-window.scenario  1dbab52bd34e
 #1927  Tests/Scenarios/overlays-drawn-in-window.scenario  711b2fd91232
-#1927  Tests/Scenarios/overlays-own-windows.scenario  7b33b0f2ccea
+#1927  Tests/Scenarios/overlays-own-windows.scenario  02bfff0eb06e
