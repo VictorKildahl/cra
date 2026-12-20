@@ -23,6 +23,19 @@ public enum AutoPictureInPictureMoment {
     public static func callWaitsForWindow(isCall: Bool, videoComesHome: Bool) -> Bool {
         isCall && videoComesHome
     }
+
+    /// How long Chromium may say a page is in Picture in Picture before its window is up: it shows the window just
+    /// after it says so.
+    public static let windowGrace: TimeInterval = 2
+
+    /// Chromium can go on saying a page is in Picture in Picture after its window has gone: Hotstar autoplayed the next
+    /// episode, the window closed and no leave came, so leaving the tab never asked for the window again (#2210). A page
+    /// that has said so for `windowGrace` while no Picture in Picture window is up has lost its window.
+    /// `since`: when Cra heard the page enter, nil while it isn't in Picture in Picture.
+    public static func lostWindow(inPictureInPictureSince since: Date?, now: Date, windowUp: Bool) -> Bool {
+        guard let since, !windowUp else { return false }
+        return now.timeIntervalSince(since) >= windowGrace
+    }
 }
 
 /// Whether a regular tab the agent is working in should appear focused to the page.
