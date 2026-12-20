@@ -529,41 +529,15 @@ extension MCPServer {
         // The connection's session; a `cra` command's initialize may swap it for the one it names (adopt below).
         let owner = Owner(keeper.open())
         connections[owner.id, default: []].insert(client)
-        let state = MCPClientState()
-
-        // Event-driven non-blocking channel directly on .main: zero OS thread spawns per CLI call,
-        // zero E-core utility hops, and synchronous writes on the fast path.
-        let channel = MCPClientChannel(fd: client) { [weak self] channel, line in
-            guard let self, self.enabled, self.generation == session, !self.stoppedSessions.contains(owner.id) else {
-                channel.completeRequest(nil)
+        let dispatcher = MCPChannelDispatcher(isActive: { [weak self] in
+            guard let self else { return false }
+            return self.enabled && self.generation == session && !self.stoppedSessions.contains(owner.id)
+        }) { [weak self] line, parsed, reply, finishReply in
+            guard let self else {
+                finishReply(nil)
                 return
             }
-            let rawParsed = try? JSONSerialization.jsonObject(with: line, options: [.fragmentsAllowed])
-            let request = rawParsed as? [String: Any]
-            if request?["jsonrpc"] as? String == "2.0", request?["id"] == nil,
-               request?["method"] as? String == "notifications/cancelled",
-               let params = request?["params"] as? [String: Any], let id = params["requestId"], let key = MCPClientState.key(id) {
-                state.requests[key]?.cancel()
-                channel.completeRequest(nil)
-                return
-            }
-            let key = request?["id"].flatMap(MCPClientState.key)
-            if let key, state.requests[key] != nil {
-                channel.completeRequest(try? JSONSerialization.data(withJSONObject: MCPProtocol.error(id: request!["id"]!, code: -32600, message: "Request ID is already in flight.")))
-                return
-            }
-            let reply = MCPReply()
-            if let key { state.requests[key] = reply }
-            var completedSync = false
-            var timeoutWork: DispatchWorkItem?
-            let finishReply: (Data?) -> Void = { [weak channel] data in
-                guard reply.finish(data) else { return }
-                timeoutWork?.cancel(); timeoutWork = nil
-                if let key, state.requests[key] === reply { state.requests.removeValue(forKey: key) }
-                completedSync = true
-                channel?.completeRequest(data)
-            }
-            protocolSession.receive(line, parsedObject: rawParsed, perform: { name, arguments, completion in
+            protocolSession.receive(line, parsedObject: parsed, perform: { name, arguments, completion in
                 // Nothing runs before the user allowed this agent.
                 guard self.authorize(client: client, name: protocolSession.clientName ?? "", peer: peer, completion: {
                     completion(MCPInputOutcome.rejected($0, for: name, code: .authorization))
@@ -595,19 +569,14 @@ extension MCPServer {
             }) { data in
                 finishReply(data)
             }
-            if !completedSync && reply.isPending {
-                let work = DispatchWorkItem { [weak channel] in
-                    guard reply.isPending else { return }
-                    reply.cancel()
-                    if let key, state.requests[key] === reply { state.requests.removeValue(forKey: key) }
-                    if reply.finish(nil) {
-                        shutdown(client, SHUT_RDWR)
-                        channel?.completeRequest(nil)
-                    }
-                }
-                timeoutWork = work
-                DispatchQueue.main.asyncAfter(deadline: .now() + MCPProtocol.responseTimeout(line), execute: work)
-            }
+        }
+
+        // Event-driven non-blocking channel directly on .main: zero OS thread spawns per CLI call,
+        // zero E-core utility hops, and synchronous writes on the fast path.
+        let channel = MCPClientChannel(fd: client) { channel, line, parsed in
+            dispatcher.dispatch(channel: channel, line: line, parsed: parsed)
+        } onCancel: { key in
+            dispatcher.cancel(key: key)
         } onEOF: { [weak self] in
             self?.cancelHandoffWaiters(forClient: client)
         } onDisconnected: { [weak self] in
@@ -2289,231 +2258,5 @@ extension MCPServer {
             }
             completion(result)
         }
-    }
-}
-
-/// Single completion, including asynchronous Chromium replies.
-final class MCPReply: @unchecked Sendable {
-    private let lock = NSLock()
-    private var finished = false
-    private var cancelled = false
-    private var onCancelHandler: (() -> Void)?
-    var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }
-    func setOnCancel(_ handler: (() -> Void)?) {
-        let callNow: (() -> Void)?
-        lock.lock()
-        if cancelled {
-            onCancelHandler = nil
-            callNow = handler
-        } else {
-            onCancelHandler = handler
-            callNow = nil
-        }
-        lock.unlock()
-        callNow?()
-    }
-    func cancel() {
-        lock.lock()
-        cancelled = true
-        let handler = onCancelHandler
-        onCancelHandler = nil
-        lock.unlock()
-        handler?()
-    }
-    var isPending: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return !finished
-    }
-    @discardableResult
-    func finish(_ value: Data?) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        guard !finished else { return false }
-        finished = true
-        onCancelHandler = nil
-        return true
-    }
-}
-
-/// Non-blocking event-driven Unix socket channel running on `.main` so CLI calls avoid spawning
-/// per-connection OS threads and `.utility` GCD hops. Closes `fd` only after all DispatchSources cancel.
-@MainActor
-private final class MCPClientChannel {
-    private let fd: Int32
-    private let onLine: (MCPClientChannel, Data) -> Void
-    private let onEOF: () -> Void
-    private let onDisconnected: () -> Void
-    private var readSource: DispatchSourceRead?
-    private var readSuspended = false
-    private var writeSource: DispatchSourceWrite?
-    private var activeSources = 0
-    private var lines = MCPLines()
-    private var readBuffer = [UInt8](repeating: 0, count: 16384)
-    private var writeQueue: [Data] = []
-    private var writeOffset = 0
-    private var inFlight = 0
-    private var eofReached = false
-    private var finished = false
-
-    init(fd: Int32, onLine: @escaping (MCPClientChannel, Data) -> Void, onEOF: @escaping () -> Void = {}, onDisconnected: @escaping () -> Void) {
-        self.fd = fd
-        self.onLine = onLine
-        self.onEOF = onEOF
-        self.onDisconnected = onDisconnected
-    }
-
-    func start() {
-        let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
-        activeSources += 1
-        source.setEventHandler { [weak self] in self?.handleReadable() }
-        source.setCancelHandler {
-            MainActor.assumeIsolated { self.sourceDidCancel() }
-        }
-        readSource = source
-        source.resume()
-    }
-
-    func completeRequest(_ data: Data?) {
-        inFlight = max(0, inFlight - 1)
-        if let data { enqueueWrite(data) }
-        checkDrain()
-    }
-
-    private func enqueueWrite(_ line: Data) {
-        guard !finished else { return }
-        var framed = Data(capacity: line.count + 1)
-        framed.append(line)
-        framed.append(10)
-        writeQueue.append(framed)
-        flushWrites()
-    }
-
-    private func flushWrites() {
-        while !writeQueue.isEmpty {
-            let chunk = writeQueue[0]
-            let written = chunk.withUnsafeBytes { bytes -> Int in
-                guard let base = bytes.baseAddress else { return 0 }
-                while true {
-                    let n = Darwin.write(fd, base.advanced(by: writeOffset), chunk.count - writeOffset)
-                    if n < 0 && errno == EINTR { continue }
-                    return n
-                }
-            }
-            if written > 0 {
-                writeOffset += written
-                if writeOffset >= chunk.count {
-                    writeQueue.removeFirst()
-                    writeOffset = 0
-                }
-                continue
-            }
-            if written < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) {
-                armWriteSource()
-                return
-            }
-            // Write failed (broken pipe / peer closed): stop writing and mark EOF.
-            writeQueue.removeAll()
-            writeOffset = 0
-            disarmWriteSource()
-            shutdown(fd, SHUT_RDWR)
-            markEOF()
-            return
-        }
-        disarmWriteSource()
-        checkDrain()
-    }
-
-    private func armWriteSource() {
-        guard writeSource == nil else { return }
-        let source = DispatchSource.makeWriteSource(fileDescriptor: fd, queue: .main)
-        activeSources += 1
-        source.setEventHandler { [weak self] in self?.flushWrites() }
-        source.setCancelHandler {
-            MainActor.assumeIsolated { self.sourceDidCancel() }
-        }
-        writeSource = source
-        source.resume()
-    }
-
-    private func disarmWriteSource() {
-        guard let source = writeSource else { return }
-        writeSource = nil
-        source.cancel()
-    }
-
-    private func handleReadable() {
-        while !eofReached {
-            let n = readBuffer.withUnsafeMutableBytes { buf -> Int in
-                while true {
-                    let r = Darwin.read(fd, buf.baseAddress!, buf.count)
-                    if r < 0 && errno == EINTR { continue }
-                    return r
-                }
-            }
-            if n > 0 {
-                let pieces = lines.feed(Data(readBuffer.prefix(n)))
-                for piece in pieces {
-                    switch piece {
-                    case .oversize(let head, let tail):
-                        enqueueWrite(MCPProtocol.oversizeReply(head: head, tail: tail))
-                    case .line(let line):
-                        guard inFlight < 32 else {
-                            shutdown(fd, SHUT_RDWR)
-                            markEOF()
-                            return
-                        }
-                        inFlight += 1
-                        onLine(self, line)
-                    }
-                }
-                continue
-            }
-            if n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) { break }
-            markEOF()
-            break
-        }
-    }
-
-    private func markEOF() {
-        guard !eofReached else { return }
-        eofReached = true
-        if let source = readSource, !readSuspended {
-            readSuspended = true
-            source.suspend()
-        }
-        onEOF()
-        checkDrain()
-    }
-
-    private func checkDrain() {
-        guard !finished, eofReached, inFlight == 0, writeQueue.isEmpty else { return }
-        finished = true
-        shutdown(fd, SHUT_RDWR)
-        disarmWriteSource()
-        if let source = readSource {
-            readSource = nil
-            if readSuspended {
-                readSuspended = false
-                source.resume()
-            }
-            source.cancel()
-        }
-        onDisconnected()
-    }
-
-    private func sourceDidCancel() {
-        activeSources -= 1
-        if activeSources == 0 { close(fd) }
-    }
-}
-
-@MainActor
-private final class MCPClientState {
-    var requests: [String: MCPReply] = [:]
-    static func key(_ id: Any) -> String? {
-        if let value = id as? String { return "s:" + value }
-        if let value = id as? NSNumber { return "n:" + value.stringValue }
-        return nil
     }
 }

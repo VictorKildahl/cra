@@ -33,7 +33,7 @@ xcrun swiftc -swift-version 5 -parse-as-library $CRA_TEST_SWIFTC_FLAGS \
   Packages/CraCore/Sources/CraCore/AgentMarks.swift \
   Packages/CraCore/Sources/CraCore/MCPCleanProfile.swift \
   Packages/CraCore/Sources/CraCore/ProcessExit.swift \
-  Sources/Cra/Services/MCPListener.swift Sources/Cra/Services/MCPConnection.swift Tests/MCPTransportTests.swift -o "$TEST_DIR/mcp-tests"
+  Sources/Cra/Services/MCPListener.swift Sources/Cra/Services/MCPConnection.swift Sources/Cra/Services/MCPClientChannel.swift Tests/MCPTransportTests.swift -o "$TEST_DIR/mcp-tests"
 "$TEST_DIR/mcp-tests"
 python3 Tests/mcp_bridge_test.py "$TEST_DIR/mcp-tests"
 python3 Tests/mcp_cli_test.py "$TEST_DIR/mcp-tests"

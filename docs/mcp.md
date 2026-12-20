@@ -844,7 +844,10 @@ the connection stays open), string arguments 100 KB, text results 200,000 UTF-8 
 calls may run up to 600 seconds; input calls, PDFs (`page_pdf`) and non-default screenshots
 (full-page, element, PNG or `nativeResolution=true`) up to 120 seconds; `page_wait` up to 45 seconds
 (covering a wait timeout up to 30,000 ms plus waking a sleeping tab); `tab_handoff` `wait` up to `timeoutMs` + 5 s
-(6–125 s, default 35 s for a 30,000 ms wait); everything else 20. A per-tab
+(6–125 s, default 35 s for a 30,000 ms wait); everything else 20. If a single request times out,
+Cra cancels the operation, answers with a `-32002` error, and keeps the connection open. Each
+connection may hold up to 32 requests in flight at once; excess requests receive a `-32003` error
+while the connection stays open and `notifications/cancelled` still passes through. A per-tab
 lease keeps two calls from interleaving input in one tab; other tabs and `ping` stay responsive.
 `notifications/cancelled` stops an input call between events and stops `page_wait` on its next
 poll (within 100 ms); closing the connection stops them too.
