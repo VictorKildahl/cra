@@ -1264,6 +1264,24 @@ class SidebarRowView: NSView {
 
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
+
+    /// A scenario's stand-in for the window's backing scale (`cra://debug?rowLook=…&scale=1`), for a 1x screen's rows.
+    static var debugScale: CGFloat?
+
+    /// `r`, a name's frame centred in the row, where Arc draws its names (#2206, SidebarRowLook.titleTop): a pixel
+    /// higher on a 1x screen.
+    func arcTitleFrame(_ r: NSRect) -> NSRect {
+        guard let scale = Self.debugScale ?? window?.backingScaleFactor else { return r }
+        var r = r
+        r.origin.y = CGFloat(SidebarRowLook.titleTop(Double(r.minY), scale: Double(scale)))
+        return r
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        needsLayout = true
+    }
+
     /// Settings ▸ Tabs ▸ "Switch tabs from behind other apps" (#1015): on, the row hears the click that brings Cra
     /// forward however macOS orders the two, so that click opens it every time. Off (Arc's), AppKit keeps it.
     /// A click while a Peek or another of Cra's windows has the keys is taken either way (#1124).
@@ -1899,6 +1917,8 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         let gap = titleLabel.frame.minX + SidebarText.inset - favicon.frame.maxX
         return "icon=\(icon) gap=\(String(format: "%g", gap))"
     }
+    /// cra://debug?rowTops=: how far down the row its name starts (#2206).
+    var debugTitleTop: String { String(format: "%g", titleLabel.frame.minY) }
     /// `cra://debug?tabSharing`: the row shows "Share this tab instead".
     private(set) var showsShareInsteadButton = false
     /// `cra://debug?tabSharing=…&press=1`: the button's own action, as a click on it runs it. NO when it isn't shown.
@@ -2658,10 +2678,10 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         if shownSubtitle != nil {
             let sh = subtitleLabel.intrinsicContentSize.height
             let top = (h - th - sh) / 2
-            titleLabel.frame = NSRect(x: x - SidebarText.inset, y: top, width: textWidth + 2 * SidebarText.inset, height: th)
+            titleLabel.frame = arcTitleFrame(NSRect(x: x - SidebarText.inset, y: top, width: textWidth + 2 * SidebarText.inset, height: th))
             subtitleLabel.frame = NSRect(x: x - SidebarText.inset, y: titleLabel.frame.maxY, width: textWidth + 2 * SidebarText.inset, height: sh)
         } else {
-            titleLabel.frame = NSRect(x: x - SidebarText.inset, y: (h - th) / 2, width: textWidth + 2 * SidebarText.inset, height: th)
+            titleLabel.frame = arcTitleFrame(NSRect(x: x - SidebarText.inset, y: (h - th) / 2, width: textWidth + 2 * SidebarText.inset, height: th))
         }
         if let f = renameField {
             let fh = f.intrinsicContentSize.height
@@ -4077,6 +4097,8 @@ final class NewTabRowView: SidebarRowView {
 
     /// cra://debug?rowLook=: how far "New Tab" starts after the "+" box (#2206).
     var debugTitleGap: CGFloat { label.frame.minX + SidebarText.inset - plus.frame.maxX }
+    /// cra://debug?rowTops=: how far down the row "New Tab" starts (#2206).
+    var debugTitleTop: String { String(format: "%g", label.frame.minY) }
 
     private func refreshColors() {
         let c = look.ink == .primary ? colors.textPrimary : colors.textSecondary
@@ -4159,13 +4181,13 @@ final class NewTabRowView: SidebarRowView {
         let x = CraMetrics.rowLeading + CraMetrics.favicon + CGFloat(SidebarRowLook.newTabTitleGap)
         let w = max(0, bounds.width - 10 - x) + 2 * SidebarText.inset
         guard !preview.isHidden else {
-            label.frame = NSRect(x: x - SidebarText.inset, y: (h - th) / 2, width: w, height: th)
+            label.frame = arcTitleFrame(NSRect(x: x - SidebarText.inset, y: (h - th) / 2, width: w, height: th))
             return
         }
         let ph = preview.intrinsicContentSize.height
         let top = (h - th - ph) / 2
-        label.frame = NSRect(x: x - SidebarText.inset, y: top, width: w, height: th)
-        preview.frame = NSRect(x: x - SidebarText.inset, y: top + th, width: w, height: ph)
+        label.frame = arcTitleFrame(NSRect(x: x - SidebarText.inset, y: top, width: w, height: th))
+        preview.frame = NSRect(x: x - SidebarText.inset, y: label.frame.maxY, width: w, height: ph)
     }
 
     override func click(_ event: NSEvent, at point: NSPoint) {

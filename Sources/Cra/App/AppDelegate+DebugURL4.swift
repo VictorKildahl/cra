@@ -551,6 +551,28 @@ extension AppDelegate {
             CraLog.note("row look \(label): \(tabs) newTab gap=\(newTab) toggle \(t)")
             return true
         }
+        // rowTops=<label>[&scale=<n>] (#2206): "row tops <label>: <title>=<pt>|… newTab=<pt>", how far down its row each
+        // tab row's name starts in the window's sidebar, top to bottom, and "New Tab"'s. scale lays the rows out for a
+        // screen of that scale first (1: a 1x screen's, on this one) and stays until the next.
+        if let label = dict["rowTops"] {
+            if let scale = dict["scale"].flatMap(Double.init) {
+                SidebarRowView.debugScale = CGFloat(scale)
+                func relayout(_ v: NSView) { if v is SidebarRowView { v.needsLayout = true }; v.subviews.forEach(relayout) }
+                main.window?.contentView.map(relayout)
+                main.window?.contentView?.layoutSubtreeIfNeeded()
+            }
+            func views<T: NSView>(_ type: T.Type, in v: NSView?) -> [T] {
+                guard let v, !v.isHidden else { return [] }
+                return (v as? T).map { [$0] } ?? v.subviews.flatMap { views(type, in: $0) }
+            }
+            let root = main.window?.contentView
+            let tabs = views(TabRowView.self, in: root).filter { $0.window != nil }
+                .sorted { $0.convert($0.bounds, to: nil).maxY > $1.convert($1.bounds, to: nil).maxY }
+                .map { "\($0.text)=\($0.debugTitleTop)" }.joined(separator: "|")
+            let newTab = views(NewTabRowView.self, in: root).first?.debugTitleTop ?? "none"
+            CraLog.note("row tops \(label): \(tabs) newTab=\(newTab)")
+            return true
+        }
         // exportData=1: Settings ▸ Advanced ▸ Export Data's click (#1200). With CRA_TEST_EXPORT_DATA the file goes to
         // the data folder instead of the save panel.
         if dict["exportData"] != nil { SidebarExport.runDataExport(store, in: nil); return true }

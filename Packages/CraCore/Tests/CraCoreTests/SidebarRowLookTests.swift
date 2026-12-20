@@ -27,4 +27,15 @@ struct SidebarRowLookTests {
         #expect(SidebarHeaderLayout.toggleGlyphDrop == 0.5)
         #expect(SidebarHeaderLayout.toggleX(width: 328, afterLights: SidebarHeaderLayout.toggleAfterLights) == 77)
     }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2206"))
+    func namesSitWhereArcsDoOnA1xScreen() {
+        // A 17 pt name in a 40 pt row starts 11.5 pt down; on a 1x screen it goes a pixel up, as Arc's does.
+        #expect(SidebarRowLook.titleTop(11.5, scale: 1) == 10.5)
+        #expect(SidebarRowLook.titleTop(7.5, scale: 1) == 6.5)
+        // At 2x (and 3x) Cra's names already draw where Arc's do.
+        #expect(SidebarRowLook.titleTop(11.5, scale: 2) == 11.5)
+        #expect(SidebarRowLook.titleTop(11.5, scale: 3) == 11.5)
+        #expect(SidebarRowLook.titleTop(11.5, scale: 0) == 11.5)
+    }
 }
