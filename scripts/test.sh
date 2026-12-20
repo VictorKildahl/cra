@@ -76,6 +76,7 @@ if [ "${1:-}" != core ]; then
   suite "Space pages mask" scripts/test-pager-mask.sh
   suite "Space pager window" scripts/test-space-pager.sh
   suite "Sidebar button repeated presses (crash-sidebar-button-press-loop)" scripts/test-repeat-press.sh
+  suite "Sidebar row layers and jump pill" scripts/test-sidebar-row-layers.sh
   suite "Global shortcut next to Chrome's (crash-global-hotkey-chrome-listener)" scripts/test-global-hotkey.sh
   suite "Extension popup candidate" scripts/test-extension-popup-candidate.sh
   suite "Extension popup window" scripts/test-extension-popup-window.sh
