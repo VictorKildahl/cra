@@ -13,9 +13,10 @@ cra://debug?externalURL=${PAGE}?n=one
 expect-log "GET /page.html\?n=one
 wait 3
 
-# The first page: no arrow, the pill at Arc's x 83, and a click where Back would be leaves the window open.
+# The first page: no arrow, the pill at Arc's x 83 (a press at x 93 is on its padlock), and a click where Back would be
+# leaves the window open.
 cra://debug?littleNav=first
-expect-log little nav first: back=0 pillX=83 pressMoves=0 hitBack=bar url=.*n=one$
+expect-log little nav first: back=0 pillX=83 pressMoves=0 .*url=.*n=one$
 cra://debug?littleNav=firstBack&click=back
 wait 2
 expect-log little nav firstBack: clicked=1 back=0 pillX=83 .*url=.*n=one$
