@@ -57,9 +57,13 @@ public enum CommandBarScore {
         /// The words `stringScore` splits it into, with their NFC bytes and whether those are printable ASCII.
         let tokens: [(text: String, bytes: [UInt8], ascii: Bool)]
 
+        /// Whether rows are scored at all: false past `maxQueryBytes`.
+        let matches: Bool
+
         /// `text` already lowercased.
         public init(_ text: String) {
             self.text = text
+            matches = text.utf8.count <= CommandBarScore.maxQueryBytes
             let ascii = text.utf8.allSatisfy(Key.printable)
             self.ascii = ascii
             let bytes = { (s: String) in Array((ascii ? s : s.precomposedStringWithCanonicalMapping).utf8) }
@@ -67,6 +71,10 @@ public enum CommandBarScore {
             tokens = text.split(separator: " ").map { (String($0), bytes(String($0)), $0.utf8.allSatisfy(Key.printable)) }
         }
     }
+
+    /// Typed text longer than this matches no row. It was pasted to be searched or opened, and scoring each of its
+    /// words against every row froze the bar: over a minute for 100 KB of text at 5,000 rows.
+    public static let maxQueryBytes = 2_048
 
     /// The score for lowercased query `q`: 0 when nothing matches.
     public static func score(_ q: String, _ key: Key) -> Double { score(Query(q), key) }
@@ -87,24 +95,24 @@ public enum CommandBarScore {
     }
 
     public static func score(_ query: Query, _ key: Key) -> Double {
-        if key.ascii, query.ascii { return asciiScore(query.bytes, key) }
+        guard query.matches else { return 0 }
+        if key.ascii, query.ascii { return asciiScore(query, key) }
         return unicodeScore(query, key)
     }
 
     // MARK: Bytes
 
-    static func asciiScore(_ q: [UInt8], _ key: Key) -> Double {
-        let t = key.titleBytes, u = key.urlBytes
+    static func asciiScore(_ query: Query, _ key: Key) -> Double {
+        let q = query.bytes, t = key.titleBytes, u = key.urlBytes
         var score = 0.0
-        if q.contains(0x20) {
-            let tokens = q.split(separator: 0x20, omittingEmptySubsequences: true).map(Array.init)
-            if tokens.count > 1 {
-                // A token holds no space, so it is in "title url" only if it is in one of them.
-                let hits = tokens.filter { contains(t, $0) || contains(u, $0) }.count
-                if hits == tokens.count { score = 75 } else if hits > 0 { score = 30 * Double(hits) / Double(tokens.count) }
-                if hasPrefix(t, q) { score = 95 }
-                return score
-            }
+        // The query's words, split once per keystroke: split again for each row, a long query took seconds.
+        let tokens = query.tokens
+        if tokens.count > 1 {
+            // A token holds no space, so it is in "title url" only if it is in one of them.
+            let hits = tokens.filter { contains(t, $0.bytes) || contains(u, $0.bytes) }.count
+            if hits == tokens.count { score = 75 } else if hits > 0 { score = 30 * Double(hits) / Double(tokens.count) }
+            if hasPrefix(t, q) { score = 95 }
+            return score
         }
         if hasPrefix(t, q) { score = 100 }
         // A word is word characters only: a query with anything else is no word's prefix; one without that
