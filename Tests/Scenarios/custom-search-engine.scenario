@@ -14,7 +14,8 @@ cra://open?url=${PAGE}?n=home
 expect-log GET /page\.html\?n=home
 wait 2
 
-# The field refuses an address without %s, and takes one with it: the name and the keyword come from the host.
+# Add's call refuses an address without %s (the card keeps Add off until it has one), and takes one with it: the name
+# and the keyword come from the host.
 cra://debug?customSearchEngine=add&address=https%3A%2F%2Fsearch.example.test%2Ffind%3Fq%3D
 expect-log search engines: not added, noQuery
 cra://debug?customSearchEngine=add&address=https%3A%2F%2Fsearch.example.test%2Ffind%3Fq%3D%25s

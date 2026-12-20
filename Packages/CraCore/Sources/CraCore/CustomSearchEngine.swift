@@ -64,6 +64,15 @@ public struct CustomSearchEngine: Codable, Equatable, Identifiable, Sendable {
         return .success(CustomSearchEngine(name: name(forHost: host), keyword: keyword, address: address))
     }
 
+    /// Whether the field's Add button is on: only once the text holds `%s`, as an address without it searches nothing.
+    public static func canAdd(_ text: String) -> Bool { text.contains("%s") }
+
+    /// The hint under the field while Add is off for a text typed without `%s`: why it is off. Nil for an empty field,
+    /// which the row's caption explains, and once Add is on.
+    public static func addHint(for text: String) -> String? {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || canAdd(text) ? nil : Problem.noQuery.message
+    }
+
     /// The host of an address with `%s` in it, lowercased and without `www.`; nil when it isn't an http or https address.
     static func host(of address: String) -> String? {
         guard !address.contains(where: \.isWhitespace), let url = URL(string: address.replacingOccurrences(of: "%s", with: "q")),

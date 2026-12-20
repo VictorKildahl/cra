@@ -78,9 +78,15 @@ struct CustomSearchEngineRows: View {
                 TextField("Address", text: $address, prompt: Text(verbatim: "https://example.com/search?q=%s"))
                     .textFieldStyle(.roundedBorder)
                     .onSubmit(add)
-                Button("Add", action: add).disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
+                Button("Add", action: add).disabled(!CustomSearchEngine.canAdd(address))
             }
-            if editing == nil { problemLine }
+            if editing == nil {
+                if problem == nil, let hint = CustomSearchEngine.addHint(for: address) {
+                    Text(verbatim: hint).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    problemLine
+                }
+            }
         }
         .padding(.horizontal, SettingsMetrics.cardRowInset)
         .padding(.vertical, 10)
@@ -94,7 +100,7 @@ struct CustomSearchEngineRows: View {
     }
 
     private func add() {
-        guard !address.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        guard CustomSearchEngine.canAdd(address) else { return }
         stopEditing()
         switch SearchEngines.shared.addCustom(address, profileID: profileID, store: store) {
         case .success: address = ""

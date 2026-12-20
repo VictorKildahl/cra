@@ -33,6 +33,16 @@ struct CustomSearchEngineTests {
         #expect(CustomSearchEngine.Problem.noQuery.message.contains("%s"))
     }
 
+    @Test func addStaysOffUntilTheAddressHoldsPercentS() {
+        #expect(!CustomSearchEngine.canAdd(""))
+        #expect(!CustomSearchEngine.canAdd("https://example.com/search?q="))
+        #expect(CustomSearchEngine.canAdd("example.com/search?q=%s"))
+        // While it is off for a typed text, the hint under the field says why; an empty field has the row's caption.
+        #expect(CustomSearchEngine.addHint(for: "https://example.com/search?q=") == CustomSearchEngine.Problem.noQuery.message)
+        #expect(CustomSearchEngine.addHint(for: "") == nil && CustomSearchEngine.addHint(for: "  ") == nil)
+        #expect(CustomSearchEngine.addHint(for: "example.com/search?q=%s") == nil)
+    }
+
     @Test func anAddressIsAddedOnceAndAKeywordInUseGetsANumber() throws {
         let first = try added("https://github.com/search?q=%s")
         #expect(CustomSearchEngine.parse("HTTPS://github.com/search?q=%s", existing: [first]) == .failure(.alreadyAdded("GitHub")))
