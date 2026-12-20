@@ -1842,7 +1842,6 @@ final class MCPPage {
             let suppressed = suppressedByTree[index]
             let frameID = treeFrameIDs[index]
             for node in nodes where node["ignored"] as? Bool != true {
-                if budget.cutoff != nil { return }
                 if let allowedNodeIDs {
                     guard let id = node["nodeId"] as? String, allowedNodeIDs.contains(id) else { continue }
                 }
@@ -1858,22 +1857,27 @@ final class MCPPage {
                 let keep = inViewport
                     && (!interactive || Self.interactiveRoles.contains(role))
                     && queryFilter.matches(name: name, role: role)
-                if keep, !budget.skip() {
-                    let label = String(name.prefix(500))
-                    var row: [String: Any] = ["role": role, "name": label]
-                    if depth > 0 { row["frame"] = depth }
-                    for property in node["properties"] as? [[String: Any]] ?? [] {
-                        if let key = property["name"] as? String, Self.keptProperties.contains(key),
-                           let value = (property["value"] as? [String: Any])?["value"] { row[key] = value }
+                if keep {
+                    if budget.cutoff != nil {
+                        budget.recordOmitted(role: role)
+                    } else if !budget.skip() {
+                        let label = String(name.prefix(500))
+                        var row: [String: Any] = ["role": role, "name": label]
+                        if depth > 0 { row["frame"] = depth }
+                        for property in node["properties"] as? [[String: Any]] ?? [] {
+                            if let key = property["name"] as? String, Self.keptProperties.contains(key),
+                               let value = (property["value"] as? [String: Any])?["value"] { row[key] = value }
+                        }
+                        if !Self.nonRefRoles.contains(role), let backend, let ref = references.reference(node: backend, document: document) {
+                            row["ref"] = ref
+                            refInfo.record(ref, role: role, name: label)
+                        }
+                        if let backend, crossSite.contains(backend) { row["crossSite"] = "Content of another site: use page_screenshot and x/y." }
+                        let rowBytes = MCPSnapshotBudget.estimatedJSONBytes(of: row)
+                        if budget.accept(rowBytes: rowBytes, role: role) {
+                            elements.append(row)
+                        }
                     }
-                    if !Self.nonRefRoles.contains(role), let backend, let ref = references.reference(node: backend, document: document) {
-                        row["ref"] = ref
-                        refInfo.record(ref, role: role, name: label)
-                    }
-                    if let backend, crossSite.contains(backend) { row["crossSite"] = "Content of another site: use page_screenshot and x/y." }
-                    let rowBytes = MCPSnapshotBudget.estimatedJSONBytes(of: row)
-                    guard budget.accept(rowBytes: rowBytes) else { return }
-                    elements.append(row)
                 }
                 if let backend, let inner = frameTrees[backend],
                    viewportFilter == nil || viewportFilter?.frameHasVisibleArea(frameID: treeFrameIDs[inner]) == true {
@@ -1897,6 +1901,8 @@ final class MCPPage {
         if let reason = budget.cutoff { result["truncatedBy"] = reason.rawValue }
         if let nextOffset = budget.nextOffset { result["nextOffset"] = nextOffset }
         if let hint = budget.hint { result["hint"] = hint }
+        if let totalMatched = budget.totalMatched { result["totalMatched"] = totalMatched }
+        if let omittedRoles = budget.omittedRoles { result["omittedRoles"] = omittedRoles }
         return result
     }
 
