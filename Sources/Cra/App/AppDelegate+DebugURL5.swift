@@ -609,6 +609,21 @@ extension AppDelegate {
             CraLog.note("pasteboard \(label): \(Self.pasteboard.string(forType: .string) ?? "nothing")")
             return true
         }
+        // pasteboardImage=<label>: "pasteboard image <label>: <w>x<h>" for an image on the CRA_TEST_PASTEBOARD board,
+        // which Chromium's Copy Image writes too, or "none" (#2058).
+        if let label = dict["pasteboardImage"], ProcessInfo.processInfo.environment["CRA_TEST_PASTEBOARD"] != nil {
+            let size = NSImage(pasteboard: Self.pasteboard).map { "\(Int($0.size.width))x\(Int($0.size.height))" }
+            CraLog.note("pasteboard image \(label): \(size ?? "none")")
+            return true
+        }
+        // chromeToast=<label>: "Cra chrome toast <label>: none" or "showing <ToastId>", Chrome's own toast over a
+        // page (its "Image copied" pill, which Cra keeps off as Arc does, #2058).
+        if let label = dict["chromeToast"] {
+            let state = CraEngineRuntime.responds(to: #selector(CraEngineRuntime.chromeToastState))
+                ? CraEngineRuntime.chromeToastState() : "unknown"
+            CraLog.note("Cra chrome toast \(label): \(state)")
+            return true
+        }
         // setPasteboard=<text>: what ⌥⌘V reads next, on the CRA_TEST_PASTEBOARD board only (#610).
         if let text = dict["setPasteboard"], ProcessInfo.processInfo.environment["CRA_TEST_PASTEBOARD"] != nil {
             Self.pasteboard.clearContents()

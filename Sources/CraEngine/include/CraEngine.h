@@ -692,6 +692,9 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// Test hook: the next page context menu runs Chromium's command `name` (an IDC name, such as
 /// "IDC_VIEW_SOURCE") as if it had been picked, instead of showing. NO for an unknown name.
 + (BOOL)runNextPageMenuCommand:(NSString *)name;
+/// Test hook: the toast Chrome shows over a page host window (its "Image copied", #2058): "none", or
+/// "showing <n>" with its ToastId number.
++ (NSString *)chromeToastState;
 /// Where a page's download is saved (GitHub #190): the handler gets the browser's profile folder
 /// (nil for Default and off the record) and the file name Chromium suggests, and calls `completion`
 /// on the main thread with the full path to save to, or nil to cancel the download (a save panel

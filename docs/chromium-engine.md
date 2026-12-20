@@ -606,3 +606,11 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
   - Copy Image (#2058, PR #2129 by DuroCodes): the bridge adds `ImageCopiedToast` to `--disable-features`, so Copy
     Image shows no "Image copied" pill, as in Arc. Scenario `silent-copy-image` (the switch); the toast itself is a
     release-checklist line.
+- 20 Dec 2026: **engine-159.0.8154.113-8**: test hooks for Copy Image (#2058) and a patch that keeps scenarios off the
+  Mac's clipboard.
+  - `cra-test-pasteboard.patch`: with `CRA_TEST_PASTEBOARD` set (a scenario's test copy), Chromium copies to and
+    pastes from that named pasteboard, the one `cra://debug?pasteboard` reads, instead of the Mac's.
+  - The bridge's page menu hook runs `IDC_CONTENT_CONTEXT_COPYIMAGE`, and `CraEngineRuntime.chromeToastState` reports
+    Chrome's own toast over a page (`cra://debug?chromeToast=`). Scenario `copy-image-no-toast`: the image is on the
+    pasteboard and no toast shows. Copy Link Address still shows Chrome's "Link copied" toast (`showing 0`), which is
+    how the readout was checked.

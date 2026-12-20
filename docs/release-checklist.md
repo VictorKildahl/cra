@@ -319,9 +319,6 @@ built release app with a test profile. Note anything that fails in the release's
   Save: the file lists the bookmarks bar with a folder per space (its emoji and name), its Favorites folder, then its pinned
   folders and tabs in sidebar order; Today tabs are not in it. The sidebar-bookmarks scenario opens the save sheet but can't
   press Save (macOS hosts the panel outside the app).
-- **#2058:** right-click an image on a page and choose Copy Image: no "Image copied" pill appears over the page (as in
-  Arc), and pasting into Preview (File ▸ New from Clipboard) shows the image. The silent-copy-image scenario checks that
-  Chromium gets the switch; the page menu's test hook can't run Copy Image yet.
 
 ### Peek, Little Window, Picture in Picture, split view, Capture
 
