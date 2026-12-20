@@ -819,9 +819,28 @@ final class SidebarGlyphButton: NSView {
 /// FaviconView for AppKit rows: the cached favicon, one-colour glyphs flipped to suit the fill,
 /// a globe while there is none.
 final class SidebarFaviconView: NSImageView {
+    /// What stands in while there is no icon: a globe, or Arc's grey square on a tab's row (SidebarRowLook, #2206).
+    enum Blank { case globe, square }
+    var blank: Blank = .globe
+    /// Arc's square, 14 pt in the favicon's place, shown only while `blank` is `.square` and no icon is on hand.
+    private lazy var blankSquare: CALayer = {
+        let l = CALayer()
+        l.cornerRadius = CGFloat(SidebarRowLook.BlankFavicon.corner)
+        l.cornerCurve = .continuous
+        l.isHidden = true
+        layer?.addSublayer(l)
+        return l
+    }()
     private var shown: (NSImage?, Bool, Bool, Double)?
     /// The opacity `show` last drew the icon at (UnloadedTabFade).
     var shownOpacity: Double { shown?.3 ?? 1 }
+
+    /// A tab's row (or a split's cell): Arc's grey square while the page has no icon (#2206).
+    static func tabRow() -> SidebarFaviconView {
+        let v = SidebarFaviconView()
+        v.blank = .square
+        return v
+    }
 
     init(size: CGFloat = CraMetrics.favicon) {
         super.init(frame: NSRect(x: 0, y: 0, width: size, height: size))
@@ -854,6 +873,20 @@ final class SidebarFaviconView: NSImageView {
             }
             layer?.cornerRadius = size * 0.22
             layer?.masksToBounds = true
+        } else if blank == .square {
+            image = nil
+            contentTintColor = nil
+            layer?.masksToBounds = false
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            let side = CGFloat(SidebarRowLook.BlankFavicon.side)
+            blankSquare.frame = CGRect(x: (size - side) / 2, y: (size - side) / 2, width: side, height: side)
+            blankSquare.backgroundColor = colors.textPrimary
+                .withAlphaComponent(colors.textPrimary.alphaComponent * SidebarRowLook.BlankFavicon.inkOpacity(dark: colors.isDark))
+                .multipliedAlpha(opacity).cgColor
+            blankSquare.isHidden = false
+            CATransaction.commit()
+            return
         } else {
             imageScaling = .scaleNone
             image = SidebarSymbols.image("globe", size: size * 0.8)
@@ -861,6 +894,13 @@ final class SidebarFaviconView: NSImageView {
             layer?.masksToBounds = false
         }
     }
+
+    override var image: NSImage? {
+        didSet { if image != nil, blank == .square, !blankSquare.isHidden { blankSquare.isHidden = true } }
+    }
+
+    /// Scenarios: whether Arc's grey square stands in for the icon (#2206).
+    var showsBlankSquare: Bool { blank == .square && image == nil && !blankSquare.isHidden }
 
     private static func faded(_ icon: NSImage, _ opacity: Double) -> NSImage {
         NSImage(size: icon.size, flipped: false) { rect in
@@ -1838,7 +1878,7 @@ struct TabRowModel: Equatable {
 
 final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     private(set) var model: TabRowModel?
-    private let favicon = SidebarFaviconView()
+    private let favicon = SidebarFaviconView.tabRow()
     private let titleLabel = NSTextField.sidebarLabel(size: CraMetrics.titleSize)
     private let subtitleLabel = NSTextField.sidebarLabel(size: 11)
     private var renameField: NSTextField?
@@ -1852,6 +1892,13 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     private var containerBar: CALayer?
     /// `cra://debug?tabSharing`: the row shows the yellow ring.
     var showsSharedRing: Bool { sharedRing != nil && sharedRing?.isHidden == false }
+    /// cra://debug?rowLook=: "icon=<square|globe|favicon> gap=<pt>", what stands for the icon and how far the name's
+    /// text starts after the favicon (#2206).
+    var debugIconLook: String {
+        let icon = favicon.showsBlankSquare ? "square" : favicon.drawnPicture == nil ? "globe" : "favicon"
+        let gap = titleLabel.frame.minX + SidebarText.inset - favicon.frame.maxX
+        return "icon=\(icon) gap=\(String(format: "%g", gap))"
+    }
     /// `cra://debug?tabSharing`: the row shows "Share this tab instead".
     private(set) var showsShareInsteadButton = false
     /// `cra://debug?tabSharing=…&press=1`: the button's own action, as a click on it runs it. NO when it isn't shown.
@@ -2583,7 +2630,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
             slash.frame = NSRect(x: x, y: ((h - s.height) / 2).rounded(), width: s.width, height: s.height)
             x += s.width + 5
         } else {
-            x += CraMetrics.favicon + 11
+            x += CraMetrics.favicon + CGFloat(SidebarRowLook.tabTitleGap)
         }
         if showsSound {
             let s = soundButton.size
@@ -3566,7 +3613,7 @@ final class SplitCountBadgeView: NSView {
 final class SplitCellView: NSView, ArcTooltipTarget {
     let cellID: UUID
     private weak var row: SplitRowView?
-    private let favicon = SidebarFaviconView()
+    private let favicon = SidebarFaviconView.tabRow()
     /// Where its site icon is (cra://debug?splitLine=, #1817).
     var debugFaviconFrame: NSRect { favicon.frame }
     private let titleLabel = NSTextField.sidebarLabel(size: CraMetrics.titleSize)
@@ -4028,6 +4075,9 @@ final class NewTabRowView: SidebarRowView {
         return "fill=\(f) ink=\(i) lifted=\(look.lifted ? 1 : 0) hovered=\(isHovered ? 1 : 0)"
     }
 
+    /// cra://debug?rowLook=: how far "New Tab" starts after the "+" box (#2206).
+    var debugTitleGap: CGFloat { label.frame.minX + SidebarText.inset - plus.frame.maxX }
+
     private func refreshColors() {
         let c = look.ink == .primary ? colors.textPrimary : colors.textSecondary
         plus.contentTintColor = c
@@ -4106,7 +4156,7 @@ final class NewTabRowView: SidebarRowView {
         let h = bounds.height
         plus.frame = NSRect(x: CraMetrics.rowLeading, y: 0, width: CraMetrics.favicon, height: h)
         let th = label.intrinsicContentSize.height
-        let x = CraMetrics.rowLeading + CraMetrics.favicon + 9
+        let x = CraMetrics.rowLeading + CraMetrics.favicon + CGFloat(SidebarRowLook.newTabTitleGap)
         let w = max(0, bounds.width - 10 - x) + 2 * SidebarText.inset
         guard !preview.isHidden else {
             label.frame = NSRect(x: x - SidebarText.inset, y: (h - th) / 2, width: w, height: th)

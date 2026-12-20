@@ -1262,15 +1262,16 @@ final class SidebarTopBarView: NSView {
 
     func sidebarToggleFrame(_ toggle: SidebarGlyphButton) -> NSRect {
         // With no traffic lights in fullscreen, the toggle occupies their spot.
-        let afterLights: CGFloat = fullscreen ? 13 : 79
+        let afterLights: CGFloat = fullscreen ? 13 : CGFloat(SidebarHeaderLayout.toggleAfterLights)
         // Leave 2 pt before the navigation buttons when they are also in the header.
         let x = (navRow || devNav) && !narrow
             ? SidebarHeaderLayout.toggleX(width: Double(bounds.width), afterLights: afterLights, developer: devNav)
             : afterLights
         let size = toggle.size.width
-        // Arc's box stands 1 pt above the lights, its glyph on them (#1730, from giladgd's captures in #942).
+        // Arc's box stands 1 pt above the lights, its glyph on them (#1730, from giladgd's captures in #942); the
+        // toggle's glyph drops half a point less, its ink then centred on them (#2206).
         let box = SidebarHeaderLayout.titleRowBox(centre: Double(CraMetrics.titleRowCenter), height: Double(size))
-        toggle.glyphDrop = CGFloat(box.glyphDrop)
+        toggle.glyphDrop = CGFloat(SidebarHeaderLayout.toggleGlyphDrop)
         return NSRect(x: x, y: CGFloat(box.y), width: size, height: size)
     }
 
