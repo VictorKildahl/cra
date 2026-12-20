@@ -23,7 +23,11 @@ extension ScreenshotPick {
         }
         guard let me = mine.first(where: { $0.number == window.windowNumber }) else { return "screenshot pick: window not listed" }
         let pick = self.window(at: CGPoint(x: me.frame.minX + p.x, y: me.frame.minY + p.y), in: mine, readsSharing: false)
-        let picked = pick.map { $0.number == window.windowNumber ? name : "window \($0.number) \(Int($0.frame.width))x\(Int($0.frame.height))" } ?? "none"
+        // Another of Cra's windows: which class, to tell what was laid over the page.
+        let picked = pick.map { w in
+            w.number == window.windowNumber ? name : "window \(w.number) \(Int(w.frame.width))x\(Int(w.frame.height))"
+                + (NSApp.window(withWindowNumber: w.number).map { " (\(type(of: $0)))" } ?? "")
+        } ?? "none"
         return "screenshot pick at \(Int(p.x)),\(Int(p.y)): \(picked)"
     }
 }

@@ -9,8 +9,9 @@ import AppKit
 /// its child windows (LittleWindow's overrides).
 final class PeekInWindowHost: NSView {
     /// Where each goes, bottom first; the floating sidebar's hosts are at 900. `find` is the page's find bar, under the
-    /// Peek, or a Peek's own, in its card.
-    enum Level: CGFloat { case find = 790, dim = 800, card, controls, transition }
+    /// Peek, or a Peek's own, in its card. `glow` is an agent's page glow (AgentGlow), over the Peek and under the sidebar
+    /// slid out over the page, as #1719 has it.
+    enum Level: CGFloat { case find = 790, dim = 800, card, controls, transition, glow = 850 }
 
     static var isOn: Bool { FloatingSidebarController.inWindow }
 

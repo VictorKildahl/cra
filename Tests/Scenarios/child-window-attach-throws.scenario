@@ -6,6 +6,9 @@
 # process goes through Cra's patched addChildWindow, which catches it: the bar opens, Cra stays up, and the shadow is
 # back the next time the bar opens.
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+# The bar and its shadow attached as child windows: CRA_FLAGS=sidebar=panels. Drawn in the browser window, the default
+# since #1927, they are never attached.
+env CRA_FLAGS=sidebar=panels
 cra://debug?windowSize=1280x800
 cra://open?url=${PAGE}?n=one
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
