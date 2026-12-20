@@ -85,10 +85,47 @@ import Testing
         #expect((G.clipBottom - rest.minY) / rest.height < 0.6)
         #expect((G.clipBottom - hovered.minY) / hovered.height > 0.6)
         #expect(G.clipBottom < G.box.minY)
-        // The box's slot shows through; the box is filled around it.
+        // The centred slot spans a third of the box and shows through.
         let box = G.boxPath()
+        #expect(G.slot.midX == G.box.midX)
+        #expect(G.slot.width == G.box.width / 3)
         #expect(!box.contains(CGPoint(x: G.slot.midX, y: G.slot.midY), using: .evenOdd))
         #expect(box.contains(CGPoint(x: 0, y: G.box.maxY - 2), using: .evenOdd))
+    }
+
+    @Test func glowFollowsTheLiftThroughAReversal() {
+        var m = G.Motion()
+        #expect(m.frame(at: 0).liftProgress == 0)
+        m.head(to: G.hovered, at: 0)
+        let lift = m.frame(at: 0.1).liftProgress
+        #expect(lift > 0 && lift < 1)
+        m.head(to: G.rest, at: 0.1)
+        #expect(abs(m.frame(at: 0.1).liftProgress - lift) < 1e-9)
+        #expect(m.frame(at: 0.3).liftProgress < lift)
+        #expect(m.frame(at: 1.2).liftProgress == 0)
+        #expect(G.Motion(at: G.hovered).frame(at: 0).liftProgress == 1)
+    }
+
+    @Test func reversingDimsOnlyWhileTheMovesOverlap() {
+        var m = G.Motion()
+        m.head(to: G.hovered, at: 0)
+        #expect(m.frame(at: 0.2).piecesOpacity == 1)
+        m.head(to: G.rest, at: 0.2)
+        #expect(!m.frame(at: 0.21).dotVisible)
+        #expect(m.frame(at: 0.31).dotVisible)
+        #expect(m.frame(at: 0.79).piecesOpacity == 0.5)
+        #expect(m.frame(at: 0.81).piecesOpacity == 1)
+        m.head(to: G.hovered, at: 1.3)
+        #expect(m.frame(at: 1.31).piecesOpacity == 1)
+    }
+
+    @Test func confettiCornersRoundInward() {
+        let star = G.starPath(center: .zero, angle: 0)
+        #expect(!star.contains(CGPoint(x: 0, y: -4.65)))
+        #expect(star.contains(CGPoint(x: 0, y: -4.2)))
+        let triangle = G.trianglePath(center: .zero, angle: 0, scale: 1)
+        #expect(!triangle.contains(CGPoint(x: 2.1, y: 0)))
+        #expect(triangle.contains(CGPoint(x: 1.5, y: 0)))
     }
 }
 
