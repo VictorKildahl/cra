@@ -419,6 +419,17 @@ extension AppDelegate {
             TranslatedSitePrompts.debug(t, profile: dict["profile"], label: dict["label"] ?? t, store: store)
             return true
         }
+        // settingsTabLook=27|26|system: Settings' tabs drawn as on that macOS (SettingsTabBarLook, #2158); =state&label=<l>
+        // logs the look and what the chosen tab drew ("settings tab look <l>: …, drawn glass|outlined").
+        if let v = dict["settingsTabLook"] {
+            let setting = SettingsTabLookSetting.shared
+            if v == "state" {
+                CraLog.note("settings tab look \(dict["label"] ?? "-"): \(setting.look.readout), drawn \(setting.drawn)")
+            } else {
+                setting.forcedMajor = Int(v)
+            }
+            return true
+        }
         // settingsPane=max: Settings opened on that tab (the old pane names open the tab that holds them).
         if let p = dict["settingsPane"].flatMap(SettingsPlace.init(pane:)) {
             showSettingsWindow(on: p)
