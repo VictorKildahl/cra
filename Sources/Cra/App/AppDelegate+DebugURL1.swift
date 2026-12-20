@@ -788,7 +788,28 @@ extension AppDelegate {
                 key.orderBack(nil)
                 CraLog.note("reopen: the window with the keyboard sent behind")
             }
+            // &via=delegate: sent to NSApp's delegate, whoever it is, as AppKit sends a Dock click (#2069: once Chrome's
+            // AppController took the delegate, a Dock click with no window open brought nothing back).
+            if dict["via"] == "delegate" {
+                CraLog.note("reopen: sent to \(ChromeAppController.delegateName)")
+                _ = NSApp.delegate?.applicationShouldHandleReopen?(NSApp, hasVisibleWindows: NSApp.windows.contains(where: \.isVisible))
+                return true
+            }
             _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: true)
+            return true
+        }
+        // dockMenu=<label>: the Dock icon's menu as AppKit gets it, from NSApp's delegate whoever it is, with each item
+        // enabled or not once validated (#2069: Chrome's AppController, holding the delegate, greyed New Window and New
+        // Incognito Window).
+        if let label = dict["dockMenu"] {
+            let owner = ChromeAppController.delegateName
+            guard let menu = NSApp.delegate?.applicationDockMenu?(NSApp) else {
+                CraLog.note("dock menu \(label): none from \(owner)")
+                return true
+            }
+            menu.update()
+            let items = menu.items.filter { !$0.isSeparatorItem }.map { "\($0.title)=\($0.isEnabled ? "on" : "off")" }
+            CraLog.note("dock menu \(label): \(items.joined(separator: ", ")) from \(owner)")
             return true
         }
         // appDelegate=<label>: the class of NSApp's delegate, Cra.AppDelegate unless Chrome's AppController took it (#2069);
