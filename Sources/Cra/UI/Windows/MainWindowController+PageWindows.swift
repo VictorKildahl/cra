@@ -100,7 +100,8 @@ extension MainWindowController {
         }
     }
 
-    /// Overlay panel above the page windows (and the floating sidebar), the find bar above it.
+    /// Overlay panel above the page windows (and the floating sidebar), the find bar above it; the agent's glow and cursor
+    /// under the floating sidebar.
     func raiseOverlayPanels() {
         guard let window else { return }
         // Not while the window is on a Space not in front: ordering a child there takes macOS to that Space (#1774), nor
@@ -118,8 +119,11 @@ extension MainWindowController {
         // During a Space or Library handoff a new page can be ordered front before the editor
         // has finished shrinking. Keep the editor over that page, including its noninteractive tail.
         let editors = window.childWindows?.compactMap { $0 as? StyleEditorPanel }.filter(\.isVisible) ?? []
-        let wanted = panels.compactMap { $0 } + peeks.flatMap(\.peekWindows) + (floatingSidebar?.attachedPanels ?? []) + editors
-            + AgentGlow.panels(over: window) + AgentCursor.panels(over: window) + AgentPill.panels(over: window) + ChromiumDialogs.dialogs(over: window) + PermissionPopover.panels(over: window) + bar
+        // The agent's glow and cursor mark the page, so the hidden sidebar slid out over the page stays above them, as in
+        // Arc and Dia (#1719: the glow drew over it).
+        let wanted = panels.compactMap { $0 } + peeks.flatMap(\.peekWindows) + AgentGlow.panels(over: window) + AgentCursor.panels(over: window)
+            + (floatingSidebar?.attachedPanels ?? []) + editors
+            + AgentPill.panels(over: window) + ChromiumDialogs.dialogs(over: window) + PermissionPopover.panels(over: window) + bar
         // Already the last children, in order, and showing: re-adding each one rebuilt the
         // window's ordering group, a window server round trip, on every tab switch.
         let children = window.childWindows ?? []

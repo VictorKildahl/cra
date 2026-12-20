@@ -270,13 +270,31 @@ extension MainWindowController {
 
     /// Tests (cra://debug?mcpGlow=<label>): the glow on screen, "shown fits=1" over the agent's pane, "fading" while a
     /// fade-out is still on screen, or "none". With the toolbar shown in the pane, " toolbar=1" when the glow takes it
-    /// in, past the top of the page.
+    /// in, past the top of the page. With the hidden sidebar slid out, " sidebar=below" when the glow is under it, as it
+    /// must be (#1719: it drew over the sidebar), or " sidebar=above".
     var agentGlowState: String {
         guard let glow = agentGlow else { return "none" }
         let state = glow.state
-        guard state.hasPrefix("shown"), let tab = agentPillPerPage ? agentGlowShownTab : agentGlowTarget(), let card = shell.card(for: tab),
-              card.barInset > 0, let page = browsers.runtime(for: tab)?.pageScreenFrame, let frame = glow.frame else { return state }
-        return state + " toolbar=\(frame.maxY >= page.maxY + card.barInset - 1 ? 1 : 0)"
+        guard state.hasPrefix("shown") else { return state }
+        return state + agentGlowToolbarReadout + agentGlowSidebarReadout
+    }
+
+    private var agentGlowToolbarReadout: String {
+        guard let glow = agentGlow, let tab = agentPillPerPage ? agentGlowShownTab : agentGlowTarget(), let card = shell.card(for: tab),
+              card.barInset > 0, let page = browsers.runtime(for: tab)?.pageScreenFrame, let frame = glow.frame else { return "" }
+        return " toolbar=\(frame.maxY >= page.maxY + card.barInset - 1 ? 1 : 0)"
+    }
+
+    /// Read from the window server's order, front to back; from the window's child order when it doesn't list both yet.
+    private var agentGlowSidebarReadout: String {
+        guard let window, let sidebar = floatingSidebar?.attachedPanels.last, sidebar.isVisible,
+              let glow = AgentGlow.panels(over: window).first else { return "" }
+        var frontToBack = NSWindow.windowNumbers(options: [])?.map(\.intValue) ?? []
+        if !frontToBack.contains(sidebar.windowNumber) || !frontToBack.contains(glow.windowNumber) {
+            frontToBack = (window.childWindows ?? []).reversed().map(\.windowNumber)
+        }
+        guard let mine = frontToBack.firstIndex(of: glow.windowNumber), let its = frontToBack.firstIndex(of: sidebar.windowNumber) else { return "" }
+        return " sidebar=\(mine > its ? "below" : "above")"
     }
 
     /// Tests (cra://debug?mcpPill=open|close|takeover): a click on the face (one pill per window: opens the whole pill),

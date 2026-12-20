@@ -354,7 +354,7 @@ extension AppDelegate {
             return true
         }
         // mcpGlow=<label>: the front window's glow, "mcp glow <label>: shown fits=1" over the agent's page, "fading"
-        // while a fade-out is still on screen, or "none".
+        // while a fade-out is still on screen, or "none"; " sidebar=below|above" while the hidden sidebar is slid out (#1719).
         if let label = dict["mcpGlow"] { CraLog.note("mcp glow \(label): \(main.agentGlowState)"); return true }
         // mcpStop=1: the latest pill's Stop (that agent disconnects, MCP stays on).
         if dict["mcpStop"] != nil { MCPServer.shared.stopLatestPill(); return true }

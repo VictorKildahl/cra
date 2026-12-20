@@ -1,0 +1,54 @@
+# promise: #1719
+# The glow marks the agent's page, so the hidden sidebar slid out over the page stays above it, as in Arc and Dia. With
+# Translucent sidebar on and the sidebar hidden, it drew over the sidebar: its left strip and the ends of the top and
+# bottom ones on the sidebar's rows, as the sidebar slid out while an agent worked in the tab, and again when the glow
+# came back with the agent's tab or with someone looking again while the sidebar was out.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "translucentSidebar": true}
+seed mcp.json {"lingerSeconds": 60}
+cra://debug?reduceMotion=off
+cra://open?url=${PAGE}?n=agent
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://open?url=${PAGE}?n=mail
+wait 1
+# The copy is behind other apps: a shown tab counts as watched, as for a user in front of it.
+cra://debug?mcpWatched=on
+cra://debug?mcpPageGlow=on
+cra://debug?selectTab=n=agent
+wait 1
+cra://debug?mcpStep=page_click&tab=n=agent
+expect-log mcp glow: in over the agent's page
+wait 0.6
+# The sidebar hidden and slid out at the edge, the glow up: under the sidebar, at the slide and after the next step.
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+expect-log floating sidebar out: a scenario
+wait 1
+cra://debug?mcpGlow=sidebar-out
+expect-log mcp glow sidebar-out: shown fits=1 sidebar=below$
+cra://debug?mcpStep=page_scroll&tab=n=agent
+wait 0.6
+cra://debug?mcpGlow=step-under-sidebar
+expect-log mcp glow step-under-sidebar: shown fits=1 sidebar=below$
+# Another tab in front takes the glow out; back with the agent's tab while the sidebar is out, it comes back under it.
+cra://debug?selectTab=n=mail
+expect-log mcp glow: out, the agent's tab is not in front
+cra://debug?selectTab=n=agent
+wait 0.8
+cra://debug?mcpGlow=back-under-sidebar
+expect-log mcp glow back-under-sidebar: shown fits=1 sidebar=below$
+# Nobody looking takes it out, and its own looks (five a second) bring it back when someone does: under the sidebar too.
+cra://debug?mcpWatched=never
+wait 0.6
+cra://debug?mcpGlow=unwatched
+expect-log mcp glow unwatched: none$
+cra://debug?mcpWatched=on
+wait 0.8
+cra://debug?mcpGlow=watched-again
+expect-log mcp glow watched-again: shown fits=1 sidebar=below$
+cra://debug?floatingSidebar=0
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://debug?checkStore=1
