@@ -214,17 +214,7 @@ final class PerfRecorder: @unchecked Sendable {
         if session.previous?.abnormal == true { CraLog.note("perf: the previous session (\(session.previous!.id)) ended without quitting") }
     }
 
-    /// Pauses periodic sampling, blackbox writes and the 2 Hz watchdog whenever Cra is inactive
-    /// (even if a window stays visible on another display), unless running a background test.
-    static func shouldPause(active: Bool, onScreen: Bool, backgroundTest: Bool) -> Bool {
-        !backgroundTest && !active
-    }
-
-    static func setAppState(active: Bool, onScreen: Bool, backgroundTest: Bool) {
-        Perf.app(active: active, onScreen: onScreen)
-        setPaused(shouldPause(active: active, onScreen: onScreen, backgroundTest: backgroundTest))
-    }
-
+    /// Pauses periodic sampling, blackbox writes and the 2 Hz watchdog while Cra is hidden in the background.
     static func setPaused(_ paused: Bool) {
         shared?.setPaused(paused)
     }
@@ -309,30 +299,20 @@ final class PerfRecorder: @unchecked Sendable {
         }
     }
 
-    /// `/usr/bin/sample` suspends all threads 100 times over 1 s, extending launch stalls by 1.5-2 s.
-    static func shouldSample(mode: String, environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
-        PerfStallPolicy.shortMode(mode) != "launch" || environment["CRA_SAMPLE_LAUNCH"] == "1"
-    }
-
     /// The watchdog thread, while the main thread is still blocked: the file is written now, in
     /// case Cra never comes back (a force quit), then the stack is added.
     private func hangStarted(ms: Double, at start: UInt64, mode: String) {
-        let shortMode = PerfStallPolicy.shortMode(mode)
-        let allowSample = Self.shouldSample(mode: shortMode)
         let (number, marks, site, sampling): (Int, [String], String?, Bool) = lock.withLock {
             hangs += 1
             let marks = state.policy.breadcrumbs(at: seconds(Perf.now()), ms: ms, marks: state.marks.elements)
-            let sampling = allowSample && writesFiles && hangs <= 3 && stacksTaken < config.stacks
+            let sampling = writesFiles && hangs <= 3 && stacksTaken < config.stacks
             if sampling { stacksTaken += 1 }
             return (hangs, marks, state.visibleSite, sampling)
         }
         guard writesFiles, number <= 3 else { return }
-        let stackNote: String = sampling ? "sampling"
-            : config.stacks == 0 ? "stacks off"
-            : !allowSample ? "launch sampling skipped" : "stack limit reached"
         let hang = PerfHang(session: sessionID, number: number, at: seconds(start), stalledMs: ms,
-                            mode: shortMode, marks: marks, site: site,
-                            stackNote: stackNote)
+                            mode: PerfStallPolicy.shortMode(mode), marks: marks, site: site,
+                            stackNote: sampling ? "sampling" : config.stacks == 0 ? "stacks off" : "stack limit reached")
         let url = files.hang(session: sessionID, number: number)
         files.prepare()
         write(hang, to: url)
@@ -356,13 +336,11 @@ final class PerfRecorder: @unchecked Sendable {
     /// hang): one `sample` while it still lasts, kept in memory for the report. It doesn't wait
     /// for the stack, so the watchdog still sees the pass turn into a hang.
     private func slowPassSeen(ms: Double, at start: UInt64, mode: String) {
-        let shortMode = PerfStallPolicy.shortMode(mode)
-        guard Self.shouldSample(mode: shortMode) else { return }
         let take: Bool = lock.withLock {
             guard slowPassStart == nil, stacksTaken < config.stacks else { return false }
             stacksTaken += 1
             slowPassStart = start
-            state.slowPass = PerfHang(session: sessionID, number: 0, at: seconds(start), stalledMs: ms, mode: shortMode,
+            state.slowPass = PerfHang(session: sessionID, number: 0, at: seconds(start), stalledMs: ms, mode: PerfStallPolicy.shortMode(mode),
                                       marks: state.policy.breadcrumbs(at: seconds(Perf.now()), ms: ms, marks: state.marks.elements),
                                       site: state.visibleSite, stackNote: "sampling")
             return true
