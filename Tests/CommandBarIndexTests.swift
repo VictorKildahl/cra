@@ -70,6 +70,8 @@ enum CommandBarIndexTests {
         engine.beginSession(spaceShown: nil, prepareAsync: false)
         let afterTab = engine.suggestions(for: "rust", mode: .newTab, currentTabID: nil)
         check(afterTab.items.contains { $0.url == "https://rust-lang.org/" }, "new tab is indexed")
+        let scoped = engine.suggestions(for: "Repo Swift", inTabsOf: space, currentTabID: nil)
+        check(scoped.items.compactMap(\.url) == ["https://github.com/apple/swift"], "Search Tabs matches both words in either order")
         check(engine.tabBuildCount == 2 && engine.archiveBuildCount == 1 && engine.historyBuildCount == 1,
               "tab mutation rebuilds only tab slice")
         engine.endSession()
