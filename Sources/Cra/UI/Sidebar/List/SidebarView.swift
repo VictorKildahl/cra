@@ -3442,9 +3442,9 @@ final class LibraryButtonView: NSView {
 /// An ArcMenu's colours from CraCore's tones (the + menu, the ••• menu, Back and Forward's history; #822).
 extension SidebarCreationMenuColors {
     init(_ tones: ArcMenuTones) {
-        func color(_ c: RGB) -> NSColor { NSColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: 1) }
-        self.init(fill: color(tones.fill), hover: color(tones.hover), separator: color(tones.separator),
-                  shortcut: color(tones.shortcut), disabled: color(tones.disabled), ink: color(tones.ink),
+        self.init(fill: SpaceBackground.extendedColor(tones.fill), hover: SpaceBackground.extendedColor(tones.hover),
+                  separator: SpaceBackground.extendedColor(tones.separator), shortcut: SpaceBackground.extendedColor(tones.shortcut),
+                  disabled: SpaceBackground.extendedColor(tones.disabled), ink: SpaceBackground.extendedColor(tones.ink),
                   isDark: tones.ink == RGB(1, 1, 1))
     }
 }

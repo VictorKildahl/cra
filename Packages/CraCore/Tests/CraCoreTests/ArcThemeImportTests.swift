@@ -157,6 +157,39 @@ struct ArcThemeImportTests {
         let vibrant = try #require(Self.theme("gradientAppearanceBasedDark") { $0["isVibrant"] = true })
         #expect(vibrant.vibrant && vibrant.colors != opaque.colors && vibrant.intensity != 1)
     }
+
+    /// Out-of-gamut Display P3 channels (`< -0.002` or `> 1.002`) populate `extendedColors` and stay
+    /// outside `[0, 1]` through signed Oklab mixing in `SpaceGradient`.
+    @Test func extendedSRGBChannelsSurviveImportAndOklabMixing() throws {
+        let wideGrad = try #require(Self.theme("gradientAppearanceBasedDark") { v in
+            v["isVibrant"] = true
+            Self.gradient(&v) { g in
+                g["baseColors"] = [
+                    ["red": 1.08, "green": -0.06, "blue": 0.12, "alpha": 1.0],
+                    ["red": 0.92, "green": -0.08, "blue": 0.35, "alpha": 1.0],
+                ]
+            }
+        })
+        let ext = try #require(wideGrad.extendedColors)
+        #expect(ext.count == 2)
+        #expect(ext[0] == [1.08, -0.06, 0.12])
+        #expect(ext[1] == [0.92, -0.08, 0.35])
+
+        let wideSolid = try #require(Self.theme("solidBlueDark") { v in
+            var style = v["style"] as! [String: Any], color = style["color"] as! [String: Any], c0 = color["_0"] as! [String: Any]
+            var single = c0["blendedSingleColor"] as! [String: Any], s = single["_0"] as! [String: Any]
+            s["color"] = ["red": 1.09, "green": -0.05, "blue": 0.2, "alpha": 1.0]
+            single["_0"] = s; c0["blendedSingleColor"] = single; color["_0"] = c0; style["color"] = color; v["style"] = style
+        })
+        #expect(wideSolid.extendedColors == [[1.09, -0.05, 0.2], [1.09, -0.05, 0.2]])
+
+        let a = SpaceGradient.RGBA(r: ext[0][0], g: ext[0][1], b: ext[0][2])
+        let b = SpaceGradient.RGBA(r: ext[1][0], g: ext[1][1], b: ext[1][2])
+        let mid = SpaceGradient.mix(a, b, 0.5)
+        #expect(!mid.r.isNaN && !mid.g.isNaN && !mid.b.isNaN)
+        #expect(mid.r > 1.0 || mid.g < 0.0, "signed Oklab preserves wide-gamut channels without clamping")
+        #expect(mid.g < 0.0)
+    }
 }
 
 struct SpaceThemeTests {
@@ -167,8 +200,10 @@ struct SpaceThemeTests {
     }
 
     @Test func roundTrips() throws {
-        let theme = SpaceTheme(colors: ["#2861B3", "#2861B3"], intensity: 0.5, noise: 0, appearance: "light",
+        var theme = SpaceTheme(colors: ["#2861B3", "#2861B3"], intensity: 0.5, noise: 0, appearance: "light",
                                vibrant: true, accent: "#2861B3", solid: true)
+        #expect(try JSONDecoder().decode(SpaceTheme.self, from: JSONEncoder().encode(theme)) == theme)
+        theme.extendedColors = [[1.08, -0.05, 0.2], [1.08, -0.05, 0.2]]
         #expect(try JSONDecoder().decode(SpaceTheme.self, from: JSONEncoder().encode(theme)) == theme)
     }
 
