@@ -1828,11 +1828,29 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             browser.exitPictureInPicture()
             clock.after(1) { [weak self, weak browser] in
                 guard let self, let browser else { return }
-                browser.setValue(true, forKey: "isInPictureInPicture")
-                browser.delegate = self
-                self.log(id, "loses its Picture in Picture window unheard (debug)")
+                self.debugRelisten(id, browser, polls: 20)
             }
         }
+    }
+
+    /// Cra listens again once Chromium has dropped the video from Picture in Picture: on a slow Mac its leave can come
+    /// after a second, and Cra must not hear it (it was heard on CI's runners). A tab whose flag still says so is waited
+    /// for, a quarter second at a time for up to five more seconds, then given half a second for the leave to land.
+    private func debugRelisten(_ id: UUID, _ browser: CraBrowser, polls: Int, waited: Bool = false) {
+        if browser.isInPictureInPicture, polls > 0 {
+            clock.after(0.25) { [weak self, weak browser] in
+                guard let self, let browser else { return }
+                self.debugRelisten(id, browser, polls: polls - 1, waited: true)
+            }
+            return
+        }
+        let relisten: @MainActor () -> Void = { [weak self, weak browser] in
+            guard let self, let browser else { return }
+            browser.setValue(true, forKey: "isInPictureInPicture")
+            browser.delegate = self
+            self.log(id, "loses its Picture in Picture window unheard (debug)")
+        }
+        if waited { clock.after(0.5, relisten) } else { relisten() }
     }
 
     /// `cra://debug?pipForget=1`: Cra forgets this window's Picture in Picture videos as if it never heard
