@@ -438,12 +438,24 @@ was already selected. Preparation can still scroll the page. No status guarantee
 accepted an action or that repeating it is safe. A missing result (including a connection
 timeout) gives no dispatch information.
 
-On tool errors, `input.code` identifies the stage that refused or failed the request.
-`tool_disabled` and `authorization` cover access checks. `tab_unavailable` covers both
-closed and inaccessible tabs, and `tab_busy` means another action holds the tab.
-`page_unavailable` means the page could not run the tool. `reference_unavailable` means
-Cra could not resolve a ref before starting input. `input_failed` covers failures inside
-the input operation itself. JSON-RPC errors, including invalid arguments, are unchanged.
+On tool errors, `structuredContent.error` gives a stable `code` across all tools (`tool_disabled`,
+`authorization`, `tab_unavailable`, `tab_busy`, `page_unavailable`, `reference_unavailable`,
+`input_failed`, `invalid_argument`, `timed_out`, `failed`), keeping `content` text, `_meta`, and
+sibling fields (`input`, `wait`, `blocker`, `notices`, `steps`) unchanged. On `tool_disabled`,
+optional `setting` names the `mcp.json` switch (`allowsScripts` or `allowsHistory`) that turns the
+tool on; optional `reason` names `handed_off` or `handoff_terminal` for handoff refusals. Error
+payloads never echo page text, selectors, URLs, or secrets. Clients offering
+`capabilities.experimental["cra.disabledTools"]` at initialization receive a snapshot of the
+disabled tools with optional `setting` keys (reflecting saved `mcp.json` when answered on demand;
+live `tools/call` still enforces current Settings and returns `tool_disabled`); plain `initialize`
+omits `capabilities.experimental`.
+`input.code` keeps the same seven input-stage values as before: `tool_disabled` and `authorization`
+cover access checks, `tab_unavailable` covers both closed and inaccessible tabs, `tab_busy` means
+another action holds the tab, `page_unavailable` means the page could not run the tool,
+`reference_unavailable` means Cra could not resolve a ref before starting input, and `input_failed`
+covers failures inside the input operation itself (while `error.code` may refine an in-flight
+input failure to `timed_out` or `tab_busy`). JSON-RPC errors, including invalid arguments, are
+unchanged.
 
 A failed target check can also give `input.reason`. A selector with `no_match` or
 `ambiguous_selector` has a `matchCount`. For multiple matches, `candidates` lists the
