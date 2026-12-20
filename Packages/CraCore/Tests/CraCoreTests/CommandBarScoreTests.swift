@@ -71,6 +71,19 @@ struct CommandBarScoreTests {
         #expect(CommandBarScore.score("line", key("first\r\nline", "", "")) == CommandBarScore.stringScore("line", key("first\r\nline", "", "")))
     }
 
+    /// Pasting a page of text into the command bar froze Cra: every word of it was looked for in every row's title
+    /// and address, on the main thread, over a minute for 100 KB at 5,000 rows. Text that long was pasted to be
+    /// searched or opened, not to find a tab, so it matches no row; text up to the limit matches as before.
+    @Test func pastedTextPastTheLimitMatchesNoRow() {
+        let page = String(repeating: "lorem ipsum ", count: 200)
+        let row = key(page, "https://example.com/" + page.replacingOccurrences(of: " ", with: "-"), "example.com")
+        #expect(CommandBarScore.score(page, row) == 0)
+        #expect(CommandBarScore.score(page + "\n" + page, key(page + "\n" + page, "", "")) == 0)
+        #expect(CommandBarScore.score(String(page.prefix(CommandBarScore.maxQueryBytes)), row) > 0)
+        // Text past the limit still has its words: no space is named by a page of text.
+        #expect(!CommandBarRanking.namesSpace(page, name: "Work"))
+    }
+
     @Test func canNarrowPreservesEveryMatch() {
         #expect(CommandBarScore.canNarrow(from: "g", to: "g"))
         #expect(CommandBarScore.canNarrow(from: "g", to: "gi"))
