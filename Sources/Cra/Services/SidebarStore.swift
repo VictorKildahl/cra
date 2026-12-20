@@ -3506,6 +3506,11 @@ extension SidebarStore {
         }
     }
 
+    /// The Archive with another Mac's merged in, through CloudKit (ArchiveSync, #2166).
+    func takeSyncedArchive(_ merged: [ArchivedItem]) {
+        if merged != archive { archive = merged }
+    }
+
     /// `inPlace` is ⇧⌘T's: a tab closed right in Today goes back at its place there, as Arc 1.176.0's Restore Last
     /// Closed Tab puts it, and a pinned tab at its place in Pinned by the same rule (not measured in Arc). A tab in a
     /// folder goes back at its place in the folder either way. ⇧⌘T and ⌘Z (`undo`) on a tab of a group that its ✕ or
