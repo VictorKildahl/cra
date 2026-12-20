@@ -1,10 +1,14 @@
 # promise: #1719
-# The glow marks the agent's page, so the hidden sidebar slid out over the page stays above it, as in Arc and Dia. With
-# Translucent sidebar on and the sidebar hidden, it drew over the sidebar: its left strip and the ends of the top and
-# bottom ones on the sidebar's rows, as the sidebar slid out while an agent worked in the tab, and again when the glow
-# came back with the agent's tab or with someone looking again while the sidebar was out.
+# The glow is a panel of its own over the agent's pane, and the window's rounded corners don't clip it. Edge to edge with
+# Rounded corners off the pane is square, and the glow's square corners poked out past the window's rounded ones as
+# patches of colour over the desktop. Each glow corner on a window corner now rounds at least as much as the window
+# there; the others keep the pane's round (square beside the docked sidebar), and with Rounded corners on nothing changes.
+# The glow also marks the agent's page, so the hidden sidebar slid out over the page stays above it, as in Arc and Dia.
+# With Translucent sidebar on and the sidebar hidden, it drew over the sidebar: its left strip and the ends of the top
+# and bottom ones on the sidebar's rows, as the sidebar slid out while an agent worked in the tab, and again when the
+# glow came back with the agent's tab or with someone looking again while the sidebar was out.
 budget rss=900 stalls50=20
-seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "translucentSidebar": true}
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "translucentSidebar": true, "edgeToEdgeContent": true}
 seed mcp.json {"lingerSeconds": 60}
 cra://debug?reduceMotion=off
 cra://open?url=${PAGE}?n=agent
@@ -19,9 +23,16 @@ wait 1
 cra://debug?mcpStep=page_click&tab=n=agent
 expect-log mcp glow: in over the agent's page
 wait 0.6
-# The sidebar hidden and slid out at the edge, the glow up: under the sidebar, at the slide and after the next step.
+# The sidebar docked: the pane's right-hand corners are the window's and round with it, the left ones stay square
+# against the sidebar.
+cra://debug?mcpGlow=docked-corners&glowCorners=1
+expect-log mcp glow docked-corners: shown fits=1 corners=1 glow=0,[1-9][0-9]*,0,[1-9][0-9]* window=
+# The sidebar hidden: the pane is the whole window, and all four of its corners round with the window's.
 cra://action/toggleSidebar
 wait 1
+cra://debug?mcpGlow=hidden-corners&glowCorners=1
+expect-log mcp glow hidden-corners: shown fits=1 corners=1 glow=[1-9][0-9]*,[1-9][0-9]*,[1-9][0-9]*,[1-9][0-9]* window=
+# Slid out at the edge, the glow up: under the sidebar, at the slide and after the next step.
 cra://debug?floatingSidebar=hold
 expect-log floating sidebar out: a scenario
 wait 1
@@ -51,4 +62,9 @@ cra://debug?floatingSidebar=0
 wait 1
 cra://action/toggleSidebar
 wait 1
+# Rounded corners on: the pane already rounds with the window all round, and the glow with it, as before.
+cra://debug?edgeToEdgeRoundedCorners=on
+wait 1
+cra://debug?mcpGlow=rounded-corners&glowCorners=1
+expect-log mcp glow rounded-corners: shown fits=1 corners=1 glow=[1-9][0-9]*,[1-9][0-9]*,[1-9][0-9]*,[1-9][0-9]* window=
 cra://debug?checkStore=1

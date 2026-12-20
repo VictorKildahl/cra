@@ -250,17 +250,25 @@ extension MainWindowController {
 
     /// Round the marked tab's whole pane, its toolbar too (Victor, 3 Dec 2026: with the toolbar shown the glow stopped
     /// at it), with the pane's corners; just the page when the pane can't be had or doesn't hold it.
-    private func agentGlowSpot() -> (frame: NSRect, radius: CGFloat)? {
+    private func agentGlowSpot() -> (frame: NSRect, radii: WindowCorners)? {
         agentGlowTarget().flatMap { agentGlowSpot(on: $0) }
     }
 
-    private func agentGlowSpot(on tab: UUID) -> (frame: NSRect, radius: CGFloat)? {
+    private func agentGlowSpot(on tab: UUID) -> (frame: NSRect, radii: WindowCorners)? {
         guard let window, let page = browsers.runtime(for: tab)?.pageScreenFrame else { return nil }
+        var spot = (frame: page, radius: shell.paneCornerRadius)
         if let card = shell.card(for: tab), card.window === window, !card.isHiddenOrHasHiddenAncestor {
             let frame = window.convertToScreen(card.convert(card.bounds, to: nil))
-            if frame.insetBy(dx: -1, dy: -1).contains(page) { return (frame, card.cornerRadius) }
+            if frame.insetBy(dx: -1, dy: -1).contains(page) { spot = (frame, card.cornerRadius) }
         }
-        return (page, shell.paneCornerRadius)
+        // Its panel isn't clipped by the window's rounded corners: on one, it rounds with the window (#1719).
+        return (spot.frame, agentGlowWindowCorners(window).covering(spot.frame, in: window.frame, radius: Double(spot.radius)))
+    }
+
+    /// The window's corners on screen, one by one on macOS 27 (#1819); square in full screen.
+    private func agentGlowWindowCorners(_ window: NSWindow) -> WindowCorners {
+        if window.styleMask.contains(.fullScreen) || shell.contentFullscreen { return WindowCorners(uniform: 0) }
+        return shell.windowCorners ?? WindowCorners(uniform: Double(LittleWindow.cornerRadius(of: window)))
     }
 
     private func agentGlowShows(on tab: UUID) -> Bool {
@@ -283,6 +291,19 @@ extension MainWindowController {
         guard let glow = agentGlow, let tab = agentPillPerPage ? agentGlowShownTab : agentGlowTarget(), let card = shell.card(for: tab),
               card.barInset > 0, let page = browsers.runtime(for: tab)?.pageScreenFrame, let frame = glow.frame else { return "" }
         return " toolbar=\(frame.maxY >= page.maxY + card.barInset - 1 ? 1 : 0)"
+    }
+
+    /// Tests (cra://debug?mcpGlow=<label>&glowCorners=1): the glow's corners and the window's, top-left, top-right,
+    /// bottom-left, bottom-right, and " corners=1" when each on a corner of the window rounds at least as much as the
+    /// window there, so none pokes out past it (#1719: square, edge to edge with Rounded corners off).
+    var agentGlowCornersReadout: String {
+        guard let window, let glow = agentGlow, glow.isShown, let frame = glow.frame else { return "" }
+        let corners = agentGlowWindowCorners(window), mine = glow.radii
+        let least = corners.covering(frame, in: window.frame, radius: 0)
+        let inside = [(mine.topLeft, least.topLeft), (mine.topRight, least.topRight), (mine.bottomLeft, least.bottomLeft),
+                      (mine.bottomRight, least.bottomRight)].allSatisfy { $0.0 >= $0.1 - 0.5 }
+        func four(_ r: WindowCorners) -> String { String(format: "%.0f,%.0f,%.0f,%.0f", r.topLeft, r.topRight, r.bottomLeft, r.bottomRight) }
+        return " corners=\(inside ? 1 : 0) glow=\(four(mine)) window=\(four(corners))"
     }
 
     /// Read from the window server's order, front to back; from the window's child order when it doesn't list both yet.

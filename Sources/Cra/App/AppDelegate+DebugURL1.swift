@@ -857,6 +857,8 @@ extension AppDelegate {
         }
         // edgeToEdgeSetting=on|off: Settings ▸ General ▸ Pages ▸ Edge to edge (#1521's slimmest split gap).
         if let v = dict["edgeToEdgeSetting"] { store.settings.edgeToEdgeContent = v == "on"; return true }
+        // edgeToEdgeRoundedCorners=on|off: Settings ▸ General ▸ Pages ▸ Rounded corners switched (#582).
+        if let v = dict["edgeToEdgeRoundedCorners"] { store.settings.edgeToEdgeRoundedCorners = v == "on"; return true }
         // translucentSidebar=on|off: Settings ▸ Tabs ▸ "Translucent sidebar" switched (Ideas #366).
         if let v = dict["translucentSidebar"] { store.settings.translucentSidebar = v == "on"; return true }
         // sidebarFollowsPage=on|off: Settings ▸ Tabs ▸ "Sidebar follows the page" switched (PageTint).
