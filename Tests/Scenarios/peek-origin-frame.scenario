@@ -22,6 +22,8 @@ expect-log GET /peek-origin-frame\.html\?inner=1&n=webkit-same
 wait 2
 cra://debug?cdp=Runtime.evaluate&params={"expression":"'engine '.concat('userAgentData' in navigator ? 'chromium' : 'webkit')"}
 expect-log Cra cdp Runtime.evaluate .*"value":"engine webkit"
+# Read once the frame's link is laid out: on a busy Mac the frame's page comes in after the top page has loaded.
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"'linkw'+document.querySelector('iframe')?.contentDocument?.querySelector('a')?.offsetWidth"} "value":"linkw300"
 cra://debug?peekFrom=webkit-frame&x=0.35&y=0.25&place=1
 expect-log peek from webkit-frame: link 300×100 at 250,156$
 expect-log peek: from a link at [0-9]+,[0-9]+ 300×100$
@@ -42,6 +44,8 @@ expect-log GET /peek-origin-frame\.html\?inner=1&n=chromium-same
 wait 2
 cra://debug?cdp=Runtime.evaluate&params={"expression":"'engine '.concat('userAgentData' in navigator ? 'chromium' : 'webkit')"}
 expect-log Cra cdp Runtime.evaluate .*"value":"engine chromium"
+# Read once the frame's link is laid out: on a busy Mac the frame's page comes in after the top page has loaded.
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"'linkw'+document.querySelector('iframe')?.contentDocument?.querySelector('a')?.offsetWidth"} "value":"linkw300"
 cra://debug?peekFrom=chromium-frame&x=0.35&y=0.25&place=1
 expect-log peek from chromium-frame: link 300×100 at 250,156$
 
