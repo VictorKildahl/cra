@@ -17,6 +17,14 @@ extension AppDelegate {
         // globalHotkey=press: Cra's global shortcut (Open Little Window from any app) pressed, as AppKit hands the press on,
         // with Chrome's own global-shortcut handler there when an extension has a global command
         // (crash-global-hotkey-chrome-listener).
+        // globalHotkey=key: the key New Little Window's shortcut registers on the layout in use (keyboardLayout=<id> sets a
+        // scenario's), "global hotkey key: ⌥⌘N code=45", or code=none when it registers none (#2128).
+        if dict["globalHotkey"] == "key" {
+            let chord = GlobalShortcut.registrable(bindings.action("newLittleWindow")?.shortcuts ?? [], enabled: true)
+            let code = chord.flatMap(GlobalHotkey.keyCode(for:))
+            CraLog.note("global hotkey key: \(chord?.display ?? "none") code=\(code.map(String.init) ?? "none")")
+            return true
+        }
         if dict["globalHotkey"] == "press" {
             CraLog.note("global hotkey press: \(globalHotkey == nil ? "no handler" : "sent")")
             globalHotkey?.debugPress()
@@ -185,6 +193,16 @@ extension AppDelegate {
         if dict["floatingSidebar"] == "pointerAway" { main.floatingSidebar?.requestAutomaticHide(); return true }
         // extensionPopup=<step>: whether an extension's popup is up and where it hangs (#531).
         if let step = dict["extensionPopup"] { main.debugExtensionPopup(step); return true }
+        // windowActive=<label>: whether the front window draws active, "window active <label>: 1" or 0: inactive under its
+        // extension's popup, as Arc's is (#2130).
+        if let label = dict["windowActive"] {
+            CraLog.note("window active \(label): \(main.shell.windowActive ? 1 : 0)")
+            // Which window has the keys, and whether it is the popup's over this window.
+            let popupKeys = main.window.map(ExtensionPopupWindow.holdsKeys(over:)) ?? false
+            CraLog.note("window active \(label) keys: app=\(NSApp.isActive ? 1 : 0) popup=\(popupKeys ? 1 : 0) "
+                        + "key=\(NSApp.keyWindow.map { NSStringFromClass(type(of: $0)) } ?? "none")")
+            return true
+        }
         if let f = dict["floatingSidebar"] {
             // window=<n>: that browser window (oldest first) instead of the one in use, as for one behind (#1081).
             let target: MainWindowController = dict["window"].flatMap(Int.init).flatMap { mainWindows.indices.contains($0) ? mainWindows[$0] : nil } ?? main
@@ -1075,6 +1093,39 @@ extension AppDelegate {
                 }
             }
             poll(0)
+            return true
+        }
+        // otpAutoFillAnchor=<label>: for the focused field of the front window's page, in screen points from the top
+        // left (as Accessibility gives them): the field's frame, the caret's place as firstRectForCharacterRange gives it
+        // (IME candidates and the emoji picker go there), where macOS's "Fill code … From Messages" bubble would be placed
+        // for it (OneTimeCodeAutoFillAnchor), whether those two are in the field, and the page's left edge as its view
+        // has it and Chromium's (window.screenX, its column's left: cra-page-window-bounds.patch) less that (#2219).
+        if let label = dict["otpAutoFillAnchor"] {
+            guard let browser = main.currentBrowser, let view = EmbeddedPages.renderView(in: browser.containerView), view.window != nil else {
+                CraLog.note("otp autofill anchor \(label): no page")
+                return true
+            }
+            let js = "(r => [r.left, r.top, r.width, r.height, screenX].join(','))(document.activeElement.getBoundingClientRect())"
+            browser.evaluate(inIsolatedWorld: PageScript.world, params: BrowserManager.jsonObjectString(["expression": js, "returnByValue": true])) { result, _ in
+                DispatchQueue.main.async {
+                    let v = BrowserManager.stringResult(result)?.split(separator: ",").compactMap { Double($0) } ?? []
+                    guard v.count == 5, let window = view.window, let top = NSScreen.screens.first?.frame.maxY,
+                          let (caret, bubble) = OneTimeCodeAutoFillAnchor.debugCaretAndBubble(in: view) else {
+                        CraLog.note("otp autofill anchor \(label): no field")
+                        return
+                    }
+                    // From the screen's top left; the field from the page's.
+                    func flip(_ r: NSRect) -> NSRect { NSRect(x: r.minX, y: top - r.maxY, width: r.width, height: r.height) }
+                    let page = flip(window.convertToScreen(view.convert(view.bounds, to: nil)))
+                    let field = NSRect(x: page.minX + v[0], y: page.minY + v[1], width: v[2], height: v[3])
+                    let c = flip(caret), b = flip(bubble)
+                    func inField(_ r: NSRect) -> String {
+                        r.minX >= field.minX - 1 && r.minX <= field.maxX && r.minY >= field.minY - 1 && r.minY <= field.maxY ? "yes" : "no"
+                    }
+                    func xy(_ r: NSRect) -> String { "\(Int(r.minX.rounded())),\(Int(r.minY.rounded()))" }
+                    CraLog.note("otp autofill anchor \(label): field=\(xy(field)) \(Int(field.width))x\(Int(field.height)) caret=\(xy(c)) bubble=\(xy(b)) caret-in-field=\(inField(c)) bubble-in-field=\(inField(b)) page-x=\(Int(page.minX.rounded())) chromium-page-dx=\(Int(v[4]) - Int(page.minX.rounded()))")
+                }
+            }
             return true
         }
         // webAppLaunch=<label>: how many browser windows are on screen, and whether a web app's launch holds them

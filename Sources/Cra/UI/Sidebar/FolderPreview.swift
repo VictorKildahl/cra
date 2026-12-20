@@ -48,8 +48,10 @@ final class FolderPreviewController {
               NSEvent.pressedMouseButtons == 0 else { return }
         let work = DispatchWorkItem { [weak self, weak row, weak list] in
             MainActor.assumeIsolated {
+                // A press during the wait may be a drag's: the preview would open under the row it lifts.
                 guard let self, let row, let list, row.isHovered, row.previewFolderID == id,
-                      Self.canPreview(in: list.ui), !list.store.isExpanded(id, window: list.ui.windowID) else { return }
+                      Self.canPreview(in: list.ui), !list.store.isExpanded(id, window: list.ui.windowID),
+                      NSEvent.pressedMouseButtons == 0, list.ui.draggingID == nil else { return }
                 self.open(id, row: row, list: list)
             }
         }
@@ -197,7 +199,7 @@ final class FolderPreviewController {
             clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] e in
                 MainActor.assumeIsolated {
                     guard let self, let panel = self.panel,
-                          e.window !== panel || !panel.preview.frame.contains(e.locationInWindow) else { return }
+                          !panel.owns(e) || !panel.preview.frame.contains(panel.location(of: e)) else { return }
                     // A click on the folder itself opens it; the preview just goes.
                     self.close(restoreFocus: false)
                 }
@@ -333,7 +335,7 @@ enum FolderPreviewMetrics {
 }
 
 /// A borderless panel that can take the search field's keys without activating anything else.
-final class FolderPreviewPanel: NSPanel {
+final class FolderPreviewPanel: InWindowPanel {
     let preview = FolderPreviewView()
     private var side = SidebarSide.left
     private var dismissal: UUID?
@@ -367,6 +369,9 @@ final class FolderPreviewPanel: NSPanel {
     }
 
     override func cancelOperation(_ sender: Any?) { FolderPreviewController.shared.close() }
+
+    /// The content view is the shadow's margin around the card (#1927).
+    override var contentIsClearRoom: Bool { true }
 
     var cardFrame: NSRect { frame.insetBy(dx: Self.shadowMargin, dy: Self.shadowMargin) }
 

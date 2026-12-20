@@ -114,6 +114,7 @@ enum DialogTests {
         }
         expect(confirmation.runModal(over: parent) == .alertSecondButtonReturn, "a synchronous sheet returns Cancel after native dismissal")
         expect(parent.attachedSheet == nil, "the synchronous sheet leaves no attached modal behind")
+        checkQuitKeyAgain(over: parent)
 
         let externallyDismissed = AppDialog(title: "Rename your Profile", actions: [DialogAction("Save"), .cancel], input: "Work")
         var externalResponse: NSApplication.ModalResponse?
@@ -579,6 +580,29 @@ enum DialogTests {
             fatalError("Native dialog sheet missing")
         }
         return window
+    }
+
+    /// ⌘Q again while "Quit Cra?" runs modal answers Quit, as Arc's "Quit Arc?" takes it; the Quit menu item is off
+    /// meanwhile, so the sheet reads the key. A held first ⌘Q's auto-repeats don't: the question stays for an answer.
+    @MainActor
+    private static func checkQuitKeyAgain(over parent: NSWindow) {
+        func commandQ(_ window: NSWindow, repeat: Bool) -> NSEvent {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 1, windowNumber: window.windowNumber,
+                             context: nil, characters: "q", charactersIgnoringModifiers: "q", isARepeat: `repeat`, keyCode: 12)!
+        }
+        let quit = AppDialog(title: "Quit Cra?", actions: [DialogAction("Quit"), .cancel, DialogAction("Quit, and don’t ask again", role: .secondary)],
+                             icon: .application, buttonSpacing: 45.5)
+        quit.firstButtonKey = { $0.modifierFlags.contains(.command) && $0.charactersIgnoringModifiers == "q" }
+        RunLoop.current.perform(inModes: [.modalPanel]) {
+            MainActor.assumeIsolated {
+                let window = sheet(over: parent)
+                expect(window.handleKey?(commandQ(window, repeat: true)) == false && !window.isDismissing,
+                       "a held ⌘Q's auto-repeat leaves Quit Cra? open")
+                expect(window.handleKey?(commandQ(window, repeat: false)) == true, "⌘Q again is the sheet's to answer")
+            }
+        }
+        expect(quit.runModal(over: parent) == .alertFirstButtonReturn, "⌘Q again while Quit Cra? runs modal answers Quit")
+        expect(parent.attachedSheet == nil, "⌘Q's answer takes the sheet down")
     }
 
     @MainActor

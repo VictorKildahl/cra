@@ -336,11 +336,24 @@ enum PageScript {
     static let isolatedWorld = videoPlayback + "\n" + """
     (() => {
       if (window.__cra) return;
-      const cra = window.__cra = { typed: new Map(), volume: 1, handlers: [] };
+      const typedByEl = new WeakMap();
+      const cra = window.__cra = { typed: new Set(), volume: 1, handlers: [] };
       addEventListener('play', e => { if (cra.volume < 1 && e.target instanceof HTMLMediaElement) e.target.volume = cra.volume; }, true);
       addEventListener('input', e => {
         const t = e.isTrusted && e.composedPath()[0];
-        if (t instanceof Element) cra.typed.set(t, location.href);
+        if (!(t instanceof Element)) return;
+        const existing = typedByEl.get(t);
+        if (existing) {
+          existing.href = location.href;
+          cra.typed.add(existing);
+          return;
+        }
+        const entry = { ref: new WeakRef(t), href: location.href };
+        typedByEl.set(t, entry);
+        cra.typed.add(entry);
+        if (cra.typed.size > 16) {
+          for (const item of cra.typed) if (!item.ref.deref()) cra.typed.delete(item);
+        }
       }, true);
       addEventListener('\(channel)r', e => { cra.handlers = String(e.detail || '').split(',').filter(Boolean); });
       \(WidevineSignal.isolatedWorld(channel: channel))

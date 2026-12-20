@@ -113,6 +113,9 @@ final class SettingsSyncService {
 
     private var poller: ScheduledWork?
 
+    /// The poller's interval, by whether Cra is in front (#2224).
+    @ObservationIgnored private var pollPace = SyncPollPace()
+
     // CloudKit (#1670, docs/sync-cloudkit.md)
 
     /// Set before `start()` in a build that syncs through CloudKit (CloudKitSyncTransport.isEnabled); a test sets one on
@@ -325,9 +328,9 @@ extension SettingsSyncService {
 
     static let newerCraError = "Your other Mac syncs with a newer version of Cra. Update Cra on this Mac to keep syncing."
 
-    /// How often the folder is looked at besides when a watcher fires: a provider may change
-    /// a file without a directory event, and the timer is what a test host drives.
-    static let pollInterval: TimeInterval = 30
+    /// How often the folder is looked at besides when a watcher fires, with Cra in front (SyncPollPace): a provider may
+    /// change a file without a directory event, and the timer is what a test host drives.
+    static let pollInterval = SyncPollPace.active
 
     private struct Shape: Equatable {
         var document: SidebarDocument
@@ -1815,11 +1818,7 @@ extension SettingsSyncService {
     private func startWatching() {
         stopWatching()
         guard let folder else { return }
-        poller = clock.every(Self.pollInterval) { [weak self] in
-            guard let self else { return }
-            // CloudKit: a round fetches what other Macs saved, and looks at the mirror after.
-            if cloud != nil, location == .iCloud { scheduleCloudRound() } else { poll() }
-        }
+        startPoller()
         watcher = Self.watch(folder) { [weak self] in MainActor.assumeIsolated { self?.folderChanged() } }
         // Every easel save or removal renames in this folder: a change there goes up soon, as the sidebar's does (#598).
         try? FileManager.default.createDirectory(at: easelFolder, withIntermediateDirectories: true)
@@ -1838,6 +1837,26 @@ extension SettingsSyncService {
             query.start()
             metadataQuery = query
         }
+    }
+
+    private func startPoller() {
+        poller?.cancel()
+        poller = clock.every(pollPace.interval) { [weak self] in self?.pollerLook() }
+    }
+
+    private func pollerLook() {
+        // CloudKit: a round fetches what other Macs saved, and looks at the mirror after.
+        if cloud != nil, location == .iCloud { scheduleCloudRound() } else { poll() }
+    }
+
+    /// Cra came forward or went behind other apps (the app delegate): the poller keeps SyncPollPace's interval, and
+    /// coming forward it looks right away for what a missed event left behind (#2224).
+    func appBecame(active: Bool) {
+        let interval = pollPace.interval
+        let looksNow = pollPace.appBecame(active: active)
+        guard poller != nil else { return }
+        if pollPace.interval != interval { startPoller() }
+        if looksNow { pollerLook() }
     }
 
     /// Calls `changed` on `queue` when an entry in `folder` is added, renamed or removed, until cancelled.
@@ -1996,7 +2015,8 @@ extension SettingsSyncService {
         // "Sync through CloudKit" was turned off (or off and on) meanwhile: this answer is about a mirror that's gone.
         guard self.cloud === cloud else { return }
         cloudDetails.account = account
-        // iCloud couldn't say (or didn't answer in time): ask again on the next poll, as the switch's line promises.
+        // iCloud couldn't say (or didn't answer in time): ask again in 30 seconds, as the switch's line promises; in the
+        // background too, where the poller looks every 5 minutes (#2224): one question, only until iCloud answers.
         accountRetry?.cancel()
         accountRetry = account.asksAgain ? clock.after(Self.pollInterval) { [weak self] in
             Task { @MainActor [weak self] in await self?.refreshCloudAccount() }
@@ -2160,6 +2180,8 @@ extension SettingsSyncService {
             let outcome = try await cloud.sync()
             // "Sync through CloudKit" was turned off meanwhile: this round's mirror is gone, and so is what it did.
             guard self.cloud === cloud else { return }
+            try await syncArchive(cloud)
+            guard self.cloud === cloud else { return }
             downloaded = outcome == .downloaded
             wentThrough = true
             cloudOutcome = "\(outcome)"
@@ -2221,6 +2243,34 @@ extension SettingsSyncService {
         if cloudAgain {
             cloudAgain = false
             await cloudRound()
+        }
+    }
+
+    /// The Archive through CloudKit (ArchiveSync, #2166): what left this Mac's Archive since the last round is noted, the
+    /// zone's record is merged in (entries this Mac lacks, unless the tab is open here; entries the other Mac took out),
+    /// and this Mac's record goes up when it differs from the zone's. Another Mac sent first: the next round merges theirs.
+    private func syncArchive(_ cloud: CloudSyncMirror) async throws {
+        let now = clock.now
+        var open: [ArchivedItem] = []
+        var gone = ArchiveSync.gone(seen: cloud.archiveLocal.seen, after: store.archive, known: cloud.archiveLocal.goneByID, now: now)
+        if let data = cloud.remoteArchive(), let remote = ArchiveSync.decode(data) {
+            let here = Set(remote.entries.map(\.id).filter { store.items[$0] != nil })
+            let merged = ArchiveSync.merge(local: store.archive, gone: gone, remote: remote, inSidebar: here, now: now)
+            gone = merged.gone
+            open = merged.open
+            if merged.added > 0 || merged.removed > 0 {
+                store.takeSyncedArchive(merged.archive)
+                CraLog.note("sync: Archive took \(merged.added) from iCloud, removed \(merged.removed)")
+            }
+        }
+        try cloud.rememberArchive(ArchiveSync.Local(archive: store.archive, gone: gone, now: now))
+        let payload = ArchiveSync.payload(archive: store.archive, gone: gone, open: open, now: now)
+        // Nothing archived and nothing taken out: no record until there is (a Mac that never archived sends none).
+        guard !payload.entries.isEmpty || !payload.gone.isEmpty || cloud.remoteArchive() != nil else { return }
+        do {
+            if try await cloud.sendArchive(ArchiveSync.encode(payload)) { CraLog.note("sync: Archive sent to iCloud") }
+        } catch CloudSyncTransportError.changedOnServer {
+            cloudAgain = true
         }
     }
 

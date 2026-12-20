@@ -1,0 +1,22 @@
+# promise: #2058
+# Copy Image in a page's right-click menu copies the image without Chrome's "Image copied" pill over the page, as in
+# Arc. The right-click goes through Chromium's real menu and the hook picks Copy Image; the test copy copies to a
+# pasteboard of its own (the engine's too), never the Mac's.
+budget rss=700 stalls50=10
+env CRA_TEST_PASTEBOARD=cra.scenario.copy-image-no-toast
+cra://debug?setPasteboard=start
+cra://open?url=${ORIGIN}/copy-image.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?pasteboardImage=before
+expect-log pasteboard image before: none$
+cra://debug?nextPageMenuCommand=IDC_CONTENT_CONTEXT_COPYIMAGE
+expect-log Cra next page menu command IDC_CONTENT_CONTEXT_COPYIMAGE: set
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":200,"y":200,"button":"right","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":200,"y":200,"button":"right","clickCount":1}
+expect-log Cra page menu runs command 50122
+wait 1
+cra://debug?pasteboardImage=copied
+expect-log pasteboard image copied: 32x32$
+cra://debug?chromeToast=after-copy
+expect-log Cra chrome toast after-copy: none$

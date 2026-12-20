@@ -1,0 +1,17 @@
+# promise: #2206
+# Row names on a 1x screen sit where Arc's do (@giladgd's 1x pair, 20 Dec 2026): Arc's capitals are a pixel above the
+# middle of a row's fill, Cra's were in the middle, a pixel low in every tab row and New Tab. A 17 pt name in a 40 pt
+# row starts 11.5 pt down; laid out for a 1x screen's pixels (rowTops&scale=1) it starts 10.5 pt down, which a 1x
+# copy of Cra draws a pixel higher (11 drew where 11.5 did). At 2x it stays at 11.5, where Arc's is.
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://open?url=${PAGE}?n=two
+wait 3
+cra://debug?rowTops=two
+expect-log row tops two: Fixture two=11\.5\|Fixture one=11\.5 newTab=11\.5$
+cra://debug?rowTops=one&scale=1
+expect-log row tops one: Fixture two=10\.5\|Fixture one=10\.5 newTab=10\.5$
+cra://debug?rowTops=back&scale=2
+expect-log row tops back: Fixture two=11\.5\|Fixture one=11\.5 newTab=11\.5$

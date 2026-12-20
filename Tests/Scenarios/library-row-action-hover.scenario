@@ -1,6 +1,6 @@
 # The row reveals its actions, and only the action under the pointer gets a hover highlight.
-# In the 417 pt Library (a window of 1100 pt) a row's card ends at x 413, so the trailing action, 10 pt in from the card's
-# right as from its top and bottom, centres at 387 and the bin, 34 pt left of it, at 353.
+# In the 417 pt Library (a window of 1100 pt) a row's card ends at x 408, so the trailing action, 12 pt in from the card's
+# right as from its top and bottom, centres at 380 and the bin, 34 pt left of it, at 346.
 home
 budget rss=850 stalls50=15
 cra://debug?windowSize=1100x580
@@ -15,9 +15,9 @@ cra://debug?hoverPointer=230,114
 cra://debug?hovered=download-row
 expect-log hovered download-row: .*LibraryItemCell
 reject-log hovered download-row: .*LibraryRowAction
-cra://debug?hoverPointer=386,114
+cra://debug?hoverPointer=380,111
 cra://debug?hovered=more
-expect-log hovered more: .*LibraryRowAction@387,
+expect-log hovered more: .*LibraryRowAction@380,
 cra://debug?hoverPointer=230,114
 cra://debug?hovered=left-more
 reject-log hovered left-more: .*LibraryRowAction
@@ -28,13 +28,13 @@ expect-log n=archive-hover HTTP
 cra://action/closeTab
 cra://action/showArchive
 wait 1
-cra://debug?hoverPointer=352,114
+cra://debug?hoverPointer=346,111
 cra://debug?hovered=delete
-expect-log hovered delete: .*LibraryRowAction@353,
+expect-log hovered delete: .*LibraryRowAction@346,
 reject-log hovered delete: .*LibraryRowAction@38[0-9],
-cra://debug?hoverPointer=386,114
+cra://debug?hoverPointer=380,111
 cra://debug?hovered=restore
-expect-log hovered restore: .*LibraryRowAction@387,
+expect-log hovered restore: .*LibraryRowAction@380,
 reject-log hovered restore: .*LibraryRowAction@3[45][0-9],
 cra://debug?hoverPointer=650,250
 cra://debug?hovered=left-archive

@@ -1,0 +1,26 @@
+# promise: #2128
+# New Little Window's shortcut from every app (Settings ▸ "Open a Little Window from any app", Arc's ⌥⌘N) registers a key
+# on every keyboard layout. Cra registers it again whenever any app switches layouts, as the key for its letter on the
+# layout in use; Russian, Ukrainian, Greek and Hebrew type no "n", so on them Cra registered no key at all, and the
+# shortcut did nothing from the app in front until Cra itself was in front on a Latin layout again (bezustally,
+# 1.0.2). It takes the key the ASCII-capable layout types it with, as macOS's own ⌘ shortcuts do there. A layout that
+# types the letter keeps its own key: Dvorak's "n" is the ANSI L key. The decision is GlobalShortcut.keyCode.
+budget rss=700 stalls50=10
+wait 2
+cra://debug?keyboardLayout=com.apple.keylayout.US
+expect-log keyboard layout: com\.apple\.keylayout\.US, types t: 1
+cra://debug?globalHotkey=key
+expect-log global hotkey key: ⌥⌘N code=45$
+cra://debug?keyboardLayout=com.apple.keylayout.Russian
+expect-log keyboard layout: com\.apple\.keylayout\.Russian, types t: 0
+cra://debug?globalHotkey=key
+expect-log global hotkey key: ⌥⌘N code=45$
+cra://debug?keyboardLayout=com.apple.keylayout.Ukrainian
+expect-log keyboard layout: com\.apple\.keylayout\.Ukrainian, types t: 0
+cra://debug?globalHotkey=key
+expect-log global hotkey key: ⌥⌘N code=45$
+cra://debug?keyboardLayout=com.apple.keylayout.Dvorak
+expect-log keyboard layout: com\.apple\.keylayout\.Dvorak, types t: 1
+cra://debug?globalHotkey=key
+expect-log global hotkey key: ⌥⌘N code=37$
+cra://debug?keyboardLayout=

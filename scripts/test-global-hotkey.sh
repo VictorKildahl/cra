@@ -9,6 +9,7 @@ xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
   Packages/CraCore/Sources/CraCore/KeyChord.swift \
   Packages/CraCore/Sources/CraCore/GlobalShortcut.swift \
   Sources/Cra/Services/GlobalHotkey.swift \
+  Sources/Cra/Services/KeyboardLayoutCharacters.swift \
   Tests/GlobalHotkeyTests.swift \
   -o "$TEST_DIR/global-hotkey-tests"
 "$TEST_DIR/global-hotkey-tests"

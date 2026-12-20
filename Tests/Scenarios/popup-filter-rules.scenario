@@ -1,0 +1,24 @@
+# A page that opens an ad in a new tab on any click: Chromium's pop-up blocker lets it through, since a click asked.
+# A list's `$popup` rule (here in My filters, as EasyList writes them) stops it before a tab opens, as uBlock Origin
+# does (PopupFilters); a pop-up no rule names still opens as a tab.
+# No & in a script: it ends the cra:// query.
+budget rss=900 stalls50=40
+port 47233
+arg --host-resolver-rules=MAP popads.example 127.0.0.1, MAP *.popads.example 127.0.0.1
+pace 0.5
+
+cra://open?url=${PAGE}?n=source
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+# My filters are in use once the set is built again: Standard's two built-in lists and My filters.
+cra://debug?personalFilters=%7C%7Cpopads.example%5E%24popup
+expect-log block lists: .*rules in use from 3,
+wait 1
+
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('http://ads.popads.example:'+location.port+'/page.html?probe=ad'))","userGesture":true}
+expect-log pop-up to ads\.popads\.example stopped by a \$popup rule
+wait 1.5
+reject-log GET /page\.html\?probe=ad
+
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('http://127.0.0.1:'+location.port+'/page.html?probe=allowed'))","userGesture":true}
+expect-log GET /page\.html\?probe=allowed
+reject-log pop-up to 127\.0\.0\.1 stopped

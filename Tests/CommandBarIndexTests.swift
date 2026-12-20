@@ -20,6 +20,7 @@ enum CommandBarIndexTests {
         setenv("CRA_DATA_DIR", data.path, 1)
 
         indexReusedAcrossOpensAndSliceInvalidation()
+        prepareIndexCoalescesAndEvictDropsCache()
         cachedHistoryURLSetAndTopKNarrowing()
         deleteArchivedTabAndQuickActions()
         searchEnginesCachedKeywordsDoesNotBlock()
@@ -90,6 +91,45 @@ enum CommandBarIndexTests {
         check(afterArchive.items.contains { $0.url == "https://go.dev/" }, "archived tab is indexed")
         check(engine.archiveBuildCount == 2 && engine.historyBuildCount == 2,
               "archive mutation keeps history slice cached")
+        engine.endSession()
+    }
+
+    @MainActor
+    private static func prepareIndexCoalescesAndEvictDropsCache() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        let space = store.orderedSpaces[0].id
+
+        _ = store.createTab(url: "https://swift.org/", title: "Swift.org", in: space, select: true)
+        for i in 0..<600 {
+            store.recordVisit(url: "https://example.test/page/\(i)", title: "Page \(i)", profile: nil)
+        }
+        let archived = store.createTab(url: "https://webkit.org/", title: "WebKit", in: space, select: false)
+        store.archiveTab(archived.id, reason: .manual)
+
+        // Immediate query after prepareAsync: true coalesces with the in-flight build instead of rebuilding twice.
+        engine.beginSession(spaceShown: nil, prepareAsync: true)
+        let res = engine.suggestions(for: "swift", mode: .newTab, currentTabID: nil)
+        check(res.items.contains { $0.url == "https://swift.org/" }, "coalesced query returns expected tab")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        check(engine.tabBuildCount == 1 && engine.archiveBuildCount == 1 && engine.historyBuildCount == 1,
+              "prepareIndex + immediate query builds each slice once (got \(engine.tabBuildCount)/\(engine.archiveBuildCount)/\(engine.historyBuildCount))")
+        engine.endSession()
+
+        // endSession keeps slices warm; evictCachedIndex drops them so the next query rebuilds lazily.
+        engine.beginSession(spaceShown: nil, prepareAsync: false)
+        _ = engine.suggestions(for: "webkit", mode: .newTab, currentTabID: nil)
+        check(engine.tabBuildCount == 1 && engine.archiveBuildCount == 1 && engine.historyBuildCount == 1,
+              "endSession retains cached slices")
+        engine.endSession()
+
+        engine.evictCachedIndex()
+        engine.beginSession(spaceShown: nil, prepareAsync: false)
+        let afterEvict = engine.suggestions(for: "webkit", mode: .newTab, currentTabID: nil)
+        check(afterEvict.items.contains { $0.url == "https://webkit.org/" }, "post-eviction query rebuilds index")
+        check(engine.tabBuildCount == 2 && engine.archiveBuildCount == 2 && engine.historyBuildCount == 2,
+              "evictCachedIndex forces lazy rebuild on next query")
         engine.endSession()
     }
 

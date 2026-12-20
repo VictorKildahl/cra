@@ -8,6 +8,7 @@ public enum MCPBatch {
         var content: [[String: Any]] = []
         var rows: [[String: Any]] = []
         var failed = false
+        var failedError: [String: Any]?
         for (index, step) in steps.enumerated() {
             let tool = step["tool"] as? String ?? ""
             let intermediate = compact && index < steps.count - 1
@@ -35,11 +36,13 @@ public enum MCPBatch {
             var ran = false
             let disabled = disabledTools().contains(tool)
             if otherTab {
-                result = MCPProtocol.content("This step names another tab. A batch runs on its own tab only: leave tabId out of its steps, or batch the other tab separately.", failed: true)
-            } else if !tool.hasPrefix("page_") || tool == "page_batch" || disabled {
-                result = MCPProtocol.content("\(tool) can't run in a batch\(disabled ? " (it is turned off)" : ""): only this tab's page_ tools.", failed: true)
+                result = MCPError.content("This step names another tab. A batch runs on its own tab only: leave tabId out of its steps, or batch the other tab separately.", code: .invalidArgument)
+            } else if disabled {
+                result = MCPError.content("\(tool) can't run in a batch (it is turned off): only this tab's page_ tools.", code: .toolDisabled, setting: MCPSettings.setting(forDisabledTool: tool))
+            } else if !tool.hasPrefix("page_") || tool == "page_batch" {
+                result = MCPError.content("\(tool) can't run in a batch: only this tab's page_ tools.", code: .invalidArgument)
             } else if let problem = MCPProtocol.problem(name: tool, arguments: stepArguments) {
-                result = MCPProtocol.content(problem, failed: true)
+                result = MCPError.content(problem, code: .invalidArgument)
             } else {
                 if intermediate, MCPProtocol.changeTools.contains(tool), stepArguments["changes"] == nil {
                     stepArguments["changes"] = false
@@ -53,6 +56,7 @@ public enum MCPBatch {
             let input = structured?["input"] as? [String: Any]
             // A cancelled call may have acted before returning an error. Keep the error and stop.
             if failed {
+                failedError = (structured?["error"] as? [String: Any]) ?? MCPError.payload(code: .failed)
                 let unknown = input?["status"] as? String == "unknown" || (ran && input == nil && !canContinue())
                 row["status"] = unknown ? "unknown" : "failed"
             } else {
@@ -66,6 +70,10 @@ public enum MCPBatch {
                 else { content.append(item) }
             }
         }
-        return ["content": content, "isError": failed, "structuredContent": ["steps": rows]]
+        var structured: [String: Any] = ["steps": rows]
+        if failed {
+            structured["error"] = failedError ?? MCPError.payload(code: .failed)
+        }
+        return ["content": content, "isError": failed, "structuredContent": structured]
     }
 }

@@ -747,6 +747,12 @@ public struct CloudSyncState: Codable, Equatable, Sendable {
         /// What the transport needs to save over this record and only this version of it (CloudKit: the record's
         /// archived system fields, which carry its change tag). Nil for a record this Mac hasn't fetched or saved.
         public var tag: String?
+
+        public init(path: String, hash: String, tag: String?) {
+            self.path = path
+            self.hash = hash
+            self.tag = tag
+        }
     }
 
     /// CKServerChangeToken, archived.
@@ -761,6 +767,9 @@ public struct CloudSyncState: Codable, Equatable, Sendable {
     public var documentsSynced: String?
     /// When a round last left this Mac and iCloud in step (CloudSyncProgress.upToDate): Settings ▸ Sync's "Synced".
     public var upToDateAt: Date?
+    /// The Archive's record (ArchiveSync, #2166), kept apart from `records`: it is no bundle file, so an upload's plan
+    /// never deletes it and a download never writes it into the mirror.
+    public var archive: Entry?
 
     public init() { records = [:] }
 
@@ -772,6 +781,7 @@ public struct CloudSyncState: Codable, Equatable, Sendable {
         subscribed = try c.decodeIfPresent(Bool.self, forKey: .subscribed) ?? false
         documentsSynced = try c.decodeIfPresent(String.self, forKey: .documentsSynced)
         upToDateAt = try c.decodeIfPresent(Date.self, forKey: .upToDateAt)
+        archive = try c.decodeIfPresent(Entry.self, forKey: .archive)
     }
 
     /// The zone's bundle files, by path.
@@ -801,6 +811,7 @@ public struct CloudSyncState: Codable, Equatable, Sendable {
     public mutating func refetch() {
         changeToken = nil
         records = [:]
+        archive = nil
     }
 
     /// The test zone was deleted on purpose (`cra://debug?sync=deleteTestZone`): nothing of it is kept, not even what this
@@ -813,6 +824,7 @@ public struct CloudSyncState: Codable, Equatable, Sendable {
     public mutating func forgetZone() {
         changeToken = nil
         records = [:]
+        archive = nil
         subscribed = false
     }
 }

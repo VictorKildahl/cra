@@ -97,4 +97,20 @@ struct FolderIconPickTests {
         #expect(other.folderIconPick == .arc(.code))
         #expect(other.folderSystemSymbol == nil)
     }
+
+    @Test func arcFolderIconTypesImportToArcGlyphsSymbolsAndEmojis() {
+        for symbol in FolderSymbol.allCases {
+            #expect(FolderSymbol.fromArcIcon(symbol.arcIconName) == symbol)
+            #expect(FolderIconPick.fromArcIconType(["icon": symbol.arcIconName], symbolExists: { _ in true }) == .arc(symbol))
+        }
+        #expect(FolderIconPick.fromArcIconType(["icon": "airplane"], symbolExists: { _ in true }) == .arc(.airplane))
+        #expect(FolderIconPick.fromArcIconType(["icon": "flash"], symbolExists: { _ in true }) == .arc(.bolt))
+        #expect(FolderIconPick.fromArcIconType(["icon": "flag"], symbolExists: { _ in true }) == .system("flag.fill"))
+        #expect(FolderIconPick.fromArcIconType(["icon": "github"], symbolExists: { _ in true }) == nil)
+        #expect(FolderIconPick.fromArcIconType(["emoji_v2": "🚀"], symbolExists: { _ in true }) == .emoji("🚀"))
+        #expect(FolderIconPick.fromArcIconType(["emoji": 0x1F680], symbolExists: { _ in true }) == .emoji("🚀"))
+        #expect(FolderIconPick.fromArcIconType(["symbol": "leaf.fill"], symbolExists: { $0 == "leaf.fill" }) == .system("leaf.fill"))
+        #expect(FolderIconPick.fromArcIconType(["symbol": "no.such.symbol"], symbolExists: { _ in false }) == nil)
+        #expect(FolderIconPick.fromArcIconType(nil, symbolExists: { _ in true }) == nil)
+    }
 }

@@ -55,8 +55,8 @@ final class SidebarJumpPill: NSView {
     /// Shows the button at `edge` with the tab's title as its tip, or hides it (nil).
     func show(edge newEdge: Edge?, title: String?, animated: Bool) {
         tipAnchor.text = SidebarJumpButton.tip(tabTitle: title) ?? ""
-        if let newEdge { setArrow(newEdge) }
         guard newEdge != edge else { return }
+        if let newEdge { setArrow(newEdge) }
         let appearing = edge == nil
         edge = newEdge
         needsLayout = true

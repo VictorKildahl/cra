@@ -7,6 +7,25 @@ public enum NewTabOpens: String, Codable, CaseIterable, Sendable {
     case commandBar
     /// Dia's ⌘T: a New Tab in the sidebar that shows the home page, its search box ready to type in.
     case homePage
+    /// Chrome's ⌘T (GitHub #2008, not in Arc): a new tab that loads `AppSettings.newTabPageAddress`, chrome://newtab/
+    /// unless changed, where an extension that replaces the new tab page (chrome_url_overrides) shows its own.
+    case webPage
+}
+
+/// Settings ▸ General ▸ New tab opens ▸ Web Page: the address ⌘T's new tab loads (GitHub #2008).
+public enum NewTabPage {
+    /// Chrome's new tab page: an extension's own new tab page takes its place (Chromium's URL override).
+    public static let chromeNewTab = "chrome://newtab/"
+
+    /// What the new tab loads for what was typed in Settings: Chrome's new tab page when it's empty, https:// added
+    /// when there's no scheme (as the command bar does for a site), and Chrome's page again for what isn't an address.
+    public static func address(typed: String) -> String {
+        let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !text.contains(" ") else { return chromeNewTab }
+        let withScheme = text.contains("://") || text.hasPrefix("about:") ? text : "https://" + text
+        guard let url = URL(string: withScheme), url.scheme != nil else { return chromeNewTab }
+        return url.absoluteString
+    }
 }
 
 /// What the home page shows, chosen by right-clicking it (AppSettings.homePage, "homePage" in settings.json). Victor's
@@ -177,6 +196,8 @@ public enum HomePage {
         case barOnHome
         /// A New Tab is made and selected; its card shows the home page with the bar open on its box.
         case homeTab
+        /// A new tab is made and selected, loading the Web Page address (`NewTabPage`), with no bar over it.
+        case pageTab
     }
 
     /// - Parameters:
@@ -185,6 +206,9 @@ public enum HomePage {
     /// With Command Bar it is always Arc's bar, also over a window with no tab or a New Tab left from Home Page: the page
     /// isn't shown then (`shows`), and what the bar opens fills that New Tab (Victor, 12 Dec 2026).
     public static func newTab(opens: NewTabOpens, homeShown: Bool, forGroup: Bool, standalone: Bool = false) -> NewTab {
+        // Web Page (#2008): a tab with the page, as Chrome's ⌘T. An incognito or Blank Window keeps the bar, as with
+        // Home Page, and so does a folder's + row.
+        if opens == .webPage { return forGroup || standalone ? .bar : .pageTab }
         guard opens == .homePage, !forGroup else { return .bar }
         if homeShown { return .barOnHome }
         return standalone ? .bar : .homeTab

@@ -1,4 +1,5 @@
 import CraCore
+import Foundation
 import Testing
 
 /// Arc 1.172.1's ⌘T bar, measured live 9 Nov 2026 (offline Arc, sRGB window captures, Mac in Dark mode)
@@ -85,5 +86,32 @@ struct CommandBarPanelTests {
         let bar = Self.bar(over: Self.material.black)
         #expect(Self.row(black, over: bar) > bar + 6, "row \(Self.row(black, over: bar)) on bar \(bar)")
         #expect(abs(bar - CommandBarTonesTests.panel.g * 255) <= 3, "the bar is the panel the selected row was fitted on")
+    }
+}
+
+/// Liquid Glass command bar (Discussion #2011, not in Arc): off by default, only where macOS draws Liquid Glass and
+/// Reduce Transparency is off, and its tint is thinner than the frosted panel's so the glass shows.
+struct CommandBarGlassTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/2011"))
+    func theBarWearsGlassOnlyWhenAskedAndDrawable() throws {
+        var settings = AppSettings()
+        #expect(!settings.liquidGlassCommandBar)
+        #expect(!settings.commandBarGlass(supported: true, reduceTransparency: false))
+        settings.liquidGlassCommandBar = true
+        #expect(settings.commandBarGlass(supported: true, reduceTransparency: false))
+        #expect(!settings.commandBarGlass(supported: false, reduceTransparency: false))
+        #expect(!settings.commandBarGlass(supported: true, reduceTransparency: true))
+        let saved = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(saved.liquidGlassCommandBar)
+        #expect(UsageStats.reportedSettings.contains("liquidGlassCommandBar"))
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/2011"))
+    func theGlassTintIsThinnerThanThePanelsInTheSameColour() {
+        for dark in [true, false] {
+            let panel = CommandBarTones.panel(dark: dark), glass = CommandBarTones.glassPanel(dark: dark)
+            #expect(glass.rgb == panel.rgb)
+            #expect(glass.alpha < panel.alpha && glass.alpha >= 0.4)
+        }
     }
 }

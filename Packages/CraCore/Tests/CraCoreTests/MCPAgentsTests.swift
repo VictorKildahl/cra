@@ -166,6 +166,30 @@ struct MCPAgentsTests {
         #expect(MCPAgents.access(for: refusedID, in: afterForget, approvesAgents: true) == .allow)
     }
 
+    @Test func unknownSignerIsAlwaysRefusedEvenWithAutoApproveOrSavedAllow() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let unknownID = MCPAgents.identity(clientName: "mystery", signer: "unknown")
+        let malformedID = "malformed-without-signer"
+        let saved = [
+            MCPAgent(id: unknownID, name: "mystery", via: "", allowed: true, decided: now),
+            MCPAgent(id: malformedID, name: "malformed", via: "", allowed: true, decided: now),
+        ]
+        for id in [unknownID, malformedID] {
+            #expect(MCPAgents.signer(for: id) == .unknown)
+            #expect(MCPAgents.access(for: id, in: [], approvesAgents: false) == .deny)
+            #expect(MCPAgents.access(for: id, in: [], approvesAgents: true) == .deny)
+            #expect(MCPAgents.access(for: id, in: saved, approvesAgents: false) == .deny)
+            #expect(MCPAgents.access(for: id, in: saved, approvesAgents: true) == .deny)
+        }
+        // Normal team: and path: agents keep exact existing behavior.
+        let teamID = MCPAgents.identity(clientName: "claude-code", signer: "team:TEAM1")
+        let pathID = MCPAgents.identity(clientName: "python-cli", signer: "path:/usr/local/bin/python3")
+        #expect(MCPAgents.access(for: teamID, in: [], approvesAgents: false) == .ask)
+        #expect(MCPAgents.access(for: teamID, in: [], approvesAgents: true) == .allow)
+        #expect(MCPAgents.access(for: pathID, in: [], approvesAgents: false) == .ask)
+        #expect(MCPAgents.access(for: pathID, in: [], approvesAgents: true) == .allow)
+    }
+
     @Test func theGlowSwitchIsOffUntilTurnedOnAndKeptInMCPJSON() throws {
         // A new profile, and mcp.json from before the switch: off, so Cra is as it was.
         #expect(!MCPSettings().pageGlow)

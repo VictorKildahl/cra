@@ -134,6 +134,8 @@ struct NowPlayingColors {
     private(set) var fill: NSColor
     private(set) var glass: NSColor?
     private(set) var floatingGlass: NSColor?
+    /// The docked sidebar's glass is live: false while the window is inactive, when it is flat (#2132).
+    let glassActive: Bool
     let foreground: NSColor
     let title: NSColor
     let hover: NSColor
@@ -144,7 +146,8 @@ struct NowPlayingColors {
 
     init(themeColor hex: String?, dark: Bool, tint: NowPlayingTint = .arc, ground: NSColor? = nil,
          glass: (r: Double, g: Double, b: Double, a: Double)? = nil,
-         floatingGlass: (r: Double, g: Double, b: Double, a: Double)? = nil) {
+         floatingGlass: (r: Double, g: Double, b: Double, a: Double)? = nil, glassActive: Bool = true) {
+        self.glassActive = glassActive
         let c = HexColor.components(hex ?? "") ?? (0.5, 0.5, 0.5)
         let (h, s, _) = SpaceTheme.hsb(c.r, c.g, c.b)
         let grey = s < 0.05
@@ -229,6 +232,10 @@ final class NowPlayingTrayView: NSView {
     private var colors = NowPlayingColors(themeColor: nil, dark: true)
     /// The actual last fill of a media card fading out because its page is shown.
     private(set) var debugLastHiddenFill: String?
+    /// What `expanded` was when place last ran: a fold right after an open still replaces the open's animation.
+    private var placedExpanded = false
+    /// The tray's layout passes since cra://debug's last count (debugLayouts).
+    private var layouts = 0
     /// The number of cards changed: the sidebar gives the list more or less room.
     var onCountChange: (() -> Void)?
     var shownCount: Int { order.count }
@@ -255,6 +262,16 @@ final class NowPlayingTrayView: NSView {
 
     /// cra://debug's readout of each card, front first.
     var debugCards: [String] { order.reversed().compactMap { cards[$0]?.debugReadout } }
+    /// cra://debug's layouts=<n>: the layout passes that reached the tray, an island card or its times since the last
+    /// count, which then counts from 0 again. A poll's read that changes nothing on screen adds none.
+    var debugLayouts: Int {
+        let islands = cards.values.compactMap { $0 as? NowPlayingIslandCardView }
+        defer {
+            layouts = 0
+            for c in islands { c.layouts = 0 }
+        }
+        return islands.reduce(layouts) { $0 + $1.layouts }
+    }
     /// The Arc cards' title rows, front first: "alpha=<0…1, as drawn now>" (#1818).
     var debugTitles: [String] {
         order.reversed().compactMap { (cards[$0] as? NowPlayingCardView)?.debugTitle }
@@ -286,10 +303,10 @@ final class NowPlayingTrayView: NSView {
     /// translucent sidebar (`floatingGlass` in the auto-hiding sidebar's panel, #1114).
     func setTheme(_ hex: String?, dark: Bool, tint: NowPlayingTint = .arc, ground: NSColor? = nil,
                   glass: (r: Double, g: Double, b: Double, a: Double)? = nil,
-                  floatingGlass: (r: Double, g: Double, b: Double, a: Double)? = nil,
+                  floatingGlass: (r: Double, g: Double, b: Double, a: Double)? = nil, glassActive: Bool = true,
                   retainingColorsFor incoming: Set<UUID> = []) {
         colors = NowPlayingColors(themeColor: hex, dark: dark, tint: tint, ground: ground, glass: glass,
-                                  floatingGlass: floatingGlass)
+                                  floatingGlass: floatingGlass, glassActive: glassActive)
         // The visibility observer may not have removed the returning tab's card yet.
         // Keep its old colours through the fade; surviving and newly made cards use the new palette.
         let onScreen = ui.nowPlaying.onScreen
@@ -471,7 +488,7 @@ final class NowPlayingTrayView: NSView {
     /// The menu a windowless page's card offers: the agent's words (the card may cut them), then Take Over, as on its pill.
     private func handoffCardMenu(_ card: AgentCardView) -> NSMenu {
         let menu = NSMenu()
-        let words = NSMenuItem(title: card.text, action: nil, keyEquivalent: "")
+        let words = NSMenuItem(title: MCPProtocol.label(card.text), action: nil, keyEquivalent: "")
         words.isEnabled = false
         menu.addItem(words)
         menu.addItem(.separator())
@@ -568,20 +585,29 @@ final class NowPlayingTrayView: NSView {
                 card.contentHidden = !expanded && card !== front
             }
         }
+        let turned = expanded != placedExpanded
+        placedExpanded = expanded
         if expanded { hideBehind() }
         guard animated, window != nil else {
             for (card, f, a) in frames { card.frame = f; card.alphaValue = a }
             hideBehind()
             return
         }
+        // An animator lays the tray out as it ends, and with it the main window, also for a value the card already
+        // has: the poll's read every 2 s moves no card. The opacity reads back as a Float's. An open or a fold
+        // animates every card, as before: a card whose frame still reads the old one may be on its way already.
+        let moves = frames.map { card, f, a in
+            (frame: turned || card.frame != f, alpha: turned || abs(card.alphaValue - a) > 0.001)
+        }
+        guard moves.contains(where: { $0.frame || $0.alpha }) else { return }
         NSAnimationContext.runAnimationGroup { ctx in
             let curve = expanded ? m.openCurve : m.closeCurve
             ctx.duration = expanded ? m.openDuration : m.closeDuration
             ctx.timingFunction = CAMediaTimingFunction(controlPoints: curve.0, curve.1, curve.2, curve.3)
             ctx.allowsImplicitAnimation = true
-            for (card, f, a) in frames {
-                card.animator().frame = f
-                card.animator().alphaValue = a
+            for ((card, f, a), move) in zip(frames, moves) {
+                if move.frame { card.animator().frame = f }
+                if move.alpha { card.animator().alphaValue = a }
             }
         } completionHandler: { [weak self] in
             if self?.expanded == false { hideBehind() }
@@ -590,6 +616,7 @@ final class NowPlayingTrayView: NSView {
 
     override func layout() {
         super.layout()
+        layouts += 1
         place(animated: false)
     }
 
@@ -682,7 +709,7 @@ final class NowPlayingTrayView: NSView {
     }
 }
 
-struct NowPlayingCardModel: Equatable {
+struct NowPlayingCardModel: NowPlayingIslandModel {
     var title: String
     var icon: NSImage?
     var playing: Bool

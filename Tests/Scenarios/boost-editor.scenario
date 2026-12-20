@@ -40,7 +40,7 @@ cra://debug?urlFieldHover=1
 cra://debug?urlFieldPress=siteControls
 expect-log url field press siteControls: pressed true, site control center shown
 cra://debug?siteControlsRead=1
-expect-log site controls: actions=Share\|New Boost\|Capture this page\|Capture the full page boosts=My Boost, Enabled$
+expect-log site controls: actions=Share\|New Boost\|Capture a portion of this page ⇧⌘2\|Capture the full page boosts=My Boost, Enabled$
 cra://debug?siteControlsPress=My Boost, Enabled
 expect-log site controls pressed My Boost, Enabled
 wait 1
