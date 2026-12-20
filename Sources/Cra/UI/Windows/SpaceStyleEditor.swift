@@ -50,6 +50,7 @@ struct SpaceStyleEditor: View {
     /// Arc's card follows its appearance, which the sun and moon set: here the pad's Light or Dark (#455).
     private var lightCard: Bool { SpaceTheme.isLight(pad.appearance, systemDark: SystemAppearance.shared.isDark) }
     @State private var swatchPage: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
@@ -60,22 +61,34 @@ struct SpaceStyleEditor: View {
                 .padding(.top, 9)
             HStack(spacing: 0) {
                 pageArrow("chevron.left", to: swatchPage - 1, label: "Move to previous preset page.")
-                HStack(spacing: 5.5) {
-                    let page = SpaceColorPresets.pages[swatchPage]
-                    ForEach(Array(page.swatches.enumerated()), id: \.offset) { i, colors in
-                        // Arc: a page-2 swatch is three colours on the analogous wheel, any other one
-                        // colour that + takes across the wheel (#632).
-                        Button { pad.key = colors; pad.wheel = page.wheel } label: {
-                            Circle()
-                                .fill(LinearGradient(colors: colors.map { Color(hex: $0) }, startPoint: .topLeading, endPoint: .bottomTrailing))
-                                .frame(width: 24, height: 24)
-                                .contentShape(Circle())
+                // Every page side by side, the row moved to the one shown: Arc slides it there (#2206).
+                HStack(spacing: SpaceColorPresets.swatchGap) {
+                    ForEach(SpaceColorPresets.pages.indices, id: \.self) { p in
+                        let page = SpaceColorPresets.pages[p]
+                        ForEach(Array(page.swatches.enumerated()), id: \.offset) { i, colors in
+                            // Arc: a page-2 swatch is three colours on the analogous wheel, any other one
+                            // colour that + takes across the wheel (#632).
+                            Button { pad.key = colors; pad.wheel = page.wheel } label: {
+                                Circle()
+                                    .fill(LinearGradient(colors: colors.map { Color(hex: $0) }, startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    // Arc's faint dark rim (#2206).
+                                    .overlay(Circle().strokeBorder(.black.opacity(SpaceColorPresets.rim.opacity), lineWidth: SpaceColorPresets.rim.width))
+                                    .frame(width: SpaceColorPresets.swatchSize, height: SpaceColorPresets.swatchSize)
+                                    .contentShape(Circle())
+                            }
+                            .buttonStyle(ColorPillButtonStyle())
+                            // Arc: "Set space color to Catalog color: … ColorPickerBrandN".
+                            .accessibilityLabel("Set space color to \(page.name(i))")
+                            // Only the page shown takes a click or is read out.
+                            .allowsHitTesting(p == swatchPage)
+                            .accessibilityHidden(p != swatchPage)
                         }
-                        .buttonStyle(ColorPillButtonStyle())
-                        // Arc: "Set space color to Catalog color: … ColorPickerBrandN".
-                        .accessibilityLabel("Set space color to \(page.name(i))")
                     }
                 }
+                .offset(x: SpaceColorPresets.pageOffset(swatchPage))
+                // One page wide; the mask reaches a little past it so a hovered swatch's 1.08 scale isn't cut.
+                .frame(width: SpaceColorPresets.pagePitch - SpaceColorPresets.swatchGap, alignment: .leading)
+                .mask(Rectangle().padding(-3))
                 pageArrow("chevron.right", to: swatchPage + 1, label: "Move to next preset page.")
             }
             .padding(.top, 16.75)
@@ -188,7 +201,8 @@ struct SpaceStyleEditor: View {
     private func pageArrow(_ symbol: String, to page: Int, label: String) -> some View {
         let ok = SpaceColorPresets.pages.indices.contains(page)
         return PageArrow(symbol: symbol, enabled: ok, label: label) {
-            swatchPage = page
+            // Arc slides the row there: a critically damped spring of about 0.2 s (#2206).
+            withAnimation(reduceMotion ? nil : .spring(response: SpaceColorPresets.pageSlideResponse, dampingFraction: 1)) { swatchPage = page }
             UserDefaults.standard.set(page, forKey: Self.pageKey)
         }
     }
