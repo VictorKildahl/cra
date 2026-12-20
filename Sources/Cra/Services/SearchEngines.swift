@@ -270,7 +270,8 @@ final class SearchEngines {
             setProfileDefault(engine.chromium, profilePath: path)
             defaults += 1
         }
-        CraLog.note("search engines: changed to \(engine.name) as \(engine.keyword); profiles with it as their default: \(defaults)")
+        // No "default: <n>" here: "default:" holds "fault:", which every scenario's reject-log fault: refuses.
+        CraLog.note("search engines: changed to \(engine.name) as \(engine.keyword); the default in \(defaults) profile(s)")
         return nil
     }
 

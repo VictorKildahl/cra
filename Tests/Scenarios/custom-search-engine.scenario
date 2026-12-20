@@ -38,7 +38,7 @@ cra://dismiss
 
 # The pencil: a short keyword and a name. The new keyword takes Tab, Return loads the search, and the old one is gone.
 cra://debug?customSearchEngine=edit&keyword=127.0.0.1&name=Fixture&newKeyword=fx
-expect-log search engines: changed to Fixture as fx; profiles with it as their default: 0
+expect-log search engines: changed to Fixture as fx; the default in 0 profile\(s\)
 cra://commandbar?query=fx
 wait 1
 cra://debug?commandBarScope=enter
@@ -67,7 +67,7 @@ expect-log Cra suggest cra relaunched .*search=http://127\.0\.0\.1:[0-9]+/page\.
 
 # A change with the pencil reaches the default, which Chromium holds as its own copy of the engine (same GUID).
 cra://debug?customSearchEngine=edit&keyword=fx&newKeyword=fix
-expect-log search engines: changed to Fixture as fix; profiles with it as their default: 1
+expect-log search engines: changed to Fixture as fix; the default in 1 profile\(s\)
 wait 1
 cra://debug?suggest=fix
 expect-log Cra suggest fix .*scope=Fixture
