@@ -9,7 +9,8 @@
 # The fixture's frame is at 200, 120 with a 6 px border and a padding of 10 px top and 14 px left, 520 × 332, and its
 # 300 × 100 link is at 30, 20 in the frame's page: on the page at 200 + 6 + 14 + 30 = 250, 120 + 6 + 10 + 20 = 156, which
 # a frame's start without its border or padding, or no start at all, would not give. For a page 715 to 1571 pt wide and
-# 624 to 1004 pt tall (the 1200 × 800 window's is in that), x=0.35 y=0.25 is on the link, and only through the frame's
+# 617 to 1004 pt tall (the 1200 × 800 window's is in that, 617 on a CI runner's WebKit view), x=0.35 y=0.254 is on the
+# link (156 to 255 pt down), and only through the frame's
 # start: without it the point is below the link in the frame's page; x=0.35 y=0.45 is on the frame, below the link.
 budget rss=1200 stalls50=40
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
@@ -24,7 +25,7 @@ cra://debug?cdp=Runtime.evaluate&params={"expression":"'engine '.concat('userAge
 expect-log Cra cdp Runtime.evaluate .*"value":"engine webkit"
 # Read once the frame's link is laid out: on a busy Mac the frame's page comes in after the top page has loaded.
 until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"'linkw'+document.querySelector('iframe')?.contentDocument?.querySelector('a')?.offsetWidth"} "value":"linkw300"
-cra://debug?peekFrom=webkit-frame&x=0.35&y=0.25&place=1
+cra://debug?peekFrom=webkit-frame&x=0.35&y=0.254&place=1
 expect-log peek from webkit-frame: link 300×100 at 250,156$
 expect-log peek: from a link at [0-9]+,[0-9]+ 300×100$
 # On the frame, off its link: the frame itself is no link.
@@ -46,7 +47,7 @@ cra://debug?cdp=Runtime.evaluate&params={"expression":"'engine '.concat('userAge
 expect-log Cra cdp Runtime.evaluate .*"value":"engine chromium"
 # Read once the frame's link is laid out: on a busy Mac the frame's page comes in after the top page has loaded.
 until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"'linkw'+document.querySelector('iframe')?.contentDocument?.querySelector('a')?.offsetWidth"} "value":"linkw300"
-cra://debug?peekFrom=chromium-frame&x=0.35&y=0.25&place=1
+cra://debug?peekFrom=chromium-frame&x=0.35&y=0.254&place=1
 expect-log peek from chromium-frame: link 300×100 at 250,156$
 
 # Chromium's engine, a frame of another origin: the click's square.
