@@ -411,6 +411,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         PageHostWindows.install()
         // A click on a page while another app is in front only brings Cra forward, as in Arc (#947).
         PageFirstClickPatch.install()
+        // macOS's one-time-code AutoFill bubble lands at the page's field, beside the sidebar (#2219).
+        OneTimeCodeAutoFillAnchor.install()
         // A link from a site installed as an app (#470) leaves it as one from any other app does (Air Traffic Control).
         InstalledApps.store = { [weak self] in self?.store }
         InstalledApps.installLinkHandler(settings: { [weak self] in self?.store.settings ?? AppSettings() }) { [weak self] url in
