@@ -1,8 +1,15 @@
 // Chromium loads this code from the signed app. The native host sends only
 // the selected rule snapshot and never receives browsing URLs.
 let port;
+let resetIdle;
 let updates = Promise.resolve();
 let sentinelNeeded = false;
+let hasHeaderRules = false;
+let probeHoldUntil = 0;
+
+const IDLE_DISCONNECT_MS = 5000;
+const PROBE_GRACE_MS = 10000;
+const SYNC_COMMAND = 'cra-filter-sync';
 
 // Install the recovery handler only for selections that block this SDK across sites.
 // Exact host exclusions mirror the top-level pause for the network filters.
@@ -93,7 +100,8 @@ async function applySnapshot(snapshot) {
     ]);
     // Keep runtime browser_headers session rules (id >= HEADER_RULE_ID_START) untouched.
     const existingExceptions = session.filter(rule => rule.id < HEADER_RULE_ID_START);
-    const needSentinel = sentinelNeeded || session.some(rule => rule.id >= HEADER_RULE_ID_START);
+    hasHeaderRules = session.some(rule => rule.id >= HEADER_RULE_ID_START);
+    const needSentinel = sentinelNeeded || hasHeaderRules;
     const nextDynamic = rules.length || !needSentinel ? rules : [SESSION_SENTINEL_RULE];
     const loader = loaderSettings(snapshot);
     // Invalidate before changing anything. After an interrupted service worker
@@ -160,7 +168,8 @@ async function applyHeaderRules(headerRules, keepSentinel = false) {
     if (existingHeaders.length || headerRules.length) {
         await dnr.updateSessionRules(replacement(existingHeaders, headerRules));
     }
-    sentinelNeeded = Boolean(keepSentinel || headerRules.length);
+    hasHeaderRules = headerRules.length > 0;
+    sentinelNeeded = Boolean(keepSentinel || hasHeaderRules);
     const hasSentinel = dynamic.some(rule => rule.id === SESSION_SENTINEL_ID);
     const hasBlockRules = dynamic.some(rule => rule.id !== SESSION_SENTINEL_ID);
     if (sentinelNeeded && !hasBlockRules && !hasSentinel) {
@@ -171,7 +180,10 @@ async function applyHeaderRules(headerRules, keepSentinel = false) {
 }
 
 function connect() {
-    if (port) return;
+    if (port) {
+        if (resetIdle) resetIdle();
+        return;
+    }
     const connection = chrome.runtime.connectNative('dk.kildahl.cra.filters');
     port = connection;
     let revision;
@@ -180,28 +192,71 @@ function connect() {
     let headerRevision;
     let headerDecoder;
     let headerParts;
+    let idleTimer;
+    let intentionalDisconnect = false;
+    let inFlight = 0;
+
+    function clearIdle() {
+        if (idleTimer && typeof clearTimeout === 'function') {
+            clearTimeout(idleTimer);
+        }
+        idleTimer = undefined;
+    }
+
+    // Release the native port once idle so Chromium can suspend the MV3 service worker
+    // while DNR rules stay active in C++. Keep it open while browser_headers is active.
+    function scheduleIdleDisconnect(delay = IDLE_DISCONNECT_MS) {
+        clearIdle();
+        if (typeof setTimeout !== 'function') return;
+        if (port !== connection || inFlight > 0 || sentinelNeeded || hasHeaderRules) return;
+        const wait = Math.max(delay, probeHoldUntil - Date.now());
+        idleTimer = setTimeout(() => {
+            idleTimer = undefined;
+            if (port !== connection || inFlight > 0 || sentinelNeeded || hasHeaderRules) return;
+            const remaining = probeHoldUntil - Date.now();
+            if (remaining > 0) {
+                scheduleIdleDisconnect(remaining);
+                return;
+            }
+            intentionalDisconnect = true;
+            port = undefined;
+            if (typeof connection.disconnect === 'function') connection.disconnect();
+        }, wait);
+    }
+    resetIdle = () => {
+        if (port === connection) scheduleIdleDisconnect();
+    };
 
     function enqueue(id, task) {
         const current = () => port === connection && revision === id;
+        inFlight++;
         updates = updates.then(async () => {
             if (current()) await task(current);
         }).catch(error => {
             console.error('Cra network filters:', error.message);
             if (current()) connection.postMessage({ failed: id });
+        }).finally(() => {
+            inFlight--;
+            scheduleIdleDisconnect();
         });
     }
 
     function enqueueHeaders(id, task) {
         const current = () => port === connection && headerRevision === id;
+        inFlight++;
         updates = updates.then(async () => {
             if (current()) await task(current);
         }).catch(error => {
             console.error('Cra header rules:', error.message);
             if (current()) connection.postMessage({ headerFailed: id, error: String(error && error.message || error).slice(0, 200) });
+        }).finally(() => {
+            inFlight--;
+            scheduleIdleDisconnect();
         });
     }
 
     connection.onMessage.addListener(message => {
+        clearIdle();
         if (message.revision) {
             revision = message.revision;
             decoder = new TextDecoder();
@@ -251,15 +306,27 @@ function connect() {
         }
     });
     connection.onDisconnect.addListener(() => {
+        clearIdle();
         void chrome.runtime.lastError;
-        if (port === connection) port = undefined;
-        chrome.alarms.create('reconnect', { delayInMinutes: 0.5 });
+        if (port === connection) {
+            port = undefined;
+            resetIdle = undefined;
+        }
+        if (!intentionalDisconnect) {
+            chrome.alarms.create('reconnect', { delayInMinutes: 0.5 });
+        }
     });
 }
 if (chrome.commands && chrome.commands.onCommand) {
     chrome.commands.onCommand.addListener((command, tab) => {
-        if (typeof command !== 'string' || !command.startsWith('cra-tab-probe:')) return;
+        if (typeof command !== 'string') return;
+        if (command === SYNC_COMMAND) {
+            connect();
+            return;
+        }
+        if (!command.startsWith('cra-tab-probe:')) return;
         const tabId = tab && typeof tab.id === 'number' ? tab.id : -1;
+        probeHoldUntil = Date.now() + PROBE_GRACE_MS;
         connect();
         if (port) {
             try { port.postMessage({ tabProbe: command, tabId }); } catch (_) {}

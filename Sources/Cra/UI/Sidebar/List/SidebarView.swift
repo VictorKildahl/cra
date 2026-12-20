@@ -151,11 +151,8 @@ final class SidebarView: NSView {
     /// How far left of its page the shown space's column stands, for a scenario's reading.
     var debugSpaceColumnShift: CGFloat { pager.debugShift }
     var debugSpaceColumns: String { pager.debugColumnReadout }
-    /// The "+" as it rests for what it was last asked to show, for a scenario's reading.
-    var debugNewSpacePlus: String {
-        newSpacePlus.settleNow()
-        return newSpacePlus.debugLine
-    }
+    var debugNewSpacePlus: String { newSpacePlus.debugLine }
+    func finishNewSpacePull() { newSpacePlus.finishForCreation() }
     private var libraryHost: LibraryView?
     /// Scenarios (#649): the Library's first download row hovered, its ••• and menu.
     var debugLibraryDownloadMore: String { libraryHost?.debugDownloadMore() ?? "no library" }
@@ -248,7 +245,12 @@ final class SidebarView: NSView {
             guard let self else { return }
             // Arc's disc takes the app's appearance, not the space's (NewSpaceSwipe.look).
             self.newSpacePlus.isDark = SystemAppearance.shared.isDark
-            self.newSpacePlus.show(overscroll: self.ui.newSpacePull)
+            let pull = self.ui.newSpacePull
+            if pull == 0, !self.ui.spaceSwipeTracking {
+                self.newSpacePlus.settle { [weak pager = self.pager] in pager?.newSpaceReleaseOffset ?? 0 }
+            } else {
+                self.newSpacePlus.show(overscroll: pull)
+            }
         }
         player.onCountChange = { [weak self] in self?.needsLayout = true }
         ui.observeLibraryReveal { [weak self] in self?.applyLibraryReveal() }
@@ -1132,6 +1134,7 @@ final class SidebarTopBarView: NSView {
         let toggle = narrowWidth
             ? button("toggleS", symbol: store.settings.sidebarSide.toggleSymbol, help: help, size: 28, height: 28, iconSize: 15.5, weight: toggleWeight, active: active) { [weak self] in self?.actions.toggleSidebar() }
             : button("toggle", symbol: store.settings.sidebarSide.toggleSymbol, help: help, size: 32, height: 32, iconSize: 15.5, weight: toggleWeight, active: active) { [weak self] in self?.actions.toggleSidebar() }
+        toggle.scalesOnPress = true
         var shown = narrow ? [] : [toggle]
         if narrow {
             shown.append(button("nback", symbol: "arrow.left", help: "Go Back (⌘[)", size: 28, height: 28, iconSize: navIconSize(narrow: true), weight: narrowNavWeight, active: active, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
@@ -2396,13 +2399,13 @@ final class SpaceDockView: NSView {
         let canSplit = selected.map { store.paneTabIDs(for: $0).count < store.splitPaneLimit } ?? false
         // On Open folders on cards New Group, an empty group at the top of Today, with no folder glyph, as no group shows one.
         let cards = store.settings.folderCards
-        let entries: [(String, String, String, Bool)] = [
-            ("newSpace", "New Space", "plus.rectangle.on.rectangle", true),
-            ("newFolder", TabGroupEdits.commandName("newFolder", name: "New Folder", cards: cards), cards ? "rectangle.stack" : "folder", true),
-            ("newEasel", "New Easel", "scribble", true),
-            ("newBoost", "New Boost", "paintbrush.pointed", canBoost),
-            ("addSplitView", "New Split", "rectangle.split.2x1", canSplit),
-            ("newTab", "New Tab", "plus.rectangle", true),
+        let entries: [(String, String, SidebarCreationSymbol, Bool)] = [
+            ("newSpace", "New Space", .space, true),
+            ("newFolder", TabGroupEdits.commandName("newFolder", name: "New Folder", cards: cards), cards ? .group : .folder, true),
+            ("newEasel", "New Easel", .easel, true),
+            ("newBoost", "New Boost", .boost, canBoost),
+            ("addSplitView", "New Split", .split, canSplit),
+            ("newTab", "New Tab", .tab, true),
         ]
         let items = entries.map { id, title, symbol, enabled in
             SidebarCreationMenuItem(title: title, symbol: symbol, shortcut: KeyBindingRegistry.shared.action(id)?.primary?.display ?? "",
@@ -2877,7 +2880,6 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         super.init(frame: .zero)
         wantsLayer = true
         roundSidebarButton(layer)
-        // The hover fill, on its own layer so a press shrinks it (#1750).
         pressFill = SidebarPressFill(in: self)
         emojiHolder.wantsLayer = true
         emojiHolder.layerUsesCoreImageFilters = true
@@ -2949,8 +2951,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         refreshInk(fade: fade)
         // Arc fills a hovered cell only when the dock has room; a squeezed one shows the icon instead.
         refreshFill(pressed || (hovered && !squeezed), fade: fade)
-        // Held, the fill shrinks as Arc's does (#1750).
-        pressFill.press(pressed && !squeezed, animated: window != nil)
+        pressFill.press(pressed && !squeezed, animated: window != nil, scaling: layer)
     }
 
     func setSwipeInk(_ ink: CGFloat?, settleVelocity: Double? = nil) {

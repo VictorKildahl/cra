@@ -330,13 +330,13 @@ final class PaneToolbarView: NSView {
         urlButton.action()
         return debugAddressState
     }
-    /// "editing <text>, wide" while the address is edited in place (wide: the field takes the bar's
-    /// middle, not the host's width), "not editing", or "hidden" with no address on the bar.
+    /// "editing <text>, wide" while the address is edited in place (wide: the field is wider than the host, to show the
+    /// whole URL), "not editing", or "hidden" with no address on the bar.
     var debugAddressState: String {
         guard !urlButton.isHidden else { return "hidden" }
         layoutSubtreeIfNeeded()
         guard let text = urlButton.editingText else { return "not editing" }
-        return "editing \(text), " + (urlButton.frame.width >= bounds.width / 2 ? "wide" : "narrow")
+        return "editing \(text), " + (urlButton.frame.width > urlButton.idealWidth ? "wide" : "narrow")
     }
     /// Scenarios (#1357): the address's centre against the bar's, "centre <offset> of <bar width>",
     /// offset in points (0 when the address sits on the bar's middle).
@@ -813,16 +813,13 @@ final class PaneToolbarView: NSView {
         let a = leftEnd + (left.isEmpty ? 0 : 6), b = rightStart - (right.isEmpty ? 0 : 6)
         wideAddressStart = a + 8
         switch m.kind {
-        case .normal where urlButton.isEditing:
-            // Edited in place: the field takes the room between the groups, as the developer bar's does.
-            urlButton.frame = NSRect(x: a + 8, y: (h - 28) / 2, width: max(0, b - a - 16), height: 28)
         case .normal:
-            // Arc centres the address on the bar, not between the button groups, and moves it only as
-            // far as it must to keep Spacer(min 8) plus the HStack's 6 pt clear of either group (#1357).
-            let room = max(0, b - a - 2 * (8 + 6))
-            let uw = min(urlButton.idealWidth, room)
-            let ux = ToolbarAddressPlacement.x(width: uw, barWidth: bounds.width, leftEnd: a, rightStart: b, gap: 8 + 6)
-            urlButton.frame = NSRect(x: ux, y: (h - 28) / 2, width: uw, height: 28)
+            // Arc centres the address on the bar, not between the button groups, and moves it only as far as it must to
+            // keep clear of either group (#1357). Edited in place it widens about the middle to show the whole URL, so
+            // the text you clicked stays where it was instead of jumping to the bar's left end.
+            let f = ToolbarAddressPlacement.frame(shown: urlButton.idealWidth, full: urlButton.editingWidth, editing: urlButton.isEditing,
+                                                  barWidth: bounds.width, leftEnd: a, rightStart: b)
+            urlButton.frame = NSRect(x: f.x, y: (h - 28) / 2, width: f.width, height: 28)
         case .developer:
             // Arc's address field (contentPanelTextField) runs from its 8 pt lead to 7 pt before
             // Copy Link (Arc 1.170, #88); it has no hover, so only clicks and long URLs see its width.
@@ -1391,6 +1388,12 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         let text = label.attributedStringValue.size().width
         let start = Self.textStart - (withCopy ? 0 : Self.pillStart)
         return ceil(split ? start + text + Self.pillPad : 10 + iconWidth + 7 + text + 10)
+    }
+
+    /// As wide as the field an edit in place opens: the whole URL, as `beginEditing` puts it in, and room for the caret.
+    var editingWidth: CGFloat {
+        let full = NSAttributedString(string: IDNDisplay.url(url), attributes: [.font: NSFont.systemFont(ofSize: 13)]).size().width
+        return idealWidth + ceil(max(0, full - label.attributedStringValue.size().width)) + 4
     }
 
     /// The glyph's own width, as SwiftUI lays an Image out; developer mode boxes it at 14 pt.

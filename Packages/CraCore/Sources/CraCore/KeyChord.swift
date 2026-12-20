@@ -65,6 +65,12 @@ public struct KeyChord: Codable, Hashable {
         18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8", 25: "9", 29: "0",
     ]
 
+    /// Where each Latin letter sits on an ANSI (QWERTY) keyboard: virtual key codes are places, not characters.
+    static let letterKeyCode: [String: UInt16] = [
+        "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12, "w": 13,
+        "e": 14, "r": 15, "y": 16, "t": 17, "o": 31, "u": 32, "i": 34, "p": 35, "l": 37, "j": 38, "k": 40, "n": 45, "m": 46,
+    ]
+
     static let unshift: [String: String] = [
         "\u{19}": tab, "\u{7F}": delete, "{": "[", "}": "]", "<": ",", ">": ".", "?": "/", "+": "=", "_": "-",
         "~": "`", ":": ";", "\"": "'", "|": "\\",
@@ -89,6 +95,9 @@ public struct KeyChord: Codable, Hashable {
         // Turkish Q types "-" on the ANSI "=" key, and "=" itself as ⇧0: matching "=" by place
         // turned ⌘- into Zoom In (GitHub #212).
         if let code = Self.ansiKeyCode[key], press.keyCode == code, !typable(key) { return .position }
+        // Hebrew, Russian, Greek and Arabic type their own letters on the letter keys; their ⌘ layer is QWERTY, and
+        // the menu bar, Arc and Chrome take a letter's shortcut from the key in its QWERTY place (GitHub #2135).
+        if let code = Self.letterKeyCode[key], press.keyCode == code, !typable(key) { return .position }
         // ⇧ on the digit row types "!", "@", "\"" and so on, which differ by layout: a chord of
         // ⇧ and a digit (Arc's ⌃⇧1, Switch to Split View 1) takes the key in that digit's place.
         if keys.contains(.shift), Self.digitKeyCode[press.keyCode] == key { return .position }

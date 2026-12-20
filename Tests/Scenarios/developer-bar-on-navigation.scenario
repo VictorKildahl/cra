@@ -1,0 +1,21 @@
+# promise: #2142
+# With the toolbar hidden, a link in the same tab onto a Developer Mode site shows Arc's developer bar at once, and a
+# link off it takes the bar away, with no tab switch (giladgd's steps; localhost is in Developer Mode by default,
+# 127.0.0.1 not in these runs). Before, the window laid the bar out only at the next tab switch.
+env CRA_WEBKIT_HOSTS=nothing.invalid
+budget rss=600 stalls50=8
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=plain
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?barsShown=plain
+expect-log bars shown plain: 0 height=
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href=location.href.replace('127.0.0.1','localhost').replace('n=plain','n=dev');'going'"}
+expect-log loaded localhost
+wait 2
+cra://debug?barsShown=onto
+expect-log bars shown onto: 1 height=40$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href=location.href.replace('localhost','127.0.0.1').replace('n=dev','n=back');'going'"}
+wait 2
+cra://debug?barsShown=off
+expect-log bars shown off: 0 height=

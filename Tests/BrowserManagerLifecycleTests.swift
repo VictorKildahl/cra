@@ -490,6 +490,7 @@ enum BrowserManagerLifecycleTests {
         optionShiftClickInGroupCase()
         linkRouteCase()
         backgroundPageStartsHiddenCase()
+        heldSparesCase()
         pageHistoryCase()
         await permissionWaitsForItsTabCase()
         permissionPopoverStepsAsideCase()
@@ -1594,6 +1595,29 @@ enum BrowserManagerLifecycleTests {
         expect(store.spaceID(ofItem: linked) == personal && store.spaceID(ofItem: source) == pro,
                "so does a tab a link opens with the routed site's address")
         manager.closeAll()
+    }
+
+    /// Filter changes wake every profile's sleeping filter worker through the pages Cra holds,
+    /// spares included (#2145): a spare made ahead is listed as held, and one a tab took isn't.
+    @MainActor
+    private static func heldSparesCase() {
+        SparePages.shared.dropAll()
+        let clock = ManualScheduler()
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        let source = store.createTab(url: "https://example.test/source").id
+        manager.show(source, focus: false)
+        let page = manager.runtime(for: source)!.browser
+        manager.browser(page, requestsNewTabWithURL: "https://example.test/behind", inBackground: true)
+        clock.advance(by: SparePage.refillDelay)
+        let held = SparePages.shared.allSpares
+        expect(held.count == 1 && held.first?.isClosed == false, "the spare made ahead is among the pages a filter change can wake")
+        let spare = SparePages.shared.take(profilePath: nil)
+        expect(spare.map { taken in !SparePages.shared.allSpares.contains { $0 === taken } } == true,
+               "a spare a tab took is no longer listed as held")
+        spare?.close()
+        manager.closeAll()
+        SparePages.shared.dropAll()
     }
 
     // promise: #552

@@ -796,4 +796,32 @@ struct MCPProtocolTests {
         let snapshotQueryDesc = try #require(try properties("page_snapshot")["query"]?["description"] as? String)
         #expect(snapshotQueryDesc.contains("name") && snapshotQueryDesc.contains("role"))
     }
+
+    @Test func toolsListWireSizeStaysWithinBudget() throws {
+        // Match MCPSession.swift wire serialization (compact JSON, sorted keys).
+        let fullResponse = MCPProtocol.result(id: 1, value: ["tools": MCPProtocol.tools])
+        let fullData = try JSONSerialization.data(withJSONObject: fullResponse, options: [.sortedKeys])
+        let disabled = MCPSettings(allowsScripts: false, allowsHistory: false).disabledTools
+        let defaultTools = MCPProtocol.tools.filter { !disabled.contains($0["name"] as? String ?? "") }
+        let defaultResponse = MCPProtocol.result(id: 1, value: ["tools": defaultTools])
+        let defaultData = try JSONSerialization.data(withJSONObject: defaultResponse, options: [.sortedKeys])
+
+        #expect(MCPProtocol.tools.count == 39)
+        #expect(defaultTools.count == 35)
+        #expect(fullData.count <= 34_000, "tools/list full wire size \(fullData.count) B exceeds 34,000 B budget")
+        #expect(defaultData.count <= 30_000, "tools/list default wire size \(defaultData.count) B exceeds 30,000 B budget")
+
+        for tool in MCPProtocol.tools {
+            let name = try #require(tool["name"] as? String)
+            let desc = try #require(tool["description"] as? String)
+            #expect(!desc.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "\(name) description is empty")
+            let schema = try #require(tool["inputSchema"] as? [String: Any])
+            let props = try #require(schema["properties"] as? [String: [String: Any]])
+            for (propName, propSchema) in props {
+                if let propDesc = propSchema["description"] as? String {
+                    #expect(!propDesc.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "\(name).\(propName) description is empty")
+                }
+            }
+        }
+    }
 }

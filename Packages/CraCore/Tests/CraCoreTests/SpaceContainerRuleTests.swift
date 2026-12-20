@@ -2,7 +2,8 @@ import CraCore
 import Foundation
 import Testing
 
-/// Each space uses a profile or containers, never both (Discussion #1749, way 3, Victor 16 Dec 2026).
+/// Containers per space (Discussion #1749); since #2012 (Victor 19 Dec 2026) each profile has its own, where way 3 (16 Dec)
+/// gave containers to spaces on Default only.
 struct SpaceContainerRuleTests {
     let profile = UUID()
     let work = UUID()
@@ -10,19 +11,18 @@ struct SpaceContainerRuleTests {
     @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1749"))
     func onlySpacesOnDefaultOfferContainers() {
         #expect(SpaceContainerRule.offers(spaceProfile: nil, incognito: false))
-        // A space on a profile shows none, as in Arc.
-        #expect(!SpaceContainerRule.offers(spaceProfile: profile, incognito: false))
+        // Since #2012 a space on a profile offers its profile's containers too.
+        #expect(SpaceContainerRule.offers(spaceProfile: profile, incognito: false))
         // Incognito keeps its own off-the-record profile, whatever its space names.
         #expect(!SpaceContainerRule.offers(spaceProfile: nil, incognito: true))
     }
 
     /// Macstein23 on Discord, 18 Dec 2026: in a space on a profile the menu showed no Move to Container, so containers
-    /// looked broken there. The row stays, dimmed, with why under it.
+    /// looked broken there. Since #2012 the row is there, with the profile's containers and New Container.
     @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1749"))
     func aProfileSpaceDimsMoveToContainerAndSaysWhy() {
         #expect(SpaceContainerRule.menuRow(spaceProfile: nil, incognito: false) == .offered)
-        #expect(SpaceContainerRule.menuRow(spaceProfile: profile, incognito: false)
-                == .dimmed(reason: "Only in spaces on the Default profile"))
+        #expect(SpaceContainerRule.menuRow(spaceProfile: profile, incognito: false) == .offered)
         // Incognito has no containers to point to: no row.
         #expect(SpaceContainerRule.menuRow(spaceProfile: nil, incognito: true) == .hidden)
         #expect(SpaceContainerRule.menuRow(spaceProfile: profile, incognito: true) == .hidden)
@@ -64,26 +64,26 @@ struct SpaceContainerRuleTests {
 
     @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1749"))
     func aProfileSpaceWithContainerTabsAsksOnce() {
-        #expect(SpaceContainerRule.asks(spaceProfile: profile, incognito: false, containerTabs: 2, asked: false))
+        // Tabs in another profile's containers (Default's, from 1.0, in a space on a profile) ask (#2012).
+        #expect(SpaceContainerRule.asks(incognito: false, otherProfileTabs: 2, asked: false))
         // Asked already this session (the sheet was closed unanswered): not again until the next launch.
-        #expect(!SpaceContainerRule.asks(spaceProfile: profile, incognito: false, containerTabs: 2, asked: true))
-        // Answered: no container tabs are left, so it never comes back.
-        #expect(!SpaceContainerRule.asks(spaceProfile: profile, incognito: false, containerTabs: 0, asked: false))
-        // A Default space keeps its containers without a word; incognito has none.
-        #expect(!SpaceContainerRule.asks(spaceProfile: nil, incognito: false, containerTabs: 3, asked: false))
-        #expect(!SpaceContainerRule.asks(spaceProfile: profile, incognito: true, containerTabs: 3, asked: false))
+        #expect(!SpaceContainerRule.asks(incognito: false, otherProfileTabs: 2, asked: true))
+        // Answered: no such tabs are left, so it never comes back; a space's own profile's containers ask nothing.
+        #expect(!SpaceContainerRule.asks(incognito: false, otherProfileTabs: 0, asked: false))
+        // Incognito has none.
+        #expect(!SpaceContainerRule.asks(incognito: true, otherProfileTabs: 3, asked: false))
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1749"))
     func theQuestionNamesBothWays() {
-        let q = SpaceContainerRule.question(space: "Work", profile: "Acme", tabs: 2, target: "Home")
-        #expect(q.title == "Containers Work in Spaces on Default")
+        let q = SpaceContainerRule.question(space: "Work", profile: "Acme", containerProfile: "Default", tabs: 2, target: "Home")
+        #expect(q.title == "Containers Belong to a Profile")
         #expect(q.move == "Move to a space on Default")
         #expect(q.keep == "Keep in Work")
-        #expect(q.message == "2 tabs in “Work” are in containers, but “Work” uses the Acme profile. Move them to “Home”, a space "
+        #expect(q.message == "2 tabs in “Work” are in containers of Default, but “Work” uses the Acme profile. Move them to “Home”, a space "
             + "on Default, to keep their containers and sign-ins, or keep them here: they leave their containers and load again with Acme’s sign-ins.")
-        let one = SpaceContainerRule.question(space: "Work", profile: "Acme", tabs: 1, target: nil)
-        #expect(one.message == "1 tab in “Work” is in a container, but “Work” uses the Acme profile. Move it to a new space on Default "
+        let one = SpaceContainerRule.question(space: "Work", profile: "Acme", containerProfile: "Default", tabs: 1, target: nil)
+        #expect(one.message == "1 tab in “Work” is in a container of Default, but “Work” uses the Acme profile. Move it to a new space on Default "
             + "to keep its container and sign-ins, or keep it here: it leaves its container and loads again with Acme’s sign-ins.")
     }
 
@@ -144,7 +144,8 @@ struct SpaceContainerRuleTests {
         #expect(SpaceContainerRule.menuRow(spaceProfile: nil, incognito: true, enabled: false, inContainer: true) == .hidden)
         // On, as since 1.0, nothing changes.
         #expect(SpaceContainerRule.menuRow(spaceProfile: nil, incognito: false) == .offered)
-        #expect(SpaceContainerRule.menuRow(spaceProfile: profile, incognito: false) == .dimmed(reason: SpaceContainerRule.profileSpaceReason))
+        // A space on a profile offers its profile's containers since #2012 (Victor 19 Dec 2026), no longer a dimmed row.
+        #expect(SpaceContainerRule.menuRow(spaceProfile: profile, incognito: false) == .offered)
         let containers = TabContainer.starters()
         let first = containers[0].id
         #expect(SpaceContainerRule.defaultContainer(first, spaceProfile: nil, incognito: false, in: containers) == first)
@@ -160,5 +161,56 @@ struct SpaceContainerRuleTests {
         off.tabContainersEnabled = false
         let back = try JSONDecoder().decode(AppSettings.self, from: try JSONEncoder().encode(off))
         #expect(!back.tabContainersEnabled)
+    }
+}
+
+/// Each profile has its own containers (GitHub #2012, hightechdad23, Victor 19 Dec 2026).
+struct ProfileContainerTests {
+    let acme = UUID()
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2012"))
+    func aSpaceListsItsProfilesContainers() {
+        let client = TabContainer(name: "Client", color: .purple, profileID: acme)
+        let all = TabContainer.starters() + [client]
+        #expect(SpaceContainerRule.containers(forProfile: nil, in: all).map(\.name) == ["Personal", "Work", "Banking", "Shopping"])
+        #expect(SpaceContainerRule.containers(forProfile: acme, in: all) == [client])
+        #expect(SpaceContainerRule.containers(forProfile: UUID(), in: all).isEmpty)
+        // A space on Acme may make Client its default, not Default's Work; a Default space the other way round.
+        let work = all[1].id
+        #expect(SpaceContainerRule.defaultContainer(client.id, spaceProfile: acme, incognito: false, in: all) == client.id)
+        #expect(SpaceContainerRule.defaultContainer(work, spaceProfile: acme, incognito: false, in: all) == nil)
+        #expect(SpaceContainerRule.defaultContainer(client.id, spaceProfile: nil, incognito: false, in: all) == nil)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2012"))
+    func aTabKeepsAContainerOnlyInItsProfilesSpaces() {
+        let client = UUID()
+        #expect(SpaceContainerRule.kept(client, spaceProfile: acme, containerProfile: acme) == client)
+        #expect(SpaceContainerRule.kept(client, spaceProfile: nil, containerProfile: acme) == nil)
+        #expect(SpaceContainerRule.arrival(container: client, spaceProfile: acme, routed: false, containerProfile: acme) == .keeps)
+        #expect(SpaceContainerRule.arrival(container: client, spaceProfile: nil, routed: false, containerProfile: acme) == .asks)
+        #expect(SpaceContainerRule.arrival(container: client, spaceProfile: nil, routed: true, containerProfile: acme) == .takesProfile)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2012"))
+    func aContainerLinkLandsInASpaceOnItsProfile() {
+        let home = UUID(), side = UUID(), other = UUID()
+        let spaces: [(id: UUID, profile: UUID?)] = [(home, nil), (side, acme), (other, UUID())]
+        #expect(SpaceContainerRule.spaceForContainerTab(focused: home, spaces: spaces, containerProfile: acme) == side)
+        #expect(SpaceContainerRule.spaceForContainerTab(focused: side, spaces: spaces, containerProfile: acme) == side)
+        #expect(SpaceContainerRule.spaceForContainerTab(focused: side, spaces: spaces, containerProfile: nil) == home)
+        #expect(SpaceContainerRule.spaceForContainerTab(focused: home, spaces: [(home, nil)], containerProfile: acme) == nil)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2012"))
+    func aContainersProfileIsKeptAndAnOlderFileReadsAsDefaults() throws {
+        let client = TabContainer(name: "Client", color: .purple, profileID: acme)
+        let back = try JSONDecoder().decode(TabContainer.self, from: JSONEncoder().encode(client))
+        #expect(back.profileID == acme)
+        // Default's leaves the key out, so sidebar.json reads as older Cras wrote it.
+        let work = TabContainer.starters()[1]
+        #expect(!String(decoding: try JSONEncoder().encode(work), as: UTF8.self).contains("profileID"))
+        let old = try JSONDecoder().decode(TabContainer.self, from: Data(#"{"id":"C0A7A1E5-0000-4000-8000-000000000002","name":"Work","color":"orange"}"#.utf8))
+        #expect(old.profileID == nil)
     }
 }

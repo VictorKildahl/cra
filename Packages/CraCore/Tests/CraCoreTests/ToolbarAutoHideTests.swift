@@ -554,3 +554,30 @@ struct ToolbarKeyboardTests {
         #expect(!presses(" ", control: true))
     }
 }
+
+/// A tab's page moving to another site in the same tab changes the window's bar when one site is in Developer Mode and
+/// the other isn't: the developer bar shows or goes at once, not at the next tab switch (GitHub #2142).
+@Suite struct WindowBarOnNavigationTests {
+    static func settings(toolbar: Bool, autoHide: Bool = false) -> AppSettings {
+        var s = AppSettings()
+        s.showToolbar = toolbar
+        s.autoHideToolbar = autoHide
+        s.toggleDeveloperMode(url: "https://github.com/")
+        return s
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2142"), arguments: [
+        // toolbar hidden (Arc's default): the developer bar comes and goes with the site
+        (false, false, "https://example.com/", "https://github.com/cra", true),
+        (false, false, "https://github.com/cra", "https://example.com/", true),
+        (false, false, "https://github.com/a", "https://github.com/b", false),
+        (false, false, "https://example.com/", "https://example.org/", false),
+        // toolbar shown: the bar is there either way, so the window's layout stays
+        (true, false, "https://example.com/", "https://github.com/cra", false),
+        // a floating toolbar stops floating on a Developer Mode site
+        (true, true, "https://example.com/", "https://github.com/cra", true),
+    ])
+    func developerModeSiteChangesTheBar(toolbar: Bool, autoHide: Bool, from: String, to: String, changes: Bool) {
+        #expect(Self.settings(toolbar: toolbar, autoHide: autoHide).changesWindowBar(from: from, to: to) == changes)
+    }
+}

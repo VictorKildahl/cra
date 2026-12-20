@@ -6,6 +6,26 @@ public enum FolderSymbol: String, Codable, CaseIterable {
 }
 
 extension FolderSymbol {
+    /// Arc's `SymbolIconType` name in `StorableSidebar.json` (`data.list.customInfo.iconType.icon`).
+    public var arcIconName: String {
+        switch self {
+        case .bolt: return "flash"
+        case .asterisk: return "medical"
+        case .bell: return "notifications"
+        case .lightbulb: return "bulb"
+        case .chat: return "chatBubbleEllipses"
+        case .tools: return "construction"
+        case .circle: return "ellipse"
+        case .cutlery: return "restaurant"
+        case .music: return "musicalNote"
+        default: return rawValue
+        }
+    }
+
+    private static let byArcIconName: [String: FolderSymbol] = Dictionary(uniqueKeysWithValues: allCases.map { ($0.arcIconName, $0) })
+
+    public static func fromArcIcon(_ name: String) -> FolderSymbol? { byArcIconName[name] }
+
     /// The glyph's character in the Ionicons font both apps bundle (Arc's folder icons are Ionicons).
     public var ionicon: String {
         switch self {
