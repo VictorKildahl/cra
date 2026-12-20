@@ -970,6 +970,8 @@ extension MainWindowController {
         agentGlow?.hide(why: "the window closes", tookOver: true)
         for pill in Array(agentPills.values) { pill.dismiss() }
         windowAgentPill.dismiss()
+        downloadWatchdog.tearDown()
+        DownloadHistory.shared.cancelBin(window: windowID)
         endOffScreenWait()
         dismissTransientUI()
         sidePanel.closeAll()
