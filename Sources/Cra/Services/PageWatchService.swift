@@ -43,6 +43,8 @@ final class PageWatchService {
 
     @ObservationIgnored private var ticking: ScheduledWork?
 
+    @ObservationIgnored private var started = false
+
     @ObservationIgnored private var check: Check?
 
     /// Check Now, in the order asked, ahead of whatever is due.
@@ -106,16 +108,27 @@ extension PageWatchService {
         Locale.preferredLanguages.first.flatMap { Locale(identifier: "en_US").localizedString(forLanguageCode: $0) } ?? "English"
     }
 
-    /// Starts the minute tick. The first check comes a tick after launch, not during it.
+    /// Starts the minute tick once a watch exists. The first check comes a tick after launch, not during it.
     func start() {
-        ticking?.cancel()
-        ticking = clock.every(Self.tickInterval) { [weak self] in self?.tick() }
+        started = true
+        updateTimer()
     }
 
     func stop() {
+        started = false
         ticking?.cancel()
         ticking = nil
         cancelAll()
+    }
+
+    private func updateTimer() {
+        if started && !watches.watches.isEmpty {
+            guard ticking == nil else { return }
+            ticking = clock.every(Self.tickInterval) { [weak self] in self?.tick() }
+        } else {
+            ticking?.cancel()
+            ticking = nil
+        }
     }
 
     /// Ends the running check without recording anything (the setting went off, Apple Intelligence went away): the
@@ -154,6 +167,7 @@ extension PageWatchService {
         case .success(let next):
             watches = next
             save()
+            updateTimer()
             CraLog.note("Notify Me: watching a page (\(watches.watches.count) watched, \(watch.watchesAnyChange ? "any change" : "\(watch.lookFor.count)-character sentence"), \(interval.rawValue))")
             watchAdded()
             tick()
@@ -168,6 +182,7 @@ extension PageWatchService {
         if check?.id == id { cancelAll() }
         watches = watches.removing(id: id)
         save()
+        updateTimer()
         CraLog.note("Notify Me: stopped watching a page (\(watches.watches.count) watched)")
         tick()
     }
