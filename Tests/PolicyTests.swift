@@ -389,11 +389,12 @@ enum PolicyTests {
         expect(FeatureFlags(parsing: "x=1&backdrop=material&y").backdrop == .material, "other keys around it are ignored")
         expect(FeatureFlags(parsing: "backdrop=glass").backdrop == .layer && FeatureFlags(parsing: "backdrop").backdrop == .layer,
                "an unknown value or a bare key keeps the default")
-        expect(FeatureFlags(parsing: "backdrop=material").summary == "backdrop=material sidebarSlide=live sidebar=panels", "the log line names the paths")
+        expect(FeatureFlags(parsing: "backdrop=material").summary == "backdrop=material sidebarSlide=held sidebar=panels", "the log line names the paths")
         // #613: ⌘S resizes the page as the sidebar slides, as Arc does; frozen keeps #317's page sized up front.
-        expect(FeatureFlags(parsing: "").sidebarSlide == .live, "the sidebar's slide resizes the page live by default (Arc's)")
+        expect(FeatureFlags(parsing: "").sidebarSlide == .held, "the page keeps its size during the sidebar's slide by default")
+        expect(FeatureFlags(parsing: "sidebarSlide=live").sidebarSlide == .live, "CRA_FLAGS picks Arc's live slide")
         expect(FeatureFlags(parsing: "sidebarSlide=frozen&backdrop=material").sidebarSlide == .frozen, "CRA_FLAGS picks the frozen slide")
-        expect(FeatureFlags(parsing: "sidebarSlide=fast").sidebarSlide == .live, "an unknown slide keeps the default")
+        expect(FeatureFlags(parsing: "sidebarSlide=fast").sidebarSlide == .held, "an unknown slide keeps the default")
         // #1927: the floating sidebar in the browser window instead of its panels, off by default.
         expect(FeatureFlags(parsing: "").sidebar == .panels, "the floating sidebar is in its panels by default")
         expect(FeatureFlags(parsing: "backdrop=material&sidebar=window").sidebar == .window, "CRA_FLAGS draws it in the window")

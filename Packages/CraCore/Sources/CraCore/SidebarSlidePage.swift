@@ -5,6 +5,9 @@ public struct SidebarSlidePage: Equatable, Sendable {
     private var minX: ClosedRange<CGFloat>?
     private var maxX: ClosedRange<CGFloat>?
     public private(set) var samples = 0
+    /// How many widths the page was drawn at: 1 while it keeps its size, one more each time it takes a new one.
+    public private(set) var sizes = 0
+    private var lastWidth: CGFloat?
 
     public init() {}
 
@@ -14,6 +17,8 @@ public struct SidebarSlidePage: Equatable, Sendable {
     public mutating func record(_ frameInWindow: CGRect, drawn: Bool = true) {
         guard drawn || minX != nil else { return }
         samples += 1
+        if lastWidth.map({ abs($0 - frameInWindow.width) > 0.5 }) ?? true { sizes += 1 }
+        lastWidth = frameInWindow.width
         minX = Self.widen(minX, frameInWindow.minX)
         maxX = Self.widen(maxX, frameInWindow.maxX)
     }
@@ -49,9 +54,18 @@ public enum SidebarSlidePages: String, Sendable, CaseIterable {
     case live
     /// Cra's since #317: the page is sized once for where it ends up and the card slides over it.
     case frozen
+    /// Cra's default: the page keeps the size it had while its card slides, and takes its new one when the slide ends.
+    /// Chromium takes about 100 ms to draw a heavy page at a new width (Wikipedia, recorded at 60 fps, 20 Dec 2026), so a
+    /// page resized on each of the slide's 31 frames showed an old picture of itself and then 3–6 different layouts as it
+    /// caught up at the end; held, it reflows once.
+    case held
 
     /// Arc's.
     public static let arcs: SidebarSlidePages = .live
+    /// What ⌘S does to pages unless CRA_FLAGS picks another.
+    public static let standard: SidebarSlidePages = .held
     /// Whether the page is held at its destination size during the slide.
     public var freezesPages: Bool { self == .frozen }
+    /// Whether the page keeps the size it had until the slide ends.
+    public var holdsPages: Bool { self == .held }
 }

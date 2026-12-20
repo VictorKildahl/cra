@@ -1930,6 +1930,11 @@ final class ShellView: NSView {
         // Frozen (#317): size the pages for their destination once, up front; the cards then just slide over them.
         // Live (Arc's, #613): no freezing, so each frame's layout sizes the pages to their cards as the edge moves.
         let freeze = FeatureFlags.current.sidebarSlide.freezesPages
+        // Held (the default): each page keeps the size it has now, so Chromium draws it once, at its new size, when the
+        // slide ends (finishSidebarSlide lets go), instead of falling behind 31 sizes and catching up in steps.
+        if FeatureFlags.current.sidebarSlide.holdsPages {
+            for c in paneCards where c.tabID != ShellView.noTabID { c.frozenWebBounds = NSRect(origin: .zero, size: c.pageBounds.size) }
+        }
         let targetLayout = paneLayout(in: NSRect(origin: .zero, size: target.content.size))
         var webTargets: [UUID: NSRect] = [:]
         for c in paneCards where freeze && c.tabID != ShellView.noTabID {
@@ -2006,6 +2011,8 @@ final class ShellView: NSView {
     /// For the sidebar-toggle-lights scenario: the most the shown close button was off its spot in the sliding
     /// sidebar's top row, over the frames it showed (#2022).
     private var slideLightsLag: (max: CGFloat, frames: Int)?
+    /// For the sidebar-slide scenarios: how evenly the slide's frames came, and how long each one's work took.
+    private var slidePacing = SlideFramePacing()
     private func sampleSlideLights() {
         guard Self.samplesSidebarSlide, let close = window?.standardWindowButton(.closeButton), !close.isHidden,
               close.alphaValue > 0.01 else { return }
@@ -2022,6 +2029,12 @@ final class ShellView: NSView {
             return finishSidebarSlide()
         }
         sidebarSlide = s
+        let stepStarted = CACurrentMediaTime()
+        defer {
+            if Self.samplesSidebarSlide {
+                slidePacing.record(frame: link.targetTimestamp, interval: link.duration, step: CACurrentMediaTime() - stepStarted)
+            }
+        }
         let content = SidebarSlidePage.frame(from: s.fromContent, to: s.toContent, progress: p)
         if !sidebarDetached { sidebarHost.frame = SidebarSlidePage.frame(from: s.fromSidebar, to: s.toSidebar, progress: p) }
         contentContainer.frame = content
@@ -2069,6 +2082,7 @@ final class ShellView: NSView {
         slideSampler?.invalidate()
         slideSampler = nil
         slideLightsLag = nil
+        slidePacing = SlideFramePacing()
         lastSidebarSlidePageDrift = nil
         guard Self.samplesSidebarSlide else { slidingPage = nil; return }
         slidingPage = SidebarSlidePage()
@@ -2095,12 +2109,19 @@ final class ShellView: NSView {
             let onLeft = window?.sidebarSide != .right
             let near = Int(slide.nearEdgeDrift(sidebarOnLeft: onLeft).rounded()), far = Int(slide.farEdgeDrift(sidebarOnLeft: onLeft).rounded())
             CraLog.note("sidebar slide: page moved \(drift) pt over \(slide.samples) frames (near edge \(near) pt, far edge \(far) pt, \(FeatureFlags.current.sidebarSlide.rawValue))")
+            CraLog.note("sidebar slide: page took \(slide.sizes) sizes (\(FeatureFlags.current.sidebarSlide.rawValue))")
         }
         slidingPage = nil
         if let lights = slideLightsLag {
             CraLog.note("sidebar slide: lights off the sidebar's top row by \(Int(lights.max.rounded())) pt over \(lights.frames) frames")
         }
         slideLightsLag = nil
+        if Self.samplesSidebarSlide, slidePacing.frames > 0 {
+            let ms = { (t: TimeInterval) in Int((t * 1000).rounded()) }
+            CraLog.note("sidebar slide timing: \(slidePacing.frames) frames, \(slidePacing.late) late, worst gap \(ms(slidePacing.worstGap)) ms, "
+                        + "worst frame's work \(ms(slidePacing.worstStep)) ms (\(FeatureFlags.current.sidebarSlide.rawValue))")
+        }
+        slidePacing = SlideFramePacing()
     }
 }
 
