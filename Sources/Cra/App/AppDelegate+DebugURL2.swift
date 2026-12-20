@@ -405,6 +405,15 @@ extension AppDelegate {
         if let label = dict["mcpPillPanels"], let window = main.window {
             CraLog.note("mcp pill panels \(label): \(AgentPill.panelsReadout(over: window))"); return true
         }
+        // mcpCursor=<label>[&tab=<text in its address>]: with tab=, the agent's pointer moves in that tab as an MCP click's
+        // does, so its cursor shows (mcpWatched=on behind other apps); then "mcp cursor <label>: panels=<n>", the cursor
+        // panels on the front window, a dropped cursor's too: a closed tab's must leave none (#2213).
+        if let label = dict["mcpCursor"], let window = main.window {
+            if let part = dict["tab"], let id = store.allTabs().first(where: { $0.tab?.url.contains(part) == true })?.id {
+                main.agentPointer(for: id)?.moved(to: CGPoint(x: 100, y: 100), duration: 0)
+            }
+            CraLog.note("mcp cursor \(label): panels=\(AgentCursor.panels(over: window).count)"); return true
+        }
         // mcpWatched=on|off|never: on, a shown tab counts as watched even while its window is covered; never, no tab
         // counts as watched even while its window is on screen (Tests/mcp_agent.py brings the copy forward); off, as macOS says.
         if let watched = dict["mcpWatched"] {

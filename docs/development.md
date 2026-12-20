@@ -259,6 +259,7 @@ what one look costs (one claim on the file coordinator, about a millisecond) is 
   were fitted to them, the same way, without failing.
 - `scripts/test-filter-group-card.sh`: opens and closes a filter group using its accessibility button and checks the visible rows and selected count. The harness accepts the standard coverage flags.
 - `scripts/test-mcp-agent-row.sh`: hosts `AnsweredAgentRow` in AppKit and checks **Forget**, **Copy Path**, **Show in Finder**, and legacy `team:` fallback without a path. Runs from `scripts/test.sh` and accepts `CRA_TEST_SWIFTC_FLAGS` and `CRA_TEST_KEEP`.
+- `scripts/test-agent-cursor.sh`: the agent's cursor (`AgentCursor`) over an off-screen AppKit window: a cursor the window drops as it hides it still takes its panel out of the window when the fade ends (#2213). Runs from `scripts/test.sh` and accepts `CRA_TEST_SWIFTC_FLAGS` and `CRA_TEST_KEEP`.
 - `scripts/test-mcp-peer.sh`: inspects real Unix-socket peers through `MCPPeer` (invalid fd, own-binary bridge, cache hit, shell chain with `exec -a codex`, non-bridge `/usr/bin/python3` direct socket client, orphan bridge reparented to PID 1, and reaped client with a dead audit token). Runs from `scripts/test.sh` and accepts `CRA_TEST_SWIFTC_FLAGS` and `CRA_TEST_KEEP`.
 - `scripts/test-dns-provider-menu.sh`: hosts the DNS over HTTPS popup in AppKit and checks
   the selection binding, provider endpoint tooltips and managed (disabled) state. Runs from
