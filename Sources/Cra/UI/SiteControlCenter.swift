@@ -788,8 +788,25 @@ private final class SiteSettingRow: SiteHoverView {
         circle.layer?.cornerRadius = 16
         circle.layer?.backgroundColor = (active ? colors.accent : colors.inactive).cgColor
         let glyph = NSImageView(frame: circle.bounds)
-        glyph.image = symbol == BoostGlyph.symbol ? BoostGlyph.filledImage(size: 13) : SidebarSymbols.image(symbol, size: 13, weight: .semibold)
-        glyph.contentTintColor = active ? colors.glyphOnAccent : colors.glyphOnInactive
+        let tint = active ? colors.glyphOnAccent : colors.glyphOnInactive
+        if symbol == BoostGlyph.symbol {
+            // Arc's brush sits slightly down and right in both states. The circle is unflipped.
+            glyph.frame = circle.bounds.offsetBy(dx: 0.5, dy: -0.5)
+            glyph.image = SidebarSymbols.image("paintbrush.fill", size: 14)
+            if active {
+                // Keep the address button's twinkle clear of the circle's curved edge.
+                circle.addBoostSparks(color: tint, spread: 0.8)
+            } else {
+                let sparkle = NSImageView(frame: NSRect(x: 4.5, y: 17, width: 10, height: 10))
+                sparkle.image = SidebarSymbols.image("sparkle", size: 6.5, weight: .semibold)
+                sparkle.imageScaling = .scaleNone
+                sparkle.contentTintColor = tint
+                circle.addSubview(sparkle)
+            }
+        } else {
+            glyph.image = SidebarSymbols.image(symbol, size: 13, weight: .semibold)
+        }
+        glyph.contentTintColor = tint
         glyph.imageScaling = .scaleNone
         circle.addSubview(glyph)
         addSubview(circle)
@@ -840,19 +857,6 @@ enum BoostGlyph {
         let image = SidebarCreationSymbol.boost.image()
         image?.size = NSSize(width: 18, height: 18)
         return image
-    }
-
-    static func filledImage(size: CGFloat) -> NSImage? {
-        guard let brush = SidebarSymbols.image("paintbrush.fill", size: size * 0.92, weight: .semibold),
-              let spark = SidebarSymbols.image("sparkle", size: size * 0.5, weight: .semibold) else { return nil }
-        let w = brush.size.width + spark.size.width * 0.45, h = brush.size.height + spark.size.height * 0.45
-        let img = NSImage(size: NSSize(width: w, height: h), flipped: false) { _ in
-            brush.draw(in: NSRect(x: w - brush.size.width, y: 0, width: brush.size.width, height: brush.size.height))
-            spark.draw(in: NSRect(x: 0, y: h - spark.size.height, width: spark.size.width, height: spark.size.height))
-            return true
-        }
-        img.isTemplate = true
-        return img
     }
 }
 
