@@ -1021,6 +1021,8 @@ public struct AppSettings: Codable, Equatable {
     public var commandBarScopeMigrated: Bool = true
     /// Discussion #1807: closing a Today tab follows the visible rows before links or recent tabs.
     public var followSidebarOrderOnClose: Bool = false
+    /// Below keeps the original order for people who already turned the switch on.
+    public var sidebarCloseDirection: CloseSuccessor.Direction = .below
     /// GitHub #601, not in Arc: ⇧⌘T reopens the tab closed last in the window's space and stays
     /// there (`ReopenClosedTab.next(isInCurrentSpace:)`). Off is Arc's, which switches to the space
     /// the tab closed last was in.
@@ -1632,6 +1634,7 @@ extension AppSettings {
             commandBarCurrentSpaceOnly = try c.decodeIfPresent(Bool.self, forKey: .commandBarCurrentSpaceOnly) ?? true
         }
         followSidebarOrderOnClose = try c.decodeIfPresent(Bool.self, forKey: .followSidebarOrderOnClose) ?? false
+        sidebarCloseDirection = (try? c.decode(CloseSuccessor.Direction.self, forKey: .sidebarCloseDirection)) ?? .below
         reopenClosedTabCurrentSpaceOnly = try c.decodeIfPresent(Bool.self, forKey: .reopenClosedTabCurrentSpaceOnly) ?? false
         commandBarRecentRows = (try? c.decodeIfPresent(Int.self, forKey: .commandBarRecentRows)) ?? CommandBarRowWindow.visibleRows
         commandBarRows = (try? c.decodeIfPresent(Int.self, forKey: .commandBarRows)) ?? CommandBarRowWindow.maxSuggestions

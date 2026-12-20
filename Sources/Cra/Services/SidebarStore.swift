@@ -3448,7 +3448,7 @@ extension SidebarStore {
                 let list = lists[w] ?? []
                 let follow = followSidebarOrder && split == nil && focusedSpaceID(window: w) == sid
                 let next = split.flatMap { s in items[s.id]?.children.first { items[$0]?.isTab == true } }
-                    ?? (follow ? CloseSuccessor.inSidebarOrder(closing: id, list: list) : nil)
+                    ?? (follow ? CloseSuccessor.inSidebarOrder(closing: id, list: list, prefer: settings.sidebarCloseDirection) : nil)
                     ?? closeSuccessor(of: id, openedFrom: it.tab?.referrerID, in: sid, window: w, list: list)
                 updateWindow(w) { $0.selectedTabPerSpace[sid] = next }
                 guard focusedSpaceID(window: w) == sid else { continue }

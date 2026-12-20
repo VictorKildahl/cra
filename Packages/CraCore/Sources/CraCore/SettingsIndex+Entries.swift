@@ -107,7 +107,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .tabs, page: .previews, section: "", title: "Show Previews", detail: "", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Share Favorites across Spaces", detail: "Spaces on the same profile share their Favorites.", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Show a toast when tabs are archived", detail: "A toast says how many tabs were archived.", marked: true),
-        SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Follow sidebar order when closing tabs", detail: "Closing a Today tab opens the one below it.", marked: true),
+        SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Follow sidebar order when closing tabs", detail: "Choose whether closing a tab opens the one above or below it.", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Reopen tabs from this Space only", detail: "⇧⌘T reopens tabs from the Space you’re in.", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Reopen tabs without switching to them", detail: "⇧⌘T and ⌘Z reopen a tab without switching to it.", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Switch tabs from behind other apps", detail: "One click on a tab brings Cra forward and opens it.", marked: true),
