@@ -328,7 +328,7 @@ struct NoiseOverlay: View {
         Image(nsImage: NoiseTexture.image(texture))
             .resizable(resizingMode: .tile)
             .opacity(amount * NoiseTexture.strength(texture, isDark: isDark))
-            .blendMode(isDark ? .screen : .multiply)
+            .blendMode(isDark ? (texture == .grain ? .hardLight : .screen) : .multiply)
             .allowsHitTesting(false)
     }
 }
