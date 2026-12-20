@@ -123,6 +123,27 @@ struct CommandBarScoreTests {
         }
         #expect(narrowed > 1_000, "the queries reached the narrowing path")
     }
+
+    @Test func compactKeyMatchesEdgeCases() {
+        // Word-start match appearing after a mid-word occurrence still scores 85.
+        let repeatWord = key("foobar bar", "example.com/foobar", "example.com")
+        #expect(CommandBarScore.score("bar", repeatWord) == 85)
+        #expect(CommandBarScore.score("bar", repeatWord) == CommandBarScore.stringScore("bar", repeatWord))
+
+        // Truncated humanURL with trailing ellipsis stays exact for ASCII and Unicode queries.
+        let truncated = key("React Hooks Guide", "github.com/organizations/acme/projects/browser-core/issues/123456…", "www.github.com")
+        #expect(truncated.bareHost == "github.com")
+        #expect(truncated.words.map(String.init) == ["react", "hooks", "guide"])
+        for q in ["react", "hooks", "acme", "123456", "react issues", "…", "git", "www.git"] {
+            #expect(CommandBarScore.score(q, truncated) == CommandBarScore.stringScore(q, truncated), "query \(q)")
+        }
+
+        // Mixed ASCII title with combining-mark URL never produces false positives.
+        let mixed = key("Notes", "example.com/q\u{303}e\u{301}", "example.com")
+        for q in ["q", "e", "notes q", "notes e", "é", "q\u{303}"] {
+            #expect(CommandBarScore.score(q, mixed) == CommandBarScore.stringScore(q, mixed), "query \(q)")
+        }
+    }
 }
 
 /// A small seeded generator, so the random pairs are the same every run.
