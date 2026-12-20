@@ -91,6 +91,7 @@ enum ExtensionPopupWindowTests {
         await takesItsBubbleBackFromChrome()
         try! fallbackPopupLifecycle()
         popoverPageLiesBesideItsMaterial()
+        escClosesItsPageWindowWhenThePageLeavesIt()
         hangsUnderItsButtonUntilDragged()
         hangsFromTheWindowCornerWithoutAButton()
         keepsItsPageInTheFrameWhenChromeMovesItMidDrag()
@@ -723,6 +724,41 @@ enum ExtensionPopupWindowTests {
                "the material is the popover's first layer, under the page (#1787)")
         expect(popup.debugPageLayering == "page beside the material, corners=\(Int(ExtensionPopover.cornerRadius))",
                "the page lies beside the material and rounds its own corners (#1787)")
+    }
+
+    /// Esc in an extension's popup page in Cra's own window (a WebKit page's popup): the page gets it first, and one the
+    /// page leaves alone closes the popup, as Chrome's popup does (ExtensionViewHost::HandleKeyboardEvent) and Arc's. The
+    /// window closed only on ⌘W, so 1Password's popup on hbomax.com stayed open on Esc.
+    @MainActor
+    private static func escClosesItsPageWindowWhenThePageLeavesIt() {
+        let app = AppDelegate()
+        let owner = NSWindow(contentRect: NSRect(x: -9000, y: -9000, width: 240, height: 180),
+                             styleMask: [.borderless], backing: .buffered, defer: false)
+        owner.isReleasedWhenClosed = false
+        owner.orderFront(nil)
+        defer { ExtensionPageWindow.dismiss(owner: owner); owner.orderOut(nil) }
+        var captured: CraBrowser?
+        CraBrowser.extensionPageCreated = { captured = $0 }
+        defer { CraBrowser.extensionPageCreated = nil }
+        ExtensionPageWindow.open(url: "chrome-extension://keys/popup.html", anchor: NSPoint(x: -8800, y: -8850), app: app,
+                                 owner: owner, profilePath: "test")
+        guard let popup = owner.childWindows?.first(where: { $0 is ExtensionPageWindow }) as? ExtensionPageWindow,
+              let page = captured else { fatalError("The page window should open") }
+        func key(_ characters: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = []) -> NSEvent {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: popup.windowNumber,
+                             context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false,
+                             keyCode: code)!
+        }
+        let esc = key("\u{1B}", 53)
+        expect(!popup.browser(page, handleKeyEvent: esc) && popup.parent === owner,
+               "Esc goes to the page first: a page that takes it keeps the popup open")
+        expect(!popup.browser(page, handleUnhandledKeyEvent: key("\r", 36)) && popup.parent === owner,
+               "another key the page left alone leaves the popup open")
+        expect(!popup.browser(page, handleUnhandledKeyEvent: key("\u{1B}", 53, .shift)) && popup.parent === owner,
+               "⇧⎋ is another key and leaves the popup open")
+        expect(popup.browser(page, handleUnhandledKeyEvent: esc) && popup.parent == nil && !popup.isVisible && page.closeRequested,
+               "an Esc the page left alone closes the popup")
+        expect(CraLog.notes.contains("extension page window closed by Esc"), "its close is logged")
     }
 
     // Drive the real fallback window with the same replies Chromium supplies, but no live extension.
