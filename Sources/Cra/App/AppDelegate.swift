@@ -10,14 +10,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     var store: SidebarStore { composition.store }
     let bindings = KeyBindingRegistry.shared
     let favicons = FaviconCache()
-    lazy var engine: SuggestionEngine = {
+    private var suggestionEngine: SuggestionEngine?
+    var engine: SuggestionEngine {
+        if let suggestionEngine { return suggestionEngine }
         let engine = SuggestionEngine(store: store, bindings: bindings)
         // The browser window's page in front (#1203): which engine the command bar offers to open it in.
         engine.safariEngineCommand = { [weak self] in self?.main?.safariEngineCommandTitle }
         // Its extensions, as "Extension: <name>" rows (#1580).
         engine.extensionCommands = { [weak self] in self?.main?.extensionCommandItems ?? [] }
+        suggestionEngine = engine
         return engine
-    }()
+    }
 
     /// Browser windows, one per WindowSession. Closing the last one only hides it.
     private(set) var mainWindows: [MainWindowController] = []
@@ -490,6 +493,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return host
             }
         }
+        // chrome.tabs.group: an extension's group shows as a group in Today on Open folders on cards (EngineTabGroups).
+        EngineTabGroups.shared.install(store: store, tabID: { [weak self] page in
+            self?.mainWindows.lazy.compactMap { $0.browsers.tabID(of: page) }.first
+        }, hasPage: { [weak self] in self?.runtime(for: $0) != nil })
         CraEngineRuntime.setRelaunchHandler { [weak self] urls in
             Task { @MainActor in
                 guard let self else { return }
@@ -516,8 +523,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         for step in TestScreen.launchPresentation(windowCount: mainWindows.count, background: HitchMonitor.background) {
             mainWindows[step.index].showWindow(step.presentation)
         }
+        // Before they go back into full screen, which the shimmer leaves alone.
+        let fullScreen = mainWindows.map { store.window($0.windowID).fullScreen }
         for w in mainWindows { w.enterSavedFullScreen() }
         loadPinnedTabsAtLaunch()
+        // Arc's shimmer up each window as it starts (#2207), from the windows' first frames.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            for (i, w) in mainWindows.enumerated() {
+                guard let window = w.window, LaunchShimmer.plays(launching: true, onboarding: isOnboarding,
+                    enteringFullScreen: i < fullScreen.count && fullScreen[i], reduceMotion: ReduceMotion.isOn) else { continue }
+                LaunchShimmerPanel.play(over: window, name: "main\(i)")
+            }
+        }
     }
 
     /// The browser windows a web app's launch held back (#2072), until Cra itself is asked for.
@@ -862,10 +880,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// reports memory pressure, the pages hidden longest close, a few per sweep, until it doesn't.
     func sweepForMemoryPressure(_ pressure: PerfSystemSample.Pressure) {
         // Caches that come back on their own (the switcher's thumbnails of hidden tabs, decoded favicons beyond the
-        // last 64) go only at critical pressure: macOS reports warning often on an 8 GB Mac.
+        // last 64, cached drawn shadow tiles, the command bar's search index) go only at critical pressure: macOS
+        // reports warning often on an 8 GB Mac.
         if TabSleepPolicy.dropsCachesUnderPressure(pressure) {
             for w in mainWindows { w.browsers.clearHiddenSnapshots() }
             favicons.trimForMemoryPressure()
+            suggestionEngine?.evictCachedIndex()
+            DrawnWindowShadow.clearCache()
         }
         let now = composition.clock.now
         // Follow the same tabSleepOnMemoryPressure switch and 5-minute idle threshold as user tabs.
@@ -1279,6 +1300,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let alert = AppDialog(title: "Quit Cra?",
                               actions: [DialogAction("Quit"), .cancel, DialogAction("Quit, and don’t ask again", role: .secondary)],
                               icon: .application, buttonSpacing: 45.5)
+        // Arc takes ⌘Q again as Quit. The Quit menu item is off while the question runs modal, so the sheet reads it.
+        alert.firstButtonKey = { QuitPrompt.confirmQuit.quitKey?.matches($0) == true }
         switch alert.runModal() {
         case .alertFirstButtonReturn: return true
         case .alertThirdButtonReturn:
@@ -2360,8 +2383,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 ui.clearPicks()
                 return nil
             }
+            // An overlay drawn in the browser window (#1927) is its own panel here, as when it was a window: its field's ⌘←, ⌘Z…
+            // stay its own.
             guard let self, event.modifierFlags.intersection([.command, .control]).isEmpty == false,
-                  let window = event.window else { return event }
+                  let window = event.overlayOrWindow else { return event }
             // The command bar's own panel keeps its keys (its field's ⌘A, ⌘Z…) but ⌘W, which goes to the
             // bar's window: in a window with no tab the File menu hides Close Tab and the panel has no close
             // button of its own, so ⌘W went nowhere (#644).
@@ -3369,6 +3394,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return m
     }
 
+    /// Cra ▸ Services, AppKit's Services menu (#2205): one for the app's life, as AppKit keeps the first it is given.
+    private static let servicesMenu = NSMenu(title: AppMenu.servicesTitle)
+
     func buildMenus() {
         nativePageShortcuts.removeAll()
         let menubar = NSMenu()
@@ -3377,11 +3405,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         appMenu.addItem(withTitle: "About Cra", action: #selector(showAbout), keyEquivalent: "").target = self
         appMenu.addItem(.separator())
         // Arc's rows and sections (AppMenu): Settings…, Share Arc, Set as Default Browser, then the import and updates.
-        for section in AppMenu.sections {
+        for (i, section) in AppMenu.sections.enumerated() {
             for id in section {
                 let row = item(id)
                 if id == "setDefaultBrowser", row.keyEquivalent.isEmpty { row.keyEquivalent = "♡"; row.keyEquivalentModifierMask = .command }
                 appMenu.addItem(row)
+            }
+            if i == AppMenu.servicesAfterSection {
+                // Arc's Services row (#2205). AppKit fills it, and routes Services and Shortcuts-app keyboard
+                // shortcuts through NSApp.servicesMenu: without one they did nothing in Cra. AppKit keeps the
+                // first menu it is given, so every rebuild moves that one menu into the new row.
+                let services = Self.servicesMenu
+                services.supermenu?.items.first { $0.submenu === services }?.submenu = nil
+                appMenu.addItem(withTitle: AppMenu.servicesTitle, action: nil, keyEquivalent: "").submenu = services
+                if NSApp.servicesMenu !== services { NSApp.servicesMenu = services }
             }
             appMenu.addItem(.separator())
         }

@@ -10,14 +10,14 @@ wait 3
 cra://debug?siteControls=1
 wait 1
 cra://debug?siteControlsRead=rest
-expect-log site controls scale rest: Share=1\.00 0\.0,0\.0 48\.0x32\.0 \| \S[^=]*=1\.00 0\.0,0\.0 48\.0x32\.0 \| Capture this page=1\.00 0\.0,0\.0 48\.0x32\.0 \| Capture the full page=1\.00 0\.0,0\.0 48\.0x32\.0$
-cra://debug?siteControlsPress=Hover:Capture%20this%20page
-expect-log site controls pressed Hover:Capture this page
+expect-log site controls scale rest: Share=1\.00 0\.0,0\.0 48\.0x32\.0 \| \S[^=]*=1\.00 0\.0,0\.0 48\.0x32\.0 \| Capture a portion of this page=1\.00 0\.0,0\.0 48\.0x32\.0 \| Capture the full page=1\.00 0\.0,0\.0 48\.0x32\.0$
+cra://debug?siteControlsPress=Hover:Capture%20a%20portion%20of%20this%20page
+expect-log site controls pressed Hover:Capture a portion of this page
 wait 0.5
 cra://debug?siteControlsRead=hovered
-expect-log site controls scale hovered: Share=1\.00 0\.0,0\.0 48\.0x32\.0 \| .* \| Capture this page=1\.02 -0\.5,-0\.3 49\.0x32\.6 \| Capture the full page=1\.00 0\.0,0\.0 48\.0x32\.0$
-cra://debug?siteControlsPress=Unhover:Capture%20this%20page
+expect-log site controls scale hovered: Share=1\.00 0\.0,0\.0 48\.0x32\.0 \| .* \| Capture a portion of this page=1\.02 -0\.5,-0\.3 49\.0x32\.6 \| Capture the full page=1\.00 0\.0,0\.0 48\.0x32\.0$
+cra://debug?siteControlsPress=Unhover:Capture%20a%20portion%20of%20this%20page
 wait 0.5
 cra://debug?siteControlsRead=left
-expect-log site controls scale left: .*Capture this page=1\.00 0\.0,0\.0 48\.0x32\.0 \|
+expect-log site controls scale left: .*Capture a portion of this page=1\.00 0\.0,0\.0 48\.0x32\.0 \|
 cra://debug?siteControls=1

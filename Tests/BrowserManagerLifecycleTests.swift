@@ -485,6 +485,7 @@ enum BrowserManagerLifecycleTests {
         await widevineFailureCase()
         liveTabOpenerCase()
         await backgroundTabToastCase()
+        popupFilterCase()
         backgroundTabsBelowCurrentCase()
         tidyGroupLinkCase()
         pinnedFolderLinkCase()
@@ -500,6 +501,7 @@ enum BrowserManagerLifecycleTests {
         await askOnPageSnapshotCase()
         findCorrelationCase()
         findAfterLoadCase()
+        findBarLeavesWithThePageCase()
         await linkAndRedirectSpaceRoutingCase()
         await linkTabLeftBehindCase()
         blockedPopupsFromSharedFavoriteCase()
@@ -572,6 +574,32 @@ enum BrowserManagerLifecycleTests {
         browser.setFrameLoading(true)
         browser.setFrameLoading(false)
         expect(observer.findPagesLoaded == [tab, tab], "once the linked page has loaded, the window is told to search it again")
+    }
+
+    // promise: #2149
+    // Arc's find bar closes when its tab's address changes, an anchor on the same page included, and stays through a
+    // reload: the window is told when the tab it searched changes address, not for a reload.
+    @MainActor
+    private static func findBarLeavesWithThePageCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let observer = Observer()
+        manager.delegate = observer
+        let tab = store.createTab(url: "https://example.test/find").id
+        manager.show(tab, focus: false)
+        let browser = manager.visibleRuntime!.browser
+        manager.find("link", forward: true)
+        manager.browser(browser, didChangeURL: "https://example.test/find")
+        expect(observer.findPagesLeft.isEmpty, "a reload keeps the bar")
+        manager.browser(browser, didChangeURL: "https://example.test/find#section")
+        expect(observer.findPagesLeft == [tab], "an anchor on the same page: the window is told, as Arc closes its bar")
+        manager.browser(browser, didChangeURL: "https://example.test/next")
+        expect(observer.findPagesLeft == [tab, tab], "another page in the tab: the window is told, and closes the bar")
+        let other = store.createTab(url: "https://example.test/other", select: false).id
+        let otherPage = manager.ensureRuntime(for: other)!.browser
+        manager.browser(otherPage, didChangeURL: "https://example.test/elsewhere")
+        expect(observer.findPagesLeft == [tab, tab, other], "every tab is reported; the window closes the bar only over its own")
+        manager.closeAll()
     }
 
     @MainActor
@@ -1355,6 +1383,32 @@ enum BrowserManagerLifecycleTests {
         expect(observer.backgroundTabs.count == 2, "a tab opened in front is no background tab")
         manager.browser(page, requestsNewTabWithURL: "cra://action/nextTab", inBackground: true)
         expect(observer.backgroundTabs.count == 2, "a cra:// link opens nothing, so nothing is said")
+        manager.closeAll()
+    }
+
+    /// A page that opens an ad in a new tab on any click: Chromium's pop-up blocker lets it through, since a click asked, and
+    /// the lists' `$popup` rules stop it (PopupFilters). No tab opens and Chromium gets no host, so it drops the page; the
+    /// rules are asked with the address of the page that opened it. A tab the rules allow opens as before.
+    @MainActor
+    private static func popupFilterCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let source = store.createTab(url: "https://streams.example/watch").id
+        manager.show(source, focus: false)
+        let page = manager.runtime(for: source)!.browser
+        let lists = BlockLists.shared
+        lists.stoppedPopups = ["https://popads.example/serve"]
+        defer { lists.stoppedPopups = [] }
+        let before = store.items.count
+
+        let host = manager.browser(page, popupHostForURL: "https://popads.example/serve", inBackground: false)
+        expect(host == nil, "a pop-up a $popup rule stops gets no host, so Chromium drops it")
+        expect(store.items.count == before, "and no tab opens for it")
+        expect(lists.popupOpeners.last == page.currentURL, "the rules are asked with the opening page's address")
+
+        expect(manager.browser(page, popupHostForURL: "https://streams.example/next", inBackground: false) != nil,
+               "a pop-up no rule stops opens as before")
+        expect(store.items.values.contains { $0.tab?.url == "https://streams.example/next" }, "in a tab of its own")
         manager.closeAll()
     }
 
@@ -6126,6 +6180,8 @@ private final class Observer: BrowserManagerDelegate {
     func browserManager(findState state: AskOnPage.FindState) { findStates.append(state) }
     var findPagesLoaded: [UUID] = []
     func browserManager(findPageLoaded tabID: UUID) { findPagesLoaded.append(tabID) }
+    var findPagesLeft: [UUID] = []
+    func browserManager(findPageLeft tabID: UUID) { findPagesLeft.append(tabID) }
     func browserManager(findAction action: CraFindAction) { findActions.append(action) }
     func browserManager(download: CraDownloadInfo) { onDownload?(download) }
     var fullscreenChanges: [(fullscreen: Bool, tab: UUID)] = []

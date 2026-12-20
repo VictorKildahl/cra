@@ -536,7 +536,7 @@ final class CommandBarView: NSView {
         let b = bounds
         // Tab into a scope empties the list and the panel shrinks to the field after the glow
         // started: the glow follows, or it stays centred on the old list below the bar.
-        if let splash, let window { splash.setFrame(window.frame.insetBy(dx: -Self.splashMargin, dy: -Self.splashMargin), display: false) }
+        if let splash, let window = barWindow { splash.setFrame(window.frame.insetBy(dx: -Self.splashMargin, dy: -Self.splashMargin), display: false) }
         material.frame = b
         tint.frame = b
         glass.fit(to: b)
@@ -633,10 +633,13 @@ final class CommandBarView: NSView {
 
     // MARK: Shadow (Arc 1.175, #1049)
 
+    /// The bar's panel: its window, or drawn in the browser window (#1927), the panel it stands for there.
+    private var barWindow: NSWindow? { inWindowPanel ?? window }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if let o = keyObserver { NotificationCenter.default.removeObserver(o) }
-        keyObserver = window.map { w in
+        keyObserver = barWindow.map { w in
             // The panel is ordered in by makeKeyAndOrderFront, after its layout: the shadow comes with the keys.
             NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: w, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.syncShadow() }
@@ -652,7 +655,7 @@ final class CommandBarView: NSView {
     /// 24 pt down, cut out under the bar so its glass stays clear. The address panel from the sidebar, the bar
     /// hanging from the toolbar, the developer bar and the Little Window's card keep the system's shadow alone.
     private func syncShadow() {
-        guard let window, window.isVisible, controller.isOpen, card == nil, developer == nil, !compact, !attached else {
+        guard let window = barWindow, window.isVisible, controller.isOpen, card == nil, developer == nil, !compact, !attached else {
             if let p = shadowPanel {
                 p.parent?.removeChildWindow(p)
                 p.orderOut(nil)
@@ -697,11 +700,11 @@ final class CommandBarView: NSView {
 
     /// cra://debug?commandBarShadow= (#1049): the shadow panel round the open bar, nil without one.
     var shadowReadout: String? {
-        guard let p = shadowPanel, p.isVisible, let w = window else { return nil }
+        guard let p = shadowPanel, p.isVisible, let w = barWindow else { return nil }
         return String(format: "margin=%.0f,%.0f,%.0f,%.0f opacity=%.2f radius=%.0f drop=%.0f below=%d",
                       w.frame.minX - p.frame.minX, p.frame.maxX - w.frame.maxX, w.frame.minY - p.frame.minY, p.frame.maxY - w.frame.maxY,
                       shadowLayer.shadowOpacity, shadowLayer.shadowRadius, -shadowLayer.shadowOffset.height,
-                      Self.isBehind(p.windowNumber, w.windowNumber) ? 1 : 0)
+                      ((p as? InWindowPanel).flatMap { $0.hosted ? $0.isDrawnBelow(w) : nil } ?? Self.isBehind(p.windowNumber, w.windowNumber)) ? 1 : 0)
     }
 
     /// The window server's front-to-back order: `a` on screen, somewhere behind `b`.
@@ -786,7 +789,7 @@ final class CommandBarView: NSView {
     /// and is gone after a second (measured at 100 fps, 3 Nov). The bar's material can't see the
     /// panel below, so the inside is the colour under the bar's tint, following that curve.
     private func showSplash(_ color: NSColor) {
-        guard let window else { return }
+        guard let window = barWindow else { return }
         let inner = NSView(frame: bounds)
         inner.autoresizingMask = [.width, .height]
         inner.wantsLayer = true
@@ -862,7 +865,7 @@ struct CommandBarCard: Equatable {
 /// menu bar, and AppKit moves a window that does down below it: the glow sat under the bar, not
 /// around it (a Little Window's bar is a third of the way down a small window). Its frame is
 /// left as asked.
-private final class SplashPanel: NSPanel {
+private final class SplashPanel: InWindowPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 

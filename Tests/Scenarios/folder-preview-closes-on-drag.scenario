@@ -1,0 +1,51 @@
+# Settings ▸ Tabs ▸ "Open folders on cards": a closed folder's or group's preview goes the moment its row's drag begins,
+# and the row leaves the list in that same pass, as Dia's does. The preview went only with its fade after the press,
+# which a busy main thread held over the floating row for a second of the drag; and the row stayed in the list until
+# the first drag update, so the group showed twice, in the list and floating 9 pt under it. A kept drag with no path
+# is the drag at its start, before any update: the preview is gone, not fading (attached=0 visible=0), and the list
+# draws the dragged row's gap where it was, the row out of the rows. Let go there, it stays where it was.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "folderCards": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["E0000000-0000-0000-0000-000000000009"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000003","F0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000007"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000009","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=pinned","savedURL":"http://127.0.0.1:9/?n=pinned","savedTitle":"Pinned"}}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=alpha","savedTitle":"Alpha"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=beta","savedTitle":"Beta"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=gamma","savedTitle":"Gamma"}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","title":"Reading","children":["E0000000-0000-0000-0000-000000000004","E0000000-0000-0000-0000-000000000005"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"tabGroup":true},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=wiki","savedTitle":"Wiki"}}}},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=docs","savedTitle":"Docs"}}}},{"id":"F0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","title":"Archive","children":["E0000000-0000-0000-0000-000000000006"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"groupColor":"orange"},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"F0000000-0000-0000-0000-000000000002","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=old","savedTitle":"Old"}}}},{"id":"E0000000-0000-0000-0000-000000000007","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=delta","savedTitle":"Delta"}}}}]}
+wait 3
+# The closed orange folder Archive, its preview up as the resting pointer opens it.
+cra://debug?folderPreview=F0000000-0000-0000-0000-000000000002
+wait 0.5
+cra://debug?folderPreviewPanel=folder-before
+expect-log Cra folderPreview folder-before: open=1 attached=1 visible=1$
+cra://debug?reorder=folder&drag=F0000000-0000-0000-0000-000000000002&path=&hold=0&keep=1
+expect-log reorder folder: ticks=0 places=$
+cra://debug?folderPreviewPanel=folder-drag
+expect-log Cra folderPreview folder-drag: open=0 attached=0 visible=0$
+cra://debug?groupRows=folder-drag
+expect-log group rows folder-drag: Pinned d0, Alpha d0, Beta d0, Gamma d0, Reading d0 glyph=open, Wiki d1, Docs d1, Delta d0$
+cra://debug?dragGap=folder
+expect-log drag gap folder: gap 41 d0 after Docs before Delta moved=none float=l8 r8 h38 fill=orange line=none$
+cra://debug?dragDrop=folder
+expect-log drag drop folder: none$
+wait 0.5
+cra://debug?groupRows=folder-dropped
+expect-log group rows folder-dropped: Pinned d0, Alpha d0, Beta d0, Gamma d0, Reading d0 glyph=open, Wiki d1, Docs d1, Archive d0, Delta d0$
+# The Tidy Tabs group Reading, closed, as Home Assistant was in the report.
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000001
+wait 1
+cra://debug?groupRows=group-closed
+expect-log group rows group-closed: Pinned d0, Alpha d0, Beta d0, Gamma d0, Reading d0 glyph=closed, Archive d0, Delta d0$
+cra://debug?folderPreview=F0000000-0000-0000-0000-000000000001
+wait 0.5
+cra://debug?folderPreviewPanel=group-before
+expect-log Cra folderPreview group-before: open=1 attached=1 visible=1$
+cra://debug?reorder=group&drag=F0000000-0000-0000-0000-000000000001&path=&hold=0&keep=1
+expect-log reorder group: ticks=0 places=$
+cra://debug?folderPreviewPanel=group-drag
+expect-log Cra folderPreview group-drag: open=0 attached=0 visible=0$
+cra://debug?groupRows=group-drag
+expect-log group rows group-drag: Pinned d0, Alpha d0, Beta d0, Gamma d0, Archive d0, Delta d0$
+cra://debug?dragGap=group
+expect-log drag gap group: gap 41 d0 after Gamma before Archive moved=none float=l8 r8 h38 fill=neutral line=none$
+cra://debug?dragDrop=group
+expect-log drag drop group: none$
+wait 0.5
+cra://debug?groupRows=group-dropped
+expect-log group rows group-dropped: Pinned d0, Alpha d0, Beta d0, Gamma d0, Reading d0 glyph=closed, Archive d0, Delta d0$
+reject-log fault:

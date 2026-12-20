@@ -1584,9 +1584,11 @@ final class CraWebView: WKWebView {
         return super.performKeyEquivalent(with: event)
     }
 
-    /// "Open Link in New Window" opens a tab in Cra.
+    /// "Open Link in New Window" opens a tab in Cra, and the page's own menu is Arc's (#2209).
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)
+        let ids = menu.items.map { $0.isSeparatorItem ? "" : $0.identifier?.rawValue ?? "?" }
+        if WebKitPageMenu.isPageMenu(identifiers: ids) { return arcPageMenu(menu) }
         for item in menu.items {
             switch item.identifier?.rawValue {
             case "WKMenuItemIdentifierOpenLinkInNewWindow": item.title = "Open Link in New Tab"
@@ -1595,6 +1597,37 @@ final class CraWebView: WKWebView {
             case "WKMenuItemIdentifierOpenFrameInNewWindow": item.title = "Open Frame in New Tab"
             default: break
             }
+        }
+    }
+
+    /// WebKit's Back and Reload become Arc's page menu, the rows a Chromium page's menu has but Cast….
+    private func arcPageMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
+        for (i, group) in WebKitPageMenu.groups.enumerated() {
+            if i > 0 { menu.addItem(.separator()) }
+            for row in group {
+                let item = BlockMenuItem(title: row.title) { [weak self] in self?.pick(row) }
+                item.isEnabled = WebKitPageMenu.isEnabled(row, canGoBack: canGoBack, canGoForward: canGoForward)
+                menu.addItem(item)
+            }
+        }
+        menu.autoenablesItems = false
+    }
+
+    private func pick(_ row: WebKitPageMenu.Row) {
+        guard let owner else { return }
+        switch row {
+        case .back: owner.goBack()
+        case .forward: owner.goForward()
+        case .reload: owner.reload()
+        case .savePageAs:
+            // Save As works on the window's page: a right-click on the other pane of a split makes it that.
+            guard let host = window?.windowController as? PageCommandHost else { return }
+            if host.commandBrowser !== owner { owner.delegate?.browserDidReceiveFocus(owner) }
+            PageCommands.savePageAs(host)
+        case .print: owner.print()
+        case .viewSource: owner.viewSource()
+        case .inspect: owner.showDevTools()
         }
     }
 }

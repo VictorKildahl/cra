@@ -100,7 +100,8 @@ extension MainWindowController {
         }
     }
 
-    /// Overlay panel above the page windows (and the floating sidebar), the find bar above it.
+    /// Overlay panel above the page windows (and the floating sidebar), the find bar above it; the agent's glow and cursor
+    /// under the floating sidebar.
     func raiseOverlayPanels() {
         guard let window else { return }
         // Not while the window is on a Space not in front: ordering a child there takes macOS to that Space (#1774), nor
@@ -114,12 +115,18 @@ extension MainWindowController {
         // A Peek (and its dimming) stays above everything else in the window but the hidden sidebar
         // slid out at the edge: that one is the sidebar, whose rows stay in reach of a Peek (#242, #295).
         // The command bar ⌘T opened from a Peek stays above the Peek (#379).
-        let bar: [NSWindow] = commandBar.isOpen && commandPanel.parent === window ? [commandPanel] : []
+        let bar: [NSWindow] = commandBar.isOpen && commandPanel.parent === window && !commandPanel.hosted ? [commandPanel] : []
         // During a Space or Library handoff a new page can be ordered front before the editor
         // has finished shrinking. Keep the editor over that page, including its noninteractive tail.
         let editors = window.childWindows?.compactMap { $0 as? StyleEditorPanel }.filter(\.isVisible) ?? []
-        let wanted = panels.compactMap { $0 } + peeks.flatMap(\.peekWindows) + (floatingSidebar?.attachedPanels ?? []) + editors
-            + AgentGlow.panels(over: window) + AgentCursor.panels(over: window) + AgentPill.panels(over: window) + ChromiumDialogs.dialogs(over: window) + PermissionPopover.panels(over: window) + bar
+        // An overlay drawn in the window (#1927) has no window to order. The agent's glow and cursor mark the page, so
+        // the hidden sidebar slid out over the page stays above them, as in Arc and Dia (#1719: the glow drew over it).
+        var wanted = panels.compactMap { $0 }.filter { ($0 as? InWindowPanel)?.hosted != true } + peeks.flatMap(\.peekWindows)
+            + AgentGlow.panels(over: window) + AgentCursor.panels(over: window)
+            + (floatingSidebar?.attachedPanels ?? []) + editors
+            + AgentPill.panels(over: window) + ChromiumDialogs.dialogs(over: window) + PermissionPopover.panels(over: window) + bar
+        // The launch shimmer (#2207) goes over the whole window, pages that come in under it too.
+        wanted += LaunchShimmerPanel.panels(over: window) as [NSWindow]
         // Already the last children, in order, and showing: re-adding each one rebuilt the
         // window's ordering group, a window server round trip, on every tab switch.
         let children = window.childWindows ?? []
@@ -1479,12 +1486,16 @@ extension MainWindowController {
 
     /// cra://debug?peekFrom: where a Peek from the selected tab would grow from with the pointer at
     /// `x`, `y` (fractions of the page, y down), `clicked` or resting there: "link W×H", "click W×H"
-    /// or "area" (#359).
-    func peekSourceReadout(x: Double, y: Double, clicked: Bool, completion: @escaping (String) -> Void) {
+    /// or "area" (#359). With `place`, "link W×H at X,Y": X,Y is its top left in points from the page's top left, so
+    /// a scenario checks where a link in a frame is, not only its size (#1771).
+    func peekSourceReadout(x: Double, y: Double, clicked: Bool, place: Bool = false, completion: @escaping (String) -> Void) {
         guard let tab = selectedTab?.id, let f = browsers.runtimes[tab]?.pageScreenFrame else { completion("no page"); return }
         let pointer = NSPoint(x: f.minX + x * f.width, y: f.maxY - y * f.height)
+        let page = place ? window?.convertFromScreen(f) : nil
         peekSource(fromTab: tab, pointer: pointer, sinceMouseDown: clicked ? 0 : .infinity) { source in
-            completion(source.map { "\($0.fromLink ? "link" : "click") \(Int($0.rect.width.rounded()))×\(Int($0.rect.height.rounded()))" } ?? "area")
+            guard let source else { completion("area"); return }
+            let at = page.map { " at \(Int((source.rect.minX - $0.minX).rounded())),\(Int(($0.maxY - source.rect.maxY).rounded()))" } ?? ""
+            completion("\(source.fromLink ? "link" : "click") \(Int(source.rect.width.rounded()))×\(Int(source.rect.height.rounded()))\(at)")
         }
     }
 
@@ -1631,6 +1642,12 @@ extension MainWindowController {
     }
 
     var peeks: [LittleWindowController] { app.littleWindows.filter { $0.peekParent === self } }
+
+    /// Whether a Peek, a window of its own, is over this window now (#1927: the overlays opened meanwhile are windows too).
+    /// A Peek drawn in the window (PeekInWindowHost, #2137) is under the overlays drawn there, which stay drawn.
+    var peekOver: Bool {
+        peeks.contains { !$0.isParked && $0.window?.isVisible == true && ($0.window as? LittleWindow)?.host == nil }
+    }
 
     /// The Peek on screen over this window: not waiting behind another tab, not on its way out.
     private var frontPeek: LittleWindowController? {

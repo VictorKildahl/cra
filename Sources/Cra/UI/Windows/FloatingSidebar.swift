@@ -2225,7 +2225,12 @@ extension FloatingSidebarController {
         guard let cv = window.contentView else { return }
         for w in [s, p] {
             guard let h = host(of: w) else { continue }
-            if h.superview !== cv || cv.subviews.last !== h { cv.addSubview(h, positioned: .above, relativeTo: nil) }
+            // On top of the window's content, under the overlays drawn there (InWindowPanel: the ⌘T bar, the find bar, a
+            // folder's preview), which take the clicks over it as their windows did.
+            let overlay = cv.subviews.first { $0 is InWindowPanelHost }
+            if h.superview !== cv || cv.subviews.last(where: { !($0 is InWindowPanelHost) }) !== h {
+                if let overlay { cv.addSubview(h, positioned: .below, relativeTo: overlay) } else { cv.addSubview(h, positioned: .above, relativeTo: nil) }
+            }
         }
         syncHosts()
         trafficLights?.adopt()
