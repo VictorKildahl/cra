@@ -145,6 +145,8 @@ final class SidebarView: NSView {
     /// column past the column's edge (PagerMask, #679), for cra.log.
     var pagesMaskTrails: Bool { PagerMask.trails(trayMask) }
     private let bannerHost = UpdateBannerView()
+    /// The update banner's ✕ (cra://debug?updateNotice=hover|close, #2002).
+    func debugUpdateBannerClose(press: Bool) -> String { bannerHost.debugClose(press: press) }
     private let dock: SpaceDockView
     /// Arc's "+" past the last space, over the column (NewSpaceSwipe).
     private let newSpacePlus = NewSpacePlusView()

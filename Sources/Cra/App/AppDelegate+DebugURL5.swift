@@ -370,6 +370,8 @@ extension AppDelegate {
             return true
         }
         if let v = dict["bannerReady"] { SoftwareUpdater.shared.debugReady(v == "none" ? nil : v); return true }
+        // bannerFound=<version>|none: "New Cra Version Available", as a scheduled check found it with Sparkle's session over (#2002).
+        if let v = dict["bannerFound"] { SoftwareUpdater.shared.debugFound(v == "none" ? nil : v); return true }
         // updateNotice=<label>: what the update banner says ("update notice <label>: …"); =click clicks it, as
         // for a Cra.app replaced while it runs (app-replaced-while-running); =check reads Cra.app's Info.plist on disk
         // as Cra coming forward does (a test copy in the background is never active, so the 30 s check skips it).
@@ -377,6 +379,12 @@ extension AppDelegate {
             let u = SoftwareUpdater.shared
             if v == "check" { u.checkInstalledBundle(); return true }
             if v == "click" { if let n = u.notice { u.act(on: n) } else { CraLog.note("update notice click: none") }; return true }
+            // =hover: whether the banner's ✕ shows with the pointer away and over it; =close also clicks it (#2002).
+            if v == "hover" || v == "close" {
+                let line = (main.shell.sidebarHost as? SidebarView)?.debugUpdateBannerClose(press: v == "close") ?? "no sidebar"
+                CraLog.note("update banner \(v): \(line)")
+                return true
+            }
             CraLog.note("update notice \(v): \(u.notice.map { "\($0.title) \($0.subtitle) (\($0.version))" } ?? "none")")
             return true
         }
