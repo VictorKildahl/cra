@@ -250,7 +250,9 @@ a target: ref, selector or x/y.`).
 `page_snapshot` returns the page's elements with refs. A ref points at one node and never moves
 to another: if the page replaces the node, the ref is stale and the tool says so; take a new
 snapshot. Big pages are cut off at 600 elements (or `maxElements`, 1–600) or 120,000 serialized bytes
-(`truncated: true` with `truncatedBy: "elements"` or `"bytes"` and a matching `hint`).
+(`truncated: true` with `truncatedBy: "elements"` or `"bytes"`, `totalMatched`, optional
+`omittedRoles` capped at 10 keys with the tail folded into `"other"`, and a matching `hint`;
+non-truncated responses omit `totalMatched` and `omittedRoles`).
 `viewport=true` (default `false`) includes only rows whose layout box has a positive-area
 intersection with the current viewport (including same-site iframe viewport bounds), without
 scrolling, changing focus, or reading cross-site frame internals. Viewport filtering runs before
