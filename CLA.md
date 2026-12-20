@@ -47,8 +47,17 @@ You hereby assign to the Maintainer all right, title and interest worldwide in a
 copyright and all other rights in the nature of copyright in Your Contributions, including the
 right to bring claims for past, present and future infringement. The Maintainer may use,
 license, sell, transfer and otherwise exploit the Contributions on any terms it chooses,
-whether open source or proprietary, in addition to or instead of the MIT License under which
-the Project is published today.
+whether open source or proprietary, in addition to the MIT License under which the Project
+is published today, subject to section 2A.
+
+## 2A. Your Contributions stay available under the MIT License
+
+As a condition of the rights You give in sections 2 and 4, Your Contributions, as You
+submitted them, remain available to everyone under the MIT License. The Maintainer will not
+withdraw that licence, and every Contribution the Maintainer includes in a work it distributes
+stays available under the MIT License as well, whatever other terms that work is distributed
+on. This condition binds anyone to whom the Maintainer later assigns or transfers the rights in
+Your Contributions.
 
 ## 3. Licence back to You
 
@@ -134,4 +143,4 @@ that would make these representations inaccurate in any respect.
 ## 12. What stays the same
 
 The versions of the Project already published under the MIT License remain available under
-it, to everyone, including You.
+it, to everyone, including You. Section 2A keeps each Contribution available under it too.

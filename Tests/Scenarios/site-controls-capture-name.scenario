@@ -1,0 +1,11 @@
+# promise: #2154
+# The Site Control Center's camera is Arc's "Capture a portion of this page", and its tip shows the capture shortcut
+# (⇧⌘2, or whatever Settings ▸ Shortcuts binds it to), as Arc's does. Cra's said "Capture this page" with no keys.
+budget rss=700 stalls50=10
+cra://open?url=${PAGE}?n=capture-name
+wait 3
+cra://debug?siteControls=1
+wait 1
+cra://debug?siteControlsRead=open
+expect-log site controls: actions=Share\|[^|]+\|Capture a portion of this page ⇧⌘2\|Capture the full page
+cra://debug?siteControls=1

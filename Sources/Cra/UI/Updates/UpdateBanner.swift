@@ -94,6 +94,18 @@ final class UpdateBannerView: NSView {
         card?.apply(BannerPalette(colors: colors, themeColor: themeColor))
     }
 
+    /// cra://debug?updateNotice=hover|close: whether the card's ✕ shows with the pointer away and over the card,
+    /// and with `press` a click on it while it shows, as the pointer gives it (#2002).
+    func debugClose(press: Bool) -> String {
+        guard let card else { return "no card" }
+        let away = card.close.isHidden
+        card.hovering = true
+        let over = card.close.isHidden
+        if press, !over { card.onClose() }
+        card.hovering = false
+        return "close away=\(away ? "hidden" : "shown") over=\(over ? "hidden" : "shown")" + (press ? (over ? " not pressed" : " pressed") : "")
+    }
+
     override func layout() {
         super.layout()
         guard let card else { return }

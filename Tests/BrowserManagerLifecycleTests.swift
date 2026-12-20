@@ -454,6 +454,7 @@ enum BrowserManagerLifecycleTests {
         await pictureInPicturePerSiteCase()
         await splitCopySleepsPinnedTabCase()
         await coveredWindowPictureInPictureCase()
+        await userPictureInPictureStaysOnReturnCase()
         pictureInPictureMinimizeCase()
         pictureInPictureMinimizeSilentCase()
         pictureInPictureBackToTabSpaceCase()
@@ -484,12 +485,14 @@ enum BrowserManagerLifecycleTests {
         await widevineFailureCase()
         liveTabOpenerCase()
         await backgroundTabToastCase()
+        popupFilterCase()
         backgroundTabsBelowCurrentCase()
         tidyGroupLinkCase()
         pinnedFolderLinkCase()
         optionShiftClickInGroupCase()
         linkRouteCase()
         backgroundPageStartsHiddenCase()
+        heldSparesCase()
         pageHistoryCase()
         await permissionWaitsForItsTabCase()
         permissionPopoverStepsAsideCase()
@@ -498,6 +501,7 @@ enum BrowserManagerLifecycleTests {
         await askOnPageSnapshotCase()
         findCorrelationCase()
         findAfterLoadCase()
+        findBarLeavesWithThePageCase()
         await linkAndRedirectSpaceRoutingCase()
         await linkTabLeftBehindCase()
         blockedPopupsFromSharedFavoriteCase()
@@ -570,6 +574,32 @@ enum BrowserManagerLifecycleTests {
         browser.setFrameLoading(true)
         browser.setFrameLoading(false)
         expect(observer.findPagesLoaded == [tab, tab], "once the linked page has loaded, the window is told to search it again")
+    }
+
+    // promise: #2149
+    // Arc's find bar closes when its tab's address changes, an anchor on the same page included, and stays through a
+    // reload: the window is told when the tab it searched changes address, not for a reload.
+    @MainActor
+    private static func findBarLeavesWithThePageCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let observer = Observer()
+        manager.delegate = observer
+        let tab = store.createTab(url: "https://example.test/find").id
+        manager.show(tab, focus: false)
+        let browser = manager.visibleRuntime!.browser
+        manager.find("link", forward: true)
+        manager.browser(browser, didChangeURL: "https://example.test/find")
+        expect(observer.findPagesLeft.isEmpty, "a reload keeps the bar")
+        manager.browser(browser, didChangeURL: "https://example.test/find#section")
+        expect(observer.findPagesLeft == [tab], "an anchor on the same page: the window is told, as Arc closes its bar")
+        manager.browser(browser, didChangeURL: "https://example.test/next")
+        expect(observer.findPagesLeft == [tab, tab], "another page in the tab: the window is told, and closes the bar")
+        let other = store.createTab(url: "https://example.test/other", select: false).id
+        let otherPage = manager.ensureRuntime(for: other)!.browser
+        manager.browser(otherPage, didChangeURL: "https://example.test/elsewhere")
+        expect(observer.findPagesLeft == [tab, tab, other], "every tab is reported; the window closes the bar only over its own")
+        manager.closeAll()
     }
 
     @MainActor
@@ -1356,6 +1386,32 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
+    /// A page that opens an ad in a new tab on any click: Chromium's pop-up blocker lets it through, since a click asked, and
+    /// the lists' `$popup` rules stop it (PopupFilters). No tab opens and Chromium gets no host, so it drops the page; the
+    /// rules are asked with the address of the page that opened it. A tab the rules allow opens as before.
+    @MainActor
+    private static func popupFilterCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let source = store.createTab(url: "https://streams.example/watch").id
+        manager.show(source, focus: false)
+        let page = manager.runtime(for: source)!.browser
+        let lists = BlockLists.shared
+        lists.stoppedPopups = ["https://popads.example/serve"]
+        defer { lists.stoppedPopups = [] }
+        let before = store.items.count
+
+        let host = manager.browser(page, popupHostForURL: "https://popads.example/serve", inBackground: false)
+        expect(host == nil, "a pop-up a $popup rule stops gets no host, so Chromium drops it")
+        expect(store.items.count == before, "and no tab opens for it")
+        expect(lists.popupOpeners.last == page.currentURL, "the rules are asked with the opening page's address")
+
+        expect(manager.browser(page, popupHostForURL: "https://streams.example/next", inBackground: false) != nil,
+               "a pop-up no rule stops opens as before")
+        expect(store.items.values.contains { $0.tab?.url == "https://streams.example/next" }, "in a tab of its own")
+        manager.closeAll()
+    }
+
     // promise: #532
     /// Settings ▸ Links ▸ "Open background tabs below the current tab" decides where a link's background tab goes,
     /// read at each click, and on by default, as Arc places every link's tab (PR #953 asked for it; Victor kept it off on
@@ -1594,6 +1650,29 @@ enum BrowserManagerLifecycleTests {
         expect(store.spaceID(ofItem: linked) == personal && store.spaceID(ofItem: source) == pro,
                "so does a tab a link opens with the routed site's address")
         manager.closeAll()
+    }
+
+    /// Filter changes wake every profile's sleeping filter worker through the pages Cra holds,
+    /// spares included (#2145): a spare made ahead is listed as held, and one a tab took isn't.
+    @MainActor
+    private static func heldSparesCase() {
+        SparePages.shared.dropAll()
+        let clock = ManualScheduler()
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        let source = store.createTab(url: "https://example.test/source").id
+        manager.show(source, focus: false)
+        let page = manager.runtime(for: source)!.browser
+        manager.browser(page, requestsNewTabWithURL: "https://example.test/behind", inBackground: true)
+        clock.advance(by: SparePage.refillDelay)
+        let held = SparePages.shared.allSpares
+        expect(held.count == 1 && held.first?.isClosed == false, "the spare made ahead is among the pages a filter change can wake")
+        let spare = SparePages.shared.take(profilePath: nil)
+        expect(spare.map { taken in !SparePages.shared.allSpares.contains { $0 === taken } } == true,
+               "a spare a tab took is no longer listed as held")
+        spare?.close()
+        manager.closeAll()
+        SparePages.shared.dropAll()
     }
 
     // promise: #552
@@ -4758,6 +4837,62 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
+    /// Going back to a tab whose video the user put in Picture in Picture (the page's button, the sidebar player's)
+    /// leaves the video in its window, with automatic Picture in Picture on or off: a click on the tab, meant or not,
+    /// no longer undoes the user's own pop-out. Only the one Cra opened on leaving the tab comes home, as Chrome's
+    /// automatic Picture in Picture does. Arc 1.168 closed both.
+    // promise: #2017
+    @MainActor
+    private static func userPictureInPictureStaysOnReturnCase() async {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let a = store.createTab(url: "https://example.test/video").id, b = store.createTab(url: "https://example.test/other").id
+        let ra = manager.ensureRuntime(for: a)!
+        func enter() { ra.browser.isInPictureInPicture = true; manager.browser(ra.browser, didChangePictureInPicture: true) }
+        func leave() { ra.browser.isInPictureInPicture = false; manager.browser(ra.browser, didChangePictureInPicture: false) }
+
+        for auto in [false, true] {
+            store.settings.autoPictureInPicture = auto
+            manager.show(a, focus: false)
+            enter()
+            let exits = ra.browser.pictureInPictureExits
+            manager.show(b, focus: false)
+            manager.show(a, focus: false)
+            await drainMainQueue()
+            expect(ra.browser.isInPictureInPicture && ra.browser.pictureInPictureExits == exits,
+                   "Picture in Picture opened on its tab stays open back on the tab (automatic \(auto ? "on" : "off"))")
+            leave()
+        }
+
+        // Left with the setting on and no video to take, then opened from the sidebar player while away: the user's.
+        ra.browser.replies.removeAll()
+        manager.show(b, focus: false)
+        ra.browser.reply(to: "Runtime.evaluate", with: #"{"result":{"type":"string","value":"none"}}"#)
+        await drainMainQueue()
+        manager.performNowPlaying(a, .pictureInPicture)
+        enter()
+        let exits = ra.browser.pictureInPictureExits
+        manager.show(a, focus: false)
+        await drainMainQueue()
+        expect(ra.browser.isInPictureInPicture && ra.browser.pictureInPictureExits == exits,
+               "Picture in Picture opened from the sidebar player stays open back on the tab")
+        leave()
+
+        // The automatic one, which Cra opened on leaving, still comes home.
+        ra.browser.replies.removeAll()
+        ra.browser.isAudible = true
+        manager.show(b, focus: false)
+        ra.browser.reply(to: "Runtime.evaluate", with: #"{"result":{"type":"string","value":"video"}}"#)
+        await drainMainQueue()
+        ra.browser.reply(to: "Runtime.evaluate", with: #"{"result":{"type":"string","value":"ok"}}"#)
+        await drainMainQueue()
+        enter()
+        manager.show(a, focus: false)
+        expect(!ra.browser.isInPictureInPicture && ra.browser.pictureInPictureExits == exits + 1,
+               "automatic Picture in Picture comes home when its tab is back")
+        manager.closeAll()
+    }
+
     // promise: #434
     /// Arc's Minimize takes the video out of Picture in Picture without pausing it and without
     /// going to its tab, and the sidebar player has the tab again (#434). Close pauses it.
@@ -6045,6 +6180,8 @@ private final class Observer: BrowserManagerDelegate {
     func browserManager(findState state: AskOnPage.FindState) { findStates.append(state) }
     var findPagesLoaded: [UUID] = []
     func browserManager(findPageLoaded tabID: UUID) { findPagesLoaded.append(tabID) }
+    var findPagesLeft: [UUID] = []
+    func browserManager(findPageLeft tabID: UUID) { findPagesLeft.append(tabID) }
     func browserManager(findAction action: CraFindAction) { findActions.append(action) }
     func browserManager(download: CraDownloadInfo) { onDownload?(download) }
     var fullscreenChanges: [(fullscreen: Bool, tab: UUID)] = []

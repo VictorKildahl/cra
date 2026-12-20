@@ -328,7 +328,10 @@ public enum PeekLayout {
     /// The page script that finds the link a Peek opens from: the link under `pointer` (fractions
     /// of the view, y down; nil without one), else the focused one (Return on a link). Both are
     /// looked for inside open shadow roots, where sites built from web components keep their links
-    /// (Reddit's posts, GitHub #359). Its answer is the link's rect in fractions of the visual
+    /// (Reddit's posts, GitHub #359), and inside same-origin frames, where the top page sees only
+    /// the frame (#1771); a frame of another origin can't be read, a frame that a CSS transform scales or turns
+    /// can't be placed (`start`), and a click in either grows from the click (`origin`). Its answer is the
+    /// link's rect in fractions of the visual
     /// viewport, or null. It keeps the link for `sourceAgainScript`. Runs in Cra's isolated world,
     /// where the page can't replace the DOM's functions.
     public static func sourceScript(pointer: CGPoint?) -> String {
@@ -336,11 +339,10 @@ public enum PeekLayout {
         return """
         (() => {
           const vv = visualViewport;
-          const up = e => e.parentElement || (e.parentNode && e.parentNode.host) || null;
-          const link = e => { for (; e; e = up(e)) if (e.matches && e.matches('a[href], area[href]')) return e; return null; };
-          const deep = find => { let e = find(document); while (e && e.shadowRoot) { const i = find(e.shadowRoot); if (!i || i === e) break; e = i; } return e; };
+          \(frameStartJS)
+          \(deepJS)
           const px = \(x) * vv.width + vv.offsetLeft, py = \(y) * vv.height + vv.offsetTop;
-          let a = isFinite(px) ? link(deep(r => r.elementFromPoint(px, py))) : null;
+          let a = isFinite(px) ? link(deep((r, x, y) => r.elementFromPoint(px - x, py - y))) : null;
           if (!a) a = link(deep(r => r.activeElement));
           window.__craPeekSource = a || null;
           window.__craPeekHref = a ? a.href : null;
@@ -352,30 +354,32 @@ public enum PeekLayout {
     /// The same link's rect again as the Peek closes (it may have moved), or null when it's gone. A page that
     /// re-renders while the Peek is open (X's timeline, #682) swaps the link's element for a new one; then a link
     /// to the same address at the place the Peek grew from (`near`, fractions of the view, y down) stands in for
-    /// it, else the nearest link to that address on the page.
+    /// it, else the nearest link to that address on the page. Both are looked for in the frames `sourceScript`
+    /// looks in, too (#1771).
     public static func sourceAgainScript(near: CGRect?) -> String {
         let x = near.map { "\(Double($0.midX))" } ?? "NaN", y = near.map { "\(Double($0.midY))" } ?? "NaN"
         return """
         (() => {
           const vv = visualViewport;
+          \(frameStartJS)
           let a = window.__craPeekSource;
           if (!(a && a.isConnected)) {
             a = null;
             const href = window.__craPeekHref;
             if (href) {
-              const up = e => e.parentElement || (e.parentNode && e.parentNode.host) || null;
-              const link = e => { for (; e; e = up(e)) if (e.matches && e.matches('a[href], area[href]')) return e; return null; };
-              const deep = find => { let e = find(document); while (e && e.shadowRoot) { const i = find(e.shadowRoot); if (!i || i === e) break; e = i; } return e; };
+              \(deepJS)
               const px = \(x) * vv.width + vv.offsetLeft, py = \(y) * vv.height + vv.offsetTop;
-              const here = isFinite(px) ? link(deep(r => r.elementFromPoint(px, py))) : null;
+              const here = isFinite(px) ? link(deep((r, x, y) => r.elementFromPoint(px - x, py - y))) : null;
               if (here && here.href === href) a = here;
               else {
                 let best = Infinity;
-                for (const c of document.querySelectorAll('a[href], area[href]')) {
+                const pages = (doc, x, y) => [[doc, x, y], ...[...doc.querySelectorAll('iframe, frame')].flatMap(f => {
+                  const s = f.contentDocument && start(f); return s ? pages(f.contentDocument, x + s[0], y + s[1]) : []; })];
+                for (const [doc, x, y] of pages(document, 0, 0)) for (const c of doc.querySelectorAll('a[href], area[href]')) {
                   if (c.href !== href) continue;
                   const r = c.getBoundingClientRect();
                   if (!r.width || !r.height) continue;
-                  const d = isFinite(px) ? Math.hypot(r.left + r.width / 2 - px, r.top + r.height / 2 - py) : 0;
+                  const d = isFinite(px) ? Math.hypot(x + r.left + r.width / 2 - px, y + r.top + r.height / 2 - py) : 0;
                   if (d < best) { best = d; a = c; }
                 }
               }
@@ -439,9 +443,34 @@ public enum PeekLayout {
         }
     }
 
+    /// `link(e)`: the link at `e` or around it, across open shadow roots; `deep(find)`: what `find(root, x, y)` gives
+    /// in the top page, then inside each open shadow root and each frame `start` can place that it meets, with x, y where
+    /// that root's page starts in the top page's view (#359, #1771).
+    static let deepJS = """
+        const up = e => e.parentElement || (e.parentNode && e.parentNode.host) || null;
+        const link = e => { for (; e; e = up(e)) if (e.matches && e.matches('a[href], area[href]')) return e; return null; };
+        const deep = find => { let x = 0, y = 0, e = find(document, x, y); for (;;) { let i = null;
+          if (e && e.shadowRoot) i = find(e.shadowRoot, x, y);
+          else if (e && e.contentDocument) { const s = start(e); if (!s) break; x += s[0]; y += s[1]; i = find(e.contentDocument, x, y); }
+          if (!i || i === e) break; e = i; } return e; };
+        """
+
+    /// `start(frame)`: where a frame element's page starts in the view of the page that holds it, past its border and
+    /// padding (#1771). Null when a CSS transform on the frame or a parent scales or turns it (its box is no longer its
+    /// layout size): a point and a rect can't be moved into or out of that frame by adding, so the frame is looked at as
+    /// one element, never a link, and a click there grows from the click (#359).
+    static let frameStartJS = """
+        const start = f => { const b = f.getBoundingClientRect(), s = getComputedStyle(f); \
+        if (Math.abs(b.width - f.offsetWidth) > 1 || Math.abs(b.height - f.offsetHeight) > 1) return null; \
+        return [b.left + f.clientLeft + parseFloat(s.paddingLeft), b.top + f.clientTop + parseFloat(s.paddingTop)]; };
+        """
+
+    /// The link `a`'s rect in fractions of the top page's visual viewport, or null in a frame that `start` can't place; a
+    /// link in a frame is moved by where each frame around it starts (#1771).
     static let sourceRectJS = """
-        (() => { const r = a.getBoundingClientRect(); \
-        return {x: (r.left - vv.offsetLeft) / vv.width, y: (r.top - vv.offsetTop) / vv.height, \
+        (() => { const r = a.getBoundingClientRect(); let x = r.left, y = r.top; \
+        for (let w = a.ownerDocument.defaultView; w && w.frameElement; w = w.parent) { const s = start(w.frameElement); if (!s) return null; x += s[0]; y += s[1]; } \
+        return {x: (x - vv.offsetLeft) / vv.width, y: (y - vv.offsetTop) / vv.height, \
         width: r.width / vv.width, height: r.height / vv.height}; })()
         """
 

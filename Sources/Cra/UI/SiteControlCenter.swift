@@ -187,8 +187,10 @@ final class SiteControlCenterView: NSView {
         // The four raised action buttons.
         let share = actions.share
         let second: (String, String, () -> Void) = actions.newBoost.map { (BoostGlyph.symbol, "New Boost", $0) } ?? ("link", "Copy URL", actions.copyURL)
+        // Arc's name for it, with the shortcut in its tip (#2154); the tip follows a shortcut changed in Settings.
+        let captureKeys = KeyBindingRegistry.shared.action("capturePage")?.primary.map { " (\($0.display))" } ?? ""
         for (i, (symbol, help, run)) in [("square.and.arrow.up", "Share", {}), second,
-                                         ("camera", "Capture this page", actions.capture),
+                                         ("camera", "Capture a portion of this page" + captureKeys, actions.capture),
                                          ("text.viewfinder", "Capture the full page", actions.captureFullPage)].enumerated() {
             let b = SiteActionButton(symbol: symbol, help: help, colors: colors, action: run)
             if i == 0 { b.onClick = { [weak b] in if let b { share(b) } } }
@@ -698,6 +700,9 @@ private final class SiteActionButton: SiteHoverView {
     private let highlightMask = CAShapeLayer()
     private let outline = CAShapeLayer()
     private let glyph = NSImageView()
+    private var tip: ArcTooltipAnchorView?
+    /// The keys its tip shows (cra://debug?siteControls=, #2154).
+    var tipKeys: String { tip?.keys.joined() ?? "" }
 
     init(symbol: String, help: String, colors: SiteControlCenterColors, action: @escaping () -> Void) {
         self.colors = colors
@@ -719,13 +724,13 @@ private final class SiteActionButton: SiteHoverView {
         outline.strokeColor = colors.actionOutline.cgColor
         outline.lineWidth = 0.5
         layer?.addSublayer(outline)
-        glyph.image = symbol == BoostGlyph.symbol ? BoostGlyph.image(size: 15) : SidebarSymbols.image(symbol, size: 15)
+        glyph.image = symbol == BoostGlyph.symbol ? BoostGlyph.creationImage() : SidebarSymbols.image(symbol, size: 15)
         glyph.contentTintColor = colors.text
         glyph.imageScaling = .scaleNone
         addSubview(glyph)
-        _ = ArcTooltipAnchorView.attach(to: self, help: help)
+        tip = ArcTooltipAnchorView.attach(to: self, help: help)
         setAccessibilityElement(true)
-        setAccessibilityLabel(help)
+        setAccessibilityLabel(tip?.text)
         setAccessibilityRole(.button)
         refresh()
     }
@@ -826,8 +831,25 @@ private final class SiteSettingRow: SiteHoverView {
         circle.layer?.cornerRadius = 16
         circle.layer?.backgroundColor = (active ? colors.accent : colors.inactive).cgColor
         let glyph = NSImageView(frame: circle.bounds)
-        glyph.image = symbol == BoostGlyph.symbol ? BoostGlyph.image(size: 13, filled: true) : SidebarSymbols.image(symbol, size: 13, weight: .semibold)
-        glyph.contentTintColor = active ? colors.glyphOnAccent : colors.glyphOnInactive
+        let tint = active ? colors.glyphOnAccent : colors.glyphOnInactive
+        if symbol == BoostGlyph.symbol {
+            // Arc's brush sits slightly down and right in both states. The circle is unflipped.
+            glyph.frame = circle.bounds.offsetBy(dx: 0.5, dy: -0.5)
+            glyph.image = SidebarSymbols.image("paintbrush.fill", size: 14)
+            if active {
+                // Keep the address button's twinkle clear of the circle's curved edge.
+                circle.addBoostSparks(color: tint, spread: 0.8)
+            } else {
+                let sparkle = NSImageView(frame: NSRect(x: 4.5, y: 17, width: 10, height: 10))
+                sparkle.image = SidebarSymbols.image("sparkle", size: 6.5, weight: .semibold)
+                sparkle.imageScaling = .scaleNone
+                sparkle.contentTintColor = tint
+                circle.addSubview(sparkle)
+            }
+        } else {
+            glyph.image = SidebarSymbols.image(symbol, size: 13, weight: .semibold)
+        }
+        glyph.contentTintColor = tint
         glyph.imageScaling = .scaleNone
         circle.addSubview(glyph)
         addSubview(circle)
@@ -874,17 +896,10 @@ enum BoostGlyph {
     /// What callers pass for it where a symbol name goes.
     static let symbol = "cra.boost"
 
-    static func image(size: CGFloat, filled: Bool = false) -> NSImage? {
-        guard let brush = SidebarSymbols.image(filled ? "paintbrush.fill" : "paintbrush", size: size * 0.92, weight: filled ? .semibold : .regular),
-              let spark = SidebarSymbols.image("sparkle", size: size * 0.5, weight: .semibold) else { return nil }
-        let w = brush.size.width + spark.size.width * 0.45, h = brush.size.height + spark.size.height * 0.45
-        let img = NSImage(size: NSSize(width: w, height: h), flipped: false) { _ in
-            brush.draw(in: NSRect(x: w - brush.size.width, y: 0, width: brush.size.width, height: brush.size.height))
-            spark.draw(in: NSRect(x: 0, y: h - spark.size.height, width: spark.size.width, height: spark.size.height))
-            return true
-        }
-        img.isTemplate = true
-        return img
+    static func creationImage() -> NSImage? {
+        let image = SidebarCreationSymbol.boost.image()
+        image?.size = NSSize(width: 18, height: 18)
+        return image
     }
 }
 
@@ -1260,7 +1275,7 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
         guard let root = popover?.contentViewController?.view, popover?.isShown == true else { return CraLog.note("site controls: closed") }
         var actions: [String] = [], rows: [String] = []
         func walk(_ v: NSView) {
-            if v is SiteActionButton { actions.append(v.accessibilityLabel() ?? "") }
+            if let b = v as? SiteActionButton { actions.append((b.accessibilityLabel() ?? "") + (b.tipKeys.isEmpty ? "" : " " + b.tipKeys)) }
             if v is SiteSettingRow, v.accessibilityCustomActions()?.isEmpty == false { rows.append(v.accessibilityLabel() ?? "") }
             v.subviews.forEach(walk)
         }

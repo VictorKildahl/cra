@@ -248,7 +248,7 @@ extension LittleWindowController {
         if w === popup {
             DispatchQueue.main.async { [weak self] in
                 guard let self, let p = self.popup, !p.isKeyWindow else { return }
-                let ours = NSApp.keyWindow.map { $0 === self.window || $0 === p || $0.parent === self.window } ?? false
+                let ours = NSApp.keyWindow.map { $0 === self.window?.drawnIn || $0 === p || $0.hangs(on: self.window) } ?? false
                 self.closePopup()
                 self.popupClosedByFocusLoss = !ours
             }
@@ -302,7 +302,12 @@ extension LittleWindowController {
     }
 
     func browser(_ browser: CraBrowser, didChangeURL url: String) {
-        if browser === self.browser { finder.addressChanged() }
+        if browser === self.browser {
+            finder.addressChanged()
+            if handoff != nil {
+                updateHandoffURL(url)
+            }
+        }
         if url.hasPrefix("data:text/html;base64,") { return }
         pageStyle.addressChanged(to: url, in: browser, settings: pageStyleSettings)
         state.url = url == "about:blank" ? "" : url

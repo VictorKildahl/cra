@@ -1,0 +1,46 @@
+# promise: #2150
+# ⌘W in DevTools undocked into a window of their own closes DevTools, not the tab they inspect, as in Chrome and
+# Arc. Cra's File ▸ Close Tab took the key before the window did and closed the tab, leaving the DevTools window
+# blank over nothing (#2150). The window's own close (its red button) already closed DevTools; ⌘W now does the same.
+# The key goes through the app's event queue with Cra in front, as a typed ⌘W does, so the menu bar sees it.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=first
+wait 2
+cra://open?url=${PAGE}?n=inspected
+expect-log "GET /page\.html\?n=inspected HTTP
+wait 2
+cra://debug?activate=1
+wait 1
+cra://action/devTools
+wait 6
+# Undock into separate window: DevTools get a titled window of their own, which takes the keyboard.
+cra://debug?devtoolsjs=import('./ui/legacy/legacy.js').then(function(m){m.DockController.DockController.instance().setDockSide('undocked')})
+wait 3
+cra://debug?devToolsShown=undocked
+expect-log tab devtools undocked: windows=0 open=1 drawn=1 docked=0 undocked=1
+cra://debug?keyWindow=undocked
+expect-log key window undocked: CraDevToolsHostWindow active=1
+
+# ⌘W typed in the undocked frontend: DevTools close and the tab stays.
+cra://debug?key=w,13,1048576&page=1&devtools=1&queue=1&source=keyboard
+expect-log close tab: undocked devtools
+wait 3
+cra://debug?devToolsShown=cmdw
+expect-log tab devtools cmdw: windows=0 open=0
+reject-log close tab: tab
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'tab '+location.search","returnByValue":true}
+expect-log "value":"tab \?n=inspected"
+
+# ⌘W again, DevTools gone and the page in front: the tab closes as before.
+cra://debug?activate=1
+wait 1
+cra://debug?key=w,13,1048576&page=1&queue=1&source=keyboard
+expect-log close tab: tab
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'then '+location.search","returnByValue":true}
+expect-log "value":"then \?n=first"

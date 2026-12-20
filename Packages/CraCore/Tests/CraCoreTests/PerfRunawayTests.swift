@@ -110,4 +110,22 @@ struct PerfRunawayTests {
         #expect(i?.detail == "x.com, www.instagram.com grew past 8 GB while out of sight (14.0 GB, 8.3 GB). It loads again when you open it."
                 + " Exporting diagnostics and sending them helps find out why.")
     }
+
+    @Test func sharedRunawayRendererSleepsOnlyRegularTabsAndClosesExclusiveAgentTab() {
+        let pages: [(id: String, pids: Set<Int32>, shown: Bool, ephemeral: Bool)] = [
+            ("regular-hidden", [501], false, false),
+            ("agent-shared-hidden", [501], false, true),
+            ("regular-shown", [502], true, false),
+            ("agent-shared-shown", [502], false, true),
+            ("agent-exclusive", [503], false, true),
+        ]
+        // Shared with a hidden regular tab: only the regular tab sleeps.
+        #expect(PerfRunawaySleep.pages(for: 501, among: pages) == ["regular-hidden"])
+        // Shared with a shown regular tab: nothing sleeps or closes.
+        #expect(PerfRunawaySleep.pages(for: 502, among: pages).isEmpty)
+        // Exclusive to an agent tab: the agent tab closes.
+        #expect(PerfRunawaySleep.pages(for: 503, among: pages) == ["agent-exclusive"])
+        // Unmatched pid: nothing sleeps or closes.
+        #expect(PerfRunawaySleep.pages(for: 999, among: pages).isEmpty)
+    }
 }
