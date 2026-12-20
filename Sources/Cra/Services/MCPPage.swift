@@ -94,16 +94,19 @@ final class MCPCDP {
             page?.worldCache = newValue
         }
     }
-    func frame() async throws -> [String: Any] {
-        let tree = try await call("Page.getFrameTree")
-        guard let tree = tree["frameTree"] as? [String: Any], var frame = tree["frame"] as? [String: Any] else {
+    func frameTree() async throws -> (frame: [String: Any], tree: [String: Any]) {
+        let response = try await call("Page.getFrameTree")
+        guard let tree = response["frameTree"] as? [String: Any], var frame = tree["frame"] as? [String: Any] else {
             throw Failure(message: "Main document unavailable.", code: .pageUnavailable)
         }
         // CDP splits the fragment from Frame.url. Preserve it for reads and same-document waits.
         if let fragment = frame["urlFragment"] as? String, let url = frame["url"] as? String {
             frame["url"] = url + fragment
         }
-        return frame
+        return (frame, tree)
+    }
+    func frame() async throws -> [String: Any] {
+        try await frameTree().frame
     }
     func context(for existingFrame: [String: Any]? = nil) async throws -> Int {
         let frame: [String: Any]
@@ -1748,9 +1751,26 @@ final class MCPPage {
 
     /// The snapshot's rows and facts, unformatted (page_snapshot, and the changes after an action).
     func collect(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, rootRef: String? = nil, selector: String? = nil, offset: Int = 0, maxElements: Int = MCPSnapshotBudget.maxElements, viewport: Bool = false) async throws -> [String: Any] {
+        try await collectOnce(
+            cdp,
+            interactive: interactive,
+            query: query,
+            rootRef: rootRef,
+            selector: selector,
+            offset: offset,
+            maxElements: maxElements,
+            viewport: viewport,
+            allowFrameTreeRetry: true
+        )
+    }
+
+    private func collectOnce(_ cdp: MCPCDP, interactive: Bool, query: String?, rootRef: String?, selector: String?, offset: Int, maxElements: Int, viewport: Bool, allowFrameTreeRetry: Bool) async throws -> [String: Any] {
         let queryFilter = MCPSnapshotQuery(query)
-        let frame = try await cdp.frame()
-        guard let document = frame["loaderId"] as? String else { throw MCPCDP.Failure(message: "No document identity.", code: .pageUnavailable) }
+        let (frame, rawFrameTree) = try await cdp.frameTree()
+        guard let frameTree = MCPSnapshotFrameTree(frameTree: rawFrameTree) else {
+            throw MCPCDP.Failure(message: "No document identity.", code: .pageUnavailable)
+        }
+        let document = frameTree.loaderID
         let rootBackend: Int?
         if let rootRef {
             guard let resolved = references.resolve(rootRef, document: document) else {
@@ -1762,32 +1782,66 @@ final class MCPPage {
         } else {
             rootBackend = nil
         }
-        let mainFrameID = frame["id"] as? String ?? ""
+        let mainFrameID = frameTree.mainFrameID
         let tree = try await cdp.call("Accessibility.getFullAXTree", ["frameId": mainFrameID], timeout: 10)
         var trees: [[[String: Any]]] = [tree["nodes"] as? [[String: Any]] ?? []]
         var treeFrameIDs: [String] = [mainFrameID]
-        // Same-site iframes render in this page's process, so their trees come from this session
-        // and their refs work like any other. A cross-site frame's process is out of reach: it
-        // shows as a row to point at with page_screenshot and x/y.
+        // Same-site iframes render in this page's process, so Page.getFrameTree already lists them
+        // as childFrames and their refs work like any other. Cross-site OOPIFs are absent from
+        // childFrames and show as a row to point at with page_screenshot and x/y without probing.
         var frameTrees: [Int: Int] = [:]  // iframe element (backend node) → index in trees
         var crossSite: Set<Int> = []
+        var visitedParentFrameIDs: [String] = []
+        func appendChildFrame(backend: Int, frameID: String) async {
+            if let inner = try? await cdp.call("Accessibility.getFullAXTree", ["frameId": frameID], timeout: 5),
+               let children = inner["nodes"] as? [[String: Any]], !children.isEmpty {
+                frameTrees[backend] = trees.count
+                trees.append(children)
+                treeFrameIDs.append(frameID)
+            } else { crossSite.insert(backend) }
+        }
         // The tree list is already in breadth-first order. Walk it directly instead of
         // copying and shifting every remaining AX node each time one is consumed.
         var treeIndex = 0
-        while treeIndex < trees.count && trees.count <= 10 {
+        while treeIndex < trees.count && trees.count <= MCPSnapshotFrameTree.maxChildFrames {
             let nodes = trees[treeIndex]
+            let currentFrameID = treeFrameIDs[treeIndex]
             treeIndex += 1
-            for node in nodes {
-                if trees.count > 10 { break }
-                guard (node["role"] as? [String: Any])?["value"] as? String == "Iframe", let backend = node["backendDOMNodeId"] as? Int,
-                      let described = try? await cdp.call("DOM.describeNode", ["backendNodeId": backend]),
-                      let frameID = (described["node"] as? [String: Any])?["frameId"] as? String else { continue }
-                if let inner = try? await cdp.call("Accessibility.getFullAXTree", ["frameId": frameID], timeout: 5),
-                   let children = inner["nodes"] as? [[String: Any]], !children.isEmpty {
-                    frameTrees[backend] = trees.count
-                    trees.append(children)
-                    treeFrameIDs.append(frameID)
-                } else { crossSite.insert(backend) }
+            visitedParentFrameIDs.append(currentFrameID)
+            let candidates = MCPSnapshotFrameTree.iframeBackendNodeIDs(in: nodes)
+            let remainingBudget = MCPSnapshotFrameTree.maxChildFrames - (trees.count - 1)
+            switch frameTree.probePlan(forFrameID: currentFrameID, candidateCount: candidates.count, remainingFrameBudget: remainingBudget) {
+            case .none:
+                continue
+            case .allCrossSite:
+                crossSite.formUnion(candidates)
+            case .resolveOwners(let localFrameIDs):
+                var ownerToFrameID: [Int: String] = [:]
+                for childFrameID in localFrameIDs {
+                    if let owner = try? await cdp.call("DOM.getFrameOwner", ["frameId": childFrameID]),
+                       let ownerBackend = owner["backendNodeId"] as? Int, ownerBackend > 0 {
+                        ownerToFrameID[ownerBackend] = childFrameID
+                    }
+                }
+                for backend in candidates {
+                    if trees.count > MCPSnapshotFrameTree.maxChildFrames { break }
+                    guard let frameID = ownerToFrameID[backend] else {
+                        crossSite.insert(backend)
+                        continue
+                    }
+                    await appendChildFrame(backend: backend, frameID: frameID)
+                }
+            case .describeCandidates(let localChildIDs):
+                for backend in candidates {
+                    if trees.count > MCPSnapshotFrameTree.maxChildFrames { break }
+                    guard let described = try? await cdp.call("DOM.describeNode", ["backendNodeId": backend]),
+                          let frameID = (described["node"] as? [String: Any])?["frameId"] as? String else { continue }
+                    guard localChildIDs.contains(frameID) else {
+                        crossSite.insert(backend)
+                        continue
+                    }
+                    await appendChildFrame(backend: backend, frameID: frameID)
+                }
             }
         }
         let viewportFilter: MCPSnapshotViewport?
@@ -1802,6 +1856,23 @@ final class MCPPage {
             viewportFilter = filter
         } else {
             viewportFilter = nil
+        }
+        let (after, rawAfterFrameTree) = try await cdp.frameTree()
+        guard after["loaderId"] as? String == document else { throw MCPCDP.Failure(message: "Document changed during snapshot. Take a new snapshot.", code: .pageUnavailable) }
+        if allowFrameTreeRetry, !crossSite.isEmpty, trees.count <= MCPSnapshotFrameTree.maxChildFrames,
+           let afterFrameTree = MCPSnapshotFrameTree(frameTree: rawAfterFrameTree),
+           frameTree.hasNewLocalChildren(in: afterFrameTree, under: visitedParentFrameIDs) {
+            return try await collectOnce(
+                cdp,
+                interactive: interactive,
+                query: query,
+                rootRef: rootRef,
+                selector: selector,
+                offset: offset,
+                maxElements: maxElements,
+                viewport: viewport,
+                allowFrameTreeRetry: false
+            )
         }
         var liveNodes = Set<Int>(minimumCapacity: trees.reduce(0) { $0 + $1.count })
         for nodes in trees {
@@ -1890,8 +1961,7 @@ final class MCPPage {
         } else {
             try emit(0, depth: 0)
         }
-        let after = try await cdp.frame()
-        guard after["loaderId"] as? String == document else { throw MCPCDP.Failure(message: "Document changed during snapshot. Take a new snapshot.", code: .pageUnavailable) }
+
         let frameCount = subtreeScope.map {
             MCPSnapshotSubtree.descendantFrameCount(scope: $0, trees: trees, frameTrees: frameTrees, suppressedByTree: suppressedByTree)
         } ?? (trees.count - 1)
