@@ -728,6 +728,8 @@ extension AppDelegate {
         if let name = dict["pipButton"] { PictureInPictureChrome.shared.debugPress(name); return true }
         // pipForget=1: Cra forgets the open Picture in Picture videos as if it never heard them open (#1061).
         if dict["pipForget"] != nil { for w in mainWindows { w.browsers.debugForgetPictureInPicture() }; return true }
+        // pipLoseWindow=1: the open Picture in Picture windows close without Cra hearing it (#2210).
+        if dict["pipLoseWindow"] != nil { for w in mainWindows { w.browsers.debugLosePictureInPictureWindow() }; return true }
         if dict["pipShow"] != nil { PictureInPictureChrome.shared.debugShow(); return true }
         if let what = dict["pipPointer"] { PictureInPictureChrome.shared.debugPointer(what); return true }
         if let how = dict["pipKey"] { PictureInPictureChrome.shared.debugTakeKey(how); return true }
