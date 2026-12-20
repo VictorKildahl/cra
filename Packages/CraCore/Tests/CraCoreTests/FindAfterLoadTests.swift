@@ -59,16 +59,17 @@ struct FindAfterLoadTests {
         #expect(FindAfterLoad.loadEndsSearch(navigationNow: 0, searchedOn: nil), "nothing known: as before, it ends")
     }
 
-    /// Arc's find bar closes when its tab goes to another page, and stays through a reload or a jump to an anchor on the
-    /// same page (#2149). Cra's stayed open over the new page.
+    /// Arc's find bar closes when its tab's address changes, an anchor on the same page included, and stays through a
+    /// reload (#2149; Arc 1.178.2). Cra's stayed open over the new page.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/2149")) func anotherPageClosesTheBarAReloadDoesNot() {
         let page = "https://example.test/a?q=1"
         #expect(FindAfterLoad.closesBar(leaving: page, for: "https://example.test/b"), "a link to another page")
         #expect(FindAfterLoad.closesBar(leaving: page, for: "https://example.test/a?q=2"), "the same path with another query")
         #expect(FindAfterLoad.closesBar(leaving: page, for: "https://other.test/a?q=1"), "another site")
         #expect(!FindAfterLoad.closesBar(leaving: page, for: page), "a reload")
-        #expect(!FindAfterLoad.closesBar(leaving: page, for: page + "#section"), "an anchor on the same page")
-        #expect(!FindAfterLoad.closesBar(leaving: page + "#top", for: page + "#end"), "another anchor on it")
+        #expect(FindAfterLoad.closesBar(leaving: page, for: page + "#section"), "an anchor on the same page, as in Arc")
+        #expect(FindAfterLoad.closesBar(leaving: page + "#top", for: page + "#end"), "another anchor on it")
+        #expect(!FindAfterLoad.closesBar(leaving: page + "#top", for: page + "#top"), "a reload of a page at an anchor")
         #expect(!FindAfterLoad.closesBar(leaving: nil, for: page), "no address yet: nothing to leave")
         #expect(!FindAfterLoad.closesBar(leaving: "", for: page), "no address yet: nothing to leave")
     }

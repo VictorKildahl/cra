@@ -2390,7 +2390,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if runtimes[id]?.isAudible != true { nowPlaying?.remove(id) }
         // Our own error page is a data: URL; keep the real address in the model.
         if url.hasPrefix("data:text/html;base64,") { return }
-        // Another page in the tab closes its find bar; a reload or an anchor on the page doesn't (#2149).
+        // A new address in the tab closes its find bar, an anchor on the page included; a reload doesn't (#2149).
         if FindAfterLoad.closesBar(leaving: store.item(id)?.tab?.url, for: url) { delegate?.browserManager(findPageLeft: id) }
         runtimes[id]?.style.addressChanged(to: url, in: browser, settings: styleSettings(id))
         // A restored page has no address yet when it is shown.

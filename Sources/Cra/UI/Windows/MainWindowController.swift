@@ -1563,8 +1563,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         find(overlay.findQuery, forward: true)
     }
 
-    /// The bar's tab went to another page: the bar closes, as Arc's does, and one waiting for the tab to come back goes too
-    /// (#2149). A reload or an anchor on the page keeps it.
+    /// The bar's tab changed address (another page, or an anchor on it): the bar closes, as Arc's does, and one waiting for
+    /// the tab to come back goes too (#2149). A reload keeps it.
     func browserManager(findPageLeft tabID: UUID) {
         guard tabID == findTabID else { return }
         if overlay.findVisible { hideFindBar() } else { findParked = false }

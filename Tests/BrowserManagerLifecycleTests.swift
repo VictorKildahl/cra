@@ -576,8 +576,8 @@ enum BrowserManagerLifecycleTests {
     }
 
     // promise: #2149
-    // Arc's find bar closes when its tab goes to another page and stays through a reload or an anchor on the same page:
-    // the window is told when the tab it searched leaves its page, and not for a reload, an anchor or another tab.
+    // Arc's find bar closes when its tab's address changes, an anchor on the same page included, and stays through a
+    // reload: the window is told when the tab it searched changes address, not for a reload.
     @MainActor
     private static func findBarLeavesWithThePageCase() {
         let store = SidebarStore()
@@ -591,13 +591,13 @@ enum BrowserManagerLifecycleTests {
         manager.browser(browser, didChangeURL: "https://example.test/find")
         expect(observer.findPagesLeft.isEmpty, "a reload keeps the bar")
         manager.browser(browser, didChangeURL: "https://example.test/find#section")
-        expect(observer.findPagesLeft.isEmpty, "an anchor on the same page keeps the bar")
+        expect(observer.findPagesLeft == [tab], "an anchor on the same page: the window is told, as Arc closes its bar")
         manager.browser(browser, didChangeURL: "https://example.test/next")
-        expect(observer.findPagesLeft == [tab], "another page in the tab: the window is told, and closes the bar")
+        expect(observer.findPagesLeft == [tab, tab], "another page in the tab: the window is told, and closes the bar")
         let other = store.createTab(url: "https://example.test/other", select: false).id
         let otherPage = manager.ensureRuntime(for: other)!.browser
         manager.browser(otherPage, didChangeURL: "https://example.test/elsewhere")
-        expect(observer.findPagesLeft == [tab, other], "every tab is reported; the window closes the bar only over its own")
+        expect(observer.findPagesLeft == [tab, tab, other], "every tab is reported; the window closes the bar only over its own")
         manager.closeAll()
     }
 
