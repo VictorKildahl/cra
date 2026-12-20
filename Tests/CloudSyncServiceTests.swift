@@ -247,7 +247,7 @@ enum CloudSyncServiceTests {
             for name in ["sidebar.json", "archive.json", "sync.json", "sync-history.json"] { try? FileManager.default.removeItem(at: AppPaths.file(name)) }
         }
         fresh()
-        let a = Mac("Air", server: server, data: data, drive: false, push: false, clock: ManualScheduler(now: start))
+        let a = Mac("Card Air", server: server, data: data, drive: false, push: false, clock: ManualScheduler(now: start))
         // The card shows only where the profile's archive waits longer than a day; a day later its tabs are old.
         let space = a.store.focusedSpace(window: nil)
         a.store.settings.setAutoArchive(.never, profileID: space.profileID, otherProfiles: a.store.profiles.map(\.id))
@@ -260,7 +260,7 @@ enum CloudSyncServiceTests {
         await a.settle()
         a.store.flushSaves()
         fresh()
-        let b = Mac("Mini", server: server, data: data, drive: false, push: false, clock: ManualScheduler(now: a.clock.now))
+        let b = Mac("Card Mini", server: server, data: data, drive: false, push: false, clock: ManualScheduler(now: a.clock.now))
         await b.sync.refreshCloudAccount()
         _ = b.sync.enableICloud()
         await b.settle()
