@@ -336,6 +336,11 @@ public struct MCPSessionKeeper {
         return session
     }
 
+    /// The caller-scoped session key associated with `owner`, or `nil` when unnamed/unregistered.
+    public func sessionKey(for owner: UUID) -> SessionKey? {
+        keys[owner]
+    }
+
     /// Whether any session is kept: its pages keep their logs though no agent is connected.
     public var isHolding: Bool { !kept.isEmpty }
 }

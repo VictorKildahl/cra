@@ -616,13 +616,33 @@ extension MCPServer {
         init(_ id: UUID) { self.id = id }
     }
 
+    private var now: Date { app?.composition.clock.now ?? Date() }
+
+    private func evictionScope(for owner: UUID) -> MCPAgentTabReclaim.Scope {
+        keeper.sessionKey(for: owner).map { .session($0) } ?? .owner(owner)
+    }
+
+    private func keptSessionKeys() -> [UUID: MCPSessionKeeper.SessionKey] {
+        Dictionary(uniqueKeysWithValues: keptSessionOwners.compactMap { owner in
+            keeper.sessionKey(for: owner).map { (owner, $0) }
+        })
+    }
+
+    private func tabUnavailableRejection(for id: UUID, owner: UUID) -> (message: String, reason: MCPError.Reason?) {
+        if let reason = evictedTabs.reason(for: id, scope: evictionScope(for: owner)),
+           let message = MCPAgentTabReclaim.errorMessage(for: reason) {
+            return (message, reason)
+        }
+        return (MCPProtocol.unknownTab, nil)
+    }
+
     /// A `cra` command named `session`: from now on it uses that session of its agent's, kept from the agent's earlier
     /// commands if one is (MCPSessionKeeper). Who the agent is comes from the socket, not from what the client says.
     private func adopt(_ owner: Owner, client: Int32, clientName: String, session: String, peer: MCPPeer) {
         expireDueSessions()
         guard let key = MCPSessionKeeper.key(clientName: clientName, signer: peer.signer, launcher: peer.launcher, session: session) else { return }
-        let outcome = keeper.join(owner.id, key: key, now: Date())
-        if let expired = outcome.expired { endSession(expired, stopWorking: false) }
+        let outcome = keeper.join(owner.id, key: key, now: now)
+        if let expired = outcome.expired { endSession(expired, stopWorking: false, evictionScope: .session(key)) }
         let joined = outcome.owner
         keptSessionOwners.insert(joined)
         guard joined != owner.id else { return }
@@ -641,14 +661,19 @@ extension MCPServer {
         // Stopped stays set until the session's last connection ends: the others' calls keep refusing (canContinue).
         let stopped = stoppedSessions.contains(owner)
         let grace = sessionGraces[owner] ?? sessionGrace
-        let outcome = keeper.closeSession(owner, stopped: stopped, now: Date(), grace: grace, canEvict: { [self] id in !self.sessionHasRunningDownloads(id) })
-        for evicted in outcome.evicted { endSession(evicted, stopWorking: false) }
+        let ownerScope = evictionScope(for: owner)
+        let keptKeys = keptSessionKeys()
+        let outcome = keeper.closeSession(owner, stopped: stopped, now: now, grace: grace, canEvict: { [self] id in !self.sessionHasRunningTransfers(id) })
+        for evicted in outcome.evicted {
+            let scope: MCPAgentTabReclaim.Scope = keptKeys[evicted].map { .session($0) } ?? .owner(evicted)
+            endSession(evicted, stopWorking: false, evictionScope: scope)
+        }
         if outcome.closing != .stillOpen { stoppedSessions.remove(owner) }
         switch outcome.closing {
         case .stillOpen:
             break
         case .end:
-            endSession(owner, stopWorking: stopped)
+            endSession(owner, stopWorking: stopped, evictionScope: ownerScope)
         case .keep(let until):
             scheduleKeepaliveTimer(owner: owner, leaseID: outcome.leaseID, until: until)
         }
@@ -662,17 +687,25 @@ extension MCPServer {
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.keepaliveTimers.removeValue(forKey: owner)
-            guard self.generation == generation, self.keeper.expire(owner, leaseID: leaseID, now: Date()) else { return }
-            self.endSession(owner, stopWorking: false)
+            let scope = self.evictionScope(for: owner)
+            guard self.generation == generation, self.keeper.expire(owner, leaseID: leaseID, now: self.now) else { return }
+            self.endSession(owner, stopWorking: false, evictionScope: scope)
             self.considerQuitting()
         }
         keepaliveTimers[owner] = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, until.timeIntervalSinceNow) + 0.05, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, until.timeIntervalSince(now)) + 0.05, execute: work)
     }
 
     private func sessionHasRunningDownloads(_ owner: UUID) -> Bool {
         if agentTabs.contains(where: { $0.value.owner == owner && transfers[$0.key]?.hasRunningDownloads == true }) { return true }
         return (ownedTabs[owner] ?? []).contains { transfers[$0]?.hasRunningDownloads == true }
+    }
+
+    private func sessionHasRunningTransfers(_ owner: UUID) -> Bool {
+        if agentTabs.contains(where: {
+            $0.value.owner == owner && (transfers[$0.key]?.hasRunningDownloads == true || transfers[$0.key]?.hasRunningUploads == true)
+        }) { return true }
+        return (ownedTabs[owner] ?? []).contains { transfers[$0]?.hasRunningDownloads == true || transfers[$0]?.hasRunningUploads == true }
     }
 
     private func handleSessionControl(method: String, params: [String: Any], clientName: String, peer: MCPPeer, completion: ([String: Any]) -> Void) {
@@ -681,7 +714,7 @@ extension MCPServer {
             let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data("{}".utf8)
             return MCPProtocol.content(String(decoding: data, as: UTF8.self), failed: false)
         }
-        let now = Date()
+        let now = self.now
         switch method {
         case "_cra/sessions":
             let rows = keeper.listSessions(clientName: clientName, signer: peer.signer, launcher: peer.launcher, now: now).map { info -> [String: Any] in
@@ -711,6 +744,7 @@ extension MCPServer {
                 completion(MCPError.content("Session '\(label)' has a running download and cannot be closed.", code: .failed))
                 return
             }
+            let scope = evictionScope(for: target)
             switch keeper.closeOwned(target, now: now) {
             case .notFound:
                 completion(MCPError.content("No session '\(label)' found for this caller.", code: .failed))
@@ -718,7 +752,7 @@ extension MCPServer {
                 completion(MCPError.content("Session '\(label)' has an active connection and cannot be closed.", code: .failed))
             case .closed:
                 stoppedSessions.remove(target)
-                endSession(target, stopWorking: true)
+                endSession(target, stopWorking: true, evictionScope: scope)
                 considerQuitting()
                 completion(jsonContent(["closed": session]))
             }
@@ -756,16 +790,21 @@ extension MCPServer {
         }
     }
 
-    func expireDueSessions(now: Date = Date()) {
+    func expireDueSessions(now: Date? = nil) {
+        let now = now ?? self.now
+        let keptKeys = keptSessionKeys()
         let expired = keeper.expireDue(now: now)
         guard !expired.isEmpty else { return }
-        for owner in expired { endSession(owner, stopWorking: false) }
+        for owner in expired {
+            let scope: MCPAgentTabReclaim.Scope = keptKeys[owner].map { .session($0) } ?? .owner(owner)
+            endSession(owner, stopWorking: false, evictionScope: scope)
+        }
         detachPagesIfIdle()
         considerQuitting()
     }
 
-    private func touchAgentTab(_ id: UUID, now: Date = Date()) {
-        agentTabs[id]?.lastActivityAt = now
+    private func touchAgentTab(_ id: UUID, now: Date? = nil) {
+        agentTabs[id]?.lastActivityAt = now ?? self.now
     }
 
     private func protection(for id: UUID, entry: AgentTabEntry) -> MCPAgentTabReclaim.Protection {
@@ -774,7 +813,7 @@ extension MCPServer {
         if handoffs.isActive(tabID: id) || handoffWindows[id] != nil || handoffWaiters.hasActiveWaiter(tabID: id) {
             flags.insert(.handoff)
         }
-        if transfers[id]?.hasRunningDownloads == true || !entry.browser.agentDownloadReady || transfers[id]?.hasStagedUploads == true {
+        if transfers[id]?.hasRunningDownloads == true || !entry.browser.agentDownloadReady || transfers[id]?.hasRunningUploads == true {
             flags.insert(.transfer)
         }
         if stoppedSessions.contains(entry.owner) { flags.insert(.sessionStopping) }
@@ -794,7 +833,7 @@ extension MCPServer {
         }
     }
 
-    private func closeAgentTab(_ id: UUID, reason: MCPError.Reason? = nil) {
+    private func closeAgentTab(_ id: UUID, reason: MCPError.Reason? = nil, scope: MCPAgentTabReclaim.Scope? = nil) {
         guard let entry = agentTabs.removeValue(forKey: id) else { return }
         if let w = handoffWindows.removeValue(forKey: id) { w.cancelHandoffFromAgentOrRevoke() }
         handoffs.remove(tabID: id)
@@ -806,7 +845,7 @@ extension MCPServer {
         pointerPositions.removeValue(forKey: id)
         detachTabForHeaders(id)
         workingState.removeTab(id)
-        if let reason { evictedTabs.record(id, owner: entry.owner, reason: reason) }
+        if let reason { evictedTabs.record(id, scope: scope ?? evictionScope(for: entry.owner), reason: reason) }
         closedPillTabs.removeValue(forKey: id)
         if lastPill?.tab == id { lastPill = nil }
         showWorking()
@@ -815,7 +854,8 @@ extension MCPServer {
         }
     }
 
-    func sweepIdleAgentTabs(now: Date = Date()) {
+    func sweepIdleAgentTabs(now: Date? = nil) {
+        let now = now ?? self.now
         let victims = MCPAgentTabReclaim.idleVictims(from: agentTabCandidates(), now: now)
         guard !victims.isEmpty else { return }
         var closed = 0
@@ -830,9 +870,10 @@ extension MCPServer {
         }
     }
 
-    func sweepForMemoryPressure(_ pressure: MCPAgentTabReclaim.Pressure, now: Date = Date()) {
+    func sweepForMemoryPressure(_ pressure: MCPAgentTabReclaim.Pressure, enabled: Bool, now: Date? = nil) {
+        let now = now ?? self.now
         expireDueSessions(now: now)
-        guard MCPAgentTabReclaim.sweepsForPressure(pressure, lastSweep: lastPressureSweep, lastLevel: lastPressureSweepLevel, now: now) else { return }
+        guard MCPAgentTabReclaim.sweepsForPressure(pressure, enabled: enabled, lastSweep: lastPressureSweep, lastLevel: lastPressureSweepLevel, now: now) else { return }
         lastPressureSweep = now
         lastPressureSweepLevel = pressure
         let victims = MCPAgentTabReclaim.pressureVictims(from: agentTabCandidates(), pressure: pressure, now: now)
@@ -843,13 +884,19 @@ extension MCPServer {
         }
         var evictedSessions = 0
         if pressure == .critical {
+            let keptKeys = keptSessionKeys()
             let owners = keeper.evictIdleKept(olderThan: MCPAgentTabReclaim.criticalKeptSessionIdleAfter, now: now) { [self] owner in
                 !BrowserHeadersService.shared.hasRules(for: owner)
-                    && !self.sessionHasRunningDownloads(owner)
+                    && !self.sessionHasRunningTransfers(owner)
                     && !self.agentTabs.contains { $0.value.owner == owner && self.protection(for: $0.key, entry: $0.value).isHardProtected }
             }
-            for owner in owners {
-                endSession(owner, stopWorking: false)
+            for evictedOwner in owners {
+                let scope: MCPAgentTabReclaim.Scope = keptKeys[evictedOwner].map { .session($0) } ?? .owner(evictedOwner)
+                let ownerTabIDs = agentTabs.compactMap { id, entry in entry.owner == evictedOwner ? id : nil }
+                for tabID in ownerTabIDs {
+                    closeAgentTab(tabID, reason: .reclaimedMemoryPressure, scope: scope)
+                }
+                endSession(evictedOwner, stopWorking: false, preserveEvictedReasons: true)
                 evictedSessions += 1
             }
         }
@@ -888,9 +935,13 @@ extension MCPServer {
     /// A session is over: its windowless pages close and its panes are no longer its own. When explicitly
     /// stopped (`explicitStop`), its pill, face, and card go at once; on natural disconnect (`!explicitStop`),
     /// regular sidebar tabs keep lingering until `linger.seconds` expires (#1833).
-    private func endSession(_ owner: UUID, stopWorking explicitStop: Bool) {
+    private func endSession(_ owner: UUID, stopWorking explicitStop: Bool,
+                            evictionScope: MCPAgentTabReclaim.Scope? = nil,
+                            preserveEvictedReasons: Bool = false) {
         keepaliveTimers.removeValue(forKey: owner)?.cancel()
-        evictedTabs.removeSession(owner)
+        if !preserveEvictedReasons {
+            evictedTabs.removeScope(evictionScope ?? self.evictionScope(for: owner))
+        }
         sessionGraces.removeValue(forKey: owner)
         keptSessionOwners.remove(owner)
         closedPills.remove(owner)
@@ -1041,6 +1092,7 @@ extension MCPServer {
         var affectedSessions = Set(connections.compactMap { session, fds in
             fds.contains { identities[$0] == id } ? session : nil
         })
+        let keptKeys = keptSessionKeys()
         let keptEnded = keeper.endAll { key in
             MCPAgents.identity(clientName: key.caller.clientName, signer: key.caller.signer) == id
         }
@@ -1057,7 +1109,10 @@ extension MCPServer {
             closedPillWindows = closedPillWindows.filter { $0.value.session != session }
             if lastPill?.session == session { lastPill = nil }
         }
-        for session in keptEnded { endSession(session, stopWorking: true) }
+        for session in keptEnded {
+            let scope: MCPAgentTabReclaim.Scope = keptKeys[session].map { .session($0) } ?? .owner(session)
+            endSession(session, stopWorking: true, evictionScope: scope)
+        }
         let clearedTabs = workingState.stopAgent(agentID: id, isLive: { retainsAgentSession($0) })
         showWorking()
         for session in affectedSessions {
@@ -1102,7 +1157,8 @@ extension MCPServer {
         }
         if name == "tab_handoff" {
             guard handoffs.status(tabID: id, owner: owner) != nil || allowsTab(id, owner: owner, app: app) else {
-                reject(.tabUnavailable, MCPProtocol.unknownTab); return
+                let unavailable = tabUnavailableRejection(for: id, owner: owner)
+                reject(.tabUnavailable, unavailable.message, reason: unavailable.reason); return
             }
             guard busyTabs[id] == nil else {
                 reject(.tabBusy, "Tab is busy with another MCP action. Inspect its result before continuing."); return
@@ -1113,11 +1169,8 @@ extension MCPServer {
             return
         }
         guard allowsTab(id, owner: owner, app: app) else {
-            if let reason = evictedTabs.reason(for: id, owner: owner),
-               let message = MCPAgentTabReclaim.errorMessage(for: reason) {
-                reject(.tabUnavailable, message, reason: reason); return
-            }
-            reject(.tabUnavailable, MCPProtocol.unknownTab); return
+            let unavailable = tabUnavailableRejection(for: id, owner: owner)
+            reject(.tabUnavailable, unavailable.message, reason: unavailable.reason); return
         }
         guard handoffs.allowsPageTool(tabID: id) else {
             reject(.tabUnavailable, "Tab is handed off to the user. Use tab_handoff to inspect status or resume.", reason: .handedOff); return
@@ -1574,7 +1627,7 @@ extension MCPServer {
         let colorScheme = MCPViewport.colorScheme(arguments, current: nil)
         let needsHeaderSync = BrowserHeadersService.shared.hasRules(for: owner)
         if viewport == nil && colorScheme == nil && !captureNetwork && !needsHeaderSync {
-            agentTabs[id] = AgentTabEntry(owner: owner, browser: CraBrowser(agentURL: url, profilePath: profile), lastActivityAt: Date())
+            agentTabs[id] = AgentTabEntry(owner: owner, browser: CraBrowser(agentURL: url, profilePath: profile), lastActivityAt: now)
             _ = attachTabForHeaders(id, owner: owner)
             if handoffCapable {
                 handoffs.register(tabID: id, owner: owner, handoffCapable: true, clean: false, keptSession: keptSessionOwners.contains(owner))
@@ -1585,7 +1638,7 @@ extension MCPServer {
         // A sized, colour-scheme-emulated, network-captured, or header-overridden page starts blank and loads once its
         // emulation, Network.enable, and session header rules are ready, so the initial document never misses them.
         let browser = CraBrowser(agentURL: "about:blank", profilePath: profile)
-        agentTabs[id] = AgentTabEntry(owner: owner, browser: browser, lastActivityAt: Date())
+        agentTabs[id] = AgentTabEntry(owner: owner, browser: browser, lastActivityAt: now)
         _ = attachTabForHeaders(id, owner: owner)
         if handoffCapable {
             handoffs.register(tabID: id, owner: owner, handoffCapable: true, clean: false, keptSession: keptSessionOwners.contains(owner))
@@ -2161,9 +2214,10 @@ extension MCPServer {
         if keeper.isKept(session) {
             CraLog.note("mcp: a kept session stopped from the pill")
             userActed("Take Over")
+            let scope = evictionScope(for: session)
             keeper.end(session)
             let cleared = workingState.stopFromPill(session: session, tab: tab, agentID: agentID, isLive: { retainsAgentSession($0) })
-            endSession(session, stopWorking: true)
+            endSession(session, stopWorking: true, evictionScope: scope)
             if !cleared.isEmpty {
                 for window in app?.mainWindows ?? [] {
                     window.dismissAgentPresence(session: session,
@@ -2209,7 +2263,7 @@ extension MCPServer {
         let id = debugWindowless[url] ?? UUID()
         if debugWindowless[url] == nil {
             debugWindowless[url] = id
-            agentTabs[id] = AgentTabEntry(owner: session, browser: CraBrowser(agentURL: url, profilePath: app.store.spaceOrder.first.flatMap { app.store.profilePath(space: $0) }), lastActivityAt: Date())
+            agentTabs[id] = AgentTabEntry(owner: session, browser: CraBrowser(agentURL: url, profilePath: app.store.spaceOrder.first.flatMap { app.store.profilePath(space: $0) }), lastActivityAt: now)
         }
         noteActivity(agent: agent, session: session, tool: tool, arguments: ["tabId": id.uuidString])
     }
@@ -2243,8 +2297,12 @@ extension MCPServer {
         var profile: UUID?
         var profilePath: String?
         if let text = arguments["tabId"] as? String {
-            guard let id = UUID(uuidString: text), allowsTab(id, owner: owner, app: app) else {
+            guard let id = UUID(uuidString: text) else {
                 completion(MCPError.content(MCPProtocol.unknownTab, code: .tabUnavailable)); return
+            }
+            guard allowsTab(id, owner: owner, app: app) else {
+                let unavailable = tabUnavailableRejection(for: id, owner: owner)
+                completion(MCPError.content(unavailable.message, code: .tabUnavailable, reason: unavailable.reason)); return
             }
             if let agent = agentTabs[id] {
                 touchAgentTab(id)

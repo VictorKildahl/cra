@@ -423,4 +423,21 @@ struct MCPSessionKeeperTests {
         #expect(tieEvicted == expectedTieOrder)
         #expect(!keeper.isKept(tie1) && !keeper.isKept(tie2))
     }
+
+    @Test func sessionKeyReturnsKeyForActiveAndKeptAndNilAfterEndOrUnknown() {
+        var keeper = MCPSessionKeeper()
+        let key = testKey("key-lookup")
+        let owner = keeper.open()
+        #expect(keeper.sessionKey(for: owner) == nil)
+        #expect(keeper.sessionKey(for: UUID()) == nil)
+
+        _ = keeper.join(owner, key: key, now: start)
+        #expect(keeper.sessionKey(for: owner) == key)
+
+        _ = keeper.closeSession(owner, stopped: false, now: start, grace: 60)
+        #expect(keeper.sessionKey(for: owner) == key)
+
+        keeper.end(owner)
+        #expect(keeper.sessionKey(for: owner) == nil)
+    }
 }

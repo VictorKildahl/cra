@@ -8,6 +8,7 @@ import Foundation
 final class MCPTransfers {
     private var uploads: [URL: Int] = [:]
     private var uploadBytes = 0
+    private var stagingUploads = 0
     private var closed = false
     private var downloads: [UUID: Download] = [:]
     private weak var browser: CraBrowser?
@@ -23,6 +24,8 @@ final class MCPTransfers {
 
     func stage(_ paths: [String]) async throws -> [String] {
         guard !closed, uploads.count < 16 else { throw failure("Upload staging limit reached or tab closed.", code: closed ? .pageUnavailable : .failed) }
+        stagingUploads += 1
+        defer { stagingUploads -= 1 }
         let budget = 64 * 1024 * 1024 - uploadBytes
         // File reads/copies can block on storage. Keep them off the browser's main thread.
         let staged = try await Task.detached(priority: .utility) { try Self.copyFiles(paths, budget: budget) }.value
@@ -35,7 +38,7 @@ final class MCPTransfers {
     }
 
     var isEmpty: Bool { uploads.isEmpty && downloads.isEmpty }
-    var hasStagedUploads: Bool { !uploads.isEmpty }
+    var hasRunningUploads: Bool { stagingUploads > 0 }
     var hasRunningDownloads: Bool { downloads.values.contains { $0.state == "in_progress" } }
     func discard(_ paths: [String]) {
         guard let first = paths.first else { return }

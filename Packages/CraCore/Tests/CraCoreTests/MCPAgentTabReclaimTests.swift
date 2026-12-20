@@ -32,15 +32,18 @@ struct MCPAgentTabReclaimTests {
         #expect(MCPAgentTabReclaim.Protection([.observing, .transfer]).isHardProtected)
     }
 
-    @Test func pressureSweepCooldownAndEscalation() {
-        #expect(!MCPAgentTabReclaim.sweepsForPressure(.normal, lastSweep: nil, lastLevel: nil, now: now))
-        #expect(MCPAgentTabReclaim.sweepsForPressure(.warning, lastSweep: nil, lastLevel: nil, now: now))
-        #expect(!MCPAgentTabReclaim.sweepsForPressure(.warning, lastSweep: now.addingTimeInterval(-89), lastLevel: .warning, now: now))
-        #expect(MCPAgentTabReclaim.sweepsForPressure(.warning, lastSweep: now.addingTimeInterval(-90), lastLevel: .warning, now: now))
-        #expect(!MCPAgentTabReclaim.sweepsForPressure(.critical, lastSweep: now.addingTimeInterval(-29), lastLevel: .critical, now: now))
-        #expect(MCPAgentTabReclaim.sweepsForPressure(.critical, lastSweep: now.addingTimeInterval(-30), lastLevel: .critical, now: now))
+    @Test func pressureSweepCooldownEscalationAndEnabledGate() {
+        #expect(!MCPAgentTabReclaim.sweepsForPressure(.normal, enabled: true, lastSweep: nil, lastLevel: nil, now: now))
+        #expect(!MCPAgentTabReclaim.sweepsForPressure(.warning, enabled: false, lastSweep: nil, lastLevel: nil, now: now))
+        #expect(!MCPAgentTabReclaim.sweepsForPressure(.critical, enabled: false, lastSweep: nil, lastLevel: nil, now: now))
+        #expect(!MCPAgentTabReclaim.sweepsForPressure(.critical, enabled: false, lastSweep: now.addingTimeInterval(-1), lastLevel: .warning, now: now))
+        #expect(MCPAgentTabReclaim.sweepsForPressure(.warning, enabled: true, lastSweep: nil, lastLevel: nil, now: now))
+        #expect(!MCPAgentTabReclaim.sweepsForPressure(.warning, enabled: true, lastSweep: now.addingTimeInterval(-89), lastLevel: .warning, now: now))
+        #expect(MCPAgentTabReclaim.sweepsForPressure(.warning, enabled: true, lastSweep: now.addingTimeInterval(-90), lastLevel: .warning, now: now))
+        #expect(!MCPAgentTabReclaim.sweepsForPressure(.critical, enabled: true, lastSweep: now.addingTimeInterval(-29), lastLevel: .critical, now: now))
+        #expect(MCPAgentTabReclaim.sweepsForPressure(.critical, enabled: true, lastSweep: now.addingTimeInterval(-30), lastLevel: .critical, now: now))
         // Escalation from warning to critical fires immediately without waiting for warning cooldown.
-        #expect(MCPAgentTabReclaim.sweepsForPressure(.critical, lastSweep: now.addingTimeInterval(-1), lastLevel: .warning, now: now))
+        #expect(MCPAgentTabReclaim.sweepsForPressure(.critical, enabled: true, lastSweep: now.addingTimeInterval(-1), lastLevel: .warning, now: now))
     }
 
     @Test func idleVictimsSkipsKeptAndHardProtectedOrdersObservingLastAndCaps() {
@@ -72,48 +75,59 @@ struct MCPAgentTabReclaimTests {
         #expect(capped.first == many.last!.id)
     }
 
-    @Test func warningPressureVictimsPrioritizesKeptSkipsConnectedObservingAndCaps() {
-        let keptTooFresh = candidate(idle: MCPAgentTabReclaim.warningKeptIdleAfter - 1, kept: true)
-        let keptPlain = candidate(idle: MCPAgentTabReclaim.warningKeptIdleAfter, kept: true)
-        let keptObserving = candidate(idle: MCPAgentTabReclaim.warningKeptIdleAfter + 600, kept: true, protection: .observing)
-        let connTooFresh = candidate(idle: MCPAgentTabReclaim.warningConnectedIdleAfter - 1)
-        let connObserving = candidate(idle: MCPAgentTabReclaim.warningConnectedIdleAfter + 600, protection: .observing)
-        let connHard = candidate(idle: MCPAgentTabReclaim.warningConnectedIdleAfter + 600, protection: .transfer)
-        let connOld = candidate(idle: MCPAgentTabReclaim.warningConnectedIdleAfter + 10)
-        let connNewer = candidate(idle: MCPAgentTabReclaim.warningConnectedIdleAfter)
+    @Test func warningPressureVictimsUsesFiveMinuteThresholdSkipsObservingAndCaps() {
+        #expect(MCPAgentTabReclaim.pressureIdleAfter == 5 * 60)
+        #expect(MCPAgentTabReclaim.criticalKeptSessionIdleAfter == 5 * 60)
+
+        let kept90s = candidate(idle: 90, kept: true)
+        let keptTooFresh = candidate(idle: MCPAgentTabReclaim.pressureIdleAfter - 1, kept: true)
+        let keptPlain = candidate(idle: MCPAgentTabReclaim.pressureIdleAfter, kept: true)
+        let keptObserving = candidate(idle: MCPAgentTabReclaim.pressureIdleAfter + 600, kept: true, protection: .observing)
+        let connTooFresh = candidate(idle: MCPAgentTabReclaim.pressureIdleAfter - 1)
+        let connObserving = candidate(idle: MCPAgentTabReclaim.pressureIdleAfter + 600, protection: .observing)
+        let connHard = candidate(idle: MCPAgentTabReclaim.pressureIdleAfter + 600, protection: .transfer)
+        let connOld = candidate(idle: MCPAgentTabReclaim.pressureIdleAfter + 10)
+        let connTie = candidate(idle: MCPAgentTabReclaim.pressureIdleAfter)
+        let connOlderExtra = candidate(idle: MCPAgentTabReclaim.pressureIdleAfter + 20)
 
         #expect(MCPAgentTabReclaim.pressureVictims(from: [keptPlain, connOld], pressure: .normal, now: now).isEmpty)
 
         let victims = MCPAgentTabReclaim.pressureVictims(
-            from: [keptTooFresh, keptObserving, keptPlain, connTooFresh, connObserving, connHard, connNewer, connOld],
+            from: [kept90s, keptTooFresh, keptObserving, keptPlain, connTooFresh, connObserving, connHard, connTie, connOld, connOlderExtra],
             pressure: .warning,
             now: now
         )
-        // warningLimit is 3: kept plain, kept observing (disconnected), oldest connected non-observing.
-        #expect(victims == [keptPlain.id, keptObserving.id, connOld.id])
+        // warningLimit is 3: oldest first, observing skipped for both kept and connected, 90s/299s spared.
+        #expect(victims == [connOlderExtra.id, connOld.id, keptPlain.id])
     }
 
-    @Test func criticalPressureVictimsUsesZeroKeptThresholdAllowsObservingLastAndCaps() {
+    @Test func criticalPressureVictimsUsesFiveMinuteThresholdOrdersObservingLastAndCaps() {
         let keptFresh = candidate(idle: 0, kept: true)
+        let kept90s = candidate(idle: 90, kept: true)
+        let keptTooFresh = candidate(idle: MCPAgentTabReclaim.pressureIdleAfter - 1, kept: true)
         let keptHard = candidate(idle: 600, kept: true, protection: .handoff)
-        let connTooFresh = candidate(idle: MCPAgentTabReclaim.criticalConnectedIdleAfter - 1)
+        let connTooFresh = candidate(idle: MCPAgentTabReclaim.pressureIdleAfter - 1)
         let connObserving = candidate(idle: 900, protection: .observing)
-        let connPlain = candidate(idle: MCPAgentTabReclaim.criticalConnectedIdleAfter)
+        let keptObserving = candidate(idle: 900, kept: true, protection: .observing)
         let idA = UUID(uuidString: "00000000-0000-0000-0000-00000000000A")!
         let idB = UUID(uuidString: "00000000-0000-0000-0000-00000000000B")!
-        let tieB = candidate(id: idB, idle: 120)
-        let tieA = candidate(id: idA, idle: 120)
+        let idZ = UUID(uuidString: "00000000-0000-0000-0000-00000000000F")!
+        let connTieB = candidate(id: idB, idle: MCPAgentTabReclaim.pressureIdleAfter)
+        let connTieA = candidate(id: idA, idle: MCPAgentTabReclaim.pressureIdleAfter)
+        let keptTie = candidate(id: idZ, idle: MCPAgentTabReclaim.pressureIdleAfter, kept: true)
+        let connOlder = candidate(idle: MCPAgentTabReclaim.pressureIdleAfter + 60)
 
         let victims = MCPAgentTabReclaim.pressureVictims(
-            from: [keptHard, connTooFresh, connObserving, connPlain, tieB, tieA, keptFresh],
+            from: [keptHard, keptFresh, kept90s, keptTooFresh, connTooFresh, connObserving, keptObserving, connTieB, connTieA, keptTie, connOlder],
             pressure: .critical,
             now: now
         )
-        #expect(victims == [keptFresh.id, idA, idB, connPlain.id, connObserving.id])
+        // Non-observing oldest first -> on tie kept beats connected -> UUID ascending -> observing last (kept beats connected on tie).
+        #expect(victims == [connOlder.id, keptTie.id, idA, idB, keptObserving.id, connObserving.id])
 
         // Cap at criticalLimit (9).
         let many = (0..<(MCPAgentTabReclaim.criticalLimit + 5)).map { i in
-            candidate(idle: MCPAgentTabReclaim.criticalConnectedIdleAfter + Double(i))
+            candidate(idle: MCPAgentTabReclaim.pressureIdleAfter + Double(i))
         }
         let capped = MCPAgentTabReclaim.pressureVictims(from: many, pressure: .critical, now: now)
         #expect(capped.count == MCPAgentTabReclaim.criticalLimit)
@@ -135,42 +149,71 @@ struct MCPAgentTabReclaimTests {
         #expect(MCPAgentTabReclaim.errorMessage(for: .handoffTerminal) == nil)
     }
 
-    @Test func evictedTabRegistryBoundsEnforcesOwnerAndCleansUp() {
+    @Test func evictedTabRegistryBoundsEnforcesScopeIsolationAndCleansUp() {
         var registry = MCPAgentTabReclaim.EvictedTabRegistry()
-        let ownerA = UUID()
-        let ownerB = UUID()
+        let ownerA = MCPAgentTabReclaim.Scope.owner(UUID())
+        let ownerB = MCPAgentTabReclaim.Scope.owner(UUID())
+        let keyA = MCPSessionKeeper.key(clientName: "Cra CLI", signer: "team:A", launcher: "1:1.0", session: "s1")!
+        let keyB = MCPSessionKeeper.key(clientName: "Cra CLI", signer: "team:B", launcher: "1:1.0", session: "s1")!
+        let sessionA = MCPAgentTabReclaim.Scope.session(keyA)
+        let sessionB = MCPAgentTabReclaim.Scope.session(keyB)
         var tabs: [UUID] = []
         for i in 0..<(MCPAgentTabReclaim.EvictedTabRegistry.maxEntries + 3) {
             let id = UUID()
             tabs.append(id)
-            registry.record(id, owner: ownerA, reason: i % 2 == 0 ? .reclaimedIdle : .reclaimedMemoryPressure)
+            registry.record(id, scope: ownerA, reason: i % 2 == 0 ? .reclaimedIdle : .reclaimedMemoryPressure)
         }
         // First 3 entries evicted by FIFO cap.
-        #expect(registry.reason(for: tabs[0], owner: ownerA) == nil)
-        #expect(registry.reason(for: tabs[1], owner: ownerA) == nil)
-        #expect(registry.reason(for: tabs[2], owner: ownerA) == nil)
-        #expect(registry.reason(for: tabs[3], owner: ownerA) == .reclaimedMemoryPressure)
+        #expect(registry.reason(for: tabs[0], scope: ownerA) == nil)
+        #expect(registry.reason(for: tabs[1], scope: ownerA) == nil)
+        #expect(registry.reason(for: tabs[2], scope: ownerA) == nil)
+        #expect(registry.reason(for: tabs[3], scope: ownerA) == .reclaimedMemoryPressure)
 
-        // Owner isolation: wrong owner sees nil.
-        #expect(registry.reason(for: tabs.last!, owner: ownerB) == nil)
+        // Scope isolation: wrong owner or session scope sees nil.
+        #expect(registry.reason(for: tabs.last!, scope: ownerB) == nil)
+        #expect(registry.reason(for: tabs.last!, scope: sessionA) == nil)
 
         // Re-recording moves an entry to the back and updates reason.
-        registry.record(tabs[3], owner: ownerA, reason: .reclaimedRunaway)
+        registry.record(tabs[3], scope: ownerA, reason: .reclaimedRunaway)
         let extra = UUID()
-        registry.record(extra, owner: ownerB, reason: .reclaimedIdle)
-        #expect(registry.reason(for: tabs[4], owner: ownerA) == nil)
-        #expect(registry.reason(for: tabs[3], owner: ownerA) == .reclaimedRunaway)
-        #expect(registry.reason(for: extra, owner: ownerB) == .reclaimedIdle)
+        registry.record(extra, scope: ownerB, reason: .reclaimedIdle)
+        #expect(registry.reason(for: tabs[4], scope: ownerA) == nil)
+        #expect(registry.reason(for: tabs[3], scope: ownerA) == .reclaimedRunaway)
+        #expect(registry.reason(for: extra, scope: ownerB) == .reclaimedIdle)
+
+        // Session-scoped reason survives across owners sharing the same SessionKey, isolated across callers.
+        var keeper = MCPSessionKeeper()
+        let oldOwner = keeper.open()
+        _ = keeper.join(oldOwner, key: keyA, now: now)
+        _ = keeper.closeSession(oldOwner, stopped: false, now: now, grace: 600)
+        let savedKey = keeper.sessionKey(for: oldOwner)!
+        _ = keeper.evictIdleKept(olderThan: MCPAgentTabReclaim.criticalKeptSessionIdleAfter,
+                                 now: now.addingTimeInterval(MCPAgentTabReclaim.criticalKeptSessionIdleAfter)) { _ in true }
+        let evictedTab = UUID()
+        registry.record(evictedTab, scope: .session(savedKey), reason: .reclaimedMemoryPressure)
+
+        // New connection with same SessionKey gets a fresh owner UUID but resolves the same scope.
+        let newOwner = keeper.open()
+        _ = keeper.join(newOwner, key: keyA, now: now.addingTimeInterval(MCPAgentTabReclaim.criticalKeptSessionIdleAfter + 1))
+        let newScope = keeper.sessionKey(for: newOwner).map(MCPAgentTabReclaim.Scope.session) ?? .owner(newOwner)
+        #expect(newOwner != oldOwner)
+        #expect(registry.reason(for: evictedTab, scope: newScope) == .reclaimedMemoryPressure)
+        #expect(registry.reason(for: evictedTab, scope: sessionB) == nil)
+        #expect(registry.reason(for: evictedTab, scope: .owner(oldOwner)) == nil)
 
         registry.remove(tabs[3])
-        #expect(registry.reason(for: tabs[3], owner: ownerA) == nil)
+        #expect(registry.reason(for: tabs[3], scope: ownerA) == nil)
 
-        registry.removeSession(ownerA)
-        #expect(registry.reason(for: tabs.last!, owner: ownerA) == nil)
-        #expect(registry.reason(for: extra, owner: ownerB) == .reclaimedIdle)
+        registry.removeScope(ownerA)
+        #expect(registry.reason(for: tabs.last!, scope: ownerA) == nil)
+        #expect(registry.reason(for: extra, scope: ownerB) == .reclaimedIdle)
+        #expect(registry.reason(for: evictedTab, scope: newScope) == .reclaimedMemoryPressure)
+
+        registry.removeScope(sessionA)
+        #expect(registry.reason(for: evictedTab, scope: newScope) == nil)
 
         registry.removeAll()
-        #expect(registry.reason(for: extra, owner: ownerB) == nil)
+        #expect(registry.reason(for: extra, scope: ownerB) == nil)
     }
 
     @Test func handoffIsActiveTracksOnlyNonTerminalHandoffs() throws {

@@ -20,7 +20,7 @@ public enum MCPAgentTabReclaim {
         public static let busy = Protection(rawValue: 1 << 0)
         /// Non-terminal handoff (`waitingUser`/`returnedByUser`), live handoff window, or active waiter.
         public static let handoff = Protection(rawValue: 1 << 1)
-        /// Running download, settling download cancellation, or non-empty upload staging.
+        /// Running download, settling download cancellation, or upload staging in flight.
         public static let transfer = Protection(rawValue: 1 << 2)
         /// Session is shutting down (`stoppedSessions`).
         public static let sessionStopping = Protection(rawValue: 1 << 3)
@@ -48,18 +48,21 @@ public enum MCPAgentTabReclaim {
         }
     }
 
+    public enum Scope: Hashable, Sendable {
+        case owner(UUID)
+        case session(MCPSessionKeeper.SessionKey)
+    }
+
     public static let idleAfter: TimeInterval = 30 * 60
     public static let idleLimit = MCPProtocol.windowlessLimit
-    public static let warningKeptIdleAfter: TimeInterval = 60
-    public static let warningConnectedIdleAfter: TimeInterval = 5 * 60
+    /// Aligned with `TabSleepPolicy.memoryPressure` (5 minutes).
+    public static let pressureIdleAfter: TimeInterval = 5 * 60
     public static let warningLimit = 3
-    public static let criticalKeptIdleAfter: TimeInterval = 0
-    public static let criticalConnectedIdleAfter: TimeInterval = 60
     public static let criticalLimit = 9
-    public static let criticalKeptSessionIdleAfter: TimeInterval = 60
+    public static let criticalKeptSessionIdleAfter: TimeInterval = 5 * 60
 
-    public static func sweepsForPressure(_ pressure: Pressure, lastSweep: Date?, lastLevel: Pressure?, now: Date) -> Bool {
-        TabSleepPolicy.sweepsForPressure(perfPressure(pressure), enabled: true, lastSweep: lastSweep,
+    public static func sweepsForPressure(_ pressure: Pressure, enabled: Bool, lastSweep: Date?, lastLevel: Pressure?, now: Date) -> Bool {
+        TabSleepPolicy.sweepsForPressure(perfPressure(pressure), enabled: enabled, lastSweep: lastSweep,
                                          lastLevel: lastLevel.map(perfPressure), now: now)
     }
 
@@ -93,26 +96,16 @@ public enum MCPAgentTabReclaim {
         let limit = pressure == .critical ? criticalLimit : warningLimit
         return candidates
             .filter { candidate in
-                guard !candidate.protection.isHardProtected else { return false }
-                let idle = now.timeIntervalSince(candidate.lastActivityAt)
-                switch pressure {
-                case .normal:
-                    return false
-                case .warning:
-                    if candidate.isKeptSession {
-                        return idle >= warningKeptIdleAfter
-                    }
-                    return !candidate.protection.contains(.observing) && idle >= warningConnectedIdleAfter
-                case .critical:
-                    return idle >= (candidate.isKeptSession ? criticalKeptIdleAfter : criticalConnectedIdleAfter)
-                }
+                guard !candidate.protection.isHardProtected,
+                      now.timeIntervalSince(candidate.lastActivityAt) >= pressureIdleAfter else { return false }
+                return pressure == .critical || !candidate.protection.contains(.observing)
             }
             .sorted { lhs, rhs in
-                if lhs.isKeptSession != rhs.isKeptSession { return lhs.isKeptSession }
                 let lhsObserving = lhs.protection.contains(.observing)
                 let rhsObserving = rhs.protection.contains(.observing)
                 if lhsObserving != rhsObserving { return !lhsObserving }
                 if lhs.lastActivityAt != rhs.lastActivityAt { return lhs.lastActivityAt < rhs.lastActivityAt }
+                if lhs.isKeptSession != rhs.isKeptSession { return lhs.isKeptSession }
                 return lhs.id.uuidString < rhs.id.uuidString
             }
             .prefix(limit)
@@ -136,13 +129,13 @@ public enum MCPAgentTabReclaim {
         }
     }
 
-    /// Bounded FIFO registry mapping recently evicted windowless tab IDs to their owner and reason.
+    /// Bounded FIFO registry mapping recently evicted windowless tab IDs to their scope and reason.
     public struct EvictedTabRegistry: Sendable {
         public static let maxEntries = 64
 
         private struct Entry: Sendable {
             let tabID: UUID
-            let owner: UUID
+            let scope: Scope
             let reason: MCPError.Reason
         }
 
@@ -151,11 +144,11 @@ public enum MCPAgentTabReclaim {
 
         public init() {}
 
-        public mutating func record(_ tabID: UUID, owner: UUID, reason: MCPError.Reason) {
+        public mutating func record(_ tabID: UUID, scope: Scope, reason: MCPError.Reason) {
             if entries[tabID] != nil {
                 order.removeAll { $0 == tabID }
             }
-            entries[tabID] = Entry(tabID: tabID, owner: owner, reason: reason)
+            entries[tabID] = Entry(tabID: tabID, scope: scope, reason: reason)
             order.append(tabID)
             while order.count > Self.maxEntries {
                 let oldest = order.removeFirst()
@@ -163,14 +156,14 @@ public enum MCPAgentTabReclaim {
             }
         }
 
-        public func reason(for tabID: UUID, owner: UUID) -> MCPError.Reason? {
-            guard let entry = entries[tabID], entry.owner == owner else { return nil }
+        public func reason(for tabID: UUID, scope: Scope) -> MCPError.Reason? {
+            guard let entry = entries[tabID], entry.scope == scope else { return nil }
             return entry.reason
         }
 
-        public mutating func removeSession(_ owner: UUID) {
-            order.removeAll { entries[$0]?.owner == owner }
-            entries = entries.filter { $0.value.owner != owner }
+        public mutating func removeScope(_ scope: Scope) {
+            order.removeAll { entries[$0]?.scope == scope }
+            entries = entries.filter { $0.value.scope != scope }
         }
 
         public mutating func remove(_ tabID: UUID) {

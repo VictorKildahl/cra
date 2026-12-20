@@ -65,6 +65,11 @@ enum PerfEngine {
             case .agent(_, let browser): return browser
             }
         }
+
+        var isAgent: Bool {
+            if case .agent = source { return true }
+            return false
+        }
     }
 
     /// Every live page, with where it is: what a runaway line lists and what the sites refresh asks.
@@ -193,7 +198,7 @@ enum PerfEngine {
                 CraLog.note("perf: can't tell which pages pid \(r.usage.pid) holds (an engine without Cra.getProcessInfo), none sleep")
                 continue
             }
-            let candidates = pages.indices.map { (id: $0, pids: pids[$0], shown: pages[$0].shown) }
+            let candidates = pages.indices.map { (id: $0, pids: pids[$0], shown: pages[$0].shown, ephemeral: pages[$0].isAgent) }
             let chosen = PerfRunawaySleep.pages(for: r.usage.pid, among: candidates)
             if chosen.isEmpty {
                 let shown = candidates.contains { $0.pids.contains(r.usage.pid) }

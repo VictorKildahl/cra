@@ -868,8 +868,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             favicons.trimForMemoryPressure()
         }
         let now = composition.clock.now
-        // Background agent tabs are reclaimed under memory pressure regardless of the user's visible-tab sleep setting.
-        MCPServer.shared.sweepForMemoryPressure(agentPressure(pressure), now: now)
+        // Follow the same tabSleepOnMemoryPressure switch and 5-minute idle threshold as user tabs.
+        MCPServer.shared.sweepForMemoryPressure(agentPressure(pressure), enabled: store.settings.tabSleepOnMemoryPressure, now: now)
         guard TabSleepPolicy.sweepsForPressure(pressure, enabled: store.settings.tabSleepOnMemoryPressure,
                                                lastSweep: lastPressureSweep, lastLevel: lastPressureSweepLevel, now: now) else { return }
         lastPressureSweep = now
