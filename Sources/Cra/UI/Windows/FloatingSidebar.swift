@@ -1276,6 +1276,10 @@ final class FloatingSidebarController {
         DispatchQueue.main.asyncAfter(deadline: .now() + spring.settlingDuration, execute: finish)
     }
 
+    /// How many times the held cover has started fading out: the test reads this instead of catching the 0.15 s
+    /// animation in flight, which a loaded machine had already finished (#1404).
+    private(set) var coverFadesStarted = 0
+
     private func fadeHeldCover(_ colour: CGColor) {
         guard let parent = slider.layer, let tint = gradientHost?.layer,
               tint.superlayer === parent else { return }
@@ -1301,6 +1305,7 @@ final class FloatingSidebarController {
         }
         parent.insertSublayer(fade, below: tint)
         fade.add(animation, forKey: "spaceCoverFade")
+        coverFadesStarted += 1
         CATransaction.commit()
     }
 
