@@ -506,7 +506,9 @@ extension MainWindowController {
         let secure = ConnectionSecurity.isSecure(url: url, status: ssl.map {
             ConnectionSecurity.Status(secureConnection: $0.secureConnection, certStatus: $0.certStatus, contentStatus: $0.contentStatus)
         })
-        if ssl?.certificates.isEmpty == false { actions.showCertificate = { [weak self, weak page] in page.map { self?.showCertificate(of: $0) } } }
+        if let certificates = ssl?.certificates, !certificates.isEmpty, CertificateWindow.sheetCanList(certificates) {
+            actions.showCertificate = { [weak self, weak page] in page.map { self?.showCertificate(of: $0) } }
+        }
         let fromPeek = peek != nil
         actions.siteSettings = { [weak self] in
             guard let self, let page = SiteSettingsPage.url(for: url) else { return }

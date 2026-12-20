@@ -496,6 +496,10 @@ built release app with a test profile. Note anything that fails in the release's
   Full-page capture shows "Capture in Progress" first. Share keeps the control center open. On
   an https page with a certificate error the lock reads "Not Secure" and opens the certificate
   sheet.
+- **crash-certificate-sheet-unreadable:** on an https site whose chain has an Ed25519 or ML-DSA certificate (macOS's
+  sheet can't list those), the Site Control Center offers no lock button and Cra keeps running; on an ordinary
+  https site the lock still opens the sheet. `scripts/test-certificate-window.sh` drives Apple's sheet itself; only a
+  real site shows the wiring, since a test copy can't load a page with an untrusted test chain.
 - **#723:** open the Site Control Center in dark and in light appearance. Its arrow has the panel's
   colour, with no seam where they meet, and the popover's rounded corners show no square fill behind them.
 
