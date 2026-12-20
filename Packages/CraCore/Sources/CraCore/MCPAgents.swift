@@ -70,13 +70,15 @@ public enum MCPAgents {
         agents.first { $0.id == id }?.allowed
     }
 
-    /// How `MCPServer` handles a connection: remembered answers always win, including an explicit
-    /// refusal; unknown agents are allowed without a prompt only when `approvesAgents` is on.
+    /// How `MCPServer` handles a connection: unidentified (`unknown`) callers are always refused,
+    /// even when `approvesAgents` is on or an older file stored an entry; otherwise remembered
+    /// answers win, and new agents are allowed without a prompt only when `approvesAgents` is on.
     public static func access(for id: String, in agents: [MCPAgent], approvesAgents: Bool = false) -> MCPAgentAccess {
+        if signer(for: id) == .unknown { return .deny }
         switch decision(for: id, in: agents) {
-        case true?: .allow
-        case false?: .deny
-        case nil: approvesAgents ? .allow : .ask
+        case true?: return .allow
+        case false?: return .deny
+        case nil: return approvesAgents ? .allow : .ask
         }
     }
 

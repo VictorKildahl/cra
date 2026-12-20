@@ -2,6 +2,18 @@ import Darwin
 import Foundation
 import Security
 
+@_silgen_name("csops")
+private func csops(_ pid: pid_t, _ ops: UInt32, _ useraddr: UnsafeMutableRawPointer?, _ usersize: Int) -> Int32
+
+@_silgen_name("csops_audittoken")
+private func csops_audittoken(
+    _ pid: pid_t,
+    _ ops: UInt32,
+    _ useraddr: UnsafeMutableRawPointer?,
+    _ usersize: Int,
+    _ token: UnsafeMutablePointer<audit_token_t>
+) -> Int32
+
 /// Who is on the other end of an MCP connection: the program that started the `Cra --mcp`
 /// bridge (Claude Code, Cursor…), told apart by its verified code-signing team (or its path when it
 /// isn't signed), and the app it runs in, for the approval prompt.
@@ -21,6 +33,19 @@ struct MCPPeer {
     var agent: String?
 
     private static let unknown = MCPPeer(signer: "unknown", via: "", path: nil, signingID: nil)
+    private static let csOpsStatus: UInt32 = 0
+    private static let csOpsCDHash: UInt32 = 5
+    private static let csOpsIdentity: UInt32 = 11
+    private static let csOpsTeamID: UInt32 = 14
+    private static let csValid: UInt32 = 0x0000_0001
+    private static let csRuntime: UInt32 = 0x0001_0000
+
+    private struct CodeInspection {
+        let verified: MCPPeerIdentity.CodeIdentity
+        let declaredTeamID: String?
+        let declaredSigningID: String?
+    }
+
     @MainActor private static var cache = MCPPeerCache()
     @MainActor private static var cachedSelfIdentity: MCPPeerIdentity.CodeIdentity?
 
@@ -40,13 +65,53 @@ struct MCPPeer {
 
         // Pin the kernel audit_token_t (including pidversion) across PID-based procInfo/path lookups so
         // an exited peer whose PID was reused can never be attributed to the replacement process.
-        guard let directCode = code(for: token) else { return unknown }
+        guard let directKernel = kernelSigning(for: token) else { return unknown }
         let directParent = procInfo(of: pid)
         let directPath = path(of: pid)
-        guard code(for: token) != nil else { return unknown }
-        let directIdentity = validatedCodeIdentity(of: directCode, fallbackPath: directPath)
-        let isBridge = MCPPeerIdentity.isOwnBridge(selfIdentity: currentSelfIdentity(), peerIdentity: directIdentity)
-        switch MCPPeerIdentity.directPeerResolution(isOwnBridge: isBridge, parentPID: directParent?.ppid) {
+        guard auditTokenIsAlive(token) else { return unknown }
+
+        let directFile = directPath.flatMap(fileIdentity(of:))
+        let bridgeKey: MCPPeerCache.BridgeKey?
+        if directKernel.isValid, let cdhash = directKernel.cdhash, let directPath, let directFile {
+            bridgeKey = MCPPeerCache.BridgeKey(path: directPath, file: directFile, cdhash: cdhash)
+        } else {
+            bridgeKey = nil
+        }
+
+        let classification: MCPPeerIdentity.DirectPeerClass
+        let directIdentity: MCPPeerIdentity.CodeIdentity
+        if let bridgeKey, let cached = cache.bridgeVerdict(for: bridgeKey) {
+            classification = cached.classification
+            directIdentity = cached.identity
+        } else {
+            let selfIdentity = currentSelfIdentity()
+            let (directCode, guestStatus) = code(for: token)
+            let inspection: CodeInspection
+            if let directCode {
+                inspection = inspectCodeIdentity(of: directCode, fallbackPath: directPath, kernel: directKernel)
+            } else if guestStatus == MCPPeerIdentity.noSuchCodeStatus, let directPath {
+                inspection = inspectStaticCodeFallback(path: directPath, kernel: directKernel)
+            } else {
+                return unknown
+            }
+            let claim = MCPPeerIdentity.DirectPeerClaim(
+                verified: inspection.verified,
+                declaredTeamID: inspection.declaredTeamID,
+                declaredSigningID: inspection.declaredSigningID,
+                executablePath: directPath ?? inspection.verified.executablePath,
+                executableFile: directFile ?? inspection.verified.executableFile
+            )
+            classification = MCPPeerIdentity.classifyDirectPeer(selfIdentity: selfIdentity, peer: claim)
+            directIdentity = inspection.verified
+            if selfIdentity.isValidated, classification != .unverifiedOwnBridge, let bridgeKey {
+                cache.storeBridgeVerdict(
+                    MCPPeerCache.BridgeEntry(classification: classification, identity: directIdentity),
+                    for: bridgeKey
+                )
+            }
+        }
+
+        switch MCPPeerIdentity.directPeerResolution(classification: classification, parentPID: directParent?.ppid) {
         case .unknown:
             return unknown
         case .directPeer:
@@ -156,18 +221,25 @@ struct MCPPeer {
     @MainActor
     private static func currentSelfIdentity() -> MCPPeerIdentity.CodeIdentity {
         if let cachedSelfIdentity { return cachedSelfIdentity }
-        let fallbackPath = Bundle.main.executablePath ?? path(of: getpid())
+        let fallbackPath = path(of: getpid()) ?? Bundle.main.executablePath
+        let kernel = kernelSigning(ofPID: getpid())
         var selfCode: SecCode?
         let identity: MCPPeerIdentity.CodeIdentity
-        if SecCodeCopySelf([], &selfCode) == errSecSuccess, let selfCode {
-            identity = validatedCodeIdentity(of: selfCode, fallbackPath: fallbackPath)
+        let status = SecCodeCopySelf([], &selfCode)
+        if status == errSecSuccess, let selfCode {
+            identity = inspectCodeIdentity(of: selfCode, fallbackPath: fallbackPath, kernel: kernel).verified
+        } else if status == MCPPeerIdentity.noSuchCodeStatus, let fallbackPath, let kernel {
+            identity = inspectStaticCodeFallback(path: fallbackPath, kernel: kernel).verified
         } else {
             identity = MCPPeerIdentity.CodeIdentity(
                 executablePath: fallbackPath,
                 executableFile: fallbackPath.flatMap(fileIdentity(of:))
             )
         }
-        cachedSelfIdentity = identity
+        // Never pin a failed/unvalidated self-identity for the lifetime of the process.
+        if identity.isValidated {
+            cachedSelfIdentity = identity
+        }
         return identity
     }
 
@@ -248,78 +320,230 @@ struct MCPPeer {
         return String(cString: buffer)
     }
 
-    private static func code(for auditToken: audit_token_t) -> SecCode? {
+    private static func auditTokenIsAlive(_ auditToken: audit_token_t) -> Bool {
+        var token = auditToken
+        var flags: UInt32 = 0
+        let pid = pid_t(bitPattern: token.val.5)
+        return withUnsafeMutableBytes(of: &flags) { raw in
+            csops_audittoken(pid, csOpsStatus, raw.baseAddress, raw.count, &token)
+        } == 0
+    }
+
+    private static func kernelSigning(for auditToken: audit_token_t) -> MCPPeerIdentity.KernelSigning? {
+        kernelSigning(ofPID: pid_t(bitPattern: auditToken.val.5), auditToken: auditToken)
+    }
+
+    private static func kernelSigning(ofPID pid: pid_t) -> MCPPeerIdentity.KernelSigning? {
+        kernelSigning(ofPID: pid, auditToken: nil)
+    }
+
+    private static func kernelSigning(ofPID pid: pid_t, auditToken: audit_token_t?) -> MCPPeerIdentity.KernelSigning? {
+        func call(_ op: UInt32, _ ptr: UnsafeMutableRawPointer?, _ size: Int) -> Int32 {
+            if var token = auditToken {
+                return csops_audittoken(pid, op, ptr, size, &token)
+            }
+            return csops(pid, op, ptr, size)
+        }
+        var flags: UInt32 = 0
+        let statusRC = withUnsafeMutableBytes(of: &flags) { raw in
+            call(csOpsStatus, raw.baseAddress, raw.count)
+        }
+        guard statusRC == 0 else { return nil }
+
+        var cdhashBytes = [UInt8](repeating: 0, count: 20)
+        let cdhashRC = cdhashBytes.withUnsafeMutableBytes { raw in
+            call(csOpsCDHash, raw.baseAddress, raw.count)
+        }
+        let cdhash = cdhashRC == 0 ? cdhashBytes.map { String(format: "%02x", $0) }.joined() : nil
+
+        var identityBuf = [UInt8](repeating: 0, count: 512)
+        let identityRC = identityBuf.withUnsafeMutableBytes { raw in
+            call(csOpsIdentity, raw.baseAddress, raw.count)
+        }
+        let signingID = identityRC == 0 ? decodeCSOpsString(identityBuf) : nil
+
+        var teamBuf = [UInt8](repeating: 0, count: 128)
+        let teamRC = teamBuf.withUnsafeMutableBytes { raw in
+            call(csOpsTeamID, raw.baseAddress, raw.count)
+        }
+        let teamID = teamRC == 0 ? decodeCSOpsString(teamBuf) : nil
+
+        return MCPPeerIdentity.KernelSigning(
+            isValid: (flags & csValid) != 0,
+            teamID: teamID,
+            signingID: signingID,
+            cdhash: cdhash,
+            hardened: (flags & csRuntime) != 0
+        )
+    }
+
+    /// XNU CS_OPS_IDENTITY / CS_OPS_TEAMID return a big-endian `[type: u32, length: u32, utf8...]`.
+    private static func decodeCSOpsString(_ buffer: [UInt8]) -> String? {
+        guard buffer.count >= 8 else { return nil }
+        let length = (Int(buffer[4]) << 24) | (Int(buffer[5]) << 16) | (Int(buffer[6]) << 8) | Int(buffer[7])
+        guard length >= 8, length <= buffer.count else { return nil }
+        var end = length
+        while end > 8, buffer[end - 1] == 0 { end -= 1 }
+        guard end > 8 else { return nil }
+        let value = String(decoding: buffer[8..<end], as: UTF8.self)
+        return value == "-" ? nil : value
+    }
+
+    private static func code(for auditToken: audit_token_t) -> (SecCode?, OSStatus) {
         var token = auditToken
         let data = withUnsafeBytes(of: &token) { Data($0) }
         var guest: SecCode?
-        guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributeAudit: data] as CFDictionary, [], &guest) == errSecSuccess else {
-            return nil
+        let status = SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributeAudit: data] as CFDictionary, [], &guest)
+        guard status == errSecSuccess else {
+            return (nil, status)
         }
-        return guest
+        return (guest, status)
     }
 
     private static func signingInfo(of pid: pid_t, fallbackPath: String?) -> MCPPeerIdentity.CodeIdentity {
+        let kernel = kernelSigning(ofPID: pid)
         var guest: SecCode?
-        guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: pid] as CFDictionary, [], &guest) == errSecSuccess,
-              let guest else {
-            return MCPPeerIdentity.CodeIdentity(
-                executablePath: fallbackPath,
-                executableFile: fallbackPath.flatMap(fileIdentity(of:))
-            )
+        let status = SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: pid] as CFDictionary, [], &guest)
+        if status == errSecSuccess, let guest {
+            return inspectCodeIdentity(of: guest, fallbackPath: fallbackPath, kernel: kernel).verified
         }
-        return validatedCodeIdentity(of: guest, fallbackPath: fallbackPath)
+        if status == MCPPeerIdentity.noSuchCodeStatus, let fallbackPath, let kernel {
+            return inspectStaticCodeFallback(path: fallbackPath, kernel: kernel).verified
+        }
+        return MCPPeerIdentity.CodeIdentity(
+            executablePath: fallbackPath,
+            executableFile: fallbackPath.flatMap(fileIdentity(of:))
+        )
     }
 
-    private static func validatedCodeIdentity(of code: SecCode, fallbackPath: String?) -> MCPPeerIdentity.CodeIdentity {
+    private static func inspectStaticCodeFallback(
+        path: String,
+        kernel: MCPPeerIdentity.KernelSigning
+    ) -> CodeInspection {
+        let file = fileIdentity(of: path)
         var staticCode: SecStaticCode?
-        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else {
-            return MCPPeerIdentity.CodeIdentity(
-                executablePath: fallbackPath,
-                executableFile: fallbackPath.flatMap(fileIdentity(of:))
+        guard SecStaticCodeCreateWithPath(URL(fileURLWithPath: path) as CFURL, [], &staticCode) == errSecSuccess,
+              let staticCode,
+              let dictionary = signingDictionary(of: staticCode) else {
+            return CodeInspection(
+                verified: MCPPeerIdentity.CodeIdentity(executablePath: path, executableFile: file),
+                declaredTeamID: kernel.teamID,
+                declaredSigningID: kernel.signingID
             )
         }
-        var info: CFDictionary?
-        guard SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
-              let dictionary = info as? [String: Any] else {
-            return MCPPeerIdentity.CodeIdentity(
-                executablePath: fallbackPath,
-                executableFile: fallbackPath.flatMap(fileIdentity(of:))
-            )
-        }
-
-        let rawTeamID = (dictionary[kSecCodeInfoTeamIdentifier as String] as? String)
-        let verifiedTeamID: String? = rawTeamID.flatMap { candidate in
-            guard let requirement = MCPPeerIdentity.teamRequirement(for: candidate),
-                  satisfies(code, requirement: requirement) else {
-                return nil
-            }
-            return candidate
-        }
-
-        let rawCDHash = (dictionary[kSecCodeInfoUnique as String] as? Data).map { data in
-            data.map { String(format: "%02x", $0) }.joined()
-        }
-        let verifiedCDHash: String? = rawCDHash.flatMap { candidate in
-            guard let requirement = MCPPeerIdentity.cdhashRequirement(for: candidate),
-                  satisfies(code, requirement: requirement) else {
-                return nil
-            }
-            return candidate
-        }
-
-        let flags = (dictionary[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value ?? 0
-        let hardened = (flags & SecCodeSignatureFlags.runtime.rawValue) != 0
-
+        let rawTeamID = dictionary[kSecCodeInfoTeamIdentifier as String] as? String
         let rawIdentifier = (dictionary[kSecCodeInfoIdentifier as String] as? String).flatMap {
             ($0.isEmpty || $0 == "-") ? nil : $0
         }
-        let trustedIdentifier = verifiedTeamID != nil
-            || verifiedCDHash != nil
-            || satisfies(code, requirement: "anchor apple")
-        let verifiedIdentifier = trustedIdentifier ? rawIdentifier : nil
+        let staticTeamValid = rawTeamID.flatMap(MCPPeerIdentity.teamRequirement(for:))
+            .map { staticValidityMatches(staticCode, requirement: $0) } ?? false
+        let recoveredTeam = MCPPeerIdentity.recoverUpdatedOnDiskTeam(
+            dynamicValidityStatus: MCPPeerIdentity.noSuchCodeStatus,
+            kernel: kernel,
+            staticTeamID: rawTeamID,
+            staticSigningID: rawIdentifier,
+            staticTeamValid: staticTeamValid
+        )
+        let verified = MCPPeerIdentity.CodeIdentity(
+            teamID: recoveredTeam,
+            signingID: recoveredTeam != nil ? (kernel.signingID ?? rawIdentifier) : nil,
+            cdhash: recoveredTeam != nil ? kernel.cdhash : nil,
+            hardened: recoveredTeam != nil ? kernel.hardened : false,
+            executablePath: path,
+            executableFile: file
+        )
+        return CodeInspection(
+            verified: verified,
+            declaredTeamID: kernel.teamID ?? rawTeamID,
+            declaredSigningID: kernel.signingID ?? rawIdentifier
+        )
+    }
+
+    private static func signingDictionary(of staticCode: SecStaticCode) -> [String: Any]? {
+        var info: CFDictionary?
+        guard SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
+              let dictionary = info as? [String: Any] else {
+            return nil
+        }
+        return dictionary
+    }
+
+    private static func inspectCodeIdentity(
+        of code: SecCode,
+        fallbackPath: String?,
+        kernel: MCPPeerIdentity.KernelSigning?
+    ) -> CodeInspection {
+        var staticCode: SecStaticCode?
+        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess,
+              let staticCode,
+              let dictionary = signingDictionary(of: staticCode) else {
+            return CodeInspection(
+                verified: MCPPeerIdentity.CodeIdentity(
+                    executablePath: fallbackPath,
+                    executableFile: fallbackPath.flatMap(fileIdentity(of:))
+                ),
+                declaredTeamID: kernel?.teamID,
+                declaredSigningID: kernel?.signingID
+            )
+        }
+
+        let rawTeamID = dictionary[kSecCodeInfoTeamIdentifier as String] as? String
+        let rawIdentifier = (dictionary[kSecCodeInfoIdentifier as String] as? String).flatMap {
+            ($0.isEmpty || $0 == "-") ? nil : $0
+        }
+        var recoveredFromDisk = false
+        let verifiedTeamID: String? = rawTeamID.flatMap { candidate in
+            guard let requirement = MCPPeerIdentity.teamRequirement(for: candidate) else { return nil }
+            let status = validityStatus(code, requirement: requirement)
+            if status == errSecSuccess { return candidate }
+            if let kernel,
+               status == MCPPeerIdentity.staticCodeChangedStatus || status == MCPPeerIdentity.noSuchCodeStatus {
+                let staticValid = staticValidityMatches(staticCode, requirement: requirement)
+                if let recovered = MCPPeerIdentity.recoverUpdatedOnDiskTeam(
+                    dynamicValidityStatus: status,
+                    kernel: kernel,
+                    staticTeamID: candidate,
+                    staticSigningID: rawIdentifier,
+                    staticTeamValid: staticValid
+                ) {
+                    recoveredFromDisk = true
+                    return recovered
+                }
+            }
+            return nil
+        }
+
+        let verifiedCDHash: String?
+        if verifiedTeamID != nil {
+            verifiedCDHash = kernel?.isValid == true ? kernel?.cdhash : nil
+        } else {
+            let rawCDHash = (dictionary[kSecCodeInfoUnique as String] as? Data).map { data in
+                data.map { String(format: "%02x", $0) }.joined()
+            }
+            verifiedCDHash = rawCDHash.flatMap { candidate in
+                guard let requirement = MCPPeerIdentity.cdhashRequirement(for: candidate),
+                      validityStatus(code, requirement: requirement) == errSecSuccess else {
+                    return nil
+                }
+                return candidate
+            }
+        }
+
+        let flags = (dictionary[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value ?? 0
+        let hardened = recoveredFromDisk ? (kernel?.hardened ?? false) : (flags & SecCodeSignatureFlags.runtime.rawValue) != 0
+
+        let verifiedIdentifier: String?
+        if recoveredFromDisk {
+            verifiedIdentifier = kernel?.signingID ?? rawIdentifier
+        } else {
+            let trustedIdentifier = verifiedTeamID != nil
+                || verifiedCDHash != nil
+                || validityStatus(code, requirement: "anchor apple") == errSecSuccess
+            verifiedIdentifier = trustedIdentifier ? rawIdentifier : nil
+        }
 
         let executablePath = fallbackPath ?? (dictionary[kSecCodeInfoMainExecutable as String] as? URL)?.path
-        return MCPPeerIdentity.CodeIdentity(
+        let verified = MCPPeerIdentity.CodeIdentity(
             teamID: verifiedTeamID,
             signingID: verifiedIdentifier,
             cdhash: verifiedCDHash,
@@ -327,15 +551,29 @@ struct MCPPeer {
             executablePath: executablePath,
             executableFile: executablePath.flatMap(fileIdentity(of:))
         )
+        return CodeInspection(
+            verified: verified,
+            declaredTeamID: kernel?.teamID ?? rawTeamID,
+            declaredSigningID: kernel?.signingID ?? rawIdentifier
+        )
     }
 
-    private static func satisfies(_ code: SecCode, requirement string: String) -> Bool {
+    private static func validityStatus(_ code: SecCode, requirement string: String) -> OSStatus {
+        var requirement: SecRequirement?
+        guard SecRequirementCreateWithString(string as CFString, [], &requirement) == errSecSuccess,
+              let requirement else {
+            return errSecCSReqInvalid
+        }
+        return SecCodeCheckValidity(code, [], requirement)
+    }
+
+    private static func staticValidityMatches(_ staticCode: SecStaticCode, requirement string: String) -> Bool {
         var requirement: SecRequirement?
         guard SecRequirementCreateWithString(string as CFString, [], &requirement) == errSecSuccess,
               let requirement else {
             return false
         }
-        return SecCodeCheckValidity(code, [], requirement) == errSecSuccess
+        return SecStaticCodeCheckValidity(staticCode, SecCSFlags(rawValue: kSecCSDoNotValidateResources), requirement) == errSecSuccess
     }
 
     /// The name of the outermost .app bundle around an executable path.

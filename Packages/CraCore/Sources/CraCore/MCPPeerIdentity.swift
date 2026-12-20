@@ -12,6 +12,10 @@ public enum MCPPeerIdentity {
         public let executablePath: String?
         public let executableFile: MCPPeerCache.FileIdentity?
 
+        public var isValidated: Bool {
+            teamID != nil || cdhash != nil
+        }
+
         public init(
             teamID: String? = nil,
             signingID: String? = nil,
@@ -41,11 +45,64 @@ public enum MCPPeerIdentity {
         }
     }
 
+    public struct KernelSigning: Equatable, Sendable {
+        public let isValid: Bool
+        public let teamID: String?
+        public let signingID: String?
+        public let cdhash: String?
+        public let hardened: Bool
+
+        public init(
+            isValid: Bool,
+            teamID: String? = nil,
+            signingID: String? = nil,
+            cdhash: String? = nil,
+            hardened: Bool = false
+        ) {
+            self.isValid = isValid
+            self.teamID = teamID
+            self.signingID = signingID
+            self.cdhash = cdhash
+            self.hardened = hardened
+        }
+    }
+
+    public struct DirectPeerClaim: Equatable, Sendable {
+        public let verified: CodeIdentity
+        public let declaredTeamID: String?
+        public let declaredSigningID: String?
+        public let executablePath: String?
+        public let executableFile: MCPPeerCache.FileIdentity?
+
+        public init(
+            verified: CodeIdentity,
+            declaredTeamID: String? = nil,
+            declaredSigningID: String? = nil,
+            executablePath: String? = nil,
+            executableFile: MCPPeerCache.FileIdentity? = nil
+        ) {
+            self.verified = verified
+            self.declaredTeamID = declaredTeamID
+            self.declaredSigningID = declaredSigningID
+            self.executablePath = executablePath
+            self.executableFile = executableFile
+        }
+    }
+
+    public enum DirectPeerClass: Equatable, Sendable {
+        case ownBridge
+        case unverifiedOwnBridge
+        case externalPeer
+    }
+
     public enum DirectPeerResolution: Equatable, Sendable {
         case walkToParent(Int32)
         case unknown
         case directPeer
     }
+
+    public static let staticCodeChangedStatus: Int32 = -67034 // errSecCSStaticCodeChanged
+    public static let noSuchCodeStatus: Int32 = -67049 // errSecCSNoSuchCode
 
     /// Team IDs are interpolated into a `SecRequirement` literal; accept only ASCII alphanumerics.
     public static func isValidTeamID(_ teamID: String) -> Bool {
@@ -69,7 +126,7 @@ public enum MCPPeerIdentity {
 
     public static func teamRequirement(for teamID: String) -> String? {
         guard isValidTeamID(teamID) else { return nil }
-        return "anchor apple generic and certificate leaf[subject.OU] = \"\(teamID)\""
+        return "anchor apple generic and (certificate leaf[subject.OU] = \"\(teamID)\" or certificate leaf[field.1.2.840.113635.100.6.1.9] exists)"
     }
 
     public static func cdhashRequirement(for hex: String) -> String? {
@@ -110,11 +167,79 @@ public enum MCPPeerIdentity {
         return false
     }
 
-    /// A verified bridge with no real parent (e.g. reparented to `launchd` PID 1) fails closed.
-    public static func directPeerResolution(isOwnBridge: Bool, parentPID: Int32?) -> DirectPeerResolution {
-        guard isOwnBridge else { return .directPeer }
-        guard let parentPID, parentPID > 1 else { return .unknown }
-        return .walkToParent(parentPID)
+    /// Recovers a team ID after an in-place update on disk when the kernel confirms the running
+    /// process is still valid, its team (and signing ID when both exist) match the on-disk binary,
+    /// and the on-disk static code satisfies the Apple-anchored team requirement.
+    public static func recoverUpdatedOnDiskTeam(
+        dynamicValidityStatus: Int32,
+        kernel: KernelSigning,
+        staticTeamID: String?,
+        staticSigningID: String?,
+        staticTeamValid: Bool
+    ) -> String? {
+        guard dynamicValidityStatus == staticCodeChangedStatus
+            || dynamicValidityStatus == noSuchCodeStatus else {
+            return nil
+        }
+        guard kernel.isValid,
+              let team = staticTeamID,
+              isValidTeamID(team),
+              kernel.teamID == team,
+              staticTeamValid else {
+            return nil
+        }
+        if let kernelID = kernel.signingID, !kernelID.isEmpty,
+           let staticID = staticSigningID, !staticID.isEmpty,
+           kernelID != staticID {
+            return nil
+        }
+        return team
+    }
+
+    /// True when any verified or declared attribute links a direct socket peer to Cra's own bridge,
+    /// ensuring an unverified bridge never falls through to `.directPeer`.
+    public static func looksLikeOwnBridge(selfIdentity: CodeIdentity, peer: DirectPeerClaim) -> Bool {
+        if let selfTeam = selfIdentity.teamID, isValidTeamID(selfTeam),
+           peer.verified.teamID == selfTeam || peer.declaredTeamID == selfTeam {
+            return true
+        }
+        if let selfID = selfIdentity.signingID, !selfID.isEmpty,
+           peer.verified.signingID == selfID || peer.declaredSigningID == selfID {
+            return true
+        }
+        if let selfPath = selfIdentity.executablePath, !selfPath.isEmpty,
+           peer.executablePath == selfPath {
+            return true
+        }
+        if let selfFile = selfIdentity.executableFile,
+           peer.executableFile == selfFile {
+            return true
+        }
+        return false
+    }
+
+    public static func classifyDirectPeer(selfIdentity: CodeIdentity, peer: DirectPeerClaim) -> DirectPeerClass {
+        if isOwnBridge(selfIdentity: selfIdentity, peerIdentity: peer.verified) {
+            return .ownBridge
+        }
+        if looksLikeOwnBridge(selfIdentity: selfIdentity, peer: peer) {
+            return .unverifiedOwnBridge
+        }
+        return .externalPeer
+    }
+
+    /// A verified bridge with no real parent (e.g. reparented to `launchd` PID 1) and any
+    /// unverified bridge candidate fail closed so Cra's own bridge can never become an agent.
+    public static func directPeerResolution(classification: DirectPeerClass, parentPID: Int32?) -> DirectPeerResolution {
+        switch classification {
+        case .ownBridge:
+            guard let parentPID, parentPID > 1 else { return .unknown }
+            return .walkToParent(parentPID)
+        case .unverifiedOwnBridge:
+            return .unknown
+        case .externalPeer:
+            return .directPeer
+        }
     }
 
     /// Reject cached results if the launcher exited, changed start time, exec'd, or swapped binaries.
