@@ -1110,12 +1110,13 @@ extension AppDelegate {
             CraLog.note("today clear \(label): " + SpaceListView.debugTodayClear(ui: main.sidebarUI))
             return true
         }
+        // press=down holds the button, and press=cancel releases outside without archiving.
         if let label = dict["clickTodayClear"] {
-            let clicked = SpaceListView.debugClickTodayClear(ui: main.sidebarUI)
+            let clicked = SpaceListView.debugClickTodayClear(ui: main.sidebarUI, press: dict["press"])
             CraLog.note("today clear click \(label): \(clicked ? "posted" : "missing")")
             return true
         }
-        // todayClearLook=<label>[&hover=1|0]: "today clear look <label>: arrow=0|1 ink=rest|primary tip=<text> keys=<keys>
+        // todayClearLook=<label>[&hover=1|0]: "today clear look <label>: arrow=0|1 ink=rest|primary|pressed tip=<text> keys=<keys>
         // arrowInk=rest|primary", the shown space's ↓ Clear as drawn, the pointer put on it or off it first.
         if let label = dict["todayClearLook"] {
             let look = SpaceListView.debugTodayClearLook(ui: main.sidebarUI, hover: dict["hover"].map { $0 == "1" })
