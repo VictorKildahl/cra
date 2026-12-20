@@ -281,7 +281,7 @@ struct MCPProtocolTests {
         #expect((networkTool["description"] as? String)?.contains("tab_open") == true && (networkTool["description"] as? String)?.contains("page_navigate") == true)
         #expect(MCPProtocol.validate(name: "tab_show", arguments: ["tabId": "id", "activate": true]))
         #expect(MCPProtocol.readTools.contains("page_console") && MCPProtocol.readTools.contains("page_styles") && MCPProtocol.readTools.contains("tabs_search") && !MCPProtocol.readTools.contains("page_dialog") && !MCPProtocol.readTools.contains("page_mock"))
-        #expect(MCPProtocol.tools.count == 39)
+        #expect(MCPProtocol.tools.count == 41)
         let searchTool = try #require(MCPProtocol.tools.first { $0["name"] as? String == "tabs_search" })
         let annotations = try #require(searchTool["annotations"] as? [String: Bool])
         #expect(annotations["readOnlyHint"] == true && annotations["destructiveHint"] == false)
@@ -650,6 +650,10 @@ struct MCPProtocolTests {
                 return key == "tabId" ? ["tabId": "id", "title": "Title"] : ["tabId": "id"]
             case "folder_create":
                 return ["name": "Folder"]
+            case "folder_rename":
+                return ["folder": "Folder", "name": "Renamed"]
+            case "folder_delete":
+                return ["folder": "Folder"]
             case "page_mock":
                 return ["tabId": "id", "action": "set", "url": "/api"]
             case "tab_handoff":
@@ -797,6 +801,18 @@ struct MCPProtocolTests {
         #expect(snapshotQueryDesc.contains("name") && snapshotQueryDesc.contains("role"))
     }
 
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2133")) func foldersCanBeRenamedAndDeleted() throws {
+        let names = Set(MCPProtocol.tools.compactMap { $0["name"] as? String })
+        #expect(names.isSuperset(of: ["folder_create", "folder_rename", "folder_delete"]))
+        #expect(!MCPProtocol.readTools.contains("folder_rename") && !MCPProtocol.readTools.contains("folder_delete"))
+        #expect(MCPProtocol.validate(name: "folder_rename", arguments: ["folder": "Old", "name": "New"]))
+        #expect(MCPProtocol.validate(name: "folder_delete", arguments: ["folder": "Old", "space": "Work", "moveTabsToToday": true]))
+        #expect(!MCPProtocol.validate(name: "folder_rename", arguments: ["folder": "Old"]))
+        #expect(!MCPProtocol.validate(name: "folder_delete", arguments: [:]))
+        #expect(MCPProtocol.problem(name: "folder_rename", arguments: ["folder": "Old", "name": "  "]) == "name must not be empty.")
+        #expect(MCPProtocol.problem(name: "folder_delete", arguments: ["folder": "Old", "moveTabsToToday": "yes"]) == "moveTabsToToday must be true or false.")
+    }
+
     @Test func toolsListWireSizeStaysWithinBudget() throws {
         // Match MCPSession.swift wire serialization (compact JSON, sorted keys).
         let fullResponse = MCPProtocol.result(id: 1, value: ["tools": MCPProtocol.tools])
@@ -806,8 +822,8 @@ struct MCPProtocolTests {
         let defaultResponse = MCPProtocol.result(id: 1, value: ["tools": defaultTools])
         let defaultData = try JSONSerialization.data(withJSONObject: defaultResponse, options: [.sortedKeys])
 
-        #expect(MCPProtocol.tools.count == 39)
-        #expect(defaultTools.count == 35)
+        #expect(MCPProtocol.tools.count == 41)
+        #expect(defaultTools.count == 37)
         #expect(fullData.count <= 34_000, "tools/list full wire size \(fullData.count) B exceeds 34,000 B budget")
         #expect(defaultData.count <= 30_000, "tools/list default wire size \(defaultData.count) B exceeds 30,000 B budget")
 
