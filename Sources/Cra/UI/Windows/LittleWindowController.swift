@@ -1058,8 +1058,15 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         // Held: closing this window can make another browser window key, which changes app.main.
         let target = alternate ?? app.useNormalWindow(forSpace: sid)
         store.activeWindowID = target.windowID
-        let tab = store.createTab(url: b.currentURL, title: b.currentTitle, in: sid, select: true, window: target.windowID,
-                                  container: state.containerID)
+        // A Peek's page lands right below the tab the Peek came from when that tab is in the space it opens in, as Arc's
+        // Expand puts it (#2201); a Little Window's, or one sent to another space, goes where new tabs go.
+        let source = spaceID == nil && peekParent != nil ? peekSourceTab.flatMap { store.item($0) != nil ? $0 : nil } : nil
+        let slot = source.flatMap { src -> LinkTabPlacement.Slot? in
+            let at = store.spaceID(ofItem: src)
+            return at == nil || at == sid ? target.browsers.peekExpandSlot(from: src, space: sid) : nil
+        }
+        let tab = store.createTab(url: b.currentURL, title: b.currentTitle, in: sid, select: true, parent: slot?.parent,
+                                  index: slot?.index, window: target.windowID, container: state.containerID)
         if let favicon, let key = FaviconKey.key(for: b.currentURL) { app.favicons.store(favicon, forKey: key, persist: !isIncognito) }
         movedToTab = true
         if let pendingHandoff = handoff {
