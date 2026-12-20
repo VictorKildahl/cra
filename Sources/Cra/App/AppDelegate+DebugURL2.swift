@@ -863,7 +863,7 @@ extension AppDelegate {
             let w = switch dict["target"] {
             case "import": main.debugImportWindow
             case "settings": settingsWindow
-            case "find": main.findPanel
+            case "find": main.debugFindPanel
             default: main.window
             }
             CraLog.note("window picture: \(WindowPicture.write(w, to: out))")

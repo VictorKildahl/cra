@@ -576,6 +576,11 @@ extension AppDelegate {
         // littleFindQuery=<text>: that text in its field, as typed (each change searches).
         if let q = dict["littleFindQuery"] { littleWindows.last?.finder.overlay.findQuery = q; return true }
         if let label = dict["littleFind"] { CraLog.note(littleWindows.last?.finder.readout(label) ?? "little find \(label): no window"); return true }
+        // littleFindPlace=<label>: whether that bar's own window is on screen, and who has the keyboard.
+        if let label = dict["littleFindPlace"] {
+            let w = littleWindows.last
+            CraLog.note(w?.finder.placeReadout(label, page: w?.browser?.containerView) ?? "little find place \(label): no window"); return true
+        }
         // Ask on Page in a Peek (#1097), as askOnPage=, askQuery=, ask= and askFindQuote= in a browser window:
         // littleAskOnPage=<label> logs which the panel shows (card, bar or none) and the card's state;
         // littleAskQuery=<text> opens ⌘F, types it and presses Return; littleAsk=<question> asks;
@@ -952,7 +957,8 @@ extension AppDelegate {
                 CraLog.note("window lights \(label): main\(i) floatLights=\(m.floatingSidebar?.lightsReadout ?? "-") "
                     + "windowLightsFromSidebar=\(m.floatingSidebar?.windowLightsReadout ?? "-") "
                     + "libraryToggle=\((m.shell.sidebarHost as? SidebarView)?.debugLibraryToggle ?? "-")"
-                    + " titlePreview=\((m.shell.sidebarHost as? SidebarView)?.debugSpaceTitlePreview ?? "-")")
+                    + " titlePreview=\((m.shell.sidebarHost as? SidebarView)?.debugSpaceTitlePreview ?? "-")"
+                    + " lightsHover=\((w as? CraWindow)?.lightsHoverReadout ?? "-")")
             }
             // overMain: in front of every browser window on this Space, 0 when it or they are elsewhere (window server
             // order, panels included); shown: Little Windows and Peeks on screen, counted from NSApp.windows, so one

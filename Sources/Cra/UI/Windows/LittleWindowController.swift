@@ -601,7 +601,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// Chrome-style hosting: the page is a frameless Chrome window; attach it
     /// as a child window over the page area and round its bottom corners.
     private func attachHostWindow(_ w: NSWindow) {
-        guard let window, w.parent !== window else { return }
+        guard let window, !w.hangs(on: window) else { return }
         // Borderless like MainWindowController's pages: a titled window gets macOS's
         // rounded corners on all four sides and a resize zone past the page's edges.
         w.styleMask.remove([.titled, .resizable])
@@ -628,14 +628,14 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         w.orderFront(nil)
         rejoinPage()
         // The command bar and the spaces popup stay above the page window.
-        if commandPanel.parent === window { window.removeChildWindow(commandPanel); window.addChildWindow(commandPanel, ordered: .above) }
+        if commandPanel.hangs(on: window) { window.removeChildWindow(commandPanel); window.addChildWindow(commandPanel, ordered: .above) }
     }
 
     /// Chromium's windows hung on this one: the page's and, docked, its DevTools' under it. They
     /// hide, fade and let clicks through together.
     var pageWindows: [NSWindow] {
         guard let window else { return [] }
-        return [devToolsView?.window, browser?.hostWindow].compactMap { $0 }.filter { $0.parent === window }
+        return [devToolsView?.window, browser?.hostWindow].compactMap { $0 }.filter { $0.hangs(on: window) }
     }
 
     func layoutPageWindows() { positionHostWindow(shell.convert(shell.page.frame, to: nil)) }
@@ -654,7 +654,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             let frame = parent.convert(window.convertFromScreen(area), from: nil)
             if holder.frame != frame { holder.frame = frame }
             if let hole = devToolsPlaceholder { page = hole.pageRect(in: area) }
-        } else if let view = devToolsView, let dev = view.window, dev.parent === window {
+        } else if let view = devToolsView, let dev = view.window, dev.hangs(on: window) {
             place(dev, at: area, corners: .bottom)
             if let hole = devToolsPlaceholder { page = hole.pageRect(in: area) }
             if let cv = dev.contentView, view.frame != cv.bounds { view.frame = cv.bounds }
@@ -668,7 +668,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             EmbeddedDevTools.placeHandle(split, in: parent)
             if v.frame != frame { v.frame = frame }
         }
-        guard let w = browser?.hostWindow, w.parent === window else { return }
+        guard let w = browser?.hostWindow, w.hangs(on: window) else { return }
         // The window's bottom corners are the page's only where it reaches them: beside DevTools
         // its edge is straight.
         place(w, at: page, corners: AreaCorners.shared(by: page, with: area).intersection(.bottom))
@@ -700,10 +700,10 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
 
     func focusPage() {
         guard let b = browser else { return }
-        if let w = b.hostWindow, w.parent === window {
+        if let w = b.hostWindow, w.hangs(on: window) {
             w.makeKey()
             ChromiumPageFocus.focus(w)
-        } else if b.hostWindow == nil, !(b is WebKitBrowser), let window, b.containerView.window === window {
+        } else if b.hostWindow == nil, !(b is WebKitBrowser), let window, window.holds(b.containerView) {
             // The Chromium engine: the page's view is in this window, which takes the keys itself.
             window.makeKey()
             if let render = EmbeddedPages.renderView(in: b.containerView) { window.makeFirstResponder(render) }
@@ -767,11 +767,11 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         }
         // Only DevTools were away: the page's window goes back over them, without leaving the
         // screen (ordered out and back, Chromium scrolls the page to the top).
-        if let host = browser?.hostWindow, host.parent === window, !away.contains(where: { $0 === host }) {
+        if let host = browser?.hostWindow, host.hangs(on: window), !away.contains(where: { $0 === host }) {
             window.removeChildWindow(host)
             window.addChildWindow(host, ordered: .above)
         }
-        if commandPanel.parent === window { window.removeChildWindow(commandPanel); window.addChildWindow(commandPanel, ordered: .above) }
+        if commandPanel.hangs(on: window) { window.removeChildWindow(commandPanel); window.addChildWindow(commandPanel, ordered: .above) }
     }
 
     /// Where the window lands: centred on the screen under the pointer, cascaded
@@ -805,6 +805,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
 
     /// The window's first responder, watched while the bar floats: Tab onto a Peek's bar button brings it out.
     var barFocusWatch: NSKeyValueObservation?
+    /// The window `barFocusWatch` follows.
+    weak var barFocusWindow: NSWindow?
 
     var extensionMenuOpen = false
 

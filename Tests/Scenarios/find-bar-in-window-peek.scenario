@@ -1,0 +1,34 @@
+# A Peek drawn in the browser window (CRA_FLAGS=sidebar=window, #1927) has its own find bar in its card, not in a window of
+# its own (panel=0): ⌘F gives the bar the keyboard, Escape gives it back to the Peek's page, and ⌘W from the bar closes the
+# Peek, not the tab under it.
+budget rss=1200 stalls50=40
+pace 0.5
+env CRA_FLAGS=sidebar=window
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "peekInEveryTab": true}
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=hub
+expect-log GET /page\.html\?n=hub
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peeked'))","userGesture":true}
+expect-log GET /page\.html\?n=peeked
+wait 2
+cra://debug?key=f,3,1048576&page=1&target=little
+wait 1
+cra://debug?littleFindPlace=peek
+expect-log little find place peek: panel=0 keys=bar$
+cra://debug?littleFind=peek
+expect-log little find peek: visible=1 top=[0-9]+ trailing=10 child=1 focused=1
+cra://debug?key=%1B,53,0&target=littleFind
+wait 1
+cra://debug?littleFindPlace=escaped
+expect-log little find place escaped: no bar keys=page$
+# ⌘F, then ⌘W from the Peek's bar: the Peek closes, not the tab under it.
+cra://debug?key=f,3,1048576&page=1&target=little
+wait 1
+cra://action/closeTab
+wait 2
+cra://debug?peeks=closed
+expect-log Cra peeks closed: none$
+cra://debug?findBarPlace=end
+expect-log findBarPlace end: no bar keys=page$
+reject-log fault:

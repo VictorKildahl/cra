@@ -63,6 +63,11 @@ extension MainWindowController {
         guard (notification.object as? NSWindow) === window else { return }
         if commandBar.isOpen { positionCommandPanel() }
         floatingSidebar?.reposition()
+        // A Peek's own windows move with this one; drawn in it, only their frames need to know.
+        if PeekInWindowHost.isOn {
+            if let by = findPanel?.followWindow() { lastFindPage = lastFindPage?.offsetBy(dx: by.x, dy: by.y) }
+            for p in peeks { p.repositionPeek(); p.finder.refit() }
+        }
         // The drawn shadow isn't attached to the window (#1693): it follows. During a drag it is, and AppKit moves it.
         drawnShadow?.fit()
         saveFrame()

@@ -13,6 +13,31 @@ final class CraWindow: NSWindow, FloatingLightsWindow {
     /// keyboard nor main, nor do Settings and Little Windows (#1411): the window's overlay has the keyboard, and Cra's
     /// windows stay behind the app in use (PictureInPictureChrome.pressed).
     static var stayBehindWhileComingForward = false
+    /// The find bar drawn in this window keeps the keys from the page it searches (FindBarKeys). The page gets them first,
+    /// and the bar has them back before the next event, caret and all: a new page refused them found nothing it was
+    /// searched for.
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        guard let page = responder as? NSView, NSStringFromClass(type(of: page)) == "RenderWidgetHostViewCocoa",
+              let had = firstResponder as? NSView, let bar = PeekInWindowHost.around(had), bar.level == .find else {
+            return super.makeFirstResponder(responder)
+        }
+        let press = NSApp.currentEvent.map { [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains($0.type) } ?? false
+        // A Peek's bar is in its card, as its page is; the window's own is in neither.
+        let own = PeekInWindowHost.around(page) === bar.superview as? PeekInWindowHost
+        // A field's first responder is the window's editor, lent to it.
+        let field = (had as? NSTextView)?.delegate as? NSTextField
+        let caret = (had as? NSTextView)?.selectedRange()
+        let took = super.makeFirstResponder(responder)
+        guard took, FindBarKeys.barKeeps(fromItsOwnPage: own, onPress: press) else { return took }
+        DispatchQueue.main.async { [weak self, weak bar, weak page, weak had, weak field] in
+            guard let self, let page, self.firstResponder === page, bar?.window === self, let holder = field ?? had else { return }
+            guard self.makeFirstResponder(holder), let caret, let editor = field?.currentEditor(),
+                  NSMaxRange(caret) <= (editor.string as NSString).length else { return }
+            editor.selectedRange = caret
+        }
+        return took
+    }
+
     override var canBecomeKey: Bool { !Self.stayBehindWhileComingForward && super.canBecomeKey }
     override var canBecomeMain: Bool { !Self.stayBehindWhileComingForward && super.canBecomeMain }
 
@@ -241,6 +266,7 @@ final class CraWindow: NSWindow, FloatingLightsWindow {
             if current is SidebarView || current is NSControl || current is NSTextView
                 || NSStringFromClass(type(of: current)) == "WebContentsViewCocoa" { return false }
             if let shell = current as? ShellView, shell.contentFullscreen { return false }
+            if current is PeekInWindowHost { return false }
             v = current.superview
         }
         return view != nil
@@ -274,8 +300,8 @@ final class CraWindow: NSWindow, FloatingLightsWindow {
     /// The frame's hover area for the lights (Option, and the ×, − and + on hover) is laid out once, where AppKit put the
     /// buttons, and never follows them: moved buttons only lit for a pointer where they used to be.
     ///
-    /// In the window (CRA_FLAGS=sidebar=window), where the window's own lights stand in for the floating sidebar's,
-    /// `_updateMouseTracking` rebuilds it from where the buttons are now. It runs once they have stopped moving, not on
+    /// `_updateMouseTracking` rebuilds it from where the buttons are now: a sidebar on the right takes them there (#464),
+    /// and one drawn in the window (CRA_FLAGS=sidebar=window) into its row. It runs once they have stopped moving, not on
     /// every frame of the sidebar's slide.
     private func refitLightsHoverOnceStill() {
         lightsHoverRefit?.cancel()
@@ -295,6 +321,18 @@ final class CraWindow: NSWindow, FloatingLightsWindow {
         let sel = NSSelectorFromString("_updateMouseTracking")
         guard frame.responds(to: sel) else { CraLog.note("lights hover: frame has no _updateMouseTracking"); return }
         frame.perform(sel)
+    }
+
+    /// For `cra://debug?windowState`: whether AppKit's hover area for the lights is on them (`on`), so the pointer over them
+    /// brings out their ×, − and +, or was left somewhere else (`off`); `hidden` while they are.
+    var lightsHoverReadout: String {
+        guard let frame = contentView?.superview else { return "-" }
+        let lights = nativeSpaceLights
+        guard !lights.isEmpty, !lights.contains(where: \.isHidden) else { return "hidden" }
+        let row = lights.map { $0.convert($0.bounds, to: frame) }.reduce(NSRect.null) { $0.union($1) }
+        // The three share one area, the frame's own and a light tall; the green one has another for its tiling menu.
+        let areas = frame.trackingAreas.filter { ($0.owner as AnyObject?) === frame && $0.rect.height < 2 * row.height }
+        return areas.contains { $0.rect.insetBy(dx: -1, dy: -1).contains(row) } ? "on" : "off"
     }
 
     struct DockedLibraryControls: Equatable {
@@ -472,8 +510,8 @@ final class CraWindow: NSWindow, FloatingLightsWindow {
                 moved = true
             }
         }
-        // In the window: the hover goes with them once they stop (refitLightsHoverOnceStill).
-        if moved, FloatingSidebarController.inWindow { refitLightsHoverOnceStill() }
+        // The hover goes with them once they stop (refitLightsHoverOnceStill).
+        if moved { refitLightsHoverOnceStill() }
     }
 }
 

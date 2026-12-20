@@ -56,6 +56,9 @@ enum FloatingSidebarTests {
         // CRA_FLAGS=sidebar=window (scripts/test-floating-sidebar.sh's second run): the sidebar drawn in the browser window.
         if FloatingSidebarController.inWindow {
             drawnInTheWindow()
+            lightsStandInOnTheRight()
+            lightsSlideWithTheSidebar(.left)
+            lightsSlideWithTheSidebar(.right)
             print("Floating sidebar in the window: \(checks) checks passed")
             return
         }
@@ -1197,6 +1200,88 @@ enum FloatingSidebarTests {
         window.close()
     }
 
+    /// The sidebar on the right (#464), drawn in the window: the window's own lights stand in there as they do on the
+    /// left, so each shows its icon under the pointer. They kept the panel's copies, which never see it: only the green
+    /// one, which tracks the pointer itself, did.
+    @MainActor
+    private static func lightsStandInOnTheRight() {
+        let window = LightsWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1400, height: 880),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let shell = ShellView(frame: NSRect(origin: .zero, size: window.frame.size))
+        shell.sidebarSide = .right
+        window.contentView = shell
+        let sidebar = FloatingSidebarController(shell: shell, window: window, palette: { SpacePalette() }, makeBackground: { NSView() })
+        sidebar.pressedMouseButtons = { 0 }
+        sidebar.sidebarHidden = { true }
+        var full = false
+        sidebar.windowFullScreen = { full }
+        sidebar.show()
+        drainAnimations()
+        let rest = FloatingSidebarGeometry.rest(pageMargin: shell.pageMargin, fillsWindow: shell.fillsWindow)
+        // Docked on the right the lights are already over there (trafficLightsOffset): out, they are only the margin off.
+        expect(sidebar.windowLightsStandIn && window.floatingLightsShift == CGSize(width: -rest, height: rest),
+               "on the right the window's own lights move into the sidebar's top row too")
+        sidebar.retreatForLibrary(reveal: 0.5, libraryWidth: 417)
+        let back = CGFloat(sidebar.retreatReadout)
+        expect(back > 0 && abs((window.floatingLightsShift?.width ?? 0) - (back - rest)) < 1,
+               "and go out by the right edge with it as the Library comes in")
+        sidebar.retreatForLibrary(reveal: 0, libraryWidth: 417)
+        full = true
+        sidebar.windowFullScreenChanged()
+        expect(window.floatingLightsShift == nil, "in full screen they are the system's there too")
+        full = false
+        sidebar.windowFullScreenChanged()
+        sidebar.hide(animated: false)
+        drainAnimations()
+        expect(window.floatingLightsShift == nil, "hidden, they go back to the window's")
+        window.close()
+    }
+
+    /// Out and in, the window's lights ride the sidebar's own slide, as the panel's copies of them did. They were at their
+    /// spot over the page before the sidebar got there, and gone as soon as it started back.
+    @MainActor
+    private static func lightsSlideWithTheSidebar(_ side: SidebarSide) {
+        let window = LightsWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1400, height: 880),
+                                  styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let shell = ShellView(frame: NSRect(origin: .zero, size: window.frame.size))
+        shell.sidebarSide = side
+        shell.wantsLayer = true
+        window.contentView = shell
+        let sidebar = FloatingSidebarController(shell: shell, window: window, palette: { SpacePalette() }, makeBackground: { NSView() })
+        sidebar.pressedMouseButtons = { 0 }
+        sidebar.sidebarHidden = { true }
+        // They have layers only once the window has laid itself out.
+        var lights: [CALayer] { [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0)?.layer } }
+        func slides(like body: CALayer?) -> Bool {
+            guard lights.count == 3, let own = body?.animation(forKey: "slide") as? CABasicAnimation, let from = own.fromValue as? CGFloat else { return false }
+            return lights.allSatisfy {
+                guard let a = $0.animation(forKey: "slide") as? CABasicAnimation else { return false }
+                return a.keyPath == "position.x" && a.isAdditive && a.fromValue as? CGFloat == from && type(of: a) == type(of: own)
+                    && a.duration == own.duration && a.beginTime == own.beginTime
+            }
+        }
+        sidebar.show()
+        guard let panel = sidebar.panelWindow, let slider = shell_slider(panel) else { fatalError("missing sidebar") }
+        let rest = window.floatingLightsShift?.width ?? 0
+        expect(slides(like: slider.layer), "on the \(side.rawValue) the window's lights come out on the sidebar's own spring")
+        drainAnimations()
+        let shown = slider.frame.minX
+        sidebar.hide(animated: true)
+        let out = slider.frame.minX - shown
+        expect(abs(out) > 300 && window.floatingLightsShift.map { abs($0.width - rest - out) < 0.5 } == true && slides(like: slider.layer),
+               "on the \(side.rawValue) they leave with it, past the window's edge")
+        sidebar.show()
+        expect(window.floatingLightsShift?.width == rest && slides(like: slider.layer), "out again from halfway, they turn round with it")
+        drainAnimations()
+        sidebar.hide(animated: true)
+        drainAnimations()
+        expect(window.floatingLightsShift == nil && lights.allSatisfy { $0.animation(forKey: "slide") == nil },
+               "once it is in they are the window's again, and still")
+        window.close()
+    }
+
     private final class ButtonWindow: NSWindow {
         var pressed: NSWindow.ButtonType?
         override func performClose(_ sender: Any?) { pressed = .closeButton }
@@ -2165,6 +2250,9 @@ final class ShellView: NSView {
         addSubview(resizeHandle)
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    /// As ShellView's: how far right of their left-hand spot the window's lights sit for a sidebar docked on the right.
+    var trafficLightsOffset: CGFloat { sidebarSide == .right ? bounds.width - sidebarWidth : 0 }
 
     func frames(sidebarVisible: Bool, floating: Bool, fullscreen: Bool, width: CGFloat) -> Frames {
         let margin = FloatingSidebarGeometry.rest(pageMargin: pageMargin, fillsWindow: fillsWindow)

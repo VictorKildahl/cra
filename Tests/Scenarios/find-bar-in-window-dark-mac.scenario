@@ -1,0 +1,24 @@
+# The find bar drawn in the browser window (CRA_FLAGS=sidebar=window, #1927) follows macOS, as in a window of its own and as
+# Arc's does, not the space: the window's content has the space's light or dark, so the bar was light over a dark page in a
+# light space on a dark Mac. It follows macOS while it is up, too.
+pace 0.5
+env CRA_FLAGS=sidebar=window
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000002","title":"Lavender","emoji":"🪻","theme":{"colors":["#C8CAFF","#C8CAFF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#C8CAFF","solid":true,"key":["#C8CAFF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://debug?systemAppearance=dark
+cra://open?url=${ORIGIN}/find.html
+expect-log GET /find\.html
+wait 1
+cra://debug?key=f,3,1048576&page=1
+wait 1
+cra://debug?findBarLook=dark
+expect-log findBarLook dark: panelShadow=0 layerShadow=1 .* dark=1$
+cra://debug?systemAppearance=light
+wait 0.5
+cra://debug?findBarLook=light
+expect-log findBarLook light: panelShadow=0 layerShadow=1 .* dark=0$
+cra://debug?systemAppearance=dark
+wait 0.5
+cra://debug?findBarLook=back
+expect-log findBarLook back: panelShadow=0 layerShadow=1 .* dark=1$
+cra://debug?systemAppearance=system
