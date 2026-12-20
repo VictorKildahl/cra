@@ -41,6 +41,12 @@ extension MainWindowController {
         // box once it is on screen.
         let newTab = HomePage.newTab(opens: store.settings.newTabOpens, homeShown: homeShown,
                                      forGroup: group != nil, standalone: isStandalone)
+        // Web Page (#2008): a tab loading the page, an extension's new tab page in Chrome's place, and no bar.
+        if mode == .newTab, !fromSidebarAddress, newTab == .pageTab {
+            if commandBar.isOpen { commandBar.close() }
+            openWebPageTab()
+            return
+        }
         if mode == .newTab, !fromSidebarAddress, newTab == .homeTab {
             // A bar open elsewhere goes first: what's asked of the new one (a ChatGPT scope, a query) waits for it.
             if commandBar.isOpen { commandBar.close() }
@@ -234,7 +240,7 @@ extension MainWindowController {
             return
         }
         panel.level = .floating
-        if let e = NSApp.currentEvent, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(e.type), e.window !== panel {
+        if let e = NSApp.currentEvent, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(e.type), !panel.owns(e) {
             commandBarLostTheKeys()
             return
         }
@@ -470,7 +476,11 @@ extension MainWindowController {
 
     /// cra://debug?toastShown=<label>: whether a toast is up in this window.
     var toastIsShown: Bool { toast.isShown }
-    var toastText: String { toast.text }
+    /// The toast's words, a key cap's as "[⌘S] again to Hide Sidebar" (#2135).
+    var toastText: String {
+        guard let cap = toast.keyCap else { return toast.text }
+        return [toast.text, "[\(cap.keys)] \(cap.after)"].filter { !$0.isEmpty }.joined(separator: " ")
+    }
     /// cra://debug?toastFrame=<label>: the toast's pill on the screen.
     var toastFrame: NSRect { toast.frame }
 

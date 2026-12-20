@@ -8,11 +8,15 @@ public struct TabContainer: Identifiable, Codable, Equatable, Sendable {
     public var id: UUID
     public var name: String
     public var color: Color
+    /// The profile it belongs to (GitHub #2012): its spaces list it in Move to Container ▸ and may make it their
+    /// default. nil is Default's, as every container was before, and is left out of sidebar.json.
+    public var profileID: UUID?
 
-    public init(id: UUID = UUID(), name: String, color: Color) {
+    public init(id: UUID = UUID(), name: String, color: Color, profileID: UUID? = nil) {
         self.id = id
         self.name = name
         self.color = color
+        self.profileID = profileID
     }
 
     /// Chromium's folder for it, under AppPaths.chromiumCache beside Default and the profiles: one for every space, so

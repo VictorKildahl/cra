@@ -24,8 +24,9 @@ public enum TabGroupEdits {
 
     /// The commands only cards offer: Settings ▸ Shortcuts and the command bar list them, and their keys run them, while
     /// cards are on. New Group with Tab has no key of its own: Dia's ⌃⌘N is Arc's Blank Window in Cra, so a person gives it
-    /// one in Settings. New Tab in Group has Dia's ⌥⌘T, which no other command of Cra's has.
-    public static let cardsActions: Set<String> = ["newGroupWithTab", "newTabInGroup"]
+    /// one in Settings. New Tab in Group (Dia's ⌥⌘T, which no other command of Cra's has) is offered with cards off too, so
+    /// a new tab opens in the open tab's folder, a pinned one included, without ⌥⇧-clicking a link.
+    public static let cardsActions: Set<String> = ["newGroupWithTab"]
 
     /// Whether the command `id` is offered: every command but those of cards, and those while cards are on.
     public static func offers(action id: String, cards: Bool) -> Bool { cards || !cardsActions.contains(id) }

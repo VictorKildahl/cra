@@ -261,13 +261,18 @@ extension AppDelegate {
             SoftwareUpdater.shared.debugUpdaterWindow(label: label, offer: dict["phase"] != "checking"); return true
         }
         if let label = dict["downloadGuards"] {
-            let quit: String = switch quitPrompt(source: .appMenu) {
-            case .downloadsInProgress: "downloads in progress"
-            case .confirmQuit: "Quit Cra?"
-            case .none: "none"
-            }
+            // What a download holds: "Quit Cra?", asked with no download too (#1999), is quitPrompt's readout.
+            let quit = Self.debugName(quitPrompt(source: .appMenu, downloadsOnly: true))
             let relaunch = SoftwareUpdater.shared.relaunchAsksAboutDownloads ? "asks" : "none"
             CraLog.note("download guards \(label): quit=\(quit) autoUpdate=\(autoUpdateBlocker() ?? "none") installAndRelaunch=\(relaunch)")
+            return true
+        }
+        // quitPrompt=<label>: what each way of quitting asks first, and the setting (#1999). ⌘Q and Cra ▸ Quit ask
+        // "Quit Cra?" while Warn before quitting is on; a quit Apple Event and the menu bar item's Quit don't.
+        if let label = dict["quitPrompt"] {
+            let sources: [(String, MenuBarMode.QuitSource)] = [("appMenu", .appMenu), ("appleEvent", .appleEvent), ("menuBarItem", .menuBarItem)]
+            let asks = sources.map { "\($0.0)=\(Self.debugName(quitPrompt(source: $0.1)))" }.joined(separator: " ")
+            CraLog.note("quit prompt \(label): \(asks) warn=\(store.settings.warnBeforeQuitting ? 1 : 0)")
             return true
         }
         // The sidebar as if Cra were in front (1) or behind (0), until the app's next activation change:
@@ -365,11 +370,21 @@ extension AppDelegate {
             return true
         }
         if let v = dict["bannerReady"] { SoftwareUpdater.shared.debugReady(v == "none" ? nil : v); return true }
+        // bannerFound=<version>|none: "New Cra Version Available", as a scheduled check found it with Sparkle's session over (#2002).
+        if let v = dict["bannerFound"] { SoftwareUpdater.shared.debugFound(v == "none" ? nil : v); return true }
         // updateNotice=<label>: what the update banner says ("update notice <label>: …"); =click clicks it, as
-        // for a Cra.app replaced while it runs (app-replaced-while-running).
+        // for a Cra.app replaced while it runs (app-replaced-while-running); =check reads Cra.app's Info.plist on disk
+        // as Cra coming forward does (a test copy in the background is never active, so the 30 s check skips it).
         if let v = dict["updateNotice"] {
             let u = SoftwareUpdater.shared
+            if v == "check" { u.checkInstalledBundle(); return true }
             if v == "click" { if let n = u.notice { u.act(on: n) } else { CraLog.note("update notice click: none") }; return true }
+            // =hover: whether the banner's ✕ shows with the pointer away and over it; =close also clicks it (#2002).
+            if v == "hover" || v == "close" {
+                let line = (main.shell.sidebarHost as? SidebarView)?.debugUpdateBannerClose(press: v == "close") ?? "no sidebar"
+                CraLog.note("update banner \(v): \(line)")
+                return true
+            }
             CraLog.note("update notice \(v): \(u.notice.map { "\($0.title) \($0.subtitle) (\($0.version))" } ?? "none")")
             return true
         }
@@ -567,6 +582,9 @@ extension AppDelegate {
             }
             // The cards as drawn, front first: "Cra nowPlaying[<label>] card island h=30 open=0 line=… art=… tint=#… …".
             for c in (main.shell.sidebarHost as? SidebarView)?.debugPlayerCards ?? [] { NSLog("Cra nowPlaying%@ card %@", label, c) }
+            // The player's layout passes since the last count: "Cra nowPlaying[<label>] layouts=<n>", the tray's and each
+            // island card's, its times too. A poll's read that changes nothing on screen adds none.
+            if let sidebar = main.shell.sidebarHost as? SidebarView { NSLog("Cra nowPlaying%@ layouts=%d", label, sidebar.debugPlayerLayouts) }
             // The Arc cards' title rows as drawn, front first: "Cra nowPlaying[<label>] title alpha=…" (#1818).
             for t in (main.shell.sidebarHost as? SidebarView)?.debugPlayerTitles ?? [] { NSLog("Cra nowPlaying%@ title %@", label, t) }
             for e in np.entries {
@@ -600,6 +618,21 @@ extension AppDelegate {
         // pasteboard=<label>: "pasteboard <label>: <text>", what the CRA_TEST_PASTEBOARD board holds (#1758).
         if let label = dict["pasteboard"], ProcessInfo.processInfo.environment["CRA_TEST_PASTEBOARD"] != nil {
             CraLog.note("pasteboard \(label): \(Self.pasteboard.string(forType: .string) ?? "nothing")")
+            return true
+        }
+        // pasteboardImage=<label>: "pasteboard image <label>: <w>x<h>" for an image on the CRA_TEST_PASTEBOARD board,
+        // which Chromium's Copy Image writes too, or "none" (#2058).
+        if let label = dict["pasteboardImage"], ProcessInfo.processInfo.environment["CRA_TEST_PASTEBOARD"] != nil {
+            let size = NSImage(pasteboard: Self.pasteboard).map { "\(Int($0.size.width))x\(Int($0.size.height))" }
+            CraLog.note("pasteboard image \(label): \(size ?? "none")")
+            return true
+        }
+        // chromeToast=<label>: "Cra chrome toast <label>: none" or "showing <ToastId>", Chrome's own toast over a
+        // page (its "Image copied" pill, which Cra keeps off as Arc does, #2058).
+        if let label = dict["chromeToast"] {
+            let state = CraEngineRuntime.responds(to: #selector(CraEngineRuntime.chromeToastState))
+                ? CraEngineRuntime.chromeToastState() : "unknown"
+            CraLog.note("Cra chrome toast \(label): \(state)")
             return true
         }
         // setPasteboard=<text>: what ⌥⌘V reads next, on the CRA_TEST_PASTEBOARD board only (#610).
@@ -936,16 +969,18 @@ extension AppDelegate {
             return true
         }
         // reorder=<label>&drag=<id>&path=<row id>:<f>,…[&hold=<s>][&apply=1]: the row dragged over each row f of the
-        // way down (gap:<f>: f of the way down Dia's gap as drawn, on Open folders on cards), as a drag would, resting
-        // `hold` seconds at each (Arc's split wait unless given; 0 passes over without stopping, #942);
+        // way down (gap:<f>: f of the way down Dia's gap as drawn, on Open folders on cards; placeholder:<f>: f of the
+        // way down an empty Pinned's Drop to Pin as drawn), as a drag would, resting `hold` seconds at each (Arc's split
+        // wait unless given; 0 passes over without stopping, #942);
         // "reorder <label>: ticks=<n> places=<…>" (#883). apply=1 drops it on the last place;
         // option=1 as with ⌥ held, which copies a tab there (#1067). keep=1 holds it over the last place, drawn as a drag
         // over it is, until dragDrop=<label> lets go there: "drag drop <label>: <place>|none|nothing kept".
-        // dragGap=<label>: "drag gap <label>: gap <pitch> d<depth> after <row> before <row> moved=<row><dy>,…
+        // dragGap=<label>: "drag gap <label>: gap <pitch>|pin box d<depth> after <row> before <row> moved=<row><dy>,…
         // [box=<folder> <h> <color> slide=<s>] float=l<left> r<right> h<height> [fill=<fill> [stack=<count> cards=<n>
         // badge=red|clear|other [title="<words>"]] [key=row|icon|rows=<drawn>/<rows> kept=<views>]] line=none" for Dia's gap
-        // on Open folders on cards, or "none line=shown|none". stack= is picked tabs' stack with their count, and title= the
-        // words its row shows in its title's place.
+        // on Open folders on cards ("pin box": an empty Pinned's Drop to Pin takes the drop, and no gap opens), or "none
+        // line=shown|none". stack= is picked tabs' stack with their count, and title= the words its row shows in its
+        // title's place.
         if let label = dict["dragDrop"] {
             CraLog.note("drag drop \(label): \(SpaceListView.debugDropKept(ui: main.sidebarUI))")
             return true
@@ -981,12 +1016,13 @@ extension AppDelegate {
             return true
         }
         if let label = dict["reorder"] {
-            let path = (dict["path"] ?? "").split(separator: ",").compactMap { step -> (row: UUID?, f: CGFloat)? in
+            let path = (dict["path"] ?? "").split(separator: ",").compactMap { step -> (row: SpaceListView.RowKey, f: CGFloat)? in
                 let parts = step.split(separator: ":")
                 guard parts.count == 2, let f = Double(parts[1]) else { return nil }
-                if parts[0] == "gap" { return (nil, CGFloat(f)) }
+                if parts[0] == "gap" { return (.gap, CGFloat(f)) }
+                if parts[0] == "placeholder" { return (.placeholder, CGFloat(f)) }
                 guard let id = UUID(uuidString: String(parts[0])) else { return nil }
-                return (id, CGFloat(f))
+                return (.item(id), CGFloat(f))
             }
             guard let id = dict["drag"].flatMap(UUID.init(uuidString:)),
                   let r = SpaceListView.debugReorder(id, path: path, hold: dict["hold"].flatMap(Double.init) ?? SidebarSplitHold.delay,
@@ -1140,15 +1176,32 @@ extension AppDelegate {
                                    pressure: type == .leftMouseDown ? 1 : 0)
             }
             if let down = event(.leftMouseDown) { receiver.mouseDown(with: down) }
+            if dict["motion"] == "1", let layer = t.view.subviews.compactMap({ $0 as? NSImageView }).first?.layer {
+                let slides = layer.animation(forKey: "transform.translation.x") is CASpringAnimation
+                // The additive turn crosses zero when the glyph swings past its resting angle.
+                let animations = (layer.animationKeys() ?? []).compactMap { layer.animation(forKey: $0) }
+                let turnsPastRest = animations.contains { animation in
+                    guard let turn = animation as? CAKeyframeAnimation, turn.keyPath == "transform",
+                          let frames = turn.values as? [NSValue], let first = frames.first else { return false }
+                    return frames.contains { $0.caTransform3DValue.m12 * first.caTransform3DValue.m12 < -0.02 }
+                }
+                CraLog.note("button motion \(name): slideSpring=\(slides) turnPastRest=\(turnsPastRest) crossfade=\(animations.contains { $0 is CATransition })")
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                 // The glyph's ink on a line of its own (#1750: nearly opaque while held).
                 func ink() -> String {
                     (t.view as? SidebarGlyphButton)?.debugGlyphInk ?? (t.view as? LibraryButtonView)?.debugGlyphInk ?? "-"
                 }
+                func logScale(_ phase: String) {
+                    let scale = t.view.layer?.transform.m11 ?? 1
+                    CraLog.note("button scale \(name) \(phase): " + String(format: "%.2f", Double(scale)))
+                }
+                logScale("held")
                 CraLog.note("button press \(name) held: " + t.readout())
                 CraLog.note("button press \(name) ink held: \(ink())")
                 if let up = event(.leftMouseUp) { receiver.mouseUp(with: up) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    logScale("let go")
                     CraLog.note("button press \(name) let go: " + t.readout())
                     CraLog.note("button press \(name) ink let go: \(ink())")
                 }
@@ -1247,6 +1300,12 @@ extension AppDelegate {
             }
             return true
         }
+        // barsShown=<label>: whether the window lays out its pages' bars (the toolbar, or the developer bar on a Developer
+        // Mode site with the toolbar hidden) and the focused pane's bar's height: 40 for the developer bar (#2142).
+        if let label = dict["barsShown"] {
+            CraLog.note("bars shown \(label): \(main.shell.panesShowBars ? 1 : 0) height=\(Int(main.shell.focusedCard?.toolbarHeight ?? 0))")
+            return true
+        }
         // developerBar=<label>: the focused pane's developer bar: its glyph, the hover it shows with the pointer on it, the
         // URL's font size and its tooltip (#1731).
         if let label = dict["developerBar"] {
@@ -1273,6 +1332,18 @@ extension AppDelegate {
         }
         // tooltipAttachThrows=<n>: the next n tips throw while AppKit orders them in (crash-tooltip-attach-exception).
         if let count = dict["tooltipAttachThrows"].flatMap(Int.init) { ArcTooltipController.shared.debugAttachThrows(count); return true }
+        // keycapColours=<label>: Settings ▸ Shortcuts' big keys' colours and the Mac's accent colour (#2156).
+        if let label = dict["keycapColours"] {
+            func hex(_ c: RGB) -> String { String(format: "#%02X%02X%02X", Int((c.r * 255).rounded()), Int((c.g * 255).rounded()), Int((c.b * 255).rounded())) }
+            let keys = BigKeyCap.colors
+            let accent = NSColor.controlAccentColor.usingColorSpace(.sRGB).map { RGB(Double($0.redComponent), Double($0.greenComponent), Double($0.blueComponent)) }
+            CraLog.note("keycap colours \(label): accent=\(accent.map(hex) ?? "-") rim=\(hex(keys.rim)) glyph=\(hex(keys.glyph)) top=\(hex(keys.capTop)) bottom=\(hex(keys.capBottom))")
+            // The list's key chips for Settings' appearance now (#2156): dark ones in dark mode.
+            let dark = (settingsWindow?.effectiveAppearance ?? NSApp.effectiveAppearance).bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let chip = ShortcutChipStyle.style(dark: dark)
+            CraLog.note("keycap chips \(label): dark=\(dark ? 1 : 0) fill=\(chip.fill.white)/\(chip.fill.alpha) keys=\(chip.keys.white)/\(chip.keys.alpha)")
+            return true
+        }
         if let label = dict["tooltipShown"] {
             CraLog.note("tooltip \(label): shown=\(ArcTooltipController.shared.debugShown ? 1 : 0) pointing=\(ArcTooltipController.shared.debugPointing)")
             return true
@@ -1371,6 +1442,15 @@ extension AppDelegate {
             CraLog.note("prewarm \(label) copy: outcome=\(outcome.rawValue) renewed=\(renewed) fresh files=\(fresh)")
             withExtendedLifetime(prewarmer) {}
             try? FileManager.default.removeItem(at: dir)
+        }
+    }
+
+    /// A quit question as the scenario readouts name it.
+    static func debugName(_ prompt: QuitPrompt) -> String {
+        switch prompt {
+        case .downloadsInProgress: "downloads in progress"
+        case .confirmQuit: "Quit Cra?"
+        case .none: "none"
         }
     }
 }

@@ -18,10 +18,8 @@ import Testing
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1750"))
     func backAndForwardPushTheirArrowTheWayItPoints() {
-        #expect(SidebarButtonPress.nudge(.back) < 0)
-        #expect(SidebarButtonPress.nudge(.forward) > 0)
-        #expect(SidebarButtonPress.nudge(.back) == -SidebarButtonPress.nudge(.forward))
-        #expect(abs(SidebarButtonPress.nudge(.forward)) >= 1 && abs(SidebarButtonPress.nudge(.forward)) <= 2)
+        #expect(SidebarButtonPress.nudge(.back) == -2.8)
+        #expect(SidebarButtonPress.nudge(.forward) == 2.8)
         #expect(SidebarButtonPress.nudge(.other) == 0)
     }
 

@@ -52,16 +52,15 @@ public enum LibraryGlyph {
     public static let box = CGRect(x: -6, y: -1, width: 12, height: 9)
     public static let boxTopRadius: CGFloat = 0.5
     public static let boxBottomRadius: CGFloat = 2.5
-    public static let slot = CGRect(x: -1.75, y: 0, width: 3.5, height: 2)
+    public static let slot = CGRect(x: -2, y: 0, width: 4, height: 2)
     /// The star, dot and triangle are cut off below this line, 1.5 pt over the box.
     public static let clipBottom: CGFloat = -2.5
 
-    public static let starOuterRadius: CGFloat = 4.75
-    public static let starInnerRadius: CGFloat = 2.7
-    /// The star's corners are rounded by a stroke this wide with round joins.
-    public static let starRounding: CGFloat = 0.25
+    // Radii and side before rounding. The arcs cut the tips back to the visible silhouette.
+    public static let starOuterRadius: CGFloat = 5.25
+    public static let starInnerRadius: CGFloat = 2.8
     public static let dotRadius: CGFloat = 0.95
-    public static let triangleSide: CGFloat = 3.9
+    public static let triangleSide: CGFloat = 4.1
 
     /// The spring every part rides: critically damped, this stiff (rad/s).
     public static let omega = 14.5
@@ -83,12 +82,21 @@ public enum LibraryGlyph {
         public var dotVisible: Bool
         public var triangleScale: Double
         public var triangleOpacity: Double
+        /// Only the moving pieces dim when the pointer turns back during the animation.
+        public fileprivate(set) var piecesOpacity: CGFloat = 1
 
         public init(pose: Pose, dotVisible: Bool = true, triangleScale: Double = 1, triangleOpacity: Double = 1) {
             self.pose = pose
             self.dotVisible = dotVisible
             self.triangleScale = triangleScale
             self.triangleOpacity = triangleOpacity
+        }
+
+        /// The glow follows the star's rise so reversing the hover keeps its current intensity.
+        public var liftProgress: CGFloat {
+            let rise = LibraryGlyph.rest.star.y - pose.star.y
+            let travel = LibraryGlyph.rest.star.y - LibraryGlyph.hovered.star.y
+            return min(1, max(0, rise / travel))
         }
     }
 
@@ -97,6 +105,7 @@ public enum LibraryGlyph {
     public struct Motion: Sendable {
         public private(set) var target: Pose
         private var start: Double = -.infinity
+        private var previousStart: Double = -.infinity
         private var from: [Double]
         private var velocity: [Double]
         private var fromTriangleScale = 1.0
@@ -119,6 +128,7 @@ public enum LibraryGlyph {
             fromTriangleScale = now.triangleScale
             fromTriangleOpacity = now.triangleOpacity
             target = pose
+            previousStart = start
             start = time
         }
 
@@ -130,7 +140,9 @@ public enum LibraryGlyph {
                 return Frame(pose: target, dotVisible: true, triangleScale: 1, triangleOpacity: 1)
             }
             var pose = Pose(spring(at: time).0)
-            let dotVisible = e < LibraryGlyph.swapTime || e >= LibraryGlyph.dotReturnTime
+            let previous = time - previousStart
+            let swap = LibraryGlyph.swapTime..<LibraryGlyph.dotReturnTime
+            let dotVisible = !swap.contains(e) && !swap.contains(previous)
             if e >= LibraryGlyph.dotReturnTime { pose.dot = target.dot }
             let scale: Double, opacity: Double
             if e < LibraryGlyph.swapTime {
@@ -141,7 +153,10 @@ public enum LibraryGlyph {
                 scale = 1 + (LibraryGlyph.newTriangleScale - 1) * LibraryGlyph.decay(e - LibraryGlyph.swapTime)
                 opacity = 1
             }
-            return Frame(pose: pose, dotVisible: dotVisible, triangleScale: scale, triangleOpacity: opacity)
+            var frame = Frame(pose: pose, dotVisible: dotVisible, triangleScale: scale, triangleOpacity: opacity)
+            // Arc 1.178.1: overlapping moves halve the pieces' ink until 0.8 s from the earlier change.
+            if previous < 0.8 { frame.piecesOpacity = 0.5 }
+            return frame
         }
 
         /// Each part's value and speed at `time`.
@@ -185,24 +200,29 @@ public enum LibraryGlyph {
     }
 
     public static func starPath(center: CGPoint, angle: Double) -> CGPath {
-        let p = CGMutablePath()
-        for k in 0..<10 {
+        let points = (0..<10).map { k in
             let a = angle * .pi / 180 + Double(k) * .pi / 5
             let r = k.isMultiple(of: 2) ? starOuterRadius : starInnerRadius
-            let pt = CGPoint(x: center.x + r * sin(a), y: center.y - r * cos(a))
-            k == 0 ? p.move(to: pt) : p.addLine(to: pt)
+            return CGPoint(x: center.x + r * sin(a), y: center.y - r * cos(a))
         }
-        p.closeSubpath()
-        return p
+        return roundedPolygon(points, radius: 0.8)
     }
 
     public static func trianglePath(center: CGPoint, angle: Double, scale: Double) -> CGPath {
-        let p = CGMutablePath()
         let r = triangleSide / sqrt(3) * scale
-        for k in 0..<3 {
+        let points = (0..<3).map { k in
             let a = angle * .pi / 180 + Double(k) * 2 * .pi / 3
-            let pt = CGPoint(x: center.x + r * cos(a), y: center.y + r * sin(a))
-            k == 0 ? p.move(to: pt) : p.addLine(to: pt)
+            return CGPoint(x: center.x + r * cos(a), y: center.y + r * sin(a))
+        }
+        return roundedPolygon(points, radius: 0.6 * scale)
+    }
+
+    private static func roundedPolygon(_ points: [CGPoint], radius: CGFloat) -> CGPath {
+        let p = CGMutablePath()
+        let first = points[0], last = points[points.count - 1]
+        p.move(to: CGPoint(x: (first.x + last.x) / 2, y: (first.y + last.y) / 2))
+        for i in points.indices {
+            p.addArc(tangent1End: points[i], tangent2End: points[(i + 1) % points.count], radius: radius)
         }
         p.closeSubpath()
         return p

@@ -39,6 +39,20 @@ public enum FolderIconPick: Hashable {
     /// pizza, skull, `ArcSpaceIcon.ionicon`) are left out: on a folder they would be the plain SF Symbol.
     public static let pickerSuggestions: [String] = FolderSymbol.allCases.map { FolderIconPick.arc($0).pickerID }
         + SpaceIcon.pickerSymbols.filter { ArcSpaceIcon.ionicon(forSymbol: $0) == nil }
+
+    /// An Arc folder's icon from `data.list.customInfo.iconType` in `StorableSidebar.json`.
+    public static func fromArcIconType(_ iconType: [String: Any]?, symbolExists: (String) -> Bool) -> FolderIconPick? {
+        guard let iconType else { return nil }
+        if let emoji = iconType["emoji_v2"] as? String, !emoji.isEmpty { return .emoji(emoji) }
+        if let code = iconType["emoji"] as? Int, let scalar = UnicodeScalar(code) { return .emoji(String(Character(scalar))) }
+        if let name = iconType["icon"] as? String {
+            if let symbol = FolderSymbol.fromArcIcon(name) { return .arc(symbol) }
+            if let sf = ArcSpaceIcon.symbol(forArcIcon: name) { return .system(sf) }
+            return nil
+        }
+        if let name = iconType["symbol"] as? String, !name.isEmpty, symbolExists(name) { return .system(name) }
+        return nil
+    }
 }
 
 extension SidebarItem {

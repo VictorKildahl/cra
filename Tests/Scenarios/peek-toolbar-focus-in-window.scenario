@@ -1,0 +1,24 @@
+# A Peek drawn in the browser window (CRA_FLAGS=sidebar=window, #1927) with its toolbar put away: the bar comes out for a
+# button that gets the keyboard focus, as toolbar-auto-hide-keyboard checks for a Peek in its own window. Its watch on the
+# focus began before the card was in the browser window, and followed the Peek's own window, which never has it.
+env CRA_FLAGS=sidebar=window
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "peekInEveryTab": true, "autoHidePeekToolbar": true}
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=hub
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek'))","userGesture":true}
+expect-log peek: from
+wait 1.5
+cra://debug?littleToolbar=start
+expect-log littleToolbar start: floats=1 out=0 .* barHidden=1 .* focus=0
+cra://debug?littleToolbar=focus
+expect-log littleToolbar focus: floats=1 out=1 .* focus=1
+cra://debug?littleToolbar=away
+cra://debug?littleToolbar=blur
+expect-log littleToolbar blur: floats=1 out=1 .* focus=0
+wait 1
+cra://debug?littleToolbar=gone
+expect-log littleToolbar gone: floats=1 out=0 .* barHidden=1 .* focus=0

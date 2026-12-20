@@ -8,6 +8,8 @@ seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-0000000000
 wait 2
 # GitHub's virtual Mac has Reduce transparency on, which makes every sidebar flat.
 cra://debug?reduceTransparency=off
+# A scenario window can be inactive, and an inactive window's glass is flat (#2132): draw the active look.
+cra://debug?state=active
 cra://debug?themeShown=glass-dark-preset
 expect-log Cra theme shown glass-dark-preset: space=Phantom .* theme=dark .* material=glass-dark seeThrough=1
 expect-log sidebar backdrop: glass, (blur|desktop tint), (active|inactive), dim 0.68

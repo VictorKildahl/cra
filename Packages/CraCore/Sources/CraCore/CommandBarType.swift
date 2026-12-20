@@ -50,8 +50,9 @@ public enum CommandBarType {
         }
     }
 
-    /// The field's selected text is filled with the colour of the bar's selected row (the space's theme, or a site's
-    /// colour while the bar searches that site), as in Arc; the system's highlight colour only tints the caret.
-    public enum Selection: Equatable, Sendable { case selectedRow, system }
-    public static let fieldSelection = Selection.selectedRow
+    /// The field's selected text is filled with the space's subtitle colour (`CommandBarTones.fieldSelection`, Arc 1.178
+    /// live, #2115), or the site's colour while the bar searches that site, as in Arc; the system's highlight colour
+    /// only tints the caret. Before #2115 it took the selected row's colour, faint on a grey or black space.
+    public enum Selection: Equatable, Sendable { case selectedRow, subtitle, system }
+    public static let fieldSelection = Selection.subtitle
 }

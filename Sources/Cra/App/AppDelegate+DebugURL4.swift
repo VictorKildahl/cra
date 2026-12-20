@@ -291,6 +291,13 @@ extension AppDelegate {
         }
         // commandBarLook=<label>: whether the front window's bar is open and draws dark, and its tint over the material
         // ("#RRGGBB at <alpha>"): an Incognito window's bar is dark whatever View ▸ Appearance says (#1702).
+        // commandBarGlass=<label>[&set=0|1]: whether the bar wears Liquid Glass (Discussion #2011), and its tint over it;
+        // set= turns Settings' switch off or on first.
+        if let label = dict["commandBarGlass"] {
+            if let set = dict["set"] { store.settings.liquidGlassCommandBar = set == "1" }
+            CraLog.note("command bar glass \(label): open=\(main.commandBar.isOpen ? 1 : 0) \(main.commandHost.debugGlass) panel=\(main.commandHost.debugPanel)")
+            return true
+        }
         if let label = dict["commandBarLook"] {
             let dark = main.commandPanel.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             // pixel=: the middle of the bar's own window as the window server has it ("RRGGBBAA"), what a person sees.
@@ -514,6 +521,34 @@ extension AppDelegate {
                 return mark + icon + tip + item.title + disabled + hidden
             } ?? []
             CraLog.note("menu rows \(dict["label"] ?? title): \(rows.joined(separator: "|"))")
+            return true
+        }
+        // servicesMenu=<label> (#2205): whether AppKit has Cra's Services menu (NSApp.servicesMenu), the menu macOS
+        // routes Services and Shortcuts-app keyboard shortcuts through, and whether it is the Cra menu's Services row.
+        if let label = dict["servicesMenu"] {
+            let services = NSApp.servicesMenu
+            let craMenu = NSApp.mainMenu?.items.first { $0.title == "Cra" }?.submenu
+            let row = craMenu?.items.first { $0.title == AppMenu.servicesTitle }
+            let same = row?.submenu != nil && row?.submenu === services
+            CraLog.note("services menu \(label): registered=\(services == nil ? 0 : 1) row=\(row == nil ? "none" : same ? "Services" : "other")")
+            return true
+        }
+        // rowLook=<label> (#2206): "row look <label>: <title>{icon=<square|globe|favicon> gap=<pt>}|… newTab gap=<pt>
+        // toggle x=<pt> drop=<pt>", what each tab row in the window's sidebar draws for its icon and where its name starts
+        // after it, top to bottom, the New Tab row's, and the sidebar toggle's box and glyph drop.
+        if let label = dict["rowLook"] {
+            func views<T: NSView>(_ type: T.Type, in v: NSView?) -> [T] {
+                guard let v, !v.isHidden else { return [] }
+                return (v as? T).map { [$0] } ?? v.subviews.flatMap { views(type, in: $0) }
+            }
+            let root = main.window?.contentView
+            let rows = views(TabRowView.self, in: root).filter { $0.window != nil }
+                .sorted { $0.convert($0.bounds, to: nil).maxY > $1.convert($1.bounds, to: nil).maxY }
+            let tabs = rows.map { "\($0.text){\($0.debugIconLook)}" }.joined(separator: "|")
+            let newTab = views(NewTabRowView.self, in: root).first.map { String(format: "%g", $0.debugTitleGap) } ?? "none"
+            let toggle = views(SidebarTopBarView.self, in: root).first?.sidebarToggleButton
+            let t = toggle.map { "x=\(String(format: "%g", $0.frame.minX)) drop=\(String(format: "%g", $0.glyphDrop))" } ?? "none"
+            CraLog.note("row look \(label): \(tabs) newTab gap=\(newTab) toggle \(t)")
             return true
         }
         // exportData=1: Settings ▸ Advanced ▸ Export Data's click (#1200). With CRA_TEST_EXPORT_DATA the file goes to
@@ -1046,12 +1081,13 @@ extension AppDelegate {
             }
             return true
         }
-        // peekFrom=<label>&x=&y=[&clicked=1]: where a Peek from the selected tab would grow from with
+        // peekFrom=<label>&x=&y=[&clicked=1][&place=1]: where a Peek from the selected tab would grow from with
         // the pointer at x, y (fractions of the page, y down), just clicked or resting: "link W×H",
-        // "click W×H" or "area" (#359).
+        // "click W×H" or "area" (#359); with place=1, "link W×H at X,Y", its top left in points from the page's
+        // top left (#1771).
         if let label = dict["peekFrom"] {
             let x = dict["x"].flatMap(Double.init) ?? 0.5, y = dict["y"].flatMap(Double.init) ?? 0.5
-            main.peekSourceReadout(x: x, y: y, clicked: dict["clicked"] == "1") { CraLog.note("peek from \(label): \($0)") }
+            main.peekSourceReadout(x: x, y: y, clicked: dict["clicked"] == "1", place: dict["place"] == "1") { CraLog.note("peek from \(label): \($0)") }
             return true
         }
         // peekCatcher=<label>: whether the shown Peek's click catcher leaves the sidebar alone (#242).

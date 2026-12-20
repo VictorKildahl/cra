@@ -218,6 +218,19 @@ extension SettingsArt {
         }
     }
 
+    /// Two fingers swipe right over a Peek on its first page: it goes.
+    static var peekClosesOnBack: some View {
+        let t = ArtTint.lavender
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t)
+                .overlay(Color.black.opacity(0.22).clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous)))
+                .at(9, 5)
+            ArtPeek(tint: t, width: 40, height: 34).opacity(0.55).at(34, 13)
+            ArtSymbol(name: "arrow.right", size: 7, color: t.ink, weight: .heavy).at(22, 27)
+            ArtSymbol(name: "xmark", size: 6, color: t.ink, weight: .heavy).at(78, 10)
+        }
+    }
+
     /// The link's new tab comes to the front.
     static var switchToLinksInNewTabs: some View {
         let t = ArtTint.peach
@@ -290,6 +303,27 @@ extension SettingsArt {
             }
             .at(12, 3)
             ArtKeys(text: "⌥⇧").at(67, 6)
+        }
+    }
+
+    /// A link ⌘-clicked in a pinned folder's tab opens in that folder, not in Today.
+    static var linksStayInPinnedFolders: some View {
+        let t = ArtTint.sky
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t) {
+                VStack(alignment: .leading, spacing: 1) {
+                    ArtTabRow(width: 42, title: 0.35, symbol: "folder", height: 7)
+                        .overlay(alignment: .trailing) { ArtSymbol(name: "pin.fill", size: 4.5, color: t.ink, weight: .heavy).padding(.trailing, 3) }
+                    ArtTabRow(favicon: blue, width: 42, title: 0.6, selected: true, height: 7)
+                    ArtTabRow(favicon: green, width: 42, title: 0.5, height: 7)
+                        .overlay(alignment: .trailing) { ArtSymbol(name: "arrow.left", size: 5, color: t.ink, weight: .heavy).padding(.trailing, 3) }
+                }
+                .padding(2)
+                .background(RoundedRectangle(cornerRadius: 3.5, style: .continuous).fill(Color.black.opacity(0.07)))
+                ArtTabRow(favicon: red, title: 0.55, height: 7)
+            }
+            .at(12, 3)
+            ArtKeys(text: "⌘").at(67, 6)
         }
     }
 

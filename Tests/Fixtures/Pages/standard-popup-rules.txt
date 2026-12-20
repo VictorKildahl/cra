@@ -1,0 +1,6 @@
+! Title: Standard's pop-up rules fixture
+! Stands in for EasyList on Standard (CRA_STANDARD_POPUP_LISTS): its $popup rules are used, the rest isn't.
+||popads.example^$popup
+! Not pop-up rules: left to Strict.
+||blocked.example^
+##.ad-banner

@@ -58,8 +58,8 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
     private let title = NSTextField.sidebarLabel(size: 13.5, weight: .semibold)
     private let artist = NSTextField.sidebarLabel(size: 12)
     private let scrubber = NowPlayingIslandScrubber()
-    private let elapsed = NSTextField(labelWithString: "")
-    private let remaining = NSTextField(labelWithString: "")
+    private let elapsed = NowPlayingClockLabel(labelWithString: "")
+    private let remaining = NowPlayingClockLabel(labelWithString: "")
     private let pip: SidebarGlyphButton
     private let close: SidebarGlyphButton
     private let back: SidebarGlyphButton
@@ -78,6 +78,10 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
     private var model: NowPlayingCardModel?
     private var transport: (leading: NowPlayingIsland.Transport, trailing: NowPlayingIsland.Transport) = (.previousTrack, .nextTrack)
     private var opened = false
+    /// The whole updates `apply` made (the colours set again, the card laid out) since cra://debug's last readout.
+    private var applies = 0
+    /// The layout passes that reached the card or its times since cra://debug's last count (the tray's debugLayouts).
+    var layouts = 0
     var colors: NowPlayingColors { didSet { applyColors() } }
     var drawerOpen = false {
         didSet {
@@ -148,6 +152,7 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
             l.font = .monospacedDigitSystemFont(ofSize: 10, weight: .medium)
             l.isBordered = false
             l.drawsBackground = false
+            l.onLayout = { [weak self] in self?.layouts += 1 }
         }
         remaining.alignment = .right
         volume.exposeAsButton("Adjust Tab Volume")
@@ -209,10 +214,21 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
 
     // MARK: Model
 
+    func setControlGlass(visible: Bool, opacity: CGFloat?) {
+        fill.setControlGlass(visible: visible && model?.call == nil, opacity: opacity)
+    }
+
     func apply(_ m: NowPlayingCardModel) {
-        guard m != model else { return }
+        let change = NowPlayingIsland.change(from: model, to: m)
+        guard change != .none else { return }
         let old = model
         model = m
+        // The poll's read every 2 s moved only the time: the progress row follows, and the colours and the window's
+        // layout stay as they are.
+        guard change == .all else {
+            tick(now: Date().timeIntervalSinceReferenceDate)
+            return
+        }
         let name = NowPlayingIsland.title(m.media, tabTitle: m.title)
         title.stringValue = name
         artist.stringValue = m.media?.artist ?? ""
@@ -242,6 +258,7 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
         applyColors()
         tick(now: Date().timeIntervalSinceReferenceDate)
         needsLayout = true
+        applies += 1
     }
 
     /// The tab's icon drawn 16 pt with Yab's 5 pt corners, for the back-to-tab button.
@@ -295,8 +312,11 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
         CGFloat(NowPlayingIsland.openLayout(width: Double(width), progressRow: hasProgressRow).height)
     }
 
-    /// The progress row from the clock, moved on to `now` (the tray ticks it while the card is open).
+    /// The progress row from the clock, moved on to `now` (the tray ticks it while the card is open). A label's new
+    /// text lays out the main window, so a text is set only when it changed, and a running time not at all at rest, where
+    /// the open part is faded out: the poll's read every 2 s would lay the window out for nothing. setOpened sets it.
     func tick(now: TimeInterval) {
+        func show(_ s: String, in label: NSTextField) { if label.stringValue != s { label.stringValue = s } }
         switch model?.call != nil ? .hidden : NowPlayingIsland.progress(model?.clock, at: now) {
         case .hidden:
             scrubber.isHidden = true
@@ -306,13 +326,14 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
             scrubber.isHidden = true
             elapsed.isHidden = false
             remaining.isHidden = true
-            elapsed.stringValue = "Live"
+            show("Live", in: elapsed)
         case .times(let e, let r, let fraction):
             scrubber.isHidden = false
             elapsed.isHidden = false
             remaining.isHidden = false
-            elapsed.stringValue = e
-            remaining.stringValue = r
+            guard opened else { return }
+            show(e, in: elapsed)
+            show(r, in: remaining)
             scrubber.fraction = fraction
         }
     }
@@ -324,6 +345,8 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
     func setOpened(_ open: Bool, animated: Bool) {
         guard open != opened else { return }
         opened = open
+        // The times waited at rest (tick): right before the open part comes in.
+        if open { tick(now: Date().timeIntervalSinceReferenceDate) }
         guard animated, window != nil, !ReduceMotion.isOn else {
             rest.alphaValue = open ? 0 : 1
             self.open.alphaValue = open ? 1 : 0
@@ -342,6 +365,7 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
 
     override func layout() {
         super.layout()
+        layouts += 1
         // Tab height (Discussions #637) changes the row's corner while the card shows.
         if layer?.cornerRadius != M.corner { layer?.cornerRadius = M.corner }
         if fill.frame != bounds { fill.frame = bounds }
@@ -470,10 +494,14 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
         return "\(fit.stacked ? "stacked" : "beside")/\(Int(fit.cover))\(fit.pipUnderClose ? "/pip-under" : "")"
     }
 
-    /// cra://debug's readout of the card: what it shows and its colour.
+    /// cra://debug's readout of the card: what it shows and its colour, and applies=<n>, its whole updates since the
+    /// last readout, which then counts from 0 again (as MemberCardHover's pictures=): a scenario reads what happened
+    /// between two readouts. A poll's read that moved only the time adds none. times= are the open card's: at rest
+    /// they keep what they showed when it last opened (tick).
     var debugReadout: String {
         let left = transport.leading, right = transport.trailing
-        return "island h=\(Int(frame.height.rounded())) open=\(opened ? 1 : 0) line=\"\(line.stringValue)\" art=\(model?.artwork.map { "\(Int($0.size.width))x\(Int($0.size.height))" } ?? "none") fill=\(colors.fillHex)\(fill.isGlass ? " glass" + (fill.ground == .behindWindow ? "" : "/\(fill.ground.rawValue)") : "") times=\(elapsed.isHidden ? "-" : elapsed.stringValue)/\(remaining.isHidden ? "-" : remaining.stringValue) buttons=\(left)/\(right) layout=\(layoutReadout) call=\(callReadout) cover=\(fill.coverReadout)"
+        defer { applies = 0 }
+        return "island h=\(Int(frame.height.rounded())) open=\(opened ? 1 : 0) line=\"\(line.stringValue)\" art=\(model?.artwork.map { "\(Int($0.size.width))x\(Int($0.size.height))" } ?? "none") fill=\(colors.fillHex)\(fill.isGlass ? " glass" + (fill.ground == .behindWindow ? "" : "/\(fill.ground.rawValue)") : "") times=\(elapsed.isHidden ? "-" : elapsed.stringValue)/\(remaining.isHidden ? "-" : remaining.stringValue) buttons=\(left)/\(right) layout=\(layoutReadout) call=\(callReadout) applies=\(applies) cover=\(fill.coverReadout)"
     }
 
     /// "none", or what the call's buttons show: "mic:on,camera:off", "-dimmed" where the page has no handler.
@@ -658,6 +686,16 @@ final class NowPlayingBarsView: NSView {
             b.add(a, forKey: "level")
         }
         CATransaction.commit()
+    }
+}
+
+/// The open card's times, which count their layout passes for the card's (`layouts`).
+final class NowPlayingClockLabel: NSTextField {
+    var onLayout: () -> Void = {}
+
+    override func layout() {
+        super.layout()
+        onLayout()
     }
 }
 

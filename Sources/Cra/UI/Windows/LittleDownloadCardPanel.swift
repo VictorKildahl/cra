@@ -57,7 +57,7 @@ final class LittleDownloadCardPanel {
         }
         let panel = self.panel ?? makePanel()
         row?.show(.live(live))
-        if panel.parent !== window { window.addChildWindow(panel, ordered: .above) }
+        if !panel.hangs(on: window) { window.addChildWindow(panel, ordered: .above) }
         if panel.frame != frame { panel.setFrame(frame, display: true) }
         if !panel.isVisible { panel.orderFront(nil) }
         // "38s" counts down between Chromium's reports, as the downloads list's does.

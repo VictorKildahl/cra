@@ -1,0 +1,94 @@
+--- a/third_party/blink/renderer/core/css/style_engine.cc
++++ b/third_party/blink/renderer/core/css/style_engine.cc
+@@ -34,6 +34,7 @@
+ 
+ #include "base/auto_reset.h"
+ #include "base/functional/function_ref.h"
++#include "base/task/single_thread_task_runner.h"
+ #include "base/hash/hash.h"
+ #include "base/rand_util.h"
+ #include "third_party/blink/public/mojom/timing/resource_timing.mojom-blink.h"
+@@ -59,6 +60,8 @@
+ #include "third_party/blink/renderer/core/css/navigation_query.h"
+ #include "third_party/blink/renderer/core/css/out_of_flow_data.h"
+ #include "third_party/blink/renderer/core/css/properties/computed_style_utils.h"
++#include "third_party/blink/renderer/core/css/properties/css_property_instances.h"
++#include "third_party/blink/renderer/core/css/properties/longhands.h"
+ #include "third_party/blink/renderer/core/css/property_registration.h"
+ #include "third_party/blink/renderer/core/css/property_registry.h"
+ #include "third_party/blink/renderer/core/css/resolver/media_query_result.h"
+@@ -4343,10 +4346,50 @@
+   } else {
+     style_recalc_root_.Clear();
+   }
++  UpdateRootPaintsDark();
+   UpdateColorSchemeBackground();
+   GetStyleResolver().PropagateStyleToViewport();
+ }
+ 
++void StyleEngine::UpdateRootPaintsDark() {
++  // Cra (#2109): the page's own background, as the page styled it (force dark
++  // changes colours only as they paint): the body's when it paints one, as it
++  // covers most of the page, else the root's.
++  bool paints_dark = false;
++  const Settings* settings = GetDocument().GetSettings();
++  if (settings && settings->GetForceDarkModeEnabled() &&
++      !GetDocument().Printing()) {
++    auto dark = [](const Element* element) -> std::optional<bool> {
++      const ComputedStyle* style =
++          element ? element->GetComputedStyle() : nullptr;
++      if (!style) {
++        return std::nullopt;
++      }
++      const Color color =
++          style->VisitedDependentColor(GetCSSPropertyBackgroundColor());
++      if (color.Alpha() < 0.5f) {
++        return std::nullopt;
++      }
++      const SkColor4f rgb = color.toSkColor4f();
++      return 0.2126f * rgb.fR + 0.7152f * rgb.fG + 0.0722f * rgb.fB < 0.2f;
++    };
++    std::optional<bool> page = dark(GetDocument().body());
++    if (!page.has_value()) {
++      page = dark(GetDocument().documentElement());
++    }
++    paints_dark = page.value_or(false);
++  }
++  if (paints_dark == root_paints_dark_) {
++    return;
++  }
++  root_paints_dark_ = paints_dark;
++  // Style is being updated: the switch is applied in a task of its own.
++  GetDocument()
++      .GetTaskRunner(TaskType::kInternalDefault)
++      ->PostTask(FROM_HERE, BindOnce(&StyleEngine::ColorSchemeChanged,
++                                     WrapWeakPersistent(this)));
++}
++
+ void StyleEngine::ViewportDefiningElementDidChange() {
+   // Guarded by if-test in UpdateStyleAndLayoutTree().
+   DCHECK(GetDocument().documentElement());
+@@ -4594,7 +4637,8 @@
+   mojom::blink::PreferredContrast old_preferred_contrast = preferred_contrast_;
+   preferred_contrast_ = settings->GetPreferredContrast();
+   bool old_force_dark_mode_enabled = force_dark_mode_enabled_;
+-  force_dark_mode_enabled_ = settings->GetForceDarkModeEnabled();
++  force_dark_mode_enabled_ =
++      settings->GetForceDarkModeEnabled() && !root_paints_dark_;
+   bool media_feature_override_color_scheme = false;
+   bool media_feature_override_contrast = false;
+ 
+--- a/third_party/blink/renderer/core/css/style_engine.h
++++ b/third_party/blink/renderer/core/css/style_engine.h
+@@ -1261,6 +1261,11 @@
+   Color forced_background_color_;
+ 
+   bool force_dark_mode_enabled_{false};
++  // Cra (#2109): the page paints a dark background of its own while force dark
++  // is on, a dark look it doesn't declare in color-scheme (YouTube's dark
++  // theme), so force dark is left off for it, as for color-scheme: dark.
++  bool root_paints_dark_{false};
++  void UpdateRootPaintsDark();
+ 
+   friend class NodeTest;
+   friend class StyleCascadeTest;

@@ -761,6 +761,14 @@ from the focused space). That was a dark Mac: 1.174.3 draws a light strip on a l
   #2D2E3E; magnifier 13pt at x 100; URL host 13pt #A3A1A9 centred; puzzle (extensions)
   and link (copy URL) icons 16pt #6E6F80 centred 46pt / 15pt from the pill's right edge, hover
   = 26pt rounded square #413946 with a brighter glyph;
+- [O] Arc 1.178.2 (19 Dec 2026, captures with and without the pointer on it): after a link Little Arc shows Back
+  between the traffic lights and the pill, a 6 × 9.5 pt chevron in the magnifier's grey centred near x 93.5, on a
+  30 pt hover square from x 78 (white at about 5 %, radius about 5); the pill then starts at x 113. On a first page
+  there is no arrow and the pill starts at x 83. No Forward.
+- Cra: as Arc (Victor, 20 Dec 2026): Back, a 30 pt square at x 78 with an 11 pt chevron, shows only while the page
+  has one behind, and the pill moves from x 83 to x 113 when it does (`LittleNavButtons`). No Forward. A first page
+  has no arrow, so nothing in the strip closes the window, and neither does ⌘[ (only the swipe does).
+  Scenario `little-window-back-button`;
 - "Open in **Victor** ⌘O | ⌄" button, 7pt from the right edge, 30pt tall, radius 7, fill
   #050625 with a 1px #1D1E37 border; "Open in" 13pt medium #828392, the space name 13pt
   bold in the target theme's light foreground (Victor → #FCEDBC), ⌘O badge 33×16 radius 4
@@ -1358,6 +1366,12 @@ File ▸ Open Command Bar on an open tab, its field set over AX, the `commandBar
   of the folder's own name; SidebarStore.moveTabToFolder moves the tab (or its split) and follows. Scenario
   command-bar-pin-to-folder.
 
+### Creating a Space (Arc 1.177, 19 Dec 2026)
+
+- [O] In a 298 × 820 pt sidebar recorded at 2x, timing from mouse-up put the card edge-on at
+  0.53 s. It faded with its glow before the new Space appeared in place at 2.37 s. The previous
+  column slid back only on cancellation. See [the form and animation measurements](arc-parity.md#create-a-space-measured-arc-11731-18-nov-2026).
+
 ### One space (Arc 1.171, static)
 - [O strings] Defaults key `showSpaceHeaderOnSingleUnnamedSpaces` (+ `…DidChange` action); the space context
   menu has "Show Space Header" / "Hide Space Header" ("Menu item to toggle space header visibility").
@@ -1848,9 +1862,16 @@ A screen recording of Arc 1.176.0 beside Cra, 54 frames read one by one, and the
   window).
 - [O capture] The same capture of Library ▸ Spaces: a card with many Today tabs shows "↓ Clear" alone on its line, no
   Tidy before it. Cra shows Tidy on a card only while it sorts; on the shown space's line it shows with Clear.
+- [O capture, 18 Dec 2026] In Arc 1.177's sidebar, "Clear" matches system 10 pt bold drawn at 1x and 2x. Its ink ends
+  about 18 pt from the sidebar edge and begins 10 pt after the line, at both 298 and 347 pt sidebar widths. Moving
+  within the sidebar off the word restores its resting tone while the line stays shortened.
+- [O capture, 18 Dec 2026] In Arc 1.177, holding down "Clear" keeps the text at about 82% of its hovered contrast
+  against the sidebar. Dragging out while holding keeps this tone until release. Releasing outside cancels the action.
+- [O artwork] The thumbnail for Arc's Tidy Tabs introduction on YouTube shows the broom with a rounded handle
+  and band, and three notches in the bristles. Cra draws it as a 14 pt template.
 - Cra: the sidebar's tracking area (SidebarView, the one that brings out the URL field's buttons, #942) sets
   SidebarUIState.pointerInSidebar, and the line above Today in that window follows it (TodayClear.buttonShown). A
-  Spaces card's line shows Clear whenever its Today has tabs. The arrow is SF Symbol arrow.down at 10 pt semibold; the
+  Spaces card's line shows Clear whenever its Today has tabs. Clear has no arrow (#1748). The
   button is white 0.30 at rest over a dark space and black 0.38 over a light one (SidebarTones.todayClear), the
   palette's primary text under the pointer, and its tip is "Clear Today tabs" with Clear Today's keys (⇧⌘K unless
   rebound).
@@ -2946,6 +2967,16 @@ Library button's hover list (downloads) and its click (the archive) showed diffe
 - [O live, Arc 1.177, 18 Dec 2026, 2x] A Boost card follows the same 8 pt side insets as the Downloads and
   Archived Tabs cards. The 44 pt icon tile sits 6 pt from the card's leading edge. The 36 × 24 pt switch sits
   10 pt from its trailing edge, with the 18 pt knob inset by 3 pt.
+- [O live, Arc 1.177, 18 Dec 2026, 1x and 2x] In Downloads and Archived Tabs, the grouped list starts at y 56, 10 pt below
+  search. The headings' 15 pt line measures like 12 pt semibold. It starts 8 pt into its 27 pt header. Row cards
+  occupy the full 56 pt row, inset 8 pt at each side of the list. The first card starts at y 83. In a one-row
+  section, the next heading starts at y 147, 8 pt below the first card.
+- [O live, Arc 1.177, 18 Dec 2026] Downloads and Archived Tabs use the same continuous outline on the
+  row's 56 pt hover card. At 2x, the captured corner follows Cra's 12 pt continuous row shape within a pixel.
+- [O live, Arc 1.177, 18 Dec 2026, 1x and 2x] A 16 pt archived favicon draws directly on the row.
+  A disk image's Downloads icon has about 16 × 21 pt of visible ink, matching the native
+  icon drawn inside a 24 pt slot. Comparing the same text at 2x, the title is 0.5 pt higher and
+  the subtitle is 0.5 pt lower than Cra's previous stack, which used a 1 pt line gap.
 - [O] bottom: a back arrow (32×32 at x 8, 8 pt above the bottom) leaves the Library; a gift button at x 73.
 - [O] In a 2x side-by-side of Arc 1.177 (PR #1898, 17 Dec 2026), the back arrow's shaft is about 7.7 px thick,
   against 6.2 px for Cra's 15 pt regular `arrow.left` and 7.4 px for 15 pt medium; the gift carries matching ink.
@@ -2967,6 +2998,8 @@ Library button's hover list (downloads) and its click (the archive) showed diffe
 - [O recording at 2x, Arc 1.177, 18 Dec 2026] Hovering a Media tile grows it about its centre. On a wide video,
   the rim grows from 114 to 120 pt and the backing lightens from about 4% to 13% of white ink. Both settle
   in about a tenth of a second and return when the pointer leaves.
+- [O live, Arc 1.177, 18 Dec 2026, 2x] Comparing contrast-normalized row action captures against 14 pt SF Symbol
+  renders gives the closest match at Medium for `trash`, `arrow.uturn.backward`, and `ellipsis`.
 - [O 60 fps] opening: the Library is in place within 2–3 frames, sliding in from a little to the left. Closing: it
   slides left and fades while the tab list fades back in, ~6 frames, the card edge easing from 417 to 347.
 - [O recording, Arc 1.177, 17 Dec 2026, 120 Hz] Entering empty Downloads from Easels fades in the
@@ -3663,8 +3696,8 @@ are disabled then).
 - [O] Sidebar toggle: the sidebar's title row always has it; the toolbar has one only while the sidebar is
   hidden, floating included (then both show). Windowed: lights 20/43/66, toggle glyph 84–102 (centre 93.25,
   y 23.75). Fullscreen (no lights): glyph 20–38.5 (centre 29.25). Floating panel: lights 25/48/71, toggle 98.25,
-  y 28.75 (the panel sits 5 pt in). Cra keeps the toggle 27 pt after its last light (its lights are 20/44/68)
-  and draws it at 20–38 in fullscreen; Cra's floating panel sits 8 pt in, so its header is 3 pt right of Arc's.
+  y 28.75 (the panel sits 5 pt in). Cra draws its glyph at 84–102 too since #2206 (box at 77, lights 20/43/66 at 2x)
+  and at 20–38 in fullscreen; Cra's floating panel sits 8 pt in, so its header is 3 pt right of Arc's.
 - [O] Toolbar left group, sidebar shown: ← → ↻ centred 21/58/95 pt from the card edge (the sidebar is 347 pt wide in
   this capture). Sidebar hidden: toggle ← → ↻ at 31.25/68/105/142.25 from the window edge, card 10 pt in, so
   the first glyph is 21 pt from the card edge either way (the old "30 pt" figure was from the window edge).
@@ -3676,6 +3709,21 @@ are disabled then).
   (example.org), magnifier for a search row ("hello world", "x", "youtulocalhost:3000"). ⌘L untouched or
   emptied: the page's favicon (GitHub), a globe on a page without one (example.com). ⌘T empty: magnifier,
   though its top row is a tab with a favicon. Cra: CommandBarGlyph; `info.circle` is gone.
+
+### Pulling past the last Space (Arc 1.177, 19 Dec 2026)
+
+- [O] A frame-by-frame 2x capture in a 298 pt sidebar showed the ring emptying as the column
+  returned after a partial pull. A 240 pt swipe moved the column 16.5 pt in Arc and 16.6 pt in Cra.
+  The discrepancy was in how the disc followed that motion. See [the swipe measurements](arc-parity.md#new-space-past-the-last-space-arc-11731-18-nov-2026).
+
+- [B] In the arm64 build, `ARCUI.EdgeFeedbackView.presentationSpring` is constructed with response
+  0.4 s and damping 0.8 (0x1009e3864). Layout reads its value for the disc and gradient positions
+  (0x1009e3338); its update callback sets their opacity (0x1009e38e8). The setter has animated
+  and immediate paths (0x1009e3214). This identifies an edge-feedback spring; it does not
+  establish which spring settles the pager or which path ran during the recorded gesture.
+- [O] At 16.5 pt of visible overscroll on a dark purple Space, the lossless 2× frame gave RGB
+  (30, 41, 255) inside the disc and (236, 237, 255) at the centre of the plus. These are
+  composited pixel values; a single frame does not establish a source colour or opacity.
 
 ## Swiping into the Library and the Spaces page overflow (Arc 1.171, 1 Nov 2026)
 
@@ -4716,10 +4764,10 @@ links, A near the top left and B near the bottom right, real HID Shift-clicks (`
 - Cra: PeekLayout.opening / closing / content / column (CraCore) sample the motion; PeekTransition plays it as
   Core Animation keyframes at 120 Hz. MainWindowController.peekSource finds the link under the pointer (else
   the focused link) with a script in Cra's isolated world and cuts its picture out of Chromium's screenshot,
-  within 90 ms. The script looks inside open shadow roots (Reddit's post links, GitHub #359). When it finds no
+  within 90 ms. The script looks inside open shadow roots (Reddit's post links, GitHub #359) and same-origin frames (#1771). When it finds no
   link but a mouse button went down on the page under a second ago (a closed shadow root, another site's
   frame, a page too busy to answer in time), the card grows from a 20 pt square at the click, fading itself,
-  and closes back there (PeekLayout.origin). With neither (or in a WebKit tab) the card grows from the whole
+  and closes back there (PeekLayout.origin). With neither, the card grows from the whole
   area and fades itself, as from Arc's page-sized link. Closing asks where the link is now (the page may have
   scrolled) and goes back there; out to the whole area when it's gone. Recorded the same way in a test copy: the card's left edge went .65,
   .77, .84, .91, .93, .98 of the way a frame apart (Arc .60, .77, .85, .91, .95, .97), its bottom edge .34,
@@ -5625,7 +5673,8 @@ Read from the arm64 slice's Swift field metadata (`__swift5_fieldmd`, case and f
   referrer. Forward stays Chromium's. Readout `cra://debug?swipeBack=<label>[&go=1]` calls the page's real
   delegate (scenario `swipe-back`).
 - Cra (#495, reporter's Arc recording): in a Little Arc window the same swipe with no page behind closes
-  the window. `LittleWindowBack` (CraCore) decides for the swipe and for ⌘[; a Peek keeps its own history
+  the window. `LittleWindowBack` (CraCore) decides for the swipe; ⌘[ goes back in the page only, as Arc 1.178's
+  Little Arc does (tested 19 Dec 2026), and never closes the window. A Peek keeps its own history
   only (unverified in Arc). Readout `cra://debug?littleSwipeBack=<label>[&go=1]` (scenario
   `little-window-swipe-back`).
 - Cra (#495 follow-up, bensk): the address bar above a Little Window's page isn't the page, so Chromium's
@@ -6189,6 +6238,13 @@ Observed live in Arc 1.173.1 (90936), Chromium 157.0.8103.79, with window record
   in at 1.4x and settles; the dot is gone until ≈ 0.30 s, then shows where it is headed. No loop while
   the pointer stays. Tooltip windows appearing mid-hover made Arc's glyph flicker (dot and triangle gone
   for 2–3 frames); Cra doesn't copy that.
+- [O live, Arc 1.178.1, 2×, 60 Hz] At 15 pt either side of centre the button lights up, at 17 pt it
+  does not. The centred slot measures 8×4 px (4×2 pt) both at rest and on hover. On a dark
+  sidebar the light fans upward from the box. At half the local contrast it
+  spans about 13 pt just above the rim and 18 pt at the height of the raised dot, measured 0.5 s
+  after entry. In three passes the triangle changed size 187–203 ms after the pointer crossed
+  the edge (including input and display latency). With holds of 0.11, 0.23, 0.47 and 0.78 s the pieces
+  dimmed on exit until about 0.8 s from entry. The dip was absent after holds of 1 s or more.
 - Cra: `LibraryGlyph` (CraCore) and `LibraryGlyphView`; `cra://debug?libraryHover=1|0`, scenario
   library-glyph-hover.
 
@@ -6578,3 +6634,13 @@ Space 1 ⌘O"). The page reported what it saw to the server that served it.
 - Cra (#1739): a Little Window's or Peek's page gets the same as a tab's (`PageStyle`): the boost, the lists' element
   hiding, the cookie banner rules, Dark websites' kept-light sheet and the theme data of the space "Open in" names (a
   Peek's: its tab's space). "Open in" hands the page's PageStyle to the tab, so the boost's script doesn't run twice.
+
+## ⌥⌘-click on a sidebar tab (Arc 1.177.0, 18 Dec 2026)
+
+Clicked by hand in Arc:
+- [O] ⌥⌘-click on a Today tab, a pinned tab or a favorite opens its page in a Little Arc.
+- [O] In an incognito window it does too, and that Little Arc is not incognito.
+- [U] A split's pane was not tried.
+- Measured again in Arc 1.178.2 (20 Dec 2026): it opens a Little Arc and the tab stays where it is, unpicked.
+- Cra: keeps #922's pick (⌥⌘-click adds the tab to the selection). Victor decided this on 20 Dec 2026 after #2162 had
+  landed Arc's Little Arc; #2162 was reverted.

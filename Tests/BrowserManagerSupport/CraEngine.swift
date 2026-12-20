@@ -40,6 +40,11 @@ public enum CraEngineRuntime {
 open class CraBrowser {
     /// The canvas before a page's first frame (the real bridge: black while websites are dark); white here.
     public class var pageCanvasColor: NSColor { .white }
+    /// The colour between this page and the next (#2070); only engines from 159.0.8154.113-3 have it.
+    public var handoverColor: String?
+    /// Selectors this fake engine answers to, as an Objective-C object would (`setHandoverColor:` for #2070).
+    public var respondsTo: Set<String> = []
+    public func responds(to selector: Selector) -> Bool { respondsTo.contains(NSStringFromSelector(selector)) }
     public weak var delegate: CraBrowserDelegate?
     public let containerView: NSView
     public var hostWindow: NSWindow?

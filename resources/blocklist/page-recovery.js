@@ -25,7 +25,28 @@
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
 
     const warning = /(?:disable|disabling|turn off) (?:my |your |the )?ad[ -]?blocker|using an ad[ -]?blocker|your browser or blocker is impacting your experience/i;
+    const blockerWord = /blocker/i;
+    const skipTags = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'ARTICLE', 'PRE', 'CODE', 'FORM', 'script', 'style']);
     const unrelated = /cookie preferences|sign in to continue|subscribe to (?:read|continue)|enter your password/i;
+    const dialogs = document.getElementsByTagName('dialog');
+    const classWatched = new WeakSet();
+    const classObserver = cookieBanners ? new MutationObserver(entries => {
+        for (const entry of entries) {
+            const target = entry.target;
+            if (target.id === 'iubenda-cs-banner' || target.matches('dialog:modal')) queue(target);
+        }
+    }) : null;
+    function watchClass(el) {
+        if (!classObserver || !el || classWatched.has(el)) return;
+        classWatched.add(el);
+        classObserver.observe(el, {attributes:true, attributeFilter:['class']});
+    }
+    function watchClassTargets() {
+        if (!classObserver) return;
+        const iubenda = document.getElementById('iubenda-cs-banner');
+        if (iubenda) watchClass(iubenda);
+        for (let i = 0; i < dialogs.length; i++) watchClass(dialogs[i]);
+    }
     function hide(node, overlay) {
         if (hidden.has(node)) return;
         hidden.add(node);
@@ -57,19 +78,19 @@
     }
     function inspect(root) {
         if (root.nodeType !== Node.ELEMENT_NODE || !root.isConnected || root.closest('script,style,template')) return;
-        if (cookieBanners) {
+        if (cookieBanners && dialogs.length) {
             // A CSS-hidden top-layer dialog still makes the rest of the document inert.
             const selector = 'dialog:modal';
-            const dialogs = root.matches(selector) ? [root] : root.querySelectorAll(selector);
-            for (const dialog of dialogs) {
+            const modalDialogs = root.matches(selector) ? [root] : (root.childElementCount ? root.querySelectorAll(selector) : []);
+            for (const dialog of modalDialogs) {
                 if (dialog.matches(bannerSelector + ',[id*="cookie" i],[id*="consent" i]') && getComputedStyle(dialog).display === 'none') dialog.close();
             }
         }
         if (!warnings) return;
         // Inline markup can split the instruction across several text nodes.
-        const modalSelector = 'dialog:modal,[role="dialog"][aria-modal="true"]';
+        const modalSelector = dialogs.length ? 'dialog:modal,[role="dialog"][aria-modal="true"]' : '[role="dialog"][aria-modal="true"]';
         const parentModal = root.closest(modalSelector);
-        const modals = parentModal ? [parentModal] : root.querySelectorAll(modalSelector);
+        const modals = parentModal ? [parentModal] : (root.childElementCount ? root.querySelectorAll(modalSelector) : []);
         for (const modal of modals) {
             if (modal.getClientRects().length && modal.textContent.length <= 2200
                 && !modal.querySelector('article,form,input,textarea,video,nav,[contenteditable=true]')) {
@@ -77,9 +98,16 @@
                 if (warning.test(text) && !unrelated.test(text)) hide(modal, true);
             }
         }
-        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        if (root.closest('noscript,article,pre,code,form,[contenteditable=true]')) return;
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, node => {
+            if (node.nodeType === Node.ELEMENT_NODE) {
+                return skipTags.has(node.tagName) || node.getAttribute('contenteditable') === 'true'
+                    ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
+            }
+            return NodeFilter.FILTER_ACCEPT;
+        });
         for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-            if (text.length <= 420 && warning.test(text.data) && !text.parentElement?.matches('script,style,noscript'))
+            if (text.length >= 17 && text.length <= 420 && blockerWord.test(text.data) && warning.test(text.data))
                 checkNotice(text.parentElement);
         }
     }
@@ -98,13 +126,17 @@
             if (node.isConnected) pending.add(node);
         }
         changedNotices.clear();
-        for (const node of pending) {
-            if (node.parentElement && pending.has(node.parentElement)) continue;
-            if (!node.parentElement?.closest('[' + mark + ']')) inspect(node);
+        if (pending.has(document.documentElement)) {
+            inspect(document.documentElement);
+        } else {
+            for (const node of pending) {
+                if (node.parentElement && pending.has(node.parentElement)) continue;
+                if (!hidden.size || !node.parentElement?.closest('[' + mark + ']')) inspect(node);
+            }
         }
         pending.clear();
         for (const element of candidates) {
-            if (!element.isConnected || element.closest('[' + mark + ']')) candidates.delete(element);
+            if (!element.isConnected || (hidden.size && element.closest('[' + mark + ']'))) candidates.delete(element);
         }
         if (!candidates.size) candidateObserver.disconnect();
         const consent = cookieBanners && document.querySelector('#iubenda-cs-banner.iubenda-cs-visible');
@@ -121,6 +153,7 @@
     }
     function queue(node) {
         if (!node || pending.has(node)) return;
+        if (node !== document.documentElement && pending.has(document.documentElement)) return;
         pending.add(node);
         if (timer === undefined) timer = setTimeout(flush, 80);
     }
@@ -135,10 +168,12 @@
         if (document.body) lockObserver.observe(document.body, {attributes:true, attributeFilter:['style']});
     }
     observeScrollRoots();
-    const onReady = () => { observeScrollRoots(); queue(document.documentElement); };
+    watchClassTargets();
+    const onReady = () => { observeScrollRoots(); watchClassTargets(); queue(document.documentElement); };
     document.addEventListener('DOMContentLoaded', onReady, {once:true});
     window.addEventListener('load', onReady, {once:true});
     const observer = new MutationObserver(entries => {
+        let addedElements = false;
         for (const entry of entries) {
             const target = entry.target.nodeType === Node.ELEMENT_NODE ? entry.target : entry.target.parentElement;
             const notice = hidden.size && target?.closest('[' + mark + ']');
@@ -147,30 +182,40 @@
                 queue(notice);
             }
             if (entry.type === 'attributes') {
-                if (entry.attributeName !== 'class' || entry.target.id === 'iubenda-cs-banner' || (cookieBanners && target.matches('dialog:modal'))) queue(entry.target);
+                if (entry.attributeName === 'open' && target?.tagName === 'DIALOG') watchClass(target);
+                queue(entry.target);
             }
             else if (entry.type === 'characterData') {
-                if (warning.test(entry.target.data)) queue(entry.target.parentElement);
+                if (entry.target.data.length >= 17 && blockerWord.test(entry.target.data) && warning.test(entry.target.data))
+                    queue(entry.target.parentElement);
             }
             else {
                 // A removed node may already have been reused and reattached by
                 // the time MutationObserver delivers both changes.
-                for (const removed of entry.removedNodes) {
-                    for (const node of hidden) if (removed.contains(node)) changedNotices.add(node);
+                if (hidden.size) {
+                    for (const removed of entry.removedNodes) {
+                        for (const node of hidden) if (removed.contains(node)) changedNotices.add(node);
+                    }
                 }
                 for (const node of entry.addedNodes) {
-                    if (node.nodeType === Node.ELEMENT_NODE) queue(node);
-                    else if (warnings && node.nodeType === Node.TEXT_NODE && warning.test(node.data)) queue(node.parentElement);
+                    if (node.nodeType === Node.ELEMENT_NODE) {
+                        addedElements = true;
+                        queue(node);
+                    }
+                    else if (warnings && node.nodeType === Node.TEXT_NODE && node.data.length >= 17 && blockerWord.test(node.data) && warning.test(node.data))
+                        queue(node.parentElement);
                 }
                 if (entry.removedNodes.length && (hidden.size || document.documentElement.hasAttribute(unlock)) && timer === undefined)
                     timer = setTimeout(flush, 80);
             }
         }
+        if (addedElements) watchClassTargets();
     });
-    observer.observe(document, {subtree:true, childList:true, characterData:warnings, attributes:true, attributeFilter:cookieBanners ? ['open','aria-modal','class'] : ['open','aria-modal']});
+    observer.observe(document, {subtree:true, childList:true, characterData:warnings, attributes:true, attributeFilter:['open','aria-modal']});
     queue(document.documentElement);
     window.__craPageRecovery = () => {
         observer.disconnect();
+        classObserver?.disconnect();
         lockObserver.disconnect();
         candidateObserver.disconnect();
         document.removeEventListener('DOMContentLoaded', onReady);

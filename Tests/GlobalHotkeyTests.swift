@@ -19,6 +19,7 @@ enum GlobalHotkeyTests {
         crasKeyReachesCraWithChromeListening()
         chromesKeyStillReachesChrome()
         crasKeyReachesCraWithoutChrome()
+        everyLayoutGetsAKey()
         print("GlobalHotkeyTests: \(checks) checks passed")
     }
 
@@ -63,6 +64,20 @@ enum GlobalHotkeyTests {
                           MemoryLayout<EventHotKeyID>.size, &key)
         SendEventToEventTarget(event, GetEventDispatcherTarget())
         ReleaseEvent(event)
+    }
+
+    // promise: #2128
+    /// On a layout with no "n" (Russian, Ukrainian) ⌥⌘N still registers a key: the Latin layout's, as macOS's own ⌘
+    /// shortcuts use there. Cra registered none, and the shortcut did nothing from the app in front (#2128).
+    @MainActor
+    private static func everyLayoutGetsAKey() {
+        for (layout, code) in [("com.apple.keylayout.US", 45), ("com.apple.keylayout.Russian", 45),
+                               ("com.apple.keylayout.Ukrainian", 45), ("com.apple.keylayout.Dvorak", 37)] {
+            KeyboardLayoutCharacters.testLayout = layout
+            let got = GlobalHotkey.keyCode(for: optionCommandN)
+            expect(got == UInt32(code), "⌥⌘N on \(layout) registers key \(code) (got \(got.map(String.init) ?? "none"))")
+        }
+        KeyboardLayoutCharacters.testLayout = nil
     }
 
     private static let optionCommandN = KeyChord(key: "n", modifiers: KeyChord.Modifiers([.command, .option]).rawValue)

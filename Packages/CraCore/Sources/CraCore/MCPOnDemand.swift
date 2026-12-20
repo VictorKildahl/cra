@@ -51,7 +51,7 @@ public final class MCPOnDemand {
     public nonisolated static func failedCall(_ line: Data, message: String) -> Data? {
         let request = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any]
         let id = request?["id"].flatMap { $0 is NSNull ? nil : $0 } ?? NSNull()
-        return try? JSONSerialization.data(withJSONObject: MCPProtocol.result(id: id, value: MCPProtocol.content(message, failed: true)),
+        return try? JSONSerialization.data(withJSONObject: MCPProtocol.result(id: id, value: MCPError.content(message, code: .failed)),
                                            options: [.sortedKeys])
     }
 

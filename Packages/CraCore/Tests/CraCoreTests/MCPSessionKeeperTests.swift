@@ -359,4 +359,85 @@ struct MCPSessionKeeperTests {
         #expect(keeper.sessionName(for: unnamed) == nil)
         #expect(keeper.sessionName(for: unknown) == nil)
     }
+
+    @Test func evictIdleKeptExpiresDueRespectsAgeOrderLimitAndProtection() {
+        var keeper = MCPSessionKeeper()
+
+        // Already expired session (past `grace: 50` at `now = start + 100`, still live at `start + 41`
+        // so `closeSession(tooFresh)` does not sweep it early) must be swept first even when canEvict returns false.
+        let expired = keeper.open()
+        _ = keeper.join(expired, key: testKey("expired"), now: start)
+        _ = keeper.closeSession(expired, stopped: false, now: start, grace: 50)
+
+        // Open (connected) session is never evicted.
+        let open = keeper.open()
+        _ = keeper.join(open, key: testKey("open"), now: start)
+
+        // Protected old kept session is skipped.
+        let protectedOld = keeper.open()
+        _ = keeper.join(protectedOld, key: testKey("protected"), now: start + 1)
+        _ = keeper.closeSession(protectedOld, stopped: false, now: start + 1, grace: 600)
+
+        // Two eligible old kept sessions (oldest evicted first under limit).
+        let oldest = keeper.open()
+        _ = keeper.join(oldest, key: testKey("oldest"), now: start + 2)
+        _ = keeper.closeSession(oldest, stopped: false, now: start + 2, grace: 600)
+
+        let secondOldest = keeper.open()
+        _ = keeper.join(secondOldest, key: testKey("second"), now: start + 3)
+        _ = keeper.closeSession(secondOldest, stopped: false, now: start + 3, grace: 600)
+
+        // Kept session right below olderThan boundary is spared.
+        let tooFresh = keeper.open()
+        _ = keeper.join(tooFresh, key: testKey("fresh"), now: start + 41)
+        _ = keeper.closeSession(tooFresh, stopped: false, now: start + 41, grace: 600)
+
+        // At now = start + 100, olderThan = 60: fresh idle is 59s (< 60s).
+        let evicted = keeper.evictIdleKept(olderThan: 60, now: start + 100, limit: 1) { $0 != protectedOld && $0 != expired }
+        #expect(evicted == [expired, oldest])
+        #expect(!keeper.isKept(expired))
+        #expect(!keeper.isKept(oldest))
+        #expect(keeper.isKept(protectedOld))
+        #expect(keeper.isKept(secondOldest))
+        #expect(keeper.isKept(tooFresh))
+        #expect(keeper.resolveOwned(clientName: "Cra CLI", signer: "team:Q6L2SF6YDW", launcher: "512:1733500000.25", session: "open", now: start + 100) == open)
+
+        // Without limit, secondOldest is evicted while protectedOld and tooFresh remain.
+        let next = keeper.evictIdleKept(olderThan: 60, now: start + 100) { $0 != protectedOld }
+        #expect(next == [secondOldest])
+        #expect(!keeper.isKept(secondOldest))
+        #expect(keeper.isKept(protectedOld))
+        #expect(keeper.isKept(tooFresh))
+
+        // Identical lastUsed timestamps break ties deterministically by owner UUID ascending.
+        let tie1 = keeper.open()
+        _ = keeper.join(tie1, key: testKey("tie1"), now: start + 10)
+        _ = keeper.closeSession(tie1, stopped: false, now: start + 10, grace: 600)
+
+        let tie2 = keeper.open()
+        _ = keeper.join(tie2, key: testKey("tie2"), now: start + 10)
+        _ = keeper.closeSession(tie2, stopped: false, now: start + 10, grace: 600)
+
+        let expectedTieOrder = [tie1, tie2].sorted { $0.uuidString < $1.uuidString }
+        let tieEvicted = keeper.evictIdleKept(olderThan: 60, now: start + 100) { $0 == tie1 || $0 == tie2 }
+        #expect(tieEvicted == expectedTieOrder)
+        #expect(!keeper.isKept(tie1) && !keeper.isKept(tie2))
+    }
+
+    @Test func sessionKeyReturnsKeyForActiveAndKeptAndNilAfterEndOrUnknown() {
+        var keeper = MCPSessionKeeper()
+        let key = testKey("key-lookup")
+        let owner = keeper.open()
+        #expect(keeper.sessionKey(for: owner) == nil)
+        #expect(keeper.sessionKey(for: UUID()) == nil)
+
+        _ = keeper.join(owner, key: key, now: start)
+        #expect(keeper.sessionKey(for: owner) == key)
+
+        _ = keeper.closeSession(owner, stopped: false, now: start, grace: 60)
+        #expect(keeper.sessionKey(for: owner) == key)
+
+        keeper.end(owner)
+        #expect(keeper.sessionKey(for: owner) == nil)
+    }
 }
