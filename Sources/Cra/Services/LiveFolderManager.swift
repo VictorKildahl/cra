@@ -28,6 +28,10 @@ final class LiveFolderManager {
 
     @ObservationIgnored private var timer: ScheduledWork?
 
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+
+    @ObservationIgnored var isAppActive: @MainActor () -> Bool = { NSApp?.isActive ?? false }
+
     /// The last address each tab reported, to tell what a page came from.
     @ObservationIgnored private var lastURL: [UUID: String] = [:]
 
@@ -127,15 +131,27 @@ extension LiveFolderManager {
             self?.repositories[id] = nil
             self?.refresh(id, force: true)
         }
-        timer = store.clock.every(15) { [weak self] in
-            guard NSApp.isActive else { return }
-            self?.store?.expireLiveItems(olderThan: Self.retention)
-            self?.refreshStale()
-        }
-        // Dia's windowFocus trigger. App activation makes a window key too.
-        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.refreshStale() }
-        }
+        store.onChange.append { [weak self] in self?.updateTimer() }
+        observers.forEach(NotificationCenter.default.removeObserver)
+        let nc = NotificationCenter.default
+        observers = [
+            nc.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.updateTimer(active: true)
+                    self.store?.expireLiveItems(olderThan: Self.retention)
+                    self.refreshStale()
+                }
+            },
+            nc.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updateTimer(active: false) }
+            },
+            // Dia's windowFocus trigger. App activation makes a window key too.
+            nc.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.refreshStale() }
+            },
+        ]
+        updateTimer()
         Task {
             await LiveFolderPluginStore.shared.reload()
             await migrateFolders()
@@ -143,10 +159,32 @@ extension LiveFolderManager {
         }
     }
 
+    func stop() {
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers.removeAll()
+        timer?.cancel()
+        timer = nil
+    }
+
+    func updateTimer(active: Bool? = nil) {
+        let shouldRun = (active ?? isAppActive()) && store?.liveFolders.isEmpty == false
+        if shouldRun {
+            guard timer == nil, let store else { return }
+            timer = store.clock.every(15) { [weak self] in
+                guard let self, self.isAppActive() else { return }
+                self.store?.expireLiveItems(olderThan: Self.retention)
+                self.refreshStale()
+            }
+        } else {
+            timer?.cancel()
+            timer = nil
+        }
+    }
+
     /// Dia waits for an active window (LiveDataRefreshSkipReason.waitingForActiveWindow): nothing
     /// is fetched while Cra is in the background.
     func refreshStale(olderThan age: TimeInterval = refreshInterval) {
-        guard NSApp.isActive, LiveFolderPluginStore.shared.loaded, let store else { return }
+        guard isAppActive(), LiveFolderPluginStore.shared.loaded, let store else { return }
         for folder in store.liveFolders {
             guard let live = folder.liveFolder else { continue }
             let defaultInterval = live.plugin.flatMap { LiveFolderPluginStore.shared.entries[$0.id]?.presentation.defaultRefreshInterval } ?? age
