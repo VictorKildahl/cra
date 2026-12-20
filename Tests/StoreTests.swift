@@ -2613,7 +2613,8 @@ enum StoreTests {
 
     /// The sidebar's card for old tabs, after Dia's, in a Space whose profile never archives: it comes with the archive
     /// pass once 10 Today tabs are a day old, Not Now hides it for the profile's week, and Clean Up archives exactly the
-    /// tabs it counted, as one Clear that ⌘Z brings back. Clean Up Daily sets the profile's Archive tabs after to 24 hours.
+    /// tabs it counted, as one Clear that ⌘Z brings back. The old empty tabs do not count, and Clean Up archives them with
+    /// the rest, as the pass does. Clean Up Daily sets the profile's Archive tabs after to 24 hours.
     /// OldTabsCardTests (CraCore) has the rule; this is the store that feeds it and acts on it.
     @MainActor
     private static func oldTabsCard() {
@@ -2627,6 +2628,7 @@ enum StoreTests {
         store.updateSpace(space)
         store.focusSpace(space.id)
         let old = (1...10).map { store.createTab(url: "https://example.com/old-\($0)", in: space.id, select: false).id }
+        let empty = (1...2).map { _ in store.createTab(url: "", in: space.id, select: false).id }
         let shown = store.createTab(url: "https://example.com/shown-old", in: space.id, select: true).id
         let week = 7 * 86400 + 2 * AppComposition.autoArchiveInterval
         composition.startPeriodicWork {}
@@ -2634,9 +2636,11 @@ enum StoreTests {
         clock.advance(by: 86400 + AppComposition.autoArchiveInterval + 1)
         guard let card = store.oldTabsCard(window: nil) else { return expect(false, "the pass after a day brings the card") }
         // New tabs go to the top of Today (newTabsAtTop), so the sidebar lists the old tabs last made first.
-        let listed = (store.item(space.todayContainerID)?.children ?? []).filter { $0 != shown }
+        let listed = (store.item(space.todayContainerID)?.children ?? []).filter { $0 != shown && !empty.contains($0) }
         expect(card.tabs == listed && Set(listed) == Set(old) && card.spaceID == space.id,
-               "it counts the 10 old tabs in the sidebar's order, not the one the window shows")
+               "it counts the 10 old tabs in the sidebar's order, not the empty ones or the one the window shows")
+        expect(card.title == "10 tabs haven’t been touched in a while", "the title leaves the empty tabs out: \(card.title)")
+        expect(Set(card.due) == Set(old + empty), "Clean Up's due set holds the old empty tabs too")
         expect(!card.offersDontAskAgain, "a first card has no Don't Ask Again")
 
         expect(store.answerOldTabsCard(.notNow, space: space.id) == 0, "Not Now archives nothing")
@@ -2651,9 +2655,12 @@ enum StoreTests {
         store.settings.setAskToCleanUpTabs(.onceAWeek, profileID: profile.id)
         expect(store.oldTabsCard(window: nil) != nil, "the row back at Once a week shows it again")
 
-        expect(store.answerOldTabsCard(.cleanUpOnce, space: space.id) == 10, "Clean Up Once archives the tabs it counted")
+        expect(store.answerOldTabsCard(.cleanUpOnce, space: space.id) == 12,
+               "Clean Up Once archives the 10 tabs it counted and the 2 old empty tabs")
         expect(old.allSatisfy { id in store.item(id) == nil && store.archive.contains { $0.id == id && $0.reason == .clear } },
                "into the Archive, as a Clear")
+        expect(empty.allSatisfy { id in store.item(id) == nil && !store.archive.contains { $0.id == id } },
+               "the old empty tabs go with them and leave no Archive entry, as with the pass")
         expect(store.item(shown) != nil, "the tab the window shows stays")
         expect(store.settings.autoArchive(profileID: profile.id) == .never, "Clean Up Once changes no setting")
         store.reopenLastClosed(undo: true)
