@@ -48,6 +48,17 @@ struct LinksPane: View {
                                                }
                                                .labelsHidden().fixedSize()
                                            })
+                        SettingsCardDivider()
+                        // Not in Arc (Discussions #1806): Default keeps Little Arc's strip in every space (#549).
+                        SettingsFeatureRow("Little Window color",
+                                           detail: "The color of the Little Window’s bar.",
+                                           picture: { SettingsArt.littleWindowColor },
+                                           trailing: {
+                                               Picker("Little Window color", selection: $store.settings.littleWindowColor) {
+                                                   ForEach(LittleWindowColor.allCases, id: \.self) { Text($0.label).tag($0) }
+                                               }
+                                               .labelsHidden().fixedSize()
+                                           })
                     }
                     .padding(.top, 20)
 

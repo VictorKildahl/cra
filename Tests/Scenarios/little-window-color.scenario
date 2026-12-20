@@ -1,0 +1,19 @@
+# Settings ▸ Links ▸ "Little Window color" set to Space color (not in Arc, Discussions #1806): the strip takes the
+# colour of the space "Open in" names, and changes with the pick there (CraCore LittleWindowColor). Default keeps
+# Little Arc's strip in every space (little-window-strip-theme, #549).
+budget rss=700 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}, "websiteAppearance": "light", "littleWindowColor": "space"}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Work","emoji":"🚀","favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z","theme":{"colors":["#6E9A72","#2E7A78"],"intensity":0.7,"noise":0.1,"appearance":"light"}},{"id":"A0000000-0000-0000-0000-000000000002","title":"Home","emoji":"🏠","favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z","theme":{"colors":["#F8D558"],"intensity":0.6,"noise":0.1,"appearance":"light"}}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+pace 0.5
+
+# Opened from Work, a green-teal space: the strip is Work's first colour.
+cra://debug?externalURL=${PAGE}?n=work
+wait 2
+cra://debug?littleShown=work
+expect-log little shown work: windows=1 space=Work .* gradient=#6E9A72-#6E9A72
+
+# Picked Home, a yellow space: the strip turns Home's yellow.
+cra://debug?littleCommit=home
+expect-log little commit home: Focus on Home
+cra://debug?littleShown=home
+expect-log little shown home: windows=1 space=Home .* gradient=#F8D558-#F8D558

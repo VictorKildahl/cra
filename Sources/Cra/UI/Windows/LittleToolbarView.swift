@@ -526,7 +526,7 @@ final class LittleSpacesPopup: NSView, NSTextFieldDelegate {
         addSubview(scroll)
         empty.stringValue = "No results"
         empty.alignment = .center
-        empty.textColor = NSColor(tones.menuGlyph)
+        empty.textColor = NSColor(tones.menuEmpty)
         addSubview(empty)
         rebuild()
     }

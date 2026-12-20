@@ -139,10 +139,10 @@ enum LittlePalette {
 
 extension LittleWindowState {
     /// The strip's and the "Open in" menu's colours now: Little Arc's own for the appearance the window opened in, as
-    /// Arc keeps it (#1178), and the space "Open in" names.
+    /// Arc keeps it (#1178), unless Settings ▸ Links ▸ "Little Window color" picks another, and the space "Open in" names.
     func chromeTones(store: SidebarStore) -> LittleChromeTones {
         let space = store.space(targetSpaceID) ?? store.focusedSpace
-        return LittleChromeTones(openedDark: openedDark, target: space.theme)
+        return LittleChromeTones(openedDark: openedDark, target: space.theme, color: store.settings.littleWindowColor)
     }
 }
 

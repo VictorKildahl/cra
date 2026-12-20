@@ -144,6 +144,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .tabs, page: .views, section: "", title: "Links from other apps open in Little Window", detail: "Links from other apps open in a Little Window.", marked: true),
         SettingsEntry(tab: .tabs, page: .views, section: "", title: "Hide the Little Window toolbar until you need it", detail: "The toolbar slides in when the pointer reaches the top.", marked: true),
         SettingsEntry(tab: .tabs, page: .views, section: "", title: "Archive Little Windows after", detail: "Unused Little Windows close after this long.", marked: true),
+        SettingsEntry(tab: .tabs, page: .views, section: "", title: "Little Window color", detail: "The color of the Little Window’s bar.", marked: true),
         SettingsEntry(tab: .tabs, page: .views, section: "", title: "Open a Peek window when clicking on links with Shift held", detail: "⇧-click opens a link in a Peek over the page.", marked: true),
         SettingsEntry(tab: .tabs, page: .views, section: "", title: "Open a Peek window when clicking on links to other sites", detail: "Links to other sites from pinned tabs open in a Peek.", marked: true),
         SettingsEntry(tab: .tabs, page: .views, section: "", title: "Peek at links to other sites in every tab", detail: "Today’s tabs open other sites’ links in a Peek too.", marked: true),

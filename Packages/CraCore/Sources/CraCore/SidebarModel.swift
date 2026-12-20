@@ -953,6 +953,8 @@ public struct AppSettings: Codable, Equatable {
     public var mediaHidden: [String] = []
     /// Arc's Settings ▸ Links ▸ "Archive Little Arcs after:".
     public var littleWindowArchiveAfter: LittleWindowArchive = .sixHours
+    /// Settings ▸ Links ▸ "Little Window color" (not in Arc, Discussions #1806). Default: Little Arc's strip (#549).
+    public var littleWindowColor: LittleWindowColor = .standard
     /// Arc's Settings ▸ Advanced "When opening Arc, restore windows from previous session", on by default.
     public var restoreWindows: Bool = true
     /// Settings ▸ Advanced "When opening Cra, start on a new tab" (X DM 7 Nov 2026, not in Arc): off,
@@ -1607,6 +1609,7 @@ extension AppSettings {
         mediaFolders = (try? c.decodeIfPresent([MediaLibrary.Folder].self, forKey: .mediaFolders)) ?? MediaLibrary.Folder.allCases
         mediaHidden = (try? c.decodeIfPresent([String].self, forKey: .mediaHidden)) ?? []
         littleWindowArchiveAfter = (try? c.decodeIfPresent(LittleWindowArchive.self, forKey: .littleWindowArchiveAfter)) ?? .sixHours
+        littleWindowColor = (try? c.decodeIfPresent(LittleWindowColor.self, forKey: .littleWindowColor)) ?? .standard
         restoreWindows = try c.decodeIfPresent(Bool.self, forKey: .restoreWindows) ?? true
         startOnNewTab = try c.decodeIfPresent(Bool.self, forKey: .startOnNewTab) ?? false
         newTabOpens = (try? c.decodeIfPresent(NewTabOpens.self, forKey: .newTabOpens)) ?? .commandBar

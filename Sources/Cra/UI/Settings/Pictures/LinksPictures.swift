@@ -137,6 +137,28 @@ extension SettingsArt {
         }
     }
 
+    /// Three Little Windows, their bars in Little Arc's colours, a space's and black.
+    static var littleWindowColor: some View {
+        let t = ArtTint.mint
+        func window(_ bar: Color) -> some View {
+            VStack(spacing: 0) {
+                Rectangle().fill(bar).frame(height: 6)
+                    .overlay(alignment: .leading) { ArtLights().scaleEffect(0.7).padding(.leading, 1.5) }
+                ArtLines(count: 2, width: 14, height: 1.6, spacing: 2).padding(.top, 3)
+                Spacer(minLength: 0)
+            }
+            .frame(width: 24, height: 26)
+            .background(Color.white)
+            .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+            .shadow(color: .black.opacity(0.28), radius: 2.5, y: 1)
+        }
+        return ArtCanvas(tint: t) {
+            window(Color(red: 0x24 / 255, green: 0x24 / 255, blue: 0x38 / 255)).at(8, 15)
+            window(t.theme).at(35, 10)
+            window(.black).at(62, 15)
+        }
+    }
+
     /// A Little Window with no bar; at its top edge the bar slides in over the page.
     static var autoHideLittleWindowToolbar: some View {
         let t = ArtTint.mint
