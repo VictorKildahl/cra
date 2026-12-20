@@ -87,4 +87,33 @@ struct MCPPeerCacheTests {
         cache.storeAppName("C", for: plistC)
         #expect(cache.appNameCount == 1)
     }
+
+    @Test func bridgeVerdictCacheKeysOnPathFileAndCDHashAndEvictsPastCapacity() {
+        let hashA = "0123456789abcdef0123456789abcdef01234567"
+        let hashB = "fedcba9876543210fedcba9876543210fedcba98"
+        let otherFile = MCPPeerCache.FileIdentity(
+            device: baseFile.device,
+            inode: baseFile.inode + 1,
+            mtimeSec: baseFile.mtimeSec,
+            mtimeNsec: baseFile.mtimeNsec,
+            size: baseFile.size
+        )
+        let entry = MCPPeerCache.BridgeEntry(
+            classification: .ownBridge,
+            identity: MCPPeerIdentity.CodeIdentity(teamID: "CRATEAM123", signingID: "app.cra.browser", cdhash: hashA, hardened: true)
+        )
+        var cache = MCPPeerCache(maxBridges: 2)
+        let key = MCPPeerCache.BridgeKey(path: "/Applications/Cra.app/Contents/MacOS/Cra", file: baseFile, cdhash: hashA)
+        cache.storeBridgeVerdict(entry, for: key)
+
+        #expect(cache.bridgeVerdict(for: key) == entry)
+        #expect(cache.bridgeVerdict(for: .init(path: "/tmp/Cra", file: baseFile, cdhash: hashA)) == nil)
+        #expect(cache.bridgeVerdict(for: .init(path: key.path, file: otherFile, cdhash: hashA)) == nil)
+        #expect(cache.bridgeVerdict(for: .init(path: key.path, file: baseFile, cdhash: hashB)) == nil)
+
+        cache.storeBridgeVerdict(entry, for: .init(path: "/tmp/a", file: baseFile, cdhash: hashA))
+        #expect(cache.bridgeCount == 2)
+        cache.storeBridgeVerdict(entry, for: .init(path: "/tmp/b", file: baseFile, cdhash: hashB))
+        #expect(cache.bridgeCount == 1)
+    }
 }

@@ -805,6 +805,10 @@ extension MCPServer {
     /// (Allow / Don't Allow) and remembers the answer; until then calls get a message to wait.
     private func authorize(client: Int32, name: String, peer: MCPPeer, completion: @escaping ([String: Any]) -> Void) -> Bool {
         let id = MCPAgents.identity(clientName: name, signer: peer.signer)
+        if MCPAgents.signer(for: id) == .unknown {
+            completion(MCPProtocol.content("Cra couldn't identify the program calling it.", failed: true))
+            return false
+        }
         let isFirstCheckForConnection = identities[client] != id
         identities[client] = id
         if approvesAgentsForRun { return true }
