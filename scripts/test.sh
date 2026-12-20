@@ -76,6 +76,7 @@ if [ "${1:-}" != core ]; then
   suite "Space pages mask" scripts/test-pager-mask.sh
   suite "Space pager window" scripts/test-space-pager.sh
   suite "Sidebar button repeated presses (crash-sidebar-button-press-loop)" scripts/test-repeat-press.sh
+  suite "Sidebar row layers and jump pill" scripts/test-sidebar-row-layers.sh
   suite "Global shortcut next to Chrome's (crash-global-hotkey-chrome-listener)" scripts/test-global-hotkey.sh
   suite "Extension popup candidate" scripts/test-extension-popup-candidate.sh
   suite "Extension popup window" scripts/test-extension-popup-window.sh
@@ -109,6 +110,7 @@ if [ "${1:-}" != core ]; then
   suite "Content blocker" scripts/test-content-blocker.sh
   suite "Safe Browsing launch update (#1444)" scripts/test-safe-browsing-update.sh
   suite "WebKit stores" scripts/test-webkit-stores.sh
+  suite "WebKit content blocking" scripts/test-webkit-content-blocking.sh
   suite "WebKit media presentations" scripts/test-webkit-media.sh
   suite "Update channels" scripts/test-update-channels.sh
   suite "Appcast deltas" scripts/test-appcast-deltas.sh
@@ -126,6 +128,7 @@ if [ "${1:-}" != core ]; then
   suite "Tidy title model" scripts/test-tidy-titles-model.sh
   suite "Tidy group names" scripts/test-tidy-group-names.sh
   suite "Notify Me" scripts/test-page-watch.sh
+  suite "Idle timers and prefs" scripts/test-idle-timers-prefs.sh
   suite "Emoji label" scripts/test-emoji-label.sh
   suite "Resize handle cursor (#994)" scripts/test-resize-handle-cursor.sh
   suite "Theme noise" scripts/test-theme-noise.sh
