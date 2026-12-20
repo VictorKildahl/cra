@@ -894,7 +894,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.newSpaceWith = { [weak self] ids in
             self?.beginSpaceCreation { space in
                 guard let self else { return }
-                for id in ids { self.store.moveTab(id, toSpace: space, window: self.windowID) }
+                for id in PickedTabsMenu.moveOrder(ids.map { ($0, self.store.isPinned($0)) }) {
+                    self.store.moveTab(id, toSpace: space, window: self.windowID)
+                }
                 self.sidebarUI.clearPicks()
             }
         }
