@@ -6212,6 +6212,13 @@ Observed live in Arc 1.173.1 (90936), Chromium 157.0.8103.79, with window record
   in at 1.4x and settles; the dot is gone until ≈ 0.30 s, then shows where it is headed. No loop while
   the pointer stays. Tooltip windows appearing mid-hover made Arc's glyph flicker (dot and triangle gone
   for 2–3 frames); Cra doesn't copy that.
+- [O live, Arc 1.178.1, 2×, 60 Hz] At 15 pt either side of centre the button lights up, at 17 pt it
+  does not. The centred slot measures 8×4 px (4×2 pt) both at rest and on hover. On a dark
+  sidebar the light fans upward from the box. At half the local contrast it
+  spans about 13 pt just above the rim and 18 pt at the height of the raised dot, measured 0.5 s
+  after entry. In three passes the triangle changed size 187–203 ms after the pointer crossed
+  the edge (including input and display latency). With holds of 0.11, 0.23, 0.47 and 0.78 s the pieces
+  dimmed on exit until about 0.8 s from entry. The dip was absent after holds of 1 s or more.
 - Cra: `LibraryGlyph` (CraCore) and `LibraryGlyphView`; `cra://debug?libraryHover=1|0`, scenario
   library-glyph-hover.
 
