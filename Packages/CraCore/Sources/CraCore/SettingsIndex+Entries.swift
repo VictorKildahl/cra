@@ -48,7 +48,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .design, page: .addressBar, section: "", title: "Show full URL", detail: "The toolbar shows the whole address, not only the site.", marked: true),
         SettingsEntry(tab: .design, page: .sidebar, section: "", title: "Space header", detail: "When the space’s name shows above your tabs.", marked: true),
         SettingsEntry(tab: .design, page: .sidebar, section: "", title: "Translucent sidebar", detail: "The sidebar and window turn to glass.", marked: true),
-        SettingsEntry(tab: .design, page: .sidebar, section: "", title: "Liquid Glass sidebar controls", detail: "Tinted or Clear glass on Favorites, the address field and the expanded player. Tinted also covers the open tab. macOS 26 or later.", marked: true),
+        SettingsEntry(tab: .design, page: .sidebar, section: "", title: "Liquid Glass sidebar controls", detail: "Tinted or Clear glass on Favorites, the address field and the player; Tinted also on the open tab. macOS 26+.", marked: true),
         SettingsEntry(tab: .design, page: .sidebar, section: "", title: "Glass on active items only", detail: "Glass only on the selected Favorite or tab.", marked: true),
         SettingsEntry(tab: .design, page: .sidebar, section: "", title: "Monochrome tint on glass", detail: "The selected Favorite gets the tab’s neutral fill.", marked: true),
         SettingsEntry(tab: .design, page: .sidebar, section: "", title: "Glass opacity", detail: "At 0%, sidebar controls use their usual backgrounds.", marked: true),
