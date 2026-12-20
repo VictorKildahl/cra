@@ -1891,6 +1891,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return menu
     }
 
+    /// The key window when it is a page's DevTools undocked into a window of their own (a browser window's tab or a
+    /// Little Window's page): titled and hanging from no window, where docked DevTools sit in their page's card (#2150).
+    var keyUndockedDevToolsWindow: NSWindow? {
+        guard let key = NSApp.keyWindow, key.parent == nil, key.styleMask.contains(.titled) else { return nil }
+        let pages = mainWindows.flatMap { $0.browsers.runtimes.values.map(\.browser) } + littleWindows.compactMap(\.browser)
+        return pages.contains { $0.devToolsWindow === key } ? key : nil
+    }
+
     // MARK: Little Windows
 
     /// The little window that owns the key window (the window itself, or its
@@ -2839,6 +2847,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // closes on ⌘W instead of the tab behind it.
         if ["closeTab", "closeWindow"].contains(id), let key = NSApp.keyWindow, CraEngineRuntime.isExtensionWindow(key) {
             key.performClose(nil)
+            return
+        }
+        // DevTools undocked into a window of their own close on ⌘W, as Chrome's and Arc's do, not the tab they
+        // inspect: the menu bar takes ⌘W before the window does, and Close Tab closed the page under them (#2150).
+        if ["closeTab", "closeWindow"].contains(id), let devTools = keyUndockedDevToolsWindow {
+            CraLog.note("close tab: undocked devtools")
+            devTools.performClose(nil)
             return
         }
         // An extension's popup in front, its menu item picked (#727).
