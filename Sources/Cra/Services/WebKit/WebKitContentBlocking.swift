@@ -19,10 +19,16 @@ final class WebKitContentBlocking {
     private(set) var lists: [WKContentRuleList] = []
     /// Settings ▸ Privacy's switch, with every list and My filters (AppSettings.hasActiveBlockFilters).
     var enabled = true {
-        didSet { if enabled != oldValue { pagesChanged() } }
+        didSet {
+            guard enabled != oldValue else { return }
+            if enabled && pages.count > 0 { activate() }
+            pagesChanged()
+            if !enabled { flushFirstLoadWaiters() }
+        }
     }
     private var identifiers: [String] = []
     private var complete = false
+    private var hasLoadedOnce = false
     /// How many rules the lists hold (cra.log); unknown for the lists kept from the last run.
     private var ruleCount: Int?
     private var generation = 0
@@ -34,7 +40,22 @@ final class WebKitContentBlocking {
     private var store: WKContentRuleListStore?
     private let pages = NSHashTable<WebKitBrowser>.weakObjects()
 
+    private struct FirstLoadWaiter {
+        let id: Int
+        let completion: @MainActor () -> Void
+        let timeoutWork: DispatchWorkItem
+    }
+    private var nextWaiterID = 0
+    private var firstLoadWaiters: [FirstLoadWaiter] = []
+    nonisolated static let defaultFirstLoadTimeout: TimeInterval = 5.0
+
     var hasStore: Bool { store != nil }
+
+    private var isReadyForFirstLoad: Bool {
+        guard enabled else { return true }
+        guard activated else { return complete && pendingRules == nil && pendingSources == nil }
+        return hasLoadedOnce && pendingRules == nil && pendingSources == nil
+    }
 
     nonisolated static var folder: URL { BlockLists.folder.appendingPathComponent("WebKit", isDirectory: true) }
     nonisolated private static var keptURL: URL { folder.appendingPathComponent("lists.json") }
@@ -58,7 +79,48 @@ final class WebKitContentBlocking {
 
     func register(_ page: WebKitBrowser) {
         pages.add(page)
+        if enabled { activate() }
+    }
+
+    /// Runs `completion` once the first content-rule load has settled, or immediately when blocking is off, the site
+    /// is paused, or rules are already loaded. Bounded by `timeout` so a stalled store cannot hang navigation.
+    func whenReadyForFirstLoad(for url: URL?, timeout: TimeInterval = defaultFirstLoadTimeout,
+                               completion: @escaping @MainActor () -> Void) {
+        guard enabled else {
+            completion()
+            return
+        }
         activate()
+        if isReadyForFirstLoad || (url.map { BlockLists.shared.isPaused(url: $0.absoluteString) } ?? false) {
+            completion()
+            return
+        }
+        nextWaiterID += 1
+        let id = nextWaiterID
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                self?.fireFirstLoadWaiter(id: id)
+            }
+        }
+        firstLoadWaiters.append(FirstLoadWaiter(id: id, completion: completion, timeoutWork: work))
+        DispatchQueue.main.asyncAfter(deadline: .now() + timeout, execute: work)
+    }
+
+    private func fireFirstLoadWaiter(id: Int) {
+        guard let index = firstLoadWaiters.firstIndex(where: { $0.id == id }) else { return }
+        let waiter = firstLoadWaiters.remove(at: index)
+        waiter.timeoutWork.cancel()
+        waiter.completion()
+    }
+
+    private func flushFirstLoadWaiters() {
+        guard !firstLoadWaiters.isEmpty else { return }
+        let waiters = firstLoadWaiters
+        firstLoadWaiters = []
+        for waiter in waiters {
+            waiter.timeoutWork.cancel()
+            waiter.completion()
+        }
     }
 
     private func activate() {
@@ -109,6 +171,7 @@ final class WebKitContentBlocking {
                 pendingRules = networkRules
                 identifiers = []
                 complete = false
+                hasLoadedOnce = false
             }
             return
         }
@@ -134,6 +197,7 @@ final class WebKitContentBlocking {
                 identifiers = ids
                 ruleCount = rules
                 complete = false
+                hasLoadedOnce = false
             }
             return
         }
@@ -154,7 +218,13 @@ final class WebKitContentBlocking {
 
     private func applyBuilt(_ sources: [String], rules: Int, ids: [String]? = nil) {
         let ids = ids ?? sources.map(Self.identifier)
-        guard ids != identifiers || !complete else { return }
+        guard ids != identifiers || !complete else {
+            if !hasLoadedOnce {
+                hasLoadedOnce = true
+                flushFirstLoadWaiters()
+            }
+            return
+        }
         ruleCount = rules
         load(ids, sources: sources)
     }
@@ -164,14 +234,22 @@ final class WebKitContentBlocking {
         pendingRules = nil
         pendingSources = nil
         shouldRestore = false
-        guard hadPending || !identifiers.isEmpty || !complete else { return }
+        guard hadPending || !identifiers.isEmpty || !complete else {
+            if !hasLoadedOnce {
+                hasLoadedOnce = true
+                flushFirstLoadWaiters()
+            }
+            return
+        }
         generation += 1
         identifiers = []
         lists = []
         ruleCount = 0
         complete = true
+        hasLoadedOnce = true
         CraLog.note("webkit content rules: 0 lists in use (0 rules)")
         removeKeptIfPresent()
+        flushFirstLoadWaiters()
     }
 
     private func removeKeptIfPresent() {
@@ -194,12 +272,18 @@ final class WebKitContentBlocking {
         if ids.isEmpty && store == nil {
             lists = []
             complete = true
+            hasLoadedOnce = true
             CraLog.note("webkit content rules: 0 lists in use (0 rules)")
             removeKeptIfPresent()
             pagesChanged()
+            flushFirstLoadWaiters()
             return
         }
-        guard let store = ensureStore() else { return }
+        guard let store = ensureStore() else {
+            hasLoadedOnce = true
+            flushFirstLoadWaiters()
+            return
+        }
         Task { @MainActor [weak self] in
             var found: [WKContentRuleList] = []
             var compiled = 0
@@ -228,6 +312,10 @@ final class WebKitContentBlocking {
                 + (compiled > 0 ? ", \(compiled) compiled in \(String(format: "%.1f", Date().timeIntervalSince(started))) s" : ""))
             if sources != nil { keep(ids, in: store) }
             pagesChanged()
+            if sources != nil || !found.isEmpty {
+                hasLoadedOnce = true
+                flushFirstLoadWaiters()
+            }
         }
     }
 

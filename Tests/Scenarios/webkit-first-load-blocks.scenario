@@ -1,0 +1,27 @@
+# The very first WebKit page in a launch must block from its first load even though WebKitContentBlocking stays lazy
+# on Chromium-only launches. Seed a custom blocklist, confirm no WebKit rule store runs before any WebKit page opens,
+# open a WebKit page that immediately fires a blocked third-party fetch during its first load, then relaunch so the
+# restored WebKit tab also blocks on its first load from the kept compiled rules.
+# No & in a script: it ends the cra:// query.
+budget rss=900 stalls50=40
+port 47621
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "customBlocklists": ["http://127.0.0.1:47621/webkit-page-rules.txt"]}
+
+expect-log GET /webkit-page-rules\.txt
+expect-log block lists: [0-9]+ domains, 1 added list
+# Still Chromium-only: WebKit content rules stay uncompiled until the first WebKit page opens.
+reject-log webkit content rules:
+
+cra://open?url=${WEBKIT}/webkit-first-load.html
+expect-log webkit content rules: 1 list in use \([0-9]+ rules\), 1 compiled
+expect-log loaded localhost \(HTTP 200\)
+expect-log GET /icon-blue\.png\?wk=fetch-image
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"'initial:'+document.title"} Cra cdp Runtime.evaluate .*"value":"initial:first:TypeError"
+reject-log GET /icon-blue\.png\?wk=fetch[ ]
+
+# Relaunch with the WebKit tab restored at startup: the restored first load must also block.
+relaunch
+expect-log loaded localhost \(HTTP 200\)
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"'relaunched:'+document.title"} Cra cdp Runtime.evaluate .*"value":"relaunched:first:TypeError"
+reject-log GET /icon-blue\.png\?wk=fetch[ ]

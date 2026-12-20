@@ -190,7 +190,89 @@ enum WebKitContentBlockingTests {
         check(blockLists.blocksPopup(url: "https://popads.example/ad", opener: "https://site.example/"),
               "on-demand popup list must activate popup blocking")
 
+        // 8. whenReadyForFirstLoad completes synchronously when empty or disabled, without opening store.
+        let readyEmpty = WebKitContentBlocking()
+        readyEmpty.set(networkRules: [])
+        var emptyRanSync = false
+        readyEmpty.whenReadyForFirstLoad(for: URL(string: "http://localhost/")) { emptyRanSync = true }
+        check(emptyRanSync, "whenReadyForFirstLoad must run synchronously when rules are empty")
+        check(!readyEmpty.hasStore, "whenReadyForFirstLoad with empty rules must not open store")
+
+        let readyDisabled = WebKitContentBlocking()
+        readyDisabled.enabled = false
+        readyDisabled.set(networkRules: sampleRules)
+        var disabledRanSync = false
+        readyDisabled.whenReadyForFirstLoad(for: URL(string: "http://localhost/")) { disabledRanSync = true }
+        check(disabledRanSync, "whenReadyForFirstLoad must run synchronously when blocking is disabled")
+        check(!readyDisabled.hasStore, "whenReadyForFirstLoad when disabled must not open store")
+
+        // 9. whenReadyForFirstLoad holds the first load until pending rules compile and apply, then subsequent loads are immediate.
+        let heldPending = WebKitContentBlocking()
+        let heldPage = WebKitBrowser()
+        heldPending.set(networkRules: sampleRules)
+        heldPending.register(heldPage)
+        var heldDone = false
+        var listsAtCallback = 0
+        var appliesAtCallback = 0
+        heldPending.whenReadyForFirstLoad(for: URL(string: "http://localhost/")) {
+            heldDone = true
+            listsAtCallback = heldPending.lists.count
+            appliesAtCallback = heldPage.applyCount
+        }
+        check(!heldDone, "whenReadyForFirstLoad must wait while pending rules are compiling")
+        wait { heldDone }
+        check(heldDone, "whenReadyForFirstLoad must fire once pending rules compile")
+        check(listsAtCallback == 1, "lists must be populated before first-load completion runs; got \(listsAtCallback)")
+        check(appliesAtCallback >= 1, "registered page must receive applyContentRules before first-load completion")
+
+        var secondRanSync = false
+        heldPending.whenReadyForFirstLoad(for: URL(string: "http://localhost/")) { secondRanSync = true }
+        check(secondRanSync, "subsequent whenReadyForFirstLoad must run synchronously once loaded")
+
+        // 10. whenReadyForFirstLoad on restore() waits until kept lists load from store.
+        let heldRestore = WebKitContentBlocking()
+        let restorePage = WebKitBrowser()
+        heldRestore.restore()
+        heldRestore.register(restorePage)
+        var restoreDone = false
+        var restoreListsAtCallback = 0
+        heldRestore.whenReadyForFirstLoad(for: URL(string: "http://localhost/")) {
+            restoreDone = true
+            restoreListsAtCallback = heldRestore.lists.count
+        }
+        check(!restoreDone, "whenReadyForFirstLoad must wait while kept lists are loading")
+        wait { restoreDone }
+        check(restoreDone && restoreListsAtCallback == 1, "restore waiter must fire with kept list loaded")
+
+        // 11. whenReadyForFirstLoad waits when neither restore nor set has delivered rules yet, then fires on set.
+        try? FileManager.default.removeItem(at: keptURL)
+        let earlyPageBlocking = WebKitContentBlocking()
+        let earlyPage = WebKitBrowser()
+        earlyPageBlocking.restore()
+        earlyPageBlocking.register(earlyPage)
+        var earlyDone = false
+        var earlyListsAtCallback = 0
+        earlyPageBlocking.whenReadyForFirstLoad(for: URL(string: "http://localhost/")) {
+            earlyDone = true
+            earlyListsAtCallback = earlyPageBlocking.lists.count
+        }
+        check(!earlyDone, "whenReadyForFirstLoad must wait for initial BlockLists publish when no kept lists exist")
+        earlyPageBlocking.set(networkRules: sampleRules)
+        wait { earlyDone }
+        check(earlyDone && earlyListsAtCallback == 1, "early waiter must fire once set(networkRules:) compiles")
+
+        // 12. whenReadyForFirstLoad honors its timeout so a stalled store never hangs navigation.
+        try? FileManager.default.removeItem(at: keptURL)
+        let timedOut = WebKitContentBlocking()
+        var timeoutFired = false
+        timedOut.whenReadyForFirstLoad(for: URL(string: "http://localhost/"), timeout: 0.1) {
+            timeoutFired = true
+        }
+        check(!timeoutFired, "timeout waiter must not fire synchronously")
+        wait(timeout: 2) { timeoutFired }
+        check(timeoutFired, "whenReadyForFirstLoad must fire when timeout expires")
+
         _ = data
-        print("WebKit content blocking and BlockLists: 7 checks passed")
+        print("WebKit content blocking and BlockLists: 12 checks passed")
     }
 }
