@@ -112,7 +112,7 @@ final class ResponsiveTitles {
             board.answered(question, with: raw)
             let answer = board.answers[question.key] ?? nil
             let words = ResponsiveTitle.clean(raw, title: question.key.title).map(ResponsiveTitle.words) ?? 0
-            CraLog.note("Responsive tab titles (prototype): model \(modelMs) ms, \(question.key.title.count) → "
+            CraLog.note("Responsive tab titles: model \(modelMs) ms, \(question.key.title.count) → "
                 + "\(answer?.count ?? question.key.title.count) characters for \(question.characters), class \(question.key.widthClass), "
                 + "\(answer != nil ? "taken" : words == 1 ? "kept, one word" : "kept")")
             run()

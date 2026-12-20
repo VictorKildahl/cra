@@ -1,6 +1,6 @@
 # Responsive tab titles with Settings ▸ Max ▸ Responsive tab titles off, its default, on a Mac whose model is there
 # (CRA_TIDY_FAKE_MODEL=1): no row changes its title, at launch or after a drag of the sidebar's edge, and the model is
-# never asked (ResponsiveTitles logs "Responsive tab titles (prototype): model <n> ms …" for each answer). The same
+# never asked (ResponsiveTitles logs "Responsive tab titles: model <n> ms …" for each answer). The same
 # sidebar as responsive-titles-drag, whose seed turns the switch on and whose launch changes 8 of these rows.
 budget rss=700 stalls50=15
 env CRA_TIDY_FAKE_MODEL=1
@@ -21,4 +21,4 @@ expect-log sidebar edge drag: 260 → 164 pt
 wait 3
 cra://debug?responsiveTitles=narrow
 expect-log responsive titles narrow: changes=0 most=0 releases=0 duringResize=0 waiting=0 resizing=0 shortest=-
-reject-log Responsive tab titles .*model [0-9]+ ms
+reject-log Responsive tab titles: model [0-9]+ ms
