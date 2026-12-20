@@ -1283,6 +1283,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let alert = AppDialog(title: "Quit Cra?",
                               actions: [DialogAction("Quit"), .cancel, DialogAction("Quit, and don’t ask again", role: .secondary)],
                               icon: .application, buttonSpacing: 45.5)
+        // Arc takes ⌘Q again as Quit. The Quit menu item is off while the question runs modal, so the sheet reads it.
+        alert.firstButtonKey = { QuitPrompt.confirmQuit.quitKey?.matches($0) == true }
         switch alert.runModal() {
         case .alertFirstButtonReturn: return true
         case .alertThirdButtonReturn:
@@ -2364,8 +2366,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 ui.clearPicks()
                 return nil
             }
+            // An overlay drawn in the browser window (#1927) is its own panel here, as when it was a window: its field's ⌘←, ⌘Z…
+            // stay its own.
             guard let self, event.modifierFlags.intersection([.command, .control]).isEmpty == false,
-                  let window = event.window else { return event }
+                  let window = event.overlayOrWindow else { return event }
             // The command bar's own panel keeps its keys (its field's ⌘A, ⌘Z…) but ⌘W, which goes to the
             // bar's window: in a window with no tab the File menu hides Close Tab and the panel has no close
             // button of its own, so ⌘W went nowhere (#644).

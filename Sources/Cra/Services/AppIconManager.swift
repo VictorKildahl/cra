@@ -144,7 +144,6 @@ extension AppIconManager {
         iconStyleObserver = IconStyleObserver { [weak self] in self?.iconStyleChanged() }
         setDockImage()
         applyToBundle()
-        iconStyleObserver = IconStyleObserver { [weak self] in self?.iconStyleChanged() }
         // Posted before the global default says the new appearance, so read a moment later.
         DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main) { _ in
@@ -412,11 +411,18 @@ extension AppIconManager {
         gaveDockImage = dockImage != nil
         applicationIconSets += 1
         let chromiumView = NSApp.dockTile.contentView.flatMap { ChromiumDockTile.isChromiumView($0) ? $0 : nil }
-        NSApp.applicationIconImage = dockImage
+        NSApp.applicationIconImage = Self.applicationIcon(from: dockImage)
         if let chromiumView {
             NSApp.dockTile.contentView = chromiumView
             NSApp.dockTile.display()
         }
+    }
+
+    /// Wraps a 512 px dock image at 128x128 pt (keeping the 512 px CGImage) so AppKit caches the Dock icon at
+    /// 256x256 px on 2x displays instead of 1024x1024 px.
+    static func applicationIcon(from dockImage: NSImage?) -> NSImage? {
+        guard let dockImage, let cg = dockImage.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        return NSImage(cgImage: cg, size: NSSize(width: 128, height: 128))
     }
 
     /// Encoding and writing the drawing, off the main thread and one after another, so an older drawing never lands on

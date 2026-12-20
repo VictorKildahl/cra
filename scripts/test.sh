@@ -70,6 +70,7 @@ if [ "${1:-}" != core ]; then
   suite "CraCore for iPhone check" scripts/test-cracore-ios-check.sh
   suite "TestFlight upload" scripts/test-ios-testflight.sh
   suite "Floating sidebar" scripts/test-floating-sidebar.sh
+  suite "Overlays drawn in the browser window (#1927)" scripts/test-in-window-panel.sh
   suite "Space pages mask" scripts/test-pager-mask.sh
   suite "Space pager window" scripts/test-space-pager.sh
   suite "Sidebar button repeated presses (crash-sidebar-button-press-loop)" scripts/test-repeat-press.sh

@@ -152,9 +152,13 @@ public enum CommandBarScore {
         /// The words `stringScore` splits it into, with their NFC bytes and whether those are printable ASCII.
         let tokens: [(text: String, bytes: [UInt8], ascii: Bool)]
 
+        /// Whether rows are scored at all: false past `maxQueryBytes`.
+        let matches: Bool
+
         /// `text` already lowercased.
         public init(_ text: String) {
             self.text = text
+            matches = text.utf8.count <= CommandBarScore.maxQueryBytes
             let ascii = text.utf8.allSatisfy(Key.printable)
             self.ascii = ascii
             let bytes = { (s: String) in Array((ascii ? s : s.precomposedStringWithCanonicalMapping).utf8) }
@@ -164,6 +168,10 @@ public enum CommandBarScore {
             tokens = text.split(separator: " ").map { (String($0), bytes(String($0)), $0.utf8.allSatisfy(Key.printable)) }
         }
     }
+
+    /// Typed text longer than this matches no row. It was pasted to be searched or opened, and scoring each of its
+    /// words against every row froze the bar: over a minute for 100 KB of text at 5,000 rows.
+    public static let maxQueryBytes = 2_048
 
     /// The score for lowercased query `q`: 0 when nothing matches.
     public static func score(_ q: String, _ key: Key) -> Double { score(Query(q), key) }
@@ -184,6 +192,7 @@ public enum CommandBarScore {
     }
 
     public static func score(_ query: Query, _ key: Key) -> Double {
+        guard query.matches else { return 0 }
         if query.ascii { return asciiQueryScore(query, key) }
         return unicodeScore(query, key)
     }
