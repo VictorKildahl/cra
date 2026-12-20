@@ -965,6 +965,7 @@ extension MainWindowController {
     /// the sidebar) and it lets go of everything that would keep it alive.
     func tearDown() {
         isTornDown = true
+        shell.autoHideToolbar = false
         // The glow's looks and resize observer end with the window.
         agentGlow?.hide(why: "the window closes", tookOver: true)
         for pill in Array(agentPills.values) { pill.dismiss() }
