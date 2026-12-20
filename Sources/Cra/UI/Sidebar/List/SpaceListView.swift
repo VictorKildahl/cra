@@ -2665,18 +2665,6 @@ final class SpaceListView: NSView, NSDraggingSource {
         return sequence(first: hit, next: \.superview).lazy.compactMap { ($0 as? TabRowView)?.model?.id ?? ($0 as? FavoriteTileView)?.itemID }.first
     }
 
-    /// ⌥⌘ on a tab's row, split pane or favorite (SidebarRowPress.opensLittleWindow). False: the click means what
-    /// it did without it.
-    static func openedLittleWindow(_ id: UUID, event: NSEvent, store: SidebarStore, actions: SidebarActions) -> Bool {
-        let item = store.item(id)
-        guard SidebarRowPress.opensLittleWindow(modifiers: event.modifierFlags.rawValue,
-                                                hasPage: item?.tab != nil && item?.isEmptyTab == false)
-        else { return false }
-        CraLog.note("sidebar option-command-click: open in a Little Window")
-        actions.performAction("openInLittleWindow:\(id.uuidString)")
-        return true
-    }
-
     func clickTab(_ id: UUID, event: NSEvent) {
         let flags = event.modifierFlags
         let open = store.selectedTabID(window: ui.windowID)

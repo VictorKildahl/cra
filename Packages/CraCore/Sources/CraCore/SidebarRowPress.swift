@@ -49,15 +49,6 @@ public enum SidebarRowPress {
         return .select
     }
 
-    /// ⌥⌘ on a tab (its row, its pane in a split's row, its favorite) opens a copy of its page in a Little Window,
-    /// as in Arc; the tab stays where it is. Asked before the click's other meanings, so ⌘ doesn't pick the row first.
-    /// Not behind "⌥⌘-click opens a Little Window", which is Arc's switch for links. `modifiers` is AppKit's
-    /// `NSEvent.ModifierFlags.rawValue`; Caps Lock and Fn don't count. A tab with no page has nothing to copy.
-    public static func opensLittleWindow(modifiers: UInt, hasPage: Bool) -> Bool {
-        KeyChord.Modifiers(rawValue: modifiers).intersection([.shift, .control, .option, .command]) == [.option, .command]
-            && hasPage
-    }
-
     /// Arc skips the second press of a double-click on tabs and splits only.
     public static func pushesIn(_ row: Row, clickCount: Int) -> Bool {
         switch row {

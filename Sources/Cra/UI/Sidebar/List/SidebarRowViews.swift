@@ -2703,8 +2703,6 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         guard let m = model, let list else { return }
         // A click on the row (not the field) ends a rename, so it can never get stuck.
         if m.editing { commitRename() }
-        // Before the icon's ⌘, which would move the page out of a pinned tab.
-        if SpaceListView.openedLittleWindow(m.id, event: event, store: list.store, actions: list.actions) { return }
         // Arc: the favicon of a pinned tab away from its page takes it back there and opens it;
         // with ⌘ the page moves out to a new Today tab first (GitHub #139). A double-click there
         // goes back once and doesn't rename the tab now at home (#345).
@@ -3444,7 +3442,6 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
         let panes = m.cells.map(\.id)
         let focus = list.store.item(m.id)?.split?.focusTabID.flatMap { panes.contains($0) ? $0 : nil }
         guard let pane = m.named ? focus ?? panes.first : cell(at: point)?.cellID else { return }
-        if SpaceListView.openedLittleWindow(pane, event: event, store: list.store, actions: list.actions) { return }
         list.store.selectTab(pane, window: list.ui.windowID)
     }
 

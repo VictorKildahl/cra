@@ -1020,16 +1020,6 @@ final class FavoritesGridView: NSView {
         return nil
     }
 
-    /// Scenarios (cra://debug?clickRow=<id> on a favorite): the middle of its tile and its window, as
-    /// SpaceListView.debugRowWindowPoint gives a row's.
-    static func debugTileWindowPoint(_ itemID: UUID, ui: SidebarUIState) -> (NSPoint, NSWindow)? {
-        for g in all.allObjects where g.ui === ui {
-            guard let t = g.tiles[itemID], let w = t.window, w.isVisible, !t.isHiddenOrHasHiddenAncestor else { continue }
-            return (t.convert(NSPoint(x: t.bounds.midX, y: t.bounds.midY), to: nil), w)
-        }
-        return nil
-    }
-
     /// Scenarios (cra://debug?rowPoint=<id>, #1124): the middle of the shown favorite's tile, top-left screen coordinates
     /// as SpaceListView.debugRowPoint gives a row's, or nil when it isn't shown.
     static func debugTilePoint(_ itemID: UUID, ui: SidebarUIState) -> NSPoint? {
@@ -3191,7 +3181,6 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         // pop-up's (#1460); a ⌘-click
         // separates its page into a new Today tab and keeps the favorite open (#801, Arc 1.174.2). In a
         // split, both act on the pressed pane.
-        if SpaceListView.openedLittleWindow(id, event: event, store: grid.store, actions: grid.actions) { return }
         let away = grid.store.item(id)?.tab.map { $0.url != $0.savedURL } ?? false
         let action = FavoriteClick.action(clickCount: event.clickCount, navigatedAway: away, modifiers: event.modifierFlags.rawValue)
         switch action {

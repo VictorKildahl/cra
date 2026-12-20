@@ -764,12 +764,10 @@ extension AppDelegate {
             CraLog.note("picks \(label): \(urls.count)" + (urls.isEmpty ? "" : " " + urls.joined(separator: ", ")))
             return true
         }
-        // clickRow=<id>&mods=<modifier bits>: a click on the middle of that item's sidebar row (or favorite tile; "open": the window's open tab's) through the event
+        // clickRow=<id>&mods=<modifier bits>: a click on the middle of that item's sidebar row through the event
         // queue, as clickAt's (524288, Option: the tab opens in Split View with the open one, as in Arc).
         if let r = dict["clickRow"] {
-            let row = r == "open" ? store.selectedTabID(window: main.sidebarUI.windowID) : UUID(uuidString: r)
-            guard let id = row, let (p, w) = SpaceListView.debugRowWindowPoint(id, ui: main.sidebarUI)
-                    ?? FavoritesGridView.debugTileWindowPoint(id, ui: main.sidebarUI) else {
+            guard let id = UUID(uuidString: r), let (p, w) = SpaceListView.debugRowWindowPoint(id, ui: main.sidebarUI) else {
                 CraLog.note("click row: none"); return true
             }
             CraLog.note("click row: \(store.item(id)?.displayTitle ?? "?")")

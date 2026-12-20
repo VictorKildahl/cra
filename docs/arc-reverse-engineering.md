@@ -6625,3 +6625,6 @@ Clicked by hand in Arc:
 - [O] ⌥⌘-click on a Today tab, a pinned tab or a favorite opens its page in a Little Arc.
 - [O] In an incognito window it does too, and that Little Arc is not incognito.
 - [U] A split's pane was not tried.
+- Measured again in Arc 1.178.2 (20 Dec 2026): it opens a Little Arc and the tab stays where it is, unpicked.
+- Cra: keeps #922's pick (⌥⌘-click adds the tab to the selection). Victor decided this on 20 Dec 2026 after #2162 had
+  landed Arc's Little Arc; #2162 was reverted.

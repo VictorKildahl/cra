@@ -1117,8 +1117,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.performAction = { [weak self] id in
             if id.hasPrefix("openInSplit:"), let uuid = UUID(uuidString: String(id.dropFirst(12))) {
                 self?.openTabInSplit(uuid)
-            } else if id.hasPrefix("openInLittleWindow:"), let uuid = UUID(uuidString: String(id.dropFirst(19))) {
-                self?.openTabInLittleWindow(uuid)
             } else if id.hasPrefix("addSplitView:"), let uuid = UUID(uuidString: String(id.dropFirst(13))) {
                 self?.addSplitPane(beside: uuid)
             } else if id.hasPrefix("find:"), let uuid = UUID(uuidString: String(id.dropFirst(5))) {

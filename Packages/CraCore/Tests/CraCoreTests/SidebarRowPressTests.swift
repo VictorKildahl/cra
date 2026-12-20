@@ -54,21 +54,6 @@ struct SidebarRowPressTests {
                 "the release opens it")
     }
 
-    /// ⌥⌘ on a tab opens a copy of its page in a Little Window, as in Arc; Cra only picked the row.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2161"))
-    func optionCommandClickOpensALittleWindow() {
-        func opens(_ keys: KeyChord.Modifiers, hasPage: Bool = true) -> Bool {
-            SidebarRowPress.opensLittleWindow(modifiers: keys.rawValue, hasPage: hasPage)
-        }
-        #expect(opens([.option, .command]))
-        // Caps Lock (bit 16) and Fn (bit 23) don't count.
-        #expect(opens(KeyChord.Modifiers(rawValue: KeyChord.Modifiers([.option, .command]).rawValue | 1 << 16 | 1 << 23)))
-        #expect(!opens(.command), "⌘ alone picks")
-        #expect(!opens(.option), "⌥ alone splits")
-        #expect(!opens([.option, .command, .shift]))
-        #expect(!opens([.option, .command, .control]))
-        #expect(!opens([.option, .command], hasPage: false), "nothing to copy")    }
-
     /// ⌥-click on another tab opens it in Split View with the open one, as in Arc (reported on X, 27 Nov 2026).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/922")) func optionClickOnAnotherTabSplitsIt() {
         func click(command: Bool = false, shift: Bool = false, option: Bool = false, count: Int = 1, open: Bool = false, canSplit: Bool = true) -> SidebarRowPress.TabClick {
@@ -78,9 +63,7 @@ struct SidebarRowPressTests {
         #expect(click(option: true, open: true) == .select, "the open tab has nothing to split with")
         #expect(click(option: true, canSplit: false) == .select, "no open tab with a page in this space: a plain click")
         #expect(click(option: true, count: 2) == .rename)
-        // ⌥⌘ is answered before tabClick: it opens the page in a Little Window, as Arc 1.178.2 does (#2161, Victor 20 Dec
-        // 2026), where it used to pick the row.
-        #expect(SidebarRowPress.opensLittleWindow(modifiers: KeyChord.Modifiers([.option, .command]).rawValue, hasPage: true))
+        #expect(click(command: true, option: true) == .pick(range: false))
         #expect(click(shift: true) == .pick(range: true))
         #expect(click() == .select)
         #expect(click(count: 2) == .rename)
