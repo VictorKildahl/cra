@@ -95,7 +95,42 @@ enum SidebarSymbols {
         IoniconSpaceGlyph.image(forSymbol: name, pointSize: size) ?? image(name, size: size, weight: weight)
     }
 
+    /// The developer bar’s portrait capture button: a flower over a transparency grid.
+    static let portraitCapture = "cra.portraitCapture"
+    private static func portraitCaptureImage(size: CGFloat) -> NSImage? {
+        guard let flower = image("camera.macro", size: size, weight: .semibold) else { return nil }
+        let result = NSImage(size: NSSize(width: 17, height: 13), flipped: false) { rect in
+            NSColor.black.set()
+            let frame = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 1.75, yRadius: 1.75)
+            frame.lineWidth = 1
+            frame.stroke()
+
+            let grid = rect.insetBy(dx: 1.8, dy: 1.8)
+            let tile = NSSize(width: grid.width / 7, height: grid.height / 5)
+            NSColor.black.withAlphaComponent(0.4).setFill()
+            for row in 0..<5 {
+                for column in 0..<7 where (row + column).isMultiple(of: 2) {
+                    NSRect(x: grid.minX + CGFloat(column) * tile.width, y: grid.minY + CGFloat(row) * tile.height,
+                           width: tile.width, height: tile.height).fill()
+                }
+            }
+
+            // Knock the grid out around the SF Symbol, following its petals and leaves.
+            let box = NSRect(x: 4, y: 2.75, width: 9, height: 8.5)
+            for i in 0..<8 {
+                let angle = CGFloat(i) * .pi / 4
+                flower.draw(in: box.offsetBy(dx: 0.6 * cos(angle), dy: 0.6 * sin(angle)),
+                            from: .zero, operation: .destinationOut, fraction: 1)
+            }
+            flower.draw(in: box)
+            return true
+        }
+        result.isTemplate = true
+        return result
+    }
+
     static func image(_ name: String, size: CGFloat, weight: NSFont.Weight = .regular) -> NSImage? {
+        if name == portraitCapture { return portraitCaptureImage(size: size) }
         if name == ignoreCacheReload { return ignoreCacheReloadImage(size: size, weight: weight) }
         if name == siteControls { return siteControlsImage(size: size) }
         if name == siteControlsBoosted { return siteControlsImage(size: size, boosted: true) }

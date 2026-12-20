@@ -49,8 +49,8 @@ public enum DeveloperBarAddress {
     public static let glyphPointSize: Double = 14
     /// The glyph is a button of its own (a click opens the Site Control Center): its hover box, 28 pt square.
     public static let glyphHoverBox: Double = 28
-    /// The URL in 11 pt monospaced: Arc's 35 characters span 232 pt, 6.6 pt each (Cra's 12 pt, 7.2 pt each).
-    public static let urlFontSize: Double = 11
+    /// Arc 1.178.1: Inconsolata Medium at 13 pt advances 6.5 pt per character.
+    public static let urlFontSize: Double = 13
     /// Arc shows no tooltip with the URL over the glyph or the URL: the URL is on screen already.
     public static let showsURLTooltip = false
     /// Arc's red for the crossed-out lock on the developer bar, sRGB (211, 97, 77).

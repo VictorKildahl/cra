@@ -305,11 +305,11 @@ final class PaneToolbarView: NSView {
             // a white 10% rule along the bottom and a white 8% hover.
             let theme = store.focusedSpace(window: ui.windowID).theme
             m.fill = theme.developerBarColor
-            let ink = NSColor.white.blended(withFraction: 0.07, of: m.fill) ?? .white
-            m.fg = ink
-            m.fgDim = ink
+            // Arc 1.178.1: the URL is white at 80% over the stripes, lighter ink for the icons.
+            m.fg = .white
+            m.fgDim = NSColor.white.blended(withFraction: 0.07, of: m.fill) ?? .white
             m.hairline = NSColor.white.withAlphaComponent(0.1)
-            m.dividerColor = theme.developerSecondaryColor.withAlphaComponent(0.45)
+            m.dividerColor = theme.developerDividerColor
             m.selection = theme.developerSecondaryColor.withAlphaComponent(0.6)
             m.hover = NSColor.white.withAlphaComponent(0.08)
             m.stripes = true
@@ -546,6 +546,7 @@ final class PaneToolbarView: NSView {
         let navWeight = ToolbarComposition.navigationGlyphWeight.nsWeight
         // Arc's right-hand boxes: 32 pt, 4 pt apart (layout); 28 pt edge to edge on the developer bar.
         let rightBox: CGFloat = m.kind == .developer ? 28 : 32
+        let developerIcon: CGFloat = 14
         func view(_ item: ToolbarComposition.Item) -> NSView {
             switch item {
             case .toggleSidebar:
@@ -577,25 +578,25 @@ final class PaneToolbarView: NSView {
                 } : nil
                 return b
             case .copyURL:
-                return glyph("copy", "link", help: "Copy URL (⇧⌘C)", width: 28) { $0.actions.performAction("copyURL") }
+                return glyph("copy", "link", help: "Copy URL (⇧⌘C)", width: rightBox, iconSize: developerIcon) { $0.actions.performAction("copyURL") }
             case .divider:
                 return devDivider
             case .secondDivider:
                 return devSecondDivider
             case .captureWindow:
                 // Arc's Capture Window: Capture in Portrait Mode's popover, hung under the button (#1295).
-                return glyph("captureWindow", "photo", help: "Capture in Portrait Mode", width: 28) { bar in
+                return glyph("captureWindow", SidebarSymbols.portraitCapture, help: "Capture in Portrait Mode", width: rightBox, iconSize: developerIcon) { bar in
                     if let b = bar.buttons["captureWindow"] { PageCommands.nextPortraitAnchor = (b, b.bounds, .minY) }
                     bar.actions.performAction("capturePortrait")
                 }
             case .capture:
-                return glyph("capture", "camera", help: "Capture a portion of this page" + (KeyBindingRegistry.shared.action("capturePage")?.primary.map { " (\($0.display))" } ?? ""), width: 28) { $0.actions.performAction("capturePage") }
+                return glyph("capture", "camera", help: "Capture a portion of this page" + (KeyBindingRegistry.shared.action("capturePage")?.primary.map { " (\($0.display))" } ?? ""), width: rightBox, iconSize: developerIcon) { $0.actions.performAction("capturePage") }
             case .console:
-                return glyph("console", "terminal", help: "Toggle Console (⌥⌘J)", width: 28) { $0.actions.performAction("jsConsole") }
+                return glyph("console", "terminal", help: "Toggle Console (⌥⌘J)", width: rightBox, iconSize: developerIcon) { $0.actions.performAction("jsConsole") }
             case .network:
-                return glyph("network", "globe", help: "Toggle Network Panel", width: 28) { $0.actions.performAction("networkPanel") }
+                return glyph("network", "network", help: "Toggle Network Panel", width: rightBox, iconSize: developerIcon) { $0.actions.performAction("networkPanel") }
             case .inspect:
-                return glyph("inspect", "scope", help: "Inspect Element (⌥⌘C)", width: 28) { $0.actions.performAction("inspectElement") }
+                return glyph("inspect", "scope", help: "Inspect Element (⌥⌘C)", width: rightBox, iconSize: developerIcon) { $0.actions.performAction("inspectElement") }
             case .pinnedExtension(let id):
                 let e = m.pinned.first { $0.id == id }
                 let b = button("ext:" + id) { ToolbarGlyphButton() }
@@ -642,7 +643,7 @@ final class PaneToolbarView: NSView {
             case .extensions where m.kind == .developer:
                 // Arc's developer bar has its puzzle piece here, for the Extensions popover; the Site Control Center
                 // hangs from the address glyph instead (#944).
-                return glyph("extensions", DeveloperExtensionsList.symbol, help: "Extensions", width: rightBox, iconSize: 16) { bar in
+                return glyph("extensions", DeveloperExtensionsList.symbol, help: "Extensions", width: rightBox, iconSize: developerIcon) { bar in
                     bar.actions.showDeveloperExtensions(bar.paneTabID, bar.buttonFrameOnScreen("extensions"))
                 }
             case .extensions:
@@ -652,7 +653,7 @@ final class PaneToolbarView: NSView {
                     if let pane = $0.paneTabID { $0.actions.paneExtensionsMenu(pane) } else { $0.actions.showExtensionsMenu() }
                 }
             case .addSplit:
-                return glyph("split", "square.split.2x1", help: "Add Split View (⌃⇧=)", width: rightBox, iconSize: 16) { $0.actions.performAction("addSplitView") }
+                return glyph("split", "square.split.2x1", help: "Add Split View (⌃⇧=)", width: rightBox, iconSize: m.kind == .developer ? developerIcon : 16) { $0.actions.performAction("addSplitView") }
             case .splitOptions:
                 return glyph("splitOptions", "rectangle.split.2x1", help: "Split View Options", width: rightBox) { $0.showSplitMenu(from: $0.buttons["splitOptions"]) }
             case .closePane:
@@ -711,6 +712,7 @@ final class PaneToolbarView: NSView {
         for b in buttons.values {
             b.cornerRadius = m.kind == .developer ? 6 : 7
             b.iconRowHeight = bh
+            b.centresSymbol = m.kind == .developer
         }
         // Right group, from the trailing edge, 5 pt in (Arc 1.171, captures and AX reads 8 Nov 2026):
         // pinned extensions … Split View as 32 pt boxes 4 pt apart (a 36 pt pitch), the last centred
@@ -718,7 +720,8 @@ final class PaneToolbarView: NSView {
         // close, edge to edge, 4 pt after the sliders. The developer bar: Extensions, pins, Split View
         // as 28 pt boxes edge to edge, after copy | Capture Window, Capture | Console, Network, Inspect |
         // spaced as in #88.
-        var rx = w - (right.isEmpty ? 0 : 5)
+        let trailingInset: CGFloat = m.kind == .developer ? 5.5 : 5
+        var rx = right.isEmpty ? w : w - trailingInset
         var trailing = right
         var devGroup: [NSView] = []
         if m.kind == .developer, let i = trailing.firstIndex(where: { $0 === devDivider }),
@@ -779,33 +782,27 @@ final class PaneToolbarView: NSView {
             x += b.width
         }
         let leftEnd = shownLeft.isEmpty ? 0 : x
+        func placeButton(_ view: NSView) {
+            let width = widthOf(view)
+            rx -= width
+            view.frame = NSRect(x: rx, y: (h - bh) / 2, width: width, height: bh)
+        }
         for (i, v) in trailing.enumerated().reversed() {
-            let bw = (v as? ToolbarGlyphButton)?.width ?? 26
-            rx -= gapAfter(trailing, i) + bw
-            v.frame = NSRect(x: rx, y: (h - bh) / 2, width: bw, height: bh)
+            rx -= gapAfter(trailing, i)
+            placeButton(v)
         }
         if !devGroup.isEmpty {
-            // Arc: Inspect, 7 pt, a rule, 8 pt, Extensions; copy, 14 pt, a rule, 13 pt, Capture Window,
-            // Capture, 8 pt, a rule, 8 pt, Console (#88, #1295).
-            if !trailing.isEmpty {
-                rx -= 8 + 1
-                devTrailingDivider.frame = NSRect(x: rx, y: (h - 14) / 2, width: 1, height: 14)
-                rx -= 7
+            // Centre each rule between its neighbours, preserving the group spacing (#88, #1295).
+            func placeRule(_ rule: NSView, span: CGFloat) {
+                rx -= span
+                let frame = NSRect(x: rx + (span - 1) / 2, y: (h - 20) / 2, width: 1, height: 20)
+                rule.frame = backingAlignedRect(frame, options: .alignAllEdgesNearest)
             }
+            if !trailing.isEmpty { placeRule(devTrailingDivider, span: 16) }
             for v in devGroup.reversed() {
-                if v === devDivider {
-                    rx -= 13 + 1
-                    v.frame = NSRect(x: rx, y: (h - 14) / 2, width: 1, height: 14)
-                    rx -= 14
-                } else if v === devSecondDivider {
-                    rx -= 8 + 1
-                    v.frame = NSRect(x: rx, y: (h - 14) / 2, width: 1, height: 14)
-                    rx -= 8
-                } else {
-                    let bw = (v as? ToolbarGlyphButton)?.width ?? 26
-                    rx -= bw
-                    v.frame = NSRect(x: rx, y: (h - bh) / 2, width: bw, height: bh)
-                }
+                if v === devDivider { placeRule(v, span: 28) }
+                else if v === devSecondDivider { placeRule(v, span: 17) }
+                else { placeButton(v) }
             }
         }
         let rightStart = rx
@@ -1045,6 +1042,8 @@ final class ToolbarGlyphButton: NSView {
     var scalesOnPress = false
     /// The fill while not hovered (the sidebar's pinned extension grid draws its cells like tiles).
     var restFill: NSColor = .clear { didSet { refreshFill() } }
+    /// Use the symbol’s alignment rect rather than its padded image bounds on the developer bar.
+    var centresSymbol = false { didSet { if oldValue != centresSymbol { needsLayout = true } } }
     /// The height an extension icon is centred in, from the bottom (the toolbar sets its button height;
     /// the sidebar pill keeps the 26 pt it was laid out with).
     var iconRowHeight: CGFloat = 26 { didSet { needsLayout = true } }
@@ -1139,6 +1138,12 @@ final class ToolbarGlyphButton: NSView {
     override func layout() {
         super.layout()
         noteFocusRingMaskChanged()
+        if centresSymbol, iconBox == nil, let image = imageView.image {
+            let alignment = image.alignmentRect
+            let origin = NSPoint(x: bounds.midX - alignment.midX, y: bounds.midY - alignment.midY)
+            imageView.frame = backingAlignedRect(NSRect(origin: origin, size: image.size), options: .alignAllEdgesNearest)
+            return
+        }
         let h = bounds.height
         imageView.frame = iconBox.map { NSRect(x: (bounds.width - $0.width) / 2, y: (iconRowHeight - $0.height) / 2, width: $0.width, height: $0.height) }
             ?? NSRect(x: 0, y: 0, width: width, height: h)
@@ -1303,8 +1308,15 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
     /// The developer glyph's hover fill (#942).
     private let siteFill = NSView()
     private static let copyBox: CGFloat = 24, pillStart: CGFloat = 20, textStart: CGFloat = 27, pillPad: CGFloat = 7
-    /// The developer bar's URL, Arc's 11 pt monospaced (#1731).
-    static let developerFont = NSFont.monospacedSystemFont(ofSize: CGFloat(DeveloperBarAddress.urlFontSize), weight: .regular)
+    /// The URL and its editor share Inconsolata's natural 6.5 pt character advance.
+    static let developerFont: NSFont = {
+        let size = CGFloat(DeveloperBarAddress.urlFontSize)
+        guard let url = Bundle.main.url(forResource: "Inconsolata-Medium", withExtension: "ttf", subdirectory: "fonts"),
+              let provider = CGDataProvider(url: url as CFURL), let font = CGFont(provider) else {
+            return .monospacedSystemFont(ofSize: size, weight: .regular)
+        }
+        return CTFontCreateWithGraphicsFont(font, size, nil, nil) as NSFont
+    }()
 
     override init(frame: NSRect) {
         tip = ArcTooltipAnchorView(frame: .zero)
@@ -1414,6 +1426,7 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         copyTip.isHidden = !split || !showsCopy
         self.url = url
         ink = fg
+        label.alphaValue = developer ? 0.8 : 1
         field?.textColor = fg
         refreshFill()
         // Arc's developer bar shows no tooltip with the URL it already shows (#1731).
@@ -1461,7 +1474,7 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
             return
         }
         tip.frame = bounds
-        let pad: CGFloat = developer ? 6 : 10
+        let pad: CGFloat = developer ? 7 : 10
         let iconW = iconWidth
         let gap: CGFloat = developer ? 12 : 7
         icon.frame = NSRect(x: pad, y: 0, width: iconW, height: h)
@@ -1471,7 +1484,7 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         siteFill.frame = NSRect(x: pad + iconW / 2 - box / 2, y: (h - box) / 2, width: box, height: box)
         let lh = label.intrinsicContentSize.height
         let lx = pad + iconW + gap
-        label.frame = NSRect(x: lx - SidebarText.inset, y: (h - lh) / 2, width: max(0, bounds.width - lx - pad) + 2 * SidebarText.inset, height: lh)
+        label.frame = NSRect(x: lx - SidebarText.inset, y: (h - lh) / 2 + (developer ? 2 : 0), width: max(0, bounds.width - lx - pad) + 2 * SidebarText.inset, height: lh)
         field?.frame = fieldFrame
     }
 
@@ -1578,6 +1591,7 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         f.focusRingType = .none
         f.font = developer ? Self.developerFont : NSFont.systemFont(ofSize: 13)
         f.textColor = ink
+        f.alphaValue = label.alphaValue
         f.cell?.isScrollable = true
         f.cell?.wraps = false
         f.usesSingleLineMode = true
