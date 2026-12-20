@@ -104,6 +104,7 @@ enum StoreTests {
             { autoArchiveCounts() },
             { longAutoArchive() },
             { profileAutoArchive() },
+            { oldTabsCard() },
             { tabSleepCadence() },
             { tabRestTimes() },
             { integrity() },
@@ -2607,6 +2608,59 @@ enum StoreTests {
         clock.advance(by: 7 * 86400)
         expect(archived(job.id), "after 7 days the Work tab goes too")
         expect(!archived(homework.id), "School's Never keeps its tab")
+    }
+
+    /// The sidebar's card for old tabs, after Dia's, in a Space whose profile never archives: it comes with the archive
+    /// pass once 10 Today tabs are a day old, Not Now hides it for the profile's week, and Clean Up archives exactly the
+    /// tabs it counted, as one Clear that ⌘Z brings back. Clean Up Daily sets the profile's Archive tabs after to 24 hours.
+    /// OldTabsCardTests (CraCore) has the rule; this is the store that feeds it and acts on it.
+    @MainActor
+    private static func oldTabsCard() {
+        let clock = ManualScheduler()
+        let composition = AppComposition(clock: clock)
+        let store = composition.store
+        let profile = store.createProfile(name: "Old Tabs")
+        store.settings.setAutoArchive(.never, profileID: profile.id, otherProfiles: store.profiles.map(\.id))
+        var space = store.createSpace(title: "Old Tabs", emoji: "", focus: false)
+        space.profileID = profile.id
+        store.updateSpace(space)
+        store.focusSpace(space.id)
+        let old = (1...10).map { store.createTab(url: "https://example.com/old-\($0)", in: space.id, select: false).id }
+        let shown = store.createTab(url: "https://example.com/shown-old", in: space.id, select: true).id
+        let week = 7 * 86400 + 2 * AppComposition.autoArchiveInterval
+        composition.startPeriodicWork {}
+        expect(store.oldTabsCard(window: nil) == nil, "new tabs bring no card")
+        clock.advance(by: 86400 + AppComposition.autoArchiveInterval + 1)
+        guard let card = store.oldTabsCard(window: nil) else { return expect(false, "the pass after a day brings the card") }
+        expect(card.tabs == old && card.spaceID == space.id, "it counts the 10 old tabs in order, not the one the window shows")
+        expect(!card.offersDontAskAgain, "a first card has no Don't Ask Again")
+
+        expect(store.answerOldTabsCard(.notNow, space: space.id) == 0, "Not Now archives nothing")
+        expect(store.oldTabsCard(window: nil) == nil && old.allSatisfy { store.item($0) != nil }, "Not Now hides it, the tabs stay")
+        clock.advance(by: 6 * 86400)
+        expect(store.oldTabsCard(window: nil) == nil, "hidden for the profile's week")
+        clock.advance(by: week - 6 * 86400)
+        expect(store.oldTabsCard(window: nil)?.offersDontAskAgain == true, "after the week it comes back with Don't Ask Again")
+        store.answerOldTabsCard(.dontAskAgain, space: space.id)
+        expect(store.settings.askToCleanUpTabs(profileID: profile.id) == .never && store.oldTabsCard(window: nil) == nil,
+               "Don't Ask Again sets the profile's row to Never")
+        store.settings.setAskToCleanUpTabs(.onceAWeek, profileID: profile.id)
+        expect(store.oldTabsCard(window: nil) != nil, "the row back at Once a week shows it again")
+
+        expect(store.answerOldTabsCard(.cleanUpOnce, space: space.id) == 10, "Clean Up Once archives the tabs it counted")
+        expect(old.allSatisfy { id in store.item(id) == nil && store.archive.contains { $0.id == id && $0.reason == .clear } },
+               "into the Archive, as a Clear")
+        expect(store.item(shown) != nil, "the tab the window shows stays")
+        expect(store.settings.autoArchive(profileID: profile.id) == .never, "Clean Up Once changes no setting")
+        store.reopenLastClosed(undo: true)
+        expect(old.allSatisfy { store.item($0) != nil }, "⌘Z brings all of them back")
+        expect(store.oldTabsCard(window: nil) == nil, "Clean Up Once waits the week too")
+
+        clock.advance(by: week)
+        expect(store.answerOldTabsCard(.cleanUpDaily, space: space.id) == 10, "Clean Up Daily archives them too")
+        expect(store.settings.autoArchive(profileID: profile.id) == .after(.twentyFourHours),
+               "and sets the profile's Archive tabs after to 24 hours")
+        expect(store.oldTabsCard(window: nil) == nil, "at 24 hours the card no longer shows")
     }
 
     // promise: #136
