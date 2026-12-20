@@ -1,3 +1,4 @@
+import CraCore
 import CryptoKit
 import Foundation
 import WebKit
@@ -5,9 +6,11 @@ import WebKit
 /// Ad and tracker blocking in WebKit pages (the protected-media tabs and the sites switched to Safari's engine). The
 /// lists Chromium pages block with (BlockLists) go to WebKit as content-blocker lists (WebKitContentRules), which
 /// WebKit compiles into the data folder's Blocklists/WebKit store once per change and keeps across launches. Each
-/// list's name is its rules' digest, so an unchanged selection compiles nothing. A page takes the lists before it
-/// loads a site, and leaves them off on a site whose Ad Blocking is paused. The filter lists' scriptlets and hiding
-/// reach WebKit pages the way they reach Chromium's (FilterPageScripts, PageStyle.applyElementHiding).
+/// list's name is its rules' digest, so an unchanged selection compiles nothing. The store is not created until a
+/// WebKit page registers, so Chromium-only launches avoid loading WebKit's rule compiler and JS allocator. A page takes
+/// the lists before it loads a site, and leaves them off on a site whose Ad Blocking is paused. The filter lists'
+/// scriptlets and hiding reach WebKit pages the way they reach Chromium's (FilterPageScripts,
+/// PageStyle.applyElementHiding).
 @MainActor
 final class WebKitContentBlocking {
     static let shared = WebKitContentBlocking()
@@ -23,17 +26,28 @@ final class WebKitContentBlocking {
     /// How many rules the lists hold (cra.log); unknown for the lists kept from the last run.
     private var ruleCount: Int?
     private var generation = 0
+    private var buildGeneration = 0
+    private var activated = false
+    private var shouldRestore = false
+    private var pendingRules: [DesktopNetworkRules.Rule]?
+    private var pendingSources: (sources: [String], rules: Int)?
+    private var store: WKContentRuleListStore?
     private let pages = NSHashTable<WebKitBrowser>.weakObjects()
+
+    var hasStore: Bool { store != nil }
 
     nonisolated static var folder: URL { BlockLists.folder.appendingPathComponent("WebKit", isDirectory: true) }
     nonisolated private static var keptURL: URL { folder.appendingPathComponent("lists.json") }
 
-    private lazy var store: WKContentRuleListStore? = {
-        try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
-        return WKContentRuleListStore(url: Self.folder)
-    }()
+    init() {}
 
-    private init() {}
+    private func ensureStore() -> WKContentRuleListStore? {
+        if store == nil {
+            try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+            store = WKContentRuleListStore(url: Self.folder)
+        }
+        return store
+    }
 
     /// The lists a page loading `url` gets: none on a paused site or with blocking off.
     func lists(for url: URL?) -> [WKContentRuleList] {
@@ -42,23 +56,128 @@ final class WebKitContentBlocking {
         return lists
     }
 
-    func register(_ page: WebKitBrowser) { pages.add(page) }
+    func register(_ page: WebKitBrowser) {
+        pages.add(page)
+        activate()
+    }
 
-    /// At launch: the lists the last run compiled, so pages restored before the filter lists are read block from
-    /// their first load.
+    private func activate() {
+        guard !activated else { return }
+        activated = true
+        if let rules = pendingRules {
+            pendingRules = nil
+            buildAndLoad(rules)
+        } else if let pending = pendingSources {
+            pendingSources = nil
+            let ids = pending.sources.map(Self.identifier)
+            ruleCount = pending.rules
+            load(ids, sources: pending.sources)
+        } else if shouldRestore {
+            shouldRestore = false
+            restoreFromDisk()
+        }
+    }
+
+    /// At launch: defers loading the last run's compiled lists until a WebKit page opens, so Chromium-only launches
+    /// never instantiate WKContentRuleListStore.
     func restore() {
+        guard identifiers.isEmpty, pendingRules == nil, pendingSources == nil else { return }
+        guard activated else {
+            shouldRestore = true
+            return
+        }
+        restoreFromDisk()
+    }
+
+    private func restoreFromDisk() {
         guard identifiers.isEmpty, let data = try? Data(contentsOf: Self.keptURL),
               let kept = try? JSONDecoder().decode([String].self, from: data), !kept.isEmpty else { return }
         ruleCount = nil
         load(kept, sources: nil)
     }
 
+    /// The network rules in use now (from BlockLists); converted to WebKit JSON only once a WebKit page exists.
+    func set(networkRules: [DesktopNetworkRules.Rule]) {
+        buildGeneration += 1
+        pendingSources = nil
+        shouldRestore = false
+        let hasBlocks = networkRules.contains { $0.action.type == "block" }
+        if !activated {
+            if !hasBlocks {
+                clearBeforeActivation()
+            } else {
+                pendingRules = networkRules
+                identifiers = []
+                complete = false
+            }
+            return
+        }
+        pendingRules = nil
+        guard hasBlocks else {
+            applyBuilt([], rules: 0)
+            return
+        }
+        buildAndLoad(networkRules)
+    }
+
     /// The lists for the rules in use now (WebKitContentRules.lists, from BlockLists); none blocks nothing.
     func set(_ sources: [String], rules: Int) {
+        buildGeneration += 1
+        pendingRules = nil
+        shouldRestore = false
         let ids = sources.map(Self.identifier)
+        if !activated {
+            if ids.isEmpty {
+                clearBeforeActivation()
+            } else {
+                pendingSources = (sources, rules)
+                identifiers = ids
+                ruleCount = rules
+                complete = false
+            }
+            return
+        }
+        applyBuilt(sources, rules: rules, ids: ids)
+    }
+
+    private func buildAndLoad(_ networkRules: [DesktopNetworkRules.Rule]) {
+        buildGeneration += 1
+        let currentBuild = buildGeneration
+        Task.detached(priority: .utility) {
+            let built = WebKitContentRules.build(from: networkRules)
+            await MainActor.run { [weak self] in
+                guard let self, self.buildGeneration == currentBuild else { return }
+                self.applyBuilt(built.lists, rules: built.rules)
+            }
+        }
+    }
+
+    private func applyBuilt(_ sources: [String], rules: Int, ids: [String]? = nil) {
+        let ids = ids ?? sources.map(Self.identifier)
         guard ids != identifiers || !complete else { return }
         ruleCount = rules
         load(ids, sources: sources)
+    }
+
+    private func clearBeforeActivation() {
+        let hadPending = pendingRules != nil || pendingSources != nil
+        pendingRules = nil
+        pendingSources = nil
+        shouldRestore = false
+        guard hadPending || !identifiers.isEmpty || !complete else { return }
+        generation += 1
+        identifiers = []
+        lists = []
+        ruleCount = 0
+        complete = true
+        CraLog.note("webkit content rules: 0 lists in use (0 rules)")
+        removeKeptIfPresent()
+    }
+
+    private func removeKeptIfPresent() {
+        if FileManager.default.fileExists(atPath: Self.keptURL.path) {
+            try? FileManager.default.removeItem(at: Self.keptURL)
+        }
     }
 
     private static func identifier(_ json: String) -> String {
@@ -72,7 +191,15 @@ final class WebKitContentBlocking {
         let current = generation
         identifiers = ids
         complete = false
-        guard let store else { return }
+        if ids.isEmpty && store == nil {
+            lists = []
+            complete = true
+            CraLog.note("webkit content rules: 0 lists in use (0 rules)")
+            removeKeptIfPresent()
+            pagesChanged()
+            return
+        }
+        guard let store = ensureStore() else { return }
         Task { @MainActor [weak self] in
             var found: [WKContentRuleList] = []
             var compiled = 0
