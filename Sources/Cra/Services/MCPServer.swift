@@ -1151,6 +1151,7 @@ extension MCPServer {
         if name == "history_search" { historySearch(arguments, completion: completion); return }
         if name == "browser_headers" { browserHeaders(arguments, owner: owner, agentName: agentName, completion: completion); return }
         if name == "folder_create" { folderCreate(arguments, completion: completion); return }
+        if name == "folder_rename" || name == "folder_delete" { folderEdit(name, arguments, completion: completion); return }
         // A tab in a profile closed to agents is as unknown as a closed one (Discussion #1183).
         guard let text = arguments["tabId"] as? String, let id = UUID(uuidString: text) else {
             reject(.tabUnavailable, MCPProtocol.unknownTab); return
@@ -2011,7 +2012,7 @@ extension MCPServer {
     }
 
     /// page_batch says nothing itself: each of its steps does (batch()).
-    private static let quietTools: Set<String> = ["site_notes", "tab_show", "tab_move", "tab_update", "folder_create", "page_dialog", "page_batch", "tab_handoff"]
+    private static let quietTools: Set<String> = ["site_notes", "tab_show", "tab_move", "tab_update", "folder_create", "folder_rename", "folder_delete", "page_dialog", "page_batch", "tab_handoff"]
 
     private func noteActivity(agent: String, agentID: String? = nil, session: UUID, tool: String, arguments: [String: Any]) {
         guard let app else { return }
@@ -2428,6 +2429,42 @@ extension MCPServer {
             app.store.moveItem(id, to: folder.id, index: nil)
         }
         completion((try? MCPCDP.content(["folder": folder.displayTitle, "space": space.title, "tabs": ids.count])) ?? MCPProtocol.content("{}"))
+    }
+
+    /// folder_rename and folder_delete (#2133): the folder by name in the current or named space, as tab_move finds it.
+    /// Delete is the sidebar's Delete Folder (⇧⌘T brings it back), but refuses a folder that still holds tabs unless
+    /// moveTabsToToday is set, so an agent never archives the user's tabs; live folders are the user's to change.
+    private func folderEdit(_ tool: String, _ arguments: [String: Any], completion: @escaping ([String: Any]) -> Void) {
+        guard let app else { return }
+        let store = app.store
+        func fail(_ message: String) { completion(MCPProtocol.content(message, failed: true)) }
+        let found = space(named: arguments["space"] as? String, window: store.lastNormalWindowID)
+        if let error = found.error { fail(error); return }
+        guard let space = store.space(found.id) else { return }
+        let name = arguments["folder"] as! String
+        let all = folders(in: found.id)
+        guard let folder = all.first(where: { $0.displayTitle.localizedCaseInsensitiveCompare(name) == .orderedSame }) else {
+            fail("No folder is called \(name) in \(space.title). Folders: " + (all.isEmpty ? "none" : all.map(\.displayTitle).joined(separator: ", ")) + "."); return
+        }
+        guard !folder.isLiveFolder else { fail("\(folder.displayTitle) is a live folder; change it in Cra."); return }
+        if tool == "folder_rename" {
+            let title = MCPProtocol.label(arguments["name"] as! String)
+            store.rename(folder.id, to: title)
+            completion((try? MCPCDP.content(["status": "renamed", "folder": title, "space": space.title])) ?? MCPProtocol.content("{}"))
+            return
+        }
+        // The folder's rows that aren't folders (tabs and splits), nested folders included, in sidebar order.
+        var rows: [UUID] = []
+        func walk(_ id: UUID) { for child in store.children(of: id) { child.isFolder ? walk(child.id) : rows.append(child.id) } }
+        walk(folder.id)
+        if !rows.isEmpty {
+            guard arguments["moveTabsToToday"] as? Bool == true else {
+                fail("\(folder.displayTitle) still holds \(rows.count) tab\(rows.count == 1 ? "" : "s"). Pass moveTabsToToday=true to move them to Today first."); return
+            }
+            for (index, row) in rows.enumerated() { store.moveItem(row, to: space.todayContainerID, index: index) }
+        }
+        store.deleteFolder(folder.id)
+        completion((try? MCPCDP.content(["status": "deleted", "folder": folder.displayTitle, "space": space.title, "movedToToday": rows.count])) ?? MCPProtocol.content("{}"))
     }
 
     private func tabMove(_ id: UUID, _ arguments: [String: Any], completion: @escaping ([String: Any]) -> Void) {

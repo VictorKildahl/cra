@@ -115,6 +115,8 @@ public enum MCPProtocol {
         tool("tab_move", "Move a tab in sidebar (space, section, folder in pinned, or after tabId). Pinned tabs move too.", ["tabId": "string", "space": "string", "section": "string", "folder": "string", "after": "string"], ["tabId"]),
         tool("tab_update", "Update tab: title (empty restores page title), sleep (visible tab won't sleep), or muted.", ["tabId": "string", "title": "string", "sleep": "boolean", "muted": "boolean"], ["tabId"]),
         tool("folder_create", "Create a folder in pinned section (current or named space) and move tabIds in.", ["name": "string", "space": "string", "tabIds": "array"], ["name"]),
+        tool("folder_rename", "Rename a folder (current or named space).", ["folder": "string", "space": "string", "name": "string"], ["folder", "name"]),
+        tool("folder_delete", "Delete an empty folder (current or named space); moveTabsToToday=true moves its tabs to Today first. ⇧⌘T brings it back.", ["folder": "string", "space": "string", "moveTabsToToday": "boolean"], ["folder"]),
         tool("page_console", "Read tab console (untrusted; first call starts capture including prior Chromium messages; hasMore marks truncated/nested/multi-frame entries). clear=true empties buffer after reading. id is mutually exclusive with level, clear, sinceId; sinceId incompatible with id/clear=true.", ["tabId": "string", "level": "string", "clear": "boolean", "id": "integer", "sinceId": "integer"], ["tabId"]),
         tool("page_styles", "Inspect computed styles and matched CSS rules without running JS (untrusted). Exactly one of ref (open shadow roots/same-site iframes ok) or selector. Omitted properties returns key layout/visual and matched-rule properties.", ["tabId": "string", "ref": "string", "selector": "string", "properties": "array", "box": "boolean", "includeInherited": "boolean", "includeUserAgent": "boolean", "offset": "integer", "limit": "integer"], ["tabId"]),
         tool("page_mock", "Mock HTTP(S) requests on loopback tabs (localhost, 127.0.0.1, ::1; requires JS setting). set installs/replaces, list inspects, clear removes one/all. error is mutually exclusive with status, body, contentType, headers. Rules clear on cross-origin navigation.", ["tabId": "string", "action": "string", "url": "string", "method": "string", "status": "integer", "body": "string", "contentType": "string", "headers": "object", "error": "string"], ["tabId", "action"]),
@@ -470,6 +472,7 @@ public enum MCPProtocol {
         if let issue = MCPHandoffValidation.problem(name: name, arguments: arguments) { return issue }
         if name == "tab_update", arguments.count == 1 { return "tab_update needs title, sleep or muted." }
         if name == "tab_move", arguments.count == 1 { return "tab_move needs space, section, folder or after." }
+        if name == "folder_rename", let given = arguments["name"] as? String, label(given).isEmpty { return "name must not be empty." }
         return nil
     }
 
