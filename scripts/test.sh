@@ -135,6 +135,7 @@ if [ "${1:-}" != core ]; then
   suite "Key bindings" scripts/test-key-bindings.sh
   suite "Perf recorder" scripts/test-perf.sh
   suite "MCP transport" scripts/test-mcp-transport.sh
+  suite "MCP peer" scripts/test-mcp-peer.sh
   suite "MCP bridge in an agent's sandbox (crash-mcp-bridge-sandboxed-launch)" scripts/test-mcp-bridge-launch.sh
   suite "MCP agent row" scripts/test-mcp-agent-row.sh
   suite "Release download" python3 Tests/test_release_download.py

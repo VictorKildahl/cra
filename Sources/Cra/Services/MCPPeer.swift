@@ -1,18 +1,18 @@
-import AppKit
 import Darwin
+import Foundation
 import Security
 
 /// Who is on the other end of an MCP connection: the program that started the `Cra --mcp`
-/// bridge (Claude Code, Cursor…), told apart by its code-signing team (or its path when it
+/// bridge (Claude Code, Cursor…), told apart by its verified code-signing team (or its path when it
 /// isn't signed), and the app it runs in, for the approval prompt.
 struct MCPPeer {
-    /// Team ID of the launcher's signature, or its executable path.
+    /// Team ID of the launcher's verified signature, or its executable path.
     let signer: String
     /// The nearest app bundle above the bridge ("Visual Studio Code", "Terminal"), or "".
     let via: String
     /// Executable path of the launcher process, kept for display even when `signer` uses its team.
     let path: String?
-    /// Code-signing identifier of the launcher process, when signed.
+    /// Verified code-signing identifier of the launcher process, when signed.
     let signingID: String?
     /// The launcher process as one run of it, "pid:start time": the agent whose `cra` commands share a kept session
     /// (MCPSessionKeeper). A pid used again later has another start time. "" when it can't be read.
@@ -20,33 +20,81 @@ struct MCPPeer {
     /// The nearest known agent above the bridge (Claude Code, Codex…), for the pill of a `cra` command. Display only.
     var agent: String?
 
+    private static let unknown = MCPPeer(signer: "unknown", via: "", path: nil, signingID: nil)
     @MainActor private static var cache = MCPPeerCache()
+    @MainActor private static var cachedSelfIdentity: MCPPeerIdentity.CodeIdentity?
 
-    /// The peer of an accepted Unix socket, from its process id (LOCAL_PEERPID).
+    /// The peer of an accepted Unix socket, bound by the kernel's audit token (`LOCAL_PEERTOKEN`).
     @MainActor
     static func of(socket fd: Int32) -> MCPPeer {
-        var pid: pid_t = 0
-        var size = socklen_t(MemoryLayout<pid_t>.size)
-        guard getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) == 0, pid > 0 else {
-            return MCPPeer(signer: "unknown", via: "", path: nil, signingID: nil)
+        var token = audit_token_t()
+        var size = socklen_t(MemoryLayout<audit_token_t>.size)
+        guard getsockopt(fd, SOL_LOCAL, LOCAL_PEERTOKEN, &token, &size) == 0,
+              size == socklen_t(MemoryLayout<audit_token_t>.size) else {
+            return unknown
         }
-        // The bridge is Cra itself; what launched it is the agent. A shell between them (an agent running
-        // `Cra --cli` through `zsh -c`) isn't the agent: its approval would cover every program that starts one.
+        // XNU audit_token_t layout: val.1 is euid, val.5 is pid (avoids linking libbsm).
+        let euid = uid_t(token.val.1)
+        let pid = pid_t(bitPattern: token.val.5)
+        guard pid > 0, euid == getuid() else { return unknown }
+
+        // Pin the kernel audit_token_t (including pidversion) across PID-based procInfo/path lookups so
+        // an exited peer whose PID was reused can never be attributed to the replacement process.
+        guard let directCode = code(for: token) else { return unknown }
         let directParent = procInfo(of: pid)
-        var launcher = directParent?.ppid ?? pid
-        var launcherInfo = procInfo(of: launcher)
-        var shellChain: [MCPCommandLine.Process] = []
-        var launcherPath = path(of: launcher)
-        for _ in 0..<8 {
-            guard let shell = launcherPath, MCPCommandLine.isShell(shell),
-                  let above = launcherInfo?.ppid, above > 1 else { break }
-            shellChain.append(MCPCommandLine.Process(path: shell, arguments: arguments(of: launcher)))
-            launcher = above
-            launcherInfo = procInfo(of: launcher)
-            launcherPath = path(of: launcher)
+        let directPath = path(of: pid)
+        guard code(for: token) != nil else { return unknown }
+        let directIdentity = validatedCodeIdentity(of: directCode, fallbackPath: directPath)
+        let isBridge = MCPPeerIdentity.isOwnBridge(selfIdentity: currentSelfIdentity(), peerIdentity: directIdentity)
+        switch MCPPeerIdentity.directPeerResolution(isOwnBridge: isBridge, parentPID: directParent?.ppid) {
+        case .unknown:
+            return unknown
+        case .directPeer:
+            // A non-bridge socket client speaks for itself; never walk up to its parent or shell chain.
+            let launcherPath = directPath ?? directIdentity.executablePath
+            return resolveLauncher(
+                pid: pid,
+                info: directParent,
+                path: launcherPath,
+                shellChain: [],
+                precomputedIdentity: directIdentity
+            )
+        case .walkToParent(let parentPID):
+            // The bridge is Cra itself; what launched it is the agent. A shell between them (an agent running
+            // `Cra --cli` through `zsh -c`) isn't the agent: its approval would cover every program that starts one.
+            var launcher = parentPID
+            var launcherInfo = procInfo(of: launcher)
+            var shellChain: [MCPCommandLine.Process] = []
+            var launcherPath = path(of: launcher)
+            for _ in 0..<8 {
+                guard let shell = launcherPath, MCPCommandLine.isShell(shell),
+                      let above = launcherInfo?.ppid, above > 1 else { break }
+                shellChain.append(MCPCommandLine.Process(path: shell, arguments: arguments(of: launcher)))
+                launcher = above
+                launcherInfo = procInfo(of: launcher)
+                launcherPath = path(of: launcher)
+            }
+            return resolveLauncher(
+                pid: launcher,
+                info: launcherInfo,
+                path: launcherPath,
+                shellChain: shellChain,
+                precomputedIdentity: nil
+            )
         }
+    }
+
+    @MainActor
+    private static func resolveLauncher(
+        pid launcher: pid_t,
+        info launcherInfo: (ppid: pid_t?, startTime: String?)?,
+        path launcherPath: String?,
+        shellChain: [MCPCommandLine.Process],
+        precomputedIdentity: MCPPeerIdentity.CodeIdentity?
+    ) -> MCPPeer {
         let startTime = launcherInfo?.startTime
         let launcherToken = startTime.map { "\(launcher):\($0)" } ?? ""
+        let maxAncestorSteps = max(0, 12 - shellChain.count)
 
         // Fast path: cache signing, containing app, and ancestor agent keyed by
         // (pid, startTime, path, fileIdentity). A reused pid changes startTime; execve to another binary
@@ -54,28 +102,81 @@ struct MCPPeer {
         // executable fails stat and bypasses the cache. Intermediate shells are still inspected per
         // connection so argv[0] overrides (e.g. `exec -a codex /bin/zsh`) still show on the pill.
         if let startTime, let launcherPath, let file = fileIdentity(of: launcherPath) {
+            let before = MCPPeerIdentity.LauncherSnapshot(startTime: startTime, path: launcherPath, file: file)
             let cacheKey = MCPPeerCache.LauncherKey(pid: launcher, startTime: startTime, path: launcherPath, file: file)
             if let cached = cache.launcher(for: cacheKey) {
                 let agent = MCPPeerCache.agentName(shellChain: shellChain, cached: cached)
                 return MCPPeer(signer: cached.signer, via: cached.via, path: launcherPath,
                                signingID: cached.signingID, launcher: launcherToken, agent: agent)
             }
-            let signing = signingInfo(of: launcher)
-            let signer = signing.teamID.map { "team:" + $0 } ?? ("path:" + launcherPath)
-            let (via, ancestorAgent) = resolveAncestors(startingAt: launcher, firstPath: launcherPath, firstParent: launcherInfo?.ppid, maxSteps: max(0, 12 - shellChain.count))
-            let entry = MCPPeerCache.LauncherEntry(signer: signer, via: via, signingID: signing.identifier, ancestorAgent: ancestorAgent)
+            let identity = precomputedIdentity ?? signingInfo(of: launcher, fallbackPath: launcherPath)
+            let signer = MCPPeerIdentity.verifiedSigner(teamID: identity.teamID, path: launcherPath)
+            let (via, ancestorAgent) = resolveAncestors(
+                startingAt: launcher,
+                firstPath: launcherPath,
+                firstParent: launcherInfo?.ppid,
+                maxSteps: maxAncestorSteps
+            )
+            // Re-check the process snapshot after signing/ancestor inspection so a mid-lookup exit,
+            // PID reuse, execve, or binary swap neither gets cached nor attributed to the old key.
+            guard MCPPeerIdentity.launcherUnchanged(before: before, after: launcherSnapshot(of: launcher)) else {
+                return unknown
+            }
+            let entry = MCPPeerCache.LauncherEntry(
+                signer: signer,
+                via: via,
+                signingID: identity.signingID,
+                ancestorAgent: ancestorAgent
+            )
             cache.store(entry, for: cacheKey)
             let agent = MCPPeerCache.agentName(shellChain: shellChain, cached: entry)
-            return MCPPeer(signer: signer, via: via, path: launcherPath, signingID: signing.identifier,
+            return MCPPeer(signer: signer, via: via, path: launcherPath, signingID: identity.signingID,
                            launcher: launcherToken, agent: agent)
         }
 
-        let signing = signingInfo(of: launcher)
-        let signer = signing.teamID.map { "team:" + $0 } ?? launcherPath.map { "path:" + $0 } ?? "unknown"
-        let (via, ancestorAgent) = resolveAncestors(startingAt: launcher, firstPath: launcherPath, firstParent: launcherInfo?.ppid, maxSteps: max(0, 12 - shellChain.count))
+        if precomputedIdentity == nil, startTime == nil {
+            return unknown
+        }
+        let identity = precomputedIdentity ?? signingInfo(of: launcher, fallbackPath: launcherPath)
+        let signer = MCPPeerIdentity.verifiedSigner(teamID: identity.teamID, path: launcherPath)
+        let (via, ancestorAgent) = resolveAncestors(
+            startingAt: launcher,
+            firstPath: launcherPath,
+            firstParent: launcherInfo?.ppid,
+            maxSteps: maxAncestorSteps
+        )
+        if precomputedIdentity == nil {
+            guard procInfo(of: launcher)?.startTime == startTime else { return unknown }
+        }
         let agent = MCPCommandLine.agentName(shellChain) ?? ancestorAgent
-        return MCPPeer(signer: signer, via: via, path: launcherPath, signingID: signing.identifier,
+        return MCPPeer(signer: signer, via: via, path: launcherPath, signingID: identity.signingID,
                        launcher: launcherToken, agent: agent)
+    }
+
+    @MainActor
+    private static func currentSelfIdentity() -> MCPPeerIdentity.CodeIdentity {
+        if let cachedSelfIdentity { return cachedSelfIdentity }
+        let fallbackPath = Bundle.main.executablePath ?? path(of: getpid())
+        var selfCode: SecCode?
+        let identity: MCPPeerIdentity.CodeIdentity
+        if SecCodeCopySelf([], &selfCode) == errSecSuccess, let selfCode {
+            identity = validatedCodeIdentity(of: selfCode, fallbackPath: fallbackPath)
+        } else {
+            identity = MCPPeerIdentity.CodeIdentity(
+                executablePath: fallbackPath,
+                executableFile: fallbackPath.flatMap(fileIdentity(of:))
+            )
+        }
+        cachedSelfIdentity = identity
+        return identity
+    }
+
+    private static func launcherSnapshot(of pid: pid_t) -> MCPPeerIdentity.LauncherSnapshot? {
+        guard let info = procInfo(of: pid), let startTime = info.startTime,
+              let executablePath = path(of: pid), let file = fileIdentity(of: executablePath) else {
+            return nil
+        }
+        return MCPPeerIdentity.LauncherSnapshot(startTime: startTime, path: executablePath, file: file)
     }
 
     @MainActor
@@ -147,20 +248,94 @@ struct MCPPeer {
         return String(cString: buffer)
     }
 
-    private static func signingInfo(of pid: pid_t) -> (teamID: String?, identifier: String?) {
-        var code: SecCode?
-        guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: pid] as CFDictionary, [], &code) == errSecSuccess,
-              let code else { return (nil, nil) }
+    private static func code(for auditToken: audit_token_t) -> SecCode? {
+        var token = auditToken
+        let data = withUnsafeBytes(of: &token) { Data($0) }
+        var guest: SecCode?
+        guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributeAudit: data] as CFDictionary, [], &guest) == errSecSuccess else {
+            return nil
+        }
+        return guest
+    }
+
+    private static func signingInfo(of pid: pid_t, fallbackPath: String?) -> MCPPeerIdentity.CodeIdentity {
+        var guest: SecCode?
+        guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: pid] as CFDictionary, [], &guest) == errSecSuccess,
+              let guest else {
+            return MCPPeerIdentity.CodeIdentity(
+                executablePath: fallbackPath,
+                executableFile: fallbackPath.flatMap(fileIdentity(of:))
+            )
+        }
+        return validatedCodeIdentity(of: guest, fallbackPath: fallbackPath)
+    }
+
+    private static func validatedCodeIdentity(of code: SecCode, fallbackPath: String?) -> MCPPeerIdentity.CodeIdentity {
         var staticCode: SecStaticCode?
-        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else { return (nil, nil) }
+        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else {
+            return MCPPeerIdentity.CodeIdentity(
+                executablePath: fallbackPath,
+                executableFile: fallbackPath.flatMap(fileIdentity(of:))
+            )
+        }
         var info: CFDictionary?
         guard SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
-              let dictionary = info as? [String: Any] else { return (nil, nil) }
-        let teamID = (dictionary[kSecCodeInfoTeamIdentifier as String] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        let identifier = (dictionary[kSecCodeInfoIdentifier as String] as? String).flatMap {
+              let dictionary = info as? [String: Any] else {
+            return MCPPeerIdentity.CodeIdentity(
+                executablePath: fallbackPath,
+                executableFile: fallbackPath.flatMap(fileIdentity(of:))
+            )
+        }
+
+        let rawTeamID = (dictionary[kSecCodeInfoTeamIdentifier as String] as? String)
+        let verifiedTeamID: String? = rawTeamID.flatMap { candidate in
+            guard let requirement = MCPPeerIdentity.teamRequirement(for: candidate),
+                  satisfies(code, requirement: requirement) else {
+                return nil
+            }
+            return candidate
+        }
+
+        let rawCDHash = (dictionary[kSecCodeInfoUnique as String] as? Data).map { data in
+            data.map { String(format: "%02x", $0) }.joined()
+        }
+        let verifiedCDHash: String? = rawCDHash.flatMap { candidate in
+            guard let requirement = MCPPeerIdentity.cdhashRequirement(for: candidate),
+                  satisfies(code, requirement: requirement) else {
+                return nil
+            }
+            return candidate
+        }
+
+        let flags = (dictionary[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value ?? 0
+        let hardened = (flags & SecCodeSignatureFlags.runtime.rawValue) != 0
+
+        let rawIdentifier = (dictionary[kSecCodeInfoIdentifier as String] as? String).flatMap {
             ($0.isEmpty || $0 == "-") ? nil : $0
         }
-        return (teamID, identifier)
+        let trustedIdentifier = verifiedTeamID != nil
+            || verifiedCDHash != nil
+            || satisfies(code, requirement: "anchor apple")
+        let verifiedIdentifier = trustedIdentifier ? rawIdentifier : nil
+
+        let executablePath = fallbackPath ?? (dictionary[kSecCodeInfoMainExecutable as String] as? URL)?.path
+        return MCPPeerIdentity.CodeIdentity(
+            teamID: verifiedTeamID,
+            signingID: verifiedIdentifier,
+            cdhash: verifiedCDHash,
+            hardened: hardened,
+            executablePath: executablePath,
+            executableFile: executablePath.flatMap(fileIdentity(of:))
+        )
+    }
+
+    private static func satisfies(_ code: SecCode, requirement string: String) -> Bool {
+        var requirement: SecRequirement?
+        guard SecRequirementCreateWithString(string as CFString, [], &requirement) == errSecSuccess,
+              let requirement else {
+            return false
+        }
+        return SecCodeCheckValidity(code, [], requirement) == errSecSuccess
     }
 
     /// The name of the outermost .app bundle around an executable path.
