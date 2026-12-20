@@ -6,13 +6,14 @@ import CraEngine
 @objc(CraBrowserApplication)
 final class CraBrowserApplication: CraApplication {
     override func sendEvent(_ event: NSEvent) {
+        // The bar drawn in its browser window (#1927) has the keys there: the event is the browser window's.
         if event.type == .keyDown, isActive,
-           let panel = keyWindow as? CommandBarPanel, event.window === panel,
+           let panel = event.overlayOrWindow as? CommandBarPanel, panel.isKeyWindow,
            let host = panel.parent?.windowController as? MainWindowController,
            host.acceptsEarlyTyping, host.openCommandPanel === panel,
            event.modifierFlags.isDisjoint(with: [.command, .control, .function]), event.characters?.isEmpty == false,
            let editor = panel.firstResponder as? NSTextView, editor.isFieldEditor {
-            panel.sendEvent(event)
+            if let window = panel.hostWindow { window.sendEvent(event) } else { panel.sendEvent(event) }
             return
         }
         super.sendEvent(event)

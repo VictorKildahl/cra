@@ -114,11 +114,12 @@ extension MainWindowController {
         // A Peek (and its dimming) stays above everything else in the window but the hidden sidebar
         // slid out at the edge: that one is the sidebar, whose rows stay in reach of a Peek (#242, #295).
         // The command bar ⌘T opened from a Peek stays above the Peek (#379).
-        let bar: [NSWindow] = commandBar.isOpen && commandPanel.parent === window ? [commandPanel] : []
+        let bar: [NSWindow] = commandBar.isOpen && commandPanel.parent === window && !commandPanel.hosted ? [commandPanel] : []
         // During a Space or Library handoff a new page can be ordered front before the editor
         // has finished shrinking. Keep the editor over that page, including its noninteractive tail.
         let editors = window.childWindows?.compactMap { $0 as? StyleEditorPanel }.filter(\.isVisible) ?? []
-        let wanted = panels.compactMap { $0 } + peeks.flatMap(\.peekWindows) + (floatingSidebar?.attachedPanels ?? []) + editors
+        // An overlay drawn in the window (#1927) has no window to order.
+        let wanted = panels.compactMap { $0 }.filter { ($0 as? InWindowPanel)?.hosted != true } + peeks.flatMap(\.peekWindows) + (floatingSidebar?.attachedPanels ?? []) + editors
             + AgentGlow.panels(over: window) + AgentCursor.panels(over: window) + AgentPill.panels(over: window) + ChromiumDialogs.dialogs(over: window) + PermissionPopover.panels(over: window) + bar
         // Already the last children, in order, and showing: re-adding each one rebuilt the
         // window's ordering group, a window server round trip, on every tab switch.
@@ -1631,6 +1632,12 @@ extension MainWindowController {
     }
 
     var peeks: [LittleWindowController] { app.littleWindows.filter { $0.peekParent === self } }
+
+    /// Whether a Peek, a window of its own, is over this window now (#1927: the overlays opened meanwhile are windows too).
+    /// A Peek drawn in the window (PeekInWindowHost, #2137) is under the overlays drawn there, which stay drawn.
+    var peekOver: Bool {
+        peeks.contains { !$0.isParked && $0.window?.isVisible == true && ($0.window as? LittleWindow)?.host == nil }
+    }
 
     /// The Peek on screen over this window: not waiting behind another tab, not on its way out.
     private var frontPeek: LittleWindowController? {
