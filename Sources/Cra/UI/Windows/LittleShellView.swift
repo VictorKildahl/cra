@@ -21,6 +21,8 @@ final class LittleShellView: NSView {
     var showsChevron: () -> Bool = { true }
     /// The puzzle piece is shown: the page's profile has an extension (#1157).
     var showsPuzzle: () -> Bool = { false }
+    /// Whether the strip shows its Back arrow (`LittleNavButtons`: only with a page behind), which moves the pill.
+    var showsBack: () -> Bool = { false }
     /// While the window grows open, lay out for this (final) size anchored top-left.
     var frozenSize: NSSize? { didSet { needsLayout = true } }
     /// Arc's Peek card: its own 32 pt bar, the page edge to edge, 8 pt corners all round.
@@ -190,23 +192,21 @@ final class LittleShellView: NSView {
         onPointer?(p)
     }
 
-    /// Mirrors LittleToolbarView's layout (Back and Forward, the pill after them, 10pt gap, button, 7pt margin).
+    /// Mirrors LittleToolbarView's layout (Back while it shows, the pill after it, 10pt gap, button, 7pt margin).
     private func hoverTarget(x: CGFloat, y: CGFloat) -> LittleHover {
         guard y >= 8, y <= 8 + LittleMetrics.controlHeight else { return .none }
         let w = bounds.width
         let buttonLeft = w - LittleMetrics.rightMargin - openButtonWidth()
         let pillRight = buttonLeft - LittleMetrics.pillGap
-        switch LittleNavButtons.button(at: x) {
-        case .back: return .back
-        case .forward: return .forward
-        case nil: break
-        }
-        if x >= LittleMetrics.pillLeft, x < pillRight {
+        let showsBack = showsBack()
+        if LittleNavButtons.isOnBack(x, showsBack: showsBack) { return .back }
+        let pillLeft = LittleNavButtons.pillLeft(showsBack: showsBack)
+        if x >= pillLeft, x < pillRight {
             if showsPuzzle(), abs(x - (pillRight - 46)) <= 13 { return .puzzle }
             if abs(x - (pillRight - 15)) <= 13 { return .link }
             // The profile indicator at the pill's left, where the magnifier would be (#1157).
             let chipW = profileChipWidth()
-            let chipLeft = LittleMetrics.pillLeft + LittleMetrics.profileChipLeading
+            let chipLeft = pillLeft + LittleMetrics.profileChipLeading
             if chipW > 0, x >= chipLeft, x < chipLeft + chipW { return .profile }
             return .pill
         }

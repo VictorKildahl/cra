@@ -1,0 +1,40 @@
+# The Back arrow in a Little Window's strip, as Arc 1.178.2's Little Arc has it: none on the window's first page (the
+# address pill starts at x 83), and once a link has left a page behind, Back at x 78 with the pill moved to x 113.
+# Back goes to the page before and disappears again on the first page; a click where it would be then does nothing,
+# so the window stays (⌘[ doesn't close it either, only the swipe back does). There is no Forward arrow, as in Arc.
+# A press on Back reaches the strip and doesn't move the window, so its mouse up lands. The clicks go through the
+# bar's own mouseUp.
+budget rss=700 stalls50=20
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}}
+cra://open?url=${PAGE}?n=main
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?externalURL=${PAGE}?n=one
+expect-log "GET /page.html\?n=one
+wait 3
+
+# The first page: no arrow, the pill at Arc's x 83, and a click where Back would be leaves the window open.
+cra://debug?littleNav=first
+expect-log little nav first: back=0 pillX=83 pressMoves=0 hitBack=bar url=.*n=one$
+cra://debug?littleNav=firstBack&click=back
+wait 2
+expect-log little nav firstBack: clicked=1 back=0 pillX=83 .*url=.*n=one$
+
+# A second page: Back shows and the pill moves after it.
+cra://debug?littleCard=go:${PAGE}?n=two
+expect-log "GET /page.html\?n=two
+wait 2
+cra://debug?littleNav=second
+expect-log little nav second: back=1 pillX=113 pressMoves=0 hitBack=bar url=.*n=two$
+
+# Back to the first page: the arrow goes and the pill moves back.
+cra://debug?littleNav=wentBack&click=back
+wait 2
+expect-log little nav wentBack: clicked=1 back=0 pillX=83 .*url=.*n=one$
+
+# Nothing behind now: a click there does nothing, and the window stays.
+cra://debug?littleNav=stops&click=back
+wait 2
+expect-log little nav stops: clicked=1 back=0 pillX=83 .*url=.*n=one$
+cra://debug?littleShown=kept
+expect-log little shown kept: windows=1

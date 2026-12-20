@@ -81,36 +81,27 @@ public enum LittleWindowBack {
     }
 }
 
-/// The Back and Forward arrows in a Little Window's strip, between the traffic lights (x 17/39/61) and
-/// the address pill, which starts after them. Arc 1.178.2's Little Arc shows a back arrow there (a 2x
-/// capture, 19 Dec 2026): a 6 × 9.5 pt chevron centred near x 93.5 on a 30 pt hover square from x 78,
-/// the pill 5 pt after it. Cra shows Forward beside it, as a browser window's toolbar does, and keeps
-/// both in place; each is dimmed, and does nothing, while the page has nowhere to go that way, as ⌘[
-/// and ⌘] do (`LittleWindowBack`). Only the swipe back closes the window on its first page.
+/// The Back arrow in a Little Window's strip, between the traffic lights (x 17/39/61) and the address pill. Arc
+/// 1.178.2's Little Arc (a 2x capture, 19 Dec 2026) shows it only while the page has one behind: a 6 × 9.5 pt chevron
+/// centred near x 93.5 on a 30 pt hover square from x 78, and the pill moves from x 83 to 5 pt after it. There is no
+/// Forward arrow, in Arc or in Cra (Victor, 20 Dec 2026). With no arrow on a first page nothing in the strip closes the
+/// window; ⌘[ doesn't either (`LittleWindowBack`), only the swipe back does.
 public enum LittleNavButtons {
-    public enum Button: Equatable, Sendable { case back, forward }
-
-    /// Each arrow's hover square: Arc's 30 pt, the strip's control height.
+    /// The arrow's hover square: Arc's 30 pt, the strip's control height.
     public static let size: CGFloat = 30
     public static let backLeft: CGFloat = 78
-    public static let forwardLeft: CGFloat = backLeft + size
-    /// Where the address pill starts, 5 pt clear of Forward as Arc's is of Back.
-    public static let pillLeft: CGFloat = forwardLeft + size + 5
+    /// Where Arc's pill starts with no arrow before it.
+    public static let pillLeftAlone: CGFloat = 83
 
-    /// The arrow under `x` (the strip's own coordinates), nil between or beside them.
-    public static func button(at x: CGFloat) -> Button? {
-        if x >= backLeft, x < backLeft + size { return .back }
-        if x >= forwardLeft, x < forwardLeft + size { return .forward }
-        return nil
-    }
+    /// Whether the strip shows Back: only while the page has one behind, as Arc's does.
+    public static func showsBack(canGoBack: Bool) -> Bool { canGoBack }
 
-    /// Whether `button` does something now: Back only with a page behind, Forward only with one ahead. A
-    /// window's first page has neither, so a click on Back there doesn't close the window.
-    public static func isEnabled(_ button: Button, canGoBack: Bool, canGoForward: Bool) -> Bool {
-        switch button {
-        case .back: canGoBack
-        case .forward: canGoForward
-        }
+    /// Where the address pill starts: x 83 with no arrow, 5 pt after Back while it shows.
+    public static func pillLeft(showsBack: Bool) -> CGFloat { showsBack ? backLeft + size + 5 : pillLeftAlone }
+
+    /// Whether `x`, in the strip's own coordinates, is on Back while it shows.
+    public static func isOnBack(_ x: CGFloat, showsBack: Bool) -> Bool {
+        showsBack && x >= backLeft && x < backLeft + size
     }
 }
 

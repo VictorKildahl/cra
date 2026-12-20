@@ -765,11 +765,10 @@ from the focused space). That was a dark Mac: 1.174.3 draws a light strip on a l
   between the traffic lights and the pill, a 6 × 9.5 pt chevron in the magnifier's grey centred near x 93.5, on a
   30 pt hover square from x 78 (white at about 5 %, radius about 5); the pill then starts at x 113. On a first page
   there is no arrow and the pill starts at x 83. No Forward.
-- Cra: Back and Forward (30 pt squares at x 78 and 108, 11 pt chevrons) stay in place, and the pill starts at x 143
-  (`LittleNavButtons`), as a browser window's toolbar keeps both; each is dimmed and does nothing while the page has
-  nowhere to go that way, so Back on a first page doesn't close the window, and neither does ⌘[ (only the swipe
-  does). Forward is Cra's own.
-  Scenario `little-window-back-forward-buttons`;
+- Cra: as Arc (Victor, 20 Dec 2026): Back, a 30 pt square at x 78 with an 11 pt chevron, shows only while the page
+  has one behind, and the pill moves from x 83 to x 113 when it does (`LittleNavButtons`). No Forward. A first page
+  has no arrow, so nothing in the strip closes the window, and neither does ⌘[ (only the swipe does).
+  Scenario `little-window-back-button`;
 - "Open in **Victor** ⌘O | ⌄" button, 7pt from the right edge, 30pt tall, radius 7, fill
   #050625 with a 1px #1D1E37 border; "Open in" 13pt medium #828392, the space name 13pt
   bold in the target theme's light foreground (Victor → #FCEDBC), ⌘O badge 33×16 radius 4

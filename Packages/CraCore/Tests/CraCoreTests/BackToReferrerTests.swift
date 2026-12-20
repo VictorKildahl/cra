@@ -69,8 +69,8 @@ struct LittleWindowBackTests {
         #expect(LittleWindowBack.step(pageCanGoBack: false, hasPage: true, peek: true) == .none)
     }
 
-    /// ⌘[ and the menu's Go Back on a Little Window's first page leave it open, as the strip's dimmed
-    /// arrow does and as Arc 1.178's Little Arc does; only the swipe closes it there.
+    /// ⌘[ and the menu's Go Back on a Little Window's first page leave it open, as Arc 1.178's Little Arc does
+    /// (its strip shows no arrow there); only the swipe closes it there.
     @Test func commandBackOnAFirstPageLeavesTheWindowOpen() {
         #expect(LittleWindowBack.step(pageCanGoBack: false, hasPage: true, peek: false, by: .command) == .none)
         #expect(LittleWindowBack.step(pageCanGoBack: true, hasPage: true, peek: false, by: .command) == .history)
@@ -87,44 +87,39 @@ struct LittleWindowBackTests {
     }
 }
 
-/// The Back and Forward arrows in a Little Window's strip: where they sit and when they act.
+/// The Back arrow in a Little Window's strip: when it shows and where the pill goes, as in Arc's Little Arc.
 struct LittleNavButtonsTests {
-    /// Both arrows sit between the traffic lights (the last at x 61, 12 pt wide) and the pill, apart.
-    @Test func theArrowsSitBetweenTheTrafficLightsAndThePill() {
-        #expect(LittleNavButtons.backLeft > 61 + 6)
-        #expect(LittleNavButtons.backLeft + LittleNavButtons.size <= LittleNavButtons.forwardLeft)
-        #expect(LittleNavButtons.forwardLeft + LittleNavButtons.size < LittleNavButtons.pillLeft)
+    /// Arc shows Back only while the page has one behind: a first page has no arrow, so nothing in the strip
+    /// closes the window there.
+    @Test func backShowsOnlyWithAPageBehind() {
+        #expect(!LittleNavButtons.showsBack(canGoBack: false))
+        #expect(LittleNavButtons.showsBack(canGoBack: true))
     }
 
-    @Test func aPointFindsTheArrowUnderIt() {
-        let back = LittleNavButtons.backLeft, forward = LittleNavButtons.forwardLeft, size = LittleNavButtons.size
-        #expect(LittleNavButtons.button(at: back) == .back)
-        #expect(LittleNavButtons.button(at: back + size - 1) == .back)
-        #expect(LittleNavButtons.button(at: forward + size / 2) == .forward)
-        #expect(LittleNavButtons.button(at: back - 1) == nil)
-        #expect(LittleNavButtons.button(at: forward + size) == nil)
-        #expect(LittleNavButtons.button(at: LittleNavButtons.pillLeft) == nil)
+    /// Arc's pill starts at x 83 with no arrow and moves to 5 pt after Back once it shows (x 113).
+    @Test func thePillMovesAsArcsDoes() {
+        #expect(LittleNavButtons.pillLeft(showsBack: false) == 83)
+        #expect(LittleNavButtons.pillLeft(showsBack: true) == 113)
+        #expect(LittleNavButtons.pillLeft(showsBack: true) == LittleNavButtons.backLeft + LittleNavButtons.size + 5)
     }
 
-    /// On the window's first page neither arrow acts: Back doesn't close the window as ⌘[ does.
-    @Test func onTheFirstPageNeitherArrowActs() {
-        #expect(!LittleNavButtons.isEnabled(.back, canGoBack: false, canGoForward: false))
-        #expect(!LittleNavButtons.isEnabled(.forward, canGoBack: false, canGoForward: false))
+    /// A point is on Back only while it shows; with no arrow the same x is the strip, not a button.
+    @Test func aPointIsOnBackOnlyWhileItShows() {
+        let back = LittleNavButtons.backLeft, size = LittleNavButtons.size
+        #expect(LittleNavButtons.isOnBack(back, showsBack: true))
+        #expect(LittleNavButtons.isOnBack(back + size - 1, showsBack: true))
+        #expect(!LittleNavButtons.isOnBack(back - 1, showsBack: true))
+        #expect(!LittleNavButtons.isOnBack(back + size, showsBack: true))
+        #expect(!LittleNavButtons.isOnBack(back + size / 2, showsBack: false))
     }
 
-    /// After a link Back acts; after going back Forward does too.
-    @Test func eachArrowActsWithAPageThatWay() {
-        #expect(LittleNavButtons.isEnabled(.back, canGoBack: true, canGoForward: false))
-        #expect(!LittleNavButtons.isEnabled(.forward, canGoBack: true, canGoForward: false))
-        #expect(LittleNavButtons.isEnabled(.forward, canGoBack: false, canGoForward: true))
-    }
-
-    /// Arc's measures: Back's 30 pt square from x 78, its chevron near x 93.5, the pill 5 pt after the arrows.
+    /// Arc's measures: Back's 30 pt square from x 78, clear of the traffic lights (the last at x 61, 12 pt wide),
+    /// its chevron near x 93.5.
     @Test func backSitsWhereArcsDoes() {
         #expect(LittleNavButtons.size == 30)
         #expect(LittleNavButtons.backLeft == 78)
+        #expect(LittleNavButtons.backLeft > 61 + 6)
         #expect(abs(LittleNavButtons.backLeft + LittleNavButtons.size / 2 - 93.5) <= 1)
-        #expect(LittleNavButtons.pillLeft == LittleNavButtons.forwardLeft + LittleNavButtons.size + 5)
     }
 }
 

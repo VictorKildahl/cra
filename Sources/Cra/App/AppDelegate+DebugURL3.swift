@@ -229,15 +229,15 @@ extension AppDelegate {
             CraLog.note("little puzzle point: \(Int(p.x)) \(Int(top - p.y))")
             return true
         }
-        // littleNav=<label>: whether the newest Little Window's Back and Forward arrows act now, whether a press on them
-        // would move the window, what a press there reaches, and its page's address:
-        // "little nav <label>: back=<0|1> forward=<0|1> pressMoves=<0|1> hitBack=bar hitForward=bar url=<url>".
+        // littleNav=<label>: whether the newest Little Window shows its Back arrow, where its address pill starts, whether a
+        // press on Back would move the window, what a press there reaches, and its page's address:
+        // "little nav <label>: back=<0|1> pillX=<x> pressMoves=<0|1> hitBack=bar url=<url>".
         if let label = dict["littleNav"] {
             let w = littleWindows.last(where: { !$0.isPeek })
-            // &click=back|forward: a mouse up on that arrow first, through the bar's own mouseUp; the line says whether it
+            // &click=back: a mouse up where Back sits first, through the bar's own mouseUp; the line says whether it
             // landed (clicked=1) and what the window shows a moment later.
-            if let click = dict["click"], let w {
-                let clicked = w.debugClickNav(click == "forward" ? .forward : .back)
+            if dict["click"] == "back", let w {
+                let clicked = w.debugClickBack()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak w] in
                     CraLog.note("little nav \(label): clicked=\(clicked ? 1 : 0) \(w.map { "\($0.debugNav) url=\($0.currentURL)" } ?? "closed")")
                 }

@@ -18,7 +18,7 @@ cra://debug?littleCard=go:${PAGE}?n=second
 expect-log "GET /page.html\?n=second
 wait 2
 cra://debug?littleNav=second
-expect-log little nav second: back=1 forward=0 .*url=.*n=second$
+expect-log little nav second: back=1 pillX=113 .*url=.*n=second$
 
 # Nothing of Cra's is key; the Little Window in front still takes the actions.
 cra://debug?deactivate=away
@@ -27,4 +27,4 @@ expect-log deactivated away: active=[01] key=0 little=1
 cra://action/goBack
 wait 2
 cra://debug?littleNav=back
-expect-log little nav back: back=0 forward=1 .*url=.*n=typed$
+expect-log little nav back: back=0 pillX=83 .*url=.*n=typed$

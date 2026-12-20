@@ -502,18 +502,18 @@ extension LittleWindowController {
     /// on it does; logs the rows found (#316).
     /// For `cra://debug?littleShown`: the address pill's padlock and text (#330).
     var debugReadout: String { (shell.toolbarHost as? LittleToolbarView)?.debugReadout ?? "" }
-    func debugClickNav(_ button: LittleNavButtons.Button) -> Bool { (shell.toolbarHost as? LittleToolbarView)?.debugClickNav(button) ?? false }
+    func debugClickBack() -> Bool { (shell.toolbarHost as? LittleToolbarView)?.debugClickBack() ?? false }
 
     var debugNav: String {
         guard let bar = shell.toolbarHost as? LittleToolbarView, let window, let frameView = window.contentView?.superview else { return "no bar" }
-        // What a press at each arrow's centre reaches: the strip, or something over it (the traffic lights' group).
-        func hit(_ b: LittleNavButtons.Button) -> String {
-            let x = (b == .back ? LittleNavButtons.backLeft : LittleNavButtons.forwardLeft) + LittleNavButtons.size / 2
+        // What a press at Back's centre reaches: the strip, or something over it (the traffic lights' group).
+        func hitBack() -> String {
+            let x = LittleNavButtons.backLeft + LittleNavButtons.size / 2
             // The frame view has no superview: hitTest takes window coordinates.
             let v = frameView.hitTest(NSPoint(x: x, y: window.frame.height - 8 - LittleMetrics.controlHeight / 2))
             return v === bar ? "bar" : v.map { String(describing: type(of: $0)) } ?? "none"
         }
-        return "\(bar.debugNav) hitBack=\(hit(.back)) hitForward=\(hit(.forward))"
+        return "\(bar.debugNav) hitBack=\(hitBack())"
     }
 
     /// `cra://debug?littleBarSwipe=<label>&fingers=right|left[&points=n]`: a two-finger swipe of `n`
