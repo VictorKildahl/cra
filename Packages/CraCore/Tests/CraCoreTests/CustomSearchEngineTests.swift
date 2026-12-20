@@ -81,6 +81,31 @@ struct CustomSearchEngineTests {
         #expect(CustomSearchEngine.joined([E.google], []) == [E.google])
     }
 
+    @Test func crasOwnEnginesTakeTabWhereTheProfilesListLacksThem() throws {
+        let gh = try added("https://github.com/search?q=%s")
+        // The profile's list has Google and DuckDuckGo: the other five of the menu follow the list, in the menu's order.
+        let keywords = ChromiumSearchEngine.withCrasOwnKeywords(CustomSearchEngine.joined([E.google, E.duck], [gh]))
+        #expect(keywords.map(\.keyword) == ["google.com", "duckduckgo.com", "github.com", "bing.com", "search.brave.com", "kagi.com",
+                                            "ecosia.org", "startpage.com"])
+        let kagi = try #require(SiteSearch.match("kagi.com", completion: nil, keywords: keywords))
+        #expect(kagi.name == "Kagi" && kagi.searchURL("swift") == "https://kagi.com/search?q=swift")
+        // Space too, where the profile's own setting says Space or Tab (#944).
+        #expect(SiteSearch.spaceMatch(before: "ecosia.org", after: "ecosia.org ", typed: true, keywords: keywords, spaceTriggers: true)?.name == "Ecosia")
+        // The profile's own Ecosia, under another keyword: that one, and no second.
+        let eco = ChromiumSearchEngine(id: 21, name: "Ecosia", keyword: "eco", url: "https://www.ecosia.org/search?q={searchTerms}&addon=chrome",
+                                       prepopulateID: 101, safeForAutoreplace: true, isActive: 0)
+        #expect(!ChromiumSearchEngine.withCrasOwnKeywords([E.google, eco]).contains { $0.keyword == "ecosia.org" })
+        // A site Chromium added while browsing takes no Tab, so Cra's own Kagi does.
+        let autoKagi = ChromiumSearchEngine(id: 40, name: "Kagi", keyword: "kagi.com", url: "https://kagi.com/search?q={searchTerms}",
+                                            safeForAutoreplace: true, isActive: 0)
+        let withAuto = ChromiumSearchEngine.withCrasOwnKeywords([E.google, autoKagi])
+        #expect(SiteSearch.match("kagi.com", completion: nil, keywords: withAuto) == SiteSearch(ChromiumSearchEngine(.kagi)))
+        // An engine of the list with Kagi's keyword is the one Tab takes.
+        let mine = try added("https://kagi.com/search?q=%s&r=no")
+        let first = ChromiumSearchEngine.withCrasOwnKeywords(CustomSearchEngine.joined([E.google], [mine]))
+        #expect(first.filter { $0.keyword == "kagi.com" } == [mine.chromium])
+    }
+
     @Test func aProfilesOwnKeywordWinsAndARowOfCrasEngineGivesWay() throws {
         var gh = try added("https://github.com/search?q=%s")
         gh.keyword = "gh"

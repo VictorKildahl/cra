@@ -683,8 +683,9 @@ final class SuggestionEngine {
         } else {
             rows = SearchEngines.shared.keywords(profilePath: profile)
         }
-        // Settings ▸ Profiles' engines are in every profile, and take Tab as the profile's own keywords do.
-        let keywords = CustomSearchEngine.joined(rows, store.settings.customSearchEngines)
+        // Settings ▸ Profiles' engines are in every profile, and take Tab as the profile's own keywords do; so do Cra's own
+        // engines (Kagi, Ecosia…) where the profile's list lacks them, as its Search engine menu offers them.
+        let keywords = ChromiumSearchEngine.withCrasOwnKeywords(CustomSearchEngine.joined(rows, store.settings.customSearchEngines))
         // A profile that never picked how keyword shortcuts start takes Arc's Tab alone as the bar opens (#944).
         _ = SearchEngines.shared.spaceTriggers(profilePath: profile)
         let fallback = SearchEngines.shared.defaultEngine(profilePath: profile, legacy: store.settings.searchEngine)

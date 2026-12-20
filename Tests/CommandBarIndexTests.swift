@@ -24,6 +24,7 @@ enum CommandBarIndexTests {
         deleteArchivedTabAndQuickActions()
         searchEnginesCachedKeywordsDoesNotBlock()
         scopeHintReflectsSpaceTriggerSetting()
+        crasOwnEnginesTakeTab()
         customSearchEnginesTakeTab()
         print("Command bar index: \(checks) checks passed")
     }
@@ -257,6 +258,27 @@ enum CommandBarIndexTests {
               "exact keyword advertises Tab alone when Space triggering is off")
         check(engine.spaceScope(before: "yt", after: "yt ", typed: true) == nil,
               "spaceScope agrees with scopeAcceptsSpace when disabled")
+    }
+
+    /// Cra's own engines that the profile's Chromium list lacks (Kagi; Default's list here holds YouTube and DuckDuckGo)
+    /// take Tab as Settings ▸ Profiles' engines do, read beside the list each time: nothing is written into it.
+    @MainActor
+    private static func crasOwnEnginesTakeTab() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        // SuggestionEngine holds its bindings unowned: the local keeps the registry alive.
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        let kagi = engine.suggestions(for: "kagi.com", mode: .newTab, currentTabID: nil)
+        check(kagi.scope?.hint == "Search Kagi", "Cra's own Kagi offers Tab where the profile's list lacks it")
+        if case .site(let site) = kagi.scope {
+            check(site.searchURL("swift testing") == "https://kagi.com/search?q=swift%20testing", "Tab searches Kagi")
+        } else {
+            check(false, "Kagi's offer is a site scope")
+        }
+        check(engine.suggestions(for: "ecosia.org", mode: .newTab, currentTabID: nil).scope?.hint == "Search Ecosia",
+              "Cra's own Ecosia offers Tab where the profile's list lacks it")
+        check(!SearchEngines.shared.keywords(profilePath: nil).contains { $0.keyword == "kagi.com" || $0.keyword == "ecosia.org" },
+              "the profile's Chromium list stays without them")
     }
 
     /// Settings ▸ Profiles' engines (CustomSearchEngine), through the calls its rows make: an engine added with its

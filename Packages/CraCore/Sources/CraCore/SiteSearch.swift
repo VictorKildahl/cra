@@ -242,11 +242,23 @@ extension ChromiumSearchEngine {
     /// `engines` and then Cra's own additions (SearchEngine.beyondChromium) that aren't among them already, by keyword
     /// or by the site they search, so a Startpage the user added on the settings page isn't offered twice.
     static func withCrasOwn(_ engines: [ChromiumSearchEngine]) -> [ChromiumSearchEngine] {
+        engines + crasOwn(lackedBy: engines)
+    }
+
+    /// What the command bar takes Tab on in a profile: `keywords`, its own with Settings ▸ Profiles' list joined
+    /// (CustomSearchEngine.joined), then each of Cra's own additions that its usable keywords lack, by keyword or by
+    /// site, as the menus offer them, so Kagi's keyword takes Tab where Kagi is in the menu. Read each time, as the list
+    /// is: nothing goes into the profile's Chromium list.
+    public static func withCrasOwnKeywords(_ keywords: [ChromiumSearchEngine]) -> [ChromiumSearchEngine] {
+        keywords + crasOwn(lackedBy: keywords.filter(\.isUsableKeyword))
+    }
+
+    /// Cra's own additions (SearchEngine.beyondChromium) that `engines` lack, by keyword or by the site they search.
+    private static func crasOwn(lackedBy engines: [ChromiumSearchEngine]) -> [ChromiumSearchEngine] {
         let hosts = Set(engines.compactMap(\.searchHost))
         let keywords = Set(engines.map { $0.keyword.lowercased() })
-        let extra = SearchEngine.beyondChromium.map { ChromiumSearchEngine($0) }
+        return SearchEngine.beyondChromium.map { ChromiumSearchEngine($0) }
             .filter { !keywords.contains($0.keyword) && !hosts.contains($0.searchHost ?? "") }
-        return engines + extra
     }
 
     /// The host the engine's results come from, without `www.`.
