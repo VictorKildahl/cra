@@ -71,4 +71,36 @@ struct WindowCornersTests {
         #expect(atBottomRight.least == 16)
         #expect(WindowCorners(uniform: 16).least == 16)
     }
+
+    /// The agent's glow is a panel of its own over the pane, and the window's rounded corners don't clip it (#1719).
+    /// Edge to edge with Rounded corners off the pane's round is 0, and the glow's square corners poked out past the
+    /// window's round: each corner on the window's takes the window's radius there.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1719"))
+    func aGlowEdgeToEdgeRoundsWithTheWindow() {
+        #expect(WindowCorners(uniform: 16).covering(window, in: window, radius: 0) == WindowCorners(uniform: 16))
+        // macOS 27 by the screen's bottom-right corner: that one rounder.
+        #expect(atBottomRight.covering(window, in: window, radius: 0) == atBottomRight)
+    }
+
+    /// Beside the docked sidebar the pane's left corners are nowhere near the window's: they keep the pane's own round
+    /// (square edge to edge, so the glow meets the sidebar along its whole edge), and only the right-hand ones round.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1719"))
+    func aGlowBesideTheDockedSidebarRoundsOnlyAtTheWindowsCorners() {
+        let beside = CGRect(x: 240, y: 0, width: 960, height: 800)
+        #expect(WindowCorners(uniform: 16).covering(beside, in: window, radius: 0)
+            == WindowCorners(topLeft: 0, topRight: 16, bottomLeft: 0, bottomRight: 16))
+        // A split's left pane: its right-hand corners are inner ones.
+        let leftPane = CGRect(x: 0, y: 0, width: 600, height: 800)
+        #expect(atBottomRight.covering(leftPane, in: window, radius: 0)
+            == WindowCorners(topLeft: 16, topRight: 0, bottomLeft: 16, bottomRight: 0))
+    }
+
+    /// A pane already round (Rounded corners on, #582, or in a margin) keeps its round where it is the larger, and a
+    /// pane inside the window's edges is left as it is: the window's corners can't cut it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1719"))
+    func aRoundPaneKeepsItsRound() {
+        #expect(WindowCorners(uniform: 16).covering(window, in: window, radius: 16) == WindowCorners(uniform: 16))
+        #expect(WindowCorners(uniform: 10).covering(window, in: window, radius: 16) == WindowCorners(uniform: 16))
+        #expect(atBottomRight.covering(window.insetBy(dx: 10, dy: 10), in: window, radius: 6) == WindowCorners(uniform: 6))
+    }
 }
