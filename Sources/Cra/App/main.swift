@@ -201,7 +201,7 @@ MainActor.assumeIsolated {
     let notificationsUsable = ChromiumStartFeatures.notificationCenterUsable(bundleIdentifier: Bundle.main.bundleIdentifier,
                                                                              bundlePath: Bundle.main.bundlePath)
     if !notificationsUsable { CraLog.note("Notifications: macOS can't read Cra's bundle identifier; page banners are off") }
-    CraEngineRuntime.setEnabledFeatures(ChromiumStartFeatures.forEngine(macOSMajor: macOS, notificationCenterUsable: notificationsUsable))
+    CraEngineRuntime.setEnabledFeatures(ChromiumStartFeatures.launch(macOSMajor: macOS, notificationCenterUsable: notificationsUsable))
     CraEngineRuntime.runMessageLoop()
     if !ready { didNotStart() }
     PerfRecorder.quit()
