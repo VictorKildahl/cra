@@ -438,7 +438,8 @@ final class ShellView: NSView {
         let t = CraTuning.shared
         let light = palette?.lightMaterial ?? solidLightMaterial
         if palette?.glass ?? glass {
-            return SidebarGlass.backdrop(dark: !light, fullscreen: windowFullscreen,
+            // An inactive window goes flat under the glass too (#2132).
+            return SidebarGlass.backdrop(dark: !light, active: windowActive || t.forceActiveBlur, fullscreen: windowFullscreen,
                                          reduceTransparency: reduceTransparency, tintAvailable: desktopTintLayer != nil)
         }
         let darkImport = palette.map { $0.vibrant && $0.isDark && !$0.solid } ?? (vibrantDark && !solidBackdrop)
