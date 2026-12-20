@@ -1,0 +1,16 @@
+# promise: #2209
+# A page on Safari's engine (a DRM service, or a site moved there by Engine for This Site) has Arc's
+# page menu: Back, Forward, Reload, Save As…, Print…, View Page Source and Inspect, as a Chromium page
+# has (page-menu-no-reading-mode). WebKit's own menu on a page is only Back and Reload: on cnn.com,
+# moved to Safari's engine, the right-click showed those two rows (#2209). Cast… is Chromium's.
+budget rss=900 stalls50=40
+pace 0.5
+
+cra://open?url=${WEBKIT}/page.html?n=wk1
+expect-log loaded localhost \(HTTP 200\)
+wait 1
+cra://debug?menuShown=next
+expect-log Cra menu shown: waiting
+cra://debug?pageRightClick=page&x=300&y=300
+expect-log page right click page: sent at 300,300
+expect-log Cra menu shown: Back\|Forward\|Reload\|Save As…\|Print…\|View Page Source\|Inspect$
