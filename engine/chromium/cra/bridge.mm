@@ -29,6 +29,7 @@
 #include "cra/page_protocol.h"
 #include "cra/permission_prompt.h"
 #include "cra/profile_prefs.h"
+#include "cra/sidebar_bookmarks.h"
 
 #include <fcntl.h>
 #include <objc/message.h>
@@ -174,6 +175,7 @@
 #include "third_party/blink/public/common/input/web_input_event.h"
 #include "net/base/file_stream.h"
 #include "net/base/net_errors.h"
+#include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 #include "ui/base/base_window.h"
 #include "extensions/browser/view_type_utils.h"
 #include "extensions/common/mojom/context_type.mojom.h"
@@ -204,6 +206,9 @@
 #include "ui/views/widget/widget.h"
 #include "chrome/browser/ui/browser_element_identifiers.h"
 #include "chrome/browser/ui/interaction/browser_elements.h"
+#include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
+#include "chrome/browser/ui/toasts/api/toast_id.h"
+#include "chrome/browser/ui/toasts/toast_controller.h"
 #include "ui/base/interaction/element_tracker.h"
 #include "ui/views/view.h"
 #include "ui/views/view_class_properties.h"
@@ -222,6 +227,9 @@ extern "C" int CraEngineMain(int argc, const char** argv);
 - (std::string)boostTintForPrefs;
 - (void)contentsCreated:(content::WebContents*)contents;
 - (void)pageStartedNavigation:(content::NavigationHandle*)handle;
+- (void)pageReadyToCommit:(content::NavigationHandle*)handle;
+- (void)beginHandover;
+- (void)endHandover;
 - (void)pageFinishedNavigation:(content::NavigationHandle*)handle;
 - (void)pageLoadingChanged;
 - (void)pageProgress:(double)progress;
@@ -482,6 +490,16 @@ NSString* Hex(std::optional<SkColor> color) {
   return [NSString stringWithFormat:@"#%02X%02X%02X", SkColorGetR(*color), SkColorGetG(*color), SkColorGetB(*color)];
 }
 
+// "#RRGGBB" (CraBrowser.handoverColor), or nothing.
+std::optional<SkColor> ColorFromHex(NSString* hex) {
+  unsigned rgb = 0;
+  if (hex.length != 7 || [hex characterAtIndex:0] != '#' ||
+      ![[NSScanner scannerWithString:[hex substringFromIndex:1]] scanHexInt:&rgb]) {
+    return std::nullopt;
+  }
+  return SkColorSetRGB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+}
+
 // A page of Cra's tells its CraBrowser what happens to it: the page itself, its favicon and its find results.
 class PageObserver : public content::WebContentsObserver,
                      public favicon::FaviconDriverObserver,
@@ -620,6 +638,11 @@ class PageObserver : public content::WebContentsObserver,
     WatchTabCapture();
     if (handle->IsInPrimaryMainFrame() && !handle->IsSameDocument()) {
       [owner_ pageStartedNavigation:handle];
+    }
+  }
+  void ReadyToCommitNavigation(content::NavigationHandle* handle) override {
+    if (handle->IsInPrimaryMainFrame() && !handle->IsSameDocument()) {
+      [owner_ pageReadyToCommit:handle];
     }
   }
   void DidFinishNavigation(content::NavigationHandle* handle) override {
@@ -2325,6 +2348,55 @@ GURL LinkHandlerPage(content::WebContents* contents, const GURL& url) {
   return page.SchemeIsHTTPOrHTTPS() ? page : GURL();
 }
 
+// A click that opens a page in a Peek (GitHub #2103). Chromium counts a page a click on a link of the same site opened
+// as activated by that click, as a ⌘-clicked tab is, so its video may start with sound (YouTube's watch page autoplays).
+// A Peek loads the link afresh, as if typed, so its page had no click and its video stayed paused. The click, when it
+// carries over by Chromium's rule, waits here for the Peek's first load of that address (loadURL:), which the app makes
+// during the delegate's answer or just after it; a spare page or the filter lists' wait loads it a moment later.
+struct PeekClick {
+  GURL url;
+  base::TimeTicks at;
+};
+
+PeekClick& PendingPeekClick() {
+  static base::NoDestructor<PeekClick> click;
+  return *click;
+}
+
+// NavigationRequest's ShouldPropagateUserActivation: a click carries over from a page to the same host or the same
+// site, over http(s) only.
+bool ClickCarriesOver(const url::Origin& from, const GURL& to) {
+  if ((from.scheme() != "http" && from.scheme() != "https") || !to.SchemeIsHTTPOrHTTPS()) {
+    return false;
+  }
+  if (from.host() == to.host()) {
+    return true;
+  }
+  using net::registry_controlled_domains::GetDomainAndRegistry;
+  using net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES;
+  std::string from_site = GetDomainAndRegistry(from, INCLUDE_PRIVATE_REGISTRIES);
+  return !from_site.empty() && from_site == GetDomainAndRegistry(to, INCLUDE_PRIVATE_REGISTRIES);
+}
+
+// Before the app is asked whether `url` peeks: a click in `source`'s page that carries over waits for that load.
+void NotePeekClick(content::WebContents* source, const GURL& url, bool user_gesture) {
+  PendingPeekClick() = PeekClick();
+  if (user_gesture && ClickCarriesOver(source->GetPrimaryMainFrame()->GetLastCommittedOrigin(), url)) {
+    PendingPeekClick() = PeekClick{url, base::TimeTicks::Now()};
+  }
+}
+
+// The load of `url` a click waits for, once, within a few seconds of the click.
+bool TakePeekClick(const GURL& url) {
+  PeekClick& click = PendingPeekClick();
+  if (!click.url.is_valid() || click.url != url) {
+    return false;
+  }
+  bool fresh = base::TimeTicks::Now() - click.at < base::Seconds(5);
+  click = PeekClick();
+  return fresh;
+}
+
 // patches/cra-links.patch: a link a page of Cra's opens elsewhere than its own tab, in this order: another app's
 // address, a Little Window, a split pane, then a Peek for a clicked target=_blank link (Shift-click: Chrome's new
 // window). window.open with features (a sign-in pop-up) stays a pop-up. `keeps_opener`: a page window.open made
@@ -2359,12 +2431,19 @@ bool LinkOpen(content::WebContents* source,
   }
   bool peek_kind = disposition == WindowOpenDisposition::kNewForegroundTab ||
                    disposition == WindowOpenDisposition::kNewWindow;
-  return user_gesture && peek_kind &&
-         [page.delegate respondsToSelector:@selector(browser:opensPeekForURL:shiftClick:newTab:)] &&
-         [page.delegate browser:page
-                opensPeekForURL:url
-                     shiftClick:disposition == WindowOpenDisposition::kNewWindow
-                         newTab:disposition == WindowOpenDisposition::kNewForegroundTab];
+  if (!user_gesture || !peek_kind ||
+      ![page.delegate respondsToSelector:@selector(browser:opensPeekForURL:shiftClick:newTab:)]) {
+    return false;
+  }
+  NotePeekClick(source, gurl, user_gesture);
+  bool peeks = [page.delegate browser:page
+                      opensPeekForURL:url
+                           shiftClick:disposition == WindowOpenDisposition::kNewWindow
+                               newTab:disposition == WindowOpenDisposition::kNewForegroundTab];
+  if (!peeks) {
+    PendingPeekClick() = PeekClick();
+  }
+  return peeks;
 }
 
 // Another app's address, or Cra's cra-boost:, from a page of Cra's: Cra's app asks about it (AppLinkPrompt). cra:
@@ -2427,9 +2506,12 @@ class CraNavigationThrottle : public content::NavigationThrottle {
         !handle->GetWebContents()->GetController().IsInitialNavigation() &&
         ui::PageTransitionCoreTypeIs(transition, ui::PAGE_TRANSITION_LINK) &&
         !(transition & ui::PAGE_TRANSITION_FORWARD_BACK) &&
-        [page.delegate respondsToSelector:@selector(browser:opensPeekForURL:shiftClick:newTab:)] &&
-        [page.delegate browser:page opensPeekForURL:url shiftClick:NO newTab:NO]) {
-      return CANCEL_AND_IGNORE;
+        [page.delegate respondsToSelector:@selector(browser:opensPeekForURL:shiftClick:newTab:)]) {
+      NotePeekClick(handle->GetWebContents(), handle->GetURL(), true);
+      if ([page.delegate browser:page opensPeekForURL:url shiftClick:NO newTab:NO]) {
+        return CANCEL_AND_IGNORE;
+      }
+      PendingPeekClick() = PeekClick();
     }
     return HandsOff(handle, url) ? CANCEL_AND_IGNORE : PROCEED;
   }
@@ -2515,6 +2597,7 @@ void RunReadyBlocks() {
   StartDownloads(&ReportDownload);
   Strays().Start();
   StartProfilePrefs();
+  StartSidebarBookmarks();
   g_keep_alive = new ScopedKeepAlive(KeepAliveOrigin::APP_CONTROLLER, KeepAliveRestartOption::DISABLED);
   g_ready = true;
   NSArray<void (^)(void)>* blocks = g_ready_blocks;
@@ -2652,6 +2735,9 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   NSView* _container;
   // The page's empty document draws in Arc's canvas colour until it first draws something of its own (#712).
   BOOL _canvasBase;
+  // While a page left by a navigation hands over to the next one, until the next draws: the colour of the page left
+  // (handoverColor), shown instead of Arc's canvas (#2070).
+  std::optional<SkColor> _gapColor;
   raw_ptr<content::WebContents> _contents;
   std::unique_ptr<PageObserver> _observer;
   std::unique_ptr<DevToolsFrontendObserver> _devToolsFrontend;
@@ -3077,9 +3163,45 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
     [_delegate browser:self didChangeCommittedLoad:NO];
   }
   [self pageAddressChanged];
+  [self beginHandover];
   // A new page: its colour isn't known until it reports one (CraBrowser.pageCanvasColor shows meanwhile).
   if ([_delegate respondsToSelector:@selector(browser:didReportBackgroundColor:)]) {
     [_delegate browser:self didReportBackgroundColor:@""];
+  }
+}
+
+// A navigation leaves the page on screen for another document. Until the next page first draws (pageFirstPaint), the
+// page area and the next page's empty document show the colour of the page left (handoverColor, CraCore's
+// PageHandover), not Arc's canvas or Chromium's white: a link from a light site to a dark one showed a white frame
+// first (#2070). Set as the navigation starts, before Chrome makes the next site's page, which takes the base colour
+// as it is made (RenderViewHostImpl::CreateRenderView); the page left has that colour already. The view the page
+// left is on gets it too: Chromium copies its colour to the next page's view (TakeFallbackContentFrom). A tab's
+// first page keeps the canvas (no colour yet).
+- (void)beginHandover {
+  std::optional<SkColor> color = ColorFromHex(self.handoverColor);
+  if (!color || !_contents) {
+    return;
+  }
+  _gapColor = color;
+  _canvasBase = YES;
+  _contents->SetPageBaseBackgroundColor(*color);
+  [self applyPageCanvasTo:_contents->GetRenderWidgetHostView()];
+}
+// The next page's own view (another site's, made for it) before it commits.
+- (void)pageReadyToCommit:(content::NavigationHandle*)handle {
+  if (_gapColor) {
+    if (content::RenderFrameHost* next = handle->GetRenderFrameHost()) {
+      [self applyPageCanvasTo:next->GetView()];
+    }
+  }
+}
+// A navigation that left nothing (a download, a 204, one stopped or replaced): the page stays, with its own base.
+- (void)endHandover {
+  if (_gapColor && _contents && !_contents->IsBeingDestroyed()) {
+    _gapColor.reset();
+    _canvasBase = NO;
+    _contents->SetPageBaseBackgroundColor(std::nullopt);
+    [self applyPageCanvasTo:_contents->GetRenderWidgetHostView()];
   }
 }
 
@@ -3107,6 +3229,9 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
 - (void)pageFinishedNavigation:(content::NavigationHandle*)handle {
   if (_contents && _contents->IsBeingDestroyed()) {
     return;
+  }
+  if (_contents && !handle->HasCommitted() && !handle->IsSameDocument() && !_contents->GetController().GetPendingEntry()) {
+    [self endHandover];
   }
   if (handle->HasCommitted()) {
     if (!handle->IsSameDocument() && !_hasCommittedLoad) {
@@ -3595,6 +3720,11 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
   }
   _filterWaitingURL = nil;
   params.transition_type = ui::PAGE_TRANSITION_TYPED;
+  // A Peek's page, which the click that opened it activates as it would the tab it would have opened (#2103).
+  if (cra::TakePeekClick(params.url)) {
+    params.has_user_gesture = true;
+    params.was_activated = blink::mojom::WasActivatedOption::kYes;
+  }
   // A new navigation, counted before Chrome ends the load still under way (which tells the app the page stopped
   // loading) and then starts this one: the app sees the new navigation's number first.
   ++_navigationStarts;
@@ -4427,7 +4557,7 @@ static NSString* CraSiteAccessName(extensions::PermissionsManager::UserSiteAcces
 // 22 Nov). Only the colour before a frame: a page that paints nothing still paints white, as in Arc.
 - (void)applyPageCanvasTo:(content::RenderWidgetHostView*)view {
   if (view) {
-    view->SetBackgroundColor(PagesAreDark() ? SK_ColorBLACK : SK_ColorWHITE);
+    view->SetBackgroundColor(_gapColor.value_or(PagesAreDark() ? SK_ColorBLACK : SK_ColorWHITE));
   }
 }
 // A new page draws its empty document before its first page commits, and that frame stays on screen until the page
@@ -4440,7 +4570,7 @@ static NSString* CraSiteAccessName(extensions::PermissionsManager::UserSiteAcces
   if (!contents) {
     return;
   }
-  contents->SetPageBaseBackgroundColor(PagesAreDark() ? SK_ColorBLACK : SK_ColorWHITE);
+  contents->SetPageBaseBackgroundColor(_gapColor.value_or(PagesAreDark() ? SK_ColorBLACK : SK_ColorWHITE));
   [self applyPageCanvasTo:contents->GetRenderWidgetHostView()];
   _canvasBase = YES;
 }
@@ -4453,6 +4583,7 @@ static NSString* CraSiteAccessName(extensions::PermissionsManager::UserSiteAcces
 - (void)pageFirstPaint {
   if (_canvasBase && _contents && !_contents->IsBeingDestroyed()) {
     _canvasBase = NO;
+    _gapColor.reset();
     _contents->SetPageBaseBackgroundColor(std::nullopt);
     [self applyPageCanvasTo:_contents->GetRenderWidgetHostView()];
   }
@@ -4786,6 +4917,8 @@ class HeldTaskRunner : public base::TaskRunner {
   // copies this switch to every renderer.
   args.push_back("--disable-blink-features=AutomationControlled");
   std::string disabled =
+      // Like Arc, copy images without showing Chrome's confirmation toast (#2058).
+      "ImageCopiedToast,"
       "WebUIOmniboxPopup,WebUIOmniboxAimPopup,AutofillAiWalletPrivatePasses,"
       "ScalableFrameEviction,OptimizationHints,PreloadingHeuristicsMLModel,HistoryEmbeddings,Glic,LensOverlay,"
       // Chrome 158 makes the "v10" key (the Keychain item's) unavailable outside Chrome's own data folder and
@@ -5074,6 +5207,7 @@ class HeldTaskRunner : public base::TaskRunner {
     @"IDC_CONTENT_CONTEXT_OPENLINKNEWWINDOW" : @(IDC_CONTENT_CONTEXT_OPENLINKNEWWINDOW),
     @"IDC_CONTENT_CONTEXT_OPENLINKOFFTHERECORD" : @(IDC_CONTENT_CONTEXT_OPENLINKOFFTHERECORD),
     @"IDC_CONTENT_CONTEXT_COPYLINKLOCATION" : @(IDC_CONTENT_CONTEXT_COPYLINKLOCATION),
+    @"IDC_CONTENT_CONTEXT_COPYIMAGE" : @(IDC_CONTENT_CONTEXT_COPYIMAGE),
     @"IDC_CONTENT_CONTEXT_TRANSLATE" : @(IDC_CONTENT_CONTEXT_TRANSLATE),
     @"IDC_RELOAD" : @(IDC_RELOAD),
     @"IDC_BACK" : @(IDC_BACK),
@@ -5082,6 +5216,17 @@ class HeldTaskRunner : public base::TaskRunner {
   NSNumber* command = commands[name];
   g_next_page_menu_command = command ? command.intValue : -1;
   return command != nil;
+}
+// Test hook: the toast Chrome shows over a page host window ("Image copied", #2058), "none" or "showing <ToastId>".
++ (NSString*)chromeToastState {
+  for (BrowserWindowInterface* browser : GetAllBrowserWindowInterfaces()) {
+    ToastController* toasts = ToastController::From(browser);
+    if (toasts && toasts->IsShowingToast()) {
+      std::optional<ToastId> toast = toasts->GetCurrentToastId();
+      return [NSString stringWithFormat:@"showing %d", toast ? static_cast<int>(*toast) : -1];
+    }
+  }
+  return @"none";
 }
 + (void)setDownloadDestinationHandler:(void (^)(NSString* _Nullable, NSString*, void (^)(NSString* _Nullable)))handler {
   g_download_destination_handler = [handler copy];
@@ -5304,6 +5449,18 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
                                  }
                                  cra::ImportHistory(loaded, database, query, done);
                                }));
+}
++ (void)setSidebarBookmarks:(NSArray<NSDictionary<NSString*, id>*>*)folders profilePath:(NSString*)profilePath {
+  if (!g_ready || g_quitting) {
+    return;
+  }
+  cra::SetSidebarBookmarks(ProfileDir(profilePath), folders ?: @[]);
+}
++ (NSString*)sidebarBookmarksOutlineForProfile:(NSString*)profilePath {
+  if (!g_ready || g_quitting) {
+    return nil;
+  }
+  return cra::SidebarBookmarksOutline(ProfileDir(profilePath));
 }
 + (BOOL)deleteHistoryURL:(NSString*)url profilePath:(NSString*)profilePath {
   Profile* profile = (!g_ready || g_quitting)

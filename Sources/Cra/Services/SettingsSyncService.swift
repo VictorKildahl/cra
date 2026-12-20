@@ -2160,6 +2160,8 @@ extension SettingsSyncService {
             let outcome = try await cloud.sync()
             // "Sync through CloudKit" was turned off meanwhile: this round's mirror is gone, and so is what it did.
             guard self.cloud === cloud else { return }
+            try await syncArchive(cloud)
+            guard self.cloud === cloud else { return }
             downloaded = outcome == .downloaded
             wentThrough = true
             cloudOutcome = "\(outcome)"
@@ -2221,6 +2223,34 @@ extension SettingsSyncService {
         if cloudAgain {
             cloudAgain = false
             await cloudRound()
+        }
+    }
+
+    /// The Archive through CloudKit (ArchiveSync, #2166): what left this Mac's Archive since the last round is noted, the
+    /// zone's record is merged in (entries this Mac lacks, unless the tab is open here; entries the other Mac took out),
+    /// and this Mac's record goes up when it differs from the zone's. Another Mac sent first: the next round merges theirs.
+    private func syncArchive(_ cloud: CloudSyncMirror) async throws {
+        let now = clock.now
+        var open: [ArchivedItem] = []
+        var gone = ArchiveSync.gone(seen: cloud.archiveLocal.seen, after: store.archive, known: cloud.archiveLocal.goneByID, now: now)
+        if let data = cloud.remoteArchive(), let remote = ArchiveSync.decode(data) {
+            let here = Set(remote.entries.map(\.id).filter { store.items[$0] != nil })
+            let merged = ArchiveSync.merge(local: store.archive, gone: gone, remote: remote, inSidebar: here, now: now)
+            gone = merged.gone
+            open = merged.open
+            if merged.added > 0 || merged.removed > 0 {
+                store.takeSyncedArchive(merged.archive)
+                CraLog.note("sync: Archive took \(merged.added) from iCloud, removed \(merged.removed)")
+            }
+        }
+        try cloud.rememberArchive(ArchiveSync.Local(archive: store.archive, gone: gone, now: now))
+        let payload = ArchiveSync.payload(archive: store.archive, gone: gone, open: open, now: now)
+        // Nothing archived and nothing taken out: no record until there is (a Mac that never archived sends none).
+        guard !payload.entries.isEmpty || !payload.gone.isEmpty || cloud.remoteArchive() != nil else { return }
+        do {
+            if try await cloud.sendArchive(ArchiveSync.encode(payload)) { CraLog.note("sync: Archive sent to iCloud") }
+        } catch CloudSyncTransportError.changedOnServer {
+            cloudAgain = true
         }
     }
 

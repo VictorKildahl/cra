@@ -68,5 +68,20 @@ struct MCPInputOutcomeTests {
         let input = try #require(structured["input"] as? [String: Any])
         #expect(input["status"] as? String == "not_dispatched")
         #expect(input["code"] as? String == "authorization")
+        #expect((structured["error"] as? [String: String]) == ["code": "authorization"])
+
+        // Non-input rejected adds structuredContent.error without structuredContent.input.
+        let nonInput = MCPInputOutcome.rejected(MCPProtocol.content("off", failed: true), for: "history_search",
+                                                code: .toolDisabled, setting: "allowsHistory")
+        let nonInputSC = try #require(nonInput["structuredContent"] as? [String: Any])
+        #expect(nonInputSC["input"] == nil)
+        #expect((nonInputSC["error"] as? [String: String]) == ["code": "tool_disabled", "setting": "allowsHistory"])
+
+        // Existing structuredContent.error is preserved unless setting/reason is explicitly supplied.
+        let preTagged = MCPError.content("Timed out", code: .timedOut)
+        let kept = MCPInputOutcome.adding(to: preTagged, dispatched: false, code: .inputFailed)
+        let keptSC = try #require(kept["structuredContent"] as? [String: Any])
+        #expect((keptSC["input"] as? [String: Any])?["code"] as? String == "input_failed")
+        #expect((keptSC["error"] as? [String: String]) == ["code": "timed_out"])
     }
 }

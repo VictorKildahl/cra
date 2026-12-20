@@ -76,10 +76,23 @@ struct MCPDocsSyncTests {
                     "extended page_screenshot \(args) should use \(Int(extendedTimeout)) s")
         }
 
+        let waitTimeout = Self.responseTimeout(tool: "page_wait")
+        #expect(waitTimeout == MCPProtocol.waitResponseTimeout)
+        #expect(waitTimeout == 45)
+
         let defaultTimeout = Self.responseTimeout(tool: "tabs_list")
         #expect(defaultTimeout == 20)
         #expect(Self.responseTimeout(tool: "page_screenshot") == defaultTimeout)
         #expect(Self.responseTimeout(tool: "page_screenshot", arguments: ["format": "jpeg"]) == defaultTimeout)
+        #expect(Self.responseTimeout(tool: "tab_handoff", arguments: ["action": "start"]) == defaultTimeout)
+        #expect(Self.responseTimeout(tool: "tab_handoff", arguments: ["action": "status"]) == defaultTimeout)
+        #expect(Self.responseTimeout(tool: "tab_handoff", arguments: ["action": "resume"]) == defaultTimeout)
+        #expect(Self.responseTimeout(tool: "tab_handoff", arguments: ["action": "cancel"]) == defaultTimeout)
+        #expect(Self.responseTimeout(tool: "tab_handoff", arguments: ["action": "wait"]) == 35)
+        #expect(Self.responseTimeout(tool: "tab_handoff", arguments: ["action": "wait", "timeoutMs": 1_000]) == 6)
+        #expect(Self.responseTimeout(tool: "tab_handoff", arguments: ["action": "wait", "timeoutMs": 120_000]) == 125)
+        #expect(Self.responseTimeout(tool: "tab_handoff", arguments: ["action": "wait", "timeoutMs": 1e30]) == 125)
+        #expect(Self.responseTimeout(tool: "tab_handoff", arguments: ["action": "wait", "timeoutMs": -1e30]) == 6)
         #expect(Self.responseTimeout(method: "tools/list") == defaultTimeout)
         #expect(Self.responseTimeout(method: "ping") == defaultTimeout)
 
@@ -95,6 +108,8 @@ struct MCPDocsSyncTests {
                 "page_batch timeout mismatch in docs/mcp.md: \(collapsed)")
         #expect(collapsed.contains("input calls, PDFs (`page_pdf`) and non-default screenshots (full-page, element, PNG or `nativeResolution=true`) up to \(Int(extendedTimeout)) seconds"),
                 "extended timeout mismatch in docs/mcp.md: \(collapsed)")
+        #expect(collapsed.contains("`page_wait` up to \(Int(waitTimeout)) seconds"),
+                "page_wait timeout mismatch in docs/mcp.md: \(collapsed)")
         #expect(collapsed.contains("everything else \(Int(defaultTimeout))"),
                 "default timeout mismatch in docs/mcp.md: \(collapsed)")
 

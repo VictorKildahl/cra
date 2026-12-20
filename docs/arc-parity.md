@@ -27,7 +27,7 @@ or Arc-only service), per CONTRIBUTING.md.
 | File menu: Share…, New Profile, Arc's sections | File ▸ Share…, File ▸ New Profile | done | GitHub #279: the File menu has Arc 1.172.1's five sections and rows (FileMenu); Share… opens the system share list under the toolbar, New Profile the New Profile dialog; Close Tab shows only with a tab selected; New Space… moved to Spaces, New Folder… to Tabs. |
 | Tabs menu: Arc's rows and groups, extras kept as shortcuts | Tabs | done | GitHub #622: the visible menu has Arc 1.173.1's three groups. Cra's additional actions stay available through hidden shortcut rows, Settings ▸ Shortcuts, the command bar and tab menus. Rows are dimmed when choosing them would do nothing; unlike Arc, Next and Previous are dimmed in a fully empty space or with one tab (a deviation Victor approved, 20 Nov 2026). |
 | Capture Full Page / Portrait Mode | File, URL-bar menu | done | Capture in Portrait Mode is Arc 1.176.1's (GitHub #1295): a popover off the page's left edge with a preview, a watermark switch, Use Website Color, a colour slider and Use Desktop Wallpaper (remembered); its button copies the visible page framed in glass on that background, 5088 px wide, "Captured with Cra" under it (`PortraitCapture`, `PortraitCapturePopover`, scenario portrait-capture). It was a 390 × 844 pt phone-width shot before. |
-| Capture | File ▸ Capture… ⇧⌘2, Site Control Center camera | done | Arc's mode: grey page, lens, click or drag, Copy / Save… / Send via iMessage… / Retake / New Easel (CaptureOverlay). A click takes Arc's choice (its score, from the binary). Cra's own, not in Arc: holding ⌥ takes the element right under the pointer instead, a title line, a button, inside open shadow roots too (GitHub #451, Victor 16 Nov 2026, `ContentCapture.choose`). |
+| Capture | File ▸ Capture… ⇧⌘2, Site Control Center camera | done | The camera is Arc's "Capture a portion of this page", its tip with the shortcut (#2154). Arc's mode: grey page, lens, click or drag, Copy / Save… / Send via iMessage… / Retake / New Easel (CaptureOverlay). A click takes Arc's choice (its score, from the binary). Cra's own, not in Arc: holding ⌥ takes the element right under the pointer instead, a title line, a button, inside open shadow roots too (GitHub #451, Victor 16 Nov 2026, `ContentCapture.choose`). |
 | Copy URL without trackers | Copy URL ⇧⌘C ("Copy the current tab's URL without trackers") | done | utm_* and click ids dropped (CleanURL). |
 | Menu on several picked tabs | ⌘/⇧-click tabs, right-click one | done | Arc 1.17x's rows, read over AX (PickedTabsMenu, #356): Copy Links, Share N Items… \| Change Icon… (dimmed), Mute \| Open in Split View (dimmed past four), Duplicate, Move to ▸ (spaces, New Space…), New Folder with N Items \| Archive Tabs (pinned picks too), Archive Tabs Below (dimmed, Today rows only); with an Easel among the picks the short menu ending in Archive Items. Share asks first with Arc's "Send this Folder to anyone, on any browser." sheet (AppDialog.shareLink), as Share Folder… now does. |
 | Picking folders with tabs | ⌘/⇧-click a pinned folder | done | GitHub #1972, measured in Arc 1.178.1 on 18 Dec 2026 (AX and captures, a real sidebar): ⌘ picks a folder with the open tab, ⇧ runs from the anchor (or the open tab) over tabs and folders, an open folder's tabs too, letting the anchor's run of picks go first as AppKit's lists do, and never crosses between Pinned and Today (there it picks nothing; the issue thought it ran from the top of Pinned). A plain click still opens or closes the folder and keeps the picks (`SidebarRowPicks`). With a folder picked, the menu on any pick is Copy Links, Share N Items… \| Open in Split View (dimmed), Move to ▸, New Folder with N Items \| Delete (folders deleted, tabs archived); a drag takes them all, a folder's tabs with it. Scenario `sidebar-pick-folders`. Picks other than the open tab draw Arc's pick fill, the open tab stays white (`SidebarRowPicks.fill`: 10 % black on a light sidebar, 10 % white on a dark one, unchanged under the pointer, measured from raw capture bytes; Victor decided 18 Dec to match Arc). Not as Arc, by Victor's decision: Esc lets the picks go, and ⌘ on the open tab lets it go (Arc keeps both). |
@@ -203,6 +203,14 @@ off. Every kind of group counts, pinned ones too and at any depth; a split's pan
 in Arc), and ⇧ alone is always one. Chromium reports a ⌥⇧-click as a Shift-click with no keys, so the keys are the
 click's own (`GroupLinkClick`, scenario tab-group-option-shift-click). The rule works with "Open folders on cards" on or
 off.
+
+Cra's own, not in Arc (pending Victor): Settings ▸ Links ▸ "Keep links in pinned folders", off by default. A link that a
+tab in a folder in Pinned opens in a new tab (a ⌘-click, a middle click, a target=_blank link, the page menu's Open Link
+in New Tab) opens in that folder, right below the tab it came from after the ones it opened before (as a Today tab's
+links line up, and as Chrome and Firefox place a link's tab), not in Today as Arc puts a pinned tab's links (#999). It
+wins over "Group links you ⌘-click". A loose pinned tab, a favorite and a live folder's tab keep Arc's rule
+(`LinkTabPlacement.inPinnedFolder`). New Tab in Group (⌥⌘T) is offered with "Open folders on cards" off as well, so a
+new tab opens in the open tab's folder, a pinned one included, from the keyboard.
 
 Max ▸ Notify Me (Cra's own, not in Arc; Safari has one), off by default: "Notify Me When This Page Changes..." in the
 command bar and a tab's context menu asks what to look for and how often (every hour,
@@ -636,8 +644,12 @@ space, read frame by frame (CraCore `NewSpaceSwipe`; the app's `NewSpacePlusView
   drives the feedback at the sidebar's right edge. From the code: shown = overscroll / 15 pt and
   ring = overscroll / 22.5 pt, each held to 0…1. In the recording the ring read 0.64 to 0.70 with
   the list 14.5 pt out (0.64 by the code).
-- The feedback rides a spring toward "shown" (response 0.4 s, damping 0.8), not the overscroll
-  itself, so it swings a little past and settles. On every step of it: the disc's left edge is at
+- In Arc 1.177, the feedback follows the visible column through the pull and through its settle.
+  In a 2x recording of a step to 15 pt, the disc was already about 27 pt inside the edge on the
+  same frame, measured at its centre. On the way back, 13.5 and 9.5 pt of column displacement
+  put that centre 22 and 10 pt inside. The ring emptied in step with the same displacement after
+  the lift. Cra uses the visible overscroll for the ring. On an uncommitted lift the disc and
+  bulge return on the edge spring (0.4 s response, 0.8 damping). The disc's left edge is at
   width + 5 − 47 × shown (30 pt disc, half way down, resting 12 pt inside the strip's edge; 10.75 pt
   inside the sidebar's visible edge in the recording), its alpha is shown / 0.2, and the bulge's
   opacity is 2 × shown.
@@ -650,10 +662,11 @@ space, read frame by frame (CraCore `NewSpaceSwipe`; the app's `NewSpacePlusView
 - With the ring full the disc turns over within 0.2 s, growing to 1.14 and back (recording), and
   Arc plays a generic haptic tick (`performFeedbackPattern: 0`), as it does when the ring stops
   being full. Lifting the fingers starts a new space only if the ring has been full for more than
-  0.1 s; otherwise the feedback springs back out and nothing happens.
+  0.1 s. On a shorter hold the feedback follows the column back to rest. On a committed lift in
+  Arc 1.177, the filled disc slides out as the new theme appears, clearing the edge in about 0.1 s.
 - The ring is 2.5 pt (code) and runs from the top, counter-clockwise; the plus is 12 pt across
-  (recording). Colours on the dark space: ring white 93 %, plus white 80 %, the disc's inside darker
-  than the sidebar (black 22 % fits), turned over a plus of black 68 %, and 3 pt of shade under the
+  (recording). The earlier dark-space recording showed a dark disc with a bright plus before
+  activation, and the contrast reversed when the ring filled. There are 3 pt of shade under the
   disc. Arc's asset catalog names them `AddSpacePlusProgressColor`, `…IconTintColor`,
   `…BackgroundColor` and `…IconActivatedTintColor`: white or black in dark, and #2702C2 (Display P3)
   with white in light. The same disc is the Add Space card in
@@ -664,10 +677,12 @@ space, read frame by frame (CraCore `NewSpaceSwipe`; the app's `NewSpacePlusView
   Library (docs/arc-reverse-engineering.md, "Swipe into the Library": 300 px of fingers for 20.5 pt,
   D(1 − 1/(0.15 x / D + 1)) with x half the fingers' travel). It is about a quarter as giving as the
   band Cra's space swipe has past its other end, so the ring fills slowly: about 330 pt of fingers
-  in a 254 pt sidebar. Cra uses it past the last space (`NewSpaceSwipe.overscroll`).
-- The disc's colours follow the app's appearance, not the space's: in macOS Dark Mode it is white
-  on every space (the recording's dark space, and other spaces by the report of the Arc user this
-  was built with). The catalog's light variant wasn't seen.
+  in a 254 pt sidebar. In a 298 pt sidebar, the same 240 pt swipe moved the column 16.5 pt in
+  Arc 1.177 and 16.6 pt in Cra before the feedback was corrected (`NewSpaceSwipe.overscroll`).
+- A lossless 2× capture of a partial pull on a dark purple Space in Arc 1.177 showed a blue disc
+  with a near-white plus. The rule selecting the disc colours remains unverified. Cra keeps its
+  existing 22 % black fill in dark mode. See
+  [the raw pixel values](arc-reverse-engineering.md#pulling-past-the-last-space-arc-1177-19-dec-2026).
 - Not known: the strip's width in Arc's layout, and whether that band's D is the page's width (the
   fit gave 215 pt; over this range it hardly matters).
 
@@ -684,6 +699,14 @@ the app's `SpaceCreationView`. Positions are from the sidebar card's top-left, i
   about 0.1 s. The sidebar's top row stays; the favorites and the tab list give way to the page.
   It never draws over the web page on the way. While it is up the page area is the new space's
   empty page in the draft's theme (Cra: the window shows no tab and no split until it closes).
+- In a 2x capture of Arc 1.177 (19 Dec 2026), the sidebar address field gives way to the form too.
+  Profile uses a face without its disc and Choose a Theme uses a pointed paintbrush.
+- At 298 pt wide in the Arc 1.177 reference, the name field is about 36 pt tall and the two rows
+  below it are about 37 pt each. Cra uses 17 pt and 14 pt for the heading and description. On swipe
+  release, the form is laid out at its final height and the entrance animates its horizontal offset.
+  A 2x recording of Arc 1.177 on the same day put the last part of the slide, from about 80 % to
+  99 %, at roughly 140 ms. Cra uses the sidebar paging spring on both the outgoing column and the
+  incoming form to keep their motion together through the settle.
 - A swipe back takes the page out under the fingers, the space's column coming back beside it. On
   the lift it leaves past half way or on a flick (the rule for a page between spaces), else goes
   back in over 0.2 s. CraCore `SpaceCreationSwipe`.
@@ -712,29 +735,30 @@ the app's `SpaceCreationView`. Positions are from the sidebar card's top-left, i
 - The dock under the page loses its Library and "+" buttons, its items stand 28 pt apart (33
   before) and one more follows the last space: a lit dot, and the picked icon once a theme has
   been chosen. The space that was open is dimmed.
-- Create Space, about 2.5 s. From Arc's code (0x102602250 to 0x102603974, and the press at
-  0x102604428) and its frames:
-  - The press runs `withAnimation(.easeInOut(duration: 0.4))`. The button and Cancel fade where
-    they stand (0.17 s). Each other part goes 80 pt down and out, 0.03 s after the one under it
-    (`.delay`): Choose a Theme 0.03, Profile 0.06, the name 0.09, the subtitle 0.12, the title 0.15.
-    A part has faded by half its slide (0.2 s; the name is 36 pt down when it is gone).
+- In Arc 1.177 (19 Dec 2026, 298 × 820 pt sidebar, 2×), the Profile chevron spans 19 × 11
+  pixels. Cra uses the same symbol at its natural width for Search Engine. While held, the
+  enabled Create Space button shrinks about its centre from 270 to 265 pt, label included.
+  Releasing outside leaves the form open.
+- Create Space, timed from mouse-up in the same recording with a named Space and an emoji.
+  The earlier recording and Arc 1.173.1's code (0x102602250 to 0x102603974, press at
+  0x102604428) give the sequence.
+  - The button and Cancel fade in place over about 0.2 s. Each other part moves down as it
+    fades, 0.03 s after the one under it. Choose a Theme starts at 0.03 s, Profile at 0.06,
+    the name at 0.09, the subtitle at 0.12 and the title at 0.15. The title is gone by 0.36 s.
   - The picture and the card are two faces of one thing: `rotation3DEffect` of π about the level
     axis (x 1, y 0, z 0; anchor centre, anchorZ 0, perspective 1), a `scaleEffect` with its own x
     and y, and an offset of half the page's height, all on `spring(response: 0.8,
     dampingFraction: 1).delay(0.3)`. So its place and its angle keep step: edge-on 0.52 s in, half
     way down. Measured at 120 Hz the drop is 1 − (1 + ωt)e^(−ωt) with ω 7.85 to within 3 % all the
     way (534 pt in a 1250 pt window).
-  - The picture's top edge goes away first, and the card with the icon (62.5 × 79 pt, radius 5 pt)
-    comes round top edge nearest. The far edge is 0.57 of the near one at 75° and 0.82 at 17°: an
-    eye about 150 pt away. The width never changes; the height does: the 40 pt picture would stand
-    109 pt edge-on, and the card comes from 1.4 of its height down to its own (96 pt at 0.60 s,
-    88 at 0.73, 84 at 0.80, 79 at 1.0).
-  - The card shows through the picture before the turn (a white sheet over it, half there 0.4 s
-    in) and the picture's side cards show behind the card until about 0.85 s.
-  - A glow of the theme pulses behind the card at 1.3 to 1.5 s; the card fades at 1.8 to 2.0 s; the
-    space shows at about 2.5 s. A form opened after that is empty.
-  CraCore `SpaceCreationAnimation` (`drop`, `turn`, `height`); the view plays it as one transform
-  a frame, 120 a second.
+  - In 1.177 the picture's top edge goes away first. The three cards fan out from 66 pt
+    across to about 105 pt as they turn edge-on at 0.53 s. The new icon shows through the
+    laptop before the turn. The side cards fold behind it and are still faintly visible at
+    0.85 s. The new card settles at 64 × 80 pt, its centre 420.5 pt from the window top.
+  - A pale glow spreads out from the card at about 1.22 s. It is brightest near the edges
+    around 1.3 s. The card and glow fade together from 1.7 to 2.1 s. The new Space appears
+    in place at 2.37 s. Only Cancel slides the previous column back in.
+  CraCore `SpaceCreationAnimation` supplies the two faces' transforms and opacities at 120 Hz.
 - The page lays itself out by the sidebar's width; its SwiftUI view compares the width with 227 and
   190 (0x102602d4c, 0x102602ce8). Over 227 pt the rows carry a glyph. At 227 pt and under they
   lose it and their label starts 16 pt in. At 190 pt and under the subtitle is one string that wraps

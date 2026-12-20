@@ -80,6 +80,11 @@ struct LinksPane: View {
                         SettingsSwitchRow("Hide the Peek toolbar until you need it",
                                           detail: "The Peek’s toolbar slides in when the pointer reaches the top.",
                                           isOn: $store.settings.autoHidePeekToolbar) { SettingsArt.autoHidePeekToolbar }
+                        SettingsCardDivider()
+                        // Not in today's Arc (GitHub #2062): Arc did it until January 2026; off, the Peek stays (#1976).
+                        SettingsSwitchRow("Swipe back on a Peek’s first page to close it",
+                                          detail: "Back on the page a Peek opened with closes the Peek.",
+                                          isOn: $store.settings.peekClosesOnBack) { SettingsArt.peekClosesOnBack }
                     }
                     .padding(.top, 20)
 

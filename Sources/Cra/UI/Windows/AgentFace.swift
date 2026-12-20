@@ -247,6 +247,8 @@ final class AgentCursor {
             window.addChildWindow(panel, ordered: .above)
             panel.orderFront(nil)
             Self.showing.add(panel)
+            // On top of the window's children now: back under the floating sidebar (#1719).
+            (window.windowController as? MainWindowController)?.raiseOverlayPanels()
         }
         return frame
     }

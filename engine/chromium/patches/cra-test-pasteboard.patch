@@ -1,0 +1,23 @@
+Cra: with CRA_TEST_PASTEBOARD set (a scenario's test copy), Chromium copies to and pastes from a named
+pasteboard of the test copy's own instead of the Mac's general one, as the app already does for its own
+copies, so a scenario that runs Copy Image or Copy Link never replaces what the user copied (#2058).
+
+diff --git a/ui/base/clipboard/clipboard_mac.mm b/ui/base/clipboard/clipboard_mac.mm
+--- a/ui/base/clipboard/clipboard_mac.mm
++++ b/ui/base/clipboard/clipboard_mac.mm
+@@ -62,6 +62,15 @@
+ namespace {
+ 
+ NSPasteboard* GetPasteboard() {
++  // Cra: a scenario's test copy (CRA_TEST_PASTEBOARD) copies to a pasteboard of its own, the one the app's
++  // cra://debug?pasteboard reads, so a scenario's Copy Image never replaces what the user copied (#2058).
++  static NSPasteboard* const test_pasteboard = []() -> NSPasteboard* {
++    NSString* name = NSProcessInfo.processInfo.environment[@"CRA_TEST_PASTEBOARD"];
++    return name.length ? [NSPasteboard pasteboardWithName:name] : nil;
++  }();
++  if (test_pasteboard) {
++    return test_pasteboard;
++  }
+   // The pasteboard can always be nil, since there is a finite amount of storage
+   // that must be shared between all pasteboards.
+   NSPasteboard* pasteboard = NSPasteboard.generalPasteboard;

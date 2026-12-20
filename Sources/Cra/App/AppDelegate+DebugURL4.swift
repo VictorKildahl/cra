@@ -291,6 +291,13 @@ extension AppDelegate {
         }
         // commandBarLook=<label>: whether the front window's bar is open and draws dark, and its tint over the material
         // ("#RRGGBB at <alpha>"): an Incognito window's bar is dark whatever View ▸ Appearance says (#1702).
+        // commandBarGlass=<label>[&set=0|1]: whether the bar wears Liquid Glass (Discussion #2011), and its tint over it;
+        // set= turns Settings' switch off or on first.
+        if let label = dict["commandBarGlass"] {
+            if let set = dict["set"] { store.settings.liquidGlassCommandBar = set == "1" }
+            CraLog.note("command bar glass \(label): open=\(main.commandBar.isOpen ? 1 : 0) \(main.commandHost.debugGlass) panel=\(main.commandHost.debugPanel)")
+            return true
+        }
         if let label = dict["commandBarLook"] {
             let dark = main.commandPanel.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             // pixel=: the middle of the bar's own window as the window server has it ("RRGGBBAA"), what a person sees.
@@ -331,6 +338,17 @@ extension AppDelegate {
         }
         if let label = dict["commandBarField"] {
             CraLog.note("command bar field \(label): \(main.commandBar.previewText ?? main.commandBar.query)")
+            return true
+        }
+        // commandBarClose=<label>[&press=1]: whether each command bar's field row ends in the ✕ tile, the browser window's
+        // and each Little Window's ("main", "little", "peek"); press=1 presses the Little Windows' tiles, then "open=0|1".
+        if let label = dict["commandBarClose"] {
+            CraLog.note("command bar close \(label) main: shown=\(main.commandHost?.debugCloseShown == true ? 1 : 0)")
+            for w in littleWindows {
+                let pressed = dict["press"] == "1" && w.commandHost.debugPressClose()
+                CraLog.note("command bar close \(label) \(w.isPeek ? "peek" : "little"): shown=\(w.commandHost.debugCloseShown ? 1 : 0)"
+                            + (dict["press"] == "1" ? " pressed=\(pressed ? 1 : 0) open=\(w.commandBar.isOpen ? 1 : 0)" : ""))
+            }
             return true
         }
         if let label = dict["commandBarRows"] {

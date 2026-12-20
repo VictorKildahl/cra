@@ -38,6 +38,7 @@ final class MCPInput {
     private var observed: MCPInputOutcome?
     private typealias TargetFailure = MCPInputOutcome.TargetFailure
     private var targetFailure: TargetFailure?
+    private var errorCode: MCPError.Code?
     private var dragIntercepted = false
     private var choosersIntercepted = false
     private var mouseDown = false
@@ -116,6 +117,7 @@ final class MCPInput {
                                   "next": "The page opened a JavaScript dialog and waits for it. Answer it with page_dialog."])
             } else {
                 targetFailure = error as? TargetFailure
+                errorCode = (error as? MCPCDP.Failure)?.code
                 let suffix = dispatched ? " Input may be partial; inspect the page before retrying." : " No input was sent."
                 result = MCPProtocol.content(error.localizedDescription + suffix, failed: true)
             }
@@ -810,7 +812,7 @@ final class MCPInput {
         return value
     }
 
-    private func move(editing: Bool, settle: Bool = true, initial: [String: Any]? = nil) async throws {
+    private func move(editing: Bool, settle: Bool = true, retryIfMoved: Bool = false, initial: [String: Any]? = nil) async throws {
         let target: [String: Any]
         if let initial { target = initial } else { target = try await inspect(editing: editing, hit: true) }
         let end = CGPoint(x: target["x"] as? Double ?? 0, y: target["y"] as? Double ?? 0)
@@ -821,15 +823,37 @@ final class MCPInput {
             position = move.point
         }
         guard settle else { return }
-        let current = try await inspect(editing: editing, hit: true)
-        guard abs((current["x"] as? Double ?? -100) - end.x) < 2,
-              abs((current["y"] as? Double ?? -100) - end.y) < 2 else {
-            throw TargetFailure.inspection(.moved, "Target moved during pointer movement. No click was sent.")
+        let clock = ContinuousClock()
+        let startedAt = clock.now
+        var previous = end
+        while true {
+            let current = try await inspect(editing: editing, hit: true)
+            let observed = CGPoint(x: current["x"] as? Double ?? .nan, y: current["y"] as? Double ?? .nan)
+            let elapsed = startedAt.duration(to: clock.now)
+            let elapsedMs = elapsed >= .milliseconds(MCPInputPlan.moveSettleBudgetMs)
+                ? MCPInputPlan.moveSettleBudgetMs
+                : max(0, Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000))
+            switch MCPInputPlan.moveSettleStep(aimedAt: end, previous: previous, observed: observed,
+                                               elapsedMs: elapsedMs, allowRetry: retryIfMoved) {
+            case let .settled(point, realign):
+                if realign {
+                    pointer?.moved(to: point, duration: 0)
+                    dispatched = true
+                    _ = try await call("Input.dispatchMouseEvent", ["type": "mouseMoved", "x": point.x, "y": point.y, "buttons": 0])
+                    position = point
+                }
+                return
+            case let .retry(delayMs):
+                previous = observed
+                try await pause(Double(delayMs) / 1000)
+            case .fail:
+                throw TargetFailure.inspection(.moved, "Target moved during pointer movement. No click was sent.")
+            }
         }
     }
 
     private func click(editing: Bool, initial: [String: Any]? = nil) async throws {
-        try await move(editing: editing, initial: initial)
+        try await move(editing: editing, retryIfMoved: true, initial: initial)
         try await pressMouse(at: position) { [self] in
             // The press can run page code. Never release over a newly substituted target. A field
             // the page replaced on focus is released where it was (followReplacement() then checks).
@@ -1449,7 +1473,11 @@ final class MCPInput {
 
     /// Add the outcome after the server has appended changes or a fresh ref.
     func reportingOutcome(in result: [String: Any]) -> [String: Any] {
-        MCPInputOutcome.adding(to: result, dispatched: dispatched, observed: observed, target: targetFailure)
+        let reported = MCPInputOutcome.adding(to: result, dispatched: dispatched, observed: observed, target: targetFailure)
+        if let errorCode, (errorCode == .timedOut || errorCode == .tabBusy), reported["isError"] as? Bool == true {
+            return MCPError.adding(to: reported, code: errorCode, overwrite: true)
+        }
+        return reported
     }
 
     private func content(_ value: [String: Any]) -> [String: Any] {

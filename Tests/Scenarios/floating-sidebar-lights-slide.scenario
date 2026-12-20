@@ -1,0 +1,33 @@
+# The floating sidebar drawn in the window (CRA_FLAGS=sidebar=window): the window's own lights stand in its top row, and
+# ride its slide out and in as the panel's did. They stood at their spot over the page before the sidebar got there,
+# and went as soon as it started back. On either side (#464).
+# "lights off its top row by N pt" is the most the close button, while it showed, was off its place in the sliding row.
+env CRA_FLAGS=sidebar=window
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=lights
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+expect-log floating sidebar slide out: lights off its top row by [01] pt over [1-9][0-9]* frames
+cra://debug?floatingSidebar=release
+cra://debug?floatingSidebar=0
+wait 1
+expect-log floating sidebar slide in: lights off its top row by [01] pt over [1-9][0-9]* frames
+cra://debug?windowState=in
+expect-log window state in: main0 .* lightsHidden=1 lights=hidden,hidden,hidden .* lightsIn=-987,
+
+cra://debug?sidebarSide=right
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?windowState=right
+expect-log window lights right: main0 floatLights=1\.0\+,1\.0\+,1\.0\+@20,24 windowLightsFromSidebar=20,24/.* lightsHover=on$
+cra://debug?floatingSidebar=release
+cra://debug?floatingSidebar=0
+wait 1
+reject-log floating sidebar slide (out|in): lights off its top row by ([2-9]|[1-9][0-9]+) pt

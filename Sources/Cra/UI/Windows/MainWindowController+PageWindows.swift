@@ -24,7 +24,8 @@ extension MainWindowController {
             ask.isHidden = true
             find.contentView!.addSubview(ask)
             findPanel = find
-            if overlay.findVisible { window.addChildWindow(find, ordered: .above) }
+            find.draw(in: window)
+            if overlay.findVisible { find.attach(to: window) }
             return
         }
         func clearPanel() -> NSPanel {
@@ -99,7 +100,8 @@ extension MainWindowController {
         }
     }
 
-    /// Overlay panel above the page windows (and the floating sidebar), the find bar above it.
+    /// Overlay panel above the page windows (and the floating sidebar), the find bar above it; the agent's glow and cursor
+    /// under the floating sidebar.
     func raiseOverlayPanels() {
         guard let window else { return }
         // Not while the window is on a Space not in front: ordering a child there takes macOS to that Space (#1774), nor
@@ -109,16 +111,20 @@ extension MainWindowController {
         if overlayRaiseWaits { return }
         var panels: [NSPanel?] = [overlayPanel]
         if let ringPanel, ringPanel.parent != nil { panels.insert(ringPanel, at: 0) }
-        if overlay.findVisible { panels.append(findPanel) }
+        if overlay.findVisible, findPanel?.inWindowHost == nil { panels.append(findPanel) }
         // A Peek (and its dimming) stays above everything else in the window but the hidden sidebar
         // slid out at the edge: that one is the sidebar, whose rows stay in reach of a Peek (#242, #295).
         // The command bar ⌘T opened from a Peek stays above the Peek (#379).
-        let bar: [NSWindow] = commandBar.isOpen && commandPanel.parent === window ? [commandPanel] : []
+        let bar: [NSWindow] = commandBar.isOpen && commandPanel.parent === window && !commandPanel.hosted ? [commandPanel] : []
         // During a Space or Library handoff a new page can be ordered front before the editor
         // has finished shrinking. Keep the editor over that page, including its noninteractive tail.
         let editors = window.childWindows?.compactMap { $0 as? StyleEditorPanel }.filter(\.isVisible) ?? []
-        let wanted = panels.compactMap { $0 } + peeks.flatMap(\.peekWindows) + (floatingSidebar?.attachedPanels ?? []) + editors
-            + AgentGlow.panels(over: window) + AgentCursor.panels(over: window) + AgentPill.panels(over: window) + ChromiumDialogs.dialogs(over: window) + PermissionPopover.panels(over: window) + bar
+        // An overlay drawn in the window (#1927) has no window to order. The agent's glow and cursor mark the page, so
+        // the hidden sidebar slid out over the page stays above them, as in Arc and Dia (#1719: the glow drew over it).
+        let wanted = panels.compactMap { $0 }.filter { ($0 as? InWindowPanel)?.hosted != true } + peeks.flatMap(\.peekWindows)
+            + AgentGlow.panels(over: window) + AgentCursor.panels(over: window)
+            + (floatingSidebar?.attachedPanels ?? []) + editors
+            + AgentPill.panels(over: window) + ChromiumDialogs.dialogs(over: window) + PermissionPopover.panels(over: window) + bar
         // Already the last children, in order, and showing: re-adding each one rebuilt the
         // window's ordering group, a window server round trip, on every tab switch.
         let children = window.childWindows ?? []
@@ -464,19 +470,41 @@ extension MainWindowController {
         let panel = sidePanel.isShowing ? sidePanel.embeddedViews : []
         // The engine's DevTools docked in a card (EmbeddedDevTools) keep the keys too: clicked into, they have them.
         let devTools = shell.paneCards.compactMap { EmbeddedDevTools.holder(in: $0.webArea) }
-        if !(focused + panel + devTools).contains(where: { responder.isDescendant(of: $0) }) { window.makeFirstResponder(nil) }
+        // A Peek drawn in this window keeps the keys its card has (PeekInWindow.swift).
+        let peeked: [NSView] = peeks.filter { !$0.isParked }.compactMap { ($0.window as? LittleWindow)?.host }
+        if !(focused + panel + devTools + peeked).contains(where: { responder.isDescendant(of: $0) }) { window.makeFirstResponder(nil) }
     }
 
     /// One of Cra's own text fields in this window has the keys (the field editor is an NSText; a
     /// page's view is not): a tab's rename in the sidebar, the address being edited in place.
-    var ownFieldHasKeys: Bool { window?.firstResponder is NSText }
+    /// Not the find bar drawn in this window (FindBarPanel.draw): as from its panel, switching tabs gives the page the keys.
+    var ownFieldHasKeys: Bool { window?.firstResponder is NSText && !findBarHasKeysHere }
+
+    /// The find bar, drawn in this window, has its keys.
+    private var findBarHasKeysHere: Bool { findPanel.map { $0.inWindowHost != nil && $0.holdsFirstResponder } ?? false }
+
+    /// A Peek drawn in this window parks or goes: the keys its card has go to the tab's page, which kept them while the Peek
+    /// was a window of its own (PeekInWindow.swift).
+    func takeKeysBack(from host: NSView?) {
+        guard let host, let window, let view = window.firstResponder as? NSView, view.isDescendant(of: host) else { return }
+        takeKeysBack()
+    }
+
+    func takeKeysBack() {
+        guard let window else { return }
+        let page = browsers.visibleRuntime?.pageViews.last.flatMap { $0.window === window ? EmbeddedPages.renderView(in: $0) : nil }
+        window.makeFirstResponder(page)
+    }
 
     private func focusEmbeddedPage(_ id: UUID) {
         guard let window, let rt = browsers.runtime(for: id), let view = rt.pageViews.last, view.window === window else { return }
         embedFocusTab = nil
+        // Nor from a Peek drawn in this window, as from its own window below.
+        if NSApp.keyWindow === window, peeks.contains(where: \.hasKeysInWindow), PeekInWindowHost.around(window.firstResponder as? NSView) != nil { return }
         // Embedded later than the switch: a field typed into since keeps the keys (#424).
         if ownFieldHasKeys { return }
-        // Never from a panel that has the keys (the command bar filling a split pane, the find bar).
+        // Never from a panel that has the keys (the command bar filling a split pane, the find bar), in this window or not.
+        if findBarHasKeysHere { return }
         if let key = NSApp.keyWindow, key !== window, !EmbeddedPages.isHost(key), key.parent === window { return }
         window.makeKey()
         if let render = EmbeddedPages.renderView(in: view) { window.makeFirstResponder(render) }
@@ -487,6 +515,8 @@ extension MainWindowController {
     /// context-menu press (`PageContextMenuActivation`, #1979).
     func activatePageForContextMenu(_ event: NSEvent) {
         guard PageContextMenuFocus.isContextMenuEvent(event), let window else { return }
+        // A Peek drawn in this window gets the press here, as one in a window of its own does (LittleWindow.sendEvent).
+        if let peek = peeks.first(where: { $0.inWindowTakes(event) }) { peek.activatePageForContextMenu(event); return }
         // Never steal keys from a panel hanging from this window (the command bar, the find bar, a Peek).
         if let key = NSApp.keyWindow, key !== window, !EmbeddedPages.isHost(key), key.parent === window { return }
         let pages = browsers.visibleTabIDs.compactMap { id in
@@ -589,7 +619,7 @@ extension MainWindowController {
             }
             overlayPanel?.animator().setFrame(overlayPanelFrame(page: window.convertToScreen(linkPreviewPage(frames: frames, focusPage: focusPage))),
                                               display: true)
-            findPanel?.animator().setFrame(findPanelFrame(page: window.convertToScreen(focusPage)), display: true)
+            findPanel?.slide(to: findPanelFrame(page: window.convertToScreen(focusPage)))
         }
     }
 
@@ -797,7 +827,8 @@ extension MainWindowController {
             CraLog.note("sidebar control materials \(label): glass tiles=\(count)/\(tiles.count) supported=\(SidebarControlGlass.isSupported) rims=\(rims)")
         } else if let part = row {
             let row = debugTabRow(part)
-            CraLog.note("sidebar control materials \(label): tab=\(material(row)) \(row?.debugDrawnLook ?? "missing") supported=\(SidebarControlGlass.isSupported)")
+            CraLog.note("sidebar control materials \(label): tab=\(material(row)) \(row?.debugDrawnLook ?? "missing") supported=\(SidebarControlGlass.isSupported)"
+                        + " developer=\(row?.debugDeveloperRing ?? "missing")")
         } else {
             let favorite = ViewSnapshot.find("FavoriteTileView", in: sidebarWindow)
             let address = ViewSnapshot.find("SidebarURLPill", in: sidebarWindow)
@@ -885,7 +916,7 @@ extension MainWindowController {
     func rowContainerReadout(_ label: String, row part: String, move: String?) -> String {
         func matches(_ id: UUID) -> Bool { (browsers.runtime(for: id)?.browser.currentURL ?? store.item(id)?.tab?.url ?? "").contains(part) }
         if let move, let id = store.allTabs().map(\.id).first(where: matches) {
-            let offered = store.containersForMenu
+            let offered = store.containersForMenu(item: id)
             store.moveTabs([id], to: offered.first { $0.name == move }, offered: offered)
             refresh()
         }
@@ -1353,8 +1384,14 @@ extension MainWindowController {
     /// Whether the hidden sidebar, slid out over the page, is in front of the shown Peek's windows
     /// (#295): "above", "below", or "none" while it isn't out. Read from the window server's order.
     private func floatingSidebarOverPeek() -> String {
-        // Drawn in the browser window (FloatingSidebarController.inWindow), it is under the Peek's own windows.
-        if FloatingSidebarController.inWindow { return floatingSidebar?.isShown == true ? "below" : "none" }
+        // Both drawn in the browser window (FloatingSidebarController.inWindow, PeekInWindow.swift).
+        if FloatingSidebarController.inWindow {
+            guard floatingSidebar?.isShown == true, let root = window?.contentView else { return "none" }
+            let hosts = root.subviews.enumerated().map { (place: $0.offset, z: $0.element.layer?.zPosition ?? 0, view: $0.element) }
+            guard let sidebar = hosts.last(where: { $0.view is FloatingSidebarInWindowHost }) else { return "none" }
+            // Drawn by zPosition, clicked by order: both.
+            return hosts.filter { $0.view is PeekInWindowHost }.allSatisfy { $0.place < sidebar.place && $0.z < sidebar.z } ? "above" : "below"
+        }
         guard let sidebar = floatingSidebar?.attachedPanels.last, sidebar.isVisible else { return "none" }
         // The card's page is a Chromium window of its own, a child of the card's.
         let peekWindows = peeks.flatMap { $0.peekWindows + ($0.peekWindows.isEmpty ? [] : [$0.browser?.hostWindow].compactMap { $0 }) }
@@ -1513,8 +1550,10 @@ extension MainWindowController {
         applyPeekVeil(animated: false)
     }
 
-    /// cra://debug?peekShown: the page behind a Peek as it is set now (the peek-backdrop scenario): its fade, and how far
-    /// the card and its ground sit in at the sides and at the top and bottom ("inset=9.0,9.0", #1826).
+    /// cra://debug?peekShown: the page behind a Peek as it is set now (the peek-backdrop scenario): its fade, how far
+    /// the card sits in at the sides and at the top and bottom ("inset=9.0,9.0", #1826), and the holes the window's
+    /// blur has under its cards (ShellView.refreshBackdropCutout): none while the page is faded, so it fades over the
+    /// window's own backdrop.
     func peekBackdropShown() -> String {
         func inset(_ v: NSView?) -> String {
             let i = v?.layer.map(PeekTransition.inset(of:)) ?? .zero
@@ -1523,9 +1562,8 @@ extension MainWindowController {
         let content = shell.contentContainer
         // Pages in their own windows (DevTools docked, or CRA_EMBED_PAGES=0); embedded ones go with the content.
         let pages = browsers.runtimes.values.compactMap(\.hostWindow).filter { $0.parent === window && !EmbeddedPages.isHost($0) }
-        let ground = shell.peekGroundInset.map { String(format: "%.1f,%.1f", $0.width, $0.height) } ?? "none"
-        return String(format: "veiled=%d alpha=%.2f inset=%@ ground=%@ windows=%@", peekVeil.isOn ? 1 : 0, content.alphaValue, inset(content),
-                      ground, pages.map { String(format: "%.2f@", $0.alphaValue) + inset($0.contentView) }.joined(separator: ","))
+        return String(format: "veiled=%d alpha=%.2f inset=%@ holes=%d windows=%@", peekVeil.isOn ? 1 : 0, content.alphaValue, inset(content),
+                      shell.backdropHoles.count, pages.map { String(format: "%.2f@", $0.alphaValue) + inset($0.contentView) }.joined(separator: ","))
     }
 
     /// Expand from a Peek (#1827): the page, now the tab's, swells a little in its card and settles, Arc's slight
@@ -1551,18 +1589,23 @@ extension MainWindowController {
         }
     }
 
-    /// The page behind, its card's ground and any page windows to the Peek's look: on Arc's springs (`animated`), else
-    /// at once (a Peek parked or ended, the window resized: the inset holds at 9 pt whatever the size).
+    /// The page behind and any page windows to the Peek's look: on Arc's springs (`animated`), else at once (a Peek
+    /// parked or ended, the window resized: the inset holds at 9 pt whatever the size).
+    ///
+    /// The page fades over the window's own backdrop, the theme as the sidebar shows it, as in Arc 1.178.2: a Peek over
+    /// a black and white page in a yellow space showed 8A8166 and D4D4B5, 30 % of the page over C5B892, the window's
+    /// tan around the card (C8B28D). Cra laid an opaque fill of the theme's first colour under it, which is that colour
+    /// at full strength (a bright yellow there, where the sidebar shows tan or, in dark mode, olive grey).
     func applyPeekVeil(animated: Bool) {
         let look = PeekLayout.backdrop(veiled: peekVeil.isOn, edgeToEdge: shell.fillsWindow)
         let spring = animated ? PeekLayout.backdropSpring(veiled: peekVeil.isOn) : nil
         let content = shell.contentContainer
         let scale = look.scale(of: content.bounds.size)
-        let ground = sidebarUI.shownPalette(of: focusedSpace).gradientColors.first ?? .gray
-        shell.setPeekGround(peekVeil.isOn ? NSColor(ground) : nil, scale: scale, spring: spring)
         let center = CGPoint(x: content.bounds.midX, y: content.bounds.midY)
         PeekTransition.scaleBackdrop(content, around: center, to: scale, spring: spring)
         PeekTransition.fadeBackdrop(content, to: look.alpha, spring: spring)
+        // The blur skips the cards' opaque fills (#1402); faded, they show what is under them, so it covers them again.
+        shell.refreshBackdropCutout()
         // Not a window drawing for releaseHiddenFrames: a child below this one, it stays transparent.
         let pages = browsers.runtimes.filter { !releasingFrames.contains($0.key) }.values.compactMap(\.hostWindow).filter { $0.parent === window }
         if let window {
@@ -1593,6 +1636,12 @@ extension MainWindowController {
     }
 
     var peeks: [LittleWindowController] { app.littleWindows.filter { $0.peekParent === self } }
+
+    /// Whether a Peek, a window of its own, is over this window now (#1927: the overlays opened meanwhile are windows too).
+    /// A Peek drawn in the window (PeekInWindowHost, #2137) is under the overlays drawn there, which stay drawn.
+    var peekOver: Bool {
+        peeks.contains { !$0.isParked && $0.window?.isVisible == true && ($0.window as? LittleWindow)?.host == nil }
+    }
 
     /// The Peek on screen over this window: not waiting behind another tab, not on its way out.
     private var frontPeek: LittleWindowController? {

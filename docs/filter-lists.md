@@ -48,6 +48,10 @@ YouTube requires Trusted Types, so a page there refuses a script's text written 
 
 Lists' `!#if env_chromium` blocks are read; blocks for uBlock Origin itself, AdGuard or Safari are not. Pausing a site stops its scriptlets and procedural hiding as well, from the page's next load. Pages that are already open run new or changed rules from their next load.
 
+## Pop-ups
+
+Some pages open an ad in a new tab when you click anywhere on them. Chromium's pop-up blocker lets that tab through, because a click asked for it. Lists stop these with `$popup` rules, such as `||popads.example^$popup` (EasyList has about 2,800). When a page asks for a new tab, Cra checks its address against the `$popup` rules of the lists that are on and My filters, and doesn't open the tab when one matches, as uBlock Origin closes it. A rule's `domain=` and third-party options are read against the page that asked, `@@` exceptions and `$important` work as for network rules, and a rule with an option Cra doesn't know is left out whole. Rules without `$popup` don't stop tabs, as in uBlock Origin. Cra checks these rules itself, so Chromium's limit of 30,000 rules doesn't apply to them. Pausing a site lets its pop-ups through. Standard's lists have no `$popup` rules: they come with Strict (EasyList), or in My filters. A pop-up that opens on one address and then redirects to the ad isn't stopped yet.
+
 ## Pages in Safari's engine
 
 Pages that open in WebKit (the protected-media services, and sites switched to Safari's engine) block with the same lists. Their network rules go to WebKit as content-blocker lists, which WebKit compiles once per change and keeps between launches. WebKit has no 30,000-rule limit, so these pages get the whole selection; a selection over 70,000 rules is split into several lists. Scriptlets, element hiding and procedural hiding run there as on Chromium pages, and **Ad Blocking** in the site menu pauses a WebKit page's site too. Redirect rules don't apply in WebKit. [Details](protected-media.md#ad-blocking)

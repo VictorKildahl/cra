@@ -1,0 +1,17 @@
+# "Edit the address in place" on the toolbar: a click on Arc's centred address used to throw the field to the bar's left
+# end, so the text you clicked jumped several hundred points. Now the edit widens the address about the bar's middle to
+# show the whole URL: centred at rest, still centred while edited, and wider than the host. The rule is
+# ToolbarAddressPlacementTests (PR #2105 by remixtedi).
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "editAddressInPlace": true}
+wait 2
+cra://open?url=${PAGE}?n=a-longer-query
+wait 3
+cra://debug?toolbarAddressEdit=centre
+expect-log toolbar address centre: centre 0 of [0-9]+$
+cra://debug?toolbarAddressEdit=click
+expect-log toolbar address click: editing http://127\.0\.0\.1:[0-9]+/page\.html\?n=a-longer-query, wide, command bar closed
+cra://debug?toolbarAddressEdit=centre
+expect-log toolbar address centre: centre 0 of [0-9]+$
+cra://debug?toolbarAddressEdit=escape:x

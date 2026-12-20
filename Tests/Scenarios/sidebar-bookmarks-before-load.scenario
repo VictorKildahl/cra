@@ -1,0 +1,18 @@
+# The sidebar's tree reaching a profile before its bookmarks have loaded (crash-sidebar-bookmarks-before-load, 19 Dec
+# 2026: engine -4 crashed Cra at launch on GitHub's macOS runners, CHECK in PermanentFolderOrderingTracker::GetIndexOf
+# from BookmarkMergedSurfaceService::BookmarkNodeAdded). Work is a profile of its own, loaded when its first page opens,
+# after its tree came: the mirror waits for its bookmarks and adds its folders once the model has told every observer
+# it loaded, never from inside that notice. Added inside it, an observer told after the mirror (Chrome's merged
+# bookmarks service, started late on a slow Mac) saw folders in a model it hadn't seen load.
+# promise: crash-sidebar-bookmarks-before-load
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+profile ${FIXTURES}/TwoProfiles
+wait 2
+cra://open?url=chrome://bookmarks&space=A0000000-0000-0000-0000-000000000002
+expect-log sidebar bookmarks wait for Profile B0000000-0000-0000-0000-000000000001 to load
+expect-log sidebar bookmarks loaded for Profile B0000000-0000-0000-0000-000000000001$
+reject-log sidebar bookmarks loaded for .*inside its load notice
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"chrome.bookmarks.getSubTree('1').then(([b])=>'work bar '+b.children.map(c=>c.title).join(' / '))","awaitPromise":true}
+expect-log "value":"work bar \S+ Work"

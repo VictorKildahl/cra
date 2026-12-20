@@ -169,6 +169,33 @@ struct MCPBatchTests {
         }
         #expect(bad["isError"] as? Bool == true)
         #expect(try statuses(bad) == ["failed", "not_run"])
+        let badSC = try #require(bad["structuredContent"] as? [String: Any])
+        #expect((badSC["error"] as? [String: String]) == ["code": "invalid_argument"])
+    }
+
+    @Test func errorCodesPropagateFromDisabledInvalidAndFailingSteps() async throws {
+        let disabled = await MCPBatch.run([["tool": "page_evaluate"]], on: UUID(), disabledTools: { ["page_evaluate"] },
+                                          canContinue: { true }) { _, _ in
+            Issue.record("Disabled step ran")
+            return [:]
+        }
+        let disabledSC = try #require(disabled["structuredContent"] as? [String: Any])
+        #expect((disabledSC["error"] as? [String: String]) == ["code": "tool_disabled", "setting": "allowsScripts"])
+
+        let otherTab = await MCPBatch.run([["tool": "page_read", "arguments": ["tabId": UUID().uuidString]]],
+                                          on: UUID(), disabledTools: { [] }, canContinue: { true }) { _, _ in
+            Issue.record("Cross-tab step ran")
+            return [:]
+        }
+        let otherSC = try #require(otherTab["structuredContent"] as? [String: Any])
+        #expect((otherSC["error"] as? [String: String]) == ["code": "invalid_argument"])
+
+        let stepErr = await MCPBatch.run([["tool": "page_wait"], ["tool": "page_read"]],
+                                         on: UUID(), disabledTools: { [] }, canContinue: { true }) { _, _ in
+            MCPError.content("Timed out", code: .timedOut)
+        }
+        let stepSC = try #require(stepErr["structuredContent"] as? [String: Any])
+        #expect((stepSC["error"] as? [String: String]) == ["code": "timed_out"])
     }
 
     private func statuses(_ result: [String: Any]) throws -> [String] {

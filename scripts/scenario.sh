@@ -103,6 +103,7 @@
 #   click new-tab-row           a real click the same way on the middle of the sidebar's New Tab row, in the floating sidebar too
 #   click today-clear [move]   a real click the same way on the shown space's Clear above Today (it shows while the
 #                               pointer is in the sidebar); with `move`, on the New Tab row too, the pointer only moves there (#1748)
+#   click space-name [move]    a real click the same way on the middle of the focused space's name, its header (#2116)
 #   click pane <n>              a real click the same way on the middle of the n-th split pane's page, from 1 (#1226)
 #   click pip                   a real click the same way on the Picture in Picture window, clear of its buttons (#1411)
 #   click pip-edge inside|outside  the pointer moved for real onto the PiP window's bottom edge zone, or out to Cra's window's middle (#1883)
@@ -128,6 +129,11 @@
 #                               framework's versioned folder has lost its ICU data, as when Cra.app is replaced under
 #                               a helper that is starting (crash-helper-app-replaced); fails unless it exits in 10 s
 #                               without a signal. The scenario runs its own copy of the app, as replace-app does
+#   app-framework-gone          starts a second Cra from the scenario's copy (a data folder of its own) while the
+#                               engine's versioned folder has lost its ICU data, as when Cra.app is replaced under a Cra
+#                               that is starting (crash-app-replaced-at-launch), and puts the file back 3 s later; fails
+#                               unless that Cra ends without a signal and a new one from the same bundle reads commands.
+#                               The scenario runs its own copy of the app, as replace-app does
 #   replace-app [chrome]        Cra.app replaced while Cra runs, as `brew upgrade --greedy` does: a scenario with this
 #                               line runs its own copy of the app (an APFS clone in its output folder), which goes,
 #                               and a copy of it one version on takes its place; with `chrome`, that copy's engine
@@ -352,9 +358,10 @@ fi
 
 OUT="$ROOT/build/scenarios/$NAME${CRA_FLAGS:+-${CRA_FLAGS//[^a-z]/}}"
 rm -rf "$OUT" && mkdir -p "$OUT"
-# replace-app replaces the app it runs and info-plist-unreadable and helper-framework-gone change it, so that is a copy
+# replace-app replaces the app it runs and info-plist-unreadable, helper-framework-gone and app-framework-gone change
+# it, so that is a copy
 # of the build.
-if grep -qE '^(replace-app|info-plist-unreadable|helper-framework-gone)' "$FILE"; then
+if grep -qE '^(replace-app|info-plist-unreadable|helper-framework-gone|app-framework-gone)' "$FILE"; then
   if ! mkdir -p "$OUT/app" || ! cp -c -R "$APP" "$OUT/app/Cra.app"; then
     echo "No copy of $APP"; exit 2
   fi
@@ -925,6 +932,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         sidebar-sliders) ask="sidebarSliders=point"; mark="sidebar sliders point:" ;;
         new-tab-row) ask="newTabRowPoint=1"; mark="new tab row point:" ;;
         today-clear) ask="todayClearPoint=1"; mark="today clear point:" ;;
+        space-name) ask="spaceNamePoint=1"; mark="space name point:" ;;
         pane) ask="paneMiddle=${3:-}"; mark="pane middle point:" ;;
         row) ask="rowPoint=${3:-}"; mark="row point:" ;;
         pip) ask="pipPoint=1"; mark="pip point:" ;;
@@ -935,7 +943,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         *) problem "click: unknown target ${2:-}"; continue ;;
       esac
       count=1; [ "${3:-}" = "double" ] && count=2
-      case "${2:-}" in row|member-card) [ "${4:-}" = "move" ] && count=0 ;; page-top|screen-top|new-tab-row|today-clear) [ "${3:-}" = "move" ] && count=0 ;; pip-edge) count=0 ;; esac
+      case "${2:-}" in row|member-card) [ "${4:-}" = "move" ] && count=0 ;; page-top|screen-top|new-tab-row|today-clear|space-name) [ "${3:-}" = "move" ] && count=0 ;; pip-edge) count=0 ;; esac
       helper click click-build.log "$ROOT/scripts/hid-click/click.m" clang -fobjc-arc -framework AppKit
       [ -x "$OUT/click" ] || { problem "the click helper did not build (click-build.log)"; continue; }
       seen=$(cat "$DATA"/cra*.log 2>/dev/null | grep -c "$mark")
@@ -1062,6 +1070,40 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         if [ "$hs" -lt 0 ]; then problem "$helper with its framework gone still runs after 10 s"
         elif [ "$hs" -gt 128 ]; then problem "$helper with its framework gone ended on signal $((hs - 128))"
         fi
+      fi ;;
+    app-framework-gone)
+      icu="$APP/Contents/Frameworks/Cra Framework.framework/Versions/Current/Resources/icudtl.dat"
+      second="$DATA/second"; mkdir -p "$second"; : > "$OUT/second-commands"
+      if [ ! -f "$icu" ]; then problem "no ICU data in the engine"
+      else
+        mv "$icu" "$icu.gone"
+        CRA_DATA_DIR="$second" CRA_COMMAND_FILE="$OUT/second-commands" CRA_TEST_BACKGROUND=1 \
+          "$EXE" -ApplePersistenceIgnoreState YES >"$OUT/app-framework-gone.log" 2>&1 & ap=$!
+        PIDS+=("$ap")
+        sleep 3
+        mv "$icu.gone" "$icu"
+        for _ in $(seq 1 100); do kill -0 "$ap" 2>/dev/null || break; sleep 0.2; done
+        if kill -0 "$ap" 2>/dev/null; then as=-1; else wait "$ap"; as=$?; fi
+        echo "  Cra starting with its framework gone: exit $as"
+        if [ "$as" -lt 0 ]; then problem "Cra starting with its framework gone still runs 20 s after the files came back"
+        elif [ "$as" -gt 128 ]; then problem "Cra starting with its framework gone ended on signal $((as - 128))"
+        else
+          np=""
+          for _ in $(seq 1 150); do
+            np=$(grep -ho 'starts, pid [0-9]*' "$second"/cra*.log 2>/dev/null | awk '{print $3}' | grep -vx "$ap" | tail -1)
+            [ -n "$np" ] && grep -q "pid $np reads commands" "$second"/cra*.log 2>/dev/null && break
+            sleep 0.2
+          done
+          if [ -z "$np" ] || ! grep -q "pid $np reads commands" "$second"/cra*.log 2>/dev/null; then
+            problem "no new Cra read commands after its framework came back"
+          else
+            PIDS+=("$np"); echo "  reopened: pid $np"
+            printf '%s\n' "cra://debug?quit=1" >> "$OUT/second-commands"
+            for _ in $(seq 1 400); do kill -0 "$np" 2>/dev/null || break; sleep 0.05; done
+            kill -0 "$np" 2>/dev/null && problem "the reopened Cra did not quit within 20 s"
+          fi
+        fi
+        for f in "$second"/cra*.log; do [ -f "$f" ] && cp "$f" "$OUT/second-$(basename "$f")"; done
       fi ;;
     replace-app)
       next="$OUT/app-next/Cra.app"

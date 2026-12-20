@@ -287,6 +287,14 @@ extension AppDelegate {
             }
             return true
         }
+        // sidebarBookmarks=<label>: the Default profile's bookmarks bar as chrome://bookmarks lists it, a line a bookmark
+        // joined by " | ", a "*" after each that is the sidebar's (SidebarBookmarksMirror).
+        if let label = dict["sidebarBookmarks"] {
+            let outline = CraEngineRuntime.responds(to: #selector(CraEngineRuntime.sidebarBookmarksOutline(forProfile:)))
+                ? CraEngineRuntime.sidebarBookmarksOutline(forProfile: nil) : nil
+            CraLog.note("sidebar bookmarks \(label): \(outline.map { $0.isEmpty ? "empty" : $0.replacingOccurrences(of: "\n", with: " | ") } ?? "not loaded")")
+            return true
+        }
         if let history = dict["mcpHistory"] { MCPServer.shared.allowsHistory = history == "on"; return true }
         // mcpProfile=on|off&profile=all|default|<profile id>: Settings ▸ AI ▸ Agents ▸ Profiles agents can access (#1183).
         if let on = dict["mcpProfile"], let profile = dict["profile"] {
@@ -346,8 +354,12 @@ extension AppDelegate {
             return true
         }
         // mcpGlow=<label>: the front window's glow, "mcp glow <label>: shown fits=1" over the agent's page, "fading"
-        // while a fade-out is still on screen, or "none".
-        if let label = dict["mcpGlow"] { CraLog.note("mcp glow \(label): \(main.agentGlowState)"); return true }
+        // while a fade-out is still on screen, or "none"; " sidebar=below|above" while the hidden sidebar is slid out (#1719).
+        // &glowCorners=1 adds the glow's corners and the window's (agentGlowCornersReadout, #1719).
+        if let label = dict["mcpGlow"] {
+            CraLog.note("mcp glow \(label): \(main.agentGlowState)\(dict["glowCorners"] != nil ? main.agentGlowCornersReadout : "")")
+            return true
+        }
         // mcpStop=1: the latest pill's Stop (that agent disconnects, MCP stays on).
         if dict["mcpStop"] != nil { MCPServer.shared.stopLatestPill(); return true }
         // mcpForget=<name|id>: Settings ▸ AI ▸ Agents ▸ Forget on a remembered agent.
@@ -409,6 +421,17 @@ extension AppDelegate {
         // Advanced ▸ Reset Translated-site Prompts and the translate choices it forgets, in every profile.
         if let t = dict["translatePrompts"] {
             TranslatedSitePrompts.debug(t, profile: dict["profile"], label: dict["label"] ?? t, store: store)
+            return true
+        }
+        // settingsTabLook=27|26|system: Settings' tabs drawn as on that macOS (SettingsTabBarLook, #2158); =state&label=<l>
+        // logs the look and what the chosen tab drew ("settings tab look <l>: …, drawn glass|outlined").
+        if let v = dict["settingsTabLook"] {
+            let setting = SettingsTabLookSetting.shared
+            if v == "state" {
+                CraLog.note("settings tab look \(dict["label"] ?? "-"): \(setting.look.readout), drawn \(setting.drawn)")
+            } else {
+                setting.forcedMajor = Int(v)
+            }
             return true
         }
         // settingsPane=max: Settings opened on that tab (the old pane names open the tab that holds them).
@@ -855,7 +878,7 @@ extension AppDelegate {
             let w = switch dict["target"] {
             case "import": main.debugImportWindow
             case "settings": settingsWindow
-            case "find": main.findPanel
+            case "find": main.debugFindPanel
             default: main.window
             }
             CraLog.note("window picture: \(WindowPicture.write(w, to: out))")

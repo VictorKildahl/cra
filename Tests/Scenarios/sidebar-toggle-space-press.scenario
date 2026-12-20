@@ -1,0 +1,14 @@
+# promise: #1750
+# The Space and sidebar toggle shrink their glyph and background together while held.
+budget rss=900 stalls50=30
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false}
+cra://debug?buttonPress=space
+expect-log button scale space held: 0\.93$
+expect-log button press space held: fill=0\.93 nudge=\+0\.0$
+expect-log button scale space let go: 1\.00$
+expect-log button press space let go: fill=1\.00 nudge=\+0\.0$
+cra://debug?buttonPress=toggle
+expect-log button scale toggle held: 0\.93$
+expect-log button press toggle held: fill=0\.93 nudge=\+0\.0$
+expect-log button scale toggle let go: 1\.00$
+expect-log button press toggle let go: fill=1\.00 nudge=\+0\.0$

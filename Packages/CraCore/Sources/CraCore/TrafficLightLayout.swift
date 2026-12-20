@@ -87,6 +87,13 @@ public enum TrafficLightLayout {
         sidebarX - dockedX
     }
 
+    /// How far across the window's buttons go from their docked spot for a floating sidebar drawn in the window, whose top
+    /// row they stand in: as far as it rests from where it docks, on either side (#464). `retreat` is how far it has
+    /// backed out by its own edge for the Library coming in, which takes them with it.
+    public static func floatingShift(sidebarX: Double, dockedX: Double, retreat: Double, side: SidebarSide) -> Double {
+        sidebarX - dockedX + (side == .right ? retreat : -retreat)
+    }
+
     /// What the floating sidebar's panel is to full screen. In a window it is full-screen capable, which is what gives
     /// its green button the full-screen arrows (#1107). Over a window in full screen it only rides along with it:
     /// full-screen capable there, it left the window unable to leave full screen once the sidebar had been out

@@ -1,6 +1,6 @@
 # Arc's "+" past the last space (Arc 1.173.1's EdgeFeedbackView): a swipe left on the last space
 # overscrolls the tab list, 15 pt of that brings a disc and a soft bulge out at the sidebar's right
-# edge on a spring, 22.5 pt fills the disc's ring, and a lift with the ring full for a tenth of a
+# edge, 22.5 pt fills the disc's ring, and a lift with the ring full for a tenth of a
 # second opens Arc's Create a Space page. Less, or another space, and nothing happens. Cra only rubber-banded.
 budget rss=700 stalls50=10
 seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
@@ -21,10 +21,17 @@ reject-log new space pull: lifted
 cra://debug?newSpacePull=7.5
 expect-log new space plus: 7\.5 pt out, column=7\.5 shown=0\.50 disc=63\.5 ring=0\.33 activated=0 bulge=36\.0,164\.0 hidden=0
 cra://debug?newSpacePull=15
-expect-log new space plus: 15\.0 pt out, column=15\.0 shown=1\.00 disc=40\.0 ring=0\.67 activated=0 bulge=0\.0,164\.0 hidden=0
+expect-log new space plus: 15\.0 pt out, column=15\.0 shown=1\.00 disc=40\.0 ring=0\.67 activated=0 bulge=0\.0,164\.0 hidden=0 ringWidth=2\.5
 cra://debug?newSpacePull=lift
 expect-log new space pull: lifted 15\.0 pt out, nothing
+# The return starts with the same ring. The pager's displayed offset empties it as the list slides back.
+expect-log new space plus on lift: shown=1\.00 disc=40\.0 ring=0\.67 activated=0 .* hidden=0
 reject-log space creation opens
+# Crossing the threshold fills the disc inward. Pulling back restores the thin progress stroke.
+cra://debug?newSpacePull=22.5
+expect-log new space plus: .* activated=1 .* ringWidth=27\.5 ringOpacity=1\.0
+cra://debug?newSpacePull=21
+expect-log new space plus: .* activated=0 .* ringWidth=2\.5
 # The ring full, held, then let go.
 cra://debug?newSpacePull=30
 expect-log new space plus: 30\.0 pt out, column=30\.0 shown=1\.00 disc=40\.0 ring=1\.00 activated=1

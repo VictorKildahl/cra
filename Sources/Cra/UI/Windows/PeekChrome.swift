@@ -128,6 +128,16 @@ final class PeekControlsPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
+    /// With the Peek in the browser window (PeekInWindow.swift), the view there that holds the buttons.
+    var inWindowHost: PeekInWindowHost?
+    /// The view the buttons are in, wherever it is.
+    var content: NSView? { inWindowHost?.content ?? contentView }
+    override var alphaValue: CGFloat { didSet { inWindowHost?.alphaValue = alphaValue } }
+    override func setFrame(_ frameRect: NSRect, display flag: Bool) {
+        super.setFrame(frameRect, display: flag)
+        inWindowHost?.follow()
+    }
+
     /// `frames`: each button's screen frame, top first.
     func place(_ frames: [NSRect], theme: SpaceTheme) {
         self.frames = frames
@@ -137,7 +147,8 @@ final class PeekControlsPanel: NSPanel {
                                      systemDark: SystemAppearance.shared.isDark)
         let fill = NSColor(srgbRed: tones.fill.r, green: tones.fill.g, blue: tones.fill.b, alpha: 1)
         let ink = NSColor(srgbRed: tones.ink.r, green: tones.ink.g, blue: tones.ink.b, alpha: 1)
-        for v in views { v.paint(fill: fill, ink: ink, scale: backingScaleFactor) }
+        let scale = inWindowHost?.window?.backingScaleFactor ?? backingScaleFactor
+        for v in views { v.paint(fill: fill, ink: ink, scale: scale) }
     }
 
     /// The panel around the buttons' frames, the Close button's as wide as its pill when `wide`.
@@ -494,7 +505,9 @@ struct PeekSource {
 /// The window server draws frames from PeekLayout without resizing the live page.
 @MainActor
 final class PeekTransition {
-    private let panel: NSPanel
+    /// The pictures' window, or with the Peek in the browser window the view there.
+    private var panel: NSPanel?
+    private var host: PeekInWindowHost?
     /// The card's shadow and clipped picture fade together.
     private let group = CALayer()
     private let shadow = CALayer()
@@ -515,17 +528,13 @@ final class PeekTransition {
         cardFrame = frame
         columnFrame = column
         self.source = source
-        panel = NSPanel(contentRect: window.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.ignoresMouseEvents = true
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.animationBehavior = .none
         let view = NSView(frame: NSRect(origin: .zero, size: window.frame.size))
         view.wantsLayer = true
-        panel.contentView = view
+        if PeekInWindowHost.isOn {
+            host = PeekInWindowHost(view, level: .transition, panel: nil)
+        } else {
+            panel = Self.makePanel(over: window, showing: view)
+        }
         let scale = window.backingScaleFactor
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -555,8 +564,24 @@ final class PeekTransition {
         group.opacity = 0
         buttons.opacity = 0
         CATransaction.commit()
-        window.addChildWindow(panel, ordered: .above)
-        panel.orderFront(nil)
+        host?.attach(to: window)
+        if let panel {
+            window.addChildWindow(panel, ordered: .above)
+            panel.orderFront(nil)
+        }
+    }
+
+    private static func makePanel(over window: NSWindow, showing view: NSView) -> NSPanel {
+        let panel = NSPanel(contentRect: window.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.ignoresMouseEvents = true
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.animationBehavior = .none
+        panel.contentView = view
+        return panel
     }
 
     /// The layers' places at one moment, without animation.
@@ -763,6 +788,8 @@ final class PeekTransition {
     }
 
     func remove() {
+        host?.removeFromSuperview()
+        guard let panel else { return }
         panel.parent?.removeChildWindow(panel)
         panel.orderOut(nil)
     }

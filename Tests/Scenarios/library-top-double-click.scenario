@@ -1,0 +1,26 @@
+# promise: #2114
+# A double click on the Library's empty top does what macOS is set to do for a title bar (unset: Zoom), as the tab
+# sidebar's top does and as Arc 1.178's Library does (ikoshura, #2114). It did nothing: the Library has no stand-in for
+# the title bar, so the press went to the window's background drag. The double click goes through the window's event
+# queue as a mouse sends it: on the rail's top right of the window controls, then on the strip above the search field,
+# which zooms the window back. A drag on the same top still moves the window.
+budget rss=700 stalls50=30
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=library-top
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/viewDownloads
+wait 1
+cra://debug?libraryShown=open
+expect-log library shown open: downloads
+cra://debug?windowDoubleClick=rail&at=95,20
+expect-log window double click rail: hit=\S+ zoomed=1 grew=1
+wait 1
+cra://debug?windowDoubleClick=list&at=300,5
+expect-log window double click list: hit=\S+ zoomed=0 grew=0
+cra://debug?libraryShown=after
+expect-log library shown after: downloads
+# A drag there still moves the window, as the window's background did: the Library's own now.
+cra://debug?dragAt=95,30&by=40,30
+expect-log window drag from library
+reject-log fault:

@@ -160,7 +160,7 @@ final class FloatingSidebarController {
     /// Chromium's child windows cover the shell, so its tracking areas miss some moves: the app's mouse events
     /// (a local monitor, and a global one for the pointer over other apps' windows) bring each move instead. A
     /// timer looks 30 times a second only while the pointer waits at the edge, where a resting pointer sends
-    /// nothing. In front a slow one goes on as a backstop, for a window that moves under a still pointer.
+    /// nothing. In front, activation and window moves check a still pointer; a slow timer catches missed events.
     /// A continuous 30 Hz timer was most of the run loop's background wake-ups (#136), and in front, with the
     /// sidebar hidden, most of the browser process's wake-ups (#1068).
     func install() {
@@ -171,7 +171,7 @@ final class FloatingSidebarController {
                 MainActor.assumeIsolated {
                     self?.appActive = on
                     self?.refreshPointerTracking()
-                    if !on { self?.resignedActive() }
+                    if on { self?.checkRestingPointer() } else { self?.resignedActive() }
                 }
             }
         }
@@ -287,13 +287,20 @@ final class FloatingSidebarController {
     private func refreshPointerTracking() {
         guard !activation.isEmpty else { return }
         let needsPointer = isShown || sidebarHidden()
-        setPolling(needsPointer && (appActive || waitingAtEdge), every: waitingAtEdge ? Self.edgePoll : Self.backstopPoll)
         setPointerMonitoring(needsPointer)
+        // Keep the old beat for dismissals (a menu's hold can expire without a move) or a missing monitor.
+        let backstop = isShown || backgroundMonitors.count < 2 ? 0.25 : Self.backstopPoll
+        setPolling(needsPointer && (appActive || waitingAtEdge), every: waitingAtEdge ? Self.edgePoll : backstop)
     }
 
-    /// The timer's beat while the pointer waits at the edge, and in front otherwise, where events bring the moves.
     static let edgePoll: TimeInterval = 1.0 / 30
-    static let backstopPoll: TimeInterval = 1.0 / 4
+    static let backstopPoll: TimeInterval = 0.5
+
+    /// A window can come forward or move under the pointer without a mouse event.
+    private func checkRestingPointer() {
+        guard appActive, !isShown, poll != nil else { return }
+        pointerMoved()
+    }
 
     private func setPointerMonitoring(_ on: Bool) {
         if !on {
@@ -340,7 +347,10 @@ final class FloatingSidebarController {
     var isMonitoringPointer: Bool { !backgroundMonitors.isEmpty }
 
     /// The anchored sidebar was shown or hidden, or a page entered or left full screen.
-    func sidebarVisibilityChanged() { refreshPointerTracking() }
+    func sidebarVisibilityChanged() {
+        if waitingAtEdge && !sidebarHidden() { cancelEdgeWait() }
+        refreshPointerTracking()
+    }
 
     /// One look at the pointer now, moved or not: a ⌃Space reveal's hold has run out, and a still pointer over the
     /// page sends no event to look at (#1094).
@@ -349,12 +359,7 @@ final class FloatingSidebarController {
     private func pointerMoved() {
         let onScreen = pointerOverWindow != nil || debugRestingPointer != nil || (window.isOnActiveSpace && window.occlusionState.contains(.visible))
         guard window.isVisible, !NSApp.isHidden, onScreen else {
-            if staged || waitingAtEdge {
-                unstage()
-                waitingAtEdge = false
-                dwell.reset()
-                offEdge.reset()
-            }
+            if staged || waitingAtEdge { cancelEdgeWait() }
             return
         }
         let screenPoint = mouseLocation
@@ -514,9 +519,7 @@ final class FloatingSidebarController {
     /// Whether the pointer may bring the sidebar out now; while it may not, a wait at the edge starts over (#1583).
     private func pointerMayReveal() -> Bool {
         if FloatingSidebarGeometry.pointerMayReveal(capturing: capturing(), sheetOpen: sheetUp) { return true }
-        dwell.reset()
-        offEdge.reset()
-        if staged { unstage() }
+        cancelEdgeWait()
         return false
     }
 
@@ -524,6 +527,11 @@ final class FloatingSidebarController {
     /// Library a hidden sidebar opened; #635): the strip under a resting pointer waits for it to move.
     func waitForPointerToMove(from p: CGPoint? = nil) {
         stillPointer = p ?? pointerInShell
+        cancelEdgeWait()
+    }
+
+    private func cancelEdgeWait() {
+        waitingAtEdge = false
         dwell.reset()
         offEdge.reset()
         if staged { unstage() }
@@ -600,7 +608,7 @@ final class FloatingSidebarController {
         dock = (from, docked.offsetBy(dx: -room.minX, dy: -room.minY), cornerRadius, transitionGeneration)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for l in [slider.layer, shadowView.layer] { l?.removeAnimation(forKey: Self.slideKey) }
+        stopSlide()
         p.setFrame(room, display: false)
         clipToWindow()
         slider.frame = from
@@ -653,7 +661,7 @@ final class FloatingSidebarController {
         let distance = LibrarySwipe.floatingRetreat(reveal: reveal, library: libraryWidth, hideTravel: hideTravel)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for l in [slider.layer, shadowView.layer] { l?.removeAnimation(forKey: Self.slideKey) }
+        stopSlide()
         f.origin.x += side == .right ? distance : -distance
         slider.frame = f
         CATransaction.commit()
@@ -686,7 +694,7 @@ final class FloatingSidebarController {
         CATransaction.setDisableActions(true)
         // Back out of a hide still sliding (a tab opened, then the window was empty again): its slide
         // would keep drawing from where it was and snap back.
-        for l in [slider.layer, shadowView.layer] { l?.removeAnimation(forKey: Self.slideKey) }
+        stopSlide()
         slider.frame = slideFrame(shown: true)
         CATransaction.commit()
         placeShadow()
@@ -895,6 +903,17 @@ final class FloatingSidebarController {
 
     private static let slideKey = "slide"
 
+    /// What slides: the sidebar, its shadow and, drawn in the window, the window's own lights in its top row.
+    private var slidingLayers: [CALayer] {
+        let lights = usesWindowLights
+            ? [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].map { window.standardWindowButton($0)?.layer } : []
+        return ([slider.layer, shadowView.layer] + lights).compactMap { $0 }
+    }
+
+    private func stopSlide() {
+        for l in slidingLayers { l.removeAnimation(forKey: Self.slideKey) }
+    }
+
     /// Slides the sidebar (and its shadow) in or out from wherever it is on screen now: Arc's spring
     /// in, its eased hide out (#293).
     /// `entering`: the sidebar comes out from tucked away; the spring starts from there a beat late,
@@ -908,6 +927,8 @@ final class FloatingSidebarController {
         slider.frame = slideFrame(shown: shown)
         CATransaction.commit()
         placeShadow()
+        // Its lights go where it goes, and the same animation takes them there.
+        showWindowLights(true, back: shown ? 0 : abs(slideFrame(shown: true).minX - slideFrame(shown: false).minX))
         let animation: CABasicAnimation
         if shown {
             // Arc's reveal (CraCore's FloatingSidebarSpring): lands in ~0.115 s, swings ~4 pt past, settles by ~0.25 s.
@@ -934,12 +955,54 @@ final class FloatingSidebarController {
         animation.fromValue = from - layer.position.x
         animation.toValue = 0
         CATransaction.begin()
-        CATransaction.setCompletionBlock { MainActor.assumeIsolated { completion() } }
-        for l in [layer, shadowView.layer].compactMap({ $0 }) {
-            l.removeAnimation(forKey: Self.slideKey)
-            l.add(animation, forKey: Self.slideKey)
-        }
+        let lag = startLightsReadout(shown: shown)
+        CATransaction.setCompletionBlock { MainActor.assumeIsolated { lag?.end(); completion() } }
+        stopSlide()
+        // In full screen the lights are the system's, not in the sidebar's row.
+        let lightsRide = (window as? FloatingLightsWindow)?.floatingLightsShift != nil
+        for l in lightsRide ? slidingLayers : [layer, shadowView.layer].compactMap({ $0 }) { l.add(animation, forKey: Self.slideKey) }
         CATransaction.commit()
+    }
+
+    /// Only a scripted Cra (scenarios, CRA_COMMAND_FILE) samples the slide.
+    private static let samplesSlide = ProcessInfo.processInfo.environment["CRA_COMMAND_FILE"] != nil
+
+    /// For the floating-sidebar-lights-slide scenario: the most the window's close button, while it shows, is off its spot
+    /// in the sliding sidebar's top row, as drawn.
+    @MainActor private final class LightsReadout {
+        private var timer: Timer?
+        private var most: CGFloat = 0, frames = 0
+        private let label: String
+        init(label: String, off: @escaping () -> CGFloat?) {
+            self.label = label
+            let timer = Timer(timeInterval: 1.0 / 240, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let by = off() else { return }
+                    self.most = max(self.most, abs(by))
+                    self.frames += 1
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            self.timer = timer
+        }
+        func end() {
+            timer?.invalidate()
+            timer = nil
+            CraLog.note("floating sidebar slide \(label): lights off its top row by \(Int(most.rounded())) pt over \(frames) frames")
+        }
+    }
+
+    private func startLightsReadout(shown: Bool) -> LightsReadout? {
+        guard Self.samplesSlide, usesWindowLights else { return nil }
+        return LightsReadout(label: shown ? "out" : "in") { [weak self] in
+            guard let self, let close = self.window.standardWindowButton(.closeButton), !close.isHidden else { return nil }
+            func drawnX(_ v: NSView) -> CGFloat? {
+                guard let w = v.window, let l = v.layer else { return nil }
+                return w.convertToScreen(v.convert(v.bounds, to: nil)).minX + (l.presentation() ?? l).position.x - l.position.x
+            }
+            guard let button = drawnX(close), let sidebar = drawnX(self.slider) else { return nil }
+            return button - sidebar - CGFloat(TrafficLightLayout.leading)
+        }
     }
 
     /// Other apps' normal windows over `window`, as the window server has them (LittleWindowRaise.othersOver). Harnesses
@@ -1276,6 +1339,10 @@ final class FloatingSidebarController {
         DispatchQueue.main.asyncAfter(deadline: .now() + spring.settlingDuration, execute: finish)
     }
 
+    /// How many times the held cover has started fading out: the test reads this instead of catching the 0.15 s
+    /// animation in flight, which a loaded machine had already finished (#1404).
+    private(set) var coverFadesStarted = 0
+
     private func fadeHeldCover(_ colour: CGColor) {
         guard let parent = slider.layer, let tint = gradientHost?.layer,
               tint.superlayer === parent else { return }
@@ -1301,6 +1368,7 @@ final class FloatingSidebarController {
         }
         parent.insertSublayer(fade, below: tint)
         fade.add(animation, forKey: "spaceCoverFade")
+        coverFadesStarted += 1
         CATransaction.commit()
     }
 
@@ -1676,7 +1744,6 @@ final class FloatingSidebarController {
         // before a traffic-light action). Repeated animated exits do not restart it.
         guard isShown || (!animated && shell.sidebarDetached), panel != nil else { return }
         if isShown { CraLog.note("floating sidebar in\(animated ? "" : " at once")") }
-        showWindowLights(false)
         revealRoom = 0
         isShown = false
         staged = false
@@ -1687,7 +1754,8 @@ final class FloatingSidebarController {
         let generation = transitionGeneration
         let finish = { [weak self] in
             guard let self, self.transitionGeneration == generation, !self.isShown else { return }
-            for l in [self.slider.layer, self.shadowView.layer] { l?.removeAnimation(forKey: Self.slideKey) }
+            self.stopSlide()
+            self.showWindowLights(false)
             self.detachPanels()
             self.reattach(floating: false)
             // Its buttons slid out from under a resting pointer (#1546).
@@ -1711,7 +1779,7 @@ final class FloatingSidebarController {
         waitingAtEdge = false
         dwell.reset()
         offEdge.reset()
-        for l in [slider.layer, shadowView.layer] { l?.removeAnimation(forKey: Self.slideKey) }
+        stopSlide()
         detachPanels()
         reattach(floating: true)
     }
@@ -1829,7 +1897,8 @@ final class FloatingSidebarController {
     }
 
     func reposition() {
-        guard isShown, let p = panel else { return }
+        guard isShown else { checkRestingPointer(); return }
+        guard let p = panel else { return }
         p.setFrame(panelFrame, display: true)
         shadowPanel?.setFrame(shadowPanelFrame, display: true)
         clipToWindow()
@@ -2156,7 +2225,12 @@ extension FloatingSidebarController {
         guard let cv = window.contentView else { return }
         for w in [s, p] {
             guard let h = host(of: w) else { continue }
-            if h.superview !== cv || cv.subviews.last !== h { cv.addSubview(h, positioned: .above, relativeTo: nil) }
+            // On top of the window's content, under the overlays drawn there (InWindowPanel: the ⌘T bar, the find bar, a
+            // folder's preview), which take the clicks over it as their windows did.
+            let overlay = cv.subviews.first { $0 is InWindowPanelHost }
+            if h.superview !== cv || cv.subviews.last(where: { !($0 is InWindowPanelHost) }) !== h {
+                if let overlay { cv.addSubview(h, positioned: .below, relativeTo: overlay) } else { cv.addSubview(h, positioned: .above, relativeTo: nil) }
+            }
         }
         syncHosts()
         trafficLights?.adopt()
@@ -2165,8 +2239,8 @@ extension FloatingSidebarController {
 
     /// In the window the panel's copies of the traffic lights never see the pointer, so only the green one (which tracks
     /// it itself, for macOS's tiling menu) showed its icon on hover. The window's own lights stand in, in the sidebar's top
-    /// row: macOS tracks those as usual. The sidebar on the right keeps the copies for now.
-    fileprivate var usesWindowLights: Bool { Self.inWindow && side == .left }
+    /// row: macOS tracks those as usual.
+    fileprivate var usesWindowLights: Bool { Self.inWindow }
 
     /// For the readouts: the window's own lights are the sidebar's now, out in its top row, not at the window's corner.
     var windowLightsStandIn: Bool {
@@ -2179,7 +2253,9 @@ extension FloatingSidebarController {
         guard usesWindowLights, let craWindow = window as? FloatingLightsWindow else { return }
         guard out, !windowFullScreen() else { craWindow.floatingLightsShift = nil; return }
         let t = targetFrame, w = window.frame
-        craWindow.floatingLightsShift = CGSize(width: t.minX - w.minX - back, height: w.maxY - t.maxY)
+        // From the docked spot, which on the right is already over there (CraWindow.positionTrafficLights).
+        let across = TrafficLightLayout.floatingShift(sidebarX: t.minX - w.minX, dockedX: shell.trafficLightsOffset, retreat: back, side: side)
+        craWindow.floatingLightsShift = CGSize(width: across, height: w.maxY - t.maxY)
     }
 
     fileprivate func detachHosts() {

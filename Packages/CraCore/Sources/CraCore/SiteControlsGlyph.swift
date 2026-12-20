@@ -28,6 +28,15 @@ public enum SiteControlsGlyph {
 
     /// The glyph's ink in a `side`-point square, to be filled (nonzero).
     public static func outline(side: Double) -> CGPath {
+        glyph(side: side, filled: false)
+    }
+
+    /// The boosted glyph cuts the sliders out of the same outer silhouette.
+    public static func filledOutline(side: Double) -> CGPath {
+        glyph(side: side, filled: true)
+    }
+
+    private static func glyph(side: Double, filled: Bool) -> CGPath {
         let s = side / box, m = box / 2
         func p(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x * s, y: y * s) }
 
@@ -40,8 +49,9 @@ public enum SiteControlsGlyph {
             if i == 0 { frame.move(to: pt) } else { frame.addLine(to: pt) }
         }
         frame.closeSubpath()
-        var ink = frame.copy(strokingWithWidth: frameStroke * s, lineCap: .round, lineJoin: .round, miterLimit: 10)
+        let stroke = frame.copy(strokingWithWidth: frameStroke * s, lineCap: .round, lineJoin: .round, miterLimit: 10)
 
+        var sliders = CGMutablePath() as CGPath
         // A track stops where its round end reaches the knob's hole, so it never shows through it.
         let reach = knobRadius + trackStroke / 2 - knobStroke / 2
         for (y, knob) in [(m - trackOffset, m + knobOffset), (m + trackOffset, m - knobOffset)] {
@@ -50,11 +60,11 @@ public enum SiteControlsGlyph {
             tracks.addLine(to: p(knob - reach, y))
             tracks.move(to: p(knob + reach, y))
             tracks.addLine(to: p(m + trackHalf, y))
-            ink = ink.union(tracks.copy(strokingWithWidth: trackStroke * s, lineCap: .round, lineJoin: .round, miterLimit: 10))
+            sliders = sliders.union(tracks.copy(strokingWithWidth: trackStroke * s, lineCap: .round, lineJoin: .round, miterLimit: 10))
             let ring = CGPath(ellipseIn: CGRect(x: (knob - knobRadius) * s, y: (y - knobRadius) * s,
                                                 width: 2 * knobRadius * s, height: 2 * knobRadius * s), transform: nil)
-            ink = ink.union(ring.copy(strokingWithWidth: knobStroke * s, lineCap: .round, lineJoin: .round, miterLimit: 10))
+            sliders = sliders.union(ring.copy(strokingWithWidth: knobStroke * s, lineCap: .round, lineJoin: .round, miterLimit: 10))
         }
-        return ink
+        return filled ? frame.union(stroke).subtracting(sliders) : stroke.union(sliders)
     }
 }

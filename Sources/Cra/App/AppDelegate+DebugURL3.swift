@@ -463,6 +463,27 @@ extension AppDelegate {
             }
             return true
         }
+        // windowDoubleClick=<label>&at=x,y (#2114): a double click at x,y of the front window (points from its top-left
+        // corner) through the app's event queue as a mouse sends it; cra.log names the view hit there and, a second
+        // later, whether the window zoomed: "window double click <label>: hit=<view> zoomed=0|1 grew=0|1".
+        if let label = dict["windowDoubleClick"], let g = dict["at"]?.split(separator: ",").compactMap({ Double($0) }), g.count == 2,
+           let w = main.window, let frameView = w.contentView?.superview {
+            let at = NSPoint(x: g[0], y: w.frame.height - g[1])
+            let hit = frameView.hitTest(frameView.convert(at, from: nil)).map { String(describing: type(of: $0)) } ?? "nil"
+            let before = w.frame
+            for clicks in [1, 2] {
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    if let e = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                  windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1) {
+                        NSApp.postEvent(e, atStart: false)
+                    }
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                CraLog.note("window double click \(label): hit=\(hit) zoomed=\(w.isZoomed ? 1 : 0) grew=\(w.frame.width > before.width + 1 || w.frame.height > before.height + 1 ? 1 : 0)")
+            }
+            return true
+        }
         if let label = dict["toolbarDoubleClick"] {
             guard let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView, let w = main.window,
                   let frameView = w.contentView?.superview else {
@@ -572,6 +593,11 @@ extension AppDelegate {
         // littleFindQuery=<text>: that text in its field, as typed (each change searches).
         if let q = dict["littleFindQuery"] { littleWindows.last?.finder.overlay.findQuery = q; return true }
         if let label = dict["littleFind"] { CraLog.note(littleWindows.last?.finder.readout(label) ?? "little find \(label): no window"); return true }
+        // littleFindPlace=<label>: whether that bar's own window is on screen, and who has the keyboard.
+        if let label = dict["littleFindPlace"] {
+            let w = littleWindows.last
+            CraLog.note(w?.finder.placeReadout(label, page: w?.browser?.containerView) ?? "little find place \(label): no window"); return true
+        }
         // Ask on Page in a Peek (#1097), as askOnPage=, askQuery=, ask= and askFindQuote= in a browser window:
         // littleAskOnPage=<label> logs which the panel shows (card, bar or none) and the card's state;
         // littleAskQuery=<text> opens ⌘F, types it and presses Return; littleAsk=<question> asks;
@@ -948,7 +974,8 @@ extension AppDelegate {
                 CraLog.note("window lights \(label): main\(i) floatLights=\(m.floatingSidebar?.lightsReadout ?? "-") "
                     + "windowLightsFromSidebar=\(m.floatingSidebar?.windowLightsReadout ?? "-") "
                     + "libraryToggle=\((m.shell.sidebarHost as? SidebarView)?.debugLibraryToggle ?? "-")"
-                    + " titlePreview=\((m.shell.sidebarHost as? SidebarView)?.debugSpaceTitlePreview ?? "-")")
+                    + " titlePreview=\((m.shell.sidebarHost as? SidebarView)?.debugSpaceTitlePreview ?? "-")"
+                    + " lightsHover=\((w as? CraWindow)?.lightsHoverReadout ?? "-")")
             }
             // overMain: in front of every browser window on this Space, 0 when it or they are elsewhere (window server
             // order, panels included); shown: Little Windows and Peeks on screen, counted from NSApp.windows, so one

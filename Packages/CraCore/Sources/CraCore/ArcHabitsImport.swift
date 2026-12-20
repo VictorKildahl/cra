@@ -60,6 +60,8 @@ public enum ArcHabitsImport {
         Habit(name: "fiveSecondPreviews", setting: \.fiveSecondPreviews, arcKeys: [.same("hoverCardsEnabled")]),
         Habit(name: "askOnPage", setting: \.askOnPage, arcKeys: [.same("askOnPageEnabled")]),
         Habit(name: "instantLinks", setting: \.instantLinks, arcKeys: [.same("instantLinksEnabled")]),
+        // General ▸ Warn before quitting; "Quit, and don't ask again" stores it off (#1999).
+        Habit(name: "warnBeforeQuitting", setting: \.warnBeforeQuitting, arcKeys: [.same("shouldWarnBeforeQuitting")]),
     ]
 
     /// Every preference key the switches read, for the app to fetch from Arc's preferences.
