@@ -812,6 +812,12 @@ extension AppDelegate {
             CraLog.note("dock menu \(label): \(items.joined(separator: ", ")) from \(owner)")
             return true
         }
+        // launchShimmer=replay: the shimmer a launch plays up each browser window (#2207), again over the first one, for a
+        // recording of it on a window already on screen.
+        if dict["launchShimmer"] == "replay" {
+            if let window = mainWindows.first?.window { LaunchShimmerPanel.play(over: window, name: "main0 replay") }
+            return true
+        }
         // appDelegate=<label>: the class of NSApp's delegate, Cra.AppDelegate unless Chrome's AppController took it (#2069);
         // &ask=1 first asks for Chrome's controller as Chrome's code does when an installed site's window opens.
         if let label = dict["appDelegate"] {
