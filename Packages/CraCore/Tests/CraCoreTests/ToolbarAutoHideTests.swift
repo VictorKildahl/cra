@@ -173,6 +173,50 @@ struct ToolbarAutoHideTests {
 
     // MARK: Coming out and going
 
+    /// A window can move under a still pointer, or Chromium can take the move. The slow look must
+    /// still find the strip, then use the normal beat for the wait and for letting the bar go.
+    @Test func idlePollingIsOnlyABackstop() throws {
+        var tracker = ToolbarAutoHideTracker()
+        let idle = try #require(tracker.pollInterval(receivesPointer: true))
+        #expect(idle == 0.25)
+        #expect(tracker.pollInterval(receivesPointer: false) == nil)
+        let point = CGPoint(x: card.midX, y: container.maxY + ToolbarAutoHide.revealOutside)
+        let strip = ToolbarAutoHide.classify(point, card: card, container: container, barHeight: bar, shown: false)
+        tracker.sample(strip, at: idle)
+        let fast = try #require(tracker.pollInterval(receivesPointer: true))
+        #expect(fast == 0.05)
+        tracker.sample(strip, at: idle + ToolbarAutoHide.revealDwell)
+        #expect(tracker.shown)
+        tracker.sample(.away, held: true, at: 1)
+        #expect(tracker.pollInterval(receivesPointer: true) == fast)
+        // Another window took the keys. Finish dismissing, then stop waking this one.
+        tracker.sample(.away, at: 2)
+        #expect(tracker.pollInterval(receivesPointer: false) == fast)
+        tracker.sample(.away, at: 2 + ToolbarAutoHide.hideDelay)
+        #expect(!tracker.shown)
+        #expect(tracker.pollInterval(receivesPointer: false) == nil)
+        #expect(tracker.pollInterval(receivesPointer: true) == idle)
+    }
+
+    @Test func aCancelledWaitOrDismissalReturnsToSlowPolling() throws {
+        var tracker = ToolbarAutoHideTracker()
+        let idle = try #require(tracker.pollInterval(receivesPointer: true))
+        tracker.sample(.strip, at: 0)
+        tracker.sample(.away, at: 0.01)
+        #expect(tracker.pollInterval(receivesPointer: true) == idle)
+        tracker.focus(true, at: 1)
+        #expect(tracker.pollInterval(receivesPointer: false) == nil)
+        tracker.focus(false, at: 2)
+        #expect(tracker.pollInterval(receivesPointer: true) == 0.05)
+        tracker.reset()
+        #expect(tracker.pollInterval(receivesPointer: true) == idle)
+        tracker.bringOut()
+        #expect(tracker.pollInterval(receivesPointer: true) == 0.05)
+        tracker.hideDelay = 0
+        tracker.sample(.away, at: 3)
+        #expect(tracker.pollInterval(receivesPointer: true) == idle)
+    }
+
     @Test func comesOutOnceThePointerHasRestedInTheStrip() {
         var tracker = ToolbarAutoHideTracker()
         let look = tracker.sample(.strip, at: 10)
@@ -552,5 +596,32 @@ struct ToolbarKeyboardTests {
         #expect(!presses("\r", command: true))
         #expect(!presses(" ", option: true))
         #expect(!presses(" ", control: true))
+    }
+}
+
+/// A tab's page moving to another site in the same tab changes the window's bar when one site is in Developer Mode and
+/// the other isn't: the developer bar shows or goes at once, not at the next tab switch (GitHub #2142).
+@Suite struct WindowBarOnNavigationTests {
+    static func settings(toolbar: Bool, autoHide: Bool = false) -> AppSettings {
+        var s = AppSettings()
+        s.showToolbar = toolbar
+        s.autoHideToolbar = autoHide
+        s.toggleDeveloperMode(url: "https://github.com/")
+        return s
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2142"), arguments: [
+        // toolbar hidden (Arc's default): the developer bar comes and goes with the site
+        (false, false, "https://example.com/", "https://github.com/cra", true),
+        (false, false, "https://github.com/cra", "https://example.com/", true),
+        (false, false, "https://github.com/a", "https://github.com/b", false),
+        (false, false, "https://example.com/", "https://example.org/", false),
+        // toolbar shown: the bar is there either way, so the window's layout stays
+        (true, false, "https://example.com/", "https://github.com/cra", false),
+        // a floating toolbar stops floating on a Developer Mode site
+        (true, true, "https://example.com/", "https://github.com/cra", true),
+    ])
+    func developerModeSiteChangesTheBar(toolbar: Bool, autoHide: Bool, from: String, to: String, changes: Bool) {
+        #expect(Self.settings(toolbar: toolbar, autoHide: autoHide).changesWindowBar(from: from, to: to) == changes)
     }
 }

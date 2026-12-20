@@ -299,6 +299,17 @@ struct SidebarBackdropTests {
         #expect(!SidebarBackdrop.windowActive(appActive: false, miniaturized: false, holdsKeyOrMain: false, activeAppearance: false))
     }
 
+    /// An extension's popup with the keys over the window makes it inactive, as Arc's popup does to the window under it
+    /// (#2130): the window still holds main and AppKit's appearance still says active, and neither counts then.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2130"))
+    func extensionPopupWithTheKeysMakesTheWindowInactive() {
+        #expect(!SidebarBackdrop.windowActive(appActive: true, miniaturized: false, holdsKeyOrMain: true, extensionPopupHoldsKeys: true))
+        #expect(!SidebarBackdrop.windowActive(appActive: true, miniaturized: false, holdsKeyOrMain: true, activeAppearance: true,
+                                              extensionPopupHoldsKeys: true))
+        // Closed, or in another window: the window's own state again.
+        #expect(SidebarBackdrop.windowActive(appActive: true, miniaturized: false, holdsKeyOrMain: true, extensionPopupHoldsKeys: false))
+    }
+
     /// cra.log names the backdrop's source, the window state and the dim on each change (#83, #132),
     /// and Reduce transparency (#156).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/83"), .bug("https://github.com/VictorKildahl/cra/issues/132"), .bug("https://github.com/VictorKildahl/cra/issues/156"))

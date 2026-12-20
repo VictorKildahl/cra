@@ -1,0 +1,33 @@
+# promise: #2135
+# Prefer Cra takes a letter's shortcut by the key's place on a layout that types other letters, as the menu bar,
+# Arc and Chrome do: on Hebrew the T key types "א", and ⌘ on it is New Tab, Cra's before the page sees it.
+# Use Both's toast is Arc's: the keys in a cap, "again to Find", with "Edit the shortcut ↗" under it.
+# The page keeps ⌘F and ⌘ on the T key (preventDefault) and counts what reaches it.
+budget rss=700 stalls50=10
+seed keybindings.json {"find":[{"key":"f","modifiers":1048576,"priority":"promptAfterConsumedByWebView"}]}
+cra://debug?windowSize=1280x800
+wait 2
+cra://open?url=${PAGE}?n=keys
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{window.kept={t:0,f:0};addEventListener('keydown',e=>{if(!e.metaKey)return;if(e.code==='KeyT'){e.preventDefault();kept.t++}if(e.code==='KeyF'){e.preventDefault();kept.f++}},true);return 'listening-'+document.hasFocus()})()"}
+expect-log Cra cdp Runtime\.evaluate .*"value":"listening-
+cra://debug?keyboardLayout=com.apple.keylayout.Hebrew
+expect-log keyboard layout: com\.apple\.keylayout\.Hebrew, types t: 0
+cra://debug?key=%D7%90,17,1048576&page=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'newTab-reached-page-'+kept.t"}
+expect-log Cra cdp Runtime\.evaluate .*"value":"newTab-reached-page-0"
+cra://debug?key=%1B,53,0&target=key
+wait 1
+cra://debug?keyboardLayout=
+expect-log keyboard layout: the Mac's
+cra://debug?key=f,3,1048576&page=1
+wait 1
+expect-log shortcut find: the page kept it, Use Both offers the next press
+cra://debug?toastShown=find
+expect-log toast shown find: yes '\[⌘F\] again to Find'$
+cra://debug?toastButtons=find
+expect-log toast buttons find: .*Edit the shortcut
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'find-kept-'+kept.f"}
+expect-log Cra cdp Runtime\.evaluate .*"value":"find-kept-1"

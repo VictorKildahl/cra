@@ -207,6 +207,9 @@ code (`Sources/Cra/Services/MCP*`, CraCore's `MCP*`, `Sources/CraCLI/`) the real
 `Tests/mcp_integration.py`, `mcp_extended.py`, `mcp_agent.py` and `mcp_cli.py`
 (`scripts/ci-changes.sh` picks them). Neither blocks yet; their results are in the build job's
 summary, so a reviewer reads them there before running them again on a Mac.
+It also runs the scenarios `Tests/scenario-paths.tsv` maps to code the change touches (content
+blocking runs the blocked-frame and filter-list scenarios), since a PR rarely edits the scenarios
+that cover what it changes. When a PR breaks something its CI didn't run, add a row there.
 
 On GitHub's runners the scenarios run with `CRA_BUDGETS=report`: budgets (stalls, memory, the
 recorder's cost) and snapshot differences go in the job summary but don't fail the job, because

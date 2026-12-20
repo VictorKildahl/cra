@@ -101,6 +101,8 @@ protocol NowPlayingCard: NSView {
     func apply(_ m: NowPlayingCardModel)
     /// The stack opened or folded (the island swaps its rest row for the open card).
     func setOpened(_ open: Bool, animated: Bool)
+    /// Only playback cards that fit in the open tray need a glass surface.
+    func setControlGlass(visible: Bool, opacity: CGFloat?)
     /// Moves the progress row on while the card is open.
     func tick(now: TimeInterval)
     var debugReadout: String { get }
@@ -114,6 +116,7 @@ extension NowPlayingCard {
 
 extension NowPlayingCard {
     func setOpened(_ open: Bool, animated: Bool) {}
+    func setControlGlass(visible: Bool, opacity: CGFloat?) {}
     func tick(now: TimeInterval) {}
     var debugReadout: String { "arc h=\(Int(frame.height.rounded()))" }
 }
@@ -131,6 +134,8 @@ struct NowPlayingColors {
     private(set) var fill: NSColor
     private(set) var glass: NSColor?
     private(set) var floatingGlass: NSColor?
+    /// The docked sidebar's glass is live: false while the window is inactive, when it is flat (#2132).
+    let glassActive: Bool
     let foreground: NSColor
     let title: NSColor
     let hover: NSColor
@@ -141,7 +146,8 @@ struct NowPlayingColors {
 
     init(themeColor hex: String?, dark: Bool, tint: NowPlayingTint = .arc, ground: NSColor? = nil,
          glass: (r: Double, g: Double, b: Double, a: Double)? = nil,
-         floatingGlass: (r: Double, g: Double, b: Double, a: Double)? = nil) {
+         floatingGlass: (r: Double, g: Double, b: Double, a: Double)? = nil, glassActive: Bool = true) {
+        self.glassActive = glassActive
         let c = HexColor.components(hex ?? "") ?? (0.5, 0.5, 0.5)
         let (h, s, _) = SpaceTheme.hsb(c.r, c.g, c.b)
         let grey = s < 0.05
@@ -208,6 +214,13 @@ final class NowPlayingTrayView: NSView {
     /// tab can have a playing card too.
     private var agentKeys: [UUID: UUID] = [:]
     private var expanded = false
+    var sidebarVisible = false {
+        didSet { if expanded && sidebarVisible != oldValue { refreshControlGlass() } }
+    }
+    /// The opacity slider changes only the material, leaving the cards' palette alone.
+    var controlOpacity: CGFloat? {
+        didSet { if controlOpacity != oldValue { refreshControlGlass() } }
+    }
     /// Arc's cards or the island (Settings ▸ Tabs ▸ "Player with artwork", Discussion #761).
     private(set) var style: NowPlayingStyle = .arc
     private var layoutStyle: NowPlayingTrayLayout { style == .island ? NowPlayingIslandMetrics.tray : NowPlayingMetrics.tray }
@@ -276,10 +289,10 @@ final class NowPlayingTrayView: NSView {
     /// translucent sidebar (`floatingGlass` in the auto-hiding sidebar's panel, #1114).
     func setTheme(_ hex: String?, dark: Bool, tint: NowPlayingTint = .arc, ground: NSColor? = nil,
                   glass: (r: Double, g: Double, b: Double, a: Double)? = nil,
-                  floatingGlass: (r: Double, g: Double, b: Double, a: Double)? = nil,
+                  floatingGlass: (r: Double, g: Double, b: Double, a: Double)? = nil, glassActive: Bool = true,
                   retainingColorsFor incoming: Set<UUID> = []) {
         colors = NowPlayingColors(themeColor: hex, dark: dark, tint: tint, ground: ground, glass: glass,
-                                  floatingGlass: floatingGlass)
+                                  floatingGlass: floatingGlass, glassActive: glassActive)
         // The visibility observer may not have removed the returning tab's card yet.
         // Keep its old colours through the fade; surviving and newly made cards use the new palette.
         let onScreen = ui.nowPlaying.onScreen
@@ -461,7 +474,7 @@ final class NowPlayingTrayView: NSView {
     /// The menu a windowless page's card offers: the agent's words (the card may cut them), then Take Over, as on its pill.
     private func handoffCardMenu(_ card: AgentCardView) -> NSMenu {
         let menu = NSMenu()
-        let words = NSMenuItem(title: card.text, action: nil, keyEquivalent: "")
+        let words = NSMenuItem(title: MCPProtocol.label(card.text), action: nil, keyEquivalent: "")
         words.isEnabled = false
         menu.addItem(words)
         menu.addItem(.separator())
@@ -545,7 +558,10 @@ final class NowPlayingTrayView: NSView {
         }
         // The front card on top. Cards behind it show only their edge, and their buttons must not
         // take the hover meant for the front card's (tracking areas don't know what covers them).
-        for (card, _, _) in frames.reversed() { addSubview(card, positioned: .above, relativeTo: nil) }
+        for (card, _, alpha) in frames.reversed() {
+            card.setControlGlass(visible: expanded && sidebarVisible && alpha > 0, opacity: controlOpacity)
+            addSubview(card, positioned: .above, relativeTo: nil)
+        }
         let front = frames.first?.0
         let second = frames.count > 1 ? frames[1].0 : nil
         let hideBehind = { [expanded] in
@@ -578,6 +594,12 @@ final class NowPlayingTrayView: NSView {
     override func layout() {
         super.layout()
         place(animated: false)
+    }
+
+    private func refreshControlGlass() {
+        for card in cards.values {
+            card.setControlGlass(visible: expanded && sidebarVisible && card.alphaValue > 0, opacity: controlOpacity)
+        }
     }
 
     // MARK: Hover
@@ -849,6 +871,10 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
             b.tint = on ? colors.foreground : colors.disabled
             b.setHelp(on ? help : "")
         }
+    }
+
+    func setControlGlass(visible: Bool, opacity: CGFloat?) {
+        fill.setControlGlass(visible: visible && model?.call == nil, opacity: opacity)
     }
 
     func apply(_ m: NowPlayingCardModel) {

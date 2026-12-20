@@ -32,13 +32,17 @@ final class AgentGlowLayer: CALayer {
     override init(layer: Any) { super.init(layer: layer) }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// The page's size and its corners' radius.
-    func layout(size: CGSize, radius: CGFloat) {
+    /// The corners as laid out, as seen on screen.
+    private(set) var radii = WindowCorners(uniform: 0)
+
+    /// The page's size and its corners' radii, each its own: one on the window's rounded corner rounds with it (#1719).
+    func layout(size: CGSize, radii: WindowCorners) {
         let depth = MCPAgentPresence.PageGlow.depth
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         bounds = CGRect(origin: .zero, size: size)
-        cornerRadius = radius
+        self.radii = radii
+        LayerCorners.apply(self, radii: radii, flipped: false)
         gradient.frame = bounds
         edges.frame = bounds
         // The start, in the layer's unit square, so that it points `startAngle` clockwise from the top on the page.
@@ -69,9 +73,9 @@ final class AgentGlowLayer: CALayer {
 final class AgentGlow {
     private let panel: NSPanel
     private let glow = AgentGlowLayer()
-    /// Where it goes on screen and its corners' radius, asked at every look: the pane it marks can change between
+    /// Where it goes on screen and its corners' radii, asked at every look: the pane it marks can change between
     /// steps (another agent's tab in front, a split, the toolbar shown or hidden).
-    private var spot: () -> (frame: NSRect, radius: CGFloat)? = { nil }
+    private var spot: () -> (frame: NSRect, radii: WindowCorners)? = { nil }
     /// Asked again while the glow is up (MCPAgentPresence.PageGlow.shows); it goes when the answer is no.
     private var stillShows: () -> Bool = { false }
     private var watch: Timer?
@@ -104,12 +108,14 @@ final class AgentGlow {
     var isShown: Bool { panel.parent != nil && glow.opacity > 0 }
     /// Where it is on screen while it is in the window.
     var frame: NSRect? { panel.parent != nil ? panel.frame : nil }
+    /// Its corners as laid out.
+    var radii: WindowCorners { glow.radii }
 
     private var reduceMotion: Bool { ReduceMotion.isOn }
 
-    /// Over `spot()` (on screen, with its corners' radius) in `window`. `step`: the agent just acted there, so a glow
+    /// Over `spot()` (on screen, with its corners' radii) in `window`. `step`: the agent just acted there, so a glow
     /// already up brightens a little and settles back (not with Reduce Motion on).
-    func show(spot: @escaping () -> (frame: NSRect, radius: CGFloat)?, step: Bool, stillShows: @escaping () -> Bool, in window: NSWindow) {
+    func show(spot: @escaping () -> (frame: NSRect, radii: WindowCorners)?, step: Bool, stillShows: @escaping () -> Bool, in window: NSWindow) {
         self.spot = spot
         self.stillShows = stillShows
         guard place(in: window) else {
@@ -149,14 +155,16 @@ final class AgentGlow {
     /// Over the page now (it may have moved with the sidebar, a split or the window), or false when it can't be.
     @discardableResult
     private func place(in window: NSWindow) -> Bool {
-        guard let (frame, radius) = spot(), frame.width > 0, frame.height > 0 else { return false }
+        guard let (frame, radii) = spot(), frame.width > 0, frame.height > 0 else { return false }
         if panel.frame != frame { panel.setFrame(frame, display: false) }
-        if glow.bounds.size != frame.size || glow.cornerRadius != radius { glow.layout(size: frame.size, radius: radius) }
+        if glow.bounds.size != frame.size || glow.radii != radii { glow.layout(size: frame.size, radii: radii) }
         if panel.parent !== window {
             panel.parent?.removeChildWindow(panel)
             window.addChildWindow(panel, ordered: .above)
             panel.orderFront(nil)
             Self.showing.add(panel)
+            // On top of the window's children now: back under the floating sidebar (#1719).
+            (window.windowController as? MainWindowController)?.raiseOverlayPanels()
         }
         return true
     }

@@ -1,0 +1,12 @@
+# promise: #1999
+# ⌘Q asks "Quit Cra?" first by default, as Arc's General ▸ "Warn before quitting" does, so a ⌘Q meant as ⌘W doesn't
+# close the browser (GitHub #1999). Settings saved while Cra had it off by default (no mark) turn it on once. A quit
+# Apple Event (logout, a script, a newer copy) and the menu bar item's Quit don't ask, so the scenario's own quit at
+# the end goes through. (AppDialog.runModal holds the command file's poll, so no scenario answers the question itself:
+# WarnBeforeQuittingTests and DownloadMenuTests pin what it asks and what "Quit, and don't ask again" leaves.)
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "warnBeforeQuitting": false}
+wait 2
+cra://debug?quitPrompt=migrated
+expect-log quit prompt migrated: appMenu=Quit Cra\? appleEvent=none menuBarItem=none warn=1$
+reject-log fault:

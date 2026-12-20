@@ -71,6 +71,19 @@ struct CommandBarScoreTests {
         #expect(CommandBarScore.score("line", key("first\r\nline", "", "")) == CommandBarScore.stringScore("line", key("first\r\nline", "", "")))
     }
 
+    /// Pasting a page of text into the command bar froze Cra: every word of it was looked for in every row's title
+    /// and address, on the main thread, over a minute for 100 KB at 5,000 rows. Text that long was pasted to be
+    /// searched or opened, not to find a tab, so it matches no row; text up to the limit matches as before.
+    @Test func pastedTextPastTheLimitMatchesNoRow() {
+        let page = String(repeating: "lorem ipsum ", count: 200)
+        let row = key(page, "https://example.com/" + page.replacingOccurrences(of: " ", with: "-"), "example.com")
+        #expect(CommandBarScore.score(page, row) == 0)
+        #expect(CommandBarScore.score(page + "\n" + page, key(page + "\n" + page, "", "")) == 0)
+        #expect(CommandBarScore.score(String(page.prefix(CommandBarScore.maxQueryBytes)), row) > 0)
+        // Text past the limit still has its words: no space is named by a page of text.
+        #expect(!CommandBarRanking.namesSpace(page, name: "Work"))
+    }
+
     @Test func canNarrowPreservesEveryMatch() {
         #expect(CommandBarScore.canNarrow(from: "g", to: "g"))
         #expect(CommandBarScore.canNarrow(from: "g", to: "gi"))
@@ -122,6 +135,27 @@ struct CommandBarScoreTests {
             }
         }
         #expect(narrowed > 1_000, "the queries reached the narrowing path")
+    }
+
+    @Test func compactKeyMatchesEdgeCases() {
+        // Word-start match appearing after a mid-word occurrence still scores 85.
+        let repeatWord = key("foobar bar", "example.com/foobar", "example.com")
+        #expect(CommandBarScore.score("bar", repeatWord) == 85)
+        #expect(CommandBarScore.score("bar", repeatWord) == CommandBarScore.stringScore("bar", repeatWord))
+
+        // Truncated humanURL with trailing ellipsis stays exact for ASCII and Unicode queries.
+        let truncated = key("React Hooks Guide", "github.com/organizations/acme/projects/browser-core/issues/123456…", "www.github.com")
+        #expect(truncated.bareHost == "github.com")
+        #expect(truncated.words.map(String.init) == ["react", "hooks", "guide"])
+        for q in ["react", "hooks", "acme", "123456", "react issues", "…", "git", "www.git"] {
+            #expect(CommandBarScore.score(q, truncated) == CommandBarScore.stringScore(q, truncated), "query \(q)")
+        }
+
+        // Mixed ASCII title with combining-mark URL never produces false positives.
+        let mixed = key("Notes", "example.com/q\u{303}e\u{301}", "example.com")
+        for q in ["q", "e", "notes q", "notes e", "é", "q\u{303}"] {
+            #expect(CommandBarScore.score(q, mixed) == CommandBarScore.stringScore(q, mixed), "query \(q)")
+        }
     }
 }
 

@@ -8,9 +8,11 @@
 #include <string>
 #include <vector>
 
+#include "base/auto_reset.h"
 #include "base/files/file_path.h"
 #include "base/functional/bind.h"
 #include "base/location.h"
+#include "base/logging.h"
 #include "base/memory/raw_ptr.h"
 #include "base/scoped_observation.h"
 #include "base/strings/sys_string_conversions.h"
@@ -158,6 +160,9 @@ void Apply(BookmarkModel* model, NSArray* folders) {
 class Mirror;
 Mirror& TheMirror();
 
+// True while a model tells its observers it loaded (Waiter::BookmarkModelLoaded).
+bool g_in_load_notice = false;
+
 // Waits for a profile's bookmarks to load from its Bookmarks file.
 class Waiter : public bookmarks::BaseBookmarkModelObserver {
  public:
@@ -197,17 +202,25 @@ class Mirror : public ProfileManagerObserver {
     }
   }
 
-  // The model loaded (or went) while a Waiter watched it.
+  // The model loaded (or went) while a Waiter watched it. The folders go in after the model has told every observer
+  // it loaded, never from inside that notice: an observer told after the Waiter (Chrome's merged bookmarks service,
+  // started late on a slow Mac) would see nodes added to a model it hadn't seen load, and CHECK
+  // (crash-sidebar-bookmarks-before-load). The profile is looked up again then, as it may have gone.
   void Loaded(BookmarkModel* model, const base::FilePath& dir, bool deleted) {
-    if (!deleted) {
-      auto tree = trees_.find(dir);
-      if (tree != trees_.end()) {
-        Apply(model, tree->second);
-      }
-    }
-    // Not from inside the model's own observer call.
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
-        FROM_HERE, base::BindOnce([](BookmarkModel* m) { TheMirror().waiters_.erase(m); }, base::Unretained(model)));
+        FROM_HERE, base::BindOnce(
+                       [](BookmarkModel* m, const base::FilePath& dir, bool deleted) {
+                         Mirror& mirror = TheMirror();
+                         mirror.waiters_.erase(m);
+                         Profile* profile = deleted || !mirror.manager_ ? nullptr
+                                                                         : mirror.manager_->GetProfileByPath(dir);
+                         if (profile && mirror.trees_.count(dir)) {
+                           LOG(WARNING) << "sidebar bookmarks loaded for " << dir.BaseName().value()
+                                        << (g_in_load_notice ? ", inside its load notice" : "");
+                           mirror.ApplyTo(profile);
+                         }
+                       },
+                       base::Unretained(model), dir, deleted));
   }
 
   // ProfileManagerObserver:
@@ -235,6 +248,7 @@ class Mirror : public ProfileManagerObserver {
     if (model->loaded()) {
       Apply(model, tree->second);
     } else if (!waiters_.count(model)) {
+      LOG(WARNING) << "sidebar bookmarks wait for " << profile->GetPath().BaseName().value() << " to load";
       waiters_[model] = std::make_unique<Waiter>(model, profile->GetPath());
     }
   }
@@ -253,6 +267,7 @@ Mirror& TheMirror() {
 
 void Waiter::BookmarkModelLoaded(bool ids_reassigned) {
   observation_.Reset();
+  base::AutoReset<bool> notice(&g_in_load_notice, true);
   TheMirror().Loaded(model_, dir_, /*deleted=*/false);
 }
 

@@ -366,7 +366,7 @@ public struct DesktopHidingRules {
                 plainDomains.formUnion(names)
                 networkLines.append(raw)
             default:
-                if DesktopNetworkRules.parse(line) != nil || DesktopNetworkRules.disabledRule(line) != nil {
+                if DesktopNetworkRules.parse(line) != nil || DesktopNetworkRules.disabledRule(line) != nil || PopupFilters.parse(line) != nil {
                     requestRules.append(line)
                 } else {
                     skipped += 1

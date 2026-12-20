@@ -148,5 +148,23 @@ class LegacyNotificationsInAppTests(unittest.TestCase):
         self.assertFalse(found("    let center = UNUserNotificationCenter.current()  // not NSUserNotificationCenter (#1310)\n"))
         self.assertFalse(found("@preconcurrency import UserNotifications\n"))
 
+class WidgetWithoutCraCoreTests(unittest.TestCase):
+    # promise: #2063
+    def test_the_widget_takes_in_no_cracore(self):
+        found, where = findings()
+        hits = {k: where[k] for k in found if k[0] == "widget-without-cracore"}
+        self.assertEqual(hits, {}, "the iPhone widget imports or links CraCore: its widgets stay grey placeholders (#2063)")
+
+    def test_an_import_or_a_package_link_is_found(self):
+        target = ("\t\tC0A0000000000000000000A4 /* CraWidgets */ = {\n\t\t\tisa = PBXNativeTarget;\n"
+                  "\t\t\tname = CraWidgets;\n\t\t\tpackageProductDependencies = (\n"
+                  "\t\t\t\tC0A0000000000000000000C2 /* CraCore */,\n\t\t\t);\n\t\t};\n")
+        app = ("\t\tC0A000000000000000000010 /* Cra */ = {\n\t\t\tisa = PBXNativeTarget;\n"
+               "\t\t\tpackageProductDependencies = (\n\t\t\t\tC0A000000000000000000031 /* CraCore */,\n\t\t\t);\n\t\t};\n")
+        self.assertEqual(len(lint.widget_cracore_links({}, app + target)), 1)
+        self.assertEqual(lint.widget_cracore_links({}, app), [])
+        self.assertEqual(lint.widget_cracore_links({"w.swift": "import SwiftUI\nimport CraCore\n"}, ""), [("w.swift", 2)])
+        self.assertEqual(lint.widget_cracore_links({"w.swift": "// No `import CraCore` here (#2063)\n"}, ""), [])
+
 if __name__ == "__main__":
     unittest.main()

@@ -6,7 +6,8 @@
 # the page holds its draft (#1090); closing the tab lets the scenario's own quit at the end go through.
 budget rss=900 stalls50=40
 pace 0.5
-seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+# Warn before quitting off (on by default, #1999), so ⌘Q goes straight to the pages' own questions.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "warnBeforeQuitting": false, "warnBeforeQuittingDefaultMigrated": true}
 cra://open?url=${ORIGIN}/dialogs.html?n=draft
 expect-log GET /dialogs.html\?n=draft
 wait 2

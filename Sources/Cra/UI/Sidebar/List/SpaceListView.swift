@@ -287,8 +287,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         (shownList(ui: ui)?.views[.divider] as? DividerRowView)?.debugReveal ?? "no line"
     }
 
-    static func debugClickTodayClear(ui: SidebarUIState) -> Bool {
-        (shownList(ui: ui)?.views[.divider] as? DividerRowView)?.debugClickClear() ?? false
+    static func debugClickTodayClear(ui: SidebarUIState, press: String?) -> Bool {
+        (shownList(ui: ui)?.views[.divider] as? DividerRowView)?.debugClickClear(press: press) ?? false
     }
 
     /// The shown space's list in the sidebar of `ui`'s window, not a Spaces card's.
@@ -2656,13 +2656,13 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     // MARK: Clicks
 
-    /// The tab whose sidebar row is under a mouse event, if any: a split row's panes, a page and
-    /// everything else that isn't a tab row give nil.
+    /// The tab whose sidebar row or Favorite tile is under a mouse event, if any: a split row's panes, a page and
+    /// everything else that isn't a tab row or tile give nil.
     static func tabID(under event: NSEvent) -> UUID? {
         guard let content = event.window?.contentView else { return nil }
         let root = content.superview ?? content
         guard let hit = root.hitTest(root.convert(event.locationInWindow, from: nil)) else { return nil }
-        return sequence(first: hit, next: \.superview).lazy.compactMap { ($0 as? TabRowView)?.model?.id }.first
+        return sequence(first: hit, next: \.superview).lazy.compactMap { ($0 as? TabRowView)?.model?.id ?? ($0 as? FavoriteTileView)?.itemID }.first
     }
 
     func clickTab(_ id: UUID, event: NSEvent) {

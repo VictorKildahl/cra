@@ -1,0 +1,40 @@
+Cra: after a navigation a page shows no frame until its first contentful paint,
+up to the 4 s the browser keeps the page left on screen
+(blink::kNewContentRenderingDelay); Chromium waited half a second, and stopped
+at the page's first paint, its empty background. Arc 1.178.2 keeps the page
+left until the next one draws (measured on links from a light page to Netflix,
+Spotify and Twitch). Chromium's first paint of a web app that draws late was
+its empty document in white, between a light site and a dark one (GitHub
+#2070). A page with nothing to draw (no content in its body, or frames only)
+still shows at once.
+
+--- a/third_party/blink/renderer/core/frame/local_frame_view.cc
++++ b/third_party/blink/renderer/core/frame/local_frame_view.cc
+@@ -326,7 +326,12 @@
+ // flash between navigations. The delay should be small enough so that it won't
+ // confuse users expecting a new page to appear after navigation and the omnibar
+ // has updated the url display.
+-constexpr int kCommitDelayDefaultInMs = 500;  // 30 frames @ 60hz
++// Cra: as long as the browser keeps the page left on screen for the next one
++// (blink::kNewContentRenderingDelay, 4 s), as Arc does: the page left stays
++// until the next one's first contentful paint. Half a second let a web app that
++// draws late show its empty document, Chromium's white, after a link from a
++// light site to a dark one (GitHub #2070).
++constexpr int kCommitDelayDefaultInMs = 4000;
+ 
+ bool IsContentlessDocumentForPaintHolding(const Document& document) {
+   if (IsA<HTMLFrameSetElement>(document.documentElement()))
+@@ -5667,8 +5672,11 @@
+   // Wait for the first paint to be rendered before stopping deferring commits,
+   // unless the document has no top-level paintable content. A blank page or a
+   // page containing only frame elements cannot produce the signal we wait for.
+-  if (paint_timing.FirstPaintRendered().is_null() &&
+-      !IsContentlessDocumentForPaintHolding(*document)) {
++  // Cra: a page with content to come waits for its first contentful paint (or
++  // the timer), not its first paint: that is its empty background, Chromium's
++  // white, before a web app draws (GitHub #2070). Arc keeps the page left until
++  // the next one draws.
++  if (!IsContentlessDocumentForPaintHolding(*document)) {
+     return;
+   }
+   // Stop deferring commits was already called on FCP, so we don't need to do it

@@ -1,0 +1,79 @@
+# With Cra's overlays drawn in the browser window (CRA_FLAGS=sidebar=window, #1927) the find bar is too, as Arc's: it has no
+# window of its own (panel=0), and sits where its panel did. Its field and the page now share one window's keyboard, so
+# this follows who has it: the bar from ⌘F through typing, ⌘G and a page loading in its tab; the page once the bar is
+# gone, and on a return to the bar's tab, where the bar comes back without taking it.
+budget rss=1200 stalls50=40
+pace 0.5
+env CRA_FLAGS=sidebar=window
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=other
+expect-log GET /page\.html\?n=other
+cra://open?url=${ORIGIN}/find.html
+expect-log GET /find\.html
+wait 1
+cra://debug?key=f,3,1048576&page=1
+wait 1
+cra://debug?findBarPlace=opened
+expect-log findBarPlace opened: no peek panel=0 keys=bar$
+# Its own layer draws its shadow, around the bar and not under it: the bar lets that through, and was darker than in its panel.
+cra://debug?findBarLook=opened
+expect-log findBarLook opened: panelShadow=0 layerShadow=1 .* under=0 dark=[01]$
+cra://debug?findBar=opened
+expect-log findBar opened: visible=1 top=10 trailing=10 size=300x32 .*focused=1 selected=0 query=$
+# A letter typed goes to the field, not to the page.
+cra://debug?key=c,8,0&target=find
+wait 0.5
+cra://debug?findBar=typed
+expect-log findBar typed: visible=1 .*focused=1 selected=0 query=c$
+cra://debug?findQuery=cobalt
+expect-log find generation=\S+ identifier=[0-9]+ count=3 ordinal=1 final=true
+cra://debug?key=g,5,1048576&target=find
+wait 0.5
+cra://debug?findBarParts=next
+expect-log findBarParts next: count=2/3 .*shadow=1
+cra://debug?findBarPlace=next
+expect-log findBarPlace next: no peek panel=0 keys=bar$
+# ⌘← moves the caret to the field's start; it is Go Back's too, everywhere else in the window.
+cra://debug?key=%EF%9C%82,123,1048576&target=find
+wait 0.5
+cra://debug?findBarParts=home
+expect-log findBarParts home: count=2/3 .* caret=0\+0$
+# Tab stays in the bar.
+cra://debug?key=%09,48,0&target=find
+wait 0.5
+cra://debug?findBarPlace=tab
+expect-log findBarPlace tab: no peek panel=0 keys=bar$
+# The window changes size: the bar keeps to its page's corner.
+cra://debug?windowSize=1000x700
+wait 1
+cra://debug?findBar=resized
+expect-log findBar resized: visible=1 top=10 trailing=10 size=300x32
+# Its page reloads: the bar and the keyboard stay, and the bar finds its words there (another page closes it, #2149).
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(setTimeout(()=>location.reload(),1500),'reloading')","userGesture":true}
+until-log cra://debug?findBar=reloading GET /find\.html HTTP/1.1" 304
+wait 2
+cra://debug?findBarPlace=loaded
+expect-log findBarPlace loaded: no peek panel=0 keys=bar$
+until-log cra://debug?findStep=show find generation=\S+ identifier=[0-9]+ count=3 ordinal=1 final=true purpose=ordinary
+# Another tab: no bar, and the keyboard is that tab's page's. Back: the bar, without the keyboard.
+cra://debug?selectTab=n=other
+wait 1.5
+cra://debug?findBarPlace=away
+expect-log findBarPlace away: no bar keys=page$
+cra://debug?selectTab=find.html
+wait 1.5
+cra://debug?findBar=back
+expect-log findBar back: visible=1 top=10 trailing=10
+cra://debug?findBarPlace=back
+expect-log findBarPlace back: no peek panel=0 keys=page$
+# ⌘F takes it again, and Escape gives it to the page.
+cra://debug?key=f,3,1048576&page=1
+wait 1
+cra://debug?findBarPlace=again
+expect-log findBarPlace again: no peek panel=0 keys=bar$
+cra://debug?key=%1B,53,0&target=find
+wait 1
+cra://debug?findBarPlace=escaped
+expect-log findBarPlace escaped: no bar keys=page$
+reject-log fault:

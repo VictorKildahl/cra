@@ -78,4 +78,17 @@ struct SpaceGradientTests {
         #expect(abs(s[1].a - 0.5) < 1e-9 && abs(s[3].a - 0.7) < 1e-9)
         #expect(SpaceGradient.color([a], at: 0.7) == a)
     }
+
+    /// Extended-sRGB channels outside [0, 1] (Display P3 themes) survive Oklab mixing without NaN or clamping.
+    @Test func preservesExtendedSRGBChannelsInOklab() {
+        let a = SpaceGradient.RGBA(r: 1.09, g: -0.06, b: 0.12)
+        let b = SpaceGradient.RGBA(r: 0.92, g: -0.08, b: 0.35)
+        let mid = SpaceGradient.mix(a, b, 0.5)
+        #expect(!mid.r.isNaN && !mid.g.isNaN && !mid.b.isNaN)
+        #expect(mid.r > 1.0 && mid.g < 0.0)
+        let end = SpaceGradient.mix(a, b, 1)
+        #expect(abs(end.r - b.r) < 1e-6 && abs(end.g - b.g) < 1e-6 && abs(end.b - b.b) < 1e-6)
+        let samples = SpaceGradient.samples([a, b], count: 5)
+        #expect(samples.allSatisfy { !$0.r.isNaN && !$0.g.isNaN && !$0.b.isNaN && $0.g < 0 })
+    }
 }

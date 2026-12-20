@@ -1,0 +1,30 @@
+# Prefer Above: start at the bottom, open a link below the tab being read, then keep going up.
+budget rss=1200 stalls50=40
+pace 0.5
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "newTabsAtTop": false, "followSidebarOrderOnClose": true, "sidebarCloseDirection": "above"}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=a
+cra://open?url=${PAGE}?n=b
+cra://open?url=${PAGE}?n=c
+expect-log n=c HTTP
+cra://debug?key=w,13,1048576&page=1
+cra://debug?selectedTab=bottom
+expect-log selected tab bottom: \S+n=b$
+
+# A real ⌘-click in B opens D behind it. The link and the row below now both point to D.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>{a.href='${PAGE}?n=d';a.textContent='link';a.style.cssText='position:fixed;inset:0;z-index:10';document.body.append(a);return 'ready'})(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"ready"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=d HTTP
+cra://debug?todayOrder=links
+expect-log today order links: \S+n=a \| \S+n=b \| \S+n=d$
+cra://debug?key=w,13,1048576&page=1
+cra://debug?selectedTab=above
+expect-log selected tab above: \S+n=a$
+
+# The row's close button at the top falls back to the remaining tab.
+cra://debug?closeRow=n=a
+cra://debug?selectedTab=top
+expect-log selected tab top: \S+n=d$

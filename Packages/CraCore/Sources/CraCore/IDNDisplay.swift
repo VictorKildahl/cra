@@ -25,6 +25,7 @@ import Foundation
 public enum IDNDisplay {
     /// `host` (ASCII, as Chromium gives it) as Cra shows it.
     public static func host(_ host: String) -> String {
+        guard mayContainPunycode(host) else { return host }
         let labels = host.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
         guard labels.contains(where: { $0.lowercased().hasPrefix("xn--") }) else { return host }
         var decoded: [String] = []
@@ -44,6 +45,7 @@ public enum IDNDisplay {
 
     /// `url` with its host as Cra shows it; the rest as it is. Only addresses with a host (`scheme://host`).
     public static func url(_ url: String) -> String {
+        guard mayContainPunycode(url) else { return url }
         guard let schemeEnd = url.range(of: "://") else { return url }
         let authorityStart = schemeEnd.upperBound
         let rest = url[authorityStart...]
@@ -58,6 +60,25 @@ public enum IDNDisplay {
         let shown = self.host(host)
         guard shown != host else { return url }
         return String(url[..<hostStart]) + shown + url[hostEnd...]
+    }
+
+    private static func mayContainPunycode(_ s: String) -> Bool {
+        if let found = s.utf8.withContiguousStorageIfAvailable({ buf -> Bool in
+            let count = buf.count
+            guard count >= 4 else { return false }
+            let limit = count - 3
+            var i = 0
+            while i < limit {
+                if (buf[i] | 0x20) == 0x78 && (buf[i + 1] | 0x20) == 0x6E && buf[i + 2] == 0x2D && buf[i + 3] == 0x2D {
+                    return true
+                }
+                i += 1
+            }
+            return false
+        }) {
+            return found
+        }
+        return s.range(of: "xn--", options: .caseInsensitive) != nil
     }
 
     // MARK: Checks
