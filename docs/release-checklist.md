@@ -365,6 +365,10 @@ built release app with a test profile. Note anything that fails in the release's
   address and "Open in": each works on the first click. Capture and scroll: the page moves and
   the grey picture and the lens follow. With another app full screen, ⌥⌘N opens a Little
   Window over it, and doesn't when Settings ▸ Links ▸ "Open Little Window when I press ⌥⌘N in any app" is off.
+- **#2128:** add Russian or Ukrainian under System Settings ▸ Keyboard ▸ Input Sources, switch to it in another app
+  (TextEdit) and press ⌥⌘N there, several times, switching layouts in between: a Little Window opens every time, from
+  the key that types N on the Latin layout. (`global-shortcut-any-layout` checks the key Cra registers on each layout;
+  this is a real press from another app.)
 - **#585:** signed in to Netflix (it plays in WebKit, docs/protected-media.md), play a film and choose
   View ▸ Picture in Picture: the film opens in the system's Picture in Picture window, and choosing it
   again puts it back. Switch tabs while it plays: it opens by itself, and comes home when you go back; press the

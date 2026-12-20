@@ -17,6 +17,14 @@ extension AppDelegate {
         // globalHotkey=press: Cra's global shortcut (Open Little Window from any app) pressed, as AppKit hands the press on,
         // with Chrome's own global-shortcut handler there when an extension has a global command
         // (crash-global-hotkey-chrome-listener).
+        // globalHotkey=key: the key New Little Window's shortcut registers on the layout in use (keyboardLayout=<id> sets a
+        // scenario's), "global hotkey key: ⌥⌘N code=45", or code=none when it registers none (#2128).
+        if dict["globalHotkey"] == "key" {
+            let chord = GlobalShortcut.registrable(bindings.action("newLittleWindow")?.shortcuts ?? [], enabled: true)
+            let code = chord.flatMap(GlobalHotkey.keyCode(for:))
+            CraLog.note("global hotkey key: \(chord?.display ?? "none") code=\(code.map(String.init) ?? "none")")
+            return true
+        }
         if dict["globalHotkey"] == "press" {
             CraLog.note("global hotkey press: \(globalHotkey == nil ? "no handler" : "sent")")
             globalHotkey?.debugPress()

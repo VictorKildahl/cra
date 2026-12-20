@@ -16,7 +16,8 @@ enum KeyboardLayoutCharacters {
     /// test copy on a US Mac matches keys as on that layout. Nil: the current one.
     static var testLayout: String?
 
-    private static var source: TISInputSource? {
+    /// The current keyboard layout, or the scenario's (`testLayout`).
+    static var source: TISInputSource? {
         if let id = testLayout {
             let props = [kTISPropertyInputSourceID as String: id] as CFDictionary
             return (TISCreateInputSourceList(props, true)?.takeRetainedValue() as? [TISInputSource])?.first
