@@ -1187,6 +1187,24 @@ extension AppDelegate {
             CraLog.note("group auto color \(label): \(GroupAutoColorService.shared.readout(store: store))")
             return true
         }
+        // engineGroups=<label>: "engine groups <label>: handler=yes Research color=orange in=today[0] tabs=Fixture a,Fixture b
+        // | …", whether the engine tells of its tab groups, then each group an extension made there that the sidebar shows,
+        // or "none" (EngineTabGroups.readout).
+        if let label = dict["engineGroups"] {
+            CraLog.note("engine groups \(label): \(EngineTabGroups.shared.readout())")
+            return true
+        }
+        // engineGroup=<id>&title=<text>&color=<0-8>&tabs=<text in an address>,…: the engine's group <id> as the bridge's tab
+        // group handler sends it after a change, with the tab whose address holds each text, in that order; no tabs, the
+        // group closed. A scenario reaches EngineTabGroups with it on an engine without the handler.
+        if let id = dict["engineGroup"] {
+            let all = store.allTabs()
+            let tabs = (dict["tabs"] ?? "").split(separator: ",").compactMap { part in all.first { $0.tab?.url.contains(part) == true }?.id }
+            EngineTabGroups.shared.changed(id, EngineTabGroup.Event(title: dict["title"] ?? "", color: dict["color"].flatMap(Int.init) ?? 0,
+                                                                    tabs: tabs))
+            CraLog.note("engine group \(id): \(tabs.count) tabs")
+            return true
+        }
         // groupColorPicker=<label>[&enter=<hex>][&type=<hex>][&recent=<n>][&back=1]: "group color picker <label>:
         // Project color=#12A5A8 recent=#12A5A8,#A0B020 ring=#12A5A8 x=#12A5A8 focus=none", the ring's picker open
         // beside a group, after a hex entered in it, one typed without Return, or the n-th color under Recent clicked;
