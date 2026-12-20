@@ -21,10 +21,12 @@ public enum BoostSparks {
 
     public static let period = 4.08
 
+    /// Across four bursts in #1769 the stars sit along the squircle’s top and bottom edges.
+    /// The lower spark is the largest and the upper right one is the smallest.
     public static let sparks: [Spark] = [
-        Spark(x: -1.5, y: 1.0, radius: 2.2, start: 0.24, life: 0.76),
-        Spark(x: 19.5, y: 19.0, radius: 2.6, start: 0.46, life: 0.76),
-        Spark(x: 18.5, y: 0.0, radius: 2.2, start: 0.66, life: 0.82),
+        Spark(x: -0.5, y: 1.0, radius: 2.5, start: 0.24, life: 0.76),
+        Spark(x: 18.75, y: 17.0, radius: 2.75, start: 0.46, life: 0.76),
+        Spark(x: 19.0, y: 1.0, radius: 2.1, start: 0.66, life: 0.82),
     ]
 
     /// Whether the page's button is Arc's boosted one: a Boost of the user's own is on for its site. Cra's built-in
@@ -33,15 +35,21 @@ public enum BoostSparks {
         Boost.applying(to: url, from: boosts).contains { !isBuiltIn($0.id) }
     }
 
-    /// How grown each spark is (0 to 1) `t` seconds after the button showed: a sine's hump over its life, again every
-    /// period.
+    /// In Arc the visible area follows a sine hump. Take its square root for the linear scale
+    /// so the spark keeps about 70% of its peak area a quarter of the way through.
     public static func scales(at t: Double) -> [Double] {
         guard t >= 0 else { return sparks.map { _ in 0 } }
         let inCycle = t.truncatingRemainder(dividingBy: period)
         return sparks.map { s in
             let p = (inCycle - s.start) / s.life
-            return p > 0 && p < 1 ? sin(.pi * p) : 0
+            return p > 0 && p < 1 ? sqrt(sin(.pi * p)) : 0
         }
+    }
+
+    /// The three stars turn together, clockwise, about a quarter turn over the burst in #1769.
+    public static func rotation(at t: Double) -> Double {
+        let elapsed = max(0, t).truncatingRemainder(dividingBy: period)
+        return min(elapsed / 1.4, 1) * .pi / 2
     }
 
     /// One spark, grown to `radius` round (0, 0): four points whose sides curve in, as Arc's.
