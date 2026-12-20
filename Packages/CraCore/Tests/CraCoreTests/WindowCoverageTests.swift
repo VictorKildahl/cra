@@ -329,4 +329,28 @@ struct WindowCoverageDetailTests {
         let d = WindowCoverage.detail(window: T.info(87008, pid: T.pid, T.main), inFront: [a], pid: T.pid, isOwnPart: { _ in false })
         #expect(d.hasPrefix("window 0,33 1728x1084, left in sight: 0,200 1728x917 +3 more, over it: pid 911@0 100,100 100x100"))
     }
+
+    @Test func snapshotSharesOnePassBetweenReadingAndDetail() {
+        var orca = T.info(501, pid: T.other, CGRect(x: 0, y: 53, width: 1728, height: 1064))
+        orca["kCGWindowOwnerName"] = "Orca"
+        let own = T.info(87008, pid: T.pid, T.main)
+        let inFront = [T.info(T.host, pid: T.pid, T.main, alpha: 0), orca]
+        var ownPartCalls = 0
+        let snapshot = WindowCoverage.Snapshot(window: own, inFront: inFront, pid: T.pid, displays: [T.builtIn]) { n in
+            ownPartCalls += 1
+            return n == T.host
+        }
+        let expectedReading = WindowCoverage.read(window: own, inFront: inFront, pid: T.pid, displays: [T.builtIn],
+                                                  isOwnPart: { $0 == T.host })
+        let expectedDetail = WindowCoverage.detail(window: own, inFront: inFront, pid: T.pid, displays: [T.builtIn],
+                                                   isOwnPart: { $0 == T.host })
+        #expect(snapshot.reading == expectedReading)
+        #expect(snapshot.detail() == expectedDetail)
+        #expect(ownPartCalls == 1)
+
+        let missing = WindowCoverage.Snapshot(window: nil, inFront: inFront, pid: T.pid, displays: [T.builtIn],
+                                              isOwnPart: { _ in true })
+        #expect(missing.reading == .init(covered: true, onScreen: false, inFront: 0, ownParts: 0, seeThrough: 0))
+        #expect(missing.detail() == "window not listed")
+    }
 }

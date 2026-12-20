@@ -98,6 +98,8 @@ extension MainWindowController {
 
     func windowDidBecomeKey(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
+        coverageRecheckWork?.cancel()
+        coverageRecheckWork = nil
         // A transition AppKit never finished or never announced leaves the layout wrong until here.
         updateFullscreenLayout(.becameKey)
         if let host = browsers.visibleRuntime?.hostWindow { ChromiumPageFocus.focus(host) }
@@ -106,7 +108,10 @@ extension MainWindowController {
         raiseOverlayPanelsIfBack()
         // Cra came forward for a press on Picture in Picture's window only (#741): this window is still behind the app in
         // use, and an automatic Picture in Picture's video stays out.
-        if !PictureInPictureChrome.shared.isInFrontForWindow { browsers.windowVisibilityChanged(covered: false) }
+        if !PictureInPictureChrome.shared.isInFrontForWindow {
+            leaving = nil
+            browsers.windowVisibilityChanged(covered: false)
+        }
         reclaimPages()
         // Cra's first window: its home page's search opens once the window is in use.
         startHomeSearch()
@@ -386,6 +391,7 @@ extension MainWindowController {
     private func startCoverageRecheck() {
         coverageRecheckWork?.cancel()
         coverageRecheck = WindowCoverage.Recheck()
+        guard !browsers.windowCovered, browsers.hasAutoPiPCandidate else { coverageRecheckWork = nil; return }
         scheduleCoverageRecheck()
     }
 
@@ -397,13 +403,17 @@ extension MainWindowController {
     }
 
     private func coverageRecheckTick() {
-        guard !isTornDown, let window, !window.isKeyWindow, !browsers.windowCovered else { coverageRecheckWork = nil; return }
-        let coverage = Self.coverage(of: window)
+        guard !isTornDown, let window, !window.isKeyWindow, !browsers.windowCovered, browsers.hasAutoPiPCandidate else {
+            coverageRecheckWork = nil
+            return
+        }
+        let snapshot = Self.coverageSnapshot(of: window)
+        let coverage = snapshot.reading
         let leaves = WindowCoverage.Recheck.leaves(key: window.isKeyWindow, screenLocked: Self.screenIsLocked, appHidden: NSApp.isHidden,
                                                    covered: coverage.covered)
         CraLog.note("window coverage look \(coverageRecheck.attempt): \(leaves ? "out of sight" : NSApp.isHidden ? "Cra hidden" : "in sight"), \(coverage.summary)")
         // Which part is still in sight, and where the windows over it lie (#1043 came back with "over it: Orca@0" yet in sight).
-        if !leaves, coverage.onScreen, !coverage.covered { CraLog.note("window coverage look \(coverageRecheck.attempt) detail: \(Self.coverageDetail(of: window))") }
+        if !leaves, coverage.onScreen, !coverage.covered { CraLog.note("window coverage look \(coverageRecheck.attempt) detail: \(snapshot.detail())") }
         guard leaves else { return scheduleCoverageRecheck() }
         coverageRecheckWork = nil
         // Off screen (another desktop, Mission Control): the off-screen wait decides, as for any other change (#698).
@@ -422,7 +432,8 @@ extension MainWindowController {
     /// window on a second display not visible when another app became active on the first, with nothing in front of it
     /// (#533): the windows in front decide (WindowCoverage).
     private func leaveIfCovered(settled: Bool = false) {
-        guard let window, !window.isKeyWindow, !window.occlusionState.contains(.visible), !Self.screenIsLocked, !NSApp.isHidden else { return }
+        guard let window, !window.isKeyWindow, !window.occlusionState.contains(.visible), !Self.screenIsLocked, !NSApp.isHidden,
+              !browsers.windowCovered, browsers.hasAutoPiPCandidate else { return }
         let coverage = Self.coverage(of: window)
         guard coverage.covered else {
             // Said in the log: the case the reporter's macOS made (#533), and what the scenarios watch for.
@@ -459,7 +470,8 @@ extension MainWindowController {
     }
 
     private func offScreenTick() {
-        guard !isTornDown, let window, !window.isKeyWindow, !window.occlusionState.contains(.visible) else {
+        guard !isTornDown, let window, !window.isKeyWindow, !window.occlusionState.contains(.visible),
+              !browsers.windowCovered, browsers.hasAutoPiPCandidate else {
             if offScreenWait.sawMissionControl, let window { CraLog.note("Mission Control closed: window \(window.isKeyWindow ? "key" : "visible")") }
             return endOffScreenWait()
         }
@@ -525,30 +537,30 @@ extension MainWindowController {
         CraLog.note("mission control: \(showing ? "showing" : "not showing") after \(mode) (WindowManager: \(windowManager))")
     }
 
-    /// What the window server has in front of `window`, its own parts (its child windows, Chrome's page
-    /// host windows) told apart. Asked only after macOS said the window isn't visible, and by
-    /// `cra://debug?windowCoverage=1`.
-    static func coverage(of window: NSWindow) -> WindowCoverage.Reading {
+    /// One snapshot of the window server list and active displays for `window`, its own parts (its child
+    /// windows, Chrome's page host windows) told apart. Shared by `coverage(of:)`, `coverageDetail(of:)`,
+    /// `coverageRecheckTick()`, and `cra://debug?windowCoverage=1` so one check queries WindowServer once.
+    static func coverageSnapshot(of window: NSWindow) -> WindowCoverage.Snapshot {
         let number = CGWindowID(window.windowNumber)
         let own = number > 0 ? (CGWindowListCopyWindowInfo(.optionIncludingWindow, number) as? [[String: Any]])?.first : nil
         let inFront = number > 0 ? CGWindowListCopyWindowInfo(.optionOnScreenAboveWindow, number) as? [[String: Any]] ?? [] : []
-        return WindowCoverage.read(window: own, inFront: inFront, pid: ProcessInfo.processInfo.processIdentifier,
-                                   displays: activeDisplayBounds()) { n in
+        return WindowCoverage.Snapshot(window: own, inFront: inFront, pid: ProcessInfo.processInfo.processIdentifier,
+                                       displays: activeDisplayBounds()) { n in
             guard let w = NSApp.window(withWindowNumber: n) else { return false }
             return EmbeddedPages.isHost(w) || sequence(first: w, next: \.parent).contains { $0 === window }
         }
     }
 
+    /// What the window server has in front of `window`, its own parts (its child windows, Chrome's page
+    /// host windows) told apart. Asked only after macOS said the window isn't visible, and by
+    /// `cra://debug?windowCoverage=1`.
+    static func coverage(of window: NSWindow) -> WindowCoverage.Reading {
+        coverageSnapshot(of: window).reading
+    }
+
     /// The window's frame, what of it is left in sight and the frames over it (WindowCoverage.detail, #1043).
     static func coverageDetail(of window: NSWindow) -> String {
-        let number = CGWindowID(window.windowNumber)
-        let own = number > 0 ? (CGWindowListCopyWindowInfo(.optionIncludingWindow, number) as? [[String: Any]])?.first : nil
-        let inFront = number > 0 ? CGWindowListCopyWindowInfo(.optionOnScreenAboveWindow, number) as? [[String: Any]] ?? [] : []
-        return WindowCoverage.detail(window: own, inFront: inFront, pid: ProcessInfo.processInfo.processIdentifier,
-                                     displays: activeDisplayBounds()) { n in
-            guard let w = NSApp.window(withWindowNumber: n) else { return false }
-            return EmbeddedPages.isHost(w) || sequence(first: w, next: \.parent).contains { $0 === window }
-        }
+        coverageSnapshot(of: window).detail()
     }
 
     /// The active displays' bounds, in CGWindowList's coordinates: only the part of a window on them can be seen
@@ -973,6 +985,8 @@ extension MainWindowController {
         windowAgentPill.dismiss()
         downloadWatchdog.tearDown()
         DownloadHistory.shared.cancelBin(window: windowID)
+        coverageRecheckWork?.cancel()
+        coverageRecheckWork = nil
         endOffScreenWait()
         dismissTransientUI()
         sidePanel.closeAll()

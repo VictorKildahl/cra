@@ -12,7 +12,12 @@ public enum SpaceThemeWheel: String, Codable, Sendable, CaseIterable {
 public struct SpaceTheme: Codable, Equatable {
     /// One or two hex colors blended into a gradient (Arc: blendedGradient.baseColors).
     public var colors: [String] {
-        didSet { if colors != oldValue { extendedColors = nil } }
+        didSet {
+            if colors != oldValue {
+                extendedColors = nil
+                lightTranslucency = nil
+            }
+        }
     }
     /// 0...1, how saturated the gradient is rendered (Arc: intensityFactor).
     public var intensity: Double
@@ -47,6 +52,9 @@ public struct SpaceTheme: Codable, Equatable {
     /// Optional raw extended-sRGB [r, g, b] channels for wide-gamut Display P3 colors imported from Arc when any
     /// component falls outside [0, 1]; nil for standard sRGB themes.
     public var extendedColors: [[Double]]? = nil
+    /// Arc's `translucencyStyle == "light"` on a vibrant dark theme: uses Arc's lighter backdrop (`solidActive` /
+    /// `solidInactive`) instead of the darker macOS Dark one-colour or dark-gradient material.
+    public var lightTranslucency: Bool? = nil
 
     /// The grain's texture (#1293), the same for both halves of an Auto theme, as Arc's dial sets it.
     public var texture: ThemeOverlay {
@@ -57,7 +65,12 @@ public struct SpaceTheme: Codable, Equatable {
     /// One half of an Auto theme: everything but the appearance, which is the half's own.
     public struct Variant: Codable, Equatable {
         public var colors: [String] {
-            didSet { if colors != oldValue { extendedColors = nil } }
+            didSet {
+                if colors != oldValue {
+                    extendedColors = nil
+                    lightTranslucency = nil
+                }
+            }
         }
         public var intensity: Double
         public var noise: Double
@@ -65,6 +78,7 @@ public struct SpaceTheme: Codable, Equatable {
         public var accent: String? = nil
         public var solid: Bool = false
         public var extendedColors: [[Double]]? = nil
+        public var lightTranslucency: Bool? = nil
 
         /// A half written without `vibrant` or `solid` (by hand, or by a later Cra that drops them)
         /// reads them as off instead of failing the file.
@@ -77,10 +91,11 @@ public struct SpaceTheme: Codable, Equatable {
             accent = try c.decodeIfPresent(String.self, forKey: .accent)
             solid = try c.decodeIfPresent(Bool.self, forKey: .solid) ?? false
             extendedColors = try c.decodeIfPresent([[Double]].self, forKey: .extendedColors)
+            lightTranslucency = try c.decodeIfPresent(Bool.self, forKey: .lightTranslucency)
         }
 
         public init(colors: [String], intensity: Double, noise: Double, vibrant: Bool = false, accent: String? = nil, solid: Bool = false,
-                    extendedColors: [[Double]]? = nil) {
+                    extendedColors: [[Double]]? = nil, lightTranslucency: Bool? = nil) {
             self.colors = colors
             self.intensity = intensity
             self.noise = noise
@@ -88,6 +103,7 @@ public struct SpaceTheme: Codable, Equatable {
             self.accent = accent
             self.solid = solid
             self.extendedColors = extendedColors
+            self.lightTranslucency = lightTranslucency
         }
     }
 
@@ -129,11 +145,12 @@ public struct SpaceTheme: Codable, Equatable {
         // So does a texture it doesn't know: grain, as before #1293.
         texture = ((try? c.decodeIfPresent(ThemeOverlay.self, forKey: .overlay)) ?? nil) ?? .grain
         extendedColors = try? c.decodeIfPresent([[Double]].self, forKey: .extendedColors)
+        lightTranslucency = try? c.decodeIfPresent(Bool.self, forKey: .lightTranslucency)
     }
 
     var variant: Variant {
         Variant(colors: colors, intensity: intensity, noise: noise, vibrant: vibrant, accent: accent, solid: solid,
-                extendedColors: extendedColors)
+                extendedColors: extendedColors, lightTranslucency: lightTranslucency)
     }
 
     /// Auto follows macOS; Light and Dark keep their look whatever macOS shows.
@@ -151,6 +168,7 @@ public struct SpaceTheme: Codable, Equatable {
             t.key = key
             t.texture = texture
             t.extendedColors = d.extendedColors
+            t.lightTranslucency = d.lightTranslucency
             return t
         }
         // One set of colours keeps its look on both sides, as an Arc `single` theme does: swapping
@@ -240,8 +258,9 @@ public struct SpaceTheme: Codable, Equatable {
     public var drawnOverMaterial: Bool { solid || (vibrant && key != nil) }
 
     /// An editor gradient whose colours read dark: Arc saves it with `translucencyStyle` dark and draws it
-    /// over a darker material than one colour's (SidebarBackdrop.solidActiveDarkGradient, #643).
-    public var drawnOverDarkGradientMaterial: Bool { !solid && vibrant && key != nil && isDark }
+    /// over a darker material than one colour's (SidebarBackdrop.solidActiveDarkGradient, #643), unless Arc
+    /// saved `translucencyStyle: "light"`.
+    public var drawnOverDarkGradientMaterial: Bool { !solid && vibrant && key != nil && isDark && lightTranslucency != true }
 
     public var isDark: Bool {
         // Light and Dark from the theme editor keep a picked colour as it is, as Arc does, so its own

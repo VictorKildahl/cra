@@ -27,9 +27,14 @@ extension AppDelegate {
         // pinch scale and zoom level (GitHub #825: ⌘0 left a pinch in place).
         if let scale = dict["pageScale"] { main.debugPageScale(scale); return true }
         if dict["windowCoverage"] != nil {
-            CraLog.note(main.windowCoverageReadout())
-            // And its detail: frame, what is left in sight, the frames over it (#1043).
-            if let w = main.window { CraLog.note("window coverage detail: \(MainWindowController.coverageDetail(of: w))") }
+            if let w = main.window {
+                let snapshot = MainWindowController.coverageSnapshot(of: w)
+                CraLog.note("window coverage: \(snapshot.reading.summary)")
+                // And its detail: frame, what is left in sight, the frames over it (#1043).
+                CraLog.note("window coverage detail: \(snapshot.detail())")
+            } else {
+                CraLog.note(main.windowCoverageReadout())
+            }
             return true
         }
         if let mode = dict["coverWindow"] { main.debugCoverWindow(mode); return true }

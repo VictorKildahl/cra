@@ -190,6 +190,41 @@ struct ArcThemeImportTests {
         #expect(mid.r > 1.0 || mid.g < 0.0, "signed Oklab preserves wide-gamut channels without clamping")
         #expect(mid.g < 0.0)
     }
+
+    /// Vibrant dark Arc imports with `translucencyStyle: "light"` carry `lightTranslucency` so they draw over
+    /// `solidActive` / `solidInactive` on macOS Dark, while non-vibrant dark solid imports (`#876`) stay nil.
+    @Test func lightTranslucencyPreservedOnlyOnVibrantDarkLightStyle() throws {
+        let nonVibrantSolid = try #require(Self.theme("solidBlueDark"))
+        #expect(nonVibrantSolid.solid && nonVibrantSolid.lightTranslucency == nil)
+
+        let vibrantSolid = try #require(Self.theme("solidBlueDark") { $0["isVibrant"] = true })
+        #expect(vibrantSolid.solid && vibrantSolid.lightTranslucency == true)
+
+        let darkStyleSolid = try #require(Self.theme("solidBlueDark") { v in
+            v["isVibrant"] = true
+            var style = v["style"] as! [String: Any], color = style["color"] as! [String: Any], c0 = color["_0"] as! [String: Any]
+            var single = c0["blendedSingleColor"] as! [String: Any], s = single["_0"] as! [String: Any]
+            s["translucencyStyle"] = "dark"
+            single["_0"] = s; c0["blendedSingleColor"] = single; color["_0"] = c0; style["color"] = color; v["style"] = style
+        })
+        #expect(darkStyleSolid.solid && darkStyleSolid.lightTranslucency == nil)
+
+        var lightGrad = try #require(Self.theme("gradientAppearanceBasedDark") { v in
+            v["isVibrant"] = true
+            Self.gradient(&v) { $0["translucencyStyle"] = "light" }
+        })
+        #expect(lightGrad.lightTranslucency == true)
+        lightGrad.key = lightGrad.colors
+        #expect(!lightGrad.drawnOverDarkGradientMaterial)
+
+        var darkGrad = try #require(Self.theme("gradientAppearanceBasedDark") { v in
+            v["isVibrant"] = true
+            Self.gradient(&v) { $0["translucencyStyle"] = "dark" }
+        })
+        #expect(darkGrad.lightTranslucency == nil)
+        darkGrad.key = darkGrad.colors
+        #expect(darkGrad.drawnOverDarkGradientMaterial)
+    }
 }
 
 struct SpaceThemeTests {
@@ -204,30 +239,34 @@ struct SpaceThemeTests {
                                vibrant: true, accent: "#2861B3", solid: true)
         #expect(try JSONDecoder().decode(SpaceTheme.self, from: JSONEncoder().encode(theme)) == theme)
         theme.extendedColors = [[1.08, -0.05, 0.2], [1.08, -0.05, 0.2]]
+        theme.lightTranslucency = true
         #expect(try JSONDecoder().decode(SpaceTheme.self, from: JSONEncoder().encode(theme)) == theme)
     }
 
     @Test func editingColorsClearsExtendedColors() throws {
         var imported = try #require(ArcThemeImportTests.theme("solidBlueDark") { v in
+            v["isVibrant"] = true
             var style = v["style"] as! [String: Any], color = style["color"] as! [String: Any], c0 = color["_0"] as! [String: Any]
             var single = c0["blendedSingleColor"] as! [String: Any], s = single["_0"] as! [String: Any]
             s["color"] = ["red": 1.09, "green": -0.05, "blue": 0.2, "alpha": 1.0]
             single["_0"] = s; c0["blendedSingleColor"] = single; color["_0"] = c0; style["color"] = color; v["style"] = style
         })
         #expect(imported.extendedColors == [[1.09, -0.05, 0.2], [1.09, -0.05, 0.2]])
+        #expect(imported.lightTranslucency == true)
 
-        // Changing colors drops extendedColors so edits are never shadowed by old imported channels.
+        // Changing colors drops extendedColors and lightTranslucency so edits are never shadowed by old imported metadata.
         imported.colors = ["#112233", "#445566"]
-        #expect(imported.extendedColors == nil)
+        #expect(imported.extendedColors == nil && imported.lightTranslucency == nil)
         let saved = try JSONDecoder().decode(SpaceTheme.self, from: JSONEncoder().encode(imported))
-        #expect(saved.extendedColors == nil && saved.colors == ["#112233", "#445566"])
+        #expect(saved.extendedColors == nil && saved.lightTranslucency == nil && saved.colors == ["#112233", "#445566"])
 
-        // Editing an Auto theme's dark half clears that half's extendedColors too.
+        // Editing an Auto theme's dark half clears that half's extendedColors and lightTranslucency too.
         var auto = SpaceTheme(light: imported, dark: SpaceTheme(colors: ["#FF0033", "#FF0033"], intensity: 0.9, noise: 0.1, appearance: "dark"))
         auto.dark?.extendedColors = [[1.09, -0.05, 0.2], [1.09, -0.05, 0.2]]
+        auto.dark?.lightTranslucency = true
         auto.dark?.colors = ["#223344", "#223344"]
-        #expect(auto.dark?.extendedColors == nil)
-        #expect(auto.resolved(systemDark: true).extendedColors == nil)
+        #expect(auto.dark?.extendedColors == nil && auto.dark?.lightTranslucency == nil)
+        #expect(auto.resolved(systemDark: true).extendedColors == nil && auto.resolved(systemDark: true).lightTranslucency == nil)
         #expect(auto.resolved(systemDark: true).colors == ["#223344", "#223344"])
     }
 

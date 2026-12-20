@@ -47,6 +47,7 @@ enum PageWatchServiceTests {
         await aSentenceThatCouldNotBeReadTakesNoBaseline()
         await anEditWhileThePageLoadsIsCheckedAgain()
         await aSentenceEditedToALimitAsksThePageAsItStands()
+        await theTimerRunsOnlyWhileWatchesExist()
         await notifyMeAndPageBannersShareOneCenter()
         print("Page watch: \(checks) checks passed")
     }
@@ -1112,5 +1113,49 @@ enum PageWatchServiceTests {
         f.model.amounts = .answer(PageWatchAmountsReply(before: "", after: "$95"))
         await f.untilDue(w.id)
         expect(f.center.posted.count == 2 && f.current(w.id)?.condition != nil, "asked again at the retry")
+    }
+
+    @MainActor
+    private static func theTimerRunsOnlyWhileWatchesExist() async {
+        let f = Fixture()
+        f.site.serve(before)
+        f.site.serve(before, at: "https://b.example.com/")
+        expect(f.clock.pendingCount == 0, "no tick timer runs when there are no watches")
+
+        let first = f.watch()
+        await f.settle()
+        expect(f.clock.pendingCount == 1, "adding the first watch starts one tick timer")
+
+        let second = f.watch("https://b.example.com/")
+        await f.settle()
+        expect(f.clock.pendingCount == 1, "adding a second watch keeps one tick timer")
+
+        f.service.remove(id: first.id)
+        expect(f.clock.pendingCount == 1, "removing one watch while another remains keeps the timer")
+
+        f.service.remove(id: second.id)
+        expect(f.clock.pendingCount == 0, "removing the last watch cancels the tick timer")
+
+        let third = f.watch()
+        await f.settle()
+        expect(f.clock.pendingCount == 1, "adding a watch again restarts the tick timer")
+
+        f.service.stop()
+        expect(f.clock.pendingCount == 0, "stop cancels the tick timer")
+        f.service.flush()
+
+        f.makeService()
+        expect(f.clock.pendingCount == 1, "relaunching with a persisted watch starts the tick timer")
+        f.site.serve(after)
+        await f.untilDue(third.id)
+        expect(f.current(third.id)?.lastEvent?.outcome == .matched, "the persisted watch is checked on its schedule")
+
+        f.service.stop()
+        expect(f.clock.pendingCount == 0, "stop cancels the timer after relaunch")
+        _ = f.watch("https://b.example.com/")
+        await f.settle()
+        expect(f.clock.pendingCount == 0, "adding a watch while stopped does not start the tick timer")
+        f.service.start()
+        expect(f.clock.pendingCount == 1, "start resumes the tick timer when watches exist")
     }
 }

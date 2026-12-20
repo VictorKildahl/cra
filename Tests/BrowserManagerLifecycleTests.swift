@@ -448,12 +448,14 @@ enum BrowserManagerLifecycleTests {
         await nowPlayingIslandReadsMediaCase()
         await leaveVideoTabPictureInPictureCase()
         await returnTakesBackUnheardPictureInPictureCase()
+        lostPictureInPictureWindowCase()
         await webKitPictureInPictureCase()
         webKitPictureInPictureBackToTabCase()
         webKitPictureInPictureReturnLiftCase()
         await pictureInPicturePerSiteCase()
         await splitCopySleepsPinnedTabCase()
         await coveredWindowPictureInPictureCase()
+        autoPiPCandidateCase()
         await userPictureInPictureStaysOnReturnCase()
         pictureInPictureMinimizeCase()
         pictureInPictureMinimizeSilentCase()
@@ -4228,6 +4230,57 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
+    /// A tab whose Picture in Picture window closed without Chromium saying so (Hotstar's next episode, #2210) still
+    /// says it's in Picture in Picture. Left again, it asked for nothing, ever: now, with no window up once the window
+    /// had time to come, it leaves Picture in Picture and asks again. With the window up, or just entered, it doesn't.
+    // promise: #2210
+    @MainActor
+    private static func lostPictureInPictureWindowCase() {
+        let store = SidebarStore()
+        let clock = ManualScheduler()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        let a = store.createTab(url: "https://example.test/video").id, b = store.createTab(url: "https://example.test/other").id
+        let ra = manager.ensureRuntime(for: a)!
+        store.settings.autoPictureInPicture = true
+        manager.show(a, focus: false)
+        func inPictureInPicture(_ active: Bool) {
+            ra.browser.isInPictureInPicture = active
+            manager.browser(ra.browser, didChangePictureInPicture: active)
+        }
+        /// Whether leaving the tab looked for its video, and back on the tab after.
+        func leavingAsks() -> Bool {
+            let before = ra.browser.replies.filter { $0.method == "Runtime.evaluate" }.count
+            manager.show(b, focus: false)
+            let asked = ra.browser.replies.filter { $0.method == "Runtime.evaluate" }.count > before
+            manager.show(a, focus: false)
+            return asked
+        }
+
+        inPictureInPicture(true)
+        PictureInPictureChrome.shared.windowUp = true
+        clock.advance(by: AutoPictureInPictureMoment.windowGrace)
+        expect(!leavingAsks() && ra.browser.isInPictureInPicture, "a video in its window stays there, and leaving asks nothing")
+
+        PictureInPictureChrome.shared.windowUp = false
+        inPictureInPicture(false)
+        inPictureInPicture(true)
+        expect(!leavingAsks() && ra.browser.isInPictureInPicture, "just entered, its window may still be on its way")
+
+        clock.advance(by: AutoPictureInPictureMoment.windowGrace)
+        expect(leavingAsks(), "its window gone unheard, leaving the tab looks for the video again")
+        expect(!ra.browser.isInPictureInPicture, "and the tab no longer says it's in Picture in Picture")
+
+        // cra://debug?pipLoseWindow=1 puts a tab in that state for the scenario.
+        inPictureInPicture(true)
+        let exits = ra.browser.pictureInPictureExits
+        manager.debugLosePictureInPictureWindow()
+        expect(ra.browser.pictureInPictureExits == exits + 1 && ra.browser.delegate == nil, "the video leaves its window unheard")
+        clock.advance(by: 1)
+        expect(ra.browser.isInPictureInPicture && ra.browser.delegate === manager,
+               "and the tab still says it's in Picture in Picture, with Cra listening again")
+        manager.closeAll()
+    }
+
     /// Back on a tab Cra asked for its video on leaving, the video comes out of Picture in Picture even when Cra
     /// never heard the window open (#1061: YouTube stayed on "Playing in picture-in-picture" after a few switches).
     /// Once the tab is in front the page is asked, through a guarded evaluation, what it has in Picture in Picture;
@@ -4834,6 +4887,73 @@ enum BrowserManagerLifecycleTests {
         PictureInPictureChrome.shared.actions?.close()
         expect(ra.browser.pictureInPictureCloses == 1 && !ra.browser.isInPictureInPicture,
                "the window's close button pauses the video as it comes home (Arc)")
+        manager.closeAll()
+    }
+
+    /// Window coverage rechecks only run when a visible tab is eligible for automatic Picture in Picture.
+    @MainActor
+    private static func autoPiPCandidateCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        store.settings.autoPictureInPicture = true
+        let video = store.createTab(url: "https://video.example.test/watch").id
+        let other = store.createTab(url: "https://example.test/doc").id
+        let rv = manager.ensureRuntime(for: video)!
+        manager.show(video, focus: false)
+
+        expect(!manager.hasAutoPiPCandidate, "silent visible tab is not an auto-PiP candidate")
+
+        rv.browser.isAudible = true
+        expect(manager.hasAutoPiPCandidate, "audible visible tab is an auto-PiP candidate")
+
+        store.settings.autoPictureInPicture = false
+        expect(!manager.hasAutoPiPCandidate, "global auto-PiP off disables candidate")
+        store.settings.autoPictureInPicture = true
+
+        store.settings.autoPictureInPictureOff = ["video.example.test"]
+        expect(!manager.hasAutoPiPCandidate, "per-site auto-PiP off disables candidate")
+        store.settings.autoPictureInPictureOff = []
+
+        rv.browser.isInPictureInPicture = true
+        expect(!manager.hasAutoPiPCandidate, "tab already in Picture in Picture is not a candidate")
+        rv.browser.isInPictureInPicture = false
+
+        manager.show([other], focused: other, focus: false, autoPictureInPicture: false)
+        expect(!manager.hasAutoPiPCandidate, "hidden audible tab is not a window-coverage candidate")
+
+        manager.show([other, video], focused: other, focus: false, autoPictureInPicture: false)
+        expect(manager.hasAutoPiPCandidate, "audible tab in a split view makes the window a candidate")
+
+        rv.browser.isAudible = false
+        rv.browser.isCapturingMedia = true
+        expect(manager.hasAutoPiPCandidate, "silent visible call capturing media is a candidate")
+        rv.browser.isCapturingMedia = false
+
+        rv.pendingAutoPictureInPicture = true
+        expect(manager.hasAutoPiPCandidate, "pending auto-PiP request keeps the window a candidate")
+        rv.pendingAutoPictureInPicture = false
+
+        let observer = Observer()
+        manager.delegate = observer
+        store.settings.fullscreenVideosOwnSpace = true
+        manager.show([video], focused: video, focus: false, autoPictureInPicture: false)
+        rv.browser.isAudible = true
+        manager.browser(rv.browser, didChangeFullscreen: true)
+        expect(!manager.hasAutoPiPCandidate, "tab in its own fullscreen video Space is not a candidate")
+        manager.browser(rv.browser, didChangeFullscreen: false)
+        manager.bringPageHome(video)
+        expect(manager.hasAutoPiPCandidate, "tab back from its video Space is a candidate again")
+        rv.browser.isAudible = false
+
+        let webKit = store.createTab(url: "https://www.netflix.com/watch/1").id
+        manager.show([webKit], focused: webKit, focus: false, autoPictureInPicture: false)
+        let wk = manager.runtime(for: webKit)!.browser as! WebKitBrowser
+        wk.isAudible = true
+        wk.isContentFullscreen = true
+        expect(!manager.hasAutoPiPCandidate, "WebKit tab in its own fullscreen is not a candidate")
+        wk.isContentFullscreen = false
+        expect(manager.hasAutoPiPCandidate, "audible WebKit tab out of fullscreen is a candidate")
+
         manager.closeAll()
     }
 
