@@ -25,6 +25,8 @@ enum PerfTests {
         ("aThreadClockThatStepsBackIsNoCost", { aThreadClockThatStepsBackIsNoCost() }),
         ("aNoteBeforeTheLogOpensIsKept", { aNoteBeforeTheLogOpensIsKept() }),
         ("pausingStopsSamplingAndWatchdogUntilResumed", { pausingStopsSamplingAndWatchdogUntilResumed() }),
+        ("launchModeSkipsSampleUntilDefaultMode", { launchModeSkipsSampleUntilDefaultMode() }),
+        ("inactiveWithVisibleWindowPausesAndUnchangedBlackBoxSkipsWrites", { inactiveWithVisibleWindowPausesAndUnchangedBlackBoxSkipsWrites() }),
     ]
 
     /// No arguments: every test, one after another. `--list`: their names. A name: that test only.
@@ -455,6 +457,89 @@ enum PerfTests {
         // Quitting while paused must resume the suspended timer cleanly before cancelling.
         PerfRecorder.quit()
         expect(PerfRecorder.shared == nil, "quitting while paused succeeds cleanly")
+    }
+
+    @MainActor static func launchModeSkipsSampleUntilDefaultMode() {
+        expect(!PerfRecorder.shouldSample(mode: "launch", environment: [:]), "launch mode skips /usr/bin/sample by default")
+        expect(PerfRecorder.shouldSample(mode: "launch", environment: ["CRA_SAMPLE_LAUNCH": "1"]), "CRA_SAMPLE_LAUNCH=1 opts into launch sampling")
+        expect(PerfRecorder.shouldSample(mode: "kCFRunLoopDefaultMode", environment: [:]), "default mode samples normally")
+
+        let c = config("launch-no-sample", hangMs: 1200, slowMs: 300, stacks: 1)
+        start(c)
+        let files = PerfFiles(folder: c.folder)
+        // Block before the first run-loop sleep so the watchdog sees both slowMs and hangMs in launch mode.
+        busyMainThreadForPerfTest(atLeast: 1.3, limit: 5) { !files.hangFiles().isEmpty }
+        spin(0.3)
+
+        let launchReport = report()
+        expect(launchReport?.mainThread.recent.first?.mode == "launch" && launchReport?.mainThread.outsideFreezes == 1,
+               "launch stall is still recorded (\(launchReport?.mainThread.recent.first?.mode ?? "none"))")
+        expect(launchReport?.mainThread.slowPass == nil, "launch slow pass does not spawn sample or consume slowPass")
+        let launchHang = files.hangFiles().first.flatMap { files.read(PerfHang.self, from: $0) }
+        expect(launchHang?.mode == "launch" && launchHang?.stack.isEmpty == true && launchHang?.stackNote == "launch sampling skipped",
+               "launch hang file is written without spawning sample (\(launchHang?.stackNote ?? "none"))")
+        expect((launchHang?.endedMs ?? 0) >= 1300, "launch hang records endedMs once launch settles (\(launchHang?.endedMs ?? -1))")
+
+        // The single stack budget was not consumed during launch, so default mode still samples.
+        DispatchQueue.main.async {
+            Perf.mark("default-slow")
+            busyMainThreadForPerfTest(atLeast: 0.4, limit: 60) { PerfRecorder.shared?.slowPass.map { $0.stackNote != "sampling" } ?? false }
+        }
+        spin(0.5)
+        let slow = report()?.mainThread.slowPass
+        expect(slow?.mode == "default" && slow?.stack.contains { $0.contains("busyMainThreadForPerfTest") } == true,
+               "default mode still captures a sample stack (\(slow?.stackNote ?? "no slow pass")): \(slow?.stack.prefix(6) ?? [])")
+        PerfRecorder.quit()
+    }
+
+    @MainActor static func inactiveWithVisibleWindowPausesAndUnchangedBlackBoxSkipsWrites() {
+        expect(PerfRecorder.shouldPause(active: false, onScreen: true, backgroundTest: false),
+               "inactive app pauses even when a window is visible on screen")
+        expect(!PerfRecorder.shouldPause(active: false, onScreen: true, backgroundTest: true),
+               "background test mode keeps recorder unpaused while inactive")
+        expect(!PerfRecorder.shouldPause(active: true, onScreen: false, backgroundTest: false),
+               "active app stays unpaused")
+
+        var c = config("inactive-visible")
+        c.historyEvery = 100
+        start(c)
+        let files = PerfFiles(folder: c.folder)
+        for _ in 0..<40 where !FileManager.default.fileExists(atPath: files.blackBox.path) { spin(0.05) }
+        expect(FileManager.default.fileExists(atPath: files.blackBox.path), "initial blackbox.json is written")
+
+        let writesAfterFirst = report()?.selfCost.writes ?? 0
+        spin(0.65)
+        let writesWhileUnchanged = report()?.selfCost.writes ?? 0
+        expect(writesWhileUnchanged == writesAfterFirst,
+               "unchanged blackbox.json writes are skipped (\(writesAfterFirst) -> \(writesWhileUnchanged))")
+
+        Perf.time(.jsonSave, ms: 12)
+        var writesAfterChange = writesAfterFirst
+        for _ in 0..<40 where writesAfterChange == writesAfterFirst {
+            spin(0.05)
+            writesAfterChange = report()?.selfCost.writes ?? 0
+        }
+        expect(writesAfterChange == writesAfterFirst + 1,
+               "blackbox.json is rewritten once state changes (\(writesAfterFirst) -> \(writesAfterChange))")
+
+        PerfRecorder.setAppState(active: false, onScreen: true, backgroundTest: false)
+        spin(0.15)
+        let writesAtPause = report()?.selfCost.writes ?? 0
+        Perf.time(.jsonSave, ms: 15)
+        spin(0.65)
+        let writesWhileInactiveVisible = report()?.selfCost.writes ?? 0
+        expect(writesWhileInactiveVisible == writesAtPause,
+               "inactive app with visible window pauses periodic writes (\(writesAtPause) -> \(writesWhileInactiveVisible))")
+
+        PerfRecorder.setAppState(active: false, onScreen: true, backgroundTest: true)
+        var writesInBackgroundTest = writesAtPause
+        for _ in 0..<40 where writesInBackgroundTest == writesAtPause {
+            spin(0.05)
+            writesInBackgroundTest = report()?.selfCost.writes ?? 0
+        }
+        expect(writesInBackgroundTest > writesAtPause,
+               "background test mode resumes periodic writes (\(writesAtPause) -> \(writesInBackgroundTest))")
+        PerfRecorder.quit()
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

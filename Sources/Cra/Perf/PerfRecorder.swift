@@ -74,6 +74,59 @@ final class PerfRecorder: @unchecked Sendable {
     }
     private var cost = Cost()
     private var stopped = false
+    private var lastBlackBoxFingerprint: BlackBoxFingerprint?
+
+    private struct BlackBoxFingerprint: Equatable {
+        struct ProcessBucket: Equatable {
+            var kind: PerfProcessKind
+            var count: Int
+            var started: Int
+            var ended: Int
+            var footprintMB32: Int64
+            var cpuBucket25: Int
+        }
+
+        var freezes: Int
+        var longFreezes: Int
+        var hangs: Int
+        var outsideFreezes: Int
+        var slowPass: PerfHang?
+        var eventCount: Int
+        var lastEvent: PerfEvent?
+        var timingsCount: Int
+        var counters: [PerfCounter: [String: Int]]
+        var startupCount: Int
+        var tabs: PerfTabCounts?
+        var longTasks: Int
+        var page: PerfPageFrames
+        var processes: [ProcessBucket]
+        var memoryPressure: PerfSystemSample.Pressure?
+        var thermalState: String?
+        var lowPowerMode: Bool?
+
+        init(state: PerfState) {
+            freezes = state.freezeCount
+            longFreezes = state.longFreezeCount
+            hangs = state.hangCount
+            outsideFreezes = state.outsideFreezes
+            slowPass = state.slowPass
+            eventCount = state.events.elements.count
+            lastEvent = state.events.elements.last
+            timingsCount = state.timings.values.reduce(0) { $0 + $1.count }
+            counters = state.counters
+            startupCount = state.startup.count
+            tabs = state.tabs
+            longTasks = state.longTasks
+            page = state.page
+            processes = state.processes.map {
+                ProcessBucket(kind: $0.kind, count: $0.count, started: $0.started, ended: $0.ended,
+                              footprintMB32: $0.footprintBytes >> 25, cpuBucket25: Int($0.cpuPct / 25))
+            }
+            memoryPressure = state.system?.memoryPressure
+            thermalState = state.system?.thermalState
+            lowPowerMode = state.system?.lowPowerMode
+        }
+    }
 
     // MARK: Lifecycle (main.swift, the settings observer)
 
@@ -123,6 +176,27 @@ final class PerfRecorder: @unchecked Sendable {
     }
 
     private func start() {
+        let o = MainLoopObserver(stallMs: config.policy.stallMs, slowMs: config.policy.slowStackMs, hangMs: config.policy.hangMs,
+                                 onStall: { [weak self] ms, end, mode in self?.passEnded(ms: ms, at: end, mode: mode) },
+                                 onSlow: { [weak self] ms, start, mode in self?.slowPassSeen(ms: ms, at: start, mode: mode) },
+                                 onHang: { [weak self] ms, start, mode in self?.hangStarted(ms: ms, at: start, mode: mode) },
+                                 onWatch: { [weak self] in self?.watchSlowSample() })
+        observer = o
+        let t = DispatchSource.makeTimerSource(queue: queue)
+        t.schedule(deadline: .now() + config.sampleInterval, repeating: config.sampleInterval, leeway: .milliseconds(500))
+        t.setEventHandler { [weak self] in self?.tick() }
+        timer = t
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.measured(\.filesNs) { self.prepareStorage() }
+            guard !self.lock.withLock({ self.stopped }) else { return }
+            self.sampleProcesses()
+        }
+        o.start()
+        t.resume()
+    }
+
+    private func prepareStorage() {
         // Reading is allowed to anyone; only the owner moves, prunes or writes.
         history = files.read(PerfHistory.self, from: files.history) ?? PerfHistory()
         let marker = writesFiles ? files.read(PerfSessionMarker.self, from: files.marker) : nil
@@ -138,23 +212,19 @@ final class PerfRecorder: @unchecked Sendable {
         session.launch = history.launches
         session.firstLaunchAt = history.firstLaunchAt
         if session.previous?.abnormal == true { CraLog.note("perf: the previous session (\(session.previous!.id)) ended without quitting") }
-
-        let o = MainLoopObserver(stallMs: config.policy.stallMs, slowMs: config.policy.slowStackMs, hangMs: config.policy.hangMs,
-                                 onStall: { [weak self] ms, end, mode in self?.passEnded(ms: ms, at: end, mode: mode) },
-                                 onSlow: { [weak self] ms, start, mode in self?.slowPassSeen(ms: ms, at: start, mode: mode) },
-                                 onHang: { [weak self] ms, start, mode in self?.hangStarted(ms: ms, at: start, mode: mode) },
-                                 onWatch: { [weak self] in self?.watchSlowSample() })
-        observer = o
-        o.start()
-        let t = DispatchSource.makeTimerSource(queue: queue)
-        t.schedule(deadline: .now() + config.sampleInterval, repeating: config.sampleInterval, leeway: .milliseconds(500))
-        t.setEventHandler { [weak self] in self?.tick() }
-        timer = t
-        t.resume()
-        queue.async { [weak self] in self?.sampleProcesses() }
     }
 
-    /// Pauses periodic sampling, blackbox writes and the 2 Hz watchdog while Cra is hidden in the background.
+    /// Pauses periodic sampling, blackbox writes and the 2 Hz watchdog whenever Cra is inactive
+    /// (even if a window stays visible on another display), unless running a background test.
+    static func shouldPause(active: Bool, onScreen: Bool, backgroundTest: Bool) -> Bool {
+        !backgroundTest && !active
+    }
+
+    static func setAppState(active: Bool, onScreen: Bool, backgroundTest: Bool) {
+        Perf.app(active: active, onScreen: onScreen)
+        setPaused(shouldPause(active: active, onScreen: onScreen, backgroundTest: backgroundTest))
+    }
+
     static func setPaused(_ paused: Bool) {
         shared?.setPaused(paused)
     }
@@ -165,7 +235,7 @@ final class PerfRecorder: @unchecked Sendable {
     }
 
     private func setTimerPaused(_ paused: Bool) {
-        guard !stopped, let timer, paused != timerSuspended else { return }
+        guard !lock.withLock({ stopped }), let timer, paused != timerSuspended else { return }
         if paused {
             timer.suspend()
             timerSuspended = true
@@ -176,8 +246,12 @@ final class PerfRecorder: @unchecked Sendable {
     }
 
     private func stop(clean: Bool) {
-        guard !stopped else { return }
-        stopped = true
+        let shouldStop = lock.withLock {
+            if stopped { return false }
+            stopped = true
+            return true
+        }
+        guard shouldStop else { return }
         observer?.stop()
         queue.sync {
             if timerSuspended {
@@ -235,21 +309,32 @@ final class PerfRecorder: @unchecked Sendable {
         }
     }
 
+    /// `/usr/bin/sample` suspends all threads 100 times over 1 s, extending launch stalls by 1.5-2 s.
+    static func shouldSample(mode: String, environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
+        PerfStallPolicy.shortMode(mode) != "launch" || environment["CRA_SAMPLE_LAUNCH"] == "1"
+    }
+
     /// The watchdog thread, while the main thread is still blocked: the file is written now, in
     /// case Cra never comes back (a force quit), then the stack is added.
     private func hangStarted(ms: Double, at start: UInt64, mode: String) {
+        let shortMode = PerfStallPolicy.shortMode(mode)
+        let allowSample = Self.shouldSample(mode: shortMode)
         let (number, marks, site, sampling): (Int, [String], String?, Bool) = lock.withLock {
             hangs += 1
             let marks = state.policy.breadcrumbs(at: seconds(Perf.now()), ms: ms, marks: state.marks.elements)
-            let sampling = writesFiles && hangs <= 3 && stacksTaken < config.stacks
+            let sampling = allowSample && writesFiles && hangs <= 3 && stacksTaken < config.stacks
             if sampling { stacksTaken += 1 }
             return (hangs, marks, state.visibleSite, sampling)
         }
         guard writesFiles, number <= 3 else { return }
+        let stackNote: String = sampling ? "sampling"
+            : config.stacks == 0 ? "stacks off"
+            : !allowSample ? "launch sampling skipped" : "stack limit reached"
         let hang = PerfHang(session: sessionID, number: number, at: seconds(start), stalledMs: ms,
-                            mode: PerfStallPolicy.shortMode(mode), marks: marks, site: site,
-                            stackNote: sampling ? "sampling" : config.stacks == 0 ? "stacks off" : "stack limit reached")
+                            mode: shortMode, marks: marks, site: site,
+                            stackNote: stackNote)
         let url = files.hang(session: sessionID, number: number)
+        files.prepare()
         write(hang, to: url)
         queue.async { [weak self] in self?.hangFiles[start] = url }
         guard sampling else { return }
@@ -271,11 +356,13 @@ final class PerfRecorder: @unchecked Sendable {
     /// hang): one `sample` while it still lasts, kept in memory for the report. It doesn't wait
     /// for the stack, so the watchdog still sees the pass turn into a hang.
     private func slowPassSeen(ms: Double, at start: UInt64, mode: String) {
+        let shortMode = PerfStallPolicy.shortMode(mode)
+        guard Self.shouldSample(mode: shortMode) else { return }
         let take: Bool = lock.withLock {
             guard slowPassStart == nil, stacksTaken < config.stacks else { return false }
             stacksTaken += 1
             slowPassStart = start
-            state.slowPass = PerfHang(session: sessionID, number: 0, at: seconds(start), stalledMs: ms, mode: PerfStallPolicy.shortMode(mode),
+            state.slowPass = PerfHang(session: sessionID, number: 0, at: seconds(start), stalledMs: ms, mode: shortMode,
                                       marks: state.policy.breadcrumbs(at: seconds(Perf.now()), ms: ms, marks: state.marks.elements),
                                       site: state.visibleSite, stackNote: "sampling")
             return true
@@ -386,7 +473,7 @@ final class PerfRecorder: @unchecked Sendable {
         measured(\.filesNs) {
             pullObserver()
             history.record(lock.withLock { state.historySample() }, at: Date())
-            if writesFiles, samples % config.blackBoxEvery == 0 { write(buildReport(), to: files.blackBox, pretty: false) }
+            if writesFiles, samples % config.blackBoxEvery == 0 { writeBlackBoxIfChanged() }
             if writesFiles, samples % config.historyEvery == 0 { write(history, to: files.history, pretty: false) }
         }
         if let sampler = Self.mainSampler {
@@ -432,12 +519,22 @@ final class PerfRecorder: @unchecked Sendable {
         }
     }
 
-    private func write<T: Encodable>(_ value: T, to url: URL, pretty: Bool = true) {
+    private func writeBlackBoxIfChanged() {
+        let fingerprint = lock.withLock { BlackBoxFingerprint(state: state) }
+        guard fingerprint != lastBlackBoxFingerprint else { return }
+        if write(buildReport(), to: files.blackBox, pretty: false) > 0 {
+            lastBlackBoxFingerprint = fingerprint
+        }
+    }
+
+    @discardableResult
+    private func write<T: Encodable>(_ value: T, to url: URL, pretty: Bool = true) -> Int {
         let n = files.write(value, to: url, pretty: pretty)
         lock.withLock {
             cost.bytes += n
             cost.writes += 1
         }
+        return n
     }
 
     /// On the queue.
@@ -526,6 +623,7 @@ final class PerfRecorder: @unchecked Sendable {
                     r.state.policy = policy
                 }
                 r.history = PerfHistory()
+                r.lastBlackBoxFingerprint = nil
                 if r.writesFiles { r.files.clear() }
             }
         } else if let folder = config?.folder {

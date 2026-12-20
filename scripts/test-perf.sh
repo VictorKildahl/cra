@@ -15,7 +15,7 @@ xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
 # (the run loop, `sample`, the watchdog), 19 s one after another, ~3.5 s side by side (7 Dec 2026).
 # The two that run `sample` go one after the other: side by side on a loaded CI runner, the two `sample`s took over
 # 15 s and theFirstSlowPassGetsAStack failed with no stack in 4 of 8 runs (7 Dec 2026).
-SAMPLES="aHangIsWrittenWhileItLastsWithItsStack theFirstSlowPassGetsAStack"
+SAMPLES="aHangIsWrittenWhileItLastsWithItsStack theFirstSlowPassGetsAStack launchModeSkipsSampleUntilDefaultMode"
 names=()
 while IFS= read -r name; do
   names+=("$name")
@@ -38,5 +38,5 @@ for name in "${names[@]}"; do
 done
 [ "$failed" -eq 0 ] || exit 1
 [ "${#names[@]}" -ge 12 ] || { echo "only ${#names[@]} perf tests listed"; exit 1; }
-echo "Perf recorder: $checks checks passed (${#names[@]} tests side by side, the two with sample one after the other)"
+echo "Perf recorder: $checks checks passed (${#names[@]} tests side by side, the sample tests one after the other)"
 [ -z "${CRA_TEST_KEEP:-}" ] || cp "$TEST_DIR/perf-tests" "$CRA_TEST_KEEP/"

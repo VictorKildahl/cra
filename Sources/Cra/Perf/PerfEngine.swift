@@ -232,8 +232,7 @@ enum PerfEngine {
             let now = (NSApp.isActive, app.mainWindows.contains { $0.window?.occlusionState.contains(.visible) == true })
             guard last.map({ $0 != now }) ?? true else { return }
             last = now
-            Perf.app(active: now.0, onScreen: now.1)
-            PerfRecorder.setPaused(!HitchMonitor.background && !now.0 && !now.1)
+            PerfRecorder.setAppState(active: now.0, onScreen: now.1, backgroundTest: HitchMonitor.background)
         }
         let center = NotificationCenter.default
         let marks: [(Notification.Name, String?)] = [
