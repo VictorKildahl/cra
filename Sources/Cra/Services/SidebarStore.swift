@@ -4626,10 +4626,12 @@ extension SidebarStore {
 
     /// Arc's Delete Suggestion in the command bar (#779): the page leaves `profile`'s history.json entry and the
     /// picks learned for it (CraCore SuggestionDeletion). The bar deletes it from the profile's Chromium history too.
+    /// Both files are written at once but off the main thread: waiting for them held the bar ~30 ms with a 1.5 MB
+    /// history.json (#2223), and the page still leaves the disk within a moment.
     func deleteHistoryPage(_ url: String, profile: UUID?) {
         (history, ranking) = SuggestionDeletion.deleting(url, profile: profile, history: history, ranking: ranking)
-        historyFile.saveNow(Array(history.values))
-        rankingFile.saveNow(ranking)
+        historyFile.save(Array(history.values), delay: 0)
+        rankingFile.save(ranking, delay: 0)
         touch()
     }
 
