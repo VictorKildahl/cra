@@ -17,12 +17,13 @@ expect-log old tabs card home: 12 tabs, dontAskAgain=no, icons=.* in Home; ask o
 cra://debug?oldTabsCardPress=dontAskAgain
 expect-log old tabs card press dontAskAgain: no such button$
 
-# A second window on Home shows it too, and its ✕ hides it in both: a window that selects one of the tabs counts 11.
+# A second window on Home shows it too, and its ✕ hides it in both. A new window selects none of Home's tabs, so it counts
+# all 12, as the first window does.
 cra://action/newWindow
 wait 1
 cra://debug?focusSpace=Home&window=1
 cra://debug?oldTabsCard=home-second&window=1
-expect-log old tabs card home-second: 1[12] tabs, dontAskAgain=no, .* in Home
+expect-log old tabs card home-second: 12 tabs, dontAskAgain=no, icons=12\+0 in Home; ask onceAWeek, archive never$
 cra://debug?oldTabsCardPress=close&window=1
 expect-log old tabs card: notNow in Home, 0 tabs archived$
 cra://debug?oldTabsCard=home-hidden&window=0
