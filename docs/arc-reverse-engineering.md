@@ -2952,6 +2952,16 @@ Library button's hover list (downloads) and its click (the archive) showed diffe
 - [O live, Arc 1.177, 18 Dec 2026, 2x] A Boost card follows the same 8 pt side insets as the Downloads and
   Archived Tabs cards. The 44 pt icon tile sits 6 pt from the card's leading edge. The 36 × 24 pt switch sits
   10 pt from its trailing edge, with the 18 pt knob inset by 3 pt.
+- [O live, Arc 1.177, 18 Dec 2026, 1x and 2x] In Downloads and Archived Tabs, the grouped list starts at y 56, 10 pt below
+  search. The headings' 15 pt line measures like 12 pt semibold. It starts 8 pt into its 27 pt header. Row cards
+  occupy the full 56 pt row, inset 8 pt at each side of the list. The first card starts at y 83. In a one-row
+  section, the next heading starts at y 147, 8 pt below the first card.
+- [O live, Arc 1.177, 18 Dec 2026] Downloads and Archived Tabs use the same continuous outline on the
+  row's 56 pt hover card. At 2x, the captured corner follows Cra's 12 pt continuous row shape within a pixel.
+- [O live, Arc 1.177, 18 Dec 2026, 1x and 2x] A 16 pt archived favicon draws directly on the row.
+  A disk image's Downloads icon has about 16 × 21 pt of visible ink, matching the native
+  icon drawn inside a 24 pt slot. Comparing the same text at 2x, the title is 0.5 pt higher and
+  the subtitle is 0.5 pt lower than Cra's previous stack, which used a 1 pt line gap.
 - [O] bottom: a back arrow (32×32 at x 8, 8 pt above the bottom) leaves the Library; a gift button at x 73.
 - [O] In a 2x side-by-side of Arc 1.177 (PR #1898, 17 Dec 2026), the back arrow's shaft is about 7.7 px thick,
   against 6.2 px for Cra's 15 pt regular `arrow.left` and 7.4 px for 15 pt medium; the gift carries matching ink.
