@@ -1,0 +1,30 @@
+# Standard stops the ad tab a page opens on any click too, not only Strict (Victor, 20 Dec 2026, after #2199): while
+# the built-in lists are on, Cra fetches EasyList and uses only its `$popup` rules (StandardPopupRules). Here a local
+# list stands in for EasyList (CRA_STANDARD_POPUP_LISTS). Its network rule stays Strict's: a page may still load
+# from blocked.example.
+# No & in a script: it ends the cra:// query.
+budget rss=900 stalls50=40
+port 47234
+arg --host-resolver-rules=MAP popads.example 127.0.0.1, MAP *.popads.example 127.0.0.1, MAP blocked.example 127.0.0.1
+env CRA_STANDARD_POPUP_LISTS=http://127.0.0.1:47234/standard-popup-rules.txt
+env CRA_STANDARD_YOUTUBE_LISTS=http://127.0.0.1:47234/youtube-rules.txt
+pace 0.5
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"adAwayEnabled":true,"anudeepEnabled":true}
+
+expect-log GET /standard-popup-rules\.txt
+# One pop-up rule; no added lists, so EasyList's other lines aren't in use. Standard's YouTube list is a local one
+# too, so this set is the last: an earlier one, superseded, never reaches the page.
+expect-log GET /youtube-rules\.txt
+expect-log block lists: [0-9]+ domains, 0 added lists, .*; YouTube: 3 scriptlets, 0 procedural; pop-ups: 1 rules
+cra://open?url=${PAGE}?n=source
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('http://ads.popads.example:'+location.port+'/page.html?probe=ad'))","userGesture":true}
+expect-log pop-up to ads\.popads\.example stopped by a \$popup rule
+wait 1.5
+reject-log GET /page\.html\?probe=ad
+
+# The list's network rule isn't Standard's: the page's own request to blocked.example reaches the server (the page
+# reads no answer, since the server sends no CORS headers).
+cra://debug?cdp=Runtime.evaluate&params={"expression":"fetch('http://blocked.example:'+location.port+'/page.html?probe=network').then(r=>'net:'+r.status,e=>'net:failed')","awaitPromise":true}
+expect-log GET /page\.html\?probe=network
