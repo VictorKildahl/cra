@@ -333,6 +333,21 @@ extension AppDelegate {
             CraLog.note("block ads and trackers: \(v == "on" ? "on" : "off")")
             return true
         }
+        // adBlocker=cra|uBlockOrigin: Settings ▸ Privacy ▸ Ad blocker, as its picker sets it.
+        if let choice = dict["adBlocker"].flatMap(AdBlocker.init(rawValue:)) {
+            store.settings.adBlocker = choice
+            CraLog.note("ad blocker: \(choice.rawValue)")
+            return true
+        }
+        // uBlockOrigin=<label>: what the Privacy pane's uBlock Origin row shows ("ublock origin <label>: …"); run=install
+        // presses its Install… button.
+        if let label = dict["uBlockOrigin"] {
+            let install = UBlockOriginInstall.shared
+            if dict["run"] == "install" { install.install(using: { [weak self] in self?.installCrx($0) }) }
+            CraLog.note("ublock origin \(label): installed=\(install.installed?.version ?? "-") phase=\(install.phase) "
+                        + "adBlocker=\(store.settings.adBlocker.rawValue) craBlocking=\(store.settings.craContentBlocking ? 1 : 0)")
+            return true
+        }
         // personalFilters=<text, \n between lines>|none: Settings ▸ Privacy ▸ Advanced… ▸ My filters, saved and in use.
         if let v = dict["personalFilters"] {
             store.settings.personalBlockFilters = v == "none" ? nil : v.replacingOccurrences(of: "\\n", with: "\n")

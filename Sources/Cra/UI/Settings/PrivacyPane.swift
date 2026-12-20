@@ -4,28 +4,69 @@ import SwiftUI
 struct PrivacyPane: View {
     @Environment(SidebarStore.self) private var store
     let actions: SettingsActions
+    private let uBlockOrigin = UBlockOriginInstall.shared
+
+    private var uBlockOriginDetail: String {
+        if case .failed(let why) = uBlockOrigin.phase { return why }
+        return "Cra downloads its signed package from uBlock Origin’s GitHub releases. Chrome asks before adding it."
+    }
 
     var body: some View {
         @Bindable var store = store
         SettingsCardPane {
             SettingsHeader("Content blocking")
             SettingsFeatureCard {
-                SettingsToggleRow("Block ads and trackers",
-                                  detail: "Blocks known ad and tracker domains. Turn it off per site.",
-                                  isOn: $store.settings.blocksAdsAndTrackers)
-                if store.settings.blocksAdsAndTrackers {
-                    SettingsCardDivider()
-                    SettingsPlainRow("Blocking",
-                                       detail: store.settings.adBlockingLevel == .strict
-                                           ? "Adds EasyList and EasyPrivacy. Catches more, breaks a page now and then."
-                                           : "Well-known ad servers and YouTube ads. Rarely breaks a page.",
-                                       trailing: {
-                        Picker("Blocking", selection: $store.settings.adBlockingLevel) {
-                            Text("Standard").tag(AdBlockingLevel.standard)
-                            Text("Strict").tag(AdBlockingLevel.strict)
-                        }
-                        .pickerStyle(.segmented).labelsHidden().fixedSize()
-                    })
+                // Not in Arc: Cra's own lists, or uBlock Origin (AdBlocker), never both.
+                SettingsPlainRow("Ad blocker",
+                                   detail: store.settings.adBlocker == .cra
+                                       ? "Cra’s built-in lists. Work on every page, including Safari-engine ones."
+                                       : "uBlock Origin, from its own releases. It updates itself; Cra’s lists are off.",
+                                   trailing: {
+                    Picker("Ad blocker", selection: $store.settings.adBlocker) {
+                        Text("Cra").tag(AdBlocker.cra)
+                        Text("uBlock Origin").tag(AdBlocker.uBlockOrigin)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                })
+                SettingsCardDivider()
+                if store.settings.adBlocker == .uBlockOrigin {
+                    // Its version and its own settings once installed, or Install, which fetches its package and hands
+                    // it to Chrome's installer (UBlockOriginInstall).
+                    if let entry = uBlockOrigin.installed {
+                        SettingsPlainRow("uBlock Origin \(entry.version)",
+                                           detail: "Installed and on. Chrome updates it from uBlock Origin’s releases.",
+                                           trailing: {
+                            Button("Settings…") { actions.openURL("chrome-extension://\(UBlockOrigin.extensionID)/dashboard.html") }
+                        })
+                    } else {
+                        SettingsPlainRow("uBlock Origin isn’t installed",
+                                           detail: uBlockOriginDetail,
+                                           trailing: {
+                            if uBlockOrigin.phase == .fetching {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Button("Install…") { uBlockOrigin.install(using: actions.installCrx) }
+                            }
+                        })
+                    }
+                } else {
+                    SettingsToggleRow("Block ads and trackers",
+                                      detail: "Blocks known ad and tracker domains. Turn it off per site.",
+                                      isOn: $store.settings.blocksAdsAndTrackers)
+                    if store.settings.blocksAdsAndTrackers {
+                        SettingsCardDivider()
+                        SettingsPlainRow("Blocking",
+                                           detail: store.settings.adBlockingLevel == .strict
+                                               ? "Adds EasyList and EasyPrivacy. Catches more, breaks a page now and then."
+                                               : "Well-known ad servers and YouTube ads. Rarely breaks a page.",
+                                           trailing: {
+                            Picker("Blocking", selection: $store.settings.adBlockingLevel) {
+                                Text("Standard").tag(AdBlockingLevel.standard)
+                                Text("Strict").tag(AdBlockingLevel.strict)
+                            }
+                            .pickerStyle(.segmented).labelsHidden().fixedSize()
+                        })
+                    }
                 }
                 SettingsCardDivider()
                 // Arc: Settings ▸ General "Block Cookie Banners", off by default.
@@ -37,11 +78,13 @@ struct PrivacyPane: View {
                 SettingsToggleRow("Fingerprinting protection",
                                   detail: "Adds faint noise to what fingerprinting sites read.",
                                   isOn: $store.settings.fingerprintingProtection)
-                SettingsCardDivider()
-                SettingsPlainRow("Block lists",
-                                   detail: "Pick lists one by one, add a list by its address or write your own filters."
-                                       + (BlockLists.shared.inUse.map { " " + BlockListCount.inUse(rules: $0.rules, lists: $0.lists) } ?? ""),
-                                   trailing: { Button("Advanced…") { showsBlockLists = true } })
+                if store.settings.adBlocker == .cra {
+                    SettingsCardDivider()
+                    SettingsPlainRow("Block lists",
+                                       detail: "Pick lists one by one, add a list by its address or write your own filters."
+                                           + (BlockLists.shared.inUse.map { " " + BlockListCount.inUse(rules: $0.rules, lists: $0.lists) } ?? ""),
+                                       trailing: { Button("Advanced…") { showsBlockLists = true } })
+                }
             }
 
             SettingsHeader("Connection security").padding(.top, 20)

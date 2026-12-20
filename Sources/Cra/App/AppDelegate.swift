@@ -615,14 +615,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             return browsers
         }
         observeContentBlocking()
-        observeChanges(of: { [store] in store.settings.customBlocklists }) { [composition] in
+        // While uBlock Origin is the ad blocker (Settings ▸ Privacy), Cra's own lists get none of these (AdBlocker).
+        observeChanges(of: { [store] in store.settings.craBlocklists }) { [composition] in
             BlockLists.shared.set(addresses: $0, clock: composition.clock)
         }
         BlockLists.shared.hidingChanged = { [weak self] in
             for window in self?.mainWindows ?? [] { window.browsers.refreshElementHiding() }
             for little in self?.littleWindows ?? [] { little.refreshElementHiding() }
         }
-        observeChanges(of: { [store] in store.settings.activePersonalFilters }) {
+        observeChanges(of: { [store] in store.settings.craPersonalFilters }) {
             BlockLists.shared.setPersonal($0)
         }
         observeHttpsOnly()
@@ -969,14 +970,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         observeChanges(of: { [store] in store.settings.pausedFilterHosts ?? [] }) {
             BlockLists.shared.setPausedHosts($0)
         }
-        observeChanges(of: { [store] in store.settings.hasActiveBlockFilters }) {
+        observeChanges(of: { [store] in store.settings.craContentBlocking }) {
             CraEngineRuntime.setContentBlockingEnabled($0)
             WebKitContentBlocking.shared.enabled = $0
         }
-        observeChanges(of: { [store] in
-            (store.settings.adAwayEnabled ? ["adaway"] : []) + (store.settings.anudeepEnabled ? ["anudeep"] : [])
-        }) {
+        observeChanges(of: { [store] in store.settings.craBundledSources }) {
             BlockLists.shared.setBundledSources($0)
+        }
+        // Choosing an ad blocker turns uBlock Origin on or off with it, so the two never both filter a page. Only on a
+        // change: a uBlock Origin someone added themselves stays as they left it.
+        var adBlocker = store.settings.adBlocker
+        observeChanges(of: { [store] in store.settings.adBlocker }) {
+            guard $0 != adBlocker else { return }
+            adBlocker = $0
+            UBlockOriginInstall.shared.setOn($0 == .uBlockOrigin)
         }
     }
 
