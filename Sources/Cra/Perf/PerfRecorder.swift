@@ -203,7 +203,7 @@ final class PerfRecorder: @unchecked Sendable {
         session.previous = PerfSessionRules.previous(marker: marker, history: history)
         if writesFiles {
             files.prepare()
-            files.rotate(keepingHangsOf: session.previous?.id)
+            files.rotate(keepingHangsOf: session.previous?.id, currentSession: sessionID)
             history.launches += 1
             if history.firstLaunchAt == nil { history.firstLaunchAt = startedAt }
             write(PerfSessionMarker(id: sessionID, launch: history.launches, startedAt: startedAt, pid: getpid(), craVersion: session.craVersion),

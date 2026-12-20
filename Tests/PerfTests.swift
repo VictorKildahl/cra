@@ -26,6 +26,7 @@ enum PerfTests {
         ("aNoteBeforeTheLogOpensIsKept", { aNoteBeforeTheLogOpensIsKept() }),
         ("pausingStopsSamplingAndWatchdogUntilResumed", { pausingStopsSamplingAndWatchdogUntilResumed() }),
         ("unchangedBlackBoxSkipsWritesUntilStateChanges", { unchangedBlackBoxSkipsWritesUntilStateChanges() }),
+        ("rotateKeepsCurrentSessionHangFiles", { rotateKeepsCurrentSessionHangFiles() }),
     ]
 
     /// No arguments: every test, one after another. `--list`: their names. A name: that test only.
@@ -493,6 +494,32 @@ enum PerfTests {
         expect(writesAfterClear > writesAfterChange && FileManager.default.fileExists(atPath: files.blackBox.path),
                "clearing resets the blackbox fingerprint so the next tick writes again (\(writesAfterChange) -> \(writesAfterClear))")
         PerfRecorder.quit()
+    }
+
+    @MainActor static func rotateKeepsCurrentSessionHangFiles() {
+        let fm = FileManager.default
+        let files = PerfFiles(folder: root.appendingPathComponent("rotate-keeps-current"))
+        files.prepare()
+
+        let older = files.hang(session: "old00001", number: 1)
+        let previous = files.hang(session: "prev0001", number: 1)
+        let current = files.hang(session: "curr0001", number: 1)
+        try? Data("{}".utf8).write(to: older)
+        try? Data("{}".utf8).write(to: previous)
+        try? Data("{}".utf8).write(to: current)
+
+        files.rotate(keepingHangsOf: "prev0001", currentSession: "curr0001")
+        expect(!fm.fileExists(atPath: older.path), "older session hang file is pruned during rotation")
+        expect(fm.fileExists(atPath: previous.path), "previous session hang file is kept during rotation")
+        expect(fm.fileExists(atPath: current.path), "current session launch hang file survives rotation")
+
+        // First-ever launch (no previous session): current-session hang file must still survive.
+        let firstLaunch = PerfFiles(folder: root.appendingPathComponent("rotate-keeps-current-first"))
+        firstLaunch.prepare()
+        let currentFirst = firstLaunch.hang(session: "first001", number: 1)
+        try? Data("{}".utf8).write(to: currentFirst)
+        firstLaunch.rotate(keepingHangsOf: nil, currentSession: "first001")
+        expect(fm.fileExists(atPath: currentFirst.path), "current session hang survives rotation with no previous session")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
