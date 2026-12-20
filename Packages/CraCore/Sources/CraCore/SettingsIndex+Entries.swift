@@ -161,6 +161,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .ai, page: .max, section: "", title: "Ask on Page", detail: "Press Command + F on any page to ask a question and let Max answer it for you in seconds.", marked: true),
         SettingsEntry(tab: .ai, page: .max, section: "", title: "Tidy Tabs", detail: "Press the … icon to let your Sidebar organize itself whenever you have six or more Today Tabs.", marked: true),
         SettingsEntry(tab: .ai, page: .max, section: "", title: "Tidy Tab Titles", detail: "Have your tabs automatically renamed with tidier, shorter titles when you Pin them.", marked: true),
+        SettingsEntry(tab: .ai, page: .max, section: "", title: "Responsive tab titles", detail: "Tab titles too long for the sidebar get a shorter version that fits its width.", marked: true),
         SettingsEntry(tab: .ai, page: .max, section: "", title: "Tidy Downloads", detail: "Keep your many files more organized with smartly renamed downloads — and make them a little easier to find later.", marked: true),
         SettingsEntry(tab: .ai, page: .max, section: "", title: "Tidy Group Names", detail: "Folders from ⌘-clicked links are named after their tabs.", marked: true),
         SettingsEntry(tab: .ai, page: .max, section: "", title: "Add emoji to new tab groups", detail: "New tab groups get an emoji from their tab titles.", marked: true),

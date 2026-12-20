@@ -107,6 +107,36 @@ private let titles = [
 private let wide = 186.0, narrow = 90.0
 
 struct ResponsiveTitleTests {
+    /// Settings ▸ Max ▸ Responsive tab titles: off on a new Mac and in a settings.json that predates it, saved when on, and
+    /// reported like the other settings.
+    @Test func theSwitchStartsOffAndIsReportedLikeTheOthers() throws {
+        #expect(!AppSettings().responsiveTabTitles)
+        #expect(!(try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))).responsiveTabTitles)
+        var on = AppSettings()
+        on.responsiveTabTitles = true
+        #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(on)).responsiveTabTitles)
+        #expect(UsageStats.reportedSettings.contains("responsiveTabTitles"))
+        #expect(!UsageStats.unreportedSettings.contains("responsiveTabTitles"))
+        #expect(UsageStats.changedSettings(on)["responsiveTabTitles"] == "true")
+    }
+
+    /// A row shows the model's title only with the switch on, Apple Intelligence available, no name of its own and no
+    /// rename under way; any one of them missing keeps the page title.
+    @Test func aRowRewritesOnlyWithTheSwitchOnAndTheModelAvailable() {
+        let rows: [(switchOn: Bool, model: Bool, custom: Bool, editing: Bool, expected: Bool)] = [
+            (true, true, false, false, true),
+            (false, true, false, false, false),
+            (true, false, false, false, false),
+            (true, true, true, false, false),
+            (true, true, false, true, false),
+            (false, false, false, false, false),
+        ]
+        for row in rows {
+            #expect(ResponsiveTitle.rewrites(switchOn: row.switchOn, modelAvailable: row.model, customTitle: row.custom,
+                                             editing: row.editing) == row.expected, "\(row)")
+        }
+    }
+
     @Test func aTitleThatFitsShowsAsItIsAndAsksNothing() {
         var d = Drive(["Hacker News"])
         d.layout(wide)

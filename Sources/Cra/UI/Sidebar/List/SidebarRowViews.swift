@@ -1803,6 +1803,9 @@ struct TabRowModel: Equatable {
     var fade: Double = 1
     /// The tab's container colour ("#RRGGBB", TabContainer, #1535): a bar at the row's leading edge. nil for none.
     var containerColor: String? = nil
+    /// Responsive tab titles (ResponsiveTitle.rewrites): the row may show the model's shorter title. With Settings ▸ Max ▸
+    /// Responsive tab titles off it shows its page title and asks nothing.
+    var responsiveTitle: Bool = false
 }
 
 final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
@@ -2601,13 +2604,14 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     private var responsiveWidth: CGFloat = 0
 
     /// Responsive tab titles: the model's shorter title when the page's title does not fit the row
-    /// (ResponsiveTitles). A tab with a name of its own, and a row in rename, keep their title. On hover
-    /// the close button takes 24 pt: the row keeps its resting width, so a hover never swaps the title.
+    /// (ResponsiveTitles). With the switch off or no model, a tab with a name of its own, and a row in rename keep their
+    /// title (TabRowModel.responsiveTitle). On hover the close button takes 24 pt: the row keeps its resting width, so a
+    /// hover never swaps the title.
     private func refreshResponsiveTitle() {
         guard let m = model, let font = titleLabel.font else { return }
         if !isHovered || responsiveWidth <= 0 { responsiveWidth = titleLabel.frame.width - 2 * SidebarText.inset }
         let width = responsiveWidth
-        guard !m.customTitle, !m.editing, width > 0 else {
+        guard m.responsiveTitle, width > 0 else {
             ResponsiveTitles.shared.forget(self)
             if titleLabel.stringValue != m.title { titleLabel.stringValue = m.title }
             return

@@ -27,6 +27,13 @@ public enum ResponsiveTitle {
 
     public static func widthClass(_ width: Double) -> Int { Int(width / classWidth) }
 
+    /// Whether a tab's row may show the model's shorter title: only with Settings ▸ Max ▸ Responsive tab titles on, while
+    /// Apple Intelligence can run, for a tab with no name of its own and not in rename. Otherwise the row shows its page
+    /// title and nothing is asked. The switch is off by default, as CONTRIBUTING asks of a feature Arc never had.
+    public static func rewrites(switchOn: Bool, modelAvailable: Bool, customTitle: Bool, editing: Bool) -> Bool {
+        switchOn && modelAvailable && !customTitle && !editing
+    }
+
     public static let instructions = """
         You shorten the titles of browser tabs so that they fit a narrow sidebar. Keep the words that \
         tell this page apart from other pages: the subject first, the site name only if there is room. \

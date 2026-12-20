@@ -641,6 +641,10 @@ final class SpaceListView: NSView, NSDraggingSource {
         let fadeUnloaded = store.settings.fadeUnloadedPinnedTabs
         let fadeUnloadedToday = store.settings.fadeUnloadedTodayTabs
         let showLoaded = store.settings.showLoadedTabsInClosedFolders
+        // Settings ▸ Max ▸ Responsive tab titles, while Apple Intelligence can run: read here, so turning either off
+        // rebuilds the rows on their page titles.
+        let responsiveSwitch = store.settings.responsiveTabTitles
+        let responsiveModel = TidyTabsService.shared.modelAvailable
         let refreshing = LiveFolderManager.shared.refreshing
         let tidyEffects = TidyTitlesService.shared.effects
         let incognito = store.isIncognito(space: spaceID)
@@ -832,7 +836,9 @@ final class SpaceListView: NSView, NSDraggingSource {
                     tidyRename: tidyRename,
                     fade: UnloadedTabFade.opacity(fadePinned: fadeUnloaded, fadeToday: fadeUnloadedToday, pinned: pinned,
                                                   awake: awake.contains(item.id), selected: selected),
-                    containerColor: store.container(ofItem: item.id)?.color.hex))
+                    containerColor: store.container(ofItem: item.id)?.color.hex,
+                    responsiveTitle: ResponsiveTitle.rewrites(switchOn: responsiveSwitch, modelAvailable: responsiveModel,
+                                                              customTitle: item.title != nil, editing: renaming == item.id)))
             case .split:
                 let children = store.children(of: item.id).filter(\.isTab)
                 let cells = children.map { c -> SplitRowModel.Cell in

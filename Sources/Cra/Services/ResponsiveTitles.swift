@@ -4,9 +4,10 @@ import Foundation
 import FoundationModels
 #endif
 
-// Prototype: responsive tab titles, after the Dia demo. When a tab's title does not fit its sidebar row, the Mac's own
-// model writes a shorter title for about that width (ResponsiveTitleBoard decides what each row shows and when). No
-// setting turns it on or off, so that it can be tried as it is; a Mac with no model shows the cut title, as before.
+// Responsive tab titles, after the Dia demo. When a tab's title does not fit its sidebar row, the Mac's own model writes
+// a shorter title for about that width (ResponsiveTitleBoard decides what each row shows and when). Settings ▸ Max ▸
+// Responsive tab titles turns it on, off by default; while it is off, or the Mac has no model, a row never calls in here
+// (TabRowModel.responsiveTitle) and shows the cut title, as before. Answers stay in memory only, for this launch.
 @MainActor
 final class ResponsiveTitles {
     static let shared = ResponsiveTitles()

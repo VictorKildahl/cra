@@ -16,7 +16,7 @@ struct MaxPane: View {
     var body: some View {
         @Bindable var store = store
         let available = service.status == .available
-        let features = [store.settings.tidyTabs, store.settings.tidyTabTitles, store.settings.tidyDownloads, store.settings.tidyGroupNames, store.settings.groupEmoji, store.settings.groupAutoColor, store.settings.fiveSecondPreviews, store.settings.askOnPage, store.settings.instantLinks, store.settings.chatGPTInCommandBar, store.settings.notifyMe]
+        let features = [store.settings.tidyTabs, store.settings.tidyTabTitles, store.settings.responsiveTabTitles, store.settings.tidyDownloads, store.settings.tidyGroupNames, store.settings.groupEmoji, store.settings.groupAutoColor, store.settings.fiveSecondPreviews, store.settings.askOnPage, store.settings.instantLinks, store.settings.chatGPTInCommandBar, store.settings.notifyMe]
         SettingsScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 MaxBanner()
@@ -52,6 +52,7 @@ struct MaxPane: View {
                             Button(MaxMasterSwitch.title(features)) {
                                 store.settings.tidyTabs = on
                                 store.settings.tidyTabTitles = on
+                                store.settings.responsiveTabTitles = on
                                 store.settings.tidyDownloads = on
                                 store.settings.tidyGroupNames = on
                                 store.settings.groupEmoji = on
@@ -92,6 +93,16 @@ struct MaxPane: View {
                                   detail: "Have your tabs automatically renamed with tidier, shorter titles when you Pin them.",
                                   isOn: $store.settings.tidyTabTitles, enabled: available) {
                     TidyTabTitlesPicture()
+                }
+                // Cra's own, after Dia's demo, beside Tidy Tab Titles: a title too long for its row gets a shorter one from
+                // the model (ResponsiveTitle). Hidden, not greyed, while Apple Intelligence can't run.
+                if available {
+                    SettingsCardDivider()
+                    SettingsSwitchRow("Responsive tab titles",
+                                      detail: "Tab titles too long for the sidebar get a shorter version that fits its width.",
+                                      isOn: $store.settings.responsiveTabTitles) {
+                        ResponsiveTabTitlesPicture()
+                    }
                 }
                 SettingsCardDivider()
                 SettingsSwitchRow("Tidy Downloads",
@@ -302,6 +313,33 @@ private struct TidyTabTitlesPicture: View {
                     .offset(x: [-33, -20, -6, 9, 22, 34, -26, 15, 30][i], y: [-12, 13, -14, 12, -13, 10, 9, -11, -6][i])
             }
         }
+    }
+}
+
+/// Responsive tab titles' picture: two rows of one width, the page title cut above the shorter title that fits, on
+/// periwinkle.
+private struct ResponsiveTabTitlesPicture: View {
+    private let ink = Color(red: 0.20, green: 0.27, blue: 0.55)
+    var body: some View {
+        ZStack {
+            Color(red: 0.62, green: 0.70, blue: 0.96)
+            VStack(spacing: 3) {
+                row("Foundation Models | Apple Developer Documentation", short: false)
+                row("Foundation Models docs", short: true)
+            }
+        }
+    }
+
+    private func row(_ title: String, short: Bool) -> some View {
+        HStack(spacing: 3) {
+            RoundedRectangle(cornerRadius: 1.5).fill(ink.opacity(short ? 1 : 0.45)).frame(width: 6, height: 6)
+            Text(title).font(.system(size: 5.5, weight: short ? .medium : .regular)).foregroundStyle(ink.opacity(short ? 1 : 0.6))
+                .lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 5).padding(.vertical, 2.5)
+        .frame(width: 64)
+        .background(Capsule().fill(Color.white))
     }
 }
 
