@@ -182,8 +182,10 @@ final class SiteControlCenterView: NSView {
         // The four raised action buttons.
         let share = actions.share
         let second: (String, String, () -> Void) = actions.newBoost.map { (BoostGlyph.symbol, "New Boost", $0) } ?? ("link", "Copy URL", actions.copyURL)
+        // Arc's name for it, with the shortcut in its tip (#2154); the tip follows a shortcut changed in Settings.
+        let captureKeys = KeyBindingRegistry.shared.action("capturePage")?.primary.map { " (\($0.display))" } ?? ""
         for (i, (symbol, help, run)) in [("square.and.arrow.up", "Share", {}), second,
-                                         ("camera", "Capture this page", actions.capture),
+                                         ("camera", "Capture a portion of this page" + captureKeys, actions.capture),
                                          ("text.viewfinder", "Capture the full page", actions.captureFullPage)].enumerated() {
             let b = SiteActionButton(symbol: symbol, help: help, colors: colors, action: run)
             if i == 0 { b.onClick = { [weak b] in if let b { share(b) } } }
@@ -660,6 +662,9 @@ private final class SiteActionButton: SiteHoverView {
     private let highlightMask = CAShapeLayer()
     private let outline = CAShapeLayer()
     private let glyph = NSImageView()
+    private var tip: ArcTooltipAnchorView?
+    /// The keys its tip shows (cra://debug?siteControls=, #2154).
+    var tipKeys: String { tip?.keys.joined() ?? "" }
 
     init(symbol: String, help: String, colors: SiteControlCenterColors, action: @escaping () -> Void) {
         self.colors = colors
@@ -685,9 +690,9 @@ private final class SiteActionButton: SiteHoverView {
         glyph.contentTintColor = colors.text
         glyph.imageScaling = .scaleNone
         addSubview(glyph)
-        _ = ArcTooltipAnchorView.attach(to: self, help: help)
+        tip = ArcTooltipAnchorView.attach(to: self, help: help)
         setAccessibilityElement(true)
-        setAccessibilityLabel(help)
+        setAccessibilityLabel(tip?.text)
         setAccessibilityRole(.button)
         refresh()
     }
@@ -1231,7 +1236,7 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
         guard let root = popover?.contentViewController?.view, popover?.isShown == true else { return CraLog.note("site controls: closed") }
         var actions: [String] = [], rows: [String] = []
         func walk(_ v: NSView) {
-            if v is SiteActionButton { actions.append(v.accessibilityLabel() ?? "") }
+            if let b = v as? SiteActionButton { actions.append((b.accessibilityLabel() ?? "") + (b.tipKeys.isEmpty ? "" : " " + b.tipKeys)) }
             if v is SiteSettingRow, v.accessibilityCustomActions()?.isEmpty == false { rows.append(v.accessibilityLabel() ?? "") }
             v.subviews.forEach(walk)
         }
