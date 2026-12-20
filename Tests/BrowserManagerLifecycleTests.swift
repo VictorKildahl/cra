@@ -455,6 +455,7 @@ enum BrowserManagerLifecycleTests {
         await pictureInPicturePerSiteCase()
         await splitCopySleepsPinnedTabCase()
         await coveredWindowPictureInPictureCase()
+        autoPiPCandidateCase()
         await userPictureInPictureStaysOnReturnCase()
         pictureInPictureMinimizeCase()
         pictureInPictureMinimizeSilentCase()
@@ -4886,6 +4887,73 @@ enum BrowserManagerLifecycleTests {
         PictureInPictureChrome.shared.actions?.close()
         expect(ra.browser.pictureInPictureCloses == 1 && !ra.browser.isInPictureInPicture,
                "the window's close button pauses the video as it comes home (Arc)")
+        manager.closeAll()
+    }
+
+    /// Window coverage rechecks only run when a visible tab is eligible for automatic Picture in Picture.
+    @MainActor
+    private static func autoPiPCandidateCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        store.settings.autoPictureInPicture = true
+        let video = store.createTab(url: "https://video.example.test/watch").id
+        let other = store.createTab(url: "https://example.test/doc").id
+        let rv = manager.ensureRuntime(for: video)!
+        manager.show(video, focus: false)
+
+        expect(!manager.hasAutoPiPCandidate, "silent visible tab is not an auto-PiP candidate")
+
+        rv.browser.isAudible = true
+        expect(manager.hasAutoPiPCandidate, "audible visible tab is an auto-PiP candidate")
+
+        store.settings.autoPictureInPicture = false
+        expect(!manager.hasAutoPiPCandidate, "global auto-PiP off disables candidate")
+        store.settings.autoPictureInPicture = true
+
+        store.settings.autoPictureInPictureOff = ["video.example.test"]
+        expect(!manager.hasAutoPiPCandidate, "per-site auto-PiP off disables candidate")
+        store.settings.autoPictureInPictureOff = []
+
+        rv.browser.isInPictureInPicture = true
+        expect(!manager.hasAutoPiPCandidate, "tab already in Picture in Picture is not a candidate")
+        rv.browser.isInPictureInPicture = false
+
+        manager.show([other], focused: other, focus: false, autoPictureInPicture: false)
+        expect(!manager.hasAutoPiPCandidate, "hidden audible tab is not a window-coverage candidate")
+
+        manager.show([other, video], focused: other, focus: false, autoPictureInPicture: false)
+        expect(manager.hasAutoPiPCandidate, "audible tab in a split view makes the window a candidate")
+
+        rv.browser.isAudible = false
+        rv.browser.isCapturingMedia = true
+        expect(manager.hasAutoPiPCandidate, "silent visible call capturing media is a candidate")
+        rv.browser.isCapturingMedia = false
+
+        rv.pendingAutoPictureInPicture = true
+        expect(manager.hasAutoPiPCandidate, "pending auto-PiP request keeps the window a candidate")
+        rv.pendingAutoPictureInPicture = false
+
+        let observer = Observer()
+        manager.delegate = observer
+        store.settings.fullscreenVideosOwnSpace = true
+        manager.show([video], focused: video, focus: false, autoPictureInPicture: false)
+        rv.browser.isAudible = true
+        manager.browser(rv.browser, didChangeFullscreen: true)
+        expect(!manager.hasAutoPiPCandidate, "tab in its own fullscreen video Space is not a candidate")
+        manager.browser(rv.browser, didChangeFullscreen: false)
+        manager.bringPageHome(video)
+        expect(manager.hasAutoPiPCandidate, "tab back from its video Space is a candidate again")
+        rv.browser.isAudible = false
+
+        let webKit = store.createTab(url: "https://www.netflix.com/watch/1").id
+        manager.show([webKit], focused: webKit, focus: false, autoPictureInPicture: false)
+        let wk = manager.runtime(for: webKit)!.browser as! WebKitBrowser
+        wk.isAudible = true
+        wk.isContentFullscreen = true
+        expect(!manager.hasAutoPiPCandidate, "WebKit tab in its own fullscreen is not a candidate")
+        wk.isContentFullscreen = false
+        expect(manager.hasAutoPiPCandidate, "audible WebKit tab out of fullscreen is a candidate")
+
         manager.closeAll()
     }
 
