@@ -16,9 +16,11 @@ struct OldTabsCardTests {
         (0..<count).map { _ in AutoArchive.Tab(id: UUID(), lastActive: now.addingTimeInterval(-idle)) }
     }
 
-    static func card(_ today: [AutoArchive.Tab], selected: Set<UUID> = [], archive: AutoArchiveChoice = .after(.thirtyDays),
-                     ask: CleanUpTabsAsk = .onceAWeek, answered: OldTabsCard.Answered? = nil, now: Date = now) -> OldTabsCard.Card? {
-        OldTabsCard.card(spaceID: space, today: today, selected: selected, archive: archive, ask: ask, answered: answered, now: now)
+    static func card(_ today: [AutoArchive.Tab], empty: Set<UUID> = [], selected: Set<UUID> = [],
+                     archive: AutoArchiveChoice = .after(.thirtyDays), ask: CleanUpTabsAsk = .onceAWeek,
+                     answered: OldTabsCard.Answered? = nil, now: Date = now) -> OldTabsCard.Card? {
+        OldTabsCard.card(spaceID: space, today: today, isEmpty: empty.contains, selected: selected, archive: archive, ask: ask,
+                         answered: answered, now: now)
     }
 
     @Test(arguments: [
@@ -42,6 +44,20 @@ struct OldTabsCardTests {
         let fresh = Self.tabs(10, idle: Self.day - 60)
         #expect(Self.card(Self.tabs(9, idle: 2 * Self.day) + fresh) == nil)
         #expect(Self.card(ten, selected: [ten[0].id]) == nil, "the tab a window shows does not count")
+    }
+
+    /// An empty tab leaves no Archive entry, so the card does not count it, but Clean Up archives it with the rest, as the
+    /// archive pass does.
+    @Test func anEmptyTabDoesNotCountButCleanUpTakesIt() throws {
+        let old = Self.tabs(10, idle: 2 * Self.day)
+        let empty = Self.tabs(3, idle: 2 * Self.day)
+        let blank = Set(empty.map(\.id))
+        #expect(Self.card(Array(old.prefix(9)) + empty, empty: blank) == nil, "nine old tabs and three empty ones are not enough")
+        let today = [old[0], empty[0]] + old[1...] + empty[1...]
+        let card = try #require(Self.card(today, empty: blank))
+        #expect(card.tabs == old.map(\.id), "it counts the ten that are not empty, in the sidebar's order")
+        #expect(card.title == "10 tabs haven’t been touched in a while")
+        #expect(card.due == today.map(\.id), "Clean Up archives the empty ones too, in the sidebar's order")
     }
 
     @Test func neverAsksNever() {

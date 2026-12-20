@@ -4151,18 +4151,19 @@ extension SidebarStore {
     private func oldTabsCard(_ space: Space) -> OldTabsCard.Card? {
         OldTabsCard.card(spaceID: space.id,
                          today: tabs(under: space.todayContainerID).map { AutoArchive.Tab(id: $0.id, lastActive: $0.tab?.timeLastActiveAt ?? $0.createdAt) },
+                         isEmpty: { items[$0]?.isEmptyTab == true },
                          selected: Set(prefs.windows.compactMap { $0.selectedTabPerSpace[space.id] }),
                          archive: settings.autoArchive(profileID: space.profileID), ask: settings.askToCleanUpTabs(profileID: space.profileID),
                          answered: settings.oldTabsCardAnswers[space.id.uuidString], now: archivePassAt ?? clock.now)
     }
 
-    /// The card's answer in Space `sid`. Clean Up Once and Clean Up Daily archive the tabs it counts into the Archive, as one
-    /// Clear does, so ⌘Z brings them all back; the answer goes into the settings (AppSettings.answerOldTabsCard). Returns
-    /// how many tabs it archived.
+    /// The card's answer in Space `sid`. Clean Up Once and Clean Up Daily archive its due set, the old empty tabs with the
+    /// tabs it counts, into the Archive, as one Clear does, so ⌘Z brings them all back; the answer goes into the settings
+    /// (AppSettings.answerOldTabsCard). Returns how many tabs it archived.
     @discardableResult
     func answerOldTabsCard(_ answer: OldTabsCard.Answer, space sid: UUID) -> Int {
         guard let space = spaces[sid] else { return 0 }
-        let tabs = answer.archives ? oldTabsCard(space)?.tabs ?? [] : []
+        let tabs = answer.archives ? oldTabsCard(space)?.due ?? [] : []
         if !tabs.isEmpty { archiveTodayTabs(tabs, today: space.todayContainerID, reason: .clear, clearBatchID: UUID()) }
         settings.answerOldTabsCard(answer, spaceID: sid, profileID: space.profileID, otherProfiles: profiles.map(\.id),
                                    spaces: Set(spaceOrder), now: clock.now)

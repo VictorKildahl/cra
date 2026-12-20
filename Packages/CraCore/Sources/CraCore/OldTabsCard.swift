@@ -62,8 +62,8 @@ public extension AppSettings {
 
 /// The card at the bottom of the sidebar that offers to archive Today tabs nobody looked at for a day, after Dia's "24
 /// tabs haven't been touched in a while". Cra already archives Today tabs by itself, after 12 hours by default, so the
-/// card only shows where that archive waits a week or longer, or never: there it counts exactly the tabs Clean Up Daily
-/// would hand to the archive. It counts the Space the window shows, and only that one.
+/// card only shows where that archive waits a week or longer, or never: there it counts the tabs Clean Up Daily would
+/// hand to the archive, all but the empty ones. It counts the Space the window shows, and only that one.
 public enum OldTabsCard {
     /// The card shows from this many Today tabs not looked at for `idle`.
     public static let minimumTabs = 10
@@ -102,14 +102,18 @@ public enum OldTabsCard {
 
     public struct Card: Equatable, Sendable {
         public var spaceID: UUID
-        /// The tabs it counts, in the sidebar's order: what Clean Up archives.
+        /// The tabs it counts, in the sidebar's order: its title and its icons. An empty tab does not count.
         public var tabs: [UUID]
+        /// What Clean Up archives, in the sidebar's order: the counted tabs and the old empty tabs, as the archive pass
+        /// takes both.
+        public var due: [UUID]
         /// The card came back after a Not Now in this Space.
         public var offersDontAskAgain: Bool
 
-        public init(spaceID: UUID, tabs: [UUID], offersDontAskAgain: Bool) {
+        public init(spaceID: UUID, tabs: [UUID], due: [UUID], offersDontAskAgain: Bool) {
             self.spaceID = spaceID
             self.tabs = tabs
+            self.due = due
             self.offersDontAskAgain = offersDontAskAgain
         }
 
@@ -119,14 +123,17 @@ public enum OldTabsCard {
     }
 
     /// The card for one Space, or nil. `today` is the Space's Today tabs (asked for only when the card may show), and a tab
-    /// selected in a window is being looked at, as for the archive pass.
-    public static func card(spaceID: UUID, today: @autoclosure () -> [AutoArchive.Tab], selected: Set<UUID>,
-                            archive: AutoArchiveChoice, ask: CleanUpTabsAsk, answered: Answered?, now: Date) -> Card? {
+    /// selected in a window is being looked at, as for the archive pass. An empty tab (`isEmpty`) leaves no Archive entry,
+    /// so it does not count, as for the pass's toast; Clean Up archives it with the rest, as the pass does.
+    public static func card(spaceID: UUID, today: @autoclosure () -> [AutoArchive.Tab], isEmpty: (UUID) -> Bool,
+                            selected: Set<UUID>, archive: AutoArchiveChoice, ask: CleanUpTabsAsk, answered: Answered?,
+                            now: Date) -> Card? {
         guard applies(to: archive), let wait = ask.wait else { return nil }
         if let answered, now.timeIntervalSince(answered.at) < wait { return nil }
-        let old = AutoArchive.due(today(), selected: selected, choice: .after(idle), now: now)
+        let due = AutoArchive.due(today(), selected: selected, choice: .after(idle), now: now)
+        let old = due.filter { !isEmpty($0) }
         guard old.count >= minimumTabs else { return nil }
-        return Card(spaceID: spaceID, tabs: old, offersDontAskAgain: answered?.declined == true)
+        return Card(spaceID: spaceID, tabs: old, due: due, offersDontAskAgain: answered?.declined == true)
     }
 
     /// How many of `count` icons a row of `width` shows, each `step` wide with its gap: all when they fit, otherwise as
