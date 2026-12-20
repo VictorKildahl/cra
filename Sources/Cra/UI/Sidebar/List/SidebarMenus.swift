@@ -269,19 +269,17 @@ enum SidebarMenus {
     private static func containerItems(_ menu: NSMenu, _ ids: [UUID], list: SpaceListView) {
         let store = list.store
         let rows = ids.map { store.containerMenuRow(item: $0) }
-        guard !rows.contains(.offered) else { return offeredContainerItems(menu, ids, list: list) }
-        guard case .dimmed(let reason)? = rows.first(where: { $0 != .hidden }) else { return }
-        let item = add(menu, "Move to Container", enabled: false) {}
-        item.action = nil
-        item.toolTip = reason
-        if #available(macOS 14.4, *) { item.subtitle = reason }
+        guard rows.contains(.offered) else { return }
+        offeredContainerItems(menu, ids, list: list)
     }
 
     private static func offeredContainerItems(_ menu: NSMenu, _ ids: [UUID], list: SpaceListView) {
         let store = list.store
         let sub = submenu(menu, "Move to Container")
         let own = ids.first.flatMap { store.container(ofItem: $0)?.id }
-        let offered = store.containersForMenu
+        // The space's profile's containers (#2012); New Container makes one for that profile.
+        let offered = ids.first.map { store.containersForMenu(item: $0) } ?? []
+        let profileID = ids.first.flatMap { store.spaceID(ofItem: $0) }.flatMap { store.space($0)?.profileID }
         add(sub, "No Container", on: own == nil) { store.moveTabs(ids, to: nil, offered: offered) }
         sub.addItem(.separator())
         for c in offered {
@@ -291,7 +289,7 @@ enum SidebarMenus {
         add(sub, "New Container") {
             let used = Set(store.tabContainers.map(\.color))
             let color = TabContainer.Color.allCases.first { !used.contains($0) } ?? .blue
-            let c = store.addContainer(name: "Container \(store.tabContainers.count + 1)", color: color)
+            let c = store.addContainer(name: "Container \(offered.count + 1)", color: color, profileID: profileID)
             store.setContainer(c.id, forTabs: ids)
         }
     }

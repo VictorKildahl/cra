@@ -1,0 +1,38 @@
+# promise: #2130
+# A press in the window behind an extension's popup only closes the popup, as in Arc: there the window takes the keys
+# back on the press and nothing else happens (giladgd's recording: no tab picked, no button pressed). Cra closed the
+# popup and passed the press on, so the tab under it opened too. The decision is ExtensionPopupFocus.pressOnlyCloses;
+# this is the wiring. The presses go through the app's event queue, as the pointer's do. The window's inactive look
+# under the popup takes the screen: extension-popup-window-inactive.
+budget rss=900 stalls50=40
+# Auto-archive is off: the seeded Today tabs date from 27 Nov 2026, and from 12 hours later Cra archived them at
+# launch, leaving no row to click.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-27T18:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-27T18:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-27T18:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": ["B0000000-0000-0000-0000-000000000101", "B0000000-0000-0000-0000-000000000102"], "isUnread": false, "createdAt": "2026-11-27T18:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "B0000000-0000-0000-0000-000000000101", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-27T18:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=left", "savedURL": "http://127.0.0.1/page.html?n=left", "savedTitle": "Left"}}}}, {"id": "B0000000-0000-0000-0000-000000000102", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-27T18:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=right", "savedURL": "http://127.0.0.1/page.html?n=right", "savedTitle": "Right"}}}}]}
+cra://debug?installExtension=${FIXTURES}/Extension
+relaunch
+cra://open?url=${PAGE}?n=popup-press
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+
+cra://debug?extensionAction=${EXTENSION_ID}
+expect-log extension popup shown
+wait 1
+
+# A press on another tab's row closes the popup and does nothing else: the open tab stays.
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000102
+expect-log click row: Right
+wait 1
+cra://debug?extensionPopup=pressed
+expect-log extension popup pressed: closed
+cra://debug?selectedTab=pressed
+expect-log selected tab pressed: \S*n=popup-press$
+
+# The next press is the window's again.
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000102
+expect-log click row: Right
+wait 1
+cra://debug?selectedTab=again
+expect-log selected tab again: \S*n=right$
+cra://debug?removeExtension=${EXTENSION_ID}
+wait 1

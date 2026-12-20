@@ -543,7 +543,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         // Any window: key and main move between this window, its page windows and other windows.
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSWindow.didBecomeMainNotification,
-                     NSWindow.didResignMainNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification] {
+                     NSWindow.didResignMainNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
+                     ExtensionPopupWindow.shownChanged] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.refreshMaterialActive() }
             }
@@ -572,7 +573,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         return SidebarBackdrop.windowActive(appActive: NSApp.isActive, miniaturized: window.isMiniaturized,
                                             holdsKeyOrMain: holds(NSApp.keyWindow) || holds(NSApp.mainWindow),
-                                            activeAppearance: shell.activeAppearance.isActive ?? false)
+                                            activeAppearance: shell.activeAppearance.isActive ?? false,
+                                            extensionPopupHoldsKeys: ExtensionPopupWindow.holdsKeys(over: window))
     }
 
     required init?(coder: NSCoder) { fatalError() }

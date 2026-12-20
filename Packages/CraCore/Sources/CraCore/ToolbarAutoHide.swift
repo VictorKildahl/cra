@@ -241,4 +241,11 @@ extension AppSettings {
     public func hidesToolbar(above url: String?) -> Bool {
         autoHideToolbar && showToolbar && url.map(isDeveloperMode) != true
     }
+
+    /// Whether a tab's page going from `old` to `new` changes the bar the window lays out above it: the developer bar
+    /// shows or goes with the toolbar hidden, or the toolbar stops or starts floating (#2142). Both turn on Developer
+    /// Mode for the site, so a move within one site, or between two sites alike, changes nothing.
+    public func changesWindowBar(from old: String?, to new: String?) -> Bool {
+        showsBar(above: old) != showsBar(above: new) || hidesToolbar(above: old) != hidesToolbar(above: new)
+    }
 }

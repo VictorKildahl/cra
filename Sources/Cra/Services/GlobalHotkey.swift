@@ -70,7 +70,7 @@ final class GlobalHotkey {
     }
 
     /// The key that types `chord.key` on the current keyboard layout (Carbon hot keys take key
-    /// codes): Danish ⌥⌘N is the same key as US, but a Dvorak "n" is not.
+    /// codes): Danish ⌥⌘N is the same key as US, but a Dvorak "n" is not (GlobalShortcut.keyCode).
     static func keyCode(for chord: KeyChord) -> UInt32? {
         let special: [String: Int] = [Shortcut.tab: kVK_Tab, Shortcut.left: kVK_LeftArrow, Shortcut.right: kVK_RightArrow,
                                       Shortcut.up: kVK_UpArrow, Shortcut.down: kVK_DownArrow, Shortcut.delete: kVK_Delete]
@@ -80,8 +80,16 @@ final class GlobalHotkey {
             let i = Int(scalar.value - 0xF704)
             return i < fKeys.count ? UInt32(fKeys[i]) : nil
         }
-        guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
-              let data = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return nil }
+        // A layout without the letter (Russian has no "n") takes the ASCII-capable layout's key, as macOS's ⌘ shortcuts
+        // do there, else the letter's ANSI place: it registered none, and the shortcut was dead (#2128).
+        let current = code(typing: chord.key, on: KeyboardLayoutCharacters.source)
+        let ascii = current == nil ? code(typing: chord.key, on: TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?.takeRetainedValue()) : nil
+        return GlobalShortcut.keyCode(for: chord.key, onCurrentLayout: current, onASCIICapableLayout: ascii)
+    }
+
+    /// The key that types `key` (lowercased) on `source`'s layout without modifiers, nil when none does.
+    private static func code(typing key: String, on source: TISInputSource?) -> UInt32? {
+        guard let source, let data = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return nil }
         let layout = Unmanaged<CFData>.fromOpaque(data).takeUnretainedValue() as Data
         return layout.withUnsafeBytes { raw -> UInt32? in
             guard let base = raw.baseAddress?.assumingMemoryBound(to: UCKeyboardLayout.self) else { return nil }
@@ -92,7 +100,7 @@ final class GlobalHotkey {
                 let status = UCKeyTranslate(base, code, UInt16(kUCKeyActionDown), 0, UInt32(LMGetKbdType()),
                                             OptionBits(kUCKeyTranslateNoDeadKeysBit), &dead, chars.count, &length, &chars)
                 guard status == noErr, length > 0 else { continue }
-                if String(utf16CodeUnits: chars, count: length).lowercased() == chord.key { return UInt32(code) }
+                if String(utf16CodeUnits: chars, count: length).lowercased() == key { return UInt32(code) }
             }
             return nil
         }

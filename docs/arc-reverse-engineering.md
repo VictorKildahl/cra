@@ -2952,6 +2952,16 @@ Library button's hover list (downloads) and its click (the archive) showed diffe
 - [O live, Arc 1.177, 18 Dec 2026, 2x] A Boost card follows the same 8 pt side insets as the Downloads and
   Archived Tabs cards. The 44 pt icon tile sits 6 pt from the card's leading edge. The 36 × 24 pt switch sits
   10 pt from its trailing edge, with the 18 pt knob inset by 3 pt.
+- [O live, Arc 1.177, 18 Dec 2026, 1x and 2x] In Downloads and Archived Tabs, the grouped list starts at y 56, 10 pt below
+  search. The headings' 15 pt line measures like 12 pt semibold. It starts 8 pt into its 27 pt header. Row cards
+  occupy the full 56 pt row, inset 8 pt at each side of the list. The first card starts at y 83. In a one-row
+  section, the next heading starts at y 147, 8 pt below the first card.
+- [O live, Arc 1.177, 18 Dec 2026] Downloads and Archived Tabs use the same continuous outline on the
+  row's 56 pt hover card. At 2x, the captured corner follows Cra's 12 pt continuous row shape within a pixel.
+- [O live, Arc 1.177, 18 Dec 2026, 1x and 2x] A 16 pt archived favicon draws directly on the row.
+  A disk image's Downloads icon has about 16 × 21 pt of visible ink, matching the native
+  icon drawn inside a 24 pt slot. Comparing the same text at 2x, the title is 0.5 pt higher and
+  the subtitle is 0.5 pt lower than Cra's previous stack, which used a 1 pt line gap.
 - [O] bottom: a back arrow (32×32 at x 8, 8 pt above the bottom) leaves the Library; a gift button at x 73.
 - [O] In a 2x side-by-side of Arc 1.177 (PR #1898, 17 Dec 2026), the back arrow's shaft is about 7.7 px thick,
   against 6.2 px for Cra's 15 pt regular `arrow.left` and 7.4 px for 15 pt medium; the gift carries matching ink.
@@ -2973,6 +2983,8 @@ Library button's hover list (downloads) and its click (the archive) showed diffe
 - [O recording at 2x, Arc 1.177, 18 Dec 2026] Hovering a Media tile grows it about its centre. On a wide video,
   the rim grows from 114 to 120 pt and the backing lightens from about 4% to 13% of white ink. Both settle
   in about a tenth of a second and return when the pointer leaves.
+- [O live, Arc 1.177, 18 Dec 2026, 2x] Comparing contrast-normalized row action captures against 14 pt SF Symbol
+  renders gives the closest match at Medium for `trash`, `arrow.uturn.backward`, and `ellipsis`.
 - [O 60 fps] opening: the Library is in place within 2–3 frames, sliding in from a little to the left. Closing: it
   slides left and fades while the tab list fades back in, ~6 frames, the card edge easing from 417 to 347.
 - [O recording, Arc 1.177, 17 Dec 2026, 120 Hz] Entering empty Downloads from Easels fades in the
@@ -3682,6 +3694,21 @@ are disabled then).
   (example.org), magnifier for a search row ("hello world", "x", "youtulocalhost:3000"). ⌘L untouched or
   emptied: the page's favicon (GitHub), a globe on a page without one (example.com). ⌘T empty: magnifier,
   though its top row is a tab with a favicon. Cra: CommandBarGlyph; `info.circle` is gone.
+
+### Pulling past the last Space (Arc 1.177, 19 Dec 2026)
+
+- [O] A frame-by-frame 2x capture in a 298 pt sidebar showed the ring emptying as the column
+  returned after a partial pull. A 240 pt swipe moved the column 16.5 pt in Arc and 16.6 pt in Cra.
+  The discrepancy was in how the disc followed that motion. See [the swipe measurements](arc-parity.md#new-space-past-the-last-space-arc-11731-18-nov-2026).
+
+- [B] In the arm64 build, `ARCUI.EdgeFeedbackView.presentationSpring` is constructed with response
+  0.4 s and damping 0.8 (0x1009e3864). Layout reads its value for the disc and gradient positions
+  (0x1009e3338); its update callback sets their opacity (0x1009e38e8). The setter has animated
+  and immediate paths (0x1009e3214). This identifies an edge-feedback spring; it does not
+  establish which spring settles the pager or which path ran during the recorded gesture.
+- [O] At 16.5 pt of visible overscroll on a dark purple Space, the lossless 2× frame gave RGB
+  (30, 41, 255) inside the disc and (236, 237, 255) at the centre of the plus. These are
+  composited pixel values; a single frame does not establish a source colour or opacity.
 
 ## Swiping into the Library and the Spaces page overflow (Arc 1.171, 1 Nov 2026)
 
@@ -6195,6 +6222,13 @@ Observed live in Arc 1.173.1 (90936), Chromium 157.0.8103.79, with window record
   in at 1.4x and settles; the dot is gone until ≈ 0.30 s, then shows where it is headed. No loop while
   the pointer stays. Tooltip windows appearing mid-hover made Arc's glyph flicker (dot and triangle gone
   for 2–3 frames); Cra doesn't copy that.
+- [O live, Arc 1.178.1, 2×, 60 Hz] At 15 pt either side of centre the button lights up, at 17 pt it
+  does not. The centred slot measures 8×4 px (4×2 pt) both at rest and on hover. On a dark
+  sidebar the light fans upward from the box. At half the local contrast it
+  spans about 13 pt just above the rim and 18 pt at the height of the raised dot, measured 0.5 s
+  after entry. In three passes the triangle changed size 187–203 ms after the pointer crossed
+  the edge (including input and display latency). With holds of 0.11, 0.23, 0.47 and 0.78 s the pieces
+  dimmed on exit until about 0.8 s from entry. The dip was absent after holds of 1 s or more.
 - Cra: `LibraryGlyph` (CraCore) and `LibraryGlyphView`; `cra://debug?libraryHover=1|0`, scenario
   library-glyph-hover.
 
