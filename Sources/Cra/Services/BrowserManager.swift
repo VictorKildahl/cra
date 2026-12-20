@@ -1682,6 +1682,16 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// The window is out of sight: covered by another app, on another desktop or in the Dock.
     private(set) var windowCovered = false
 
+    /// Whether any visible tab could enter automatic Picture in Picture if this window became covered.
+    var hasAutoPiPCandidate: Bool {
+        visibleTabIDs.contains { id in
+            guard !videoSpaces.contains(id), let rt = runtimes[id], !rt.browser.isInPictureInPicture else { return false }
+            if rt.pendingAutoPictureInPicture { return true }
+            guard rt.isAudible || rt.browser.isCapturingMedia, !PageEngines.isInOwnFullscreen(rt.browser) else { return false }
+            return store.settings.allowsAutoPictureInPicture(url: rt.browser.currentURL)
+        }
+    }
+
     /// Arc's presentPipForOccludedWindow: a window out of sight and not key leaves its video tabs
     /// the way a tab switch does (a four-finger swipe to another desktop, another app on top), and
     /// the video comes back when the window is key again. Only pages playing sound get the video
