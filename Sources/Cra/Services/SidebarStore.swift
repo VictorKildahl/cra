@@ -463,15 +463,16 @@ extension SidebarStore {
     }
 
     private func scheduleSidebarSave(delay: TimeInterval = 0.4) {
-        sidebarFile.save(delay: delay) { [unowned self] in self.document }
+        sidebarFile.save(delay: delay) { [weak self] in self?.document }
     }
 
     private func scheduleArchiveSave() {
-        archiveFile.save(delay: 0.4) { [unowned self] in self.archive }
+        archiveFile.save(delay: 0.4) { [weak self] in self?.archive }
     }
 
     private func schedulePrefsSave(delay: TimeInterval = 0.4) {
-        prefsStore.save(delay: delay) { [unowned self] in
+        prefsStore.save(delay: delay) { [weak self] in
+            guard let self else { return nil }
             let clean = self.prefs.withoutIncognito
             self.lastSavedPrefs = clean
             return clean
@@ -479,15 +480,15 @@ extension SidebarStore {
     }
 
     private func scheduleSettingsSave() {
-        settingsStore.save(delay: 0.4) { [unowned self] in self.settings }
+        settingsStore.save(delay: 0.4) { [weak self] in self?.settings }
     }
 
     private func scheduleHistorySave(delay: TimeInterval = 5) {
-        historyFile.save(delay: delay) { [unowned self] in Array(self.history.values) }
+        historyFile.save(delay: delay) { [weak self] in self.map { Array($0.history.values) } }
     }
 
     private func scheduleRankingSave(delay: TimeInterval = 0.4) {
-        rankingFile.save(delay: delay) { [unowned self] in self.ranking }
+        rankingFile.save(delay: delay) { [weak self] in self?.ranking }
     }
 
     func save() {
