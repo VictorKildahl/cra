@@ -9,6 +9,8 @@ extension LittleWindowController {
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         guard sender === window else { return true }
+        grower?.cancel()
+        grower = nil
         // Before the page and its windows go: one of them may have the keyboard.
         handBackFocus()
         tooltipTimer?.invalidate(); hideTooltip()
@@ -59,6 +61,8 @@ extension LittleWindowController {
 
     func windowWillClose(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
+        grower?.cancel()
+        grower = nil
         fullScreenHost = nil  // closed in its video's full screen, macOS can still report it leaving: it stays closed
         handBackFocus()  // closes that skip windowShouldClose: the page's own window.close()
         browser?.endCaptureFreeze()
@@ -227,6 +231,10 @@ extension LittleWindowController {
     func settleActivation() {
         guard let window, !isPeek, window.isVisible, window.styleMask.contains(.nonactivatingPanel),
               !window.styleMask.contains(.fullScreen) else { return }
+        if grower != nil, pageAfterShowing != nil {
+            activationAfterGrowth = true
+            return
+        }
         let space = WindowSpaces.space(of: window)
         guard !LittleWindowActivation.staysNonActivating(on: space) else { return }
         (window as? LittleWindow)?.becomeActivating()

@@ -94,7 +94,6 @@ enum LittleMetrics {
     /// animation included), so a stored copy of it was never the user's choice.
     static let legacyDefaultSize = NSSize(width: 1000, height: 700)
     static let minSize = NSSize(width: 480, height: 360)
-    static let openDuration: TimeInterval = 0.12
 }
 
 /// The Little Window's fixed colours: its tips, toast and ⌥⌘N's card, and the padlock. The strip and the
@@ -168,6 +167,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     let actions = LittleWindowActions()
     let commandBar: CommandBarController
     var browser: CraBrowser?
+    /// Making the page and attaching it during growth can delay the window server's frames.
+    var pageAfterShowing: String?
     /// The page's view this window hid as Cra hid, shown again as Cra unhides (#1912).
     private weak var pageHiddenWithApp: NSView?
 
@@ -362,7 +363,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// ⌥⌘-clicked link the window opens (#1751): it takes that tab's profile and container.
     /// `space` is the space a cra://open asked for (#168).
     init(app: AppDelegate, url: String?, peekOver parent: MainWindowController? = nil, opener: CraBrowser? = nil, fromTab: UUID? = nil,
-         space: UUID? = nil, adopting adoptedBrowser: CraBrowser? = nil, handoff: AgentHandoffSession? = nil) {
+         space: UUID? = nil, showBeforePage: Bool = false, adopting adoptedBrowser: CraBrowser? = nil, handoff: AgentHandoffSession? = nil) {
         self.app = app
         self.handoff = handoff
         self.isHandoff = handoff != nil
@@ -561,13 +562,16 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
                 NotificationCenter.default.addObserver(self, selector: #selector(videoPlaybackChanged(_:)),
                                                        name: BrowserManager.visibleVideoPlaybackDidChange, object: nil)
             }
-            // Chromium, or WebKit for a DRM service; a popup host takes its opener's engine.
-            // Incognito: the off-the-record profile of the tab's, as the incognito window's own pages (#907).
-            let profilePath = isIncognito ? fromTab.flatMap { app.store.profilePath(item: $0) }
-                : app.store.container(state.containerID).map(app.store.containerPath) ?? app.store.profilePath(profile: state.profileID)
-            let b = PageEngines.makeBrowser(frame: shell.page.bounds, url: url.map { $0.isEmpty ? "about:blank" : $0 }, delegate: self,
-                                            incognito: isIncognito, profilePath: profilePath, opener: opener)
-            attach(b)
+            if showBeforePage, let url {
+                pageAfterShowing = url
+            } else {
+                // A popup host takes its opener's engine. An incognito Peek uses its tab's off-the-record profile (#907).
+                let profilePath = isIncognito ? fromTab.flatMap { app.store.profilePath(item: $0) }
+                    : app.store.container(state.containerID).map(app.store.containerPath) ?? app.store.profilePath(profile: state.profileID)
+                let b = PageEngines.makeBrowser(frame: shell.page.bounds, url: url.map { $0.isEmpty ? "about:blank" : $0 }, delegate: self,
+                                                incognito: isIncognito, profilePath: profilePath, opener: opener)
+                attach(b)
+            }
             openedURL = url
             state.url = (url == "about:blank" ? "" : url) ?? ""
         }
@@ -582,6 +586,15 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    func makePageAfterShowing() {
+        guard let url = pageAfterShowing else { return }
+        pageAfterShowing = nil
+        guard browser == nil, !promoted else { return }
+        shell.layoutSubtreeIfNeeded()
+        attach(PageEngines.makeBrowser(frame: shell.page.bounds, url: url, delegate: self, incognito: false,
+                                       profilePath: store.profilePath(profile: state.profileID)))
+    }
 
     func attach(_ b: CraBrowser) {
         browser = b
@@ -629,6 +642,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         syncFloatingBar()
         ChromiumChildFocus.attach(w)
         layoutPageWindows()
+        grower?.add(w)
         w.orderFront(nil)
         rejoinPage()
         // The command bar and the spaces popup stay above the page window.
@@ -735,6 +749,10 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
 
     /// The browser windows another app's window covered before this window came up for a link (#607).
     var browsersBehind = BrowserWindowsBehind.none
+    /// The window growing out of the pointer as it shows (`show`), until it is at its own size.
+    var grower: LittleWindowGrower?
+    /// An external link keeps its non-activating panel through the spring, then settles it for #581.
+    var activationAfterGrowth = false
 
     /// Cra coming forward for a link raises the browser window (its main window then), and focusing the page moves
     /// Chrome's hidden window out of it (#500): the browser window goes back as the window shows, as the page takes
@@ -1091,6 +1109,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     func movePage(_ page: CraBrowser, to tab: UUID, in destination: MainWindowController) {
         promoted = true
         page.endCaptureFreeze()
+        if let host = page.hostWindow { grower?.remove(host) }
         endDevTools(of: page)
         // An agent's page handed over and taken with ⌘O is the user's tab now: Chromium stops muting it, and its
         // downloads, permission prompts and app links are the user's (#1709). The agent let go of it first (onPromote).

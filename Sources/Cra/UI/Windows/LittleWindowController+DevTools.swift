@@ -105,6 +105,7 @@ extension LittleWindowController {
             if devToolsDocked {
                 layoutPageWindows()
             } else {
+                grower?.remove(dev)
                 EmbeddedDevTools.restore(dev)
                 layoutPageWindows()
                 if !dev.styleMask.contains(.titled) {
@@ -118,6 +119,7 @@ extension LittleWindowController {
         }
         if !devToolsDocked {
             guard dev.hangs(on: window) else { return }
+            grower?.remove(dev)
             window.removeChildWindow(dev)
             dev.contentView?.isHidden = false
             dev.alphaValue = 1
@@ -154,6 +156,7 @@ extension LittleWindowController {
     /// when its page moves to another window (BrowserManager.release).
     func endDevTools(of b: CraBrowser) {
         if let dev = devToolsView?.window, dev.hangs(on: window) {
+            grower?.remove(dev)
             window?.removeChildWindow(dev)
             dev.orderOut(nil)
         }
@@ -165,7 +168,7 @@ extension LittleWindowController {
 
     private func clearDevTools() {
         defer { syncFloatingBar() }
-        if let dev = devToolsView?.window { EmbeddedDevTools.park(dev) }
+        if let dev = devToolsView?.window { grower?.remove(dev); EmbeddedDevTools.park(dev) }
         devToolsView = nil
         devToolsPlaceholder = nil
         devToolsDocked = true

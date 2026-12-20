@@ -267,8 +267,8 @@ extension LittleWindowController {
         if step.hasPrefix("go:") { handleCommit(nil, typed: String(step.dropFirst(3)), mode: .newTab) }
     }
 
-    /// Arc grows the window from a small rectangle under the pointer to its
-    /// full frame in about 120 ms (content laid out at full size, no fade).
+    /// Arc's Little Arc grows out of the pointer: laid out at its full frame from the start, drawn scaled by the window
+    /// server from 17 % on a spring (CraCore LittleWindowGrowth).
     func show() {
         guard let window else { return }
         browsersBehind.putBack(clickedIfKey: false)
@@ -282,30 +282,34 @@ extension LittleWindowController {
             putBrowserWindowsBackOnceShown()
             return
         }
-        let final = window.frame
-        let mouse = NSEvent.mouseLocation
-        var start = NSRect(x: mouse.x - 24, y: mouse.y - 15, width: 48, height: 30)
-        start.origin.x = min(max(final.minX, start.minX), final.maxX - start.width)
-        start.origin.y = min(max(final.minY, start.minY), final.maxY - start.height)
-        // Content stays laid out at the full size (Arc clips it); a Chrome page
-        // window would stick out of the growing frame, so it waits until the end.
-        shell.frozenSize = final.size
-        let host = browser?.hostWindow
-        if let host, host.parent === window { host.alphaValue = 0 }   // orderOut would detach the child
-        window.setFrame(start, display: false)
-        window.makeKeyAndOrderFront(nil)
-        rejoinPage()
-        NSApp.activate(ignoringOtherApps: true)
-        // NSWindow frame animation (animationResizeTime is overridden to 120 ms).
-        window.setFrame(final, display: true, animate: true)
-        shell.frozenSize = nil
-        shell.needsLayout = true
+        shell.invalidateGeometry()
         shell.layoutSubtreeIfNeeded()
-        if let host, host.parent === window { host.alphaValue = 1 }
+        let grower = ReduceMotion.isOn ? nil : LittleWindowGrower(window: window, anchor: NSEvent.mouseLocation)
+        self.grower = grower
+        if grower == nil { makePageAfterShowing() }
+        window.makeKeyAndOrderFront(nil)
         // A popup host has no URL until Chromium navigates it, but it is a page
         // all the same: the command bar would cover a sign-in popup.
-        if hasPage || isPopupHost { focusPage() } else { openCommandBar() }
-        putBrowserWindowsBackOnceShown()
+        let focusesPage = hasPage || isPopupHost
+        // Started before anything else can hold the main thread: the window is on screen at 17 % until it runs. The
+        // page takes focus once the window has grown: focusing it held the window server for 275 ms (Chromium moves
+        // its window over, a release build in a second login, 20 Dec 2026), and the growth with it.
+        grower?.run { [weak self] in
+            guard let self, self.grower != nil else { return }
+            self.grower = nil
+            if self.activationAfterGrowth {
+                self.activationAfterGrowth = false
+                self.settleActivation()
+            }
+            self.makePageAfterShowing()
+            if focusesPage, self.window?.isKeyWindow == true { self.focusPage() }
+            self.putBrowserWindowsBackOnceShown()
+        }
+        rejoinPage()
+        NSApp.activate(ignoringOtherApps: true)
+        if !focusesPage { openCommandBar() } else if grower == nil { focusPage() }
+        if grower == nil { putBrowserWindowsBackOnceShown() }
+        else { browsersBehind.putBack(clickedIfKey: true) }
         cameUp()
     }
 
@@ -334,6 +338,7 @@ extension LittleWindowController {
         if commandPanel.parent == nil { window.addChildWindow(commandPanel, ordered: .above) }
         commandBarOpenedAt = Date()
         commandPanel.makeKeyAndOrderFront(nil)
+        grower?.add(commandPanel)
         observeCommandBar()
     }
 
@@ -374,6 +379,7 @@ extension LittleWindowController {
     }
 
     func hideCommandPanel() {
+        grower?.remove(commandPanel)
         if commandPanel.parent != nil { window?.removeChildWindow(commandPanel) }
         let panel = commandPanel!
         let bar = commandBar
@@ -616,6 +622,12 @@ extension LittleWindowController {
     }
 
     func navigate(_ url: String) {
+        if pageAfterShowing != nil {
+            pageAfterShowing = url
+            state.url = url
+            openedURL = url
+            return
+        }
         let empty = !hasPage && browser?.canGoBack == false
         expandCard()
         state.url = url

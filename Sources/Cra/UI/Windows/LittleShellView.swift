@@ -23,8 +23,6 @@ final class LittleShellView: NSView {
     var showsPuzzle: () -> Bool = { false }
     /// Whether the strip shows its Back arrow (`LittleNavButtons`: only with a page behind), which moves the pill.
     var showsBack: () -> Bool = { false }
-    /// While the window grows open, lay out for this (final) size anchored top-left.
-    var frozenSize: NSSize? { didSet { needsLayout = true } }
     /// Arc's Peek card: its own 32 pt bar, the page edge to edge, 8 pt corners all round.
     var isPeek = false {
         didSet {
@@ -79,7 +77,7 @@ final class LittleShellView: NSView {
         barRevealed = revealed
         guard animated, window != nil else { syncBarVisibility(); needsLayout = true; layoutSubtreeIfNeeded(); return }
         if revealed { toolbarHost.isHidden = false }
-        let target = barFrame(in: layoutBounds)
+        let target = barFrame(in: bounds)
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = revealed ? ToolbarAutoHide.revealDuration : ToolbarAutoHide.hideDuration
             ctx.timingFunction = CAMediaTimingFunction(name: revealed ? .easeOut : .easeIn)
@@ -144,7 +142,7 @@ final class LittleShellView: NSView {
         toolbarHost.removeFromSuperview()
         toolbarHost = bar
         addSubview(bar, positioned: .below, relativeTo: page)
-        needsLayout = true
+        invalidateGeometry()
     }
 
     func updateHeaderOverrideBanner(summary: BrowserHeaders.BannerSummary?, dismissed: Bool) {
@@ -170,6 +168,10 @@ final class LittleShellView: NSView {
         toolbarHost.removeFromSuperview()
         toolbarHost = toolbar
         addSubview(toolbar, positioned: .below, relativeTo: page)
+        invalidateGeometry()
+    }
+
+    func invalidateGeometry() {
         needsLayout = true
     }
 
@@ -222,12 +224,6 @@ final class LittleShellView: NSView {
         onPointer?(nil)
     }
 
-    /// The area laid out: the final size while the window grows open, anchored top left.
-    private var layoutBounds: NSRect {
-        let size = frozenSize ?? bounds.size
-        return NSRect(x: 0, y: bounds.height - size.height, width: size.width, height: size.height)
-    }
-
     /// The strip's frame: across the top, or just above the window while a floating bar is away.
     private func barFrame(in b: NSRect) -> NSRect {
         let barH = barHeight
@@ -236,7 +232,7 @@ final class LittleShellView: NSView {
 
     override func layout() {
         super.layout()
-        let b = layoutBounds
+        let b = bounds
         let fullscreen = window?.styleMask.contains(.fullScreen) ?? false
         if isCard {
             CATransaction.begin()
@@ -368,8 +364,6 @@ struct BrowserWindowsBehind {
 /// A panel like Little Arc's, so it can open on another app's full-screen Space (#186), that
 /// otherwise acts as the window it was: main when titled, Escape left to the page and the app.
 final class LittleWindow: NSPanel {
-    /// Arc's open animation: ~120 ms from a small rectangle to the full frame.
-    override func animationResizeTime(_ newFrame: NSRect) -> TimeInterval { LittleMetrics.openDuration }
     /// A Peek is borderless (Arc's card has no title bar) but still takes the keyboard, unless it
     /// waits on its tab out of sight (#242).
     var isParked = false

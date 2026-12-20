@@ -803,8 +803,14 @@ from the focused space). That was a dark Mac: 1.174.3 draws a light strip on a l
   (`LittleMoveMenu.iconColor`).
 - ⌘O ("Open in <space>") moves the page into that space; ⌥⌘N makes an empty Little Arc;
   Window ▸ Close Little Arc Windows exists;
-- opening: the window grows from a small rectangle under the pointer to its full frame in
-  ~120 ms (6–7 frames), content laid out at full size, no fade.
+- opening: the window grows out of the pointer to its full frame in ~120 ms (6–7 frames), no fade.
+  Re-measured frame by frame (Arc 1.171, 10 Nov 2026, 60 fps `screencapture -V` of a link opened from
+  another app, pointer on the link; Arc 1.173.1, 21 Nov 2026, 12 link opens): the window is at its final
+  frame from the start and drawn scaled around the pointer, the strip, "Open in" and the page shrunk with
+  it, not cropped (Arc's `WindowExpansionAnimator`, NSWindow `_setTransformForAnimation:anchorPoint:`
+  driven by a spring). Widths 24 %, 46 %, 65 %, 89 %, 94 %, 98 %, 99 %, 100 % of the final one, full size
+  100–167 ms after the first frame. Cra: a critically damped spring of 0.138 s from 17 %
+  (`LittleWindowGrowth`), sent to the window server from a thread of its own (`LittleWindowGrower`).
 
 Second pass (25 Oct, morning), hover details: the traffic lights are #686871 discs while the
 window is key and the pointer is elsewhere; the puzzle, link and chevron controls show Arc's
