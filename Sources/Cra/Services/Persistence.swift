@@ -87,7 +87,7 @@ func waitForPersistenceWrites() { persistenceQueue.sync {} }
 final class JSONStore<T: Codable>: @unchecked Sendable {
     private enum Pending {
         case eager(work: DispatchWorkItem, value: T)
-        case lazy(work: DispatchWorkItem, make: () -> T)
+        case lazy(work: DispatchWorkItem, make: () -> T?)
 
         var work: DispatchWorkItem {
             switch self {
@@ -137,51 +137,43 @@ final class JSONStore<T: Codable>: @unchecked Sendable {
     }
 
     func save(_ value: T, delay: TimeInterval = 0.4) {
-        var item: DispatchWorkItem!
-        item = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.lock.lock()
-            guard let current = self.pending, current.work === item else {
-                self.lock.unlock()
-                return
-            }
-            self.pending = nil
-            self.lock.unlock()
-            self.write(value)
-        }
-        lock.lock()
-        let old = pending
-        pending = .eager(work: item, value: value)
-        lock.unlock()
-        old?.work.cancel()
-        persistenceQueue.asyncAfter(deadline: .now() + delay, execute: item)
+        schedule(on: persistenceQueue, delay: delay) { .eager(work: $0, value: value) }
     }
 
     /// Defers building the snapshot until the debounce timer fires (or `flush()`), so rapid
     /// updates never allocate throwaway snapshots on the caller's thread. Runs `make` on the main queue and
-    /// encodes/writes on `persistenceQueue`.
-    func save(delay: TimeInterval = 0.4, make: @escaping () -> T) {
-        var item: DispatchWorkItem!
-        item = DispatchWorkItem { [weak self] in
+    /// encodes/writes on `persistenceQueue`. A snapshot whose owner is gone skips the write.
+    func save(delay: TimeInterval = 0.4, make: @escaping () -> T?) {
+        schedule(on: .main, delay: delay) { .lazy(work: $0, make: make) }
+    }
+
+    private func schedule(on queue: DispatchQueue, delay: TimeInterval, snapshot: (DispatchWorkItem) -> Pending) {
+        // Only pending owns the snapshot. A cancelled timer can stay queued until its deadline.
+        weak var scheduled: DispatchWorkItem?
+        let item = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.lock.lock()
-            guard let current = self.pending, current.work === item else {
+            guard let current = self.pending, current.work === scheduled else {
                 self.lock.unlock()
                 return
             }
             self.pending = nil
             self.lock.unlock()
-            let value = make()
-            persistenceQueue.async { [weak self] in
-                self?.write(value)
+            switch current {
+            case .eager(_, let value):
+                self.write(value)
+            case .lazy(_, let make):
+                guard let value = make() else { return }
+                persistenceQueue.async { [weak self] in self?.write(value) }
             }
         }
+        scheduled = item
         lock.lock()
         let old = pending
-        pending = .lazy(work: item, make: make)
+        pending = snapshot(item)
         lock.unlock()
         old?.work.cancel()
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+        queue.asyncAfter(deadline: .now() + delay, execute: item)
     }
 
     /// Writes before returning (quit, launch-time bookkeeping), after any write in flight.
@@ -215,7 +207,9 @@ final class JSONStore<T: Codable>: @unchecked Sendable {
         let value: T
         switch current {
         case .eager(_, let v): value = v
-        case .lazy(_, let make): value = make()
+        case .lazy(_, let make):
+            guard let snapshot = make() else { return }
+            value = snapshot
         }
         persistenceQueue.sync { _ = write(value) }
     }
