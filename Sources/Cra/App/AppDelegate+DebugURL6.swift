@@ -8,6 +8,35 @@ import SwiftUI
 extension AppDelegate {
     /// True when one of its commands took the URL, false to go on to the next part.
     func debugURL6(_ u: URL, _ dict: [String: String]) -> Bool {
+        // oldTabsCard=<label>[&window=<n>]: the sidebar's card for old tabs in that window (OldTabsCard), and the settings
+        // of its Space's profile: "old tabs card <label>: 12 tabs, dontAskAgain=no, icons=10+2 in Home; ask onceAWeek,
+        // archive never", or "none in Home; …" (also while an update or sharing card stands in its place).
+        if let label = dict["oldTabsCard"] {
+            let w = debugWindow(dict)
+            let space = store.focusedSpace(window: w.windowID)
+            let archive = switch store.settings.autoArchive(profileID: space.profileID) {
+            case .never: "never"
+            case .after(let t): t.rawValue
+            }
+            CraLog.note("old tabs card \(label): \((w.shell.sidebarHost as? SidebarView)?.debugOldTabsCard ?? "no sidebar") in \(space.title); "
+                + "ask \(store.settings.askToCleanUpTabs(profileID: space.profileID).rawValue), archive \(archive)")
+            return true
+        }
+        // oldTabsCardPress=notNow|cleanUpOnce|cleanUpDaily|dontAskAgain|close[&window=<n>]: that button of the card for old
+        // tabs, pressed as its click does ("close" is the ✕), which logs "old tabs card: <answer> in <Space>, <n> tabs
+        // archived"; "old tabs card press <button>: no such button" when the card shows none.
+        if let button = dict["oldTabsCardPress"] {
+            if (debugWindow(dict).shell.sidebarHost as? SidebarView)?.debugPressOldTabsCard(button) != true {
+                CraLog.note("old tabs card press \(button): no such button")
+            }
+            return true
+        }
+        // askToCleanUpTabs=onceADay|onceAWeek|never: the Default profile's Settings ▸ Profiles ▸ Ask to clean up tabs, as its
+        // row sets it.
+        if let v = dict["askToCleanUpTabs"], let ask = CleanUpTabsAsk(rawValue: v) {
+            store.settings.setAskToCleanUpTabs(ask, profileID: nil)
+            return true
+        }
         // hiddenLibraryReveal=<0…1>: the Library held that far in from a hidden sidebar, and where
         // it, the page and the floating sidebar are; hiddenLibraryReveal=lift lets go.
         if let r = dict["hiddenLibraryReveal"] {
