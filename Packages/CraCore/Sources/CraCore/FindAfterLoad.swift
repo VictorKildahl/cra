@@ -39,4 +39,13 @@ public struct FindAfterLoad: Equatable, Sendable {
         barShown && findsWhileTyping && barTab == tab && shownTab == tab
             && !query.replacingOccurrences(of: "\r", with: "").isEmpty
     }
+
+    /// Whether the bar over a tab closes as the tab's address goes from `old` to `new`: Arc's closes when its tab goes to
+    /// another page (a link, a form, an address typed, back or forward) and stays through a reload or a jump to an anchor
+    /// on the same page (#2149), as Chrome's does. Another page is another address, its #fragment aside.
+    public static func closesBar(leaving old: String?, for new: String) -> Bool {
+        guard let old, !old.isEmpty else { return false }
+        func page(_ url: String) -> Substring { url.prefix { $0 != "#" } }
+        return page(old) != page(new)
+    }
 }

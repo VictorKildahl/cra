@@ -1,0 +1,3 @@
+#2149  Packages/CraCore/Tests/CraCoreTests/FindAfterLoadTests.swift::anotherPageClosesTheBarAReloadDoesNot  49532e8f0101
+#2149  Tests/BrowserManagerLifecycleTests.swift::findBarLeavesWithThePageCase  98bfc572407b
+#2149  Tests/Scenarios/find-bar-closes-on-navigation.scenario  5334b4c12544

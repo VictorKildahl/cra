@@ -1,0 +1,19 @@
+# promise: #2149
+# Arc's find bar closes when a link takes its tab to another page; a reload or an anchor on the page keeps it
+# (find-bar-new-page). Cra's stayed open over the new page.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=find-close
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?findQuery=Row
+expect-log find generation=\S+ identifier=[0-9]+ count=200 ordinal=1 final=true purpose=ordinary
+# An anchor on the same page: the bar stays.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(location.hash='row-10','jumping')","userGesture":true}
+wait 1
+cra://debug?findBar=anchor
+expect-log findBar anchor: visible=1
+# A link to another page: the bar closes.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(location.href='${PAGE}?n=find-elsewhere','moving')","userGesture":true}
+expect-log GET /page.html\?n=find-elsewhere HTTP/1.1
+wait 1
+cra://debug?findBar=after
+expect-log findBar after: visible=0
