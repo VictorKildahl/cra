@@ -85,12 +85,15 @@ import Testing
         #expect((G.clipBottom - rest.minY) / rest.height < 0.6)
         #expect((G.clipBottom - hovered.minY) / hovered.height > 0.6)
         #expect(G.clipBottom < G.box.minY)
-        // The centred slot spans a third of the box and shows through.
+        // The box's slot shows through; the box is filled around it.
         let box = G.boxPath()
-        #expect(G.slot.midX == G.box.midX)
-        #expect(G.slot.width == G.box.width / 3)
         #expect(!box.contains(CGPoint(x: G.slot.midX, y: G.slot.midY), using: .evenOdd))
         #expect(box.contains(CGPoint(x: 0, y: G.box.maxY - 2), using: .evenOdd))
+    }
+
+    @Test func slotSpansTheMiddleThirdOfTheBox() {
+        #expect(G.slot.midX == G.box.midX)
+        #expect(G.slot.width == G.box.width / 3)
     }
 
     @Test func glowFollowsTheLiftThroughAReversal() {
