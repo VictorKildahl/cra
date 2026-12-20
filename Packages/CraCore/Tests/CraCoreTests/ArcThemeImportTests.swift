@@ -270,6 +270,43 @@ struct SpaceThemeTests {
         #expect(auto.resolved(systemDark: true).colors == ["#223344", "#223344"])
     }
 
+    @Test func editorSliderAndTextureEditsPreserveImportedMetadata() throws {
+        let imported = try #require(ArcThemeImportTests.theme("solidBlueDark") { v in
+            v["isVibrant"] = true
+            var style = v["style"] as! [String: Any], color = style["color"] as! [String: Any], c0 = color["_0"] as! [String: Any]
+            var single = c0["blendedSingleColor"] as! [String: Any], s = single["_0"] as! [String: Any]
+            s["color"] = ["red": 0.1326, "green": 0.1354, "blue": -0.0207, "alpha": 1.0]
+            single["_0"] = s; c0["blendedSingleColor"] = single; color["_0"] = c0; style["color"] = color; v["style"] = style
+        })
+        let key = ["#222300"]
+
+        let grainEdited = SpaceThemeVariants.edited(from: imported, previousKey: key, previousAppearance: "dark",
+                                                    previousWheel: .analogous, key: key, intensity: 0.68, noise: 0.8,
+                                                    appearance: "dark", wheel: .analogous, texture: .sand)
+        #expect(grainEdited.extendedColors == imported.extendedColors)
+        #expect(grainEdited.lightTranslucency == true)
+        #expect(grainEdited.noise == 0.8 && grainEdited.texture == .sand)
+
+        let colorEdited = SpaceThemeVariants.edited(from: imported, previousKey: key, previousAppearance: "dark",
+                                                    previousWheel: .analogous, key: ["#334455"], intensity: 0.68, noise: 0.8,
+                                                    appearance: "dark", wheel: .analogous, texture: .grain)
+        #expect(colorEdited.extendedColors == nil && colorEdited.lightTranslucency == nil)
+
+        let appearanceEdited = SpaceThemeVariants.edited(from: imported, previousKey: key, previousAppearance: "dark",
+                                                         previousWheel: .analogous, key: key, intensity: 0.68, noise: 0.8,
+                                                         appearance: "light", wheel: .analogous, texture: .grain)
+        #expect(appearanceEdited.extendedColors == nil && appearanceEdited.lightTranslucency == nil)
+
+        var auto = SpaceTheme(light: imported, dark: imported)
+        auto.dark?.extendedColors = [[0.1326, 0.1354, -0.0207], [0.1326, 0.1354, -0.0207]]
+        auto.dark?.lightTranslucency = true
+        let autoGrain = SpaceThemeVariants.edited(from: auto, previousKey: key, previousAppearance: "auto",
+                                                  previousWheel: .analogous, key: key, intensity: 0.7, noise: 0.5,
+                                                  appearance: "auto", wheel: .analogous, texture: .grain)
+        #expect(autoGrain.extendedColors == auto.extendedColors && autoGrain.lightTranslucency == true)
+        #expect(autoGrain.dark?.extendedColors == auto.dark?.extendedColors && autoGrain.dark?.lightTranslucency == true)
+    }
+
     /// A theme that says its appearance keeps it, whatever its colours.
     @Test func explicitAppearanceWinsOverTheColours() {
         #expect(SpaceTheme(colors: ["#FFFFFF", "#FFFFFF"], intensity: 1, noise: 0, appearance: "dark").isDark)

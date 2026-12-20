@@ -113,8 +113,9 @@ struct SpaceStyleEditor: View {
         .environment(\.editorInk, lightCard ? .black : .white)
         // Opening the editor leaves the theme as it is; the first change rebuilds it from the pad.
         .onChange(of: pad) { previous, p in
-            theme = SpaceThemeVariants.theme(key: p.key, intensity: p.intensity, noise: p.noise, appearance: p.appearance, wheel: p.wheel)
-            theme.texture = p.texture
+            theme = SpaceThemeVariants.edited(from: theme, previousKey: previous.key, previousAppearance: previous.appearance,
+                                              previousWheel: previous.wheel, key: p.key, intensity: p.intensity,
+                                              noise: p.noise, appearance: p.appearance, wheel: p.wheel, texture: p.texture)
             SpaceStyleTick.shown(theme, controls: SpaceStyleControls.enabled(key: p.key))
             // Stage the new palette and its material in one update. Applying the
             // material first lets a frame of the old text and tint show through.
