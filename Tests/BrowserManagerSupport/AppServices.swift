@@ -366,6 +366,8 @@ final class PictureInPictureChrome {
     var isPlaying = false
     var time: (position: Double, duration: Double) = (0, 0)
     var address = ""
+    /// Whether Chromium's video window is up (#2210): a test puts one up or takes it away.
+    var windowUp = false
     func videoEntered() {}
     func videoLeft() {}
 }

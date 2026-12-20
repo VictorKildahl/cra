@@ -448,6 +448,7 @@ enum BrowserManagerLifecycleTests {
         await nowPlayingIslandReadsMediaCase()
         await leaveVideoTabPictureInPictureCase()
         await returnTakesBackUnheardPictureInPictureCase()
+        lostPictureInPictureWindowCase()
         await webKitPictureInPictureCase()
         webKitPictureInPictureBackToTabCase()
         webKitPictureInPictureReturnLiftCase()
@@ -4225,6 +4226,57 @@ enum BrowserManagerLifecycleTests {
         store.settings.autoPictureInPicture = false
         manager.show(b, focus: false)
         expect(!ra.browser.replies.contains { $0.method.hasSuffix("Runtime.evaluate") }, "with the setting off, leaving the tab asks nothing")
+        manager.closeAll()
+    }
+
+    /// A tab whose Picture in Picture window closed without Chromium saying so (Hotstar's next episode, #2210) still
+    /// says it's in Picture in Picture. Left again, it asked for nothing, ever: now, with no window up once the window
+    /// had time to come, it leaves Picture in Picture and asks again. With the window up, or just entered, it doesn't.
+    // promise: #2210
+    @MainActor
+    private static func lostPictureInPictureWindowCase() {
+        let store = SidebarStore()
+        let clock = ManualScheduler()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        let a = store.createTab(url: "https://example.test/video").id, b = store.createTab(url: "https://example.test/other").id
+        let ra = manager.ensureRuntime(for: a)!
+        store.settings.autoPictureInPicture = true
+        manager.show(a, focus: false)
+        func inPictureInPicture(_ active: Bool) {
+            ra.browser.isInPictureInPicture = active
+            manager.browser(ra.browser, didChangePictureInPicture: active)
+        }
+        /// Whether leaving the tab looked for its video, and back on the tab after.
+        func leavingAsks() -> Bool {
+            let before = ra.browser.replies.filter { $0.method == "Runtime.evaluate" }.count
+            manager.show(b, focus: false)
+            let asked = ra.browser.replies.filter { $0.method == "Runtime.evaluate" }.count > before
+            manager.show(a, focus: false)
+            return asked
+        }
+
+        inPictureInPicture(true)
+        PictureInPictureChrome.shared.windowUp = true
+        clock.advance(by: AutoPictureInPictureMoment.windowGrace)
+        expect(!leavingAsks() && ra.browser.isInPictureInPicture, "a video in its window stays there, and leaving asks nothing")
+
+        PictureInPictureChrome.shared.windowUp = false
+        inPictureInPicture(false)
+        inPictureInPicture(true)
+        expect(!leavingAsks() && ra.browser.isInPictureInPicture, "just entered, its window may still be on its way")
+
+        clock.advance(by: AutoPictureInPictureMoment.windowGrace)
+        expect(leavingAsks(), "its window gone unheard, leaving the tab looks for the video again")
+        expect(!ra.browser.isInPictureInPicture, "and the tab no longer says it's in Picture in Picture")
+
+        // cra://debug?pipLoseWindow=1 puts a tab in that state for the scenario.
+        inPictureInPicture(true)
+        let exits = ra.browser.pictureInPictureExits
+        manager.debugLosePictureInPictureWindow()
+        expect(ra.browser.pictureInPictureExits == exits + 1 && ra.browser.delegate == nil, "the video leaves its window unheard")
+        clock.advance(by: 1)
+        expect(ra.browser.isInPictureInPicture && ra.browser.delegate === manager,
+               "and the tab still says it's in Picture in Picture, with Cra listening again")
         manager.closeAll()
     }
 
