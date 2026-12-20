@@ -110,6 +110,9 @@ struct ProfilesPane: View {
         let archive = Binding<AutoArchiveChoice>(
             get: { store.settings.autoArchive(profileID: profileID) },
             set: { store.settings.setAutoArchive($0, profileID: profileID, otherProfiles: store.profiles.map(\.id)) })
+        let ask = Binding<CleanUpTabsAsk>(
+            get: { store.settings.askToCleanUpTabs(profileID: profileID) },
+            set: { store.settings.setAskToCleanUpTabs($0, profileID: profileID) })
         VStack(alignment: .leading, spacing: 0) {
             SettingsCard {
                 SettingsCardRow { Text("Search engine").font(.system(size: 13)) } trailing: { SearchEnginePicker(store: store, profileID: profileID) }
@@ -131,6 +134,27 @@ struct ProfilesPane: View {
                         Text("Never").tag(AutoArchiveChoice.never)
                     }
                     .labelsHidden().fixedSize()
+                }
+                // Not in Arc: how often the sidebar's card for old tabs asks (OldTabsCard), after Dia's. Only where the
+                // archive waits 7 days or longer, or never: at 12 or 24 hours it takes those tabs itself, and the card
+                // never shows.
+                if OldTabsCard.applies(to: archive.wrappedValue) {
+                    SettingsCardDivider()
+                    SettingsCardRow {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Ask to clean up tabs").font(.system(size: 13))
+                            Text("A card in the sidebar, when 10 tabs of a Space are a day old")
+                                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                    } trailing: {
+                        Picker("Ask to clean up tabs", selection: ask) {
+                            Text(CleanUpTabsAsk.onceADay.label).tag(CleanUpTabsAsk.onceADay)
+                            Text(CleanUpTabsAsk.onceAWeek.label).tag(CleanUpTabsAsk.onceAWeek)
+                            Divider()
+                            Text(CleanUpTabsAsk.never.label).tag(CleanUpTabsAsk.never)
+                        }
+                        .labelsHidden().fixedSize()
+                    }
                 }
                 SettingsCardDivider()
                 // Arc's "New documents": the app the command bar's "New …" command opens (#375).
