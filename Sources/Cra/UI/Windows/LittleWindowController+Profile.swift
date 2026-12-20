@@ -393,11 +393,16 @@ extension LittleWindowController {
         return "open=\(closingPeek ? 0 : 1) capturing=\(capturing) hold=\(hold) close=\(controls?.closeReadout() ?? "-")"
     }
 
-    /// Back (⌘[, the menu): the page's own history, else the window closes, as in Arc (#495).
-    func goBack() {
+    /// Back (⌘[, the menu): the page's own history only, as the strip's arrow; it never closes the window.
+    func goBack() { back(by: .command) }
+
+    /// A two-finger swipe back over the address bar: the page's own history, else the window closes, as in Arc (#495).
+    func swipeBack() { back(by: .swipe) }
+
+    private func back(by input: LittleWindowBack.Input) {
         guard let b = browser else { return }
         switch LittleWindowBack.step(pageCanGoBack: b.canGoBack, hasPage: hasPage, peek: isPeek,
-                                     peekClosesOnBack: store.settings.peekClosesOnBack) {
+                                     peekClosesOnBack: store.settings.peekClosesOnBack, by: input) {
         case .history: b.goBack()
         case .close: closeWindow()
         case .none: break

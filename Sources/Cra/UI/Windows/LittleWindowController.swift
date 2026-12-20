@@ -54,7 +54,7 @@ final class LittleWindowState {
     init(targetSpaceID: UUID) { self.targetSpaceID = targetSpaceID }
 }
 
-enum LittleHover { case none, pill, profile, puzzle, link, open, chevron }
+enum LittleHover { case none, back, pill, profile, puzzle, link, open, chevron }
 
 /// What the strip needs AppKit to do.
 @MainActor
@@ -69,13 +69,14 @@ final class LittleWindowActions {
     var toggleExtensions: () -> Void = {}
     /// A two-finger swipe over the address bar let go (#495).
     var swipe: (LittleBarSwipe.Direction) -> Void = { _ in }
+    /// The strip's Back arrow clicked (it shows only with a page behind): the page goes back.
+    var goBack: () -> Void = {}
 }
 
 /// Arc's Little Arc chrome, measured at 2x (window 1688×1010, profile "default").
 enum LittleMetrics {
     static let barHeight: CGFloat = 46
     static let controlHeight: CGFloat = 30      // pill and button: y 8…38
-    static let pillLeft: CGFloat = 83
     static let pillGap: CGFloat = 10            // pill → button
     static let rightMargin: CGFloat = 7
     static let chevronWidth: CGFloat = 29
@@ -447,6 +448,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         shell.profileChipWidth = { [weak self] in self?.state.profileChipWidth ?? 0 }
         shell.showsChevron = { [weak self] in self?.state.showsChevron ?? true }
         shell.showsPuzzle = { [weak self] in LittleExtensionsMenu.showsButton(extensions: self?.state.extensionCount ?? 0) }
+        shell.showsBack = { [weak self] in LittleNavButtons.showsBack(canGoBack: self?.state.canGoBack ?? false) }
         if parent != nil {
             // A Peek is part of its window: no minimizing or zooming it on its own.
             window.isMovableByWindowBackground = false
@@ -486,13 +488,15 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         actions.showProfileMenu = { [weak self] v in self?.showProfileMenu(from: v) }
         actions.toggleExtensions = { [weak self] in self?.toggleExtensions() }
         observeExtensions()
-        // A swipe over the bar goes where Back (closing the window on its first page) and Forward go (#495).
+        // A swipe over the bar goes where the swipe over the page goes: back, closing the window on its first page, and forward (#495).
         actions.swipe = { [weak self] direction in
             switch direction {
-            case .back: self?.goBack()
+            case .back: self?.swipeBack()
             case .forward: self?.browser?.goForward()
             }
         }
+        // The strip's Back shows only with a page behind (LittleNavButtons), so it never closes the window.
+        actions.goBack = { [weak self] in self?.browser?.goBack() }
 
         commandPanel = CommandBarPanel()
         commandHost = CommandBarView(controller: commandBar, favicons: app.favicons)
@@ -902,6 +906,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         tooltipTimer?.invalidate()
         hideTooltip()
         let spec: (String, [String])? = switch h {
+        case .back: ("Go Back", ["⌘", "["])
         case .puzzle: ("Extensions", [])
         case .link: ("Copy URL", ["⇧", "⌘", "C"])
         case .chevron: ("More Spaces", [])
@@ -922,6 +927,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         let w = window.frame.width
         // Centred under the control; the chevron tip hugs the right edge like Arc's.
         let cx: CGFloat = switch h {
+        case .back: LittleNavButtons.backLeft + LittleNavButtons.size / 2
         case .puzzle: w - LittleMetrics.rightMargin - state.openButtonWidth - LittleMetrics.pillGap - 46
         case .link: w - LittleMetrics.rightMargin - state.openButtonWidth - LittleMetrics.pillGap - 15
         default: w - LittleMetrics.rightMargin - LittleMetrics.chevronWidth / 2
