@@ -563,6 +563,9 @@ final class SidebarView: NSView {
     /// For `cra://debug?oldTabsCard`: the card for old tabs this sidebar shows (UpdateBannerView.debugOldTabsCard).
     var debugOldTabsCard: String { bannerHost.debugOldTabsCard }
 
+    /// For `cra://debug?oldTabsCardIcons`: that card's icons against what the tab rows draw (UpdateBannerView).
+    var debugOldTabsCardIcons: String { bannerHost.debugOldTabsCardIcons }
+
     /// For `cra://debug?oldTabsCardPress`: a button of that card, pressed as a click does.
     func debugPressOldTabsCard(_ button: String) -> Bool { bannerHost.debugPressOldTabsCard(button) }
 

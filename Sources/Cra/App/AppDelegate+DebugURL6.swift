@@ -22,6 +22,13 @@ extension AppDelegate {
                 + "ask \(store.settings.askToCleanUpTabs(profileID: space.profileID).rawValue), archive \(archive)")
             return true
         }
+        // oldTabsCardIcons=<label>[&window=<n>]: the icons that card shows, each held against what the tab's row draws now:
+        // "old tabs card icons <label>: dark, 10 shown, 10 as their rows, 1 light" (one a glyph turned light), or "none".
+        if let label = dict["oldTabsCardIcons"] {
+            let sidebar = debugWindow(dict).shell.sidebarHost as? SidebarView
+            CraLog.note("old tabs card icons \(label): \(sidebar?.debugOldTabsCardIcons ?? "no sidebar")")
+            return true
+        }
         // oldTabsCardPress=notNow|cleanUpOnce|cleanUpDaily|dontAskAgain|close[&window=<n>]: that button of the card for old
         // tabs, pressed as its click does ("close" is the ✕), which logs "old tabs card: <answer> in <Space>, <n> tabs
         // archived"; "old tabs card press <button>: no such button" when the card shows none.

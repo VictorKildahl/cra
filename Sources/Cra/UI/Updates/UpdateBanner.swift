@@ -75,10 +75,19 @@ final class UpdateBannerView: NSView {
     override var isFlipped: Bool { true }
 
     private func observe() {
-        let kind = withObservationTracking { self.kind } onChange: { [weak self] in
+        // The card for old tabs' icons are read with it, so an icon that comes later (a page's favicon, a site's icon, a
+        // picked icon) shows on the card as it does on the tab's row.
+        let (kind, icons) = withObservationTracking { () -> (Kind?, [OldTabsCardView.Icon]) in
+            let kind = self.kind
+            guard case .oldTabs(let old)? = kind else { return (kind, []) }
+            return (kind, self.oldTabIcons(old))
+        } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
-        guard kind != shown else { return }
+        guard kind != shown else {
+            (card as? OldTabsCardView)?.show(icons)
+            return
+        }
         let wasShown = shown != nil
         shown = kind
         card?.removeFromSuperview()
@@ -90,7 +99,7 @@ final class UpdateBannerView: NSView {
         case let .ready(title, subtitle): c = ReadyCard(title: title, subtitle: subtitle)
         case .updated(let rows): c = UpdatedCard(rows: rows)
         case .sharing: c = SharingCard()
-        case .oldTabs(let old): c = oldTabsCard(old)
+        case .oldTabs(let old): c = oldTabsCard(old, icons: icons)
         }
         switch kind {
         case .sharing: c.onClose = { SharingCard.answer(share: false) }
@@ -105,15 +114,54 @@ final class UpdateBannerView: NSView {
         if !wasShown { c.appear() }
     }
 
-    private func oldTabsCard(_ old: OldTabsCard.Card) -> OldTabsCardView {
-        // The first icons, more than any sidebar is wide enough for; the card shows as many as fit and "+N".
-        let icons = old.tabs.prefix(30).map { id -> NSImage? in
-            sidebar.flatMap { $0.favicons.image(forKey: $0.store.item(id)?.tab?.iconKey) }
-        }
+    private func oldTabsCard(_ old: OldTabsCard.Card, icons: [OldTabsCardView.Icon]) -> OldTabsCardView {
         let v = OldTabsCardView(card: old, icons: icons)
         v.onAnswer = { [weak self] in self?.answer($0, old) }
         if let sidebar { CraLog.note("old tabs card: asks in \(sidebar.store.space(old.spaceID)?.title ?? "?"), \(old.tabs.count) tabs") }
         return v
+    }
+
+    /// The card for old tabs' icons, the first 30, more than any sidebar is wide enough for (the card shows as many as fit
+    /// and "+N"), each taken as a tab's row in this sidebar takes it (SpaceListView): the cache's picture for the tab's
+    /// key, an easel's glyph, and for a tab with no icon of its own the site's icon asked for. Read while observed, so a
+    /// picture that comes later is shown.
+    private func oldTabIcons(_ old: OldTabsCard.Card) -> [OldTabsCardView.Icon] {
+        guard let sidebar else { return [] }
+        let incognito = sidebar.store.isIncognito(space: old.spaceID)
+        return old.tabs.prefix(OldTabsCardView.iconLimit).map { id in
+            guard let tab = sidebar.store.item(id)?.tab else { return OldTabsCardView.Icon(picture: nil, glyphDark: nil) }
+            if Easel.id(fromURL: tab.url) != nil, tab.customIconKey == nil {
+                return OldTabsCardView.Icon(picture: SpaceListView.easelGlyph, glyphDark: nil)
+            }
+            if !sidebar.favicons.hasOwnImage(forKey: tab.iconKey) {
+                SiteIconLoader.shared.want(.init(url: tab.url, iconKey: tab.iconKey, visible: true, incognito: incognito),
+                                           into: sidebar.favicons)
+            }
+            let picture = sidebar.favicons.image(forKey: tab.iconKey)
+            return OldTabsCardView.Icon(picture: picture, glyphDark: picture == nil ? nil : sidebar.favicons.glyphIsDark(forKey: tab.iconKey))
+        }
+    }
+
+    /// For cra://debug?oldTabsCardIcons: the icons the card for old tabs shows, each held against what a tab's row in a
+    /// Space of this look draws for that tab now (SidebarFaviconView): the cache's picture for its key, or the globe when
+    /// there is none, and a one-colour glyph flipped to suit the Space. "dark, 10 shown, 10 as their rows, 1 light": the
+    /// Space is dark, 10 icons show, all 10 drawn as their rows draw them, one of them a glyph turned light. "none" when no
+    /// such card shows.
+    var debugOldTabsCardIcons: String {
+        guard case .oldTabs(let old)? = shown, let v = card as? OldTabsCardView, let sidebar else { return "none" }
+        let views = v.shownIcons
+        var same = 0, light = 0
+        for (id, f) in zip(old.tabs, views) {
+            let tab = sidebar.store.item(id)?.tab
+            let easel = tab.map { Easel.id(fromURL: $0.url) != nil && $0.customIconKey == nil } ?? false
+            let want = easel ? SpaceListView.easelGlyph : sidebar.favicons.image(forKey: tab?.iconKey)
+            let flip = !easel && want != nil && sidebar.favicons.glyphIsDark(forKey: tab?.iconKey) == colors.isDark
+            // A flipped icon is drawn as a template in the row's one-colour tint; any other picture as it is, untinted.
+            let drawnFlip = f.drawnPicture != nil && f.image?.isTemplate == true && f.contentTintColor != nil
+            if f.drawnPicture === want, want == nil || drawnFlip == flip { same += 1 }
+            if drawnFlip, colors.isDark { light += 1 }
+        }
+        return "\(colors.isDark ? "dark" : "light"), \(views.count) shown, \(same) as their rows, \(light) light"
     }
 
     /// A button of the card for old tabs, or its ✕ (Not Now).
@@ -176,9 +224,12 @@ struct BannerPalette {
     let mainFill: NSColor
     let mainText: NSColor
     let dark: Bool
+    /// The sidebar's colours, for the card for old tabs' site icons, drawn as the tab rows draw them.
+    let colors: SidebarColors
 
     init(colors: SidebarColors, themeColor: String?) {
         dark = colors.isDark
+        self.colors = colors
         let c = HexColor.components(themeColor ?? "") ?? (0.55, 0.45, 0.75)
         let (h, s, measured) = SpaceTheme.hsb(c.r, c.g, c.b)
         func hsb(_ s: Double, _ v: Double, _ a: CGFloat = 1) -> NSColor {
@@ -667,14 +718,18 @@ final class SharingCard: BannerCard {
 /// with "+N" for the rest, a line on what Clean Up does, Clean Up Once beside Clean Up Daily (the main one), and Not Now
 /// under them, with Don't Ask Again beside it on a card that came back. The ✕ is Not Now. No Esc or Return: the keys stay
 /// with the page. Measured from the approved mockup: 10 pt in, a 13 pt semibold title on up to two lines, 16 pt icons 5 pt
-/// apart, an 11 pt line, 28 pt buttons 6 pt apart, and the links 11.5 pt under them.
+/// apart, an 11 pt line, 28 pt buttons 6 pt apart, and the links 11.5 pt under them. The icons are drawn as the tab rows
+/// draw them, and follow the favicon cache: the same picture as the tab's row, a one-colour glyph turned light on a dark
+/// Space, the globe while there is none.
 @MainActor
 final class OldTabsCardView: BannerCard {
     var onAnswer: (OldTabsCard.Answer) -> Void = { _ in }
     private let card: OldTabsCard.Card
     private let title = NSTextField.sidebarLabel(size: 13, weight: .semibold)
     private let message = NSTextField.sidebarLabel(size: 11)
-    private let icons: [NSImageView]
+    /// The icons as the tab rows draw them (SidebarFaviconView), one per entry of `looks`.
+    private let icons: [SidebarFaviconView]
+    private var looks: [Icon]
     private let more = NSTextField.sidebarLabel(size: 11, weight: .semibold)
     private let once = BannerButton(title: "Clean Up Once", style: .plain)
     private let daily = BannerButton(title: "Clean Up Daily", style: .main)
@@ -684,15 +739,20 @@ final class OldTabsCardView: BannerCard {
 
     private static let pad: CGFloat = 10, iconSide: CGFloat = 16, iconGap: CGFloat = 5
     private static let buttonHeight: CGFloat = 28, buttonGap: CGFloat = 6, linkHeight: CGFloat = 16
+    /// The most icons the card takes, more than any sidebar is wide enough for.
+    static let iconLimit = 30
 
-    init(card: OldTabsCard.Card, icons images: [NSImage?]) {
+    /// A tab's icon: the cache's picture for its key, nil for the globe, and whether that picture is a one-colour glyph
+    /// that is dark (true), light (false) or neither (nil), which flips it on a Space of its own tone, as on a tab's row.
+    struct Icon: Equatable {
+        let picture: NSImage?
+        let glyphDark: Bool?
+    }
+
+    init(card: OldTabsCard.Card, icons looks: [Icon]) {
         self.card = card
-        icons = images.map { image in
-            let v = NSImageView()
-            v.image = image ?? SidebarSymbols.image("globe", size: 13)
-            v.imageScaling = .scaleProportionallyUpOrDown
-            return v
-        }
+        self.looks = looks
+        icons = looks.map { _ in SidebarFaviconView(size: Self.iconSide) }
         dontAsk = card.offersDontAskAgain ? BannerButton(title: "Don’t Ask Again", style: .link) : nil
         super.init(frame: .zero)
         title.stringValue = card.title
@@ -729,6 +789,24 @@ final class OldTabsCardView: BannerCard {
     /// "icons=10+14": the icons shown and the "+N" after them.
     var debugIcons: String { "icons=\(iconsShown)+\(card.tabs.count - iconsShown)" }
 
+    /// The icon views that show, in the card's order (UpdateBannerView.debugOldTabsCardIcons).
+    var shownIcons: [SidebarFaviconView] { Array(icons.prefix(iconsShown)) }
+
+    /// The tabs' icons again, when one came or changed after the card was made.
+    func show(_ new: [Icon]) {
+        guard new.count == icons.count, new != looks else { return }
+        looks = new
+        if let palette { drawIcons(palette) }
+    }
+
+    /// Each icon as a tab's row draws it on this Space (SpaceListView's tab rows): a one-colour glyph of the Space's own
+    /// tone flipped to the row's light or dark tint, the globe while there is no picture.
+    private func drawIcons(_ p: BannerPalette) {
+        for (v, look) in zip(icons, looks) {
+            v.show(look.picture, flip: look.glyphDark == p.colors.isDark, colors: p.colors)
+        }
+    }
+
     override func height(width: CGFloat) -> CGFloat { place(width: width, setting: false) }
 
     override func apply(_ p: BannerPalette) {
@@ -736,7 +814,7 @@ final class OldTabsCardView: BannerCard {
         title.textColor = p.title
         message.textColor = p.secondary
         more.textColor = p.secondary
-        for v in icons { v.contentTintColor = p.secondary }
+        drawIcons(p)
         for b in [once, daily, notNow] + (dontAsk.map { [$0] } ?? []) { b.apply(p) }
     }
 
