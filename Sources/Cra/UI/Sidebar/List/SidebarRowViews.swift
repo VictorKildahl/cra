@@ -554,7 +554,13 @@ final class SidebarGlyphButton: NSView {
         let origin = CGPoint(x: (bounds.width - box) / 2, y: (bounds.height - box) / 2)
         let steps = 120
         let times = (0...steps).map { Double($0) / Double(steps) * BoostSparks.period }
-        let curves = times.map(BoostSparks.scales(at:))
+        let curves = times.map { time in
+            let angle = BoostSparks.rotation(at: time)
+            let turn = CATransform3DMakeRotation(isFlipped ? angle : -angle, 0, 0, 1)
+            return BoostSparks.scales(at: time).map { scale in
+                NSValue(caTransform3D: CATransform3DScale(turn, scale, scale, 1))
+            }
+        }
         let now = CACurrentMediaTime()
         for (i, spark) in BoostSparks.sparks.enumerated() {
             let star = CAShapeLayer()
@@ -563,7 +569,7 @@ final class SidebarGlyphButton: NSView {
             // The box is flipped (y down); this layer isn't.
             star.position = CGPoint(x: origin.x + spark.x, y: isFlipped ? origin.y + spark.y : bounds.height - origin.y - spark.y)
             star.setAffineTransform(CGAffineTransform(scaleX: 0, y: 0))
-            let grow = CAKeyframeAnimation(keyPath: "transform.scale")
+            let grow = CAKeyframeAnimation(keyPath: "transform")
             grow.values = curves.map { $0[i] }
             grow.keyTimes = times.map { NSNumber(value: $0 / BoostSparks.period) }
             grow.duration = BoostSparks.period
