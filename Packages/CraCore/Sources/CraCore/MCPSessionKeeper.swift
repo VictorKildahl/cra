@@ -226,6 +226,28 @@ public struct MCPSessionKeeper {
         return due
     }
 
+    /// Evicts idle kept sessions (no open connections) older than `olderThan` under memory pressure,
+    /// oldest `lastUsed` first, skipping sessions where `canEvict` returns false.
+    public mutating func evictIdleKept(olderThan: TimeInterval, now: Date, limit: Int? = nil, canEvict: (UUID) -> Bool) -> [UUID] {
+        var evicted = expireDue(now: now)
+        var remaining = kept.compactMap { owner, entry -> (owner: UUID, lastUsed: Date)? in
+            guard connected[owner] == nil,
+                  now.timeIntervalSince(entry.lastUsed) >= olderThan,
+                  canEvict(owner) else { return nil }
+            return (owner, entry.lastUsed)
+        }
+        remaining.sort { lhs, rhs in
+            if lhs.lastUsed != rhs.lastUsed { return lhs.lastUsed < rhs.lastUsed }
+            return lhs.owner.uuidString < rhs.owner.uuidString
+        }
+        let targets = limit.map { Array(remaining.prefix(max(0, $0))) } ?? remaining
+        for target in targets {
+            end(target.owner)
+            evicted.append(target.owner)
+        }
+        return evicted
+    }
+
     /// Forgets the session at once (the user stopped it between two commands).
     public mutating func end(_ owner: UUID) {
         if let key = keys.removeValue(forKey: owner) { owners.removeValue(forKey: key) }

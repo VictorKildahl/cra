@@ -713,7 +713,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     private func handleMemoryPressure(_ pressure: PerfSystemSample.Pressure) {
-        for w in mainWindows where w.browsers.reclaimMemoryNow() { break }
+        var reclaimed = false
+        for w in mainWindows where w.browsers.reclaimMemoryNow() { reclaimed = true; break }
+        if !reclaimed { _ = MCPServer.shared.reclaimMemoryNow() }
         for w in mainWindows {
             w.browsers.freezeIdleTabs(hiddenLongerThan: freezeAfter)
         }
@@ -832,10 +834,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // Pages already slept hold a browser and a window each for the session: past the budget they close (#616).
             w.browsers.closeSleptPages()
         }
+        MCPServer.shared.expireDueSessions(now: now)
+        MCPServer.shared.sweepIdleAgentTabs(now: now)
         let pressure = PerfSystemSample.pressure(level: PerfSystemSampler.pressureLevel())
         if let lastPressure, lastPressure != pressure { CraLog.note("memory pressure \(lastPressure.rawValue) → \(pressure.rawValue)") }
         lastPressure = pressure
         sweepForMemoryPressure(pressure)
+    }
+
+    private func agentPressure(_ pressure: PerfSystemSample.Pressure) -> MCPAgentTabReclaim.Pressure {
+        switch pressure {
+        case .normal, .unknown: return .normal
+        case .warning: return .warning
+        case .critical: return .critical
+        }
+    }
+
+    var liveAgentPages: [(id: UUID, browser: CraBrowser)] {
+        MCPServer.shared.liveAgentPages()
+    }
+
+    func sleepRunawayAgentTab(_ id: UUID) -> Bool {
+        MCPServer.shared.reclaimRunawayAgentTab(id)
     }
 
     /// "Force tabs out of memory when the Mac is short of memory" (GitHub #153): while macOS
@@ -848,6 +868,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             favicons.trimForMemoryPressure()
         }
         let now = composition.clock.now
+        // Background agent tabs are reclaimed under memory pressure regardless of the user's visible-tab sleep setting.
+        MCPServer.shared.sweepForMemoryPressure(agentPressure(pressure), now: now)
         guard TabSleepPolicy.sweepsForPressure(pressure, enabled: store.settings.tabSleepOnMemoryPressure,
                                                lastSweep: lastPressureSweep, lastLevel: lastPressureSweepLevel, now: now) else { return }
         lastPressureSweep = now

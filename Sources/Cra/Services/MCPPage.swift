@@ -203,6 +203,12 @@ final class MCPPage {
     var viewport: MCPViewport?
     /// The emulated colour scheme of a windowless page (tab_open / page_viewport colorScheme), nil to follow the browser.
     var colorScheme: MCPViewport.ColorScheme?
+    /// Soft-protection signal for reclamation: active mocks/Fetch interception, network capture, or console capture.
+    var isObserving: Bool {
+        !mockLifecycle.store.rules.isEmpty || mockLifecycle.fetchEnabled || mockLifecycle.fetchMayBeEnabled
+            || networkLog.isCapturing || capturingConsole
+    }
+
     init(_ browser: CraBrowser, tabID: UUID? = nil) {
         self.browser = browser
         self.tabID = tabID

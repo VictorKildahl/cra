@@ -31,6 +31,9 @@ public enum MCPError {
     public enum Reason: String, Equatable, Sendable {
         case handedOff = "handed_off"
         case handoffTerminal = "handoff_terminal"
+        case reclaimedIdle = "reclaimed_idle"
+        case reclaimedMemoryPressure = "reclaimed_memory_pressure"
+        case reclaimedRunaway = "reclaimed_runaway"
     }
 
     public static func payload(code: Code, setting: String? = nil, reason: Reason? = nil) -> [String: Any] {
