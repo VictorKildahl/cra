@@ -185,6 +185,16 @@ extension AppDelegate {
         if dict["floatingSidebar"] == "pointerAway" { main.floatingSidebar?.requestAutomaticHide(); return true }
         // extensionPopup=<step>: whether an extension's popup is up and where it hangs (#531).
         if let step = dict["extensionPopup"] { main.debugExtensionPopup(step); return true }
+        // windowActive=<label>: whether the front window draws active, "window active <label>: 1" or 0: inactive under its
+        // extension's popup, as Arc's is (#2130).
+        if let label = dict["windowActive"] {
+            CraLog.note("window active \(label): \(main.shell.windowActive ? 1 : 0)")
+            // Which window has the keys, and whether it is the popup's over this window.
+            let popupKeys = main.window.map(ExtensionPopupWindow.holdsKeys(over:)) ?? false
+            CraLog.note("window active \(label) keys: app=\(NSApp.isActive ? 1 : 0) popup=\(popupKeys ? 1 : 0) "
+                        + "key=\(NSApp.keyWindow.map { NSStringFromClass(type(of: $0)) } ?? "none")")
+            return true
+        }
         if let f = dict["floatingSidebar"] {
             // window=<n>: that browser window (oldest first) instead of the one in use, as for one behind (#1081).
             let target: MainWindowController = dict["window"].flatMap(Int.init).flatMap { mainWindows.indices.contains($0) ? mainWindows[$0] : nil } ?? main
