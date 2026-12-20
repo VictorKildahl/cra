@@ -48,8 +48,10 @@ final class FolderPreviewController {
               NSEvent.pressedMouseButtons == 0 else { return }
         let work = DispatchWorkItem { [weak self, weak row, weak list] in
             MainActor.assumeIsolated {
+                // A press during the wait may be a drag's: the preview would open under the row it lifts.
                 guard let self, let row, let list, row.isHovered, row.previewFolderID == id,
-                      Self.canPreview(in: list.ui), !list.store.isExpanded(id, window: list.ui.windowID) else { return }
+                      Self.canPreview(in: list.ui), !list.store.isExpanded(id, window: list.ui.windowID),
+                      NSEvent.pressedMouseButtons == 0, list.ui.draggingID == nil else { return }
                 self.open(id, row: row, list: list)
             }
         }
