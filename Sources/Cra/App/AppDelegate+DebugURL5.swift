@@ -302,12 +302,13 @@ extension AppDelegate {
             CraLog.note("stale file promise: on the drag pasteboard, delegate \(gone ? "gone" : "still there")")
             return true
         }
-        // prewarmCopy=whole|refused: a clone of this app run as a staged update is (UpdatePrewarmer), whole or with an
-        // empty Cra Framework that can't load. A whole copy must come out warm with its files kept, a refused one with
-        // its files swapped for fresh ones, as a staged update macOS refused is before Sparkle installs it
+        // prewarmCopy=whole|refused|helper-failed: a clone of this app run as a staged update is (UpdatePrewarmer),
+        // whole, with an empty Cra Framework that can't load, or with a renderer helper that doesn't start (as one macOS
+        // refused the framework to dies). A whole copy must come out warm with its files kept, the others with their
+        // files swapped for fresh ones, as a staged update macOS refused is before Sparkle installs it
         // (crash-update-relaunch-library-denied).
         if let kind = dict["prewarmCopy"] {
-            debugPrewarmCopy(emptyFramework: kind == "refused", label: kind)
+            debugPrewarmCopy(emptyFramework: kind == "refused", failingHelper: kind == "helper-failed", label: kind)
             return true
         }
         // Settings ▸ Privacy sharing now, not in 30 s or tomorrow (only with CRA_SHARING_ENDPOINT
@@ -1462,16 +1463,17 @@ extension AppDelegate {
         return false
     }
 
-    /// For the prewarmCopy hook: clones the running app into a temporary folder, empties its Cra Framework or not,
-    /// warms it up as a staged update and logs how that ended.
-    private func debugPrewarmCopy(emptyFramework: Bool, label: String) {
+    /// For the prewarmCopy hook: clones the running app into a temporary folder, empties its Cra Framework or makes its
+    /// renderer helper a program that exits 1, or neither, warms it up as a staged update and logs how that ended.
+    private func debugPrewarmCopy(emptyFramework: Bool, failingHelper: Bool, label: String) {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cra-prewarm-\(label)-\(getpid())")
         let copy = dir.appendingPathComponent(Bundle.main.bundleURL.lastPathComponent).path
         let framework = copy + "/Contents/Frameworks/Cra Framework.framework/Cra Framework"
         try? FileManager.default.removeItem(at: dir)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         guard clonefile(Bundle.main.bundlePath, copy, UInt32(CLONE_NOFOLLOW)) == 0,
-              !emptyFramework || (try? Data().write(to: URL(fileURLWithPath: framework).resolvingSymlinksInPath())) != nil else {
+              !emptyFramework || (try? Data().write(to: URL(fileURLWithPath: framework).resolvingSymlinksInPath())) != nil,
+              !failingHelper || Self.debugBreakHelper(inCopy: copy) else {
             CraLog.note("prewarm \(label) copy: couldn't make the copy")
             return
         }
@@ -1484,6 +1486,15 @@ extension AppDelegate {
             withExtendedLifetime(prewarmer) {}
             try? FileManager.default.removeItem(at: dir)
         }
+    }
+
+    /// The copy's renderer helper becomes a script that exits 1: a helper that doesn't end warm, without a crash report.
+    private static func debugBreakHelper(inCopy copy: String) -> Bool {
+        let name = "Cra Helper (Aperitif Renderer)"
+        let exe = copy + "/Contents/Frameworks/Cra Framework.framework/Versions/Current/Helpers/\(name).app/Contents/MacOS/\(name)"
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: exe), (try? fm.removeItem(atPath: exe)) != nil else { return false }
+        return fm.createFile(atPath: exe, contents: Data("#!/bin/sh\nexit 1\n".utf8), attributes: [.posixPermissions: 0o755])
     }
 
     /// A quit question as the scenario readouts name it.
