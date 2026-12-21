@@ -118,6 +118,11 @@ final class NowPlayingFillView: NSView {
         let frame = groundFrame
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        if let parentLayer = superview?.layer, let layer {
+            if layer.cornerRadius != parentLayer.cornerRadius { layer.cornerRadius = parentLayer.cornerRadius }
+            if layer.cornerCurve != parentLayer.cornerCurve { layer.cornerCurve = parentLayer.cornerCurve }
+            if !layer.masksToBounds { layer.masksToBounds = true }
+        }
         if showsControlGlass { fitControlGlass() }
         for l in [capture, tint].compactMap({ $0 }) where l.frame != frame { l.frame = frame }
         CATransaction.commit()
