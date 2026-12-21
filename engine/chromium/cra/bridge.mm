@@ -1407,11 +1407,16 @@ void ExtensionMadeTabGroup(const extensions::Extension* extension, const tab_gro
   }
 }
 
-void PageActivation(content::WebContents* contents, bool by_page) {
+bool PageActivation(content::WebContents* contents, bool by_page) {
   CraBrowser* browser = BrowserFor(contents);
+  // A web app's window isn't one of Cra's pages: Chrome brings it forward (#1914).
+  if (!browser && cra::IsWebAppPage(contents)) {
+    return false;
+  }
   if ([browser.delegate respondsToSelector:@selector(browserRequestsActivation:byPage:)]) {
     [browser.delegate browserRequestsActivation:browser byPage:by_page];
   }
+  return true;
 }
 
 // Keys in Cra's pages (patches/cra-keys.patch): Cra's reserved shortcuts before the page, the rest after it; what

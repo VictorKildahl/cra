@@ -459,7 +459,8 @@ extension AppDelegate {
         }
         // clickInApp=<css selector>: a mouse click (with the user gesture a link needs) on that element of the open
         // app window's page, over the browser's DevTools pipe; "app click: ..." says where it went (#470).
-        if let selector = dict["clickInApp"] { Self.clickInApp(selector: selector); return true }
+        // With inFloating=1 (pip= is the picture in picture readout), in the floating window the app's page opened (#1914).
+        if let selector = dict["clickInApp"] { Self.clickInApp(selector: selector, inPictureInPicture: dict["inFloating"] != nil); return true }
         // installedApps=1 logs the list; openApp=<name> opens one; removeApp=<name> removes it (#470).
         if dict["installedApps"] != nil { InstalledApps.shared.reload(); return true }
         if let name = dict["openApp"] {
@@ -1207,6 +1208,17 @@ extension AppDelegate {
                 .compactMap { $0[kCGWindowNumber as String] as? Int })
             let shown = mainWindows.filter { $0.window.map { onScreen.contains($0.windowNumber) } ?? false }.count
             CraLog.note("web app launch \(label): browser windows shown=\(shown) of \(mainWindows.count) heldBack=\(windowsHeldBack ? 1 : 0) hidden=\(NSApp.isHidden ? 1 : 0)")
+            return true
+        }
+        // webAppInFront=<app's name>: whether that app's window is in front of every browser window (#1914). Its windows
+        // belong to its launcher's process; a floating window (picture in picture) has a layer of its own.
+        if let name = dict["webAppInFront"] {
+            let listed = (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [])
+                .filter { ($0[kCGWindowLayer as String] as? Int) == 0 }
+            let browsers = Set(mainWindows.compactMap { $0.window?.windowNumber })
+            let app = listed.firstIndex { ($0[kCGWindowOwnerName as String] as? String) == name }
+            let browser = listed.firstIndex { ($0[kCGWindowNumber as String] as? Int).map(browsers.contains) ?? false }
+            CraLog.note("web app \(name): window=\(app == nil ? 0 : 1) inFront=\(app.map { a in browser.map { a < $0 } ?? true } == true ? 1 : 0)")
             return true
         }
         if dict["windows"] != nil {

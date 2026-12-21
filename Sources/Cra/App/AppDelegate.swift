@@ -1357,7 +1357,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     /// Scenarios only (#470): clicks `selector` in the page of an installed app's window, found by its Chrome target.
-    static func clickInApp(selector: String) {
+    /// `inPictureInPicture`: in the floating window an app's page opened (documentPictureInPicture) instead (#1914).
+    static func clickInApp(selector: String, inPictureInPicture: Bool = false) {
         func send(_ method: String, _ params: [String: Any], session: String? = nil, done: @escaping ([String: Any]?) -> Void) {
             let json = String(data: (try? JSONSerialization.data(withJSONObject: params)) ?? Data("{}".utf8), encoding: .utf8) ?? "{}"
             CraEngineRuntime.sendBrowserDevToolsMethod(method, params: json, sessionID: session) { result, error in
@@ -1373,7 +1374,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             guard let target = candidates.first, let id = target["targetId"] as? String else { CraLog.note("app click: no app page"); return }
             send("Target.attachToTarget", ["targetId": id, "flatten": true]) { attached in
                 guard let session = attached?["sessionId"] as? String else { click(in: Array(candidates.dropFirst())); return }
-                let find = "(() => { if (!matchMedia('(display-mode: standalone)').matches) return null; const r = document.querySelector(\(String(reflecting: selector))).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()"
+                let find = "(() => { if (!matchMedia('(display-mode: \(inPictureInPicture ? "picture-in-picture" : "standalone"))').matches) return null; const r = document.querySelector(\(String(reflecting: selector))).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()"
                 send("Runtime.evaluate", ["expression": find, "returnByValue": true], session: session) { value in
                     guard let point = ((value?["result"] as? [String: Any])?["value"] as? [Double]), point.count == 2 else {
                         click(in: Array(candidates.dropFirst())); return
@@ -1390,7 +1391,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             let open = Set(InstalledApps.shared.apps.map { $0.app.scope })
             click(in: targets.filter { t in
                 let url = (t["url"] as? String) ?? ""
-                return (t["type"] as? String) == "page" && !url.isEmpty && open.contains(where: { url.hasPrefix($0) })
+                return (t["type"] as? String) == "page" && !url.isEmpty && (inPictureInPicture || open.contains(where: { url.hasPrefix($0) }))
             })
         }
     }
