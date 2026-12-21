@@ -203,6 +203,12 @@ extension AppDelegate {
             CraLog.note("library restore \(text): " + ((main.shell.sidebarHost as? SidebarView)?.debugLibraryRestore(text) ?? "no sidebar"))
             return true
         }
+        // libraryFilter=<chip>[&as=<label>]: Library ▸ Archived Tabs' Filter chip clicked (auto, manual, little, space:<id>);
+        // cra.log says the chips picked and the rows shown (#2320).
+        if let chip = dict["libraryFilter"] {
+            CraLog.note("library filter \(dict["as"] ?? chip): " + ((main.shell.sidebarHost as? SidebarView)?.debugLibraryFilter(chip) ?? "no sidebar"))
+            return true
+        }
         if let name = dict["libraryRail"] {
             guard let page = LibraryPage(rawValue: name), let sidebar = main.shell.sidebarHost as? SidebarView else {
                 CraLog.note("library rail: none"); return true

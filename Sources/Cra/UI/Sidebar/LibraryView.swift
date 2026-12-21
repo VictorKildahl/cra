@@ -83,6 +83,9 @@ final class LibraryView: NSView {
     /// Scenarios: see LibraryListView.debugRestore.
     func debugRestore(_ text: String) -> String { list.debugRestore(text) }
 
+    /// Scenarios (#2320): see LibraryListView.debugFilterChip.
+    func debugFilterChip(_ id: String) -> String { list.debugFilterChip(id) }
+
     private func pageChanged() {
         let wasShowingSpaces = list.isHidden
         rail.show(page: page)
@@ -530,6 +533,22 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         return table.view(atColumn: 0, row: i, makeIfNecessary: false) as? LibraryItemCell
     }
 
+    /// Scenarios (#2320): a Filter chip clicked ("auto", "manual", "little", "space:<id>"), as the panel's click sends it:
+    /// the chips picked after it and how many rows show, "closed=manual places=little rows=1".
+    func debugFilterChip(_ id: String) -> String {
+        guard page == .archive else { return "not archived tabs" }
+        toggleChip(id)
+        let closed = [(ArchiveFilter.Closed.auto, "auto"), (.manual, "manual")].filter { archiveFilter.closed.contains($0.0) }.map(\.1)
+        let places = archiveFilter.places.map { place -> String in
+            switch place {
+            case .littleWindow: "little"
+            case .space(let id): store.space(id)?.title ?? id.uuidString
+            }
+        }.sorted()
+        let shown = rows.filter { if case .archived = $0 { return true } else { return false } }.count
+        return "closed=\(closed.joined(separator: ",")) places=\(places.joined(separator: ",")) rows=\(shown)"
+    }
+
     /// Scenarios: the archived row whose address holds `text`, its Restore pressed as the button's click sends it.
     func debugRestore(_ text: String) -> String {
         guard let i = rows.firstIndex(where: { if case .archived(let e) = $0 { return e.item.tab?.url.contains(text) == true } else { return false } })
@@ -956,10 +975,10 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         func flip<T: Hashable>(_ set: inout Set<T>, _ v: T) { if set.contains(v) { set.remove(v) } else { set.insert(v) } }
         if page == .archive {
             switch id {
-            case "auto": flip(&archiveFilter.closed, .auto)
-            case "manual": flip(&archiveFilter.closed, .manual)
-            case "little": flip(&archiveFilter.places, .littleWindow)
-            default: if let u = UUID(uuidString: String(id.dropFirst(6))) { flip(&archiveFilter.places, .space(u)) }
+            case "auto": archiveFilter.pick(.auto)
+            case "manual": archiveFilter.pick(.manual)
+            case "little": archiveFilter.toggle(.littleWindow)
+            default: if let u = UUID(uuidString: String(id.dropFirst(6))) { archiveFilter.toggle(.space(u)) }
             }
         } else {
             flip(&downloadFilter.profiles, id)
