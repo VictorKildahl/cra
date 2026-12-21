@@ -490,6 +490,9 @@ a Previews card keeps that card, and the row keeps Arc's close button and shows 
   done in 5 frames. Cra ran ahead (67 / 87 / 96 / 99 %, fitted to an ffmpeg recording that had dropped Arc's first
   frames); now 0.085 s on (0.3, 0.7, 0.5, 1), measured 23–48 / 60 / 83–85 / 96–98 % hiding and 30–47 / 65–76 /
   86–92 / 96–98 % showing. ffmpeg's avfoundation capture misses window moves; `screencapture -V` doesn't.
+  Not Arc's since 21 Dec 2026 (#2191, Victor's choice after trying it): 0.26 s on (0.32, 0.72, 0, 1), so no frame moves
+  more than about a quarter of the way at 60 Hz. The page still resizes with the slide, as Arc's does (#613); holding it
+  at its size until the end was tried in the same PR and left out, because the page jumped when the slide ended.
 
 - Previews cards, 8 Nov 2026: see "Previews, measured".
 

@@ -9,10 +9,9 @@ struct FeatureFlags: Equatable {
     /// private gaussian CAFilter (ShellView), calibrated against Arc; it falls back to
     /// `material` when the runtime lacks those classes. `material`: NSVisualEffectView only.
     var backdrop: Backdrop = .layer
-    /// `held` (the default): the page keeps its size while the sidebar slides and takes the new one when it ends.
     /// `live` (Arc's, #613): ⌘S resizes the page every frame of the sidebar's slide. `frozen` (#317): the page is
     /// sized once for where it ends up and the card slides over it.
-    var sidebarSlide: SidebarSlidePages = .standard
+    var sidebarSlide: SidebarSlidePages = .arcs
     enum Sidebar: String { case panels, window }
     /// Where the floating sidebar and the overlays (the command bar, the find bar, a folder's preview, Peek) are drawn.
     /// `window` (#1927, the default since Victor tried it on 20 Dec 2026): in the browser window itself, over the page, as
@@ -21,7 +20,7 @@ struct FeatureFlags: Equatable {
     /// before.
     var sidebar: Sidebar = .window
 
-    init(backdrop: Backdrop = .layer, sidebarSlide: SidebarSlidePages = .standard, sidebar: Sidebar = .window) {
+    init(backdrop: Backdrop = .layer, sidebarSlide: SidebarSlidePages = .arcs, sidebar: Sidebar = .window) {
         self.backdrop = backdrop
         self.sidebarSlide = sidebarSlide
         self.sidebar = sidebar

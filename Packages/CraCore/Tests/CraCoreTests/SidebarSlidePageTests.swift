@@ -73,22 +73,5 @@ struct SidebarSlidePageTests {
         #expect(!SidebarSlidePages.live.freezesPages)
         #expect(SidebarSlidePages.frozen.freezesPages)
         #expect(SidebarSlidePages(rawValue: "frozen") == .frozen)
-        #expect(SidebarSlidePages.held.holdsPages && !SidebarSlidePages.held.freezesPages)
-        #expect(!SidebarSlidePages.live.holdsPages && !SidebarSlidePages.frozen.holdsPages)
-    }
-
-    /// Resized on every frame of the slide, a heavy page showed 3–6 layouts as Chromium caught up after it; held, one.
-    @Test func pagesKeepTheirSizeUntilTheSlideEnds() {
-        #expect(SidebarSlidePages.standard == .held)
-    }
-
-    @Test func countsThePageSizes() {
-        var held = SidebarSlidePage()
-        for x in stride(from: 0, through: 300, by: 30) { held.record(CGRect(x: CGFloat(x), y: 0, width: 1100, height: 800)) }
-        held.record(CGRect(x: 300, y: 0, width: 1400, height: 800))
-        #expect(held.sizes == 2)
-        var live = SidebarSlidePage()
-        for x in stride(from: 0, through: 300, by: 30) { live.record(CGRect(x: CGFloat(x), y: 0, width: 1400 - CGFloat(x), height: 800)) }
-        #expect(live.sizes == 11)
     }
 }

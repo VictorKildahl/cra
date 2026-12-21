@@ -1950,11 +1950,6 @@ final class ShellView: NSView {
         // Frozen (#317): size the pages for their destination once, up front; the cards then just slide over them.
         // Live (Arc's, #613): no freezing, so each frame's layout sizes the pages to their cards as the edge moves.
         let freeze = FeatureFlags.current.sidebarSlide.freezesPages
-        // Held (the default): each page keeps the size it has now, so Chromium draws it once, at its new size, when the
-        // slide ends (finishSidebarSlide lets go), instead of falling behind 31 sizes and catching up in steps.
-        if FeatureFlags.current.sidebarSlide.holdsPages {
-            for c in paneCards where c.tabID != ShellView.noTabID { c.frozenWebBounds = NSRect(origin: .zero, size: c.pageBounds.size) }
-        }
         let targetLayout = paneLayout(in: NSRect(origin: .zero, size: target.content.size))
         var webTargets: [UUID: NSRect] = [:]
         for c in paneCards where freeze && c.tabID != ShellView.noTabID {
@@ -1973,14 +1968,14 @@ final class ShellView: NSView {
         layoutContentChildren()
         startSlideReadout()
         animatingFrames = true
-        // Arc 1.172.1's ⌘S at 60 fps (CraCore SidebarMotion): about 43 / 72 / 89 / 97 % of the travel
-        // after frames 1–4.
+        // CraCore SidebarMotion's curve: slower than Arc's 85 ms, so no frame moves more than about a
+        // quarter of the way at 60 Hz (#2191).
         let c = SidebarMotion.curve
         let timing = CAMediaTimingFunction(controlPoints: Float(c.0), Float(c.1), Float(c.2), Float(c.3))
         if freeze { onAnimatePaneFrames?(webTargets, duration, timing) }
         // Real frames each display frame: a layer animation left the toolbar and page at their final size.
         // Timed from its first drawn frame (SidebarMotion.Slide / SettleClock, #1957) so a stall before the
-        // display link's first tick doesn't skip past the 85 ms slide and snap in a frame or two.
+        // display link's first tick doesn't skip past the slide and snap in a frame or two.
         sidebarSlide = SidebarSlide(fromSidebar: sidebarHost.frame, toSidebar: target.sidebar, fromContent: contentContainer.frame,
                                     toContent: target.content, motion: SidebarMotion.Slide(started: CACurrentMediaTime(), duration: duration),
                                     visible: visible, floating: floating, fullscreen: fullscreen)
@@ -2129,7 +2124,6 @@ final class ShellView: NSView {
             let onLeft = window?.sidebarSide != .right
             let near = Int(slide.nearEdgeDrift(sidebarOnLeft: onLeft).rounded()), far = Int(slide.farEdgeDrift(sidebarOnLeft: onLeft).rounded())
             CraLog.note("sidebar slide: page moved \(drift) pt over \(slide.samples) frames (near edge \(near) pt, far edge \(far) pt, \(FeatureFlags.current.sidebarSlide.rawValue))")
-            CraLog.note("sidebar slide: page took \(slide.sizes) sizes (\(FeatureFlags.current.sidebarSlide.rawValue))")
         }
         slidingPage = nil
         if let lights = slideLightsLag {
