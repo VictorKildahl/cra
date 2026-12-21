@@ -472,10 +472,10 @@ to the cask itself is a pull request to Homebrew/homebrew-cask, which a maintain
 Someone who installed from the DMG first gets "there is already an App at
 '/Applications/Cra.app'"; `--adopt` takes that copy over when it's the same version.
 
-**Cra's own tap.** Before the cask was merged, Cra came from
-[VictorKildahl/homebrew-tap](https://github.com/VictorKildahl/homebrew-tap)
-(`brew install --cask victorkildahl/tap/cra`), and that still works. Its `bump-cra.yml` runs
+**Cra's own tap.** Before the cask was merged, Cra came from its own tap, now
+[crabrowser/homebrew-tap](https://github.com/crabrowser/homebrew-tap) (`brew install --cask crabrowser/tap/cra`;
+the older `victorkildahl/tap/cra` still works, GitHub redirects it). Its `bump-cra.yml` runs
 every hour and, when `releases/latest` has a newer tag, rewrites the version and both checksums
-from that release's `SHA256SUMS.txt`; `gh workflow run bump-cra.yml -R VictorKildahl/homebrew-tap`
+from that release's `SHA256SUMS.txt`; `gh workflow run bump-cra.yml -R crabrowser/homebrew-tap`
 runs it at once. Check a tap edit with `brew style` and
-`brew audit --cask --strict --online victorkildahl/tap/cra`.
+`brew audit --cask --strict --online crabrowser/tap/cra`.
