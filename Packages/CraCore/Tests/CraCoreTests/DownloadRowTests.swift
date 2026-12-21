@@ -8,7 +8,7 @@ struct DownloadRowTests {
 
     /// Arc 1.174.3's line while a download runs: both sizes in the total's unit and the time left, "4,7/24,0 MB · 12s"
     /// (a 24 MB file at 2 MB/s, read every 1.2 s: 12, 11, 9, 6, 5, 4, 2, 1 s left). Cra wrote the speed (#898).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/898"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/898"))
     func runningShowsProgressAndTimeLeft() {
         #expect(DownloadRow.subtitle(.downloading(received: 4_700_000, total: 24_000_000, bytesPerSecond: 1_600_000), now: now) == "4.7/24.0 MB · 13s")
         #expect(DownloadRow.subtitle(.downloading(received: 66_000, total: 10_000_000, bytesPerSecond: nil), now: now) == "0.1/10.0 MB")
@@ -18,7 +18,7 @@ struct DownloadRowTests {
     }
 
     /// The time left never reads 0 while bytes are still to come, and the speed is steadied between samples.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/898"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/898"))
     func timeLeftCountsDownSteadily() {
         #expect(DownloadRow.remaining(0.2) == "1s")
         #expect(DownloadRow.remaining(60) == "1m")
@@ -76,7 +76,7 @@ struct DownloadRowTests {
     /// Library ▸ Downloads names a finished file by its kind and the site it came from, as Arc's Library does
     /// ("Movie from pixabay.com" for a file served from cdn.pixabay.com), not by its age, which read
     /// "in 0 seconds" as it finished (#898).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/898"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/898"))
     func libraryNamesTheKindAndTheSite() {
         #expect(DownloadRow.libraryDetail(kind: .movie, whereFroms: ["https://cdn.pixabay.com/video/2026/384550_medium.mp4",
                                                                      "https://pixabay.com/videos/"]) == "Movie from pixabay.com")
@@ -86,7 +86,7 @@ struct DownloadRowTests {
 
     /// A file of no kind Arc names is a "Download"; with no site in its addresses (no WhereFroms, a private
     /// window, a local address) the kind stands alone, as Arc 1.174.3 showed for files from *.localhost.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/898"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/898"))
     func libraryWithoutAKindOrASite() {
         #expect(DownloadRow.libraryDetail(kind: nil, whereFroms: ["https://example.com/notes.txt"]) == "Download from example.com")
         #expect(DownloadRow.libraryDetail(kind: .image, whereFroms: []) == "Image")
@@ -98,7 +98,7 @@ struct DownloadRowTests {
 }
 
 @Suite struct DownloadRowCancelledSiteTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1747"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1747"))
     func aCancelledRowNamesItsSiteAsArcs() {
         let now = Date()
         #expect(DownloadRow.subtitle(.cancelled, now: now, host: "httpcan.org") == "Cancelled · from httpcan.org")

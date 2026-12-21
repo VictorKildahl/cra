@@ -211,6 +211,8 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
             super.sendEvent(event)
             return
         }
+        // A press beside the overlay with the keys takes them first, on a view that asks for none too (#2278).
+        inWindowPanels.pressOutside(event)
         // A press the strip takes keeps its drags and its release from the views under it. AppKit sends a release to the
         // view that had the last press AppKit saw: after a click on the window's top edge, its own title bar, which ran a
         // double click's zoom a second time and the window went straight back (TitleStripPress).

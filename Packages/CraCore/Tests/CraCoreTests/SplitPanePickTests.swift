@@ -6,13 +6,13 @@ import Testing
 struct SplitPanePickTests {
     static let left = UUID(), empty = UUID(), other = UUID()
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/645"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/645"))
     func anOpenTabTakesTheEmptyPanesPlace() {
         #expect(SplitPanePick.of(picked: Self.other, emptyPane: Self.empty, panes: [Self.left, Self.empty], sameProfile: true)
             == .join(replacing: Self.empty))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/645"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/645"))
     func aTabAlreadyInTheSplitIsSelectedAndTheEmptyPaneGoes() {
         #expect(SplitPanePick.of(picked: Self.left, emptyPane: Self.empty, panes: [Self.left, Self.empty], sameProfile: true)
             == .selectPane(dropping: Self.empty))

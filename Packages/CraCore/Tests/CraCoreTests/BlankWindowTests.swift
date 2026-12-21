@@ -6,7 +6,7 @@ import Testing
 struct BlankWindowTests {
     let date = Date(timeIntervalSince1970: 1_800_000_000)
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/220"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/220"))
     func aBlankWindowsSpaceIsThisWindowAndBelongsToIt() {
         let window = UUID()
         let (space, containers) = BlankWindow.space(window: window, at: date)
@@ -21,7 +21,7 @@ struct BlankWindowTests {
         #expect(containers.map(\.container) == [.favorites(spaceID: space.id), .pinned(spaceID: space.id), .today(spaceID: space.id)])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/220"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/220"))
     func noSpaceListShowsABlankWindowsSpace() {
         let a = BlankWindow.space(window: UUID(), at: date, id: UUID()).space
         var b = a; b.id = UUID(); b.standaloneWindowID = nil
@@ -32,7 +32,7 @@ struct BlankWindowTests {
         #expect(BlankWindow.spaceOrder(saved: [b.id, UUID()], spaces: [a, b, c]) == [b.id, c.id])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/220"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/220"))
     func aBlankSpaceWithoutItsWindowGoes() {
         let w1 = UUID(), w2 = UUID()
         let kept = BlankWindow.space(window: w1, at: date).space
@@ -47,7 +47,7 @@ struct BlankWindowTests {
 
     /// sidebar.json with a Blank Window's space: it loads and saves with its window id, outside
     /// spaceOrder (CLAUDE.md rule 4).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/220"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/220"))
     func sidebarWithABlankWindowLoadsAsRecorded() throws {
         let (loaded, recorded) = try ModelFixtureTests.load("sidebar-blank-window.json", as: SidebarDocument.self)
         #expect(loaded == recorded)
@@ -59,7 +59,7 @@ struct BlankWindowTests {
     /// Arc 1.174.3, measured: a Blank Window opened from a space on a second profile is saved with that
     /// profile (`{"custom": {"directoryBasename": "Profile 1"}}`), one opened from a space on Default with
     /// `{"default": true}`. Cra opened every one on Default, signed out of the space's sites (#954, discussion #728).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/954"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/954"))
     func aBlankWindowTakesTheProfileOfTheSpaceItCameFrom() {
         let work = UUID()
         #expect(BlankWindow.space(window: UUID(), at: date, profileID: work).space.profileID == work)

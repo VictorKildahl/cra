@@ -20,7 +20,7 @@ struct LocalAgentsSwitchTests {
     /// listener started and linked Claude Code's host from it, while the switch showed off and a click only tried to
     /// start the listener again. Now nothing is saved on, and with nothing changed Cra doesn't link again; the next click
     /// asks for on from off.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/920"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/920"))
     func aListenerThatFailsToStartSavesNothingAndLinksNoClaudeCode() {
         let failed = LocalAgentsSwitch.after(asked: true, listening: false, wasSaved: false)
         #expect(!failed.saved)
@@ -30,7 +30,7 @@ struct LocalAgentsSwitchTests {
 
     /// Cra launched with the setting saved on, so the link at launch, before Chromium starts, wrote Claude Code's host;
     /// then the listener failed. The setting goes off, which links again: Claude Code's host goes, and its helper ends.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/920"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/920"))
     func aListenerThatFailsAtLaunchTurnsTheSettingOffAndTakesClaudeCodesAccessAway() {
         let launch = LocalAgentsSwitch.after(asked: true, listening: false, wasSaved: true)
         #expect(!launch.saved)
@@ -41,7 +41,7 @@ struct LocalAgentsSwitchTests {
 
     /// The listener starts: the setting is saved on and Claude Code's host is linked. Turned on from off, that links again;
     /// at launch with the setting already on, the link at launch already wrote it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/920"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/920"))
     func aListenerThatStartsSavesTheSettingOnAndLinksClaudeCode() {
         let turnedOn = LocalAgentsSwitch.after(asked: true, listening: true, wasSaved: false)
         #expect(turnedOn.saved && turnedOn.relinks)
@@ -53,7 +53,7 @@ struct LocalAgentsSwitchTests {
 
     /// Turned off, the setting is saved off and Cra links again, so Claude Code's host goes and its helper ends; off at
     /// launch, nothing changes. Off is off whatever the listener did.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/920"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/920"))
     func turnedOffSavesTheSettingOffAndEndsClaudeCodesHelper() {
         let turnedOff = LocalAgentsSwitch.after(asked: false, listening: false, wasSaved: true)
         #expect(!turnedOff.saved && turnedOff.relinks)

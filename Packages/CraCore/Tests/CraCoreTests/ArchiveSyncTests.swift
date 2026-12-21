@@ -14,7 +14,7 @@ struct ArchiveSyncTests {
                             wasPinned: false, item: item)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2166"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2166"))
     func aTabArchivedOnOneMacIsInTheOthersArchive() throws {
         let a = entry("https://a.example", hoursAgo: 1), b = entry("https://b.example", hoursAgo: 2)
         let old = entry("https://old.example", hoursAgo: 24 * 40)
@@ -35,7 +35,7 @@ struct ArchiveSyncTests {
     }
 
     /// An entry restored or removed on one Mac leaves the other's Archive, and isn't brought back by it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2166"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2166"))
     func aRestoreOrRemoveOnOneMacTakesTheEntryOutOfTheOthers() {
         let a = entry("https://a.example", hoursAgo: 5), b = entry("https://b.example", hoursAgo: 6)
         // Mac A restored a an hour ago.
@@ -59,7 +59,7 @@ struct ArchiveSyncTests {
     }
 
     /// The archive's own limit drops its oldest entries (ArchiveLimit): that isn't a removal the other Mac follows.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2166"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2166"))
     func entriesDroppedForTheLimitStayInTheOtherMacsArchive() {
         let newest = entry("https://n.example", hoursAgo: 1), mid = entry("https://m.example", hoursAgo: 2)
         let oldest = entry("https://o.example", hoursAgo: 3)
@@ -74,7 +74,7 @@ struct ArchiveSyncTests {
 
 extension ArchiveSyncTests {
     /// What a Mac keeps between rounds tells removals made while Cra was quit, and forgets what left the window.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2166"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2166"))
     func theLastRoundsEntriesSurviveARelaunch() throws {
         let a = entry("https://a.example", hoursAgo: 1), old = entry("https://old.example", hoursAgo: 24 * 40)
         let local = ArchiveSync.Local(archive: [a, old], gone: [UUID(): now.addingTimeInterval(-ArchiveSync.window - 5)], now: now)

@@ -38,7 +38,7 @@ struct LoadingIndicatorTests {
 
     /// The pulse and sweep repeat forever; with Power saving mode active a window in the background shows
     /// the bar still instead, and without it every window moves it, as Arc does (#1068).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1068"))
     func powerSavingStillsTheBarInABackgroundWindow() {
         #expect(LoadingIndicator.animates(isKey: true, isMain: true, powerSaving: true))
         #expect(LoadingIndicator.animates(isKey: false, isMain: true, powerSaving: true))
@@ -50,7 +50,7 @@ struct LoadingIndicatorTests {
     /// giladgd's recordings of Arc on #942: GitHub reloads that answer at once only ever pulse the pill, and a page
     /// that takes 15 s widens it into the sweeping track about 3 s into the load. Cra widened it as soon as the page
     /// answered, so a quick load flashed the track Arc never shows.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/942"))
     func thePillWidensIntoTheTrackThreeSecondsIntoALoadWhetherOrNotThePageAnswered() {
         let start = Date(timeIntervalSinceReferenceDate: 0)
         var clock = LoadingIndicator.Clock()
@@ -74,7 +74,7 @@ struct LoadingIndicatorTests {
     }
 
     /// A tab the window comes to mid-load shows the bar as far along as that tab's own load.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/942"))
     func eachTabKeepsItsOwnClock() {
         let now = Date(timeIntervalSinceReferenceDate: 0)
         var a = LoadingIndicator.Clock(), b = LoadingIndicator.Clock()

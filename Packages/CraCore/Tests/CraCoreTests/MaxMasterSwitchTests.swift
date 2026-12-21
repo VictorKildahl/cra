@@ -32,7 +32,7 @@ struct MaxReasonTests {
     static let unavailable: [AppleIntelligenceStatus] = [.off, .preparing, .needsAppleSilicon, .needsAppleSiliconCopy,
                                                          .notOfferedToApps, .needsNewerMacOS, .unavailable]
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1964"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1964"))
     func enableMaxSaysWhyMaxCantTurnOn() {
         for status in Self.unavailable {
             #expect(MaxMasterSwitch.reason(status) == status.explanation, "\(status)")
@@ -40,7 +40,7 @@ struct MaxReasonTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1964"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1964"))
     func withAppleIntelligenceTheFooterSaysWhereItRuns() {
         #expect(MaxMasterSwitch.reason(.available) == nil)
         #expect(MaxMasterSwitch.footnote(.available) == AppleIntelligenceStatus.available.explanation)

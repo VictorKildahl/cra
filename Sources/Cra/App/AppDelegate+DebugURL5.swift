@@ -46,6 +46,13 @@ extension AppDelegate {
             }
             return true
         }
+        // elsewhereLook=<label> (#2290): how each browser window draws a page another window has, "elsewhere look <label>:
+        // w0 n=one:opacity=0.60 blur=0 fill=0.00 snapshot=1 | w1 -" (the snapshot's opacity, blurred, the page fill's alpha).
+        if let label = dict["elsewhereLook"] {
+            let line = mainWindows.enumerated().map { i, w in "w\(i) \(w.debugElsewhereLook)" }.joined(separator: " | ")
+            CraLog.note("elsewhere look \(label): \(line)")
+            return true
+        }
         if let label = dict["pagesElsewhere"] {
             let line = mainWindows.enumerated().map { i, w in "w\(i) \(w.debugPagesElsewhere)" }.joined(separator: " | ")
             CraLog.note("pages elsewhere \(label): \(line)")
@@ -1383,12 +1390,14 @@ extension AppDelegate {
         // spaceCreation=state|type:<name>|icon:<emoji>|symbol:<name>|theme:<n>|profile:<n>|engine:<keyword>|create|cancel: Arc's
         // Create a Space page, one step on it, and what it and the dock then show.
         // plusMenu=<label>: the colours the sidebar's + menu opens with (#822: dark or light with the Mac's appearance).
-        // open=1 opens it first as a click on the + does, state=1 adds whether it is open (#1981).
+        // open=1 opens it first as a click on the + does, state=1 adds whether it is open (#1981), geometry=1 where it
+        // hangs: its edges from the window's and its tail from the +'s centre (#2279).
         if let label = dict["plusMenu"] {
             let sidebar = main.shell.sidebarHost as? SidebarView
             if dict["open"] == "1" { sidebar?.debugOpenCreationMenu() }
             let state = dict["state"] == "1" ? " open=\(sidebar?.debugCreationMenuOpen == true ? 1 : 0)" : ""
-            CraLog.note("plus menu \(label): " + (sidebar?.debugCreationMenuColors() ?? "no sidebar") + state)
+            let geometry = dict["geometry"] == "1" ? " " + (sidebar?.debugCreationMenuGeometry ?? "closed") : ""
+            CraLog.note("plus menu \(label): " + (sidebar?.debugCreationMenuColors() ?? "no sidebar") + state + geometry)
             return true
         }
         // arcMenus=<label>: the colours the capture menu, Back's history menu and the ••• menu open with (#822).

@@ -3,6 +3,10 @@
 #2206  Packages/CraCore/Tests/CraCoreTests/SidebarRowLookTests.swift::namesStartWhereArcsDo  3bc6c5b6bff7
 #2206  Packages/CraCore/Tests/CraCoreTests/SidebarRowLookTests.swift::theToggleSitsWhereArcsDoes  ff68a6b4d586
 #2206  Packages/CraCore/Tests/CraCoreTests/SpaceColorPresetsTests.swift::swatchRowAsArcs  452ab584880a
+#2206  Packages/CraCore/Tests/CraCoreTests/SpaceStyleControlsTests.swift::aClickOnTheDialCyclesTexturesThenOffThenEightyPercent  938b958c1ed8
+#2206  Packages/CraCore/Tests/CraCoreTests/SpaceStyleControlsTests.swift::aStepTicksOnceWhenADragStopsOnItAndGoesOn  674bb2924595
+#2206  Packages/CraCore/Tests/CraCoreTests/SpaceStyleControlsTests.swift::theDialTurnsInTwentyStepsAndTicksAtEach  e134ac03dc8a
 #2206  Tests/Scenarios/sidebar-arc-row-pixels.scenario  b8aee5fab2fb
 #2206  Tests/Scenarios/sidebar-row-names-1x.scenario  7d1f9cf7b163
+#2206  Tests/Scenarios/theme-editor-dial-click.scenario  99d916a01afb
 #2206  Tests/Scenarios/theme-editor-swatch-pages.scenario  729bc1444cca

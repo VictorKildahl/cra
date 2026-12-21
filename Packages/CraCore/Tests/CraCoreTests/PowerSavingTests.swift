@@ -5,7 +5,7 @@ import Testing
 /// Power saving mode is Off, On battery or Always: On battery drops a see-through window's shadow only while the Mac
 /// runs on its battery (#1068).
 struct PowerSavingTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1068"))
     func onBatteryActsOnlyOnBattery() {
         #expect(PowerSaving.onBattery.isActive(onBattery: true))
         #expect(!PowerSaving.onBattery.isActive(onBattery: false))
@@ -15,7 +15,7 @@ struct PowerSavingTests {
         #expect(!PowerSaving.off.isActive(onBattery: false))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1068"))
     func theChoiceIsKeptInTwoSwitches() throws {
         // 0.1.62's switch (powerSavingMode) stays "on" for both choices that use it, so an older Cra reading the file,
         // or another Mac syncing it, takes On battery as Always rather than as Off.
@@ -37,7 +37,7 @@ struct PowerSavingTests {
         #expect(UsageStats.reportedSettings.contains("powerSavingOnBatteryOnly"))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1483"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1483"))
     func atTwentyPercentActsOnlyOnALowBattery() {
         // Arc's Battery Saver (Chromium's Energy Saver): "Turn on only when your battery is at 20% or lower". Plugged in,
         // or with no battery level to read, it doesn't.
@@ -54,7 +54,7 @@ struct PowerSavingTests {
         #expect(PowerSaving.allCases.map(\.title) == ["Off", "At 20% battery", "On battery", "Always"])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1483"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1483"))
     func atTwentyPercentIsKeptSoAnOlderCraReadsOnBattery() throws {
         // A third switch on top of the two: an older Cra, or another Mac syncing the file, reads At 20% battery as On
         // battery, the nearest choice it knows, never as Always.

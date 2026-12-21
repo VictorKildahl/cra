@@ -29,7 +29,7 @@ struct ToolbarSampleTests {
 
     /// GitHub (the report): a light header under a dark theme-color gives Arc a light bar; the
     /// theme-color isn't in the picture at all, so a page is judged by its pixels.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/629"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/629"))
     func lightHeaderGivesLightBar() {
         let github = Self.page { _, y in y < 64 ? (0xF6, 0xF8, 0xFA) : Self.white }
         #expect(Self.sample(github) == "#F6F8FA")
@@ -37,7 +37,7 @@ struct ToolbarSampleTests {
 
     /// Arc's bar is neither the majority nor the average of the top: 70/30, 50/50 and 90/10 red
     /// and blue all gave the blue at the right; eight stripes gave the last one.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/629"), arguments: [0.7, 0.5, 0.9])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/629"), arguments: [0.7, 0.5, 0.9])
     func rightCornerNotMajority(redShare: Double) {
         let split = Self.page { x, y in y < 64 ? (Double(x) < 800 * redShare ? Self.red : Self.blue) : Self.white }
         #expect(Self.sample(split) == "#0000FF")
@@ -47,7 +47,7 @@ struct ToolbarSampleTests {
 
     /// A black-to-white gradient across the top gave Arc pure white: the patch is the last
     /// sliver of the right edge, not a block of the page.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/629"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/629"))
     func gradientGivesItsRightEdge() {
         let gradient = Self.page { x, y in
             let v = UInt8(min(255, x * 256 / 800))
@@ -58,7 +58,7 @@ struct ToolbarSampleTests {
 
     /// A 24-point red band over green gave a red bar; a 2-point red line over green gave a bar
     /// that is mostly green: the patch is a few points tall from the top.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/629"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/629"))
     func patchIsAFewPointsTall() {
         let band = Self.page { _, y in y < 24 ? Self.red : (y < 64 ? Self.green : Self.white) }
         #expect(Self.sample(band) == "#FF0000")
@@ -68,7 +68,7 @@ struct ToolbarSampleTests {
     }
 
     /// A plain page is its background, at 1x as at 2x.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/629"), arguments: [1, 2, 3])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/629"), arguments: [1, 2, 3])
     func plainPageAtEveryScale(scale: Int) {
         let plain = Self.page(scale: scale) { _, _ in (0x20, 0x30, 0x40) }
         #expect(Self.sample(plain, scale: scale) == "#203040")
@@ -76,14 +76,14 @@ struct ToolbarSampleTests {
 
     /// With "Show scroll bars: Always" the page's top-right corner is the scroll bar's track,
     /// not the page: the patch stays left of it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/629"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/629"))
     func classicScrollbarIsNotThePage() {
         let page = Self.page { x, y in x >= 785 ? (0xFA, 0xFA, 0xFA) : (y < 64 ? (0x7A, 0x1F, 0xA2) : Self.white) }
         #expect(Self.sample(page, scrollbarWidth: 15) == "#7A1FA2")
     }
 
     /// Nothing to read: no colour, so the tab keeps the one it has.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/629"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/629"))
     func emptyCaptureHasNoColour() {
         #expect(ToolbarSample.hex(rgba: [], width: 0, height: 0, scale: 2) == nil)
         #expect(ToolbarSample.hex(rgba: [1, 2, 3], width: 10, height: 10, scale: 2) == nil)
@@ -91,7 +91,7 @@ struct ToolbarSampleTests {
     }
 
     /// The patch the app crops before it decodes, so only a few pixels are colour-converted.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/629"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/629"))
     func patchIsTheTopRightCorner() {
         let p = ToolbarSample.patch(imageWidth: 1600, imageHeight: 400, scale: 2)
         #expect(p == ToolbarSample.Patch(x: 1596, y: 0, width: 4, height: 24))
@@ -119,7 +119,7 @@ struct ToolbarSampleTests {
     /// #1704: a white header over another body read as the canvas a light Mac shows before a page's first frame, so a
     /// painted page waited a second of retries for its bar. A capture with anything besides the canvas in it is a
     /// painted frame: its reading is the page's at once. Only a capture of nothing but the canvas is read again.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1704")) func aPaintedFrameIsThePagesColourAtOnce() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1704")) func aPaintedFrameIsThePagesColourAtOnce() {
         func pixels(_ list: [(UInt8, UInt8, UInt8)]) -> [UInt8] { list.flatMap { [$0.0, $0.1, $0.2, 255] } }
         let white = (UInt8(255), UInt8(255), UInt8(255)), text = (UInt8(32), UInt8(33), UInt8(34))
         #expect(ToolbarSample.onlyCanvas(rgba: pixels([white, white, white, white]), canvas: "#FFFFFF"))
@@ -135,7 +135,7 @@ struct ToolbarSampleTests {
     /// #1704: a page changing its own address without loading (history.replaceState, Wikipedia's Web_Browser →
     /// Web_browser) threw away the reading under way and started over, retries and all. A reading holds while no other
     /// document started and nothing is loading.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1704")) func aSameDocumentAddressChangeKeepsTheReading() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1704")) func aSameDocumentAddressChangeKeepsTheReading() {
         #expect(ToolbarSample.readingHolds(navigationStartsWhenRead: 3, navigationStartsNow: 3, loading: false))
         #expect(!ToolbarSample.readingHolds(navigationStartsWhenRead: 3, navigationStartsNow: 4, loading: false), "another page")
         #expect(!ToolbarSample.readingHolds(navigationStartsWhenRead: 3, navigationStartsNow: 3, loading: true), "still loading")

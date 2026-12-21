@@ -4,7 +4,7 @@ import Testing
 
 /// Arc's per-site Refresh (Ignore Cache) (#942): picked in Developer Mode's ⌄ menu, it sticks to the site.
 struct IgnoreCacheRefreshTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/942"))
     func ignoringTheCacheSticksToTheSite() throws {
         var s = AppSettings()
         #expect(!s.refreshesIgnoringCache(url: "https://app.example.com/a"))

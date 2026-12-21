@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 struct PageExportFormatTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1060"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1060"))
     func htmlOnlyPreservesJavaScriptNewlineEscape() throws {
         let request = PageExportFormat.htmlOnly.request
         #expect(request.method == "Runtime.evaluate")
@@ -21,7 +21,7 @@ struct PageExportFormatTests {
 }
 
 struct SavePageAsTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1699"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1699"))
     func aPDFIsSavedAsItselfAndAWebPageGetsTheFormatSheet() {
         #expect(SavePageAs.action(contentType: "application/pdf") == .downloadDocument)
         #expect(SavePageAs.action(contentType: "Application/PDF; charset=binary") == .downloadDocument)
@@ -30,7 +30,7 @@ struct SavePageAsTests {
         #expect(SavePageAs.action(contentType: nil) == .chooseFormat)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1699"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1699"))
     func theProbeReadsTheDocumentsMIMEType() throws {
         #expect(SavePageAs.probe.method == "Runtime.evaluate")
         let params = try #require(JSONSerialization.jsonObject(with: Data(SavePageAs.probe.params.utf8)) as? [String: Any])
@@ -40,7 +40,7 @@ struct SavePageAsTests {
         #expect(SavePageAs.contentType(fromProbeReply: nil) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1699"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1699"))
     func theDownloadIsTheUsersClickOnALinkToThePageItself() throws {
         #expect(SavePageAs.download.method == "Runtime.evaluate")
         let params = try #require(JSONSerialization.jsonObject(with: Data(SavePageAs.download.params.utf8)) as? [String: Any])

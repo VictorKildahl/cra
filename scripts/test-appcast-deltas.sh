@@ -74,6 +74,7 @@ echo "ok: delta generated, signed, listed in appcast.xml, and applied cleanly (w
 mkdir -p "$DIR/bin" "$DIR/archive"
 ditto "$OLD_APP" "$DIR/archive/Cra.app"
 ditto -c -k --keepParent "$DIR/archive/Cra.app" "$DIR/archive/Cra.zip"
+# The base's feed names the repo's old owner, as every feed from before the move to the crabrowser org does.
 CRA_UPDATE_URL=https://github.com/VictorKildahl/cra/releases/download/v0.1.9/Cra.zip \
   CRA_STABLE_VERSION=0.1.9 scripts/appcast.sh "$DIR/archive/Cra.zip" "$DIR/archive/Cra.app" >/dev/null
 cat > "$DIR/bin/curl" <<'STUB'

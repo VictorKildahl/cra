@@ -8,7 +8,7 @@ struct HomeBackgroundTests {
 
     /// sidebar.json with backgrounds loads as recorded: Cra's pictures, a picture kept under None, a later Cra's kind kept
     /// so saving doesn't lose it, a hand-edited value dropped without failing the file, and a space from before #1684.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1684")) func sidebarLoadsAsRecorded() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1684")) func sidebarLoadsAsRecorded() throws {
         let (loaded, recorded) = try ModelFixtureTests.load("sidebar-home-background.json", as: SidebarDocument.self)
         #expect(loaded == recorded)
         #expect(try ModelFixtureTests.roundTrips(loaded))
@@ -22,14 +22,14 @@ struct HomeBackgroundTests {
     }
 
     /// A space without a picture saves no field: sidebar.json is what it was before #1684.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1684")) func noPictureWritesNothing() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1684")) func noPictureWritesNothing() throws {
         let doc = SidebarDocument.fresh()
         let json = String(decoding: try ModelFixtureTests.encoder.encode(doc), as: UTF8.self)
         #expect(!json.contains("homeBackground"))
     }
 
     /// Only a UUID.jpg Cra made is drawn: a path in a hand-edited file never leads out of the folder.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1684")) func onlyCrasOwnFileNames() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1684")) func onlyCrasOwnFileNames() {
         #expect(HomeBackground.isStoredName(Self.file))
         #expect(HomeBackground.isStoredName(HomeBackground.newFileName()))
         for bad in ["../\(Self.file)", "/etc/passwd", "photo.jpg", "B0000000-0000-0000-0000-000000001684.png", "", nil] {
@@ -41,7 +41,7 @@ struct HomeBackgroundTests {
     }
 
     /// Choosing from the menu keeps the space's own picture to go back to; None with nothing kept is no field.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1684")) func choosingKeepsThePicture() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1684")) func choosingKeepsThePicture() {
         let mine = HomeBackground(.picture, file: Self.file)
         #expect(HomeBackground.choosing(.sand, over: mine) == HomeBackground(.sand, file: Self.file))
         #expect(HomeBackground.choosing(.none, over: mine) == HomeBackground(.none, file: Self.file))
@@ -59,7 +59,7 @@ struct HomeBackgroundTests {
     }
 
     /// Choose a Picture… shows the new copy and names the one it replaced, to delete when no other space keeps it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1684")) func choosingAPictureReplacesTheCopy() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1684")) func choosingAPictureReplacesTheCopy() {
         let new = HomeBackground.newFileName()
         let r = HomeBackground.choosingPicture(new, over: HomeBackground(.sand, file: Self.file))
         #expect(r.background == HomeBackground(.picture, file: new))
@@ -69,7 +69,7 @@ struct HomeBackgroundTests {
     }
 
     /// The folder's pictures no space keeps go; one a space keeps under another kind stays; files Cra didn't name stay.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1684")) func unusedFiles() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1684")) func unusedFiles() {
         var a = SidebarDocument.fresh().spaces[0]
         a.homeBackground = HomeBackground(.dusk, file: Self.file)
         let other = HomeBackground.newFileName(UUID(uuidString: "B0000000-0000-0000-0000-000000000001")!)
@@ -78,7 +78,7 @@ struct HomeBackgroundTests {
     }
 
     /// A copy is at most a 6K display wide, its shape kept, never enlarged.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1684")) func storedSize() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1684")) func storedSize() {
         #expect(HomeBackground.storedSize(width: 12032, height: 6768) == (6016, 3384))
         #expect(HomeBackground.storedSize(width: 4000, height: 8000) == (3008, 6016))
         #expect(HomeBackground.storedSize(width: 1920, height: 1080) == (1920, 1080))
@@ -87,7 +87,7 @@ struct HomeBackgroundTests {
 
     /// The page reads on the picture: dark text and a white veil on a light one, white text and a black veil on a dark one,
     /// the veil the faintest that gets the text to 7:1 on the picture's mean, between the bounds.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1684")) func lookOnThePicture() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1684")) func lookOnThePicture() {
         let sand = HomeBackground.look(mean: (0.86, 0.78, 0.66))
         #expect(sand.light && sand.veilWhite)
         #expect(sand.veilAlpha == HomeBackground.minimumVeil)
@@ -109,7 +109,7 @@ struct HomeBackgroundTests {
     }
 
     /// The menu: None first, Cra's four pictures, the wallpaper.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1684")) func menu() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1684")) func menu() {
         #expect(HomeBackground.menuKinds.map(\.title) == ["None", "Sand", "Ribbons", "Dusk", "Space Colors", "Desktop Wallpaper"])
         #expect(HomeBackground.Kind.allCases.filter(\.isDrawn) == [.sand, .ribbons, .dusk, .spaceColors])
     }

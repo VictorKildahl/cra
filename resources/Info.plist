@@ -103,7 +103,7 @@
 	<!-- Software updates: Sparkle with Arc's settings (8-hour checks, background downloads).
 	     scripts/build.sh drops SUFeedURL outside release builds. -->
 	<key>SUFeedURL</key>
-	<string>https://github.com/VictorKildahl/cra/releases/latest/download/appcast.xml</string>
+	<string>https://github.com/crabrowser/cra/releases/latest/download/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>/ZvLn/gEyw0MSGRKJif47YTqQPI1WhxGYbF/nOBHu7E=</string>
 	<key>SUEnableAutomaticChecks</key>

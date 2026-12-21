@@ -4,7 +4,7 @@ import Testing
 
 /// A sidebar tab's tooltip, as Arc's (GitHub #944).
 struct TabTooltipTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944"))
     func oneTabPerWindowCarriesTheRenameHintOnEveryHover() {
         let a = UUID(), b = UUID()
         // The first tab not renamed takes the hint, and keeps it hover after hover.

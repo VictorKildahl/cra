@@ -9,7 +9,7 @@ struct ChromiumHistorySearchTests {
     /// The bridge's rows become visited-page entries of the bar's profile: web pages only, each once,
     /// and none that history.json already suggests (its row keeps what Cra recorded). A page Chromium
     /// counted no visits for still counts one, as it was visited.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/730"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/730"))
     func enginePagesHistoryJSONDoesntHaveBecomeRows() throws {
         let rows: [[String: Any]] = [
             ["url": "https://deep.example.com/old", "title": "Haystack deep page", "visitCount": 7, "typedCount": 0, "lastVisit": 1_700_000_000.0],
@@ -35,7 +35,7 @@ struct ChromiumHistorySearchTests {
     }
 
     /// Asked from the second letter, trimmed and lowercased (Chromium's search ignores case anyway).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/730"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/730"))
     func askedFromTheSecondLetter() {
         #expect(ChromiumHistorySearch.query(for: "") == nil)
         #expect(ChromiumHistorySearch.query(for: " h ") == nil)

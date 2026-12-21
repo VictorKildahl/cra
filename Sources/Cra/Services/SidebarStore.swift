@@ -1064,6 +1064,30 @@ extension SidebarStore {
 
     // MARK: Tabs
 
+    private func newTabContainer(in space: Space, referrer: UUID?, container: UUID? = nil, fresh: Bool) -> UUID? {
+        let inherited = TabContainerRule.inherited(from: container ?? referrer.flatMap { items[$0]?.tab?.containerID }, in: tabContainers)
+        let spaceDefault = SpaceContainerRule.defaultContainer(space.defaultContainerID, spaceProfile: space.profileID,
+                                                              incognito: isIncognito(space: space.id), in: tabContainers,
+                                                              enabled: settings.tabContainersEnabled)
+        let chosen = SpaceContainerRule.newTab(inherited: inherited, fresh: fresh, spaceDefault: spaceDefault)
+        return SpaceContainerRule.kept(chosen, spaceProfile: space.profileID,
+                                       containerProfile: self.container(chosen)?.profileID)
+    }
+
+    /// Only new-tab entry points ask this; duplication, navigation, Peek and split creation stay unchanged.
+    func reusableTab(for url: String, in spaceID: UUID, referrer: UUID? = nil, fresh: Bool = false,
+                     window: UUID? = nil) -> UUID? {
+        guard settings.reuseExistingTabs, !isStandalone(window: window), !isStandalone(space: spaceID),
+              let space = spaces[spaceID] else { return nil }
+        let container = newTabContainer(in: space, referrer: referrer, fresh: fresh).flatMap { self.container($0) }
+        let profile = container.map { containerPath($0) } ?? profilePath(space: spaceID)
+        let candidates = visibleTabs(in: spaceID).compactMap { item -> TabReuse.Candidate? in
+            guard let tab = item.tab else { return nil }
+            return TabReuse.Candidate(id: item.id, url: tab.url, profile: profilePath(item: item.id))
+        }
+        return TabReuse.match(url, profile: profile, candidates: candidates)
+    }
+
     @discardableResult
     func createTab(url: String, title: String = "", in spaceID: UUID? = nil, pinned: Bool = false,
                    select: Bool = true, parent: UUID? = nil, index: Int? = nil, window: UUID? = nil,
@@ -1092,13 +1116,7 @@ extension SidebarStore {
             // `fresh`: a tab from nothing (⌘T, the command bar, a link from another app) opens in the space's default
             // container, if it picked one (Discussion #1749).
             if !leavesIncognito {
-                let inherited = TabContainerRule.inherited(from: container ?? referrer.flatMap { items[$0]?.tab?.containerID }, in: tabContainers)
-                let spaceDefault = SpaceContainerRule.defaultContainer(space.defaultContainerID, spaceProfile: space.profileID,
-                                                                      incognito: isIncognito(space: space.id), in: tabContainers,
-                                                                      enabled: settings.tabContainersEnabled)
-                let chosen = SpaceContainerRule.newTab(inherited: inherited, fresh: fresh, spaceDefault: spaceDefault)
-                t.containerID = SpaceContainerRule.kept(chosen, spaceProfile: space.profileID,
-                                                        containerProfile: self.container(chosen)?.profileID)
+                t.containerID = newTabContainer(in: space, referrer: referrer, container: container, fresh: fresh)
                 // A starter in use has a folder now, as Move to Container keeps it: a tab opened straight into one
                 // (an `ext+container:` link, #1716, or Clear Data…) lists its folder with the others.
                 if t.containerID != nil { tabContainersChanged = true }
@@ -2639,6 +2657,14 @@ extension SidebarStore {
         touch()
     }
 
+    func setTabColor(_ color: GroupColor?, for id: UUID) {
+        guard var item = items[id], item.isTab, item.tabColor != color else { return }
+        item.tabColor = color
+        items[id] = item
+        touch()
+        rememberCustomColor(color)
+    }
+
     /// Open folders on cards: a group's own color, as a click on its swatches leaves it (GroupColor.clicked); nil
     /// removes it, so the group inherits the nearest group around it that has one, or has none (GroupColor.drawn).
     func setGroupColor(_ color: GroupColor?, for id: UUID) {
@@ -2654,6 +2680,10 @@ extension SidebarStore {
     func pickGroupColor(_ color: GroupColor?, for id: UUID) {
         guard items[id]?.isFolder == true else { return }
         setGroupColor(color, for: id)
+        rememberCustomColor(color)
+    }
+
+    private func rememberCustomColor(_ color: GroupColor?) {
         guard let color else { return }
         let recents = GroupColor.recents(settings.recentGroupColors, adding: color)
         if recents != settings.recentGroupColors { settings.recentGroupColors = recents }
@@ -3880,6 +3910,33 @@ extension SidebarStore {
     func tidyCandidates(_ sid: UUID) -> [SidebarItem] {
         TidyTabs.requestOrder(looseTabs: looseTodayTabs(sid).map(\.id), tidied: tidiedTabs[sid])
             .compactMap { items[$0] }
+    }
+
+    func tabsForNewHeader(_ picks: [UUID]) -> [UUID]? {
+        guard settings.manualTabHeaders,
+              let sid = picks.first.flatMap({ spaceID(ofItem: $0) }), !isIncognito(space: sid), !isBlank(space: sid),
+              let space = spaces[sid], let today = items[space.todayContainerID] else { return nil }
+        return TidyTabs.headerTabs(picks, today: today, item: { self.items[$0] })
+    }
+
+    @discardableResult
+    func createTabHeader(named name: String, with picks: [UUID]) -> UUID? {
+        let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, let tabs = tabsForNewHeader(picks), let first = tabs.first,
+              let sid = spaceID(ofItem: first), let today = spaces[sid]?.todayContainerID,
+              let before = items[today]?.children, let index = before.firstIndex(of: first) else { return nil }
+
+        var group = SidebarItem.tabGroup(title, parent: today)
+        group.createdAt = clock.now
+        items[group.id] = group
+        items[today]?.children.insert(group.id, at: index)
+        moveItems(tabs, to: group.id, index: nil)
+
+        // Use the existing header undo without marking these tabs as processed by Apple Intelligence.
+        lastTidy = (sid, before, tabs)
+        lastMadeGroup = nil
+        touch()
+        return group.id
     }
 
     func tabGroups(in sid: UUID) -> [SidebarItem] {

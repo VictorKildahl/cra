@@ -4,7 +4,7 @@ import Testing
 struct CommandBarOpeningTests {
     /// GitHub #379: ⌘T in a Peek opened the Peek's own bar on its address, so the only rows were the
     /// Peek's page. It opens the browser window's New Tab bar, with its tabs; ⌘L still edits the Peek.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/379"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/379"))
     func commandTInAPeekIsTheBrowserWindowsNewTab() {
         #expect(CommandBarOpening.of(.newTab, in: .peek, hasPage: true) == CommandBarOpening(owner: .browserWindow, mode: .newTab))
         #expect(CommandBarOpening.of(.newTab, in: .peek, hasPage: false) == CommandBarOpening(owner: .browserWindow, mode: .newTab))

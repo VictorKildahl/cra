@@ -5,7 +5,7 @@ import Testing
 struct SettingsTabBarLookTests {
     /// GitHub #2158: on macOS 27 Arc's Settings tabs are the system toolbar's, a lighter bar over the page and the chosen
     /// tab on Liquid Glass (ikoshura on 27.3); on 26 they are the outlined pill on the page's colour (Arc 1.178.2 on 26.7).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2158"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2158"))
     func macOS27DrawsTheToolbarLookAndOlderReleasesKeepTheOutlinedPill() {
         for major in [14, 15, 26] {
             #expect(SettingsTabBarLook.forMacOS(major: major) == .outlined)

@@ -7,7 +7,7 @@ struct CaptureEditorLayoutTests {
     /// The capture shows a point per pixel, in the middle of the page: a 260 × 180 pt selection on a 2x screen (about
     /// 520 × 359 px) was a 520 × 359.5 pt card centred in a 1688 × 1044 pt Little Arc, with Easel's seven tools 12 pt in
     /// from its bottom left.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/851"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/851"))
     func theCaptureShowsAtItsPixelSizeInTheMiddle() {
         let card = CaptureEditorLayout.card(pixels: CGSize(width: 520, height: 359), in: CGSize(width: 1688, height: 1044))
         #expect(card == CGRect(x: 584, y: 342.5, width: 520, height: 359))
@@ -18,7 +18,7 @@ struct CaptureEditorLayoutTests {
 
     /// A capture bigger than the page shrinks to fit inside its margins, keeping its shape; one smaller than the
     /// toolbar still has room for it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/851"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/851"))
     func bigCapturesFitAndSmallOnesHoldTheToolbar() {
         let big = CaptureEditorLayout.card(pixels: CGSize(width: 4000, height: 2000), in: CGSize(width: 1000, height: 800))
         #expect(big.width == 1000 - 2 * CaptureEditorLayout.margin)

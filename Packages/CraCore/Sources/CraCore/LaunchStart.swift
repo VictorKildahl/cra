@@ -43,3 +43,22 @@ public enum LaunchStart {
         return .opened
     }
 }
+
+/// Holds media playback suspended on pages restored during an unattended automatic update restart (#2298).
+/// Chromium blocks autoplay without a user gesture via `--autoplay-policy=document-user-activation-required`,
+/// whereas WebKit has no matching default and treats Cra's own `evaluateJavaScript` probes as user gestures.
+public struct LaunchMediaGuard: Equatable, Sendable {
+    public private(set) var isArmed: Bool
+
+    public init(launch: LaunchStart.Launch) {
+        isArmed = launch == .automaticUpdate
+    }
+
+    public func suspendsNewPage(resuming: Bool, appIsActive: Bool) -> Bool {
+        isArmed && !resuming && !appIsActive
+    }
+
+    public mutating func appBecameActive() {
+        isArmed = false
+    }
+}

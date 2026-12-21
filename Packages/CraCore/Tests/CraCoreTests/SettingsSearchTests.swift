@@ -8,7 +8,7 @@ import Testing
         SettingsEntry(tab: tab, section: section, title: title, detail: detail, marked: marked, keywords: keywords)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1089"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1089"))
     func everyWordStartsAWord() {
         let rows = [entry(.design, "Switch to Dark Mode"), entry(.system, "Bookmarks bar")]
         #expect(SettingsSearch.results(for: "dark", in: rows).map(\.title) == ["Switch to Dark Mode"])
@@ -21,7 +21,7 @@ import Testing
 
     /// #1678: someone who writes "favourites" looked for Share Favorites across Spaces and found nothing, because
     /// every word has to start a word of the entry. British spellings find Settings' American ones.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1678"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1678"))
     func britishSpellingsFindTheirSettings() {
         #expect(SettingsSearch.results(for: "favourites").map(\.title).contains("Share Favorites across Spaces"))
         #expect(SettingsSearch.results(for: "share favourite").first?.title == "Share Favorites across Spaces")
@@ -36,7 +36,7 @@ import Testing
         #expect(SettingsSearch.results(for: "our", in: [entry(.tabs, "Your tabs"), entry(.tabs, "Our tabs")]).map(\.title) == ["Our tabs"])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1089"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1089"))
     func caseAccentsAndPunctuationDontCount() {
         let rows = [entry(.privacy, "Block trackers", detail: "Uses uBlock Origin’s lists, no café tracking")]
         #expect(SettingsSearch.results(for: "cafe", in: rows).count == 1)
@@ -46,7 +46,7 @@ import Testing
         #expect(SettingsSearch.results(for: "  ", in: rows).isEmpty)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1089"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1089"))
     func titlesRankAboveSectionsAboveDetails() {
         let rows = [
             entry(.tabs, "Open links in the background", detail: "A peek at the page first"),
@@ -69,25 +69,25 @@ import Testing
         #expect(SettingsSearch.results(for: "sound", in: rows).map(\.title) == ["Sound effects"])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1089"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1089"))
     func theTabsNameFindsItsRows() {
         let rows = [entry(.privacy, "Block trackers"), entry(.system, "Sound effects")]
         #expect(SettingsSearch.results(for: "privacy", in: rows).map(\.title) == ["Block trackers"])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1089"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1089"))
     func shortcutGlyphsAreWords() {
         let rows = [entry(.tabs, "⌘-click Expand opens in the tab"), entry(.tabs, "Expand on click")]
         #expect(SettingsSearch.results(for: "⌘", in: rows).map(\.title) == ["⌘-click Expand opens in the tab"])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1089"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1089"))
     func aRowWithTheSameTitleOnATabShowsOnce() {
         let rows = [entry(.system, "Sound effects"), entry(.system, "Sound effects", section: "Sounds")]
         #expect(SettingsSearch.results(for: "sound", in: rows).count == 1)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1089"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1089"))
     func pickingGoesToTheRowOrItsSection() {
         #expect(entry(.system, "Sound effects").target == "Sound effects")
         #expect(entry(.extensions, "Add Plugin…", section: "Plugins", marked: false).target == "Plugins")
@@ -98,7 +98,7 @@ import Testing
     }
 
     /// The generated index covers every tab and finds rows people look for by name.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1089"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1089"))
     func theIndexKnowsEveryTabAndCommonRows() {
         let tabs = Set(SettingsIndex.entries.map(\.tab))
         #expect(tabs == Set(SettingsTab.allCases))

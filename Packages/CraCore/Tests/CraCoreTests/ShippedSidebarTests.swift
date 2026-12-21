@@ -15,7 +15,7 @@ struct ShippedSidebarTests {
 
     /// The New Tab row leads Today, where Arc has it (#47): on a new Mac, and once for settings
     /// 0.1.15–0.1.23 saved with the row below Today. Moved back below after that, it stays there.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/47"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/47"))
     func newTabRowLeadsToday() throws {
         #expect(AppSettings().newTabButtonAtTop, "a first launch has the row above Today")
         let legacy = try Self.settings("settings-legacy.json")
@@ -30,7 +30,7 @@ struct ShippedSidebarTests {
     /// A page's "Open Link in New Tab" opens behind the page as in Arc for everyone (#276), those
     /// who had #183's "Open links in new tabs in the background" off (the default) included;
     /// "switches to the new tab" is off unless turned on, and survives a restart once on.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/276"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/276"))
     func linkTabsOpenBehindThePageUnlessAsked() throws {
         let decoder = ModelFixtureTests.decoder
         for json in ["{}", #"{"openLinksInBackground": false}"#, #"{"openLinksInBackground": true}"#] {
@@ -45,7 +45,7 @@ struct ShippedSidebarTests {
     /// Peek (#12): links to other sites peek from Favorites and Pinned tabs and Shift-click peeks
     /// from any tab, both on by default as in Arc; "In every tab" is off unless turned on. Settings
     /// saved before these existed get the same.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/12"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/12"))
     func peekOptionsDefaultToArcs() throws {
         for s in [AppSettings(), try ModelFixtureTests.decoder.decode(AppSettings.self, from: Data("{}".utf8))] {
             #expect(s.peekLinksToOtherSites && s.peekOnShiftClick && !s.peekInEveryTab)

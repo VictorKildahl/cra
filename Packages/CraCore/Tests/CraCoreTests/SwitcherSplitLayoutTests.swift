@@ -8,7 +8,7 @@ struct SwitcherSplitLayoutTests {
 
     /// Arc's 50/50 split on its 158×105 thumbnail: panes 4 pt in, 4 pt apart, 97 pt tall, and
     /// 73 and 72.5 pt wide (146 and 145 px at 2×).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/554"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/554"))
     func anEvenSplitMatchesArc() {
         let f = SwitcherSplitLayout.paneFrames(in: thumb, widths: [0.5, 0.5])
         #expect(f.count == 2)
@@ -17,7 +17,7 @@ struct SwitcherSplitLayoutTests {
         #expect(f[1].minX - f[0].maxX == 4)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/554"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/554"))
     func widthsFollowThePanesShares() {
         let f = SwitcherSplitLayout.paneFrames(in: thumb, widths: [0.75, 0.25])
         #expect(f[0].width > 2.5 * f[1].width && f[0].width < 3.5 * f[1].width)

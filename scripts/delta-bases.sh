@@ -6,7 +6,9 @@ cd "$(dirname "$0")/.."
 DIR="$1"
 SUFFIX="$2"
 FEED="appcast$(echo "$SUFFIX" | tr '[:upper:]' '[:lower:]').xml"
-ROOT=https://github.com/VictorKildahl/cra/releases
+ROOT=https://github.com/crabrowser/cra/releases
+# Feeds published before the repo moved to the crabrowser org name its old owner (GitHub redirects the download).
+OLD_ROOT=https://github.com/VictorKildahl/cra/releases
 SIGN=vendor/sparkle/bin/sign_update
 
 fetch_base() {
@@ -14,9 +16,11 @@ fetch_base() {
   # A release's own item comes first. Never follow arbitrary URLs from the feed.
   url="$(xmllint --xpath 'string(/rss/channel/item[1]/enclosure/@url)' "$feed")" || return 1
   sig="$(xmllint --xpath 'string(/rss/channel/item[1]/enclosure/@*[local-name()="edSignature"])' "$feed")" || return 1
-  version="${url#"$ROOT/download/v"}"
+  local root="$ROOT"
+  [[ "$url" == "$OLD_ROOT/"* ]] && root="$OLD_ROOT"
+  version="${url#"$root/download/v"}"
   version="${version%/*}"
-  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && [ "$url" = "$ROOT/download/v$version/Cra$SUFFIX.zip" ] && [ -n "$sig" ] || return 1
+  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && [ "$url" = "$root/download/v$version/Cra$SUFFIX.zip" ] && [ -n "$sig" ] || return 1
   dest="$DIR/$version"
   [ "$version" != "$CRA_VERSION" ] && [ ! -d "$dest/Cra.app" ] || return 0
   archive="$DIR/base.zip"

@@ -2,7 +2,7 @@ import CraCore
 import Testing
 
 struct ViewSourceTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/348"), arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/issues/348"), arguments: [
         ("https://example.com/a?b=1#c", "view-source:https://example.com/a?b=1#c"),
         ("http://127.0.0.1:8080/page.html", "view-source:http://127.0.0.1:8080/page.html"),
         ("HTTPS://Example.com/", "view-source:HTTPS://Example.com/"),

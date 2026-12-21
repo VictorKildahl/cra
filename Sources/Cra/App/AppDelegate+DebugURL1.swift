@@ -377,6 +377,15 @@ extension AppDelegate {
                 + "folder=\(state(folder)) windows=\(windows)")
             return true
         }
+        // overlayGround=<label> (#2286): "overlay ground <label>: command=<…> folder=<…>", what each open overlay's material
+        // blurs: "within" the browser window (the page under it), "behind" its window, or "hidden" while it is closed.
+        if let label = dict["overlayGround"] {
+            let main = debugWindow(dict)
+            let command = main.commandPanel.isVisible ? main.commandHost.debugGround : "hidden"
+            let folder = FolderPreviewController.shared.preview.flatMap { $0.window == nil ? nil : $0.debugGround } ?? "hidden"
+            CraLog.note("overlay ground \(label): command=\(command) folder=\(folder)")
+            return true
+        }
         // overlaysOverPeek=<label> (#1927, #2137): "overlays over peek <label>: peek=<drawn|window|none> command=<…> above=<0|1>
         // keys=<bar|card|other>": whether the Peek in front is drawn in the window, the ⌘T bar is drawn over its card there,
         // and which of them has the window's keyboard.
@@ -598,6 +607,13 @@ extension AppDelegate {
         // toastPress=<title>: presses that button as a click would.
         if let label = dict["toastButtons"] {
             CraLog.note("toast buttons \(label): \(main.toast.isShown && !main.toast.debugButtons.isEmpty ? main.toast.debugButtons : "none")")
+            return true
+        }
+        // toastSwipe=<way>&points=<n>: two fingers go that way (right, left, up, down) over the front window's toast, as a
+        // trackpad's scroll events (#1966); toastShown says whether it went.
+        if let way = dict["toastSwipe"] {
+            main.toast.debugSwipe(way, points: dict["points"].flatMap { Double($0) }.map { CGFloat($0) } ?? 40)
+            CraLog.note("toast swipe \(way): \(main.toast.isShown ? "up" : "gone")")
             return true
         }
         if let title = dict["toastPress"] { CraLog.note("toast press \(title): \(main.toast.debugPress(title) ? 1 : 0)"); return true }
@@ -1113,6 +1129,8 @@ extension AppDelegate {
         // folderCardsOn=1|0: Settings ▸ Tabs ▸ "Open folders on cards" switched (#971). folderCards=<label>: "folder
         // cards <label>: <folder> L<level> x,y wxh | … rows: <row>+<inset>, …", the cards as drawn in the shown list.
         if let v = dict["folderCardsOn"] { store.settings.folderCards = v == "1"; return true }
+        // tabColorsOn=1|0: Settings ▸ Design ▸ Sidebar ▸ "Tab colors" switched (#2178).
+        if let v = dict["tabColorsOn"] { store.settings.tabColors = v == "1"; return true }
         // optionShiftClickInGroupOn=1|0: Settings ▸ Links ▸ "⌥⇧-click opens tab in group" switched.
         if let v = dict["optionShiftClickInGroupOn"] { store.settings.optionShiftClickOpensTabInGroup = v == "1"; return true }
         // linksStayInPinnedFoldersOn=1|0: Settings ▸ Links ▸ "Keep links in pinned folders" switched.

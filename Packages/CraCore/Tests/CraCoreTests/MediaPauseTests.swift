@@ -10,7 +10,7 @@ struct MediaPauseTests {
         MediaPause.Page(id: UUID(), window: window, space: space, profile: profile, loaded: loaded)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/438")) func everyLoadedPageEverywhereButNoSleepingTab() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/438")) func everyLoadedPageEverywhereButNoSleepingTab() {
         let tab = page(window: w1, space: s1)
         let otherWindow = page(window: w2, space: s2, profile: work)
         let little = page(window: nil, space: s1)
@@ -19,7 +19,7 @@ struct MediaPauseTests {
         #expect(targets == [tab, otherWindow, little], "a sleeping tab isn't loaded to be paused")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/438")) func aWindowSpaceOrTabScopeAndExclusions() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/438")) func aWindowSpaceOrTabScopeAndExclusions() {
         let a = page(window: w1, space: s1), b = page(window: w1, space: s2), c = page(window: w2, space: s2)
         let peekOverW1 = page(window: w1, space: s1), little = page(window: nil, space: s2)
         let all = [a, b, c, peekOverW1, little]
@@ -40,7 +40,7 @@ struct MediaPauseTests {
         #expect(MediaPause.targets(all, in: windowButSpace) == [a, peekOverW1])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/438")) func aProfileScope() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/438")) func aProfileScope() {
         let personal = page(window: w1, space: s1), workTab = page(window: w2, space: s2, profile: work)
         #expect(MediaPause.targets([personal, workTab], in: .init(profile: .some(work))) == [workTab])
         #expect(MediaPause.targets([personal, workTab], in: .init(profile: .some(nil))) == [personal], "nil is the Default profile")
@@ -48,7 +48,7 @@ struct MediaPauseTests {
 
     /// The engine's answer and the sound before and after decide; a page isn't said to be quiet
     /// while it still makes sound.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/438")) func outcomes() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/438")) func outcomes() {
         typealias A = MediaPause.EngineAnswer
         #expect(MediaPause.outcome(answer: A(), playingBefore: false, playingAfter: false) == .quiet)
         #expect(MediaPause.outcome(answer: nil, playingBefore: false, playingAfter: false) == .quiet)
@@ -63,7 +63,7 @@ struct MediaPauseTests {
                 "a page that starts playing after the pause began wasn't one it paused")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/438")) func theToastSaysWhatHappened() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/438")) func theToastSaysWhatHappened() {
         var r = MediaPause.Report<Int>()
         #expect(r.toast == "Nothing Is Playing")
         r.add(1, .paused)

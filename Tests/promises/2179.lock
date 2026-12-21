@@ -1,0 +1,8 @@
+#2179  Packages/CraCore/Tests/CraCoreTests/TabReuseTests.swift::choosesTheFirstCandidateWithoutMergingDuplicates  1bc8651d3641
+#2179  Packages/CraCore/Tests/CraCoreTests/TabReuseTests.swift::matchesOnlyTheFullAddressAndSignInContext  2707b8fc9e89
+#2179  Packages/CraCore/Tests/CraCoreTests/TabReuseTests.swift::neverReusesAnEmptyPopupOrInternalPage  dba67c8b0d09
+#2179  Packages/CraCore/Tests/CraCoreTests/TabReuseTests.swift::settingIsOptInAndSurvivesSavingAndSync  b121f1d5c516
+#2179  Tests/BrowserManagerLifecycleTests.swift::reuseExistingTabsCase  5144d4a966be
+#2179  Tests/Scenarios/reuse-existing-tabs-edit-pinned.scenario  837e351b6cb6
+#2179  Tests/Scenarios/reuse-existing-tabs.scenario  5b30d81756c5
+#2179  Tests/StoreTests.swift::reuseTabsWithinTheirSpaceAndContainer  8dd5318de7d2

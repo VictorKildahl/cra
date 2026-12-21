@@ -6,7 +6,7 @@ import Testing
 /// YouTube video left its page (#714). Only the keystrokes another app posts (Logi Options+ types them for a mouse's
 /// side buttons, #233) still go back and forward over a page and switch spaces over the sidebar.
 @Suite struct OptionArrowsOnThePageTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/714"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/714"))
     func theKeyboardsOptionArrowsGoToThePage() {
         for offset in [-1, 1] {
             #expect(MouseButtonSpaceSwitch.action(offset: offset, pointerOverSidebar: false, editingText: false, isRepeat: false, typedOnKeyboard: true) == nil)
@@ -16,7 +16,7 @@ import Testing
     }
 
     /// A mouse driver's ⌥← still goes back over a page and switches spaces over the sidebar (#233).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/714"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/714"))
     func aMouseDriversOptionArrowsStillGoBack() {
         #expect(MouseButtonSpaceSwitch.action(offset: -1, pointerOverSidebar: false, editingText: false, isRepeat: false, typedOnKeyboard: false) == .history(-1))
         #expect(MouseButtonSpaceSwitch.action(offset: 1, pointerOverSidebar: true, editingText: false, isRepeat: false, typedOnKeyboard: false) == .switchSpace(1))
@@ -24,7 +24,7 @@ import Testing
 
     /// A key the keyboard typed comes from the window server (source process 0); one another app posted carries that
     /// app's process ID (CGEvent's eventSourceUnixProcessID).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/714"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/714"))
     func theKeyboardIsSourceProcessZero() {
         #expect(MouseButtonSpaceSwitch.typedOnKeyboard(sourcePID: 0))
         #expect(!MouseButtonSpaceSwitch.typedOnKeyboard(sourcePID: 4321))

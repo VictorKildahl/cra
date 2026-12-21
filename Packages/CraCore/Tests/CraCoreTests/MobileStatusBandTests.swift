@@ -3,7 +3,7 @@ import Testing
 
 /// The band behind the status bar over a page (#657).
 struct MobileStatusBandTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1617"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1617"))
     func theSummaryKeepsTheAppsOwnStatusBarText() {
         for fill in ["#FFFFFF", "#000000", nil] {
             #expect(MobileStatusBand.lightText(drawerFromBar: false, pageBehind: true, fill: fill,
@@ -27,7 +27,7 @@ struct MobileStatusBandTests {
 
     /// The page's theme-color, else its own background; the status bar's text reads on it; it is there
     /// only over a page shown full size.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/657"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/657"))
     func theBandTakesThePagesColour() {
         #expect(MobileStatusBand.fill(themeColor: "#7F6BAB", underPage: "#FFFFFF") == "#7F6BAB")
         #expect(MobileStatusBand.fill(themeColor: nil, underPage: "#1C1C1E") == "#1C1C1E")
@@ -41,7 +41,7 @@ struct MobileStatusBandTests {
         #expect(!MobileStatusBand.shown(hasPage: true, switching: true))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1619"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1619"))
     func theBandTakesTheBrowseLoadersColour() {
         let light = MobileStatusBand.fill(themeColor: "#000000", underPage: "#000000", over: "#FFFFFF")
         let dark = MobileStatusBand.fill(themeColor: "#FFFFFF", underPage: "#FFFFFF", over: "#16151C")
@@ -75,7 +75,7 @@ struct MobileStatusBandTests {
     /// The new tab drawer grown out of the bar pushes the page back onto black: white text over it, even over a
     /// light page. On the home screen there is no page behind the drawer, only the light (or dark) home: the text
     /// is the app's own, not white on the light first-run home.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1189"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1189"))
     func theDrawerOverTheHomeScreenKeepsTheAppsOwnStatusBarText() {
         #expect(MobileStatusBand.lightText(drawerFromBar: true, pageBehind: true, fill: "#FFFFFF") == true)
         #expect(MobileStatusBand.lightText(drawerFromBar: true, pageBehind: true, fill: nil) == true)

@@ -9,7 +9,7 @@ struct PictureInPictureFingersTests {
     /// and a magnify that may begin), the magnify begins and changes, ends, and only then, as the
     /// fingers lift, is the scroll cancelled. 0.1.49 gave the window to the swipe at touch-down and
     /// then refused the pinch every step, so pinching did nothing (#573).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/573")) func aPinchAfterRestingFingersResizes() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/573")) func aPinchAfterRestingFingersResizes() {
         var f = PictureInPictureFingers()
         #expect(f.scroll(.mayBegin) == .startSwipe)
         #expect(f.magnify(.mayBegin, swipeMoved: false) == .ignore)
@@ -26,7 +26,7 @@ struct PictureInPictureFingersTests {
     }
 
     /// The pinch's first event can be a change rather than a beginning; it takes the window too.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/573")) func aPinchThatStartsWithAChangeTakesTheWindow() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/573")) func aPinchThatStartsWithAChangeTakesTheWindow() {
         var f = PictureInPictureFingers()
         _ = f.scroll(.mayBegin)
         #expect(f.magnify(.changed, swipeMoved: false) == .startPinch(fromSwipe: true))
@@ -35,7 +35,7 @@ struct PictureInPictureFingersTests {
 
     /// Without resting fingers first (the scroll cancelled before the pinch, or never sent), a
     /// pinch has the window from its beginning to its end.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/534")) func aPinchOnItsOwn() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/534")) func aPinchOnItsOwn() {
         var f = PictureInPictureFingers()
         #expect(f.magnify(.began, swipeMoved: false) == .startPinch(fromSwipe: false))
         #expect(f.magnify(.changed, swipeMoved: false) == .pinch)
@@ -45,7 +45,7 @@ struct PictureInPictureFingersTests {
 
     /// Fingers that rest and then swipe still swipe: the magnify that may begin at touch-down
     /// doesn't take the window (it did in 0.1.49, which treated it as a pinch's start).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/573")) func restingFingersThatSwipeStillSwipe() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/573")) func restingFingersThatSwipeStillSwipe() {
         var f = PictureInPictureFingers()
         #expect(f.magnify(.mayBegin, swipeMoved: false) == .ignore)
         #expect(f.scroll(.mayBegin) == .startSwipe)
@@ -93,7 +93,7 @@ struct PictureInPictureFingersTests {
 
     /// A pinch whose end never came doesn't keep the window: the next touch-down or the next
     /// pinch's beginning starts over.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/573")) func aLostEndDoesntStrandTheWindow() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/573")) func aLostEndDoesntStrandTheWindow() {
         var f = PictureInPictureFingers()
         _ = f.magnify(.began, swipeMoved: false)
         _ = f.magnify(.changed, swipeMoved: false)
