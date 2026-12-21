@@ -289,6 +289,8 @@ final class PaneToolbarView: NSView {
             m.fill = cardHex.map { NSColor(hex: $0) } ?? .white
             m.fg = light ? NSColor.black.withAlphaComponent(0.6) : NSColor(hex: "#E4E0D4")
             m.fgDim = light ? NSColor.black.withAlphaComponent(0.55) : NSColor(hex: "#F0E6CC").withAlphaComponent(0.9)
+            // Arc's rule under a light page's bar (#2250); the developer bar sets its own below.
+            if let rule = ToolbarColor.cardRule(light: light) { m.hairline = NSColor(white: rule.white, alpha: rule.alpha) }
         } else {
             m.fill = m.kind == .emptyPane ? .clear : (palette.isDark ? NSColor.white.withAlphaComponent(0.025) : NSColor.black.withAlphaComponent(0.03))
             m.fg = NSColor(palette.textSecondary)
