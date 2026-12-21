@@ -20,6 +20,9 @@ import UniformTypeIdentifiers
 ///   it left over ~0.1 s while the tab list fades back in.
 enum LibraryMetrics {
     static let rail = CGFloat(LibraryWidth.rail)
+    static let searchTop: CGFloat = 10
+    static let searchHeight: CGFloat = 36
+    static let searchCenterY = searchTop + searchHeight / 2
 }
 
 /// The Library column: the page rail on the left, the page's search and list on the right.
@@ -226,6 +229,19 @@ private final class LibraryRailView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     override var isFlipped: Bool { true }
+
+    // On a 32 pt title bar the bottom 3 pt of the native buttons extend into the rail.
+    // Let AppKit handle that part of each button too, instead of starting a window drag.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        guard hit === self, let window, !window.styleMask.contains(.fullScreen),
+              convert(point, from: superview).y < CraMetrics.titleAreaHeight else { return hit }
+        for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            guard let button = window.standardWindowButton(type), let bar = button.superview else { continue }
+            if let control = button.hitTest(bar.convert(point, from: superview)) { return control }
+        }
+        return hit
+    }
 
     /// The wash from `stretch` points before the rail to its hairline: the panel's gradient widens with it.
     private func placeWash() {
@@ -851,8 +867,8 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         menuButton.isHidden = !hasFilter || filtering
         searchBox.isHidden = filtering
         let fw: CGFloat = 73
-        searchBox.frame = NSRect(x: 7, y: 10, width: max(0, w - 7 - 8 - (hasFilter ? 3 + fw : 0)), height: 36)
-        menuButton.frame = NSRect(x: w - 8 - fw, y: 10, width: fw, height: 36)
+        searchBox.frame = NSRect(x: 7, y: LibraryMetrics.searchTop, width: max(0, w - 7 - 8 - (hasFilter ? 3 + fw : 0)), height: LibraryMetrics.searchHeight)
+        menuButton.frame = NSRect(x: w - 8 - fw, y: searchBox.frame.minY, width: fw, height: searchBox.frame.height)
         let labelHeight = ceil(filterLabel.intrinsicContentSize.height)
         filterLabel.frame = NSRect(x: 27, y: (36 - labelHeight) / 2, width: fw - 27 - 8, height: labelHeight)
         let gw = searchGlyph.image?.size.width ?? 18
