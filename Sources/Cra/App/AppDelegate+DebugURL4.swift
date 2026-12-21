@@ -1175,6 +1175,11 @@ extension AppDelegate {
         }
         if dict["relaunch"] != nil { relaunch(); return true }
         // quit=1 quits for real, as the menu bar item's Quit; quit=menu is ⌘Q (#231).
+        // quit=menuClick is ⌘Q from the run loop, as a click on the menu comes, with nothing held while it asks.
+        if dict["quit"] == "menuClick" {
+            RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+            return true
+        }
         if let q = dict["quit"] { q == "menu" ? NSApp.terminate(nil) : quitFromMenuBar(); return true }
         // emptyCard=<label>: the front window's card while no tab is selected, its veil and shadow (#483).
         if let label = dict["emptyCard"] {

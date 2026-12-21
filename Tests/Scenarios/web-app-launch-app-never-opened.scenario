@@ -1,0 +1,13 @@
+# promise: #2334
+# A launcher that ended while the Cra it started was still starting (its app quit at once): Cra has no Dock icon and no
+# window, so it quits after a minute (WebAppLaunch.waitForItsApp; appsAloneCheck does it now) instead of running unseen.
+home
+budget perfcpu=0.2   # the relaunched Cra's recorder, as in web-app-launch-no-browser-window
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${ORIGIN}/webapp/index.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+relaunch cra://debug?relaunch=webApp
+expect-log launch: a web app's launcher started Cra, browser windows wait until Cra is opened
+expect-log app launchers: 0 running at start
+cra://debug?appsAloneCheck=1
+expect-exit apps: no app opened after its launcher started Cra, Cra was running only for the apps and quits
