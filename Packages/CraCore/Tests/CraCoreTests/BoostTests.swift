@@ -227,8 +227,8 @@ struct BoostScriptSiteTests {
         #expect(context.evaluateScript("kept + helper()").toInt32() == 3)
     }
 
-    /// Capture Full Page on a page in Safari's engine: WebKit's PDF leaves the stylesheet's filter out, so Cra lays the
-    /// same filter over the picture as one matrix. The boost-tint page's grey 128 takes what the screen shows.
+    /// Capture Full Page on a page in Safari's engine: where WebKit's PDF leaves the stylesheet's filter out, Cra lays
+    /// the same filter over the picture as one matrix. The boost-tint page's grey 128 takes what the screen shows.
     @Test(.bug("https://github.com/crabrowser/cra/issues/1857")) func theFilterAsOneMatrixMatchesTheStylesheet() {
         var tint = Boost(host: "example.com")
         tint.hue = 0.7

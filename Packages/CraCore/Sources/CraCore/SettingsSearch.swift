@@ -14,14 +14,19 @@ public struct SettingsEntry: Hashable, Sendable {
     /// The row marks itself in its pane, so picking it scrolls to it and lights it. A plain button or switch
     /// doesn't: picking it goes to its section's header instead.
     public let marked: Bool
+    /// Words that find it too, though Settings doesn't show them: "Dia" on each row that brings Dia's look or behavior
+    /// (scripts/settings-index.py's KEYWORDS).
+    public let keywords: String
 
-    public init(tab: SettingsTab, page: SettingsPage? = nil, section: String, title: String, detail: String, marked: Bool) {
+    public init(tab: SettingsTab, page: SettingsPage? = nil, section: String, title: String, detail: String, marked: Bool,
+                keywords: String = "") {
         self.tab = tab
         self.page = page
         self.section = section
         self.title = title
         self.detail = detail
         self.marked = marked
+        self.keywords = keywords
     }
 
     /// Where picking it goes: its tab, on its page.
@@ -44,9 +49,9 @@ public struct SettingsEntry: Hashable, Sendable {
 public enum SettingsIndex {}
 
 /// Settings search (Discussion #1089, not in Arc: Arc's Settings has no search field). Every word typed has to
-/// start a word somewhere in the entry (its title, detail, section or tab), so "dark" finds "Dark Mode" and
+/// start a word somewhere in the entry (its title, detail, section, tab or keywords), so "dark" finds "Dark Mode" and
 /// "Switch to Dark Mode" but "ark" finds neither; case and accents don't count. Titles rank above sections and
-/// tabs, which rank above details; a title the whole query starts ranks first.
+/// tabs, which rank above details and keywords; a title the whole query starts ranks first.
 public enum SettingsSearch {
     public static func results(for query: String, in entries: [SettingsEntry] = SettingsIndex.entries,
                                limit: Int = 60) -> [SettingsEntry] {
@@ -55,7 +60,8 @@ public enum SettingsSearch {
         let phrase = terms.joined(separator: " ")
         var scored: [(entry: SettingsEntry, score: Int, order: Int)] = []
         for (order, e) in entries.enumerated() {
-            let title = words(e.title), place = words(e.section + " " + (e.page?.title ?? "") + " " + e.tab.title), detail = words(e.detail)
+            let title = words(e.title), place = words(e.section + " " + (e.page?.title ?? "") + " " + e.tab.title)
+            let detail = words(e.detail) + words(e.keywords)
             var score = 0
             var all = true
             for t in terms {
