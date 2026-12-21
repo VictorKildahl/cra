@@ -2533,8 +2533,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // the whole page off the GPU: only a new main-frame page is captured again.
         let newPage = runtimes[id].map { $0.readNavigation != browser.navigationStarts } ?? false
         let readyToCapture = !loading && browser.hasCommittedLoad
-        // Two seconds on, the page (a video player especially) has settled before it is captured.
-        if readyToCapture, newPage, visibleTabIDs.contains(id) { scheduleSnapshot(id, after: 2) }
+        // A new tab may leave the screen before the usual settling delay. Take its first
+        // thumbnail as soon as content has painted. Existing previews can wait for video and layout.
+        if readyToCapture, newPage, visibleTabIDs.contains(id), let rt = runtimes[id] {
+            scheduleSnapshot(id, after: rt.snapshot == nil ? 0 : 2)
+        }
         if let rt = runtimes[id] { rt.toolbarSamplePending = readyToCapture && newPage }
         if readyToCapture { sampleToolbarColor(id) }
         if !loading, let rt = runtimes[id], rt.probeWork != nil { scheduleProbe(id, rt, after: 3) }
