@@ -56,6 +56,11 @@ cra://debug?engineNotice=later
 expect-log engine notice later: none, told localhost$
 cra://debug?engineCompass=later
 expect-log engine compass later: localhost, tip 'localhost plays with Safari's engine'$
+# The address stays on the bar's middle with the compass before it, as without it (#1357).
+cra://debug?windowSize=1200x800
+wait 1
+cra://debug?toolbarAddressEdit=centre
+expect-log toolbar address centre: centre 0 of [0-9]+$
 
 # A click on the compass: only the Safari part, the Protected Media card and the Safari's Engine switch.
 cra://debug?engineCompassPress=1
