@@ -21,6 +21,16 @@ extension AppDelegate {
         }
         // boostHeader=<name>: the boost renamed, then where the header's Done and Undo sit in the panel.
         if let n = dict["boostHeader"] { BoostEditorController.shared.debugHeader(name: n); return true }
+        // boostMenu=<label>[&edit=shuffle|reset]: which of the title menu's actions are on, after that edit (#2320).
+        if let l = dict["boostMenu"] { BoostEditorController.shared.debugMenu(l, edit: dict["edit"]); return true }
+        // boostOpen=<name>: the user's Boost of that name opened in the editor, as a Site Control Center row's chevron does.
+        if let n = dict["boostOpen"] {
+            guard let b = BoostStore.shared.boosts.first(where: { $0.name == n && !BuiltInBoosts.isBuiltIn($0.id) }) else {
+                CraLog.note("boost open \(n): none"); return true
+            }
+            main.openBoostEditor(b.id)
+            CraLog.note("boost open \(n): opened"); return true
+        }
         // boostsOn=1|0: every boost of the user's switched on or off, as Library ▸ Boosts' switch does.
         if let on = dict["boostsOn"] {
             for var b in BoostStore.shared.boosts where !BuiltInBoosts.isBuiltIn(b.id) { b.enabled = on == "1"; BoostStore.shared.update(b) }

@@ -103,4 +103,30 @@ struct WindowCornersTests {
         #expect(WindowCorners(uniform: 10).covering(window, in: window, radius: 16) == WindowCorners(uniform: 16))
         #expect(atBottomRight.covering(window.insetBy(dx: 10, dy: 10), in: window, radius: 6) == WindowCorners(uniform: 6))
     }
+
+    /// The floating sidebar follows the window's corners too (#2275, after #1819): it rests 5 pt in, by the window's
+    /// left corners, and kept Arc's 12 pt at the corner where macOS 27 rounds the window more by a rounded screen corner,
+    /// a small round inside a big one while the page beside it was concentric. Its corner there rounds as much more than
+    /// 12 as the window's does more than its own 16, so it stays concentric; corners not by a window corner keep 12.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2275"))
+    func theFloatingSidebarsCornerByARounderWindowCornerRoundsMore() {
+        let sidebar = CGRect(x: 5, y: 5, width: 264, height: window.height - 10)
+        let atBottomLeft = WindowCorners(topLeft: 16, topRight: 16, bottomLeft: 40, bottomRight: 16)
+        #expect(FloatingSidebarGeometry.corners(radius: 12, window: atBottomLeft, sidebar: sidebar, in: window, rest: 5)
+            == WindowCorners(topLeft: 12, topRight: 12, bottomLeft: 36, bottomRight: 12))
+        // Its right corners stand on the page, nowhere near the window's: the window's rounder right corner changes nothing.
+        #expect(FloatingSidebarGeometry.corners(radius: 12, window: atBottomRight, sidebar: sidebar, in: window, rest: 5)
+            == WindowCorners(uniform: 12))
+        // On the right (#464) it is its right corners that meet the window's.
+        let right = CGRect(x: window.width - 269, y: 5, width: 264, height: window.height - 10)
+        #expect(FloatingSidebarGeometry.corners(radius: 12, window: atBottomRight, sidebar: right, in: window, rest: 5)
+            == WindowCorners(topLeft: 12, topRight: 12, bottomLeft: 12, bottomRight: 36))
+        // A window with one radius, every window up to macOS 26: the sidebar keeps its one round.
+        #expect(FloatingSidebarGeometry.corners(radius: 12, window: WindowCorners(uniform: 16), sidebar: sidebar, in: window, rest: 5)
+            == WindowCorners(uniform: 12))
+        // At a narrow page margin it stands on the card's edge with the card's round (FloatingSidebarGeometry.cornerRadius),
+        // and that grows the same way.
+        #expect(FloatingSidebarGeometry.corners(radius: 13, window: atBottomLeft, sidebar: sidebar.insetBy(dx: -2, dy: -2), in: window, rest: 3)
+            == WindowCorners(topLeft: 13, topRight: 13, bottomLeft: 37, bottomRight: 13))
+    }
 }

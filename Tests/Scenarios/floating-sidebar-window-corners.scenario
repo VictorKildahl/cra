@@ -1,0 +1,40 @@
+# promise: #2275
+# The floating sidebar follows the window's corners one at a time, as the page does since #1819 (not in Arc): on
+# macOS 27 a window by a rounded screen corner (a PROLED MacBook Pro's bottom corners) rounds that corner more, and the
+# sidebar resting in it kept Arc's 12 pt there, a small round inside a big one beside a concentric page (#2275,
+# cryptoAlgorithm). cra://debug?windowCorners stands macOS 27's corners in on any macOS: with the bottom-left one at 40 pt
+# the sidebar's bottom-left corner rounds to 36, concentric, its outline drawn round it (one arc), and the rest stay 12.
+# Its blur and ground are backdrops, which the sidebar's per-corner mask doesn't clip, so each is masked itself
+# (backdrops=rounded). The page card's shadow under it follows the card's corners too (shadowCorners): drawn at the
+# card's least one, it showed a tight dark corner under the round one, beside the sidebar's and alone.
+# A window with one radius, every window up to macOS 26, draws as before: no per-corner field in the readout.
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Pad","emoji":"⚪","theme":{"colors":["#FFFFFF"],"intensity":0.5,"noise":0,"appearance":"dark","solid":true,"key":["#FFFFFF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Linen","emoji":"☀️","theme":{"colors":["#F4F1EA","#E6DCC8"],"intensity":0.6,"noise":0.15,"appearance":"light"},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+wait 2
+cra://debug?mainFrame=100,100,1000,700
+wait 1
+# A space on Dark, so the sidebar draws Arc's outline.
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=1
+wait 1
+cra://debug?floatingSidebar=corners-one
+expect-log floating sidebar corners-one: panel=0 sidebar=12 edge=1@0\.30$
+cra://debug?windowCorners=16,16,40,16
+wait 1
+cra://debug?floatingSidebar=corners-screen
+cra://debug?emptyCard=screen
+expect-log empty card screen: veil=\S+ shadow=1 shadowCorners=6,6,30,6$
+expect-log floating sidebar corners-screen: panel=0 sidebar=12 edge=1@0\.30 corners=12,12,36,12 arcs=1 backdrops=rounded$
+cra://debug?windowCorners=off
+wait 1
+cra://debug?floatingSidebar=corners-own
+cra://debug?emptyCard=own
+expect-log empty card own: veil=\S+ shadow=1$
+expect-log floating sidebar corners-own: panel=0 sidebar=12 edge=1@0\.30$
+cra://debug?floatingSidebar=0
+wait 1
+cra://action/toggleSidebar
+wait 1
+reject-log fault:

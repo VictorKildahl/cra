@@ -292,9 +292,8 @@ private final class LibraryRailView: NSView {
         super.layout()
         let w = LibraryMetrics.rail - 1, h = bounds.height
         placeWash()
-        // Spacer(minLength: title area), the buttons 20 apart, Spacer, the back arrow and the gift 8 pt in.
         // The tiles between the title area and the back arrow; a short window shrinks them and drops their labels.
-        let column = LibraryRailTile.column(count: buttons.count, height: h, topInset: CraMetrics.titleAreaHeight, bottomInset: 40)
+        let column = LibraryRailTile.column(count: buttons.count, height: h)
         let width = LibraryRailTile.size.width
         for (i, b) in buttons.enumerated() {
             b.showsLabel = column.showsLabel
@@ -324,7 +323,7 @@ private final class LibraryRailButton: NSView {
     var showsLabel = true {
         didSet {
             guard showsLabel != oldValue else { return }
-            label.isHidden = !showsLabel
+            transitionLabel()
             tip?.removeFromSuperview()
             tip = nil
             if !showsLabel {
@@ -335,6 +334,31 @@ private final class LibraryRailButton: NSView {
             needsLayout = true
         }
     }
+    /// Animate only the change of style. The tile itself must keep following the live resize.
+    private func transitionLabel() {
+        let alpha: CGFloat = showsLabel ? 1 : 0
+        guard window != nil, !bounds.isEmpty, !ReduceMotion.isOn, let layer = icon.layer else {
+            label.alphaValue = alpha
+            return
+        }
+        let duration = showsLabel ? 0.14 : 0.10
+        let timing = CAMediaTimingFunction(name: .easeInEaseOut)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = duration
+            context.timingFunction = timing
+            label.animator().alphaValue = alpha
+        }
+        // Offset the new centre by the old one, including any unfinished movement on reversal.
+        let shift = (LibraryRailTile.iconLabelGap + LibraryRailTile.labelLine) / 2
+        let move = CABasicAnimation(keyPath: "position.y")
+        move.isAdditive = true
+        move.fromValue = (layer.presentation()?.position.y ?? layer.position.y) - layer.position.y + (showsLabel ? shift : -shift)
+        move.toValue = 0
+        move.duration = duration
+        move.timingFunction = timing
+        layer.add(move, forKey: "label")
+    }
+
     private var tip: ArcTooltipAnchorView?
 
     init(page: LibraryPage) {
@@ -346,6 +370,7 @@ private final class LibraryRailButton: NSView {
         wash.cornerCurve = .continuous
         layer?.addSublayer(wash)
         addSubview(icon)
+        label.wantsLayer = true
         label.stringValue = page.title
         label.alignment = .center
         addSubview(label)
