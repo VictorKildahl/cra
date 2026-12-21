@@ -123,7 +123,7 @@ struct PictureInPictureThrowTests {
     /// edge, so a window swiped on past it slid out from under the pointer: the lift went to
     /// another window, and the window stayed off the screen with the pointer hidden for good
     /// (#516). The fingers now take the window only as far as the pointer can follow it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/516"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/516"))
     func theWindowStopsWhereThePointerMeetsTheScreenEdge() {
         // A 1728 × 1117 display under a 33 pt menu bar.
         let visible = CGRect(x: 0, y: 0, width: 1728, height: 1084)
@@ -157,7 +157,7 @@ struct PictureInPictureThrowTests {
     }
 
     /// The Dock lies above the window as well: the pointer stops at its edge.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/516"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/516"))
     func theWindowStopsAtTheDock() {
         // A 70 pt Dock along the bottom.
         let visible = CGRect(x: 0, y: 70, width: 1728, height: 1014)
@@ -169,7 +169,7 @@ struct PictureInPictureThrowTests {
 
     /// With a second display beside the first, the window carries on onto it; past that one's
     /// own edges, where the two displays' heights differ, it stops again.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/516"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/516"))
     func theWindowCrossesOntoAnotherDisplay() {
         let main = CGRect(x: 0, y: 0, width: 1728, height: 1084)
         // 1920 × 1080 under a 25 pt menu bar.
@@ -221,7 +221,7 @@ struct PictureInPictureLiftTests {
     private let size = CGSize(width: 509, height: 286)
 
     /// Arc's window moved to the middle of the screen and let go stayed there (210, 701 from the top left).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/886"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/886"))
     func aWindowLetGoMidScreenStaysThere() {
         let aim = CGRect(x: 210, y: 97, width: 509, height: 286)
         #expect(PictureInPictureThrow.rest(aim, size: size, visible: visible, margin: 10) == aim)
@@ -229,7 +229,7 @@ struct PictureInPictureLiftTests {
 
     /// Pushed past the screen's edges, it rests 10 pt inside them, as Arc's stopped at 1209 on a
     /// 1728 pt screen and 10 pt under the menu bar.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/886"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/886"))
     func aWindowLetGoPastTheEdgeRestsInside() {
         let past = CGRect(x: 1500, y: 950, width: 509, height: 286)
         #expect(PictureInPictureThrow.rest(past, size: size, visible: visible, margin: 10) == CGRect(x: 1209, y: 788, width: 509, height: 286))
@@ -238,7 +238,7 @@ struct PictureInPictureLiftTests {
     }
 
     /// Onto another display a window takes that display's share of its width; it rests around the same centre.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/886"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/886"))
     func aResizedWindowKeepsItsCentre() {
         let aim = CGRect(x: 600, y: 400, width: 509, height: 286)
         let r = PictureInPictureThrow.rest(aim, size: CGSize(width: 400, height: 225), visible: visible, margin: 10)
@@ -247,7 +247,7 @@ struct PictureInPictureLiftTests {
 
     /// Only fingers still moving fast as they lift are a flick: moved just as fast and held still before the lift, or
     /// moved slowly, the window stays where they left it, as Arc 1.174.3's does.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/886"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/886"))
     func onlyFingersMovingFastAtTheLiftAreAFlick() {
         let window = CGRect(x: 936, y: 634, width: 782, height: 440)
         var s = PictureInPictureThrow(frame: window, at: 0)

@@ -15,14 +15,14 @@ struct BackForwardMenuTests {
       {"id":15,"url":"https://e.com/","title":"E","userTypedURL":"","transitionType":"link"}]}
     """
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/416"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/416"))
     func backListsThePagesBehindNearestFirst() {
         let rows = BackForwardMenu.rows(history: Self.history, direction: .back)
         #expect(rows.map(\.entryID) == [12, 11])
         #expect(rows.map(\.title) == ["b.com/page", "A"], "a page without a title shows its address")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/416"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/416"))
     func forwardListsThePagesAheadNearestFirst() {
         let rows = BackForwardMenu.rows(history: Self.history, direction: .forward)
         #expect(rows.map(\.entryID) == [14, 15])
@@ -52,7 +52,7 @@ struct BackForwardMenuTests {
         #expect(rows.map(\.entryID) == [1])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/416"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/416"))
     func atMostTwelveRowsAsInChromium() {
         let entries = (0..<30).map { BackForwardMenu.Row(entryID: $0, title: "P\($0)", url: "https://p\($0).com/") }
         let back = BackForwardMenu.rows(entries: entries, currentIndex: 29, direction: .back)
@@ -69,7 +69,7 @@ struct BackForwardMenuTests {
 
     typealias L = BackForwardMenu.Layout
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/416"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/416"))
     func threeRowsMakeArcs136PointFill() {
         #expect(L.fillHeight(rows: 3) == 136)
         #expect(L.size(rows: 1) == CGSize(width: 232, height: 74), "Arc's window for one row, 6 pt of shadow all round")
@@ -81,7 +81,7 @@ struct BackForwardMenuTests {
         #expect(L.titleWidth == 160)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/416"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/416"))
     func theMenuHangsCentredUnderTheButton() {
         let screen = CGRect(x: 0, y: 0, width: 1512, height: 944)
         let button = CGRect(x: 300, y: 860, width: 32, height: 32)
@@ -108,7 +108,7 @@ struct BackForwardMenuTests {
     /// ⌘-click on Back or Forward (#797): Arc opens the nearest page that way in a new tab, with its own
     /// title (b.com has none, so none, not the menu's address), and nothing at the end of the history.
     /// Only a ⌘-click does it; ⌘[ (a key, ⌘ held too) keeps going back in the tab.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/797"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/797"))
     func commandClickOpensTheNearestPageInANewTab() {
         #expect(BackForwardMenu.newTabPage(history: Self.history, direction: .back) == .init(entryID: 12, title: "", url: "https://b.com/page"))
         #expect(BackForwardMenu.newTabPage(history: Self.history, direction: .forward)?.url == "https://d.com/")

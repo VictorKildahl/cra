@@ -50,7 +50,7 @@ struct SidebarGlassTests {
     /// (Arc's material, an opaque theme) and as the glass does with Reduce transparency. It had stayed glass, so an
     /// inactive window looked the same as an active one. The text keeps its colours: Cra dims nothing while inactive.
     /// The glass player at the bottom follows the sidebar, so the two never part.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2132"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2132"))
     func anInactiveWindowGoesFlatUnderTheGlass() {
         for dark in [false, true] {
             for fullscreen in [false, true] {
@@ -181,7 +181,7 @@ struct SidebarGlassTests {
     /// GitHub #1144: under the glass the theme editor's sun and moon changed nothing, because the glass and its text
     /// took light or dark from the space's colour. Now the space's Light or Dark picks the glass, Auto as macOS
     /// shows and View ▸ Appearance over both, the way Arc's appearance picks its material, and the text follows it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1144")) func theSpacesLightOrDarkPicksTheGlass() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1144")) func theSpacesLightOrDarkPicksTheGlass() {
         func picked(_ hex: String, _ appearance: String) -> SpaceTheme {
             var t = SpaceTheme(colors: [hex], intensity: 0.5, noise: 0, appearance: appearance, solid: true)
             t.key = [hex]

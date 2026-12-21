@@ -26,7 +26,7 @@ struct MobileSpaceTabsTests {
 
     /// A launch that came with a link from another app ("open in default browser") shows that page, not the search
     /// sheet or the Spaces over it, whatever Open To and Auto-Open Keyboard say (#2119).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2119"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2119"))
     func aLinkFromAnotherAppOpensToItsPage() {
         for open in MobileOpenTo.allCases {
             for keyboard in [true, false] {

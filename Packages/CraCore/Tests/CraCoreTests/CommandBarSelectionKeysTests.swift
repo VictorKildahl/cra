@@ -3,14 +3,14 @@ import Testing
 
 /// ⌃J and ⌃K move the command bar's selection, as in Arc (#1102).
 struct CommandBarSelectionKeysTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1102"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1102"))
     func controlJMovesDownAndControlKMovesUp() {
         #expect(CommandBarSelectionKeys.step(character: "j", controlOnly: true) == 1)
         #expect(CommandBarSelectionKeys.step(character: "k", controlOnly: true) == -1)
         #expect(CommandBarSelectionKeys.step(character: "J", controlOnly: true) == 1)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1102"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1102"))
     func otherKeysAndModifiersAreLeftToTheField() {
         // Without Control, or with ⌘, ⌥ or ⇧ as well, j and k are text (or another shortcut).
         #expect(CommandBarSelectionKeys.step(character: "j", controlOnly: false) == nil)

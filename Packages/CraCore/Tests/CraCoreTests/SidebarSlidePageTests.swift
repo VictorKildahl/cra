@@ -31,7 +31,7 @@ struct SidebarSlidePageTests {
 
     /// Full screen, 10 Nov: a sample taken before the slide's first layout was drawn still showed the
     /// page where it was before ⌘S, and the readout called that 328 pt of movement.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/317"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/317"))
     func thePictureFromBeforeTheSlideIsNotMovement() {
         var slide = SidebarSlidePage()
         slide.record(CGRect(x: 328, y: 10, width: 1582, height: 1060), drawn: false)
@@ -42,7 +42,7 @@ struct SidebarSlidePageTests {
         #expect(slide.samples == 6)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/317"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/317"))
     func onceDrawnEverySampleCounts() {
         var slide = SidebarSlidePage()
         slide.record(CGRect(x: 10, y: 0, width: 100, height: 10), drawn: true)
@@ -58,7 +58,7 @@ struct SidebarSlidePageTests {
     }
 
     /// A live slide (Arc's): the page's edge beside the sidebar follows the card, the far edge stays.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/613"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/613"))
     func aLiveSlideMovesOnlyTheNearEdge() {
         var slide = SidebarSlidePage()
         for x in [260.0, 152, 80, 37, 17, 10] { slide.record(CGRect(x: x, y: 10, width: 1390 - x, height: 800)) }
@@ -67,7 +67,7 @@ struct SidebarSlidePageTests {
         #expect(slide.farEdgeDrift(sidebarOnLeft: false) == 250)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/613"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/613"))
     func arcsSlideResizesThePageAsItGoes() {
         #expect(SidebarSlidePages.arcs == .live)
         #expect(!SidebarSlidePages.live.freezesPages)

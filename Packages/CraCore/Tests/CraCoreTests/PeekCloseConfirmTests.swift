@@ -5,7 +5,7 @@ import Testing
 
 /// A Peek on a call asks before it closes: its Close button turns into Arc's red Confirm pill (GitHub #425).
 struct PeekCloseConfirmTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/425"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/425"))
     func aPeekOnACallHoldsItsFirstClose() {
         for attempt in [PeekCloseAttempt.closeButton, .closeShortcut, .background, .swipe] {
             #expect(PeekCloseHold.after(attempt, holding: nil, capturingMedia: true) == .mediaInput)
@@ -16,7 +16,7 @@ struct PeekCloseConfirmTests {
         #expect(PeekCloseHold.after(.escape(prefersConfirmation: true), holding: nil, capturingMedia: false) == .escape)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/425"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/425"))
     func aSecondCloseGoesThrough() {
         for attempt in [PeekCloseAttempt.closeButton, .closeShortcut, .escape(prefersConfirmation: false), .escape(prefersConfirmation: true)] {
             #expect(PeekCloseHold.after(attempt, holding: .mediaInput, capturingMedia: true) == nil)
@@ -29,7 +29,7 @@ struct PeekCloseConfirmTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/425"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/425"))
     func thePillIsArcs() {
         #expect(PeekCloseHold.mediaInput.timeout == 10)
         #expect(PeekCloseHold.escape.timeout == 1)
@@ -44,7 +44,7 @@ struct PeekCloseConfirmTests {
         #expect(PeekCloseHold.spring == PeekControlLook.Spring(response: 0.25, dampingFraction: 0.8))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/425"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/425"))
     func thePillGrowsRightFromTheButton() {
         let button = PeekLayout.buttonSize
         // 8 pt of padding, the glyph, 4 pt, the text, 8 pt.

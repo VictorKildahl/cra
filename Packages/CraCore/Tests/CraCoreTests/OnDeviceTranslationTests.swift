@@ -5,7 +5,7 @@ import Testing
 /// On-device translation on the Mac (GitHub #1201): Apple's Translation framework on macOS 15 and later,
 /// Chromium (Google) on macOS 14 and for a pair Apple can't translate.
 struct OnDeviceTranslationTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1201"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1201"))
     func translatesOnTheMacFromMacOS15() {
         #expect(OnDeviceTranslation.engine(macOS: 15, source: "ru", target: "en", availability: .installed) == .onDevice)
         #expect(OnDeviceTranslation.engine(macOS: 26, source: "fr", target: "en", availability: .installed) == .onDevice)
@@ -14,14 +14,14 @@ struct OnDeviceTranslationTests {
     }
 
     /// Victor's decision (4 Dec 2026): macOS 14 keeps today's translation.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1201"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1201"))
     func macOS14KeepsChromiumsTranslation() {
         #expect(OnDeviceTranslation.engine(macOS: 14, source: "ru", target: "en", availability: nil) == .chromium)
         #expect(OnDeviceTranslation.engine(macOS: 14, source: "ru", target: "en", availability: .installed) == .chromium)
     }
 
     /// Victor's decision (4 Dec 2026): a pair Apple can't translate falls back to Google.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1201"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1201"))
     func aPairAppleCantTranslateFallsBackToChromium() {
         #expect(OnDeviceTranslation.engine(macOS: 26, source: "cy", target: "en", availability: .unsupported) == .chromium)
         #expect(OnDeviceTranslation.engine(macOS: 26, source: "und", target: "en", availability: nil) == .chromium)
@@ -30,7 +30,7 @@ struct OnDeviceTranslationTests {
 
     /// Settings ▸ Privacy ▸ "Translate with Google" (#1311): on, Google translates even what Apple has installed; off by
     /// default, so page text stays on the Mac.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1311"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1311"))
     func translateWithGoogleSendsEveryPageToChromium() throws {
         #expect(OnDeviceTranslation.engine(macOS: 26, source: "ru", target: "en", availability: .installed, google: true) == .chromium)
         #expect(OnDeviceTranslation.engine(macOS: 26, source: "ru", target: "en", availability: .installed, google: false) == .onDevice)
@@ -43,13 +43,13 @@ struct OnDeviceTranslationTests {
     }
 
     /// A page Chromium translated goes on with Chromium (its Show Original, its next language).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1201"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1201"))
     func aPageChromiumTranslatedStaysWithChromium() {
         #expect(OnDeviceTranslation.engine(macOS: 26, source: "ru", target: "de", availability: .installed,
                                            chromiumTranslated: true) == .chromium)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1201"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1201"))
     func namesChromiumsLanguagesAsAppleDoes() {
         #expect(OnDeviceTranslation.appleLanguage("zh-CN") == "zh-Hans")
         #expect(OnDeviceTranslation.appleLanguage("zh-TW") == "zh-Hant")
@@ -60,7 +60,7 @@ struct OnDeviceTranslationTests {
     }
 
     /// Arc's UI reads the page as translated while it shows Cra's translation, whatever Chromium pushes.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1201"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1201"))
     func arcsUIShowsATranslationMadeOnTheMac() {
         let chromium = PageTranslation(url: "https://example.ru/", source: "ru", current: "ru", target: "en", available: true, step: .offer)
         let pending = OnDeviceTranslation.state(chromium, page: .init(url: "https://example.ru/", target: "en", pending: true))
@@ -82,7 +82,7 @@ struct OnDeviceTranslationTests {
         #expect(!OnDeviceTranslation.state(pushed, page: page).translated)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1201"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1201"))
     func aFailedTranslationGetsArcsErrorToast() {
         let chromium = PageTranslation(url: "https://example.ru/", source: "ru", current: "ru", target: "en", available: true)
         let failed = OnDeviceTranslation.finished(chromium, page: .init(url: chromium.url, target: "en", pending: true), succeeded: false)

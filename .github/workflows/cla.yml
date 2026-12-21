@@ -45,13 +45,13 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          path-to-document: https://github.com/VictorKildahl/cra/blob/main/CLA.md
+          path-to-document: https://github.com/crabrowser/cra/blob/main/CLA.md
           path-to-signatures: signatures/v1/cla.json
           branch: cla-signatures
           allowlist: VictorKildahl,claude,*[bot]
           custom-notsigned-prcomment: >-
             Thanks for the pull request! Before it can land, we ask that $you sign Cra's
-            [Contributor License Agreement](https://github.com/VictorKildahl/cra/blob/main/CLA.md).
+            [Contributor License Agreement](https://github.com/crabrowser/cra/blob/main/CLA.md).
             It transfers the copyright in your work to Cra's owner, so all of Cra has one
             owner, and gives you a licence to keep using your own work however you like.
             You sign once, and it covers every contribution you've sent. To sign, post the

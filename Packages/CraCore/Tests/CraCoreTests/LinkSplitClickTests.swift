@@ -12,7 +12,7 @@ struct LinkSplitClickTests {
     static let function: UInt = 1 << 23
     static let link = "https://example.com/page"
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/298"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/298"))
     func optionClickedLinkOpensInSplitInsteadOfDownloading() {
         #expect(LinkSplitClick.opensSplit(downloadOf: Self.link, clickModifiers: Self.option, clickAge: 0.02))
         #expect(LinkSplitClick.opensSplit(downloadOf: "http://127.0.0.1:8080/page.html?n=a", clickModifiers: Self.option, clickAge: 0))
@@ -20,7 +20,7 @@ struct LinkSplitClickTests {
         #expect(LinkSplitClick.opensSplit(downloadOf: Self.link, clickModifiers: Self.option | Self.capsLock | Self.function, clickAge: 0.1))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/298"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/298"))
     func otherDownloadsStayDownloads() {
         // A plain click on a download link, or ⌘-click (a background tab in Chromium).
         #expect(!LinkSplitClick.opensSplit(downloadOf: Self.link, clickModifiers: 0, clickAge: 0.02))
@@ -42,7 +42,7 @@ struct LinkSplitClickTests {
         #expect(!LinkSplitClick.opensSplit(downloadOf: "spotify:track:1", clickModifiers: Self.option, clickAge: 0.02))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/298"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/298"))
     func optionAloneOrWithCommandSplitsALinkClick() {
         #expect(LinkSplitClick.opensSplit(Self.link, modifiers: Self.option))
         #expect(LinkSplitClick.opensSplit("http://localhost:8080/a", modifiers: Self.option | Self.command))
@@ -57,7 +57,7 @@ struct LinkSplitClickTests {
 
     /// Arc 1.178 opens a ⌥⇧⌘-clicked link in Split View, as an Option-clicked one, on a Today tab, in a split, in a frame
     /// and on a pinned tab (measured 16 Dec 2026). Cra opened a tab in front, or from a pinned tab on Chromium a Peek.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1771"))
     func optionShiftCommandSplitsAsOptionDoes() {
         #expect(LinkSplitClick.opensSplit(Self.link, modifiers: Self.option | Self.shift | Self.command))
         #expect(LinkSplitClick.opensSplit(Self.link, modifiers: Self.option | Self.shift | Self.command | Self.capsLock))

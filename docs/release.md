@@ -21,7 +21,7 @@ Everything is scripted; the only manual part is obtaining the certificate once.
 3. **Notarization credentials.** Create an app-specific password at appleid.apple.com.
    Locally you can store it once: `xcrun notarytool store-credentials cra --apple-id
    you@example.com --team-id ABCDE12345` and then set `NOTARY_KEYCHAIN_PROFILE=cra`.
-4. **GitHub secrets** on `VictorKildahl/cra` (Settings → Secrets and variables → Actions):
+4. **GitHub secrets** on `crabrowser/cra` (Settings → Secrets and variables → Actions):
 
    | Secret | Value |
    |---|---|
@@ -44,7 +44,7 @@ Gatekeeper only checks files carrying the quarantine flag, which browsers set an
 does not. So the friction-free path for an ad-hoc build is `scripts/install.sh`, run as
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/VictorKildahl/cra/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/crabrowser/cra/main/scripts/install.sh | bash
 ```
 
 It downloads `releases/latest/download/Cra.zip`, replaces the app in `/Applications`

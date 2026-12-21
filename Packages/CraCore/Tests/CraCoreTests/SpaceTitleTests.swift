@@ -11,7 +11,7 @@ struct SpaceTitleTests {
               favoritesContainerID: UUID(), pinnedContainerID: UUID(), todayContainerID: UUID(), createdAt: .now)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/471"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/471"))
     func creationAndEveryRenameShareAUnicodeSafeLimit() throws {
         #expect(Space.maximumTitleLength == 60)
 

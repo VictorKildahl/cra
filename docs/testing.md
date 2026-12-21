@@ -35,7 +35,7 @@ Commands for each piece are in [development.md](development.md#tests).
    that flips a setting instead of assuming it is off). Stress such a test with ten copies of the
    kept binary at once (`CRA_TEST_KEEP`): two checks passed alone and failed most of those runs.
 8. **What a closed issue shipped is pinned.** The test that proves an issue's fix carries
-   `.bug("https://github.com/VictorKildahl/cra/issues/<n>")` (`// promise: #<n>` above a harness
+   `.bug("https://github.com/crabrowser/cra/issues/<n>")` (`// promise: #<n>` above a harness
    func or an iPhone UI test in iOS/CraUITests), and `Tests/promises/` holds a
    hash of each such test (`scripts/promises.py`, run by `scripts/test.sh` and by a hook before
    every `git push`). Changing, renaming or deleting one fails until `scripts/promises.py --update`;

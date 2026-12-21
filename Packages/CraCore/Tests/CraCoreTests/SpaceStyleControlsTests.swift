@@ -51,7 +51,7 @@ struct SpaceStyleControlsTests {
     /// With no colour on the pad, Arc's colourless theme (#300), Arc disables the slider and the dial under Light,
     /// Dark and Auto, and the window keeps one fixed tint: Cra let both move and so gave the colourless theme a
     /// see-through or grainy look Arc's never has (#1214).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1214"), arguments: ["auto", "light", "dark"])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1214"), arguments: ["auto", "light", "dark"])
     func noColourDisablesTheSliderAndTheDial(appearance: String) {
         #expect(!SpaceStyleControls.enabled(key: []))
         #expect(SpaceStyleControls.enabled(key: ["#E63333"]))
@@ -70,7 +70,7 @@ struct SpaceStyleControlsTests {
 /// The theme editor's hover, as Arc 1.175 has it (a 2x recording of Arc's editor, 5 Dec 2026, GitHub #1220).
 struct SpaceStyleHoverTests {
     /// The report: in Arc the pointer on one colour dot grows all of them; Cra grew only the dot under it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1220"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1220"))
     func thePointerOnOneDotGrowsEveryDot() {
         for knob in 0..<3 {
             #expect(SpaceStyleControls.knobScale(knob, hovered: 1, dragging: nil) == 1.1)
@@ -83,7 +83,7 @@ struct SpaceStyleHoverTests {
 
     /// The report: Arc's sun and moon move under the pointer. The chosen one's tile comes up behind the one under the
     /// pointer and its glyph grows a little; its ink stays as it was (Cra brightened it instead).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1220"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1220"))
     func theSunAndMoonGetATileAndGrowUnderThePointer() {
         #expect(SpaceStyleControls.toggleTileShown(chosen: false, hovered: true))
         #expect(!SpaceStyleControls.toggleTileShown(chosen: false, hovered: false))
@@ -96,7 +96,7 @@ struct SpaceStyleHoverTests {
     /// With no colour Arc's slider and dial look empty, not set: one light tone for the whole wave, every dot of the
     /// dial alike and an empty ring, on the light card 15 % black with an 8 % track (manonstreet's Arc 1.175
     /// screenshot). Cra 0.1.68 kept the wave dark up to the intensity and the dial's grain disc and lit dot.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1214"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1214"))
     func noColourControlsLookEmptyAsArcs() {
         let light = SpaceStyleControls.disabledLook(lightCard: true)
         #expect(light == .init(track: 0.08, wave: 0.15, dots: 0.15, ring: 0.15))
@@ -113,7 +113,7 @@ struct SpaceStyleHoverTests {
     /// Arc's dial at no grain is an empty ring in the unlit dots' tone, every dot unlit (#1293's Arc 1.175 captures: ring
     /// and dots both 82 on the dark card's 42, white at 19 %); the grain disc only comes with some grain. Cra drew the disc
     /// at 15 % grain even at none, so an imported space with no grain looked grainy in the editor (ikoshura, macOS 27).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1304"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1304"))
     func noGrainLeavesTheDialEmptyAsArcs() {
         #expect(SpaceStyleControls.dialCentre(noise: 0) == .emptyRing)
         #expect(SpaceStyleControls.dialCentre(noise: -0.1) == .emptyRing)

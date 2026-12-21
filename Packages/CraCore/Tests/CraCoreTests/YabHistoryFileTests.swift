@@ -7,7 +7,7 @@ import Testing
 struct YabHistoryFileTests {
     private func pages(_ json: String) -> [WholeHistoryImport.Page] { WholeHistoryImport.yabPages(Data(json.utf8)) }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2108"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2108"))
     func aPageKeepsItsAddressTitleCountAndTime() {
         let found = pages(#"[{"url":"https://example.com/a","title":"A","count":7,"last":0,"key":"x"},"#
                           + #"{"url":"https://example.com/b","title":"B","count":2,"last":787_000_000.5,"key":"y"}]"#
@@ -18,7 +18,7 @@ struct YabHistoryFileTests {
                                                   lastVisitTime: 12_622_780_800_000_000 + 787_000_000_500_000)])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2108"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2108"))
     func whatHistoryCantHoldIsLeftOut() {
         let found = pages(#"[{"url":"","title":"Empty","count":1,"last":10},{"title":"No address","count":1,"last":10},"#
                           + #"{"url":"https://example.com/never","title":"Never","count":0,"last":10},"#
@@ -32,12 +32,12 @@ struct YabHistoryFileTests {
         #expect(found.map(\.visitCount) == [3, 1], "an entry without a count was visited once")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2108"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2108"))
     func aFileThatIsNoListGivesNothing() {
         #expect(pages("").isEmpty && pages("{}").isEmpty && pages(#"{"url":"https://example.com/"}"#).isEmpty && pages("[").isEmpty)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2108"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2108"))
     func theFileItIsWrittenToIsTheOneTheEngineReads() {
         #expect(WholeHistoryImport.createPages == """
             CREATE TABLE \(WholeHistoryImport.table) (url TEXT, title TEXT, visit_count INTEGER, typed_count INTEGER, last_visit_time INTEGER)

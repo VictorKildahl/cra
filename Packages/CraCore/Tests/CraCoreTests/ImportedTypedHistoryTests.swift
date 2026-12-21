@@ -12,7 +12,7 @@ struct ImportedTypedHistoryTests {
         ImportedTypedHistory.Row(url: url, title: title, typedCount: typed, visitCount: visits, lastVisit: date ?? day)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/809"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/809"))
     func theHomepageTypedInDiaLeadsAfterTheImport() {
         // barad1tos's repro: three video tabs open, the homepage typed 12 times in Dia, nothing typed in Cra.
         let rows = [row("https://www.youtube.com/", typed: 12, visits: 40, title: "YouTube"),
@@ -25,7 +25,7 @@ struct ImportedTypedHistoryTests {
         #expect(TypedCompletion.lead(for: "youtube", pages: []) == nil, "without the import nothing typed leads")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/809"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/809"))
     func theEntriesAreOnTheProfileTheSpacesLandedOn() {
         let work = UUID()
         let entry = ImportedTypedHistory.merging([row("https://example.com/", typed: 3)], into: [:], profile: work).first
@@ -34,7 +34,7 @@ struct ImportedTypedHistoryTests {
         #expect(entry.map { CommandBarProfileScope.suggests($0, on: nil) } == false, "Default's bar doesn't suggest Work's typing")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/809"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/809"))
     func importingTwiceChangesNothingAndCraKeepsItsOwnCounts() {
         var history: [String: HistoryEntry] = [:]
         let rows = [row("https://example.com/", typed: 5, visits: 9, title: "Example", at: day)]
@@ -53,14 +53,14 @@ struct ImportedTypedHistoryTests {
                 "on another profile the entry gains that profile and keeps Cra's counts")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/809"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/809"))
     func onlyTypedWebPagesComeOver() {
         let rows = [row("https://example.com/a", typed: 0, visits: 50), row("chrome://settings/", typed: 4),
                     row("file:///Users/me/notes.html", typed: 2), row("http://example.org/", typed: 1)]
         #expect(ImportedTypedHistory.merging(rows, into: [:], profile: nil).map(\.url) == ["http://example.org/"])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/809"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/809"))
     func aBareHostAndItsSlashAddUp() {
         let rows = [row("https://example.com", typed: 2, title: "Bare"), row("https://example.com/", typed: 3, at: day.addingTimeInterval(60))]
         let entries = ImportedTypedHistory.merging(rows, into: [:], profile: nil)
@@ -68,7 +68,7 @@ struct ImportedTypedHistoryTests {
         #expect(entries[0].lastVisit == day.addingTimeInterval(60) && entries[0].title == "Bare")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/809"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/809"))
     func atMostTheLimitAndTheMostTypedFirst() {
         let rows = (0..<(ImportedTypedHistory.limit + 5)).map { row("https://site\($0).example/", typed: $0 + 1) }
         let entries = ImportedTypedHistory.merging(rows, into: [:], profile: nil)
@@ -107,7 +107,7 @@ struct ImportedTypedHistoryTests {
         return rows
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1341"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1341"))
     func zenAndFirefoxBringWhatWasTypedInTheirAddressBar() {
         // 1 November 2026 in Firefox's microseconds since 1970.
         let visited: Int64 = 1_793_491_200 * 1_000_000
@@ -133,7 +133,7 @@ struct ImportedTypedHistoryTests {
         #expect(TypedCompletion.lead(for: "youtube", pages: pages)?.completion == "youtube.com", "⌘T completes the site's name as Zen did")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/809"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/809"))
     func chromiumTimeIsMicrosecondsSince1601() {
         // 13 300 000 000 000 000 µs after 1601 is 2022-06-18 12:26:40 UTC.
         #expect(ImportedTypedHistory.chromiumDate(13_300_000_000_000_000) == Date(timeIntervalSince1970: 1_655_526_400))

@@ -3,7 +3,7 @@ import Testing
 @testable import CraCore
 
 @Suite struct RenamedTabTitleTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1560"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1560"))
     func aRenamedPinnedTabShowsThePageOnlyWhenAskedAndAway() {
         #expect(RenamedTabTitle.showsPage(enabled: true, renamed: true, pinned: true, navigatedAway: true))
         #expect(!RenamedTabTitle.showsPage(enabled: false, renamed: true, pinned: true, navigatedAway: true), "off, as in Arc: it keeps its name")
@@ -12,7 +12,7 @@ import Testing
         #expect(!RenamedTabTitle.showsPage(enabled: true, renamed: false, pinned: true, navigatedAway: true), "no name: the page's title anyway")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1560"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1560"))
     func thePageTitleLeavesTheNameOut() {
         var item = SidebarItem.tab("https://github.com/orgs/acme/projects/1", title: "Board view", parent: nil)
         item.title = "Main repo"
@@ -21,7 +21,7 @@ import Testing
         #expect(item.title == "Main repo", "reading the page's title doesn't rename the tab")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1560"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1560"))
     func theSettingIsOffUnlessChosenAndKept() throws {
         #expect(AppSettings().renamedPinnedTabsShowPage == false, "Arc keeps a renamed pinned tab's name")
         let old = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))

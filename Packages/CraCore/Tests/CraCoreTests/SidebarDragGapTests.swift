@@ -494,7 +494,7 @@ struct SidebarDragGapTests {
     /// between the two cards opens a gap between them (before the second folder) and keeps the gap there while the
     /// pointer moves across it, even where the second folder's row sat at rest. On either card's pad the drop still
     /// goes into that card.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2051"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2051"))
     func aTabDraggedUpBetweenTwoOpenCardsOpensAndKeepsTheGapBetweenThem() {
         let second = UUID(), s1 = UUID()
         // Group (open: g1, g2), Second (open: s1), B (dragged up)
@@ -563,7 +563,7 @@ struct SidebarDragGapTests {
     /// two open cards removes `SidebarFolderCards.between` (5 pt) under the first card when the gap opens there, pulling
     /// the second card up by 5 pt. A pointer left in the lower part of that 6 pt space must stay between the cards and
     /// not immediately snap into the second card on the next tick.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2051"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2051"))
     func aTabDraggedDownBetweenTwoOpenCardsDoesNotSnapIntoTheLowerCard() {
         let second = UUID(), s1 = UUID()
         // A (dragged down), Group (open: g1), Second (open: s1)
@@ -630,7 +630,7 @@ struct SidebarDragGapTests {
 
     /// Dropping between nested open cards, empty open cards, across the Pinned/Today divider, and with non-adjacent cards
     /// (a loose tab or closed folder between them).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2051"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2051"))
     func betweenCardsRespectsNestingEmptyFoldersDividersAndNonAdjacentCards() {
         let outer = UUID(), innerA = UUID(), innerB = UUID(), ia = UUID(), ib = UUID(), second = UUID(), s1 = UUID()
         func cardFrame(_ card: SidebarFolderCards.Card, _ frames: [CGRect]) -> CGRect {

@@ -18,7 +18,7 @@ struct DownloadsFolderFeedTests {
 
     /// Any kind of file and folders show; a dotted name and Chrome's unfinished download don't, Firefox's and Safari's
     /// unfinished ones do.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1747"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1747"))
     func whichNamesShow() {
         for name in ["report.pdf", "notes.txt", "Photos", "archive.tar.gz", "movie.part", "page.download", "no extension"] {
             #expect(DownloadsFolderFeed.listable(name: name), "\(name) shows")
@@ -30,7 +30,7 @@ struct DownloadsFolderFeedTests {
 
     /// The newest by the date a file last changed, newest first, however many the folder holds; hidden ones and left-out
     /// names take no place, so they never push out one that shows.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1747"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1747"))
     func keepsTheNewest() {
         var newest = DownloadsFolderFeed.Newest(hidden: [folder + "/hidden by me.pdf"], limit: 3)
         for f in [file("a week old.zip", minutesAgo: 7 * 24 * 60), file("old.txt", minutesAgo: 90), file("new.txt", minutesAgo: 1),
@@ -43,7 +43,7 @@ struct DownloadsFolderFeedTests {
     }
 
     /// With no limit on age: a month-old file still shows when it is among the newest, as Cra's own downloads do.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1747"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1747"))
     func oldFilesStillShow() {
         var newest = DownloadsFolderFeed.Newest()
         newest.add(file("from last month.pdf", minutesAgo: 30 * 24 * 60))
@@ -52,7 +52,7 @@ struct DownloadsFolderFeedTests {
 
     /// Rows come newest last, as the list reads, each with the same id every time the folder is read again, and not a
     /// screenshot row's id for the same file.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1747"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1747"))
     func rowsNewestLastWithStableIDs() {
         let files = [file("new.txt", minutesAgo: 1), file("old.txt", minutesAgo: 90)]
         let rows = DownloadsFolderFeed.entries(files)
@@ -62,7 +62,7 @@ struct DownloadsFolderFeedTests {
     }
 
     /// In the hover list they take their place among the downloads by date, and the newest four of all show.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1747"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1747"))
     func joinTheHoverListByDate() {
         let downloads = [entry("downloaded.zip", minutesAgo: 20)]
         let folderRows = DownloadsFolderFeed.entries([file("ancient.txt", minutesAgo: 600), file("saved by Mail.pdf", minutesAgo: 30),
@@ -73,7 +73,7 @@ struct DownloadsFolderFeedTests {
 
     /// A file is one row: one Cra downloaded (also in an incognito window, whose row isn't listed in a normal one), one a
     /// download running now is writing, and a screenshot saved in Downloads aren't listed again from the folder.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1747"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1747"))
     func aFileIsListedOnce() {
         let mine = entry("mine.zip", minutesAgo: 9)
         let secret = entry("secret.pdf", minutesAgo: 8, incognito: true)
@@ -89,7 +89,7 @@ struct DownloadsFolderFeedTests {
 
     /// An incognito window lists only its own downloads, none of the folder's (#899); and a file deleted since it was read
     /// leaves the list.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1747"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1747"))
     func incognitoAndDeletedFiles() {
         let folderRows = DownloadsFolderFeed.entries([file("a.txt", minutesAgo: 2), file("gone.txt", minutesAgo: 1)])
         #expect(DownloadList.tray(entries: [], live: [], folder: folderRows, limit: 4, incognito: true) { _ in true }.isEmpty)
@@ -99,7 +99,7 @@ struct DownloadsFolderFeedTests {
     /// Hide from Cra on one of Cra's downloads also hides its file in Downloads, which would come back as the folder's row:
     /// for good for a normal download, only until Cra quits for an incognito one, whose path is never written down (#899).
     /// One saved elsewhere, or in a folder inside Downloads, isn't the folder's row, so only its download row goes.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1747"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1747"))
     func hidingADownloadHidesItsFile() {
         #expect(DownloadsFolderFeed.hiding(entry("mine.zip", minutesAgo: 1), downloadsFolder: folder) == .path)
         #expect(DownloadsFolderFeed.hiding(entry("secret.pdf", minutesAgo: 1, incognito: true), downloadsFolder: folder + "/") == .pathThisRun)
@@ -112,7 +112,7 @@ struct DownloadsFolderFeedTests {
     }
 
     /// Library ▸ Downloads keeps to Cra's own downloads, as Arc's Downloads page does: it takes no folder rows at all.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1747"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1747"))
     func notOnTheDownloadsPage() {
         let downloads = [entry("downloaded.zip", minutesAgo: 20)]
         #expect(DownloadList.library(entries: downloads, live: [], query: "") { _ in true }.map(\.name) == ["downloaded.zip"])

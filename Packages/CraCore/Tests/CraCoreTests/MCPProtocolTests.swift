@@ -287,7 +287,7 @@ struct MCPProtocolTests {
         #expect(annotations["readOnlyHint"] == true && annotations["destructiveHint"] == false)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/459")) func fullServerReplySaysWhy() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/459")) func fullServerReplySaysWhy() throws {
         let reply = MCPProtocol.fullReply(to: Data(#"{"jsonrpc":"2.0","id":"init-1","method":"initialize","params":{}}"#.utf8))
         let object = try #require(try JSONSerialization.jsonObject(with: reply) as? [String: Any])
         #expect(object["id"] as? String == "init-1")
@@ -801,7 +801,7 @@ struct MCPProtocolTests {
         #expect(snapshotQueryDesc.contains("name") && snapshotQueryDesc.contains("role"))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2133")) func foldersCanBeRenamedAndDeleted() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2133")) func foldersCanBeRenamedAndDeleted() throws {
         let names = Set(MCPProtocol.tools.compactMap { $0["name"] as? String })
         #expect(names.isSuperset(of: ["folder_create", "folder_rename", "folder_delete"]))
         #expect(!MCPProtocol.readTools.contains("folder_rename") && !MCPProtocol.readTools.contains("folder_delete"))

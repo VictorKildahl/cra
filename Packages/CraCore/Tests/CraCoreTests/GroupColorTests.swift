@@ -340,7 +340,7 @@ struct GroupColorTests {
     /// Chromium's 9 colors as Dia's 8, for the groups extensions make: grey is neutral, yellow amber, pink rose, and
     /// cyan, which has no swatch, blue. `Chromium` is `tab_groups::TabGroupColorId`, so its raw values are the
     /// engine's.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2096"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2096"))
     func chromiumsNineColorsMapOntoDiasEight() {
         let mapped = GroupColor.Chromium.allCases.map { ($0.rawValue, GroupColor($0)) }
         #expect(mapped.map(\.0) == Array(0...8))

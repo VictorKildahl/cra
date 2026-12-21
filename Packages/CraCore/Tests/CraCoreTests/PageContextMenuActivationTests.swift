@@ -5,7 +5,7 @@ struct PageContextMenuActivationTests {
     /// Right-clicking a Little Window on another monitor while the main window is key left the main window's tab
     /// active in Chrome's shared TabStripModel, so Reload (`IDC_RELOAD`) reloaded the main window instead (#1979).
     /// A right-click on any visible page activates that page first, whether Cra was already active or behind another app.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1979"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1979"))
     func rightClickOnPageActivatesItBeforeContextMenu() {
         #expect(PageContextMenuActivation.isContextMenuPress(button: .right, controlHeld: false))
         #expect(PageContextMenuActivation.isContextMenuPress(button: .right, controlHeld: true))
@@ -21,7 +21,7 @@ struct PageContextMenuActivationTests {
 
     /// Control-left-click opens the context menu on macOS and in Chromium, so it activates the page inside Cra; from
     /// behind another app `PageFirstClick` absorbs the activating left-click (#947), so it must not activate early.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1979"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1979"))
     func controlClickActivatesPageInsideCraOnly() {
         #expect(PageContextMenuActivation.isContextMenuPress(button: .left, controlHeld: true))
         #expect(PageContextMenuActivation.activatesPage(button: .left, controlHeld: true,
@@ -36,7 +36,7 @@ struct PageContextMenuActivationTests {
 
     /// Plain left-clicks, other mouse buttons, clicks outside the page (toolbar, sidebar, docked DevTools) and
     /// non-keyable windows (parked Peeks) are left alone.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1979"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1979"))
     func nonContextMenuAndNonPagePressesDoNotActivate() {
         #expect(!PageContextMenuActivation.isContextMenuPress(button: .left, controlHeld: false))
         #expect(!PageContextMenuActivation.isContextMenuPress(button: .other, controlHeld: false))

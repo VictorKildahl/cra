@@ -8,7 +8,7 @@ import Testing
 struct ShippedThemesTests {
     /// A new space starts on one of Arc's Brand colours, alone on the pad, on Auto (#170: Edit
     /// Space no longer starts every theme with two colours). Index 3 is the CloudDev red.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/170"), arguments: 0..<9)
+    @Test(.bug("https://github.com/crabrowser/cra/issues/170"), arguments: 0..<9)
     func newSpaceStartsOnOneBrandColour(index: Int) {
         let theme = SpaceColorPresets.newSpaceTheme(index: index)
         #expect(theme.key == [SpaceColorPresets.brand[index]])
@@ -19,7 +19,7 @@ struct ShippedThemesTests {
 
     /// One colour picked in Light is saved as a solid theme, the same shape an Arc `single`
     /// (`blendedSingleColor`) import has: the colour twice, flat, as its own accent (#170).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/170"),
+    @Test(.bug("https://github.com/crabrowser/cra/issues/170"),
           arguments: SpaceColorPresets.pages.flatMap(\.swatches).filter { $0.count == 1 })
     func oneColourIsSavedLikeAnArcSingleImport(swatch: [String]) {
         let hex = swatch[0]
@@ -35,7 +35,7 @@ struct ShippedThemesTests {
     /// (#152). For the reporter's CloudDev space (#F25E6B) they land within 4/255 of the token
     /// table Arc stores for it (fill 55,0,10, title 244,217,222, profile pill 241,204,211), which
     /// ThemeTonesTests checks from Arc's own shadedDark; here it comes from the theme alone.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/152"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/152"))
     func cloudDevTipTakesArcsTones() {
         let cloudDev = SpaceColorPresets.newSpaceTheme(index: 3).resolved(systemDark: false)
         let tones = TooltipTones(theme: cloudDev)
@@ -52,7 +52,7 @@ struct ShippedThemesTests {
 
     /// Settings ▸ Tabs ▸ "Pages fill the window edge to edge" is off unless chosen, also in a
     /// settings.json from before it existed, and survives a save (#24).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/24"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/24"))
     func edgeToEdgeIsOffUnlessChosen() throws {
         #expect(!AppSettings().edgeToEdgeContent)
         let decode = { (json: String) in try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8)) }

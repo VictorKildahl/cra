@@ -10,7 +10,7 @@ import Testing
               viewport: viewport, viewSize: view, loading: loading)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/848"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/848"))
     func aPageInSightThatDoesntDrawIsStuck() {
         #expect(LittlePageHealth.judge(look()) == .drawing)
         #expect(LittlePageHealth.judge(look(visibility: "hidden", frameRate: 0)) == .stuck(["it says hidden", "no frames"]))

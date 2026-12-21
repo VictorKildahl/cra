@@ -2,7 +2,7 @@ import CraCore
 import Testing
 
 struct TypedURLTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1191"), arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1191"), arguments: [
         ("example.com:8443", "https://example.com:8443"),
         ("localtest.me:8765/path", "https://localtest.me:8765/path"),
         ("router.local:8080", "https://router.local:8080"),
@@ -20,14 +20,14 @@ struct TypedURLTests {
         #expect(TypedURL.fromInput(input) == url)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1191"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1191"))
     func dottedHostsWithPortsReachTypedDestinations() {
         #expect(TypedURL.pinnedDestination("example.com:8443/admin") == "https://example.com:8443/admin")
         #expect(TypedURL.navigation(typed: "router.local:8080", rowURL: nil, rowIsForTyped: false) == "https://router.local:8080")
         #expect(MobileSuggestions.destination(forTyped: "example.com:8443", engine: .google) == "https://example.com:8443")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1191"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1191"))
     func dottedHostsWithPortsAndQueriesReachTypedDestinations() {
         for input in ["example.com:8443?q=1", "example.com:8443#frag", "router.local:8080?a=b#c"] {
             #expect(TypedURL.looksLikeURL(input))
@@ -41,7 +41,7 @@ struct TypedURLTests {
         #expect(TypedURL.fromInput("mailto:a@b.c") == "mailto:a@b.c")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/900"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/900"))
     func homePathsExpandAndOtherTextKeepsItsRule() {
         #expect(TypedURL.fromInput("~/Desktop/a b.html", home: "/Users/me") == "file:///Users/me/Desktop/a%20b.html")
         #expect(TypedURL.fromInput("~", home: "/Users/me") == "file:///Users/me")
@@ -53,7 +53,7 @@ struct TypedURLTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/900"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/900"))
     func filePathsAreAddresses() {
         for input in ["/Users/me/notes/README.html", "/Users/me/My Notes/a b.html", "~/Desktop/a.html", "~", "/", "/r/swift"] {
             #expect(TypedURL.looksLikeURL(input))
@@ -90,7 +90,7 @@ struct TypedURLTests {
         #expect(TypedURL.pinnedDestination(input) == url)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/512"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/512"))
     func textTypedPastAGoToRowIsSearchedUnlessItIsAnAddress() {
         // Still the row's text: the row's address.
         #expect(TypedURL.navigation(typed: "example.com", rowURL: "https://example.com/", rowIsForTyped: true) == "https://example.com/")
@@ -100,7 +100,7 @@ struct TypedURLTests {
         #expect(TypedURL.navigation(typed: "example.com/shop", rowURL: "https://example.com/", rowIsForTyped: false) == "https://example.com/shop")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/545"), arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/issues/545"), arguments: [
         ("chapter-2.16", false),
         ("3.14", false),
         ("v2.5", false),
@@ -123,7 +123,7 @@ struct TypedURLTests {
         #expect(TypedURL.fromInput("mailto:a@example.com") == "mailto:a@example.com")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1248"), arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1248"), arguments: [
         ("localhosting.com", "https://localhosting.com"),
         ("localhosting.com:3000", "https://localhosting.com:3000"),
         ("localhost.evil.example/login", "https://localhost.evil.example/login"),
@@ -142,7 +142,7 @@ struct TypedURLTests {
         #expect(TypedURL.fromInput(input) == url)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1248"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1248"))
     func localhostPrefixesReachTypedDestinations() {
         for input in ["localhost@evil.example", "localhost:3000@evil.example", "localhostfoo", "user@example.com"] {
             #expect(!TypedURL.looksLikeURL(input))

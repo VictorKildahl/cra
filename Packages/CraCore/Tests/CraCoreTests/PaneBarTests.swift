@@ -5,7 +5,7 @@ import Testing
 struct PaneBarTests {
     /// giladgd's recording looked like Arc's pane bars were about 34 pt; measured in Arc 1.177 itself they are 32,
     /// the same as the bar over a page shown alone, and the developer bar stays taller.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1829"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1829"))
     func eachPaneBarIsArcs32Points() {
         #expect(PaneBar.height == 32)
         #expect(PaneBar.developerHeight == 40)

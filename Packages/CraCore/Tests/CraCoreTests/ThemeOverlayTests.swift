@@ -5,7 +5,7 @@ import Testing
 /// Arc's grain dial has a texture as well as an amount: a click on its centre goes fine grain → sand → denim, and Arc
 /// saves it as the theme's `modifiers.overlay` beside `noiseFactor`. Cra had the grain only (GitHub #1293).
 struct ThemeOverlayTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1293"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1293"))
     func theDialsCentreGoesThroughArcsThreeTextures() {
         #expect(ThemeOverlay.grain.next == .sand)
         #expect(ThemeOverlay.sand.next == .denim)
@@ -17,7 +17,7 @@ struct ThemeOverlayTests {
 
     /// A theme saved before has no overlay and reads as grain; grain is saved as nothing, so every existing file
     /// reads and saves as it did (CLAUDE.md rule 4), and only a sand, denim or tweed theme carries the key.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1293"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1293"))
     func grainIsWhatAThemeWithoutOneHasAndIsntWritten() throws {
         let old = try JSONDecoder().decode(SpaceTheme.self, from: Data(##"{"colors":["#111111","#222222"],"intensity":0.5,"noise":0.3,"appearance":"dark"}"##.utf8))
         #expect(old.texture == .grain)
@@ -35,7 +35,7 @@ struct ThemeOverlayTests {
     }
 
     /// An Arc import keeps the space's texture, on a one-colour theme, a gradient and both halves of an Auto one.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1293"), arguments: ["grain", "sand", "denim", "tweed"])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1293"), arguments: ["grain", "sand", "denim", "tweed"])
     func anArcImportKeepsItsTexture(overlay: String) throws {
         let mods: [String: Any] = ["noiseFactor": 0.4, "intensityFactor": 1, "overlay": overlay]
         let solid: [String: Any] = ["blendedSingleColor": ["_0": ["color": ["red": 0.2, "green": 0.4, "blue": 0.7, "alpha": 1], "modifiers": mods]]]
@@ -52,7 +52,7 @@ struct ThemeOverlayTests {
     }
 
     /// A grain layer under one 8-bit step changes no pixel but still costs a full-window blend every frame (#1068).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1068"))
     func grainUnderOneStepIsntDrawn() {
         #expect(!ThemeOverlay.isVisible(opacity: 0))
         #expect(!ThemeOverlay.isVisible(opacity: 0.5 / 255))

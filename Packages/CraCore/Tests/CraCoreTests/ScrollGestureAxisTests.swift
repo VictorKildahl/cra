@@ -7,7 +7,7 @@ import Testing
 struct ScrollGestureAxisTests {
     typealias A = ScrollGestureAxis
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1022"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1022"))
     func aSidewaysGestureGoesOnWholeMomentumIncluded() {
         var axis = A()
         let gesture: [(A.Phase, A.Phase, Double, Double)] = [
@@ -18,7 +18,7 @@ struct ScrollGestureAxisTests {
         #expect(routes.dropFirst() .allSatisfy { $0 == .up }, "every event after the first that moves goes to the row")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1022"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1022"))
     func aDownwardGestureStaysWithTheList() {
         var axis = A()
         let routes = [(A.Phase.began, 0.0, 5.0), (.changed, 3, 1), (.changed, 0, 6), (.ended, 0, 0)]
@@ -29,7 +29,7 @@ struct ScrollGestureAxisTests {
     }
 
     /// A mouse wheel has no gesture: each event goes by itself (Shift turns it sideways).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1022"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1022"))
     func aMouseWheelGoesEventByEvent() {
         var axis = A()
         #expect(axis.route(phase: .none, momentum: .none, dx: -10, dy: 0) == .up)

@@ -4,7 +4,7 @@ import Testing
 /// Arc 1.178.2 (#2244, checked live 21 Dec 2026): a double-click on an empty spot of an easel starts a text box there,
 /// picked and ready to type ("Start typing to enter text"), with the Pointer tool still on. Cra did nothing.
 struct EaselDoubleClickTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2244"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2244"))
     func aDoubleClickOnEmptyCanvasStartsText() {
         #expect(Easel.startsText(clickCount: 2, tool: .pointer, onItem: false, extending: false))
         #expect(!Easel.startsText(clickCount: 1, tool: .pointer, onItem: false, extending: false), "one click starts a selection box")
@@ -15,7 +15,7 @@ struct EaselDoubleClickTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2244"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2244"))
     func theBoxStartsWhereTheTextToolPutsOne() {
         // Arc: the box's left edge at the point, the box centred on it from top to bottom; the Text tool's click too.
         let box = Easel.newText(at: .init(300, 400))

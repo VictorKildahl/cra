@@ -8,7 +8,7 @@ import Testing
     let note = Easel.Item(kind: .text("text", size: 18), frame: .init(x: 100, y: 100, width: 240, height: 27))
     let shape = Easel.Item(kind: .rectangle, frame: .init(x: 400, y: 100, width: 120, height: 200))
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2247"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2247"))
     func everyItemShowsTheHandWithThePointerTool() {
         let easel = Easel(items: [note, shape])
         #expect(easel.handAreas(tool: .pointer) == [note.frame, shape.frame])
@@ -18,7 +18,7 @@ import Testing
         #expect(Easel().handAreas(tool: .pointer).isEmpty)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2247"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2247"))
     func aTextBoxIsOutlinedRoundItsTextNotItsBox() {
         let tight = Easel.hoverOutline(of: note, longestLine: 30, visibleHeight: 27, picked: [], editing: nil, tool: .pointer)
         #expect(tight == .init(x: 100, y: 100, width: 30 + Easel.textPadding, height: 27), "as wide as the text and its padding")
@@ -28,7 +28,7 @@ import Testing
         #expect(Easel.hoverOutline(of: note, longestLine: 0, visibleHeight: 0, picked: [], editing: nil, tool: .pointer) == note.frame)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2247"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2247"))
     func onlyAnUnpickedTextBoxUnderThePointerToolIsOutlined() {
         #expect(Easel.hoverOutline(of: note, longestLine: 30, visibleHeight: 27, picked: [note.id], editing: nil, tool: .pointer) == nil,
                 "picked, it has its own outline round the whole box")
@@ -41,7 +41,7 @@ import Testing
         #expect(Easel.hoverOutline(of: nil, longestLine: 30, visibleHeight: 27, picked: [], editing: nil, tool: .pointer) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2247"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2247"))
     func emptyLinesBelowTheTextAreLeftOut() {
         // Arc 1.178.2: a text box with three empty lines under its last word is outlined down to that word only.
         #expect(Easel.visibleText("text box\ntext box\n\n\n") == "text box\ntext box")

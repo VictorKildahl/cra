@@ -5,7 +5,7 @@ import Testing
 struct MobilePrivacyCoverTests {
     /// A private page, an incognito search or a tab row holding a private tab is covered as the app leaves the front;
     /// a normal page with nothing private on screen is not, so its card in the switcher still shows it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1190"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1190"))
     func anythingPrivateOnScreenIsCoveredInTheAppSwitcher() {
         #expect(MobilePrivacyCover.covers(pageIsIncognito: true, searchIsIncognito: false, rowShowsIncognito: false))
         #expect(MobilePrivacyCover.covers(pageIsIncognito: false, searchIsIncognito: true, rowShowsIncognito: false),

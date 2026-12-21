@@ -7,7 +7,7 @@ struct OpaqueThemeLightTests {
         [hex.0, hex.1, hex.2].map { Int((OpaqueThemeLight.channel($0 / 255, intensity: intensity) * 255).rounded()) }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1401"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1401"))
     func theColourlessThemeReadsAsArcs() {
         // The colourless theme's stops (#CDCDFC → #FFE5E5 at 0.5). Arc 1.177.0 at the top of the sidebar: 219 219 242,
         // near the first stop; Cra pulled 30 % toward white and drew 220 220 253, 9 bluer.
@@ -18,7 +18,7 @@ struct OpaqueThemeLightTests {
         #expect(bottom == [246, 231, 231], "\(bottom)")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1401"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1401"))
     func theGreysShareIsTheInactiveLiftOverItsRise() {
         #expect(abs(OpaqueThemeLight.weight(intensity: 0.5) - 0.4) < 0.001)
         // Faint themes are mostly grey, full ones mostly colour; the share only falls as intensity rises.

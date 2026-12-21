@@ -100,7 +100,7 @@ import CraCore
             pointer: CGPoint(x: 0.13, y: 0.1), expected: nil),
     ]
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"), arguments: rows)
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1771"), arguments: rows)
     func aLinkInAFrameIsFoundWhereTheFrameShowsIt(_ row: Row) throws {
         try Self.check(PeekLayout.sourceScript(pointer: row.pointer), on: row.build, answers: row.expected, row.name)
     }
@@ -132,7 +132,7 @@ import CraCore
 
     /// As the Peek closes it asks for the same link again: a link in a frame is measured where the frame shows it, and a
     /// link the page drew again is looked for in the frame too, so the card closes back into it, not into the whole area.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"), arguments: againRows)
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1771"), arguments: againRows)
     func aFramesLinkIsMeasuredAgainWhereTheFrameShowsIt(_ row: AgainRow) throws {
         try Self.check(PeekLayout.sourceAgainScript(near: row.near), on: row.build, answers: row.expected, row.name)
     }

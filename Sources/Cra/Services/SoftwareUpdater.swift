@@ -174,7 +174,7 @@ extension SoftwareUpdater {
     /// What's new on the "Cra updated!" card, tagged so the site can count visits from it.
     static let releaseNotesURL = UpdatedCardRow.whatsNew.url
 
-    static let downloadURL = "https://github.com/VictorKildahl/cra/releases/latest"
+    static let downloadURL = "https://github.com/crabrowser/cra/releases/latest"
 
     private enum Keys {
         static let pendingBuild = "updateSummaryPendingBuild"

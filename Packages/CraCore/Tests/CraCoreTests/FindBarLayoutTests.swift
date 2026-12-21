@@ -4,7 +4,7 @@ import Testing
 
 struct FindBarLayoutTests {
     /// giladgd's pictures of Arc's bar: 300 × 32 pt, the ✕'s square as far from the top and bottom as from the edge.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1812"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1812"))
     func theBarIsArcs32PointsWithEvenPadding() {
         #expect(FindBarLayout.size == CGSize(width: 300, height: 32))
         let close = FindBarLayout.buttonFrames(in: FindBarLayout.size, arrows: false).close
@@ -16,7 +16,7 @@ struct FindBarLayoutTests {
 
     /// Arc shows the arrows only once its words are found, "NOT FOUND" in their place when they aren't, nothing for
     /// an empty field. Cra showed ▲ ▼ chevrons whatever was typed.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1812"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1812"))
     func theArrowsShowOnlyWithMatches() {
         #expect(FindBarLayout.trailing(query: "", matches: nil, active: 0) == .nothing)
         #expect(FindBarLayout.trailing(query: "", matches: 3, active: 1) == .nothing)
@@ -30,7 +30,7 @@ struct FindBarLayoutTests {
     }
 
     /// Arc's ↑ ↓ keys step through the matches as its arrows do; the caret stays put. Cra's moved the caret.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1812"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1812"))
     func upAndDownKeysStepThroughTheMatches() {
         #expect(FindBarLayout.step(for: .up) == false)
         #expect(FindBarLayout.step(for: .down) == true)
@@ -39,7 +39,7 @@ struct FindBarLayoutTests {
 
     /// Measured: ↑ centred at 226, ↓ at 252 and the ✕ at 283.5 in Arc's 300 pt bar; "1/27" ends 8 pt before ↑'s square
     /// and "NOT FOUND" about 8 pt before the ✕'s.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1812"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1812"))
     func theArrowsSitAGapBeforeTheClose() {
         let f = FindBarLayout.buttonFrames(in: FindBarLayout.size, arrows: true)
         #expect(f.down?.midX == 252 && f.up?.midX == 226 && f.close.midX == 284)
@@ -50,7 +50,7 @@ struct FindBarLayoutTests {
         #expect(FindBarLayout.textTrailingEdge(in: FindBarLayout.size, arrows: false) == 263)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1812")) func theArrowsAreArcsShortThickOnes() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1812")) func theArrowsAreArcsShortThickOnes() {
         // Arc's ↑ ↓ in giladgd's picture (1 px a point): 11 pt tip to tail, a head 10 pt across and 5 pt deep, a line about
         // 1.75 pt; SF Symbols' arrow Cra drew was 13 × 9 and a hairline.
         typealias A = FindBarLayout.Arrow
