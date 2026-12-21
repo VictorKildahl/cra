@@ -16,6 +16,12 @@ struct MCPOpenInViewTests {
         #expect(MCPOpenInView.open(windowless: true, select: false, clean: true, showsWork: true) == .init(windowless: true, select: false))
     }
 
+    @Test func redirectedFromWindowlessTracksSettingOverride() {
+        #expect(MCPOpenInView.redirectedFromWindowless(askedWindowless: true, opened: .init(windowless: false, select: true)))
+        #expect(!MCPOpenInView.redirectedFromWindowless(askedWindowless: false, opened: .init(windowless: false, select: true)))
+        #expect(!MCPOpenInView.redirectedFromWindowless(askedWindowless: true, opened: .init(windowless: true, select: false)))
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1557"))
     func anMcpJsonFromBeforeTheSwitchKeepsAgentsOutOfSight() throws {
         let old = try JSONDecoder().decode(MCPSettings.self, from: Data(#"{"pageGlow": true}"#.utf8))

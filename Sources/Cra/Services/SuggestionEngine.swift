@@ -271,9 +271,10 @@ final class SuggestionEngine {
         var result = SuggestionResult(query: query)
         let tabs = store.visibleTabs(in: spaceID).filter { $0.id != currentTabID && $0.tab != nil }
         let byID = Dictionary(tabs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let scoreQuery = CommandBarScore.Query(q)
         let ranked = TabSearchScope.rank(tabs.map { tab in
-            TabSearchScope.Candidate(id: tab.id, score: q.isEmpty ? 0 : textScore(q, title: tab.displayTitle, url: tab.tab?.url ?? ""),
-                                     lastActive: tab.tab?.timeLastActiveAt)
+            let score = q.isEmpty ? 0 : Self.score(scoreQuery, Self.searchable(title: tab.displayTitle, url: tab.tab?.url ?? ""))
+            return TabSearchScope.Candidate(id: tab.id, score: score, lastActive: tab.tab?.timeLastActiveAt)
         }, typed: !q.isEmpty)
         result.items = ranked.prefix(Self.maxRows).compactMap { byID[$0] }.map { tab in
             Suggestion(id: "tab:\(tab.id)", kind: .switchToTab(tab.id), title: tab.displayTitle, subtitle: Self.humanURL(tab.tab?.url ?? ""),
@@ -720,16 +721,19 @@ final class SuggestionEngine {
         if let enginesRead { return enginesRead }
         let space = store.focusedSpaceID
         let profile = store.profilePath(space: space)
-        let keywords: [ChromiumSearchEngine]
+        let rows: [ChromiumSearchEngine]
         if inBarSession {
-            keywords = SearchEngines.shared.cachedKeywords(profilePath: profile) { [weak self] in
+            rows = SearchEngines.shared.cachedKeywords(profilePath: profile) { [weak self] in
                 guard let self else { return }
                 self.enginesRead = nil
                 self.onEnginesRefresh?()
             }
         } else {
-            keywords = SearchEngines.shared.keywords(profilePath: profile)
+            rows = SearchEngines.shared.keywords(profilePath: profile)
         }
+        // Settings ▸ Profiles' engines are in every profile, and take Tab as the profile's own keywords do; so do Cra's own
+        // engines (Kagi, Ecosia…) where the profile's list lacks them, as its Search engine menu offers them.
+        let keywords = ChromiumSearchEngine.withCrasOwnKeywords(CustomSearchEngine.joined(rows, store.settings.customSearchEngines))
         // A profile that never picked how keyword shortcuts start takes Arc's Tab alone as the bar opens (#944).
         _ = SearchEngines.shared.spaceTriggers(profilePath: profile)
         let fallback = SearchEngines.shared.defaultEngine(profilePath: profile, legacy: store.settings.searchEngine)
@@ -1143,11 +1147,6 @@ final class SuggestionEngine {
     }
 
     // MARK: Scoring
-
-    /// 0...100 from how well the query matches a title and a URL.
-    func textScore(_ q: String, title: String, url: String) -> Double {
-        Self.score(CommandBarScore.Query(q), Self.searchable(title: title, url: url))
-    }
 
     /// Keys for many rows, in order, built in parallel chunks.
     nonisolated static func searchables(_ rows: [(title: String, url: String)]) -> [Searchable] {

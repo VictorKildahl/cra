@@ -121,10 +121,12 @@ extension MainWindowController {
         let editors = window.childWindows?.compactMap { $0 as? StyleEditorPanel }.filter(\.isVisible) ?? []
         // An overlay drawn in the window (#1927) has no window to order. The agent's glow and cursor mark the page, so
         // the hidden sidebar slid out over the page stays above them, as in Arc and Dia (#1719: the glow drew over it).
-        let wanted = panels.compactMap { $0 }.filter { ($0 as? InWindowPanel)?.hosted != true } + peeks.flatMap(\.peekWindows)
+        var wanted = panels.compactMap { $0 }.filter { ($0 as? InWindowPanel)?.hosted != true } + peeks.flatMap(\.peekWindows)
             + AgentGlow.panels(over: window) + AgentCursor.panels(over: window)
             + (floatingSidebar?.attachedPanels ?? []) + editors
             + AgentPill.panels(over: window) + ChromiumDialogs.dialogs(over: window) + PermissionPopover.panels(over: window) + bar
+        // The launch shimmer (#2207) goes over the whole window, pages that come in under it too.
+        wanted += LaunchShimmerPanel.panels(over: window) as [NSWindow]
         // Already the last children, in order, and showing: re-adding each one rebuilt the
         // window's ordering group, a window server round trip, on every tab switch.
         let children = window.childWindows ?? []
@@ -872,6 +874,18 @@ extension MainWindowController {
             return "\(url) \(row.drawsFaded ? 1 : 0)"
         }.sorted().joined(separator: " | ")
         return "faded rows \(label): \(shown)"
+    }
+
+    /// `cra://debug?fadedFolders=<label>`: each shown folder by its name, with 1 where its glyph and name are drawn faded
+    /// (every tab in it unloaded, UnloadedTabFade, #2233), sorted.
+    func fadedFoldersReadout(_ label: String) -> String {
+        window?.contentView?.layoutSubtreeIfNeeded()
+        let rows = (window?.contentView.map { Self.views(FolderRowView.self, in: $0) } ?? []).filter { !$0.isHiddenOrHasHiddenAncestor }
+        let shown = rows.compactMap { row -> String? in
+            guard let m = row.model else { return nil }
+            return "\(m.title) \(row.drawsFaded ? 1 : 0)"
+        }.sorted().joined(separator: " | ")
+        return "faded folders \(label): \(shown)"
     }
 
     /// `cra://debug?fadedFavorites=<label>`: each shown favorite by its page's address, with 1 where its icon is drawn faded

@@ -49,7 +49,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Windows as they went to the Dock, the last one minimized last (the reopen's pick, #2069).
     private let minimizedOrder = NSPointerArray.weakObjects()
     /// Arc's Little Arc windows: small, sidebar-less, disposable (see LittleWindowController).
-    private(set) var littleWindows: [LittleWindowController] = []
+    private(set) var littleWindows: [LittleWindowController] = [] {
+        didSet { updateLittleWindowArchiveTimer() }
+    }
     /// The browser window's frame when `cra://debug?toolbarDoubleClick` last looked for the toolbar's empty part (#685).
     var toolbarDoubleClickFrame: NSRect?
     /// When each Little Window was last the key window, for Arc's "Archive Little Arcs after:".
@@ -346,6 +348,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             return CloudSyncMirror(folder: AppPaths.file(CloudSync.mirrorFolderName), transport: transport)
         }
         composition.sync.registerForPush = { NSApp.registerForRemoteNotifications() }
+        // Opened at login, Cra starts behind other apps and never resigns: the poller starts at that pace (#2224).
+        composition.sync.appBecame(active: NSApp.isActive)
         composition.sync.start()
         SharingService.shared.start(store: store, clock: composition.clock)
         observeSystemWake()
@@ -411,6 +415,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         PageHostWindows.install()
         // A click on a page while another app is in front only brings Cra forward, as in Arc (#947).
         PageFirstClickPatch.install()
+        // macOS's one-time-code AutoFill bubble lands at the page's field, beside the sidebar (#2219).
+        OneTimeCodeAutoFillAnchor.install()
         // A link from a site installed as an app (#470) leaves it as one from any other app does (Air Traffic Control).
         InstalledApps.store = { [weak self] in self?.store }
         InstalledApps.installLinkHandler(settings: { [weak self] in self?.store.settings ?? AppSettings() }) { [weak self] url in
@@ -523,8 +529,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         for step in TestScreen.launchPresentation(windowCount: mainWindows.count, background: HitchMonitor.background) {
             mainWindows[step.index].showWindow(step.presentation)
         }
+        // Before they go back into full screen, which the shimmer leaves alone.
+        let fullScreen = mainWindows.map { store.window($0.windowID).fullScreen }
         for w in mainWindows { w.enterSavedFullScreen() }
         loadPinnedTabsAtLaunch()
+        // Arc's shimmer up each window as it starts (#2207), from the windows' first frames.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            for (i, w) in mainWindows.enumerated() {
+                guard let window = w.window, LaunchShimmer.plays(launching: true, onboarding: isOnboarding,
+                    enteringFullScreen: i < fullScreen.count && fullScreen[i], reduceMotion: ReduceMotion.isOn) else { continue }
+                LaunchShimmerPanel.play(over: window, name: "main\(i)")
+            }
+        }
     }
 
     /// The browser windows a web app's launch held back (#2072), until Cra itself is asked for.
@@ -626,8 +643,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             BlockLists.shared.setPersonal($0)
         }
         observeHttpsOnly()
-        // Arc's "Archive Little Arcs after:": a Little Window left alone that long closes, its page archived.
-        littleWindowArchiveCheck = composition.clock.every(60) { [weak self] in self?.archiveIdleLittleWindows() }
         // View ▸ Appearance: pages, and the browser itself as in Arc (its windows, menus, command bar
         // and Auto space themes follow NSApp's appearance), before the first window is made (#362).
         observeChanges(of: { [store] in store.settings.websiteAppearance }) { [weak self] appearance in
@@ -826,12 +841,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // A profile that loaded since the last pass gets the kept-active sites in Chromium's list, and
         // an edit on chrome://settings/performance comes back to Settings (#458).
         ChromeKeepActiveSites.apply(store: store)
-        // …and its name, as Cra shows it (#666).
-        ChromiumProfileNames.apply(store: store)
-        // …and Dark websites (Discussion #751).
-        DarkWebsitesSetting.apply(store: store)
-        // …and no "Sync history" card on chrome://history (#1344).
-        ChromeSyncPromoSetting.apply(store: store)
         // …and the sidebar in its bookmarks, a pinned tab's new page title too.
         bookmarksMirror?.push()
         for w in mainWindows {
@@ -899,6 +908,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         observeChanges(of: { [store] in store.settings.keepActiveSites }) { [store] _ in ChromeKeepActiveSites.apply(store: store) }
         // Chromium calls each profile what Cra does, after a rename too (#666).
         store.onProfileNamesChanged = { [store] in ChromiumProfileNames.apply(store: store) }
+        NotificationCenter.default.addObserver(forName: SidebarStore.documentReplaced, object: store, queue: .main) { [store] _ in
+            MainActor.assumeIsolated { ChromiumProfileNames.apply(store: store) }
+        }
         ChromiumProfileNames.apply(store: store)
         // Shared extensions belong in every profile, one made later too (discussion #595).
         // A tab container's folder (#1535) is a profile of its own, so it gets them as well.
@@ -914,6 +926,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         CraEngineRuntime.setSecureDNSChangeHandler { [store, weak self] in
             // Called first once Chromium is ready: Default has loaded, so it takes its name now (#666).
             ChromiumProfileNames.apply(store: store)
+            // …and Dark websites (Discussion #751).
+            DarkWebsitesSetting.apply(store: store)
             // …and loses Chrome's "Sync history" card, which opens a Google 404 page in Cra (#1344).
             ChromeSyncPromoSetting.apply(store: store)
             // …and the sidebar in every profile's Chrome bookmarks.
@@ -1021,9 +1035,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         // Someone brought Cra forward: they're here to read what was archived while they were away.
         showAutoArchiveNotice(becameActive: true)
+        // Sync's poller looks every 5 minutes behind other apps, and once now (#2224).
+        composition.sync.appBecame(active: true)
         // Read now: a press on a Picture in Picture window brings Cra forward with the pointer down (#1275).
         let pointerDown = NSEvent.pressedMouseButtons != 0
         DispatchQueue.main.async { [self] in raiseBrowserWindowOnAnotherSpace(pointerDown: pointerDown) }
+    }
+
+    func applicationDidResignActive(_ notification: Notification) {
+        composition.sync.appBecame(active: false)
     }
 
     /// ⌘⇥ back to Cra in full screen on another Space (a second display's, #1280) with a video in Picture in Picture:
@@ -2035,6 +2055,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
            !littleWindows.contains(where: { $0.peekParent === parent && $0.peekSourceTab == tab }) { parent.sidebarUI.peekBadges[tab] = nil }
         // A Peek gone from the list never stands for the sidebar's address field (#706).
         w.peekParent?.syncPeekAddress()
+    }
+
+    private func updateLittleWindowArchiveTimer() {
+        if littleWindows.isEmpty {
+            littleWindowArchiveCheck?.cancel()
+            littleWindowArchiveCheck = nil
+            littleWindowLastUsed.removeAll()
+        } else if littleWindowArchiveCheck == nil {
+            littleWindowArchiveCheck = composition.clock.every(60) { [weak self] in self?.archiveIdleLittleWindows() }
+        }
     }
 
     private func archiveIdleLittleWindows() {
@@ -3143,6 +3173,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
         // Arc's Duplicate Current Tab (command bar) leaves the copy in the background too (#600).
         case "duplicateTab": if let c = current { store.duplicateTab(c, window: main.windowID) }
+        case OpenTabInLittleWindow.action:
+            guard let c = current, OpenTabInLittleWindow.opens(tabHasPage: store.item(c)?.isEmptyTab == false,
+                                                               littleWindowInFront: keyLittleWindow != nil) else { break }
+            main.openTabInLittleWindow(c)
         // Dia's New Group with Tab on the open tab, with its name ready to type, as the tab's menu does (Open folders on cards).
         case "newGroupWithTab":
             if let group = current.flatMap({ store.newGroup(with: $0) }) { main.sidebarUI.renamingID = group } else { NSSound.beep() }

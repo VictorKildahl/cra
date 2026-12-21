@@ -355,17 +355,27 @@ final class AgentCursor {
         face.stopBlinking()
         point = nil
         guard isShown else { return }
+        // Without a fade (actions off) the panel leaves now: a completion block can come a run-loop turn later.
+        if CATransaction.disableActions() {
+            face.opacity = 0
+            return removePanel()
+        }
         CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak self] in
+        // Held until the fade is over, as AgentPill's: the window drops a tab's cursor as it hides it (#2213).
+        CATransaction.setCompletionBlock { [self] in
             MainActor.assumeIsolated {
-                guard let self, self.point == nil else { return }
-                Self.showing.remove(self.panel)
-                self.panel.parent?.removeChildWindow(self.panel)
-                self.panel.orderOut(nil)
+                guard self.point == nil else { return }
+                self.removePanel()
             }
         }
         face.opacity = 0
         CATransaction.commit()
+    }
+
+    private func removePanel() {
+        Self.showing.remove(panel)
+        panel.parent?.removeChildWindow(panel)
+        panel.orderOut(nil)
     }
 }
 

@@ -202,14 +202,18 @@ class InWindowPanel: NSPanel {
         setShown(place != .out)
     }
 
+    // Shown, the overlay brings its browser window forward, as a child window brought its parent's whole group: ⌘N's window
+    // opens with its ⌘T bar, and it stayed behind a Little Window in front.
     override func orderFront(_ sender: Any?) {
         guard hosted else { return super.orderFront(sender) }
         setShown(true)
+        hostWindow?.orderFront(sender)
     }
 
     override func orderFrontRegardless() {
         guard hosted else { return super.orderFrontRegardless() }
         setShown(true)
+        hostWindow?.orderFrontRegardless()
     }
 
     override func orderOut(_ sender: Any?) {
@@ -220,6 +224,7 @@ class InWindowPanel: NSPanel {
     override func makeKeyAndOrderFront(_ sender: Any?) {
         guard hosted else { return super.makeKeyAndOrderFront(sender) }
         setShown(true)
+        hostWindow?.orderFront(sender)
         makeKey()
     }
 
@@ -439,6 +444,9 @@ extension NSView {
     /// The window's makeFirstResponder (`change` is NSWindow's): an overlay drawn here may keep the keys (`keepsKeys`),
     /// else the window changes its first responder and the overlays hear whether they took or lost the keys.
     func makeFirstResponder(_ responder: NSResponder?, change: (NSResponder?) -> Bool) -> Bool {
+        // A view of an overlay that has closed takes no keys, as a view of a window ordered out took none: the ⌘T bar's
+        // field asks for them a turn after it opens, by when something (a split's new page) can have closed it.
+        if let panel = (responder as? NSView)?.inWindowPanel, panel.hosted, !panel.isVisible { return false }
         if changing == 0, keepsKeys(from: responder) { return true }
         let before = window.firstResponder
         // Whose it was, read now: a field's editor is out of the window once its edit has ended.
@@ -512,7 +520,7 @@ extension NSView {
         guard !isEmpty else { return nil }
         switch event.type {
         case .keyDown, .keyUp, .flagsChanged:
-            return panels.allObjects.first { $0.hosted && $0.ownsResponder(window.firstResponder) }
+            return panels.allObjects.first { $0.hosted && $0.isVisible && $0.ownsResponder(window.firstResponder) }
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
             guard let frameView = window.contentView?.superview else { return nil }
             return frameView.hitTest(event.locationInWindow)?.inWindowPanel

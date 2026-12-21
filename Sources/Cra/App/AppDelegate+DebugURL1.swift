@@ -27,9 +27,14 @@ extension AppDelegate {
         // pinch scale and zoom level (GitHub #825: ⌘0 left a pinch in place).
         if let scale = dict["pageScale"] { main.debugPageScale(scale); return true }
         if dict["windowCoverage"] != nil {
-            CraLog.note(main.windowCoverageReadout())
-            // And its detail: frame, what is left in sight, the frames over it (#1043).
-            if let w = main.window { CraLog.note("window coverage detail: \(MainWindowController.coverageDetail(of: w))") }
+            if let w = main.window {
+                let snapshot = MainWindowController.coverageSnapshot(of: w)
+                CraLog.note("window coverage: \(snapshot.reading.summary)")
+                // And its detail: frame, what is left in sight, the frames over it (#1043).
+                CraLog.note("window coverage detail: \(snapshot.detail())")
+            } else {
+                CraLog.note(main.windowCoverageReadout())
+            }
             return true
         }
         if let mode = dict["coverWindow"] { main.debugCoverWindow(mode); return true }
@@ -103,6 +108,25 @@ extension AppDelegate {
                 }
             }
             CraLog.note("page click \(label): sent at \(Int(x)),\(Int(y)) hit=\(type(of: page))")
+            return true
+        }
+        // pageRightClick=<label>&x=<pt>&y=<pt>: a right press at that point of the front tab's page on Safari's engine (top
+        // left origin), handed to its web view as AppKit hands it one: WebKit opens the page's menu (#2209). Chromium's
+        // pages take theirs through cdp=Input.dispatchMouseEvent.
+        if let label = dict["pageRightClick"] {
+            guard let page = (main.currentBrowser as? WebKitBrowser)?.webView, let window = page.window else {
+                CraLog.note("page right click \(label): no page on Safari's engine")
+                return true
+            }
+            let x = Double(dict["x"] ?? "") ?? Double(page.bounds.midX)
+            let y = Double(dict["y"] ?? "") ?? Double(page.bounds.midY)
+            let at = page.convert(NSPoint(x: x, y: page.isFlipped ? y : Double(page.bounds.height) - y), to: nil)
+            if let e = NSEvent.mouseEvent(with: .rightMouseDown, location: at, modifierFlags: [],
+                                          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                          context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                page.rightMouseDown(with: e)
+            }
+            CraLog.note("page right click \(label): sent at \(Int(x)),\(Int(y))")
             return true
         }
         // pagePointer=<label>&x=<pt>&y=<pt>: the pointer moved to that point of the front tab's page on Safari's engine (top
@@ -437,6 +461,7 @@ extension AppDelegate {
         if let label = dict["rowTitle"], let part = dict["row"] { CraLog.note(main.rowTitleReadout(label, row: part)); return true }
         if let label = dict["fadedRows"] { CraLog.note(main.fadedRowsReadout(label)); return true }
         if let label = dict["fadedFavorites"] { CraLog.note(main.fadedFavoritesReadout(label)); return true }
+        if let label = dict["fadedFolders"] { CraLog.note(main.fadedFoldersReadout(label)); return true }
         // rowCloses=<label>: "row closes <label>: <address> minus "Close and Keep Pinned" | …", the button under the pointer
         // at each shown tab row's end (SidebarClose: minus keeps a pinned tab, xmark archives).
         if let label = dict["rowCloses"] { CraLog.note(main.rowClosesReadout(label)); return true }
@@ -810,6 +835,12 @@ extension AppDelegate {
             menu.update()
             let items = menu.items.filter { !$0.isSeparatorItem }.map { "\($0.title)=\($0.isEnabled ? "on" : "off")" }
             CraLog.note("dock menu \(label): \(items.joined(separator: ", ")) from \(owner)")
+            return true
+        }
+        // launchShimmer=replay: the shimmer a launch plays up each browser window (#2207), again over the first one, for a
+        // recording of it on a window already on screen.
+        if dict["launchShimmer"] == "replay" {
+            if let window = mainWindows.first?.window { LaunchShimmerPanel.play(over: window, name: "main0 replay") }
             return true
         }
         // appDelegate=<label>: the class of NSApp's delegate, Cra.AppDelegate unless Chrome's AppController took it (#2069);

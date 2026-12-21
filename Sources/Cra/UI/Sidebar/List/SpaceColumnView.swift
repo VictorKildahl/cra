@@ -770,7 +770,7 @@ extension SpaceMenu {
     static func addSearchEngines(to menu: NSMenu, space: Space, store: SidebarStore) {
         let profile = store.profilePath(space: space.id)
         let fallback = SearchEngines.shared.defaultEngine(profilePath: profile, legacy: store.settings.searchEngine)
-        let choices = ChromiumSearchEngine.spaceChoices(among: SearchEngines.shared.keywords(profilePath: profile))
+        let choices = ChromiumSearchEngine.spaceChoices(among: SearchEngines.shared.keywords(profilePath: profile, custom: store.settings.customSearchEngines))
         let current = space.searchEngine?.lowercased()
         MenuItems.add(menu, "Default (\(fallback.name))", on: current == nil) { store.setSearchEngine(nil, forSpace: space.id) }
         menu.addItem(.separator())

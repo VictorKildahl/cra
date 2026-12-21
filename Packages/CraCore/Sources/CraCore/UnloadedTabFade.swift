@@ -36,6 +36,17 @@ public enum UnloadedTabFade {
         (pinned ? fadePinned : fadeToday) && !awake && !selected ? opacity : 1
     }
 
+    /// How opaque a folder's glyph and name are (#2233, Victor 21 Dec 2026): faded, on the switch of its section, when it
+    /// holds tabs and none of them has a live page or is open. One loaded or open tab, or no tabs at all, keeps it whole.
+    /// - Parameters:
+    ///   - fadePinned: "Fade tabs that aren’t loaded" ▸ Pinned.
+    ///   - fadeToday: "Fade tabs that aren’t loaded" ▸ Today.
+    ///   - pinned: the folder is in Pinned (or a folder in it); otherwise it is in Today.
+    ///   - tabs: each tab in the folder, its subfolders' too: whether a window holds a live page for it, and whether it is open.
+    public static func folderOpacity(fadePinned: Bool, fadeToday: Bool, pinned: Bool, tabs: [(awake: Bool, selected: Bool)]) -> Double {
+        (pinned ? fadePinned : fadeToday) && !tabs.isEmpty && tabs.allSatisfy({ !$0.awake && !$0.selected }) ? opacity : 1
+    }
+
     /// How opaque a favorite's icon is (each pane's, for a split favorite).
     /// - Parameters:
     ///   - fadeFavorites: "Fade tabs that aren’t loaded" ▸ Favorites.

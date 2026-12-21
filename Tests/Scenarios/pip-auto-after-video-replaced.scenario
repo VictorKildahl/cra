@@ -1,0 +1,35 @@
+# Automatic Picture in Picture keeps working after the page replaced the video in the window (#2210): on Hotstar the
+# next episode autoplayed in place of the one in Picture in Picture, the window closed, and Chromium never said the
+# page left it. On 1.0.2 the tab went on saying it was in Picture in Picture, and no later switch away opened the window
+# again. Here the page puts a new <video> in the old one's place two seconds after the old one enters the window. On
+# its own that doesn't lose the window (Chromium keeps the old video in it and says when it leaves), so Cra is then
+# put in the state Hotstar left it in (cra://debug?pipLoseWindow=1), and the next switch away must put the new video
+# in Picture in Picture.
+# promise: #2210
+budget rss=900 stalls50=40
+pace 0.5
+
+cra://open?url=file://${FIXTURES}/Pages/video.html?n=video
+expect-log loaded file:
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(v=>(window.went=0,v.addEventListener('enterpictureinpicture',()=>setTimeout(()=>((n)=>(n.id='v',n.autoplay=true,n.srcObject=c.captureStream(30),n.addEventListener('enterpictureinpicture',()=>went++),v.replaceWith(n),n.play(),window.swapped=1))(document.createElement('video')),2000),{once:true}),v.muted=false,v.volume=1,'unmuted'))(document.getElementById('v'))","userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"unmuted"
+# The unmute's own activation runs out after five seconds.
+wait 6
+cra://open?url=${PAGE}?n=away
+expect-log enters Picture in Picture
+# The next episode takes the old one's place.
+wait 4
+cra://debug?pipLoseWindow=1
+expect-log loses its Picture in Picture window unheard
+cra://debug?selectTab=n=video
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'back:'+(window.swapped?'swapped':'same')+':'+(document.pictureInPictureElement?'pip':'page')+':'+(document.getElementById('v').paused?'paused':'playing')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"back:swapped:page:playing"
+cra://debug?selectTab=n=away
+expect-log lost its Picture in Picture window without Chromium saying so
+wait 3
+cra://debug?selectTab=n=video
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'home:'+went+':'+(document.pictureInPictureElement?'pip':'page')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"home:1:page"

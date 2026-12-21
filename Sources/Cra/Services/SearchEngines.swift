@@ -234,6 +234,54 @@ final class SearchEngines {
         return engines
     }
 
+    /// The profile's keywords and then the engines added in Settings ▸ Profiles, which every profile has (CustomSearchEngine).
+    func keywords(profilePath: String?, custom: [CustomSearchEngine]) -> [ChromiumSearchEngine] {
+        CustomSearchEngine.joined(keywords(profilePath: profilePath), custom)
+    }
+
+    // MARK: Settings ▸ Profiles' engines (CustomSearchEngine)
+
+    /// The field on profile `profileID`'s card: the engine `text` makes joins the app's list, or the reason it doesn't.
+    /// That profile's own keywords count as taken.
+    func addCustom(_ text: String, profileID: UUID?, store: SidebarStore) -> Result<CustomSearchEngine, CustomSearchEngine.Problem> {
+        let added = store.settings.addSearchEngine(text, others: keywords(profilePath: store.profilePath(profile: profileID)))
+        switch added {
+        case .success(let engine): CraLog.note("search engines: added \(engine.name) as \(engine.keyword), \(engine.chromium.url)")
+        case .failure(let problem): CraLog.note("search engines: not added, \(problem)")
+        }
+        return added
+    }
+
+    /// The pencil: engine `id`'s new name and keyword, or the reason they aren't taken. A profile whose default it is
+    /// takes them too, as the default is Chromium's copy of the engine (same GUID), or its old keyword would stay there.
+    func editCustom(_ id: UUID, name: String, keyword: String, profileID: UUID?, store: SidebarStore) -> CustomSearchEngine.Problem? {
+        let others = keywords(profilePath: store.profilePath(profile: profileID))
+        if let problem = store.settings.editSearchEngine(id, name: name, keyword: keyword, others: others) {
+            CraLog.note("search engines: not changed, \(problem)")
+            return problem
+        }
+        guard let engine = store.settings.customSearchEngines.first(where: { $0.id == id }) else { return nil }
+        var defaults = 0
+        let profiles: [UUID?] = [nil] + store.profiles.map(\.id)
+        for profile in profiles {
+            let path = store.profilePath(profile: profile)
+            guard profile == nil || path != nil,
+                  engine.isSame(as: defaultEngine(profilePath: path, legacy: store.settings.searchEngine)) else { continue }
+            setProfileDefault(engine.chromium, profilePath: path)
+            defaults += 1
+        }
+        // No "default: <n>" here: "default:" holds "fault:", which every scenario's reject-log fault: refuses.
+        CraLog.note("search engines: changed to \(engine.name) as \(engine.keyword); the default in \(defaults) profile(s)")
+        return nil
+    }
+
+    /// The remove button. A profile whose default it is keeps it, as Chromium's copy, until another engine is picked.
+    func removeCustom(_ id: UUID, store: SidebarStore) {
+        guard let engine = store.settings.customSearchEngines.first(where: { $0.id == id }) else { return }
+        store.settings.removeSearchEngine(id)
+        CraLog.note("search engines: removed \(engine.name) (\(engine.keyword))")
+    }
+
     /// Returns cached keywords without blocking the main thread on SQLite, refreshing off-thread when Web Data changed.
     func cachedKeywords(profilePath: String?, onRefresh: (@MainActor () -> Void)? = nil) -> [ChromiumSearchEngine] {
         let file = keywordsFile(profilePath: profilePath)

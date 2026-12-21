@@ -29,15 +29,41 @@ struct ShortcutPriorityTests {
         #expect(ShortcutPriority.useBoth.takesBeforePage(repeatOffered: true))
     }
 
-    /// Until the user picks, every action does what it did before the choice: the reserved ones
-    /// (new tab, close tab, tab and space switches…) prefer Cra, everything else prefers websites.
+    /// Until the user picks, an action Arc has starts at Arc's priority (#2135); Cra's own keep what they did
+    /// before the choice: the reserved ones prefer Cra, everything else prefers websites.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/374"), arguments: [
-        ("newTab", ShortcutPriority.preferCra), ("closeTab", .preferCra), ("editURL", .preferCra), ("toggleSidebar", .preferCra),
-        ("item1", .preferCra), ("item9", .preferCra), ("space3", .preferCra), ("moveTabToSpace9", .preferCra), ("nextSpace", .preferCra),
-        ("find", .preferWebsites), ("reload", .preferWebsites), ("goBack", .preferWebsites), ("pinTab", .preferWebsites),
-        ("item10", .preferWebsites), ("someFutureAction", .preferWebsites),
+        ("newTab", ShortcutPriority.preferCra), ("closeTab", .preferCra), ("editURL", .preferCra), ("toggleSidebar", .useBoth),
+        ("item1", .preferWebsites), ("item9", .preferWebsites), ("space3", .preferWebsites), ("moveTabToSpace9", .preferCra),
+        ("nextSpace", .preferWebsites), ("find", .preferWebsites), ("reload", .preferWebsites), ("goBack", .preferWebsites),
+        ("pinTab", .useBoth), ("item10", .preferWebsites), ("someFutureAction", .preferWebsites),
     ])
     func defaultsAreTodaysBehaviour(action: String, priority: ShortcutPriority) {
+        #expect(ShortcutPriority.defaultPriority(for: action) == priority)
+    }
+
+    /// Each shortcut starts where Arc 1.178's Settings ▸ Shortcuts has it, read row by row in Arc on 19 Dec 2026
+    /// (GitHub #2135). Go Back and Forward stay Prefer Websites: Cra gives an action one priority, and Arc's
+    /// alternate keys (⌘← and ⌘→, which move the caret in a text field) prefer websites.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2135"), arguments: [
+        // Use Both in Arc
+        ("toggleSidebar", ShortcutPriority.useBoth), ("toggleToolbar", .useBoth), ("addSplitView", .useBoth),
+        ("closeSplitPane", .useBoth), ("devTools", .useBoth), ("inspectElement", .useBoth), ("pinTab", .useBoth),
+        ("print", .useBoth), ("viewSource", .useBoth), ("joinNextMeeting", .useBoth), ("toggleDeveloperMode", .useBoth),
+        ("revealTab", .useBoth),
+        // Prefer Arc in Arc
+        ("newTab", .preferCra), ("newWindow", .preferCra), ("newIncognitoWindow", .preferCra), ("newLittleWindow", .preferCra),
+        ("closeTab", .preferCra), ("closeWindow", .preferCra), ("reopenClosedTab", .preferCra), ("editURL", .preferCra),
+        ("nextTab", .preferCra), ("previousTab", .preferCra), ("recentTab", .preferCra), ("recentTabBackward", .preferCra),
+        ("copyURL", .preferCra), ("copyURLMarkdown", .preferCra), ("copyURLQuote", .preferCra),
+        // Prefer Websites in Arc
+        ("item1", .preferWebsites), ("item8", .preferWebsites), ("item9", .preferWebsites), ("space1", .preferWebsites),
+        ("space9", .preferWebsites), ("nextSpace", .preferWebsites), ("previousSpace", .preferWebsites),
+        ("settings", .preferWebsites), ("newBlankWindow", .preferWebsites), ("jsConsole", .preferWebsites),
+        ("openLibrary", .preferWebsites), ("clearToday", .preferWebsites), ("viewArchive", .preferWebsites),
+        ("find", .preferWebsites), ("reload", .preferWebsites), ("zoomIn", .preferWebsites), ("splitPane1", .preferWebsites),
+        ("goBack", .preferWebsites), ("goForward", .preferWebsites),
+    ])
+    func defaultsAreArcs(action: String, priority: ShortcutPriority) {
         #expect(ShortcutPriority.defaultPriority(for: action) == priority)
     }
 

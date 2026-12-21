@@ -348,6 +348,9 @@ extension KeyBindingRegistry {
                       triggers: ["join", "meeting", "video call", "join next video conference"]),
             KeyAction(id: "renameTab", name: "Rename Tab…", section: .tabs, shortcuts: [], triggers: ["rename"]),
             KeyAction(id: "duplicateTab", name: "Duplicate Tab", section: .tabs, shortcuts: [], triggers: ["duplicate"]),
+            // Arc's ⌥⌘-click on a sidebar tab, which Cra keeps for picking (#922): no key until one is set (#2161).
+            KeyAction(id: OpenTabInLittleWindow.action, name: OpenTabInLittleWindow.name, section: .tabs, shortcuts: [],
+                      triggers: ["open in little window", "little window tab"]),
             // Dia's New Group with Tab (Open folders on cards, TabGroupEdits), listed only while cards are on. No key: Dia's
             // ⌃⌘N is Arc's Blank Window here, so a person gives it one in Settings ▸ Shortcuts.
             KeyAction(id: "newGroupWithTab", name: "New Group with Tab", section: .none, shortcuts: [], triggers: ["new group", "group tab"]),

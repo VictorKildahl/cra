@@ -83,6 +83,14 @@ final class AgentGlow {
 
     private static let showing = NSHashTable<NSPanel>.weakObjects()
 
+    /// With the sidebar and the overlays in the browser window (CRA_FLAGS=sidebar=window, the default), the glow is drawn
+    /// there too, under the sidebar slid out over the page (#1719): a window over the browser window drew over it. The
+    /// panel stays for its frame and is never ordered in.
+    private(set) var inWindowHost: PeekInWindowHost?
+    private weak var drawnIn: NSWindow?
+    /// The browser window it is in now: drawn in it, or its child.
+    private var attached: NSWindow? { inWindowHost?.superview != nil ? drawnIn : panel.parent }
+
     /// The glows' panels over `window`, for the window's ordering of its child panels.
     static func panels(over window: NSWindow) -> [NSPanel] {
         showing.allObjects.filter { $0.parent === window && $0.isVisible }
@@ -105,9 +113,9 @@ final class AgentGlow {
         view.layer?.addSublayer(glow)
     }
 
-    var isShown: Bool { panel.parent != nil && glow.opacity > 0 }
+    var isShown: Bool { attached != nil && glow.opacity > 0 }
     /// Where it is on screen while it is in the window.
-    var frame: NSRect? { panel.parent != nil ? panel.frame : nil }
+    var frame: NSRect? { attached != nil ? panel.frame : nil }
     /// Its corners as laid out.
     var radii: WindowCorners { glow.radii }
 
@@ -158,6 +166,17 @@ final class AgentGlow {
         guard let (frame, radii) = spot(), frame.width > 0, frame.height > 0 else { return false }
         if panel.frame != frame { panel.setFrame(frame, display: false) }
         if glow.bounds.size != frame.size || glow.radii != radii { glow.layout(size: frame.size, radii: radii) }
+        if PeekInWindowHost.isOn {
+            if inWindowHost == nil, let content = panel.contentView {
+                panel.contentView = NSView()
+                inWindowHost = PeekInWindowHost(content, level: .glow, panel: panel)
+            }
+            if let h = inWindowHost {
+                drawnIn = window
+                h.attach(to: window)
+            }
+            return true
+        }
         if panel.parent !== window {
             panel.parent?.removeChildWindow(panel)
             window.addChildWindow(panel, ordered: .above)
@@ -180,7 +199,7 @@ final class AgentGlow {
         if resize == nil {
             resize = NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    guard let self, let window = self.panel.parent else { return }
+                    guard let self, let window = self.attached else { return }
                     self.place(in: window)
                 }
             }
@@ -197,7 +216,7 @@ final class AgentGlow {
         if stillShows() {
             if !isShown { show(spot: spot, step: false, stillShows: stillShows, in: window) }
             else if !place(in: window) { out(why: "the agent's page is not on screen", atOnce: true) }
-        } else if panel.parent != nil {
+        } else if attached != nil {
             out(why: "the agent's tab is not in front", atOnce: true)
         }
     }
@@ -225,7 +244,7 @@ final class AgentGlow {
     /// Out of the window: `atOnce` for a page the agent no longer has in front (another tab, Take Over), which a glow
     /// fading over it would mark for the fade's length; else with the pill's own pace. A fade-out already running is cut.
     private func out(why: String, atOnce: Bool) {
-        guard panel.parent != nil else { return }
+        guard attached != nil else { return }
         let duration = atOnce ? 0 : MCPAgentPresence.PageGlow.fadeOut(tookOver: false)
         guard atOnce || glow.opacity > 0 else { return }
         CraLog.note("mcp glow: out, \(why)")
@@ -254,6 +273,11 @@ final class AgentGlow {
     }
 
     private func detach() {
+        if let h = inWindowHost, h.superview != nil {
+            h.removeFromSuperview()
+            drawnIn = nil
+            return
+        }
         Self.showing.remove(panel)
         panel.parent?.removeChildWindow(panel)
         panel.orderOut(nil)
@@ -262,7 +286,7 @@ final class AgentGlow {
     /// For cra://debug?mcpGlow: "shown" with whether it covers the agent's pane (to half a point, as the window server may
     /// round a panel's frame), "fading" while a fade-out is still on screen, or "none".
     var state: String {
-        guard panel.parent != nil else { return "none" }
+        guard attached != nil else { return "none" }
         guard glow.opacity > 0 else { return "fading" }
         // Typed step by step: as one expression this took the compiler over 4 s to type-check (docs/development.md).
         var fits = false
