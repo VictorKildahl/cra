@@ -2988,6 +2988,23 @@ final class PageBasicsTests: BrowserTestCase {
         XCTAssertGreaterThan(brightness, 200, "the page is white, not the app's black")
     }
 
+    // promise: #2245
+    /// A link to a Wallet pass named without .pkpass: the pass is known by its type, so it lands as a .pkpass. The pass is
+    /// unsigned (only Apple's certificate chain signs one Wallet takes), so it can't go to the Add Pass sheet and is
+    /// announced instead, still in Downloads. A real pass going straight to the sheet is on the release checklist.
+    func testAWalletPassIsKnownByItsTypeAndAnUnsignedOneIsStillKept() {
+        let page = "data:text/html,<meta name=viewport content=width=device-width><title>Check In</title><h1>Check In</h1>"
+            + "<a href=data:application/vnd.apple.pkpass;base64,UEsDBBQAAAAAAKailF1E0uIDEwAAABMAAAAJAAAAcGFzcy5qc29ueyJmb3JtYXRWZXJzaW9uIjoxfVBLAQIUAxQAAAAAAKailF1E0uIDEwAAABMAAAAJAAAAAAAAAAAAAACAAQAAAABwYXNzLmpzb25QSwUGAAAAAAEAAQA3AAAAOgAAAAAA download=boardingpass style=font-size:40px>Add to Wallet</a>"
+        launch(["-CraOpenURL", page, "-CraSearch", "NO"])
+        waitForPage("Check In")
+        app.webViews.links["Add to Wallet"].tap()
+        let toast = app.buttons["download-toast"]
+        XCTAssertTrue(toast.waitForExistence(timeout: 10), "a pass Wallet can't take is announced, not lost")
+        // A run before may have left one, so this one may be numbered.
+        XCTAssertTrue(toast.label.contains("boardingpass") && toast.label.hasSuffix(".pkpass"), toast.label)
+        keep("wallet-pass-unsigned")
+    }
+
     /// A download link saves the file, says so above the bar, and lists it under Settings ▸ Downloads;
     /// downloading it again keeps both, the second one numbered.
     func testADownloadIsSavedAnnouncedAndListed() {

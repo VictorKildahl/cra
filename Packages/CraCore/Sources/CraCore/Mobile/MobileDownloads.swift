@@ -93,6 +93,32 @@ public struct MobileDownloads: Codable, Equatable {
     public static func opening(forName name: String) -> Opening {
         URL(fileURLWithPath: name).pathExtension.lowercased() == "pkpass" ? .walletPass : .preview
     }
+
+    /// What a finished download does on its own. Safari puts a Wallet pass straight into the Add Pass sheet: a boarding
+    /// pass that only showed a passing toast sat in Downloads (#2245). A pass whose page isn't on screen (a tab in the
+    /// background, or the page under the tab switcher, search or a sheet) is announced instead, so no sheet comes up over
+    /// something else; a tap on the toast still offers it to Wallet. A file far bigger
+    /// than any pass is announced too: it is read into memory to be offered, and a page shouldn't make that happen unasked.
+    public enum Arrival: Equatable {
+        case offerToWallet
+        case announce
+    }
+
+    public static func arrival(forName name: String, bytes: Int64, onScreen: Bool) -> Arrival {
+        opening(forName: name) == .walletPass && onScreen && bytes <= largestPass ? .offerToWallet : .announce
+    }
+
+    /// Wallet passes are a few hundred kilobytes; this leaves room for big images.
+    public static let largestPass: Int64 = 10_000_000
+
+    /// The name a download is saved under: a Wallet pass served under another name gets the .pkpass that Wallet, Quick
+    /// Look and the Files app know it by. A bundle of passes (application/vnd.apple.pkpasses) is left as served: iOS has
+    /// no zip reader to take its passes out, so it is previewed like any other file.
+    public static func fileName(suggested: String, mimeType: String?) -> String {
+        let name = safeName(suggested)
+        guard mimeType?.lowercased() == "application/vnd.apple.pkpass", opening(forName: name) != .walletPass else { return name }
+        return name + ".pkpass"
+    }
 }
 
 /// What the page's certificate warning says, and for which hosts the user chose to go on anyway.
