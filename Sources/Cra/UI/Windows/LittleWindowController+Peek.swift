@@ -19,14 +19,10 @@ extension LittleWindowController {
     /// `reopenedAt`: ⇧⌘T brought it back with the pointer there (screen coordinates): it grows from the pointer and
     /// closes back into it, not from a link (#944).
     func showAsPeek(fromTab tabID: UUID?, reopenedAt pointer: NSPoint? = nil) {
-        guard let window, let parent = peekParent, let pw = parent.window else { return }
+        guard !isParked, !closingPeek, let window, let parent = peekParent, let pw = parent.window else { return }
         // The pointer fallback can answer synchronously, before the panels are ready.
         parent.peekSource(fromTab: tabID, reopenedAt: pointer) { [weak self] source in
-            if self?.openingPeek == true {
-                self?.startPeek(from: source)
-            } else {
-                DispatchQueue.main.async { self?.startPeek(from: source) }
-            }
+            DispatchQueue.main.async { self?.startPeek(from: source) }
         }
         // The backdrop can start while Chromium finds the link and prepares its first frame.
         parent.showPeekVeil(for: peekID)
@@ -81,7 +77,7 @@ extension LittleWindowController {
     }
 
     private func startPeek(from source: PeekSource?) {
-        guard let parent = peekParent, let pw = parent.window, let window, let controls, openingPeek, !closingPeek else { return }
+        guard let parent = peekParent, let pw = parent.window, let window, let controls, openingPeek, !isParked, !closingPeek else { return }
         peekSource = source
         let t = PeekTransition(over: pw, card: pw.convertFromScreen(window.frame), cardImage: PeekTransition.picture(of: shell),
                                column: pw.convertFromScreen(controls.frame), columnImage: controls.content.flatMap { PeekTransition.picture(of: $0) },
@@ -103,7 +99,7 @@ extension LittleWindowController {
         browser.captureScreenshot(params: PeekLayout.screenshotParams) { [weak self, weak transition] result, _ in
             guard let page = PeekSource.image(fromScreenshot: result) else { return }
             DispatchQueue.main.async {
-                guard let self, let transition, self.transition === transition, self.openingPeek, !self.closingPeek,
+                guard let self, let transition, self.transition === transition, self.openingPeek, !self.isParked, !self.closingPeek,
                       let image = PeekTransition.picture(of: self.shell, page: page, pageRect: self.shell.page.frame) else { return }
                 transition.updateOpeningCard(image)
             }
@@ -112,7 +108,8 @@ extension LittleWindowController {
 
     func landPeek(_ t: PeekTransition) {
         t.open { [weak self, weak t] in
-            guard let self, let window = self.window, !self.closingPeek else { return }
+            guard let self, let window = self.window, self.transition === t, !self.isParked, !self.closingPeek else { return }
+            CraLog.note("peek lands")
             self.openingPeek = false
             window.alphaValue = 1
             for w in self.pageWindows { w.contentView?.isHidden = false }

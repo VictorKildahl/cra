@@ -660,6 +660,7 @@ final class PeekTransition {
         CATransaction.setDisableActions(true)
         card.contents = image
         CATransaction.commit()
+        CraLog.note("peek opening card shows the page after \(Int((CACurrentMediaTime() - openingStart) * 1000)) ms")
     }
 
     /// Expand's bounce (#1827): the card swells around `center` and settles, sampled from PeekLayout.expandPop.
@@ -740,8 +741,11 @@ final class PeekTransition {
     /// How long `spring` runs before it rests.
     static func settles(_ spring: PeekControlLook.Spring) -> TimeInterval { backdropAnimation("opacity", spring).settlingDuration }
 
+    private var openingStart: CFTimeInterval = 0
+
     /// Out of the link (or the area) to the card's frame; `done` once it has landed.
     func open(done: @escaping () -> Void) {
+        openingStart = CACurrentMediaTime()
         let d = PeekLayout.openDuration
         run(Self.samples(d) { PeekLayout.opening(from: self.source, to: self.cardFrame, at: $0) }, duration: d, keepEnd: false, done: done)
     }
