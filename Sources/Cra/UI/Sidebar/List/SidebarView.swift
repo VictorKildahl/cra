@@ -195,6 +195,7 @@ final class SidebarView: NSView {
     /// Scenarios (#1981): the + menu opened as a click on the + opens it, and whether it is open.
     func debugOpenCreationMenu() { dock.debugOpenCreationMenu() }
     var debugCreationMenuOpen: Bool { dock.debugCreationMenuOpen }
+    var debugCreationMenuGeometry: String { dock.debugCreationMenuGeometry }
     /// The colours the header's ••• menu opens with (#822).
     func moreMenuColors() -> SidebarCreationMenuColors { topBar.moreMenuColors() }
     func closeSpaceCreationPopovers() { creationHost?.closeIconPicker() }
@@ -2466,6 +2467,9 @@ final class SpaceDockView: NSView {
 
     func debugOpenCreationMenu() { if !creationMenu.isOpen { toggleCreationMenu() } }
     var debugCreationMenuOpen: Bool { creationMenu.isOpen }
+    /// Scenarios (#2279): where the open + menu hangs, in points: its left edge from the window's, its right edge from
+    /// the window's right edge, and its tail's tip from the +'s centre.
+    var debugCreationMenuGeometry: String { creationMenu.debugGeometry }
 
     private func toggleCreationMenu() {
         guard !store.isBlank(window: ui.windowID) else { return }

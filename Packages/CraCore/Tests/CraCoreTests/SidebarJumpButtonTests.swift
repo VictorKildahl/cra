@@ -2,7 +2,7 @@ import CraCore
 import Testing
 
 struct SidebarJumpButtonTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1747"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1747"))
     func theJumpButtonIsArcsDisc() {
         #expect(SidebarJumpButton.diameter == 28)
         #expect(SidebarJumpButton.inset == 7)

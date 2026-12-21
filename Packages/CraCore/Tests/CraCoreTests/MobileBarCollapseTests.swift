@@ -285,7 +285,7 @@ struct MobileBarCollapseTests {
 
     /// With Collapse Bottom Bar off the bar never leaves, however far the page scrolls; one
     /// drag after the switch goes off brings back a bar that was away.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/505"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/505"))
     func withTheSwitchOffTheBarNeverCollapses() {
         var bar = MobileBarCollapse()
         for _ in 0..<50 {
@@ -302,7 +302,7 @@ struct MobileBarCollapseTests {
     /// A link from a site that collapses the bar to one whose switch is off: the bar that was
     /// away comes back with the new page, before any scrolling. On a site that collapses it
     /// stays as it was.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/505"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/505"))
     func aSiteWithTheSwitchOffShowsTheBarItArrivesWithout() {
         var bar = MobileBarCollapse()
         bar.dragged(by: 80, collapses: true, scrolls: true)

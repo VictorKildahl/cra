@@ -11,7 +11,7 @@ import Testing
 struct NarrowSidebarTests {
     static let narrow = TabSize(narrow: true)
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/988"), arguments: [165, 170, 175])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/988"), arguments: [165, 170, 175])
     func sevenPinnedExtensionsTakeOneRow(sidebarWidth: Int) {
         let w = CGFloat(sidebarWidth - 16)
         let grid = PinnedExtensionGrid(count: 7, width: w, narrow: true)
@@ -26,7 +26,7 @@ struct NarrowSidebarTests {
         #expect(PinnedExtensionGrid.iconSize(narrow: false) == 18)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/988"), arguments: [165, 170, 175])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/988"), arguments: [165, 170, 175])
     func fourSquareFavoritesPerRow(sidebarWidth: Int) {
         let w = CGFloat(sidebarWidth - 16)
         for count in [1, 3, 4, 5, 9] {
@@ -44,7 +44,7 @@ struct NarrowSidebarTests {
     }
 
     /// A wide sidebar keeps the Tab height's tile height: the tiles are only square while narrower than that.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/988"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/988"))
     func aWideSidebarsTilesKeepTheirHeight() {
         let grid = FavoritesLayout(count: 2, width: 284, size: Self.narrow)
         #expect(grid.columns == 4 && grid.rowHeight == 47)
@@ -54,7 +54,7 @@ struct NarrowSidebarTests {
         #expect(FavoritesLayout(count: 4, width: 100, size: Self.narrow).columns == 2)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/988"), arguments: [165, 170, 175])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/988"), arguments: [165, 170, 175])
     func sixSpacesShowTheirIcons(sidebarWidth: Int) {
         let room = CGFloat(sidebarWidth - 83)
         #expect(SpaceDock.isSqueezed(count: 6, room: room), "Arc's dock folds them into dots")
@@ -65,7 +65,7 @@ struct NarrowSidebarTests {
         #expect(SpaceDock.iconSize(cellWidth: ws[0]) >= 10)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/988"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/988"))
     func tooManySpacesStillSqueeze() {
         #expect(!SpaceDock.isSqueezed(count: 8, room: 82, narrow: true), "10 pt each")
         #expect(SpaceDock.isSqueezed(count: 9, room: 82, narrow: true), "9 pt each is under the 8 pt icon's cell")
@@ -73,7 +73,7 @@ struct NarrowSidebarTests {
     }
 
     /// Arc's cells keep Arc's 13 pt icon; narrower ones draw it at three quarters of their width, 8 pt at least.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/988"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/988"))
     func iconsShrinkWithTheirCell() {
         #expect(SpaceDock.iconSize(cellWidth: 34) == 13)
         #expect(SpaceDock.iconSize(cellWidth: 22) == 13)
@@ -84,7 +84,7 @@ struct NarrowSidebarTests {
     }
 
     /// Off by default; on, it is saved, read back and named in a usage report.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/988"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/988"))
     func theSettingIsOffByDefault() throws {
         let fresh = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
         #expect(!fresh.narrowSidebar && !fresh.tabSize.narrow)

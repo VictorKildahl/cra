@@ -102,10 +102,9 @@ final class LibraryView: NSView {
         needsLayout = true
     }
 
-    /// The space's accent pair (Arc 1.172.1): on a light theme the folder's tinted light with its
-    /// shaded dark on it; on a dark one near-white with dark.
+    /// Library ▸ Spaces' add button at rest. Arc 1.177 shows a light + on a black disc in a dark space.
     private var accent: (fill: NSColor, ink: NSColor) {
-        palette.isDark ? (NSColor.white.withAlphaComponent(0.88), NSColor.black.withAlphaComponent(0.8))
+        palette.isDark ? (.black, NSColor.white.withAlphaComponent(0.94))
                        : (NSColor(palette.folderFill), NSColor(palette.folderTint))
     }
 

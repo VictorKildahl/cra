@@ -20,7 +20,7 @@ struct ExtensionPopupPlacementTests {
     /// A full-screen window with the sidebar and the toolbar hidden: the page card reaches the window's top edge, and
     /// the popup's anchor (the card's top right) sits on it. A rect leaves its top and right edges out, so the window
     /// "didn't hold" its own anchor and the popup a shortcut opened stayed unframed (GitHub #1582, mareszhar).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1582"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1582"))
     func aWindowHoldsAnAnchorOnItsEdge() {
         let fullScreen = CGRect(x: 0, y: 0, width: 1728, height: 1117)
         #expect(!fullScreen.contains(CGPoint(x: 1720, y: 1117)), "why: CGRect.contains leaves the top edge out")
@@ -34,7 +34,7 @@ struct ExtensionPopupPlacementTests {
         #expect(!ExtensionPopupPlacement.window(fullScreen, holds: CGPoint(x: 1720, y: 1118)), "above the window")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1975"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1975"))
     func aPeeksPageHangsItsPopupFromTheBrowserWindowBehindIt() {
         // A Peek's card over its browser window, and a pin in the sidebar's address field, left of the card.
         let browser = CGRect(x: 0, y: 25, width: 1512, height: 920)

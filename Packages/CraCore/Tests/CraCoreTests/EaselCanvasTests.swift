@@ -9,7 +9,7 @@ struct EaselCanvasExtentTests {
     /// GitHub #580: "It should be an endless canvas to put ideas on board, but it isn't." The canvas was
     /// the window's width and 2436 pt tall, so a board ran out at the bottom and the right. Now there is
     /// always a whole view's room past the home sheet, the items and what is in view, on every side.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/580"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/580"))
     func thereIsAlwaysRoomOnEverySide() {
         let e = Easel.extent(home: home, items: [], visible: view)
         #expect(e == .init(x: -1000, y: -700, width: 3000, height: 2436 + 1400))
@@ -26,7 +26,7 @@ struct EaselCanvasExtentTests {
 
     /// GitHub #580: items anywhere, far below Arc's 2436 pt or left of the home sheet, are on the canvas
     /// with room past them; zoomed out (a bigger view) the room grows with it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/580"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/580"))
     func itemsAnywhereAreOnTheCanvas() {
         let far = Easel.Rect(x: -5000, y: 9000, width: 200, height: 200)
         let e = Easel.extent(home: home, items: [far], visible: view)
@@ -44,7 +44,7 @@ struct EaselCanvasExtentTests {
 
     /// GitHub #580: while a scroll or drag goes on the canvas only grows; once it ends it shrinks back
     /// round the home sheet, the items and the view, and lands on whole points.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/580"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/580"))
     func growsWhileScrollingAndShrinksAfter() {
         let big = Easel.Rect(x: -20000, y: -20000, width: 50000, height: 50000)
         #expect(Easel.extent(home: home, items: [], visible: view, keeping: big) == big)
@@ -55,7 +55,7 @@ struct EaselCanvasExtentTests {
 
     /// GitHub #580: View ▸ Zoom In and Out step the canvas as they step a page (1.2× a step, ⌘0 back to
     /// actual size), between a tenth and four times.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/580"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/580"))
     func zoomStepsLikeAPage() {
         #expect(Easel.magnification(zoomLevel: 0) == 1)
         #expect(abs(Easel.magnification(zoomLevel: 1) - 1.2) < 1e-9)

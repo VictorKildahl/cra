@@ -10,7 +10,7 @@ struct PlayerCardMotionTests {
         (0.016, 0.21), (0.034, 0.42), (0.056, 0.61), (0.068, 0.67), (0.091, 0.82), (0.114, 0.91), (0.159, 0.97),
     ]
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1818"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1818"))
     func theCardGrowsAsArcsDoes() {
         for (t, arc) in Self.arcFrames {
             #expect(abs(PlayerCardMotion.progress(at: t) - arc) < 0.04, "at \(t) s: \(PlayerCardMotion.progress(at: t)) against Arc's \(arc)")
@@ -22,7 +22,7 @@ struct PlayerCardMotionTests {
     }
 
     /// The title row rides the card's top edge: level with the resting card's top when closed, in its place when open.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1818"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1818"))
     func theTitleRowComesOutFromBehindTheControls() {
         #expect(PlayerCardMotion.titleDrop(openHeight: 66, restingHeight: 33, progress: 0) == 33)
         #expect(PlayerCardMotion.titleDrop(openHeight: 66, restingHeight: 33, progress: 0.5) == 16.5)

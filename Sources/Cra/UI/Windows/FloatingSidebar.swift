@@ -1569,6 +1569,10 @@ final class FloatingSidebarController {
         return "\(WindowColourProbe.colour(at: at) ?? "none") ground=\(ground)"
     }
 
+    /// cra://debug?floatingSidebarCapture (#2276): what the calibrated ground's capture blurs, "within" the browser window
+    /// (the page under the sidebar) or "behind" it, and whether that ground is drawn now.
+    var groundCaptureReadout: String { ground.captureLine }
+
     /// Whether the ground's opaque base is under its capture now, and whether the panel has settled (#1689).
     var groundBaseReadout: String { "base=\(ground.baseReadout) settled=\(ground.baseSettled ? 1 : 0)" }
 

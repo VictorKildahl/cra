@@ -197,14 +197,23 @@ final class SidebarCreationMenuController {
         }
         let rect = parent.convertToScreen(anchor.convert(anchor.bounds, to: nil))
         let screen = parent.screen?.visibleFrame ?? rect.insetBy(dx: -1000, dy: -1000)
-        let size = menu.frame.size
-        // Arc 1.172.1 (live, 9 Nov 2026): the button's centre 194 pt into the fill, the tail 3.5 pt left of
-        // it, the tail's tip 10 pt above the button.
-        let x = min(max(rect.midX - Self.buttonCentre, screen.minX + 4), screen.maxX - size.width - 4)
-        let y = min(rect.maxY + 10, screen.maxY - size.height - 4)
-        menu.arrowX = min(max(rect.midX - x - 3.5, 18), size.width - 18)
-        present(menu, frame: NSRect(x: x, y: y, width: size.width, height: size.height), from: anchor, anchorTakesClicks: true,
+        // Inside the window as Arc keeps it, its tail on the + (#2279).
+        let placement = SidebarCreationMenuLayout.place(button: rect, size: menu.frame.size, window: parent.frame,
+                                                        screen: screen)
+        menu.arrowX = placement.arrowX
+        present(menu, frame: placement.frame, from: anchor, anchorTakesClicks: true,
                 parentMoveNotification: NSWindow.willMoveNotification, onOpenChange: onOpenChange)
+    }
+
+    /// Scenarios (#2279): where the open menu hangs, in points: its left edge from the window's, its right edge from the
+    /// window's right edge, and its tail's tip from the button's centre; "closed" without one.
+    var debugGeometry: String {
+        guard let menu = content as? (NSView & ArcMenuContent), let popup = menu.window,
+              let anchor, let parent = anchor.window else { return "closed" }
+        let button = parent.convertToScreen(anchor.convert(anchor.bounds, to: nil))
+        func pt(_ v: CGFloat) -> String { String(format: "%.1f", v) }
+        return "left=\(pt(popup.frame.minX - parent.frame.minX)) right=\(pt(parent.frame.maxX - popup.frame.maxX))"
+            + " tail=\(pt(popup.frame.minX + menu.arrowX - button.midX))"
     }
 
     /// Shows `menu` at `frame` (screen) as a child of `anchor`'s window. `anchorTakesClicks`: a left
@@ -266,8 +275,6 @@ final class SidebarCreationMenuController {
             MainActor.assumeIsolated { self?.close() }
         })
     }
-
-    static let buttonCentre: CGFloat = 194
 
     func close(animated: Bool = true) {
         guard let popup = panel else { return }

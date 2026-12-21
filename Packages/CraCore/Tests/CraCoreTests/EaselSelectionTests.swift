@@ -12,7 +12,7 @@ struct EaselSelectionTests {
     /// GitHub #580: the canvas picked one item at a time. ⌘- or ⇧-click now adds an item to the picks
     /// or takes it out, as Finder does; a plain click on a picked item keeps the group (so it can be
     /// dragged), and a plain click elsewhere picks that item alone or, on empty canvas, nothing.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/580"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/580"))
     func commandOrShiftClickAddsAndRemoves() {
         #expect(Easel.picked([], click: a.id, extend: false) == [a.id])
         #expect(Easel.picked([a.id], click: b.id, extend: true) == [a.id, b.id])
@@ -26,7 +26,7 @@ struct EaselSelectionTests {
     /// GitHub #580: "let me drag and select multiple items, just like anything else on the Mac". A drag
     /// from empty canvas draws a box that picks every item it touches, a flat arrow included; with ⌘ or
     /// ⇧ held, the items it touches flip in the picks from before the drag, as in Finder.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/580"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/580"))
     func dragBoxPicksEveryItemItTouches() {
         let band = Easel.Rect(from: .init(550, 50), to: .init(150, 160))
         #expect(easel.touching(band) == [a.id, b.id, c.id])
@@ -38,7 +38,7 @@ struct EaselSelectionTests {
 
     /// GitHub #580: picked items move together, by the same amount, and snap as one box onto the edges
     /// of the items that stay (Use Alignment Guides).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/580"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/580"))
     func pickedItemsMoveTogetherAndSnapAsOne() {
         let moved = easel.moving([a.id, c.id], by: .init(10, 40), snap: false)
         #expect(moved.easel.items[0].frame == .init(x: 110, y: 140, width: 100, height: 100))
@@ -57,7 +57,7 @@ struct EaselSelectionTests {
 
     /// GitHub #580: Bring to Front and Send to Back move every picked item, keeping their order among
     /// themselves; the menu rows grey out when the group is already there.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/580"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/580"))
     func groupLayersTogether() {
         var e = easel
         e.bringToFront([b.id, a.id])

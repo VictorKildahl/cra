@@ -7,7 +7,7 @@ struct MCPAgentWorkingTests {
 
     /// An ephemeral MCP client that connects once per call must keep the tab's face, sidebar card,
     /// and Space Dock agent name steady across natural disconnects until `linger` expires (#1833).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1833"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1833"))
     func ephemeralPerCallDisconnectsLingerFaceCardAndNameWithoutBlinking() {
         var state = MCPAgentWorking()
         let tab = UUID()
@@ -50,7 +50,7 @@ struct MCPAgentWorkingTests {
 
     /// Natural disconnect destroys windowless tabs immediately: they must be cleared from working
     /// and cards right away so dead windowless IDs never leak into sidebar face tabs.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1833"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1833"))
     func naturalDisconnectImmediatelyClearsDestroyedWindowlessTabs() {
         var state = MCPAgentWorking()
         let windowless = UUID(), regular = UUID()
@@ -71,7 +71,7 @@ struct MCPAgentWorkingTests {
     /// Explicit stops (Take Over / ⌘., Forget / Permission Denied, stoppedSessions) clear faces,
     /// cards, and agent names at once, even after the ephemeral connection already closed or a later
     /// ephemeral read call (`page_screenshot`) refreshed the same tab.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1833"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1833"))
     func explicitTakeOverAndForgetClearLingeringEphemeralSessionsImmediately() {
         var state = MCPAgentWorking()
         let tab = UUID()
@@ -113,7 +113,7 @@ struct MCPAgentWorkingTests {
 
     /// Two agents working on the same tab keep independent marks, and invalid/closed tabs or
     /// waiting handoffs are handled deterministically on sweep.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1833"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1833"))
     func multiAgentSameTabIsolationAndSweepPruning() {
         var state = MCPAgentWorking()
         let sharedTab = UUID(), closedTab = UUID(), handoffTab = UUID()

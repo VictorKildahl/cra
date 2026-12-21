@@ -8,7 +8,7 @@ struct SpaceContainerRuleTests {
     let profile = UUID()
     let work = UUID()
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1749"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1749"))
     func onlySpacesOnDefaultOfferContainers() {
         #expect(SpaceContainerRule.offers(spaceProfile: nil, incognito: false))
         // Since #2012 a space on a profile offers its profile's containers too.
@@ -19,7 +19,7 @@ struct SpaceContainerRuleTests {
 
     /// Macstein23 on Discord, 18 Dec 2026: in a space on a profile the menu showed no Move to Container, so containers
     /// looked broken there. Since #2012 the row is there, with the profile's containers and New Container.
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1749"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1749"))
     func aProfileSpaceDimsMoveToContainerAndSaysWhy() {
         #expect(SpaceContainerRule.menuRow(spaceProfile: nil, incognito: false) == .offered)
         #expect(SpaceContainerRule.menuRow(spaceProfile: profile, incognito: false) == .offered)
@@ -28,7 +28,7 @@ struct SpaceContainerRuleTests {
         #expect(SpaceContainerRule.menuRow(spaceProfile: profile, incognito: true) == .hidden)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1749"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1749"))
     func aTabInAProfileSpaceTakesItsProfile() {
         // A link from a Work tab stays in Work in a space on Default…
         #expect(SpaceContainerRule.kept(work, spaceProfile: nil) == work)
@@ -37,7 +37,7 @@ struct SpaceContainerRuleTests {
         #expect(SpaceContainerRule.kept(nil, spaceProfile: nil) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1749"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1749"))
     func aTabMovedIntoAProfileSpaceAsksUnlessRouted() {
         // A drag or Move to into a profile space asks (Victor 16 Dec 2026); the tab keeps Work until it is answered.
         #expect(SpaceContainerRule.arrival(container: work, spaceProfile: profile, routed: false) == .asks)
@@ -49,7 +49,7 @@ struct SpaceContainerRuleTests {
         #expect(SpaceContainerRule.arrival(container: nil, spaceProfile: profile, routed: false) == .keeps)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1749"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1749"))
     func containerLinksLandInASpaceOnDefault() {
         let a = UUID(), b = UUID(), c = UUID()
         let spaces: [(id: UUID, profile: UUID?)] = [(a, profile), (b, nil), (c, nil)]
@@ -62,7 +62,7 @@ struct SpaceContainerRuleTests {
         #expect(SpaceContainerRule.newSpaceTitle == "Containers")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1749"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1749"))
     func aProfileSpaceWithContainerTabsAsksOnce() {
         // Tabs in another profile's containers (Default's, from 1.0, in a space on a profile) ask (#2012).
         #expect(SpaceContainerRule.asks(incognito: false, otherProfileTabs: 2, asked: false))
@@ -74,7 +74,7 @@ struct SpaceContainerRuleTests {
         #expect(!SpaceContainerRule.asks(incognito: true, otherProfileTabs: 3, asked: false))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1749"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1749"))
     func theQuestionNamesBothWays() {
         let q = SpaceContainerRule.question(space: "Work", profile: "Acme", containerProfile: "Default", tabs: 2, target: "Home")
         #expect(q.title == "Containers Belong to a Profile")
@@ -89,7 +89,7 @@ struct SpaceContainerRuleTests {
 
     // Discussion #1749 (YamauchiT, Victor 17 Dec 2026): each space on Default may pick a default container.
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1749"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1749"))
     func aFreshTabOpensInTheSpacesDefaultContainer() {
         // ⌘T, the command bar, a link from another app: the space's container.
         #expect(SpaceContainerRule.newTab(inherited: nil, fresh: true, spaceDefault: work) == work)
@@ -97,7 +97,7 @@ struct SpaceContainerRuleTests {
         #expect(SpaceContainerRule.newTab(inherited: nil, fresh: true, spaceDefault: nil) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1749"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1749"))
     func aTabOpenedFromAnotherKeepsItsContainer() {
         let personal = UUID()
         // A link from a Personal tab in a space whose default is Work stays in Personal.
@@ -106,7 +106,7 @@ struct SpaceContainerRuleTests {
         #expect(SpaceContainerRule.newTab(inherited: nil, fresh: false, spaceDefault: work) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1749"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1749"))
     func onlyASpaceOnDefaultHasADefaultContainer() {
         let containers = TabContainer.starters()
         let starter = containers[1].id
@@ -120,7 +120,7 @@ struct SpaceContainerRuleTests {
         #expect(SpaceContainerRule.defaultContainer(nil, spaceProfile: nil, incognito: false, in: containers) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1749"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1749"))
     func aSpaceKeepsItsDefaultContainerInSidebarJSON() throws {
         var space = Space(id: UUID(), title: "Work", emoji: "💼", theme: SpaceTheme.firstSpace, favoritesContainerID: UUID(),
                           pinnedContainerID: UUID(), todayContainerID: UUID(), createdAt: Date(timeIntervalSince1970: 0))
@@ -134,7 +134,7 @@ struct SpaceContainerRuleTests {
     /// buldezir, #2047: a switch turns tab containers off, so they don't fill the menus. Off, no space offers them, a tab's
     /// menu has no Move to Container (dimmed or not) and a space's default container isn't used; a tab still in a
     /// container keeps the row, to be taken out of it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2047"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2047"))
     func turnedOffContainersLeaveTheMenus() {
         #expect(!SpaceContainerRule.offers(spaceProfile: nil, incognito: false, enabled: false))
         #expect(SpaceContainerRule.offers(spaceProfile: nil, incognito: false, enabled: true))
@@ -153,7 +153,7 @@ struct SpaceContainerRuleTests {
     }
 
     /// The switch is on unless turned off: a settings.json from before it has it on, and turned off it comes back off.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2047"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2047"))
     func theSwitchIsOnUntilTurnedOff() throws {
         let before = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
         #expect(before.tabContainersEnabled)
@@ -168,7 +168,7 @@ struct SpaceContainerRuleTests {
 struct ProfileContainerTests {
     let acme = UUID()
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2012"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2012"))
     func aSpaceListsItsProfilesContainers() {
         let client = TabContainer(name: "Client", color: .purple, profileID: acme)
         let all = TabContainer.starters() + [client]
@@ -182,7 +182,7 @@ struct ProfileContainerTests {
         #expect(SpaceContainerRule.defaultContainer(client.id, spaceProfile: nil, incognito: false, in: all) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2012"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2012"))
     func aTabKeepsAContainerOnlyInItsProfilesSpaces() {
         let client = UUID()
         #expect(SpaceContainerRule.kept(client, spaceProfile: acme, containerProfile: acme) == client)
@@ -192,7 +192,7 @@ struct ProfileContainerTests {
         #expect(SpaceContainerRule.arrival(container: client, spaceProfile: nil, routed: true, containerProfile: acme) == .takesProfile)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2012"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2012"))
     func aContainerLinkLandsInASpaceOnItsProfile() {
         let home = UUID(), side = UUID(), other = UUID()
         let spaces: [(id: UUID, profile: UUID?)] = [(home, nil), (side, acme), (other, UUID())]
@@ -202,7 +202,7 @@ struct ProfileContainerTests {
         #expect(SpaceContainerRule.spaceForContainerTab(focused: home, spaces: [(home, nil)], containerProfile: acme) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2012"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2012"))
     func aContainersProfileIsKeptAndAnOlderFileReadsAsDefaults() throws {
         let client = TabContainer(name: "Client", color: .purple, profileID: acme)
         let back = try JSONDecoder().decode(TabContainer.self, from: JSONEncoder().encode(client))

@@ -1,0 +1,5 @@
+#2180  Packages/CraCore/Tests/CraCoreTests/TidyTabsTests.swift::manualHeaderRequiresLooseTodayTabsAndKeepsSidebarOrder  63fbc9770553
+#2180  Packages/CraCore/Tests/CraCoreTests/TidyTabsTests.swift::manualHeaderSettingIsOptInAndSurvivesSavingAndSync  0c0d64df9bf5
+#2180  Tests/Scenarios/manual-tab-header-default.scenario  7389b74b4cc0
+#2180  Tests/Scenarios/manual-tab-header.scenario  6470f914729e
+#2180  Tests/TidyTabsServiceTests.swift::manualHeaders  942be6e442e7

@@ -79,7 +79,7 @@ struct UnloadedTabFadeTests {
 
     /// "Fade tabs that aren’t loaded" ▸ Favorites (asked in #1715, Victor 15 Dec 2026): a favorite with no live page that
     /// isn't open draws its icon faded, on its own switch, as the tab rows do on theirs.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1715"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1715"))
     func aFavoriteWithNoLivePageFadesOnItsOwnSwitch() throws {
         let faded = UnloadedTabFade.opacity
         #expect(UnloadedTabFade.favoriteOpacity(fadeFavorites: true, awake: false, selected: false) == faded,
@@ -105,7 +105,7 @@ struct UnloadedTabFadeTests {
 
     /// #2233 asked for unloaded tabs to show see-through, as a Zen mod draws them: Cra has it on its switches, pinned,
     /// Today and Favorites, a row without a live page at half opacity and the open one whole.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2233"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2233"))
     func unloadedTabsShowSeeThroughOnTheirSwitches() {
         #expect(UnloadedTabFade.opacity == 0.5)
         #expect(UnloadedTabFade.opacity(fadePinned: true, fadeToday: false, pinned: true, awake: false, selected: false) == 0.5)
@@ -118,7 +118,7 @@ struct UnloadedTabFadeTests {
     /// #2233 (Victor, 21 Dec 2026): a folder whose tabs are all unloaded fades too, under the same switch as its tabs
     /// (Pinned or Today, where the folder is). A tab in it with a live page, or the open one, keeps it whole, and so does
     /// a folder with no tabs.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2233"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2233"))
     func aFolderWhoseTabsAreAllUnloadedFadesOnItsSectionsSwitch() {
         let faded = UnloadedTabFade.opacity
         let asleep = [(awake: false, selected: false), (awake: false, selected: false)]

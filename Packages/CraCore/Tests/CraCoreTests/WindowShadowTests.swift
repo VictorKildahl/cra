@@ -4,12 +4,12 @@ import Testing
 
 /// Power saving mode drops the shadow of a see-through window only (#1068).
 struct WindowShadowTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1068"))
     func powerSavingDropsASeeThroughWindowsShadow() {
         #expect(!WindowShadow.casts(seeThrough: true, powerSaving: true))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1068"))
     func everyOtherWindowKeepsItsShadow() {
         // As Arc's: by default every window casts one, and an opaque one keeps it in power saving mode too.
         #expect(WindowShadow.casts(seeThrough: true, powerSaving: false))
@@ -20,14 +20,14 @@ struct WindowShadowTests {
 
 /// A window is opaque from what it draws, not from its theme (#1068).
 struct WindowOpacityTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1068"))
     func aFlatFillIsOpaque() {
         #expect(WindowOpacity.opaque(backdrop: .solidInactive, swiping: false, hasSolidBackground: false))
         #expect(WindowOpacity.opaque(backdrop: .solidReduced, swiping: false, hasSolidBackground: false))
         #expect(WindowOpacity.opaque(backdrop: nil, swiping: false, hasSolidBackground: true))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1068"))
     func aLiveBlurIsNot() {
         #expect(!WindowOpacity.opaque(backdrop: .solidActive, swiping: false, hasSolidBackground: false))
         #expect(!WindowOpacity.opaque(backdrop: SidebarBackdrop(source: .desktopTint, dim: 1, liftTop: 0, liftBottom: 0),
@@ -37,7 +37,7 @@ struct WindowOpacityTests {
         #expect(!WindowOpacity.opaque(backdrop: nil, swiping: false, hasSolidBackground: false))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1068"))
     func aSwipeIsNot() {
         #expect(!WindowOpacity.opaque(backdrop: .solidInactive, swiping: true, hasSolidBackground: true))
     }
@@ -72,47 +72,68 @@ struct WindowOpacityTests {
 struct WindowShadowKindTests {
     /// #1559: Mission Control recomputed the system shadow of a see-through window at every size of its animation,
     /// which an older Intel GPU couldn't keep up with; the drawn one is a fixed picture.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"), .bug("https://github.com/VictorKildahl/cra/issues/1559"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1068"), .bug("https://github.com/crabrowser/cra/issues/1559"))
     func aSeeThroughWindowsShadowIsDrawnOnce() {
         #expect(WindowShadow.kind(seeThrough: true, powerSaving: false, fullScreen: false) == .drawn)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1068"))
     func anOpaqueWindowKeepsTheSystemShadow() {
         #expect(WindowShadow.kind(seeThrough: false, powerSaving: false, fullScreen: false) == .system)
         #expect(WindowShadow.kind(seeThrough: false, powerSaving: true, fullScreen: false) == .system)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1068"))
     func powerSavingStillDropsIt() {
         #expect(WindowShadow.kind(seeThrough: true, powerSaving: true, fullScreen: false) == .none)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1068"))
     func aLiveResizeKeepsTheSystemShadow() {
         // It follows each frame of the drag; drawn, it would trail the window's edge by one. Power saving still drops it.
         #expect(WindowShadow.kind(seeThrough: true, powerSaving: false, fullScreen: false, liveResize: true) == .system)
         #expect(WindowShadow.kind(seeThrough: true, powerSaving: true, fullScreen: false, liveResize: true) == .none)
     }
 
-    /// #1672: on macOS 27 the drawn shadow's window lightened what was behind it in a hard-edged box, taller under the
-    /// key window, instead of darkening it. There the window keeps the system's shadow; power saving still drops it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1672"))
+    /// #1672: on macOS 27.0 to 27.2 the drawn shadow's window lightened what was behind it in a hard-edged box, taller
+    /// under the key window, instead of darkening it. There the window keeps the system's shadow; power saving still
+    /// drops it. (Victor, 18 Dec 2026: 27.0 to 27.2 only; 27.3 draws it again, `macOS27_3DrawsTheShadowAgain`.)
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1672"))
     func macOS27KeepsTheSystemShadow() {
+        for minor in 0...2 {
+            #expect(WindowShadow.kind(seeThrough: true, powerSaving: false, fullScreen: false, macOSMajor: 27, macOSMinor: minor) == .system)
+            #expect(WindowShadow.kind(seeThrough: true, powerSaving: true, fullScreen: false, macOSMajor: 27, macOSMinor: minor) == .none)
+            #expect(WindowShadow.kind(seeThrough: false, powerSaving: false, fullScreen: false, macOSMajor: 27, macOSMinor: minor) == .system)
+            #expect(!WindowShadow.drawsShadow(macOSMajor: 27, macOSMinor: minor))
+        }
         #expect(WindowShadow.kind(seeThrough: true, powerSaving: false, fullScreen: false, macOSMajor: 27) == .system)
-        #expect(WindowShadow.kind(seeThrough: true, powerSaving: false, fullScreen: false, macOSMajor: 28) == .system)
-        #expect(WindowShadow.kind(seeThrough: true, powerSaving: true, fullScreen: false, macOSMajor: 27) == .none)
-        #expect(WindowShadow.kind(seeThrough: false, powerSaving: false, fullScreen: false, macOSMajor: 27) == .system)
         // macOS 26, where it was fitted, keeps drawing it (#1068).
         #expect(WindowShadow.kind(seeThrough: true, powerSaving: false, fullScreen: false, macOSMajor: 26) == .drawn)
         #expect(!WindowShadow.drawsShadow(macOSMajor: 27))
         #expect(WindowShadow.drawsShadow(macOSMajor: 26))
     }
 
+    /// #2266: macOS 27.3 draws the drawn shadow's window as it should (no light box, none under a maximized window
+    /// either; aerialascent on #1672), and with the system's shadow an idle, see-through window kept WindowServer at 30
+    /// to 65 % of the GPU (#1068's cost, back on 27). From 27.3 on, a see-through window's shadow is drawn once again.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2266"))
+    func macOS27_3DrawsTheShadowAgain() {
+        for (major, minor) in [(27, 3), (27, 4), (27, 10), (28, 0)] {
+            #expect(WindowShadow.drawsShadow(macOSMajor: major, macOSMinor: minor), "\(major).\(minor)")
+            #expect(WindowShadow.kind(seeThrough: true, powerSaving: false, fullScreen: false, macOSMajor: major, macOSMinor: minor) == .drawn)
+            // As on 26: power saving drops it, an opaque window, full screen and a live resize keep the system's.
+            #expect(WindowShadow.kind(seeThrough: true, powerSaving: true, fullScreen: false, macOSMajor: major, macOSMinor: minor) == .none)
+            #expect(WindowShadow.kind(seeThrough: false, powerSaving: false, fullScreen: false, macOSMajor: major, macOSMinor: minor) == .system)
+            #expect(WindowShadow.kind(seeThrough: true, powerSaving: false, fullScreen: true, macOSMajor: major, macOSMinor: minor) == .system)
+            #expect(WindowShadow.kind(seeThrough: true, powerSaving: false, fullScreen: false, liveResize: true,
+                                      macOSMajor: major, macOSMinor: minor) == .system)
+        }
+    }
+
     /// #1688: a maximized window on macOS 27 showed a see-through band between its bottom edge and the shadow, wider
     /// with Translucent sidebar on. That band was the drawn shadow's window (#1672). With the sidebar translucent or not,
     /// a see-through window there casts the system's shadow, so no window of Cra's own stands under it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1688"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1688"))
     func aMaximizedWindowOnMacOS27HasNoBandUnderIt() {
         for seeThrough in [true, false] {
             #expect(WindowShadow.kind(seeThrough: seeThrough, powerSaving: false, fullScreen: false, macOSMajor: 27) == .system)
@@ -121,7 +142,7 @@ struct WindowShadowKindTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1068"))
     func fullScreenDrawsNone() {
         // macOS draws no shadow round a full-screen window; the system's is left to it.
         #expect(WindowShadow.kind(seeThrough: true, powerSaving: false, fullScreen: true) == .system)
@@ -129,7 +150,7 @@ struct WindowShadowKindTests {
 }
 
 struct DrawnShadowLookTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1068"))
     func theShadowReachesAsFarAsTheSystems() {
         // What screencapture -l adds round a 1400x900 window: 112 px each side, 76 above, 148 below on a 2x screen.
         let frame = DrawnShadowLook.active.frame(around: CGRect(x: 100, y: 200, width: 1400, height: 900))
@@ -142,7 +163,7 @@ struct DrawnShadowLookTests {
     /// with a clear click-through window 10 and 38 pt in; one that only touches it leaves it see-through). The shadow
     /// reaches 38 pt above the window, more than the 24-37 pt menu bar, so a window right under it changed the menu bar
     /// (Discord, 14 Dec 2026). The shadow's window stops at the menu bar; what it cuts off was under the menu bar anyway.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1068"))
     func theShadowStaysOutOfTheMenuBar() {
         let look = DrawnShadowLook.active
         // A window right under a 33 pt menu bar on a 1117 pt screen: it stops at the bottom of the menu bar.
@@ -163,7 +184,7 @@ struct DrawnShadowLookTests {
     /// #1696: with a Cra window a little under the menu bar, the menu bar turned more opaque, with a faint bar along its
     /// bottom, while Cra was the active app (0.1.71). The active window's shadow reaches 38 pt above it and the inactive
     /// one's 26 pt; both now stop at the menu bar's bottom, whichever app is in front.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1696"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1696"))
     func neitherLookReachesIntoTheMenuBar() {
         // A window 14 pt under a menu bar that ends at 1084.
         let window = CGRect(x: 100, y: 170, width: 1400, height: 900)
@@ -174,7 +195,7 @@ struct DrawnShadowLookTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1068"))
     func theMenuBarEndsWhereItIsDrawn() {
         // Shown all the time: the screen's top less what visibleFrame leaves out above.
         #expect(DrawnShadowLook.menuBarBottom(screenTop: 1117, visibleTop: 1084, menuBarHeight: 33) == 1084)
@@ -184,7 +205,7 @@ struct DrawnShadowLookTests {
         #expect(DrawnShadowLook.menuBarBottom(screenTop: 1117, visibleTop: 1117, menuBarHeight: 0) == 1117)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1068"))
     func theImageStretchesFromItsMiddle() {
         let look = DrawnShadowLook.active
         let shape = look.shapeSize(cornerRadius: 16)
@@ -199,13 +220,13 @@ struct DrawnShadowLookTests {
 
 /// A window without the system's shadow draws the light line macOS draws inside the edge with it (#1881).
 struct WindowRimTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1881"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1881"))
     func aWindowWithoutTheSystemShadowDrawsTheLine() {
         #expect(WindowRim.drawn(kind: .drawn, fullScreen: false))
         #expect(WindowRim.drawn(kind: .none, fullScreen: false))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1881"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1881"))
     func theSystemShadowAndFullScreenBringNone() {
         // The system's shadow brings its own line: a second one would show twice as bright.
         #expect(!WindowRim.drawn(kind: .system, fullScreen: false))
@@ -213,7 +234,7 @@ struct WindowRimTests {
         #expect(!WindowRim.drawn(kind: .drawn, fullScreen: true))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1881"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1881"))
     func theLineIsTheSystems() {
         // Measured at 2x on macOS 26: 67 over a body of 20 (Dark, key), 62 over 20 (Dark, not key), 237 over 235 (Light).
         #expect(WindowRim.look(dark: true, active: true) == WindowRim(white: 0.2, width: 1))

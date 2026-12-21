@@ -2,7 +2,7 @@ import CraCore
 import Testing
 
 struct TypedURLTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1191"), arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1191"), arguments: [
         ("example.com:8443", "https://example.com:8443"),
         ("localtest.me:8765/path", "https://localtest.me:8765/path"),
         ("router.local:8080", "https://router.local:8080"),
@@ -20,14 +20,14 @@ struct TypedURLTests {
         #expect(TypedURL.fromInput(input) == url)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1191"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1191"))
     func dottedHostsWithPortsReachTypedDestinations() {
         #expect(TypedURL.pinnedDestination("example.com:8443/admin") == "https://example.com:8443/admin")
         #expect(TypedURL.navigation(typed: "router.local:8080", rowURL: nil, rowIsForTyped: false) == "https://router.local:8080")
         #expect(MobileSuggestions.destination(forTyped: "example.com:8443", engine: .google) == "https://example.com:8443")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1191"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1191"))
     func dottedHostsWithPortsAndQueriesReachTypedDestinations() {
         for input in ["example.com:8443?q=1", "example.com:8443#frag", "router.local:8080?a=b#c"] {
             #expect(TypedURL.looksLikeURL(input))
@@ -35,13 +35,43 @@ struct TypedURLTests {
         #expect(TypedURL.navigation(typed: "example.com:8443?q=1", rowURL: nil, rowIsForTyped: false) == "https://example.com:8443?q=1")
         #expect(TypedURL.pinnedDestination("example.com:8443#frag") == "https://example.com:8443#frag")
         #expect(MobileSuggestions.destination(forTyped: "example.com:8443?q=1", engine: .google) == "https://example.com:8443?q=1")
-        for input in ["example.com?q=1", "3.14:80?x", "example.com:8443?q=1 x", "example.com:?q", "cra browser", "mailto:a@b.c", "tel:123"] {
+        for input in ["3.14:80?x", "example.com:8443?q=1 x", "example.com:?q", "cra browser", "mailto:a@b.c", "tel:123"] {
             #expect(!TypedURL.looksLikeURL(input))
         }
         #expect(TypedURL.fromInput("mailto:a@b.c") == "mailto:a@b.c")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/900"))
+    /// Chromium's omnibox opens a host with a known TLD whatever follows it, and keeps one trailing dot
+    /// (autocomplete_input.cc, url_fixer.cc): "example.com?q=1", "example.com#top" and "example.com." are
+    /// addresses, not searches (Discord #help, 21 Dec 2026).
+    @Test(arguments: [
+        ("example.com?q=1", "https://example.com?q=1"),
+        ("example.com?", "https://example.com?"),
+        ("example.com#top", "https://example.com#top"),
+        ("example.com?a=b#c", "https://example.com?a=b#c"),
+        ("www.example.co.uk?ref=x", "https://www.example.co.uk?ref=x"),
+        ("example.com?url=http://a.b", "https://example.com?url=http://a.b"),
+        ("example.com.", "https://example.com."),
+        ("www.example.com./path", "https://www.example.com./path"),
+        ("example.com.?q=1", "https://example.com.?q=1"),
+        ("example.com.:8443", "https://example.com.:8443"),
+    ])
+    func hostsWithQueriesFragmentsOrATrailingDotAreAddresses(input: String, url: String) {
+        #expect(TypedURL.looksLikeURL(input))
+        #expect(TypedURL.fromInput(input) == url)
+        #expect(TypedURL.navigation(typed: input, rowURL: nil, rowIsForTyped: false) == url)
+        #expect(MobileSuggestions.destination(forTyped: input, engine: .google) == url)
+    }
+
+    /// What still searches: a comma after a host (#512), digits for a TLD before a query (#545), two trailing
+    /// dots, and abbreviations whose last part is one letter, which no TLD is ("e.g.", "U.S.").
+    @Test func queriesAndDotsKeepTheSearchRule() {
+        for input in ["example.com,", "3.14?x", "chapter-2.16#3", "3.14.", "e.g.", "i.e.", "U.S.", "a.m.", "e.g", "example.com..", ".example.com", "example.com?q 1"] {
+            #expect(!TypedURL.looksLikeURL(input), "\(input)")
+        }
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/900"))
     func homePathsExpandAndOtherTextKeepsItsRule() {
         #expect(TypedURL.fromInput("~/Desktop/a b.html", home: "/Users/me") == "file:///Users/me/Desktop/a%20b.html")
         #expect(TypedURL.fromInput("~", home: "/Users/me") == "file:///Users/me")
@@ -53,7 +83,7 @@ struct TypedURLTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/900"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/900"))
     func filePathsAreAddresses() {
         for input in ["/Users/me/notes/README.html", "/Users/me/My Notes/a b.html", "~/Desktop/a.html", "~", "/", "/r/swift"] {
             #expect(TypedURL.looksLikeURL(input))
@@ -90,7 +120,7 @@ struct TypedURLTests {
         #expect(TypedURL.pinnedDestination(input) == url)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/512"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/512"))
     func textTypedPastAGoToRowIsSearchedUnlessItIsAnAddress() {
         // Still the row's text: the row's address.
         #expect(TypedURL.navigation(typed: "example.com", rowURL: "https://example.com/", rowIsForTyped: true) == "https://example.com/")
@@ -100,7 +130,7 @@ struct TypedURLTests {
         #expect(TypedURL.navigation(typed: "example.com/shop", rowURL: "https://example.com/", rowIsForTyped: false) == "https://example.com/shop")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/545"), arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/issues/545"), arguments: [
         ("chapter-2.16", false),
         ("3.14", false),
         ("v2.5", false),
@@ -123,7 +153,7 @@ struct TypedURLTests {
         #expect(TypedURL.fromInput("mailto:a@example.com") == "mailto:a@example.com")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1248"), arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1248"), arguments: [
         ("localhosting.com", "https://localhosting.com"),
         ("localhosting.com:3000", "https://localhosting.com:3000"),
         ("localhost.evil.example/login", "https://localhost.evil.example/login"),
@@ -142,7 +172,7 @@ struct TypedURLTests {
         #expect(TypedURL.fromInput(input) == url)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1248"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1248"))
     func localhostPrefixesReachTypedDestinations() {
         for input in ["localhost@evil.example", "localhost:3000@evil.example", "localhostfoo", "user@example.com"] {
             #expect(!TypedURL.looksLikeURL(input))

@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 struct MCPBlockerTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1659"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1659"))
     func externalAppBlockerDictionaryRedactsDetailsAndID() {
         let blocker = MCPBlocker(kind: .externalApp, state: .blocked, scheme: "mailto:")
         let dict = blocker.dictionary

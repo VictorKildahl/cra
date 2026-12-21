@@ -41,9 +41,13 @@ final class DrawnWindowShadow {
         images.removeAll()
     }
 
-    /// The macOS it runs on, for WindowShadow.kind (#1672). `cra://debug?shadowMacOS=<n>` plays another one, 0 the real one.
-    static var macOSMajorOverride: Int?
-    static var macOSMajor: Int { macOSMajorOverride ?? ProcessInfo.processInfo.operatingSystemVersion.majorVersion }
+    /// The macOS it runs on, for WindowShadow.kind (#1672, #2266). `cra://debug?shadowMacOS=<n>` or `<n>.<m>` plays
+    /// another one (`27` is 27.0), 0 the real one.
+    static var macOSOverride: (major: Int, minor: Int)?
+    static var macOS: (major: Int, minor: Int) {
+        let real = ProcessInfo.processInfo.operatingSystemVersion
+        return macOSOverride ?? (real.majorVersion, real.minorVersion)
+    }
 
     init(owner: NSWindow) {
         self.owner = owner

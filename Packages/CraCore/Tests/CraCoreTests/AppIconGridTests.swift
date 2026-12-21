@@ -8,7 +8,7 @@ import Testing
 /// 0.1.57). Since Gilad's Icon Composer icon became Cra's (27 Nov), actool renders it from resources/AppIcon.icon
 /// (scripts/compile-app-icon.sh, as scripts/build.sh does); macOS 26 and later draw the catalog (AppIconCatalogTests).
 struct AppIconGridTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/739")) func theBundledIconSitsOnApplesGrid() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/739")) func theBundledIconSitsOnApplesGrid() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -37,7 +37,7 @@ struct AppIconGridTests {
 
     /// Settings ▸ Icon's Segments tile on macOS 26 (resources/app-icons/segments-glass.png, scripts/render-app-icon-preview.sh
     /// renders it from resources/AppIcon.icon) sits on the grid like the picker's other tiles: 412 of 512 px, centred (#865).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/865")) func theGlassSegmentsTileSitsOnTheGrid() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/865")) func theGlassSegmentsTileSitsOnTheGrid() throws {
         let png = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -52,7 +52,7 @@ struct AppIconGridTests {
 
     /// Original's tile in Settings ▸ Icon, and the picture the Dock is given when it's picked, is Gilad's bordered icon
     /// (resources/AppIcon-Original.icon, PR #935) rendered by scripts/render-app-icon-preview.sh on the grid: 412 of 512 px.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/935")) func theOriginalTileIsGiladsOnTheGrid() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/935")) func theOriginalTileIsGiladsOnTheGrid() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -70,7 +70,7 @@ struct AppIconGridTests {
     /// included (scripts/render-icon-as-macos.sh). They were Icon Composer's ictool renderings, which draw the same file
     /// flatter, so the tile didn't look like the Dock beside it (Victor, 30 Nov 2026). The old flat Segments tile is
     /// 11 645 channels more than 40 off this; a fresh render of the same icon on the same Mac is 0.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/935")) func theTilesAreTheIconsAsMacOSDrawsThem() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/935")) func theTilesAreTheIconsAsMacOSDrawsThem() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()

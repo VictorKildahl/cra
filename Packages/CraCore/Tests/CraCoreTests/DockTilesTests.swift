@@ -26,7 +26,7 @@ struct DockTilesTests {
     /// SuccessfulExit false): no Dock, wallpaper or ⌘Tab until `launchctl kickstart`. Arc never touches the Dock.
     /// Nothing Cra runs (the app, its helpers, the Dock tile plug-in, the engine's bridge) rewrites the Dock's
     /// preferences, signals or relaunches the Dock, or turns Chromium's own Dock pinning back on.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1962"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1962"))
     func craNeverRewritesOrRestartsTheDock() throws {
         let files = Self.codeFiles("Sources", [".swift", ".m", ".mm", ".h"])
             + Self.codeFiles("engine/chromium/cra", [".mm", ".cc", ".h", ".m"])
@@ -57,7 +57,7 @@ struct DockTilesTests {
     }
 
     /// Settings' Dock row reads the Dock's list: a tile is Cra's by its bundle id, whatever its label or path.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1962"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1962"))
     func craIsInTheDockWhenATileHasItsBundleID() {
         func tile(_ id: String) -> [String: Any] {
             ["tile-type": "file-tile", "tile-data": ["bundle-identifier": id, "file-label": "Some App"] as [String: Any]]

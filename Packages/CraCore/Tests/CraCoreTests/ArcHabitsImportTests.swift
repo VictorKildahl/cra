@@ -42,7 +42,7 @@ struct ArcHabitsImportTests {
 
     /// Each switch takes the value under its own key in Arc's file, in the table's order whatever order the file holds
     /// them in, so two reads of one file are equal (an import plan is compared whole).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1726"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1726"))
     func everySwitchReadsItsArcKey() throws {
         #expect(ArcHabitsImport.all.map(\.name) == Self.table.map(\.name))
         let prefs = try Self.fixture()
@@ -54,7 +54,7 @@ struct ArcHabitsImportTests {
     }
 
     /// The app reads exactly these from Arc's preferences, each once, and the fixture holds them and nothing else.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1726"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1726"))
     func arcKeysAreTheKeysRead() throws {
         let keys = ArcHabitsImport.arcKeys
         #expect(keys.count == Set(keys).count)
@@ -63,7 +63,7 @@ struct ArcHabitsImportTests {
     }
 
     /// Arc's other key for Shift-click Peek stores the opposite, and the measured key wins when both are there.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1726"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1726"))
     func theDisableShiftClickKeyIsTheOpposite() throws {
         var prefs = try Self.fixture()
         func shiftClick() -> Bool? { ArcHabitsImport.values(in: prefs).first { $0.name == "peekOnShiftClick" }?.isOn }
@@ -75,7 +75,7 @@ struct ArcHabitsImportTests {
 
     /// A key Arc never wrote says nothing about what was chosen, and nor does one holding something other than a Bool
     /// (UserDefaults hands a stored 1 over as an NSNumber that `as? Bool` would take). Either keeps Cra's value.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1726"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1726"))
     func onlyABoolArcStoredCounts() throws {
         #expect(ArcHabitsImport.values(in: [:]).isEmpty)
         #expect(ArcHabitsImport.values(in: try Self.prefs("<key>autoArchiveTimeThreshold</key><string>day</string>")).isEmpty)
@@ -92,7 +92,7 @@ struct ArcHabitsImportTests {
     }
 
     /// Each of Arc's values lands on its own setting, the settings.json key of that name, and nowhere else.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1726"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1726"))
     func eachValueSetsItsOwnSetting() throws {
         let prefs = try Self.fixture()
         let plain = AppSettings()
@@ -110,7 +110,7 @@ struct ArcHabitsImportTests {
     }
 
     /// Importing again changes nothing more, and Arc's value equal to Cra's counts as no change.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1726"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1726"))
     func applyingAgainChangesNothing() throws {
         let arc = ArcHabitsImport.values(in: try Self.fixture())
         var settings = AppSettings()
@@ -124,7 +124,7 @@ struct ArcHabitsImportTests {
     }
 
     /// Only the switches here: another setting by name (showToolbar has its own import) or an unknown one is left alone.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1726"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1726"))
     func otherNamesAreLeftAlone() {
         var settings = AppSettings()
         #expect(ArcHabitsImport.apply([Self.arc("showToolbar", !settings.showToolbar), Self.arc("noSuchSetting", true)], to: &settings) == 0)

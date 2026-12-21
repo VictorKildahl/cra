@@ -35,7 +35,7 @@ struct PageCaptureFreezeTests {
         )
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1834"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1834"))
     func capturesBeyondViewportRequiresExplicitBooleanTrue() {
         #expect(PageCaptureFreeze.capturesBeyondViewport(paramsJSON: #"{"format":"png","captureBeyondViewport":true}"#))
         #expect(PageCaptureFreeze.capturesBeyondViewport(paramsJSON: #"{"captureBeyondViewport":true,"clip":{"x":0,"y":0,"width":10,"height":10,"scale":1}}"#))
@@ -46,7 +46,7 @@ struct PageCaptureFreezeTests {
         #expect(!PageCaptureFreeze.capturesBeyondViewport(paramsJSON: "not-json"))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1834"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1834"))
     func shouldFreezeOnlyOnVisibleNonAgentNonWebKitHosts() {
         #expect(PageCaptureFreeze.shouldFreeze(visibleHost()))
         #expect(!PageCaptureFreeze.shouldFreeze(visibleHost(capturesBeyondViewport: false)))
@@ -66,13 +66,13 @@ struct PageCaptureFreezeTests {
         #expect(!PageCaptureFreeze.shouldFreeze(visibleHost(viewWidth: .infinity)))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1834"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1834"))
     func preCaptureAndRestoreBarrierRequestsNeverCaptureBeyondViewport() {
         #expect(!PageCaptureFreeze.capturesBeyondViewport(paramsJSON: PageCaptureFreeze.preCaptureParams))
         #expect(!PageCaptureFreeze.capturesBeyondViewport(paramsJSON: PageCaptureFreeze.restoreBarrierParams))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1834"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1834"))
     func layerScaleAndImageDataDecodeHandleRetina1xAndMalformedPayloads() {
         #expect(PageCaptureFreeze.layerScale(pixelWidth: 2724, viewWidth: 1362, backingScale: 2) == 2.0)
         #expect(PageCaptureFreeze.layerScale(pixelWidth: 1362, viewWidth: 1362, backingScale: 1) == 1.0)

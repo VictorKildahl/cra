@@ -11,7 +11,7 @@ you can send. Code is welcome too, within the few rules below.
   Arc's way is unintuitive or worse than it could be, open an issue that makes the case,
   and we'll decide it on its merits.
 - **New ideas go to Discussions.** A feature Arc never had goes in
-  [Ideas](https://github.com/VictorKildahl/cra/discussions/categories/ideas), where others
+  [Ideas](https://github.com/crabrowser/cra/discussions/categories/ideas), where others
   can upvote it. Issues are for bugs and for Arc features Cra is missing; an idea opened as
   an issue is labelled `not now` and closed, and may be moved there. An idea is closed
   when it ships, when it's declined, or when it's still under 5 upvotes after 60 days
@@ -28,7 +28,7 @@ you can send. Code is welcome too, within the few rules below.
   language in step with a UI that changes most days is more than one maintainer can carry.
   Web pages and Chromium's own dialogs already follow the system language. If you'd like
   Cra in your language, upvote the
-  [localization idea](https://github.com/VictorKildahl/cra/discussions/240) instead of
+  [localization idea](https://github.com/crabrowser/cra/discussions/240) instead of
   opening an issue or a PR.
 - **No account, and nothing shared without asking.** Everything stays on the user's Mac. The
   one exception is opt-in: anonymous usage stats and crash reports, off until the user turns
@@ -36,7 +36,7 @@ you can send. Code is welcome too, within the few rules below.
 - **Native first.** The app is AppKit and SwiftUI; web content is Chromium, Chrome's own framework with a thin layer of Cra's.
 
 For anything bigger than a bug fix, open an issue or a
-[discussion](https://github.com/VictorKildahl/cra/discussions) first, so we can agree on
+[discussion](https://github.com/crabrowser/cra/discussions) first, so we can agree on
 the shape before you spend the time.
 
 ### Features Arc never had
@@ -70,14 +70,14 @@ Where Cra already differs from Arc, it's one decision at a time with a reason: f
 belong to each space, and a collapsed space header keeps the space's icon.
 
 To propose one, post it in
-[Ideas](https://github.com/VictorKildahl/cra/discussions/categories/ideas): the problem,
+[Ideas](https://github.com/crabrowser/cra/discussions/categories/ideas): the problem,
 which part of Cra it extends, and roughly how it would look. This list grows as original
 features ship and there are real examples to point at
-([#284](https://github.com/VictorKildahl/cra/discussions/284) is where it started).
+([#284](https://github.com/crabrowser/cra/discussions/284) is where it started).
 
 ## Getting set up
 
-    git clone https://github.com/VictorKildahl/cra.git
+    git clone https://github.com/crabrowser/cra.git
     cd cra
     scripts/build.sh          # fetches the engine on first run, builds build/Cra.app
     scripts/build.sh debug    # debug build
@@ -99,6 +99,15 @@ The iPhone app needs no Chromium, only Xcode 26 with the iOS platform
 It matches Arc Search where the Mac app matches Arc; [docs/ios.md](docs/ios.md) has its layout
 and [docs/ios-parity.md](docs/ios-parity.md) what's done and what's missing. Bugs and requests
 for either app use the same issue forms, which ask which app it is.
+
+## Taking an issue
+
+Comment `/take` on an open issue to have it assigned to you, so everyone, the maintainer
+included, can see you're on it and leaves it to you. Comment `/drop` if you stop, so someone
+else can take it. An issue that already has someone assigned is theirs: pick another, or ask
+on it whether they're still working on it. Issues labelled
+[`good first issue`](https://github.com/crabrowser/cra/issues?q=is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee)
+are a good place to start.
 
 ## Sending a change
 
@@ -125,6 +134,10 @@ for either app use the same issue forms, which ask which app it is.
 
 A Boost for the gallery on crabrowser.app/boosts needs no Swift: one `boost.json` in
 [boosts/](boosts/README.md), which says what a gallery Boost may do and how to send one.
+
+The website, crabrowser.app, is open too: [crabrowser/cra-website](https://github.com/crabrowser/cra-website)
+takes fixes to help pages, copy and layout under the same rules (`/take`, the CLA, CI before merging). Its
+[CONTRIBUTING.md](https://github.com/crabrowser/cra-website/blob/main/CONTRIBUTING.md) has the details.
 
 ## Chromium
 

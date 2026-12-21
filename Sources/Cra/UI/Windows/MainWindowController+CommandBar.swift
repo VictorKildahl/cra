@@ -302,6 +302,15 @@ extension MainWindowController {
                                                   route: route, focused: focusedSpaceID, group: group)
             // Counted in the profile it opens in, not the one it was typed in (#864).
             if entered { store.recordTyped(url: url, profile: store.profileID(space: destination.space(focused: focusedSpaceID))) }
+
+            // Editing a pinned address can create a Today tab, but remains an address edit, not a reuse request.
+            if mode == .newTab, destination != .selectedTab,
+               let existing = store.reusableTab(for: url, in: destination.space(focused: focusedSpaceID),
+                                                fresh: true, window: windowID) {
+                store.selectTab(existing, in: destination.space(focused: focusedSpaceID), window: windowID)
+                return
+            }
+
             switch destination {
             case .selectedTab: loadInSelectedTab(url)
             case .routed(let space): store.createTab(url: url, in: space, window: windowID, fresh: true)
@@ -398,6 +407,10 @@ extension MainWindowController {
     func openInBackground(_ s: Suggestion?, typed: String) -> Bool {
         guard let url = pageURL(s, typed: typed) else { return false }
         store.recordQuerySelection(query: commandBar.query, url: url)
+        if let existing = store.reusableTab(for: url, in: focusedSpaceID, fresh: true, window: windowID) {
+            store.selectTab(existing, in: focusedSpaceID, window: windowID)
+            return true
+        }
         let tab = store.createTab(url: url, select: false, window: windowID, fresh: true)
         store.markUnread(tab.id, false)  // Arc saves these read, unlike a link opened in the background
         // Creating the page takes key from the bar; it takes key back and stays open, as while

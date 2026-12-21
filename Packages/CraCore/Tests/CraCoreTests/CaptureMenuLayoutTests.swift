@@ -19,7 +19,7 @@ struct CaptureMenuLayoutTests {
 
     /// Arc's Edit row (#851): the capture opens in Arc's image editor, Easel's tools over it. It sits with Retake,
     /// above it, as in Arc 1.174 (26 Nov 2026, live).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/851"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/851"))
     func editSitsAboveRetakeAsInArc() {
         let s = CaptureMenuLayout.sections(easels: [])
         #expect(s[1].map(\.item) == [.edit, .retake])
@@ -100,7 +100,7 @@ struct CaptureMenuLayoutTests {
 /// The capture menu's colours are ARC_Capture.bundle's named colours (Arc 1.174.3 Assets.car, read with
 /// `assetutil --info`), which have a light value and a dark one: Arc's menu follows the Mac's appearance.
 struct CaptureMenuTonesTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/822")) func inLightModeTheCaptureMenuIsLight() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/822")) func inLightModeTheCaptureMenuIsLight() {
         let t = CaptureMenuTones(dark: false)
         #expect(t.fill == .init(.white), "Background: white")
         #expect(t.text == .init(.black), "TextColor: black")
@@ -113,7 +113,7 @@ struct CaptureMenuTonesTests {
         #expect(t.hoverText.rgb == .white)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/822")) func inDarkModeTheCaptureMenuKeepsArcsDarkColours() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/822")) func inDarkModeTheCaptureMenuKeepsArcsDarkColours() {
         let t = CaptureMenuTones(dark: true)
         #expect(t.fill == .init(RGB(0.071, 0.059, 0.18)), "Background (dark): (18,15,46)")
         #expect(t.text == .init(.white, 0.9), "TextColor (dark): white 90 %")

@@ -12,7 +12,7 @@ import Testing
         (m.frame(at: t).pose.starAngle - G.rest.starAngle) / (G.hovered.starAngle - G.rest.starAngle)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/608")) func restsUntilHovered() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/608")) func restsUntilHovered() {
         let m = G.Motion()
         for t in [0.0, 0.1, 5, 1000] {
             let f = m.frame(at: t)
@@ -22,7 +22,7 @@ import Testing
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/608")) func hoverLiftsAndTurnsTheStarOnArcsSpring() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/608")) func hoverLiftsAndTurnsTheStarOnArcsSpring() {
         var m = G.Motion()
         m.head(to: G.hovered, at: 10)
         #expect(!m.isSettled(at: 10.5))
@@ -46,7 +46,7 @@ import Testing
         #expect(G.hovered.dot.y < G.rest.dot.y)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/608")) func dotAndTriangleAreSwappedPartWay() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/608")) func dotAndTriangleAreSwappedPartWay() {
         var m = G.Motion()
         m.head(to: G.hovered, at: 0)
         let before = m.frame(at: 0.13)
@@ -61,7 +61,7 @@ import Testing
         #expect(back.triangleScale > 1 && back.triangleScale < 1.15)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/608")) func leavingHalfwayTurnsBackWithoutAJump() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/608")) func leavingHalfwayTurnsBackWithoutAJump() {
         var m = G.Motion()
         m.head(to: G.hovered, at: 0)
         let at = m.frame(at: 0.2).pose.components, next = m.frame(at: 0.201).pose.components
@@ -77,7 +77,7 @@ import Testing
         #expect(m.target == G.rest && !m.isSettled(at: 1.1))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/608")) func starSinksIntoTheBoxAtRest() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/608")) func starSinksIntoTheBoxAtRest() {
         // Only the star's top is above the line the shapes are cut off at; hovered, most of it is.
         let rest = G.starPath(center: G.rest.star, angle: G.rest.starAngle).boundingBox
         let hovered = G.starPath(center: G.hovered.star, angle: G.hovered.starAngle).boundingBox

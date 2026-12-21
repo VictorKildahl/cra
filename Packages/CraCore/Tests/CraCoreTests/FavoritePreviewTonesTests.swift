@@ -6,7 +6,7 @@ import Testing
 struct FavoritePreviewTonesTests {
     private func rgb255(_ i: FavoritePreviewTones.Ink) -> [Int] { [i.rgb.r, i.rgb.g, i.rgb.b].map { Int(($0 * 255).rounded()) } }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/992"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/992"))
     func lightModeIsArcsLightCard() {
         let t = FavoritePreviewTones(dark: false)
         #expect(rgb255(t.fill) == [250, 249, 242] && t.fill.alpha == 1, "Arc's warm white card")
@@ -19,7 +19,7 @@ struct FavoritePreviewTonesTests {
         #expect(rgb255(t.text) == [0, 0, 0], "text is dark on the light card")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/992"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/992"))
     func darkModeKeepsTheCardAsItWas() {
         let t = FavoritePreviewTones(dark: true)
         #expect(rgb255(t.fill) == [25, 24, 23] && rgb255(t.edge) == [63, 62, 60])
@@ -29,7 +29,7 @@ struct FavoritePreviewTonesTests {
         #expect(t.eventTime.alpha == 0.6 && t.muted.alpha == 0.78)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/992"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/992"))
     func everyInkDiffersBetweenTheAppearances() {
         let l = FavoritePreviewTones(dark: false), d = FavoritePreviewTones(dark: true)
         let pairs: [(FavoritePreviewTones.Ink, FavoritePreviewTones.Ink)] = [(l.fill, d.fill), (l.edge, d.edge), (l.line, d.line), (l.text, d.text),

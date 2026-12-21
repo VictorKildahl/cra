@@ -4,7 +4,7 @@ import CraCore
 /// The page menu's type as Arc Search's (#1744), fitted to the reporter's screenshots of both apps on the same 402 pt
 /// iPhone: the address and the rows were bigger and lighter than Arc's, and the tile labels black where Arc's are grey.
 @Suite struct MobilePageMenuTypeTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1744"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1744"))
     func menuTypeIsArcSearchs() {
         #expect(MobilePageMenu.hostText == .init(size: 14, weight: .medium))
         #expect(MobilePageMenu.rowText == .init(size: 16, weight: .medium))

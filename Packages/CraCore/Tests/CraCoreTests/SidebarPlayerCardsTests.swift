@@ -4,13 +4,13 @@ import CraCore
 
 @Suite struct SidebarPlayerCardsTests {
     /// On, as Arc's: tabs in the window's panes and in Picture in Picture have no card, the rest keep their order.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1317"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1317"))
     func onShowsTabsOutOfSight() {
         #expect(SidebarPlayerCards.shown([1, 2, 3, 4], onScreen: [2], pictureInPicture: [4], playerOn: true) == [1, 3])
     }
 
     /// Off: no card at all, a paused video left behind or a tab in Picture in Picture alike.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1317"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1317"))
     func offShowsNone() {
         #expect(SidebarPlayerCards.shown([1, 2, 3], onScreen: [], pictureInPicture: [3], playerOn: false).isEmpty)
     }
@@ -18,7 +18,7 @@ import CraCore
     /// #1818, Arc: a tab gets its card as it leaves the window's panes while playing, or when it starts playing out of
     /// sight. One left while paused gets none. A card it has stays while paused (paused from the card, or by ✕ on its
     /// Picture in Picture), until the tab is on screen again; leaving it then asks again.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1818"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1818"))
     func aTabLeftPausedGetsNoCard() {
         // 1 plays and 2 is paused, both on screen: no cards.
         var carded = SidebarPlayerCards.carded(Set<Int>(), listed: [1, 2], playing: [1], onScreen: [1, 2])
@@ -44,7 +44,7 @@ import CraCore
 
     /// #1818: a video left while playing goes to Picture in Picture, which shows no card; closed with ✕ (which pauses it)
     /// or the minimize button, its card shows, paused or playing.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1818"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1818"))
     func aVideoFromPictureInPictureKeepsItsCard() {
         var carded = SidebarPlayerCards.carded(Set<Int>(), listed: [1], playing: [1], onScreen: [1])
         carded = SidebarPlayerCards.carded(carded, listed: [1], playing: [1], onScreen: [])
@@ -58,14 +58,14 @@ import CraCore
     /// with no card, as it would have none once its video is out. Its card flashed for about a second before the window
     /// opened. A page that opens nothing (sound without a video) gets its card when it says so, and no page holds it
     /// back longer than the wait.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1818"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1818"))
     func aTabWaitingForItsPictureInPictureHasNoCard() {
         #expect(SidebarPlayerCards.shown([1, 2], onScreen: [], pictureInPicture: [], playerOn: true, awaitingPictureInPicture: [1]) == [2])
         #expect(SidebarPlayerCards.shown([1, 2], onScreen: [], pictureInPicture: [], playerOn: true, awaitingPictureInPicture: []) == [1, 2])
         #expect(SidebarPlayerCards.pictureInPictureWait > 1 && SidebarPlayerCards.pictureInPictureWait <= 3)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1317"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1317"))
     func settingDefaultsOnAndRoundTrips() throws {
         let old = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"nowPlayingStyle": "island"}"#.utf8))
         #expect(old.sidebarPlayer)
