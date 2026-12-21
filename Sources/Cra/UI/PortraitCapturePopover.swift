@@ -15,6 +15,7 @@ final class PortraitCapturePopover: NSObject, NSPopoverDelegate {
         /// The site's colour (the toolbar's), for Use Website Color.
         var siteColor: PortraitCapture.RGB?
         /// The desktop picture of the window's screen, when the Mac gives one.
+        var wallpaperURL: URL?
         var wallpaper: NSImage?
     }
 
@@ -23,15 +24,17 @@ final class PortraitCapturePopover: NSObject, NSPopoverDelegate {
     var isShown: Bool { popover?.isShown == true }
 
     private var hoverTask: Task<Void, Never>?
+    private var previewDeadline: ContinuousClock.Instant?
     private weak var hoverButton: ToolbarGlyphButton?
 
     func cancelHover() {
         hoverTask?.cancel()
         hoverTask = nil
         hoverButton = nil
+        previewDeadline = nil
     }
 
-    /// Arc opens after a quarter second. Allow crossing the gap into the preview.
+    /// Prepare the page during the dwell so capture time does not add to the hover delay.
     func hover(_ button: ToolbarGlyphButton, inside: Bool) {
         guard inside else {
             if hoverButton === button {
@@ -42,8 +45,9 @@ final class PortraitCapturePopover: NSObject, NSPopoverDelegate {
         guard !isShown else { return }
         cancelHover()
         hoverButton = button
+        previewDeadline = .now + .milliseconds(150)
         hoverTask = Task { [weak button] in
-            try? await Task.sleep(for: .milliseconds(250))
+            try? await Task.sleep(for: .milliseconds(65))
             guard !Task.isCancelled, let button, button.window?.isKeyWindow == true,
                   !button.isHiddenOrHasHiddenAncestor, NSEvent.pressedMouseButtons == 0, !isShown else { return }
             button.action()
@@ -59,13 +63,14 @@ final class PortraitCapturePopover: NSObject, NSPopoverDelegate {
             if let b = hoverButton, let w = b.window, w.convertToScreen(b.convert(b.bounds, to: nil)).contains(point) { return }
             if content?.window?.frame.contains(point) == true { return }
             cancelHover()
-            close()
+            popover?.animates = false
+            popover?.close()
         }
     }
 
-    func isHoverRequest(_ view: NSView?) -> Bool {
-        guard let view else { return false }
-        return hoverButton === view
+    func deadline(for view: NSView?) -> ContinuousClock.Instant? {
+        guard let view, hoverButton === view else { return nil }
+        return previewDeadline
     }
 
     func show(relativeTo rect: NSRect, of view: NSView, edge: NSRectEdge, source: Source, capture: @escaping (Data, CGSize) -> Void) {
@@ -79,6 +84,10 @@ final class PortraitCapturePopover: NSObject, NSPopoverDelegate {
         let v = PortraitCaptureView(source: source)
         v.onCapture = { [weak p] in
             let choices = PortraitCaptureChoices.current
+            var source = source
+            if choices.background == .wallpaper, let url = source.wallpaperURL {
+                source.wallpaper = NSImage(contentsOf: url)
+            }
             guard let image = PortraitCaptureRenderer.render(source: source, choices: choices) else { return }
             // Closed at once, not animated: the click is the capture, as in Arc.
             p?.close()
@@ -262,7 +271,7 @@ final class PortraitCaptureView: NSView {
 
     typealias Source = PortraitCapturePopover.Source
     private typealias L = PortraitCapture.Popover
-    let source: Source
+    private(set) var source: Source
     var onCapture: () -> Void = {}
     private var buttonDown = false
     private var dragging = false
@@ -272,6 +281,21 @@ final class PortraitCaptureView: NSView {
         super.init(frame: NSRect(origin: .zero, size: L.size))
         setAccessibilityRole(.group)
         setAccessibilityLabel("Capture in Portrait Mode")
+        // A desktop picture can be 6K. Decode only a preview off the main thread.
+        if let url = source.wallpaperURL {
+            let pixels = Int(L.preview.width * 2)
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let options = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                               kCGImageSourceThumbnailMaxPixelSize: pixels,
+                               kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+                guard let image = CGImageSourceCreateWithURL(url as CFURL, nil),
+                      let thumbnail = CGImageSourceCreateThumbnailAtIndex(image, 0, options) else { return }
+                DispatchQueue.main.async {
+                    self?.source.wallpaper = NSImage(cgImage: thumbnail, size: .zero)
+                    self?.needsDisplay = true
+                }
+            }
+        }
     }
 
     required init?(coder: NSCoder) { fatalError() }
