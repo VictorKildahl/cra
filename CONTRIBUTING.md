@@ -58,8 +58,7 @@ new feature fits when:
 - **It stays out of the way.** People who never use it don't see new settings, badges or
   prompts.
 - **One person can keep it working.** Cra has one maintainer and a UI that changes most
-  days, which counts against anything that needs constant upkeep (it's why translations are
-  "not now").
+  days, which counts against anything that needs constant upkeep from that one person.
 
 What feels out of place: anything that needs a sign-in or a server, AI that sends pages
 away, a second design language, or a feature that's mostly settings.
