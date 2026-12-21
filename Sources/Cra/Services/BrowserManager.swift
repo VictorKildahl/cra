@@ -3115,7 +3115,15 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let effectiveSourceSpace = sourceSpace ?? store.focusedSpaceID(window: windowID)
         let sourceIncognito = source.flatMap { runtimes[$0]?.browser.isIncognito ?? store.isIncognito(item: $0) } ?? false
         let standalone = sourceIncognito || store.isStandalone(window: windowID) || store.isStandalone(space: effectiveSourceSpace)
-        if let targetSpace = linkRouteSpace(url, from: source, sourceSpace: effectiveSourceSpace) {
+        let targetSpace = linkRouteSpace(url, from: source, sourceSpace: effectiveSourceSpace)
+        if !standalone, let existing = store.reusableTab(for: url, in: targetSpace ?? effectiveSourceSpace,
+                                                        referrer: source, window: windowID) {
+            store.selectTab(existing, in: targetSpace ?? effectiveSourceSpace, window: windowID)
+            show(existing, focus: true)
+            // No new runtime: callers must not replace the reused page's opener.
+            return nil
+        }
+        if let targetSpace {
             let tab = store.createTab(url: url, in: targetSpace, select: !background,
                                       parent: nil, index: nil, window: windowID, referrer: source)
             if background {
@@ -3183,8 +3191,16 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let sourceSpace = source.flatMap { store.spaceID(ofItem: $0) }
         let effectiveSourceSpace = sourceSpace ?? store.focusedSpaceID(window: windowID)
         let standalone = browser.isIncognito || store.isStandalone(window: windowID) || store.isStandalone(space: effectiveSourceSpace)
-        if let targetSpace = store.settings.space(forLinkURL: url, currentSpaceID: effectiveSourceSpace,
-                                                  isStandalone: standalone, spaceAvailable: { self.isRouteSpaceAvailable($0) }) {
+        let targetSpace = store.settings.space(forLinkURL: url, currentSpaceID: effectiveSourceSpace,
+                                               isStandalone: standalone, spaceAvailable: { self.isRouteSpaceAvailable($0) })
+        if !standalone, let existing = store.reusableTab(for: url, in: targetSpace ?? effectiveSourceSpace,
+                                                        referrer: source, window: windowID) {
+            store.selectTab(existing, in: targetSpace ?? effectiveSourceSpace, window: windowID)
+            show(existing, focus: true)
+            // Do not adopt Chromium's new page into an existing tab: it would replace its live state.
+            return nil
+        }
+        if let targetSpace {
             let tab = store.createTab(url: url, in: targetSpace, select: !background, parent: nil, index: nil,
                                       window: windowID, referrer: source)
             // The tab's own folder: its space's profile, or the container it took from `source` (#1535).

@@ -46,6 +46,10 @@ struct BehaviorPage: View {
         @Bindable var store = store
         SettingsCardPane {
             SettingsFeatureCard {
+                SettingsToggleRow("Reuse existing tabs",
+                                  detail: "When a link or the command bar opens a new tab, switch to an existing tab with the same full address in this Space and container instead, without reloading it. This also applies to background tabs.",
+                                  isOn: $store.settings.reuseExistingTabs)
+                SettingsCardDivider()
                 // #154: Arc's favorites, one set per profile.
                 SettingsToggleRow("Share Favorites across Spaces",
                                   detail: "Spaces on the same profile share their Favorites.",
