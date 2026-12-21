@@ -1372,21 +1372,22 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
 
     // MARK: Text
 
-    /// The pill sits 20 pt left of the picked text box, level with its top (Arc: buttons 24 pt,
-    /// 44 pt left of the title box).
+    /// The Aa pill beside the picked text box or title, as Arc's (#2243): 14 pt clear of it, centred on a one-line box,
+    /// level with the top of a taller one (`Easel.SizePill`). The view is the body and its point toward the box.
     private func placeSizePill() {
         placeColorPicker()
+        let box: Easel.Rect
         if titlePicked {
-            sizePill.isHidden = false
-            sizePill.frame = NSRect(x: title.frame.minX - 44, y: title.frame.minY, width: 24, height: 72)
-            return
-        }
-        guard let id = selected, let item = document.items.first(where: { $0.id == id }), case .text = item.kind else {
+            box = Easel.Rect(x: title.frame.minX, y: title.frame.minY, width: title.frame.width, height: title.frame.height)
+        } else if let id = selected, let item = document.items.first(where: { $0.id == id }), case .text = item.kind {
+            box = item.frame
+        } else {
             sizePill.isHidden = true
             return
         }
         sizePill.isHidden = false
-        sizePill.frame = NSRect(x: item.frame.x - 44, y: item.frame.y, width: 24, height: 72)
+        let body = Easel.SizePill.frame(beside: box)
+        sizePill.frame = NSRect(x: body.x, y: body.y, width: body.width + Easel.SizePill.pointDepth, height: body.height)
     }
 
     /// The colour picker sits over the picked shapes, or the picked text, when it applies to every pick
@@ -1425,6 +1426,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     func appearanceChanged() {
         title.textColor = Self.ink
         for item in document.items { texts[item.id]?.textColor = textColor(of: item) }
+        sizePill.needsDisplay = true  // white in Light, black in Dark (#2243)
         needsDisplay = true
     }
 
@@ -1664,30 +1666,70 @@ final class EaselTextField: NSTextField {
 
 /// Arc's text-size pill (AX "add", "FontIcon", "remove", 24 pt buttons on black).
 @MainActor
+/// The Aa pill (#2243): Arc 1.178.2's body with its point toward the box, white with dark glyphs in Light and black
+/// with light ones in Dark, under a soft shadow. + makes the text bigger, Aa cycles its look, − makes it smaller.
 final class EaselSizePill: NSView {
     var onStep: (Double) -> Void = { _ in }
     var onStyle: () -> Void = {}
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
 
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        // Arc's: the canvas a little darker below it, barely above it.
+        let s = NSShadow()
+        s.shadowColor = NSColor.black.withAlphaComponent(0.15)
+        s.shadowBlurRadius = 8
+        s.shadowOffset = NSSize(width: 0, height: -2)
+        shadow = s
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// The body and its point, in the view.
+    static func outline(in bounds: NSRect) -> NSBezierPath {
+        typealias P = Easel.SizePill
+        let body = NSRect(x: bounds.minX, y: bounds.minY, width: P.width, height: P.height)
+        let path = NSBezierPath(roundedRect: body, xRadius: P.cornerRadius, yRadius: P.cornerRadius)
+        let tip = NSBezierPath()
+        tip.move(to: NSPoint(x: body.maxX - 1, y: body.midY - P.pointHeight / 2))
+        tip.line(to: NSPoint(x: body.maxX + P.pointDepth, y: body.midY))
+        tip.line(to: NSPoint(x: body.maxX - 1, y: body.midY + P.pointHeight / 2))
+        tip.close()
+        path.append(tip)
+        return path
+    }
+
+    /// Arc's Aa: a serif, whatever look the text has.
+    static var letterFont: NSFont {
+        let size = CGFloat(Easel.SizePill.letterSize)
+        return NSFont(name: "Times New Roman", size: size)
+            ?? NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: size) }
+            ?? .systemFont(ofSize: size)
+    }
+
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.black.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
-        let config = NSImage.SymbolConfiguration(pointSize: 11, weight: .bold).applying(.init(paletteColors: [.white]))
-        for (i, name) in ["plus", "textformat", "minus"].enumerated() {
+        typealias P = Easel.SizePill
+        let tones = EaselLook.tones
+        EaselLook.color(tones.pillFill).setFill()
+        Self.outline(in: bounds).fill()
+        let config = NSImage.SymbolConfiguration(pointSize: CGFloat(P.stepSize), weight: .regular)
+            .applying(.init(paletteColors: [EaselLook.color(tones.pillStep)]))
+        for (button, name) in [(P.Button.bigger, "plus"), (.smaller, "minus")] {
             guard let img = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config) else { continue }
-            let r = NSRect(x: 0, y: CGFloat(i) * 24, width: 24, height: 24)
-            img.draw(in: NSRect(x: r.midX - img.size.width / 2, y: r.midY - img.size.height / 2, width: img.size.width, height: img.size.height))
+            let mid = CGFloat(P.middle(of: button))
+            img.draw(in: NSRect(x: CGFloat(P.width) / 2 - img.size.width / 2, y: mid - img.size.height / 2, width: img.size.width, height: img.size.height))
         }
+        let letters = NSAttributedString(string: "Aa", attributes: [.font: Self.letterFont, .foregroundColor: EaselLook.color(tones.pillText)])
+        let size = letters.size()
+        letters.draw(at: NSPoint(x: CGFloat(P.width) / 2 - size.width / 2, y: CGFloat(P.middle(of: .style)) - size.height / 2))
     }
 
     override func mouseDown(with event: NSEvent) {
-        let y = convert(event.locationInWindow, from: nil).y
-        switch Int(y / 24) {
-        case 0: onStep(4)
-        case 1: onStyle()
-        case 2: onStep(-4)
-        default: break
+        switch Easel.SizePill.button(atY: Double(convert(event.locationInWindow, from: nil).y)) {
+        case .bigger: onStep(4)
+        case .style: onStyle()
+        case .smaller: onStep(-4)
         }
     }
 }
