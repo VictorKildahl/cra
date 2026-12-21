@@ -802,6 +802,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             stopFinding(false)
         }
         if wasVisible != Set(shown) {
+            // A page that stays on screen as a split forms or dissolves needs a new crop.
+            for id in shown where wasVisible.contains(id) {
+                scheduleSnapshot(id)
+            }
             HitchMonitor.mark("page-shown")
             if let rt = visibleRuntime {
                 Perf.visibleSite(rt.browser.isIncognito ? nil : SiteNames.siteHost(of: rt.browser.currentURL))
