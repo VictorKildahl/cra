@@ -103,7 +103,10 @@ extension TabSwitcher {
             self.onShow()
         }
         showWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + TabSwitcherMetrics.showDelay, execute: work)
+        // Count from the key press, including the time spent preparing the first set of cards.
+        let elapsed = event.map { ProcessInfo.processInfo.systemUptime - $0.timestamp } ?? 0
+        let remaining = max(0, TabSwitcherMetrics.showDelay - max(0, elapsed))
+        DispatchQueue.main.asyncAfter(deadline: .now() + remaining, execute: work)
     }
 
     /// Testing: open on the second card without a held key. `held`: as if those keys were held, so

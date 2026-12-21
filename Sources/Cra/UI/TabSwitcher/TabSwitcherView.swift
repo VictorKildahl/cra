@@ -6,7 +6,7 @@ import SwiftUI
 enum TabSwitcherMetrics {
     static let maxItems = 5
     /// ⌃Tab to panel: Arc showed it 0.18–0.26 s after the key; a 0.13 s tap never showed it.
-    static let showDelay: TimeInterval = 0.15
+    static let showDelay: TimeInterval = 0.13
     static let card = CGSize(width: 180, height: 158)
     static let thumbnail = CGSize(width: 158, height: 105)
     static let thumbnailOrigin = CGPoint(x: 11.5, y: 12)
