@@ -1301,6 +1301,8 @@ Duplicate pressed over AX, StorableSidebar.json read after each.
   theme, 24 pt apart, 27 pt after the rail, 48 pt from the window's top and bottom; the icon, name and a brush
   on a row 25 pt down, the pinned/Today list from 64 pt (no New Tab row), a move handle and ••• 21 pt above the
   bottom; a 29 pt blue + 34 pt after the last card. The sidebar widens to fit (744.5 pt for two spaces).
+- [O] Library ▸ Spaces (Arc 1.177, 21 Dec 2026, pointer over a folder and a tab). The
+  row under the pointer lights up. Hovering the tab reveals its close button.
 - [O] Edit Theme Color…: SpaceStyleEditor in a 382 × 534 window against the sidebar's edge at the window top
   (card 355 × 503, 14 pt in): a 340 pt dotted pad with Auto/Light/Dark (sparkles/sun/moon, the chosen one on a
   32 pt tile) and −/+, "Tap to pick a color for this space" while it has none; nine 24 pt swatches 29.5 pt apart
