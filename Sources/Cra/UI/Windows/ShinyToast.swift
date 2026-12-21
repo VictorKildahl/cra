@@ -494,12 +494,14 @@ final class ShinyToast {
             buttonTint = colors.text
         }
         CATransaction.commit()
-        // Every toast takes the pointer over its pill: a swipe there sends it away (#1966), and a click on one without a
-        // button stops there, as on Arc's toast window.
-        panel.ignoresMouseEvents = false
+        // Every toast at the page's top right takes the pointer over its pill: a swipe there sends it away (#1966), and a
+        // click on one without a button stops there, as on Arc's toast window. One that hangs under an icon (the Safari's
+        // engine notice) lets clicks through to the page unless it has a button: it sits over the site's own controls.
+        let clickable = hanging == nil || action != nil || accessory != nil || persistent || onTap != nil
+        panel.ignoresMouseEvents = !clickable
         view.handRect = onTap == nil ? .zero : NSRect(x: Self.margin, y: Self.margin + below, width: width, height: height)
         // With an accessory, the room under the pill is the toast's too.
-        view.hitRect = NSRect(x: Self.margin, y: Self.margin, width: width, height: height + below)
+        view.hitRect = !clickable ? .zero : NSRect(x: Self.margin, y: Self.margin, width: width, height: height + below)
     }
 
     /// The caret on the pill's top edge at `x`, in the pill's colours: its fill under the sheen's top colour, as the
