@@ -104,7 +104,10 @@ password can be revoked and an Apple ID locked, which stopped 0.1.47's rerun wit
 
 ### Discord
 
-The Cra bot announces every release in the Discord server's #announcements by itself:
+The Cra bot announces every release in the Discord server's #announcements (📢・news) by itself,
+and posts the same words in the platform's channel right after: a Mac release in 💻・macos, an iPhone
+one in 📱・ios. #announcements alone decides what is already announced (the platform channels are chat,
+where the post soon scrolls away), so a release reaches its platform channel only together with it:
 `.github/workflows/discord-release.yml` runs `scripts/discord-release.py` when a release is
 published (release.yml's own publish job dispatches it). The post takes the GitHub notes' `## `
 title, the paragraph under it and the first three **Highlights**, and links the release notes

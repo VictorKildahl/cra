@@ -1,7 +1,7 @@
 name: Discord release post
 
 # The Cra bot announces every release in the Discord server's #announcements once its
-# release notes page is up (scripts/discord-release.py). A release published with a person's
+# release notes page is up, and the same post in 💻・macos (scripts/discord-release.py). A release published with a person's
 # token fires `release`; release.yml's publish job, whose GITHUB_TOKEN release fires nothing,
 # dispatches this workflow instead. Posting twice is harmless: the script skips a version the
 # channel already announced.
