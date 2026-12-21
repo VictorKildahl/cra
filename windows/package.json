@@ -10,7 +10,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test test/*.test.js",
-    "test:app": "node --test test/app/*.app.js",
+    "test:app": "node --test --test-concurrency=2 test/app/*.app.js",
     "dist": "electron-builder --win portable nsis --x64",
     "dist:test": "electron-builder --win nsis --x64 --config installer/test-build.js"
   },

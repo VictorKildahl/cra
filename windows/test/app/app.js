@@ -6,17 +6,22 @@ const fs = require('fs');
 const http = require('http');
 const os = require('os');
 const path = require('path');
+const { spawnSync } = require('child_process');
 const { _electron } = require('playwright-core');
 
 const ROOT = path.join(__dirname, '..', '..');
 
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const limit = (ms) => new Promise((r) => setTimeout(r, ms).unref()); // doesn't keep a finished run open
+
 async function until(what, probe, ms = 10000) {
   const end = Date.now() + ms;
   for (;;) {
-    const v = await probe();
+    // An app stopped at an error box never answers: the test has to fail, not wait for it.
+    const v = await Promise.race([probe(), limit(end - Date.now())]);
     if (v) return v;
-    if (Date.now() > end) throw new Error(`waited ${ms / 1000} s for ${what}`);
-    await new Promise((r) => setTimeout(r, 50));
+    if (Date.now() >= end) throw new Error(`waited ${ms / 1000} s for ${what}`);
+    await pause(50);
   }
 }
 
@@ -45,7 +50,10 @@ async function launch(t, { pages = {}, files = {}, sidebar = null } = {}) {
     args: [`--user-data-dir=${dir}`, '--host-resolver-rules=MAP *.test 127.0.0.1', ROOT],
   });
   t.after(async () => {
-    await app.close().catch(() => {});
+    const main = app.process();
+    const gone = new Promise((r) => (main.exitCode !== null ? r() : main.once('exit', r)));
+    const closed = await Promise.race([app.close().then(() => true, () => true), limit(10000)]);
+    if (!closed) { spawnSync('taskkill', ['/PID', String(main.pid), '/T', '/F']); await gone; }
     server.closeAllConnections(); server.close();
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });

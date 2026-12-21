@@ -48,6 +48,13 @@ function handleCraScheme(ses) {
   });
 }
 const boostKeys = new Map(); // webContents id -> inserted CSS keys
+// Closes a view's page, unless it closed itself: the view then has none.
+function closePage(v) {
+  const wc = v.webContents;
+  if (!wc || wc.isDestroyed()) return;
+  owners.delete(wc.id); boostKeys.delete(wc.id);
+  wc.close();
+}
 
 // ---------- data folder ----------
 let dataFile;
@@ -150,7 +157,7 @@ class CraWindow {
       if (!isPrivate) { state.settings.maximized = this.win.isMaximized(); if (!this.win.isMaximized() && !this.win.isFullScreen()) state.settings.bounds = this.win.getBounds(); saveNow(); }
     });
     this.win.on('closed', () => {
-      for (const v of this.views.values()) { owners.delete(v.webContents.id); try { v.webContents.close(); } catch { /* gone */ } }
+      for (const v of this.views.values()) closePage(v);
       if (this.overlay) owners.delete(this.overlay.webContents.id);
       this.closePeek();
       if (this.boostEditor && !this.boostEditor.isDestroyed()) this.boostEditor.close();
@@ -306,6 +313,9 @@ class CraWindow {
     wc.on('found-in-page', (_e, r) => { if (id === this.activeTabId()) this.send('find', { open: true, matches: r.matches, active: r.activeMatchOrdinal }); });
     wc.on('context-menu', (_e, p) => this.pageMenu(wc, p));
     wc.on('focus', () => { if (this.split && (this.split.a === id || this.split.b === id) && this.activeTabId() !== id) { this.space().activeTabId = id; this.sendState(); } });
+    // A page that closes itself takes its tab along. One that Cra closes has no owner by then.
+    const wcId = wc.id;
+    wc.on('destroyed', () => { boostKeys.delete(wcId); if (owners.delete(wcId) && !this.win.isDestroyed()) this.closeTab(id); });
     wc.on('render-process-gone', () => { live().crashed = true; this.sendState(); });
   }
 
@@ -386,10 +396,8 @@ class CraWindow {
     const v = this.views.get(id);
     if (!v) return;
     try { this.win.contentView.removeChildView(v); } catch { /* not attached */ }
-    owners.delete(v.webContents.id);
-    boostKeys.delete(v.webContents.id);
-    try { v.webContents.close(); } catch { /* gone */ }
     this.views.delete(id); this.live.delete(id);
+    closePage(v);
   }
 
   activeWc() { const v = this.views.get(this.activeTabId()); return v && v.webContents; }
@@ -773,6 +781,7 @@ class CraWindow {
     onLoadError(wc);
     wc.on('context-menu', (_e, p) => this.pageMenu(wc, p));
     wc.on('dom-ready', () => { this.applyBoosts(wc); runBoostScripts(wc); });
+    wc.on('destroyed', () => { if (this.peek && this.peek.view === view && !this.win.isDestroyed()) this.closePeek(); });
     wc.loadURL(url).catch(() => {});
     this.attach();
     wc.focus();
@@ -784,8 +793,7 @@ class CraWindow {
     this.peek = null;
     for (const v of [chrome, view]) {
       try { this.win.contentView.removeChildView(v); } catch { /* not attached */ }
-      owners.delete(v.webContents.id);
-      try { v.webContents.close(); } catch { /* gone */ }
+      closePage(v);
     }
     if (refocus) { const a = this.activeWc(); if (a) a.focus(); else this.win.webContents.focus(); }
   }
@@ -1143,8 +1151,10 @@ function openLittle(url) {
   };
   wc.on('before-input-event', onKey);
   lw.webContents.on('before-input-event', onKey);
-  owners.set(lw.webContents.id, { little: { toMain, wc, lw } });
-  lw.on('closed', () => { owners.delete(lw.webContents.id); try { wc.close(); } catch { /* gone */ } });
+  wc.on('destroyed', () => { if (!lw.isDestroyed()) lw.close(); });
+  const barId = lw.webContents.id; // a closed window can't be asked any more
+  owners.set(barId, { little: { toMain, wc, lw } });
+  lw.on('closed', () => { owners.delete(barId); closePage(page); });
   lw.once('ready-to-show', () => lw.show());
   if (url) wc.loadURL(url).catch(() => {}); else lw.webContents.once('did-finish-load', () => lw.webContents.send('cra:little', { url: '', title: '', edit: true }));
   return lw;
