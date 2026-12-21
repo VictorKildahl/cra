@@ -12,6 +12,7 @@ enum PerfTests {
     /// process of its own, all at once (most of each is waiting on the run loop, `sample` or the watchdog).
     @MainActor static let tests: [(name: String, run: @MainActor () -> Void)] = [
         ("availableFilesystemCapacityIsSampled", { availableFilesystemCapacityIsSampled() }),
+        ("cpuSamplesDoNotAccumulateHostReferences", { cpuSamplesDoNotAccumulateHostReferences() }),
         ("stallsAreRecordedWithTheirBreadcrumbs", { stallsAreRecordedWithTheirBreadcrumbs() }),
         ("aHangIsWrittenWhileItLastsWithItsStack", { aHangIsWrittenWhileItLastsWithItsStack() }),
         ("aSessionThatNeverQuitIsAbnormalNextLaunch", { aSessionThatNeverQuitIsAbnormalNextLaunch() }),
@@ -86,6 +87,22 @@ enum PerfTests {
         expect((sampler.read(dataFolder: folder).freeDiskBytes ?? -1) > 0, "available filesystem blocks sampled")
         expect(PerfSystemSampler.availableDisk(root.appendingPathComponent("absent-volume-path")) == nil,
                "missing filesystem path has unknown capacity")
+    }
+
+    static func cpuSamplesDoNotAccumulateHostReferences() {
+        let host = mach_host_self()
+        defer { mach_port_deallocate(mach_task_self_, host) }
+        func references() -> mach_port_urefs_t {
+            var count: mach_port_urefs_t = 0
+            expect(mach_port_get_refs(mach_task_self_, host, mach_port_right_t(MACH_PORT_RIGHT_SEND), &count) == KERN_SUCCESS,
+                   "read host port references")
+            return count
+        }
+        var sampler = PerfSystemSampler()
+        _ = sampler.read(dataFolder: root)
+        let before = references()
+        for _ in 0..<32 { _ = sampler.read(dataFolder: root) }
+        expect(references() == before, "CPU samples keep the host port reference count steady")
     }
 
     // promise: #91
