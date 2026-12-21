@@ -321,8 +321,9 @@ built release app with a test profile. Note anything that fails in the release's
   windows.
 - **#194:** in Google Docs, ⇧⌘C copies the URL instead of opening Word count; DevTools still
   gets ⇧⌘C.
-- **#192:** in a page's rich text field, ⇧⌘V pastes plain text and Edit ▸ Paste and Match Style
-  is enabled.
+- **#192:** in a page's rich text field, ⇧⌘V pastes plain text. (That Edit ▸ Paste and Match Style is enabled
+  there, also after an installed site's window has opened (#2333): `paste-match-style-delegate`, and
+  `paste-match-style-web-app` from the real menu.)
 - **#33:** hover the player stack: check the volume slider, the Picture in Picture button, and
   the light card in a light space.
 - **#382:** rest the pointer where ⌘T's third row will appear and press ⌘T without touching the
@@ -956,7 +957,6 @@ issue when a change touches that code anyway.
 | #47 | Move `SpaceListView.revealActiveRow` (scroll the least that shows the row) |
 | #139 | Move `navigatedAway` (pinned, URL differs from the saved one) out of `SpaceListView` |
 | #3 #21 #86 #195 | Default bindings (⇧⌘J, ⌃⌘1–9, ⇧⌘T, ⌥⌘N) live in `App/KeyBindings.swift`, a known exception |
-| #192 | A `validate=pasteAsPlainText` hook logging whether the item is enabled while a page has focus |
 | #21 | An `undoKey` hook logging whether ⌘Z undoes typing or reopens a tab |
 | #49 | `SuggestionEngine` (at most five rows, never the current tab), a known exception |
 | #171 | `themeShown` also logs the window's appearance and effective appearance (menus and sheets follow it) |

@@ -874,6 +874,12 @@ extension AppDelegate {
             CraLog.note("app delegate \(label): \(ChromeAppController.delegateName)\(asked)")
             return true
         }
+        // pasteMatchStyle=<label> (#2333): who answers Edit ▸ Paste and Match Style for the browser window's focused view
+        // and whether the row is on: Cra's AppDelegate while it is NSApp's delegate, nobody once Chrome's AppController took it.
+        if let label = dict["pasteMatchStyle"] {
+            CraLog.note("paste match style \(label): \(pasteMatchStyleAnswer(in: debugWindow(dict).window))")
+            return true
+        }
         // secureInput=<label>: whether macOS Secure Input is on (it is for one app at a time, and it stops
         // every other app's global shortcuts), whether Chromium holds it for a page's password field, and
         // whether Cra is the app in front (#511).
