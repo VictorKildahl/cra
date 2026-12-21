@@ -1,0 +1,3 @@
+#2224  Packages/CraCore/Tests/CraCoreTests/SettingsSyncTests.swift::thePollerLooksLessOftenInTheBackgroundAndRightAwayComingForward  46246b541b6e
+#2224  Tests/CloudSyncServiceTests.swift::thePollerLooksLessOftenInTheBackground  a15e22c05cb0
+#2224  Tests/CloudSyncServiceTests.swift::thePollerLooksLessOftenInTheBackgroundOnAFolder  7a94508aa107

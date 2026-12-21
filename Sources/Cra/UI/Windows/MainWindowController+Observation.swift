@@ -228,7 +228,7 @@ extension MainWindowController {
         window?.title = selectedTab?.displayTitle ?? space.title
 
         // Another space came to the front (a shortcut, the menu) while one was being made: the page goes.
-        if let origin = creationOrigin, sidebarUI.spaceCreation != nil, focusedSpaceID != origin { cancelSpaceCreation() }
+        if let origin = creationOrigin, sidebarUI.spaceCreation != nil, focusedSpaceID != origin { leaveSpaceCreation() }
         if sidebarVisible != lastSidebarVisible {
             lastSidebarVisible = sidebarVisible
             if lastSidebarVisible, !shell.contentFullscreen, let floating = floatingSidebar, floating.beginDock() {

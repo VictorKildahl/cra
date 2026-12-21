@@ -180,4 +180,15 @@ struct MCPInputPlanTests {
             #expect(actual == expected, "\(label): expected \(expected), got \(actual)")
         }
     }
+
+    @Test func mouseConfirmedAcceptsPointerdownTriggersWithoutFalsePositives() {
+        #expect(MCPInputPlan.mouseConfirmed(counts: ["mousedown": 1, "mouseup": 1, "click": 1], button: "left", clickCount: 1))
+        #expect(MCPInputPlan.mouseConfirmed(counts: ["pointerdown": 1, "pointerup": 1], button: "left", clickCount: 1))
+        #expect(MCPInputPlan.mouseConfirmed(counts: ["pointerdown": 1, "mousedown": 1], button: "left", clickCount: 1, pressHandled: true))
+        #expect(!MCPInputPlan.mouseConfirmed(counts: ["pointerdown": 1], button: "left", clickCount: 1, pressHandled: false))
+        #expect(!MCPInputPlan.mouseConfirmed(counts: [:], button: "left", clickCount: 1, pressHandled: true))
+        #expect(!MCPInputPlan.mouseConfirmed(counts: ["pointerdown": 1, "pointerup": 1], button: "right", clickCount: 1))
+        #expect(!MCPInputPlan.mouseConfirmed(counts: ["mousedown": 1, "mouseup": 1, "click": 1], button: "left", clickCount: 2))
+        #expect(MCPInputPlan.mouseConfirmed(counts: ["mousedown": 1, "mouseup": 1, "click": 1, "dblclick": 1], button: "left", clickCount: 2))
+    }
 }

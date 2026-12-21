@@ -383,6 +383,8 @@ final class SidebarActions {
     /// Arc's Create a Space page: leave it, make the space, open the theme editor beside the row
     /// (its frame on screen), the New Profile dialog, and close what the page has opened.
     var cancelSpaceCreation: () -> Void = {}
+    /// Another space picked from the page: as Cancel, or after Create Space, the space is made.
+    var leaveSpaceCreation: () -> Void = {}
     var commitSpaceCreation: () -> Void = {}
     var chooseCreationTheme: (NSRect) -> Void = { _ in }
     var newProfileForCreation: () -> Void = {}

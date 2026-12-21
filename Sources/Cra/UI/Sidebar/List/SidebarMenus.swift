@@ -398,7 +398,9 @@ enum SidebarMenus {
                     for s in store.orderedSpaces {
                         MenuItems.add(sub, space: s, on: s.id == own) {
                             guard s.id != own else { return }
-                            for id in ids { store.moveTab(id, toSpace: s.id, window: ui.windowID) }
+                            for id in PickedTabsMenu.moveOrder(ids.map { ($0, store.isPinned($0)) }) {
+                                store.moveTab(id, toSpace: s.id, window: ui.windowID)
+                            }
                             ui.clearPicks()
                         }
                     }

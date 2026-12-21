@@ -92,6 +92,7 @@ public enum ArcThemeImport {
             var t = solidTheme(hexOf(c), intensity: mods?["intensityFactor"] as? Double ?? 1,
                                noise: mods?["noiseFactor"] as? Double ?? 0, appearance: appearance)
             t.texture = overlay(mods)
+            if vibrant && appearance == "dark", (s["translucencyStyle"] as? String) == "light" { t.lightTranslucency = true }
             let raw = rawRGB(c)
             if isOutOfSRGB(raw) { t.extendedColors = [raw, raw] }
             return t
@@ -168,6 +169,7 @@ public enum ArcThemeImport {
                            noise: mods?["noiseFactor"] as? Double ?? 0.15, appearance: appearance, vibrant: vibrant, accent: accent)
         t.texture = overlay(mods)
         if vibrant && appearance == "dark" {
+            if (g["translucencyStyle"] as? String) == "light" { t.lightTranslucency = true }
             var rawList = [rawRGB(base[0]), rawRGB(base[min(1, base.count - 1)])]
             if let third { rawList.append(rawRGB(third)) }
             if rawList.contains(where: isOutOfSRGB) { t.extendedColors = rawList }

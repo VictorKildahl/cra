@@ -2794,7 +2794,7 @@ final class SpaceDockView: NSView {
         // While a space is being made nothing is dragged: a click on a space leaves the page for it.
         if creating {
             guard order[i] != Self.pendingID else { return }
-            actions.cancelSpaceCreation()
+            actions.leaveSpaceCreation()
             store.focusSpace(order[i], window: ui.windowID)
             return
         }
