@@ -120,4 +120,15 @@ struct CaptureMenuTonesTests {
         #expect(t.field == .init(.white, 0.07) && t.prompt == .init(.white, 0.45))
         #expect(t.hover == .init(RGB(0.161, 0.18, 0.757)))
     }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2154"))
+    func copySaveAndMessageLeaveTheMenuUp() {
+        // Arc keeps the capture and its menu after Copy, Save… and Send via iMessage…; the rest end it or open the editor.
+        #expect(CaptureMenuLayout.keepsCaptureOpen(.copy))
+        #expect(CaptureMenuLayout.keepsCaptureOpen(.save))
+        #expect(CaptureMenuLayout.keepsCaptureOpen(.message))
+        for item: CaptureMenuLayout.Item in [.edit, .retake, .newEasel, .easel(UUID())] {
+            #expect(!CaptureMenuLayout.keepsCaptureOpen(item), "\(item)")
+        }
+    }
 }

@@ -50,6 +50,9 @@ extension AppDelegate {
         // captureMenu=<typed>&run=<row>: the capture menu beside a capture of the page, <typed> in its
         // field; cra.log lists its rows, then the row titled <row> is chosen.
         if let typed = dict["captureMenu"] { main.debugCaptureMenu(typed: typed == "-" ? "" : typed, run: dict["run"]); return true }
+        // captureState=<label> (#2154): "capture state <label>: open=<0|1> away=<0|1>", whether the capture is still up after a
+        // menu row, and whether a row's sheet or window holds its keys.
+        if let label = dict["captureState"] { CraLog.note("capture state \(label): \(main.debugCaptureState)"); return true }
         // captureOverlays=<label>: "capture overlays <label>: shown=<n> slowest=<ms> ms", the capture overlays built so far and
         // the longest one took on the main thread (its page's pixels and grey copy are made off it, CapturePixels).
         if let label = dict["captureOverlays"] {
@@ -198,6 +201,12 @@ extension AppDelegate {
         // button's click sends it; cra.log says "pressed", "no row" or "no library".
         if let text = dict["libraryRestore"] {
             CraLog.note("library restore \(text): " + ((main.shell.sidebarHost as? SidebarView)?.debugLibraryRestore(text) ?? "no sidebar"))
+            return true
+        }
+        // libraryFilter=<chip>[&as=<label>]: Library ▸ Archived Tabs' Filter chip clicked (auto, manual, little, space:<id>);
+        // cra.log says the chips picked and the rows shown (#2320).
+        if let chip = dict["libraryFilter"] {
+            CraLog.note("library filter \(dict["as"] ?? chip): " + ((main.shell.sidebarHost as? SidebarView)?.debugLibraryFilter(chip) ?? "no sidebar"))
             return true
         }
         if let name = dict["libraryRail"] {
