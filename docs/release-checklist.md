@@ -46,6 +46,9 @@ built release app with a test profile. Note anything that fails in the release's
   `<select>` on a page: its menu opens on the control, not a display's width away (21 Nov 2026). The
   `window-frame-after-move` scenario sends the window the server's report of such a move, not a real drag.
 
+- **Library ▸ Spaces theme editor:** open and close the editor with a card’s brush on both sides
+  of the screen. Check that the panel grows and shrinks from the edge facing the brush.
+  Move the window down. The editor can extend above it and must stay clear of the menu bar and Dock.
 - **#155:** a space on Auto, with one colour or two, changes look when macOS switches between
   light and dark. A space on Light or Dark doesn't.
 - **#37:** over scrolling text, the sidebar stays blurred in every frame, with no hover.
@@ -290,6 +293,8 @@ built release app with a test profile. Note anything that fails in the release's
   `little-window-swipe-back` scenario asks the swipe's questions (`cra://debug?littleSwipeBack=`).
   The same swipe over the window's address bar does the same, and a swipe to the left there goes
   forward (`little-window-bar-swipe` feeds the bar trackpad events, `cra://debug?littleBarSwipe=`).
+- **Library ▸ Spaces reorder:** drag a card diagonally by its handle, cross another card and return.
+  Check the gap follows the pointer, Escape restores the order and the card never flashes on pickup or drop.
 - **#12:** a two-finger swipe in the hidden sidebar (⌘S) switches spaces, and the next space
   draws mid-swipe. There is one link bubble only, and the dashed ring shows only on a
   cross-space keyboard switch.
@@ -434,7 +439,8 @@ built release app with a test profile. Note anything that fails in the release's
 - **Widevine that fails** (docs/protected-media.md; it takes an account, which widevine-fails.scenario's Clear Key
   fixture can't stand in for): signed in in Chromium to a DRM service that isn't listed (Viaplay, Zattoo or RTL+),
   play a film. Within seconds the tab opens again in WebKit, signed in (cra.log: "Widevine failed on <site>: moves the
-  site to Safari's engine", then "copies N cookies"), "<site> plays with Safari's engine" shows, and the film plays.
+  site to Safari's engine", then "copies N cookies"), "<site> plays with Safari's engine" hangs under the compass in
+  the address field and folds into it, and the film plays.
   The Site Control Center's switch off takes it back to Chromium, and playing there again leaves it there. Shaka
   Player's Widevine demo (shaka-player-demo.appspot.com), which plays in Chromium, doesn't move.
 - **#172:** with a space on its own profile, a Little Window from that space and a Peek from its
@@ -490,6 +496,10 @@ built release app with a test profile. Note anything that fails in the release's
   Full-page capture shows "Capture in Progress" first. Share keeps the control center open. On
   an https page with a certificate error the lock reads "Not Secure" and opens the certificate
   sheet.
+- **crash-certificate-sheet-unreadable:** on an https site whose chain has an Ed25519 or ML-DSA certificate (macOS's
+  sheet can't list those), the Site Control Center offers no lock button and Cra keeps running; on an ordinary
+  https site the lock still opens the sheet. `scripts/test-certificate-window.sh` drives Apple's sheet itself; only a
+  real site shows the wiring, since a test copy can't load a page with an untrusted test chain.
 - **#723:** open the Site Control Center in dark and in light appearance. Its arrow has the panel's
   colour, with no seam where they meet, and the popover's rounded corners show no square fill behind them.
 
@@ -695,6 +705,10 @@ built release app with a test profile. Note anything that fails in the release's
   shows "Synced" on both and never asks which sidebar to keep after the first answer. Needs
   real iCloud: the harness only stands in for a file that is still downloading.
 - **PR #289:** the same with a folder in Dropbox, OneDrive or a similar service instead of iCloud.
+- **#2166:** with a signed build on two Macs and Settings ▸ Sync ▸ Sync through CloudKit on, a tab archived on one Mac
+  is in Library ▸ Archive on the other within a round or two; restoring it there takes it out of the first Mac's Archive
+  and puts it back in both sidebars. A Mac on the Documents container (CloudKit off) and the iPhone don't change. Needs
+  real CloudKit: the harness (`theArchiveReachesTheOtherMacThroughCloudKit`) only stands in for the zone.
 - **#1368:** with the signed release installed over one that showed a "Cra" folder in iCloud Drive, and Sync with iCloud
   on: Finder's iCloud Drive no longer lists "Cra" (after Cra has launched once), System Settings ▸ Apple Account ▸
   iCloud ▸ Manage lists Cra, and a tab opened on this Mac still shows on a Mac running the previous release and in the

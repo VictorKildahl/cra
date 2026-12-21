@@ -112,8 +112,7 @@ final class LibraryView: NSView {
     private func apply() {
         // The icons take Arc's maxContrastColor and cutoutColor of the space's theme.
         let tones = LibraryRailTile.iconColors(theme: ui.shownTheme(of: store.focusedSpace(window: ui.windowID)).shown, dark: palette.isDark)
-        func ink(_ c: RGB) -> NSColor { NSColor(srgbRed: min(1, max(0, c.r)), green: min(1, max(0, c.g)), blue: min(1, max(0, c.b)), alpha: 1) }
-        rail.tones = (ink(tones.lines), ink(tones.inside))
+        rail.tones = (SpaceBackground.extendedColor(tones.lines), SpaceBackground.extendedColor(tones.inside))
         spaces?.accent = accent
         rail.colors = SidebarColors(palette)
         // Light themes: Arc's switch is the folder's shaded dark with a tinted-light knob.

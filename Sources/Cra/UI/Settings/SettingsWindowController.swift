@@ -440,15 +440,9 @@ private struct SettingsSelectedTab: ViewModifier {
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: SettingsMetrics.tabCorner, style: .continuous)
-        let look = SettingsTabLookSetting.shared.look
-        if selected, glass, !light {
-            // Dark: Arc's glass pill on macOS 27 as measured (SettingsTabBarLook); macOS 26's glass draws it darker.
-            content
-                .background(shape.fill(Color.white.opacity(look.pillFillDark)))
-                .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(look.pillRimDark), .white.opacity(0)],
-                                                           startPoint: .top, endPoint: .center), lineWidth: 1))
-                .onAppear { SettingsTabLookSetting.shared.drawn = "glass" }
-        } else if selected, glass, #available(macOS 26, *) {
+        if selected, glass, #available(macOS 26, *) {
+            // Dark used to draw Arc's measured pill (pillFillDark/pillRimDark) instead of the real glass Light gets;
+            // use the same system effect in both appearances (#2158).
             content
                 .glassEffect(.regular, in: shape)
                 .onAppear { SettingsTabLookSetting.shared.drawn = "glass" }

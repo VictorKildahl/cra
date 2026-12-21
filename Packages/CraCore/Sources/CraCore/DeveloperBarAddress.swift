@@ -60,7 +60,10 @@ public enum DeveloperBarAddress {
 extension SidebarAddressField {
     /// What the sidebar's field reads for the page at `url`: Arc's red crossed-out lock when it is http off this Mac
     /// (#1737). Here, beside the glyph's rule, so SidebarAddressField.swift builds on its own (scripts/test-arc-glass.sh).
-    public static func reads(address: String, hasPage: Bool, searching: Bool = false, url: String) -> SidebarAddressField {
-        reads(address: address, hasPage: hasPage, searching: searching, insecure: DeveloperBarAddress.glyph(url: url) == .insecure)
+    /// `safariEngine`: Safari's engine plays the page, for its compass (SafariEngineNotice).
+    public static func reads(address: String, hasPage: Bool, searching: Bool = false, url: String,
+                             safariEngine: Bool = false) -> SidebarAddressField {
+        reads(address: address, hasPage: hasPage, searching: searching, insecure: DeveloperBarAddress.glyph(url: url) == .insecure,
+              safariEngine: safariEngine)
     }
 }

@@ -58,6 +58,8 @@ final class MCPServer {
     @ObservationIgnored var pages: [UUID: MCPPage] = [:]
 
     @ObservationIgnored private var ownedTabs: [UUID: Set<UUID>] = [:]
+    /// Sidebar tabs opened via `tab_open windowless=true` when Show what agents do put them in front (#1557).
+    @ObservationIgnored private var shownWindowlessTabs: [UUID: UUID] = [:]
 
     @ObservationIgnored var attachedTabsByOwner: [UUID: Set<UUID>] = [:]
 
@@ -266,6 +268,7 @@ extension MCPServer {
             }
             for (id, page) in pages where agentTabs[id] == nil && !allows(tab: id, store: app.store) {
                 revokedTabs.insert(id)
+                shownWindowlessTabs.removeValue(forKey: id)
                 transfers.removeValue(forKey: id)?.close()
                 page.detach(); pages.removeValue(forKey: id); pointerPositions.removeValue(forKey: id)
                 workingState.removeTab(id)
@@ -499,7 +502,7 @@ extension MCPServer {
         for page in pages.values { page.detach() }
         attachedTabsByOwner.removeAll()
         BrowserHeadersService.shared.clearAll()
-        pages.removeAll(); pointerPositions.removeAll(); ownedTabs.removeAll(); sessionGraces.removeAll(); keeper.removeAll()
+        pages.removeAll(); pointerPositions.removeAll(); ownedTabs.removeAll(); shownWindowlessTabs.removeAll(); sessionGraces.removeAll(); keeper.removeAll()
         workingState.removeAll(); showWorking()
         for window in app?.mainWindows ?? [] { window.dismissAgentPresence(dismissAllPills: true) }
     }
@@ -946,6 +949,10 @@ extension MCPServer {
         keptSessionOwners.remove(owner)
         closedPills.remove(owner)
         ownedTabs.removeValue(forKey: owner)
+        for (id, tabOwner) in shownWindowlessTabs where tabOwner == owner {
+            shownWindowlessTabs.removeValue(forKey: id)
+            transfers.removeValue(forKey: id)?.close()
+        }
         attachedTabsByOwner.removeValue(forKey: owner)
         for page in pages.values { page.clearMocks(for: owner) }
         BrowserHeadersService.shared.clearRules(for: owner)
@@ -1199,10 +1206,11 @@ extension MCPServer {
         }
         if name == "download_status" || name == "download_cancel" {
             do {
-                guard canContinue(), agentTabs[id]?.owner == owner, let transfer = transfers[id] else {
+                let ownsTransferTab = agentTabs[id]?.owner == owner || shownWindowlessTabs[id] == owner
+                guard canContinue(), ownsTransferTab, let transfer = transfers[id] else {
                     throw MCPCDP.Failure(message: "This connection's agent tab has no downloads.", code: .tabUnavailable)
                 }
-                touchAgentTab(id)
+                if agentTabs[id] != nil { touchAgentTab(id) }
                 completion(try transfer.run(name, arguments: arguments))
             } catch {
                 let code = (error as? MCPCDP.Failure)?.code ?? .failed
@@ -1245,6 +1253,7 @@ extension MCPServer {
             reject(.pageUnavailable, "This tab isn't a web page (\(browser.currentURL.prefix(40))). Agents only work in http and https pages."); return
         }
         for tabID in Array(transfers.keys) where agentTabs[tabID] == nil && (app.store.mcpTab(tabID) == nil || app.runtime(for: tabID)?.browser !== pages[tabID]?.browser) {
+            shownWindowlessTabs.removeValue(forKey: tabID)
             transfers.removeValue(forKey: tabID)?.close()
         }
         pages = pages.filter {
@@ -1272,10 +1281,30 @@ extension MCPServer {
             do {
                 var result: [String: Any]
                 if name == "page_download" {
-                    guard browser.isAgent else { throw MCPCDP.Failure(message: "Download tools need a windowless tab this connection opened (tab_open windowless=true).", code: .tabUnavailable) }
-                    if transfers[id] == nil {
-                        guard transfers.count < 16 else { throw MCPCDP.Failure(message: "File-transfer tab limit reached. Close an existing transfer tab first.") }
-                        transfers[id] = MCPTransfers(browser)
+                    if browser.isAgent {
+                        if transfers[id] == nil {
+                            guard transfers.count < 16 else { throw MCPCDP.Failure(message: "File-transfer tab limit reached. Close an existing transfer tab first.") }
+                            transfers[id] = MCPTransfers(browser)
+                        }
+                    } else if shownWindowlessTabs[id] == owner {
+                        if transfers[id]?.hasDownloadBrowser != true {
+                            if transfers[id] == nil {
+                                guard transfers.count < 16 else { throw MCPCDP.Failure(message: "File-transfer tab limit reached. Close an existing transfer tab first.") }
+                            }
+                            let helper = CraBrowser(agentURL: "about:blank", profilePath: browser.profilePath)
+                            guard await self.waitUntil({ helper.isCreated }, whileActive: { !helper.isClosed && canContinue() }),
+                                  helper.isCreated, !helper.isClosed, canContinue() else {
+                                helper.close()
+                                throw MCPCDP.Failure(message: "The download helper page didn't start in time. Try again.", code: .timedOut)
+                            }
+                            if let existing = transfers[id] {
+                                existing.attachDownloadBrowser(helper)
+                            } else {
+                                transfers[id] = MCPTransfers(browser, downloadBrowser: helper)
+                            }
+                        }
+                    } else {
+                        throw MCPCDP.Failure(message: "Download tools need a windowless tab this connection opened (tab_open windowless=true).", code: .tabUnavailable)
                     }
                 }
                 if ["page_download", "download_status", "download_cancel"].contains(name) {
@@ -1567,6 +1596,9 @@ extension MCPServer {
         arguments["windowless"] = opens.windowless
         arguments["select"] = opens.select
         if opens != asked { arguments[Self.shownBySettings] = true }
+        if MCPOpenInView.redirectedFromWindowless(askedWindowless: asked.windowless, opened: opens) {
+            arguments[Self.shownWindowless] = true
+        }
         if opens.windowless {
             openWindowlessTab(url: url, arguments: arguments, captureNetwork: captureNetwork, window: window,
                               owner: owner, app: app, canContinue: canContinue, completion: completion)
@@ -1578,6 +1610,7 @@ extension MCPServer {
 
     /// The key openTab adds to the arguments when the user's setting, not the agent, put the page in front.
     private static let shownBySettings = "\u{1}shownBySettings"
+    private static let shownWindowless = "\u{1}shownWindowless"
 
     /// cra://debug?mcpOpen=<url>[&windowless=1][&select=1]: tab_open from a test agent, as an MCP call makes it, its reply
     /// logged as "mcp open: windowless=… selected=… shown=…" and whether the new tab is the one in front (#1557).
@@ -1783,6 +1816,7 @@ extension MCPServer {
             reply["shownToUser"] = "The user's setting (Settings ▸ AI ▸ Agents ▸ Show what agents do) opens agents' pages in front of them."
         }
         ownedTabs[owner, default: []].insert(tabID)
+        if arguments[Self.shownWindowless] as? Bool == true { shownWindowlessTabs[tabID] = owner }
         _ = attachTabForHeaders(tabID, owner: owner)
         let needsHeaderSync = BrowserHeadersService.shared.hasRules(for: owner)
         if !captureNetwork && !needsHeaderSync {
@@ -1852,6 +1886,7 @@ extension MCPServer {
         page?.detach()
         if let page, pages[tabID] === page { pages.removeValue(forKey: tabID) }
         ownedTabs[owner]?.remove(tabID)
+        shownWindowlessTabs.removeValue(forKey: tabID)
         detachTabForHeaders(tabID)
         if let window {
             if isSplit { window.closeSplitPane(tabID) } else { window.closeTab(tabID) }
@@ -1875,6 +1910,7 @@ extension MCPServer {
                 completion(MCPError.content("Pinned tabs, favorites and split panes this connection did not open stay open.", code: .failed)); return
             }
             transfers.removeValue(forKey: id)?.close()
+            shownWindowlessTabs.removeValue(forKey: id)
             if let page = pages[id] { page.detach() }
             // The tab now in front is the agent's doing: the pill's words keep their hold (followAgentPill).
             window.agentMovesTheFront = true

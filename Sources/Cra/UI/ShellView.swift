@@ -291,7 +291,13 @@ final class ShellView: NSView {
     /// Settings ▸ Design ▸ Pages ▸ "Hide the toolbar until you need it", for the page on screen
     /// (AppSettings.hidesToolbar(above:)): a lone card's bar floats over its page and the pointer at
     /// the card's top brings it out (ToolbarAutoHide).
-    var autoHideToolbar = false { didSet { if autoHideToolbar != oldValue { needsLayout = true } } }
+    var autoHideToolbar = false {
+        didSet {
+            guard autoHideToolbar != oldValue else { return }
+            if !autoHideToolbar { stopToolbarTracking() }
+            needsLayout = true
+        }
+    }
     /// Settings ▸ Design ▸ Pages ▸ "Show the toolbar without waiting": the floating bar comes out on
     /// the first pointer sample in the strip and goes on the first one away, with no waits at all;
     /// only the quick slide still plays in both directions.
@@ -319,9 +325,9 @@ final class ShellView: NSView {
     }
     /// Whether the floating toolbar is out, from where the pointer is and how long it has been there.
     private var toolbarTracker = ToolbarAutoHideTracker()
-    /// The pointer is looked at on a timer while the bar floats and Cra is the active app: as for
-    /// the floating sidebar, no window of ours reliably gets mouse-moved events over a page.
+    /// Mouse events find the strip. A timer covers missed moves, the strip's wait and dismissal.
     private var toolbarPoll: Timer?
+    private var toolbarMoves: [Any] = []
     private var toolbarActivation: [NSObjectProtocol] = []
     /// The window's first responder, watched while a bar floats: Tab onto one of its buttons brings it out.
     private var toolbarFocusWatch: NSKeyValueObservation?
@@ -330,8 +336,12 @@ final class ShellView: NSView {
     /// (nil: nowhere that counts); the tests stand both in.
     var toolbarNow: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     lazy var toolbarPointer: () -> NSPoint? = { [unowned self] in
-        guard let window, NSApp.isActive, window.isVisible, window.isKeyWindow || window.isMainWindow else { return nil }
+        guard let window, toolbarReceivesPointer else { return nil }
         return self.convert(window.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
+    }
+    private var toolbarReceivesPointer: Bool {
+        guard let window, NSApp.isActive, window.isVisible else { return false }
+        return window.isKeyWindow || window.isMainWindow
     }
     var hasTab = false { didSet { needsLayout = true } }
     var onEdgeHover: ((Bool) -> Void)?
@@ -473,11 +483,12 @@ final class ShellView: NSView {
     }
 
     /// The window is opaque where nothing behind it shows through (WindowOpacity), so macOS stops compositing what's
-    /// behind it. Runs once the backdrop is drawn: an inactive or Reduce transparency window draws a flat fill.
+    /// behind it. Runs once the backdrop is drawn: an inactive or Reduce transparency window draws a flat fill, and a
+    /// full-screen one has nothing behind it.
     private func refreshSpaceWindowBackground() {
         let swiping = swipedBackdrop != nil
         let opaque = WindowOpacity.opaque(backdrop: drawnBackdrop, swiping: swiping,
-                                          hasSolidBackground: spaceWindowBackground != nil)
+                                          hasSolidBackground: spaceWindowBackground != nil, fullScreen: windowFullscreen)
         // The flat fill is the black dim under the lift, so without a theme colour the window is backed in black.
         let color = swiping ? nil : spaceWindowBackground ?? (opaque ? .black : nil)
         if window?.isOpaque != opaque {
@@ -1202,6 +1213,17 @@ final class ShellView: NSView {
 
     // MARK: Floating toolbar
 
+    deinit {
+        toolbarPoll?.invalidate()
+        toolbarMoves.forEach(NSEvent.removeMonitor)
+        toolbarActivation.forEach(NotificationCenter.default.removeObserver)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        syncFloatingToolbar()
+    }
+
     /// The card whose bar floats, if one does.
     private var floatingCard: PaneCardView? {
         guard toolbarFloats, let card = paneCards.first, card.toolbarIsFloating else { return nil }
@@ -1240,37 +1262,56 @@ final class ShellView: NSView {
             toolbarTracker.reset()
             if wasOut { onFloatingToolbarChange?(false) }
         }
-        if toolbarActivation.isEmpty, floatingCard != nil {
-            toolbarActivation = [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification].map { name in
-                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.toolbarActivationChanged() }
-                }
-            }
-        }
         syncToolbarFocusWatch()
         syncToolbarPolling()
     }
 
     private func toolbarActivationChanged() {
         // Another app in front: the bar goes with the pointer's attention, as the floating sidebar does.
-        if !NSApp.isActive, toolbarTracker.shown {
+        if !NSApp.isActive {
             toolbarTracker.reset()
             if let card = floatingCard { reveal(card, false, animated: true) }
+        } else {
+            // Back in front with a button still focused: the bar comes back out for it.
+            toolbarFocusChanged()
         }
-        // Back in front with a button still focused: the bar comes back out for it.
-        if NSApp.isActive { toolbarFocusChanged() }
+        toolbarWindowChanged()
+    }
+
+    private func toolbarWindowChanged() {
+        // The window can come under a resting pointer, or lose the keys during the strip's wait.
+        if NSApp.isActive, !toolbarTracker.shown { sampleToolbarPointer() }
+        syncToolbarPolling()
+    }
+
+    private func stopToolbarTracking() {
+        toolbarFocusWatch = nil
+        toolbarFocusWindow = nil
+        toolbarActivation.forEach(NotificationCenter.default.removeObserver)
+        toolbarActivation.removeAll()
         syncToolbarPolling()
     }
 
     /// The first responder is watched only while a bar floats, in the window the shell is in.
     private func syncToolbarFocusWatch() {
-        guard let window, floatingCard != nil else {
-            toolbarFocusWatch = nil
-            toolbarFocusWindow = nil
-            return
+        if toolbarFocusWatch != nil, window == nil || window !== toolbarFocusWindow || floatingCard == nil {
+            stopToolbarTracking()
         }
-        if toolbarFocusWatch == nil || toolbarFocusWindow !== window {
+        guard let window, floatingCard != nil else { return }
+        if toolbarFocusWatch == nil {
             toolbarFocusWindow = window
+            toolbarActivation = [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification].map { name in
+                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.toolbarActivationChanged() }
+                }
+            }
+            for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
+                         NSWindow.didBecomeMainNotification, NSWindow.didResignMainNotification,
+                         NSWindow.didChangeOcclusionStateNotification] {
+                toolbarActivation.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.toolbarWindowChanged() }
+                })
+            }
             toolbarFocusWatch = window.observe(\.firstResponder) { [weak self] _, _ in
                 MainActor.assumeIsolated { self?.toolbarFocusChanged() }
             }
@@ -1291,21 +1332,43 @@ final class ShellView: NSView {
         guard let card = floatingCard, inBar != toolbarTracker.focused else { return }
         toolbarTracker.focus(inBar, at: toolbarNow())
         reveal(card, toolbarTracker.shown, animated: true)
+        syncToolbarPolling()
     }
 
     private func syncToolbarPolling() {
-        let on = floatingCard != nil && window != nil && NSApp.isActive
-        guard on != (toolbarPoll != nil) else { return }
+        let watch = toolbarFocusWatch != nil && floatingCard != nil && NSApp.isActive
+        let receivesPointer = watch && toolbarReceivesPointer
+        if !receivesPointer, !toolbarMoves.isEmpty {
+            toolbarMoves.forEach(NSEvent.removeMonitor)
+            toolbarMoves.removeAll()
+        } else if receivesPointer, toolbarMoves.isEmpty {
+            // Chromium can cover the shell's tracking area. The strip also reaches 4 pt outside
+            // the window, where another app can get the move.
+            let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
+                                                .leftMouseUp, .rightMouseUp, .otherMouseUp]
+            let localMoves = moves.union([.mouseEntered, .mouseExited])
+            if let local = NSEvent.addLocalMonitorForEvents(matching: localMoves, handler: { [weak self] event in
+                MainActor.assumeIsolated { self?.toolbarPointerMoved() }
+                return event
+            }) { toolbarMoves.append(local) }
+            if let global = NSEvent.addGlobalMonitorForEvents(matching: moves, handler: { [weak self] _ in
+                MainActor.assumeIsolated { self?.toolbarPointerMoved() }
+            }) { toolbarMoves.append(global) }
+        }
+        let interval = watch ? toolbarTracker.pollInterval(receivesPointer: receivesPointer) : nil
+        guard interval != toolbarPoll?.timeInterval else { return }
         toolbarPoll?.invalidate()
         toolbarPoll = nil
-        guard on else { return }
-        // Fired on the main run loop, so no hop to the main actor. It stops with the app's
-        // activation and with the setting, so a Cra in the background or with the toolbar above
-        // the page wakes for none of this.
-        toolbarPoll = Timer.scheduledTimer(withTimeInterval: 1.0 / 20, repeats: true) { [weak self] _ in
+        guard let interval else { return }
+        toolbarPoll = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.sampleToolbarPointer() }
         }
         toolbarPoll?.tolerance = 0.015
+    }
+
+    private func toolbarPointerMoved() {
+        // While out the fast timer already checks the bar, its followers and its popovers.
+        if !toolbarTracker.shown { sampleToolbarPointer() }
     }
 
     /// One look at the pointer.
@@ -1315,7 +1378,7 @@ final class ShellView: NSView {
         if let p = toolbarPointer() {
             where_ = ToolbarAutoHide.classify(p, card: convert(card.frame, from: card.superview), container: bounds,
                                               barHeight: card.toolbarHeight, shown: toolbarTracker.shown,
-                                              followers: toolbarFollowerFrames())
+                                              followers: toolbarTracker.shown ? toolbarFollowerFrames() : [])
         } else {
             where_ = .away
         }
@@ -1323,6 +1386,7 @@ final class ShellView: NSView {
         let held = toolbarTracker.shown && (NSEvent.pressedMouseButtons != 0 || somethingHangsFromToolbar(card))
         toolbarTracker.sample(where_, held: held, at: toolbarNow())
         reveal(card, toolbarTracker.shown, animated: true)
+        syncToolbarPolling()
     }
 
     /// Where the bar's followers are, in this view's coordinates.
@@ -1350,6 +1414,7 @@ final class ShellView: NSView {
         guard let card = floatingCard, !toolbarTracker.shown else { return }
         toolbarTracker.bringOut()
         reveal(card, true, animated: false)
+        syncToolbarPolling()
     }
 
     /// For `cra://debug?toolbar=…`: `out` and `in` put the floating bar there, `sample` looks at
@@ -1385,6 +1450,7 @@ final class ShellView: NSView {
         case "in":
             toolbarTracker.reset()
             if let card = floatingCard { reveal(card, false, animated: false) }
+            syncToolbarPolling()
         case "sample": sampleToolbarPointer()
         // The keyboard focus on the bar's first button that takes it, as Tab puts it there with Full
         // Keyboard Access, and away from the bar again (to the window).
@@ -1408,6 +1474,7 @@ final class ShellView: NSView {
             // A fresh sample, so a scenario sees whether the bar comes out at once at this point.
             toolbarTracker.arrive(where_, at: toolbarNow())
             reveal(card, toolbarTracker.shown, animated: true)
+            syncToolbarPolling()
             return "toolbar \(command): \(where_) out=\(toolbarTracker.shown ? 1 : 0)"
         }
         return "toolbar \(command): floats=\(floatingCard != nil ? 1 : 0) out=\(toolbarTracker.shown ? 1 : 0) "
@@ -1415,7 +1482,8 @@ final class ShellView: NSView {
             // How much of the card the page doesn't fill, whatever the window's size (a runner's screen gave 771, not 780).
             + "short=\(Int((card?.bounds.height ?? 0) - (card?.webArea.frame.height ?? 0))) "
             + "barHidden=\(card?.toolbarInSight == true ? 0 : 1) polling=\(toolbarPoll != nil ? 1 : 0) "
-            + "hangs=\(card.map(somethingHangsFromToolbar) == true ? 1 : 0) focus=\(toolbarHasFocus ? 1 : 0)"
+            + "hangs=\(card.map(somethingHangsFromToolbar) == true ? 1 : 0) focus=\(toolbarHasFocus ? 1 : 0) "
+            + "pollMS=\(Int((toolbarPoll?.timeInterval ?? 0) * 1000)) monitors=\(toolbarMoves.count)"
     }
 
     // MARK: Layout

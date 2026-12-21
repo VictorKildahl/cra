@@ -52,3 +52,22 @@ public enum EaselTextKey: Equatable, Sendable {
         }
     }
 }
+
+/// Starting a text box: the Text tool's click, and a double-click on an empty spot with the Pointer tool, as Arc 1.178.2
+/// does (#2244, checked live 21 Dec 2026). Either way the box is picked and ready to type, its left edge at the point
+/// and centred on it from top to bottom.
+extension Easel {
+    /// What an empty text box says, as Arc's.
+    public static let textPlaceholder = "Start typing to enter text"
+
+    /// A new, empty text box at `p`.
+    public static func newText(at p: Point) -> Item {
+        Item(kind: .text("", size: 18), frame: .init(x: p.x, y: p.y - 12, width: textMinWidth, height: 26))
+    }
+
+    /// Whether a press starts a text box: the second click of a double-click, on no item, with the Pointer tool and
+    /// without ⌘ or ⇧ (those pick). One click there starts a selection box; on an item a double-click edits or opens it.
+    public static func startsText(clickCount: Int, tool: Tool, onItem: Bool, extending: Bool) -> Bool {
+        tool == .pointer && clickCount == 2 && !onItem && !extending
+    }
+}

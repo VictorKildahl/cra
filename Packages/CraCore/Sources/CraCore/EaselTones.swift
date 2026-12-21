@@ -27,6 +27,11 @@ public struct EaselTones: Equatable, Sendable {
     public var toolPicked: Ink
     public var toolHover: Ink
     public var toolLine: Ink
+    /// The Aa pill beside a picked text box (#2243): Arc's FloatingElementBackground, its Aa in TextColor at 85 % and its
+    /// + and − at 23 % (measured on Arc 1.178.2: #262626 and #C3C3C3 on white, #D8D8D8 and #3B3B3B on black).
+    public var pillFill: Ink
+    public var pillText: Ink
+    public var pillStep: Ink
 
     public init(dark: Bool) {
         if dark {
@@ -39,6 +44,9 @@ public struct EaselTones: Equatable, Sendable {
             toolPicked = Ink(1, 1, 1, 0.22)
             toolHover = Ink(1, 1, 1, 0.145)
             toolLine = Ink(1, 1, 1, 0.1)
+            pillFill = Ink(0, 0, 0)
+            pillText = Ink(1, 1, 1, 0.85)
+            pillStep = Ink(1, 1, 1, 0.23)
         } else {
             canvas = Ink(1, 1, 1)
             peekCanvas = Ink(1, 1, 1)
@@ -49,6 +57,9 @@ public struct EaselTones: Equatable, Sendable {
             toolPicked = Ink(0.89, 0.902, 0.906)
             toolHover = Ink(0.943, 0.947, 0.952)
             toolLine = Ink(0, 0, 0, 0.1)
+            pillFill = Ink(1, 1, 1)
+            pillText = Ink(0, 0, 0, 0.85)
+            pillStep = Ink(0, 0, 0, 0.23)
         }
     }
 }

@@ -354,8 +354,12 @@ extension AppDelegate {
             return true
         }
         // mcpGlow=<label>: the front window's glow, "mcp glow <label>: shown fits=1" over the agent's page, "fading"
-        // while a fade-out is still on screen, or "none".
-        if let label = dict["mcpGlow"] { CraLog.note("mcp glow \(label): \(main.agentGlowState)"); return true }
+        // while a fade-out is still on screen, or "none"; " sidebar=below|above" while the hidden sidebar is slid out (#1719).
+        // &glowCorners=1 adds the glow's corners and the window's (agentGlowCornersReadout, #1719).
+        if let label = dict["mcpGlow"] {
+            CraLog.note("mcp glow \(label): \(main.agentGlowState)\(dict["glowCorners"] != nil ? main.agentGlowCornersReadout : "")")
+            return true
+        }
         // mcpStop=1: the latest pill's Stop (that agent disconnects, MCP stays on).
         if dict["mcpStop"] != nil { MCPServer.shared.stopLatestPill(); return true }
         // mcpForget=<name|id>: Settings ▸ AI ▸ Agents ▸ Forget on a remembered agent.
@@ -400,6 +404,15 @@ extension AppDelegate {
         // also those no pill holds any more (a pill gone after Take Over or its × must leave none).
         if let label = dict["mcpPillPanels"], let window = main.window {
             CraLog.note("mcp pill panels \(label): \(AgentPill.panelsReadout(over: window))"); return true
+        }
+        // mcpCursor=<label>[&tab=<text in its address>]: with tab=, the agent's pointer moves in that tab as an MCP click's
+        // does, so its cursor shows (mcpWatched=on behind other apps); then "mcp cursor <label>: panels=<n>", the cursor
+        // panels on the front window, a dropped cursor's too: a closed tab's must leave none (#2213).
+        if let label = dict["mcpCursor"], let window = main.window {
+            if let part = dict["tab"], let id = store.allTabs().first(where: { $0.tab?.url.contains(part) == true })?.id {
+                main.agentPointer(for: id)?.moved(to: CGPoint(x: 100, y: 100), duration: 0)
+            }
+            CraLog.note("mcp cursor \(label): panels=\(AgentCursor.panels(over: window).count)"); return true
         }
         // mcpWatched=on|off|never: on, a shown tab counts as watched even while its window is covered; never, no tab
         // counts as watched even while its window is on screen (Tests/mcp_agent.py brings the copy forward); off, as macOS says.
@@ -949,7 +962,12 @@ extension AppDelegate {
             } else if dict["tile"] == "1" {
                 all(host).compactMap { $0 as? FavoriteTileView }.first { $0.text.contains(title) }
             } else {
-                all(host).compactMap { $0 as? TabRowView }.first { $0.text.contains(title) }
+                // Library ▸ Spaces has its own copy of each space's rows.
+                all(host).compactMap { $0 as? TabRowView }.first { row in
+                    guard row.text.contains(title) else { return false }
+                    guard let inSpaces = dict["inSpaces"] else { return true }
+                    return (row.list?.showsNewTab == false) == (inSpaces == "1")
+                }
             }
             guard let row = found else {
                 CraLog.note("pointer on \(label): no \(dict["tile"] == "1" ? "tile" : "row") \(dict["under"].map { "under \($0)" } ?? title)")

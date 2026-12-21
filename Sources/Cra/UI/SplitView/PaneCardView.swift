@@ -479,8 +479,7 @@ final class PaneCardView: NSView {
         let page = pageColor == "clear" ? NSColor.clear : pageColor.map { NSColor(Color(hex: $0)) } ?? CraBrowser.pageCanvasColor
         pageBackground.layer?.backgroundColor = (hasPage ? page : NSColor.clear).cgColor
         pageSides.layer?.backgroundColor = pageBackground.layer?.backgroundColor
-        hairline.isHidden = hasPage || noTab || !showToolbar
-        hairline.layer?.backgroundColor = NSColor(white: isDark ? 1 : 0, alpha: 0.08).cgColor
+        refreshHairline()
         floatingEdge.layer?.backgroundColor = NSColor(white: 0, alpha: 0.14).cgColor
         onBackdropCoverChange?()
     }
@@ -513,6 +512,12 @@ final class PaneCardView: NSView {
     /// Whether the bar can be seen: shown, and inside the card (not put away above it).
     var toolbarInSight: Bool { !toolbarHost.isHidden && bounds.intersects(toolbarHost.frame) }
 
+    private func refreshHairline() {
+        hairline.isHidden = developerBar != nil || tabID == ShellView.noTabID || homeView != nil || barInset == 0
+        let light = hasPage ? ToolbarColor.isLight(hex: toolbarColor) : !isDark
+        hairline.layer?.backgroundColor = NSColor(white: light ? 0 : 1, alpha: hasPage ? 0.05 : 0.08).cgColor
+    }
+
     /// Where the bar and the line under it sit: at the card's top, or just above it while a
     /// floating bar is put away.
     private func barFrames() -> (bar: NSRect, edge: NSRect) {
@@ -541,7 +546,7 @@ final class PaneCardView: NSView {
         floatingEdge.isHidden = !floating || !toolbarRevealed
         floatingEdge.frame = frames.edge
         hairline.frame = NSRect(x: 0, y: b.height - th - 1, width: b.width, height: 1)
-        hairline.isHidden = hasPage || tabID == ShellView.noTabID || homeView != nil || th == 0
+        refreshHairline()
         let bh = bottomBarHeight
         let hh = headerBannerInset
         let bannerTop = b.height - th
@@ -590,6 +595,8 @@ final class PaneCardView: NSView {
         ring.frame = b
     }
 
+    private static let blurContext = CIContext(options: [.cacheIntermediates: false])
+
     /// The snapshot (the tab switcher's thumbnail of the top of the page), blurred hard enough
     /// that its low resolution doesn't show, cropped back to its own size so the edges stay opaque.
     private static func blurred(_ image: NSImage) -> CGImage? {
@@ -598,7 +605,7 @@ final class PaneCardView: NSView {
         let radius = Double(cg.width) * 0.03
         guard let filter = CIFilter(name: "CIGaussianBlur", parameters: [kCIInputImageKey: input.clampedToExtent(), kCIInputRadiusKey: radius]),
               let output = filter.outputImage?.cropped(to: input.extent),
-              let result = CIContext().createCGImage(output, from: input.extent) else { return nil }
+              let result = blurContext.createCGImage(output, from: input.extent) else { return nil }
         return result
     }
 }

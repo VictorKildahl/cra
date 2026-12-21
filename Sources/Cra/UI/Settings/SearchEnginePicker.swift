@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Chromium's default search engine, the one chrome://settings/searchEngines sets (Arc: Settings ▸
-/// Profiles ▸ Default Search Engine, beside "Search Settings"): its built-in engines and whichever is
-/// the default. The page adds, edits and removes the rest.
+/// Profiles ▸ Default Search Engine, beside "Search Settings"): its built-in engines, Cra's own, the ones added on
+/// Settings ▸ Profiles' card (CustomSearchEngine) and whichever is the default. The page adds, edits and removes the rest.
 struct SearchEnginePicker: View {
     let store: SidebarStore
     /// The profile whose card this is (nil is Default): the pick is that profile's own, as in Arc (#1057).
@@ -32,6 +32,7 @@ struct SearchEnginePicker: View {
         }
         .onAppear(perform: reload)
         .onChange(of: profileID) { reload() }
+        .onChange(of: store.settings.customSearchEngines) { reload() }
     }
 
     private func reload() {
@@ -40,7 +41,7 @@ struct SearchEnginePicker: View {
         // A profile that never loaded has no list of its own yet: Default's built-in engines are the same ones.
         var list = SearchEngines.shared.keywords(profilePath: path).filter(\.isBuiltIn)
         if list.isEmpty { list = SearchEngines.shared.keywords(profilePath: nil).filter(\.isBuiltIn) }
-        engines = ChromiumSearchEngine.settingsChoices(builtIn: list, current: current)
+        engines = ChromiumSearchEngine.settingsChoices(builtIn: list, custom: store.settings.customSearchEngines, current: current)
         selected = current.keyword
         self.current = current
     }

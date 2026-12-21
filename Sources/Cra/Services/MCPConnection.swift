@@ -109,10 +109,10 @@ enum MCPConnection {
     /// (help, doctor) never create the data folder on disk.
     static func command(_ words: [String], path: @autoclosure () -> String, readOnlyPath: (() -> String)? = nil) -> Never {
         let environment = ProcessInfo.processInfo.environment
-        func finish(_ printed: [MCPCommandLine.Printed], _ status: MCPCommandLine.Exit, json: Bool, structuredContent: String? = nil) -> Never {
+        func finish(_ printed: [MCPCommandLine.Printed], _ status: MCPCommandLine.Exit, json: Bool, structuredContent: String? = nil, command: MCPCommandLine.Command? = nil) -> Never {
             let text: String
             if json {
-                text = MCPCommandLine.json(printed: printed, exit: status, structuredContent: structuredContent)
+                text = MCPCommandLine.json(printed: printed, exit: status, structuredContent: structuredContent, command: command)
             } else {
                 // Page titles, text and dialog messages reach the terminal without their control characters.
                 text = MCPCommandLine.printable(printed.map { piece -> String in
@@ -163,7 +163,7 @@ enum MCPConnection {
         while true {
             let answer = call(invocation, path: socketPath, json: json)
             guard answer.asking, invocation.waitsForApproval, Date().addingTimeInterval(1).isAtOrBefore(waitUntil) else {
-                finish(answer.printed, answer.status, json: json, structuredContent: answer.structuredContent)
+                finish(answer.printed, answer.status, json: json, structuredContent: answer.structuredContent, command: invocation.command)
             }
             if !told {
                 told = true
