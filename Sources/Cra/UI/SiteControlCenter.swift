@@ -35,8 +35,10 @@ struct SiteControlCenterActions {
     /// Arc's New Boost, in the second action slot and the More menu; nil where a page can't be
     /// boosted (not a website, or Boosts off in Settings), and Copy URL takes the slot.
     var newBoost: (() -> Void)?
-    /// A row's chevron: that boost in the editor.
-    var editBoost: (UUID) -> Void = { _ in }
+    /// The Boosts section: the site's boosts, each a switch (SiteControlBoosts.parts: in a Peek too, #2309).
+    var listsBoosts = false
+    /// A row's chevron: that boost in the editor. nil in a Peek, whose page the editor doesn't work on: no chevrons.
+    var editBoost: ((UUID) -> Void)?
     /// A row's click: the boost on or off.
     var toggleBoost: (UUID) -> Void = { _ in }
     /// The Boosts header's Manage and the More menu's Manage Boosts…: Library ▸ Boosts.
@@ -245,13 +247,13 @@ final class SiteControlCenterView: NSView {
         }
         // Boosts: the site's own, on or off.
         let boosts = Boost.onSite(of: url, from: BoostStore.shared.boosts)
-        if !boosts.isEmpty, actions.newBoost != nil {
+        if !boosts.isEmpty, actions.listsBoosts {
             let section = SiteSectionView(title: "Boosts", hoverText: "Manage", colors: colors, onHeaderClick: actions.manageBoosts)
             for (i, b) in boosts.enumerated() {
                 let row = SiteSettingRow(symbol: BoostGlyph.symbol, title: b.name, subtitle: b.enabled ? "Enabled" : "Disabled", active: b.enabled,
                                          colors: colors, action: { [actions] in actions.toggleBoost(b.id) },
                                          // A built-in has no editor: only its switch is kept (BuiltInBoosts).
-                                         accessory: BuiltInBoosts.isBuiltIn(b.id) ? nil : { [actions] in actions.editBoost(b.id) })
+                                         accessory: BuiltInBoosts.isBuiltIn(b.id) ? nil : actions.editBoost.map { edit in { edit(b.id) } })
                 row.frame = NSRect(x: 0, y: 27 + CGFloat(i) * 43, width: 208, height: 33)
                 section.addSubview(row)
             }
@@ -810,11 +812,14 @@ private final class SiteActionButton: SiteHoverView {
 private final class SiteSettingRow: SiteHoverView {
     /// Arc's boost rows: a chevron at the right end on hover, which edits instead of switching.
     private let chevron: NSImageView?
+    /// A boost's row (the readout's `boosts=`), with its chevron or without (a Peek's, #2309).
+    let isBoost: Bool
     private let accessory: (() -> Void)?
 
     init(symbol: String, title: String, subtitle: String, active: Bool, colors: SiteControlCenterColors, action: @escaping () -> Void,
          accessory: (() -> Void)? = nil) {
         self.accessory = accessory
+        isBoost = symbol == BoostGlyph.symbol
         chevron = accessory.map { _ in
             let v = NSImageView(frame: NSRect(x: 208 - 22, y: 8.5, width: 16, height: 16))
             v.image = SidebarSymbols.image("chevron.right", size: 13, weight: .semibold)
@@ -1167,7 +1172,7 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
         // The page opens again in the other engine: the popover's content would be the old page's.
         acts.pressSafariEngine = { [weak p] row in p?.performClose(nil); actions.pressSafariEngine(row) }
         acts.newBoost = actions.newBoost.map(closing)
-        acts.editBoost = { [weak p] id in p?.performClose(nil); actions.editBoost(id) }
+        acts.editBoost = actions.editBoost.map { edit in { [weak p] id in p?.performClose(nil); edit(id) } }
         acts.manageBoosts = closing(actions.manageBoosts)
         let content = SiteControlCenterView(url: url, secure: secure, dark: dark, themeColor: themeColor, profile: profile, incognito: incognito, tab: tab, protectedMedia: protectedMedia,
                                             safariEngine: safariEngine, safariPart: safariPart, actions: acts, store: store)
@@ -1273,14 +1278,19 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
     /// cra://debug?siteControlsRead=1 (#478): "site controls: actions=Share|New Boost|… boosts=My Boost, Enabled|…".
     func debugRead(label: String = "1") {
         guard let root = popover?.contentViewController?.view, popover?.isShown == true else { return CraLog.note("site controls: closed") }
-        var actions: [String] = [], rows: [String] = []
+        var actions: [String] = [], rows: [String] = [], editable: [String] = []
         func walk(_ v: NSView) {
             if let b = v as? SiteActionButton { actions.append((b.accessibilityLabel() ?? "") + (b.tipKeys.isEmpty ? "" : " " + b.tipKeys)) }
-            if v is SiteSettingRow, v.accessibilityCustomActions()?.isEmpty == false { rows.append(v.accessibilityLabel() ?? "") }
+            if let row = v as? SiteSettingRow, row.isBoost {
+                rows.append(row.accessibilityLabel() ?? "")
+                if row.accessibilityCustomActions()?.isEmpty == false { editable.append(row.accessibilityLabel() ?? "") }
+            }
             v.subviews.forEach(walk)
         }
         walk(root)
         CraLog.note("site controls: actions=\(actions.joined(separator: "|")) boosts=\(rows.joined(separator: "|"))")
+        // The boost rows with a chevron (the editor), which a Peek's leave out (#2309).
+        CraLog.note("site controls boost editors \(label): \(editable.isEmpty ? "none" : editable.joined(separator: "|"))")
         CraLog.note("site controls page \(label): \((root as? SiteControlCenterView)?.debugURL ?? "none")")
         // Each action button's scale and its fill after it (#1215: Arc's grow a little under the pointer).
         var scales: [String] = []
