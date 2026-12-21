@@ -72,9 +72,9 @@ gains a finding fails, one that loses one is reported so the baseline can come d
       links nowhere with `cra://voice`.
   widget-without-cracore
       The iPhone widget extension (iOS/CraWidgets) importing or linking CraCore. #1949 linked it for one enum and made
-      the extension 20 MB of CraCore; on an iPhone every Cra widget then stayed a grey placeholder (#2063): a widget
-      extension has a small memory budget and iOS shows the placeholder when the real view can't be drawn. The widget
-      target compiles the CraCore files it needs (Foundation only) itself.
+      the extension 20 MB of CraCore, and a widget extension has a small memory budget (about 30 MB). The widget target
+      compiles the CraCore files it needs (Foundation only) itself. Found while looking into #2063's grey placeholders,
+      whose cause was the mark's picture (MobileWidgetLookTests.theWidgetsPicturesFitTheRoundWidget).
   swiftpm-bin-guess
       A shell script spelling SwiftPM's bin folder (<scratch>/<arch>-apple-macosx/<config>) instead of
       asking `swift build … --show-bin-path`. With --arch, as build.sh builds, Xcode 27's SwiftPM puts

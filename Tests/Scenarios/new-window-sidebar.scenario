@@ -22,9 +22,9 @@ wait 2
 cra://action/toggleSidebar
 wait 1
 cra://debug?sidebarShown=empty-hidden
-expect-log sidebar shown empty-hidden: visible=0 .* presentation=heldOpen
-cra://action/newTab
-wait 1
+# ⌘S hides it there too (#2297, Victor 21 Dec 2026): it isn't held out over the empty window.
+expect-log sidebar shown empty-hidden: visible=0 .* presentation=hidden
+# The new window's bar is still up: ⌘S hid only the sidebar.
 cra://debug?commandBarRows=empty-hidden
 expect-log Cra command bar rows empty-hidden: open=1 mode=newTab
 cra://debug?key=w,13,1048576

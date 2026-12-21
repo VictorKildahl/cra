@@ -659,7 +659,7 @@ final class ShellView: NSView {
         addSubview(vibrancy)
         if #available(macOS 27.0, *) {
             let probe = WindowCornerProbe()
-            probe.onChange = { [weak self] in self?.needsLayout = true }
+            probe.onChange = { [weak self] in self?.needsLayout = true; self?.onWindowCornersChange?() }
             addSubview(probe, positioned: .below, relativeTo: nil)
             cornerProbe = probe
         }
@@ -1572,8 +1572,27 @@ final class ShellView: NSView {
 
     /// The window's corners one by one on macOS 27, nil before it, where a window has one radius (#1819).
     var windowCorners: WindowCorners? {
+        if let debugWindowCorners { return debugWindowCorners }
         if #available(macOS 27.0, *) { return (cornerProbe as? WindowCornerProbe)?.corners }
         return nil
+    }
+    /// cra://debug?windowCorners=<tl>,<tr>,<bl>,<br> (#2275): stands in for macOS 27's corners on any macOS, so a scenario
+    /// sees a window by a rounded screen corner; `off` gives the window back its own.
+    var debugWindowCorners: WindowCorners? {
+        didSet { if debugWindowCorners != oldValue { needsLayout = true; onWindowCornersChange?() } }
+    }
+    /// Told when the window's corners change, for what follows them outside the shell's layout (the floating sidebar).
+    var onWindowCornersChange: (() -> Void)?
+
+    /// The floating sidebar at `rect` (this view's coordinates) corner by corner, where the window's corners differ
+    /// (#2275, after #1819): its corner resting in a window corner that rounds more stays concentric with it (CraCore
+    /// FloatingSidebarGeometry.corners). nil where all are `uniform`: up to macOS 26, a window with one radius on
+    /// macOS 27, and full screen, so those draw exactly as before.
+    func sidebarRadii(for rect: NSRect, uniform: CGFloat) -> WindowCorners? {
+        guard uniform > 0, !windowFullscreen, let corners = windowCorners, !corners.isUniform else { return nil }
+        let rest = FloatingSidebarGeometry.rest(pageMargin: pageMargin, fillsWindow: fills(sidebarVisible: false))
+        let radii = FloatingSidebarGeometry.corners(radius: uniform, window: corners, sidebar: rect, in: bounds, rest: rest)
+        return radii.isUniform ? nil : radii
     }
     private var cornerProbe: NSView?
 
@@ -1949,14 +1968,14 @@ final class ShellView: NSView {
         layoutContentChildren()
         startSlideReadout()
         animatingFrames = true
-        // Arc 1.172.1's ⌘S at 60 fps (CraCore SidebarMotion): about 43 / 72 / 89 / 97 % of the travel
-        // after frames 1–4.
+        // CraCore SidebarMotion's curve: slower than Arc's 85 ms, so no frame moves more than about a
+        // quarter of the way at 60 Hz (#2191).
         let c = SidebarMotion.curve
         let timing = CAMediaTimingFunction(controlPoints: Float(c.0), Float(c.1), Float(c.2), Float(c.3))
         if freeze { onAnimatePaneFrames?(webTargets, duration, timing) }
         // Real frames each display frame: a layer animation left the toolbar and page at their final size.
         // Timed from its first drawn frame (SidebarMotion.Slide / SettleClock, #1957) so a stall before the
-        // display link's first tick doesn't skip past the 85 ms slide and snap in a frame or two.
+        // display link's first tick doesn't skip past the slide and snap in a frame or two.
         sidebarSlide = SidebarSlide(fromSidebar: sidebarHost.frame, toSidebar: target.sidebar, fromContent: contentContainer.frame,
                                     toContent: target.content, motion: SidebarMotion.Slide(started: CACurrentMediaTime(), duration: duration),
                                     visible: visible, floating: floating, fullscreen: fullscreen)
@@ -2007,6 +2026,8 @@ final class ShellView: NSView {
     /// For the sidebar-toggle-lights scenario: the most the shown close button was off its spot in the sliding
     /// sidebar's top row, over the frames it showed (#2022).
     private var slideLightsLag: (max: CGFloat, frames: Int)?
+    /// For the sidebar-slide scenarios: how evenly the slide's frames came, and how long each one's work took.
+    private var slidePacing = SlideFramePacing()
     private func sampleSlideLights() {
         guard Self.samplesSidebarSlide, let close = window?.standardWindowButton(.closeButton), !close.isHidden,
               close.alphaValue > 0.01 else { return }
@@ -2023,6 +2044,12 @@ final class ShellView: NSView {
             return finishSidebarSlide()
         }
         sidebarSlide = s
+        let stepStarted = CACurrentMediaTime()
+        defer {
+            if Self.samplesSidebarSlide {
+                slidePacing.record(frame: link.targetTimestamp, interval: link.duration, step: CACurrentMediaTime() - stepStarted)
+            }
+        }
         let content = SidebarSlidePage.frame(from: s.fromContent, to: s.toContent, progress: p)
         if !sidebarDetached { sidebarHost.frame = SidebarSlidePage.frame(from: s.fromSidebar, to: s.toSidebar, progress: p) }
         contentContainer.frame = content
@@ -2070,6 +2097,7 @@ final class ShellView: NSView {
         slideSampler?.invalidate()
         slideSampler = nil
         slideLightsLag = nil
+        slidePacing = SlideFramePacing()
         lastSidebarSlidePageDrift = nil
         guard Self.samplesSidebarSlide else { slidingPage = nil; return }
         slidingPage = SidebarSlidePage()
@@ -2102,6 +2130,12 @@ final class ShellView: NSView {
             CraLog.note("sidebar slide: lights off the sidebar's top row by \(Int(lights.max.rounded())) pt over \(lights.frames) frames")
         }
         slideLightsLag = nil
+        if Self.samplesSidebarSlide, slidePacing.frames > 0 {
+            let ms = { (t: TimeInterval) in Int((t * 1000).rounded()) }
+            CraLog.note("sidebar slide timing: \(slidePacing.frames) frames, \(slidePacing.late) late, worst gap \(ms(slidePacing.worstGap)) ms, "
+                        + "worst frame's work \(ms(slidePacing.worstStep)) ms (\(FeatureFlags.current.sidebarSlide.rawValue))")
+        }
+        slidePacing = SlideFramePacing()
     }
 }
 

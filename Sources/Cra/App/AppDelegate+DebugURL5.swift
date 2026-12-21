@@ -533,8 +533,19 @@ extension AppDelegate {
                     let start = CACurrentMediaTime()
                     DispatchQueue.main.asyncAfter(deadline: .now() + s) { [weak self] in
                         let ms = Int(((CACurrentMediaTime() - start) * 1000).rounded())
-                        for t in (self?.main.shell.sidebarHost as? SidebarView)?.debugPlayerTitles ?? [] {
+                        let sidebar = self?.main.shell.sidebarHost as? SidebarView
+                        // The text as the window server shows it, pictured first: "… title ink=… alpha=… lit=… at=<ms>ms"
+                        // (#1818). The row's opacity faded while the text itself was gone from the fold's first frame.
+                        let texts = sidebar?.debugPlayerTitleTexts ?? []
+                        let window = self?.main.window
+                        let picture = WindowPicture.image(window)
+                        for t in sidebar?.debugPlayerTitles ?? [] {
                             NSLog("Cra nowPlaying%@ title %@ at=%dms", label, t, ms)
+                        }
+                        if let picture, let window {
+                            for line in Self.playerTitleInk(texts, picture: picture, window: window) {
+                                NSLog("Cra nowPlaying%@ title %@ at=%dms", label, line, ms)
+                            }
                         }
                     }
                 }
@@ -594,6 +605,14 @@ extension AppDelegate {
             if let sidebar = main.shell.sidebarHost as? SidebarView { NSLog("Cra nowPlaying%@ layouts=%d", label, sidebar.debugPlayerLayouts) }
             // The Arc cards' title rows as drawn, front first: "Cra nowPlaying[<label>] title alpha=…" (#1818).
             for t in (main.shell.sidebarHost as? SidebarView)?.debugPlayerTitles ?? [] { NSLog("Cra nowPlaying%@ title %@", label, t) }
+            // And the text itself as the window server shows it: "Cra nowPlaying[<label>] title ink=… alpha=… lit=…". Only
+            // for state: an open or a fold waits for the picture, and sample= reads its own.
+            if op == "state", let sidebar = main.shell.sidebarHost as? SidebarView, let picture = WindowPicture.image(main.window),
+               let window = main.window {
+                for line in Self.playerTitleInk(sidebar.debugPlayerTitleTexts, picture: picture, window: window) {
+                    NSLog("Cra nowPlaying%@ title %@", label, line)
+                }
+            }
             for e in np.entries {
                 let host = CraLog.host(main.browsers.runtime(for: e.id)?.browser.currentURL ?? "")
                 // call=none, or the call's buttons: "call=mic:on,camera:off", "-dimmed" where the page has no handler (#1054).
@@ -1466,6 +1485,16 @@ extension AppDelegate {
         case .downloadsInProgress: "downloads in progress"
         case .confirmQuit: "Quit Cra?"
         case .none: "none"
+        }
+    }
+
+    /// The player cards' titles as the window server shows them (#1818): "ink=<0…1> alpha=<row> lit=<ink per alpha>",
+    /// lit "-" while the row is under half lit or too little of it shows to tell. A title drawn reads 0.4 to 0.9 (the
+    /// picture can be a frame ahead of the opacity read, which a 70 ms fade outruns); one that isn't drawn reads 0.
+    static func playerTitleInk(_ texts: [(rect: CGRect, alpha: Double)], picture: CGImage, window: NSWindow) -> [String] {
+        zip(texts, WindowPicture.ink(in: texts.map(\.rect), of: picture, window: window)).map { text, ink in
+            let lit = text.alpha >= 0.5 && text.rect.height >= 4 ? String(format: "%.2f", ink / text.alpha) : "-"
+            return String(format: "ink=%.2f alpha=%.2f lit=%@", ink, text.alpha, lit)
         }
     }
 }

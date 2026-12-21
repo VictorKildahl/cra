@@ -153,7 +153,7 @@ class WidgetWithoutCraCoreTests(unittest.TestCase):
     def test_the_widget_takes_in_no_cracore(self):
         found, where = findings()
         hits = {k: where[k] for k in found if k[0] == "widget-without-cracore"}
-        self.assertEqual(hits, {}, "the iPhone widget imports or links CraCore: its widgets stay grey placeholders (#2063)")
+        self.assertEqual(hits, {}, "the iPhone widget imports or links CraCore: 20 MB in an extension with a 30 MB budget (#2063)")
 
     def test_an_import_or_a_package_link_is_found(self):
         target = ("\t\tC0A0000000000000000000A4 /* CraWidgets */ = {\n\t\t\tisa = PBXNativeTarget;\n"

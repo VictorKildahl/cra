@@ -1,4 +1,7 @@
 #2051  Packages/CraCore/Tests/CraCoreTests/SidebarDragGapTests.swift::aTabDraggedDownBetweenTwoOpenCardsDoesNotSnapIntoTheLowerCard  177bb076cc29
-#2051  Packages/CraCore/Tests/CraCoreTests/SidebarDragGapTests.swift::aTabDraggedUpBetweenTwoOpenCardsOpensAndKeepsTheGapBetweenThem  09b0850e282e
+#2051  Packages/CraCore/Tests/CraCoreTests/SidebarDragGapTests.swift::aTabDraggedUpBetweenTwoOpenCardsOpensAndKeepsTheGapBetweenThem  96c49371f12a
 #2051  Packages/CraCore/Tests/CraCoreTests/SidebarDragGapTests.swift::betweenCardsRespectsNestingEmptyFoldersDividersAndNonAdjacentCards  1d2677578a28
+#2051  Packages/CraCore/Tests/CraCoreTests/SidebarDragGapTests.swift::fromAboveTheSixPointsUnderTheUpperCardGoIntoItsEnd  671276ee2794
+#2051  Packages/CraCore/Tests/CraCoreTests/SidebarDragGapTests.swift::fromBelowDiasBandAboveTheLowerCardGoesIntoIt  8771ab56ec3a
+#2051  Tests/Scenarios/sidebar-drag-gap-between-cards-bands.scenario  b929a1ed8e16
 #2051  Tests/Scenarios/sidebar-drag-gap-between-cards.scenario  e2171d653130

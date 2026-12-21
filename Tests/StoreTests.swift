@@ -275,6 +275,8 @@ enum StoreTests {
             { newWindowsTakeTheLastSidebarChoice() },
             { rerouteTabKeepsOriginSelection() },
             { quickActionsSurviveRelaunch() },
+            { dynamicQuickActionsSurviveRelaunch() },
+            { try quickActionFilesStayReadableByOlderCra() },
             { tabCountAndHasTabsMatchStore() },
         ]
         var k = 1, n = 1
@@ -3329,6 +3331,60 @@ enum StoreTests {
         reloaded.removeQuickAction("doc")
         reloaded.flushSaves()
         expect(AppComposition(clock: ManualScheduler()).store.quickActions.destinations.isEmpty, "a removed alias stays gone")
+    }
+
+    // promise: #2181
+    @MainActor
+    private static func dynamicQuickActionsSurviveRelaunch() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        expect(store.quickActions.entries.isEmpty, "no presets")
+        expect(store.saveQuickAction(alias: "work", url: "https://example.test/team") == nil, "a static destination")
+        let script = "return currentURL;"
+        expect(store.saveQuickAction(alias: "gh", action: .javaScript(script)) == nil, "a script body")
+        let reloaded = AppComposition(clock: ManualScheduler()).store
+        expect(reloaded.quickActions.url(for: "work") == "https://example.test/team", "the static URL is unchanged")
+        expect(reloaded.quickActions.entries["gh"] == .javaScript(script), "the script body survives relaunch")
+        expect(reloaded.saveQuickAction(alias: "gh", url: "https://github.com", replacing: "gh") == nil, "change destination type")
+        expect(AppComposition(clock: ManualScheduler()).store.quickActions.url(for: "gh") == "https://github.com", "changing type is persisted")
+        reloaded.removeQuickAction("gh")
+        reloaded.removeQuickAction("work")
+        expect(AppComposition(clock: ManualScheduler()).store.quickActions.entries.isEmpty, "removal is persisted")
+    }
+
+    // promise: #2181
+    @MainActor
+    private static func quickActionFilesStayReadableByOlderCra() throws {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let urls = ["work": "https://example.test/team"]
+        let script = "return currentURL;"
+        expect(store.saveQuickAction(alias: "work", url: urls["work"]!) == nil, "add a URL")
+        expect(store.saveQuickAction(alias: "gh", action: .javaScript(script)) == nil, "add a script")
+
+        func read(_ name: String) throws -> [String: String] {
+            let data = try Data(contentsOf: AppPaths.supportDir.appendingPathComponent(name))
+            return try JSONDecoder().decode([String: String].self, from: data)
+        }
+        let savedURLs = try read("quick-actions.json")
+        let savedScripts = try read("quick-action-scripts.json")
+        expect(savedURLs == urls, "an older Cra reads every URL even with scripts present")
+        expect(savedScripts == ["gh": script], "scripts have their own string dictionary")
+
+        expect(store.saveQuickAction(alias: "gh", url: "https://github.com", replacing: "gh") == nil, "script becomes URL")
+        let scriptsAfterReplacement = try read("quick-action-scripts.json")
+        expect(scriptsAfterReplacement.isEmpty, "changing type removes the old script")
+        expect(store.saveQuickAction(alias: "work", action: .javaScript(script), replacing: "work") == nil, "URL becomes script")
+        let urlsAfterReplacement = try read("quick-actions.json")
+        expect(urlsAfterReplacement == ["gh": "https://github.com"], "changing type removes the old URL")
+        expect(store.saveQuickAction(alias: "gh", action: .javaScript(script), replacing: "work") != nil, "types share one namespace")
+        let reloaded = AppComposition(clock: ManualScheduler()).store
+        expect(reloaded.quickActions.entries["work"] == .javaScript(script), "both files load together")
+        expect(reloaded.quickActions.url(for: "gh") == "https://github.com", "the other type survives relaunch")
+        reloaded.removeQuickAction("work")
+        reloaded.removeQuickAction("gh")
+        let removedURLs = try read("quick-actions.json")
+        let removedScripts = try read("quick-action-scripts.json")
+        expect(removedURLs.isEmpty, "URL removal is persisted")
+        expect(removedScripts.isEmpty, "script removal is persisted")
     }
 
     // promise: #729

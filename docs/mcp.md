@@ -530,13 +530,17 @@ tabs, windowless `page_download` transfers and `changes=false` do not set it. `c
   not already running, while omitting it or passing `false` preserves the current capture state.
   When capture was already started via `tab_open` or `page_navigate`, the first `page_network`
   list omits the "Capture started" note. The list includes only requests matching all supplied
-  filters: `writesOnly`, `failedOnly` and `resourceTypes` (case-insensitive CDP `ResourceType`).
+  filters: `writesOnly`, `failedOnly`, `resourceTypes` (case-insensitive CDP `ResourceType`) and
+  `urlFilter` (case-insensitive substring match against the redacted request URL, up to 512 bytes,
+  with no wildcards or regex — unlike `browser_headers`'s DNR filter). `urlFilter` runs across the
+  whole 1,000-entry buffer before taking the last 100 matches, and matches the entry's current
+  redacted URL rather than redirect hops or stripped secrets.
   `failedOnly` matches network failures and final HTTP 4xx/5xx responses. For example, `302 → 404`
   matches and `302 → 200` does not. Pending, canceled and redirect-only requests are excluded by
   this filter. Filtering preserves the log for later `id` lookups. With `clear=true`, the response
   still contains only matching requests, but Cra then clears the entire log, including requests
-  that did not match. Pass `id` alone (not with `writesOnly`, `failedOnly`, `clear` or
-  `resourceTypes`) for redacted headers (sensitive and non-allowlisted
+  that did not match. Pass `id` alone (not with `writesOnly`, `failedOnly`, `clear`,
+  `resourceTypes` or `urlFilter`) for redacted headers (sensitive and non-allowlisted
   headers keep their lowercase name with value `…`; URL-bearing headers and credentials are
   scrubbed), redirect chain, timing (`durationMs`, `ttfbMs`), and redacted initiator; opt in with
   `body=true` for bounded (16 KB), credential-redacted UTF-8 text request/response bodies, only

@@ -67,6 +67,9 @@ final class BoostStore {
     /// The Boost New Boost made and the site's Boosts it turned off, until its editor closes.
     @ObservationIgnored private var fresh: (id: UUID, turnedOff: [UUID])?
 
+    /// The Boost New Boost made, which the editor's closing drops if it is left untouched (#1857).
+    func isFresh(_ id: UUID) -> Bool { fresh?.id == id }
+
     func update(_ boost: Boost) {
         guard let i = boosts.firstIndex(where: { $0.id == boost.id }) else { return }
         boosts[i] = boost

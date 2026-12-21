@@ -1,0 +1,55 @@
+# promise: #1818
+# The player card's title text as the window server shows it, not only its row's opacity (giladgd's recording of Cra
+# 1.0.3, GitHub #1818): as the card folded, the title's text was gone from the first frame while Picture in Picture and ✕
+# beside it rode down with the card; Arc fades it out over about 70 ms. AppKit drew the label again through the folding
+# card's resting frame, and blank. Each open and fold is read partway (sample=, later on a busy Mac): the title must be
+# drawn while its row is lit. "lit" is the text's ink per the row's opacity, 0.4 to 0.9 drawn and 0 not, "-" while the
+# row is under half lit, or too little of it shows above the controls, to tell. A dark space, as Gilad's.
+budget rss=800 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Dark","emoji":"🌙","theme":{"colors":["#3A2F5B","#3A2F5B"],"intensity":0.5,"noise":0,"appearance":"dark","accent":"#3A2F5B","solid":true,"key":["#3A2F5B"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Light","emoji":"☀️","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+pace 0.5
+
+cra://open?url=file://${FIXTURES}/Pages/sounds.html
+expect-log loaded file:
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"returnByValue":true,"expression":"track(120)"}
+expect-log "value":"track:playing"
+wait 1
+cra://open?url=${PAGE}?n=other
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?themeShown=dark
+expect-log Cra theme shown dark: space=Dark .* theme=dark
+cra://debug?nowPlaying=open&label=o1&sample=0.04
+wait 1
+cra://debug?nowPlaying=state&label=open
+expect-log Cra nowPlaying\[open\] title ink=0\.[3-9][0-9] alpha=1\.00 lit=0\.[3-9][0-9]$
+cra://debug?nowPlaying=fold&label=f1&sample=0.01
+wait 1
+cra://debug?nowPlaying=open&label=o2&sample=0.06
+wait 1
+cra://debug?nowPlaying=fold&label=f2&sample=0.01
+wait 1
+cra://debug?nowPlaying=open&label=o3&sample=0.1
+wait 1
+cra://debug?nowPlaying=fold&label=f3&sample=0.02
+wait 1
+cra://debug?nowPlaying=open&label=o4
+wait 1
+cra://debug?nowPlaying=fold&label=f4&sample=0.02
+wait 1
+cra://debug?nowPlaying=state&label=folded
+expect-log Cra nowPlaying\[folded\] title alpha=0\.00
+# Every read: drawn while its row is lit, or too faint to tell.
+expect-log Cra nowPlaying\[f1\] title ink=[0-9.]+ alpha=[0-9.]+ lit=(0\.[2-9][0-9]|[1-9]\.[0-9][0-9]|-) at=
+expect-log Cra nowPlaying\[f2\] title ink=[0-9.]+ alpha=[0-9.]+ lit=(0\.[2-9][0-9]|[1-9]\.[0-9][0-9]|-) at=
+expect-log Cra nowPlaying\[f3\] title ink=[0-9.]+ alpha=[0-9.]+ lit=(0\.[2-9][0-9]|[1-9]\.[0-9][0-9]|-) at=
+expect-log Cra nowPlaying\[f4\] title ink=[0-9.]+ alpha=[0-9.]+ lit=(0\.[2-9][0-9]|[1-9]\.[0-9][0-9]|-) at=
+expect-log Cra nowPlaying\[o1\] title ink=[0-9.]+ alpha=[0-9.]+ lit=(0\.[2-9][0-9]|[1-9]\.[0-9][0-9]|-) at=
+expect-log Cra nowPlaying\[o2\] title ink=[0-9.]+ alpha=[0-9.]+ lit=(0\.[2-9][0-9]|[1-9]\.[0-9][0-9]|-) at=
+expect-log Cra nowPlaying\[o3\] title ink=[0-9.]+ alpha=[0-9.]+ lit=(0\.[2-9][0-9]|[1-9]\.[0-9][0-9]|-) at=
+reject-log Cra nowPlaying\[[fo][1-4]\] title ink=[0-9.]+ alpha=[0-9.]+ lit=0\.[01][0-9] at=
+# And at least one fold read early enough to tell.
+expect-log Cra nowPlaying\[f[1-4]\] title ink=[0-9.]+ alpha=[0-9.]+ lit=[0-9]
+cra://debug?cdp=Runtime.evaluate&params={"returnByValue":true,"expression":"pauseTrack()"}

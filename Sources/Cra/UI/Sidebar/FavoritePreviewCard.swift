@@ -456,7 +456,8 @@ final class MeetingReminder {
         shown = CalendarPreview.key(meeting)
         owner = tile
         opened += 1
-        CraLog.note("meeting link shown: \(meeting.title)")
+        // Never the meeting's title or link: the user's own calendar, which went out with Export Diagnostics (#2303).
+        CraLog.note("meeting link shown")
     }
 
     /// The card beside `tile`, on the window the tile is in now. The tile goes from the docked sidebar into the

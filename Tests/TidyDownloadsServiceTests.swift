@@ -1,4 +1,5 @@
 import AppKit
+import CraEngine
 import Foundation
 
 /// Inference deliberately ignores cancellation and can finish in any order.
@@ -143,6 +144,7 @@ enum TidyDownloadsServiceTests {
         try await replacementDuringInference(root)
         try await destinationCallbackOwnership(root)
         try await extensionFoldersAreMade(root)
+        try await engineAsksWithSaveAs(root)
         await savePanelGoesOnTheLittleWindow()
         try await replacementBeforeSnapshot(root)
         try await missingSnapshotCanRetry(root)
@@ -174,7 +176,7 @@ enum TidyDownloadsServiceTests {
         try await storeLifetime(root)
         stalledDownloadTimeLeft()
         quietRowKeepsAddress()
-        print("Tidy Downloads lifecycle/filesystem/undo: 36 cases passed")
+        print("Tidy Downloads lifecycle/filesystem/undo: 37 cases passed")
     }
 
     private static func downloadWatchdog(_ root: URL) throws {
@@ -453,6 +455,25 @@ enum TidyDownloadsServiceTests {
         precondition(blocked?.path == downloads.appendingPathComponent("02.jpg").path, "a folder that can't be made leaves it in the download folder: \(blocked?.path ?? "nil")")
         let plain = await destination("report.pdf")
         precondition(plain?.path == downloads.appendingPathComponent("report.pdf").path, "a plain name is saved as before")
+    }
+
+    /// GitHub #2321: an engine that says which downloads asked a place for themselves (Save Image As…) gets the handler
+    /// that takes it, instead of the one that doesn't; a download that didn't ask still goes to the download folder.
+    private static func engineAsksWithSaveAs(_ root: URL) async throws {
+        let downloads = root.appendingPathComponent("save-as-downloads", isDirectory: true)
+        try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
+        let saved = ProcessInfo.processInfo.environment["CRA_TEST_DOWNLOADS_DIR"]
+        setenv("CRA_TEST_DOWNLOADS_DIR", downloads.path, 1)
+        defer { if let saved { setenv("CRA_TEST_DOWNLOADS_DIR", saved, 1) } else { unsetenv("CRA_TEST_DOWNLOADS_DIR") } }
+        let f = try DownloadFixture(root)
+        CraEngineRuntime.destinationHandler = nil
+        DownloadDestinations.install(store: f.store)
+        precondition(CraEngineRuntime.destinationHandler == nil, "an engine with the Save As handler gets only that one (#2321)")
+        guard let handler = CraEngineRuntime.saveAsDestinationHandler else { preconditionFailure("the Save As handler is installed (#2321)") }
+        let path: String? = await withCheckedContinuation { continuation in
+            handler(nil, "photo.jpg", false) { continuation.resume(returning: $0) }
+        }
+        precondition(path == downloads.appendingPathComponent("photo.jpg").path, "a download that didn't ask goes to the folder: \(path ?? "nil")")
     }
 
     private static func replacementBeforeSnapshot(_ root: URL) async throws {

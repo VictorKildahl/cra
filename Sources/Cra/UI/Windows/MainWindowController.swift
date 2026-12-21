@@ -175,8 +175,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var sidebarPresentation: SidebarPresentation {
         SidebarPresentation(sidebarVisible: sidebarVisible, hasSelectedTab: selectedTabID != nil,
                             folderPreviewOpen: FolderPreviewController.shared.isOpen, pageFullscreen: shell.contentFullscreen,
-                            homePageFillsWindow: HomePage.fillsEmptyWindow(opens: store.settings.newTabOpens))
+                            homePageFillsWindow: HomePage.fillsEmptyWindow(opens: store.settings.newTabOpens),
+                            hiddenByToggle: sidebarHiddenInEmptySpace == focusedSpaceID && selectedTabID == nil)
     }
+    /// The space whose empty window Toggle Sidebar last hid the sidebar in, until a tab or another space comes to the
+    /// front (`refresh` ends it). Never saved: a relaunch holds it open again (#2297).
+    var sidebarHiddenInEmptySpace: UUID?
     var selectedTab: SidebarItem? { store.selectedTab(window: windowID) }
     var sidebarVisible: Bool {
         get { store.window(windowID).sidebarVisible }
@@ -1154,6 +1158,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             }
         }
         commandBar.onCommit = { [weak self] s, typed, mode in self?.handleCommit(s, typed: typed, mode: mode) }
+        commandBar.currentPageURL = { [weak self] in self?.currentBrowser?.currentURL }
         commandBar.onOpenInBackground = { [weak self] s, typed in self?.openInBackground(s, typed: typed) ?? false }
         commandBar.onOpenInSplit = { [weak self] s, typed in self?.openInSplit(s, typed: typed) ?? false }
         commandBar.onInstantLinks = { [weak self] phrase, engine in self?.runInstantLinks(phrase, engine: engine) }
@@ -1647,9 +1652,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         if inserted { ChromeDownloadAnimation.suppress() }
         // A download asking where to save flies, and is listed, once the panel has given it a place, never on Cancel
-        // (#1645). Chrome's own list doesn't show a download without one either.
+        // (#1645). Chrome's own list doesn't show a download without one either. Save Image As… always asks (#2321).
+        let saveAs = download.responds(to: #selector(getter: CraDownloadInfo.saveAs)) && download.saveAs
         let asks = sourceBrowser.map { DownloadDestinations.location(profileID: DownloadDestinations.profileID(
-            profilePath: $0.isIncognito ? nil : $0.profilePath)).askWhereToSave } ?? false
+            profilePath: $0.isIncognito ? nil : $0.profilePath)).asksWhereToSave(saveAs: saveAs) } ?? saveAs
         let placed = DownloadBin.flies(asksWhereToSave: asks, hasFileName: !download.fullPath.isEmpty)
         if placed, flownDownloads.insert(download.identifier).inserted {
             showDownloadInSidebar(download, name: name)
@@ -1866,6 +1872,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let floating = floatingSidebar else { return }
             if out { slideFloatingSidebarOutByKey(floating, why: "Toggle Sidebar over a full-screen page") } else { floating.hide(animated: true) }
         case .choose(let visible):
+            // Before the store changes: hidden in a window with no tab, it goes in instead of being held open (#2297).
+            sidebarHiddenInEmptySpace = !visible && selectedTabID == nil ? focusedSpaceID : nil
             // New windows open with it as it is now, as in Arc (#644).
             store.chooseSidebar(visible: visible, window: windowID)
             if !sidebarVisible { floatingSidebar?.hide(animated: true) }
