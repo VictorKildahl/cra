@@ -1530,9 +1530,16 @@ File ▸ Open Command Bar on an open tab, its field set over AX, the `commandBar
 - [O] Arc 1.176.0, Library ▸ Spaces (Toni's captures, 30 Nov 2026): the pointer on a card's icon draws a dashed
   square around it with the tip "Edit Space icon", and a click there edits the icon; one click on the card's
   name selects it for a rename in place.
-- Cra (SpaceCardClick; scenario spaces-card-edit-in-place): as Arc 1.176.0. Not measured: the size and tone of
-  the card's dashed square (Cra draws a 1 pt 3/2 dash on the icon's 26 pt box, corner 6, in the card's secondary
-  text tone).
+- [O] Arc 1.177, Library ▸ Spaces (21 Dec 2026, 2×). Hovering anywhere on the 224 × 36 pt
+  header shades it over about 100 ms and reveals a 24 pt dashed box. The icon and theme brush
+  each get a second highlight. The brush measures 27 × 24 px. The move and menu controls are
+  centred 22 pt from the bottom and sides, with 28 pt highlights.
+- [O] On a dark Space the 30 pt New Space disc is black with a light plus. On entry the light
+  colour fills in from the rim, the disc peaks at 34 pt and settles back to 30 pt by about
+  210 ms. The colours reset on exit without a second pulse.
+- Cra (SpaceCardClick, SpaceManagerAddButton, scenarios spaces-card-edit-in-place and
+  spaces-card-controls) keeps the header highlight separate from the click targets and
+  skips motion with Reduce Motion on.
 
 ### DevTools docking, Arc's way (25 Oct)
 

@@ -4,15 +4,15 @@ import AppKit
 /// capture of Arc's window (1 Nov): every space is a 240 pt card in its own theme, 24 pt apart,
 /// starting 27 pt right of the rail, 48 pt below the window top and above its bottom. A card has
 /// the space's icon, name and a brush (Edit Theme Color…) on a row 25 pt down, its pinned and
-/// Today lists from 64 pt down, and a move handle and a ••• menu 21 pt above its bottom. A blue +
-/// (New Space) sits 34 pt after the last card, centred.
+/// Today lists from 64 pt down, and a move handle and a ••• menu 22 pt above its bottom. A +
+/// (New Space) sits 33 pt after the last card, centred.
 enum SpacesManagerMetrics {
     static let card: CGFloat = 240
     static let gap: CGFloat = 24
     static let lead: CGFloat = 27
     static let inset: CGFloat = 48
-    static let plus: CGFloat = 29
-    static let plusGap: CGFloat = 34
+    static let plus: CGFloat = 30
+    static let plusGap: CGFloat = 33
     static let trail: CGFloat = 37.5
 
     /// The Library's width on this page: Arc widens the sidebar to fit every card.
@@ -31,22 +31,13 @@ final class SpacesManagerView: NSView {
     private let document = FlippedView()
     private var cards: [UUID: SpaceManagerCard] = [:]
     private var order: [UUID] = []
-    private lazy var plus: NSButton = {
-        let b = NSButton(image: SidebarSymbols.image("plus", size: 14, weight: .bold) ?? NSImage(), target: self, action: #selector(newSpace))
-        b.isBordered = false
-        b.wantsLayer = true
-        b.layer?.cornerRadius = SpacesManagerMetrics.plus / 2
-        b.layer?.backgroundColor = accent.fill.cgColor
-        b.contentTintColor = accent.ink
-        b.toolTip = "New Space"
-        b.setAccessibilityLabel("New Space")
-        return b
-    }()
+    private lazy var plus = SpaceManagerAddButton(target: self, action: #selector(newSpace))
 
     /// The + takes the window's space colours (Arc 1.172.1, 8 Nov 2026: a cream disc with a dark +
     /// in an olive space; the blue one measured 1 Nov was a blue space's).
-    var accent: (fill: NSColor, ink: NSColor) = (NSColor(hex: "#2147F5"), .white) {
-        didSet { plus.layer?.backgroundColor = accent.fill.cgColor; plus.contentTintColor = accent.ink }
+    var accent: (fill: NSColor, ink: NSColor) {
+        get { plus.colors }
+        set { plus.colors = newValue }
     }
 
     init(store: SidebarStore, ui: SidebarUIState, actions: SidebarActions, favicons: FaviconCache) {
@@ -135,7 +126,7 @@ final class SpacesManagerView: NSView {
 }
 
 /// One space's card: its theme behind its header row, tab list and footer. Its icon and name edit in place, as
-/// Arc 1.176's do (SpaceCardClick): the icon's box shows a dashed square on hover, and one click on the name
+/// Arc's do (SpaceCardClick): the header reveals the icon's dashed square on hover, and one click on the name
 /// turns it into a field.
 @MainActor
 private final class SpaceManagerCard: NSView, NSTextFieldDelegate {
@@ -148,8 +139,8 @@ private final class SpaceManagerCard: NSView, NSTextFieldDelegate {
     private let symbol = NSImageView()
     private let title = NSTextField.sidebarLabel(size: 13, weight: .semibold)
     private let list: SpaceListView
-    private lazy var brush: SidebarGlyphButton = SidebarGlyphButton(symbol: "paintbrush.pointed.fill", size: 26, iconSize: 13,
-                                                                    help: "Edit Theme Color", colors: colors) { [weak self] in
+    private lazy var brush: SidebarGlyphButton = SidebarGlyphButton(
+        symbol: "paintbrush.pointed.fill", size: 30, height: 30, iconSize: 12, help: "Edit Theme Color", colors: colors) { [weak self] in
         guard let self, let s = self.store.space(self.spaceID) else { return }
         self.actions.editSpaceThemeBeside(s, self, self.brush)
     }
@@ -157,10 +148,12 @@ private final class SpaceManagerCard: NSView, NSTextFieldDelegate {
     private let move = SpaceMoveHandle()
     var onMove: ((CGFloat) -> Void)?
     var onMoveEnd: (() -> Void)?
-    private lazy var more = SidebarGlyphButton(symbol: "ellipsis", size: 26, iconSize: 13, help: "", colors: colors) { [weak self] in
+    private lazy var more = SidebarGlyphButton(
+        symbol: "ellipsis", size: 30, height: 30, iconSize: 14, help: "", colors: colors) { [weak self] in
         self?.showMenu()
     }
     private var colors = SidebarColors()
+    private let header = SpaceCardHover()
     private let iconBox = SpaceCardIconBox()
     private var renameField: NSTextField?
     /// What the mouse-down was on, for its mouse-up to act only on the same target.
@@ -183,7 +176,10 @@ private final class SpaceManagerCard: NSView, NSTextFieldDelegate {
         layer?.cornerCurve = .continuous
         layer?.masksToBounds = true
         symbol.imageScaling = .scaleNone
-        for v in [background, emoji, symbol, iconBox, title, list, brush, move, more] as [NSView] { addSubview(v) }
+        header.layer?.cornerRadius = 9
+        header.onHover = { [weak self] inside in self?.iconBox.showDash(inside) }
+        for button in [brush, more] { button.hoverFillFrame = NSRect(x: 1, y: 1, width: 28, height: 28) }
+        for v in [background, header, iconBox, emoji, symbol, title, list, brush, move, more] as [NSView] { addSubview(v) }
         sync()
     }
 
@@ -202,11 +198,19 @@ private final class SpaceManagerCard: NSView, NSTextFieldDelegate {
         } onChange: { [weak self] in
             Task { @MainActor in self?.sync() }
         }
-        title.textColor = colors.textSecondary
-        symbol.contentTintColor = colors.textSecondary
-        for b in [brush, more] { b.colors = colors }
-        iconBox.tint = colors.textSecondary
-        move.tint = colors.isDark ? NSColor.white.withAlphaComponent(0.55) : colors.glyph
+        let ink = colors.isDark ? NSColor.white : .black
+        title.textColor = colors.sectionTitle
+        symbol.contentTintColor = colors.textPrimary.withAlphaComponent(1)
+        header.fill = ink.withAlphaComponent(colors.isDark ? 0.1 : 0.06)
+        iconBox.fill = colors.hoverFill
+        iconBox.tint = ink.withAlphaComponent(0.3)
+        brush.colors = colors
+        brush.tint = iconBox.tint
+        brush.hoverTint = ink.withAlphaComponent(0.82)
+        more.colors = colors
+        more.tint = colors.glyph
+        move.tint = colors.glyph
+        move.fill = colors.hoverFill
         needsLayout = true
     }
 
@@ -227,19 +231,26 @@ private final class SpaceManagerCard: NSView, NSTextFieldDelegate {
         super.layout()
         let w = bounds.width, h = bounds.height
         background.frame = bounds
+        header.frame = NSRect(x: 8, y: 7, width: w - 16, height: 36)
         let es = emoji.intrinsicContentSize
         let ew = ceil(emoji.attributedStringValue.size().width)
-        emoji.frame = NSRect(x: 25.5 - ew / 2 - SidebarText.inset, y: 25 - es.height / 2, width: ew + 2 * SidebarText.inset, height: es.height)
-        symbol.frame = NSRect(x: 12.5, y: 12, width: 26, height: 26)
-        iconBox.frame = symbol.frame
+        emoji.frame = NSRect(x: 26 - ew / 2 - SidebarText.inset, y: 25 - es.height / 2, width: ew + 2 * SidebarText.inset, height: es.height)
+        symbol.frame = NSRect(x: 13, y: 12, width: 26, height: 26)
+        iconBox.frame = symbol.frame.insetBy(dx: 1, dy: 1)
+        brush.frame = NSRect(origin: NSPoint(x: w - 41, y: 10), size: brush.size)
         let th = title.intrinsicContentSize.height
-        title.frame = NSRect(x: 44 - SidebarText.inset, y: 25 - th / 2, width: max(0, 213 - 13 - 44) + 2 * SidebarText.inset, height: th)
+        title.frame = NSRect(x: 44 - SidebarText.inset, y: 25 - th / 2, width: max(0, brush.frame.minX - 44) + 2 * SidebarText.inset, height: th)
         renameField?.frame = title.frame
-        brush.frame = NSRect(x: 213 - 13, y: 12, width: 26, height: 26)
         // The first pinned row is centred 64 pt down: rows are 41 pt, 3 pt into the list.
         list.frame = NSRect(x: 0, y: 40.5, width: w, height: max(0, h - 40.5 - 42))
-        move.frame = NSRect(x: 22 - 13, y: h - 21 - 13, width: 26, height: 26)
-        more.frame = NSRect(x: 217.5 - 13, y: h - 21 - 13, width: 26, height: 26)
+        move.frame = NSRect(x: 8, y: h - 36, width: 28, height: 28)
+        more.frame = NSRect(origin: NSPoint(x: w - 37, y: h - 37), size: more.size)
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        let visibleTitle = title.frame.intersection(visibleRect)
+        if !visibleTitle.isEmpty { addCursorRect(visibleTitle, cursor: .iBeam) }
     }
 
     private func target(of event: NSEvent) -> SpaceCardClick? {
@@ -327,7 +338,7 @@ private final class SpaceManagerCard: NSView, NSTextFieldDelegate {
         let r = part == "icon" ? iconBox.frame : part == "name" ? title.frame : nil
         return r.map { convert(NSPoint(x: $0.midX, y: $0.midY), to: nil) }
     }
-    func debugHoverIcon() { iconBox.debugHover() }
+    func debugHoverIcon() { header.pointerHoverChecked(true) }
     var debugLook: String { "field=\(renameField == nil ? 0 : 1) dash=\(iconBox.debugDashShown ? 1 : 0)" }
 }
 
@@ -340,17 +351,44 @@ extension SpacesManagerView {
     }
 }
 
-/// A Spaces card's icon box: Arc 1.176 draws a dashed square around it while the pointer is on it, with the tip
-/// "Edit Space icon" (Toni's capture, 30 Nov 2026). The card takes the click (SpaceCardClick); Change Space Icon…
-/// points its popover here.
-private final class SpaceCardIconBox: NSView {
-    var tint: NSColor = .secondaryLabelColor { didSet { dash.strokeColor = tint.cgColor } }
-    private let dash = CAShapeLayer()
-    private var hovering = false { didSet { dash.isHidden = !hovering } }
+/// The header, icon and move handle each track their own visible area as the strip scrolls.
+private class SpaceCardHover: NSView, PointerHovering {
+    var onHover: ((Bool) -> Void)?
+    var fill = NSColor.clear { didSet { if pointerHovered { layer?.backgroundColor = fill.cgColor } } }
+    private(set) var pointerHovered = false
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
+        layer?.cornerRadius = 7
+        layer?.cornerCurve = .continuous
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func updateTrackingAreas() { super.updateTrackingAreas(); trackPointer() }
+    override func mouseEntered(with event: NSEvent) { pointerHoverChecked(true) }
+    override func mouseExited(with event: NSEvent) { pointerHoverChecked(false) }
+    override func viewDidHide() { pointerHoverChecked(false) }
+    override func viewDidUnhide() { recheckPointer() }
+
+    func pointerHoverChecked(_ inside: Bool) {
+        guard inside != pointerHovered else { return }
+        pointerHovered = inside
+        SidebarHoverFade.fill((inside ? fill : .clear).cgColor, on: layer, fade: .tabRowButton)
+        onHover?(inside)
+    }
+}
+
+/// Change Space Icon… points its popover here.
+private final class SpaceCardIconBox: SpaceCardHover {
+    var tint: NSColor = .secondaryLabelColor { didSet { dash.strokeColor = tint.cgColor } }
+    private let dash = CAShapeLayer()
+    func showDash(_ show: Bool) { dash.isHidden = !show }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        layer?.cornerRadius = 6
         dash.fillColor = nil
         dash.lineWidth = 1
         dash.lineDashPattern = [3, 2]
@@ -372,21 +410,11 @@ private final class SpaceCardIconBox: NSView {
         dash.path = CGPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), cornerWidth: 6, cornerHeight: 6, transform: nil)
     }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        for t in trackingAreas where t.owner === self { removeTrackingArea(t) }
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
-    }
-
-    override func mouseEntered(with event: NSEvent) { hovering = true }
-    override func mouseExited(with event: NSEvent) { hovering = false }
-
-    func debugHover() { hovering = true }
     var debugDashShown: Bool { !dash.isHidden }
 }
 
 /// The card's move handle (Arc's four-way arrow): reports how far it has been dragged.
-private final class SpaceMoveHandle: NSView {
+private final class SpaceMoveHandle: SpaceCardHover {
     var onDrag: (CGFloat) -> Void = { _ in }
     var onEnd: () -> Void = {}
     var tint: NSColor = .secondaryLabelColor { didSet { glyph.contentTintColor = tint } }
@@ -395,10 +423,11 @@ private final class SpaceMoveHandle: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        glyph.image = SidebarSymbols.image("arrow.up.and.down.and.arrow.left.and.right", size: 13, weight: .medium)
+        glyph.image = SidebarSymbols.image("arrow.up.and.down.and.arrow.left.and.right", size: 13, weight: .semibold)
         glyph.imageScaling = .scaleNone
         glyph.autoresizingMask = [.width, .height]
         addSubview(glyph)
+        _ = ArcTooltipAnchorView.attach(to: self, help: "Drag to Reorder Space")
         setAccessibilityLabel("Move Space")
     }
 
@@ -431,4 +460,73 @@ private final class SpaceMoveHandle: NSView {
 /// a swipe that starts with the cards at their end has to reach the monitor to leave the Library.
 final class SpacesStripScrollView: NSScrollView {
     override class var isCompatibleWithResponsiveScrolling: Bool { false }
+}
+
+/// Arc 1.177 fills the disc from the rim in, with a small pulse on entry only.
+private final class SpaceManagerAddButton: NSButton, PointerHovering {
+    private let core = CALayer()
+    var colors: (fill: NSColor, ink: NSColor) = (.white, .black) {
+        didSet { core.backgroundColor = colors.fill.cgColor; refresh() }
+    }
+    private(set) var pointerHovered = false
+
+    init(target: AnyObject, action: Selector) {
+        let side = SpacesManagerMetrics.plus
+        super.init(frame: NSRect(x: 0, y: 0, width: side, height: side))
+        self.target = target
+        self.action = action
+        isBordered = false
+        image = SidebarSymbols.image("plus", size: 15, weight: .semibold)
+        imagePosition = .imageOnly
+        toolTip = "New Space"
+        setAccessibilityLabel("New Space")
+        wantsLayer = true
+        layer?.cornerRadius = side / 2
+        core.frame = bounds
+        core.cornerRadius = side / 2
+        core.transform = CATransform3DMakeScale(0, 0, 1)
+        layer?.addSublayer(core)
+        core.backgroundColor = colors.fill.cgColor
+        refresh()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    private func refresh() {
+        layer?.backgroundColor = (pointerHovered ? colors.ink : colors.fill).cgColor
+        contentTintColor = pointerHovered ? colors.fill : colors.ink
+    }
+
+    override func updateTrackingAreas() { super.updateTrackingAreas(); trackPointer() }
+    override func mouseEntered(with event: NSEvent) { pointerHoverChecked(true) }
+    override func mouseExited(with event: NSEvent) { pointerHoverChecked(false) }
+    override func viewDidHide() { pointerHoverChecked(false) }
+    override func viewDidUnhide() { recheckPointer() }
+
+    func pointerHoverChecked(_ inside: Bool) {
+        guard inside != pointerHovered else { return }
+        pointerHovered = inside
+        refresh()
+        core.removeAnimation(forKey: "fill")
+        layer?.removeAnimation(forKey: "pulse")
+        guard inside, !ReduceMotion.isOn, let layer else { return }
+        let fill = CABasicAnimation(keyPath: "transform.scale")
+        fill.fromValue = 1
+        fill.toValue = 0
+        fill.duration = 0.15
+        fill.timingFunction = CAMediaTimingFunction(name: .linear)
+        core.add(fill, forKey: "fill")
+
+        // AppKit places the button layer's anchor at its corner. Keep its centre still.
+        let pulse = CAKeyframeAnimation(keyPath: "transform")
+        pulse.values = [1.0, 1, 1.13, 1].map { (scale: CGFloat) in
+            let shift = bounds.midX * (1 - scale)
+            return NSValue(caTransform3D: CATransform3DMakeAffineTransform(
+                CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: shift, ty: shift)))
+        }
+        pulse.keyTimes = [0, 0.25, 0.62, 1]
+        pulse.duration = 0.20
+        pulse.calculationMode = .cubic
+        layer.add(pulse, forKey: "pulse")
+    }
 }

@@ -404,6 +404,7 @@ final class SidebarGlyphButton: NSView {
     var enabled = true { didSet { if enabled != oldValue { refresh() } } }
     /// Drawn in this colour instead of the sidebar's glyph tone.
     var tint: NSColor? { didSet { if tint != oldValue { refresh() } } }
+    var hoverTint: NSColor? { didSet { if hoverTint != oldValue { refresh() } } }
     /// A tab row's speaker: drawn in the row glyph tone (SidebarTones.rowGlyph), as the row's ✕ is (#1790).
     var rowGlyph = false { didSet { if rowGlyph != oldValue { refresh() } } }
     /// Keeps the hover fill while what it opened is open (the player's volume drawer).
@@ -611,7 +612,7 @@ final class SidebarGlyphButton: NSView {
             tint = enabled ? colors.glyph : colors.textTertiary.withAlphaComponent(colors.textTertiary.alphaComponent * 0.55)
         }
         // Held, the glyph turns nearly opaque, as Arc's does (#1750).
-        let resting = self.tint ?? tint
+        let resting = (hovering ? hoverTint : nil) ?? self.tint ?? tint
         let ink = pressFill.pressed
             ? resting.withAlphaComponent(SidebarButtonPress.glyphOpacity(resting: resting.alphaComponent, pressed: true)) : resting
         if animateInk {
