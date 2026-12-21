@@ -583,7 +583,7 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
             // The sidebar sliding out at the edge is a panel that becomes key only when a click needs
             // it, and a click on a row doesn't: the field showed selected while keys went to the page (#424).
             w.makeKey()
-            w.makeFirstResponder(f)
+            w.makeFirstResponderTakingKeys(f)
             f.currentEditor()?.selectAll(nil)
         }
     }
@@ -770,7 +770,7 @@ extension SpaceMenu {
     static func addSearchEngines(to menu: NSMenu, space: Space, store: SidebarStore) {
         let profile = store.profilePath(space: space.id)
         let fallback = SearchEngines.shared.defaultEngine(profilePath: profile, legacy: store.settings.searchEngine)
-        let choices = ChromiumSearchEngine.spaceChoices(among: SearchEngines.shared.keywords(profilePath: profile))
+        let choices = ChromiumSearchEngine.spaceChoices(among: SearchEngines.shared.keywords(profilePath: profile, custom: store.settings.customSearchEngines))
         let current = space.searchEngine?.lowercased()
         MenuItems.add(menu, "Default (\(fallback.name))", on: current == nil) { store.setSearchEngine(nil, forSpace: space.id) }
         menu.addItem(.separator())

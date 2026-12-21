@@ -666,6 +666,14 @@ final class FloatingSidebarController {
         slider.frame = f
         CATransaction.commit()
         placeShadow()
+        // The window's own lights, the card's stand-ins in the window, are the Library's while it comes in: the Library
+        // swipe places them in its rail (#1323). Back to the card when the swipe goes back.
+        // The card keeps its own copies meanwhile, as each panel had its own set (#1323).
+        if usesWindowLights, let lights = trafficLights {
+            let library = reveal > 0 && !windowFullScreen()
+            if lights.isHidden == library { lights.isHidden = !library }
+            if library { (window as? FloatingLightsWindow)?.floatingLightsShift = nil; return }
+        }
         showWindowLights(true, back: distance)
     }
 

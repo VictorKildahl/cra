@@ -241,6 +241,13 @@ extension LittleWindowController {
             if !closingPeek { attemptPeekClose(.escape(prefersConfirmation: false)) }
             return true
         }
+        // A Cra shortcut the page left alone runs here, as it does from the browser window: the menu bar took ⌘S
+        // without running Hide Sidebar while a Peek had the page and Cra no key window, so a Use Both or Prefer
+        // Websites ⌘S did nothing in a Peek (#2135). Keys that are only menu items (⌘C, ⌘V) still go to the menu.
+        if event.type == .keyDown, let action = app.bindings.action(for: event) {
+            app.perform(action.id)
+            return true
+        }
         return app.handleUnhandledKey(event)
     }
     func browser(_ browser: CraBrowser, didUpdateDownload download: CraDownloadInfo) {

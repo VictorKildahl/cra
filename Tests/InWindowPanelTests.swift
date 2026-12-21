@@ -73,6 +73,9 @@ enum InWindowPanelTests {
         followsTheAppsAppearance()
         reorderingKeepsItUp()
         takesAndGivesBackTheKeys()
+        aRenameTakesTheKeys()
+        aClosedOverlayTakesNoKeys()
+        bringsItsWindowForward()
         pressesGoToTheOverlay()
         clearRoomLetsClicksThrough()
         ownPanelsDrawnBesideIt()
@@ -250,8 +253,72 @@ enum InWindowPanelTests {
         w.close()
     }
 
+    /// A rename the person started (the split's Rename from its menu or a key, with the command bar filling the split's
+    /// empty pane) takes the keys from an overlay that has them, as a click in the field would: before, the bar kept
+    /// them, and the sidebar's field showed the name while every key went to the bar (component-snapshots,
+    /// split-row-renaming, with the overlays drawn in the window by default).
+    @MainActor
+    // promise: #1927
+    private static func aRenameTakesTheKeys() {
+        let (w, _) = browserWindow()
+        let panel = Panel()
+        let counter = KeyCounter(panel)
+        w.addChildWindow(panel, ordered: .above)
+        panel.makeKeyAndOrderFront(nil)
+        _ = panel.makeFirstResponder(panel.field)
+        expect(panel.isKeyWindow, "the bar has the keys")
+        let rename = NSTextField(frame: NSRect(x: 0, y: 500, width: 200, height: 24))
+        w.contentView?.addSubview(rename)
+        _ = w.makeFirstResponder(rename)
+        expect(panel.isKeyWindow, "a field of the window asking by itself still doesn't take them")
+        expect(w.makeFirstResponderTakingKeys(rename), "a rename gives the keys to its field")
+        expect((w.firstResponder as? NSTextView)?.delegate === rename, "its field has them")
+        expect(!panel.isKeyWindow && counter.resigned == 1, "the bar lost them, and its delegate hears it")
+        panel.orderOut(nil)
+        expect((w.firstResponder as? NSTextView)?.delegate === rename, "the bar going leaves them in the field")
+        panel.close()
+        w.close()
+    }
+
     /// A press in the panel goes to it, past the browser window's own handling of presses; one beside it doesn't; one in
     /// a panel that ignores the mouse goes through it.
+    @MainActor
+    /// A view of an overlay that has closed doesn't take the window's keys: the ⌘T bar's field asks for them a turn after the
+    /// bar opens, and a split's new page had closed the bar by then, so every key went to the hidden bar and ⌃⌘← moved no
+    /// pane (split-keyboard, with the overlays drawn in the window by default).
+    // promise: #1927
+    private static func aClosedOverlayTakesNoKeys() {
+        let (w, page) = browserWindow()
+        let panel = Panel()
+        w.addChildWindow(panel, ordered: .above)
+        panel.makeKeyAndOrderFront(nil)
+        panel.orderOut(nil)
+        expect(w.firstResponder === page, "closed, it gives the keys back to the page")
+        let took = w.makeFirstResponder(panel.field)
+        expect(!took && w.firstResponder === page, "its field asking for them afterwards doesn't take them from the page")
+        panel.makeKeyAndOrderFront(nil)
+        expect(w.makeFirstResponder(panel.field) && panel.isKeyWindow, "shown again, its field takes them")
+        w.close()
+    }
+
+    /// makeKeyAndOrderFront brings the browser window forward with it, as a child window's brought its parent's group: ⌘N's
+    /// window opens with its ⌘T bar, and it stayed behind a Little Window in front (little-window-screenshot-pick).
+    @MainActor
+    // promise: #1927
+    private static func bringsItsWindowForward() {
+        let (w, _) = browserWindow()
+        let panel = Panel()
+        w.addChildWindow(panel, ordered: .above)
+        let other = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        other.isReleasedWhenClosed = false
+        other.orderFront(nil)
+        expect(other.orderedIndex < w.orderedIndex, "another window is in front of the browser window")
+        panel.makeKeyAndOrderFront(nil)
+        expect(w.orderedIndex < other.orderedIndex, "the overlay shown with the keys brings its browser window in front of it")
+        other.close()
+        w.close()
+    }
+
     @MainActor
     // promise: #1927
     private static func pressesGoToTheOverlay() {

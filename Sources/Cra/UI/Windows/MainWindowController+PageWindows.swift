@@ -876,6 +876,18 @@ extension MainWindowController {
         return "faded rows \(label): \(shown)"
     }
 
+    /// `cra://debug?fadedFolders=<label>`: each shown folder by its name, with 1 where its glyph and name are drawn faded
+    /// (every tab in it unloaded, UnloadedTabFade, #2233), sorted.
+    func fadedFoldersReadout(_ label: String) -> String {
+        window?.contentView?.layoutSubtreeIfNeeded()
+        let rows = (window?.contentView.map { Self.views(FolderRowView.self, in: $0) } ?? []).filter { !$0.isHiddenOrHasHiddenAncestor }
+        let shown = rows.compactMap { row -> String? in
+            guard let m = row.model else { return nil }
+            return "\(m.title) \(row.drawsFaded ? 1 : 0)"
+        }.sorted().joined(separator: " | ")
+        return "faded folders \(label): \(shown)"
+    }
+
     /// `cra://debug?fadedFavorites=<label>`: each shown favorite by its page's address, with 1 where its icon is drawn faded
     /// ("Fade tabs that aren’t loaded" ▸ Favorites, UnloadedTabFade, #1715), sorted.
     func fadedFavoritesReadout(_ label: String) -> String {

@@ -5,3 +5,4 @@
 #90    Packages/CraCore/Tests/CraCoreTests/ConnectionSecurityTests.swift::plainHTTPIsNotSecure  e1b56792e997
 #90    Packages/CraCore/Tests/CraCoreTests/ConnectionSecurityTests.swift::revocationThatCannotBeCheckedIsNotAnError  3b4555d9f8dd
 #90    Packages/CraCore/Tests/CraCoreTests/ConnectionSecurityTests.swift::withoutAStatusTheSchemeDecides  33fb05d91a90
+#90    Tests/CertificateWindowTests.swift::aReadableChainOpensTheSheet  1be8cf78d14a

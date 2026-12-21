@@ -556,7 +556,24 @@ enum ExtensionStoreMigrationTests {
         }
     }
 
+    // promise: #2260
+    /// The top bar measures every pinned extension's badge on each pass (#2260): the badge's font is built once a size,
+    /// and the same font comes back after that.
+    static func badgeFontIsBuiltOncePerSize() {
+        let before = ExtensionStore.debugBadgeFontBuilds
+        let first = ExtensionStore.badgeFont(size: 9.5)
+        check(ExtensionStore.debugBadgeFontBuilds == before + 1, "a new size builds its badge font")
+        for _ in 0..<20 {
+            check(ExtensionStore.badgeFont(size: 9.5) === first, "the same size gives back the font it built")
+        }
+        check(ExtensionStore.debugBadgeFontBuilds == before + 1, "twenty more passes build no font")
+        let other = ExtensionStore.badgeFont(size: 11)
+        check(other.pointSize == 11 && first.pointSize == 9.5, "each size keeps its own font")
+        check(ExtensionStore.debugBadgeFontBuilds == before + 2, "another size builds its own once")
+    }
+
     static func main() throws {
+        badgeFontIsBuiltOncePerSize()
         try logoDecodesWhenFirstRead()
         try sharedExtensions()
         try containerExtensions()

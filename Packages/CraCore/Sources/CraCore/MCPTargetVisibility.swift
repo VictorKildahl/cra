@@ -15,4 +15,15 @@ public enum MCPTargetVisibility {
             return true;
           };
     """
+
+    /// Defines `labelProxy(n)`: returns the first visible, enabled `<label>` for a radio or checkbox input, or null.
+    public static let labelProxyScript = """
+          const labelProxy = n => {
+            if (!n || n.tagName !== 'INPUT' || !['radio', 'checkbox'].includes((n.type || '').toLowerCase())) return null;
+            const labels = Array.from(n.labels || []);
+            const ancestor = typeof n.closest === 'function' ? n.closest('label') : null;
+            if (ancestor && !labels.includes(ancestor)) labels.push(ancestor);
+            return labels.find(l => l.isConnected && !disabled(l) && visible(l)) || null;
+          };
+    """
 }

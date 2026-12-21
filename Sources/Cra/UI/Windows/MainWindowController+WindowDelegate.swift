@@ -213,6 +213,8 @@ extension MainWindowController {
     }
     func windowWillExitFullScreen(_ notification: Notification) {
         toast.windowWillLeaveFullScreen()
+        // The Safari engine notice goes the same way, untold: it comes again on the next visit.
+        if engineNotice.isShown { dropEngineNotice() }
         // Whether a toast is still over the window as macOS starts drawing its way out (#1398).
         CraLog.note("full screen: leaving, toast \(toast.isShown ? "shown" : "none")")
         fullScreenTransitioning = true
@@ -746,8 +748,9 @@ extension MainWindowController {
 
     func windowWillClose(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
-        // A page being made goes with its window: the space it was opened on gets its theme back.
-        cancelSpaceCreation()
+        // A page being made goes with its window: the space it was opened on gets its theme back, and a space
+        // whose Create Space was pressed is made.
+        leaveSpaceCreation()
         // The drawn shadow goes with the window, not after it.
         drawnShadow?.hide()
         askOnPage.reset()

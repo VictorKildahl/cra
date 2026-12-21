@@ -401,11 +401,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                                      ringsAcrossSpaces: self.store.settings.tabSwitcherRingsAcrossSpaces) { self.sidebarUI.keyboardFocusID = id }
         }
         tabSwitcher.direction = { [weak app] event in
-            switch app?.bindings.action(for: event)?.id {
-            case "recentTab", "recentTabAllSpaces": return 1
-            case "recentTabBackward", "recentTabAllSpacesBackward": return -1
-            default: return nil
-            }
+            guard let app, let press = Shortcut.press(event) else { return nil }
+            return TabSwitcherKeys.direction(of: press, shortcuts: { app.bindings.action($0)?.shortcuts ?? [] },
+                                             typable: KeyboardLayoutCharacters.types)
         }
 
         wireActions()
@@ -642,8 +640,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// The tabs the toast up now announced, oldest first: a click opens the newest (BackgroundTabToast.clickOpens).
     var announcedBackgroundTabs: [UUID] = []
 
-    /// Services whose toast was offered this session (they show once a session until answered).
-    var offeredProtectedMedia: Set<String> = []
+    /// The Safari engine notice of this window (SafariEngineNotice): its words hang under the compass in the address
+    /// field on the first visit to a service, then fold into it. A toast of its own, so the window's other toasts at the
+    /// page's top right neither replace it nor go with it.
+    let engineNotice = ShinyToast()
+    var engineNoticeState = SafariEngineNotice()
+    /// The notice's wait before it shows, then its fold.
+    var engineNoticeWork: ScheduledWork?
 
     /// The link status bubble's panel, over the focused page's bottom left and always
     /// click-through: a click on a link under the bubble goes to the page. Anything clickable over
@@ -745,6 +748,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var creationOrigin: UUID?
 
     var creationDone: ((UUID) -> Void)?
+
+    /// The Create Space pressed on the page that is up, while its animation plays: only the end of that
+    /// press's animation makes the space, and leaving the page makes it at once.
+    var creationCommit: UUID?
 
     // A swipe back on the page (SpaceCreationSwipe).
     var creationSwiping = false
@@ -884,6 +891,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // A new space is made in the sidebar (Arc's Create a Space page).
         sidebarActions.newSpace = { [weak self] in self?.beginSpaceCreation() }
         sidebarActions.cancelSpaceCreation = { [weak self] in self?.cancelSpaceCreation() }
+        sidebarActions.leaveSpaceCreation = { [weak self] in self?.leaveSpaceCreation() }
         sidebarActions.commitSpaceCreation = { [weak self] in self?.commitSpaceCreation() }
         sidebarActions.chooseCreationTheme = { [weak self] row in self?.showCreationThemeEditor(beside: row) }
         sidebarActions.newProfileForCreation = { [weak self] in
@@ -894,7 +902,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.newSpaceWith = { [weak self] ids in
             self?.beginSpaceCreation { space in
                 guard let self else { return }
-                for id in ids { self.store.moveTab(id, toSpace: space, window: self.windowID) }
+                for id in PickedTabsMenu.moveOrder(ids.map { ($0, self.store.isPinned($0)) }) {
+                    self.store.moveTab(id, toSpace: space, window: self.windowID)
+                }
                 self.sidebarUI.clearPicks()
             }
         }
@@ -1054,6 +1064,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.paneExtensionsMenu = { [weak self] pane in
             self?.focusPaneNow(pane)
             self?.showToolbarExtensionsMenu()
+        }
+        sidebarActions.showSafariEngine = { [weak self] pane, anchor in
+            if let pane { self?.focusPaneNow(pane) }
+            if let anchor { self?.showSafariEnginePanel(from: anchor) }
         }
         // Popups from an extension's shortcut or chrome.action.openPopup() hang where the
         // menu bar's do: under the extension's toolbar button, else at the card's right end.
@@ -2110,7 +2124,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let store = self.store
         let profilePath = store.profilePath(profile: initialProfile)
         let defaultEngine = SearchEngines.shared.defaultEngine(profilePath: profilePath, legacy: store.settings.searchEngine)
-        let engines = ChromiumSearchEngine.spaceChoices(among: SearchEngines.shared.keywords(profilePath: profilePath))
+        let engines = ChromiumSearchEngine.spaceChoices(among: SearchEngines.shared.keywords(profilePath: profilePath, custom: store.settings.customSearchEngines))
         let view = SpaceEditorView(profiles: store.profiles, defaultProfileName: store.profileName(nil), initialProfile: initialProfile, searchEngines: engines,
                                    defaultEngineName: defaultEngine.name, onSave: { [weak panel] title, icon, theme, profile, newName, searchEngine in
             let id = store.createSpace(title: title, emoji: icon.emoji, symbol: icon.symbol, iconImage: icon.image,

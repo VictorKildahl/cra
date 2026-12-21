@@ -1,0 +1,27 @@
+# promise: #2161
+# Open Tab in Little Window, given a key in Settings ▸ Shortcuts (keybindings.json), opens the open tab's page in a
+# Little Window; the tab stays open in the browser window. Arc does this with ⌥⌘-click on a sidebar tab, which Cra
+# keeps for picking tabs (#922); Cra had no shortcut or menu item for it at all.
+budget rss=1200 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed keybindings.json {"openTabInLittleWindow":[{"key":"l","modifiers":786432}]}
+pace 0.5
+
+cra://open?url=${PAGE}?n=front
+expect-log GET /page\.html\?n=front
+wait 2
+# The command bar lists it too, by its name or "little window tab".
+cra://commandbar?query=little window tab
+wait 1
+cra://debug?commandBarRows=bar
+expect-log Cra command bar rows bar: open=1 .*Open Tab in Little Window
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?littleShown=before
+expect-log little shown before: windows=0
+cra://debug?key=l,37,786432&page=1
+expect-log open tab in little window
+wait 1.5
+cra://debug?littleShown=after
+expect-log little shown after: windows=1
+wait 3

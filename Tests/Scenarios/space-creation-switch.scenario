@@ -1,0 +1,69 @@
+# Create Space, then another space brought to the front before its animation ends (2.35 s): the space is
+# made all the same, and the window stays on the space it went to, as Arc's does. A ⌃ number, Next Space,
+# a click on a space in the dock and a swipe back each left the page as Cancel does, so the space was never
+# made: the log had "space creation plays", then "space creation cancelled", and no "space creation made".
+# Cancel and Escape during the animation still drop the draft (space-creation.scenario), and the late end
+# of a left animation does not make a page opened again before that end.
+budget rss=700 stalls50=10
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://debug?windowSize=1280x900
+cra://open?url=${PAGE}?n=creation
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+# ⌃2 (Spaces ▸ Work) 0.2 s after Create Space, inside its animation.
+cra://action/newSpace
+expect-log space creation opens
+cra://debug?spaceCreation=type:Quick
+cra://debug?spaceCreation=create
+cra://action/space2
+expect-log space creation plays: the cards drop
+expect-log space creation left during Create Space: the space is made, and the window does not switch to it
+expect-log space creation made "Quick" on Default
+until-log cra://debug?spaceCreation=state space creation state: none .* space=Work spaces=3
+wait 3
+# Spaces ▸ Next Space, from Work to Quick.
+cra://action/newSpace
+cra://debug?spaceCreation=type:Menu
+cra://debug?spaceCreation=create
+cra://action/nextSpace
+expect-log space creation made "Menu" on Default
+until-log cra://debug?spaceCreation=state space creation state: none .* space=Quick spaces=4
+wait 3
+# A click on the first space in the dock, Home.
+cra://action/newSpace
+cra://debug?spaceCreation=type:Dock
+cra://debug?spaceCreation=create
+cra://debug?buttonPress=space
+expect-log space creation made "Dock" on Default
+until-log cra://debug?spaceCreation=state space creation state: none .* space=Home spaces=5
+wait 3
+# A swipe back past half way: before Create Space it is Cancel, after it the space is made.
+cra://action/newSpace
+cra://debug?spaceCreation=type:Swiped
+cra://debug?spaceCreation=create
+cra://debug?spaceCreation=swipe:200
+cra://debug?spaceCreation=lift
+expect-log space creation swipe: lifted 0\.[0-9]+ out, leaves
+expect-log space creation made "Swiped" on Default
+until-log cra://debug?spaceCreation=state space creation state: none .* space=Home spaces=6
+wait 3
+# A page opened again inside the rest of a left animation is not made by that animation's late end: it
+# stays open, with its name, until its own Create Space.
+cra://action/newSpace
+cra://debug?spaceCreation=type:Twice
+cra://debug?spaceCreation=create
+cra://action/space2
+expect-log space creation made "Twice" on Default
+cra://action/newSpace
+cra://debug?spaceCreation=type:Half
+wait 3
+reject-log space creation made "Half"
+until-log cra://debug?spaceCreation=state space creation state: name="Half" .* space=Work spaces=7
+# Nothing was given up after Create Space in this run.
+reject-log space creation cancelled
+cra://debug?spaceCreation=cancel
+expect-log space creation cancelled
+# On disk: the two seeded spaces and the five made ones come back after a relaunch.
+wait 1
+relaunch
+until-log cra://debug?spaceCreation=state space creation state: none .* spaces=7

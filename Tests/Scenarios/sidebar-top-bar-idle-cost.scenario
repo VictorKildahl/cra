@@ -1,0 +1,12 @@
+# promise: #2260
+# A pass over the sidebar's top bar with nothing changed builds no symbol images and no badge fonts. Each one rebuilt every
+# button's SF Symbol and a font for every pinned extension, and the bar passes on every load tick and badge update: over
+# half the main thread while switching tabs.
+budget rss=700 stalls50=10
+extension ${FIXTURES}/Extension
+extension ${FIXTURES}/PopupLayoutExtension
+seed windows.json {"sidebarWidth":260}
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false}
+seed pinned-extensions.json ["jeackjeedkojbpbfclolioidbpgjnnjg","ckcmkjfaopdbngdpflbgnofgcfilloli"]
+until-log cra://debug?topBarCost=warm&passes=1 top bar cost warm: pins=2 
+until-log cra://debug?topBarCost=idle&passes=20 top bar cost idle: pins=2 symbols=0 fonts=0$

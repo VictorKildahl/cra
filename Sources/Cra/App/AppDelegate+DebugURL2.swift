@@ -962,7 +962,12 @@ extension AppDelegate {
             } else if dict["tile"] == "1" {
                 all(host).compactMap { $0 as? FavoriteTileView }.first { $0.text.contains(title) }
             } else {
-                all(host).compactMap { $0 as? TabRowView }.first { $0.text.contains(title) }
+                // Library ▸ Spaces has its own copy of each space's rows.
+                all(host).compactMap { $0 as? TabRowView }.first { row in
+                    guard row.text.contains(title) else { return false }
+                    guard let inSpaces = dict["inSpaces"] else { return true }
+                    return (row.list?.showsNewTab == false) == (inSpaces == "1")
+                }
             }
             guard let row = found else {
                 CraLog.note("pointer on \(label): no \(dict["tile"] == "1" ? "tile" : "row") \(dict["under"].map { "under \($0)" } ?? title)")
