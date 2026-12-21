@@ -1,0 +1,4 @@
+#1966  Packages/CraCore/Tests/CraCoreTests/ToastDismissalTests.swift::aSwipeTowardTheEdgeOrUpSendsTheToastAway  a8a83c9e9f6a
+#1966  Packages/CraCore/Tests/CraCoreTests/ToastDismissalTests.swift::theFingersWayFollowsTheScrollSetting  142e5aa8cff5
+#1966  Packages/CraCore/Tests/CraCoreTests/ToastDismissalTests.swift::towardThePageOrDownItStays  c1875a1376b9
+#1966  Tests/Scenarios/toast-swipe-away.scenario  f391272584cc
