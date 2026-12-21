@@ -1,0 +1,3 @@
+#2178  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::tabColorsAreOptIn  2c20c0879677
+#2178  Packages/CraCore/Tests/CraCoreTests/GroupColorTests.swift::tabTintRoundTripsAndClearsWithoutChangingOlderFiles  7a4b9c709735
+#2178  Tests/Scenarios/tab-colors.scenario  4fe266b9ab49

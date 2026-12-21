@@ -288,13 +288,13 @@ final class GroupColorSwatches: NSView {
     /// own color, is the one a click removes, so its swatch, or the ring for a custom one, shows the × under the pointer.
     /// `pick` gets the color clicked, the group's own custom color for a click on the ring that removes it, and `custom`
     /// is called once the menu has closed after a click on the ring that opens the picker.
-    init(current: GroupColor, own: GroupColor?, pick: @escaping (GroupColor) -> Void, custom: @escaping () -> Void) {
+    init(current: GroupColor?, own: GroupColor?, pick: @escaping (GroupColor) -> Void, custom: @escaping () -> Void) {
         let span = GroupColorSwatch.span
         swatches = GroupColor.dias.enumerated().map { i, color in
             GroupColorSwatch(color, removes: GroupColor.removes(color, own: own),
                              origin: NSPoint(x: Self.side + CGFloat(i) * Self.pitch, y: Self.edge))
         }
-        ringButton = GroupColorRingButton(custom: current.isCustom ? current : nil, removes: GroupColor.ringRemoves(own: own),
+        ringButton = GroupColorRingButton(custom: current?.isCustom == true ? current : nil, removes: GroupColor.ringRemoves(own: own),
                                           origin: NSPoint(x: Self.side + CGFloat(swatches.count) * Self.pitch, y: Self.edge))
         let width = 2 * Self.side + CGFloat(swatches.count) * Self.pitch + span
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: span + 2 * Self.edge))

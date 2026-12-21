@@ -85,6 +85,35 @@ struct GroupColorTests {
         #expect(light.box == .black && light.boxAlpha == 0.07 && light.title == nil)
     }
 
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2178"))
+    func tabColorsAreOptIn() throws {
+        #expect(!AppSettings().tabColors)
+        var settings = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(!settings.tabColors)
+        settings.tabColors = true
+        let saved = try JSONEncoder().encode(settings)
+        #expect(try JSONDecoder().decode(AppSettings.self, from: saved).tabColors)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2178"))
+    func tabTintRoundTripsAndClearsWithoutChangingOlderFiles() throws {
+        var tab = SidebarItem.tab("https://a.example/", title: "A", parent: UUID())
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let original = try encoder.encode(tab)
+        #expect(!String(decoding: original, as: UTF8.self).contains("tabColor"))
+
+        for color in [GroupColor.blue, .custom(0x12A5A8)] {
+            tab.tabColor = color
+            let saved = try encoder.encode(tab)
+            tab = try JSONDecoder().decode(SidebarItem.self, from: saved)
+            #expect(tab.tabColor == color)
+            #expect(tab.groupColor == nil)
+            tab.tabColor = GroupColor.clicked(color, own: tab.tabColor)
+            #expect(try encoder.encode(tab) == original)
+        }
+    }
+
     /// A group without a color of its own draws the color of the nearest group around it that has one, at any depth,
     /// as Dia does, and follows it when that color changes; one with its own draws it, and keeps it when a group around
     /// it changes. Neutral picked is a color of its own too. No color on the group or around it is neutral.

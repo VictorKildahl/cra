@@ -159,6 +159,10 @@ struct DesignSidebarPage: View {
                                        }
                                    })
                 SettingsCardDivider()
+                SettingsSwitchRow("Tab colors",
+                                  detail: "Right-click a tab and choose Tab Color to tint its row. Click the same color again to clear it. Turning this off hides your colors without removing them.",
+                                  isOn: $store.settings.tabColors) { SettingsArt.tabSize(store.settings.tabSize) }
+                SettingsCardDivider()
                 // Not in Arc: the open tab lit with a hairline and a glow (SelectedTabLook).
                 SettingsFeatureRow("Selected tab glow",
                                    detail: "A bright edge and soft glow on the open tab.",

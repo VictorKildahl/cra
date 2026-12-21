@@ -821,6 +821,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                     : HomePage.rowShowsMark(opens: store.settings.newTabOpens, emptyTab: item.isEmptyTab, customIcon: tab.customIconKey != nil) ? HomeRowMark.image : nil
                 return .tab(TabRowModel(
                     id: item.id, depth: row.depth, pinned: pinned, title: title, customTitle: item.title != nil,
+                    tabColor: store.settings.tabColors ? item.tabColor : nil,
                     renameText: item.title ?? title, subtitle: subtitle,
                     icon: img, flipIcon: flip, liveIcon: liveIcon,
                     editing: renaming == item.id, selected: selected,
@@ -2300,10 +2301,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         }
     }
 
-    /// The ring after Dia's 8 swatches in a group's menu, on Open folders on cards: the picker beside the group's row,
-    /// opened on the color the group draws (GroupColorPicker). A color picked there is the group's own and goes first
-    /// under Recent (SidebarStore.pickGroupColor). It stays open while the color panel of its More Colors… is used, and
-    /// closes on a click in the window; Back closes it and opens the group's menu again (groupMenuAgain).
+    /// The custom color ring opens the picker beside the tab or group. Back restores the row's menu.
     func showGroupColorPicker(_ id: UUID) {
         guard let row = views[.item(id)], row.window != nil else { return }
         colorPicker?.popover.close()
@@ -2311,9 +2309,15 @@ final class SpaceListView: NSView, NSDraggingSource {
         let popover = NSPopover()
         popover.behavior = .semitransient
         popover.delegate = self
-        let picker = GroupColorPicker(start: GroupColor.drawn(id, cards: true, item: store.item).swatch(dark: colors.isDark),
-                                      state: { (store.item(id)?.groupColor, store.settings.recentGroupColors) },
-                                      pick: { store.pickGroupColor($0, for: id) },
+        // Tabs share the picker and its recent colors, but never inherit a folder's color.
+        let tab = store.item(id)?.isTab == true
+        let start = tab ? (store.item(id)?.tabColor ?? .neutral) : GroupColor.drawn(id, cards: true, item: store.item)
+        let picker = GroupColorPicker(start: start.swatch(dark: colors.isDark),
+                                      state: { (tab ? store.item(id)?.tabColor : store.item(id)?.groupColor, store.settings.recentGroupColors) },
+                                      pick: { color in
+                                          if tab { store.setTabColor(color, for: id) }
+                                          else { store.pickGroupColor(color, for: id) }
+                                      },
                                       back: { [weak self] in self?.groupMenuAgain(id) },
                                       resized: { [weak popover] in popover?.contentSize = $0 })
         let host = NSViewController()
