@@ -10,7 +10,6 @@ final class LittleDownloadCardPanel {
     private var state = LittleDownloadCard()
     private var panel: NSPanel?
     private var row: DownloadsTrayRowView?
-    private var ticker: Timer?
     private let window: () -> NSWindow?
     /// The page's area on screen.
     private let pageArea: () -> NSRect?
@@ -41,8 +40,6 @@ final class LittleDownloadCardPanel {
 
     /// The window closes, or its page goes to the browser window.
     func close() {
-        ticker?.invalidate()
-        ticker = nil
         state = LittleDownloadCard()
         guard let panel else { return }
         panel.parent?.removeChildWindow(panel)
@@ -60,17 +57,9 @@ final class LittleDownloadCardPanel {
         if !panel.hangs(on: window) { window.addChildWindow(panel, ordered: .above) }
         if panel.frame != frame { panel.setFrame(frame, display: true) }
         if !panel.isVisible { panel.orderFront(nil) }
-        // "38s" counts down between Chromium's reports, as the downloads list's does.
-        if ticker == nil {
-            ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.row?.now = Date() }
-            }
-        }
     }
 
     private func hide() {
-        ticker?.invalidate()
-        ticker = nil
         guard let panel, panel.isVisible else { return }
         panel.parent?.removeChildWindow(panel)
         panel.orderOut(nil)
