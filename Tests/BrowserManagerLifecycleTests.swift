@@ -447,6 +447,7 @@ enum BrowserManagerLifecycleTests {
         nowPlayingSkipsUncontrollableSoundCase()
         nowPlayingFollowsMediaSessionCase()
         await nowPlayingIslandReadsMediaCase()
+        await playerArtworkCacheCase()
         await leaveVideoTabPictureInPictureCase()
         await returnTakesBackUnheardPictureInPictureCase()
         lostPictureInPictureWindowCase()
@@ -3869,6 +3870,31 @@ enum BrowserManagerLifecycleTests {
         clock.advance(by: 2)
         expect(np.compactArtwork.urls[a] == nil && reads() == initial + 1, "folding drops the late reply and stops polling")
         manager.closeAll()
+    }
+
+    /// A compact card needs only colours. Switching to the artwork player for the same track also needs a thumbnail.
+    @MainActor
+    private static func playerArtworkCacheCase() async {
+        let browser = CraBrowser(frame: .zero, url: nil, delegate: nil, incognito: false, profilePath: nil)
+        let png = try! Data(contentsOf: URL(fileURLWithPath: "Tests/Fixtures/Pages/icon-orange.png"))
+        let cover = "data:image/png;base64," + png.base64EncodedString()
+        let cache = NowPlayingArtwork()
+        func loadCover(paletteOnly: Bool) async -> NowPlayingArtwork.Picture? {
+            cache.load(cover, through: browser, paletteOnly: paletteOnly)
+            for _ in 0..<100 {
+                if let picture = cache.picture(cover), paletteOnly || picture.image != nil { return picture }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            return nil
+        }
+
+        let compact = await loadCover(paletteOnly: true)
+        expect(compact?.palette.width == 2 && compact?.palette.height == 2 && compact?.image == nil,
+               "a compact card keeps the cover's palette without retaining a thumbnail")
+
+        let island = await loadCover(paletteOnly: false)
+        expect(island?.image?.size == NSSize(width: 32, height: 32),
+               "a palette-only cache entry does not hide the cover when switching to the artwork player")
     }
 
     // promise: #1007
