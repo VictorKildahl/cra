@@ -48,6 +48,17 @@ struct ModelFixtureTests {
         try decoder.decode(T.self, from: encoder.encode(value)) == value
     }
 
+    /// Existing alias strings stay unchanged; dynamic destinations add a script object without a function wrapper.
+    @Test(arguments: ["quick-actions-legacy.json", "quick-actions.json"])
+    func quickActionsLoadAsRecorded(name: String) throws {
+        let (loaded, recorded) = try Self.load(name, as: QuickActions.self)
+        #expect(loaded == recorded)
+        #expect(try Self.roundTrips(loaded))
+        let saved = try #require(JSONSerialization.jsonObject(with: Self.encoder.encode(loaded)) as? [String: Any])
+        let file = try #require(JSONSerialization.jsonObject(with: Self.data("recorded", name)) as? [String: Any])
+        #expect(NSDictionary(dictionary: saved).isEqual(to: file))
+    }
+
     @Test(arguments: ["sidebar.json", "sidebar-legacy.json", "sidebar-stacked-icon.json", "sidebar-auto-theme.json",
                      "sidebar-plugin-folder.json", "sidebar-image-icon.json", "sidebar-folder-system-symbol.json",
                      "sidebar-folder-emoji.json"])

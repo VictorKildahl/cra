@@ -802,7 +802,7 @@ private struct ColorWheel: View {
 }
 
 /// The Code panel's editor: dark, monospaced, no smart quotes.
-private struct CodeEditor: NSViewRepresentable {
+struct CodeEditor: NSViewRepresentable {
     @Binding var text: String
 
     func makeNSView(context: Context) -> NSScrollView {

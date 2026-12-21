@@ -278,7 +278,7 @@ extension SidebarStore {
         var loadedArchive: [ArchivedItem] = []
         var loadedHistory: [HistoryEntry] = []
         var loadedRanking = RankingData()
-        var loadedQuickActions: [String: String] = [:]
+        var loadedQuickActions = QuickActions()
 
         group.enter()
         loadQueue.async {
@@ -298,7 +298,7 @@ extension SidebarStore {
         }
         group.enter()
         loadQueue.async {
-            loadedQuickActions = quickActionsStore.load(or: { [:] })
+            loadedQuickActions = quickActionsStore.load(or: { QuickActions() })
             group.leave()
         }
 
@@ -347,7 +347,7 @@ extension SidebarStore {
         archiveChanged = false
         for h in loadedHistory { history[h.url] = h }
         ranking = loadedRanking
-        quickActions = QuickActions(loadedQuickActions)
+        quickActions = loadedQuickActions
     }
 
     func withPinningWindow(_ windowID: UUID, _ change: () -> Void) {
@@ -4861,12 +4861,16 @@ extension SidebarStore {
 
     /// Quick Actions (Discussion #1686) are kept in quick-actions.json, apart from settings.json, which syncs to other Macs:
     /// aliases belong to this one. Written as each edit is made; they change only by hand, in Settings.
-    static var quickActionsFile: JSONStore<[String: String]> { JSONStore("quick-actions.json") }
+    static var quickActionsFile: JSONStore<QuickActions> { JSONStore("quick-actions.json") }
 
     /// Saves an alias for `url`, in place of `replacing` when one is being edited; the message to show when it can't.
     func saveQuickAction(alias: String, url: String, replacing old: String? = nil) -> String? {
+        saveQuickAction(alias: alias, action: .url(url), replacing: old)
+    }
+
+    func saveQuickAction(alias: String, action: QuickAction, replacing old: String? = nil) -> String? {
         var actions = quickActions
-        let problem = actions.save(alias: alias, url: url, replacing: old)
+        let problem = actions.save(alias: alias, action: action, replacing: old)
         if problem == nil { setQuickActions(actions) }
         return problem
     }
@@ -4880,6 +4884,6 @@ extension SidebarStore {
     private func setQuickActions(_ actions: QuickActions) {
         guard actions != quickActions else { return }
         quickActions = actions
-        _ = Self.quickActionsFile.saveNow(actions.destinations)
+        _ = Self.quickActionsFile.saveNow(actions)
     }
 }

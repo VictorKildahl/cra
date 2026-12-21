@@ -1,0 +1,9 @@
+#2181  Packages/CraCore/Tests/CraCoreTests/QuickActionScriptTests.swift::invalidResultsDoNotBecomeNavigation  6b77f18ff805
+#2181  Packages/CraCore/Tests/CraCoreTests/QuickActionScriptTests.swift::webAddressesStayIntact  1a81beb24e64
+#2181  Packages/CraCore/Tests/CraCoreTests/QuickActionsTests.swift::aliasesAreUniqueAcrossBothDestinationTypes  9e1c412be428
+#2181  Packages/CraCore/Tests/CraCoreTests/QuickActionsTests.swift::dynamicAliasesReceiveOnlyTheirArgumentsAndThePageURL  19667b0e1cfe
+#2181  Packages/CraCore/Tests/CraCoreTests/QuickActionsTests.swift::legacyAliasesKeepTheirStringFormatWhenSaved  9d703fd562fb
+#2181  Tests/CommandBarIndexTests.swift::dynamicAliasKeepsItsArgumentSeparator  cb2833951fb9
+#2181  Tests/Scenarios/command-bar-dynamic-quick-actions.scenario  e3836a65f230
+#2181  Tests/Scenarios/command-bar-quick-action-fallback.scenario  f7d79c58c96c
+#2181  Tests/StoreTests.swift::dynamicQuickActionsSurviveRelaunch  3c282a4112cf

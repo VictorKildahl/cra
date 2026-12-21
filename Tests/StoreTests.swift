@@ -273,6 +273,7 @@ enum StoreTests {
             { newWindowsTakeTheLastSidebarChoice() },
             { rerouteTabKeepsOriginSelection() },
             { quickActionsSurviveRelaunch() },
+            { dynamicQuickActionsSurviveRelaunch() },
             { tabCountAndHasTabsMatchStore() },
         ]
         var k = 1, n = 1
@@ -3264,6 +3265,24 @@ enum StoreTests {
         reloaded.removeQuickAction("doc")
         reloaded.flushSaves()
         expect(AppComposition(clock: ManualScheduler()).store.quickActions.destinations.isEmpty, "a removed alias stays gone")
+    }
+
+    // promise: #2181
+    @MainActor
+    private static func dynamicQuickActionsSurviveRelaunch() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        expect(store.quickActions.entries.isEmpty, "no presets")
+        expect(store.saveQuickAction(alias: "work", url: "https://example.test/team") == nil, "a static destination")
+        let script = "return currentURL;"
+        expect(store.saveQuickAction(alias: "gh", action: .javaScript(script)) == nil, "a script body")
+        let reloaded = AppComposition(clock: ManualScheduler()).store
+        expect(reloaded.quickActions.url(for: "work") == "https://example.test/team", "the static URL is unchanged")
+        expect(reloaded.quickActions.entries["gh"] == .javaScript(script), "the script body survives relaunch")
+        expect(reloaded.saveQuickAction(alias: "gh", url: "https://github.com", replacing: "gh") == nil, "change destination type")
+        expect(AppComposition(clock: ManualScheduler()).store.quickActions.url(for: "gh") == "https://github.com", "changing type is persisted")
+        reloaded.removeQuickAction("gh")
+        reloaded.removeQuickAction("work")
+        expect(AppComposition(clock: ManualScheduler()).store.quickActions.entries.isEmpty, "removal is persisted")
     }
 
     // promise: #729

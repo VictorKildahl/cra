@@ -96,7 +96,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .design, page: .commandBar, section: "", title: "Recent tabs", detail: "Recent tabs listed before you type.", marked: true),
         SettingsEntry(tab: .design, page: .commandBar, section: "", title: "Results", detail: "Results listed as you type.", marked: true),
         SettingsEntry(tab: .design, page: .commandBar, section: "", title: "Only this space’s tabs", detail: "Find open tabs in this space only.", marked: true),
-        SettingsEntry(tab: .design, page: .commandBar, section: "", title: "Quick Actions", detail: "Short words that open an address from the command bar.", marked: true),
+        SettingsEntry(tab: .design, page: .commandBar, section: "", title: "Quick Actions", detail: "Aliases that open URLs or run JavaScript from the command bar.", marked: true),
         SettingsEntry(tab: .design, page: .commandBar, section: "", title: "Edit…", detail: "", marked: false),
         SettingsEntry(tab: .tabs, page: .previews, section: "", title: "Folders", detail: "", marked: false),
         SettingsEntry(tab: .tabs, page: .previews, section: "", title: "Google Calendar", detail: "", marked: false),
