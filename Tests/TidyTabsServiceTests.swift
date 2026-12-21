@@ -21,6 +21,7 @@ import Foundation
         await cancelledTask()
         await ownerLifetimes()
         await fittedConvergence()
+        manualHeaders()
         print("Tidy Tabs lifecycle: \(checks) checks passed")
     }
 
@@ -340,6 +341,65 @@ import Foundation
         }
         expect(considered == all && !f.store.canTidy(f.sid) && f.store.tidyingSpaces.isEmpty,
                "repeated fitted successful-empty runs converge across more than sixty tabs")
+    }
+
+    // promise: #2180
+    private static func manualHeaders() {
+        for cards in [false, true] {
+            let f = Fixture(count: 4)
+            let store = f.store, sid = f.sid
+            store.settings.folderCards = cards
+            store.settings.tidyTabs = false
+            f.available.value = false
+            let before = store.looseTodayTabs(sid).map(\.id)
+            let today = store.space(sid)!.todayContainerID
+            let picks = [before[3], before[1]]
+            expect(store.tabsForNewHeader(picks) == nil,
+                   "manual header creation is unavailable until explicitly enabled")
+            expect(store.createTabHeader(named: "Disabled", with: picks) == nil,
+                   "the store rejects creation while the setting is off")
+            store.settings.manualTabHeaders = true
+            store.selectTab(before[3], in: sid)
+            expect(store.createTabHeader(named: " \n ", with: picks) == nil, "a blank name creates nothing")
+            expect(store.createTabHeader(named: "Work", with: []) == nil, "an empty selection creates nothing")
+
+            guard let group = store.createTabHeader(named: " Work \n", with: picks) else {
+                fatalError("manual header must not require Tidy Tabs or an available model")
+            }
+            expect(store.item(group)?.isTabGroup == true && store.item(group)?.title == "Work",
+                   "manual creation uses the same named header as Tidy Tabs, cards=\(cards)")
+            expect(store.item(group)?.children == [before[1], before[3]]
+                   && store.item(today)?.children == [before[0], group, before[2]],
+                   "the header takes the first selected tab's place and preserves sidebar order")
+            expect(store.tidiedTabs[sid] == nil && f.generator.requests.isEmpty,
+                   "manual creation neither invokes inference nor marks tabs as tidied")
+            expect(store.selectedTabID == before[3], "grouping keeps the selected tab")
+            expect(store.tabsForNewHeader(picks) == nil, "already grouped tabs cannot form a nested header")
+
+            store.settings.manualTabHeaders = false
+            store.removeGroupHeader(group)
+            expect(store.item(group) == nil && store.item(today)?.children == [before[0], before[1], before[3], before[2]],
+                   "Remove header leaves every member loose at the header's place")
+            expect(before.allSatisfy { store.item($0)?.parentID == today } && store.integrityProblems().isEmpty,
+                   "removing the header preserves all tabs and sidebar integrity")
+
+            store.settings.manualTabHeaders = true
+            let order = store.item(today)!.children
+            _ = store.createTabHeader(named: "Undo", with: picks)
+            expect(store.undoTidy() && store.item(today)?.children == order && store.tabGroups(in: sid).isEmpty,
+                   "undo restores the exact order before manual grouping")
+
+            let other = store.createSpace(title: "Other", emoji: "📁").id
+            let foreign = store.createTab(url: "https://other.example", in: other, select: false)
+            expect(store.createTabHeader(named: "Mixed", with: [before[0], foreign.id]) == nil,
+                   "tabs from different spaces cannot share a header")
+            let privateSpace = store.addIncognitoWindow(frame: nil).focusedSpaceID!
+            let privateTab = store.createTab(url: "https://private.example", in: privateSpace, select: false)
+            expect(store.tabsForNewHeader([privateTab.id]) == nil, "incognito does not offer manual headers")
+            let blankSpace = store.addBlankWindow(frame: nil).focusedSpaceID!
+            let blankTab = store.createTab(url: "https://blank.example", in: blankSpace, select: false)
+            expect(store.tabsForNewHeader([blankTab.id]) == nil, "Blank Windows keep their existing behavior")
+        }
     }
 
     @MainActor private final class Availability { var value = true }

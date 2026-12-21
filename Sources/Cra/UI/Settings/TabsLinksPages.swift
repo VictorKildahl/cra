@@ -50,6 +50,10 @@ struct BehaviorPage: View {
                                   detail: "A link or address already open in this Space switches to its tab.",
                                   isOn: $store.settings.reuseExistingTabs)
                 SettingsCardDivider()
+                SettingsToggleRow("Create Today headers manually",
+                                  detail: "Right-click selected Today tabs ▸ New Header names a group.",
+                                  isOn: $store.settings.manualTabHeaders)
+                SettingsCardDivider()
                 // #154: Arc's favorites, one set per profile.
                 SettingsToggleRow("Share Favorites across Spaces",
                                   detail: "Spaces on the same profile share their Favorites.",
