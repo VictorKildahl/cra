@@ -135,13 +135,21 @@ struct PictureInPictureLayoutTests {
         #expect(f == CGRect(x: -1920 + 100, y: 300, width: 480, height: 270))
     }
 
-    /// The display it was left on isn't connected: Arc's default corner on the display in use.
+    /// The display it was left on isn't connected: the same corner of the display in use, at the
+    /// same size, as Arc keeps a corner and a size. Cra opened Arc's default size in the top-right
+    /// corner, so a Mac moved between its own screen and a desk's monitors lost both each time.
     @Test(.bug("https://github.com/crabrowser/cra/issues/316"))
-    func unpluggedDisplayFallsBackToTheCorner() {
-        let placement = PictureInPictureLayout.Placement(frame: CGRect(x: 1728 + 100, y: 300, width: 480, height: 270), display: "EXTERNAL",
-                                                         displayFrame: external.frame)
-        let f = PictureInPictureLayout.initialFrame(aspect: 16.0 / 9, displays: [builtIn], current: builtIn, remembered: placement)
-        #expect(f == CGRect(x: 1728 - 10 - 782, y: 1084 - 10 - 440, width: 782, height: 440))
+    func unpluggedDisplayKeepsItsCornerAndSize() {
+        // Bottom left on the external display, which is right of the built-in one: bottom left here, not the corner
+        // nearest to where it was (bottom right).
+        let bottomLeft = PictureInPictureLayout.Placement(frame: CGRect(x: 1728 + 100, y: 300, width: 480, height: 270), display: "EXTERNAL",
+                                                          displayFrame: external.frame)
+        #expect(PictureInPictureLayout.initialFrame(aspect: 16.0 / 9, displays: [builtIn], current: builtIn, remembered: bottomLeft)
+                == CGRect(x: 10, y: 10, width: 480, height: 270))
+        let topRight = PictureInPictureLayout.Placement(frame: CGRect(x: 1728 + 1920 - 10 - 284, y: 1055 - 10 - 160, width: 284, height: 160),
+                                                        display: "EXTERNAL", displayFrame: external.frame)
+        #expect(PictureInPictureLayout.initialFrame(aspect: 16.0 / 9, displays: [builtIn], current: builtIn, remembered: topRight)
+                == CGRect(x: 1728 - 10 - 284, y: 1084 - 10 - 160, width: 284, height: 160))
     }
 
     /// Dropped by a mouse drag half past an edge, the window springs back into the nearest corner

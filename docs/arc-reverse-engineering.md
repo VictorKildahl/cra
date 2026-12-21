@@ -889,9 +889,12 @@ the Extensions ▸ Picture in Picture menu item and the page's own `requestPictu
   display, first shown 10 pt from the top and right of the visible frame. `LastPiPPosition`
   (defaults, JSON) stores `{"screen":{"_0":{"topRight":{}},"_1":[782,440],"_2":0}}` and switches to
   `{"absolute":{"_0":[[x,y],[w,h]]}}` (bottom-left origin) once the window has been handled.
+  A window thrown into a corner and made smaller is stored as that corner and its size, with no display: Arc
+  1.177.0 had `{"screen":{"_0":{"bottomRight":{}},"_1":[264,149],"_2":0}}`. [U] What `_2` is.
   Cra (#316) saves the display too (`CraPictureInPictureDisplay`, its CGDisplay UUID, and that display's frame):
   the next video opens on the display it was left on, even when Chromium opens its window on another one and after
-  the displays are rearranged; with that display unplugged, Arc's top-right corner of the display in use.
+  the displays are rearranged; with that display unplugged, in the corner of it the window was in, on the display in
+  use, at the same size (before, Arc's default size in the top-right corner).
 - [O] Appears in a single frame (120 Hz recording: luminance over the window area jumps from
   20.7 to 138.5 between two consecutive frames; no scale or fade).
 - [O] Nothing is drawn on hover, click or Space-pause: captures at 0, 0.3, 0.8, 2 s after
