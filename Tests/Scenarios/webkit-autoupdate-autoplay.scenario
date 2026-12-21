@@ -1,0 +1,27 @@
+# promise: #2298
+# An unattended automatic update restart keeps WebKit pages suspended until the user clicks or presses a key inside
+# them, so a paused video tab never resumes playing audio while Cra is in the background. Activating Cra alone disarms
+# the guard for future pages without unsuspending already-restored tabs.
+requires screen
+env CRA_TEST_AUTO_UPDATE_LAUNCH=1
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false}
+cra://debug?windowSize=1200x800
+cra://open?url=${WEBKIT}/autoplay-sound.html?autoupdate
+expect-log webkit media: suspended on automatic update launch until user interacts
+expect-log POST /autoupdate-autoplay-NotAllowedError
+reject-log POST /autoupdate-autoplay-allowed
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('v').paused"}
+expect-log Cra cdp Runtime.evaluate .*"value":true
+cra://debug?activate=1
+wait 1
+reject-log webkit media: resumed
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('v').paused"}
+expect-log Cra cdp Runtime.evaluate .*"value":true
+cra://debug?clickAt=760,400
+expect-log webkit media: resumed after user interaction
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('v').play().then(()=>'playing',e=>e.name)","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"playing"
+reject-log fault:

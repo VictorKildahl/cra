@@ -231,7 +231,6 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         let configuration = given ?? WKWebViewConfiguration()
         if given == nil {
             configuration.websiteDataStore = WebKitStores.store(profilePath: profile, incognito: incognitoPage)
-            configuration.mediaTypesRequiringUserActionForPlayback = .audio
         }
         // A popup's configuration is its opener's copy: it gets its own scripts and handler.
         let content = WKUserContentController()
