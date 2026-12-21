@@ -40,6 +40,7 @@ enum StoreTests {
         // Every n-th test from the k-th with --rest k/n: scripts/test-store.sh runs the rest as n processes at once,
         // beside the parts in `apart` (each test sets up its own store and clock; one process ran them all in ~10 s).
         let rest: [@MainActor () throws -> Void] = [
+            { reuseTabsWithinTheirSpaceAndContainer() },
             { try arcImport() },
             { try arcImportBringsArcsSwitches() },
             { try arcSwitchesNeedTheSettingsTick() },
@@ -7327,6 +7328,69 @@ enum StoreTests {
         expect(store.children(of: today).first?.id == fromFavorite.id && store.children(of: space.favoritesContainerID).contains { $0.id == two.id },
                "a favorite's copy is a tab where it lands, and the favorite stays")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    // promise: #2179
+    @MainActor
+    private static func reuseTabsWithinTheirSpaceAndContainer() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let home = store.createSpace(title: "Reuse", emoji: "🏠").id
+        store.settings.tabContainersEnabled = true
+        let otherSpace = store.createSpace(title: "Other", emoji: "📦").id
+        let url = "https://reuse.example.test/inbox?account=1#unread"
+        let source = store.createTab(url: "https://reuse.example.test/source", in: home).id
+        let elsewhere = store.createTab(url: url, in: otherSpace).id
+        store.settings.reuseExistingTabs = false
+        expect(store.reusableTab(for: url, in: home, fresh: true) == nil, "reuse is disabled by default")
+        store.settings.reuseExistingTabs = true
+        expect(store.reusableTab(for: url, in: home, fresh: true) == nil, "another space's tab is not reused")
+        expect(store.reusableTab(for: url, in: otherSpace, fresh: true) == elsewhere, "only the destination space is searched")
+
+        let plain = store.createTab(url: url, in: home).id
+        let work = store.tabContainers.first!
+        let containerTab = store.createTab(url: url, in: home, container: work.id).id
+        store.setContainer(work.id, forTabs: [source])
+        expect(store.reusableTab(for: url, in: home, referrer: source) == containerTab, "a page link keeps its opener's container")
+        expect(store.reusableTab(for: url, in: home, fresh: true) == plain, "the command bar does not inherit the selected tab's container")
+        store.setDefaultContainer(work.id, forSpace: home)
+        expect(store.reusableTab(for: url, in: home, fresh: true) == containerTab, "the command bar uses the space's default container")
+        store.setContainer(nil, forTabs: [source])
+        expect(store.reusableTab(for: url, in: home, referrer: source) == plain, "a link outside containers ignores the space's default")
+        expect(store.reusableTab(for: url, in: home, referrer: plain) == plain, "a link to its own address reuses the source without opening a duplicate")
+
+        let before = store.allTabs().count
+        let duplicate = store.duplicateTab(plain)
+        expect(duplicate != nil && store.allTabs().count == before + 1, "explicit duplication remains available")
+        store.updateTab(plain, url: url + "2")
+        store.archiveTab(duplicate!.id, reason: .manual)
+        expect(store.reusableTab(for: url, in: home, referrer: source) == nil, "matching uses the current URL and excludes archived tabs")
+
+        // A routed link uses the destination profile, not its source's container.
+        let profile = store.createProfile(name: "Reuse profile")
+        store.setProfile(profile.id, forSpace: otherSpace)
+        store.setContainer(work.id, forTabs: [source])
+        expect(store.reusableTab(for: url, in: otherSpace, referrer: source) == elsewhere,
+               "routing to another profile drops the source's incompatible container")
+        expect(store.reusableTab(for: url, in: home, fresh: true) == containerTab,
+               "another profile does not change the original space's match")
+
+        store.settings.tabContainersEnabled = false
+        let withoutContainer = store.createTab(url: url, in: home, fresh: true).id
+        expect(store.reusableTab(for: url, in: home, fresh: true) == withoutContainer,
+               "a disabled default container is ignored just as when creating a tab")
+
+        // Private and Blank Windows never participate, even with an exact match.
+        let privateWindow = store.addIncognitoWindow(frame: nil)
+        let privateSpace = privateWindow.focusedSpaceID!
+        store.createTab(url: url, in: privateSpace, window: privateWindow.id)
+        expect(store.reusableTab(for: url, in: privateSpace, window: privateWindow.id) == nil,
+               "an incognito destination never reuses a tab")
+        expect(store.reusableTab(for: url, in: home, window: privateWindow.id) == nil,
+               "an incognito source window cannot reuse a normal tab")
+        let blankWindow = store.addBlankWindow(frame: nil)
+        store.createTab(url: url, in: blankWindow.focusedSpaceID!, window: blankWindow.id)
+        expect(store.reusableTab(for: url, in: blankWindow.focusedSpaceID!, window: blankWindow.id) == nil,
+               "a Blank Window keeps its existing behavior")
     }
 
     // promise: #1535
