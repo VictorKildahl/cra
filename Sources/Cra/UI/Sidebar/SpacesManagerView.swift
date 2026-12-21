@@ -130,6 +130,7 @@ final class SpacesManagerView: NSView {
 /// turns it into a field.
 @MainActor
 private final class SpaceManagerCard: NSView, NSTextFieldDelegate {
+    private static let corner: CGFloat = 14
     private let spaceID: UUID
     private let store: SidebarStore
     private let ui: SidebarUIState
@@ -172,9 +173,14 @@ private final class SpaceManagerCard: NSView, NSTextFieldDelegate {
         move.onDrag = { [weak self] dx in self?.onMove?(dx) }
         move.onEnd = { [weak self] in self?.onMoveEnd?() }
         wantsLayer = true
-        layer?.cornerRadius = 14
-        layer?.cornerCurve = .continuous
-        layer?.masksToBounds = true
+        // Clip the palette to the card, leaving the shadow outside it.
+        background.layer?.cornerRadius = Self.corner
+        background.layer?.cornerCurve = .continuous
+        background.layer?.masksToBounds = true
+        clipsToBounds = false
+        layer?.shadowOpacity = 0.15
+        layer?.shadowRadius = 12
+        layer?.shadowOffset = CGSize(width: 0, height: 1)
         symbol.imageScaling = .scaleNone
         header.layer?.cornerRadius = 9
         header.onHover = { [weak self] inside in self?.iconBox.showDash(inside) }
@@ -231,6 +237,7 @@ private final class SpaceManagerCard: NSView, NSTextFieldDelegate {
         super.layout()
         let w = bounds.width, h = bounds.height
         background.frame = bounds
+        layer?.shadowPath = CGPath(roundedRect: bounds, cornerWidth: Self.corner, cornerHeight: Self.corner, transform: nil)
         header.frame = NSRect(x: 8, y: 7, width: w - 16, height: 36)
         let es = emoji.intrinsicContentSize
         let ew = ceil(emoji.attributedStringValue.size().width)

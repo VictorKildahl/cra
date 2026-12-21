@@ -1534,6 +1534,9 @@ File ▸ Open Command Bar on an open tab, its field set over AX, the `commandBar
   header shades it over about 100 ms and reveals a 24 pt dashed box. The icon and theme brush
   each get a second highlight. The brush measures 27 × 24 px. The move and menu controls are
   centred 22 pt from the bottom and sides, with 28 pt highlights.
+- [O] Arc 1.177, Library ▸ Spaces (21 Dec 2026, 2×). On the dark background the mean
+  RGB level fell from 43.5 to 40.5 along the top and bottom of a resting Space card.
+  The shadow faded into the background about 20 pt from the edge.
 - [O] On a dark Space the 30 pt New Space disc is black with a light plus. On entry the light
   colour fills in from the rim, the disc peaks at 34 pt and settles back to 30 pt by about
   210 ms. The colours reset on exit without a second pulse.
