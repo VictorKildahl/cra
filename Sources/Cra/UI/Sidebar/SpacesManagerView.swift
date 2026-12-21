@@ -96,6 +96,7 @@ final class SpacesManagerView: NSView, NSDraggingSource {
     private static let cardType = NSPasteboard.PasteboardType("dk.kildahl.cra.space-card")
     private var dragging: UUID?
     private var preview: [UUID]?
+    private var pendingReturn: DispatchWorkItem?
 
     /// AppKit carries the card in both axes, including outside the strip. Only the gap lives in the document.
     private func beginDrag(_ id: UUID, event: NSEvent) {
@@ -106,10 +107,21 @@ final class SpacesManagerView: NSView, NSDraggingSource {
         // The standard icon component shrinks to fit 200 pt outside the window and grows back on re-entry.
         item.setDraggingFrame(card.frame, contents: image)
         dragging = id
-        document.beginDraggingSession(with: [item], event: event, source: self)
+        let session = document.beginDraggingSession(with: [item], event: event, source: self)
+        session.animatesToStartingPositionsOnCancelOrFail = !ReduceMotion.isOn
     }
 
     func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {
+        // On an outside release AppKit slides home for 250 ms, then fades the image
+        // before notifying the source. Back it with the live card as it lands.
+        if NSEvent.pressedMouseButtons & 1 == 0, let window, !window.frame.contains(screenPoint) {
+            updatePreview(order)
+            guard session.animatesToStartingPositionsOnCancelOrFail, pendingReturn == nil else { return }
+            let reveal = DispatchWorkItem { [weak self] in self?.revealCard() }
+            pendingReturn = reveal
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: reveal)
+            return
+        }
         // Keep the live card in place until the drag image starts moving.
         guard let dragging, let card = cards[dragging], !card.isHidden else { return }
         card.isHidden = true
@@ -125,17 +137,19 @@ final class SpacesManagerView: NSView, NSDraggingSource {
         guard let id = dragging, cards[id] != nil, sender.draggingSource as? SpacesManagerView === self else { return [] }
         typealias M = SpacesManagerMetrics
         let x = document.convert(sender.draggingLocation, from: nil).x - M.lead
-        let next = SpaceCardReorder.preview(order, moving: id, x: x, width: M.card, gap: M.gap)
-        if next != (preview ?? order) {
-            preview = next
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = ReduceMotion.isOn ? 0 : 0.15
-                ctx.allowsImplicitAnimation = true
-                needsLayout = true
-                layoutSubtreeIfNeeded()
-            }
-        }
+        updatePreview(SpaceCardReorder.preview(order, moving: id, x: x, width: M.card, gap: M.gap))
         return .move
+    }
+
+    private func updatePreview(_ next: [UUID]) {
+        guard next != (preview ?? order) else { return }
+        preview = next
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = ReduceMotion.isOn ? 0 : 0.15
+            ctx.allowsImplicitAnimation = true
+            needsLayout = true
+            layoutSubtreeIfNeeded()
+        }
     }
 
     override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
@@ -160,6 +174,10 @@ final class SpacesManagerView: NSView, NSDraggingSource {
     }
 
     override func concludeDragOperation(_ sender: NSDraggingInfo?) {
+        revealCard()
+    }
+
+    private func revealCard() {
         // Put the live card under AppKit's preview before it removes the drag window.
         guard let dragging, let card = cards[dragging] else { return }
         card.isHidden = false
@@ -168,6 +186,8 @@ final class SpacesManagerView: NSView, NSDraggingSource {
     }
 
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        pendingReturn?.cancel()
+        pendingReturn = nil
         if let dragging { cards[dragging]?.isHidden = false }
         dragging = nil
         preview = nil
