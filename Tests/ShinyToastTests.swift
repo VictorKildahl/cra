@@ -19,6 +19,7 @@ enum ShinyToastTests {
         aDarkGreyThemesToastIsArcs()
         twoFingersUpSendATimedToastAway()
         aDragUpSendsATimedToastAwayAndPressesNothing()
+        theEngineNoticeHangsUnderItsIconAndFoldsIntoIt()
         print("Shiny toast: \(checks) checks passed")
     }
 
@@ -220,6 +221,43 @@ enum ShinyToastTests {
         let pressed = drag(up: 2)
         expect(ran == 1, "a press that moves 2 pt still presses Save")
         pressed.dismiss()
+        window.close()
+    }
+
+    /// The Safari engine notice hangs under the compass in the address field, not at the page's top right, where it
+    /// covered the site's Sign In: centred under the icon, 8 pt into the page, a caret on its top edge pointing up at the
+    /// icon, words only (no Why? and no ✕), clicks going through to the page, and no timer of its own. fold() takes it
+    /// into the icon. A toast at the top right has no caret.
+    @MainActor
+    private static func theEngineNoticeHangsUnderItsIconAndFoldsIntoIt() {
+        let window = offscreenWindow(width: 1280)
+        // The toolbar's 32 pt over the page, the compass's 24 pt box 4 pt from its top and bottom.
+        let page = NSRect(x: 0, y: 0, width: 1280, height: 388)
+        let compass = NSRect(x: 600, y: 392, width: 24, height: 24)
+        let toast = ShinyToast()
+        toast.show("Apple TV plays with Safari's engine", page: page, in: window, colors: colors, hanging: compass)
+        expect(toast.isShown, "the notice is up on its window")
+        let icon = window.convertToScreen(compass), top = window.convertToScreen(page).maxY
+        guard let tip = toast.caretTip else { return expect(false, "the notice has a caret") }
+        expect(tip.x == icon.midX, "its caret points at the compass's middle (\(tip.x) against \(icon.midX))")
+        expect(tip.y <= icon.minY, "its caret's tip is under the compass (\(tip.y) against \(icon.minY))")
+        // Its window starts on a whole point, so a pill of an odd width is centred to half a point; its caret is exact.
+        expect(abs(toast.frame.midX - icon.midX) <= 0.5, "the pill is centred under the compass (\(toast.frame))")
+        expect(toast.frame.maxY == top - 8, "its top is 8 pt into the page (\(toast.frame.maxY) against \(top - 8))")
+        expect(toast.frame.height == ShinyToast.height, "the pill is the toast's 42 pt, the caret over it (\(toast.frame.height))")
+        expect(toast.debugButtons.isEmpty, "words only: no Why? and no ✕ (\(toast.debugButtons))")
+        expect(window.childWindows?.first?.ignoresMouseEvents == true, "a click goes through it to the page")
+        let words = layer(pill(window), "Apple TV plays with Safari's engine")
+        expect(words.frame.maxX <= toast.frame.width, "its words fit the pill")
+        toast.fold()
+        expect(toast.caretTip == nil, "folding, it hangs no more")
+        RunLoop.main.run(until: Date().addingTimeInterval(ShinyToast.foldDuration + 0.3))
+        expect(!toast.isShown, "folded into the compass, it is off the window")
+
+        let plain = ShinyToast()
+        plain.show("New Tab Created", page: page, in: window, colors: colors)
+        expect(plain.caretTip == nil, "a toast at the top right has no caret")
+        plain.dismiss()
         window.close()
     }
 

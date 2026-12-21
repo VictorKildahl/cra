@@ -1,7 +1,8 @@
 # promise: #1927
-# #1927: by default (CRA_FLAGS sidebar=panels) the command bar, the find bar and a folder's preview are windows of their own,
-# as they were before the in-window drawing behind CRA_FLAGS=sidebar=window, and each works as before. The same steps as
-# overlays-drawn-in-window, so the two lanes are held to the same behaviour.
+# #1927: with CRA_FLAGS=sidebar=panels the command bar, the find bar and a folder's preview are windows of their own, as
+# they were before they were drawn in the browser window (the default since 20 Dec 2026), and each works as before. The
+# same steps as overlays-drawn-in-window, so the two ways are held to the same behaviour.
+env CRA_FLAGS=sidebar=panels
 budget rss=1200 stalls50=40
 port 47143
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12}

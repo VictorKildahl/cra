@@ -13,12 +13,14 @@ struct FeatureFlags: Equatable {
     /// sized once for where it ends up and the card slides over it.
     var sidebarSlide: SidebarSlidePages = .arcs
     enum Sidebar: String { case panels, window }
-    /// Where the floating sidebar is drawn. `panels`: in two child panels over the browser window. `window` (#1927): in
-    /// the browser window itself, over the page, as Arc's one window does; the panels are never ordered in, so they can't
-    /// join a Space (FloatingSidebarController.inWindow).
-    var sidebar: Sidebar = .panels
+    /// Where the floating sidebar and the overlays (the command bar, the find bar, a folder's preview, Peek) are drawn.
+    /// `window` (#1927, the default since Victor tried it on 20 Dec 2026): in the browser window itself, over the page, as
+    /// Arc's one window does; their panels are never ordered in, so they can't join a Space or outlive their window
+    /// (FloatingSidebarController.inWindow). `panels`: each in a child window of its own over the browser window, as
+    /// before.
+    var sidebar: Sidebar = .window
 
-    init(backdrop: Backdrop = .layer, sidebarSlide: SidebarSlidePages = .arcs, sidebar: Sidebar = .panels) {
+    init(backdrop: Backdrop = .layer, sidebarSlide: SidebarSlidePages = .arcs, sidebar: Sidebar = .window) {
         self.backdrop = backdrop
         self.sidebarSlide = sidebarSlide
         self.sidebar = sidebar

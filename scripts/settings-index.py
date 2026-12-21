@@ -20,7 +20,7 @@ OUT = os.path.join(ROOT, "Packages/CraCore/Sources/CraCore/SettingsIndex+Entries
 FILES = [
     ("sync", ["Sources/Cra/UI/Settings/MemberCardView.swift", "Sources/Cra/UI/Settings/SyncSection.swift"]),
     ("general", ["Sources/Cra/UI/Settings/GeneralPage.swift"]),
-    ("profiles", ["Sources/Cra/UI/Settings/ProfilesPane.swift"]),
+    ("profiles", ["Sources/Cra/UI/Settings/ProfilesPane.swift", "Sources/Cra/UI/Settings/CustomSearchEngineRows.swift"]),
     ("design/addressBar", [("Sources/Cra/UI/Settings/DesignPages.swift", "", "struct DesignAddressBarPage")]),
     ("design/sidebar", [("Sources/Cra/UI/Settings/DesignPages.swift", "", "struct DesignSidebarPage")]),
     ("design/pages", [("Sources/Cra/UI/Settings/DesignPages.swift", "", "struct DesignPagesPage")]),
@@ -52,7 +52,7 @@ TARGET = re.compile(r"\.settingsSearchTarget\(\s*" + LIT)
 LABEL = re.compile(r"\b(?:Button|Toggle|Picker)\(\s*" + LIT)
 DETAIL = re.compile(r"\bdetail:\s*(?:Text\(\s*)?(" + LIT + r"(?:\s*\+\s*" + LIT + r")*)")
 # Labels too plain to find anything by.
-PLAIN = {"done", "remove", "remove…", "forget", "cancel", "ok", "add", "edit", "clear", "close", "delete", "reset"}
+PLAIN = {"done", "remove", "remove…", "forget", "cancel", "ok", "add", "edit", "clear", "close", "delete", "reset", "save"}
 # Words a row is also found by, though Settings doesn't show them (SettingsEntry.keywords), by the row's title.
 # "Dia" is on each row that brings Dia's look or behavior, itself or in one of its choices, and on each that works only
 # for such a row, so a search for "Dia" lists them all, wherever they sit, and nobody who doesn't search sees anything

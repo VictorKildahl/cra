@@ -461,6 +461,7 @@ extension AppDelegate {
         if let label = dict["rowTitle"], let part = dict["row"] { CraLog.note(main.rowTitleReadout(label, row: part)); return true }
         if let label = dict["fadedRows"] { CraLog.note(main.fadedRowsReadout(label)); return true }
         if let label = dict["fadedFavorites"] { CraLog.note(main.fadedFavoritesReadout(label)); return true }
+        if let label = dict["fadedFolders"] { CraLog.note(main.fadedFoldersReadout(label)); return true }
         // rowCloses=<label>: "row closes <label>: <address> minus "Close and Keep Pinned" | …", the button under the pointer
         // at each shown tab row's end (SidebarClose: minus keeps a pinned tab, xmark archives).
         if let label = dict["rowCloses"] { CraLog.note(main.rowClosesReadout(label)); return true }

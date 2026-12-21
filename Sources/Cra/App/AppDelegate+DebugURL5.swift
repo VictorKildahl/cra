@@ -643,7 +643,8 @@ extension AppDelegate {
         }
         // themeEditor=1 opens it; themeEditor=intensity:<0…1> or noise:<0…1> moves its slider or
         // dial as a drag would, and logs how many ticks that played; swatch:<page><index>, add:1 and
-        // remove:1 press a swatch, + or −, press:<pt> presses the pad that far right of its centre (#754), and
+        // remove:1 press a swatch, + or −, page:1 or page:-1 a paging arrow, sliding the swatch row as Arc does (#2206),
+        // press:<pt> presses the pad that far right of its centre (#754), and
         // log "theme editor pad <n>: wheel=… key=…" (#632).
         if let step = dict["themeEditor"] {
             let parts = step.split(separator: ":").map(String.init)
@@ -1140,6 +1141,11 @@ extension AppDelegate {
         // siteControlsRead=1, siteControlsPress=<label>[&accessory=1]: the open Site Control
         // Center's action buttons and Boost rows, read or pressed (#478).
         if let label = dict["siteControlsRead"] { main.debugSiteControlsRead(label: label); return true }
+        // engineNotice=<label>, engineCompass=<label>: the Safari engine notice under the compass in the address field and
+        // the compass itself; engineCompassPress=1: a click on the compass, which opens the Safari part alone.
+        if let label = dict["engineNotice"] { main.debugEngineNotice(label); return true }
+        if let label = dict["engineCompass"] { main.debugEngineCompass(label); return true }
+        if dict["engineCompassPress"] != nil { main.debugPressEngineCompass(); return true }
         if let label = dict["siteControlsPress"] { main.debugSiteControlsPress(label, accessory: dict["accessory"] == "1"); return true }
         // The sidebar's URL field (toolbar hidden): hovered, and a press on one of its buttons (#226).
         if let v = dict["urlFieldHover"] { main.debugURLFieldHover(v == "1"); return true }

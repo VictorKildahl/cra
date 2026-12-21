@@ -115,4 +115,19 @@ struct PickedTabsMenuTests {
         #expect(PickedTabsMenu.title("newFolder", for: .init(count: 2, cards: false)) == "New Folder with 2 Items")
         #expect(PickedTabsMenu.title("newFolder", for: .init(count: 3, anyEasel: true)) == "New Folder with 3 Items")
     }
+
+    /// Move to ▸ a space moves the picks one at a time, as the store's Move to does for one: a pinned pick joins the end of
+    /// the space's Pinned, a Today pick the top of its Today. Two pinned tabs, a group and two Today tabs land in the
+    /// order they were picked in, above the space's own Today. Cra moved them top first, and Today came out upside down.
+    @Test func moveToKeepsThePicksInTheirOrder() {
+        let p1 = UUID(), p2 = UUID(), group = UUID(), t1 = UUID(), t2 = UUID(), theirPinned = UUID(), theirToday = UUID()
+        let picks = [(id: p1, pinned: true), (id: p2, pinned: true), (id: group, pinned: false), (id: t1, pinned: false),
+                     (id: t2, pinned: false)]
+        var pinned = [theirPinned], today = [theirToday]
+        for id in PickedTabsMenu.moveOrder(picks) {
+            if picks.contains(where: { $0.id == id && $0.pinned }) { pinned.append(id) } else { today.insert(id, at: 0) }
+        }
+        #expect(pinned == [theirPinned, p1, p2])
+        #expect(today == [group, t1, t2, theirToday])
+    }
 }
