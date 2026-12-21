@@ -1,0 +1,70 @@
+{
+  "name": "cra-windows",
+  "productName": "Cra",
+  "version": "0.2.2",
+  "description": "Cra for Windows: spaces, pinned tabs, favorites, command bar, split view and Little Windows, with your Arc sidebar imported.",
+  "main": "src/main.js",
+  "license": "MIT",
+  "author": "Cra contributors",
+  "homepage": "https://crabrowser.app",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "dist": "electron-builder --win portable nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "app.crabrowser.cra.windows",
+    "productName": "Cra",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "src/**",
+      "ui/**",
+      "assets/icon.png",
+      "package.json"
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        "portable",
+        "nsis"
+      ],
+      "artifactName": "Cra-${version}-${arch}-${target}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Cra-${version}-portable.exe"
+    },
+    "nsis": {
+      "artifactName": "Cra-${version}-Setup.exe",
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true
+    },
+    "protocols": [
+      {
+        "name": "Web page",
+        "schemes": [
+          "http",
+          "https"
+        ]
+      }
+    ],
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://github.com/erwancodes/cra/releases/download/windows-latest"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-chrome-extensions": "^4.10.0",
+    "electron-chrome-web-store": "^0.13.0",
+    "electron-updater": "^6.8.11"
+  }
+}

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Boost</title>
+<style>
+  :root { font: 12px/1.35 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: #eee; }
+  html, body { margin: 0; height: 100%; background: linear-gradient(160deg, #1E1F24, #2C2E36); }
+  * { box-sizing: border-box; }
+  #bar { height: 36px; -webkit-app-region: drag; display: flex; align-items: center; padding: 0 140px 0 12px; font-weight: 600; gap: 6px; }
+  #bar .bolt { color: #FFD45C; }
+  main { padding: 4px 12px 12px; overflow-y: auto; height: calc(100% - 36px); }
+  section { background: rgba(255,255,255,.06); border-radius: 10px; padding: 10px; margin-bottom: 10px; }
+  h3 { margin: 0 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: rgba(255,255,255,.55); font-weight: 600; }
+  label { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  label span { width: 78px; color: rgba(255,255,255,.7); }
+  input[type=range] { flex: 1; accent-color: #8A6BD6; }
+  input[type=text], textarea, select { width: 100%; background: rgba(0,0,0,.25); color: #eee; border: 1px solid rgba(255,255,255,.08); border-radius: 7px; padding: 6px 8px; font: inherit; outline: none; }
+  select option { color: #000; }
+  textarea { font: 12px/1.4 "Cascadia Code", Consolas, monospace; min-height: 90px; resize: vertical; }
+  .row { display: flex; gap: 6px; }
+  button { font: inherit; color: #fff; background: rgba(255,255,255,.12); border: 0; border-radius: 8px; padding: 7px 10px; }
+  button:hover { background: rgba(255,255,255,.22); }
+  button.primary { background: #6944AE; }
+  button.danger:hover { background: #c0392b; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .chip { background: rgba(255,255,255,.1); border-radius: 6px; padding: 3px 6px; display: flex; gap: 4px; align-items: center; max-width: 100%; }
+  .chip code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 230px; }
+  .chip button { padding: 0 4px; background: none; }
+  .hint { color: rgba(255,255,255,.5); font-size: 11px; margin: 4px 0 0; }
+  .switch { display: flex; align-items: center; justify-content: space-between; }
+</style>
+</head>
+<body>
+<div id="bar"><span class="bolt">⚡</span><span id="title">Boost</span></div>
+<main>
+  <section>
+    <div class="switch"><input type="text" id="name" placeholder="Name"><label style="margin:0 0 0 8px"><input type="checkbox" id="enabled"> On</label></div>
+    <p class="hint">Runs on <b id="host"></b> and its subdomains.</p>
+  </section>
+  <section>
+    <h3>Colours</h3>
+    <label><span>Hue</span><input type="range" id="hue" min="0" max="360" step="1"></label>
+    <label><span>Brightness</span><input type="range" id="brightness" min="0.3" max="1.7" step="0.05"></label>
+    <label><span>Contrast</span><input type="range" id="contrast" min="0.3" max="1.7" step="0.05"></label>
+    <label><span>Saturation</span><input type="range" id="saturation" min="0" max="2" step="0.05"></label>
+    <label><span>Invert</span><input type="checkbox" id="invert"> <small class="hint" style="margin:0">dark mode for any site</small></label>
+  </section>
+  <section>
+    <h3>Text</h3>
+    <label><span>Font</span><select id="font"></select></label>
+    <label><span>Size</span><input type="range" id="textScale" min="0.7" max="1.6" step="0.05"></label>
+    <label><span>Case</span><select id="textCase"><option value="none">As Is</option><option value="upper">UPPERCASE</option><option value="lower">lowercase</option><option value="capitalize">Title Case</option></select></label>
+  </section>
+  <section>
+    <h3>Zap</h3>
+    <button id="zap" class="primary">Zap an element…</button>
+    <p class="hint">Click what to hide on the page, Esc to stop.</p>
+    <div class="chips" id="zapped"></div>
+  </section>
+  <section>
+    <h3>CSS</h3>
+    <textarea id="css" spellcheck="false" placeholder="body { background: #fffbe6; }"></textarea>
+    <h3 style="margin-top:10px">JavaScript</h3>
+    <textarea id="js" spellcheck="false" placeholder="// Runs when the page loads"></textarea>
+    <div class="row" style="margin-top:6px"><button id="reload">Reload page to run</button></div>
+  </section>
+  <div class="row"><button id="delete" class="danger">Delete Boost</button></div>
+</main>
+<script src="boost.js"></script>
+</body>
+</html>

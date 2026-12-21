@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Command Bar</title>
+<style>
+  :root { font: 14px/1.35 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; --accent: #6944AE; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; }
+  #veil { position: fixed; inset: 0; background: rgba(0,0,0,.18); }
+  #bar { position: absolute; left: 50%; top: 16vh; transform: translateX(-50%); width: min(680px, calc(100vw - 40px));
+    background: rgba(252,252,253,.98); color: #1b1b1f; border-radius: 14px; box-shadow: 0 24px 70px rgba(0,0,0,.35), 0 0 0 1px rgba(0,0,0,.06); overflow: hidden; }
+  body.dark #bar { background: rgba(38,38,44,.98); color: #f2f2f5; box-shadow: 0 24px 70px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.08); }
+  #inrow { display: flex; align-items: center; gap: 10px; padding: 0 16px; height: 56px; }
+  #inrow svg { opacity: .5; flex: none; }
+  #mode { font-size: 12px; padding: 2px 8px; border-radius: 6px; background: rgba(105,68,174,.15); color: var(--accent); white-space: nowrap; }
+  body.dark #mode { color: #b9a2ff; }
+  #q { flex: 1; border: 0; outline: none; background: none; font: inherit; font-size: 17px; color: inherit; }
+  #list { border-top: 1px solid rgba(0,0,0,.06); padding: 6px; max-height: 60vh; overflow-y: auto; }
+  body.dark #list { border-top-color: rgba(255,255,255,.08); }
+  #list:empty { display: none; }
+  .it { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px; border-radius: 9px; }
+  .it.sel { background: var(--accent); color: #fff; }
+  .it .ic { width: 18px; height: 18px; display: grid; place-items: center; flex: none; }
+  .it .ic img { width: 16px; height: 16px; border-radius: 3px; }
+  .it .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .it .u { opacity: .55; font-size: 12px; margin-left: 6px; }
+  .it .k { font-size: 12px; opacity: .6; white-space: nowrap; }
+  .it.sel .k, .it.sel .u { opacity: .85; }
+  .letter { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 4px; background: rgba(127,127,127,.2); font-size: 10px; font-weight: 700; text-transform: uppercase; }
+</style>
+</head>
+<body>
+<div id="veil"></div>
+<div id="bar">
+  <div id="inrow">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+    <span id="mode" hidden></span>
+    <input id="q" spellcheck="false" autocomplete="off" placeholder="Search or enter address…">
+  </div>
+  <div id="list"></div>
+</div>
+<script src="icons.js"></script>
+<script src="commandbar.js"></script>
+</body>
+</html>

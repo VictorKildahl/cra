@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src cra: data:; style-src 'self' 'unsafe-inline'; script-src cra:">
+<title>Easel</title>
+<style>
+  :root { font: 13px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: #222; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #F4F2EE; }
+  * { box-sizing: border-box; }
+  header { position: fixed; top: 0; left: 0; right: 0; height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: rgba(244,242,238,.92); backdrop-filter: blur(8px); border-bottom: 1px solid rgba(0,0,0,.06); z-index: 10; }
+  #title { font: 600 18px/1 "Segoe UI Variable Display", "Segoe UI", system-ui; border: 0; background: none; outline: none; flex: 1; min-width: 60px; color: #222; }
+  header button { font: inherit; background: #fff; border: 1px solid rgba(0,0,0,.08); border-radius: 8px; padding: 6px 11px; color: #222; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+  header button:hover { background: #6944AE; color: #fff; border-color: #6944AE; }
+  .hint { color: #888; font-size: 12px; }
+  #scroll { position: absolute; inset: 52px 0 0 0; overflow: auto; }
+  #board { position: relative; width: 4000px; height: 4000px;
+    background-image: radial-gradient(rgba(0,0,0,.12) 1px, transparent 1px); background-size: 22px 22px; }
+  .item { position: absolute; border-radius: 10px; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.08), 0 0 0 1px rgba(0,0,0,.05); overflow: hidden; cursor: grab; }
+  .item.sel { box-shadow: 0 4px 18px rgba(0,0,0,.14), 0 0 0 2px #6944AE; }
+  .item.dragging { cursor: grabbing; opacity: .92; }
+  .item img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+  .item.text { padding: 12px 14px; overflow: auto; }
+  .item.text .body { outline: none; min-height: 100%; white-space: pre-wrap; cursor: text; font-size: 15px; }
+  .item.link { display: flex; flex-direction: column; justify-content: center; padding: 10px 14px; gap: 2px; }
+  .item.link .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item.link .u { color: #6944AE; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .src { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); background: rgba(0,0,0,.6); color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: none; cursor: pointer; }
+  .item:hover .src { display: block; }
+  .item .x { position: absolute; right: 6px; top: 6px; width: 22px; height: 22px; border-radius: 6px; border: 0; background: rgba(0,0,0,.55); color: #fff; display: none; cursor: pointer; }
+  .item:hover .x { display: block; }
+  .item .grip { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, rgba(0,0,0,.25) 50%); }
+  #empty { position: absolute; left: 60px; top: 60px; color: #999; font-size: 15px; pointer-events: none; }
+</style>
+</head>
+<body>
+<header>
+  <input id="title" spellcheck="false" value="Easel">
+  <span class="hint">Paste a picture, a link or text · double-click to write</span>
+  <button id="addText">+ Text</button>
+  <button id="capture" title="Pins what the last page shows (Ctrl+Shift+2 from a page)">Capture page</button>
+</header>
+<div id="scroll"><div id="board"><div id="empty">An empty easel. Capture a page, paste a picture or double-click to write.</div></div></div>
+<script src="cra://ui/easel.js"></script>
+</body>
+</html>

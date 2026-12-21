@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data: crx:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Cra</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <div class="top drag">
+      <button class="icon nodrag" id="btnSidebar" title="Hide sidebar (Ctrl+S)"></button>
+      <span class="grow"></span>
+      <button class="icon nodrag" id="btnBack" title="Back (Alt+←)"></button>
+      <button class="icon nodrag" id="btnForward" title="Forward (Alt+→)"></button>
+      <button class="icon nodrag" id="btnReload" title="Reload (Ctrl+R)"></button>
+    </div>
+    <div id="urlpill" class="nodrag" title="Edit the address (Ctrl+L)"></div>
+    <div id="favorites" class="favorites"></div>
+    <div id="spaceHeader"></div>
+    <div id="scroller">
+      <div id="lists"></div>
+      <div id="panel" hidden></div>
+    </div>
+    <div id="extbar"><browser-action-list id="actions" partition="persist:cra" alignment="top right"></browser-action-list></div>
+    <div id="bottom">
+      <button class="icon" id="btnLibrary" title="Library: archive (Ctrl+Shift+L)"></button>
+      <div id="spaceDots"></div>
+      <button class="icon" id="btnNewSpace" title="New space"></button>
+      <button class="icon" id="btnSettings" title="Settings (Ctrl+,)"></button>
+    </div>
+    <div id="resizer" title="Drag to resize"></div>
+  </aside>
+  <main>
+    <div id="topbar" class="drag">
+      <button class="icon nodrag" id="btnShowSidebar" title="Show sidebar (Ctrl+S)" hidden></button>
+      <div id="pagetitle"></div>
+      <div id="find" class="nodrag" hidden>
+        <input id="findInput" placeholder="Find on page" spellcheck="false">
+        <span id="findCount"></span>
+        <button class="icon" id="findPrev" title="Previous (Shift+Enter)"></button>
+        <button class="icon" id="findNext" title="Next (Enter)"></button>
+        <button class="icon" id="findClose" title="Close (Esc)"></button>
+      </div>
+      <div id="toast" class="nodrag" hidden></div>
+    </div>
+    <div id="empty">
+      <img src="../assets/icon.png" alt="" width="72" height="72">
+      <p>Press <kbd>Ctrl</kbd> <kbd>T</kbd> to open a tab</p>
+      <p class="dim"><kbd>Ctrl</kbd> <kbd>S</kbd> sidebar · <kbd>Ctrl</kbd> <kbd>D</kbd> pin · <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>=</kbd> split view · <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>N</kbd> Little Window</p>
+      <button id="btnImportEmpty" hidden>Import your Arc sidebar</button>
+    </div>
+  </main>
+</div>
+<script src="icons.js"></script>
+<script src="emoji.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
