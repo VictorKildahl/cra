@@ -2238,6 +2238,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "dismiss":
             main.dismissTransientUI()
             settingsWindow?.close()
+            DesignGalleryWindow.shared.window?.close()
+        // cra://design: the design system's gallery (docs/design-system.md), as typing it in the command bar opens it.
+        case "design":
+            DesignGalleryWindow.shared.show()
         default:
             break
         }

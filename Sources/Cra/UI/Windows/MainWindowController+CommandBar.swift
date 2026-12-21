@@ -276,6 +276,11 @@ extension MainWindowController {
         let query = commandBar.query
         // address: what opens is an address entered, not a search; counted for the completion (#667).
         func open(_ url: String, address: Bool = false) {
+            // cra://design is Cra's own page, the design system's gallery, in a window of its own (no tab).
+            if DesignGallery.isGallery(url) {
+                DesignGalleryWindow.shared.show()
+                return
+            }
             var url = url, entered = address
             // Another app's address opens that app, with no tab (#604).
             switch AppLinkPrompt.openTyped(url) {

@@ -7,8 +7,21 @@ Nothing that moves ignores Reduce Motion.
 
 The values are not a scale Cra picked. Arc is the spec ([reviewing.md](reviewing.md) §2), and Arc's
 values are a family measured from Arc: a page card's 6 pt corner, a menu's 12, a menu row's 7, a
-row hover's 4.5 % black. So each token is one role's measured value, written down once with its
-measurement.
+row hover's 4.5 % black. So each token is one role's value, written down once. Most are measured; some
+(the shadows, the text inks, the toolbar's glyph button corner) have no measurement recorded, and both
+the code and the gallery say so. Measure Arc before moving other views onto one of those.
+
+## See it
+
+Type `cra://design` in the command bar (or `open cra://design`). The gallery opens in its own window:
+- **The tokens:** every corner, ink, duration, shadow and type size by its role, on Arc's light and dark
+  dialog grounds side by side, with its value and the Arc it was measured on, or "not measured".
+- **The shared components:** dialog buttons and a Settings card.
+- **As drawn today:** the roles the audit found drawn differently, beside each other.
+
+It draws from the tokens and components themselves (`UI/Design/DesignGalleryWindow.swift`, the lists in CraCore's
+`DesignGallery`), so it can't drift from the app. `design-gallery.scenario` checks that it opens and shows every
+section.
 
 ## Where it lives
 
@@ -69,8 +82,8 @@ on screen, so it needs before and after pictures. Bugs come first.
 
 **Corners**
 
-4. **The Library ▸ Downloads card is 12** (`LibraryView.swift:1224`), but `DownloadsTrayRow.corner`
-   says 10.
+4. **The Library's item card is 12** (`LibraryItemCell`), but `DownloadsTrayRow.corner`
+   says it is 10.
 5. **Settings cards:** AgentsPane is 12 and the MCP agent tiles are 10, next to Arc's 5.5 card. The
    selected row is 8 in Shortcuts and 6 in Profiles, and the 8 is rounder than the card it sits in.
 6. **Circular corners beside continuous ones:**
@@ -80,7 +93,8 @@ on screen, so it needs before and after pictures. Bugs come first.
      card).
    - The pinned/Today highlight and the space header in the sidebar.
 7. **Dialog text field:** AppDialog is 6, Edit Pinned URL is 5.5 (Arc), at the same height.
-8. **Sidebar icon-button hover:** 6 in the header and dock, 7 everywhere else.
+8. **The toolbar's glyph buttons are 7** with no measurement recorded. The sidebar's header and dock are 6,
+   measured on Arc 1.177, so those are right; measure the toolbar's.
 
 **Inks and fills**
 

@@ -114,6 +114,11 @@ a finding fails, and when one loses a finding the baseline comes down
   anything ([performance.md](performance.md)).
 - `perf-boundary`: the recorder reached from a file outside its list, or `CraEngine` imported in
   `Sources/Cra/Perf` anywhere but `PerfEngine.swift`, so it stays removable and testable.
+- `design-raw-radius`, `design-raw-duration`, `design-raw-font-size`, `design-raw-ink`: a number for one of those in a
+  view under `Sources/Cra/UI`, where CraCore's `Design` tokens or the surface's measured enum belong
+  ([design-system.md](design-system.md)).
+- `design-circular-corner`: `NSBezierPath`/`CGPath` rounded rects, or a layer's corner with no `cornerCurve`.
+- `reduce-motion-direct-read`: Reduce Motion read around `ReduceMotion.isOn`, which scenarios can't switch.
 
 ## Faults
 

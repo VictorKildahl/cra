@@ -33,6 +33,21 @@ extension AppDelegate {
                         + (left.isEmpty ? "" : " " + left.prefix(60).joined(separator: " | ")))
             return true
         }
+        // designGallery=<label>: whether cra://design's window is up and what it draws: "design gallery <label>: visible=1
+        // sections=Corners,… radii=12 …" (docs/design-system.md).
+        // designGalleryPNG=<path>: the whole gallery drawn at 2x into a PNG, a relative path inside the data folder:
+        // "design gallery png: 1120x4200 filled=1 <path>" (filled=0: bare strips above and below it) or "design gallery png: failed".
+        if let path = dict["designGalleryPNG"] {
+            let url = path.hasPrefix("/") ? URL(fileURLWithPath: path) : AppPaths.supportDir.appendingPathComponent(path)
+            DesignGalleryWindow.renderPNG(to: url) { size, filled in
+                CraLog.note("design gallery png: " + (size.map { "\(Int($0.width))x\(Int($0.height)) filled=\(filled ? 1 : 0) \(path)" } ?? "failed"))
+            }
+            return true
+        }
+        if let label = dict["designGallery"] {
+            CraLog.note("design gallery \(label): \(DesignGalleryWindow.shared.readout)")
+            return true
+        }
         // hiddenLibraryReveal=<0…1>: the Library held that far in from a hidden sidebar, and where
         // it, the page and the floating sidebar are; hiddenLibraryReveal=lift lets go.
         if let r = dict["hiddenLibraryReveal"] {
