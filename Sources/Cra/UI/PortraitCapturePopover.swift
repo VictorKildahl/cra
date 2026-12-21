@@ -273,7 +273,10 @@ final class PortraitCaptureView: NSView {
     private typealias L = PortraitCapture.Popover
     private(set) var source: Source
     var onCapture: () -> Void = {}
-    private var buttonDown = false
+    private lazy var captureButton = SiteActionButton(title: "Capture in Portrait Mode",
+                                                      colors: SiteControlCenterColors(dark: SystemAppearance.shared.isDark)) { [weak self] in
+        self?.onCapture()
+    }
     private var dragging = false
 
     init(source: Source) {
@@ -281,6 +284,8 @@ final class PortraitCaptureView: NSView {
         super.init(frame: NSRect(origin: .zero, size: L.size))
         setAccessibilityRole(.group)
         setAccessibilityLabel("Capture in Portrait Mode")
+        captureButton.frame = L.button
+        addSubview(captureButton)
         // A desktop picture can be 6K. Decode only a preview off the main thread.
         if let url = source.wallpaperURL {
             let pixels = Int(L.preview.width * 2)
@@ -317,7 +322,6 @@ final class PortraitCaptureView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let c = choices
-        drawButton()
         // The preview: the background with the page in its small frame (no watermark: the switch says it).
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(roundedRect: L.preview, xRadius: L.previewRadius, yRadius: L.previewRadius).addClip()
@@ -347,24 +351,6 @@ final class PortraitCaptureView: NSView {
             }
             NSGraphicsContext.restoreGraphicsState()
         }
-    }
-
-    /// Arc's dark button: #272727 to #161616 top to bottom, a 1 pt light top edge, 8 pt corners, 13 pt title.
-    private func drawButton() {
-        let r = L.button
-        let path = NSBezierPath(roundedRect: r, xRadius: 8, yRadius: 8)
-        let top = NSColor(white: buttonDown ? 0.11 : 0.153, alpha: 1), bottom = NSColor(white: buttonDown ? 0.06 : 0.086, alpha: 1)
-        NSGradient(starting: top, ending: bottom)?.draw(in: path, angle: 90)
-        NSGraphicsContext.saveGraphicsState()
-        path.addClip()
-        NSColor(white: 1, alpha: 0.22).setFill()
-        CGRect(x: r.minX, y: r.minY, width: r.width, height: 1).fill()
-        NSGraphicsContext.restoreGraphicsState()
-        let title = NSAttributedString(string: "Capture in Portrait Mode", attributes: [
-            .font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor(white: 1, alpha: 0.85),
-        ])
-        let s = title.size()
-        title.draw(at: NSPoint(x: r.midX - s.width / 2, y: r.midY - s.height / 2))
     }
 
     private func drawWatermarkSwitch(on: Bool) {
@@ -427,10 +413,7 @@ final class PortraitCaptureView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
-        if L.button.contains(p) {
-            buttonDown = true
-            needsDisplay = true
-        } else if sliderHit.contains(p) {
+        if sliderHit.contains(p) {
             dragging = true
             pickColor(at: p.x)
         } else if L.watermarkSwitch.contains(p) {
@@ -445,16 +428,10 @@ final class PortraitCaptureView: NSView {
     override func mouseDragged(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
         if dragging { pickColor(at: p.x) }
-        else if buttonDown != L.button.contains(p) { buttonDown.toggle(); needsDisplay = true }
     }
 
     override func mouseUp(with event: NSEvent) {
-        let p = convert(event.locationInWindow, from: nil)
         dragging = false
-        guard buttonDown else { return }
-        buttonDown = false
-        needsDisplay = true
-        if L.button.contains(p) { onCapture() }
     }
 
     private func pickColor(at x: CGFloat) {
@@ -481,8 +458,8 @@ final class PortraitCaptureView: NSView {
     // MARK: Accessibility: Arc's buttons, pressable.
 
     /// Kept on the view: AppKit asks the same elements again and again.
-    private lazy var axButtons: [PortraitCaptureAXButton] = [
-        PortraitCaptureAXButton(view: self, rect: L.button, label: { "Capture in Portrait Mode" }) { [weak self] in self?.onCapture() },
+    private lazy var axButtons: [Any] = [
+        captureButton,
         PortraitCaptureAXButton(view: self, rect: L.watermarkSwitch, label: { [weak self] in
             self?.choices.hidesWatermark == true ? "Show Watermark" : "Hide Watermark"
         }) { [weak self] in _ = self?.pick("watermark") },
