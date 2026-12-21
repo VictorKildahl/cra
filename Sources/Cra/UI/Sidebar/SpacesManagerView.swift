@@ -157,6 +157,7 @@ private final class SpaceManagerCard: NSView, NSTextFieldDelegate {
     private let header = SpaceCardHover()
     private let iconBox = SpaceCardIconBox()
     private var renameField: NSTextField?
+    private var renameMonitor: Any?
     /// What the mouse-down was on, for its mouse-up to act only on the same target.
     private var pressed: SpaceCardClick?
 
@@ -293,23 +294,37 @@ private final class SpaceManagerCard: NSView, NSTextFieldDelegate {
         f.drawsBackground = false
         f.focusRingType = .none
         f.font = title.font
-        f.textColor = colors.textPrimary
+        f.textColor = colors.textPrimary.withAlphaComponent(1)
         f.delegate = self
         f.cell?.isScrollable = true
         f.frame = title.frame
         renameField = f
         addSubview(f)
         title.isHidden = true
-        DispatchQueue.main.async { [weak self, weak f] in
-            guard let f, let w = self?.window else { return }
+        // Clicking an empty part of the Library doesn't move first responder.
+        renameMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self, weak f] event in
+            if let f, event.window === f.window, !f.bounds.contains(f.convert(event.locationInWindow, from: nil)) {
+                self?.commitRename()
+            }
+            return event
+        }
+        DispatchQueue.main.async { [weak f] in
+            guard let f, let w = f.window else { return }
             w.makeKey()
             w.makeFirstResponder(f)
             f.currentEditor()?.selectAll(nil)
         }
     }
 
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil { endRename() }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
     private func endRename() {
         guard let f = renameField else { return }
+        if let renameMonitor { NSEvent.removeMonitor(renameMonitor) }
+        renameMonitor = nil
         renameField = nil
         f.delegate = nil
         if let w = window, let editor = f.currentEditor(), w.firstResponder === editor { w.makeFirstResponder(nil) }
