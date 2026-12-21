@@ -452,6 +452,7 @@ function updateLabel(u) {
 function updateHint(u) {
   if (!u) return '';
   if (u.state === 'dev') return 'Updates only run in the installed app.';
+  if (u.state === 'off') return `Cra ${u.version}. This build doesn't update itself.`;
   if (u.portable) return `Portable ${u.version}: it can't update itself. Install Cra-Setup.exe to get updates.`;
   if (u.state === 'current') return `Cra ${u.version} is up to date. Checks every 4 hours.`;
   if (u.state === 'error') return `Couldn't check: ${u.message || 'unknown error'}`;

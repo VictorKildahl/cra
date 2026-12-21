@@ -10,7 +10,8 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test test/*.test.js",
-    "dist": "electron-builder --win portable nsis --x64"
+    "dist": "electron-builder --win portable nsis --x64",
+    "dist:test": "electron-builder --win nsis --x64 --config installer/test-build.js"
   },
   "devDependencies": {
     "electron": "45.8.2",
@@ -42,19 +43,20 @@
     },
     "nsis": {
       "artifactName": "Cra-${version}-Setup.exe",
-      "oneClick": true,
+      "oneClick": false,
       "perMachine": false,
-      "createDesktopShortcut": true
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Cra",
+      "uninstallDisplayName": "Cra",
+      "installerSidebar": "assets/installer-side.bmp",
+      "uninstallerSidebar": "assets/installer-side.bmp",
+      "include": "installer/installer.nsh",
+      "installerLanguages": [
+        "en_US"
+      ]
     },
-    "protocols": [
-      {
-        "name": "Web page",
-        "schemes": [
-          "http",
-          "https"
-        ]
-      }
-    ],
     "publish": [
       {
         "provider": "generic",
@@ -70,8 +72,20 @@
           "anudeep.txt",
           "NOTICE.txt"
         ]
+      },
+      {
+        "from": "../LICENSE",
+        "to": "LICENSE.cra.txt"
       }
-    ]
+    ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    }
   },
   "dependencies": {
     "@ghostery/adblocker": "2.20.3",

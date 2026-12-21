@@ -698,7 +698,11 @@ class CraWindow {
       case 'settings': return this.send('panel', 'settings');
       case 'importArc': return this.importArc(a[0]);
       case 'loadExtension': return this.loadExtension();
-      case 'defaultBrowser': return shell.openExternal('ms-settings:defaultapps');
+      // Windows 11 opens on Cra itself, which the installer registered (installer/installer.nsh).
+      case 'defaultBrowser': {
+        const forMe = process.execPath.toLowerCase().startsWith(String(process.env.LOCALAPPDATA).toLowerCase());
+        return shell.openExternal(`ms-settings:defaultapps?${forMe ? 'registeredAppUser' : 'registeredAppMachine'}=Cra`);
+      }
       case 'setSetting': this.state.settings[a[0]] = a[1]; this.changed(); if (a[0] === 'adBlock') adblock.update(); return;
       case 'toggleAdPause': return this.toggleAdPause(wc);
       case 'updateBlockLists': return adblock.update(true);

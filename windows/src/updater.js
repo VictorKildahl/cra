@@ -4,6 +4,8 @@
 // The portable exe can't replace itself, so it only says a new version exists.
 
 const { app } = require('electron');
+const fs = require('fs');
+const path = require('path');
 
 let notify = () => {};
 let updater = null;
@@ -16,6 +18,8 @@ function setStatus(s) { lastStatus = s; notify(s); }
 function startUpdater(onStatus) {
   notify = onStatus;
   if (!app.isPackaged || process.platform !== 'win32') { setStatus({ state: 'dev' }); return; }
+  // A build made without a feed (npm run dist:test) stays as it is.
+  if (!fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))) { setStatus({ state: 'off' }); return; }
   try { ({ autoUpdater: updater } = require('electron-updater')); } catch (e) { setStatus({ state: 'error', message: e.message }); return; }
   updater.autoDownload = !isPortable();
   updater.autoInstallOnAppQuit = true;
@@ -31,7 +35,7 @@ function startUpdater(onStatus) {
 }
 
 function check() { if (updater) updater.checkForUpdates().catch(() => {}); }
-function installNow() { if (updater && lastStatus.state === 'ready') updater.quitAndInstall(false, true); }
+function installNow() { if (updater && lastStatus.state === 'ready') updater.quitAndInstall(true, true); } // silent: the wizard is for the first install
 function status() { return { ...lastStatus, portable: isPortable(), version: app.getVersion() }; }
 
 module.exports = { startUpdater, check, installNow, status };
