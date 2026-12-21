@@ -21,7 +21,6 @@ enum PolicyTests {
         extensionLaunchWithoutATab()
         devToolsToggle()
         sidebarWheel()
-        floatingDividerScroll()
         sidebarPenPan()
         sidebarShiftWheel()
         pageContextMenuFocus()
@@ -58,49 +57,6 @@ enum PolicyTests {
         expect(event(.pixel, x: 0, y: 5).sidebarWheelLines == nil, "vertical smoothing scrolls the list")
         expect(event(.pixel, x: 5, phase: .changed).sidebarWheelLines == nil, "the trackpad swipe owns its phases")
         expect(event(.pixel, x: 5, momentum: 1).sidebarWheelLines == nil, "momentum cannot start a wheel switch")
-    }
-
-
-    private final class DividerTestScrollView: NSScrollView {
-        var received: [NSEvent] = []
-        override func scrollWheel(with event: NSEvent) { received.append(event) }
-    }
-
-    @MainActor private static func floatingDividerScroll() {
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
-        let window = NSWindow(contentRect: root.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = root
-        defer { window.close() }
-        let sidebar = NSView(frame: NSRect(x: 0, y: 0, width: 180, height: 300))
-        root.addSubview(sidebar)
-        let list = DividerTestScrollView(frame: sidebar.bounds)
-        sidebar.addSubview(list)
-        let document = NSView(frame: list.bounds)
-        list.documentView = document
-        let divider = NSView(frame: NSRect(x: 0, y: 90, width: 180, height: 20))
-        let line = NSView(frame: NSRect(x: 0, y: 9, width: 180, height: 2))
-        document.addSubview(divider)
-        divider.addSubview(line)
-        let point = line.convert(NSPoint(x: 70, y: 1), to: nil)
-        func wheel(_ phase: NSEvent.Phase, dx: Int32 = 0, dy: Int32 = 0, momentum: Int64 = 0) -> NSEvent {
-            let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0)!
-            cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
-            cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
-            cg.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
-            return NSEvent(cgEvent: cg)!
-        }
-        var route = FloatingDividerScroll()
-        route.begin(at: point, in: window, sidebar: sidebar, floating: true, isDivider: { $0 === divider })
-        let vertical = [wheel(.began), wheel(.changed, dy: -12), wheel(.ended), wheel([], dy: -6, momentum: 1)]
-        for event in vertical { expect(route.deliver(event, in: window) == nil, "the vertical phases go directly to the tab list") }
-        expect(list.received.count == vertical.count, "the sidebar gets begin, vertical movement, lift and momentum")
-        let horizontal = wheel(.changed, dx: 4)
-        expect(route.deliver(horizontal, in: window) == nil, "a sideways sample does not fall through to the page")
-        route.begin(at: NSPoint(x: 280, y: 100), in: window, sidebar: sidebar, floating: true, isDivider: { $0 === divider })
-        expect(route.deliver(horizontal, in: window) === horizontal, "a new gesture over the page keeps its own input")
-        route.begin(at: point, in: window, sidebar: sidebar, floating: false, isDivider: { $0 === divider })
-        expect(route.deliver(horizontal, in: window) === horizontal, "the docked sidebar keeps normal window dispatch")
     }
 
     // promise: #1083

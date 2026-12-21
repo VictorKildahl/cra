@@ -31,7 +31,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var middleClickMonitor: Any?
     enum SwipeAxis { case undecided, horizontal, vertical }
     var swipeAxis = SwipeAxis.vertical
-    var floatingDividerScroll = FloatingDividerScroll()
     /// A space or Library swipe is under the fingers: begun, its release not yet seen.
     var swipeTracking = false { didSet { sidebarUI.spaceSwipeTracking = swipeTracking } }
     var swipeX: CGFloat = 0

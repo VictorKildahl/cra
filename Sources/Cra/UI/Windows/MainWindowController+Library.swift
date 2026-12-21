@@ -444,10 +444,6 @@ extension MainWindowController {
                 if self.swipeTracking { self.endSpaceSwipe() }
                 if self.creationSwiping { self.endCreationSwipe() }
                 self.swipeAxis = .vertical
-                self.floatingDividerScroll.begin(at: event.locationInWindow, in: event.window,
-                                                 sidebar: self.shell.sidebarHost,
-                                                 floating: FloatingSidebarController.inWindow && self.floatingSidebar?.isShown == true,
-                                                 isDivider: { $0 is DividerRowView })
             }
             // A mouse wheel only ever scrolls.
             if !event.hasPreciseScrollingDeltas { self.listScrolled(event) }
@@ -455,7 +451,7 @@ extension MainWindowController {
             if !event.momentumPhase.isEmpty {
                 if self.swipeAxis == .horizontal { return nil }
                 if self.isOverSidebar(event) { self.listScrolled(event) }
-                return self.floatingDividerScroll.deliver(event, in: event.window)
+                return event
             }
             // Sideways wheels and Shift + wheel page over the sidebar (#93, #925), including
             // the phase-less pixel events sent by smoothing software (#746), unless Swipe between spaces is off (#1003).
@@ -481,23 +477,23 @@ extension MainWindowController {
                 if overSidebar { self.hideListKnobs(at: event.timestamp) }
                 self.swipeX = 0
                 self.swipeY = 0
-                return self.floatingDividerScroll.deliver(event, in: event.window)
+                return event
             case .changed:
                 switch self.swipeAxis {
                 case .vertical:
                     if self.isOverSidebar(event) { self.listScrolled(event) }
-                    return self.floatingDividerScroll.deliver(event, in: event.window)
+                    return event
                 case .undecided:
                     self.swipeX += event.scrollingDeltaX
                     self.swipeY += event.scrollingDeltaY
-                    guard max(abs(self.swipeX), abs(self.swipeY)) > 6 else { return self.floatingDividerScroll.deliver(event, in: event.window) }
+                    guard max(abs(self.swipeX), abs(self.swipeY)) > 6 else { return event }
                     // One space still swipes, in a floating sidebar too.
                     guard abs(self.swipeX) > abs(self.swipeY) * 1.2, self.swipePages != .none,
                           // At the Spaces page's end a swipe back along the cards scrolls them.
                           !(self.sidebarUI.libraryPage == .spaces && self.swipeX > 0) else {
                         self.swipeAxis = .vertical
                         self.listScrolled(event)
-                        return self.floatingDividerScroll.deliver(event, in: event.window)
+                        return event
                     }
                     // On Arc's Create a Space page a swipe back takes the page out under the fingers,
                     // and no swipe pages the spaces under it.
@@ -522,13 +518,12 @@ extension MainWindowController {
                 }
             case .ended, .cancelled:
                 if self.swipeAxis != .vertical { self.showListKnobs(after: ListKnobGate.shownAfterScroll) }
-                guard self.swipeAxis == .horizontal else { return self.floatingDividerScroll.deliver(event, in: event.window) }
+                guard self.swipeAxis == .horizontal else { return event }
                 self.swipeLiftTime = event.timestamp
                 if self.creationSwiping { self.endCreationSwipe() } else { self.endSpaceSwipe() }
-                _ = self.floatingDividerScroll.deliver(event, in: event.window)
                 return nil
             default:
-                return self.floatingDividerScroll.deliver(event, in: event.window)
+                return event
             }
         }
     }
@@ -1105,9 +1100,12 @@ extension MainWindowController {
     func pointerOverSidebar() -> Bool {
         let host = shell.sidebarHost
         guard (shell.sidebarVisible || shell.floatingSidebar), !isStandalone, let window = host.window else { return false }
-        let point = window.convertPoint(fromScreen: NSEvent.mouseLocation)
+        let resting = floatingSidebar?.debugRestingPointer
+        let location = resting ?? NSEvent.mouseLocation
+        let point = window.convertPoint(fromScreen: location)
         guard host.bounds.contains(host.convert(point, from: nil)) else { return false }
-        return NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber
+        // A scenario rests its own pointer over Cra even when this copy is behind other apps.
+        return resting != nil || NSWindow.windowNumber(at: location, belowWindowWithWindowNumber: 0) == window.windowNumber
     }
 
     /// Shift + wheel, or a sideways wheel, over the sidebar: past a flick the next or previous

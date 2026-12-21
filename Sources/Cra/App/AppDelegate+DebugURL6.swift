@@ -147,6 +147,16 @@ extension AppDelegate {
             CraLog.note("floating sidebar rest pointer: \(main.floatingSidebar == nil ? "no controller" : "resting")")
             return true
         }
+        // A background scenario rests its pointer on the floating sidebar, without moving the real mouse.
+        if dict["floatingSidebar"] == "restPointerSidebar" {
+            let host = main.shell.sidebarHost
+            if let sidebar = main.floatingSidebar, let window = host.window {
+                let center = CGPoint(x: host.bounds.midX, y: host.bounds.midY)
+                sidebar.debugRestingPointer = window.convertPoint(toScreen: host.convert(center, to: nil))
+                CraLog.note("floating sidebar rest pointer: over the sidebar")
+            }
+            return true
+        }
         // restPointerPage (#1094): the pointer rests over the page's right side, far from the sidebar, whatever the
         // Mac's mouse does from here on.
         if dict["floatingSidebar"] == "restPointerPage", let w = main.window {
