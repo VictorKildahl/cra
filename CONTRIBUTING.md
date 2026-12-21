@@ -135,6 +135,10 @@ are a good place to start.
 A Boost for the gallery on crabrowser.app/boosts needs no Swift: one `boost.json` in
 [boosts/](boosts/README.md), which says what a gallery Boost may do and how to send one.
 
+The website, crabrowser.app, is open too: [crabrowser/cra-website](https://github.com/crabrowser/cra-website)
+takes fixes to help pages, copy and layout under the same rules (`/take`, the CLA, CI before merging). Its
+[CONTRIBUTING.md](https://github.com/crabrowser/cra-website/blob/main/CONTRIBUTING.md) has the details.
+
 ## Chromium
 
 The engine is Chrome's own framework, built from a Chrome stable tag with Cra's layer
