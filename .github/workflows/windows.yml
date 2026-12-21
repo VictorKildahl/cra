@@ -1,0 +1,54 @@
+name: Windows
+
+# The Windows app (windows/) on its own: its tests, then its installer. The Mac jobs are in ci.yml.
+on:
+  push:
+    branches: [main]
+    paths: ['windows/**', 'resources/blocklist/**', '.github/workflows/windows.yml']
+  pull_request:
+    paths: ['windows/**', 'resources/blocklist/**', '.github/workflows/windows.yml']
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows app
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          # The app, and the block lists it ships. The rest of the repository is the Mac app.
+          sparse-checkout: |
+            windows
+            resources/blocklist
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: windows/package-lock.json
+      - run: npm ci
+      # Electron comes down at its first use: once here, not from every test file at the same time.
+      - run: npx install-electron --no
+      - name: Tests
+        run: npm test
+      - name: Tests in the real app
+        run: npm run test:app
+      # Never signed or published here: this proves the installer still builds, and gives reviewers one to try.
+      - name: Installer
+        run: npm run dist:test
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Cra-Windows-test
+          path: windows/dist/*-Setup.exe
+          if-no-files-found: error
+          retention-days: 7

@@ -10,12 +10,14 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test test/*.test.js",
+    "test:app": "node --test test/app/*.app.js",
     "dist": "electron-builder --win portable nsis --x64",
     "dist:test": "electron-builder --win nsis --x64 --config installer/test-build.js"
   },
   "devDependencies": {
     "electron": "45.8.2",
-    "electron-builder": "26.18.0"
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.66.1"
   },
   "build": {
     "appId": "app.crabrowser.cra.windows",
