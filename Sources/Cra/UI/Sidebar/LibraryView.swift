@@ -813,10 +813,8 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
     private func configure(_ cell: BoostRowCell, for boost: Boost) {
         cell.show(boost, icon: boostIcon(boost), ink: colors.isDark ? .white : .black,
                   hoverFill: colors.hoverFill, tint: switchTint, knob: switchKnob)
-        cell.open = { [store, actions] in
-            _ = store.createTab(url: "https://\(boost.host)/", select: true)
-            actions.closeLibrary()
-        }
+        // Arc: the site in a Peek over the Library, which stays, and the Boost's editor beside the card.
+        cell.open = { [actions] in actions.openBoost(boost) }
     }
 
     private func refresh() {

@@ -10,7 +10,7 @@ extension AppDelegate {
     func debugURL2(_ u: URL, _ dict: [String: String]) -> Bool {
         // boostPick=1|0|copyThis|copyRelated|zapRelated: the code panel's eyedropper on (the
         // menu answered with that action) or off.
-        if let p = dict["boostPick"] { main.debugPick(p); return true }
+        if let p = dict["boostPick"] { (BoostEditorController.shared.tools ?? main.boostTools).debugPick(p); return true }
         // boostType=<text>: the Code panel's editor clicked and typed into (#478).
         if let t = dict["boostType"] { BoostEditorController.shared.debugType(t); return true }
         // boostAdvanced=1|0 (dark=1: in Dark Mode): the editor's Advanced color controls popover (#478).

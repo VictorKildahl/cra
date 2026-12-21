@@ -830,17 +830,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// The space the Site Control Center was opened in.
     var siteControlCenterSpaceID: UUID?
 
-    var zapTimer: Timer?
-
-    weak var zapBrowser: CraBrowser?
-
+    /// The card with Zap's shelf under it.
     weak var zapCard: PaneCardView?
 
-    var pickTimer: Timer?
-
-    weak var pickBrowser: CraBrowser?
-
-    var pickAnswer: BoostPicker.Action?
+    /// The Boost editor's Zap and picker on this window's tab.
+    lazy var boostTools = makeBoostTools()
 
     // MARK: Wiring
 
@@ -952,6 +946,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         sidebarActions.showLibrary = { [weak self] page in self?.showLibrary(page) }
         sidebarActions.closeLibrary = { [weak self] in self?.leaveLibrary() }
+        sidebarActions.openBoost = { [weak self] boost in self?.openBoostInPeek(boost) }
         sidebarActions.shareCra = { [weak self] in self?.showShareCra() }
         // Library ▸ Archived Tabs' Restore (the row and its menu): Arc 1.176 leaves the Library up, and its toast says
         // where the tab went and shows it when clicked.

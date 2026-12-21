@@ -1434,7 +1434,8 @@ extension AppDelegate {
         // zapHover=<cell>|-1, zapUnzap=<cell>, zapPress=this|related|cancel: the Zap shelf and
         // its popover without the pointer; each logs "zap shelf: cells=… hint=…".
         if dict["zapHover"] != nil || dict["zapUnzap"] != nil || dict["zapPress"] != nil {
-            main.debugZapShelf(hover: dict["zapHover"].flatMap(Int.init), unzap: dict["zapUnzap"].flatMap(Int.init), press: dict["zapPress"])
+            // The editor's page: a tab's, or a Peek's (a Boost opened from Library ▸ Boosts).
+            (BoostEditorController.shared.tools ?? main.boostTools).debugZapShelf(hover: dict["zapHover"].flatMap(Int.init), unzap: dict["zapUnzap"].flatMap(Int.init), press: dict["zapPress"])
             return true
         }
         return false

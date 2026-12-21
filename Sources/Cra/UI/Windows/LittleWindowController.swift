@@ -342,6 +342,10 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// The page's DevTools, docked in the page area as the browser window docks them in a pane
     /// (#348). ⌥⌘I opens and closes them (DevToolsToggle).
     var devTools = DevToolsToggle()
+    /// The Boost editor's Zap and picker on this window's page (a Boost opened from Library ▸ Boosts).
+    lazy var boostTools = makeBoostTools()
+    /// A Peek opened from the Library (a Boost): Arc gives its card only ✕ and ⤢, no Add To Split.
+    var fromLibrary = false
     /// What the frontend is asked once it is up, and when it takes the keys (CraCore DevToolsFrontendCalls).
     var devToolsCalls = DevToolsFrontendCalls()
     /// Chromium's window for the DevTools frontend, while they are open.
@@ -676,7 +680,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         guard let w = browser?.hostWindow, w.hangs(on: window) else { return }
         // The window's bottom corners are the page's only where it reaches them: beside DevTools
         // its edge is straight.
-        place(w, at: page, corners: AreaCorners.shared(by: page, with: area).intersection(.bottom))
+        // Nor above Zap's shelf, which has the window's corners.
+        place(w, at: page, corners: shell.bottomBarHeight > 0 ? [] : AreaCorners.shared(by: page, with: area).intersection(.bottom))
     }
 
     private func place(_ w: NSWindow, at onScreen: NSRect, corners: AreaCorners) {
@@ -846,6 +851,36 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     func refreshElementHiding() { if let browser { pageStyle.applyElementHiding(to: browser, settings: pageStyleSettings) } }
     func refreshKeptLight() { if let browser { pageStyle.applyKeptLight(to: browser, settings: pageStyleSettings) } }
     func reapplyBoost(host: String) { if let browser { pageStyle.reapplyBoost(to: browser, host: host) } }
+
+    // MARK: Boosts
+
+    /// Arc's Library ▸ Boosts: a click on a Boost opens its site in a Peek over the Library, the Boost's editor 37 pt right
+    /// of the card. The editor hangs from the browser window, which the card may be drawn in, and goes with the Peek.
+    func openBoostEditor(_ id: UUID) {
+        guard let window, let boost = BoostStore.shared.boost(id) else { return }
+        guard let parent = peekParent, let pw = parent.window else {
+            return BoostEditorController.shared.open(boost, over: window, owner: window, tools: boostTools)
+        }
+        BoostEditorController.shared.open(boost, over: pw, beside: parent.peekFrame(), owner: window, tools: boostTools)
+    }
+
+    /// The editor's Zap and picker on this window's page, the Zap shelf under it.
+    func makeBoostTools() -> BoostPageTools {
+        BoostPageTools(
+            page: { [weak self] in self?.browser },
+            shelf: { [weak self] model in
+                guard let self else { return false }
+                self.shell.bottomBar = nil
+                guard let model else { return false }
+                let space = self.store.space(self.state.targetSpaceID) ?? self.store.focusedSpace
+                let strip = self.state.themeColor.isEmpty ? nil : self.state.themeColor
+                self.shell.bottomBar = ZapShelfHostingView(rootView: ZapShelfView(model: model, colors: .current(theme: space.theme, toolbarHex: strip)))
+                return true
+            },
+            toggleDevTools: { [weak self] in self?.runDevTools(.toggle) },
+            devToolsOpen: { [weak self] in self?.devTools.state == .open },
+            shelfMetrics: { [weak self] in (self?.shell.bottomBarHeight ?? 0, self?.shell.page.frame.height ?? 0) })
+    }
 
     /// The page's own background as the engine last reported it ("" while a new page has none), for the bar's sample.
     var pageBackground = ""

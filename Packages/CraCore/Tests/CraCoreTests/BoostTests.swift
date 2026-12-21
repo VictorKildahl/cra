@@ -11,6 +11,14 @@ struct BoostTests {
         #expect(b.colorsUntouched && b.stylesheet.isEmpty)
     }
 
+    /// Arc's Library ▸ Boosts: a Boost's row opens its site in a Peek with the editor beside it. Cra's own Boost has
+    /// no editor, so its row opens only the site.
+    @Test func aLibraryRowOpensTheSiteWithTheEditor() {
+        let b = Boost(host: "www.YouTube.com")
+        #expect(b.libraryOpen == Boost.LibraryOpen(url: "https://youtube.com/", editor: true))
+        #expect(BuiltInBoosts.webStore.libraryOpen == Boost.LibraryOpen(url: "https://chromewebstore.google.com/", editor: false))
+    }
+
     @Test func appliesToItsSiteAndSubdomains() {
         let b = Boost(host: "example.com")
         var off = Boost(host: "other.org"); off.enabled = false
