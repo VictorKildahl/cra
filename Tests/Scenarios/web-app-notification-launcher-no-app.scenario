@@ -1,0 +1,25 @@
+# promise: #2334
+# Chrome posts an installed site's notification through the site's launcher (#2071), which it runs in the background with
+# no window and no Dock icon. That is no open app: Cra counting it would, once quit, wait for it unseen.
+home
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${ORIGIN}/webapp/index.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?installApp=
+expect-log installed apps: Fixture App \(Default, launcher in Cra Apps\)
+cra://open?url=${ORIGIN}/webapp/second.html
+expect-log GET /webapp/second\.html HTTP
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"Notification.requestPermission().then(r=>'permission:'+r)","awaitPromise":true,"userGesture":true}
+expect-log permission card: http://127\.0\.0\.1:[0-9]+/? wants to show notifications$
+cra://debug?permissionCard=Allow
+expect-log "value":"permission:granted"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Notification('Fixture App',{body:'From the installed site'}),'posted'"}
+expect-log "value":"posted"
+expect-log app launchers: .*\.app\..* runs in the background, no app open
+wait 2
+cra://debug?appsAlone=notified
+expect-log apps alone notified: launchers=0 staying=0 away=0 heldBack=0 dock=regular browser shown=1 of 1
+reject-log app launchers: an app opened

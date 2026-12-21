@@ -1,0 +1,22 @@
+# promise: #2334
+# A site's app opened on its own, with Cra quit, starts Cra with no Dock icon and no browser window. When the app's
+# window closes nothing of Cra is left to see, so Cra quits by itself instead of running on hidden.
+requires screen
+home
+budget perfcpu=0.2   # the relaunched Cra's recorder, as in web-app-launch-no-browser-window
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${ORIGIN}/webapp/index.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?installApp=
+expect-log installed apps: Fixture App \(Default, launcher in Cra Apps\)
+relaunch cra://debug?relaunch=webApp
+expect-log launch: a web app's launcher started Cra, browser windows wait until Cra is opened
+cra://debug?openApp=Fixture%20App
+expect-log app launchers: an app opened, 1 running
+wait 3
+cra://debug?appsAlone=app
+expect-log apps alone app: launchers=1 staying=0 away=0 heldBack=1 dock=accessory browser shown=0 of 1
+cra://debug?clickInApp=%23close
+expect-log app launchers: an app closed, 0 running
+expect-exit apps: the last app closed, Cra was running only for the apps and quits
