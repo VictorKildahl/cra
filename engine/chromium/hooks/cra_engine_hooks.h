@@ -34,6 +34,12 @@ struct NativeWebKeyboardEvent;
 namespace download {
 class DownloadItem;
 }
+namespace extensions {
+class Extension;
+}
+namespace tab_groups {
+class TabGroupId;
+}
 class GURL;
 namespace url {
 class Origin;
@@ -209,6 +215,12 @@ inline ExtensionStorageContextHook g_extension_storage_context = nullptr;
 using ExtensionStoragePeersHook = std::vector<content::BrowserContext*> (*)(content::BrowserContext* context,
                                                                            const std::string& extension_id);
 inline ExtensionStoragePeersHook g_extension_storage_peers = nullptr;
+
+// An extension's chrome.tabs.group made a new tab group, once it is made: Cra's app names the extension that made a
+// group. Chrome keeps no extension with a group: its TabGroupVisualData holds the title, the colour and the closed
+// state (patches/cra-extension-tab-group-maker.patch).
+using ExtensionMadeTabGroupHook = void (*)(const extensions::Extension* extension, const tab_groups::TabGroupId& group);
+inline ExtensionMadeTabGroupHook g_extension_made_tab_group = nullptr;
 
 // Adaptive Dark Mode (Safari 27.3 design): whether a page of Cra's is darkened at paint time by
 // Blink's DarkModeFilter (patches/cra-adaptive-dark-mode.patch). Null until Cra configures it;
