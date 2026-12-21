@@ -22,6 +22,11 @@ final class SidebarView: NSView {
     var siteControlsButtonFrameOnScreen: NSRect? { topBar.siteControlsButtonFrameOnScreen }
     /// The URL field Arc's address panel hangs from (#663).
     var addressFrameOnScreen: NSRect? { topBar.addressFrameOnScreen }
+    /// The URL field's compass (SafariEngineNotice, screen rect), nil while the field or the compass isn't shown.
+    var engineCompassFrameOnScreen: NSRect? { topBar.engineCompassFrameOnScreen }
+    func lightEngineCompass(_ lit: Bool, landed: Bool) { topBar.lightEngineCompass(lit, landed: landed) }
+    var debugEngineCompass: String? { topBar.debugEngineCompass }
+    func debugPressEngineCompass() -> Bool { topBar.debugPressEngineCompass() }
     /// The URL field's "Translation Available" (screen rect), nil while it isn't shown (#310).
     var translateFrameOnScreen: NSRect? { topBar.translateFrameOnScreen }
     /// Where Arc's translate popover hangs from the sidebar (#942): under the whole URL field, its body
@@ -910,6 +915,15 @@ final class SidebarTopBarView: NSView {
         return window.convertToScreen(pill.convert(pill.bounds, to: nil))
     }
 
+    var engineCompassFrameOnScreen: NSRect? { pill.isHiddenOrHasHiddenAncestor ? nil : pill.compassFrameOnScreen }
+    func lightEngineCompass(_ lit: Bool, landed: Bool) { pill.lightCompass(lit, landed: landed) }
+    var debugEngineCompass: String? { engineCompassFrameOnScreen == nil ? nil : pill.debugCompass }
+    func debugPressEngineCompass() -> Bool {
+        guard engineCompassFrameOnScreen != nil else { return false }
+        pill.pressCompass()
+        return true
+    }
+
     /// Where the URL field's sliders button is or appears on hover (screen rect): its last
     /// accessory, 28 pt ending 5 pt in. nil while the field isn't shown (the toolbar has it).
     var siteControlsButtonFrameOnScreen: NSRect? {
@@ -1550,6 +1564,11 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     private let glass = SidebarFieldGlass()
     /// Arc's red crossed-out lock in the magnifier's place: an http page off this Mac (#1737).
     private let lock = NSImageView()
+    /// Cra's compass in the magnifier's place, on a page Safari's engine plays (SafariEngineNotice): its tooltip says
+    /// so and a click opens the Safari part of the Site Control Center. The service it marks, nil without one.
+    private let compass = SidebarGlyphButton(symbol: "safari", size: 24, height: 24, iconSize: 13, weight: .semibold, help: "",
+                                             colors: SidebarColors(), hoverFade: .button) {}
+    private var engine: String?
     private var textLeading = CGFloat(SidebarAddressField.addressLeading)
     private let tip: ArcTooltipAnchorView
     private var accessories: [(item: ToolbarComposition.Item, view: NSView)] = []
@@ -1591,6 +1610,20 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     var onCommit: (String) -> Void = { _ in }
     /// Scenarios (cra://debug?hover=SidebarURLPill): the pill as the pointer leaves it hovered (#293).
     func debugHover(_ on: Bool = true) { hovering = on }
+
+    /// The compass on the screen, nil without one: what the Safari engine notice hangs from and the Safari part opens under.
+    var compassFrameOnScreen: NSRect? {
+        guard engine != nil, !compass.isHidden, let window else { return nil }
+        return window.convertToScreen(compass.convert(compass.bounds, to: nil))
+    }
+    func pressCompass() { actions?.showSafariEngine(nil, compassFrameOnScreen) }
+    /// Lit while the Safari engine notice hangs from the compass; `landed`: the notice folded into it.
+    func lightCompass(_ lit: Bool, landed: Bool) {
+        compass.highlighted = lit && engine != nil
+        if landed, engine != nil { compass.bumpAsTheNoticeLands() }
+    }
+    /// cra://debug?engineCompass: "<service>, tip '<words>'", nil without a compass.
+    var debugCompass: String? { engine.map { "\($0), tip '\(compass.debugTip)'" } }
 
     /// Arc's menu on the sidebar's URL field (#942): Copy URL, Share, Capture…, Capture Full Page, then Show as Toolbar.
     /// (Arc's last row, Enable Shared Quotes, is a feature Cra doesn't have.)
@@ -1644,10 +1677,14 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         lock.contentTintColor = NSColor(DeveloperBarAddress.insecureRed)
         lock.setAccessibilityLabel("Not Secure")
         addSubview(lock)
+        compass.isHidden = true
+        compass.action = { [weak self] in self?.pressCompass() }
         translateLine.isHidden = true
         tip.followsCursor = true
         tip.autoresizingMask = [.width, .height]
         addSubview(tip)
+        // Over the address's tooltip, so the compass's own tooltip and click are its.
+        addSubview(compass)
         addSubview(translateLine)
         accessoryStrip.wantsLayer = true
         accessoryStrip.layer?.opacity = 0
@@ -1700,7 +1737,8 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         self.colors = colors
         self.hasTab = hasTab
         tip.text = url
-        let reads = SidebarAddressField.reads(address: text, hasPage: hasTab, searching: searching, url: url)
+        let engine = SafariEngineNotice.showsCompass(service: protectedMedia, webEngine: PageEngines.defaultEngine) ? protectedMedia : nil
+        let reads = SidebarAddressField.reads(address: text, hasPage: hasTab, searching: searching, url: url, safariEngine: engine != nil)
         // Arc slides the text across when the magnifier comes or goes (#1492); only a field on screen does.
         let wasGlass = !glass.isHidden
         let slide = window == nil || isHiddenOrHasHiddenAncestor || field != nil ? nil
@@ -1714,6 +1752,15 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         CATransaction.setDisableActions(true)
         glass.isHidden = !reads.showsGlass
         lock.isHidden = !reads.showsInsecureLock
+        self.engine = reads.showsSafariEngine ? engine : nil
+        compass.isHidden = self.engine == nil
+        if let engine = self.engine {
+            compass.colors = colors
+            compass.setSymbol("safari", iconSize: 13, weight: .semibold, help: SafariEngineNotice.text(service: engine))
+            compass.exposeAsButton(SafariEngineNotice.text(service: engine))
+        } else {
+            compass.highlighted = false
+        }
         effectiveAppearance.performAsCurrentDrawingAppearance { glass.strokeColor = colors.textTertiary.cgColor }
         CATransaction.commit()
         let tone = SidebarTones.addressPlaceholder(dark: colors.isDark)
@@ -2010,6 +2057,8 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         let ls = lock.image?.size ?? .zero
         lock.frame = backingAlignedRect(NSRect(x: centre - ls.width / 2, y: label.frame.midY - ls.height / 2, width: ls.width, height: ls.height),
                                         options: .alignAllEdgesNearest)
+        // The compass's middle there too, in a 24 pt box as the field's other buttons have.
+        compass.frame = backingAlignedRect(NSRect(x: centre - 12, y: label.frame.midY - 12, width: 24, height: 24), options: .alignAllEdgesNearest)
         refreshFade(room: max(0, right - x))
         tip.frame = NSRect(x: 0, y: 0, width: right, height: h)
         field?.frame = label.frame
