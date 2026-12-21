@@ -12,12 +12,25 @@ final class MCPTransfers {
     private var closed = false
     private var downloads: [UUID: Download] = [:]
     private weak var browser: CraBrowser?
-    init(_ browser: CraBrowser) { self.browser = browser }
+    private var ownedDownloadBrowser: CraBrowser?
+    private var downloadBrowser: CraBrowser? { ownedDownloadBrowser ?? browser }
+    var hasDownloadBrowser: Bool { downloadBrowser?.isAgent == true && downloadBrowser?.isClosed == false }
+    init(_ browser: CraBrowser, downloadBrowser: CraBrowser? = nil) {
+        self.browser = browser
+        self.ownedDownloadBrowser = downloadBrowser
+    }
+
+    func attachDownloadBrowser(_ helper: CraBrowser) {
+        if let previous = ownedDownloadBrowser, previous !== helper { previous.close() }
+        ownedDownloadBrowser = helper
+    }
 
     func close() {
         closed = true
-        browser?.cancelAgentDownload()
+        downloadBrowser?.cancelAgentDownload()
         for download in downloads.values { download.cancel(); download.timeout?.cancel(); download.timeout = nil }
+        ownedDownloadBrowser?.close()
+        ownedDownloadBrowser = nil
         for folder in uploads.keys { try? FileManager.default.removeItem(at: folder) }
         uploads.removeAll(); uploadBytes = 0
     }
@@ -94,19 +107,19 @@ final class MCPTransfers {
     }
 
     func run(_ name: String, arguments: [String: Any]) throws -> [String: Any] {
-        guard let browser, browser.isAgent else { throw failure("Download tools require a windowless tab opened by this connection.", code: .tabUnavailable) }
+        guard let downloadBrowser, downloadBrowser.isAgent else { throw failure("Download tools require a windowless tab opened by this connection.", code: .tabUnavailable) }
         if name == "page_download" {
             guard downloads.count < 8, !downloads.values.contains(where: { $0.state == "in_progress" }) else {
                 throw failure("One download at a time and eight downloads per agent tab are supported.")
             }
-            guard browser.agentDownloadReady else { throw failure("Previous download cancellation is still settling. Poll download_status or close this agent tab and open another. A 60-second timeout closes a stalled tab.") }
+            guard downloadBrowser.agentDownloadReady else { throw failure("Previous download cancellation is still settling. Poll download_status or close this agent tab and open another. A 60-second timeout closes a stalled tab.") }
             guard let text = arguments["url"] as? String, MCPProtocol.navigable(text),
                   var components = URLComponents(string: text) else { throw failure("Download requires an HTTP(S) URL.", code: .invalidArgument) }
             components.fragment = nil
             guard let url = components.url?.absoluteString else { throw failure("Invalid download URL.", code: .invalidArgument) }
-            let download = Download(folder: try Self.directory(kind: "download"), browser: browser)
+            let download = Download(folder: try Self.directory(kind: "download"), browser: downloadBrowser)
             downloads[download.id] = download
-            guard browser.startAgentDownload(url, path: download.file.path, update: { [weak download] info in
+            guard downloadBrowser.startAgentDownload(url, path: download.file.path, update: { [weak download] info in
                 download?.update(info)
             }) else { downloads.removeValue(forKey: download.id); download.cancel(); throw failure("Download could not start.") }
             download.startTimeout()
