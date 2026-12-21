@@ -51,4 +51,4 @@ expect-log theme editor controls clicked: on slider=[0-9.]+ dial=0\.80
 cra://debug?themeEditor=remove:1
 wait 0.5
 cra://debug?themeEditor=texture:next
-expect-log theme editor texture: sand controls=off
+expect-log theme editor texture: grain controls=off
