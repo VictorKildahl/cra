@@ -12,7 +12,7 @@ import Testing
     /// On for new settings, for ones saved before the key existed, and for ones that saved it off while it was off by
     /// default (no mark), which turn it on once. A file saved after that keeps what it says, so "Quit, and don't ask
     /// again" stays off, and settings from another Mac never undo this Mac's mark.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1999"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1999"))
     func theSettingIsOnByDefault() throws {
         #expect(AppSettings().warnBeforeQuitting && AppSettings().warnBeforeQuittingDefaultMigrated)
         #expect(try load("{}").warnBeforeQuitting)
@@ -33,7 +33,7 @@ import Testing
     /// "Quit Cra?" guards the quit pressed by mistake, ⌘Q or Cra ▸ Quit. A quit Apple Event (logout, restart, the Dock's
     /// Quit, a script, a newer copy replacing this one) and the menu bar item's Quit go through without it; a running
     /// download still asks on every one of them but a restart.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1999"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1999"))
     func onlyCommandQAsks() {
         #expect(QuitPrompt.on(source: .appMenu, downloadsRunning: false, warnBeforeQuitting: true) == .confirmQuit)
         #expect(QuitPrompt.on(source: .appleEvent, downloadsRunning: false, warnBeforeQuitting: true) == .none)
@@ -44,5 +44,19 @@ import Testing
             #expect(QuitPrompt.on(source: source, downloadsRunning: true, warnBeforeQuitting: true) == .downloadsInProgress)
         }
         #expect(QuitPrompt.on(source: .appMenu, downloadsRunning: false, warnBeforeQuitting: AppSettings().warnBeforeQuitting) == .confirmQuit)
+    }
+
+    /// As in Arc, ⌘Q again while "Quit Cra?" shows quits: the question takes it as Quit. Cra ignored it, the Quit menu
+    /// item being off while the question runs. ⇧⌘Q and ⌥⌘Q don't answer it, and "Downloads in progress" keeps waiting.
+    @Test func commandQAgainAnswersQuit() {
+        let command = KeyChord.Modifiers.command.rawValue
+        let any: (String) -> Bool = { _ in true }
+        let key = try! #require(QuitPrompt.confirmQuit.quitKey)
+        #expect(key.match(.init(characters: "q", keyCode: 12, modifiers: command), typable: any) != nil)
+        #expect(key.match(.init(characters: "q", keyCode: 12, modifiers: command | KeyChord.Modifiers.shift.rawValue), typable: any) == nil)
+        #expect(key.match(.init(characters: "q", keyCode: 12, modifiers: command | KeyChord.Modifiers.option.rawValue), typable: any) == nil)
+        #expect(key.match(.init(characters: "w", keyCode: 13, modifiers: command), typable: any) == nil)
+        #expect(QuitPrompt.downloadsInProgress.quitKey == nil)
+        #expect(QuitPrompt.none.quitKey == nil)
     }
 }

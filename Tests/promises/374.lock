@@ -1,6 +1,6 @@
 #374   Packages/CraCore/Tests/CraCoreTests/ModelFixtureTests.swift::keybindingsPrioritiesLoadAsRecorded  631e5efc84d8
 #374   Packages/CraCore/Tests/CraCoreTests/ShortcutPriorityTests.swift::arcsValuesNamesAndWording  c7e33aa2e20c
-#374   Packages/CraCore/Tests/CraCoreTests/ShortcutPriorityTests.swift::defaultsAreTodaysBehaviour  2aa619dc5553
+#374   Packages/CraCore/Tests/CraCoreTests/ShortcutPriorityTests.swift::defaultsAreTodaysBehaviour  4f5460cd4aa3
 #374   Packages/CraCore/Tests/CraCoreTests/ShortcutPriorityTests.swift::pickingAndUnpickingAPriority  deda0ebc668b
 #374   Packages/CraCore/Tests/CraCoreTests/ShortcutPriorityTests.swift::priorityRidesOnTheChords  b06d1069481d
 #374   Packages/CraCore/Tests/CraCoreTests/ShortcutPriorityTests.swift::useBothLateAnswerDropsTheOffer  aac663f3848f

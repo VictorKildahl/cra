@@ -5,7 +5,7 @@ struct EaselTextBoxTests {
     /// GitHub #580: a text longer than the 240 pt box was cut off ("…hover over" lost "over"), and
     /// Return or ⇧Return ended the typing instead of starting a line. The box widens with the text up
     /// to 560 pt, then wraps and grows down; Return and ⇧Return start a new line.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/580"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/580"))
     func longTextWidensThenWrapsAndReturnStartsALine() {
         let start = Easel.Rect(x: 100, y: 200, width: 240, height: 27)
         // A line of 400 pt fits on one line in a wider box.

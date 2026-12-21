@@ -1,0 +1,5 @@
+#2279  Packages/CraCore/Tests/CraCoreTests/SidebarCreationMenuLayoutTests.swift::theMenuStaysInsideTheWindow  dabb0a541171
+#2279  Packages/CraCore/Tests/CraCoreTests/SidebarCreationMenuLayoutTests.swift::theMenuStaysInsideTheWindowsRightEdge  4514d497c597
+#2279  Packages/CraCore/Tests/CraCoreTests/SidebarCreationMenuLayoutTests.swift::theScreenStillWins  cfc2a27f02b3
+#2279  Packages/CraCore/Tests/CraCoreTests/SidebarCreationMenuLayoutTests.swift::withRoomTheMenuHangsWhereArcHangsIt  9a3cbe013c74
+#2279  Tests/Scenarios/plus-menu-inside-window.scenario  23c0bf83ec8b

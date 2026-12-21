@@ -1,0 +1,41 @@
+# Move to ▸ on picked rows takes every pick to the space and keeps their order there, on Open folders on cards. Each
+# pick moved on its own, and each Today pick went to the top of the new Today, so they landed upside down; the order is
+# CraCore's (PickedTabsMenuTests.moveToKeepsThePicksInTheirOrder). Home: Pinned One, Pinned Two | the group Trip {Trip
+# Tab}, Today One, Today Two, Today Three. Work: Work Pinned | Work Today. The clicks go through the event queue as the
+# pointer's do (clickRow).
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "folderCards": true}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001", "A0000000-0000-0000-0000-000000000002"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-12-19T09:00:00Z"}, {"id": "A0000000-0000-0000-0000-000000000002", "title": "Work", "emoji": "\ud83d\udcbc", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000021", "pinnedContainerID": "C0000000-0000-0000-0000-000000000022", "todayContainerID": "C0000000-0000-0000-0000-000000000023", "createdAt": "2026-12-19T09:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-12-19T09:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": ["B0000000-0000-0000-0000-000000000001", "B0000000-0000-0000-0000-000000000002"], "isUnread": false, "createdAt": "2026-12-19T09:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": ["F0000000-0000-0000-0000-000000000001", "B0000000-0000-0000-0000-000000000101", "B0000000-0000-0000-0000-000000000102", "B0000000-0000-0000-0000-000000000103"], "isUnread": false, "createdAt": "2026-12-19T09:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "B0000000-0000-0000-0000-000000000001", "parentID": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-12-19T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=p1", "savedURL": "http://127.0.0.1/page.html?n=p1", "savedTitle": "Pinned One"}}}}, {"id": "B0000000-0000-0000-0000-000000000002", "parentID": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-12-19T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=p2", "savedURL": "http://127.0.0.1/page.html?n=p2", "savedTitle": "Pinned Two"}}}}, {"id": "F0000000-0000-0000-0000-000000000001", "parentID": "C0000000-0000-0000-0000-000000000013", "title": "Trip", "children": ["B0000000-0000-0000-0000-000000000011"], "isUnread": false, "createdAt": "2026-12-19T09:00:00Z", "data": {"folder": {}}}, {"id": "B0000000-0000-0000-0000-000000000011", "parentID": "F0000000-0000-0000-0000-000000000001", "children": [], "isUnread": false, "createdAt": "2026-12-19T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=g1", "savedURL": "http://127.0.0.1/page.html?n=g1", "savedTitle": "Trip Tab"}}}}, {"id": "B0000000-0000-0000-0000-000000000101", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-12-19T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=t1", "savedURL": "http://127.0.0.1/page.html?n=t1", "savedTitle": "Today One"}}}}, {"id": "B0000000-0000-0000-0000-000000000102", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-12-19T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=t2", "savedURL": "http://127.0.0.1/page.html?n=t2", "savedTitle": "Today Two"}}}}, {"id": "B0000000-0000-0000-0000-000000000103", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-12-19T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=t3", "savedURL": "http://127.0.0.1/page.html?n=t3", "savedTitle": "Today Three"}}}}, {"id": "C0000000-0000-0000-0000-000000000021", "children": [], "isUnread": false, "createdAt": "2026-12-19T09:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000022", "children": ["B0000000-0000-0000-0000-000000000201"], "isUnread": false, "createdAt": "2026-12-19T09:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000023", "children": ["B0000000-0000-0000-0000-000000000202"], "isUnread": false, "createdAt": "2026-12-19T09:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "B0000000-0000-0000-0000-000000000201", "parentID": "C0000000-0000-0000-0000-000000000022", "children": [], "isUnread": false, "createdAt": "2026-12-19T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=wp", "savedURL": "http://127.0.0.1/page.html?n=wp", "savedTitle": "Work Pinned"}}}}, {"id": "B0000000-0000-0000-0000-000000000202", "parentID": "C0000000-0000-0000-0000-000000000023", "children": [], "isUnread": false, "createdAt": "2026-12-19T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=w1", "savedURL": "http://127.0.0.1/page.html?n=w1", "savedTitle": "Work Today"}}}}]}
+wait 3
+# Today One open; ⌘ on Trip picks it with the open tab, then Today Two and both pinned tabs.
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000101
+wait 1
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000001&mods=1048576
+wait 0.5
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000102&mods=1048576
+wait 0.5
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000001&mods=1048576
+wait 0.5
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000002&mods=1048576
+wait 0.5
+cra://debug?picks=home
+expect-log picks home: 5 folder:Trip, \S*n=p1, \S*n=p2, \S*n=t1, \S*n=t2$
+# Move to ▸ Work from the group's menu: the group goes with the tabs, the window with the open tab, the pinned tabs
+# after Work's own, and Trip, Today One and Today Two in that order above Work Today.
+cra://debug?folderMenu=1&keep=1&label=work&run=Work
+expect-log folder menu work ran Work: pinned: n=wp n=p1 n=p2 today: - n=t1 n=t2 n=w1 open: n=t1$
+cra://debug?todayOrder=work
+expect-log today order work: Trip\{\S*n=g1\} \| \S*n=t1 \| \S*n=t2 \| \S*n=w1$
+
+# Picked tabs alone, from a picked tab's menu: Today One open, ⌘ on Today Two, Work Today and Pinned One; Move to ▸
+# Home from Pinned One's row. They go back in their order, above Today Three.
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000102&mods=1048576
+wait 0.5
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000202&mods=1048576
+wait 0.5
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000001&mods=1048576
+wait 0.5
+cra://debug?picks=tabs
+expect-log picks tabs: 4 \S*n=p1, \S*n=t1, \S*n=t2, \S*n=w1$
+cra://debug?tabMenu=2&keep=1&label=home&run=Home
+expect-log tab menu home ran Home: pinned: n=p1 today: n=t1 n=t2 n=w1 n=t3 open: n=t1$

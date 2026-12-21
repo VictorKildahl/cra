@@ -1,0 +1,26 @@
+# promise: #2201
+# A Peek's Expand puts its tab right below the tab the Peek came from, as Arc does, the way a tab a page opens in front
+# goes (#1106); before, it went to the top of Today with every other new tab. "Open background tabs below the current
+# tab" is off here: the expanded page is in front, so the switch for background tabs doesn't change where it lands.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true, "backgroundTabsBelowCurrent": false, "backgroundTabsBelowCurrentDefaultMigrated": true}
+
+cra://open?url=${PAGE}?n=below
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://open?url=${PAGE}?n=source
+wait 1.5
+cra://debug?todayOrder=start
+expect-log today order start: \S+n=source \| \S+n=below$
+
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek'))","userGesture":true}
+expect-log peek: from
+wait 1.5
+cra://debug?peeks=open
+expect-log Cra peeks open: shown \S+n=peek$
+cra://debug?peekExpand=plain
+expect-log peek expand plain: selected=\S+n=peek
+wait 1.5
+cra://debug?todayOrder=expanded
+expect-log today order expanded: \S+n=source \| \S+n=peek \| \S+n=below$

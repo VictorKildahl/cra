@@ -4,7 +4,7 @@ import Testing
 struct WebKitPictureInPictureTests {
     /// GitHub #585: on a WebKit tab (Paramount+), View ▸ Picture in Picture did nothing. Asked for it,
     /// the tab takes WebKit's own toggle when it has a video, else the page's request.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/585"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/585"))
     func askedForItAWebKitTabTogglesPictureInPicture() {
         #expect(WebKitPictureInPicture(automatic: false, active: false, canToggle: true) == .toggle)
         #expect(WebKitPictureInPicture(automatic: false, active: false, canToggle: false) == .page)

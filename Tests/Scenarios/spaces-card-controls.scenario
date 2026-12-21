@@ -1,0 +1,23 @@
+# The whole header reveals the icon affordance, including the title and theme brush.
+budget rss=850 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1280x677
+wait 2
+cra://action/manageSpaces
+wait 2
+cra://debug?hoverPointer=230,73
+cra://debug?spacesCard=title
+expect-log spaces card title: field=0 dash=1$
+cra://debug?hoverPointer=130,120
+cra://debug?spacesCard=outside
+expect-log spaces card outside: field=0 dash=0$
+cra://debug?hoverPointer=354,73
+cra://debug?spacesCard=brush
+expect-log spaces card brush: field=0 dash=1$
+cra://debug?hoverPointer=162,607
+cra://debug?hovered=move
+expect-log hovered move: .*SpaceMoveHandle
+cra://debug?hoverPointer=428,338
+cra://debug?hovered=create
+expect-log hovered create: .*SpaceManagerAddButton
+cra://debug?checkStore=1

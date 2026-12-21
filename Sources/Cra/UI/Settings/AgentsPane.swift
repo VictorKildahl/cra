@@ -206,5 +206,5 @@ struct AgentsPane: View {
     }
 
     /// The tools agents get and what each may reach (docs/mcp.md).
-    static let guide = "https://github.com/VictorKildahl/cra/blob/main/docs/mcp.md"
+    static let guide = "https://github.com/crabrowser/cra/blob/main/docs/mcp.md"
 }

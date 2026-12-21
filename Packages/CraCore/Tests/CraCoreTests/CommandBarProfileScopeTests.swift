@@ -14,7 +14,7 @@ struct CommandBarProfileScopeTests {
     /// A page visited on one profile isn't suggested on another; one saved before Cra kept profiles is
     /// suggested everywhere (whose it was isn't known). Archived tabs follow their space's profile; one
     /// with no space (a Little Window's) is suggested everywhere, as before.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/609"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/609"))
     func eachProfileSuggestsItsOwn() {
         #expect(CommandBarProfileScope.suggests(entry([work.uuidString]), on: work))
         #expect(!CommandBarProfileScope.suggests(entry([work.uuidString]), on: nil))
@@ -47,7 +47,7 @@ struct CommandBarProfileScopeTests {
     /// History from before #609 takes its profiles from the profiles' Chromium histories, once: a page
     /// only Work's history has is suggested on Work only, one both have on both, one neither has (older
     /// than Chromium's 90 days) on every profile, as before. Entries that have profiles don't change.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/729"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/729"))
     func historyFromBeforeProfilesTakesThemFromChromium() {
         func old(_ url: String) -> HistoryEntry {
             HistoryEntry(url: url, title: "", lastVisit: Date(timeIntervalSince1970: 0), visitCount: 1)
@@ -72,7 +72,7 @@ struct CommandBarProfileScopeTests {
 
     /// A Little Window's archived page is suggested on the profile it was on only (#1019); one with no profile recorded
     /// (archived before Cra kept it) everywhere; a tab closed in a space by that space's profile, as before.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1019"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1019"))
     func aLittleWindowsArchivedPageStaysOnItsProfile() {
         let work = UUID(), space = UUID()
         func entry(space s: UUID? = nil, profile: String? = nil) -> ArchivedItem {

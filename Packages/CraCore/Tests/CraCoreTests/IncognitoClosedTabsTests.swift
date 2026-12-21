@@ -10,7 +10,7 @@ struct IncognitoClosedTabsTests {
 
     /// GitHub #1369: ⇧⌘T in an Incognito window brings back the tab closed there last, as in Arc and Chrome. Each window
     /// has its own list, newest first, and closing the window forgets it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1369"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1369"))
     func eachIncognitoWindowReopensItsOwnClosedTabsNewestFirst() {
         let one = UUID(), two = UUID()
         var tabs = IncognitoClosedTabs()
@@ -26,7 +26,7 @@ struct IncognitoClosedTabsTests {
     }
 
     /// A tab with no space to go back to is not kept, and the list keeps only the newest, as Chrome's 25.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1369"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1369"))
     func theListKeepsTheNewestAndOnlyTabsOfAWindow() {
         let space = UUID()
         var tabs = IncognitoClosedTabs()

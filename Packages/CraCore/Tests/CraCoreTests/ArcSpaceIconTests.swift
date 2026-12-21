@@ -50,7 +50,7 @@ struct ArcSpaceIconTests {
 
 /// Arc's planet, pizza and skull, which have no SF Symbol (GitHub #944).
 struct ArcSpaceIconIoniconTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944"))
     func arcsGlyphsWithoutAnSFSymbolAreDrawnFromIonicons() {
         // Stored as the stand-in in Arc's slot, so older Cra and the iPhone still draw something.
         #expect(ArcSpaceIcon.symbol(forArcIcon: "planet") == "globe.americas.fill")

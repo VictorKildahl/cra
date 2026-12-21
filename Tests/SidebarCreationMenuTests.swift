@@ -110,6 +110,14 @@ enum SidebarCreationMenuTests {
         expect(!(popup is NSPanel) && popup.styleMask == .borderless && popup.animationBehavior == .default,
                "ArcMenu uses a borderless NSWindow with AppKit's default presentation")
         let popupMenu = popup.contentView as! SidebarCreationMenuView
+        // #2279: the + is 194 pt into the window, where Arc's 194 pt hang would meet the window's left edge.
+        let plusOnScreen = parent.convertToScreen(anchor.convert(anchor.bounds, to: nil))
+        expect(popup.frame.minX == parent.frame.minX + SidebarCreationMenuLayout.windowInset,
+               "the menu stays 6 pt inside the window, as Arc keeps it")
+        expect(popup.frame.minX + popupMenu.arrowX == plusOnScreen.midX - SidebarCreationMenuLayout.tailOffset,
+               "the tail still points at the + after the menu moved inside the window")
+        expect(controller.debugGeometry == "left=6.0 right=\(String(format: "%.1f", parent.frame.width - 6 - popup.frame.width)) tail=-3.5",
+               "the scenarios' readout says where the menu hangs")
         guard let layer = popupMenu.layer,
               let openingScale = layer.animation(forKey: "creationMenuTransform") as? CABasicAnimation,
               let openingFade = layer.animation(forKey: "creationMenuOpacity") as? CABasicAnimation else {
@@ -164,6 +172,7 @@ enum SidebarCreationMenuTests {
         expect(!reopenedPopup.ignoresMouseEvents && parent.childWindows?.contains(reopenedPopup) == true && openStates.last == true,
                "finishing an old dismissal cannot close a newly reopened menu")
         controller.close(animated: false)
+        expect(controller.debugGeometry == "closed", "no readout without an open menu")
         controller.toggle(from: anchor, items: items) { openStates.append($0) }
         NotificationCenter.default.post(name: NSWindow.willMoveNotification, object: parent)
         expect(parent.childWindows?.isEmpty != false && openStates.last == false, "moving the parent dismisses its menu")

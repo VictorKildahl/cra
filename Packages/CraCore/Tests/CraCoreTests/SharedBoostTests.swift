@@ -170,7 +170,7 @@ struct SharedBoostTests {
     /// hue-rotate filter for it. The share page's "Show the CSS" shows this string (boost-link.ts's
     /// stylesheet with engineTints); it showed the old filter, and pasting that into a boost brought
     /// #602's tinted images back (#704). Only the gallery's pictures, drawn without Cra's engine, keep it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/704"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/704"))
     func theCSSTheSiteShowsLeavesTheTintToTheEngine() throws {
         let boost = try #require(SharedBoost.from(json: Data(Self.everyField.utf8)))
         #expect(boost.boost().stylesheet(engineTints: true) == Self.everyFieldEngineSheet)

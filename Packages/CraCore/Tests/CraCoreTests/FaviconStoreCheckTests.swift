@@ -7,7 +7,7 @@ import Testing
 struct FaviconStoreCheckTests {
     let orange = Data([0x89, 0x50, 0x4E, 0x47, 1]), blue = Data([0x89, 0x50, 0x4E, 0x47, 2])
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1374"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1374"))
     func theSamePixelsAgainChangeNothing() {
         var check = FaviconStoreCheck()
         #expect(check.report(orange, forKey: "gitlab.com", persist: true) == .store)
@@ -16,7 +16,7 @@ struct FaviconStoreCheckTests {
         #expect(check.report(orange, forKey: "gitlab.com/projects", persist: true) == .store)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1374"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1374"))
     func newPixelsAreStored() {
         var check = FaviconStoreCheck()
         _ = check.report(orange, forKey: "ci.example", persist: true)
@@ -26,7 +26,7 @@ struct FaviconStoreCheckTests {
         #expect(check.report(orange, forKey: "ci.example", persist: true) == .none)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1374"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1374"))
     func memoryOnlyPixelsReachTheDiskOnceAsked() {
         var check = FaviconStoreCheck()
         // An incognito page's icon is kept in memory only.
@@ -39,7 +39,7 @@ struct FaviconStoreCheckTests {
         #expect(check.report(orange, forKey: "mail.example", persist: false) == .none)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1374"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1374"))
     func aForgottenKeyStoresAgain() {
         var check = FaviconStoreCheck()
         _ = check.report(orange, forKey: "custom-1", persist: true)

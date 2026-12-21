@@ -60,6 +60,13 @@ extension AppDelegate {
                 + (dict["height"] != nil ? " height=\(String(format: "%.1f", sidebar?.debugReloadHeight ?? 0))" : ""))
             return true
         }
+        // topBarCost=<label>[&passes=<n>] (#2260): what n more passes over the sidebar's top bar (default 20) cost with nothing
+        // changed: "pins=<extensions in its field> symbols=<symbol images built> fonts=<badge fonts built>".
+        if let label = dict["topBarCost"] {
+            let passes = Int(dict["passes"] ?? "") ?? 20
+            CraLog.note("top bar cost \(label): \((main.shell.sidebarHost as? SidebarView)?.debugTopBarCost(passes: passes) ?? "no sidebar")")
+            return true
+        }
         if let id = dict["extensionToolbarClick"], let w = main.window,
            let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView,
            let frame = bar.extensionButtonFrameOnScreen(id) {
@@ -637,11 +644,30 @@ extension AppDelegate {
             CraLog.note("little windows \(label): listed=\(littleWindows.count) closed=\(closed.count) closedOnScreen=\(closed.filter(\.isVisible).count)")
             return true
         }
+        // customSearchEngine=add&address=<address with %s>, =edit&keyword=<k>&name=<n>&newKeyword=<k2>, =remove&keyword=<k>:
+        // Settings ▸ Profiles' engines, through the calls its rows make, on profile=<id>'s card, else Default's. SearchEngines
+        // logs "search engines: added|changed|removed|not added|not changed …".
+        if let step = dict["customSearchEngine"] {
+            let profile = dict["profile"].flatMap(UUID.init(uuidString:))
+            let engine = store.settings.customSearchEngines.first { $0.keyword == dict["keyword"] }
+            switch step {
+            case "add": _ = SearchEngines.shared.addCustom(dict["address"] ?? "", profileID: profile, store: store)
+            case "edit":
+                if let engine {
+                    _ = SearchEngines.shared.editCustom(engine.id, name: dict["name"] ?? engine.name, keyword: dict["newKeyword"] ?? engine.keyword,
+                                                        profileID: profile, store: store)
+                }
+            case "remove": if let engine { SearchEngines.shared.removeCustom(engine.id, store: store) }
+            default: break
+            }
+            if engine == nil, step != "add" { CraLog.note("search engines: no engine \(dict["keyword"] ?? "")") }
+            return true
+        }
         // Settings ▸ Profiles' search engine picker, by keyword; profile=<id> is that profile's card, else Default's (#1057).
         if let keyword = dict["searchEngine"] {
             let profile = dict["profile"].flatMap(UUID.init(uuidString:))
-            // Cra's own additions (Startpage) are in the picker though Chromium's table lacks them.
-            if let e = SearchEngines.shared.keywords(profilePath: nil).first(where: { $0.keyword == keyword })
+            // Cra's own additions (Startpage) and Settings ▸ Profiles' engines are in the picker though Chromium's table lacks them.
+            if let e = SearchEngines.shared.keywords(profilePath: nil, custom: store.settings.customSearchEngines).first(where: { $0.keyword == keyword })
                 ?? SearchEngine.beyondChromium.map({ ChromiumSearchEngine($0) }).first(where: { $0.keyword == keyword }) {
                 // As the picker does: an extension that sets the engine waits for its sheet, which turnOff=1 answers (#1987).
                 let current = SearchEngines.shared.defaultEngine(profilePath: store.profilePath(profile: profile), legacy: store.settings.searchEngine)
@@ -1074,6 +1100,39 @@ extension AppDelegate {
                 }
             }
             poll(0)
+            return true
+        }
+        // otpAutoFillAnchor=<label>: for the focused field of the front window's page, in screen points from the top
+        // left (as Accessibility gives them): the field's frame, the caret's place as firstRectForCharacterRange gives it
+        // (IME candidates and the emoji picker go there), where macOS's "Fill code … From Messages" bubble would be placed
+        // for it (OneTimeCodeAutoFillAnchor), whether those two are in the field, and the page's left edge as its view
+        // has it and Chromium's (window.screenX, its column's left: cra-page-window-bounds.patch) less that (#2219).
+        if let label = dict["otpAutoFillAnchor"] {
+            guard let browser = main.currentBrowser, let view = EmbeddedPages.renderView(in: browser.containerView), view.window != nil else {
+                CraLog.note("otp autofill anchor \(label): no page")
+                return true
+            }
+            let js = "(r => [r.left, r.top, r.width, r.height, screenX].join(','))(document.activeElement.getBoundingClientRect())"
+            browser.evaluate(inIsolatedWorld: PageScript.world, params: BrowserManager.jsonObjectString(["expression": js, "returnByValue": true])) { result, _ in
+                DispatchQueue.main.async {
+                    let v = BrowserManager.stringResult(result)?.split(separator: ",").compactMap { Double($0) } ?? []
+                    guard v.count == 5, let window = view.window, let top = NSScreen.screens.first?.frame.maxY,
+                          let (caret, bubble) = OneTimeCodeAutoFillAnchor.debugCaretAndBubble(in: view) else {
+                        CraLog.note("otp autofill anchor \(label): no field")
+                        return
+                    }
+                    // From the screen's top left; the field from the page's.
+                    func flip(_ r: NSRect) -> NSRect { NSRect(x: r.minX, y: top - r.maxY, width: r.width, height: r.height) }
+                    let page = flip(window.convertToScreen(view.convert(view.bounds, to: nil)))
+                    let field = NSRect(x: page.minX + v[0], y: page.minY + v[1], width: v[2], height: v[3])
+                    let c = flip(caret), b = flip(bubble)
+                    func inField(_ r: NSRect) -> String {
+                        r.minX >= field.minX - 1 && r.minX <= field.maxX && r.minY >= field.minY - 1 && r.minY <= field.maxY ? "yes" : "no"
+                    }
+                    func xy(_ r: NSRect) -> String { "\(Int(r.minX.rounded())),\(Int(r.minY.rounded()))" }
+                    CraLog.note("otp autofill anchor \(label): field=\(xy(field)) \(Int(field.width))x\(Int(field.height)) caret=\(xy(c)) bubble=\(xy(b)) caret-in-field=\(inField(c)) bubble-in-field=\(inField(b)) page-x=\(Int(page.minX.rounded())) chromium-page-dx=\(Int(v[4]) - Int(page.minX.rounded()))")
+                }
+            }
             return true
         }
         // webAppLaunch=<label>: how many browser windows are on screen, and whether a web app's launch holds them

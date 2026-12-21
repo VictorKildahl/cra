@@ -2,7 +2,7 @@ import Testing
 @testable import CraCore
 
 struct CopyURLTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1758"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1758"))
     func theCommandBarsSelectedPageIsWhatCopies() {
         #expect(CopyURL.source(commandBarOpen: true, rowURL: "https://youtube.com/", rowIsPage: true) == .commandBarRow("https://youtube.com/"))
         // Closed, the bar's last row doesn't count.

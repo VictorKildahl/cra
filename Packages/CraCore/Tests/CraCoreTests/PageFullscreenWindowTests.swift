@@ -3,7 +3,7 @@ import Testing
 
 /// A main window's full screen for a page's own (a video's full-screen button), as in Arc and Chrome.
 struct PageFullscreenWindowTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/636")) func aWindowTheVideoTookFullScreenComesBack() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/636")) func aWindowTheVideoTookFullScreenComesBack() {
         var w = PageFullscreenWindow()
         #expect(w.page(fullscreen: true, windowFullscreen: false, closing: false) == .enter)
         #expect(w.enteredForPage, "not remembered for the next launch (#426): the video took it there")
@@ -14,14 +14,14 @@ struct PageFullscreenWindowTests {
         #expect(w.page(fullscreen: false, windowFullscreen: false, closing: false) == .stay)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/636")) func aWindowTheUserMadeFullScreenStays() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/636")) func aWindowTheUserMadeFullScreenStays() {
         var w = PageFullscreenWindow()
         #expect(w.page(fullscreen: true, windowFullscreen: true, closing: false) == .stay)
         #expect(!w.enteredForPage)
         #expect(w.page(fullscreen: false, windowFullscreen: true, closing: false) == .stay)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/636")) func aClosingWindowLeavesItsFullScreenItself() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/636")) func aClosingWindowLeavesItsFullScreenItself() {
         // ⌘Q putting the window in the menu bar, or the window closing, closes its pages first: the window
         // takes itself out of full screen once, so a page leaving on the way doesn't toggle it as well.
         var w = PageFullscreenWindow()
@@ -32,7 +32,7 @@ struct PageFullscreenWindowTests {
         #expect(!w.enteredForPage)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/636")) func theUserLeavingFirstForgetsThePage() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/636")) func theUserLeavingFirstForgetsThePage() {
         // The green button or ⌃⌘F while the video is full screen: the window is the user's again.
         var w = PageFullscreenWindow()
         _ = w.page(fullscreen: true, windowFullscreen: false, closing: false)

@@ -102,18 +102,16 @@ final class LibraryView: NSView {
         needsLayout = true
     }
 
-    /// The space's accent pair (Arc 1.172.1): on a light theme the folder's tinted light with its
-    /// shaded dark on it; on a dark one near-white with dark.
+    /// Library ▸ Spaces' add button at rest. Arc 1.177 shows a light + on a black disc in a dark space.
     private var accent: (fill: NSColor, ink: NSColor) {
-        palette.isDark ? (NSColor.white.withAlphaComponent(0.88), NSColor.black.withAlphaComponent(0.8))
+        palette.isDark ? (.black, NSColor.white.withAlphaComponent(0.94))
                        : (NSColor(palette.folderFill), NSColor(palette.folderTint))
     }
 
     private func apply() {
         // The icons take Arc's maxContrastColor and cutoutColor of the space's theme.
         let tones = LibraryRailTile.iconColors(theme: ui.shownTheme(of: store.focusedSpace(window: ui.windowID)).shown, dark: palette.isDark)
-        func ink(_ c: RGB) -> NSColor { NSColor(srgbRed: min(1, max(0, c.r)), green: min(1, max(0, c.g)), blue: min(1, max(0, c.b)), alpha: 1) }
-        rail.tones = (ink(tones.lines), ink(tones.inside))
+        rail.tones = (SpaceBackground.extendedColor(tones.lines), SpaceBackground.extendedColor(tones.inside))
         spaces?.accent = accent
         rail.colors = SidebarColors(palette)
         // Light themes: Arc's switch is the folder's shaded dark with a tinted-light knob.

@@ -70,7 +70,7 @@ struct AskOnPageTests {
         #expect(restoresOrdinary, "restoring ordinary Find uses a new session")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/393")) func quotesRequireTheExactTransmittedSource() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/393")) func quotesRequireTheExactTransmittedSource() throws {
         let draft = AskOnPage.Draft(excerpts: ["The answer is solar power."], answer: "Mostly solar power.", keyAnswer: "solar power")
         let valid = try #require(AskOnPage.completeAnswer(draft, source: "The answer is solar\n\t power."))
         #expect(valid.quotes.first?.state == .verified && valid.hasVerifiedQuote)
@@ -83,7 +83,7 @@ struct AskOnPageTests {
     /// The model types a hyphen and straight quotes where the page prints an en dash and curly quotes
     /// (Wikipedia's "designed in 1956–1957"): the same punctuation, so the quote is on the page, and Find
     /// looks for the page's own characters. A different mark ("!" for ".") still isn't.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/393")) func typographicVariantsOfTheSamePunctuationMatch() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/393")) func typographicVariantsOfTheSamePunctuationMatch() throws {
         let source = "Helvetica is a typeface designed in 1956–1957 by Max Miedinger. It was called “Neue Haas Grotesk” at first."
         let draft = AskOnPage.Draft(excerpts: ["designed in 1956-1957 by Max Miedinger.", "It was called \"Neue Haas Grotesk\" at first."],
                                     answer: "Max Miedinger.", keyAnswer: "Max Miedinger")
@@ -109,7 +109,7 @@ struct AskOnPageTests {
         #expect(AskOnPage.completeAnswer(.init(excerpts: [encoded], answer: "Budget is below €40.", keyAnswer: "€40"), source: source)?.hasVerifiedQuote == false)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/393")) func partialFieldsNeverEnableEvidence() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/393")) func partialFieldsNeverEnableEvidence() {
         let partial = AskOnPage.partialAnswer(.init(excerpts: ["A fact."], answer: "A fact", keyAnswer: "fact"))
         #expect(!partial.isComplete && !partial.hasVerifiedQuote && partial.quotes.first?.state == .unverified)
         #expect(AskOnPage.partialAnswer(.init()).text.isEmpty)
@@ -130,7 +130,7 @@ struct AskOnPageTests {
         #expect(mixed.quotes.map(\.state) == [.verified, .notFound])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/417"), arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/issues/417"), arguments: [
         // The reporter's questions on a release page (13 Nov 2026), and other ways to ask for one.
         "summarize the top featuress", "list out all the features released today", "Summarize this page.",
         "summarise it in bullet points", "what are the key points?", "tl;dr", "TLDR please", "give me an overview of the history",
@@ -140,7 +140,7 @@ struct AskOnPageTests {
         #expect(AskOnPage.Form(question: question) == .summary)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/417"), arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/issues/417"), arguments: [
         // Questions keep Arc's quote and short answer; so does a summary that asks for quotes.
         "what is Instant Links?", "When did Haiti become independent?", "Is the moon on the list?", "Who listed it?",
         "summarize with quotes from the page", "List the fixes with references", "give me a summary and cite the page",
@@ -150,7 +150,7 @@ struct AskOnPageTests {
         #expect(AskOnPage.Form(question: question) == .quoted)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/417")) func aSummarysPointsEachGetALineOnce() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/417")) func aSummarysPointsEachGetALineOnce() {
         // The model's points for "give me a short summary of the fixes" on a page with three fixes.
         let points = ["A ⌃, ⌥ or F-key App Shortcut works while a page has the keyboard.", "• A space’s emoji draws itself.",
                       " ", "Docked pages keep square corners.", "A ⌃, ⌥ or F-key App Shortcut works while a page has the keyboard.",
@@ -190,7 +190,7 @@ struct AskOnPageTests {
         #expect(AskOnPage.completeAnswer(.init(excerpts: Array(repeating: "A fact.", count: 5), answer: "Fact", keyAnswer: "Fact"), source: "A fact.") == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/393")) func historyEvictsWholePairsAndRemembersTheOmission() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/393")) func historyEvictsWholePairsAndRemembersTheOmission() {
         var history = AskOnPage.History()
         for n in 0...12 { history.append(.init(question: "Question \(n)", answer: "Answer \(n)")) }
         #expect(history.turns.count == 12)
@@ -206,7 +206,7 @@ struct AskOnPageTests {
 }
 
 struct AskOnPageNativePresentationTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/393"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/393"))
     func fixtureQuotesTheActualFittedSentenceWithoutRepair() throws {
         let source = "Welcome to the page. Reactions fill the camera frame with effects! Other things here."
         let draft = AskOnPage.fixtureDraft(question: "How do reactions work?", source: source)
@@ -216,7 +216,7 @@ struct AskOnPageNativePresentationTests {
         #expect(!answer.text.contains("<excerpt>"))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/393"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/393"))
     func pageFractionDisclosureKeepsItsVisibleWording() {
         #expect(AskOnPagePrompt.fractionLine(0.81) == "This page was long, so I read the first 81%.")
         #expect(AskOnPagePrompt.fractionLine(nil) == nil)
@@ -243,14 +243,14 @@ struct AskOnPagePolicyTests {
         }
         #expect(AskOnPagePolicy.canAsk(page: URL(string: "https://sub.search.arc.net/article"), incognito: false, documentKind: .html))
     }
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/393")) func placeholdersAreArcs() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/393")) func placeholdersAreArcs() {
         #expect(AskOnPagePolicy.placeholder(canAsk: false, inConversation: false) == "Find in page…")
         #expect(AskOnPagePolicy.placeholder(canAsk: true, inConversation: false) == "Find or ask…")
         #expect(AskOnPagePolicy.placeholder(canAsk: true, inConversation: true) == "Ask a question…")
     }
 
     /// A Peek's ⌘F is the card too, under the same setting and model as a browser window's (#1097).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1097")) func aPeekAsksAsABrowserWindowDoes() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1097")) func aPeekAsksAsABrowserWindowDoes() {
         for window in [AskOnPagePolicy.Window.browser, .peek] {
             #expect(AskOnPagePolicy.offered(in: window, setting: true, modelAvailable: true))
             #expect(!AskOnPagePolicy.offered(in: window, setting: false, modelAvailable: true))
@@ -271,7 +271,7 @@ struct AskOnPagePolicyTests {
         #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(on)).askOnPage)
         #expect(UsageStats.reportedSettings.contains("askOnPage"))
     }
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/393"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/393"))
     func returnRequiresAnOwnedFinalZeroAndNeverAsksBackward() {
         let r = AskOnPagePolicy.returnKey
         #expect(r("", true, false, true, true) == nil)
@@ -305,7 +305,7 @@ struct AskOnPageToneTests {
     /// Every preset's colours and the hue wheel at several strengths, on both cards: the question
     /// reads at WCAG AA, and so does the Ask button's white text. Before #408 the dark card showed
     /// the light card's purple at 2–3:1, and a saturated blue space read 1.5:1 even on its own card.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/408")) func everyQuestionReadsOnItsCard() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/408")) func everyQuestionReadsOnItsCard() {
         var swatches = SpaceTheme.presets.flatMap { [$0.accent].compactMap { $0 } + $0.colors }
         swatches += ["#DDDDDD", "#000000", "#FFFFFF", "#C7CAFF", "#0000FF", "#FFFF00", "#00FF00", "#FF0000"]
         for hue in stride(from: 0, to: 360, by: 15) {
@@ -334,7 +334,7 @@ struct AskOnPageToneTests {
     /// so a sage space asked in a loud green. It now moves only the space colour's lightness: Arc's muted
     /// sage and slate swatches keep their saturation on both cards, a vivid green is never bolder than
     /// itself, and every one still reads at 4.5:1.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/490"), arguments: ["#7AA982", "#666789", "#226149", "#34E895"])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/490"), arguments: ["#7AA982", "#666789", "#226149", "#34E895"])
     func theCardKeepsTheSpacesSaturation(hex: String) {
         let tone = AskOnPageTone(themeHex: hex)
         let own = HexColor.components(hex)!
@@ -351,7 +351,7 @@ struct AskOnPageToneTests {
     }
 
     /// The colourless default asks in Arc's default blue at mid strength, not its near-black navy half.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/490"), arguments: ["#010220", "#C8CAFF"])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/490"), arguments: ["#010220", "#C8CAFF"])
     func theColourlessDefaultAsksInArcsBlue(hex: String) {
         let b = AskOnPageTone(themeHex: hex).button
         #expect(b.b > b.r && b.b > b.g && AskOnPageTone.luminance(b) > 0.05)
@@ -359,14 +359,14 @@ struct AskOnPageToneTests {
 
     /// The reporter's case: a light space (Arc's lavender preset) with macOS dark. The dark card's
     /// question is a light lavender, not the light card's purple.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/408")) func lightSpaceOnDarkMacGetsALightQuestion() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/408")) func lightSpaceOnDarkMacGetsALightQuestion() {
         let tone = AskOnPageTone(themeHex: "#C8CAFF")
         let q = tone.questionOnDark
         #expect(AskOnPageTone.luminance(q) > 0.25)
         #expect(q.b > q.g)
         #expect(AskOnPageTone.luminance(tone.questionOnLight) < 0.2)
     }
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/393"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/393"))
     func askLayoutCapsConversationAndFitsTheFocusedPage() {
         for page in [CGRect(x: 100, y: 200, width: 900, height: 700), CGRect(x: -600, y: 40, width: 240, height: 160),
                      CGRect(x: 1, y: 2, width: 8, height: 6), .zero] {
@@ -383,7 +383,7 @@ struct AskOnPageToneTests {
         #expect(AskOnPageLayout.conversationHeight(content: 900, input: 100, available: 80) == 0)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/417")) func aStreamedAnswerReachesTheCardTenTimesASecond() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/417")) func aStreamedAnswerReachesTheCardTenTimesASecond() {
         var pacing = AskOnPageStreamPacing()
         #expect(pacing.delay(at: 5.0) == 0)
         pacing.shown(at: 5.0)
@@ -403,7 +403,7 @@ struct AskOnPageToneTests {
         #expect((19...21).contains(shown))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/417")) func aStreamingAnswerIsDrawnLineByLine() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/417")) func aStreamingAnswerIsDrawnLineByLine() {
         #expect(AskOnPage.lines("Key points:\n\n• one\n• two") == ["Key points:", " ", "• one", "• two"])
         #expect(AskOnPage.lines("one line") == ["one line"])
     }

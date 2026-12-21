@@ -78,7 +78,7 @@ struct LinkTabPlacementTests {
     /// On by default, as Arc places every link's tab: for new settings, for ones saved before the key existed, and for ones
     /// that saved it off while it was off by default (no mark), which turn it on once. A file saved after that keeps what
     /// it says, so a switch turned off stays off, and settings from another Mac never undo this Mac's mark.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/532"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/532"))
     func theSettingIsOnByDefault() throws {
         func load(_ json: String) throws -> AppSettings { try ModelFixtureTests.decoder.decode(AppSettings.self, from: Data(json.utf8)) }
         #expect(AppSettings().backgroundTabsBelowCurrent && AppSettings().backgroundTabsBelowCurrentDefaultMigrated)
@@ -93,7 +93,7 @@ struct LinkTabPlacementTests {
         #expect(UsageStats.unreportedSettings.contains("backgroundTabsBelowCurrentDefaultMigrated"))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/532"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/532"))
     func aTodayTabsLinkGoesRightBelowIt() {
         var s = Sidebar()
         s.tab("https://a.com", in: s.today)
@@ -104,7 +104,7 @@ struct LinkTabPlacementTests {
 
     /// Three ⌘-clicks read top to bottom in the order they were clicked, and a tab the source didn't
     /// open ends the run.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/532"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/532"))
     func laterLinksGoAfterTheOnesTheSourceOpenedBefore() {
         var s = Sidebar()
         let source = s.tab("https://source.com", in: s.today)
@@ -272,7 +272,7 @@ struct LinkTabPlacementTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/532"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/532"))
     func aTabInAFolderGetsItsSlotInTheFolder() {
         var s = Sidebar()
         s.tab("https://a.com", in: s.today)
@@ -284,7 +284,7 @@ struct LinkTabPlacementTests {
 
     /// A pane's link never becomes a pane: it goes below the split in Today. Before, "Open Link in New
     /// Tab" from a pane put the tab into the split.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/532"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/532"))
     func aSplitPanesLinkGoesBelowTheSplit() {
         var s = Sidebar()
         s.tab("https://a.com", in: s.today)
@@ -428,7 +428,7 @@ struct LinkTabPlacementTests {
     /// Live folders keep no slot, and nor do pinned tabs and favorites outside Today: their links open where new tabs go.
     /// Given the space's Today, a pinned tab's later links line up there after its list (#532 kept every one of them with
     /// the new tabs; Arc 1.177.0 lines them up), and Open Link in New Tab, straight under the source, still has no slot.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/532"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/532"))
     func outsideTodayThereIsNoSlot() {
         var s = Sidebar()
         let pinnedTab = s.tab("https://pinned.com", in: s.pinned)
@@ -455,7 +455,7 @@ struct LinkTabPlacementTests {
     /// tonibiocic measured on Arc 1.176.0). Cra does that with Settings ▸ Links ▸ "Open background tabs below the current
     /// tab" on, which is on by default since Victor chose Arc's order on 14 Dec 2026 (PR #1506; off from 30 Nov until then);
     /// tabs a page opens in front go below it either way (#1106).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1607"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1607"))
     func withTheSettingOnCommandClickedTabsLineUpBelowTheirPage() {
         typealias P = LinkTabPlacement
         #expect(AppSettings().backgroundTabsBelowCurrent)
@@ -475,7 +475,7 @@ struct LinkTabPlacementTests {
         #expect(s.slot(below: page) == .init(parent: s.today, index: 3))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1106"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1106"))
     func aForegroundPopupTabGoesBelowItsSource() {
         typealias P = LinkTabPlacement
         for setting in [false, true] {

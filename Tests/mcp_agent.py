@@ -730,9 +730,13 @@ try:
 
     value(client.tool("page_type", tabId=tab, selector="#q", text="cra mcp\n"))
     check("a newline in a search box submits it", "searched=cra mcp" in events(tab))
+    # Over a plain heading, not the viewport's middle: in a short window (CI's runners show 686×614) the middle is
+    # the 10,000-character textarea filled above, which takes the wheel itself, as a real wheel over it would.
+    # The heading is centred first, so page_scroll has nothing to scroll into view and only the wheel moves the page.
+    js(tab, "document.querySelector('section:has(#search) h2').scrollIntoView({block: 'center'}); 1")
     small = js(tab, "scrollY")
-    value(client.tool("page_scroll", tabId=tab, dy=12))
-    check("a small scroll is one real wheel step", js(tab, "scrollY") != small)
+    value(client.tool("page_scroll", tabId=tab, selector="section:has(#search) h2", dy=12))
+    check("a small scroll is one real wheel step", 0 < js(tab, "scrollY") - small <= 40)
     compact = value(client.tool("page_snapshot", tabId=tab, interactive=True))["elements"]
     check("interactive snapshot keeps controls only", compact and all(e["role"] not in ("StaticText", "paragraph") for e in compact) and any(e["name"] == "Bottom button" for e in compact))
     found = value(client.tool("page_snapshot", tabId=tab, query="frame input"))["elements"]

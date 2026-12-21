@@ -16,7 +16,7 @@ import Testing
 
     /// Arc 1.176.1: ⌃Space with the address in the sidebar rings the open tab; with the URL in the toolbar (Victor's
     /// Arc) it does nothing visible, and Cra keeps its reveal there.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1387"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1387"))
     func onlyTheSidebarsAddressStartsTheRing() {
         #expect(R.starts(addressInSidebar: true, sidebarDocked: true))
         #expect(!R.starts(addressInSidebar: false, sidebarDocked: true))
@@ -25,14 +25,14 @@ import Testing
 
     /// The stops in the sidebar's order: favorites, Pinned's rows with the folder as a stop of its own, New Tab and Today;
     /// the line above Today is passed over.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1387"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1387"))
     func theStopsAreTheSidebarInOrder() {
         #expect(stops == favorites.map(R.Stop.item) + [.item(pinned[0]), .item(pinned[1]), .item(folder), .item(pinned[2]), .newTab, .item(today)])
         #expect(stops.count == 10)
     }
 
     /// It starts on the open tab; a favorite or split holding it counts; with nothing open, on the first stop.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1387"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1387"))
     func theRingStartsOnTheOpenTab() {
         #expect(R.start(in: stops, open: [pinned[1]]) == .item(pinned[1]))
         #expect(R.start(in: stops, open: [UUID(), favorites[2]]) == .item(favorites[2]))
@@ -42,7 +42,7 @@ import Testing
 
     /// ↓ from the last favorite reaches Pinned's first row, ↑ from it goes back to the last favorite (as measured), and
     /// the ring goes round at both ends: in Arc 40 ↓ from the 15th of 27 stops landed on the first favorite.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1387"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1387"))
     func arrowsWalkTheSidebarAndGoRound() {
         #expect(R.move(.item(favorites[3]), by: 1, in: stops) == .item(pinned[0]))
         #expect(R.move(.item(pinned[0]), by: -1, in: stops) == .item(favorites[3]))
@@ -53,7 +53,7 @@ import Testing
     }
 
     /// A ringed row that went away starts the walk again from an end.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1387"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1387"))
     func aRingOnAGoneRowStartsFromAnEnd() {
         #expect(R.move(.item(UUID()), by: 1, in: stops) == .item(favorites[0]))
         #expect(R.move(nil, by: -1, in: stops) == .item(today))
@@ -61,7 +61,7 @@ import Testing
     }
 
     /// The keys: ↑ ↓ Return (and Enter) Esc, printable text for the command bar, shortcuts passed on, the rest kept.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1387"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1387"))
     func keysAsTheSidebarsFieldTakesThem() {
         #expect(R.key(keyCode: 125, characters: "\u{F701}", command: false, control: false) == .down)
         #expect(R.key(keyCode: 126, characters: "\u{F700}", command: false, control: false) == .up)
@@ -78,7 +78,7 @@ import Testing
     }
 
     /// Return opens the ringed row, Esc ends the ring, typing goes to the command bar, a shortcut ends it and goes on.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1387"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1387"))
     func whatEachKeyDoes() {
         #expect(R.outcome(of: .down, at: .item(pinned[2]), in: stops) == .ring(.newTab))
         #expect(R.outcome(of: .up, at: .newTab, in: stops) == .ring(.item(pinned[2])))
@@ -91,7 +91,7 @@ import Testing
     }
 
     /// While the ring is up the sidebar's field reads its search placeholder behind the magnifier, a page open or not.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1387"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1387"))
     func theFieldReadsSearchWhileTheRingIsUp() {
         #expect(SidebarAddressField.reads(address: "example.com", hasPage: true, searching: true)
             == SidebarAddressField.reads(address: "", hasPage: false))

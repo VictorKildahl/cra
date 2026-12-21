@@ -16,7 +16,7 @@ struct FolderPreviewRowsTests {
 
     /// The list scrolls under a pointer that stays put: the row now under it is the hovered one,
     /// and only that one (#544).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/544"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/544"))
     func aScrollMovesTheHoverToTheRowNowUnderThePointer() {
         let still: CGFloat = 120
         #expect(FolderPreviewRows.row(atY: still, offset: 0, height: height, count: 10) == 2)
@@ -58,7 +58,7 @@ struct FolderPreviewRowsTests {
     }
 
     /// ↓ on the last row goes round to the first and ↑ on the first to the last (#1879), the + row counted as the last.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1879"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1879"))
     func theArrowsGoRoundPastEitherEnd() {
         #expect(FolderPreviewRows.step(from: 0, by: 1, tabs: 3, adds: false) == 1)
         #expect(FolderPreviewRows.step(from: 2, by: 1, tabs: 3, adds: false) == 0)
@@ -70,7 +70,7 @@ struct FolderPreviewRowsTests {
 
     /// One row stays put either way, no row gives none, and a row past the end (a search that shortened the list) steps
     /// from the last.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1879"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1879"))
     func oneRowOrNoneAndARowPastTheEnd() {
         #expect(FolderPreviewRows.step(from: 0, by: 1, tabs: 1, adds: false) == 0)
         #expect(FolderPreviewRows.step(from: 0, by: -1, tabs: 0, adds: true) == 0)

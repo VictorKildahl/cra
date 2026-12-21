@@ -83,7 +83,7 @@ struct LinkGroupNamesTests {
 
     /// A group ⌘-clicked links make is named after the site they came from: Arc's name for it when it has one, otherwise
     /// the address as people read it, without www.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/999"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/999"))
     func aNewGroupIsNamedAfterItsSite() {
         #expect(LinkGroupNames.siteName(url: "https://www.youtube.com/watch?v=abc") == "YouTube")
         #expect(LinkGroupNames.siteName(url: "https://m.youtube.com/") == "YouTube")
@@ -98,7 +98,7 @@ struct LinkGroupNamesTests {
     }
 
     /// A page that isn't a site keeps Dia's "Group N".
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/999"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/999"))
     func aPageWithoutASiteKeepsGroupN() {
         for url in [nil, "", "about:blank", "file:///Users/me/a.html", "cra://settings", "chrome://extensions",
                     "http://127.0.0.1:8080/page", "http://[::1]:3000/", "http://localhost:3000/", "http://printer/",
@@ -110,7 +110,7 @@ struct LinkGroupNamesTests {
     }
 
     /// Max may still replace the site's name, as it replaces "Group N"; not a name someone else gave.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/999"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/999"))
     func maxStillNamesAGroupCalledAfterItsSite() {
         let sites = LinkGroupNames.siteNames(urls: [page.url, link.url, nil, "http://127.0.0.1/"])
         #expect(sites == ["nytimes.com", "breville.com"])

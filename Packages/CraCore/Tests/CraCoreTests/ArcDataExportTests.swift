@@ -56,7 +56,7 @@ struct ArcDataExportTests {
         return SidebarDocument(spaceOrder: [work.id, home.id, blank.id], spaces: [work, home, blank], items: items)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1200"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1200"))
     func writesArcsMarkdown() {
         #expect(ArcDataExport.markdown(sidebar()) == """
         # Work
@@ -91,13 +91,13 @@ struct ArcDataExportTests {
 
     /// Arc's save panel offers "Arc Data Export.md" (its field shows "Arc Data Export", the extension hidden); Cra's
     /// says Cra, as its Settings do ("Play Cra sound effects").
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1200"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1200"))
     func savesUnderArcsNameWithCrasWord() {
         #expect(ArcDataExport.fileName == "Cra Data Export.md")
     }
 
     /// A space with no name still gets a heading, so its tabs don't land under the space before it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1200"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1200"))
     func anUnnamedSpaceStillGetsAHeading() {
         var doc = sidebar()
         doc.spaces[1].rename(to: "")

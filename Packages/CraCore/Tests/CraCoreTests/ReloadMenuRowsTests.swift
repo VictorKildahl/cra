@@ -7,7 +7,7 @@ import Testing
 /// Clear Site Data stay in the View menu, the site menu's … and the command bar (Victor, 15 Dec: "do what Arc does").
 struct ReloadMenuRowsTests {
     @Test("The reload menu is Arc's: Reload, Refresh (Ignore Cache), then Clear Cookies and Refresh",
-          .bug("https://github.com/VictorKildahl/cra/issues/1733"))
+          .bug("https://github.com/crabrowser/cra/issues/1733"))
     func onlyArcsClearRow() {
         #expect(ReloadMenuRows.sections == [
             ["reload", "hardReload"],
@@ -24,7 +24,7 @@ struct ReloadMenuRowsTests {
 /// Arc's Developer Mode ⌄ menu (ryansegal1, #1544, from Arc): Reload, Refresh (Ignore Cache), then Clear Cookies and
 /// Refresh. Cra's starts with those rows, the cookies one first under them.
 struct ReloadMenuArcRowsTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1544"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1544"))
     func developerModeMenuStartsWithArcsRows() {
         let rows = ReloadMenuRows.shown(developerMode: true)
         #expect(rows.first == ["reload", "hardReload"])
@@ -35,7 +35,7 @@ struct ReloadMenuArcRowsTests {
 /// Arc words the menu's first two rows "Reload" and "Refresh (Ignore Cache)" (giladgd's Arc screenshot, #1733), where
 /// the menu bar's names for them are "Refresh the Page" and "Force Refresh the Page". The other rows keep their names.
 struct ReloadMenuArcTitlesTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1733"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1733"))
     func firstRowsReadAsArcsDo() {
         #expect(ReloadMenuRows.title("reload") == "Reload")
         #expect(ReloadMenuRows.title("hardReload") == "Refresh (Ignore Cache)")

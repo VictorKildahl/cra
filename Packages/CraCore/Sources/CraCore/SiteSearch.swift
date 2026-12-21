@@ -190,9 +190,16 @@ public struct ChromiumSearchEngine: Equatable, Sendable {
             self.init(name: "Microsoft Bing", keyword: "bing.com", url: "https://www.bing.com/search?q={searchTerms}",
                       suggestURL: "https://www.bing.com/osjson.aspx?query={searchTerms}",
                       faviconURL: "https://www.bing.com/favicon.ico", prepopulateID: 3, safeForAutoreplace: true, isActive: 0)
+        // Brave and Ecosia with Chromium's own keywords, so the row of a country whose list has them is the one picked.
+        case .brave:
+            self.init(name: "Brave", keyword: "search.brave.com", url: "https://search.brave.com/search?q={searchTerms}",
+                      suggestURL: "https://search.brave.com/api/suggest?q={searchTerms}", faviconURL: "https://cdn.search.brave.com/serp/favicon.ico")
         case .kagi:
             self.init(name: "Kagi", keyword: "kagi.com", url: "https://kagi.com/search?q={searchTerms}",
                       suggestURL: "https://kagi.com/api/autosuggest?q={searchTerms}", faviconURL: "https://kagi.com/favicon.ico")
+        case .ecosia:
+            self.init(name: "Ecosia", keyword: "ecosia.org", url: "https://www.ecosia.org/search?q={searchTerms}",
+                      suggestURL: "https://ac.ecosia.org/autocomplete?q={searchTerms}&type=list", faviconURL: "https://www.ecosia.org/favicon.ico")
         case .startpage:
             self.init(name: "Startpage", keyword: "startpage.com", url: "https://www.startpage.com/sp/search?query={searchTerms}",
                       suggestURL: "https://www.startpage.com/osuggestions?q={searchTerms}", faviconURL: "https://www.startpage.com/favicon.ico")
@@ -221,21 +228,41 @@ extension ChromiumSearchEngine {
     }
 
     /// Settings ▸ Profiles' Search engine menu: the profile's built-in engines, then the ones Cra adds that Chromium's
-    /// list lacks (Startpage), and the current engine first when it is none of those.
-    public static func settingsChoices(builtIn: [ChromiumSearchEngine], current: ChromiumSearchEngine) -> [ChromiumSearchEngine] {
+    /// list lacks (SearchEngine.beyondChromium), then the ones added on Settings ▸ Profiles' card (`custom`), and the
+    /// current engine first when it is none of those.
+    public static func settingsChoices(builtIn: [ChromiumSearchEngine], custom: [CustomSearchEngine] = [],
+                                       current: ChromiumSearchEngine) -> [ChromiumSearchEngine] {
         var list = withCrasOwn(builtIn)
+        let keywords = Set(list.map { $0.keyword.lowercased() })
+        list += custom.map(\.chromium).filter { !keywords.contains($0.keyword.lowercased()) }
         if !list.contains(where: { $0.keyword == current.keyword }) { list.insert(current, at: 0) }
         return list
     }
 
-    /// `engines` and then Cra's own additions (SearchEngine.beyondChromium) that aren't among them already, by keyword
-    /// or by the site they search, so a Startpage the user added on the settings page isn't offered twice.
+    /// `engines` and then Cra's own additions (SearchEngine.beyondChromium) that aren't among them already, by keyword,
+    /// by Chromium's built-in id or by the site they search, so a Startpage the user added on the settings page isn't
+    /// offered twice.
     static func withCrasOwn(_ engines: [ChromiumSearchEngine]) -> [ChromiumSearchEngine] {
+        engines + crasOwn(lackedBy: engines)
+    }
+
+    /// What the command bar takes Tab on in a profile: `keywords`, its own with Settings ▸ Profiles' list joined
+    /// (CustomSearchEngine.joined), then each of Cra's own additions that its usable keywords lack, by keyword, by
+    /// Chromium's built-in id or by site, as the menus offer them, so Kagi's keyword takes Tab where Kagi is in the menu. Read each time, as the list
+    /// is: nothing goes into the profile's Chromium list.
+    public static func withCrasOwnKeywords(_ keywords: [ChromiumSearchEngine]) -> [ChromiumSearchEngine] {
+        keywords + crasOwn(lackedBy: keywords.filter(\.isUsableKeyword))
+    }
+
+    /// Cra's own additions (SearchEngine.beyondChromium) that `engines` lack, by keyword, by the site they search, or by
+    /// Chromium's built-in id (prepopulate_id), which a row keeps under a keyword the user changed on the settings page:
+    /// Google's address is a template, {google:baseURL}, with no site to read.
+    private static func crasOwn(lackedBy engines: [ChromiumSearchEngine]) -> [ChromiumSearchEngine] {
         let hosts = Set(engines.compactMap(\.searchHost))
         let keywords = Set(engines.map { $0.keyword.lowercased() })
-        let extra = SearchEngine.beyondChromium.map { ChromiumSearchEngine($0) }
-            .filter { !keywords.contains($0.keyword) && !hosts.contains($0.searchHost ?? "") }
-        return engines + extra
+        let builtIn = Set(engines.map(\.prepopulateID).filter { $0 > 0 })
+        return SearchEngine.beyondChromium.map { ChromiumSearchEngine($0) }
+            .filter { !keywords.contains($0.keyword) && !hosts.contains($0.searchHost ?? "") && !builtIn.contains($0.prepopulateID) }
     }
 
     /// The host the engine's results come from, without `www.`.

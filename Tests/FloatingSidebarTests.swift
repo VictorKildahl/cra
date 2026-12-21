@@ -1258,9 +1258,13 @@ enum FloatingSidebarTests {
                "on the right the window's own lights move into the sidebar's top row too")
         sidebar.retreatForLibrary(reveal: 0.5, libraryWidth: 417)
         let back = CGFloat(sidebar.retreatReadout)
-        expect(back > 0 && abs((window.floatingLightsShift?.width ?? 0) - (back - rest)) < 1,
-               "and go out by the right edge with it as the Library comes in")
+        // The Library swipe puts the window's own in its rail (#1323), so the card goes out by the right edge with its
+        // own copies, as it did in a panel of its own.
+        expect(back > 0 && window.floatingLightsShift == nil && sidebar.trafficLights?.isHidden == false,
+               "as the Library comes in they are its, and the card backs away with its own copies")
         sidebar.retreatForLibrary(reveal: 0, libraryWidth: 417)
+        expect(window.floatingLightsShift == CGSize(width: -rest, height: rest) && sidebar.trafficLights?.isHidden == true,
+               "and the swipe going back gives them back to the card")
         full = true
         sidebar.windowFullScreenChanged()
         expect(window.floatingLightsShift == nil, "in full screen they are the system's there too")

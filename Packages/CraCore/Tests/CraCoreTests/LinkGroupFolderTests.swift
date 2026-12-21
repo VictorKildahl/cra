@@ -175,7 +175,7 @@ struct LinkGroupFolderTests {
     /// A pane of a split in Today (#1339): the whole split takes the tab's place, as one row: "Group N" in the split's
     /// place with the split and then the link's tab in it. A pane of a split inside a ⌘-click group sends its links after
     /// its split's list, as a tab there does: the panes share one list, so a link from either goes after the one q0 opened.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1339"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1339"))
     func aSplitsPaneGroupsTheWholeSplit() {
         var today = SidebarItem.container(.today(spaceID: space))
         let a = tab(today.id)
@@ -205,7 +205,7 @@ struct LinkGroupFolderTests {
     /// A pane's new title tells the ⌘-click group its split is in, as one row (#1339), as the link's tab's does: a pane
     /// whose page is slow to load gets its title after the link's, and the group is named only once two tabs have theirs.
     /// A tab or a pane in no link group tells none.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1339"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1339"))
     func aPanesTitleTellsItsSplitsGroup() {
         var today = SidebarItem.container(.today(spaceID: space))
         let loose = tab(today.id)
@@ -235,7 +235,7 @@ struct LinkGroupFolderTests {
 
     /// A pinned tab's or a favorite's links (#999, brady-sewall; Dia 1.58.2): the first opens loose and waits, the second
     /// makes "Group N" in the first's place in Today with both; the pinned tab or favorite stays where it is.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/999"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/999"))
     func aPinnedTabOrFavoritesSecondLinkGathersTheFirst() {
         var pinned = SidebarItem.container(.pinned(spaceID: space))
         var pinnedFolder = SidebarItem.folder("Video", parent: pinned.id)
@@ -268,7 +268,7 @@ struct LinkGroupFolderTests {
     }
 
     /// More links from the same pinned tab or favorite join the group its first link made.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/999"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/999"))
     func aPinnedTabsNextLinksJoinItsGroup() {
         var pinned = SidebarItem.container(.pinned(spaceID: space))
         let source = tab(pinned.id), other = tab(pinned.id)

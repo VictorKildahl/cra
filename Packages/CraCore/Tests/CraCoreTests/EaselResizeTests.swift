@@ -31,7 +31,7 @@ struct EaselResizeTests {
         #expect(out.x == 100 && out.y == 100)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/680"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/680"))
     func picturesShapesAndTextResize() {
         #expect(Easel.resizes(.image(file: "a.png")))
         #expect(Easel.resizes(.rectangle))
@@ -42,7 +42,7 @@ struct EaselResizeTests {
     }
 
     /// Arc 1.174.1 (22 Nov 2026): four corner dots on whatever resizes, none on the edges.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/680"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/680"))
     func onlyTheCornersHaveDots() {
         let corners: [Easel.Corner] = [.topLeft, .topRight, .bottomLeft, .bottomRight]
         for kind: Easel.Item.Kind in [.rectangle, .ellipse, .text("x", size: 18), .image(file: "a.png")] {
@@ -53,7 +53,7 @@ struct EaselResizeTests {
 
     /// Arc's ExtendedDragArea: a shape's or a text box's edge resizes from anywhere along it, right up to the
     /// corners (which win where they meet); a picture's edges don't, nor a press inside.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/680"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/680"))
     func edgesGrabAlongTheirWholeLength() {
         for kind: Easel.Item.Kind in [.rectangle, .ellipse, .text("x", size: 18)] {
             #expect(Easel.corner(of: Self.r, at: .init(300, 112), kind: kind) == .right)
@@ -69,7 +69,7 @@ struct EaselResizeTests {
     }
 
     /// Arc: the right edge dragged 100 pt widened the rectangle 100 pt, its height and left edge unchanged.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/680"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/680"))
     func aShapeResizesFromAnEdge() {
         #expect(Easel.resized(Self.r, corner: .right, to: .init(400, 150)) == Easel.Rect(x: 100, y: 100, width: 300, height: 100))
         #expect(Easel.resized(Self.r, corner: .left, to: .init(80, 150)) == Easel.Rect(x: 80, y: 100, width: 220, height: 100))
@@ -81,7 +81,7 @@ struct EaselResizeTests {
 
     /// Arc: a text box's corner or left/right edge sets its width with the other side fixed (the text reflows); its
     /// top and bottom edges move nothing, as its height is its text's.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/680"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/680"))
     func aTextBoxTakesItsWidthFromADrag() {
         #expect(Easel.resizedText(Self.r, corner: .right, to: .init(350, 150))! == (100, 250))
         #expect(Easel.resizedText(Self.r, corner: .bottomRight, to: .init(450, 400))! == (100, 350))
@@ -95,7 +95,7 @@ struct EaselResizeTests {
 
     /// The width a drag set stays as the text changes and after the easel is reopened (it's saved with the item);
     /// a box nobody resized fits its longest line (#580).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/680"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/680"))
     func aDraggedWidthStays() throws {
         var item = Easel.Item(kind: .text("Hello", size: 18), frame: .init(x: 0, y: 0, width: 300, height: 30))
         #expect(Easel.textBoxWidth(item, longestLine: 400) == Easel.textWidth(longestLine: 400))

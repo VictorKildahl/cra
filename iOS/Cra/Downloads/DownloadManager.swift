@@ -14,8 +14,8 @@ final class DownloadManager: NSObject, WKDownloadDelegate {
     private(set) var list = MobileDownloads()
     private var listURL: URL?
     private var inFlight: [ObjectIdentifier: (file: URL, source: String, incognito: Bool)] = [:]
-    /// Called on the main thread when a download has finished.
-    var onFinish: ((MobileDownloads.Item) -> Void)?
+    /// Called on the main thread when a download has finished, with the web view it came from.
+    var onFinish: ((MobileDownloads.Item, WKWebView?) -> Void)?
 
     static var folder: URL {
         let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Downloads", isDirectory: true)
@@ -49,7 +49,8 @@ final class DownloadManager: NSObject, WKDownloadDelegate {
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String,
                   completionHandler: @escaping (URL?) -> Void) {
         let taken = Set((try? FileManager.default.contentsOfDirectory(atPath: Self.folder.path)) ?? [])
-        let file = Self.folder.appendingPathComponent(MobileDownloads.freeName(for: suggestedFilename, taken: taken))
+        let name = MobileDownloads.fileName(suggested: suggestedFilename, mimeType: response.mimeType)
+        let file = Self.folder.appendingPathComponent(MobileDownloads.freeName(for: name, taken: taken))
         // Only an incognito tab's page keeps its website data in memory (`WebPage`).
         let incognito = download.webView?.configuration.websiteDataStore.isPersistent == false
         inFlight[ObjectIdentifier(download)] = (file, response.url?.absoluteString ?? download.originalRequest?.url?.absoluteString ?? "",
@@ -64,7 +65,7 @@ final class DownloadManager: NSObject, WKDownloadDelegate {
                                         incognito: done.incognito)
         list.add(item)
         save()
-        onFinish?(item)
+        onFinish?(item, download.webView)
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
@@ -75,16 +76,21 @@ final class DownloadManager: NSObject, WKDownloadDelegate {
 
     /// Opens a download: a Wallet pass goes to Wallet, anything else is previewed.
     func open(_ item: MobileDownloads.Item, from presenter: UIViewController) {
+        if let add = walletSheet(for: item) { return presenter.present(add, animated: true) }
         let url = file(for: item)
-        if MobileDownloads.opening(forName: item.name) == .walletPass, let data = try? Data(contentsOf: url), let pass = try? PKPass(data: data),
-           let add = PKAddPassesViewController(pass: pass) {
-            return presenter.present(add, animated: true)
-        }
         let preview = QLPreviewController()
         let source = PreviewSource(url: url)
         preview.dataSource = source
         objc_setAssociatedObject(preview, &PreviewSource.key, source, .OBJC_ASSOCIATION_RETAIN)
         presenter.present(preview, animated: true)
+    }
+
+    /// The Add Pass sheet for a Wallet pass, or nil when the file isn't one, isn't a valid pass, or this device has no
+    /// Wallet (an iPad without it: `PKAddPassesViewController` is nil there).
+    func walletSheet(for item: MobileDownloads.Item) -> PKAddPassesViewController? {
+        guard MobileDownloads.opening(forName: item.name) == .walletPass, let data = try? Data(contentsOf: file(for: item)),
+              let pass = try? PKPass(data: data) else { return nil }
+        return PKAddPassesViewController(pass: pass)
     }
 }
 

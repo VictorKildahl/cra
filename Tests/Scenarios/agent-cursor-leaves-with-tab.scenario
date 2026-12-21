@@ -1,0 +1,26 @@
+# promise: #2213
+# An agent's cursor goes with its tab: a tab closed while the cursor shows over it takes the cursor's see-through,
+# page-sized panel out of the window once the fade ends. The window let go of the cursor as it hid it, and the fade's
+# end held it only weakly, so each such tab left one panel over the page until Cra quit.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=keep
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://open?url=${PAGE}?n=agent
+wait 1
+# The copy is behind other apps: a shown tab counts as watched, as for a user in front of it.
+cra://debug?mcpWatched=on
+cra://debug?selectTab=n=agent
+wait 1
+cra://debug?mcpCursor=before
+expect-log mcp cursor before: panels=0$
+cra://debug?mcpStep=page_click&tab=n=agent
+cra://debug?mcpCursor=shown&tab=n=agent
+expect-log mcp cursor: shown over the watched tab
+expect-log mcp cursor shown: panels=1$
+cra://action/closeTab
+# The fade is 0.25 s.
+wait 1
+cra://debug?mcpCursor=closed
+expect-log mcp cursor closed: panels=0$
+reject-log fault:

@@ -6,7 +6,7 @@ import Testing
 struct FindCommandTests {
     /// GitHub #577: ⌘F in a Little Window did nothing; it dropped Edit ▸ Find's commands. Each of
     /// them is a command its own find bar answers.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/577"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/577"))
     func findCommandsAreTheBarsToAnswer() {
         #expect(FindCommand(action: "find") == .show)
         #expect(FindCommand(action: "findNext") == .step(forward: true))

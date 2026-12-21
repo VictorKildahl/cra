@@ -229,6 +229,23 @@ extension AppDelegate {
             CraLog.note("little puzzle point: \(Int(p.x)) \(Int(top - p.y))")
             return true
         }
+        // littleNav=<label>: whether the newest Little Window shows its Back arrow, where its address pill starts, whether a
+        // press on Back would move the window, what a press there reaches, and its page's address:
+        // "little nav <label>: back=<0|1> pillX=<x> pressMoves=<0|1> hitBack=bar url=<url>".
+        if let label = dict["littleNav"] {
+            let w = littleWindows.last(where: { !$0.isPeek })
+            // &click=back: a mouse up where Back sits first, through the bar's own mouseUp; the line says whether it
+            // landed (clicked=1) and what the window shows a moment later.
+            if dict["click"] == "back", let w {
+                let clicked = w.debugClickBack()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak w] in
+                    CraLog.note("little nav \(label): clicked=\(clicked ? 1 : 0) \(w.map { "\($0.debugNav) url=\($0.currentURL)" } ?? "closed")")
+                }
+                return true
+            }
+            CraLog.note("little nav \(label): \(w.map { "\($0.debugNav) url=\($0.currentURL)" } ?? "none")")
+            return true
+        }
         // littleEdge=point (#1698): the middle of the newest Little Window's right edge, 1 pt inside, where a press
         // resizes it, the same way: "little edge point: <x> <y>", for scenario.sh's `drag little-edge`.
         if dict["littleEdge"] != nil {
@@ -343,6 +360,17 @@ extension AppDelegate {
                 CraLog.note("screen top point: none"); return true
             }
             CraLog.note("screen top point: \(Int(screen.frame.midX)) \(Int(top - screen.frame.maxY))")
+            return true
+        }
+        // contentEmpty=point: the middle of the content area beside the sidebar, where a space with no tab open shows
+        // nothing (#2278): "content empty point: <x> <y>", top-left screen points.
+        if dict["contentEmpty"] == "point" {
+            guard let w = main.window, let shell = main.shell, let top = NSScreen.screens.first?.frame.maxY else {
+                CraLog.note("content empty point: none"); return true
+            }
+            let area = shell.contentContainer.convert(shell.contentContainer.bounds, to: nil)
+            let onScreen = w.convertPoint(toScreen: NSPoint(x: area.midX, y: area.midY))
+            CraLog.note("content empty point: \(Int(onScreen.x)) \(Int(top - onScreen.y))")
             return true
         }
         if dict["pageTop"] == "point" {

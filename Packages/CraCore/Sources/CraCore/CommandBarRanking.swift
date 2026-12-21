@@ -76,20 +76,25 @@ public enum CommandBarRanking {
         }
 
         public mutating func consider(key: String, score: Double, item: () -> Item) {
-            if let existing = keyIndex[key] {
+            consider(score: score, key: { key }, item: item)
+        }
+
+        public mutating func consider(score: Double, key: () -> String, item: () -> Item) {
+            if entries.count == capacity, let last = entries.last, score <= last.score { return }
+            let k = key()
+            if let existing = keyIndex[k] {
                 guard score > entries[existing].score else { return }
                 let order = entries[existing].order
                 entries.remove(at: existing)
-                let entry = Entry(key: key, item: item(), score: score, order: order)
+                let entry = Entry(key: k, item: item(), score: score, order: order)
                 let at = insertionIndex(score: score, order: order)
                 entries.insert(entry, at: at)
                 rebuildKeyIndex(from: min(existing, at))
                 return
             }
-            if entries.count == capacity, let last = entries.last, score <= last.score { return }
             let order = nextOrder
             nextOrder += 1
-            let entry = Entry(key: key, item: item(), score: score, order: order)
+            let entry = Entry(key: k, item: item(), score: score, order: order)
             let at = insertionIndex(score: score, order: order)
             entries.insert(entry, at: at)
             if entries.count > capacity {

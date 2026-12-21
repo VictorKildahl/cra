@@ -90,6 +90,9 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     private var messages: ScriptMessageProxy?
     /// The ad-blocking lists in the page now (WebKitContentBlocking).
     private var installedRules: [WKContentRuleList] = []
+    /// Held initial navigation while WebKitContentBlocking loads or compiles its first lists.
+    private var awaitingInitialRules = false
+    private var heldInteractionState: Data?
     /// ProtectedVideoHandoff's seek, kept for the page's scripts when they are installed again.
     private var resumeScript: String?
     /// Downloads in flight, with their info for the sidebar.
@@ -123,18 +126,33 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         if let url {
             MainActor.assumeIsolated {
                 makeWebView(configuration: nil)
-                if let interactionState, !incognito {
-                    webView?.interactionState = interactionState
-                }
-                let list = webView?.backForwardList
-                let count = list?.currentItem == nil ? 0 : (list?.backList.count ?? 0) + 1 + (list?.forwardList.count ?? 0)
-                if count == 0 { load(url) }
-                // Reported once the page is its tab's (BrowserManager registers it after init).
-                if interactionState != nil {
-                    DispatchQueue.main.async { [weak self] in
-                        guard let self else { return }
-                        self.delegate?.browser?(self, didRestoreHistoryEntries: count, error: count > 0 ? nil : "WebKit couldn't read it")
-                    }
+                startInitialLoad(url: url, interactionState: interactionState)
+            }
+        }
+    }
+
+    @MainActor
+    private func startInitialLoad(url: String, interactionState: Data?) {
+        let initialState = incognitoPage ? nil : interactionState
+        awaitingInitialRules = true
+        heldInteractionState = initialState
+        WebKitContentBlocking.shared.whenReadyForFirstLoad(for: URL(string: url)) { [weak self] in
+            guard let self, !self.closed, self.awaitingInitialRules else { return }
+            self.awaitingInitialRules = false
+            let state = self.heldInteractionState
+            self.heldInteractionState = nil
+            self.applyContentRules(for: URL(string: self.pendingURL))
+            if let state {
+                self.webView?.interactionState = state
+            }
+            let list = self.webView?.backForwardList
+            let count = list?.currentItem == nil ? 0 : (list?.backList.count ?? 0) + 1 + (list?.forwardList.count ?? 0)
+            if count == 0 { self.load(self.pendingURL) }
+            // Reported once the page is its tab's (BrowserManager registers it after init).
+            if interactionState != nil {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, !self.closed else { return }
+                    self.delegate?.browser?(self, didRestoreHistoryEntries: count, error: count > 0 ? nil : "WebKit couldn't read it")
                 }
             }
         }
@@ -158,7 +176,10 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
 
     /// The back and forward list as WKWebView saves it (PageHistory), nil before there is a page.
     var savedInteractionState: Data? {
-        MainActor.assumeIsolated { webView?.backForwardList.currentItem == nil ? nil : webView?.interactionState as? Data }
+        MainActor.assumeIsolated {
+            if let heldInteractionState { return heldInteractionState }
+            return webView?.backForwardList.currentItem == nil ? nil : webView?.interactionState as? Data
+        }
     }
 
     override convenience init(frame: NSRect, url: String?, delegate: CraBrowserDelegate?) {
@@ -184,11 +205,11 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
             resumeScript = ProtectedVideoHandoff.seekScript(url: resume.url, seconds: resume.seconds, until: until)
         }
         addUserScripts(to: content)
-        // Ad blocking (WebKitContentBlocking): the lists go in before the first load; each main-frame navigation
-        // decides again for its site (decidePolicyFor).
+        // Ad blocking (WebKitContentBlocking): register and activate before reading lists so the first WebKit page
+        // starts loading rules before its first load; each main-frame navigation decides again (decidePolicyFor).
+        WebKitContentBlocking.shared.register(self)
         installedRules = WebKitContentBlocking.shared.lists(for: URL(string: pendingURL))
         installedRules.forEach(content.add)
-        WebKitContentBlocking.shared.register(self)
         let proxy = ScriptMessageProxy(owner: self)
         content.add(proxy, contentWorld: Self.world, name: "cra")
         messages = proxy
@@ -420,6 +441,10 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         guard let web = webView else { pendingURL = url; return }
         failedURL = nil
         pendingURL = url
+        if awaitingInitialRules {
+            heldInteractionState = nil
+            return
+        }
         guard let u = SerializedURL.parse(url) else { return }
         web.load(URLRequest(url: u))
     }
@@ -1382,6 +1407,8 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         MainActor.assumeIsolated {
             guard !closed else { return }
             closed = true
+            awaitingInitialRules = false
+            heldInteractionState = nil
             audibleOff?.cancel()
             for (_, d) in downloads { d.progress?.invalidate() }
             if let web = webView {
@@ -1584,9 +1611,11 @@ final class CraWebView: WKWebView {
         return super.performKeyEquivalent(with: event)
     }
 
-    /// "Open Link in New Window" opens a tab in Cra.
+    /// "Open Link in New Window" opens a tab in Cra, and the page's own menu is Arc's (#2209).
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)
+        let ids = menu.items.map { $0.isSeparatorItem ? "" : $0.identifier?.rawValue ?? "?" }
+        if WebKitPageMenu.isPageMenu(identifiers: ids) { return arcPageMenu(menu) }
         for item in menu.items {
             switch item.identifier?.rawValue {
             case "WKMenuItemIdentifierOpenLinkInNewWindow": item.title = "Open Link in New Tab"
@@ -1595,6 +1624,37 @@ final class CraWebView: WKWebView {
             case "WKMenuItemIdentifierOpenFrameInNewWindow": item.title = "Open Frame in New Tab"
             default: break
             }
+        }
+    }
+
+    /// WebKit's Back and Reload become Arc's page menu, the rows a Chromium page's menu has but Cast….
+    private func arcPageMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
+        for (i, group) in WebKitPageMenu.groups.enumerated() {
+            if i > 0 { menu.addItem(.separator()) }
+            for row in group {
+                let item = BlockMenuItem(title: row.title) { [weak self] in self?.pick(row) }
+                item.isEnabled = WebKitPageMenu.isEnabled(row, canGoBack: canGoBack, canGoForward: canGoForward)
+                menu.addItem(item)
+            }
+        }
+        menu.autoenablesItems = false
+    }
+
+    private func pick(_ row: WebKitPageMenu.Row) {
+        guard let owner else { return }
+        switch row {
+        case .back: owner.goBack()
+        case .forward: owner.goForward()
+        case .reload: owner.reload()
+        case .savePageAs:
+            // Save As works on the window's page: a right-click on the other pane of a split makes it that.
+            guard let host = window?.windowController as? PageCommandHost else { return }
+            if host.commandBrowser !== owner { owner.delegate?.browserDidReceiveFocus(owner) }
+            PageCommands.savePageAs(host)
+        case .print: owner.print()
+        case .viewSource: owner.viewSource()
+        case .inspect: owner.showDevTools()
         }
     }
 }

@@ -42,7 +42,7 @@ struct MobileChromeTests {
 
     /// The incognito glyph keeps the same room to the field's right end off and on: before, off,
     /// it sat 7.5 pt from the end and on (with its label) 16.5 pt (#654).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/654")) func theIncognitoGlyphKeepsItsPlaceOffAndOn() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/654")) func theIncognitoGlyphKeepsItsPlaceOffAndOn() {
         let field = CGRect(x: 16, y: 16, width: 361, height: 48)
         let off = MobileSearchSheet.incognitoToggleFrame(field: field)
         let on = MobileSearchSheet.incognitoToggleFrame(field: field, labelledWidth: MobileSearchSheet.incognitoLabelledWidth)
@@ -60,7 +60,7 @@ struct MobileChromeTests {
 
     /// A sheet let go halfway up stays there until the keyboard comes, then goes where the
     /// keyboard puts it; without the hold it aimed at the keyboard-less spot, lower down (#623).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/623")) func aLetGoSheetWaitsForTheKeyboardWhereItWasLeft() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/623")) func aLetGoSheetWaitsForTheKeyboardWhereItWasLeft() {
         let held = MobileSearchSheet.openingTop(screenHeight: 852, keyboardHeight: 34, safeTop: 59, heldAt: 420)
         #expect(held == 420)
         let keyboardless = MobileSearchSheet.openingTop(screenHeight: 852, keyboardHeight: 34, safeTop: 59, heldAt: nil)
@@ -109,7 +109,7 @@ struct MobileChromeTests {
     /// While the field is empty its text area stops short of the mic, so a right-to-left keyboard's
     /// "Search..." and caret, at the right end, sit left of the mic and the incognito mask rather
     /// than on them. Once typed, the clear button's 49 pt again.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1243"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1243"))
     func theEmptyFieldsTextStopsShortOfTheMic() {
         let field = CGRect(x: 0, y: 0, width: 360, height: 48)
         let mic = MobileSearchSheet.micFrame(field: field)
@@ -170,7 +170,7 @@ struct MobileChromeTests {
         #expect(!light(floats: true), "the buttons floating over the home or the tab row")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1620"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1620"))
     func anIncognitoTabsRowButtonsTakeTheAppsAppearance() {
         #expect(MobileBottomBar.darkAppearance(incognito: true, floats: false, drawerShowing: false))
         #expect(!MobileBottomBar.darkAppearance(incognito: true, floats: true, drawerShowing: false))
@@ -251,7 +251,7 @@ struct MobileChromeTests {
     }
 
     /// With the bar scrolled away, a tap on the home indicator's strip brings it back (#509).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/509"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/509"))
     func aTapUnderThePageBringsTheBarBack() {
         let strip = MobileBottomBar.revealStrip(in: CGSize(width: 393, height: 852), safeBottom: 34)
         #expect(strip == CGRect(x: 0, y: 818, width: 393, height: 34))
@@ -420,7 +420,7 @@ struct MobileNewTabDrawerTests {
 }
 
 struct MobileSuggestionsTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1325")) func anotherPortIsAnotherSuggestion() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1325")) func anotherPortIsAnotherSuggestion() {
         let apps = [MobileSuggestions.Site(title: "App A", url: "http://localhost:3000/"),
                     MobileSuggestions.Site(title: "App B", url: "http://localhost:5173/")]
         #expect(MobileSuggestions.siteMatches(typed: "localhost", in: apps).byHost.map(\.title) == ["App A", "App B"])
@@ -429,7 +429,7 @@ struct MobileSuggestionsTests {
         #expect(MobileSuggestions.siteMatches(typed: "example", in: spellings).byHost.map(\.title) == ["X"])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/650")) func syncedSpaceSitesKeepTheirPlaceAndPhoneWins() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/650")) func syncedSpaceSitesKeepTheirPlaceAndPhoneWins() {
         var a = SidebarDocument.fresh()
         var b = SidebarDocument.fresh()
         a.spaces[0].title = "A"
@@ -578,7 +578,7 @@ struct MobileSuggestionsTests {
 }
 
 struct MobileTabsTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1325")) func anotherPortDoesNotSwitchToThePinnedSite() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1325")) func anotherPortDoesNotSwitchToThePinnedSite() {
         var document = MobileTabsDocument()
         let dev = MobileTab(url: "http://localhost:3000/", title: "Dev", lastActive: Self.start)
         document.open(dev)
@@ -616,7 +616,7 @@ struct MobileTabsTests {
 
     /// A tab picked from the row moves to its newest end, as in Arc Search: the row runs from
     /// the least to the most recently picked. A plain select (a swipe along the bar) keeps the order.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/647")) func aPickedTabMovesToTheNewestEnd() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/647")) func aPickedTabMovesToTheNewestEnd() {
         var document = MobileTabsDocument()
         let tabs = ["a", "b", "c", "d"].map { Self.tab($0, hoursAgo: 1) }
         tabs.forEach { document.open($0) }
@@ -634,7 +634,7 @@ struct MobileTabsTests {
 
     /// The reporter's follow-up: a popup from a tab further back, once put away, hands the screen
     /// back to that tab, not to its neighbour at the end of the row.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/647")) func archivingAPopupReturnsToItsOpener() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/647")) func archivingAPopupReturnsToItsOpener() {
         var document = MobileTabsDocument()
         let tabs = ["a", "b", "c"].map { Self.tab($0, hoursAgo: 1) }
         tabs.forEach { document.open($0) }
@@ -729,7 +729,7 @@ struct MobileTabsTests {
     /// A flick up on the tab button goes to the tab in front in the button, to the page's left in
     /// the row, whichever was looked at last (since 29 Nov 2026; before, the tab looked at last),
     /// and the next flick comes back: Arc Search's toggle between the two newest tabs.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/537")) func theFlickGoesToTheTabInFrontInTheTabButton() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/537")) func theFlickGoesToTheTabInFrontInTheTabButton() {
         var document = MobileTabsDocument()
         let a = Self.tab("a", hoursAgo: 3), b = Self.tab("b", hoursAgo: 2), c = Self.tab("c", hoursAgo: 1)
         [a, b, c].forEach { document.open($0) }
@@ -916,7 +916,7 @@ struct MobileTabsTests {
 }
 
 struct MobileSettingsTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/674")) func appSettingsUsesFullHeightOnIPadAndKeepsMediumOnIPhone() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/674")) func appSettingsUsesFullHeightOnIPadAndKeepsMediumOnIPhone() {
         #expect(MobileSettingsSheet.appSettingsHeights(onPad: true) == [.large])
         #expect(MobileSettingsSheet.appSettingsHeights(onPad: false) == [.medium, .large])
     }
@@ -1005,7 +1005,7 @@ struct MobileArchiveTests {
 struct MobileTabCarouselTests {
     static let phone = CGSize(width: 393, height: 852)
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/878")) func picturesKeepTheTopLeftWhenTheScreenShapeChanges() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/878")) func picturesKeepTheTopLeftWhenTheScreenShapeChanges() {
         let narrow = CGRect(x: 0, y: 10, width: 300, height: 450)
         let widePicture = MobileTabCarousel.pictureFrame(image: CGSize(width: 951, height: 669), in: narrow)
         #expect(abs(widePicture.minX) < 0.01 && abs(widePicture.minY - 10) < 0.01)
@@ -1107,7 +1107,7 @@ struct MobileTabCarouselTests {
 
     /// With only one tab, Arc Search puts its card in the middle of the screen (Brady Sewall's picture on #816, an
     /// iPhone 440 pt wide: the card 66 to 374 pt); Cra kept it left of centre, where a card with a neighbour sits.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/816")) func aLoneCardSitsInTheMiddle() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/816")) func aLoneCardSitsInTheMiddle() {
         for screen in [Self.phone, CGSize(width: 440, height: 956)] {
             let alone = MobileTabCarousel.placement(relative: 0, in: screen, alone: true).frame
             #expect(abs(alone.midX - screen.width / 2) < 0.5, "centred on \(screen.width): \(alone)")
@@ -1190,7 +1190,7 @@ struct MobileTabCarouselTests {
     /// Titles above the cards ran into each other (#816): every card showed its title across its
     /// whole width, under the card in front of it. Arc Search (MacStories' v1.0 picture) titles
     /// only the card in focus; the cards behind and in front show their favicon alone.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/816")) func onlyTheCardInFocusShowsItsTitle() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/816")) func onlyTheCardInFocusShowsItsTitle() {
         #expect(MobileTabCarousel.titleAlpha(relative: 0) == 1)
         #expect(MobileTabCarousel.titleAlpha(relative: -1) == 0, "the card behind: favicon alone")
         #expect(MobileTabCarousel.titleAlpha(relative: 1) == 0, "the card in front: favicon alone")
@@ -1201,7 +1201,7 @@ struct MobileTabCarouselTests {
 
     /// The focused card's title ran under the next card's favicon (#816's screenshot: the
     /// Paramount title over the Shopify icon). It stops before the card in front of it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/816")) func theFocusedTitleStopsBeforeTheCardInFront() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/816")) func theFocusedTitleStopsBeforeTheCardInFront() {
         let focus = MobileTabCarousel.placement(relative: 0, in: Self.phone).frame
         let next = MobileTabCarousel.placement(relative: 1, in: Self.phone)
         let nextLeft = next.frame.minX + next.frame.width * (1 - next.scale) / 2
@@ -1250,7 +1250,7 @@ struct MobileTabCarouselTests {
     /// A fast flick from a third of the way in carries 5–6 cards in Arc Search; Cra's coasted
     /// a tenth of a second at any speed, so it took a long drag from the edge to get there. Up to
     /// the recording's hardest flick a flick still moves one card.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1218"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1218"))
     func aFastFlickCarriesSeveralCards() {
         let phone = CGSize(width: 393, height: 852)
         // From a third of the way between cards 9 and 8 of twelve, towards older tabs.
@@ -1306,7 +1306,7 @@ struct MobileTabCarouselTests {
     /// A flick fast enough throws the card away even when it ends before the drag has moved it: UIKit can recognise a
     /// quick pan and end it in one batch of touches, with no distance yet (8 Dec 2026, XCUITest's 4,000 pt/s swipe up kept
     /// the card three runs in eight). Slow, or down, it still stays.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1218"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1218"))
     func aFlickThrowsTheCardAwayBeforeItHasMoved() {
         #expect(MobileTabCarousel.closes(translation: 0, velocity: -4000))
         #expect(MobileTabCarousel.closes(translation: -5, velocity: -2500))
@@ -1317,7 +1317,7 @@ struct MobileTabCarouselTests {
     /// A thrown card leaves at Arc Search's speed whatever the swipe's, slowing evenly to a stop off the top, and
     /// doesn't fade (#1218). Cra first took 0.28 s from a standstill, easing in and fading; then it left at the swipe's
     /// own speed, so a card let go slowly past the distance crept off at 1,200 pt a second where Arc's shoots off.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1218"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1218"))
     func aThrownCardLeavesAtArcSearchsSpeed() {
         #expect(MobileTabCarousel.throwSpeed == 5400)
         // Starting at the curve's slope at 0 (2 for 2t - t²) times the average speed.
@@ -1449,7 +1449,7 @@ struct MobileTabRowTests {
 }
 
 struct MobilePageMenuTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1324"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1324"))
     func theBarPlusStaysHiddenWhileSearchOrTheMenuIsUp() {
         #expect(MobilePageMenu.barPlusShows(searching: false, menuUp: false))
         #expect(!MobilePageMenu.barPlusShows(searching: false, menuUp: true))
@@ -1499,7 +1499,7 @@ struct MobilePageMenuTests {
 
     /// Without Apple Intelligence the top row kept an empty slot where Summarize goes; Arc Search
     /// puts Reader Mode there (#1353), and it closes Reader again as "Exit Reader Mode".
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1353"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1353"))
     func readerModeTakesSummarizesSlotWithoutTheModel() {
         #expect(MobilePageMenu.tiles(canSummarize: false) == [.findOnPage, .readerMode, .pin, .share])
         #expect(MobilePageMenu.tiles(canSummarize: false).map(\.label) == ["Find on Page", "Reader Mode", "Pin", "Share"])
@@ -1509,7 +1509,7 @@ struct MobilePageMenuTests {
     }
 
     /// The Reader Mode tile closes the menu at once, so it ticks as the finger comes down only (#1353).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1353"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1353"))
     func theReaderModeTileTicksOnPressOnly() {
         #expect(MobilePressHaptics.tick(for: "menu-tile-readerMode", edge: .down) == .press)
         #expect(MobilePressHaptics.tick(for: "menu-tile-readerMode", edge: .up) == nil)
@@ -1660,7 +1660,7 @@ struct MobileSwipeTests {
 
     /// A scroll view's room to either side: none on a page that fits, both ways in the middle
     /// of a zoomed page, and none past the end it sits at.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/627")) func scrollRoomIsWhatIsLeftOnEitherSide() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/627")) func scrollRoomIsWhatIsLeftOnEitherSide() {
         #expect(MobileSwipe.ScrollRoom(offsetX: 0, contentWidth: 393, width: 393) == .init(left: 0, right: 0))
         #expect(MobileSwipe.ScrollRoom(offsetX: 300, contentWidth: 1179, width: 393) == .init(left: 300, right: 486))
         #expect(MobileSwipe.ScrollRoom(offsetX: 786, contentWidth: 1179, width: 393) == .init(left: 786, right: 0))
@@ -1670,7 +1670,7 @@ struct MobileSwipeTests {
 
     /// Zoomed in, or on a carousel, a sideways drag scrolls what is under the finger; at its end,
     /// or where nothing scrolls, it goes Back or Forward. The screen's edge always navigates.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/627")) func aSidewaysDragScrollsWhatCanScrollBeforeItNavigates() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/627")) func aSidewaysDragScrollsWhatCanScrollBeforeItNavigates() {
         func starts(at x: CGFloat = 200, right: Bool, mode: MobileSwipeToNavigate = .fromAnywhere, _ scrollers: [MobileSwipe.ScrollRoom]) -> Bool {
             MobileSwipe.pageSwipeStarts(at: x, width: 393, mode: mode, touches: 1, velocity: CGPoint(x: right ? 600 : -600, y: 40),
                                         scrollers: scrollers)
@@ -1698,7 +1698,7 @@ struct MobileSwipeTests {
     }
 
     /// Two fingers are a pinch: the page zooms instead of being dragged sideways.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/628")) func twoFingersNeverSwipeThePage() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/628")) func twoFingersNeverSwipeThePage() {
         let page = MobileSwipe.ScrollRoom(left: 0, right: 0)
         #expect(MobileSwipe.pageSwipeStarts(at: 200, width: 393, mode: .fromAnywhere, touches: 1, velocity: CGPoint(x: 600, y: 0), scrollers: [page]))
         #expect(!MobileSwipe.pageSwipeStarts(at: 200, width: 393, mode: .fromAnywhere, touches: 2, velocity: CGPoint(x: 600, y: 0), scrollers: [page]))
@@ -1708,7 +1708,7 @@ struct MobileSwipeTests {
     }
 
     /// The flick up from the tab button switches once it is far enough or quick enough upwards.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/537")) func theFlickUpSwitchesByDistanceOrSpeed() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/537")) func theFlickUpSwitchesByDistanceOrSpeed() {
         #expect(MobileSwipe.switchesToPreviousTab(dragUp: 120, velocityUp: 0))
         #expect(!MobileSwipe.switchesToPreviousTab(dragUp: 50, velocityUp: 0))
         #expect(MobileSwipe.switchesToPreviousTab(dragUp: 50, velocityUp: 700))
@@ -1723,7 +1723,7 @@ struct MobileSwipeTests {
     /// The flick for the previous tab starts anywhere on the bar's left end, not only on the
     /// 47 pt button: a thumb that came down beside it opened the tab row (#537, reporter's
     /// follow-up). A flick leaning towards the middle still counts as up.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/537")) func theFlickStartsAnywhereOnTheBarsLeftEnd() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/537")) func theFlickStartsAnywhereOnTheBarsLeftEnd() {
         let size = CGSize(width: 393, height: 852)
         let zone = MobileBottomBar.previousTabZone(in: size, safeBottom: 34)
         let frames = MobileBottomBar.frames(in: size, safeBottom: 34)
@@ -1751,7 +1751,7 @@ struct MobileSwipeTests {
     /// Arc Search 1.49 (the reporter's recording): a drag up from the "+" pill pulls the search
     /// sheet out under the finger, and it opens once let go far enough up or flicked. Since 30 Nov
     /// 2026 the rest of the bar right of the tab button's zone pulls it out as well.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/623")) func aDragUpFromThePillPullsTheSearchSheetOut() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/623")) func aDragUpFromThePillPullsTheSearchSheetOut() {
         let size = CGSize(width: 393, height: 852)
         let frames = MobileBottomBar.frames(in: size, safeBottom: 34)
         let zone = MobileBottomBar.searchPullZone(in: size, safeBottom: 34)
@@ -1783,7 +1783,7 @@ struct MobileSwipeTests {
 
     /// The open sheet goes down with a drag from anywhere on it, its suggestions included, as in
     /// Arc Search; scrolled suggestions scroll back first.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/623")) func theWholeSheetDragsDown() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/623")) func theWholeSheetDragsDown() {
         #expect(MobileSwipe.sheetDragStarts(velocity: CGPoint(x: 0, y: 600), onList: false, listOffset: 0))
         #expect(MobileSwipe.sheetDragStarts(velocity: CGPoint(x: 0, y: 600), onList: true, listOffset: 0), "on the suggestions")
         #expect(!MobileSwipe.sheetDragStarts(velocity: CGPoint(x: 0, y: 600), onList: true, listOffset: 112), "scrolled: they scroll back")
@@ -1806,7 +1806,7 @@ struct MobileSwipeTests {
 
     /// #655: the open sheet dragged down keeps its top under the finger (the keyboard goes as the drag starts) and
     /// sinks into the pill when let go far enough down or flicked; a short, slow drag lets it rise back open.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/655"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/655"))
     func theOpenSheetGoesDownTheWayItCameUp() {
         #expect(MobileSwipe.sheetDragDownPull(startPull: 420, dragDown: 0) == 420)
         #expect(MobileSwipe.sheetDragDownPull(startPull: 420, dragDown: 150) == 270)
@@ -1817,7 +1817,7 @@ struct MobileSwipeTests {
         #expect(!MobileSwipe.sheetDragDownCloses(dragDown: 40, velocityDown: 100))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/655"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/655"))
     func aSheetBelowTheKeyboardsTopIsOutOfSight() {
         #expect(MobileSwipe.sheetUnderKeyboard(sheetTop: 600, keyboardTop: 583))
         #expect(!MobileSwipe.sheetUnderKeyboard(sheetTop: 300, keyboardTop: 583))
@@ -1851,7 +1851,7 @@ struct MobileSummaryTests {
         #expect(MobileSummary.fakeAnswer(title: "T", text: "One. Two. Three.").sections.map(\.body) == ["Two.", "Three."])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1618")) func aSectionDropsItsEchoedSymbol() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1618")) func aSectionDropsItsEchoedSymbol() {
         let answer = MobileSummary.Answer(overview: "SpaceX makes rockets.", sections: [
             .init(title: "Reliable Launches", body: "Falcon 9 flies often. That sets it apart in the industry. clock.fill", symbol: "clock.fill"),
             .init(title: "Reusable Rockets", body: " Boosters land and fly again, which increases efficiency.  rocket.fill\n", symbol: " rocket.fill "),
@@ -1869,7 +1869,7 @@ struct MobileSummaryTests {
 
     /// The model refused a CNN Lite politics story ("May contain sensitive content"); asked again for plain
     /// text under Apple's permissive guardrails it wrote one. Its overview and sections are read back from it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1294")) func aPlainTextSummaryIsReadBackIntoItsSections() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1294")) func aPlainTextSummaryIsReadBackIntoItsSections() {
         #expect(MobileSummary.plainInstructions.contains("## "))
         let plain = """
         Schumer will retire in 2028.
@@ -1902,7 +1902,7 @@ struct MobileSummaryTests {
     }
 
     /// "Too little text" only when the page has too little text: a refusal said it on a 6,762-character article.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1294")) func onlyAShortPageIsCalledTooShort() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1294")) func onlyAShortPageIsCalledTooShort() {
         let article = String(repeating: "Words about a thing. ", count: 20)
         #expect(MobileSummary.Failure(text: "Sign in") == .tooLittleText)
         #expect(MobileSummary.Failure(text: article) == .notWritten)
@@ -2033,7 +2033,7 @@ struct MobileSpacesTests {
     /// The sheet reads the Mac's sidebar each time it opens, and that read takes a moment. A
     /// reopened sheet showed "Connecting" (a bright flash in dark mode) for it every time; it now
     /// opens on what the last read found, and "Connecting" is only for the first opening.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/556")) func aReopenedSheetShowsTheLastReadAtOnce() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/556")) func aReopenedSheetShowsTheLastReadAtOnce() {
         var sheet = MobileSpacesSheet()
         #expect(sheet.opening == nil, "nothing read yet: Connecting")
         let (document, _) = Self.sidebar()
@@ -2052,7 +2052,7 @@ struct MobileSpacesTests {
 
     /// The tab row's look for its sync card doesn't ask iCloud: Spaces it finds make the first
     /// opening instant, a file not brought down yet doesn't hide Spaces read before.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/556")) func aQuickLookOnlyAddsSpaces() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/556")) func aQuickLookOnlyAddsSpaces() {
         let (document, _) = Self.sidebar()
         var sheet = MobileSpacesSheet()
         sheet.remember(.nothingSynced, askedICloud: false)
@@ -2075,7 +2075,7 @@ struct MobileSpacesTests {
 
     /// The phone reads the sidebar.json the Mac saves, dates as ISO 8601 text and all. A plain
     /// decoder wants numbers there, so every real Mac's Spaces came out as "nothing synced".
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/465")) func theMacsSavedSidebarReads() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/465")) func theMacsSavedSidebarReads() throws {
         let url = try #require(Bundle.module.url(forResource: "sidebar.json", withExtension: nil, subdirectory: "Fixtures/Model/recorded"))
         let document = try #require(MobileSpaces.document(from: Data(contentsOf: url)))
         #expect(!document.spaces.isEmpty)
@@ -2085,7 +2085,7 @@ struct MobileSpacesTests {
     /// The phone's build can be older than the Mac that wrote the file. An item kind, a folder
     /// symbol, a split layout or a whole Space shape the phone doesn't know yet leaves that one
     /// thing out; the rest of the Mac's Spaces still show, never "nothing synced".
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/465")) func aNewerMacsSidebarStillReads() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/465")) func aNewerMacsSidebarStillReads() throws {
         let document = try #require(MobileSpaces.document(from: Data(Self.newerMacSidebar.utf8)))
         let spaces = MobileSpaces.spaces(in: document)
         #expect(spaces.map(\.title) == ["Work"])
@@ -2209,7 +2209,7 @@ struct MobileFavoritesTests {
     /// One site is pinned once, whatever its scheme, "www.", host case, trailing slash or fragment: the same page the
     /// drawer switches to an open tab for (`MobileSuggestions.pageKey`). Each copy was pinned again, listed in the
     /// drawer, and needed its own swipe to go.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1212")) func aSiteIsPinnedOnceWhateverItsSpelling() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1212")) func aSiteIsPinnedOnceWhateverItsSpelling() {
         var favorites = MobileFavorites()
         favorites.toggle(url: "https://example.com/", title: "Example")
         for same in ["https://www.example.com/", "http://example.com", "https://EXAMPLE.com/", "https://example.com/#top"] {
@@ -2587,6 +2587,26 @@ struct MobileDownloadsTests {
         #expect(MobileDownloads.freeName(for: "archive.tar.gz", taken: ["archive.tar.gz"]) == "archive.tar 2.gz")
     }
 
+    /// A Wallet pass a page serves goes straight to Wallet when that page is on screen, as in Safari: Flair's
+    /// boarding pass sat in Downloads with only a passing toast (#2245). A pass is known by its type as well as its name,
+    /// so one served as "pass" still lands as a .pkpass that Wallet, Quick Look and the Files app recognise.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2245")) func aWalletPassFromThePageOnScreenGoesStraightToWallet() {
+        #expect(MobileDownloads.arrival(forName: "boardingpass.pkpass", bytes: 40_000, onScreen: true) == .offerToWallet)
+        #expect(MobileDownloads.arrival(forName: "boardingpass 2.PKPASS", bytes: 40_000, onScreen: true) == .offerToWallet)
+        #expect(MobileDownloads.arrival(forName: "boardingpass.pkpass", bytes: 40_000, onScreen: false) == .announce,
+                "a tab in the background, or a page under the switcher or a sheet, doesn't put a sheet over something else")
+        #expect(MobileDownloads.arrival(forName: "report.pdf", bytes: 40_000, onScreen: true) == .announce)
+        #expect(MobileDownloads.arrival(forName: "huge.pkpass", bytes: 2_000_000_000, onScreen: true) == .announce,
+                "a file no pass is that big isn't read into memory unasked")
+        #expect(MobileDownloads.fileName(suggested: "pass", mimeType: "application/vnd.apple.pkpass") == "pass.pkpass")
+        #expect(MobileDownloads.fileName(suggested: "boardingpass.pkpass", mimeType: "application/vnd.apple.pkpass") == "boardingpass.pkpass")
+        #expect(MobileDownloads.fileName(suggested: "Pass.PKPass", mimeType: "Application/VND.Apple.PKPass") == "Pass.PKPass")
+        #expect(MobileDownloads.fileName(suggested: "report", mimeType: "application/pdf") == "report")
+        #expect(MobileDownloads.fileName(suggested: "report", mimeType: nil) == "report")
+        #expect(MobileDownloads.fileName(suggested: ".pkpass", mimeType: "application/vnd.apple.pkpass") == "pkpass.pkpass",
+                "a name that was only the extension keeps one")
+    }
+
     @Test func aNameCannotLeaveTheFolderOrHide() {
         #expect(MobileDownloads.safeName("../../etc/passwd") == "_.._etc_passwd")
         #expect(MobileDownloads.safeName(".hidden") == "hidden")
@@ -2630,7 +2650,7 @@ struct MobileDownloadsTests {
     /// GitHub #569: Continue Anyway allows the host the warning named, and only that host, for
     /// the rest of the run. (The load failing again after Continue Anyway was App Transport
     /// Security, which a web view's trust answer can't override; CertificateTests pins that in the app.)
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/569"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/569"))
     func aCertificateExceptionIsForOneHost() {
         var exceptions = MobileCertificateExceptions()
         #expect(!exceptions.allows("self-signed.example"))
@@ -2645,7 +2665,7 @@ struct MobileDownloadsTests {
 
     /// Continue Anyway in a private tab trusts the host in that tab alone, never in a normal tab; a normal tab's choice
     /// isn't a private tab's either. Both went in one list for the whole app.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1210"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1210"))
     func aPrivateTabsCertificateExceptionStaysInIt() {
         var app = MobileCertificateExceptions()
         var privateTab = MobileCertificateExceptions(), otherPrivateTab = MobileCertificateExceptions()
@@ -2819,7 +2839,7 @@ struct MobileSelectionQueryTests {
 struct MobileShareInboxTests {
     /// #829: "Tabs" and "Favorites" read like the Mac's synced Spaces, so a link seemed to go to the Mac and didn't. The
     /// share sheet's places say they are the iPhone's own, until the phone can save into a Mac Space (Arc Search's places).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/829")) func thePlacesSayTheyAreOnTheIPhone() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/829")) func thePlacesSayTheyAreOnTheIPhone() {
         #expect(MobileShareInbox.Destination.tabs.label == "iPhone Tabs")
         #expect(MobileShareInbox.Destination.favorites.label == "iPhone Favorites")
     }
@@ -2827,7 +2847,7 @@ struct MobileShareInboxTests {
     /// #829, as Arc Search: the picker also lists the Mac's Spaces, and a link saved to one waits for the app to pin it
     /// there. It carries `.tabs` for an app from before Spaces, the picker starts on that Space next time, and on the
     /// phone's last place once the Mac no longer has it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/829")) func aLinkCanGoToOneOfTheMacsSpaces() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/829")) func aLinkCanGoToOneOfTheMacsSpaces() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let work = MobileShareInbox.MacSpace(id: UUID(), title: "Work", emoji: "", symbol: "briefcase")
         var inbox = MobileShareInbox()
@@ -2939,7 +2959,7 @@ struct MobileAppLinksTests {
 
     /// #1071: x.com typed in the address bar, and its own links, stay in Cra; a link to it tapped on another site goes to
     /// the X app with "Native App" (Arc Search's default) and stays in Cra with "Open App Links in... Cra".
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1071"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1071"))
     func xStaysInCraUnlessALinkFromAnotherSiteGoesToItsApp() {
         let native = MobileAppLinks.nativeApp
         #expect(MobileSettings().openAppLinksIn == .nativeApp, "Arc Search's default")
@@ -3028,7 +3048,7 @@ struct MobileBrowseFollowUpTests {
 struct MobileSpacesSheetTests {
     /// In light mode the sheet is the colour the Mac's sidebar shows, not the first colour washed toward white:
     /// a punchy red on the Mac came out pale on the phone (#1446).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1446"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1446"))
     func lightSheetIsTheMacsSidebarColour() {
         // A one-colour red at full intensity on Light: 74 % of the red over Arc's light material (96.5 % white),
         // as the Mac draws it. The old wash gave #EE7E80, and an opaque theme at full intensity a third paler than on the Mac.
@@ -3059,7 +3079,7 @@ struct MobileSpacesSheetTests {
 
     /// A folder's icon from Change Icon… reaches the phone, inside the folder or in its place, as the Mac draws it
     /// under its "More folder icons" (#1446).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1446"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1446"))
     func folderRowsCarryTheMacsIcon() throws {
         var document = SidebarDocument.fresh()
         let space = document.spaces[0]
@@ -3136,7 +3156,7 @@ struct MobileSpacesSheetTests {
 
     /// The Mac's "More folder icons" from its synced settings.json; while that file isn't on the phone, the
     /// sidebar's own picks show (only a Mac with the switch on writes an emoji or Replace Folder).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1446"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1446"))
     func theMacsMoreFolderIconsSwitchIsRead() {
         #expect(MobileSpaces.macMoreFolderIcons(settings: Data(#"{"moreFolderIcons":true,"other":1}"#.utf8)))
         #expect(!MobileSpaces.macMoreFolderIcons(settings: Data(#"{"moreFolderIcons":false}"#.utf8)))
@@ -3155,7 +3175,7 @@ struct MobileSpacesSheetTests {
     /// In dark mode the sheet is the Mac's sidebar as macOS Dark shows it, over a black window behind, not Arc Search's
     /// shades of the theme's most colourful colour at one fixed lightness: a many-coloured theme changed hue, a muted
     /// one got a vivid folder and the gradient's other colours were lost (#1446, Brady's Personal Space, 11 Dec).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1446"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1446"))
     func darkSheetIsTheMacsSidebarColour() {
         // An opaque dark theme at full intensity is its own colours, as on the Mac: the top its first colour, the
         // bottom on its way to the second (Arc Search's shades made the top #2B3036 and the bottom #362E2D).
@@ -3262,7 +3282,7 @@ struct MobileFaviconLinkTests {
     /// first and largest by most sites, came first. It is an app icon, an opaque square; the
     /// site's own favicon, round or see-through, comes before it, and so does an unnamed
     /// `/favicon.ico`. The touch icon is used only when the site has nothing else.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/793")) func anOpenPagesOwnFaviconComesBeforeItsTouchIcon() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/793")) func anOpenPagesOwnFaviconComesBeforeItsTouchIcon() {
         let page = URL(string: "https://news.example/story")!
         let touch = MobileFavicons.IconLink(rel: "apple-touch-icon", href: "https://news.example/touch-180.png", sizes: "180x180")
         let links = [
@@ -3391,7 +3411,7 @@ struct MobileSyncIntroTests {
 
     /// The steps lead where the Mac's switch is: Settings' first tab, the one named after the user,
     /// and the switch by the name the Mac gives it. General has had no Sync since the redesign (#377).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/897"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/897"))
     func theWayToSyncNamesTheMacsSwitchWhereItIs() {
         #expect(SettingsTab.first == .sync)
         for iCloud in [true, false] {
@@ -3434,7 +3454,7 @@ struct MobileAITests {
 /// Under Arc Search's empty search field (#591): the Mac's pinned tabs, then the phone's recently closed ones,
 /// never its open tabs (jefvel's look at Arc Search, PR #910).
 struct MobileRecentTabsTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1325")) func anotherPortIsAnotherPage() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1325")) func anotherPortIsAnotherPage() {
         #expect(MobileRecentTabs.rows(open: [Self.tab("http://localhost:3000/", "A", 9)],
                                       archived: [Self.tab("http://localhost:5173/", "B", 5)], mac: nil, limit: 10).map(\.title) == ["B"])
         #expect(MobileRecentTabs.rows(open: [Self.tab("https://example.com/", "A", 9)],
@@ -3448,7 +3468,7 @@ struct MobileRecentTabsTests {
 
     /// A row swiped away under the empty field (Remove, as Arc Search's links there could be swiped away, #1407) leaves
     /// the list and the next one fills its place. The same page under another scheme, "www." or fragment goes with it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1407")) func aSwipedAwayRowLeavesTheList() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1407")) func aSwipedAwayRowLeavesTheList() {
         let document = Self.sidebar(pinned: [Self.mac("https://pin.example", "Pin", 8)])
         let archived = [Self.tab("https://a.example", "A", 6), Self.tab("https://b.example", "B", 5)]
         let before = MobileRecentTabs.rows(open: [], archived: archived, mac: document, limit: 2)
@@ -3463,7 +3483,7 @@ struct MobileRecentTabsTests {
 
     /// A page swiped away comes back once it is used again: a Mac pinned tab picked on the Mac after the swipe, a phone
     /// tab closed again after it. One never used since stays away, a never-used Mac pin included.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1407")) func aSwipedAwayPageComesBackWhenUsedAgain() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1407")) func aSwipedAwayPageComesBackWhenUsedAgain() {
         let swiped = Date(timeIntervalSince1970: 100)
         let dismissed = ["https://pin.example": swiped, "https://never.example": swiped, "https://closed.example": swiped]
             .reduce(into: [String: Date]()) { $0[MobileSuggestions.pageKey($1.key)] = $1.value }
@@ -3476,7 +3496,7 @@ struct MobileRecentTabsTests {
     }
 
     /// What was swiped away is kept for the newest `maxDismissed` pages only, so the list can't grow without end.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1407")) func onlyTheNewestSwipesAreKept() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1407")) func onlyTheNewestSwipesAreKept() {
         var dismissed: [String: Date] = [:]
         for i in 0..<(MobileRecentTabs.maxDismissed + 5) {
             let row = MobileRecentTabs.Row(title: "\(i)", url: "https://p\(i).example", source: .mac, lastUsed: nil)
@@ -3488,7 +3508,7 @@ struct MobileRecentTabsTests {
     }
 
     /// The swiped-away pages are kept in settings.json; a file from before #1407 has none.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1407")) func swipedAwayPagesAreSavedWithTheSettings() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1407")) func swipedAwayPagesAreSavedWithTheSettings() throws {
         var settings = MobileSettings()
         settings.dismissedRecentTabs = ["https://a.example/": Date(timeIntervalSince1970: 1_000)]
         let decoded = try JSONDecoder().decode(MobileSettings.self, from: JSONEncoder().encode(settings))
@@ -3498,7 +3518,7 @@ struct MobileRecentTabsTests {
     }
 
     /// Clear History forgets the swiped-away pages too: they are pages visited.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1407")) func clearHistoryForgetsTheSwipedAwayPages() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1407")) func clearHistoryForgetsTheSwipedAwayPages() {
         var settings = MobileSettings()
         settings.hasSearched = true
         settings.dismissedRecentTabs = ["https://a.example/": Date(timeIntervalSince1970: 1_000)]
@@ -3533,7 +3553,7 @@ struct MobileRecentTabsTests {
     /// The Mac's pinned tabs lead, the most recently used first and the never-used ones after them in the
     /// sidebar's order; closed phone tabs fill the rest. The phone's open tabs, the Mac's Today tabs and a
     /// closed page that is open again are left out.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/591")) func pinnedTabsComeFirstThenClosedOnes() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/591")) func pinnedTabsComeFirstThenClosedOnes() {
         let document = Self.sidebar(pinned: [Self.mac("https://old.example", "Old pin", 3), Self.mac("https://never.example", "Never used", nil),
                                              Self.mac("https://new.example", "New pin", 8), Self.mac("https://also.example", "Also never", nil),
                                              Self.mac("", "Empty", 9)],
@@ -3549,7 +3569,7 @@ struct MobileRecentTabsTests {
 
     /// A page open only in a private tab doesn't hide the same closed normal tab: a private tab is a world apart, and
     /// the closed tab would come back from nowhere else; the gap would also hint at what is open in private.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1213")) func aPrivateTabDoesNotHideAClosedTab() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1213")) func aPrivateTabDoesNotHideAClosedTab() {
         let open = [Self.tab("https://page.example", "Private", 30, incognito: true), Self.tab("https://normal.example", "Normal", 31)]
         let archived = [Self.tab("https://page.example", "Closed", 6), Self.tab("https://normal.example", "Closed normal", 5)]
         let rows = MobileRecentTabs.rows(open: open, archived: archived, mac: nil, limit: 10)
@@ -3558,7 +3578,7 @@ struct MobileRecentTabsTests {
     }
 
     /// Enough pinned tabs fill the list on their own (Arc Search with five or six of them showed only those).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/591")) func manyPinnedTabsFillTheListAlone() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/591")) func manyPinnedTabsFillTheListAlone() {
         let document = Self.sidebar(pinned: (1...6).map { Self.mac("https://pin\($0).example", "Pin \($0)", Double($0)) })
         let rows = MobileRecentTabs.rows(open: [], archived: [Self.tab("https://closed.example", "Closed", 99)], mac: document)
         #expect(rows.count == MobileSearchSheet.visibleRows)
@@ -3567,14 +3587,14 @@ struct MobileRecentTabsTests {
     }
 
     /// The phone's open tabs are in the tab switcher already: on their own they make no rows.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/591")) func theOpenTabsNeverShow() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/591")) func theOpenTabsNeverShow() {
         let open = [Self.tab("https://a.example", "A", 1), Self.tab("https://b.example", "B", 2)]
         #expect(MobileRecentTabs.rows(open: open, archived: [], mac: nil, limit: 10).isEmpty)
         #expect(MobileRecentTabs.rows(open: open, archived: [Self.tab("https://c.example", "C", 3, incognito: true)], mac: nil).isEmpty)
     }
 
     /// The same page in another form (scheme, "www.", trailing slash, fragment) is one row, the Mac's pin.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/591")) func aPageListedTwiceShowsOnce() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/591")) func aPageListedTwiceShowsOnce() {
         let document = Self.sidebar(pinned: [Self.mac("http://docs.example/a#top", "Doc pinned", 2), Self.mac("https://www.docs.example/a/", "Doc again", 1)])
         let archived = [Self.tab("https://docs.example/a", "Doc closed", 5), Self.tab("https://docs.example/a?page=2", "Doc page 2", 4)]
         let rows = MobileRecentTabs.rows(open: [], archived: archived, mac: document, limit: 10)
@@ -3583,7 +3603,7 @@ struct MobileRecentTabsTests {
 
     /// Pinned tabs inside folders and splits count; favorites (Arc Sync never brought them) and a blank
     /// window's tabs don't.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/591")) func macTabsComeFromItsSyncedPinnedTabs() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/591")) func macTabsComeFromItsSyncedPinnedTabs() {
         var document = Self.sidebar(today: [Self.mac("https://today.example", "Today", 9)])
         var space = document.spaces[0]
         var folder = SidebarItem.folder("Work", parent: space.pinnedContainerID)
@@ -3606,7 +3626,7 @@ struct MobileRecentTabsTests {
 
     /// The sidebar comes from another device: a folder listed inside itself still ends, and its
     /// tab is listed once.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/591")) func aFolderInsideItselfStillEnds() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/591")) func aFolderInsideItselfStillEnds() {
         var folder = SidebarItem.folder("Loop", parent: nil)
         let inFolder = Self.mac("https://loop.example", "In the loop", 1)
         folder.children = [folder.id, inFolder.id]
@@ -3618,7 +3638,7 @@ struct MobileRecentTabsTests {
 
 /// The bottom bar's buttons and the page menu's controls tick under the finger (#675).
 struct MobilePressHapticsTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/675"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/675"))
     func theBarsButtonsTickOnlyAsTheFingerComesDown() {
         #expect(MobilePressHaptics.barButtons == ["bar-tabs", "bar-search", "bar-menu", "bar-spaces", "bar-settings"])
         for id in MobilePressHaptics.barButtons {
@@ -3627,7 +3647,7 @@ struct MobilePressHapticsTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/675"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/675"))
     func theMenusTilesAndRowsTickOnPress() {
         // Find on Page and Share tick once; Pin and Summarize again as the finger lets go.
         for id in ["menu-tile-findOnPage", "menu-tile-share"] {
@@ -3655,7 +3675,7 @@ struct MobilePressHapticsTests {
         #expect(MobilePressHaptics.policy(for: "nothing") == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/675"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/675"))
     func theCapsulesButtonsTickOnlyAsTheFingerLetsGo() {
         for id in ["menu-back", "menu-forward", "menu-reload", "menu-copy-link"] {
             #expect(MobilePressHaptics.tick(for: id, edge: .down) == nil)
@@ -3821,7 +3841,7 @@ struct MobileSideInsetsTests {
 }
 
 struct MobileTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/900"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/900"))
     func filePathsStaySearchesOnTheIPhone() {
         #expect(MobileSuggestions.destination(forTyped: "/Users/me/a.html", engine: .google).hasPrefix("https://www.google.com/search?q="))
         #expect(MobileSuggestions.rows(typed: "/Users/me/a.html", completions: []).first?.kind == .search)

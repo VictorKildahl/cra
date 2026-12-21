@@ -11,6 +11,9 @@ expect-log page key alone: page$
 cra://action/addRightSplit
 cra://navigate?url=${PAGE}?n=two
 expect-log GET /page.html\?n=two
+# The new pane's ⌘T bar, still open after the page is loaded into the pane, is closed, as a person would before moving
+# between panes: drawn in the browser window (#1927) it has the keys there, as its window had.
+cra://dismiss
 wait 1
 cra://debug?splitPanes=field&eval=(function()%7Bvar%20i%3Ddocument.createElement('textarea')%3Bdocument.body.prepend(i)%3Bi.focus()%3Breturn%20document.activeElement.tagName%7D)()
 expect-log split pane field 0: .*TEXTAREA

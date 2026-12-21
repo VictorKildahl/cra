@@ -32,11 +32,11 @@ import time
 import urllib.error
 import urllib.request
 
-REPO = "VictorKildahl/cra"
+REPO = "crabrowser/cra"
 API = "https://discord.com/api/v10"
 NOTES_INDEX = "https://crabrowser.app/release-notes"
 ANNOUNCEMENTS = "1574814965100060774"  # the Cra server's #announcements
-USER_AGENT = "DiscordBot (https://github.com/VictorKildahl/cra, 1.0)"
+USER_AGENT = "DiscordBot (https://github.com/crabrowser/cra, 1.0)"
 WAIT_SECONDS = 3 * 60 * 60
 POLL_SECONDS = 60
 UPDATE_LINE = "Cra updates by itself, or Cra ▸ Check for Updates…"

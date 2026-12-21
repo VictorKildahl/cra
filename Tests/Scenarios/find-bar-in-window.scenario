@@ -49,9 +49,9 @@ cra://debug?windowSize=1000x700
 wait 1
 cra://debug?findBar=resized
 expect-log findBar resized: visible=1 top=10 trailing=10 size=300x32
-# Another page in its tab: the bar and the keyboard stay, and the bar finds its words there.
-cra://debug?cdp=Runtime.evaluate&params={"expression":"(location.href='${ORIGIN}/find.html?n=next','moving')","userGesture":true}
-expect-log GET /find\.html\?n=next
+# Its page reloads: the bar and the keyboard stay, and the bar finds its words there (another page closes it, #2149).
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(setTimeout(()=>location.reload(),1500),'reloading')","userGesture":true}
+until-log cra://debug?findBar=reloading GET /find\.html HTTP/1.1" 304
 wait 2
 cra://debug?findBarPlace=loaded
 expect-log findBarPlace loaded: no peek panel=0 keys=bar$
@@ -61,7 +61,7 @@ cra://debug?selectTab=n=other
 wait 1.5
 cra://debug?findBarPlace=away
 expect-log findBarPlace away: no bar keys=page$
-cra://debug?selectTab=n=next
+cra://debug?selectTab=find.html
 wait 1.5
 cra://debug?findBar=back
 expect-log findBar back: visible=1 top=10 trailing=10

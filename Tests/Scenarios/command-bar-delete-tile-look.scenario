@@ -1,0 +1,25 @@
+# promise: #2048
+# The ✕ on the selected row of ⌘T (Arc's Delete Suggestion has none on a tile; giladgd found Cra's white tile, the arrow
+# tile's look, took too much attention). Victor, 21 Dec 2026: drawn as a tab row's ✕ is. At rest the bare mark, white at
+# the row ✕'s 0.6 on no fill; with the pointer on it a soft white fill and the whole mark. The fixture's Chromium History
+# has the two haystack pages; nothing goes through the window server.
+budget rss=700 stalls50=10
+port 47236
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false}
+profile ${FIXTURES}/HistoryProfile
+cra://open?url=${PAGE}?n=start
+expect-log loaded 127\.0\.0\.1
+wait 2
+cra://commandbar?query=haystack
+wait 2
+cra://debug?commandBarMove=1
+wait 1
+cra://debug?commandBarRows=arrowed
+expect-log Cra command bar rows arrowed: open=1 mode=newTab selected=1 \S+ \| \S*haystack-ancient\S*
+cra://debug?commandBarDeleteLook=rest
+expect-log command bar delete look rest: fill=0\.00 mark=0\.60$
+cra://debug?commandBarDeleteLook=hover&pointer=1
+expect-log command bar delete look hover: fill=0\.20 mark=1\.00$
+cra://debug?commandBarDeleteLook=left
+expect-log command bar delete look left: fill=0\.00 mark=0\.60$
+cra://dismiss

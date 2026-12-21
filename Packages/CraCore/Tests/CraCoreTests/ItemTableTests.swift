@@ -27,7 +27,7 @@ struct ItemTableTests {
 
     /// Sync encodes the sidebar again only when this count moved (#615): every write that changes an
     /// item moves it, a write of the same value doesn't, and reading it is observed by nothing.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/615"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/615"))
     func changeCountMovesWithEveryChange() {
         let table = ItemTable()
         let a = SidebarItem.tab("https://a.test", parent: nil)
@@ -90,7 +90,7 @@ struct ItemTableTests {
     }
 
     /// The recorder's tab count, kept as items change instead of counted every sample (#214).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/214")) func tabCountFollowsWrites() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/214")) func tabCountFollowsWrites() {
         let table = ItemTable()
         let folder = SidebarItem.folder("F", parent: nil)
         var tabs = (0..<3).map { SidebarItem.tab("https://example.com/\($0)", parent: folder.id) }

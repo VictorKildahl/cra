@@ -69,7 +69,7 @@ These change the numbers, so keep them the same for every browser:
 ### Against an older Cra
 
 1. Download `Cra.dmg` from the release's page (for example
-   https://github.com/VictorKildahl/cra/releases/tag/v0.1.41).
+   https://github.com/crabrowser/cra/releases/tag/v0.1.41).
 2. Copy its app to `$XBENCH_DIR/Cra-old.app`, or point `XBENCH_CRA_OLD_APP` at it.
 3. `xbench.py warm craold`.
 4. `XBENCH_OUT=$XBENCH_DIR/results-old rounds.sh craold cra`.

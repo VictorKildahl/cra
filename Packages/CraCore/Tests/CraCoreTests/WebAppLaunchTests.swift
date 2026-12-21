@@ -10,7 +10,7 @@ struct WebAppLaunchTests {
                                     "--user-data-dir=/Users/me/Library/Application Support/Cra/Chromium",
                                     "--no-startup-window"]
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2072"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2072"))
     func aWebAppsLauncherStartsCraWithoutItsBrowserWindows() {
         #expect(WebAppLaunch.startedByLauncher(arguments: Self.launcherArguments))
         let launch = LaunchStart.launch(firstRun: false, automaticUpdate: false, withLinks: false,
@@ -20,7 +20,7 @@ struct WebAppLaunchTests {
         #expect(!LaunchStart.startsOnNewTab(enabled: true, launch: launch), "no window, so no command bar either")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2072"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2072"))
     func everyOtherStartShowsTheWindows() {
         #expect(!WebAppLaunch.startedByLauncher(arguments: ["/Applications/Cra.app/Contents/MacOS/Cra"]))
         // Finder, the Dock and `open` add -psn_… on older macOS, a scenario adds Chromium switches of its own.
@@ -31,7 +31,7 @@ struct WebAppLaunchTests {
         #expect(LaunchStart.launch(firstRun: false, automaticUpdate: false, withLinks: false, byWebApp: false) == .opened)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2072"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2072"))
     func aLinkOrOnboardingStillShowsAWindow() {
         // A link that came with the launch shows its tab; a first run (no data, so no web app either) its onboarding.
         #expect(LaunchStart.launch(firstRun: false, automaticUpdate: false, withLinks: true, byWebApp: true) == .forLink)
@@ -44,14 +44,14 @@ struct WebAppLaunchTests {
     // Cra on a folder of its own (CRA_DATA_DIR: a test copy, a second Cra) that a web app's launcher starts again came
     // up on the default folder: another Cra's data, under that Cra's profile lock.
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2072"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2072"))
     func aLauncherOfACopyOnItsOwnFolderBringsItBackOnThatFolder() {
         let args = ["Cra", "--user-data-dir=/tmp/copy/Chromium", "--no-startup-window"]
         #expect(WebAppLaunch.dataFolder(arguments: args, environment: [:], defaultFolder: "/Users/me/Library/Application Support/Cra")
                 == "/tmp/copy")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2072"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2072"))
     func theDefaultFolderAndAnOwnFolderStayAsTheyAre() {
         let defaultFolder = "/Users/me/Library/Application Support/Cra"
         #expect(WebAppLaunch.dataFolder(arguments: Self.launcherArguments, environment: [:], defaultFolder: defaultFolder) == nil)
@@ -65,7 +65,7 @@ struct WebAppLaunchTests {
         #expect(WebAppLaunch.dataFolder(arguments: ["Cra", "--user-data-dir="], environment: [:], defaultFolder: defaultFolder) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2072"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2072"))
     func theDefaultFolderThroughASymbolicLinkIsStillTheDefault() throws {
         // A data folder moved to another disk with a link left in its place (#906): Chromium, and so the launcher,
         // names the folder the link leads to.

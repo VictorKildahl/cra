@@ -3,7 +3,7 @@ import Testing
 
 /// A folder's preview hanging from a floating sidebar that went away (GitHub #1527).
 struct FolderPreviewPresenceTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1527"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1527"))
     func aPreviewStillHangingFromAHiddenSidebarIsTakenAway() {
         #expect(FolderPreviewPresence.hasPanelToTakeAway(open: true, visible: true, attached: true), "an open preview")
         #expect(FolderPreviewPresence.hasPanelToTakeAway(open: false, visible: false, attached: true),
@@ -13,7 +13,7 @@ struct FolderPreviewPresenceTests {
         #expect(!FolderPreviewPresence.hasPanelToTakeAway(open: false, visible: false, attached: false), "already gone")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1527"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1527"))
     func offScreenItGoesWithoutAFade() {
         #expect(FolderPreviewPresence.goesAtOnce(visible: false))
         #expect(!FolderPreviewPresence.goesAtOnce(visible: true), "on screen it fades as Arc's does")

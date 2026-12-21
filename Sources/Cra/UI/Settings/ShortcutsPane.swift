@@ -390,6 +390,7 @@ enum ShortcutDescriptions {
         "favoriteTab": "Add the tab to the favorites grid.",
         "renameTab": "Give the tab a name of your own.",
         "duplicateTab": "Open a copy of the tab.",
+        "openTabInLittleWindow": "Open the tab’s page in a Little Window. The tab stays where it is.",
         "newGroupWithTab": "Put the current tab in a new group in its place, with the group’s name ready to type.",
         "newTabInGroup": "Open a new tab at the end of the current tab’s group or folder.",
         "resetTab": "Return a pinned tab to its original URL.",

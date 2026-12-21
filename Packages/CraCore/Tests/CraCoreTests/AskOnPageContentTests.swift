@@ -38,7 +38,7 @@ struct AskOnPageContentTests {
     func invalidOrExceptionalEvaluationsNeverBecomeContext(result: String?) {
         #expect(AskOnPageContent.page(evaluation: result, expectedURL: url) == nil)
     }
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/393"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/393"))
     func quoteResultsRequireCompletedBoundedDOMEvidence() throws {
         let hit = #"{"result":{"value":{"found":true,"startNode":0,"startOffset":2,"endNode":1,"endOffset":4}}}"#
         guard case .match = AskOnPageQuoteDOM.result(hit) else { Issue.record("a complete exact range must decode"); return }

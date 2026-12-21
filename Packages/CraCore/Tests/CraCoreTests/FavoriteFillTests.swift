@@ -18,14 +18,14 @@ struct FavoriteFillTests {
     }
 
     /// GitHub's black glyph has no colour: Arc's open tile is a plain grey, #909090 on the dark sidebar.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1396"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1396"))
     func anIconWithoutColourGetsALightGreyFill() {
         let fill = FavoriteFill.arc(mainColor: nil, dark: true)
         #expect(Self.near(Self.shown(fill), (144, 144, 144), within: 3), "\(Self.shown(fill))")
     }
 
     /// YouTube's and Gmail's open tiles take a soft tint of the icon: #9A8283 and #948286 in Arc.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1396"), arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1396"), arguments: [
         ("#FF0033", 154.0, 130.0, 131.0), ("#EA4335", 148.0, 130.0, 134.0),
     ])
     func aColouredIconTintsTheFill(main: String, r: Double, g: Double, b: Double) {

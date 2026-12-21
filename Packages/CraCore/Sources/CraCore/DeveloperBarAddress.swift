@@ -3,6 +3,16 @@ import Foundation
 /// The Developer Mode bar's address, as Arc draws it (#1731, from @giladgd's pixel-aligned captures of Arc and Cra in
 /// #942): the glyph before the URL, its size and hover box, and the URL's type.
 public enum DeveloperBarAddress {
+    /// Hide the root slash Chromium adds at rest. The editor and Copy URL keep the full address.
+    public static func displayURL(_ address: String) -> String {
+        let shown = IDNDisplay.url(address)
+        guard address.hasSuffix("/"), let url = URLComponents(string: address),
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              url.host?.isEmpty == false, url.percentEncodedPath == "/",
+              url.query == nil, url.fragment == nil else { return shown }
+        return String(shown.dropLast())
+    }
+
     /// The glyph before the URL.
     public enum Glyph: String, Equatable, Sendable {
         /// An https page: Arc's lock.
@@ -49,8 +59,8 @@ public enum DeveloperBarAddress {
     public static let glyphPointSize: Double = 14
     /// The glyph is a button of its own (a click opens the Site Control Center): its hover box, 28 pt square.
     public static let glyphHoverBox: Double = 28
-    /// The URL in 11 pt monospaced: Arc's 35 characters span 232 pt, 6.6 pt each (Cra's 12 pt, 7.2 pt each).
-    public static let urlFontSize: Double = 11
+    /// Arc 1.178.1: Inconsolata Medium at 13 pt advances 6.5 pt per character.
+    public static let urlFontSize: Double = 13
     /// Arc shows no tooltip with the URL over the glyph or the URL: the URL is on screen already.
     public static let showsURLTooltip = false
     /// Arc's red for the crossed-out lock on the developer bar, sRGB (211, 97, 77).
@@ -60,7 +70,10 @@ public enum DeveloperBarAddress {
 extension SidebarAddressField {
     /// What the sidebar's field reads for the page at `url`: Arc's red crossed-out lock when it is http off this Mac
     /// (#1737). Here, beside the glyph's rule, so SidebarAddressField.swift builds on its own (scripts/test-arc-glass.sh).
-    public static func reads(address: String, hasPage: Bool, searching: Bool = false, url: String) -> SidebarAddressField {
-        reads(address: address, hasPage: hasPage, searching: searching, insecure: DeveloperBarAddress.glyph(url: url) == .insecure)
+    /// `safariEngine`: Safari's engine plays the page, for its compass (SafariEngineNotice).
+    public static func reads(address: String, hasPage: Bool, searching: Bool = false, url: String,
+                             safariEngine: Bool = false) -> SidebarAddressField {
+        reads(address: address, hasPage: hasPage, searching: searching, insecure: DeveloperBarAddress.glyph(url: url) == .insecure,
+              safariEngine: safariEngine)
     }
 }

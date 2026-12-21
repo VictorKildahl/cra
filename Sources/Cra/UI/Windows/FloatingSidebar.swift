@@ -666,6 +666,14 @@ final class FloatingSidebarController {
         slider.frame = f
         CATransaction.commit()
         placeShadow()
+        // The window's own lights, the card's stand-ins in the window, are the Library's while it comes in: the Library
+        // swipe places them in its rail (#1323). Back to the card when the swipe goes back.
+        // The card keeps its own copies meanwhile, as each panel had its own set (#1323).
+        if usesWindowLights, let lights = trafficLights {
+            let library = reveal > 0 && !windowFullScreen()
+            if lights.isHidden == library { lights.isHidden = !library }
+            if library { (window as? FloatingLightsWindow)?.floatingLightsShift = nil; return }
+        }
         showWindowLights(true, back: distance)
     }
 
@@ -2225,7 +2233,12 @@ extension FloatingSidebarController {
         guard let cv = window.contentView else { return }
         for w in [s, p] {
             guard let h = host(of: w) else { continue }
-            if h.superview !== cv || cv.subviews.last !== h { cv.addSubview(h, positioned: .above, relativeTo: nil) }
+            // On top of the window's content, under the overlays drawn there (InWindowPanel: the ⌘T bar, the find bar, a
+            // folder's preview), which take the clicks over it as their windows did.
+            let overlay = cv.subviews.first { $0 is InWindowPanelHost }
+            if h.superview !== cv || cv.subviews.last(where: { !($0 is InWindowPanelHost) }) !== h {
+                if let overlay { cv.addSubview(h, positioned: .below, relativeTo: overlay) } else { cv.addSubview(h, positioned: .above, relativeTo: nil) }
+            }
         }
         syncHosts()
         trafficLights?.adopt()

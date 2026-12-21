@@ -5,7 +5,7 @@ import Testing
 /// Settings from another Mac merged field by field with this Mac's changes since the bundle both had (X, Chris Coyier,
 /// 25 Nov 2026: "Archive tabs after" set on one Mac came back as 12 hours from the other).
 struct SettingsMergeTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1723")) func olderBundleCannotResetFieldsItNeverWrote() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1723")) func olderBundleCannotResetFieldsItNeverWrote() throws {
         var base = AppSettings()
         base.liquidGlassSidebarControls = true
         base.sidebarGlassOpacity = 35
@@ -31,7 +31,7 @@ struct SettingsMergeTests {
         #expect(SettingsMerge.merge(base: base, local: local, remote: seven, remoteData: changed).autoArchive == .sevenDays)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1723")) func currentBundleCanResetToDefaultsAndClearOptionalValues() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1723")) func currentBundleCanResetToDefaultsAndClearOptionalValues() throws {
         var base = AppSettings()
         base.liquidGlassSidebarControls = true
         base.sidebarGlassOpacity = 35

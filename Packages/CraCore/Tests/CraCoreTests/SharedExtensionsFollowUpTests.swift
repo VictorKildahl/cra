@@ -11,7 +11,7 @@ struct SharedExtensionsFollowUpTests {
     let all = ["Default", "Profile W", "Profile H"]
     let names = ["Default": "Personal", "Profile W": "Work", "Profile H": "Hobbies"]
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/595")) func sharingIsOptInFromTheProfileItWasSetUpIn() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/595")) func sharingIsOptInFromTheProfileItWasSetUpIn() {
         var shares = SharedExtensions()
         shares.share(translate, from: "Profile W", with: ["Default"])
         #expect(shares.profiles(of: translate, allProfiles: all) == ["Default", "Profile W"], "home is always in")
@@ -23,7 +23,7 @@ struct SharedExtensionsFollowUpTests {
         #expect(shares.managedIDs(allProfiles: all) == ["Default": [translate], "Profile W": [translate]])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/595")) func everyIncludedProfileUsesTheHomesData() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/595")) func everyIncludedProfileUsesTheHomesData() {
         var shares = SharedExtensions()
         shares.share(translate, from: "Profile W", with: ["Default", "Profile W"])
         shares.share(bitwarden)
@@ -33,13 +33,13 @@ struct SharedExtensionsFollowUpTests {
         #expect(homes[bitwarden] == nil, "a share from before keeps each profile's own data")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/595")) func aProfileWithItsOwnInstallIsAskedAboutFirst() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/595")) func aProfileWithItsOwnInstallIsAskedAboutFirst() {
         #expect(SharedExtensions.replacedInstalls(home: "Profile W", profiles: all, installedIn: ["Profile W", "Profile H"])
                 == ["Profile H"])
         #expect(SharedExtensions.replacedInstalls(home: "Profile W", profiles: ["Profile W", "Default"], installedIn: ["Profile W"]).isEmpty)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/595")) func theHomeStaysWhileOthersUseItsData() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/595")) func theHomeStaysWhileOthersUseItsData() {
         var shares = SharedExtensions()
         shares.share(translate, from: "Profile W", with: all)
         #expect(!shares.canExclude(translate, profile: "Profile W", allProfiles: all), "the data lives there")
@@ -52,7 +52,7 @@ struct SharedExtensionsFollowUpTests {
         #expect(shares.plan(profile: "Default", installed: [translate]).isEmpty, "put back: nothing owed")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/595")) func stopSharingWaitsUntilOneProfileIsLeft() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/595")) func stopSharingWaitsUntilOneProfileIsLeft() {
         var shares = SharedExtensions()
         shares.share(translate, from: "Profile W", with: all)
         #expect(!shares.canStopSharing(translate, allProfiles: all))
@@ -63,7 +63,7 @@ struct SharedExtensionsFollowUpTests {
         #expect(!shares.isShared(translate))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/595")) func oneSwitchForEveryProfile() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/595")) func oneSwitchForEveryProfile() {
         var shares = SharedExtensions()
         shares.share(translate, from: "Profile W", with: all)
         // Turned off in Work's chrome://extensions: off everywhere.
@@ -93,7 +93,7 @@ struct SharedExtensionsFollowUpTests {
         #expect(shares.followSwitch(bitwarden, offIn: ["Default"], loaded: all, allProfiles: all).apply.isEmpty)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/595")) func settingsListsSharedThenEachProfilesOwn() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/595")) func settingsListsSharedThenEachProfilesOwn() {
         var shares = SharedExtensions()
         shares.share(translate, from: "Profile W", with: all)
         let items = [
@@ -113,7 +113,7 @@ struct SharedExtensionsFollowUpTests {
         #expect(ExtensionsLayout.shareChecklist(home: "Profile W", allProfiles: all) == ["Profile W", "Default", "Profile H"])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/595")) func aShareFromBeforeKeepsItsShape() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/595")) func aShareFromBeforeKeepsItsShape() throws {
         var shares = SharedExtensions()
         shares.share(bitwarden)
         shares.setIncluded(bitwarden, profile: "Profile H", false)

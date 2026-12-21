@@ -12,7 +12,7 @@ struct PageWindowStartTests {
     let primary = CGRect(x: 0, y: 0, width: 1728, height: 1117)
     let onExternal = CGRect(x: 1928, y: 100, width: 1400, height: 880)
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/354"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/354"))
     func aNewPageWindowStartsOnTheWindowInUseNotOnThePrimaryDisplay() throws {
         let frame = try #require(PageWindowStart.frame(page, among: [Window(frame: onExternal, isInUse: true, isOnScreen: true)]))
         #expect(frame == CGRect(x: 2623, y: 535, width: 10, height: 10))

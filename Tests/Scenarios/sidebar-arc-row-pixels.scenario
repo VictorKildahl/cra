@@ -1,0 +1,13 @@
+# promise: #2206
+# The sidebar's rows and toggle where Arc 1.178.2 draws them, measured on window captures of Arc and Cra at 2x and on
+# @giladgd's pixel-aligned pair at 1x: a tab's name starts 10 pt after its favicon (Cra had 11) and "New Tab" 10 pt
+# after its "+" (Cra had 9); a page with no icon shows Arc's grey rounded square, not a globe; the toggle's box is
+# 77 pt in, its glyph at 84–102 as Arc's (Cra's was 79, 2 pt right), its glyph dropped half a point, on the lights.
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=blank
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 3
+cra://debug?rowLook=blank
+expect-log row look blank: .*\{icon=square gap=10\}.* newTab gap=10 toggle x=77 drop=0\.5$
+reject-log row look blank: .*icon=globe

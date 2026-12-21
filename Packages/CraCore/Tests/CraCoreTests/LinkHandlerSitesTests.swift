@@ -7,7 +7,7 @@ import Testing
 struct LinkHandlerSitesTests {
     typealias S = LinkHandlerSites
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1103"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1103"))
     func rowsFromTheEngineReadAsSites() {
         let gmail = S.Site(row: ["scheme": "MAILTO", "url": "https://mail.google.com/mail/?extsrc=mailto&url=%s",
                                  "host": "mail.google.com", "isDefault": true, "blocked": false])
@@ -23,7 +23,7 @@ struct LinkHandlerSitesTests {
                 == "Asked to open email links, turned down")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1103"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1103"))
     func eachKindOfLinkHasItsWords() {
         #expect(S.kind(of: "mailto") == "email links")
         #expect(S.kind(of: "webcal") == "calendar links")
@@ -35,7 +35,7 @@ struct LinkHandlerSitesTests {
         #expect(S.kind(of: "openpgp4fpr") == "openpgp4fpr: links")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1103"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1103"))
     func allowedSitesComeFirstEmailFirstTheDefaultFirst() {
         func site(_ scheme: String, _ host: String, isDefault: Bool = false, blocked: Bool = false) -> S.Site {
             S.Site(scheme: scheme, url: "https://\(host)/?%s", host: host, isDefault: isDefault, blocked: blocked)

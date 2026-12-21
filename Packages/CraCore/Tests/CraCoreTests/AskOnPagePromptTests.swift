@@ -5,7 +5,7 @@ import Testing
 struct AskOnPagePromptTests {
     private let page = AskOnPagePrompt.Page(url: "https://example.com/article", title: "An article", text: "A supported sentence on this page.")
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/417")) func theModelIsNotToldToWriteADialogue() async throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/417")) func theModelIsNotToldToWriteADialogue() async throws {
         var history = AskOnPage.History()
         history.append(.init(question: "When does it open?", answer: "It opens at 09:30."))
         let fitted = try #require(await AskOnPagePrompt.fit(page: page, question: "When does it close?", history: history,
@@ -18,7 +18,7 @@ struct AskOnPagePromptTests {
         #expect(fitted.prompt.hasSuffix("CURRENT QUESTION:\n\"When does it close?\""))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/417")) func aFollowUpIsItsOwnTurnAfterThePage() async throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/417")) func aFollowUpIsItsOwnTurnAfterThePage() async throws {
         // The reporter's conversation: the first answer stays a turn of its own, and the follow-up's
         // prompt holds the page and the new question only. Written into the prompt, earlier turns made
         // the on-device model quote what the page doesn't say in 8 of 24 follow-ups, as turns 3 of 24.
@@ -35,7 +35,7 @@ struct AskOnPagePromptTests {
         for framing in ["BEGIN DIALOGUE", "Human:", "Assistant:", "Previous question", "Previous answer"] { #expect(!fitted.prompt.contains(framing)) }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/417")) func aSummaryIsAskedForAListWithoutQuotes() async throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/417")) func aSummaryIsAskedForAListWithoutQuotes() async throws {
         // Asked to list a release's features, the on-device model copied one paragraph as the quote and
         // again as the answer, and did the same for the follow-up. Arc's own example answers "summary"
         // with a brief summary and no quote.
@@ -55,14 +55,14 @@ struct AskOnPagePromptTests {
         #expect(question.form == .quoted && question.instructions == AskOnPagePrompt.instructions(language: "English"))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/417")) func arcsExamplesAreLeftOut() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/417")) func arcsExamplesAreLeftOut() {
         // On a question the page can't answer, the on-device model quoted Arc's solar example as the
         // page's: 9 of 20 answers with Arc's examples, 0 of 20 without.
         let instructions = AskOnPagePrompt.instructions(language: "English")
         for example in ["EXAMPLES", "Solar", "solar", "Brooklyn", "Privacy policy"] { #expect(!instructions.contains(example)) }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/393")) func promptRetainsArcsQuoteGuessLanguageAndTransformationContract() async throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/393")) func promptRetainsArcsQuoteGuessLanguageAndTransformationContract() async throws {
         let fitted = try #require(await AskOnPagePrompt.fit(page: page, question: "What does it say?", language: "French", currentDate: "12 November 2026",
                                                           countTokens: { ($0.utf8.count + $1.utf8.count + 3) / 4 }))
         #expect(fitted.instructions.contains("Respond in French."))
