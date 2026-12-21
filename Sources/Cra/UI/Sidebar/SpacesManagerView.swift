@@ -22,7 +22,7 @@ enum SpacesManagerMetrics {
 }
 
 @MainActor
-final class SpacesManagerView: NSView {
+final class SpacesManagerView: NSView, NSDraggingSource {
     private let store: SidebarStore
     private let ui: SidebarUIState
     private let actions: SidebarActions
@@ -55,6 +55,7 @@ final class SpacesManagerView: NSView {
         self.actions = actions
         self.favicons = favicons
         super.init(frame: .zero)
+        registerForDraggedTypes([Self.cardType])
         scroll.drawsBackground = false
         // The window's full-size content would otherwise push the cards down by the title bar.
         scroll.automaticallyAdjustsContentInsets = false
@@ -81,39 +82,98 @@ final class SpacesManagerView: NSView {
         for id in cards.keys where !ids.contains(id) { cards.removeValue(forKey: id)?.removeFromSuperview() }
         for id in ids where cards[id] == nil {
             let c = SpaceManagerCard(spaceID: id, store: store, ui: ui, actions: actions, favicons: favicons)
-            c.onMove = { [weak self] dx in self?.drag(id, by: dx) }
-            c.onMoveEnd = { [weak self] in self?.drop(id) }
+            c.onMove = { [weak self] event in self?.beginDrag(id, event: event) }
             cards[id] = c
             document.addSubview(c)
         }
+        if ids != order { preview = nil }
         order = ids
         needsLayout = true
     }
 
     @objc private func newSpace() { actions.newSpace() }
 
-    private var dragging: (id: UUID, dx: CGFloat)?
+    private static let cardType = NSPasteboard.PasteboardType("dk.kildahl.cra.space-card")
+    private var dragging: UUID?
+    private var preview: [UUID]?
 
-    private func drag(_ id: UUID, by dx: CGFloat) {
-        dragging = (id, dx)
-        if let c = cards[id] { document.addSubview(c, positioned: .above, relativeTo: nil) }
-        needsLayout = true
-        layoutSubtreeIfNeeded()
+    /// AppKit carries the card in both axes, including outside the strip. Only the gap lives in the document.
+    private func beginDrag(_ id: UUID, event: NSEvent) {
+        guard dragging == nil, let card = cards[id], let rep = card.bitmapImageRepForCachingDisplay(in: card.bounds) else { return }
+        card.cacheDisplay(in: card.bounds, to: rep)
+        let image = NSImage(size: card.bounds.size)
+        image.addRepresentation(rep)
+        let pasteboard = NSPasteboardItem()
+        pasteboard.setString(id.uuidString, forType: Self.cardType)
+        let item = NSDraggingItem(pasteboardWriter: pasteboard)
+        item.setDraggingFrame(card.frame, contents: image)
+        dragging = id
+        document.beginDraggingSession(with: [item], event: event, source: self)
     }
 
-    /// Where the dragged card's centre is, among the others, is its new place.
-    private func drop(_ id: UUID) {
-        guard let d = dragging, let from = order.firstIndex(of: id) else { return }
-        dragging = nil
-        let pitch = SpacesManagerMetrics.card + SpacesManagerMetrics.gap
-        let to = min(max(0, from + Int((d.dx / pitch).rounded())), order.count - 1)
-        if to != from, let target = store.spaceOrder.firstIndex(of: order[to]) { store.moveSpace(id, to: target) }
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.15
-            ctx.allowsImplicitAnimation = true
-            needsLayout = true
-            layoutSubtreeIfNeeded()
+    func draggingSession(_ session: NSDraggingSession, movedTo screenPoint: NSPoint) {
+        // Keep the live card in place until the drag image starts moving.
+        guard let dragging, let card = cards[dragging], !card.isHidden else { return }
+        card.isHidden = true
+    }
+
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        context == .withinApplication ? .move : []
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard let id = dragging, cards[id] != nil, sender.draggingSource as? SpacesManagerView === self else { return [] }
+        typealias M = SpacesManagerMetrics
+        let x = document.convert(sender.draggingLocation, from: nil).x - M.lead
+        let next = SpaceCardReorder.preview(order, moving: id, x: x, width: M.card, gap: M.gap)
+        if next != (preview ?? order) {
+            preview = next
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = ReduceMotion.isOn ? 0 : 0.15
+                ctx.allowsImplicitAnimation = true
+                needsLayout = true
+                layoutSubtreeIfNeeded()
+            }
         }
+        return .move
+    }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard draggingUpdated(sender) == .move else { return false }
+        // AppKit reads this between prepare and perform.
+        sender.animatesToDestination = !ReduceMotion.isOn
+        return true
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard let id = dragging, let card = cards[id] else { return false }
+        let destination = card.frame
+        sender.enumerateDraggingItems(options: [], for: document, classes: [NSPasteboardItem.self], searchOptions: [:]) { item, _, _ in
+            item.draggingFrame = destination
+        }
+        if let preview, let to = preview.firstIndex(of: id), order[to] != id,
+           let target = store.spaceOrder.firstIndex(of: order[to]) {
+            store.moveSpace(id, to: target)
+            order = preview
+        }
+        return true
+    }
+
+    override func concludeDragOperation(_ sender: NSDraggingInfo?) {
+        // Put the live card under AppKit's preview before it removes the drag window.
+        guard let dragging, let card = cards[dragging] else { return }
+        card.isHidden = false
+        card.displayIfNeeded()
+        CATransaction.flush()
+    }
+
+    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        if let dragging { cards[dragging]?.isHidden = false }
+        dragging = nil
+        preview = nil
+        needsLayout = true
     }
 
     override func layout() {
@@ -123,9 +183,8 @@ final class SpacesManagerView: NSView {
         let h = bounds.height
         let cardH = max(0, h - 2 * M.inset)
         var x = M.lead
-        for id in order {
-            let dx = dragging?.id == id ? dragging?.dx ?? 0 : 0
-            cards[id]?.frame = NSRect(x: x + dx, y: M.inset, width: M.card, height: cardH)
+        for id in preview ?? order {
+            cards[id]?.frame = NSRect(x: x, y: M.inset, width: M.card, height: cardH)
             x += M.card + M.gap
         }
         x += M.plusGap - M.gap
@@ -155,8 +214,7 @@ private final class SpaceManagerCard: NSView, NSTextFieldDelegate {
     }
     /// Dragging it carries the card along the row; where it is let go is the space's new place.
     private let move = SpaceMoveHandle()
-    var onMove: ((CGFloat) -> Void)?
-    var onMoveEnd: (() -> Void)?
+    var onMove: ((NSEvent) -> Void)?
     private lazy var more = SidebarGlyphButton(symbol: "ellipsis", size: 26, iconSize: 13, help: "", colors: colors) { [weak self] in
         self?.showMenu()
     }
@@ -176,8 +234,7 @@ private final class SpaceManagerCard: NSView, NSTextFieldDelegate {
         list = SpaceListView(spaceID: spaceID, store: store, ui: ui, actions: actions, favicons: favicons)
         list.showsNewTab = false
         super.init(frame: .zero)
-        move.onDrag = { [weak self] dx in self?.onMove?(dx) }
-        move.onEnd = { [weak self] in self?.onMoveEnd?() }
+        move.onDrag = { [weak self] event in self?.onMove?(event) }
         wantsLayer = true
         layer?.cornerRadius = 14
         layer?.cornerCurve = .continuous
@@ -385,13 +442,12 @@ private final class SpaceCardIconBox: NSView {
     var debugDashShown: Bool { !dash.isHidden }
 }
 
-/// The card's move handle (Arc's four-way arrow): reports how far it has been dragged.
+/// The card's four-way arrow starts a native drag from the original grab point.
 private final class SpaceMoveHandle: NSView {
-    var onDrag: (CGFloat) -> Void = { _ in }
-    var onEnd: () -> Void = {}
+    var onDrag: (NSEvent) -> Void = { _ in }
     var tint: NSColor = .secondaryLabelColor { didSet { glyph.contentTintColor = tint } }
     private let glyph = NSImageView()
-    private var start: CGFloat?
+    private var press: NSEvent?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -411,19 +467,13 @@ private final class SpaceMoveHandle: NSView {
 
     override var mouseDownCanMoveWindow: Bool { false }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
-    override func mouseDown(with event: NSEvent) {
-        start = event.locationInWindow.x
-        NSCursor.closedHand.push()
-    }
+    override func mouseDown(with event: NSEvent) { press = event }
     override func mouseDragged(with event: NSEvent) {
-        if let start { onDrag(event.locationInWindow.x - start) }
+        guard let press else { return }
+        self.press = nil
+        onDrag(press)
     }
-    override func mouseUp(with event: NSEvent) {
-        guard start != nil else { return }
-        start = nil
-        NSCursor.pop()
-        onEnd()
-    }
+    override func mouseUp(with event: NSEvent) { press = nil }
 }
 
 /// The cards' row. Like the tab lists (SidebarListScrollView) it stays off responsive scrolling,
