@@ -100,6 +100,15 @@ It matches Arc Search where the Mac app matches Arc; [docs/ios.md](docs/ios.md) 
 and [docs/ios-parity.md](docs/ios-parity.md) what's done and what's missing. Bugs and requests
 for either app use the same issue forms, which ask which app it is.
 
+## Taking an issue
+
+Comment `/take` on an open issue to have it assigned to you, so everyone, the maintainer
+included, can see you're on it and leaves it to you. Comment `/drop` if you stop, so someone
+else can take it. An issue that already has someone assigned is theirs: pick another, or ask
+on it whether they're still working on it. Issues labelled
+[`good first issue`](https://github.com/crabrowser/cra/issues?q=is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee)
+are a good place to start.
+
 ## Sending a change
 
 1. Fork, branch from `main`, keep the change to one thing.
