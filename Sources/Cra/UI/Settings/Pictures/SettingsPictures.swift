@@ -157,6 +157,22 @@ extension SettingsArt {
         }
     }
 
+    /// Tab colors (#2178, not in Arc): rows tinted with the colour picked under Tab Color; off, the same rows plain.
+    static func tabColors(_ on: Bool) -> some View {
+        let t = ArtTint.mint
+        let rows: [(Color, CGFloat, Color?)] = [(red, 0.5, red), (yellow, 0.8, nil), (green, 0.45, purple), (purple, 0.65, nil), (blue, 0.55, yellow)]
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t) {
+                ArtTabRow(favicon: green, title: 0.6, selected: true)
+                ForEach(rows.indices, id: \.self) { i in
+                    ArtTabRow(favicon: rows[i].0, title: rows[i].1, fill: on ? rows[i].2?.opacity(0.3) : nil)
+                }
+            }
+            .clipped()
+            .at(18, 3)
+        }
+    }
+
     /// Favorites per row (Discord #help, Abid; not in Arc): two rows of favorites, `perRow` to a row, over two tabs.
     /// Arc's four are its 47 pt tiles; past four they are the narrow sidebar's small squares.
     static func favoritesPerRow(_ perRow: Int) -> some View {

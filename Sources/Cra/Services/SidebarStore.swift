@@ -2639,6 +2639,14 @@ extension SidebarStore {
         touch()
     }
 
+    func setTabColor(_ color: GroupColor?, for id: UUID) {
+        guard var item = items[id], item.isTab, item.tabColor != color else { return }
+        item.tabColor = color
+        items[id] = item
+        touch()
+        rememberCustomColor(color)
+    }
+
     /// Open folders on cards: a group's own color, as a click on its swatches leaves it (GroupColor.clicked); nil
     /// removes it, so the group inherits the nearest group around it that has one, or has none (GroupColor.drawn).
     func setGroupColor(_ color: GroupColor?, for id: UUID) {
@@ -2654,6 +2662,10 @@ extension SidebarStore {
     func pickGroupColor(_ color: GroupColor?, for id: UUID) {
         guard items[id]?.isFolder == true else { return }
         setGroupColor(color, for: id)
+        rememberCustomColor(color)
+    }
+
+    private func rememberCustomColor(_ color: GroupColor?) {
         guard let color else { return }
         let recents = GroupColor.recents(settings.recentGroupColors, adding: color)
         if recents != settings.recentGroupColors { settings.recentGroupColors = recents }

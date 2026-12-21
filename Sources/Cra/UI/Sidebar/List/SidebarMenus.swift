@@ -161,6 +161,15 @@ enum SidebarMenus {
         }
         menu.addItem(.separator())
         changeIconItems(menu, id, custom: tab.customIconKey, list: list)
+        if store.settings.tabColors {
+            let colors = submenu(menu, "Tab Color")
+            let row = NSMenuItem(title: "Color", action: nil, keyEquivalent: "")
+            row.view = GroupColorSwatches(current: item.tabColor, own: item.tabColor, pick: { color in
+                store.setTabColor(GroupColor.clicked(color, own: store.item(id)?.tabColor), for: id)
+            }, custom: { [weak list] in list?.showGroupColorPicker(id) })
+            colors.addItem(row)
+            add(colors, "Remove Color", enabled: item.tabColor != nil) { store.setTabColor(nil, for: id) }
+        }
         add(menu, action: "renameTab", "Rename…") { ui.renamingID = id }
         if item.title != nil { add(menu, "Use Page Title") { store.rename(id, to: nil) } }
         if m.pinned, tab.liveItemURL == nil { pinnedURLItems(menu, id, navigatedAway: m.navigatedAway, store: store, actions: actions) }
