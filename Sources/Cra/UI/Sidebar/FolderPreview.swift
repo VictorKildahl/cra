@@ -654,7 +654,7 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
         blur.groundForOverlay(self)
     }
 
-    /// cra://debug?folderPreviewGround (#2286): what the material blurs, "within" the browser window or "behind" it.
+    /// cra://debug?overlayGround (#2286), its folder= part: what the material blurs, "within" the browser window or "behind" it.
     var debugGround: String { blur.groundReadout }
 
     override func layout() {
