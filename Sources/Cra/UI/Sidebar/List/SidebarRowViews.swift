@@ -386,6 +386,8 @@ final class SidebarGlyphButton: NSView {
     /// The + that opens the creation menu, turned 45° into an × while it is open (Arc's PlusMenuIcon).
     private var plusMark: CAShapeLayer?
     private var shownSymbol: String?
+    /// The size and weight `shownSymbol` was drawn at.
+    private var shownSymbolStyle: (size: CGFloat, weight: NSFont.Weight)?
     /// Arc turns the refresh arrow while it is pressed (NSImageView.pressTurn).
     private static let refreshPressSpring = Spring(response: 0.28, dampingRatio: 0.64)
     private var turnsOnPress = false
@@ -437,6 +439,7 @@ final class SidebarGlyphButton: NSView {
         glyph.animations = [#keyPath(NSImageView.contentTintColor): CABasicAnimation()]
         glyph.image = SidebarSymbols.image(symbol, size: iconSize, weight: weight)
         shownSymbol = symbol
+        shownSymbolStyle = (iconSize, weight)
         glyph.imageScaling = .scaleNone
         glyph.frame = bounds
         glyph.autoresizingMask = [.width, .height]
@@ -487,6 +490,13 @@ final class SidebarGlyphButton: NSView {
 
     /// `animated` swaps another symbol in the way Arc swaps refresh and stop.
     func setSymbol(_ symbol: String, iconSize: CGFloat, weight: NSFont.Weight = .medium, help: String, animated: Bool = false) {
+        turnsOnPress = animated && symbol == "arrow.clockwise"
+        // The sidebar's top bar sets every button again on each load tick and badge update: the symbol it already shows
+        // isn't looked up and drawn again (#2260).
+        if shownSymbol == symbol, let style = shownSymbolStyle, style.size == iconSize, style.weight == weight {
+            setHelp(help)
+            return
+        }
         Self.debugSymbolBuilds += 1
         let image = SidebarSymbols.image(symbol, size: iconSize, weight: weight)
         if animated, shownSymbol != nil, shownSymbol != symbol {
@@ -496,7 +506,7 @@ final class SidebarGlyphButton: NSView {
             setGlyph(image, help: help)
         }
         shownSymbol = symbol
-        turnsOnPress = animated && symbol == "arrow.clockwise"
+        shownSymbolStyle = (iconSize, weight)
     }
 
     /// cra://debug?topBarCost= (#2260): the symbol images buttons have built since launch.

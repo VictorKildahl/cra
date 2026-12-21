@@ -1116,14 +1116,19 @@ extension ExtensionStore {
     /// with it "7", "42" and "1234" take Arc's widths exactly (CoreText's own choice at 9 pt is wider,
     /// the display design narrower; measured 2 Nov 2026).
     static func badgeFont(size: Double) -> NSFont {
+        // Built once a size: the top bar measures every pinned extension's badge on each pass (#2260).
+        if let font = badgeFonts[size] { return font }
         debugBadgeFontBuilds += 1
         let opticalSize = 0x6F70737A // 'opsz'
         let base = NSFont.systemFont(ofSize: size, weight: .bold)
         let descriptor = base.fontDescriptor.addingAttributes([
             NSFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [opticalSize: 24],
         ])
-        return NSFont(descriptor: descriptor, size: size) ?? base
+        let font = NSFont(descriptor: descriptor, size: size) ?? base
+        badgeFonts[size] = font
+        return font
     }
+    private static var badgeFonts: [Double: NSFont] = [:]
 
     /// `icon` with `badge` drawn into it the way Chromium does (IconWithBadgeImageSource): a ring
     /// cut out of the icon, then the badge. The buttons draw the result as is, so a template icon
