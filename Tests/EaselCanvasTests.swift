@@ -107,6 +107,7 @@ enum EaselCanvasTests {
         severalItems()
         resizeLikeArc()
         hoverLikeArc()
+        doubleClickStartsText()
         endlessCanvas()
         captureEditor()
         reopenCaptureEditor()
@@ -357,6 +358,52 @@ enum EaselCanvasTests {
         precondition(cursor(at: NSPoint(x: 200, y: 200)) == .crosshair && sheet.hoverOutline == nil, "drawing tools keep their cursor")
         sheet.tool = .pointer
         print("Easel canvas: a hand over items and an outline round an unpicked text box's text (#2247)")
+    }
+
+    // promise: #2244
+    /// Arc 1.178.2: a double-click on an empty spot of an easel starts a text box there, picked and ready to type, with
+    /// the Pointer tool still on. One click there only clears the picks; a double-click on an item doesn't add one.
+    @MainActor
+    static func doubleClickStartsText() {
+        let shape = Easel.Item(kind: .rectangle, frame: .init(x: 100, y: 150, width: 200, height: 100))
+        let sheet = EaselSheetView(document: Easel(items: [shape]))
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 900, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = sheet
+        sheet.layoutSubtreeIfNeeded()
+        defer { window.close() }
+        var toolDone = false
+        sheet.onToolDone = { toolDone = true }
+        func press(_ p: NSPoint, clicks: Int, flags: NSEvent.ModifierFlags = []) {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let e = NSEvent.mouseEvent(with: type, location: sheet.convert(p, to: nil), modifierFlags: flags, timestamp: 1,
+                                           windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 0)!
+                // Through the view the window would send it to, as a real click goes.
+                let hit = sheet.hitTest(sheet.convert(p, to: sheet.superview))!
+                type == .leftMouseDown ? hit.mouseDown(with: e) : hit.mouseUp(with: e)
+            }
+        }
+        func doubleClick(_ p: NSPoint, flags: NSEvent.ModifierFlags = []) { press(p, clicks: 1, flags: flags); press(p, clicks: 2, flags: flags) }
+
+        press(NSPoint(x: 500, y: 400), clicks: 1)
+        precondition(sheet.document.items.count == 1, "one click on empty canvas adds nothing")
+        doubleClick(NSPoint(x: 500, y: 400))
+        precondition(sheet.document.items.count == 2, "a double-click on empty canvas starts a text box")
+        let note = sheet.document.items[1]
+        precondition(note.kind == .text("", size: 18) && note.frame == Easel.Rect(x: 500, y: 388, width: Easel.textMinWidth, height: 26),
+                     "the box starts at the point, as the Text tool's: \(note)")
+        let field = sheet.subviews.compactMap { $0 as? NSTextField }.first { $0.identifier?.rawValue == note.id.uuidString }!
+        guard let editor = field.currentEditor() as? NSTextView else { fatalError("the new box takes the typing") }
+        precondition(window.firstResponder === editor, "ready to type")
+        precondition(field.placeholderString == Easel.textPlaceholder, "Arc's words in the empty box")
+        precondition(sheet.tool == .pointer && !toolDone, "the Pointer tool stays on")
+        precondition(sheet.control(field, textView: editor, doCommandBy: #selector(NSResponder.cancelOperation(_:))), "Escape finishes typing")
+
+        doubleClick(NSPoint(x: 200, y: 200))
+        precondition(sheet.document.items.count == 2, "a double-click on a shape adds no text")
+        doubleClick(NSPoint(x: 600, y: 550), flags: .shift)
+        precondition(sheet.document.items.count == 2, "⇧ held, a double-click on empty canvas only picks")
+        print("Easel canvas: a double-click on empty canvas starts a text box, as in Arc (#2244)")
     }
 
     // promise: #1059

@@ -657,6 +657,12 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
                 resizing = (corner, item.frame)
                 return
             }
+            // A double-click on empty canvas starts a text box there, as in Arc 1.178.2 (#2244).
+            if Easel.startsText(clickCount: event.clickCount, tool: tool, onItem: hit != nil, extending: extending) {
+                dragStart = nil
+                startText(at: p)
+                return
+            }
             // Empty canvas starts a selection box.
             if hit == nil {
                 picked = []
@@ -701,11 +707,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
                 }
             }
         case .text:
-            let item = Easel.Item(kind: .text("", size: 18), frame: .init(x: p.x, y: p.y - 12, width: 240, height: 26))
-            commit("Add Text") { $0.items.append(item) }
-            addTextField(for: item)
-            selected = item.id
-            window?.makeFirstResponder(texts[item.id])
+            startText(at: p)
             onToolDone()
         case .freehand:
             stroke = [p]
@@ -1493,6 +1495,15 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         placeSizePill()
     }
 
+    /// A new text box at `p`, picked and ready to type: the Text tool's click, or a double-click on empty canvas (#2244).
+    private func startText(at p: Easel.Point) {
+        let item = Easel.newText(at: p)
+        commit("Add Text") { $0.items.append(item) }
+        addTextField(for: item)
+        selected = item.id
+        window?.makeFirstResponder(texts[item.id])
+    }
+
     private func addTextField(for item: Easel.Item) {
         guard case .text(let string, let size) = item.kind else { return }
         let f = EaselTextField(string: string)
@@ -1503,7 +1514,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         f.focusRingType = .none
         f.font = Self.font(item.style, size: size, title: false)
         f.textColor = textColor(of: item)
-        f.placeholderString = "Type something"
+        f.placeholderString = Easel.textPlaceholder
         // Several lines that wrap in the box, as Arc's (#580).
         f.usesSingleLineMode = false
         f.cell?.wraps = true

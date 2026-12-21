@@ -1,0 +1,3 @@
+#2244  Packages/CraCore/Tests/CraCoreTests/EaselDoubleClickTests.swift::aDoubleClickOnEmptyCanvasStartsText  01e520e97499
+#2244  Packages/CraCore/Tests/CraCoreTests/EaselDoubleClickTests.swift::theBoxStartsWhereTheTextToolPutsOne  0f7e966f0980
+#2244  Tests/EaselCanvasTests.swift::doubleClickStartsText  fee71eb02838
