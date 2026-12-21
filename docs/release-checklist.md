@@ -69,6 +69,8 @@ built release app with a test profile. Note anything that fails in the release's
   window's rounded corners clipping it; folder, pinned-tab and favorite previews open to its left.
   (The scenario checks where things are; this is how the motion looks.)
 - **#10:** neighbouring tab highlights keep a 5 pt gap.
+- **Library ▸ Spaces controls:** hover a card header and its buttons, then the +. Check that the
+  header stays highlighted between controls and the disc fills inward and pulses just once.
 - **#11:** the Library glyph is centred in its hover square.
 - **#39:** the header chevron is about 12.5 pt and points right when the pinned tabs are
   collapsed.
