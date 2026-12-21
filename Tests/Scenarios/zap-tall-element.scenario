@@ -1,0 +1,33 @@
+# promise: #2349
+# Zap on an element taller than the window (VK's right-hand column on vk.ru/feed): there is no room for the
+# confirmation under it or above it, so 1.0.3 put it below the window's bottom edge, and the column could only be
+# zapped piece by piece. It stays in the window now, takes the pointer there, and zaps the whole element.
+budget rss=700 stalls50=10
+cra://debug?windowSize=1280x900
+cra://open?url=${PAGE}?n=zaptall
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{const c=document.createElement('aside');c.id='column';c.style.cssText='position:fixed;left:400px;top:50px;width:350px;height:3000px;background:linen';const n=document.createElement('nav');n.textContent='Feed';n.style.height='200px';c.append(n);document.body.append(c);return 'column'})()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"column"
+cra://action/newBoost
+wait 1
+cra://debug?boostZap=1
+expect-log zap on: shelf under the page
+wait 1
+# A real click on the column's empty part, under its content.
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseMoved","x":575,"y":400}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":575,"y":400,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":575,"y":400,"button":"left","clickCount":1}
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{const st=JSON.parse(window.__craZap.state()),p=st.popover;if(!p)return 'tall none';const [x,y,w,h]=p,seen=[x>=0,y>=0,x+w<=innerWidth,y+h<=innerHeight].every(Boolean),hit=document.elementFromPoint(x+40,y+29);return 'tall '+(seen?'in the window':'outside '+p+' of '+innerWidth+'x'+innerHeight)+' '+(hit?hit.tagName:'nothing')+' '+st.footer})()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"tall in the window CRA-ZAP 1#column"
+# The same with the column's top scrolled out of the window.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{document.getElementById('column').style.top='-600px';dispatchEvent(new Event('resize'));const [x,y,w,h]=JSON.parse(window.__craZap.state()).popover;return 'scrolled '+([x>=0,y>=0,x+w<=innerWidth,y+h<=innerHeight].every(Boolean)?'in the window':'outside '+y+' of '+innerHeight)})()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"scrolled in the window"
+cra://debug?zapPress=this
+expect-log zap kept 1 selector$
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'column-'+getComputedStyle(document.getElementById('column')).display"}
+expect-log Cra cdp Runtime.evaluate .*"value":"column-none"
+cra://debug?boostZap=0
+reject-log fault:
