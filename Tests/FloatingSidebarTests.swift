@@ -53,6 +53,7 @@ enum FloatingSidebarTests {
         tintHandoffAndColourProbe()
         fullScreenTitleBarBacking()
         scenarioPointerStandsForAnActiveUser()
+        coveredWindowStopsPolling()
         ReduceTransparency.shared.force(nil)
         // CRA_FLAGS=sidebar=window (scripts/test-floating-sidebar.sh's second run): the sidebar drawn in the browser window.
         if FloatingSidebarController.inWindow {
@@ -1321,7 +1322,26 @@ enum FloatingSidebarTests {
         window.close()
     }
 
+    @MainActor private static func coveredWindowStopsPolling() {
+        let window = ButtonWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
+        let shell = ShellView(frame: .zero)
+        let sidebar = FloatingSidebarController(shell: shell, window: window, palette: { SpacePalette() }, makeBackground: { NSView() })
+        sidebar.sidebarHidden = { true }
+        sidebar.install()
+        let center = NotificationCenter.default
+        center.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+        expect(sidebar.isPolling, "a visible window checks for a resting pointer")
+        window.covered = true
+        center.post(name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        expect(!sidebar.isPolling, "a covered window stops polling")
+        window.covered = false
+        center.post(name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        expect(sidebar.isPolling, "uncovering the window restarts polling without a mouse move")
+    }
+
     private final class ButtonWindow: NSWindow {
+        var covered = false
+        override var occlusionState: NSWindow.OcclusionState { covered ? [] : [.visible] }
         var pressed: NSWindow.ButtonType?
         override func performClose(_ sender: Any?) { pressed = .closeButton }
         override func performMiniaturize(_ sender: Any?) { pressed = .miniaturizeButton }

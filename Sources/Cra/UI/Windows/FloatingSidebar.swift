@@ -175,6 +175,9 @@ final class FloatingSidebarController {
                 }
             }
         }
+        activation.append(center.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshPointerTracking() }
+        })
         appActive = NSApp.isActive
         refreshPointerTracking()
         displayOptions = NotificationCenter.default.addObserver(
@@ -290,7 +293,8 @@ final class FloatingSidebarController {
         setPointerMonitoring(needsPointer)
         // Keep the old beat for dismissals (a menu's hold can expire without a move) or a missing monitor.
         let backstop = isShown || backgroundMonitors.count < 2 ? 0.25 : Self.backstopPoll
-        setPolling(needsPointer && (appActive || waitingAtEdge), every: waitingAtEdge ? Self.edgePoll : backstop)
+        let watch = appActive && (window.occlusionState.contains(.visible) || pointerOverWindow != nil || debugRestingPointer != nil)
+        setPolling(needsPointer && (watch || waitingAtEdge), every: waitingAtEdge ? Self.edgePoll : backstop)
     }
 
     static let edgePoll: TimeInterval = 1.0 / 30
