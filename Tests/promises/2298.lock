@@ -1,0 +1,2 @@
+#2298  Packages/CraCore/Tests/CraCoreTests/LaunchStartTests.swift::mediaGuardArmsOnlyForAutomaticUpdate  4ab0c27c2cca
+#2298  Packages/CraCore/Tests/CraCoreTests/LaunchStartTests.swift::mediaGuardSkipsResumingAndActiveAppAndDisarmsOnActivation  14b0cc62aa6e
