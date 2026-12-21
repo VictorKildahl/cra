@@ -4,17 +4,56 @@ import Testing
 
 struct MobileLinkMenuTests {
     /// Arc Search's help centre: touch and hold a link, "Open in New Tab" or "Open in Background
-    /// Tab"; Victor added "Open in Incognito" (#572). The order is Cra's: Arc Search's was not found.
-    @Test(.bug("https://github.com/crabrowser/cra/issues/572")) func aLinkOpensInANewABackgroundOrAnIncognitoTab() {
+    /// Tab"; Victor added "Open in Incognito" (#572). The other rows' words and the order are Arc
+    /// Search's, from its menu's screenshot (#2269).
+    @Test(.bug("https://github.com/crabrowser/cra/issues/572"), .bug("https://github.com/crabrowser/cra/issues/2269"))
+    func aLinkOpensInANewABackgroundOrAnIncognitoTab() {
         let titles = MobileLinkMenu.items(incognito: false).map(\.title)
-        #expect(titles == ["Open", "Open in New Tab", "Open in Background Tab", "Open in Incognito", "Copy Link", "Share..."])
+        #expect(titles == ["Open Link", "Open in New Tab", "Open in Background Tab", "Open in Incognito", "Copy Link", "Share Link"])
+    }
+
+    /// Arc Search's symbols, on the left of each row: compass, tab plus, badged tab, chain, paper plane.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2269")) func theRowsCarryArcSearchsSymbols() {
+        let symbols = MobileLinkMenu.items(incognito: false).map(\.symbol)
+        #expect(symbols == ["safari", "plus.square.on.square", "square.badge.plus", "eyes", "link", "paperplane"])
+    }
+
+    /// The header is the link's address as Arc Search writes it: no scheme, no www., no lone slash.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2269")) func theHeaderIsTheLinksShortAddress() {
+        #expect(MobileLinkMenu.header(for: "https://www.iana.org/help/example-domains") == "iana.org/help/example-domains")
+        #expect(MobileLinkMenu.header(for: "https://example.com/") == "example.com")
+        #expect(MobileLinkMenu.header(for: "http://example.com:8080/a/?q=1#top") == "example.com:8080/a/?q=1#top")
+        #expect(MobileLinkMenu.header(for: "https://user:pw@www.example.com/x") == "example.com/x")
+        #expect(MobileLinkMenu.header(for: "mailto:a@example.com") == "mailto:a@example.com")
+        #expect(MobileLinkMenu.header(for: "data:text/html,hi") == "data:text/html,hi")
+    }
+
+    /// The panel goes under the link when it fits, over it when it doesn't, and otherwise as low
+    /// as the screen allows; across, centred on the link and kept on screen.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2269")) func thePanelSitsByTheLinkOnScreen() {
+        let safe = CGRect(x: 0, y: 62, width: 402, height: 780)
+        let size = CGSize(width: MobileLinkMenu.width, height: 320)
+        let m = MobileLinkMenu.screenMargin, gap = MobileLinkMenu.linkGap
+        // A link near the top: under it, centred on it.
+        let high = CGRect(x: 150, y: 200, width: 100, height: 20)
+        #expect(MobileLinkMenu.frame(size: size, link: high, safe: safe) == CGRect(x: 72, y: 220 + gap, width: 256, height: 320))
+        // A link near the bottom: over it.
+        let low = CGRect(x: 150, y: 700, width: 100, height: 20)
+        #expect(MobileLinkMenu.frame(size: size, link: low, safe: safe).maxY == 700 - gap)
+        // At the left edge: kept on screen.
+        let left = CGRect(x: 0, y: 200, width: 40, height: 20)
+        #expect(MobileLinkMenu.frame(size: size, link: left, safe: safe).minX == m)
+        // A link in the middle of a short screen: neither fits, so as low as it goes.
+        let short = CGRect(x: 0, y: 62, width: 402, height: 400)
+        let middle = CGRect(x: 150, y: 250, width: 100, height: 20)
+        #expect(MobileLinkMenu.frame(size: size, link: middle, safe: short).maxY == short.maxY - m)
     }
 
     /// On a private page every new tab is private already: no "Open in Incognito", and a
     /// background tab waits in the private session (`aPrivateBackgroundTabWaitsUntilSeen`).
     @Test(.bug("https://github.com/crabrowser/cra/issues/572")) func anIncognitoPageOpensLinksPrivately() {
         let titles = MobileLinkMenu.items(incognito: true).map(\.title)
-        #expect(titles == ["Open", "Open in New Tab", "Open in Background Tab", "Copy Link", "Share..."])
+        #expect(titles == ["Open Link", "Open in New Tab", "Open in Background Tab", "Copy Link", "Share Link"])
     }
 
     /// A tab opened in the background joins the end of the row and the page on screen stays.
