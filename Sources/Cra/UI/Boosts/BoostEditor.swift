@@ -170,7 +170,9 @@ final class BoostEditorController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
             guard let self, let panel = self.panel, let model = self.model,
                   let tv = panel.contentView.flatMap(Self.textView(in:)) else { return CraLog.note("boost type: no code editor") }
-            let p = tv.convert(NSPoint(x: 30, y: 20), to: nil), n = panel.windowNumber
+            // Click inside the first line of code, beyond the line-number gutter.
+            let origin = tv.textContainerOrigin
+            let p = tv.convert(NSPoint(x: origin.x + 15, y: origin.y + 10), to: nil), n = panel.windowNumber
             func mouse(_ type: NSEvent.EventType) -> NSEvent? {
                 NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                    windowNumber: n, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
@@ -276,6 +278,7 @@ final class BoostEditorModel {
     var history: [Boost] = []
     var showingCode = false
     var codeIsJS = false
+    var dismissedJSNotice = false
     var zapping = false
     /// The shelf cell under the pointer: the page dims and the hint offers to restore it.
     var hoveredZap: Int? { didSet { if (hoveredZap == nil) != (oldValue == nil) { page.dim(hoveredZap != nil) } } }
@@ -637,8 +640,20 @@ private struct BoostEditorView: View {
 
     private var code: some View {
         VStack(spacing: 0) {
-            CodeEditor(text: Binding(get: { model.codeIsJS ? model.boost.js : model.boost.css },
-                                     set: { v in if model.codeIsJS { model.boost.js = v } else { model.boost.css = v } }))
+            BoostCodeEditor(language: model.codeIsJS ? .js : .css,
+                            text: model.codeIsJS ? $model.boost.js : $model.boost.css)
+                .id(model.codeIsJS)
+            if model.codeIsJS && !model.dismissedJSNotice {
+                HStack {
+                    Text("When you share a Boost, its JavaScript is left out.")
+                        .font(.system(size: 13, weight: .semibold))
+                    Spacer()
+                    Button { model.dismissedJSNotice = true } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.plain).accessibilityLabel("Dismiss")
+                }
+                .foregroundStyle(.white).padding(.horizontal, 15).frame(height: 40)
+                .background(Color(hex: "#FF595E"))
+            }
             // Arc: 38 pt squares 15 pt in, in a 69 pt strip under the 479 pt editor.
             HStack(spacing: 10) {
                 square("eyedropper", on: model.picking, help: model.picking ? "Hide Selector Picker" : "Show Selector Picker", size: 38) {
@@ -647,10 +662,11 @@ private struct BoostEditorView: View {
                 square("hammer", on: model.devToolsOpen, help: model.devToolsOpen ? "Hide Developer Tools" : "Show Developer Tools", size: 38) {
                     model.toggleDevTools()
                 }
+                Spacer()
                 if model.codeIsJS {
+                    Text("Refresh to Run").font(.system(size: 13, weight: .medium)).foregroundStyle(BoostStyle.secondary)
                     square("arrow.clockwise", on: false, help: "Refresh this Page", size: 38) { model.page.reload() }
                 }
-                Spacer()
             }
             .padding(.horizontal, 15)
             .frame(height: 69).background(BoostStyle.panel)
