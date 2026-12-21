@@ -487,6 +487,7 @@ final class SidebarGlyphButton: NSView {
 
     /// `animated` swaps another symbol in the way Arc swaps refresh and stop.
     func setSymbol(_ symbol: String, iconSize: CGFloat, weight: NSFont.Weight = .medium, help: String, animated: Bool = false) {
+        Self.debugSymbolBuilds += 1
         let image = SidebarSymbols.image(symbol, size: iconSize, weight: weight)
         if animated, shownSymbol != nil, shownSymbol != symbol {
             glyph.swapSymbol(image)
@@ -497,6 +498,9 @@ final class SidebarGlyphButton: NSView {
         shownSymbol = symbol
         turnsOnPress = animated && symbol == "arrow.clockwise"
     }
+
+    /// cra://debug?topBarCost= (#2260): the symbol images buttons have built since launch.
+    static var debugSymbolBuilds = 0
 
     /// The double-headed ↻'s turn at either end of a load (#1733).
     func spin(_ direction: RefreshButton.Spin) { glyph.spin(direction) }

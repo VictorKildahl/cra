@@ -1109,10 +1109,14 @@ extension ExtensionStore {
         return ExtensionBadge.RGBA(hex: dark ? "#282828" : "#EFEDED")!
     }
 
+    /// cra://debug?topBarCost= (#2260): the badge fonts built since launch.
+    static var debugBadgeFontBuilds = 0
+
     /// The badge's bold system font at SF's optical size 24, between its text and display designs:
     /// with it "7", "42" and "1234" take Arc's widths exactly (CoreText's own choice at 9 pt is wider,
     /// the display design narrower; measured 2 Nov 2026).
     static func badgeFont(size: Double) -> NSFont {
+        debugBadgeFontBuilds += 1
         let opticalSize = 0x6F70737A // 'opsz'
         let base = NSFont.systemFont(ofSize: size, weight: .bold)
         let descriptor = base.fontDescriptor.addingAttributes([

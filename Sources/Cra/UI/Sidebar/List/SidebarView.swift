@@ -51,6 +51,7 @@ final class SidebarView: NSView {
     var debugDevHeader: String { topBar.debugDevHeader }
     /// For scenarios (#1733): the header's ↻ turns so far.
     var debugRefreshSpins: [String] { topBar.debugRefreshSpins }
+    func debugTopBarCost(passes: Int) -> String { topBar.debugCost(passes: passes) }
     var debugReloadHeight: CGFloat { topBar.debugReloadHeight }
     func debugChevronMenuPoint(click: NSPoint?) -> NSPoint? { topBar.debugChevronMenuPoint(click: click) }
     var debugTopMenus: (bar: [String], field: [String]) { topBar.debugMenus }
@@ -936,6 +937,14 @@ final class SidebarTopBarView: NSView {
         return "width=\(Int(bounds.width)) boxes=\(boxes.joined(separator: " ")) chevronHover=\(hover)"
     }
     private(set) var debugRefreshSpins: [String] = []
+    /// cra://debug?topBarCost= (#2260): what `passes` more passes over the bar cost with nothing changed, in symbol
+    /// images and badge fonts built, and the extensions pinned in its address field.
+    func debugCost(passes: Int) -> String {
+        let symbols = SidebarGlyphButton.debugSymbolBuilds, fonts = ExtensionStore.debugBadgeFontBuilds
+        for _ in 0..<passes { apply() }
+        return "pins=\(pill.debugPinnedCount) symbols=\(SidebarGlyphButton.debugSymbolBuilds - symbols) "
+            + "fonts=\(ExtensionStore.debugBadgeFontBuilds - fonts)"
+    }
     /// The header's ↻ glyph height in points, 0 without one (#1733).
     var debugReloadHeight: CGFloat { (buttons["dreload"] ?? buttons["reload"]).map { $0.isHidden ? 0 : $0.debugGlyphHeight } ?? 0 }
     /// Where the ⌄'s menu opens for a press at `click` (in the ⌄'s coordinates), nil without a ⌄ (#1733).
@@ -1604,6 +1613,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         return m
     }
     private var model: (pinned: [(String, String, NSImage?)], active: Bool)?
+    var debugPinnedCount: Int { model?.pinned.count ?? 0 }
     /// The field shows a Peek's page (#648): its accessories act on that page (#1891).
     private var showsPeek = false
 

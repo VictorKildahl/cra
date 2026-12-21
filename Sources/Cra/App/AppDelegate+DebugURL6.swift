@@ -60,6 +60,13 @@ extension AppDelegate {
                 + (dict["height"] != nil ? " height=\(String(format: "%.1f", sidebar?.debugReloadHeight ?? 0))" : ""))
             return true
         }
+        // topBarCost=<label>[&passes=<n>] (#2260): what n more passes over the sidebar's top bar (default 20) cost with nothing
+        // changed: "pins=<extensions in its field> symbols=<symbol images built> fonts=<badge fonts built>".
+        if let label = dict["topBarCost"] {
+            let passes = Int(dict["passes"] ?? "") ?? 20
+            CraLog.note("top bar cost \(label): \((main.shell.sidebarHost as? SidebarView)?.debugTopBarCost(passes: passes) ?? "no sidebar")")
+            return true
+        }
         if let id = dict["extensionToolbarClick"], let w = main.window,
            let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView,
            let frame = bar.extensionButtonFrameOnScreen(id) {
