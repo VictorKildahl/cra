@@ -2994,6 +2994,8 @@ struct FolderRowModel: Equatable {
     var iconFlip = false
     /// Picked with ⌘/⇧-click (#1972): Arc's pick fill (SidebarRowPicks.fill), as on a picked tab.
     var picked = false
+    /// Below 1, the glyph (or icon) and the name are drawn faded: every tab in it is unloaded (UnloadedTabFade, #2233).
+    var fade: Double = 1
 }
 
 final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
@@ -3052,9 +3054,12 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         glyph.show(expanded: m.expanded, peeked: m.peeked && header.peekDots, emblem: emblem,
                    tint: m.tint, fillColor: m.fill, backColor: m.back, motion: toggled ? motion : nil)
         showIcon(m)
+        // Its tabs all unloaded, the folder fades as they do (#2233). The subviews', not the row's alpha: a drag sets that.
+        glyph.alphaValue = m.fade
+        favicon?.alphaValue = m.fade
         titleLabel.stringValue = m.title
         let tone = m.color.titleColor(dark: colors.isDark)
-        titleLabel.textColor = tone ?? colors.textPrimary
+        titleLabel.textColor = (tone ?? colors.textPrimary).multipliedAlpha(m.fade)
         if header.semibold != semibold {
             semibold = header.semibold
             titleLabel.font = .systemFont(ofSize: CraMetrics.titleSize, weight: semibold ? .semibold : .medium)
@@ -3090,6 +3095,12 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     }
 
     override var fillLeading: CGFloat { CGFloat(model?.depth ?? 0) * CraMetrics.indent }
+    /// `cra://debug?fadedFolders`: the glyph (or icon) and the name are drawn faded (UnloadedTabFade, #2233).
+    var drawsFaded: Bool {
+        guard let m = model else { return false }
+        let whole = m.color.titleColor(dark: colors.isDark) ?? colors.textPrimary
+        return (favicon ?? glyph).alphaValue < 1 && (titleLabel.textColor?.alphaComponent ?? 1) < whole.alphaComponent
+    }
     var iconRect: NSRect { favicon?.frame ?? glyph.frame }
     var debugTurnAnimation: CAAnimation? { glyph.debugTurnAnimation }
     override func baseFill() -> NSColor {

@@ -93,10 +93,10 @@ struct BehaviorPage: View {
                                   detail: "A tab ⌃Tab brings from another Space gets a ring.",
                                   isOn: $store.settings.tabSwitcherRingsAcrossSpaces)
                 SettingsCardDivider()
-                // Not in Arc (asked on X, Victor 2 and 5 Dec 2026; Favorites #1715, 15 Dec): Arc draws every tab alike
+                // Not in Arc (asked on X, Victor 2 and 5 Dec 2026; Favorites #1715, 15 Dec; folders #2233, 21 Dec): Arc draws every tab alike
                 // (UnloadedTabFade). A tick per kind, as Agents ▸ Profiles picks several.
                 SettingsPlainRow("Fade tabs that aren’t loaded",
-                                 detail: "Tabs that aren’t loaded show faded.",
+                                 detail: "Tabs that aren’t loaded show faded, and so do folders of them.",
                                  trailing: {
                                      let choice = UnloadedTabFadeChoice(store.settings)
                                      Menu(choice.title) {
