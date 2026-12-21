@@ -987,7 +987,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
           sleep 0.2
         done
         case "$xy" in
-          [0-9]*" "[0-9]*)
+          [-0-9]*" "[-0-9]*)
             read -r -a from <<< "$xy"
             out=$("$OUT/click" "$PID" "${from[0]}" "${from[1]}" drag "$((from[0] + ${3:-0}))" "${from[1]}") || problem "drag little-edge: $out"
             echo "  $out" ;;
@@ -1014,7 +1014,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
           ends+=("$xy")
         done
         case "${ends[0]}|${ends[1]}" in
-          [0-9]*" "[0-9]*"|"[0-9]*" "[0-9]*)
+          [-0-9]*" "[-0-9]*"|"[-0-9]*" "[-0-9]*)
             read -r -a from <<< "${ends[0]}"
             read -r -a to <<< "${ends[1]}"
             out=$("$OUT/click" "$PID" "${from[@]}" drag "${to[@]}") || problem "drag $2: $out"
@@ -1036,7 +1036,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         ends+=("$xy")
       done
       case "${ends[0]}|${ends[1]}" in
-        [0-9]*" "[0-9]*"|"[0-9]*" "[0-9]*)
+        [-0-9]*" "[-0-9]*"|"[-0-9]*" "[-0-9]*)
           read -r -a from <<< "${ends[0]}"
           read -r -a to <<< "${ends[1]}"
           out=$("$OUT/click" "$PID" "${from[@]}" drag "${to[0]}" "$((to[1] + ${5:-0}))") || problem "drag row: $out"
