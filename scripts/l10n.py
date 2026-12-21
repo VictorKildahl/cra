@@ -76,6 +76,20 @@ def scan_literal(s, i):
     return -1
 
 
+# A SwiftUI view inside `L10n.tr("…")`, which makes a String: it reads as the view's debug dump. It goes in a slot.
+VIEW_IN_TEXT = re.compile(r"\\\(\s*(?:Text|Image|Label)\(")
+
+
+def views_in_text(source):
+    """The line of every L10n text in this Swift that has a SwiftUI view for a value (L10nSlots draws one)."""
+    code, out = strip_comments(source), []
+    for m in CALL.finditer(code):
+        e = scan_literal(code, m.end()) if code.startswith('"', m.end()) else -1
+        if e > 0 and VIEW_IN_TEXT.search(code[m.end():e]):
+            out.append(source.count("\n", 0, m.start()) + 1)
+    return out
+
+
 ESCAPES = {"n": "\n", "t": "\t", "r": "\r", '"': '"', "'": "'", "\\": "\\", "0": "\0"}
 
 
@@ -418,6 +432,13 @@ def check():
         problem = plural_problem(entry)
         if problem:
             errors.append(f"resources/l10n/en.lproj/Localizable.stringsdict: {key!r}: {problem}")
+    for folder, _ in SOURCES:
+        for dp, _, fns in os.walk(os.path.join(ROOT, folder)):
+            for path in (os.path.join(dp, fn) for fn in sorted(fns) if fn.endswith(".swift")):
+                for line in views_in_text(read_text(path)):
+                    problem = f"{os.path.relpath(path, ROOT)}:{line}: a view in L10n.tr shows its debug dump: use L10nSlots.at(n)"
+                    if problem not in errors:
+                        errors.append(problem)
     known = set(found)
     for code in languages():
         folder = os.path.join(L10N, f"{code}.lproj")

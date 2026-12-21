@@ -37,6 +37,14 @@ class Keys(unittest.TestCase):
         self.assertFalse(l10n.reads_one_number("%@ tabs"))
 
 
+class Views(unittest.TestCase):
+    def test_a_view_in_a_sentence_is_found(self):
+        """`L10n.tr` makes a String, so an icon in it showed its debug dump on the iPhone and the Mac (22 Dec 2026)."""
+        self.assertEqual(l10n.views_in_text('Text(L10n.tr("Hold \\(Text("anywhere").italic()) to"))'), [1])
+        self.assertEqual(l10n.views_in_text('\nL10n.tr("Press the \\(Image(nsImage: icon)) icon")'), [2])
+        self.assertEqual(l10n.views_in_text('Text(L10n.tr("Press the \\(L10nSlots.at(0)) icon"), slots: [Text(Image(nsImage: icon))])'), [])
+
+
 class Check(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())

@@ -67,8 +67,9 @@ struct WidgetGuideView: View {
         Group {
             switch step {
             case 0: Text(L10n.tr("Bring Cra to your home screen"))
-            case 1: Text(L10n.tr("Start by holding \(Text("anywhere").italic()) on your home screen"))
-            default: Text(L10n.tr("Tap \(Image(systemName: "hand.point.up.left")) Edit and select \(Text("Add Widget").italic())"))
+            case 1: Text(L10n.tr("Start by holding \(L10nSlots.at(0)) on your home screen"), slots: [Text(L10n.tr("anywhere")).italic()])
+            default: Text(L10n.tr("Tap \(L10nSlots.at(0)) Edit and select \(L10nSlots.at(1))"),
+                          slots: [Text(Image(systemName: "hand.point.up.left")), Text(L10n.tr("Add Widget")).italic()])
             }
         }
         .font(font)

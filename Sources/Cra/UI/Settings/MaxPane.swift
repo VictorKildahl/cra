@@ -77,7 +77,8 @@ struct MaxPane: View {
                 }
                 SettingsCardDivider()
                         SettingsSwitchRow("Tidy Tabs",
-                                  detail: Text(L10n.tr("Press the \(Image(nsImage: BroomGlyph.image).renderingMode(.template)) icon to let your Sidebar organize itself whenever you have six or more Today Tabs.")),
+                                  detail: Text(L10n.tr("Press the \(L10nSlots.at(0)) icon to let your Sidebar organize itself whenever you have six or more Today Tabs."),
+                                               slots: [Text(Image(nsImage: BroomGlyph.image).renderingMode(.template))]),
                                   isOn: $store.settings.tidyTabs, enabled: available) {
                     TidyTabsPicture()
                 }

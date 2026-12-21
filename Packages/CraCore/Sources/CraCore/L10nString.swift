@@ -55,7 +55,9 @@ public struct L10nString: ExpressibleByStringInterpolation, Sendable, Equatable 
             appendInterpolation(String(value))
         }
 
-        public mutating func appendInterpolation<T>(_ value: T) {
+        /// Numbers and other values that have a text of their own. A SwiftUI `Text` or `Image` has none and doesn't
+        /// compile here: described, it reads as its own debug dump. `L10nSlots` puts one in a sentence.
+        public mutating func appendInterpolation<T: CustomStringConvertible>(_ value: T) {
             appendInterpolation(String(describing: value))
         }
     }

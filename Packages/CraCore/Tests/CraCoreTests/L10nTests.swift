@@ -33,6 +33,17 @@ struct L10nTests {
         #expect(plain.english == "100% sure")
     }
 
+    /// An icon or an italic word in a sentence keeps its place in English and in a translation that moves it.
+    @Test func aSentenceIsCutAtItsSlots() {
+        let s: L10nString = "Tap \(L10nSlots.at(0)) Edit and select \(L10nSlots.at(1))"
+        #expect(s.key == "Tap %@ Edit and select %@")
+        #expect(L10nSlots.parts(s.english) == [.text("Tap "), .slot(0), .text(" Edit and select "), .slot(1)])
+        let moved = L10nFormat.fill("%2$@: %1$@.", s.args) ?? ""
+        #expect(L10nSlots.parts(moved) == [.slot(1), .text(": "), .slot(0), .text(".")])
+        #expect(L10nSlots.parts("No slot") == [.text("No slot")])
+        #expect(L10nSlots.parts("") == [])
+    }
+
     // MARK: Placeholders
 
     @Test func placeholdersRead() {
