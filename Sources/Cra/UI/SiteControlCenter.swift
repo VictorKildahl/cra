@@ -254,7 +254,7 @@ final class SiteControlCenterView: NSView {
                                          colors: colors, action: { [actions] in actions.toggleBoost(b.id) },
                                          // A built-in has no editor: only its switch is kept (BuiltInBoosts).
                                          accessory: BuiltInBoosts.isBuiltIn(b.id) ? nil : actions.editBoost.map { edit in { edit(b.id) } })
-                row.frame = NSRect(x: 0, y: 27 + CGFloat(i) * 43, width: 208, height: 33)
+                row.frame = NSRect(x: 0, y: 27 + CGFloat(i) * 43, width: w, height: 33)
                 section.addSubview(row)
             }
             let h = 27 + boosts.count * 33 + (boosts.count - 1) * 10
@@ -308,7 +308,7 @@ final class SiteControlCenterView: NSView {
         y += CGFloat(setH) + 13
         let divider = NSView(frame: NSRect(x: x, y: y, width: w, height: 1))
         divider.wantsLayer = true
-        divider.layer?.backgroundColor = colors.divider.cgColor
+        divider.layer?.backgroundColor = colors.footerDivider.cgColor
         addSubview(divider)
         y += 1 + 12
         // Footer: the connection state, the More menu.
@@ -383,6 +383,7 @@ struct SiteControlCenterColors {
     var text: NSColor { dark ? NSColor(hex: "#DCDCDC") : NSColor(hex: "#232325") }
     var header: NSColor { dark ? NSColor(hex: "#D4D4D5") : NSColor(hex: "#2A2A2C") }
     var secondary: NSColor { dark ? NSColor(hex: "#979798") : NSColor(hex: "#6E6E73") }
+    var footerDivider: NSColor { dark ? .white.withAlphaComponent(0.18) : divider }
     var divider: NSColor { dark ? .white.withAlphaComponent(0.1) : .black.withAlphaComponent(0.1) }
     /// The Secure pill and the "…" under the settings. On a dark popover Arc lays 4 % white over its translucent
     /// background, both alike (86 to 93 and 45 to 52 in giladgd's 1x capture, #1769); Cra filled them with opaque
@@ -435,6 +436,16 @@ private class SiteHoverView: NSView {
 
     override var isFlipped: Bool { true }
 
+    /// The fade of the header's text (giladgd's recording of Arc 1.177, 16 Dec 2026: four to five frames at 42 fps).
+    static let fadeDuration: TimeInterval = 0.1
+    func fadeOnHover(_ view: NSView) {
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = Self.fadeDuration
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            view.animator().alphaValue = hovered ? 1 : 0
+        }
+    }
+
     func refresh() {}
 
     override func updateTrackingAreas() {
@@ -460,8 +471,6 @@ private class SiteHoverView: NSView {
 /// A titled section; hovering it shows `hoverText` at the header's right end (Arc: "Manage", "More"), fading in and
 /// out over Arc's 0.1 s (#1815: it popped in and out).
 private final class SiteSectionView: SiteHoverView {
-    /// The fade of the header's text (giladgd's recording of Arc 1.177, 16 Dec 2026: four to five frames at 42 fps).
-    static let fadeDuration: TimeInterval = 0.1
     let title: String
     private let manage: NSTextField?
     private let onHeaderClick: () -> Void
@@ -472,7 +481,8 @@ private final class SiteSectionView: SiteHoverView {
         manage = hoverText.map { t in
             let l = NSTextField.sidebarLabel(size: 12, weight: .semibold)
             l.stringValue = t
-            l.textColor = colors.secondary
+            l.textColor = colors.dark ? .white.withAlphaComponent(0.45) : .black.withAlphaComponent(0.55)
+            l.wantsLayer = true
             l.alignment = .right
             return l
         }
@@ -492,10 +502,7 @@ private final class SiteSectionView: SiteHoverView {
 
     override func refresh() {
         guard let manage else { return }
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = Self.fadeDuration
-            manage.animator().alphaValue = hovered ? 1 : 0
-        }
+        fadeOnHover(manage)
     }
 
     override func layout() {
@@ -811,7 +818,7 @@ private final class SiteActionButton: SiteHoverView {
 
 private final class SiteSettingRow: SiteHoverView {
     /// Arc's boost rows: a chevron at the right end on hover, which edits instead of switching.
-    private let chevron: NSImageView?
+    private let chevron: SiteHoverView?
     /// A boost's row (the readout's `boosts=`), with its chevron or without (a Peek's, #2309).
     let isBoost: Bool
     private let accessory: (() -> Void)?
@@ -820,13 +827,23 @@ private final class SiteSettingRow: SiteHoverView {
          accessory: (() -> Void)? = nil) {
         self.accessory = accessory
         isBoost = symbol == BoostGlyph.symbol
-        chevron = accessory.map { _ in
-            let v = NSImageView(frame: NSRect(x: 208 - 22, y: 8.5, width: 16, height: 16))
-            v.image = SidebarSymbols.image("chevron.right", size: 13, weight: .semibold)
-            v.contentTintColor = colors.secondary
-            v.imageScaling = .scaleNone
-            v.isHidden = true
-            return v
+        chevron = accessory.map { edit in
+            let button = SiteHoverView(frame: NSRect(x: 0, y: 4.5, width: 27, height: 24))
+            button.wantsLayer = true
+            button.layer?.cornerRadius = 6
+            button.layer?.cornerCurve = .continuous
+            let icon = NSImageView(frame: button.bounds)
+            icon.image = SidebarSymbols.image("chevron.right", size: 13, weight: .regular)
+            icon.contentTintColor = colors.text
+            icon.imageScaling = .scaleNone
+            button.addSubview(icon)
+            button.onClick = edit
+            button.onHover = { [weak button] in
+                guard let button else { return }
+                button.layer?.backgroundColor = button.hovered ? colors.tileHover.cgColor : nil
+            }
+            button.alphaValue = 0
+            return button
         }
         super.init(frame: .zero)
         onClick = action
@@ -859,15 +876,17 @@ private final class SiteSettingRow: SiteHoverView {
         circle.addSubview(glyph)
         addSubview(circle)
         // VStack(spacing: 0) of 17 + 16, 8 pt after the circle and 8 pt before the Spacer.
+        let rowWidth = SiteControlCenterMetrics.width - 2 * SiteControlCenterMetrics.inset
+        let textWidth: CGFloat = chevron.map { rowWidth - $0.frame.width - 40 - 8 } ?? 160
         let t = NSTextField.sidebarLabel(size: 14, weight: .semibold)
         t.stringValue = title
         t.textColor = colors.text
-        t.frame = NSRect(x: 40 - SidebarText.inset, y: 0, width: 160 + 2 * SidebarText.inset, height: 17)
+        t.frame = NSRect(x: 40 - SidebarText.inset, y: 0, width: textWidth + 2 * SidebarText.inset, height: 17)
         addSubview(t)
         let s = NSTextField.sidebarLabel(size: 13)
         s.stringValue = subtitle
         s.textColor = colors.secondary
-        s.frame = NSRect(x: 40 - SidebarText.inset, y: 17, width: 160 + 2 * SidebarText.inset, height: 16)
+        s.frame = NSRect(x: 40 - SidebarText.inset, y: 17, width: textWidth + 2 * SidebarText.inset, height: 16)
         addSubview(s)
         // One button for VoiceOver, which an NSView isn't unless it says so.
         setAccessibilityElement(true)
@@ -881,9 +900,15 @@ private final class SiteSettingRow: SiteHoverView {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    override func layout() {
+        super.layout()
+        if let chevron { chevron.frame.origin.x = bounds.width - chevron.frame.width }
+    }
+
     override func refresh() {
-        alphaValue = hovered ? 0.85 : 1
-        chevron?.isHidden = !hovered
+        alphaValue = hovered && chevron == nil ? 0.85 : 1
+        if !hovered { chevron?.hovered = false }
+        if let chevron { fadeOnHover(chevron) }
     }
 
     override func mouseUp(with event: NSEvent) {

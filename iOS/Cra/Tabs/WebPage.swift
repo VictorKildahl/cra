@@ -185,11 +185,10 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
         }
         webView.navigationDelegate = self
         webView.uiDelegate = self
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            let press = UILongPressGestureRecognizer()
-            press.delegate = self
-            webView.addGestureRecognizer(press)
-        }
+        // Only watches where a press starts, so the link menu opens by its link (#2269).
+        let press = UILongPressGestureRecognizer()
+        press.delegate = self
+        webView.addGestureRecognizer(press)
         webView.scrollView.delegate = self
         // The bar rides the finger itself, not the scroll view's own events: a page with nothing
         // to scroll (one exactly as tall as the screen) still drags it away, and a resize of the
