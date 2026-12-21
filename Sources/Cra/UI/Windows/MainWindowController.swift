@@ -31,10 +31,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var middleClickMonitor: Any?
     enum SwipeAxis { case undecided, horizontal, vertical }
     var swipeAxis = SwipeAxis.vertical
-    /// A stream addressed to the page underneath the sidebar, latched until the next gesture.
-    weak var sidebarSwipeCoveredPage: NSWindow?
-    /// Even the early events sent on while the axis is undecided cannot start page history.
-    var sidebarOwnsHistorySwipe = false
+    var floatingDividerScroll = FloatingDividerScroll()
     /// A space or Library swipe is under the fingers: begun, its release not yet seen.
     var swipeTracking = false { didSet { sidebarUI.spaceSwipeTracking = swipeTracking } }
     var swipeX: CGFloat = 0

@@ -21,7 +21,7 @@ enum PolicyTests {
         extensionLaunchWithoutATab()
         devToolsToggle()
         sidebarWheel()
-        sidebarSwipeOnCoveredPage()
+        floatingDividerScroll()
         sidebarPenPan()
         sidebarShiftWheel()
         pageContextMenuFocus()
@@ -60,33 +60,47 @@ enum PolicyTests {
         expect(event(.pixel, x: 5, momentum: 1).sidebarWheelLines == nil, "momentum cannot start a wheel switch")
     }
 
-    @MainActor
-    private static func sidebarSwipeOnCoveredPage() {
-        let app = NSApplication.shared
-        app.setActivationPolicy(.prohibited)
-        func window(_ x: CGFloat) -> NSWindow {
-            NSWindow(contentRect: NSRect(x: x, y: -10000, width: 800, height: 600),
-                     styleMask: .borderless, backing: .buffered, defer: false)
+
+    private final class DividerTestScrollView: NSScrollView {
+        var received: [NSEvent] = []
+        override func scrollWheel(with event: NSEvent) { received.append(event) }
+    }
+
+    @MainActor private static func floatingDividerScroll() {
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        let window = NSWindow(contentRect: root.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = root
+        defer { window.close() }
+        let sidebar = NSView(frame: NSRect(x: 0, y: 0, width: 180, height: 300))
+        root.addSubview(sidebar)
+        let list = DividerTestScrollView(frame: sidebar.bounds)
+        sidebar.addSubview(list)
+        let document = NSView(frame: list.bounds)
+        list.documentView = document
+        let divider = NSView(frame: NSRect(x: 0, y: 90, width: 180, height: 20))
+        let line = NSView(frame: NSRect(x: 0, y: 9, width: 180, height: 2))
+        document.addSubview(divider)
+        divider.addSubview(line)
+        let point = line.convert(NSPoint(x: 70, y: 1), to: nil)
+        func wheel(_ phase: NSEvent.Phase, dx: Int32 = 0, dy: Int32 = 0, momentum: Int64 = 0) -> NSEvent {
+            let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0)!
+            cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+            cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+            cg.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
+            return NSEvent(cgEvent: cg)!
         }
-        let owner = window(-10000), page = window(-9980), other = window(-10000)
-        let sidebar = NSView(frame: NSRect(x: 0, y: 0, width: 235, height: 600))
-        owner.contentView?.addSubview(sidebar)
-        owner.addChildWindow(page, ordered: .below)
-        defer { owner.removeChildWindow(page); page.orderOut(nil); owner.orderOut(nil); other.orderOut(nil) }
-        let divider = NSPoint(x: 115, y: 315)
-        func origin(_ source: NSWindow, at point: NSPoint, visible: Bool = true, pageWindow: Bool = true) -> SidebarSwipeOrigin {
-            let fromScreen = source.convertPoint(fromScreen: owner.convertPoint(toScreen: point))
-            return SidebarSwipeOrigin.at(fromScreen, in: source, sidebar: sidebar, owner: owner,
-                                         visible: visible, pageWindow: pageWindow)
-        }
-        expect(origin(owner, at: divider) == .sidebar, "the native Clear divider is in the sidebar")
-        expect(origin(page, at: divider) == .coveredPage, "the Clear divider wins over its Chromium child")
-        expect(origin(page, at: NSPoint(x: 420, y: divider.y)) == .elsewhere, "uncovered content keeps page history")
-        expect(origin(page, at: divider, visible: false) == .elsewhere, "a hidden sidebar does not claim the page")
-        expect(origin(page, at: divider, pageWindow: false) == .elsewhere, "a non-page child is not redirected")
-        expect(origin(other, at: divider) == .elsewhere, "another window sharing those pixels is not redirected")
-        sidebar.frame.origin.x = 565
-        expect(origin(page, at: NSPoint(x: 685, y: divider.y)) == .coveredPage, "the right-hand sidebar uses the same routing")
+        var route = FloatingDividerScroll()
+        route.begin(at: point, in: window, sidebar: sidebar, floating: true, isDivider: { $0 === divider })
+        let vertical = [wheel(.began), wheel(.changed, dy: -12), wheel(.ended), wheel([], dy: -6, momentum: 1)]
+        for event in vertical { expect(route.deliver(event, in: window) == nil, "the vertical phases go directly to the tab list") }
+        expect(list.received.count == vertical.count, "the sidebar gets begin, vertical movement, lift and momentum")
+        let horizontal = wheel(.changed, dx: 4)
+        expect(route.deliver(horizontal, in: window) == nil, "a sideways sample does not fall through to the page")
+        route.begin(at: NSPoint(x: 280, y: 100), in: window, sidebar: sidebar, floating: true, isDivider: { $0 === divider })
+        expect(route.deliver(horizontal, in: window) === horizontal, "a new gesture over the page keeps its own input")
+        route.begin(at: point, in: window, sidebar: sidebar, floating: false, isDivider: { $0 === divider })
+        expect(route.deliver(horizontal, in: window) === horizontal, "the docked sidebar keeps normal window dispatch")
     }
 
     // promise: #1083

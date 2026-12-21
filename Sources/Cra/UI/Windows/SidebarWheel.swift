@@ -13,19 +13,32 @@ extension NSEvent {
     }
 }
 
-/// A page child can receive the wheel stream while the floating sidebar visually covers it.
+/// With the floating sidebar drawn in CraWindow, its divider and the page share a window.
 @MainActor
-enum SidebarSwipeOrigin: Equatable {
-    case sidebar, coveredPage, elsewhere
+struct FloatingDividerScroll {
+    private weak var list: NSScrollView?
 
-    static func at(_ point: NSPoint, in source: NSWindow, sidebar: NSView, owner: NSWindow?,
-                   visible: Bool, pageWindow: Bool) -> Self {
-        guard visible, let sidebarWindow = sidebar.window else { return .elsewhere }
-        if source === sidebarWindow {
-            return sidebar.bounds.contains(sidebar.convert(point, from: nil)) ? .sidebar : .elsewhere
+    mutating func begin(at point: NSPoint, in source: NSWindow?, sidebar: NSView, floating: Bool,
+                        isDivider: (NSView) -> Bool) {
+        list = nil
+        guard floating, let source, sidebar.window === source,
+              let frame = source.contentView?.superview,
+              var hit = frame.hitTest(frame.convert(point, from: nil)), hit.isDescendant(of: sidebar) else { return }
+        while hit !== sidebar {
+            if isDivider(hit) {
+                list = hit.enclosingScrollView
+                return
+            }
+            guard let parent = hit.superview else { return }
+            hit = parent
         }
-        guard pageWindow, let owner, source.parent === owner else { return .elsewhere }
-        let sidebarPoint = sidebarWindow.convertPoint(fromScreen: source.convertPoint(toScreen: point))
-        return sidebar.bounds.contains(sidebar.convert(sidebarPoint, from: nil)) ? .coveredPage : .elsewhere
+    }
+
+    /// Keep the native tab list's scrolling, including momentum, without redispatching through the window.
+    func deliver(_ event: NSEvent, in source: NSWindow?) -> NSEvent? {
+        guard let list, list.window === source, event.hasPreciseScrollingDeltas,
+              !event.phase.isEmpty || !event.momentumPhase.isEmpty else { return event }
+        list.scrollWheel(with: event)
+        return nil
     }
 }

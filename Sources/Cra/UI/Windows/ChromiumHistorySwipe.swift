@@ -34,13 +34,13 @@ enum ChromiumHistorySwipe {
         let originalCan = unsafeBitCast(method_getImplementation(can), to: CanIMP.self)
         let originalGo = unsafeBitCast(method_getImplementation(go), to: GoIMP.self)
         let canBlock: @convention(block) (AnyObject, Int32, NSWindow?) -> Bool = { delegate, direction, window in
-            if MainActor.assumeIsolated({ sidebarOwnsGesture(delegate) }) { return false }
+            if MainActor.assumeIsolated({ belongsToFloatingSidebar(delegate) }) { return false }
             if originalCan(delegate, canSel, direction, window) { return true }
             guard direction == backwards else { return false }
             return MainActor.assumeIsolated { closeToReferrer(delegate) != nil }
         }
         let goBlock: @convention(block) (AnyObject, Int32, NSWindow?) -> Void = { delegate, direction, window in
-            if MainActor.assumeIsolated({ sidebarOwnsGesture(delegate) }) { return }
+            if MainActor.assumeIsolated({ belongsToFloatingSidebar(delegate) }) { return }
             guard direction == backwards, !originalCan(delegate, canSel, direction, window),
                   let close = MainActor.assumeIsolated({ closeToReferrer(delegate) }) else {
                 return originalGo(delegate, goSel, direction, window)
@@ -52,15 +52,13 @@ enum ChromiumHistorySwipe {
         method_setImplementation(go, imp_implementationWithBlock(goBlock))
     }
 
-    /// The sidebar monitor passes on initial samples for normal vertical scrolling. Over an
-    /// embedded page the window may still deliver these to Chromium, but they are not history.
-    private static func sidebarOwnsGesture(_ delegate: AnyObject) -> Bool {
-        guard let app = NSApp.delegate as? AppDelegate,
-              app.mainWindows.contains(where: { $0.sidebarOwnsHistorySwipe }),
+    /// A floating sidebar drawn in CraWindow shares the page's window-server hit region.
+    /// Chromium can ask its history delegate even though the sidebar took the wheel samples.
+    private static func belongsToFloatingSidebar(_ delegate: AnyObject) -> Bool {
+        guard FloatingSidebarController.inWindow, let app = NSApp.delegate as? AppDelegate,
+              let main = app.mainWindows.first(where: { $0.floatingSidebar?.isShown == true && $0.pointerOverSidebar() }),
               let view = historyView(of: delegate) else { return false }
-        return app.mainWindows.contains {
-            $0.sidebarOwnsHistorySwipe && $0.browsers.visibleTabID(ofPageView: view) != nil
-        }
+        return main.browsers.visibleTabID(ofPageView: view) != nil
     }
 
     private static func historyView(of delegate: AnyObject) -> NSView? {
