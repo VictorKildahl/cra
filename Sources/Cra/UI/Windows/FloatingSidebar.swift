@@ -843,23 +843,29 @@ final class FloatingSidebarController {
     }
     private var blurMaskRadii: WindowCorners?
 
-    /// A resizable mask image with `radii`'s corners in `curve` (NSVisualEffectView.maskImage), drawn by the same corner
-    /// layers the sidebar is masked by, so the two curves match.
+    /// A resizable mask image with `radii`'s corners in `curve` (NSVisualEffectView.maskImage), drawn by Core Animation
+    /// as the sidebar's corners are, so the two curves match. `render(in:)` ignores `maskedCorners` (each of the corner
+    /// layers LayerCorners masks with came out rounded all round, leaving the middle clear), so each corner is a layer
+    /// rounded alike all round, drawn only in its own quarter.
     static func cornersMaskImage(_ radii: WindowCorners, curve: CALayerCornerCurve) -> NSImage {
         let most = CGFloat([radii.topLeft, radii.topRight, radii.bottomLeft, radii.bottomRight].max() ?? 0)
         // A continuous corner's curve meets the edges about 1.53 radii from the corner.
         let cap = ceil(most * 1.53) + 1, side = cap * 2 + 1
         let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            let shape = CALayer()
-            shape.frame = rect
-            shape.cornerCurve = curve
-            LayerCorners.apply(shape, radii: radii, flipped: false)
-            if let mask = shape.mask {
-                mask.render(in: ctx)
-            } else {
+            // y up: the bottom corners are at minY. Each quarter reaches 1 pt past the middle, so no seam shows.
+            let qw = rect.width / 2 + 1, qh = rect.height / 2 + 1
+            for (r, maxX, maxY) in [(radii.bottomLeft, false, false), (radii.bottomRight, true, false),
+                                    (radii.topLeft, false, true), (radii.topRight, true, true)] {
+                ctx.saveGState()
+                ctx.clip(to: CGRect(x: maxX ? rect.maxX - qw : rect.minX, y: maxY ? rect.maxY - qh : rect.minY, width: qw, height: qh))
+                let shape = CALayer()
+                shape.frame = rect
                 shape.backgroundColor = NSColor.black.cgColor
+                shape.cornerCurve = curve
+                shape.cornerRadius = CGFloat(r)
                 shape.render(in: ctx)
+                ctx.restoreGState()
             }
             return true
         }
