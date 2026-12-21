@@ -118,4 +118,12 @@ public enum PickedTabsMenu {
     public static func shown(for picks: Picks) -> [[String]] {
         sections.map { $0.filter { shows($0, for: picks) } }.filter { !$0.isEmpty }
     }
+
+    /// The order Move to ▸ (a space, or New Space…) moves the picks in, one at a time, so they keep their sidebar order
+    /// there. Each pinned pick joins the end of the space's Pinned, so they go top first; each Today pick goes to the top
+    /// of its Today (SidebarStore.moveTabs), so they go bottom first. Cra moved every pick top first, and the Today picks
+    /// landed in reverse. `picks`: in sidebar order.
+    public static func moveOrder(_ picks: [(id: UUID, pinned: Bool)]) -> [UUID] {
+        picks.filter(\.pinned).map(\.id) + picks.filter { !$0.pinned }.reversed().map(\.id)
+    }
 }

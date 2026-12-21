@@ -58,8 +58,15 @@ struct BehaviorPage: View {
                 SettingsCardDivider()
                 // Discussion #1807: read through a batch of links without returning to the page that opened them.
                 SettingsToggleRow("Follow sidebar order when closing tabs",
-                                  detail: "Closing a Today tab opens the one below it.",
-                                  isOn: $store.settings.followSidebarOrderOnClose)
+                                  detail: "Choose whether closing a tab opens the one above or below it.",
+                                  isOn: $store.settings.followSidebarOrderOnClose) {
+                    if store.settings.followSidebarOrderOnClose {
+                        SettingsInlinePicker(label: "Prefer the tab", selection: $store.settings.sidebarCloseDirection) {
+                            Text("Above").tag(CloseSuccessor.Direction.above)
+                            Text("Below").tag(CloseSuccessor.Direction.below)
+                        }
+                    }
+                }
                 SettingsCardDivider()
                 // GitHub #601, not in Arc: Arc's ⇧⌘T switches to the space of the tab closed last.
                 SettingsToggleRow("Reopen tabs from this Space only",
@@ -86,10 +93,10 @@ struct BehaviorPage: View {
                                   detail: "A tab ⌃Tab brings from another Space gets a ring.",
                                   isOn: $store.settings.tabSwitcherRingsAcrossSpaces)
                 SettingsCardDivider()
-                // Not in Arc (asked on X, Victor 2 and 5 Dec 2026; Favorites #1715, 15 Dec): Arc draws every tab alike
+                // Not in Arc (asked on X, Victor 2 and 5 Dec 2026; Favorites #1715, 15 Dec; folders #2233, 21 Dec): Arc draws every tab alike
                 // (UnloadedTabFade). A tick per kind, as Agents ▸ Profiles picks several.
                 SettingsPlainRow("Fade tabs that aren’t loaded",
-                                 detail: "Tabs that aren’t loaded show faded.",
+                                 detail: "Tabs that aren’t loaded show faded, and so do folders of them.",
                                  trailing: {
                                      let choice = UnloadedTabFadeChoice(store.settings)
                                      Menu(choice.title) {

@@ -463,15 +463,16 @@ extension SidebarStore {
     }
 
     private func scheduleSidebarSave(delay: TimeInterval = 0.4) {
-        sidebarFile.save(delay: delay) { [unowned self] in self.document }
+        sidebarFile.save(delay: delay) { [weak self] in self?.document }
     }
 
     private func scheduleArchiveSave() {
-        archiveFile.save(delay: 0.4) { [unowned self] in self.archive }
+        archiveFile.save(delay: 0.4) { [weak self] in self?.archive }
     }
 
     private func schedulePrefsSave(delay: TimeInterval = 0.4) {
-        prefsStore.save(delay: delay) { [unowned self] in
+        prefsStore.save(delay: delay) { [weak self] in
+            guard let self else { return nil }
             let clean = self.prefs.withoutIncognito
             self.lastSavedPrefs = clean
             return clean
@@ -479,15 +480,15 @@ extension SidebarStore {
     }
 
     private func scheduleSettingsSave() {
-        settingsStore.save(delay: 0.4) { [unowned self] in self.settings }
+        settingsStore.save(delay: 0.4) { [weak self] in self?.settings }
     }
 
     private func scheduleHistorySave(delay: TimeInterval = 5) {
-        historyFile.save(delay: delay) { [unowned self] in Array(self.history.values) }
+        historyFile.save(delay: delay) { [weak self] in self.map { Array($0.history.values) } }
     }
 
     private func scheduleRankingSave(delay: TimeInterval = 0.4) {
-        rankingFile.save(delay: delay) { [unowned self] in self.ranking }
+        rankingFile.save(delay: delay) { [weak self] in self?.ranking }
     }
 
     func save() {
@@ -3448,7 +3449,7 @@ extension SidebarStore {
                 let list = lists[w] ?? []
                 let follow = followSidebarOrder && split == nil && focusedSpaceID(window: w) == sid
                 let next = split.flatMap { s in items[s.id]?.children.first { items[$0]?.isTab == true } }
-                    ?? (follow ? CloseSuccessor.inSidebarOrder(closing: id, list: list) : nil)
+                    ?? (follow ? CloseSuccessor.inSidebarOrder(closing: id, list: list, prefer: settings.sidebarCloseDirection) : nil)
                     ?? closeSuccessor(of: id, openedFrom: it.tab?.referrerID, in: sid, window: w, list: list)
                 updateWindow(w) { $0.selectedTabPerSpace[sid] = next }
                 guard focusedSpaceID(window: w) == sid else { continue }
@@ -3504,6 +3505,11 @@ extension SidebarStore {
         return CloseSuccessor.afterPinned(closing: id, isSplit: splitContaining(id) != nil, shownBefore: shownTabs[w]?.newestFirst ?? []) {
             canGoBack(to: $0, in: sid)
         }
+    }
+
+    /// The Archive with another Mac's merged in, through CloudKit (ArchiveSync, #2166).
+    func takeSyncedArchive(_ merged: [ArchivedItem]) {
+        if merged != archive { archive = merged }
     }
 
     /// `inPlace` is ⇧⌘T's: a tab closed right in Today goes back at its place there, as Arc 1.176.0's Restore Last
@@ -4620,10 +4626,12 @@ extension SidebarStore {
 
     /// Arc's Delete Suggestion in the command bar (#779): the page leaves `profile`'s history.json entry and the
     /// picks learned for it (CraCore SuggestionDeletion). The bar deletes it from the profile's Chromium history too.
+    /// Both files are written at once but off the main thread: waiting for them held the bar ~30 ms with a 1.5 MB
+    /// history.json (#2223), and the page still leaves the disk within a moment.
     func deleteHistoryPage(_ url: String, profile: UUID?) {
         (history, ranking) = SuggestionDeletion.deleting(url, profile: profile, history: history, ranking: ranking)
-        historyFile.saveNow(Array(history.values))
-        rankingFile.saveNow(ranking)
+        historyFile.save(Array(history.values), delay: 0)
+        rankingFile.save(ranking, delay: 0)
         touch()
     }
 

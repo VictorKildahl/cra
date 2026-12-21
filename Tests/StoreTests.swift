@@ -55,6 +55,7 @@ enum StoreTests {
             { try theWholeHistoryIsCopiedBeforeTheEngineTakesIt() },
             { try arcImportBringsCommandBarPicks() },
             { repeatedCommandBarPickSkipsSave() },
+            { deletingASuggestionWritesOffTheMainThread() },
             { try secondArcImportAddsNoPicks() },
             { try arcImportWithoutRankingFile() },
             { try ardiaImport() },
@@ -150,6 +151,7 @@ enum StoreTests {
             { closeSuccessor() },
             { closeSuccessorWalksFurtherBack() },
             { closeInSidebarOrder() },
+            { closeAboveWithNewLinksBelow() },
             { closedFolderLoadedTabsOnClose() },
             { favoritesEmptyState() },
             { sharedFavorites() },
@@ -261,6 +263,7 @@ enum StoreTests {
             { recentCardsKeepSplitsWhole() },
             { try repairImportedCookiesMarkerSkipsSubsequentScans() },
             { trimHistoryBatchesDownToTarget() },
+            { supersededSavesReleaseTheirSnapshots() },
             { lazyJSONStoreEvaluatesOnlyWhenTimerFires() },
             { saveAllWritesAllSixStoresUnconditionally() },
             { jsonStoreCompactOutputAndReplaceEISDIR() },
@@ -902,6 +905,53 @@ enum StoreTests {
         expect(writes == 1, "a different address still writes once")
         let saved = JSONStore<RankingData>("commandbar.json").load(or: { RankingData() })
         expect(saved.queriesToSelected["guide"] == url + "/new", "the next launch remembers the new address")
+    }
+
+    /// A write whose encoding holds the persistence queue until the test lets it go.
+    private struct HeldWrite: Codable {
+        static let started = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) static var waitedOut = false
+
+        func encode(to encoder: Encoder) throws {
+            Self.started.signal()
+            // Bounds the wait a main-thread write would start; the fixed code never reaches it.
+            Self.waitedOut = Self.release.wait(timeout: .now() + 2) == .timedOut
+            var value = encoder.singleValueContainer()
+            try value.encode(0)
+        }
+    }
+
+    // promise: #2223
+    /// Deleting a suggestion (#779) wrote history.json and commandbar.json on the main thread, waiting for any write in
+    /// flight: ~30 ms with a 1.5 MB history.json. It returns at once, the files lose the page as soon as the queue gets
+    /// to them, and quitting still writes them.
+    @MainActor
+    private static func deletingASuggestionWritesOffTheMainThread() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let page = "https://example.com/deleted-2223", other = "https://example.com/quit-2223"
+        for url in [page, other] {
+            store.recordVisit(url: url, title: "Page", profile: nil)
+            store.recordQuerySelection(query: url, url: url)
+        }
+        store.saveAll()
+        func onDisk(_ url: String) -> (history: Bool, ranking: Bool) {
+            (JSONStore<[HistoryEntry]>("history.json").load(or: { [] }).contains { $0.url == url },
+             JSONStore<RankingData>("commandbar.json").load(or: { RankingData() }).queriesToSelected.values.contains(url))
+        }
+        expect(onDisk(page) == (true, true), "the page is in both files before it is deleted")
+
+        let held = JSONStore<HeldWrite>("held-write.json")
+        held.save(HeldWrite(), delay: 0)
+        HeldWrite.started.wait()
+        store.deleteHistoryPage(page, profile: nil)
+        expect(!HeldWrite.waitedOut && onDisk(page) == (true, true), "deleting returns before its write runs, without waiting for the queue")
+        HeldWrite.release.signal()
+        waitForPersistenceWrites()
+        expect(onDisk(page) == (false, false), "history.json and commandbar.json no longer hold the page once the queue drains")
+
+        store.deleteHistoryPage(other, profile: nil)
+        store.saveAll()
+        expect(onDisk(other) == (false, false), "quitting right after a delete leaves both files written without the page")
     }
 
     // promise: #1726
@@ -4857,6 +4907,29 @@ enum StoreTests {
         expect(store.selectedTabID == y.id, "closing X goes back to Y, shown before it, not the neighbour above")
         store.archiveTab(y.id, reason: .manual)
         expect(store.selectedTabID == v.id, "and closing Y goes back to V, the first tab shown")
+    }
+
+    /// A new link below the tab being read doesn't reverse an upward run of closes.
+    @MainActor
+    private static func closeAboveWithNewLinksBelow() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let old = store.settings
+        defer { store.settings = old }
+        store.settings.followSidebarOrderOnClose = true
+        store.settings.sidebarCloseDirection = .above
+        let space = store.createSpace(title: "Queue", emoji: "📚")
+        let a = store.createTab(url: "https://example.com/a")
+        let b = store.createTab(url: "https://example.com/b", index: 1)
+        let c = store.createTab(url: "https://example.com/c", index: 2)
+        store.hasPage = { _ in true }
+        store.archiveTabClosedWithCommandW(c.id)
+        expect(store.selectedTabID == b.id, "start at the bottom")
+        let link = store.createTab(url: "https://example.com/link", select: false, index: 2, referrer: b.id)
+        expect(store.shownTabs(under: space.todayContainerID) == [a.id, b.id, link.id], "a new link is below B")
+        store.archiveTabClosedWithCommandW(b.id)
+        expect(store.selectedTabID == a.id, "Above keeps going up instead of following the new link")
+        store.archiveTab(a.id, reason: .manual)
+        expect(store.selectedTabID == link.id, "the sidebar close button at the top falls back below")
     }
 
     /// Discussion #1807: closing links from the same page follows visible Today rows, even unloaded ones.
@@ -11523,6 +11596,35 @@ enum StoreTests {
             expect(store.tabCount(under: id) == expected, "tabCount(under:) matches tabs(under:).count (\(expected))")
             expect(store.hasTabs(under: id) == (expected > 0), "hasTabs(under:) matches !tabs(under:).isEmpty")
         }
+    }
+
+    private static func supersededSavesReleaseTheirSnapshots() {
+        final class Snapshot: Codable {
+            var version = 0
+        }
+        let store = JSONStore<Snapshot>("release-\(UUID().uuidString).json")
+        defer { store.remove(); waitForPersistenceWrites() }
+
+        weak var first: Snapshot?
+        weak var last: Snapshot?
+        do {
+            let a = Snapshot(), b = Snapshot()
+            first = a
+            last = b
+            b.version = 2
+            store.save(a, delay: 60)
+            store.save(delay: 60) { b }
+        }
+        expect(first == nil, "replacing a scheduled save releases the old snapshot immediately")
+        store.flush()
+        expect(last == nil, "flushing a lazy save releases its captured snapshot")
+        expect(store.load(or: { Snapshot() }).version == 2, "the last snapshot still reaches disk")
+
+        var owner: Snapshot? = Snapshot()
+        store.save(delay: 60) { [weak owner] in owner }
+        owner = nil
+        store.flush()
+        expect(store.load(or: { Snapshot() }).version == 2, "a discarded owner leaves the last good file alone")
     }
 
     private static func lazyJSONStoreEvaluatesOnlyWhenTimerFires() {

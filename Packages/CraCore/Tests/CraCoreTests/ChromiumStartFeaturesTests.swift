@@ -73,4 +73,14 @@ import Testing
         #expect(ChromiumStartFeatures.major(productVersion: "26.7") == 26)
         #expect(ChromiumStartFeatures.major(productVersion: "") == nil)
     }
+
+    @Test func launchAddsBackgroundWebGLMemoryFeatures() {
+        for major in [14, 15, 26, 27] {
+            for usable in [true, false] {
+                #expect(ChromiumStartFeatures.launch(macOSMajor: major, notificationCenterUsable: usable)
+                    == ChromiumStartFeatures.forEngine(macOSMajor: major, notificationCenterUsable: usable)
+                        + ["WebGLDeleteBuffersInBackground", "WebGLDiscardBackBuffer", "OffscreenCanvasPropagateVisibility"])
+            }
+        }
+    }
 }

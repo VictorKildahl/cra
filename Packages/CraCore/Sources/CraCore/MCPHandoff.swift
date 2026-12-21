@@ -40,6 +40,7 @@ public enum MCPHandoffError: Error, Equatable, Sendable, LocalizedError {
     case cleanProfileUnsupported
     case shortLivedSessionUnsupported
     case invalidTransition(String)
+    case alreadyTerminal(String)
     case notReturnedByUser
     case staleHandoffID
     case waitAlreadyActive
@@ -57,7 +58,7 @@ public enum MCPHandoffError: Error, Equatable, Sendable, LocalizedError {
             return "Handoff cannot be used with clean=true pages."
         case .shortLivedSessionUnsupported:
             return "tab_handoff requires a persistent MCP connection; short-lived CLI sessions (_meta.craSession) are not supported."
-        case .invalidTransition(let message):
+        case .invalidTransition(let message), .alreadyTerminal(let message):
             return message
         case .notReturnedByUser:
             return "The user has not explicitly returned this tab to the agent."
@@ -68,6 +69,24 @@ public enum MCPHandoffError: Error, Equatable, Sendable, LocalizedError {
         case .revoked:
             return "Agent access to this tab was revoked or stopped."
         }
+    }
+
+    public var mcpErrorCode: MCPError.Code {
+        switch self {
+        case .notRegistered, .notOwnedByConnection, .revoked:
+            return .tabUnavailable
+        case .waitAlreadyActive:
+            return .tabBusy
+        case .notHandoffCapable, .cleanProfileUnsupported, .shortLivedSessionUnsupported, .staleHandoffID:
+            return .invalidArgument
+        case .invalidTransition, .alreadyTerminal, .notReturnedByUser:
+            return .failed
+        }
+    }
+
+    public var mcpErrorReason: MCPError.Reason? {
+        if case .alreadyTerminal = self { return .handoffTerminal }
+        return nil
     }
 }
 
@@ -120,6 +139,8 @@ public struct MCPHandoffStore: Sendable {
             entries[tabID] = entry
         case .revoked:
             throw MCPHandoffError.revoked
+        case .cancelled, .promotedToUser:
+            throw MCPHandoffError.alreadyTerminal("Cannot start handoff while tab is in state \(entry.state.statusName).")
         default:
             throw MCPHandoffError.invalidTransition("Cannot start handoff while tab is in state \(entry.state.statusName).")
         }
@@ -179,7 +200,7 @@ public struct MCPHandoffStore: Sendable {
         case .revoked:
             throw MCPHandoffError.revoked
         case .cancelled, .promotedToUser:
-            throw MCPHandoffError.invalidTransition("Tab handoff is already in terminal state \(entry.state.statusName).")
+            throw MCPHandoffError.alreadyTerminal("Tab handoff is already in terminal state \(entry.state.statusName).")
         }
     }
 
@@ -233,6 +254,14 @@ public struct MCPHandoffStore: Sendable {
         guard let entry = entries[tabID] else { return false }
         if case .waitingUser = entry.state { return true }
         return false
+    }
+
+    public func isActive(tabID: UUID) -> Bool {
+        guard let entry = entries[tabID] else { return false }
+        switch entry.state {
+        case .waitingUser, .returnedByUser: return true
+        case .background, .cancelled, .promotedToUser, .revoked: return false
+        }
     }
 
     public func waitingTabs() -> Set<UUID> {

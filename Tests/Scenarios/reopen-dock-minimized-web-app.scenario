@@ -4,6 +4,8 @@
 # delegate from Cra's, so the click never reached Cra's reopen; and AppKit restores nothing itself while Chrome's hidden
 # page windows are ordered in. `app dock` presses Cra's own Dock item, as a click does, so this is the Dock's and
 # AppKit's real path (cra://debug?reopen=1 calls Cra's handler directly). reopen-app-delegate-kept runs without the screen.
+# With the site's app open, the Dock icon's menu keeps New Window and New Incognito Window enabled, and a click with no
+# window open brings the browser window back (tarikkavaz on #2069: both went through Chrome's controller too).
 requires screen
 home
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
@@ -28,6 +30,8 @@ expect-log installed apps: opened Fixture App
 wait 4
 cra://debug?appDelegate=app-open
 expect-log app delegate app-open: Cra\.AppDelegate$
+cra://debug?dockMenu=app-open
+expect-log dock menu app-open: New Window=on, New Incognito Window=on from Cra\.AppDelegate$
 # Minimized again: the Dock icon still brings it back.
 cra://debug?minimize=1
 wait 1.5
@@ -38,3 +42,13 @@ wait 2
 expect-log reopen: nothing on screen, main0 comes back from the Dock \(#2069\)
 cra://debug?windowState=back-after
 expect-log window state back-after: main0 fullscreen=0 visible=1
+# No window of Cra's open: the Dock icon brings the browser window back.
+cra://action/closeWindow
+wait 1
+cra://debug?windowState=closed-after
+expect-log window state closed-after: main0 fullscreen=0 visible=0
+app dock
+wait 2
+expect-log reopen: nothing on screen, the browser window comes back
+cra://debug?windowState=reopened-after
+expect-log window state reopened-after: main0 fullscreen=0 visible=1

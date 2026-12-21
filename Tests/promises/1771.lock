@@ -15,6 +15,8 @@
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewTests.swift::theCapsuleIsTheSpaceColourDarkenedAsArcs  2b24164ac60b
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkSplitClickTests.swift::optionShiftCommandSplitsAsOptionDoes  90cccd5ebe02
 #1771  Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::aSwitchCraSavedOffWhileItWasTheDefaultTurnsOnOnce  5b0c36e36515
+#1771  Packages/CraCore/Tests/CraCoreTests/PeekSourceScriptTests.swift::aFramesLinkIsMeasuredAgainWhereTheFrameShowsIt  c9c6bcae7cae
+#1771  Packages/CraCore/Tests/CraCoreTests/PeekSourceScriptTests.swift::aLinkInAFrameIsFoundWhereTheFrameShowsIt  44bfbff4bd20
 #1771  Packages/CraCore/Tests/CraCoreTests/PeekTriggerTests.swift::aShiftClickInAFrameOnWebKitAsksForAPeekAsInTheTopFrame  52782db1bd37
 #1771  Packages/CraCore/Tests/CraCoreTests/PeekTriggerTests.swift::aShiftClickNoPeekTakesOpensATabInFrontOnlyFromTheTopFrame  8af6039337d1
 #1771  Packages/CraCore/Tests/CraCoreTests/PeekTriggerTests.swift::aShiftCommandClickAsksForATabNotAPeek  5e9ae594d39c
@@ -35,12 +37,13 @@
 #1771  Tests/Scenarios/link-preview-pinned-tab.scenario  70fde1a3393a
 #1771  Tests/Scenarios/link-preview-space-colour.scenario  0ef92e558865
 #1771  Tests/Scenarios/link-preview-split.scenario  f66070aabf40
-#1771  Tests/Scenarios/little-window-click-keys.scenario  068202996e7b
+#1771  Tests/Scenarios/little-window-click-keys.scenario  b71d109904c6
 #1771  Tests/Scenarios/little-window-shift-click-space.scenario  52856bb20788
 #1771  Tests/Scenarios/little-window-webkit-tab-in-front.scenario  6d1a21e52ee0
 #1771  Tests/Scenarios/option-command-click-little-window-default.scenario  3bba334e98c8
 #1771  Tests/Scenarios/peek-option-click-split.scenario  fb98a334971a
 #1771  Tests/Scenarios/peek-option-command-click-little-window.scenario  b0003ddb7bcf
+#1771  Tests/Scenarios/peek-origin-frame.scenario  7e1b1643cafe
 #1771  Tests/Scenarios/peek-shift-click-frame-webkit-off.scenario  d60f0c623222
 #1771  Tests/Scenarios/peek-shift-click-frame-webkit.scenario  1dd49b2c6278
 #1771  Tests/Scenarios/peek-shift-click-new-window.scenario  13f1014ebee3

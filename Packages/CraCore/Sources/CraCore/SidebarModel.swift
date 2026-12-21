@@ -612,16 +612,20 @@ public enum AutoArchiveThreshold: String, Codable, CaseIterable, Identifiable {
 }
 
 public enum SearchEngine: String, Codable, CaseIterable, Identifiable {
-    case google, duckduckgo, bing, kagi, startpage
+    case google, duckduckgo, bing, brave, kagi, ecosia, startpage
     public var id: String { rawValue }
-    /// Engines Cra offers beside the profile's built-in ones, which Chromium's list for the user's country lacks.
-    public static let beyondChromium: [SearchEngine] = [.startpage]
+    /// Engines Cra offers beside the profile's built-in ones, where Chromium's list for the user's country lacks them:
+    /// Google, DuckDuckGo, Bing, Brave, Kagi and Ecosia, the first-start choices of the browsers people come from, and
+    /// Startpage.
+    public static let beyondChromium: [SearchEngine] = allCases
     public var label: String {
         switch self {
         case .google: return "Google"
         case .duckduckgo: return "DuckDuckGo"
         case .bing: return "Bing"
+        case .brave: return "Brave"
         case .kagi: return "Kagi"
+        case .ecosia: return "Ecosia"
         case .startpage: return "Startpage"
         }
     }
@@ -632,7 +636,9 @@ public enum SearchEngine: String, Codable, CaseIterable, Identifiable {
         case .google: return "https://www.google.com/search?q=\(q)"
         case .duckduckgo: return "https://duckduckgo.com/?q=\(q)"
         case .bing: return "https://www.bing.com/search?q=\(q)"
+        case .brave: return "https://search.brave.com/search?q=\(q)"
         case .kagi: return "https://kagi.com/search?q=\(q)"
+        case .ecosia: return "https://www.ecosia.org/search?q=\(q)"
         // Startpage's own OpenSearch address, without its `language=english`: results come in the user's language.
         case .startpage: return "https://www.startpage.com/sp/search?query=\(q)"
         }
@@ -644,7 +650,9 @@ public enum SearchEngine: String, Codable, CaseIterable, Identifiable {
         case .google: return URL(string: "https://www.google.com/complete/search?client=chrome&ie=utf-8&oe=utf-8&q=\(q)")
         case .duckduckgo: return URL(string: "https://duckduckgo.com/ac/?type=list&q=\(q)")
         case .bing: return URL(string: "https://api.bing.com/osjson.aspx?query=\(q)")
+        case .brave: return URL(string: "https://search.brave.com/api/suggest?q=\(q)")
         case .kagi: return URL(string: "https://kagi.com/api/autosuggest?q=\(q)")
+        case .ecosia: return URL(string: "https://ac.ecosia.org/autocomplete?type=list&q=\(q)")
         case .startpage: return URL(string: "https://www.startpage.com/osuggestions?q=\(q)")
         }
     }
@@ -657,6 +665,9 @@ public struct AppSettings: Codable, Equatable {
     /// 90 or 180 when `autoArchive` is longer than Arc's 30 days, which settings.json then holds.
     public private(set) var autoArchiveDays: Int?
     public var searchEngine: SearchEngine = .google
+    /// Settings ▸ Profiles' search engines, added with their address (CustomSearchEngine). For every profile: Cra's
+    /// settings are one file.
+    public var customSearchEngines: [CustomSearchEngine] = []
     public var newTabsAtTop: Bool = true
     /// Settings ▸ Tabs & Links ▸ New tabs ▸ "New folders at the top", Cra's own (GitHub #1649), off by default: New Folder
     /// puts its folder first in Pinned (`TabGroupEdits.newFolderIndex`). Off is Arc's: at the end of Pinned.
@@ -1021,6 +1032,8 @@ public struct AppSettings: Codable, Equatable {
     public var commandBarScopeMigrated: Bool = true
     /// Discussion #1807: closing a Today tab follows the visible rows before links or recent tabs.
     public var followSidebarOrderOnClose: Bool = false
+    /// Below keeps the original order for people who already turned the switch on.
+    public var sidebarCloseDirection: CloseSuccessor.Direction = .below
     /// GitHub #601, not in Arc: ⇧⌘T reopens the tab closed last in the window's space and stays
     /// there (`ReopenClosedTab.next(isInCurrentSpace:)`). Off is Arc's, which switches to the space
     /// the tab closed last was in.
@@ -1058,6 +1071,14 @@ public struct AppSettings: Codable, Equatable {
     /// GitHub #457): while Tab's site search is on, the bar takes the site's colour
     /// (`ScopedSearchFill`). Off, the bar stays Arc's: the site only in the pill and a one-second wash.
     public var commandBarSiteColor: Bool = false
+    /// Settings ▸ Design ▸ Command bar ▸ "Liquid Glass command bar" (Discussion #2011, not in Arc, whose bar is a
+    /// frosted panel): the ⌘T bar is drawn in macOS 26's Liquid Glass, its tint thinned so the glass shows
+    /// (`commandBarGlass`, CommandBarTones.glassPanel). Off by default.
+    public var liquidGlassCommandBar: Bool = false
+    /// Liquid Glass command bar is on and macOS can draw it.
+    public func commandBarGlass(supported: Bool, reduceTransparency: Bool) -> Bool {
+        supported && liquidGlassCommandBar && !reduceTransparency
+    }
     /// GitHub #344, not in Arc: a click on the sidebar's URL field edits the address where it is
     /// (`SidebarAddressEdit`). Off is Arc's, which opens the command bar; ⌘L opens it either way.
     public var editAddressInPlace: Bool = false
@@ -1487,6 +1508,7 @@ extension AppSettings {
         // An initializer doesn't run didSet.
         autoArchiveDays = autoArchive.longerThanArc ? autoArchive.days : nil
         searchEngine = (try? c.decodeIfPresent(SearchEngine.self, forKey: .searchEngine)) ?? .google
+        customSearchEngines = (try? c.decodeIfPresent([CustomSearchEngine].self, forKey: .customSearchEngines)) ?? []
         newTabsAtTop = try c.decodeIfPresent(Bool.self, forKey: .newTabsAtTop) ?? true
         newFoldersAtTop = try c.decodeIfPresent(Bool.self, forKey: .newFoldersAtTop) ?? false
         if try c.decodeIfPresent(Bool.self, forKey: .newTabButtonDefaultMigrated) == true {
@@ -1629,6 +1651,7 @@ extension AppSettings {
             commandBarCurrentSpaceOnly = try c.decodeIfPresent(Bool.self, forKey: .commandBarCurrentSpaceOnly) ?? true
         }
         followSidebarOrderOnClose = try c.decodeIfPresent(Bool.self, forKey: .followSidebarOrderOnClose) ?? false
+        sidebarCloseDirection = (try? c.decode(CloseSuccessor.Direction.self, forKey: .sidebarCloseDirection)) ?? .below
         reopenClosedTabCurrentSpaceOnly = try c.decodeIfPresent(Bool.self, forKey: .reopenClosedTabCurrentSpaceOnly) ?? false
         commandBarRecentRows = (try? c.decodeIfPresent(Int.self, forKey: .commandBarRecentRows)) ?? CommandBarRowWindow.visibleRows
         commandBarRows = (try? c.decodeIfPresent(Int.self, forKey: .commandBarRows)) ?? CommandBarRowWindow.maxSuggestions
@@ -1641,6 +1664,7 @@ extension AppSettings {
         renamedPinnedTabsShowPage = try c.decodeIfPresent(Bool.self, forKey: .renamedPinnedTabsShowPage) ?? false
         showLoadedTabsInClosedFolders = try c.decodeIfPresent(Bool.self, forKey: .showLoadedTabsInClosedFolders) ?? false
         commandBarSiteColor = try c.decodeIfPresent(Bool.self, forKey: .commandBarSiteColor) ?? false
+        liquidGlassCommandBar = try c.decodeIfPresent(Bool.self, forKey: .liquidGlassCommandBar) ?? false
         editAddressInPlace = try c.decodeIfPresent(Bool.self, forKey: .editAddressInPlace) ?? false
         suggestionsUnderToolbarAddress = try c.decodeIfPresent(Bool.self, forKey: .suggestionsUnderToolbarAddress) ?? false
         showReaderButton = try c.decodeIfPresent(Bool.self, forKey: .showReaderButton) ?? false

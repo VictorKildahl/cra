@@ -354,8 +354,12 @@ extension AppDelegate {
             return true
         }
         // mcpGlow=<label>: the front window's glow, "mcp glow <label>: shown fits=1" over the agent's page, "fading"
-        // while a fade-out is still on screen, or "none".
-        if let label = dict["mcpGlow"] { CraLog.note("mcp glow \(label): \(main.agentGlowState)"); return true }
+        // while a fade-out is still on screen, or "none"; " sidebar=below|above" while the hidden sidebar is slid out (#1719).
+        // &glowCorners=1 adds the glow's corners and the window's (agentGlowCornersReadout, #1719).
+        if let label = dict["mcpGlow"] {
+            CraLog.note("mcp glow \(label): \(main.agentGlowState)\(dict["glowCorners"] != nil ? main.agentGlowCornersReadout : "")")
+            return true
+        }
         // mcpStop=1: the latest pill's Stop (that agent disconnects, MCP stays on).
         if dict["mcpStop"] != nil { MCPServer.shared.stopLatestPill(); return true }
         // mcpForget=<name|id>: Settings ▸ AI ▸ Agents ▸ Forget on a remembered agent.
@@ -401,6 +405,15 @@ extension AppDelegate {
         if let label = dict["mcpPillPanels"], let window = main.window {
             CraLog.note("mcp pill panels \(label): \(AgentPill.panelsReadout(over: window))"); return true
         }
+        // mcpCursor=<label>[&tab=<text in its address>]: with tab=, the agent's pointer moves in that tab as an MCP click's
+        // does, so its cursor shows (mcpWatched=on behind other apps); then "mcp cursor <label>: panels=<n>", the cursor
+        // panels on the front window, a dropped cursor's too: a closed tab's must leave none (#2213).
+        if let label = dict["mcpCursor"], let window = main.window {
+            if let part = dict["tab"], let id = store.allTabs().first(where: { $0.tab?.url.contains(part) == true })?.id {
+                main.agentPointer(for: id)?.moved(to: CGPoint(x: 100, y: 100), duration: 0)
+            }
+            CraLog.note("mcp cursor \(label): panels=\(AgentCursor.panels(over: window).count)"); return true
+        }
         // mcpWatched=on|off|never: on, a shown tab counts as watched even while its window is covered; never, no tab
         // counts as watched even while its window is on screen (Tests/mcp_agent.py brings the copy forward); off, as macOS says.
         if let watched = dict["mcpWatched"] {
@@ -417,6 +430,17 @@ extension AppDelegate {
         // Advanced ▸ Reset Translated-site Prompts and the translate choices it forgets, in every profile.
         if let t = dict["translatePrompts"] {
             TranslatedSitePrompts.debug(t, profile: dict["profile"], label: dict["label"] ?? t, store: store)
+            return true
+        }
+        // settingsTabLook=27|26|system: Settings' tabs drawn as on that macOS (SettingsTabBarLook, #2158); =state&label=<l>
+        // logs the look and what the chosen tab drew ("settings tab look <l>: …, drawn glass|outlined").
+        if let v = dict["settingsTabLook"] {
+            let setting = SettingsTabLookSetting.shared
+            if v == "state" {
+                CraLog.note("settings tab look \(dict["label"] ?? "-"): \(setting.look.readout), drawn \(setting.drawn)")
+            } else {
+                setting.forcedMajor = Int(v)
+            }
             return true
         }
         // settingsPane=max: Settings opened on that tab (the old pane names open the tab that holds them).
@@ -863,7 +887,7 @@ extension AppDelegate {
             let w = switch dict["target"] {
             case "import": main.debugImportWindow
             case "settings": settingsWindow
-            case "find": main.findPanel
+            case "find": main.debugFindPanel
             default: main.window
             }
             CraLog.note("window picture: \(WindowPicture.write(w, to: out))")
@@ -938,7 +962,12 @@ extension AppDelegate {
             } else if dict["tile"] == "1" {
                 all(host).compactMap { $0 as? FavoriteTileView }.first { $0.text.contains(title) }
             } else {
-                all(host).compactMap { $0 as? TabRowView }.first { $0.text.contains(title) }
+                // Library ▸ Spaces has its own copy of each space's rows.
+                all(host).compactMap { $0 as? TabRowView }.first { row in
+                    guard row.text.contains(title) else { return false }
+                    guard let inSpaces = dict["inSpaces"] else { return true }
+                    return (row.list?.showsNewTab == false) == (inSpaces == "1")
+                }
             }
             guard let row = found else {
                 CraLog.note("pointer on \(label): no \(dict["tile"] == "1" ? "tile" : "row") \(dict["under"].map { "under \($0)" } ?? title)")

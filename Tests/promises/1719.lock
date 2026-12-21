@@ -1,0 +1,4 @@
+#1719  Packages/CraCore/Tests/CraCoreTests/WindowCornersTests.swift::aGlowBesideTheDockedSidebarRoundsOnlyAtTheWindowsCorners  233691358fd2
+#1719  Packages/CraCore/Tests/CraCoreTests/WindowCornersTests.swift::aGlowEdgeToEdgeRoundsWithTheWindow  b7a8c9a6f8c1
+#1719  Packages/CraCore/Tests/CraCoreTests/WindowCornersTests.swift::aRoundPaneKeepsItsRound  88015c750079
+#1719  Tests/Scenarios/agent-page-glow-floating-sidebar.scenario  e234b9a141d6

@@ -15,6 +15,7 @@ struct HistoryPageTests {
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/590")) func keepsTheIDKeyBindingsSaved() {
         // keybindings.json stores overrides by id; renaming it would drop a shortcut someone set.
         #expect(HistoryPage.action == "viewArchive")
-        #expect(ShortcutPriority.defaultPriority(for: HistoryPage.action) == .preferCra)
+        // Arc's View History prefers websites (#2135).
+        #expect(ShortcutPriority.defaultPriority(for: HistoryPage.action) == .preferWebsites)
     }
 }

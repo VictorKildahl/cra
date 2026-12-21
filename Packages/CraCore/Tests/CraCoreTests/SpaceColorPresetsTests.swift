@@ -345,4 +345,21 @@ struct SpaceColorPresetsTests {
         let swatch = ["#6CBAD9"]
         #expect(abs(SpaceColorWheel.knobs(swatch, wheel: .complimentary, held: held)[0].distance - SpaceColorWheel.padDistance("#6CBAD9")) < 1e-9)
     }
+
+    /// Arc's swatches have a faint dark rim and its row slides between pages (giladgd's recording, #2206).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2206"))
+    func swatchRowAsArcs() {
+        #expect(SpaceColorPresets.rim == .init(opacity: 0.1, width: 1.5))
+        // Pages sit one page and one gap apart, so the next one slides in behind the last swatch.
+        #expect(SpaceColorPresets.pagePitch == 265.5)
+        #expect(SpaceColorPresets.pageOffset(0) == 0)
+        #expect(SpaceColorPresets.pageOffset(2) == -531)
+        // The measured frames at 48 fps: 11 % after one, 55 % after three, 90 % after six, settled by twelve.
+        let frame = 1.0 / 48
+        #expect(abs(SpaceColorPresets.pageSlideProgress(frame) - 0.11) < 0.06)
+        #expect(abs(SpaceColorPresets.pageSlideProgress(3 * frame) - 0.55) < 0.08)
+        #expect(abs(SpaceColorPresets.pageSlideProgress(6 * frame) - 0.90) < 0.05)
+        #expect(SpaceColorPresets.pageSlideProgress(12 * frame) > 0.99)
+        #expect(SpaceColorPresets.pageSlideProgress(0) == 0)
+    }
 }

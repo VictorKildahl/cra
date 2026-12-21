@@ -115,6 +115,8 @@ public enum MCPProtocol {
         tool("tab_move", "Move a tab in sidebar (space, section, folder in pinned, or after tabId). Pinned tabs move too.", ["tabId": "string", "space": "string", "section": "string", "folder": "string", "after": "string"], ["tabId"]),
         tool("tab_update", "Update tab: title (empty restores page title), sleep (visible tab won't sleep), or muted.", ["tabId": "string", "title": "string", "sleep": "boolean", "muted": "boolean"], ["tabId"]),
         tool("folder_create", "Create a folder in pinned section (current or named space) and move tabIds in.", ["name": "string", "space": "string", "tabIds": "array"], ["name"]),
+        tool("folder_rename", "Rename a folder (current or named space).", ["folder": "string", "space": "string", "name": "string"], ["folder", "name"]),
+        tool("folder_delete", "Delete an empty folder (current or named space); moveTabsToToday=true moves its tabs to Today first. ⇧⌘T brings it back.", ["folder": "string", "space": "string", "moveTabsToToday": "boolean"], ["folder"]),
         tool("page_console", "Read tab console (untrusted; first call starts capture including prior Chromium messages; hasMore marks truncated/nested/multi-frame entries). clear=true empties buffer after reading. id is mutually exclusive with level, clear, sinceId; sinceId incompatible with id/clear=true.", ["tabId": "string", "level": "string", "clear": "boolean", "id": "integer", "sinceId": "integer"], ["tabId"]),
         tool("page_styles", "Inspect computed styles and matched CSS rules without running JS (untrusted). Exactly one of ref (open shadow roots/same-site iframes ok) or selector. Omitted properties returns key layout/visual and matched-rule properties.", ["tabId": "string", "ref": "string", "selector": "string", "properties": "array", "box": "boolean", "includeInherited": "boolean", "includeUserAgent": "boolean", "offset": "integer", "limit": "integer"], ["tabId"]),
         tool("page_mock", "Mock HTTP(S) requests on loopback tabs (localhost, 127.0.0.1, ::1; requires JS setting). set installs/replaces, list inspects, clear removes one/all. error is mutually exclusive with status, body, contentType, headers. Rules clear on cross-origin navigation.", ["tabId": "string", "action": "string", "url": "string", "method": "string", "status": "integer", "body": "string", "contentType": "string", "headers": "object", "error": "string"], ["tabId", "action"]),
@@ -470,6 +472,7 @@ public enum MCPProtocol {
         if let issue = MCPHandoffValidation.problem(name: name, arguments: arguments) { return issue }
         if name == "tab_update", arguments.count == 1 { return "tab_update needs title, sleep or muted." }
         if name == "tab_move", arguments.count == 1 { return "tab_move needs space, section, folder or after." }
+        if name == "folder_rename", let given = arguments["name"] as? String, label(given).isEmpty { return "name must not be empty." }
         return nil
     }
 
@@ -519,8 +522,8 @@ public enum MCPProtocol {
         return meta?[askingKey] as? Bool == true
     }
 
-    public static func responseTimeout(_ data: Data) -> Double {
-        let request = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    public static func responseTimeout(parsed: Any?) -> Double {
+        let request = parsed as? [String: Any]
         let params = request?["params"] as? [String: Any]
         let name = params?["name"] as? String ?? ""
         guard request?["method"] as? String == "tools/call" else { return 20 }
@@ -535,6 +538,10 @@ public enum MCPProtocol {
         return name == "page_batch" ? 600 : inputTools.contains(name) || name == "page_pdf" ? 120 : 20
     }
 
+    public static func responseTimeout(_ data: Data) -> Double {
+        responseTimeout(parsed: try? JSONSerialization.jsonObject(with: data))
+    }
+
     public static func navigable(_ value: String) -> Bool {
         guard let url = URL(string: value), let scheme = url.scheme?.lowercased(),
               ["http", "https"].contains(scheme), url.host != nil else { return false }
@@ -545,9 +552,86 @@ public enum MCPProtocol {
     /// mostly idle (a Claude Code session from launch, Codex two per process), so eight
     /// turned away the ninth session of an ordinary day (#459).
     public static let clientLimit = 32
+    /// In-flight requests a single connection may hold at once.
+    public static let inFlightLimit = 32
     /// JSON-RPC error code of the answer that turns a connection away past clientLimit.
     public static let fullCode = -32001
+    /// JSON-RPC error code for a single request that timed out (must not reuse fullCode, which makes the bridge exit).
+    public static let requestTimeoutCode = -32002
+    /// JSON-RPC error code for a request rejected because this connection already has inFlightLimit active requests.
+    public static let overloadCode = -32003
     public static let fullMessage = "Cra already has \(clientLimit) agent connections open. Close an agent session you aren't using, then reconnect."
+
+    public static func isValidRequestID(_ id: Any) -> Bool {
+        (id as? String).map { $0.utf8.count <= 256 }
+            ?? (id is NSNumber && CFGetTypeID(id as CFTypeRef) != CFBooleanGetTypeID())
+    }
+
+    public static func requestKey(_ id: Any) -> String? {
+        if let text = id as? String { return text.utf8.count <= 256 ? "s:" + text : nil }
+        if let number = id as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() {
+            return "n:" + number.stringValue
+        }
+        return nil
+    }
+
+    public static func cancelledRequestKey(in parsed: Any?) -> String? {
+        guard let request = parsed as? [String: Any],
+              request["jsonrpc"] as? String == "2.0",
+              request["id"] == nil,
+              request["method"] as? String == "notifications/cancelled",
+              let params = request["params"] as? [String: Any],
+              let requestID = params["requestId"] else { return nil }
+        return requestKey(requestID)
+    }
+
+    private static func formattedSeconds(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds >= 0, seconds < Double(Int.max) else { return "\(seconds)" }
+        let rounded = seconds.rounded()
+        if abs(seconds - rounded) < 0.000_001 { return "\(Int(rounded))" }
+        var text = String(format: "%.3f", seconds)
+        while text.last == "0" { text.removeLast() }
+        if text.last == "." { text.removeLast() }
+        return text
+    }
+
+    public static func timeoutReply(id: Any, seconds: Double) -> Data {
+        let safeID = isValidRequestID(id) ? id : NSNull()
+        let message = "Request timed out after \(formattedSeconds(seconds)) s. The operation may still be finishing in Cra, so inspect state before retrying."
+        return (try? JSONSerialization.data(withJSONObject: error(id: safeID, code: requestTimeoutCode, message: message), options: [.sortedKeys])) ?? Data()
+    }
+
+    public static func overloadReply(id: Any) -> Data {
+        let safeID = isValidRequestID(id) ? id : NSNull()
+        let message = "Too many in-flight requests on this connection (limit \(inFlightLimit)). Wait for an active request to finish or cancel one before retrying."
+        return (try? JSONSerialization.data(withJSONObject: error(id: safeID, code: overloadCode, message: message), options: [.sortedKeys])) ?? Data()
+    }
+
+    public enum InFlightAdmission {
+        case dispatch(parsed: Any?)
+        case cancel(String)
+        case dropNotification
+        case rejectOverload(Data)
+    }
+
+    public static func admitInFlight(line: Data, inFlight: Int, limit: Int = inFlightLimit) -> InFlightAdmission {
+        let parsed = try? JSONSerialization.jsonObject(with: line, options: [.fragmentsAllowed])
+        if let key = cancelledRequestKey(in: parsed) {
+            return .cancel(key)
+        }
+        if inFlight < limit {
+            return .dispatch(parsed: parsed)
+        }
+        if let request = parsed as? [String: Any], request["jsonrpc"] as? String == "2.0" {
+            if request["id"] == nil, request["method"] is String {
+                return .dropNotification
+            }
+            if let id = request["id"], isValidRequestID(id) {
+                return .rejectOverload(overloadReply(id: id))
+            }
+        }
+        return .rejectOverload(overloadReply(id: NSNull()))
+    }
 
     /// What a connection past clientLimit gets for its first message: an error that says why,
     /// with that request's id so the agent shows it (null when the message had none).
@@ -574,7 +658,9 @@ public enum MCPProtocol {
 
     public static func content(_ text: String, failed: Bool = false) -> [String: Any] {
         guard text.utf8.count <= 200_000 else {
-            return ["content": [["type": "text", "text": "Result exceeds 200,000 UTF-8 bytes. Request a smaller selection."]], "isError": true]
+            return ["content": [["type": "text", "text": "Result exceeds 200,000 UTF-8 bytes. Request a smaller selection."]],
+                    "isError": true,
+                    "structuredContent": ["error": MCPError.payload(code: .failed)]]
         }
         return ["content": [["type": "text", "text": text]], "isError": failed]
     }

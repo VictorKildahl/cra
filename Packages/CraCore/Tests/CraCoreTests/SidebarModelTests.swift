@@ -150,7 +150,9 @@ struct SidebarModelTests {
         (SearchEngine.google, "Google", "https://www.google.com/search?q=a%20b%26c", "https://www.google.com/complete/search?client=chrome&ie=utf-8&oe=utf-8&q=a%20b%26c"),
         (.duckduckgo, "DuckDuckGo", "https://duckduckgo.com/?q=a%20b%26c", "https://duckduckgo.com/ac/?type=list&q=a%20b%26c"),
         (.bing, "Bing", "https://www.bing.com/search?q=a%20b%26c", "https://api.bing.com/osjson.aspx?query=a%20b%26c"),
+        (.brave, "Brave", "https://search.brave.com/search?q=a%20b%26c", "https://search.brave.com/api/suggest?q=a%20b%26c"),
         (.kagi, "Kagi", "https://kagi.com/search?q=a%20b%26c", "https://kagi.com/api/autosuggest?q=a%20b%26c"),
+        (.ecosia, "Ecosia", "https://www.ecosia.org/search?q=a%20b%26c", "https://ac.ecosia.org/autocomplete?type=list&q=a%20b%26c"),
         (.startpage, "Startpage", "https://www.startpage.com/sp/search?query=a%20b%26c", "https://www.startpage.com/osuggestions?q=a%20b%26c"),
     ])
     func searchEngines(engine: SearchEngine, label: String, search: String, suggest: String) {

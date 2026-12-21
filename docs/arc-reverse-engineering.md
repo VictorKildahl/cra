@@ -761,6 +761,14 @@ from the focused space). That was a dark Mac: 1.174.3 draws a light strip on a l
   #2D2E3E; magnifier 13pt at x 100; URL host 13pt #A3A1A9 centred; puzzle (extensions)
   and link (copy URL) icons 16pt #6E6F80 centred 46pt / 15pt from the pill's right edge, hover
   = 26pt rounded square #413946 with a brighter glyph;
+- [O] Arc 1.178.2 (19 Dec 2026, captures with and without the pointer on it): after a link Little Arc shows Back
+  between the traffic lights and the pill, a 6 × 9.5 pt chevron in the magnifier's grey centred near x 93.5, on a
+  30 pt hover square from x 78 (white at about 5 %, radius about 5); the pill then starts at x 113. On a first page
+  there is no arrow and the pill starts at x 83. No Forward.
+- Cra: as Arc (Victor, 20 Dec 2026): Back, a 30 pt square at x 78 with an 11 pt chevron, shows only while the page
+  has one behind, and the pill moves from x 83 to x 113 when it does (`LittleNavButtons`). No Forward. A first page
+  has no arrow, so nothing in the strip closes the window, and neither does ⌘[ (only the swipe does).
+  Scenario `little-window-back-button`;
 - "Open in **Victor** ⌘O | ⌄" button, 7pt from the right edge, 30pt tall, radius 7, fill
   #050625 with a 1px #1D1E37 border; "Open in" 13pt medium #828392, the space name 13pt
   bold in the target theme's light foreground (Victor → #FCEDBC), ⌘O badge 33×16 radius 4
@@ -1293,6 +1301,8 @@ Duplicate pressed over AX, StorableSidebar.json read after each.
   theme, 24 pt apart, 27 pt after the rail, 48 pt from the window's top and bottom; the icon, name and a brush
   on a row 25 pt down, the pinned/Today list from 64 pt (no New Tab row), a move handle and ••• 21 pt above the
   bottom; a 29 pt blue + 34 pt after the last card. The sidebar widens to fit (744.5 pt for two spaces).
+- [O] Library ▸ Spaces (Arc 1.177, 21 Dec 2026, pointer over a folder and a tab). The
+  row under the pointer lights up. Hovering the tab reveals its close button.
 - [O] Edit Theme Color…: SpaceStyleEditor in a 382 × 534 window against the sidebar's edge at the window top
   (card 355 × 503, 14 pt in): a 340 pt dotted pad with Auto/Light/Dark (sparkles/sun/moon, the chosen one on a
   32 pt tile) and −/+, "Tap to pick a color for this space" while it has none; nine 24 pt swatches 29.5 pt apart
@@ -1854,9 +1864,16 @@ A screen recording of Arc 1.176.0 beside Cra, 54 frames read one by one, and the
   window).
 - [O capture] The same capture of Library ▸ Spaces: a card with many Today tabs shows "↓ Clear" alone on its line, no
   Tidy before it. Cra shows Tidy on a card only while it sorts; on the shown space's line it shows with Clear.
+- [O capture, 18 Dec 2026] In Arc 1.177's sidebar, "Clear" matches system 10 pt bold drawn at 1x and 2x. Its ink ends
+  about 18 pt from the sidebar edge and begins 10 pt after the line, at both 298 and 347 pt sidebar widths. Moving
+  within the sidebar off the word restores its resting tone while the line stays shortened.
+- [O capture, 18 Dec 2026] In Arc 1.177, holding down "Clear" keeps the text at about 82% of its hovered contrast
+  against the sidebar. Dragging out while holding keeps this tone until release. Releasing outside cancels the action.
+- [O artwork] The thumbnail for Arc's Tidy Tabs introduction on YouTube shows the broom with a rounded handle
+  and band, and three notches in the bristles. Cra draws it as a 14 pt template.
 - Cra: the sidebar's tracking area (SidebarView, the one that brings out the URL field's buttons, #942) sets
   SidebarUIState.pointerInSidebar, and the line above Today in that window follows it (TodayClear.buttonShown). A
-  Spaces card's line shows Clear whenever its Today has tabs. The arrow is SF Symbol arrow.down at 10 pt semibold; the
+  Spaces card's line shows Clear whenever its Today has tabs. Clear has no arrow (#1748). The
   button is white 0.30 at rest over a dark space and black 0.38 over a light one (SidebarTones.todayClear), the
   palette's primary text under the pointer, and its tip is "Clear Today tabs" with Clear Today's keys (⇧⌘K unless
   rebound).
@@ -3681,8 +3698,8 @@ are disabled then).
 - [O] Sidebar toggle: the sidebar's title row always has it; the toolbar has one only while the sidebar is
   hidden, floating included (then both show). Windowed: lights 20/43/66, toggle glyph 84–102 (centre 93.25,
   y 23.75). Fullscreen (no lights): glyph 20–38.5 (centre 29.25). Floating panel: lights 25/48/71, toggle 98.25,
-  y 28.75 (the panel sits 5 pt in). Cra keeps the toggle 27 pt after its last light (its lights are 20/44/68)
-  and draws it at 20–38 in fullscreen; Cra's floating panel sits 8 pt in, so its header is 3 pt right of Arc's.
+  y 28.75 (the panel sits 5 pt in). Cra draws its glyph at 84–102 too since #2206 (box at 77, lights 20/43/66 at 2x)
+  and at 20–38 in fullscreen; Cra's floating panel sits 8 pt in, so its header is 3 pt right of Arc's.
 - [O] Toolbar left group, sidebar shown: ← → ↻ centred 21/58/95 pt from the card edge (the sidebar is 347 pt wide in
   this capture). Sidebar hidden: toggle ← → ↻ at 31.25/68/105/142.25 from the window edge, card 10 pt in, so
   the first glyph is 21 pt from the card edge either way (the old "30 pt" figure was from the window edge).
@@ -3811,6 +3828,15 @@ curves fitted per frame. "p" = Library reveal progress, 0 = space, 1 = Library o
 - [U] Real-trackpad feel (momentum events were sent with one flick only; Arc does not need them to commit).
 - Frames: scratchpad `arc/rec/t2-strip.png` (paused mid-drag, at release, settling, open), `arc/rec/t4-sheet.png`
   (swipe out), `arc/rec/t1.mov`–`t4.mov`.
+
+- [O] Arc 1.177, 21 Dec 2026, 2× screen recording. Dragging the first card by its bottom-left handle leaves a gap. Moving the pointer
+  210 pt to the right kept the gap in the first slot. At 270 pt the second card had
+  moved left before release. Returning the pointer moved the gap back. Released 104 pt right
+  and 76 pt above its slot, the card glided back in about 300 ms.
+- [O] On the same display, the 240 × 741 pt card stayed full size with the handle
+  still inside the window even when the bottom crossed the edge. Once the pointer
+  left, the preview measured about 65 × 200 pt. In both sizes about 10% of the
+  contrast of the desktop behind the card remained visible.
 
 **Spaces page with 8 spaces**
 - [O static] `SpaceManagementViewControllerSpacesPage` holds an `NSScrollView` + `NSCollectionView`; the strip is a
@@ -4399,6 +4425,15 @@ properties {URL:…}`) on a local server that answers after 40 s; window capture
 - Cra: `ThemeEditorReveal` (the spring, the anchor at the click's height) and `ThemeEditorCard` (the theme at 0.42
   over the HUD material, 27 + 0.52 × backdrop, leaves Arc's 0.3), scenario `theme-editor-reveal`.
 
+- [O] Library ▸ Spaces (Arc 1.177, 21 Dec 2026, 2× recording). The theme editor grows from its edge facing the Space, level with the brush.
+  On a 1117 pt display, with the brush 73 pt below the window top, the 382 × 534 pt
+  panel started 30 pt below the screen top for windows at y = 32, 80, 134 and 203.
+  Moving the window to y = 300 put the panel at 107. Clicking 8 pt lower moved it to
+  115. At y = 920 the panel stopped at 583, flush with the screen bottom. The panel
+  follows the click vertically, even above the browser, unlike the sidebar menu (#1196).
+  Clicking the brush again shrank the editor back toward that edge. The first smaller
+  frame came at 126 ms after mouse-down, the panel was gone at 201 ms.
+
 ## Theme editor dismissal on navigation (10 Dec 2026)
 
 - [O live] Frame-by-frame review of the reporter's Arc recordings: during a committed Space
@@ -4749,10 +4784,10 @@ links, A near the top left and B near the bottom right, real HID Shift-clicks (`
 - Cra: PeekLayout.opening / closing / content / column (CraCore) sample the motion; PeekTransition plays it as
   Core Animation keyframes at 120 Hz. MainWindowController.peekSource finds the link under the pointer (else
   the focused link) with a script in Cra's isolated world and cuts its picture out of Chromium's screenshot,
-  within 90 ms. The script looks inside open shadow roots (Reddit's post links, GitHub #359). When it finds no
+  within 90 ms. The script looks inside open shadow roots (Reddit's post links, GitHub #359) and same-origin frames (#1771). When it finds no
   link but a mouse button went down on the page under a second ago (a closed shadow root, another site's
   frame, a page too busy to answer in time), the card grows from a 20 pt square at the click, fading itself,
-  and closes back there (PeekLayout.origin). With neither (or in a WebKit tab) the card grows from the whole
+  and closes back there (PeekLayout.origin). With neither, the card grows from the whole
   area and fades itself, as from Arc's page-sized link. Closing asks where the link is now (the page may have
   scrolled) and goes back there; out to the whole area when it's gone. Recorded the same way in a test copy: the card's left edge went .65,
   .77, .84, .91, .93, .98 of the way a frame apart (Arc .60, .77, .85, .91, .95, .97), its bottom edge .34,
@@ -5658,7 +5693,8 @@ Read from the arm64 slice's Swift field metadata (`__swift5_fieldmd`, case and f
   referrer. Forward stays Chromium's. Readout `cra://debug?swipeBack=<label>[&go=1]` calls the page's real
   delegate (scenario `swipe-back`).
 - Cra (#495, reporter's Arc recording): in a Little Arc window the same swipe with no page behind closes
-  the window. `LittleWindowBack` (CraCore) decides for the swipe and for ⌘[; a Peek keeps its own history
+  the window. `LittleWindowBack` (CraCore) decides for the swipe; ⌘[ goes back in the page only, as Arc 1.178's
+  Little Arc does (tested 19 Dec 2026), and never closes the window. A Peek keeps its own history
   only (unverified in Arc). Readout `cra://debug?littleSwipeBack=<label>[&go=1]` (scenario
   `little-window-swipe-back`).
 - Cra (#495 follow-up, bensk): the address bar above a Little Window's page isn't the page, so Chromium's
@@ -6339,6 +6375,21 @@ ignore a press with no hover before it), read off full-screen 2x captures with t
   (Cra's box grows to 560 pt, #580). Pinned by `EaselResizeTests` (#680) and `resizeLikeArc` in
   scripts/test-easel-canvas.sh.
 
+## Easel hover (Arc 1.178.2, 20 Dec 2026, issue #2247)
+Checked by hand on macOS 27 (the pointer doesn't show in window captures, so by eye), an easel with a text box and a
+picture.
+- [O live] Not picked, the pointer over a text box shows a hand and an outline that fits just round its text, not the
+  box's width, and down to its last line with text: three empty lines under the last word are left out. Picked, the
+  outline goes round the whole box (as in "Easel resize handles" above). The hover outline is rounded, about 2 pt,
+  in the selection blue a picked shape has. A picture shows the hand and no outline.
+- [O live] An unpicked text box dragged from its left edge moves; once it's picked, the left edge shows the
+  left-right cursor and a drag there resizes it (the corners and edges of #680, unchanged since 1.174.1).
+- Cra (#2247): `Easel.handAreas(tool:)` puts the hand over every item's frame with the Pointer tool, picked or not,
+  under the picked item's resize cursors; `Easel.hoverOutline` outlines an unpicked text box's text (its widest
+  line and the field's padding, down to `Easel.visibleText`'s last line, never bigger than the box) while the pointer
+  is on it. Pinned by `EaselHoverTests`
+  and `hoverLikeArc` in scripts/test-easel-canvas.sh.
+
 ## Double click on the toolbar (Arc 1.174.1, 22 Nov 2026, issue #685, offline Arc)
 - [O live] Toolbar shown, an ordinary site (site.lvh.me), the window set to 1200 × 800 over AX: a real double click
   (cliclick) on the toolbar's empty part, between the reload button and the address, zoomed the window to the
@@ -6618,3 +6669,13 @@ Space 1 ⌘O"). The page reported what it saw to the server that served it.
 - Cra (#1739): a Little Window's or Peek's page gets the same as a tab's (`PageStyle`): the boost, the lists' element
   hiding, the cookie banner rules, Dark websites' kept-light sheet and the theme data of the space "Open in" names (a
   Peek's: its tab's space). "Open in" hands the page's PageStyle to the tab, so the boost's script doesn't run twice.
+
+## ⌥⌘-click on a sidebar tab (Arc 1.177.0, 18 Dec 2026)
+
+Clicked by hand in Arc:
+- [O] ⌥⌘-click on a Today tab, a pinned tab or a favorite opens its page in a Little Arc.
+- [O] In an incognito window it does too, and that Little Arc is not incognito.
+- [U] A split's pane was not tried.
+- Measured again in Arc 1.178.2 (20 Dec 2026): it opens a Little Arc and the tab stays where it is, unpicked.
+- Cra: keeps #922's pick (⌥⌘-click adds the tab to the selection). Victor decided this on 20 Dec 2026 after #2162 had
+  landed Arc's Little Arc; #2162 was reverted.

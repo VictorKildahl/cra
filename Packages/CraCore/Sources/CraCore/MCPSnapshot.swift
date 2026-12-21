@@ -5,12 +5,15 @@ import Foundation
 public struct MCPSnapshotBudget {
     public enum Cutoff: String { case elements, bytes }
     public static let maxElements = 600
+    public static let maxOmittedRoles = 10
     private static let maxBytes = 120_000
     private let offset: Int
     private let maxElements: Int
     private var skipped = 0
     private var elements = 0
     private var bytes = 0
+    private var omittedCount = 0
+    private var omittedRoleCounts: [String: Int] = [:]
     public private(set) var cutoff: Cutoff?
 
     public init(offset: Int = 0, maxElements: Int = Self.maxElements) {
@@ -25,13 +28,67 @@ public struct MCPSnapshotBudget {
         return true
     }
 
-    public mutating func accept(rowBytes: Int) -> Bool {
+    public mutating func accept(rowBytes: Int, role: String? = nil) -> Bool {
         guard cutoff == nil else { return false }
-        if elements >= maxElements { cutoff = .elements; return false }
-        if rowBytes > Self.maxBytes - bytes { cutoff = .bytes; return false }
+        if elements >= maxElements {
+            cutoff = .elements
+            recordCutoffRow(role: role)
+            return false
+        }
+        if rowBytes > Self.maxBytes - bytes {
+            cutoff = .bytes
+            recordCutoffRow(role: role)
+            return false
+        }
         elements += 1
         bytes += rowBytes
         return true
+    }
+
+    /// Records a matching row skipped after cutoff. Safe no-op before cutoff.
+    public mutating func recordOmitted(role: String) {
+        guard cutoff != nil else { return }
+        recordCutoffRow(role: role)
+    }
+
+    private mutating func recordCutoffRow(role: String?) {
+        omittedCount += 1
+        guard let role else { return }
+        let normalized = role.isEmpty ? "unknown" : role
+        omittedRoleCounts[normalized, default: 0] += 1
+    }
+
+    /// Total matching rows across skipped, accepted, and omitted when truncated; nil when complete.
+    public var totalMatched: Int? {
+        guard cutoff != nil else { return nil }
+        return skipped + elements + omittedCount
+    }
+
+    /// Top omitted roles when truncated (at most `maxOmittedRoles` keys, tail folded into `"other"`).
+    /// Nil when not truncated or no omitted roles were recorded.
+    public var omittedRoles: [String: Int]? {
+        guard cutoff != nil, !omittedRoleCounts.isEmpty else { return nil }
+        guard omittedRoleCounts.count > Self.maxOmittedRoles else { return omittedRoleCounts }
+        let sorted = omittedRoleCounts.sorted { lhs, rhs in
+            if lhs.value != rhs.value { return lhs.value > rhs.value }
+            return lhs.key < rhs.key
+        }
+        let topLimit = max(1, Self.maxOmittedRoles)
+        let topIncludesOther = sorted.prefix(topLimit).contains { $0.key == "other" }
+        let keepCount = topIncludesOther ? topLimit : max(0, topLimit - 1)
+        var result: [String: Int] = [:]
+        result.reserveCapacity(topLimit)
+        for entry in sorted.prefix(keepCount) {
+            result[entry.key] = entry.value
+        }
+        var otherTotal = result["other"] ?? 0
+        for entry in sorted.dropFirst(keepCount) {
+            otherTotal += entry.value
+        }
+        if otherTotal > 0 {
+            result["other"] = otherTotal
+        }
+        return result
     }
 
     /// Next matching-row offset when truncated after making progress; nil when complete or no row fits.

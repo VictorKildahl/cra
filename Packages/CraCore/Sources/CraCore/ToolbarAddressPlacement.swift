@@ -18,13 +18,11 @@ public enum ToolbarAddressPlacement {
     /// (Spacer(min 8) plus the HStack's 6). The edit widens it about where it sits to show the whole URL, no further than
     /// that room, so the text you clicked doesn't jump to the bar's left end.
     public static func frame(shown: CGFloat, full: CGFloat, editing: Bool, barWidth: CGFloat, leftEnd: CGFloat,
-                             rightStart: CGFloat) -> (x: CGFloat, width: CGFloat) {
-        let edge: CGFloat = 8, rest: CGFloat = 8 + 6
-        if editing {
-            let w = min(max(shown, full), max(0, rightStart - leftEnd - 2 * edge))
-            return (x(width: w, barWidth: barWidth, leftEnd: leftEnd, rightStart: rightStart, gap: edge), w)
-        }
-        let w = min(shown, max(0, rightStart - leftEnd - 2 * rest))
-        return (x(width: w, barWidth: barWidth, leftEnd: leftEnd, rightStart: rightStart, gap: rest), w)
+                             rightStart: CGFloat, copyWidth: CGFloat = 0) -> (x: CGFloat, width: CGFloat) {
+        let gap: CGFloat = editing ? 8 : 14
+        let width = min(editing ? max(shown, full) : shown, max(0, rightStart - leftEnd - 2 * gap))
+        // Centre the text, with Copy URL beside it. Both still have to clear the button groups.
+        let origin = x(width: width, barWidth: barWidth - copyWidth, leftEnd: leftEnd, rightStart: rightStart, gap: gap)
+        return (origin, width)
     }
 }
