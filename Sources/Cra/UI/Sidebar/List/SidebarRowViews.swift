@@ -492,8 +492,8 @@ final class SidebarGlyphButton: NSView {
     func setSymbol(_ symbol: String, iconSize: CGFloat, weight: NSFont.Weight = .medium, help: String, animated: Bool = false) {
         turnsOnPress = animated && symbol == "arrow.clockwise"
         // The sidebar's top bar sets every button again on each load tick and badge update: the symbol it already shows
-        // isn't looked up and drawn again (#2260).
-        if shownSymbol == symbol, let style = shownSymbolStyle, style.size == iconSize, style.weight == weight {
+        // isn't looked up and drawn again (#2260). Not while the plus mark has the glyph hidden (setMenuOpen).
+        if shownSymbol == symbol, !glyph.isHidden, let style = shownSymbolStyle, style.size == iconSize, style.weight == weight {
             setHelp(help)
             return
         }
