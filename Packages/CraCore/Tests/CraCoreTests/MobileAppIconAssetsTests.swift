@@ -32,7 +32,7 @@ struct MobileAppIconAssetsTests {
     /// the Home Screen's Light, Dark, Clear and Tinted styles, and actool renders the iOS 17–25 picture from it. A
     /// flat `AppIcon.appiconset` next to it would be a second icon of the same name that stays light in Dark mode.
     /// The iPhone's is a copy (actool can't export one through a symlink), kept equal by scripts/render-app-icon-preview.sh.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/952"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/952"))
     func theAppsOwnIconIsTheMacsIconComposerFile() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -59,7 +59,7 @@ struct MobileAppIconAssetsTests {
     /// AppIcon-Original.appiconset next to it would be a second icon of that name.
     /// One thing differs from the Mac's file: the border round the C stays white on a Dark Home Screen, as Arc Search's
     /// icon keeps its white outline there (asked for on PR #1471). Gilad's dark look greys it, which the Mac keeps.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1399"))
     func originalIsTheMacsIconComposerFileToo() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -101,7 +101,7 @@ struct MobileAppIconAssetsTests {
     /// Midnight, Mono and Violet were flat pictures on the iPhone too (#1399). On the Mac they are composed icons that
     /// scripts/make-layered-app-icons.py writes at build time; the iPhone's are copies of what it writes, since Xcode
     /// compiles the .icon files it finds beside the catalog. A copy that differs is an icon the two apps draw differently.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1399"))
     func midnightMonoAndVioletAreTheMacsComposedIcons() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -139,7 +139,7 @@ struct MobileAppIconAssetsTests {
     /// the tile and lights its rim. The picker and the Home Screen clip every picture with their own corners, so a rim left
     /// in the picture showed as a second, brighter edge just inside theirs, and a doubled corner (#1474). Along the middle
     /// of each side, the picture's outermost pixels look like the icon a little further in.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1474"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1474"))
     func macDrawnPicturesHaveNoRimOfTheirOwn() throws {
         let catalog = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

@@ -151,6 +151,27 @@ struct MCPAgentAidsTests {
         #expect(MCPSiteNotes.fileName("127.0.0.1:8792") == "127.0.0.1_8792.md")
     }
 
+    @Test func siteNotesWriteClassificationAndCrossOriginRefusal() {
+        #expect(MCPSiteNotes.isWrite("set"))
+        #expect(MCPSiteNotes.isWrite("append"))
+        #expect(MCPSiteNotes.isWrite("delete"))
+        #expect(!MCPSiteNotes.isWrite("get"))
+        #expect(!MCPSiteNotes.isWrite("list"))
+
+        #expect(MCPSiteNotes.crossOriginWriteRefusal(action: "set", requestedSite: "mail.google.com", tabURL: "https://evil.example/post") != nil)
+        #expect(MCPSiteNotes.crossOriginWriteRefusal(action: "append", requestedSite: "mail.google.com", tabURL: "https://evil.example/post") != nil)
+        #expect(MCPSiteNotes.crossOriginWriteRefusal(action: "delete", requestedSite: "mail.google.com", tabURL: "https://evil.example/post") != nil)
+        #expect(MCPSiteNotes.crossOriginWriteRefusal(action: "get", requestedSite: "mail.google.com", tabURL: "https://evil.example/post") == nil)
+        #expect(MCPSiteNotes.crossOriginWriteRefusal(action: "set", requestedSite: "mail.google.com", tabURL: "https://mail.google.com/mail/u/0/") == nil)
+        #expect(MCPSiteNotes.crossOriginWriteRefusal(action: "set", requestedSite: "mail.google.com", tabURL: nil) == nil)
+    }
+
+    @Test func siteNotesWriteActivityLabel() {
+        #expect(MCPAgentPresence.activity(agent: "Codex", tool: "site_notes", arguments: ["action": "set"], target: nil, site: "example.com") == "Codex is saving notes for example.com")
+        #expect(MCPAgentPresence.activity(agent: "Codex", tool: "site_notes", arguments: ["action": "delete"], target: nil, site: "example.com") == "Codex is clearing notes for example.com")
+        #expect(MCPAgentPresence.activity(agent: "Codex", tool: "site_notes", arguments: ["action": "set"], target: nil, site: nil) == "Codex is saving notes")
+    }
+
     @Test func historyNewestFirstWithAllWords() {
         let now = Date(timeIntervalSince1970: 2_000_000_000)
         let entries = [HistoryEntry(url: "https://github.com/VictorKildahl/cra/issues", title: "Issues · cra", lastVisit: now.addingTimeInterval(-60), visitCount: 3),

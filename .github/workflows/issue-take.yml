@@ -1,0 +1,36 @@
+name: Take an issue
+
+# Anyone can take an open issue by commenting `/take` (and give it back with `/drop`), so
+# everyone can see who is working on what. scripts/issue-take.py has the rules. It reads the
+# comment from the event file: comment text never goes into a shell line here.
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: write
+
+# Two people taking the same issue at once: the second one waits and finds it taken.
+concurrency:
+  group: issue-take-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  take:
+    # A rough filter so ordinary comments don't start a job; the script reads the exact command.
+    if: >-
+      !github.event.issue.pull_request &&
+      (contains(github.event.comment.body, '/take') || contains(github.event.comment.body, '/drop') ||
+       contains(github.event.comment.body, '/assign') || contains(github.event.comment.body, '/unassign'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/issue-take.py
+          sparse-checkout-cone-mode: false
+
+      - name: Assign or unassign the commenter
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/issue-take.py

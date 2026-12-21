@@ -4,7 +4,7 @@ import Testing
 
 /// Settings ▸ AI ▸ Agents ▸ Show what agents do (msilikale05, #1557): agents' pages in front of the user, or out of sight.
 struct MCPOpenInViewTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1557"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1557"))
     func withTheSwitchOnAnAgentsPagesComeToTheFront() {
         // Off: as the agent asks, a hidden page or a tab behind.
         #expect(MCPOpenInView.open(windowless: true, select: false, clean: false, showsWork: false) == .init(windowless: true, select: false))
@@ -22,7 +22,7 @@ struct MCPOpenInViewTests {
         #expect(!MCPOpenInView.redirectedFromWindowless(askedWindowless: true, opened: .init(windowless: true, select: false)))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1557"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1557"))
     func anMcpJsonFromBeforeTheSwitchKeepsAgentsOutOfSight() throws {
         let old = try JSONDecoder().decode(MCPSettings.self, from: Data(#"{"pageGlow": true}"#.utf8))
         #expect(!old.showsWork)

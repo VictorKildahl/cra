@@ -4,7 +4,7 @@ import Testing
 struct FullScreenWindowCloseTests {
     /// macOS 27 left a window's full-screen Space behind when the window closed on it, black and empty in Mission
     /// Control. There a window in full screen leaves it before it closes, and a second close while it does waits.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1238"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1238"))
     func aWindowClosedInFullScreenOnMacOS27LeavesFullScreenFirst() {
         #expect(FullScreenWindowClose(fullScreen: true, leavingToClose: false, macOSMajor: 27) == .leaveFullScreenFirst)
         #expect(FullScreenWindowClose(fullScreen: true, leavingToClose: false, macOSMajor: 28) == .leaveFullScreenFirst)
@@ -14,7 +14,7 @@ struct FullScreenWindowCloseTests {
 
     /// On macOS 26 AppKit's own close takes the Space away: the window closes at once, as before. Scenarios there
     /// take the macOS 27 way to try it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1238"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1238"))
     func onMacOS26TheWindowClosesAtOnce() {
         #expect(FullScreenWindowClose(fullScreen: true, leavingToClose: false, macOSMajor: 26) == .close)
         #expect(FullScreenWindowClose(fullScreen: false, leavingToClose: false, macOSMajor: 26) == .close)

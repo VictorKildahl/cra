@@ -2,7 +2,7 @@ import CraCore
 import Testing
 
 @Suite struct ChromeSyncPromosTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1344"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1344"))
     func theHistorySyncCardIsCountedAsShownEnough() {
         #expect(ChromeSyncPromos.historyPageShownCountPref == "signin.HistoryPageHistorySyncPromoShownCount")
         // A new profile (0, or a pref Chromium hasn't written) and one that saw the card a few times get the threshold.

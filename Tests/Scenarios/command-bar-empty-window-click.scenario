@@ -1,0 +1,25 @@
+# promise: #2278
+# A window with no tab shows Arc's empty card. A click on it, with ⌘T's bar open, closes the bar, as a click anywhere
+# outside the bar does in Arc. Cra's bar stayed open until a click on the sidebar (GitHub #2278, ikoshura, 1.0.3). A real
+# click through the window server (scripts/hid-click/click.m) on the middle of the empty card.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=700 stalls50=10
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false}
+wait 2
+cra://debug?mainFrame=100,100,1100,750
+wait 1
+cra://debug?activate=1
+wait 1
+cra://debug?homePage=start
+expect-log home page start: shown=0 bar=0
+cra://action/newTab
+wait 1
+cra://debug?commandPanelShown=open
+expect-log command panel shown open: visible=1 .*open=1 pageSearch=0
+click content-empty
+wait 1
+cra://debug?commandPanelShown=clicked
+expect-log command panel shown clicked: visible=0
+reject-log fault:

@@ -55,7 +55,7 @@ struct SidebarRowPressTests {
     }
 
     /// ⌥-click on another tab opens it in Split View with the open one, as in Arc (reported on X, 27 Nov 2026).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/922")) func optionClickOnAnotherTabSplitsIt() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/922")) func optionClickOnAnotherTabSplitsIt() {
         func click(command: Bool = false, shift: Bool = false, option: Bool = false, count: Int = 1, open: Bool = false, canSplit: Bool = true) -> SidebarRowPress.TabClick {
             SidebarRowPress.tabClick(command: command, shift: shift, option: option, clickCount: count, isOpen: open, canSplit: canSplit)
         }

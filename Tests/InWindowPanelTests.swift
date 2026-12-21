@@ -77,6 +77,7 @@ enum InWindowPanelTests {
         aClosedOverlayTakesNoKeys()
         bringsItsWindowForward()
         pressesGoToTheOverlay()
+        aPressOnAViewThatTakesNoKeysTakesThem()
         clearRoomLetsClicksThrough()
         ownPanelsDrawnBesideIt()
         anOrdinaryPanelElsewhere()
@@ -350,6 +351,47 @@ enum InWindowPanelTests {
         panel.orderOut(nil)
         expect(w.inWindowPanels.panel(taking: key) == nil, "gone, the keys are the window's again")
         expect(command.overlayOrWindow === w, "and a ⌘ key is the browser window's")
+        panel.close()
+        w.close()
+    }
+
+    /// A press outside the overlay with the keys takes them before it goes on, on a view that asks for none as well: a
+    /// window or space with no tab, whose card is an empty page (#2278). The bar was its own window, which lost the keys to
+    /// the press on the browser window; drawn in it, only a view that asked for them took them, and Arc's ⌘T bar stayed
+    /// open over the empty card.
+    @MainActor
+    // promise: #2278
+    private static func aPressOnAViewThatTakesNoKeysTakesThem() {
+        let (w, page) = browserWindow()
+        let empty = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        page.removeFromSuperview()
+        w.contentView?.addSubview(empty)
+        let panel = Panel()
+        let counter = KeyCounter(panel)
+        panel.setFrame(NSRect(x: w.frame.minX + 250, y: w.frame.minY + 400, width: 300, height: 60), display: false)
+        w.addChildWindow(panel, ordered: .above)
+        panel.makeKeyAndOrderFront(nil)
+        _ = panel.makeFirstResponder(panel.field)
+        func press(_ x: CGFloat, _ y: CGFloat, _ type: NSEvent.EventType = .leftMouseDown) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: y), modifierFlags: [], timestamp: 0,
+                               windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        func pressed(_ e: NSEvent) {
+            InWindowPanelRoster.debugCurrentEvent = e
+            w.inWindowPanels.pressOutside(e)
+            InWindowPanelRoster.debugCurrentEvent = nil
+        }
+        pressed(press(270, 420))
+        expect(panel.isKeyWindow && counter.resigned == 0, "a press on the overlay leaves it the keys")
+        pressed(press(100, 100, .leftMouseUp))
+        expect(panel.isKeyWindow && counter.resigned == 0, "a release beside it is no press")
+        pressed(press(100, 100))
+        expect(!panel.isKeyWindow && counter.resigned == 1,
+               "a press on the empty card beside it, a view that takes no keys, takes them: its delegate hears it before the press goes on (the bar closes)")
+        spin()
+        expect(counter.resigned == 1 && w.firstResponder === w, "once, and they stay with the window, as nothing under the press asked for them")
+        pressed(press(100, 100))
+        expect(counter.resigned == 1 && w.firstResponder === w, "with no overlay holding the keys, a press changes nothing")
         panel.close()
         w.close()
     }

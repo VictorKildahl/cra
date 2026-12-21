@@ -7,7 +7,7 @@ import Testing
 struct LoadingIndicatorPlacementTests {
     let window = CGRect(x: 0, y: 0, width: 1728, height: 1084)
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/548"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/548"))
     func barSitsInTheMarginAboveACardInItsInset() {
         // Sidebar shown, 10 pt inset: the bar is centred over the card in the margin, 3–7 pt down.
         let card = CGRect(x: 240, y: 10, width: 1478, height: 1064)
@@ -17,7 +17,7 @@ struct LoadingIndicatorPlacementTests {
         #expect(!LoadingIndicator.overCard(window: window, card: card))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/548"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/548"))
     func barStaysAtTheTopOverACardThatFillsTheWindow() {
         // Full screen with the sidebar hidden, or edge to edge: same rows, over the card's top.
         let f = LoadingIndicator.frame(window: window, card: window)
@@ -29,7 +29,7 @@ struct LoadingIndicatorPlacementTests {
         #expect(LoadingIndicator.overCard(window: window, card: beside))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/548"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/548"))
     func inkFollowsWhatIsUnderTheBar() {
         func light(_ g: LoadingIndicator.Ground, theme: Bool = false, canvas: Bool = false) -> Bool {
             LoadingIndicator.lightInk(on: g, themeDark: theme, canvasDark: canvas)

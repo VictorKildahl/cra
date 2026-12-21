@@ -614,3 +614,8 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     Chrome's own toast over a page (`cra://debug?chromeToast=`). Scenario `copy-image-no-toast`: the image is on the
     pasteboard and no toast shows. Copy Link Address still shows Chrome's "Link copied" toast (`showing 0`), which is
     how the readout was checked.
+- 21 Dec 2026: **engine-159.0.8154.113-9**: extension tab groups (#2096, PR #2122 by Toni Biocic).
+  - The bridge watches each Browser's TabStripModel for group changes an extension makes (chrome.tabs.group,
+    chrome.tabGroups.update, chrome.tabs.ungroup) and tells the app each changed group once the change is done, with
+    its title, colour and pages (`+[CraEngineRuntime setExtensionTabGroupHandler:]`). BUILD.gn depends on
+    `//chrome/browser/ui/tabs:tab_group`. Scenario `tab-group-from-extension`.

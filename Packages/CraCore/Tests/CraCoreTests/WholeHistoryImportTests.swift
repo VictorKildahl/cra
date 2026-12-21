@@ -60,7 +60,7 @@ struct WholeHistoryImportTests {
         return out
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1726"), .bug("https://github.com/VictorKildahl/cra/issues/1761"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1726"), .bug("https://github.com/crabrowser/cra/issues/1761"))
     func everyVisitedPageOfAChromiumHistoryComesOverNewestFirst() {
         let arc = DB("History")
         arc.run("""
@@ -84,7 +84,7 @@ struct WholeHistoryImportTests {
         #expect(!rows.contains { $0[0].contains("hidden.example") || $0[0].contains("never.example") })
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1726"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1726"))
     func aFirefoxHistoryComesOverInChromiumsTimeWithItsTypedVisits() {
         let zen = DB("places.sqlite")
         zen.run("""
@@ -101,7 +101,7 @@ struct WholeHistoryImportTests {
         #expect(rows == [["https://zen.example/", "Zen", "3", "2", "\(1_700_000_000_000_000 + WholeHistoryImport.firefoxEpochOffset)"]])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1726"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1726"))
     func aFileSaysWhichProfileItIsForAndOnlyItsOwnNameCounts() {
         let work = UUID()
         let job = WholeHistoryImport.Job(profile: work)
@@ -115,7 +115,7 @@ struct WholeHistoryImportTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1726"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1726"))
     func aFileWaitsUntilTheEngineHasTakenItAndOneForADeletedProfileGoes() {
         let kept = UUID(), deleted = UUID()
         let jobs = [WholeHistoryImport.Job(profile: kept), WholeHistoryImport.Job(profile: deleted), WholeHistoryImport.Job(profile: nil)]

@@ -7,7 +7,7 @@ struct ShortcutPriorityTests {
     static let command = KeyChord.Modifiers.command.rawValue
 
     /// keybindings.json stores Arc's own values, and the pop-up shows Arc's names and lines with Cra for Arc.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/374"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/374"))
     func arcsValuesNamesAndWording() {
         #expect(ShortcutPriority.allCases.map(\.rawValue) == ["overrideWebView", "promptAfterConsumedByWebView", "low"])
         #expect(ShortcutPriority.allCases.map(\.title) == ["Prefer Cra", "Use Both", "Prefer Websites"])
@@ -19,7 +19,7 @@ struct ShortcutPriorityTests {
 
     /// Prefer Cra takes the key before the page sees it; Prefer Websites never does (the page gets it,
     /// and Cra only what it leaves); Use Both only the repeat of a press the page kept.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/374"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/374"))
     func whoTakesTheKeyBeforeThePage() {
         #expect(ShortcutPriority.preferCra.takesBeforePage())
         #expect(ShortcutPriority.preferCra.takesBeforePage(repeatOffered: true))
@@ -31,7 +31,7 @@ struct ShortcutPriorityTests {
 
     /// Until the user picks, an action Arc has starts at Arc's priority (#2135); Cra's own keep what they did
     /// before the choice: the reserved ones prefer Cra, everything else prefers websites.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/374"), arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/issues/374"), arguments: [
         ("newTab", ShortcutPriority.preferCra), ("closeTab", .preferCra), ("editURL", .preferCra), ("toggleSidebar", .useBoth),
         ("item1", .preferWebsites), ("item9", .preferWebsites), ("space3", .preferWebsites), ("moveTabToSpace9", .preferCra),
         ("nextSpace", .preferWebsites), ("find", .preferWebsites), ("reload", .preferWebsites), ("goBack", .preferWebsites),
@@ -44,7 +44,7 @@ struct ShortcutPriorityTests {
     /// Each shortcut starts where Arc 1.178's Settings ▸ Shortcuts has it, read row by row in Arc on 19 Dec 2026
     /// (GitHub #2135). Go Back and Forward stay Prefer Websites: Cra gives an action one priority, and Arc's
     /// alternate keys (⌘← and ⌘→, which move the caret in a text field) prefer websites.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2135"), arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2135"), arguments: [
         // Use Both in Arc
         ("toggleSidebar", ShortcutPriority.useBoth), ("toggleToolbar", .useBoth), ("addSplitView", .useBoth),
         ("closeSplitPane", .useBoth), ("devTools", .useBoth), ("inspectElement", .useBoth), ("pinTab", .useBoth),
@@ -68,7 +68,7 @@ struct ShortcutPriorityTests {
     }
 
     /// Copy URL is Cra's first, like Arc's: Google Docs takes ⇧⌘C for its word count.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/194"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/194"))
     func copyURLPrefersCra() {
         #expect(ShortcutPriority.defaultPriority(for: "copyURL") == .preferCra)
         #expect(ShortcutPriority.defaultPriority(for: "copyURLMarkdown") == .preferCra)
@@ -78,7 +78,7 @@ struct ShortcutPriorityTests {
     // MARK: Use Both
 
     /// The page keeps the first press: Cra offers the shortcut, and the next press is Cra's.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/374"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/374"))
     func useBothTakesTheSecondPressThePageKept() {
         var presses = UseBothPresses()
         let r1 = presses.beforePage("find", at: 10)
@@ -93,7 +93,7 @@ struct ShortcutPriorityTests {
     }
 
     /// The page leaves the press alone: it comes back, Cra runs it, and nothing is offered.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/374"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/374"))
     func useBothPressThePageLeftIsNotOffered() {
         var presses = UseBothPresses()
         let r5 = presses.beforePage("find", at: 10)
@@ -106,7 +106,7 @@ struct ShortcutPriorityTests {
     }
 
     /// A slow page hands the press back after Cra offered it: Cra ran it then, so the offer goes.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/374"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/374"))
     func useBothLateAnswerDropsTheOffer() {
         var presses = UseBothPresses()
         _ = presses.beforePage("find", at: 10)
@@ -119,7 +119,7 @@ struct ShortcutPriorityTests {
 
     /// The "again" toast comes as soon as the page has had a moment to hand the press back, as Arc's does,
     /// not half a second later (GitHub #2135).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2135"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2135"))
     func useBothOffersWithinAFifthOfASecond() {
         #expect(UseBothPresses.offerAfter <= 0.2)
         var presses = UseBothPresses()
@@ -129,7 +129,7 @@ struct ShortcutPriorityTests {
     }
 
     /// Arc's toast: the keys in a cap, then "again to <action>", with "Edit the shortcut ↗" under it (GitHub #2135).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2135"), arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2135"), arguments: [
         ("Hide Sidebar", "again to Hide Sidebar"),
         ("Settings…", "again to Settings"),
         ("Find…", "again to Find"),
@@ -140,7 +140,7 @@ struct ShortcutPriorityTests {
 
     /// A slow page that hands the press back after the toast came: Cra ran the shortcut, so the
     /// toast that offered it goes as well (GitHub #2135).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2135"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2135"))
     func useBothLateAnswerTakesTheToastAway() {
         var presses = UseBothPresses()
         _ = presses.beforePage("find", at: 10)
@@ -155,7 +155,7 @@ struct ShortcutPriorityTests {
     }
 
     /// The offer ends with the toast, is for that shortcut only, and a held key's repeats aren't presses.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/374"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/374"))
     func useBothOfferIsForThatShortcutWhileItStands() {
         var presses = UseBothPresses()
         _ = presses.beforePage("find", at: 10)
@@ -192,7 +192,7 @@ struct ShortcutPriorityTests {
 
     /// Picking a priority keeps the action's shortcuts in the file to carry it; picking the default
     /// again over default shortcuts drops the action, so its Reset turns off.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/374"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/374"))
     func pickingAndUnpickingAPriority() {
         var o = KeyBindingOverrides()
         o.setPriority(.preferWebsites, for: "closeTab", current: Self.w, defaults: Self.w)
@@ -214,7 +214,7 @@ struct ShortcutPriorityTests {
 
     /// The priority rides on every chord of its action, and the file a Cra without the choice reads
     /// (`[String: [KeyChord]]`) still loads the same shortcuts from it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/374"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/374"))
     func priorityRidesOnTheChords() throws {
         let tab = [KeyChord(key: KeyChord.tab, modifiers: KeyChord.Modifiers.control.rawValue),
                    KeyChord(key: "]", modifiers: Self.command | KeyChord.Modifiers.shift.rawValue)]

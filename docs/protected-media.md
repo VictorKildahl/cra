@@ -7,10 +7,10 @@ Everything else stays in Chromium.
 ## Confirmed playing
 
 - **Disney+**, signed in, on Cra 0.1.31: confirmed by a user in
-  [#66](https://github.com/VictorKildahl/cra/issues/66#issuecomment-6660281915) ("it works
+  [#66](https://github.com/crabrowser/cra/issues/66#issuecomment-6660281915) ("it works
   perfectly"), the issue that reported Disney+'s error 83 in Chromium.
 - **Prime Video**, signed in, on Cra 0.1.31: confirmed by another user in
-  [#66](https://github.com/VictorKildahl/cra/issues/66#issuecomment-6666097911).
+  [#66](https://github.com/crabrowser/cra/issues/66#issuecomment-6666097911).
 - **EZDRM's public FairPlay stream**: plays end to end (certificate, licence, keys, 720p video).
 
 It isn't only a fixed list of sites. **Any other site whose Widevine fails moves to WebKit by

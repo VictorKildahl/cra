@@ -982,6 +982,29 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     /// The top of the viewport at `aspect` (width to height), centred horizontally, at most
     /// twice the thumbnail's width and height in pixels.
+    /// The page's whole viewport as it is on screen now, at full size, for a window that shows the page while another
+    /// window has it (#2290): Arc draws that snapshot sharp, so the switcher's small thumbnail, cropped to its card's
+    /// shape, won't do. The frame already on screen, as `captureSnapshot` takes it; nil when the page can't be captured.
+    static func captureViewport(of rt: TabRuntime, completion: @escaping (NSImage?) -> Void) {
+        guard PageCaptureReadiness.automaticProblem(isCreated: rt.browser.isCreated, isClosed: rt.browser.isClosed,
+                                                    isLoading: rt.browser.isLoading, hasCommittedLoad: rt.browser.hasCommittedLoad) == nil else {
+            return completion(nil)
+        }
+        rt.browser.captureScreenshot(params: #"{"format":"jpeg","quality":85}"#) { shot, _ in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let image = shot.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+                    .flatMap { $0["data"] as? String }.flatMap { Data(base64Encoded: $0) }.flatMap(Self.viewport)
+                DispatchQueue.main.async { completion(image) }
+            }
+        }
+    }
+
+    nonisolated static func viewport(_ data: Data) -> NSImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+        return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
+    }
+
     nonisolated static func thumbnail(fromViewport data: Data, aspect: CGFloat) -> NSImage? {
         guard aspect > 0, let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let thumb = TabSwitcherMetrics.thumbnail
@@ -3115,7 +3138,15 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let effectiveSourceSpace = sourceSpace ?? store.focusedSpaceID(window: windowID)
         let sourceIncognito = source.flatMap { runtimes[$0]?.browser.isIncognito ?? store.isIncognito(item: $0) } ?? false
         let standalone = sourceIncognito || store.isStandalone(window: windowID) || store.isStandalone(space: effectiveSourceSpace)
-        if let targetSpace = linkRouteSpace(url, from: source, sourceSpace: effectiveSourceSpace) {
+        let targetSpace = linkRouteSpace(url, from: source, sourceSpace: effectiveSourceSpace)
+        if !standalone, let existing = store.reusableTab(for: url, in: targetSpace ?? effectiveSourceSpace,
+                                                        referrer: source, window: windowID) {
+            store.selectTab(existing, in: targetSpace ?? effectiveSourceSpace, window: windowID)
+            show(existing, focus: true)
+            // No new runtime: callers must not replace the reused page's opener.
+            return nil
+        }
+        if let targetSpace {
             let tab = store.createTab(url: url, in: targetSpace, select: !background,
                                       parent: nil, index: nil, window: windowID, referrer: source)
             if background {
@@ -3183,8 +3214,16 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let sourceSpace = source.flatMap { store.spaceID(ofItem: $0) }
         let effectiveSourceSpace = sourceSpace ?? store.focusedSpaceID(window: windowID)
         let standalone = browser.isIncognito || store.isStandalone(window: windowID) || store.isStandalone(space: effectiveSourceSpace)
-        if let targetSpace = store.settings.space(forLinkURL: url, currentSpaceID: effectiveSourceSpace,
-                                                  isStandalone: standalone, spaceAvailable: { self.isRouteSpaceAvailable($0) }) {
+        let targetSpace = store.settings.space(forLinkURL: url, currentSpaceID: effectiveSourceSpace,
+                                               isStandalone: standalone, spaceAvailable: { self.isRouteSpaceAvailable($0) })
+        if !standalone, let existing = store.reusableTab(for: url, in: targetSpace ?? effectiveSourceSpace,
+                                                        referrer: source, window: windowID) {
+            store.selectTab(existing, in: targetSpace ?? effectiveSourceSpace, window: windowID)
+            show(existing, focus: true)
+            // Do not adopt Chromium's new page into an existing tab: it would replace its live state.
+            return nil
+        }
+        if let targetSpace {
             let tab = store.createTab(url: url, in: targetSpace, select: !background, parent: nil, index: nil,
                                       window: windowID, referrer: source)
             // The tab's own folder: its space's profile, or the container it took from `source` (#1535).

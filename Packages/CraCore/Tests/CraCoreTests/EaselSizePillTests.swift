@@ -8,7 +8,7 @@ struct EaselSizePillTests {
     /// An 8-bit channel of `ink` laid over `under` (0 or 255), as a screenshot shows it.
     func shown(_ channel: Double, _ alpha: Double, over under: Double) -> Int { Int((channel * 255 * alpha + under * (1 - alpha)).rounded()) }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2243"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2243"))
     func thePillFollowsTheAppearance() {
         let light = EaselTones(dark: false), dark = EaselTones(dark: true)
         #expect(light.pillFill == .init(1, 1, 1), "white in Light (Arc's FloatingElementBackground)")
@@ -20,7 +20,7 @@ struct EaselSizePillTests {
         #expect(shown(dark.pillStep.r, dark.pillStep.alpha, over: 0) == 59)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2243"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2243"))
     func thePillIsArcsSizeBesideTheBox() {
         let oneLine = Easel.Rect(x: 300, y: 200, width: 240, height: 27)
         let pill = Easel.SizePill.frame(beside: oneLine)
@@ -32,7 +32,7 @@ struct EaselSizePillTests {
         #expect(Easel.SizePill.pointDepth < Easel.SizePill.gap, "its point stops short of the box")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2243"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2243"))
     func plusAaAndMinusSitInThreeRows() {
         typealias P = Easel.SizePill
         #expect([P.middle(of: .bigger), P.middle(of: .style), P.middle(of: .smaller)] == [16, 40, 64], "Arc's glyphs at 16, 40 and 64 pt")

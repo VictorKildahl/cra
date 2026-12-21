@@ -18,7 +18,7 @@ struct ArcThemeImportTests {
 
     /// A one-colour Arc theme (blendedSingleColor) stays that colour, flat, whatever its vibrancy
     /// and text appearance (0.1.22 imported it as a gradient of another colour, #30).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/30"), arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/issues/30"), arguments: [
         ("solidRedDark", "#E63333", 1.0, "dark"),
         ("solidWhiteDark", "#FFFFFF", 1.0, "dark"),
         ("solidWhiteLight", "#FFFFFF", 1.0, "light"),
@@ -40,7 +40,7 @@ struct ArcThemeImportTests {
     /// Fitted to Arc's rendering in 0.1.23; a change here changes how imported spaces look. This space has three
     /// colours: until #1581 its salmon overlay was baked into the second stop (#FBC67D); now the base keeps its own
     /// two stops and the overlay comes over as the third colour, drawn over them from the top down as Arc does.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1581"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1581"))
     func vibrantLightGradient() throws {
         let theme = try #require(Self.theme("gradientVibrantLight"))
         #expect(theme == SpaceTheme(colors: ["#F1E58A", "#E5E579", "#FF9185"], intensity: 0.25217215013901756, noise: 0.35,
@@ -59,7 +59,7 @@ struct ArcThemeImportTests {
 
     /// Arc's `single` theme never follows macOS: one without `contentOverBackgroundAppearance` takes
     /// the side its colours suit instead of Auto, so it is never swapped for a derived half (#171).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/171"), arguments: [("solidRedDark", "dark"), ("solidWhiteLight", "light"), ("gradientVibrantLight", "light")])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/171"), arguments: [("solidRedDark", "dark"), ("solidWhiteLight", "light"), ("gradientVibrantLight", "light")])
     func singleWithoutAppearanceKeepsItsSide(name: String, appearance: String) throws {
         let theme = try #require(ArcThemeImport.theme(from: Self.withoutAppearanceKey(Self.spaces[name]!)))
         #expect(theme.appearance == appearance && !theme.followsSystem)
@@ -77,7 +77,7 @@ struct ArcThemeImportTests {
     }
 
     /// An appearance-based theme with one half shows that half whatever macOS shows.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/171"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/171"))
     func appearanceBasedWithOneHalfKeepsIt() throws {
         var space = Self.spaces["gradientAppearanceBasedDark"]!
         var info = space["customInfo"] as! [String: Any], wt = info["windowTheme"] as! [String: Any]
@@ -89,7 +89,7 @@ struct ArcThemeImportTests {
     }
 
     /// A style Cra can't read falls back to the mid tone of Arc's derived palette, which keeps the hue.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/30"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/30"))
     func unknownStyleFallsBackToThePalettesMidTone() throws {
         let theme = try #require(Self.theme("unknownStyleWithPalette"))
         #expect(theme.solid && theme.colors == ["#8389FF", "#8389FF"])
@@ -324,7 +324,7 @@ struct SpaceThemeAppearanceTests {
     static let light = SpaceTheme(colors: ["#CDCDFC", "#FFE5E5"], intensity: 0.5, noise: 0, appearance: "light", accent: "#C8CAFF")
     static let dark = SpaceTheme(colors: ["#2C273B", "#32263A"], intensity: 1, noise: 0, appearance: "dark", accent: "#010220")
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/155"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/155"))
     func autoShowsTheHalfMacOSAsksFor() {
         let theme = SpaceTheme(light: Self.light, dark: Self.dark)
         #expect(theme.followsSystem)
@@ -340,7 +340,7 @@ struct SpaceThemeAppearanceTests {
 
     /// An Auto theme with one set of colours (saved before 0.1.29, or an import that had no second
     /// half) stays on the side its colours suit while macOS changes: no derived half (#171).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/171"), arguments: ["#F8D558", "#2861B3", "#F25E6B"])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/171"), arguments: ["#F8D558", "#2861B3", "#F25E6B"])
     func autoThemeWithOneHalfKeepsItsLook(hex: String) {
         let theme = SpaceTheme(colors: [hex, hex], intensity: 0.8, noise: 0.1, appearance: "auto")
         var own = theme
@@ -356,7 +356,7 @@ struct SpaceThemeAppearanceTests {
     /// The dark half is the pad's colours over the dark material, as Arc on Automatic draws a picked colour
     /// while macOS is dark, the same as Cra's Dark (#677, Victor 22 Nov 2026). It darkened a light colour
     /// nearly to black before, which Arc never does.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/155"), arguments: SpaceColorPresets.pages.flatMap(\.swatches), 1...3)
+    @Test(.bug("https://github.com/crabrowser/cra/issues/155"), arguments: SpaceColorPresets.pages.flatMap(\.swatches), 1...3)
     func everySwatchOnAutoFollowsMacOS(swatch: [String], colours: Int) throws {
         // The pad's + adds colours round the wheel from the first (SpaceColorWheel).
         let first = SpaceColorWheel.hsb(swatch[0])
@@ -381,7 +381,7 @@ struct SpaceThemeAppearanceTests {
     /// An Auto space saved before #677 still had the darkened dark half; loading it swaps in today's (the pad's colours
     /// as they are), so it looks as Arc would without being edited again. An Arc import's own halves, a half already
     /// current, and Light or Dark themes are left as they are.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/677"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/677"))
     func autoSpacesSavedBeforeKeepTheirColoursInTheDark() throws {
         let key = ["#F2C4CE", "#9DC3E6"]
         var saved = SpaceThemeVariants.theme(key: key, intensity: 0.6, noise: 0.1, appearance: "auto")
@@ -405,7 +405,7 @@ struct SpaceThemeAppearanceTests {
     /// as Auto's dark half is the editor's Dark since #677. A colour that read dark was lifted to HSL lightness 0.9
     /// before, so purple, green and olive on Auto came out a pale lavender grey on a light Mac while the sun showed
     /// them (#677, 0.1.63).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/677"), arguments: SpaceColorPresets.pages.flatMap(\.swatches))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/677"), arguments: SpaceColorPresets.pages.flatMap(\.swatches))
     func autoOnALightMacIsTheEditorsLight(swatch: [String]) {
         let auto = SpaceThemeVariants.theme(key: swatch, intensity: 0.5, noise: 0.2, appearance: "auto")
         let light = SpaceThemeVariants.theme(key: swatch, intensity: 0.5, noise: 0.2, appearance: "light")
@@ -417,7 +417,7 @@ struct SpaceThemeAppearanceTests {
     /// An Auto space saved with the lifted light half gets today's (the pad's colours as they are) when it loads, so it
     /// looks as the sun shows it without being edited again; its dark half, an Arc import's halves, a light half edited
     /// since, and Light or Dark themes are left as they are (#677).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/677"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/677"))
     func autoSpacesSavedWithTheLiftedLightHalfKeepTheirColours() throws {
         let key = ["#5B3F8C", "#2F6B3A", "#6B6B2A"]
         let old = SpaceThemeVariants.liftedHalf(key: key, intensity: 0.6, noise: 0.1)
@@ -439,7 +439,7 @@ struct SpaceThemeAppearanceTests {
     }
 
     /// Light and Dark keep one look whatever macOS shows, for every swatch (#155).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/155"), arguments: SpaceColorPresets.pages.flatMap(\.swatches), ["light", "dark"])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/155"), arguments: SpaceColorPresets.pages.flatMap(\.swatches), ["light", "dark"])
     func everySwatchOnLightOrDarkKeepsOneLook(swatch: [String], appearance: String) {
         let theme = SpaceThemeVariants.theme(key: swatch, intensity: 0.5, noise: 0.2, appearance: appearance)
         #expect(!theme.followsSystem && theme.dark == nil && theme.appearance == appearance)
@@ -499,7 +499,7 @@ struct SpaceThemeAppearanceTests {
     /// Arc keeps it (offline Arc 1.172, 12 Nov 2026: black, #1A1A1A and #333333 saved as themselves and
     /// drawn neutral). Cra drew every dark half ~73 % over a purple grey (#2B2632), so black came out
     /// #2F2A36 and nothing could reach a neutral dark shade (#392).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/392"), arguments: SpaceColorPresets.pages[4].swatches, ["auto", "dark"])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/392"), arguments: SpaceColorPresets.pages[4].swatches, ["auto", "dark"])
     func greysStayNeutralInTheDark(swatch: [String], appearance: String) throws {
         for colours in [swatch, swatch + ["#000000"]] {
             let dark = SpaceThemeVariants.theme(key: colours, intensity: 0.5, noise: 0, appearance: appearance).resolved(systemDark: true)
@@ -513,7 +513,7 @@ struct SpaceThemeAppearanceTests {
     /// A colour that already reads dark is the dark half's colour itself, one dot a flat fill at the
     /// slider's intensity like Arc's: black at full intensity is black over the dark material, and
     /// the slider takes it lighter or darker. Before, the dark half ignored the slider (#392).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/392"), arguments: ["#000000", "#26456B", "#226149", "#4E3A5A"])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/392"), arguments: ["#000000", "#26456B", "#226149", "#4E3A5A"])
     func darkColoursKeepTheirOwnTone(hex: String) {
         for appearance in ["auto", "dark"] {
             let dark = SpaceThemeVariants.theme(key: [hex], intensity: 1, noise: 0, appearance: appearance).resolved(systemDark: true)
@@ -527,7 +527,7 @@ struct SpaceThemeAppearanceTests {
     /// its colours the pad's dark tones (black stays black, navy stays navy). Before #392 the dark half
     /// ignored the slider; until #643 it baked it into opaque stops over grey, so the slider only took
     /// the colours toward grey instead of letting the desktop through (changed with Victor, 20 Nov 2026).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/392"), arguments: [0.0, 0.3, 0.5, 0.8, 1.0])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/392"), arguments: [0.0, 0.3, 0.5, 0.8, 1.0])
     func darkGradientFollowsTheSlider(intensity: Double) throws {
         let key = ["#000000", "#26456B"]
         let dark = SpaceThemeVariants.theme(key: key, intensity: intensity, noise: 0, appearance: "auto").resolved(systemDark: true)
@@ -543,7 +543,7 @@ struct SpaceThemeAppearanceTests {
     /// one like its one-colour themes, the picked colours at solidAlpha over its material (measured on
     /// Arc 1.174, 20 Nov 2026), so Cra does: drawnOverMaterial. An imported vibrant theme keeps the
     /// stops its fit baked in and its own drawing.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/643"), .bug("https://github.com/VictorKildahl/cra/issues/596"),
+    @Test(.bug("https://github.com/crabrowser/cra/issues/643"), .bug("https://github.com/crabrowser/cra/issues/596"),
           arguments: ["light", "dark", "auto"])
     func gradientsAreSeeThroughAtTheSlidersIntensity(appearance: String) throws {
         let keys = SpaceColorPresets.pages.flatMap(\.swatches).filter { $0.count == 2 } + [["#F8D558", "#A4F454", "#FF7567"]]
@@ -584,7 +584,7 @@ struct SpaceThemeAppearanceTests {
     /// (offline Arc 1.172, 12 Nov 2026: on Dark, white, red #F25E6B and pastel #F1D1EC were saved as
     /// themselves and drawn as light sidebars with dark text; on Light, black stayed black with white
     /// text). Cra darkened every colour on Dark and lifted dark ones to a pale shade on Light (#392).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/392"), arguments: SpaceColorPresets.pages.flatMap(\.swatches), ["light", "dark"])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/392"), arguments: SpaceColorPresets.pages.flatMap(\.swatches), ["light", "dark"])
     func lightAndDarkKeepThePickedColourAsArcDoes(swatch: [String], appearance: String) {
         let theme = SpaceThemeVariants.theme(key: swatch, intensity: 0.4, noise: 0, appearance: appearance)
         let colours = swatch.map { $0.uppercased() }
@@ -598,7 +598,7 @@ struct SpaceThemeAppearanceTests {
     /// purple light half and the dark half Arc's own default space has, following macOS, as Cra
     /// imports them; Light or Dark keeps that one half. It is saved with an empty pad, so the editor
     /// reopens on "Tap to pick a color for this space". Before, it drew a flat grey (#300).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/300"), arguments: ["auto", "light", "dark"])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/300"), arguments: ["auto", "light", "dark"])
     func noColourIsArcsColourlessTheme(appearance: String) throws {
         let arc = try #require(ArcThemeImportTests.theme("gradientAppearanceBasedDark"))
         let theme = SpaceThemeVariants.theme(key: [], intensity: 0.5, noise: 0, appearance: appearance)

@@ -41,7 +41,7 @@ struct SpaceDockTests {
     }
 
     /// A space with no icon is an 8 pt dot; emoji and symbols draw themselves (#252).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/252"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/252"))
     func aSpaceWithNoIconIsADot() {
         #expect(SpaceDock.mark(for: .none, isOpen: false, squeezed: false) == .dot(diameter: 8))
         #expect(SpaceDock.mark(for: .none, isOpen: true, squeezed: false) == .dot(diameter: 8))
@@ -51,7 +51,7 @@ struct SpaceDockTests {
 
     /// In a squeezed dock every space but the open one is a 4 pt dot, whatever its icon; the open
     /// one shows its own icon, or the full-size dot (#252).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/252"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/252"))
     func aSqueezedDockIsDots() {
         for icon in [SpaceIcon.emoji("🧪"), .symbol("star.fill"), .none] {
             #expect(SpaceDock.mark(for: icon, isOpen: false, squeezed: true) == .dot(diameter: 4))
@@ -63,7 +63,7 @@ struct SpaceDockTests {
     /// Arc 1.171 (10 Nov 2026, 12 spaces): hovering a squeezed dot gives that space the wide cell
     /// and its icon, an icon-less space its 8 pt dot, lit; the open space becomes a plain 4 pt dot
     /// until the pointer leaves (#252, erkage).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/252"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/252"))
     func aHoveredSqueezedDotTakesTheWideCell() {
         let open = 0, mail = 2, plain = 4
         #expect(SpaceDock.wide(open: open, hovered: nil) == open)
@@ -85,7 +85,7 @@ struct SpaceDockTests {
 
     /// Arc's dot ink over the sidebar: 50 % for the open space, 25 % (light) or 18 % (dark) for
     /// the others (#252).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/252"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/252"))
     func dotInk() {
         #expect(SpaceDock.dotAlpha(dark: false, lit: true) == 0.5 && SpaceDock.dotAlpha(dark: true, lit: true) == 0.5)
         #expect(SpaceDock.dotAlpha(dark: false, lit: false) == 0.25)

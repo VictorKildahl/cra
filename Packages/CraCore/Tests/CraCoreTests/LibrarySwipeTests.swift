@@ -192,7 +192,7 @@ struct LibrarySwipeTests {
     /// A swipe settles as fast as Arc's: within 1 % of the way in 0.22 s and not before 0.15 s (Arc's spring,
     /// measured at ω ≈ 30.6). Cra used Dia's 0.4 s spring, still 14 % short at 0.22 s: on #613's side-by-side
     /// recording every Cra swipe took ~330 ms to land and every Arc swipe ~215 ms.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/613"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/613"))
     func settlesAsFastAsArcs() {
         let left = { (t: CGFloat) in 1 - LibrarySwipe.settle(from: 0, velocity: 0, to: 1, at: t) }
         #expect(left(0.22) < 0.01)
@@ -250,7 +250,7 @@ struct LibrarySwipeTests {
 
     /// From a hidden sidebar the Library comes in docked at its full width and pushes the page before it, as Arc
     /// 1.173.1's does (a 120 Hz recording, 18 Nov 2026): #679 asked for less of a push, and Arc's is this one.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/679"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/679"))
     func thePageStaysAgainstTheLibraryFromItsHiddenPlace() {
         let library: CGFloat = 417
         let rest: CGFloat = 10
@@ -271,7 +271,7 @@ struct LibrarySwipeTests {
     /// which keeps the main thread from drawing for a frame or two, and a spring timed from the release had already
     /// run that long when it first drew. Timed from its first frame it starts with one frame's step, however long
     /// the release took.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/613"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/613"))
     func aSlowReleaseDoesNotJumpTheSettle() {
         let frame = 1.0 / 60
         let release = 100.0
@@ -301,7 +301,7 @@ struct LibrarySwipeTests {
     }
 
     /// The tint settles with the strip: one response for both, Arc's (ω = 2π / response).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/613"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/613"))
     func theTintSettlesOnTheSameSpring() {
         #expect(abs(LibrarySwipe.response - 0.205) < 1e-9)
         #expect(abs(LibrarySwipe.omega - 2 * .pi / LibrarySwipe.response) < 1e-9)
@@ -311,7 +311,7 @@ struct LibrarySwipeTests {
     /// with the sidebar hidden it slides in under the floating sidebar and lands docked, and one that brought a
     /// hidden sidebar out slides back out to it. It appeared at once from a hidden sidebar, and went back with the
     /// tab list showing for a few frames and the page widening in steps (#726).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/726"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/726"))
     func theButtonSlidesTheLibraryFromAHiddenSidebarAndBack() {
         // Hidden, out over the page or not: in from the window's edge.
         #expect(LibrarySwipe.buttonMotion(opening: true, sidebar: .hidden, swiping: false) == .slideFromHidden)
@@ -328,7 +328,7 @@ struct LibrarySwipeTests {
 
     /// The button's slide is the swipe's settle: eased out, most of it in the first tenth of a second and done in
     /// about a third, as Arc's (#726: 320 ms in the reporter's recording, the biggest step first).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/726"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/726"))
     func theButtonsSlideEasesOutInAboutAThirdOfASecond() {
         let w: CGFloat = 417
         let done = stride(from: 0.0, through: 1.0, by: 1.0 / 120).first {
@@ -345,7 +345,7 @@ struct LibrarySwipeTests {
 struct LibrarySwipeContentTests {
     /// The content shrinks to 0.9 as the Library comes in (Arc: 0.987, 0.981, 0.974 at 13 %, 19 %, 27 %), toward the
     /// Library's width across and the column's middle down. It slid away beside the Library before.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/942"))
     func theSpacesContentShrinksUnderTheLibrary() {
         #expect(LibrarySwipe.contentScale(reveal: 0) == 1)
         #expect(abs(LibrarySwipe.contentScale(reveal: 0.134) - 0.987) < 0.002)
@@ -364,7 +364,7 @@ struct LibrarySwipeContentTests {
 
     /// Its text fades from 5 % of the way in and is gone a little past halfway (Arc: 0.91, 0.84, 0.69, 0.45 at
     /// 10, 13, 21 and 34 %), the same on the way back out.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/942"))
     func theSpacesContentFadesUnderTheLibrary() {
         #expect(LibrarySwipe.contentAlpha(reveal: 0) == 1)
         #expect(LibrarySwipe.contentAlpha(reveal: 0.05) == 1)
@@ -378,7 +378,7 @@ struct LibrarySwipeContentTests {
     /// Past the Library the rail's panel stays against the column's edge and widens by the overscroll, its buttons
     /// going with the pages (Arc: 48 pt of overscroll, the panel's left edge still at 0). On the way in it is the
     /// Library's own.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/942"))
     func theRailFlexesPastTheLibrary() {
         #expect(LibrarySwipe.railStretch(reveal: 0.5, base: 347, library: 417) == 0)
         #expect(LibrarySwipe.railStretch(reveal: 1, base: 347, library: 417) == 0)
@@ -390,7 +390,7 @@ struct LibrarySwipeContentTests {
 
     /// No tick into the Library or back out, by drag or by flick; a swipe out that goes on to the next space ticks
     /// there, once. It ticked at the Library before (#260's detent).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/942"))
     func theLibrarySwipeGivesNoTick() {
         func ticks(_ reveals: [CGFloat], landing: CGFloat, from start: CGFloat, thenSpaces spaces: [CGFloat] = [], landingOn page: Int? = nil) -> Int {
             var haptics = PageDetentHaptics(page: LibrarySwipe.detentPage(reveal: start))
@@ -409,7 +409,7 @@ struct LibrarySwipeContentTests {
 
     /// An incognito window swipes into its Library as a normal one does, but never onto the normal windows' spaces;
     /// a Blank Window doesn't swipe. Its Library offers Media, Downloads and Easels only.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/942"))
     func anIncognitoWindowSwipesIntoAThreePageLibrary() {
         #expect(LibrarySwipe.pages(incognito: false, blank: false) == .spacesAndLibrary)
         #expect(LibrarySwipe.pages(incognito: true, blank: false) == .libraryOnly)
@@ -424,7 +424,7 @@ struct LibrarySwipeContentTests {
 
     /// Settings' "Swipe between spaces" off (#1003, not in Arc): a sideways swipe over the sidebar pages nothing, in any
     /// window, so a Magic Mouse's sideways drift can't switch spaces or profiles. On, as before and as in Arc.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1003"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1003"))
     func swipeBetweenSpacesOffPagesNothing() {
         #expect(LibrarySwipe.pages(incognito: false, blank: false, swipeOff: true) == .none)
         #expect(LibrarySwipe.pages(incognito: true, blank: false, swipeOff: true) == .none)
@@ -437,7 +437,7 @@ struct LibrarySwipeContentTests {
     /// Settings' "Haptic feedback when switching spaces" (#1392, not in Arc): a Force Touch trackpad can't tick once
     /// the fingers are off it, so a flick's tick comes and goes; the reporter turns them off. On by default, as Cra
     /// and Arc tick; a file from before the switch ticks as it did, one with it off stays off, and its use is reported.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1392"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1392"))
     func spaceSwipeHapticsSwitch() throws {
         #expect(AppSettings().hapticFeedbackOnSpaceSwipe, "on by default")
         let old = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))

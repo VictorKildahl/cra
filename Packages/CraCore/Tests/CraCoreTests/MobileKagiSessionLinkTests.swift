@@ -6,7 +6,7 @@ struct MobileKagiSessionLinkTests {
     /// The iPhone's Kagi engine takes Kagi's private session link too (GitHub #1284, that1keroppi): searches carry the
     /// token, so Kagi needn't take the one custom engine's place just to search signed in. The token stays out of
     /// settings.json, and other engines and a custom one never get it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1284"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1284"))
     func kagiSearchesCarryTheSessionToken() throws {
         var settings = MobileSettings()
         settings.searchEngine = .kagi

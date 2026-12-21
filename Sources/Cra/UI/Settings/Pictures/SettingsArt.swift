@@ -165,6 +165,8 @@ struct ArtTabRow: View {
     var text: CGFloat = 1
     /// The selected fill's corner (Settings ▸ Design ▸ Sidebar ▸ Tab size ▸ Corners); Arc's at 2.5.
     var corner: CGFloat = 2.5
+    /// A tab's own colour behind its row (Settings ▸ Design ▸ Sidebar ▸ Tab colors).
+    var fill: Color?
 
     var body: some View {
         HStack(spacing: 3) {
@@ -179,7 +181,7 @@ struct ArtTabRow: View {
         }
         .padding(.horizontal, 3)
         .frame(width: width, height: height, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: corner, style: .continuous).fill(selected ? Color.white : Color.white.opacity(0.001)))
+        .background(RoundedRectangle(cornerRadius: corner, style: .continuous).fill(selected ? Color.white : fill ?? Color.white.opacity(0.001)))
         .artLiftIf(selected)
     }
 }

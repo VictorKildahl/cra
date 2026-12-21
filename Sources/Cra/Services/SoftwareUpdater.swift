@@ -174,7 +174,7 @@ extension SoftwareUpdater {
     /// What's new on the "Cra updated!" card, tagged so the site can count visits from it.
     static let releaseNotesURL = UpdatedCardRow.whatsNew.url
 
-    static let downloadURL = "https://github.com/VictorKildahl/cra/releases/latest"
+    static let downloadURL = "https://github.com/crabrowser/cra/releases/latest"
 
     private enum Keys {
         static let pendingBuild = "updateSummaryPendingBuild"
@@ -215,6 +215,7 @@ extension SoftwareUpdater {
         watchInstalledBundle(clock: app.composition.clock)
         let d = UserDefaults.standard
         launchedByAutoUpdate = d.bool(forKey: Keys.autoRelaunch)
+            || ProcessInfo.processInfo.environment["CRA_TEST_AUTO_UPDATE_LAUNCH"] == "1"
         d.removeObject(forKey: Keys.autoRelaunch)
         if let build = d.string(forKey: Keys.pendingBuild) {
             d.removeObject(forKey: Keys.pendingBuild)

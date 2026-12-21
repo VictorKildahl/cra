@@ -20,7 +20,7 @@ struct AutoArchiveSettingTests {
         var autoArchive: Threshold?
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/278"), arguments: [AutoArchiveThreshold.ninetyDays, .oneHundredEightyDays])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/278"), arguments: [AutoArchiveThreshold.ninetyDays, .oneHundredEightyDays])
     func aLongThresholdSurvivesARelaunch(threshold: AutoArchiveThreshold) throws {
         var settings = AppSettings()
         settings.autoArchive = threshold
@@ -31,7 +31,7 @@ struct AutoArchiveSettingTests {
 
     /// 90 and 180 days are saved as 30 days, which every Cra reads, with the days beside them.
     /// An older Cra archives after 30 days instead of resetting every setting to 12 hours.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/278"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/278"))
     func aLongThresholdIsReadableByOlderCra() throws {
         var settings = AppSettings()
         settings.autoArchive = .oneHundredEightyDays
@@ -50,7 +50,7 @@ struct AutoArchiveSettingTests {
     /// A value from a newer Cra loads as the longest threshold this one knows: archiving later than
     /// asked, never sooner. Until #278 it threw, settings.json went aside as corrupt and the
     /// defaults archived every Today tab unused for 12 hours.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/278"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/278"))
     func aValueFromANewerCraDoesNotResetTheFile() throws {
         let s = try Self.decode(#"{"autoArchive": "aValueFromTheFuture", "searchEngine": "ask", "autoArchiveEnabled": false, "newTabsAtTop": false}"#)
         #expect(s.autoArchive == .oneHundredEightyDays)
@@ -66,7 +66,7 @@ struct AutoArchiveSettingTests {
 
     /// What loaded from a newer Cra's value, or from days between thresholds, is saved so the next
     /// launch loads the same threshold (a test copy saved plain "thirtyDays" and came back at 30 days).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/278"), arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/issues/278"), arguments: [
         #"{"autoArchive": "aValueFromTheFuture"}"#, #"{"autoArchive": "thirtyDays", "autoArchiveDays": 120}"#,
     ])
     func whatLoadedIsWhatIsSaved(json: String) throws {

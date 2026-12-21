@@ -1,0 +1,14 @@
+# Block cookie banners with Cookiebot's Overlay layout (#2292): the banner and its underlay sit in a
+# transparent native <dialog> opened with showModal(). Hidden by Cra's banner CSS, they left that
+# dialog over the whole page, so every click hit it (scandichotels.com, equinor.com,
+# shakespeare.org.uk, hotelfaaborgfjord.dk). Closing it doesn't stick (Cookiebot opens it again at
+# once), so a banner inside an open modal dialog stays and can be answered. Cra picks no option.
+# A banner outside a dialog is still hidden.
+# promise: #2292
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "blockCookieBanners": true}
+cra://open?url=${PAGE}?n=cookiebot
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{const w=document.createElement('dialog');w.id='CybotCookiebotDialogModal';w.setAttribute('data-template','overlay');w.style.cssText='position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent';const b=document.createElement('div');b.id='CybotCookiebotDialog';b.style.cssText='position:absolute;left:20px;top:20px;width:300px;height:120px';b.textContent='This website uses cookies';const u=document.createElement('div');u.id='CybotCookiebotDialogBodyUnderlay';w.append(b,u);document.body.append(w);const o=document.createElement('div');o.className='cc-window';o.textContent='We use cookies';document.body.append(o);document.body.style.overflow='hidden';w.showModal();const hit=document.elementFromPoint(170,80);return 'prompt-'+getComputedStyle(b).display+'-hit='+(hit||{}).id+'-outside='+getComputedStyle(o).display})()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"prompt-block-hit=CybotCookiebotDialog-outside=none"

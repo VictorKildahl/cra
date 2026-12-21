@@ -6,7 +6,7 @@ import Testing
 struct LittleExtensionsMenuTests {
     /// The puzzle piece shows only while the page's profile has an extension to list; Cra drew it always and a
     /// click did nothing.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1157"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1157"))
     func thePuzzleShowsOnlyWithExtensions() {
         #expect(!LittleExtensionsMenu.showsButton(extensions: 0))
         #expect(LittleExtensionsMenu.showsButton(extensions: 1))
@@ -14,7 +14,7 @@ struct LittleExtensionsMenuTests {
 
     /// Arc's popover with 20 extensions: a 250 x 316 pt body under the arrow (the list's 300 pt, 8 above and 8
     /// below), its arrow's tip under the puzzle's centre (x 1482 of a window at 20), 2.5 pt below the 47 pt strip.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1157"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1157"))
     func thePopoverHangsUnderThePuzzle() {
         let f = LittleExtensionsMenu.frame(rows: 20, buttonMidX: 1462.5, stripBottom: 47, windowWidth: 1688)
         #expect(f.width == 250)
@@ -31,7 +31,7 @@ struct LittleExtensionsMenuTests {
     }
 
     /// In a narrow window the body stays inside it and the arrow still points at the button.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1157"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1157"))
     func aNarrowWindowKeepsThePopoverInside() {
         let f = LittleExtensionsMenu.frame(rows: 2, buttonMidX: 380, stripBottom: 46, windowWidth: 420)
         #expect(f.maxX == 420)
@@ -42,7 +42,7 @@ struct LittleExtensionsMenuTests {
 
     /// Rows are 234 pt wide, 8 pt in, 40 pt tall, by name as Arc lists them ("1Password" first, "adtraction" before
     /// "Ahrefs").
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1157"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1157"))
     func rowsGoByName() {
         #expect(LittleExtensionsMenu.rowRect(1) == CGRect(x: 8, y: 40, width: 234, height: 40))
         let names = LittleExtensionsMenu.order(["Vercel", "Ahrefs SEO Toolbar", "1Password", "adtraction"]) { $0 }
@@ -51,7 +51,7 @@ struct LittleExtensionsMenuTests {
 
     /// The profile indicator sits at the pill's left, where the magnifier or the padlock would be; Cra drew it
     /// at the right beside the puzzle. An insecure page's padlock then goes in the label, before the address.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1157"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1157"))
     func theProfileIndicatorTakesTheLeftSlot() {
         #expect(LittleAddressAccessory.pick(showsProfile: true, insecure: false) == .profileIndicator)
         #expect(LittleAddressAccessory.pick(showsProfile: true, insecure: true) == .profileIndicator)

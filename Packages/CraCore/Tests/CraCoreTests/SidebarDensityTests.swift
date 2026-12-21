@@ -127,7 +127,7 @@ import Testing
 
     /// Text size past Arc's 14 pt grows the favorite tiles, their icons and the space's name with the titles (#1919,
     /// Victor on Discord); Arc's and smaller keep Arc's.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1919")) func favoritesAndSpaceNameGrowWithTheTextSize() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1919")) func favoritesAndSpaceNameGrowWithTheTextSize() {
         let at = { (text: Double) in TabSize(text: text) }
         for text in [11.0, 12, 13, 14] {
             #expect(at(text).tileHeight == 47 && at(text).tileFavicon == 16 && at(text).spaceNameSize == 13, "\(text) pt keeps Arc's")
@@ -140,7 +140,7 @@ import Testing
 
     /// On a high-resolution MacBook Arc's 40 pt row and 14 pt title, the sliders' ends, still looked small (#1152): both
     /// go a little further, to 44 pt and 16 pt. The defaults stay Arc's, and a saved size loads as it was.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1152"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1152"))
     func theSlidersGoALittlePastArcs() throws {
         #expect(TabSize.heightRange == 28...44)
         #expect(TabSize.textRange == 11...16)
@@ -204,7 +204,7 @@ import Testing
 
     /// The header's chevron is the only toggle on screen for a space's pinned tabs and folders (#1715): with the header
     /// hidden they show, and come back collapsed with it. A Blank Window keeps its header, so it keeps its collapse.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1715")) func pinnedTabsShowWhileTheHeaderIsHidden() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1715")) func pinnedTabsShowWhileTheHeaderIsHidden() {
         let shown = SpaceHeaderVisibility(AppSettings(), spaceCount: 3)
         #expect(shown.pinnedCollapsed(stored: true, standalone: false))
         #expect(!shown.pinnedCollapsed(stored: false, standalone: false))

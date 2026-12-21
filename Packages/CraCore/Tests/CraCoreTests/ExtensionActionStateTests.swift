@@ -14,7 +14,7 @@ struct ExtensionActionStateTests {
                               state: ExtensionActionState(icon: icon, title: title))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/106"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/106"))
     func decodesTheEvent() throws {
         let u = try #require(ExtensionActionUpdate(params: Self.params([
             "id": "abc", "profile": "Profile 1", "targetId": "T1",
@@ -28,7 +28,7 @@ struct ExtensionActionStateTests {
                                                 badgeTextColor: "#FFFFFFFF"))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/106"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/106"))
     func everyTabEventHasNoTarget() throws {
         let u = try #require(ExtensionActionUpdate(params: Self.params(["id": "abc", "profile": "Default", "icon": ""])))
         #expect(u.targetID == nil)
@@ -65,7 +65,7 @@ struct ExtensionActionStateTests {
         #expect(ExtensionActionStates().state(extensionID: "ext", profile: "Default", tab: UUID()).isEmpty)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/106"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/106"))
     func everyTabValueAppliesToEachTabInItsProfile() {
         var s = ExtensionActionStates()
         s.apply(Self.update(icon: Self.png), tab: nil)
@@ -76,7 +76,7 @@ struct ExtensionActionStateTests {
         #expect(s.state(extensionID: "other", profile: "Default", tab: nil).icon == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/106"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/106"))
     func aTabsOwnValueWinsValueByValue() {
         var s = ExtensionActionStates()
         let tab = UUID(), elsewhere = UUID()
@@ -90,7 +90,7 @@ struct ExtensionActionStateTests {
         #expect(s.state(extensionID: "ext", profile: "Default", tab: tab) == ExtensionActionState(icon: Self.other, title: "Paused"))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/106"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/106"))
     func aNavigationThatClearsTheTabFallsBack() {
         var s = ExtensionActionStates()
         let tab = UUID()
@@ -105,7 +105,7 @@ struct ExtensionActionStateTests {
         }())
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/106"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/106"))
     func anEmptyEveryTabStateGoesBackToTheManifest() {
         var s = ExtensionActionStates()
         s.apply(Self.update(icon: Self.png), tab: nil)
@@ -113,7 +113,7 @@ struct ExtensionActionStateTests {
         #expect(s == ExtensionActionStates())
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/106"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/106"))
     func closedTabsAreForgotten() {
         var s = ExtensionActionStates()
         let open = UUID(), closed = UUID()

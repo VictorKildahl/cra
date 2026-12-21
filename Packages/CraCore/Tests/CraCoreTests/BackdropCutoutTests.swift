@@ -9,13 +9,13 @@ struct BackdropCutoutTests {
     /// A docked sidebar's card with Arc's 10 pt margin and its 6 pt round.
     let card = BackdropCutout.Fill(frame: CGRect(x: 250, y: 10, width: 940, height: 740), cornerRadius: 6, opaque: true)
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1402"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1402"))
     func aPageCardsFillIsCutOutInsideItsRoundedCorners() {
         let holes = BackdropCutout.holes(fills: [card], bounds: window, moving: false)
         #expect(holes == [CGRect(x: 256, y: 16, width: 928, height: 728)])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1402"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1402"))
     func whatLetsTheBackdropThroughKeepsTheBlur() {
         // Arc's translucent card with no page, or a page of Cra's own that is see-through (an Easel).
         var see = card
@@ -23,18 +23,18 @@ struct BackdropCutoutTests {
         #expect(BackdropCutout.holes(fills: [see], bounds: window, moving: false).isEmpty)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1402"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1402"))
     func movingCardsKeepTheWholeBlur() {
         // A hole that trailed its card through a sidebar slide would show the desktop sharp for a frame.
         #expect(BackdropCutout.holes(fills: [card], bounds: window, moving: true).isEmpty)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1402"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1402"))
     func withoutAHoleTheBlurCoversTheWindow() {
         #expect(BackdropCutout.strips(bounds: window, holes: []) == [window])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1402"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1402"))
     func theStripsCoverEverythingButTheHoles() {
         let hole = CGRect(x: 256, y: 16, width: 928, height: 728)
         let strips = BackdropCutout.strips(bounds: window, holes: [hole])
@@ -47,7 +47,7 @@ struct BackdropCutoutTests {
         expectTiles(window, minus: [hole], with: strips)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1402"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1402"))
     func aSplitKeepsTheBlurInTheGapBetweenItsCards() {
         let left = CGRect(x: 256, y: 16, width: 450, height: 728)
         let right = CGRect(x: 724, y: 16, width: 460, height: 700)

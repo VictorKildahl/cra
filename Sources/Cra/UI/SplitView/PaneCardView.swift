@@ -295,16 +295,54 @@ final class PaneCardView: NSView {
         if let f = frozenPageInWindow, window != nil { return webArea.convert(f, from: nil) }
         return frozenWebBounds ?? webArea.bounds
     }
-    /// The page is on screen in another window: Arc keeps the tab selected here and shows a
-    /// blurred snapshot of it (BlurredItemContent) until this window is used again.
+    /// The page is on screen in another window: Arc keeps the tab selected here and shows its
+    /// snapshot dimmed over the window's backdrop (PageElsewhere.look, #2290) until this window is used again.
     var elsewhereSnapshot: NSImage? {
         didSet {
             guard elsewhereSnapshot !== oldValue else { return }
-            elsewhereView.layer?.contents = elsewhereSnapshot.flatMap(Self.blurred)
+            refreshElsewhereLook()
         }
     }
-    var showsElsewhere = false { didSet { elsewhereView.isHidden = !showsElsewhere && videoAway == nil } }
+    /// The page's whole viewport at full size, taken from the window that has it (BrowserManager.captureViewport):
+    /// Arc's dimmed snapshot is sharp. Until it comes, the thumbnail stands in.
+    var elsewhereViewport: NSImage? {
+        didSet {
+            guard elsewhereViewport !== oldValue else { return }
+            refreshElsewhereLook()
+        }
+    }
+    /// The window asked for `elsewhereViewport` while this card shows the page elsewhere.
+    var elsewhereViewportRequested = false
+    var showsElsewhere = false {
+        didSet {
+            elsewhereView.isHidden = !showsElsewhere && videoAway == nil
+            guard showsElsewhere != oldValue else { return }
+            if !showsElsewhere { elsewhereViewport = nil; elsewhereViewportRequested = false }
+            refreshBackground()
+        }
+    }
     private let elsewhereView = PagePlace()
+    /// The look the snapshot has now: Arc's dimmed one, or the blurred one under a full-screen video's card.
+    private var elsewhereLook: PageElsewhere.Look { PageElsewhere.look(videoAway: videoAway != nil) }
+    /// The window's backdrop shows through the dimmed snapshot: the page's fill and bar step aside.
+    private var elsewhereShowsBackdrop: Bool { showsElsewhere && elsewhereLook.backdropShows }
+
+    private func refreshElsewhereLook() {
+        let look = elsewhereLook
+        elsewhereView.layer?.contents = look.blurs ? elsewhereSnapshot.flatMap(Self.blurred)
+            : (elsewhereViewport ?? elsewhereSnapshot).flatMap(Self.sharp)
+        elsewhereView.layer?.opacity = Float(look.snapshotOpacity)
+        refreshBackground()
+    }
+
+    /// Scenarios (#2290): how the snapshot of a page another window has is drawn, "-" while the page is here.
+    var debugElsewhereLook: String {
+        guard showsElsewhere, !elsewhereView.isHidden else { return "-" }
+        let fill = pageBackground.layer?.backgroundColor?.alpha ?? 0
+        return String(format: "opacity=%.2f blur=%d fill=%.2f bar=%.2f snapshot=%d full=%d", elsewhereView.layer?.opacity ?? 0,
+                      elsewhereLook.blurs ? 1 : 0, fill, toolbarHost.alphaValue, elsewhereView.layer?.contents == nil ? 0 : 1,
+                      elsewhereViewport == nil || elsewhereLook.blurs ? 0 : 1)
+    }
     /// Settings ▸ Advanced ▸ "Full-screen videos in their own Space": the tab's page is full screen on a Space of its
     /// own. The card shows its blurred snapshot, as for a page in another window, and this over it (VideoSpaceStandIn).
     var videoAway: NSView? {
@@ -313,10 +351,11 @@ final class PaneCardView: NSView {
             oldValue?.removeFromSuperview()
             if let videoAway { addSubview(videoAway, positioned: .above, relativeTo: webArea) }
             elsewhereView.isHidden = !showsElsewhere && videoAway == nil
+            refreshElsewhereLook()
             needsLayout = true
         }
     }
-    /// Over the blurred snapshot while another window has the page (ElsewhereStandIn): it says where the page is.
+    /// Over the dimmed snapshot while another window has the page (ElsewhereStandIn): it says where the page is.
     var elsewhereCard: NSView? {
         didSet {
             guard elsewhereCard !== oldValue else { return }
@@ -407,6 +446,7 @@ final class PaneCardView: NSView {
         elsewhereCard = nil
         showsElsewhere = false
         elsewhereSnapshot = nil
+        elsewhereViewport = nil
         needsLayout = true
     }
 
@@ -474,9 +514,14 @@ final class PaneCardView: NSView {
         let bar = developerBar ?? toolbarColor.map { NSColor(Color(hex: $0)) } ?? .white
         // A page of Cra's own over the backdrop (an Easel) takes its veil under the toolbar too, as Arc's does.
         let veiled = pageColor == "clear" ? NSColor(white: 0, alpha: 0.5) : bar
-        toolbarBackground.layer?.backgroundColor = (hasPage ? veiled : NSColor.clear).cgColor
-        // "clear": a page of Cra's own that lets the window's backdrop through (an Easel, as in Arc).
-        let page = pageColor == "clear" ? NSColor.clear : pageColor.map { NSColor(Color(hex: $0)) } ?? CraBrowser.pageCanvasColor
+        // A page another window has: its bar dims with the snapshot over the window's backdrop, as Arc's does (#2290).
+        let dimmed = elsewhereShowsBackdrop ? veiled.withAlphaComponent(veiled.alphaComponent * CGFloat(elsewhereLook.snapshotOpacity)) : veiled
+        toolbarBackground.layer?.backgroundColor = (hasPage ? dimmed : NSColor.clear).cgColor
+        toolbarHost.alphaValue = elsewhereShowsBackdrop ? CGFloat(elsewhereLook.snapshotOpacity) : 1
+        // "clear": a page of Cra's own that lets the window's backdrop through (an Easel, as in Arc), or the dimmed
+        // snapshot of a page another window has.
+        let page = pageColor == "clear" || elsewhereShowsBackdrop ? NSColor.clear
+            : pageColor.map { NSColor(Color(hex: $0)) } ?? CraBrowser.pageCanvasColor
         pageBackground.layer?.backgroundColor = (hasPage ? page : NSColor.clear).cgColor
         pageSides.layer?.backgroundColor = pageBackground.layer?.backgroundColor
         refreshHairline()
@@ -599,6 +644,10 @@ final class PaneCardView: NSView {
 
     /// The snapshot (the tab switcher's thumbnail of the top of the page), blurred hard enough
     /// that its low resolution doesn't show, cropped back to its own size so the edges stay opaque.
+    private static func sharp(_ image: NSImage) -> CGImage? {
+        image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+    }
+
     private static func blurred(_ image: NSImage) -> CGImage? {
         guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
         let input = CIImage(cgImage: cg)

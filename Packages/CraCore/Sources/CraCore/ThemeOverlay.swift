@@ -9,11 +9,11 @@ public enum ThemeOverlay: String, Codable, Sendable, CaseIterable {
     case sand
     /// A diagonal twill weave.
     case denim
-    /// Soft blotches, in Arc's files but not on its dial.
+    /// Soft blotches: Arc's fourth on its dial, after denim (giladgd's Arc 1.178.2 recording, #2206).
     case tweed
 
-    /// What the dial's centre offers, in its order.
-    public static let dial: [ThemeOverlay] = [.grain, .sand, .denim]
+    /// What the dial's centre offers, in its order. Cra 1.0.3 and before left tweed off (#2206).
+    public static let dial: [ThemeOverlay] = [.grain, .sand, .denim, .tweed]
 
     /// The one a click on the dial's centre goes to.
     public var next: ThemeOverlay {

@@ -4,7 +4,7 @@ import Testing
 
 /// "Keep Cra in the menu bar" (GitHub #231): ⌘Q stays in the menu bar; everything else quits.
 struct MenuBarModeTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/231")) func onlyCrasOwnQuitStaysInTheMenuBar() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/231")) func onlyCrasOwnQuitStaysInTheMenuBar() {
         #expect(MenuBarMode.outcome(enabled: true, source: .appMenu) == .stayInMenuBar)
         for source: MenuBarMode.QuitSource in [.menuBarItem, .appleEvent, .relaunch] {
             #expect(MenuBarMode.outcome(enabled: true, source: source) == .quit)
@@ -12,7 +12,7 @@ struct MenuBarModeTests {
     }
 
     /// Off (the default), ⌘Q quits as in Arc.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/231")) func offEveryQuitQuits() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/231")) func offEveryQuitQuits() {
         for source: MenuBarMode.QuitSource in [.appMenu, .menuBarItem, .appleEvent, .relaunch] {
             #expect(MenuBarMode.outcome(enabled: false, source: source) == .quit)
         }
@@ -21,7 +21,7 @@ struct MenuBarModeTests {
         #expect(old.keepInMenuBar == false)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/231")) func theDockIconGoesOnlyWhileNothingIsOpen() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/231")) func theDockIconGoesOnlyWhileNothingIsOpen() {
         #expect(MenuBarMode.showsInDock(inMenuBar: false, windowsOpen: false))
         #expect(MenuBarMode.showsInDock(inMenuBar: false, windowsOpen: true))
         #expect(MenuBarMode.showsInDock(inMenuBar: true, windowsOpen: true))
@@ -29,7 +29,7 @@ struct MenuBarModeTests {
     }
 
     /// The windows a relaunch would bring back are put away; incognito ones close like on a quit.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/231")) func incognitoWindowsCloseTheRestArePutAway() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/231")) func incognitoWindowsCloseTheRestArePutAway() {
         let normal = UUID(), blank = UUID(), incognito = UUID(), second = UUID()
         let windows: [MenuBarMode.Window] = [.init(id: normal, kind: .normal), .init(id: incognito, kind: .incognito),
                                              .init(id: blank, kind: .blank), .init(id: second, kind: .normal)]
@@ -39,7 +39,7 @@ struct MenuBarModeTests {
     }
 
     /// "Restore windows from previous session" off: one window comes back, as after a relaunch.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/231")) func withoutRestoringWindowsOnlyTheOneInUseIsKept() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/231")) func withoutRestoringWindowsOnlyTheOneInUseIsKept() {
         let normal = UUID(), blank = UUID(), incognito = UUID(), second = UUID()
         let windows: [MenuBarMode.Window] = [.init(id: normal, kind: .normal), .init(id: incognito, kind: .incognito),
                                              .init(id: blank, kind: .blank), .init(id: second, kind: .normal)]

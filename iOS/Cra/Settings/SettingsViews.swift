@@ -389,7 +389,7 @@ struct AppSettingsList: View {
             }
             Section {
                 ActionRow(label: SettingLabel(title: "Contact the Team", symbol: "envelope.fill", color: .gray), chevron: false) {
-                    UIApplication.shared.open(URL(string: "https://github.com/VictorKildahl/cra/issues")!)
+                    UIApplication.shared.open(URL(string: "https://github.com/crabrowser/cra/issues")!)
                 }
                 .accessibilityIdentifier("setting-contact")
                 ActionRow(label: SettingLabel(title: "Show Onboarding", symbol: "hand.wave.fill", color: .gray), chevron: false) { model.showOnboarding() }
@@ -601,7 +601,7 @@ struct LicensesView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                Text("Cra is open source under the MIT License, © 2026 Victor Kildahl. Its code is at github.com/VictorKildahl/cra.")
+                Text("Cra is open source under the MIT License, © 2026 Victor Kildahl. Its code is at github.com/crabrowser/cra.")
                 Text(Self.text("NOTICE", "txt")).font(.system(.footnote, design: .monospaced)).foregroundStyle(.secondary)
                     .accessibilityIdentifier("licenses-notice")
                 Text("Ionicons").font(.headline)

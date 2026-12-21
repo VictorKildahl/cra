@@ -3,7 +3,7 @@ import Testing
 
 struct OpenTabInLittleWindowTests {
     /// The open tab's page opens in a Little Window from a shortcut people set themselves (#2161).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2161"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2161"))
     func opensTheOpenTabsPage() {
         #expect(OpenTabInLittleWindow.opens(tabHasPage: true, littleWindowInFront: false))
         #expect(!OpenTabInLittleWindow.opens(tabHasPage: false, littleWindowInFront: false), "nothing to open")

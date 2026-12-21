@@ -21,7 +21,7 @@ struct LinkPreviewFadeTests {
         return t == to && abs(d - over) < 1e-9
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1811"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1811"))
     func aLinkShowsAfter80msAndFadesInOver120() {
         var f = LinkPreviewFade()
         #expect(f.show(at: 0) == .wait(0.08))
@@ -34,7 +34,7 @@ struct LinkPreviewFadeTests {
         #expect(f.opacity(at: 1) == 1)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1811"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1811"))
     func aSweepAcrossLinksShowsNothingUntilThePointerStops() {
         var f = LinkPreviewFade()
         // Each link before the 80 ms are up starts the wait again; the gaps between them drop it.
@@ -49,7 +49,7 @@ struct LinkPreviewFadeTests {
         #expect(f.waitEnded(at: 0.34) == .fade(to: 1, over: 0.12))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1811"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1811"))
     func offTheLinksItWaits250msThenFadesOutOver200() {
         var f = LinkPreviewFade()
         _ = settle(&f, f.show(at: 0), at: 0)
@@ -61,7 +61,7 @@ struct LinkPreviewFadeTests {
         #expect(f.state == .hidden)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1811"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1811"))
     func aLinkWithin250msKeepsItUp() {
         var f = LinkPreviewFade()
         _ = settle(&f, f.show(at: 0), at: 0)
@@ -71,7 +71,7 @@ struct LinkPreviewFadeTests {
         #expect(f.opacity(at: 1.1) == 1)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1811"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1811"))
     func aLinkDuringTheFadeOutTurnsItBackFromWhereItIs() {
         var f = LinkPreviewFade()
         _ = settle(&f, f.show(at: 0), at: 0)
@@ -84,7 +84,7 @@ struct LinkPreviewFadeTests {
         #expect(f.state == .shown)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1811"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1811"))
     func offTheLinksDuringTheFadeInTurnsItBack() {
         var f = LinkPreviewFade()
         _ = f.show(at: 0)
@@ -95,7 +95,7 @@ struct LinkPreviewFadeTests {
         #expect(!f.isOnScreen)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1811"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1811"))
     func endsThatComeLateChangeNothing() {
         var f = LinkPreviewFade()
         #expect(f.waitEnded(at: 0) == .nothing)

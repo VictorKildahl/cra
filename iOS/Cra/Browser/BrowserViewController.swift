@@ -529,7 +529,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         ContentBlocker.shared.prepare()
         BlockLists.shared.set(addresses: settings.value.customBlocklists)
         DownloadManager.shared.load(from: LaunchOptions.dataDirectory)
-        DownloadManager.shared.onFinish = { [weak self] item in self?.downloadFinished(item) }
+        DownloadManager.shared.onFinish = { [weak self] item, webView in self?.downloadFinished(item, from: webView) }
         store.archiveStale(after: settings.value.archiveAfter)
         if let tab = store.selected { show(tab) }
         refreshTabStack()
@@ -2433,8 +2433,18 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         topPresenter.present(sheet, animated: true)
     }
 
-    /// A finished download says so in a capsule above the bar; a tap opens the file.
-    func downloadFinished(_ item: MobileDownloads.Item) {
+    /// A Wallet pass from the tab on screen goes straight to the Add Pass sheet, as in Safari (#2245). Any other finished
+    /// download, or a pass that can't be added, says so in a capsule above the bar; a tap opens the file.
+    func downloadFinished(_ item: MobileDownloads.Item, from webView: WKWebView?) {
+        // The page itself is on screen: the app in front, and no tab switcher, search, page menu, reader, summary or
+        // sheet over it (an Add Pass sheet for another pass, or a sheet on its way in or out, included).
+        let onScreen = UIApplication.shared.applicationState == .active && webView != nil && webView === shownPage?.webView
+            && switcher == nil && !isSearching && presentedViewController == nil && menuHost == nil && summaryHost == nil
+            && readerView == nil && voiceOverlay == nil
+        if MobileDownloads.arrival(forName: item.name, bytes: item.bytes, onScreen: onScreen) == .offerToWallet,
+           let add = DownloadManager.shared.walletSheet(for: item) {
+            return present(add, animated: true)
+        }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         announce("Downloaded \(item.name)", symbol: "arrow.down.circle.fill", id: "download-toast") { [weak self] in
             guard let self else { return }

@@ -1,0 +1,2 @@
+#2245  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aWalletPassFromThePageOnScreenGoesStraightToWallet  feaed5598597
+#2245  iOS/CraUITests/BrowserTests.swift::testAWalletPassIsKnownByItsTypeAndAnUnsignedOneIsStillKept  0ee56356f2b6

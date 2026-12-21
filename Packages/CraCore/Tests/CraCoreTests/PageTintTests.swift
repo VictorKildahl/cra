@@ -134,7 +134,7 @@ struct PageTintTests {
 
     /// The reporter's steps: two Spaces on the same dark theme, a white page in front in each. Both Spaces take their
     /// page's colour, the one behind from what Cra remembered, so the swipe stays white instead of darkening.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1850")) func everyPagedSpaceTakesItsFrontPagesColour() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1850")) func everyPagedSpaceTakesItsFrontPagesColour() {
         let earth = UUID(), moon = UUID(), blank = UUID()
         let fronts: [UUID: (reported: String?, remembered: String?)] = [
             earth: (reported: "#FFFFFF", remembered: nil),

@@ -11,7 +11,7 @@ struct TabRowTrailingTests {
     /// On hover, the name runs to 15 pt before the close button (13 pt from the label's widened box),
     /// as in Arc; it stopped 26 pt short, about two characters before Arc's (#243). The button stays
     /// 6 pt from the row's end.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/243"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/243"))
     func hoveredNameRunsToTheCloseButton() {
         let l = TabRowTrailing.layout(rowWidth: Self.width, textX: Self.textX, controls: [Self.close])
         #expect(l.controlX == [Self.width - 6 - 24])
@@ -20,7 +20,7 @@ struct TabRowTrailingTests {
 
     /// At rest, with nothing at the row's end, the name keeps its 21 pt tail (#243: Arc's rows match
     /// there).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/243"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/243"))
     func restingTailIsUnchanged() {
         let l = TabRowTrailing.layout(rowWidth: Self.width, textX: Self.textX, controls: [])
         #expect(Self.textX + l.textWidth == Self.width - 21)

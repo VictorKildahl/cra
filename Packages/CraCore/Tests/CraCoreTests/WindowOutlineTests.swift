@@ -7,14 +7,14 @@ import Testing
 struct WindowOutlineTests {
     private let window = CGRect(x: 100, y: 200, width: 1400, height: 900)
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1693"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1693"))
     func anAttachedShadowWindowGrowsTheOutline() {
         let outline = WindowOutline(window: window, attached: [DrawnShadowLook.active.frame(around: window)])
         #expect(!outline.hugs)
         #expect(outline.left == 56 && outline.right == 56 && outline.top == 38 && outline.bottom == 74)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1693"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1693"))
     func windowsAttachedInsideLeaveTheOutlineOnTheWindow() {
         // The page's own windows sit inside; one with no size yet, anywhere, adds nothing.
         #expect(WindowOutline(window: window, attached: []).hugs)
@@ -25,14 +25,14 @@ struct WindowOutlineTests {
 /// #1693 on macOS 26: the drawn shadow's window is kept under the browser window by Cra instead of attached to it, so
 /// Mission Control's outline is the window's own.
 struct DrawnShadowPlacementTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1693"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1693"))
     func theShadowGoesUnderAWindowShownOnTheSpaceInFront() {
         #expect(DrawnShadowPlacement.of(windowShown: true, minimized: false, windowOnSpaceInFront: true, shadowOnSpaceInFront: true) == .under)
         // Ordered in on the Space in front, as the window comes back to it.
         #expect(DrawnShadowPlacement.of(windowShown: true, minimized: false, windowOnSpaceInFront: true, shadowOnSpaceInFront: false) == .under)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1693"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1693"))
     func noShadowIsLeftWithoutItsWindow() {
         // Closed, put away, ordered out, or in the Dock: an attached window went with it; this one has to be taken out.
         #expect(DrawnShadowPlacement.of(windowShown: false, minimized: false, windowOnSpaceInFront: true, shadowOnSpaceInFront: true) == .out)
@@ -41,13 +41,13 @@ struct DrawnShadowPlacementTests {
         #expect(DrawnShadowPlacement.of(windowShown: true, minimized: false, windowOnSpaceInFront: false, shadowOnSpaceInFront: true) == .out)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1693"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1693"))
     func aShadowOnAnotherSpaceWithItsWindowStays() {
         // Swiped to another Space: both slid away together and slide back together.
         #expect(DrawnShadowPlacement.of(windowShown: true, minimized: false, windowOnSpaceInFront: false, shadowOnSpaceInFront: false) == .stays)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1693"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1693"))
     func onlyADragAttachesTheShadow() {
         #expect(DrawnShadowPlacement.attachedWhileDragging(true))
         #expect(!DrawnShadowPlacement.attachedWhileDragging(false))

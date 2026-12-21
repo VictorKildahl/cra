@@ -163,7 +163,9 @@ enum ShinyToastTests {
         window.close()
     }
 
-    /// Two fingers up on "Copied Current URL" send it away; fingers down, and a toast that waits for its ✕, leave it up.
+    // promise: #1966
+    /// Two fingers up on "Copied Current URL" send it away, fingers down leave it up; a toast that waits for its ✕ goes
+    /// as the ✕ sends it, its onClose run once (#1966: any toast swipes away, as Arc's).
     @MainActor
     private static func twoFingersUpSendATimedToastAway() {
         let window = offscreenWindow(width: 1280)
@@ -184,10 +186,27 @@ enum ShinyToastTests {
         swipe(toast, up: true)
         expect(!toast.isShown, "two fingers up send it away")
         let stays = ShinyToast()
-        stays.show("Slow to respond", action: .init(title: "Stop Loading", run: {}), page: page(window), in: window, colors: colors, onClose: {})
+        var closed = 0
+        stays.show("Slow to respond", action: .init(title: "Stop Loading", run: {}), page: page(window), in: window, colors: colors,
+                   onClose: { closed += 1 })
         swipe(stays, up: true)
-        expect(stays.isShown, "a toast that stays until its ✕ stays")
-        stays.dismiss()
+        expect(!stays.isShown, "a toast that waits for its ✕ goes on a swipe too")
+        expect(closed == 1, "and is told it closed, once (\(closed))")
+        // A plain toast at the top right ("Page Saved", no button) takes the pointer too, so it swipes away (#1966).
+        let plain = ShinyToast()
+        plain.show("Page Saved", page: page(window), in: window, colors: colors)
+        expect(window.childWindows?.last?.ignoresMouseEvents == false, "a plain toast at the top right takes the pointer")
+        swipe(plain, up: true)
+        expect(!plain.isShown, "and two fingers up send it away")
+        // Toward its edge (right) it goes too; toward the page (left) it stays.
+        let edge = ShinyToast()
+        edge.show("Page Saved", page: page(window), in: window, colors: colors)
+        edge.debugSwipe("left", points: 60)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        expect(edge.isShown, "two fingers toward the page leave it up")
+        edge.debugSwipe("right", points: 40)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        expect(!edge.isShown, "two fingers toward its edge send it away")
         window.close()
     }
 

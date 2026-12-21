@@ -2,13 +2,13 @@ import Testing
 @testable import CraCore
 
 @Suite struct WebKitPageMenuTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2209"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2209"))
     func pageMenuIsArcs() {
         let titles = WebKitPageMenu.groups.map { $0.map(\.title) }
         #expect(titles == [["Back", "Forward", "Reload"], ["Save As…", "Print…"], ["View Page Source", "Inspect"]])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2209"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2209"))
     func onlyThePagesOwnMenuChanges() {
         #expect(WebKitPageMenu.isPageMenu(identifiers: ["WKMenuItemIdentifierReload", ""]))
         #expect(WebKitPageMenu.isPageMenu(identifiers: ["WKMenuItemIdentifierGoBack", "WKMenuItemIdentifierReload"]))
@@ -21,7 +21,7 @@ import Testing
         #expect(!WebKitPageMenu.isPageMenu(identifiers: ["", ""]))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2209"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2209"))
     func backAndForwardGreyWithNowhereToGo() {
         #expect(!WebKitPageMenu.isEnabled(.back, canGoBack: false, canGoForward: true))
         #expect(WebKitPageMenu.isEnabled(.back, canGoBack: true, canGoForward: false))

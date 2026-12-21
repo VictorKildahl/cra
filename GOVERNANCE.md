@@ -13,7 +13,7 @@ only one who can change a behaviour that has already shipped (see
 
 - **Arc parity by default.** Where Arc had a feature, Cra matches it. Changing that needs an
   issue that makes the case ([CONTRIBUTING.md](CONTRIBUTING.md)).
-- **New ideas** go to [Discussions](https://github.com/VictorKildahl/cra/discussions/categories/ideas),
+- **New ideas** go to [Discussions](https://github.com/crabrowser/cra/discussions/categories/ideas),
   where the community upvotes them. An idea is planned, declined, or closed when it's still
   under 5 upvotes after 60 days.
 - **Pull requests** are reviewed against [docs/reviewing.md](docs/reviewing.md): Arc parity,

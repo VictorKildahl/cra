@@ -9,7 +9,7 @@ struct DeveloperAddressEditTests {
 
     /// Arc (giladgd's captures on #942): the click that focuses the developer bar's address lists nothing; the first
     /// change to the text opens the suggestions.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1736"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1736"))
     func suggestionsOpenWithTheFirstEdit() {
         #expect(!DeveloperAddressEdit.opensSuggestions(text: Self.url, startedWith: Self.url))
         #expect(DeveloperAddressEdit.opensSuggestions(text: Self.url + "a", startedWith: Self.url))
@@ -17,7 +17,7 @@ struct DeveloperAddressEditTests {
     }
 
     /// Arc keeps an edit on the bar when the keys go to the page without Return; Escape and Return leave nothing.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1736"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1736"))
     func aBlurKeepsTheEditReturnAndEscapeDoNot() {
         let typed = Self.url + "aaaa"
         let kept = DeveloperAddressEdit.draft(after: .blur, text: typed, tabID: Self.tab, url: Self.url, shownURL: Self.url)
@@ -34,7 +34,7 @@ struct DeveloperAddressEditTests {
     }
 
     /// Arc: switching to another tab and back shows the address again; so does the tab loading somewhere else.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1736"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1736"))
     func aTabSwitchOrALoadDropsTheEdit() {
         let draft = DeveloperAddressEdit.Draft(tabID: Self.tab, url: Self.url, text: Self.url + "aaaa")
         #expect(DeveloperAddressEdit.kept(draft, tabID: Self.tab, url: Self.url) == draft)

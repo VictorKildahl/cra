@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Post a Cra release to the Discord server's #announcements, as the Cra bot.
+"""Post a Cra release to the Discord server's #announcements (📢・news), as the Cra bot, and the same post
+to its platform's channel: a Mac release to 💻・macos, an iPhone one to 📱・ios.
 
     scripts/discord-release.py 0.1.65              wait for the release notes page, then post
     scripts/discord-release.py v0.1.65 --dry-run   print what it would post, post nothing
@@ -21,7 +22,12 @@ page answers (every minute, three hours at most, then it links the release notes
 Discord would keep the 404's card. Nothing is posted twice: a "Cra <version> is out" already in
 the channel's last 50 messages ends it. Pre-releases and tags other than v<version> post nothing.
 
-Environment: DISCORD_BOT_TOKEN; DISCORD_ANNOUNCE_CHANNEL_ID (default #announcements); GH_TOKEN for `gh api`.
+#announcements is the record of what was announced: the platform channel (Victor, 21 Dec 2026) gets
+the post right after it, and only then. Those are chat channels, where a post is soon more than 50
+messages back, so asking them would announce the same version again.
+
+Environment: DISCORD_BOT_TOKEN; DISCORD_ANNOUNCE_CHANNEL_ID (default #announcements); DISCORD_MACOS_CHANNEL_ID
+and DISCORD_IOS_CHANNEL_ID (default 💻・macos and 📱・ios); GH_TOKEN for `gh api`.
 """
 import json
 import os
@@ -32,11 +38,13 @@ import time
 import urllib.error
 import urllib.request
 
-REPO = "VictorKildahl/cra"
+REPO = "crabrowser/cra"
 API = "https://discord.com/api/v10"
 NOTES_INDEX = "https://crabrowser.app/release-notes"
-ANNOUNCEMENTS = "1574814965100060774"  # the Cra server's #announcements
-USER_AGENT = "DiscordBot (https://github.com/VictorKildahl/cra, 1.0)"
+ANNOUNCEMENTS = "1574814965100060774"  # the Cra server's #announcements (📢・news)
+MACOS = "1583639823434911806"  # 💻・macos
+IOS = "1583639854816825417"  # 📱・ios
+USER_AGENT = "DiscordBot (https://github.com/crabrowser/cra, 1.0)"
 WAIT_SECONDS = 3 * 60 * 60
 POLL_SECONDS = 60
 UPDATE_LINE = "Cra updates by itself, or Cra ▸ Check for Updates…"
@@ -157,12 +165,15 @@ def already_posted(version, channel, auth):
     return any(needle in text for text in recent_posts(channel, auth))
 
 
-def post(payload, channel, auth):
+def post(payload, channel, auth, publish=True):
     """Posts, then publishes the post so servers that follow #announcements (an announcement
-    channel since 5 Dec 2026) get it too. A failed publish leaves the post in place and says so."""
+    channel since 5 Dec 2026) get it too. A failed publish leaves the post in place and says so.
+    A platform channel isn't an announcement channel: publish=False."""
     status, message = request("POST", f"{API}/channels/{channel}/messages", payload, auth)
     if status not in (200, 201):
         sys.exit(f"discord-release: Discord refused the post ({status})")
+    if not publish:
+        return
     message_id = (message or {}).get("id")
     if not message_id:
         print("discord-release: posted, but Discord sent no message id to publish", flush=True)
@@ -178,6 +189,22 @@ def discord():
     if not token:
         sys.exit("discord-release: DISCORD_BOT_TOKEN is needed")
     return os.environ.get("DISCORD_ANNOUNCE_CHANNEL_ID") or ANNOUNCEMENTS, {"Authorization": f"Bot {token}"}
+
+
+def platform_channel(ios):
+    """The platform's own channel: 📱・ios for an iPhone release, 💻・macos for a Mac one."""
+    if ios:
+        return os.environ.get("DISCORD_IOS_CHANNEL_ID") or IOS
+    return os.environ.get("DISCORD_MACOS_CHANNEL_ID") or MACOS
+
+
+def announce(payload, channel, auth, ios):
+    """#announcements first (the record of what was announced), then the platform's channel. A refused platform post
+    leaves the announcement in place and fails the run, so the workflow shows it."""
+    post(payload, channel, auth)
+    platform = platform_channel(ios)
+    if platform != channel:
+        post(payload, platform, auth, publish=False)
 
 
 def version_key(version):
@@ -211,7 +238,7 @@ def run_ios(dry):
     if announced and max(announced) >= version_key(app["version"]):
         print(f"discord-release: Cra for iPhone {app['version']} is already announced")
         return None
-    post(payload, channel, auth)
+    announce(payload, channel, auth, ios=True)
     print(f"discord-release: announced Cra for iPhone {app['version']}")
     return payload
 
@@ -250,7 +277,7 @@ def run(argv, sleep=time.sleep, clock=time.monotonic):
         print(f"discord-release: Cra {version} is already announced")
         return None
     payload = message(version, parts, notes_url)
-    post(payload, channel, auth)
+    announce(payload, channel, auth, ios=False)
     print(f"discord-release: announced Cra {version}")
     return payload
 

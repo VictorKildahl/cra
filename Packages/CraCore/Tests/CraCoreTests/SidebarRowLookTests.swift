@@ -4,14 +4,14 @@ import Testing
 /// The sidebar's rows and toggle where Arc 1.178.2 draws them (#2206), from window captures of Arc and Cra at 2x and
 /// @giladgd's pixel-aligned pair at 1x.
 struct SidebarRowLookTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2206"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2206"))
     func namesStartWhereArcsDo() {
         // Arc's tab names start 10.5 pt after the favicon (Cra's were 1 pt further), "New Tab" 1 pt later than Cra's.
         #expect(SidebarRowLook.tabTitleGap == 10)
         #expect(SidebarRowLook.newTabTitleGap == 10)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2206"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2206"))
     func aPageWithNoIconShowsArcsSquare() {
         #expect(SidebarRowLook.BlankFavicon.side == 14)
         #expect(SidebarRowLook.BlankFavicon.corner == 3)
@@ -20,7 +20,7 @@ struct SidebarRowLookTests {
         #expect(SidebarRowLook.BlankFavicon.inkOpacity(dark: false) < SidebarRowLook.BlankFavicon.inkOpacity(dark: true))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2206"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2206"))
     func theToggleSitsWhereArcsDoes() {
         // A 32 pt box with an 18 pt glyph: the glyph at 84–102, Arc's, centre 93.
         #expect(SidebarHeaderLayout.toggleAfterLights + (32 - 18) / 2 == 84)
@@ -28,7 +28,7 @@ struct SidebarRowLookTests {
         #expect(SidebarHeaderLayout.toggleX(width: 328, afterLights: SidebarHeaderLayout.toggleAfterLights) == 77)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2206"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2206"))
     func namesSitWhereArcsDoOnA1xScreen() {
         // A 17 pt name in a 40 pt row starts 11.5 pt down; on a 1x screen it goes a pixel up, as Arc's does.
         #expect(SidebarRowLook.titleTop(11.5, scale: 1) == 10.5)

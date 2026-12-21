@@ -59,7 +59,7 @@ public enum HelpMenuLinks {
     public static let all: [Link] = [
         Link(title: "Cra Help", url: SiteLinks.tagged("https://crabrowser.app/help", from: .helpMenu)),
         Link(title: "Release Notes", url: nil),
-        Link(title: "Report an Issue…", url: "https://github.com/VictorKildahl/cra/issues"),
+        Link(title: "Report an Issue…", url: "https://github.com/crabrowser/cra/issues"),
         Link(title: "Join the Cra Discord…", url: discord),
         Link(title: "Star Cra on GitHub", url: SiteLinks.tagged(UpdatedCardRow.starLink, from: .helpMenu)),
         Link(title: "Support Cra…", url: SiteLinks.tagged("https://crabrowser.app/support", from: .helpMenu)),

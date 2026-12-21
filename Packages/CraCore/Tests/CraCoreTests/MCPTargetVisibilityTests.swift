@@ -26,14 +26,14 @@ import CraCore
         return context.objectForKeyedSubscript("check").call(withArguments: [chain]).toBool()
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1717"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1717"))
     func aFieldThatShowsInsideAHiddenBlockIsVisible() {
         // Gmail's compose window: a block at visibility: hidden, its fields at visibility: visible. Visibility is
         // inherited and a descendant can turn it back on, so the field shows and takes input.
         #expect(visible([("visible", 1), ("hidden", 1), ("visible", 1)]))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1717"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1717"))
     func aHiddenFieldOrATransparentBlockStillHides() {
         #expect(!visible([("hidden", 1), ("visible", 1)]))
         #expect(!visible([("collapse", 1)]))

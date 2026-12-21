@@ -280,6 +280,7 @@ enum BrowserManagerLifecycleTests {
 
     @MainActor
     static func main() async {
+        reuseExistingTabsCase()
         commandPeriodFromPageCase()
         mainDocumentLoadingCase()
         fullscreenVideoOwnSpaceCase()
@@ -1085,6 +1086,19 @@ enum BrowserManagerLifecycleTests {
         expect(ra.snapshot != nil && (ra.snapshot?.size.width ?? 0) <= thumb.width * 2 + 1
                && (ra.snapshot?.size.height ?? 0) <= thumb.height * 2 + 1,
                "large viewport screenshot decodes down to thumbnail dimensions")
+        // #2290: a window showing the page while another window has it draws its whole viewport, sharp, at full size.
+        var viewport: NSImage?
+        await withCheckedContinuation { continuation in
+            BrowserManager.captureViewport(of: ra) { viewport = $0; continuation.resume() }
+            ra.browser.reply(to: "Page.captureScreenshot", with: "{\"data\":\"\(encoded)\"}")
+        }
+        expect(viewport?.size == NSSize(width: 2560, height: 1600), "the viewport capture keeps the page's full size")
+        var broken: NSImage? = NSImage()
+        await withCheckedContinuation { continuation in
+            BrowserManager.captureViewport(of: ra) { broken = $0; continuation.resume() }
+            ra.browser.reply(to: "Page.captureScreenshot", with: "{\"data\":\"bm90IGFuIGltYWdl\"}")
+        }
+        expect(broken == nil, "a reply that isn't an image gives no viewport")
 
         // Switching away and back within the freshness window does not schedule a redundant snapshot.
         manager.show(b, focus: false)
@@ -1412,6 +1426,87 @@ enum BrowserManagerLifecycleTests {
                "a pop-up no rule stops opens as before")
         expect(store.items.values.contains { $0.tab?.url == "https://streams.example/next" }, "in a tab of its own")
         manager.closeAll()
+    }
+
+    // promise: #2179
+    @MainActor
+    private static func reuseExistingTabsCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let observer = Observer()
+        manager.delegate = observer
+        defer { manager.closeAll() }
+        let source = store.createTab(url: "https://example.test/source").id
+        let existing = store.createTab(url: "https://example.test/reuse").id
+        manager.show(existing, focus: false)
+        let page = manager.runtime(for: existing)!.browser
+        manager.show(source, focus: false)
+        let opener = manager.runtime(for: source)!.browser
+        store.settings.reuseExistingTabs = true
+        let count = store.items.count
+
+        manager.browser(opener, requestsNewTabWithURL: "https://example.test/reuse", inBackground: true)
+        expect(store.items.count == count && store.selectedTabID(window: nil) == existing && manager.visibleTabID == existing,
+               "a background new-tab link selects the existing tab without making a duplicate")
+        expect(manager.runtime(for: existing)?.browser === page && observer.backgroundTabs.isEmpty,
+               "reuse keeps the live page and does not announce a new background tab")
+        expect(manager.runtime(for: existing)?.liveOpener(in: store, runtime: manager.runtime(for:)) == nil,
+               "reuse does not change the existing tab's opener")
+
+        manager.show(source, focus: false)
+        let host = manager.browser(opener, popupHostForURL: "https://example.test/reuse", inBackground: false)
+        expect(host == nil && store.items.count == count && manager.visibleTabID == existing
+               && manager.runtime(for: existing)?.browser === page,
+               "a target=_blank page is discarded instead of replacing the existing tab's page")
+
+        manager.show(source, focus: false)
+        expect(manager.browser(opener, popupHostForURL: "https://example.test/reuse", inBackground: true) == nil
+               && store.items.count == count && manager.visibleTabID == existing,
+               "a command-click also switches tabs and discards Chromium's duplicate page")
+
+        manager.openLinkTab("https://example.test/reuse", from: existing, inBackground: true)
+        expect(store.items.count == count && manager.runtime(for: existing)?.browser === page,
+               "a link to its own page reuses the opener without replacing its runtime")
+
+        manager.openLinkTab("https://example.test/reuse?other=1", from: source, inBackground: true)
+        expect(store.items.count == count + 1, "a different query still opens a new tab")
+        store.settings.reuseExistingTabs = false
+        manager.openLinkTab("https://example.test/reuse", from: source, inBackground: true)
+        expect(store.items.count == count + 2, "with the setting off duplicate links keep opening new tabs")
+
+        // A popup accepted as a Peek keeps its own host instead of selecting the matching tab.
+        store.settings.reuseExistingTabs = true
+        manager.show(source, focus: false)
+        observer.peekPopupHost = opener
+        let peekHost = manager.browser(opener, popupHostForURL: "https://example.test/reuse", inBackground: false)
+        expect(peekHost === opener && manager.visibleTabID == source && store.items.count == count + 2,
+               "Peek takes priority over reusing another tab with the same address")
+        observer.peekPopupHost = nil
+
+        // Both page-opening paths search the routed Space before creating a tab.
+        let destination = UUID()
+        store.spaces.insert(destination)
+        store.spaceProfiles[destination] = "/tmp/reuse-profile"
+        store.settings.linkRoutes = [LinkRoute(match: .contains, text: "routed.test", destination: .space(destination))]
+        let routed = store.createTab(url: "https://routed.test/page", in: destination).id
+        manager.show(routed, focus: false)
+        let routedPage = manager.runtime(for: routed)!.browser
+        manager.show(source, focus: false)
+        let routedCount = store.items.count
+        manager.openLinkTab("https://routed.test/page", from: source, inBackground: true)
+        expect(store.items.count == routedCount && manager.visibleTabID == routed
+               && manager.runtime(for: routed)?.browser === routedPage,
+               "a routed link reuses the destination Space's live tab across profiles")
+        manager.show(source, focus: false)
+        expect(manager.browser(opener, popupHostForURL: "https://routed.test/page", inBackground: true) == nil
+               && store.items.count == routedCount && manager.visibleTabID == routed,
+               "a routed Chromium popup reuses the destination without adopting a source-profile page")
+
+        // A private page must still create its own tab instead of selecting a normal one.
+        let privateSource = store.createTab(url: "https://example.test/private").id
+        store.incognitoItems.insert(privateSource)
+        manager.openLinkTab("https://example.test/reuse", from: privateSource, inBackground: true)
+        expect(store.items.count == routedCount + 2, "an incognito source bypasses normal tab reuse")
     }
 
     // promise: #532
@@ -6342,12 +6437,13 @@ private final class Observer: BrowserManagerDelegate {
         peekLinks.append((url, tabID))
         return true
     }
-    /// The pop-ups asked about for a Peek (#1371), in order; none peeks here, so each still becomes a tab.
+    /// The pop-ups asked about for a Peek (#1371), in order; by default each still becomes a tab.
     var peekPopups: [(url: String, tab: UUID, reopened: Bool)] = []
+    var peekPopupHost: CraBrowser?
     func browserManagerPeekPopupHost(url: String, fromTab tabID: UUID, pageURL: String, reopenedFromBlocked: Bool,
                                      opener: CraBrowser) -> CraBrowser? {
         peekPopups.append((url, tabID, reopenedFromBlocked))
-        return nil
+        return peekPopupHost
     }
     var littleWindowLinks: [(url: String, tab: UUID)] = []
     func browserManagerOpensLittleWindow(url: String, fromTab tabID: UUID) -> Bool {

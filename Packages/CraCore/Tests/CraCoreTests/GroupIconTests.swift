@@ -253,7 +253,7 @@ struct GroupIconTests {
     /// #1426: the logo a group gets on cards is only the icon it starts with. Arc's folder picked in Change Icon… shows,
     /// and stays, with the tab's logo still there to go back to; the picker keeps opening for it, so the folder can be
     /// changed again; and an emoji picked, or Remove, replaces the folder.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1426"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1426"))
     func theFolderCanBePickedInPlaceOfTheLogoAndChangedBack() {
         let s = sidebar(), all = lookup(s.items)
         var group1 = s.group1
@@ -281,7 +281,7 @@ struct GroupIconTests {
 
     /// #1426: the folder picked is saved in sidebar.json, only when picked, and loads back; a sidebar.json without it
     /// loads as a group that shows its logo.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1426"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1426"))
     func theFolderPickedIsSavedOnlyWhenPicked() throws {
         var group = SidebarItem.folder("Trip", parent: UUID())
         let plain = String(decoding: try JSONEncoder().encode(group), as: UTF8.self)
