@@ -248,6 +248,15 @@ public enum MCPSiteNotes {
     }
 
     public static func fileName(_ site: String) -> String { site.replacingOccurrences(of: ":", with: "_") + ".md" }
+
+    public static func isWrite(_ action: String) -> Bool {
+        action == "set" || action == "append" || action == "delete"
+    }
+
+    public static func crossOriginWriteRefusal(action: String, requestedSite: String?, tabURL: String?) -> String? {
+        guard isWrite(action), let requestedSite, let tabURL, let tabSite = site(tabURL), tabSite != requestedSite else { return nil }
+        return "site_notes \(action) with tabId cannot target another host (\(requestedSite) vs \(tabSite)). Omit site to write notes for this tab, or pass a tab on \(requestedSite)."
+    }
 }
 
 /// The browsing history an agent searches (history_search), newest first.

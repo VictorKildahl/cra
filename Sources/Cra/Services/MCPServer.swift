@@ -2012,7 +2012,7 @@ extension MCPServer {
     }
 
     /// page_batch says nothing itself: each of its steps does (batch()).
-    private static let quietTools: Set<String> = ["site_notes", "tab_show", "tab_move", "tab_update", "folder_create", "folder_rename", "folder_delete", "page_dialog", "page_batch", "tab_handoff"]
+    private static let quietTools: Set<String> = ["tab_show", "tab_move", "tab_update", "folder_create", "folder_rename", "folder_delete", "page_dialog", "page_batch", "tab_handoff"]
 
     private func noteActivity(agent: String, agentID: String? = nil, session: UUID, tool: String, arguments: [String: Any]) {
         guard let app else { return }
@@ -2022,7 +2022,8 @@ extension MCPServer {
         if let id, profileAccess.isLimited, !allowsTab(id, owner: session, app: app) { return }
         // Its windowless pages too, for their card (Discussion #1123): they have no row for the face.
         if let id, agentTabs[id] != nil || app.store.mcpTab(id) != nil { noteWorking(id, session: session, name: agent, agentID: agentID) }
-        guard !MCPProtocol.readTools.contains(tool), !Self.quietTools.contains(tool), tool != "page_snapshot" else { return }
+        let quietSiteNotes = tool == "site_notes" && !MCPSiteNotes.isWrite(arguments["action"] as? String ?? "")
+        guard !MCPProtocol.readTools.contains(tool), !Self.quietTools.contains(tool), !quietSiteNotes, tool != "page_snapshot" else { return }
         guard let window = id.flatMap({ tab in app.mainWindows.first { !$0.isIncognito && $0.browsers.runtime(for: tab) != nil } })
                 ?? app.mainWindows.first(where: { $0.windowID == app.store.lastNormalWindowID && !$0.isIncognito }) else { return }
         let url = id.flatMap { agentTabs[$0]?.browser.currentURL ?? app.runtime(for: $0)?.browser.currentURL ?? app.store.mcpTab($0)?.tab?.url }
@@ -2297,6 +2298,7 @@ extension MCPServer {
         var site = (arguments["site"] as? String).flatMap(MCPSiteNotes.site)
         var profile: UUID?
         var profilePath: String?
+        var tabURL: String?
         if let text = arguments["tabId"] as? String {
             guard let id = UUID(uuidString: text) else {
                 completion(MCPError.content(MCPProtocol.unknownTab, code: .tabUnavailable)); return
@@ -2309,10 +2311,12 @@ extension MCPServer {
                 touchAgentTab(id)
                 profile = app.store.profileID(path: agent.browser.profilePath)
                 profilePath = agent.browser.profilePath
+                tabURL = agent.browser.currentURL
                 if site == nil { site = MCPSiteNotes.site(agent.browser.currentURL) }
             } else {
                 profile = app.store.profileID(item: id)
-                if site == nil { site = (app.runtime(for: id)?.browser.currentURL ?? app.store.mcpTab(id)?.tab?.url).flatMap(MCPSiteNotes.site) }
+                tabURL = app.runtime(for: id)?.browser.currentURL ?? app.store.mcpTab(id)?.tab?.url
+                if site == nil { site = tabURL.flatMap(MCPSiteNotes.site) }
             }
         } else {
             let found = space(named: nil, window: app.store.lastNormalWindowID)
@@ -2323,6 +2327,9 @@ extension MCPServer {
         if action == "list" {
             let keys = limited ? ([nil] + app.store.profiles.map(\.id)).filter(profileAccess.allows).map(MCPProfileAccess.key) : nil
             completion((try? MCPCDP.content(["sites": MCPPage.allNotes(profiles: keys)])) ?? MCPProtocol.content("[]")); return
+        }
+        if let refusal = MCPSiteNotes.crossOriginWriteRefusal(action: action, requestedSite: site, tabURL: tabURL) {
+            completion(MCPError.content(refusal, code: .invalidArgument)); return
         }
         guard let site else { completion(MCPError.content("site_notes needs a site (a host like mail.google.com) or the tabId of a web page.", code: .invalidArgument)); return }
         // A clean tab holds nothing of the user's, notes included (#1362).
