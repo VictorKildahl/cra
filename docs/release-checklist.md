@@ -112,9 +112,14 @@ built release app with a test profile. Note anything that fails in the release's
   with no strip of page colour above it. macOS 26 places the panels right without the fix, so
   FloatingSidebarTests (AppKit's own constraint) and `floating-sidebar-shadow` stand in; ask the reporter.
 - **#1672 (macOS 27 only):** two Cra windows with a see-through theme over a busy wallpaper, one key: under each the
-  shadow is a soft dark fade, as under the other apps' windows, never a light box with hard edges. On 27 the window keeps
-  the system's shadow (WindowShadow.drawsShadow); the `window-shadow-macos27` scenario checks which shadow it picks with
-  the macOS 27 way forced, this is how it looks. Ask the reporter.
+  shadow is a soft dark fade, as under the other apps' windows, never a light box with hard edges. On 27.0 to 27.2 the
+  window keeps the system's shadow (WindowShadow.drawsShadow); the `window-shadow-macos27` scenario checks which shadow it
+  picks with the macOS 27 way forced, this is how it looks. Ask the reporter.
+- **#2266 (macOS 27.3 and later):** the same two windows: from 27.3 Cra draws the shadow itself again, so it must still
+  be the soft dark fade, also under a maximized window (no see-through band under its bottom edge, #1688), and an idle,
+  visible see-through window must leave the GPU near where it is with the window hidden (Activity Monitor ▸ Window ▸ GPU
+  History, or `ioreg -r -d 1 -c IOAccelerator`'s "Device Utilization %"). `window-shadow-macos27-3` checks which shadow it
+  picks; no Mac here runs 27.3, so ask zhanglolo or aerialascent.
 - **#1693 (macOS 26 and 27):** a Cra window with a see-through theme and another app's window, then Mission Control: hovered,
   the blue outline hugs the Cra window as it does the other one, and no separate shadow thumbnail shows. Then drag the
   window (the shadow moves with it, no trail), swipe to another desktop and back (the shadow goes and comes with the
