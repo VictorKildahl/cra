@@ -475,6 +475,9 @@ struct PeekSource {
     /// `cra://debug?peekWait=<seconds>` (off: the 90 ms): a scenario on GitHub's slower virtual Mac, where the page's
     /// answer took longer and the Peek grew from the whole area, checks which link it uses, not how fast it answers.
     nonisolated(unsafe) static var forcedWait: TimeInterval?
+    /// `cra://debug?peekOpening=<seconds>` (off: `PeekLayout.openDuration`): a scenario of what the card shows while it
+    /// opens, on a machine whose page answers after the card has landed.
+    nonisolated(unsafe) static var forcedOpening: TimeInterval?
 
     /// A Runtime.evaluate result's value (returnByValue), when it is an object.
     static func value(_ result: String?) -> [String: Any]? {
@@ -747,7 +750,8 @@ final class PeekTransition {
     func open(done: @escaping () -> Void) {
         openingStart = CACurrentMediaTime()
         let d = PeekLayout.openDuration
-        run(Self.samples(d) { PeekLayout.opening(from: self.source, to: self.cardFrame, at: $0) }, duration: d, keepEnd: false, done: done)
+        run(Self.samples(d) { PeekLayout.opening(from: self.source, to: self.cardFrame, at: $0) }, duration: PeekSource.forcedOpening ?? d,
+            keepEnd: false, done: done)
     }
 
     /// The card back into its link (or out to the area), from where it is or where a swipe left it; returns how long

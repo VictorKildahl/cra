@@ -5,6 +5,8 @@ pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
 # GitHub's virtual Mac answers the Peek's link question later than its 90 ms; this checks how the close runs.
 cra://debug?peekWait=1
+# Nor does its page always answer within the opening's quarter second; a slower opening leaves it time to.
+cra://debug?peekOpening=3
 cra://open?url=${ORIGIN}/peek-origin.html
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 2
