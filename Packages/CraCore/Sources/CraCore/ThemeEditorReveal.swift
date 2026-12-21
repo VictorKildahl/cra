@@ -75,6 +75,14 @@ public enum ThemeEditorPlacement {
         return min(lowest, max(margin, click - cardHeight / 2))
     }
 
+    /// The Spaces brush centres the panel on the click in screen coordinates. Arc leaves 30 pt
+    /// above the panel. Give up that gap if needed to fit the panel between the menu bar and Dock.
+    public static func panelBottom(clickY: CGFloat, panelHeight: CGFloat, screenTop: CGFloat, visible: CGRect) -> CGFloat {
+        let top = min(visible.maxY, screenTop - 30)
+        let highest = max(visible.minY, top - panelHeight)
+        return min(highest, max(visible.minY, clickY - panelHeight / 2))
+    }
+
     /// Where the editor's panel stands beside a Spaces page card (`cardMinX`…`cardMaxX` on screen): its left edge flush
     /// with the card's right edge, as Arc's, even past the window's edge (offline Arc 1.163, 1 Nov 2026). The card it
     /// holds is `side` in from each of the panel's edges, room for its shadow, which may go past the screen.

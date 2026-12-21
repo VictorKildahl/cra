@@ -4415,7 +4415,11 @@ properties {URL:…}`) on a local server that answers after 40 s; window capture
   over the HUD material, 27 + 0.52 × backdrop, leaves Arc's 0.3), scenario `theme-editor-reveal`.
 
 - [O] Library ▸ Spaces (Arc 1.177, 21 Dec 2026, 2× recording). The theme editor grows from its edge facing the Space, level with the brush.
-  In the first frames the editor was next to the brush, 73 pt below the window top.
+  On a 1117 pt display, with the brush 73 pt below the window top, the 382 × 534 pt
+  panel started 30 pt below the screen top for windows at y = 32, 80, 134 and 203.
+  Moving the window to y = 300 put the panel at 107. Clicking 8 pt lower moved it to
+  115. At y = 920 the panel stopped at 583, flush with the screen bottom. The panel
+  follows the click vertically, even above the browser, unlike the sidebar menu (#1196).
   Clicking the brush again shrank the editor back toward that edge. The first smaller
   frame came at 126 ms after mouse-down, the panel was gone at 201 ms.
 

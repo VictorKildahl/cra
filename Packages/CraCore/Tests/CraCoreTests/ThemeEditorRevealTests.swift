@@ -49,6 +49,20 @@ struct ThemeEditorRevealTests {
 
 /// The editor stands at the height of the click that opened it, as Arc's (#1196): it was always at the window's top.
 struct ThemeEditorPlacementTests {
+    @Test
+    func theSpacesBrushCentresThePanelUntilItMeetsTheScreenEdge() {
+        func bottom(_ click: CGFloat, visible: ClosedRange<CGFloat> = 0...1117) -> CGFloat {
+            ThemeEditorPlacement.panelBottom(clickY: click, panelHeight: 534, screenTop: 1117,
+                visible: CGRect(x: 0, y: visible.lowerBound, width: 1728, height: visible.upperBound - visible.lowerBound))
+        }
+        #expect(bottom(910) == 553)  // 30 pt below the top of the display
+        #expect(bottom(700) == 433)
+        #expect(bottom(100) == 0)
+        #expect(bottom(910, visible: 90...1084) == 550)  // menu bar
+        #expect(bottom(100, visible: 90...1084) == 90)   // Dock
+        #expect(bottom(910, visible: 570...1117) == 570)  // only 13 pt to spare
+    }
+
     /// The card's middle at the click, kept 12 pt inside the window; from a key or a command, at the top as before.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1196"))
     func itStandsAtTheClick() {

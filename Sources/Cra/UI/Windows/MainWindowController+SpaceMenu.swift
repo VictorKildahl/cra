@@ -130,7 +130,8 @@ extension MainWindowController {
         // card's left (#1984).
         let floatingEdge = floatingSidebar?.isShown == true ? floatingSidebar?.panelWindow?.frame.maxX : nil
         let cardFrame = anchor.flatMap { v in v.window.map { $0.convertToScreen(v.convert(v.bounds, to: nil)) } }
-        let screen = (anchor?.window?.screen ?? window.screen)?.visibleFrame
+        let display = anchor?.window?.screen ?? window.screen
+        let screen = display?.visibleFrame
         let x = (cardFrame.map { card in
             screen.map { ThemeEditorPlacement.besideCard(cardMinX: card.minX, cardMaxX: card.maxX, panelWidth: size.width, side: inset.side,
                                                          screenMinX: $0.minX, screenMaxX: $0.maxX) } ?? card.maxX
@@ -144,18 +145,24 @@ extension MainWindowController {
                         + " (card \(Int(card.minX))–\(Int(card.maxX)), editor \(Int(x + inset.side))–\(Int(x + size.width - inset.side))"
                         + (screen.map { ", screen \(Int($0.minX))–\(Int($0.maxX))" } ?? "") + ")")
         }
-        // Beside the sidebar its card's middle stands at the height of the click that opened it, inside the window, as
-        // Arc's (#1196); it was always at the top. From a key or a command, and from a Spaces page card, at the top.
-        let cardTop = anchor == nil
-            ? ThemeEditorPlacement.cardTop(click: click.map { window.frame.maxY - $0.y }, cardHeight: size.height - inset.top - inset.bottom,
-                                           windowHeight: window.frame.height, margin: inset.top)
-            : inset.top
-        var frame = NSRect(x: x, y: window.frame.maxY - (cardTop - inset.top) - size.height, width: size.width, height: size.height)
-        if let button, let w = button.window {
+        let brush = anchor == nil ? nil : opener.flatMap { v in v.window?.convertToScreen(v.convert(v.bounds, to: nil)) }
+        let origin = click ?? brush.map { CGPoint(x: $0.midX, y: $0.midY) }
+        var frame = NSRect(x: x, y: window.frame.maxY - size.height, width: size.width, height: size.height)
+        if let brush, let display {
+            // In the Library the panel can extend past the browser window, but not off the screen.
+            frame.origin.y = ThemeEditorPlacement.panelBottom(clickY: click?.y ?? brush.midY, panelHeight: size.height,
+                                                               screenTop: display.frame.maxY, visible: display.visibleFrame).rounded()
+        } else if let button, let w = button.window {
             let b = w.convertToScreen(button.convert(button.bounds, to: nil))
             // Kept inside the window: a narrow window put the card's left past its edge (review, 11 Dec 2026).
             let left = max(window.frame.minX - inset.side, min(b.maxX + inset.side - size.width, window.frame.maxX + inset.side - size.width))
             frame.origin = NSPoint(x: left.rounded(), y: min(b.maxY + 8 - inset.bottom, window.frame.maxY - size.height).rounded())
+        } else if anchor == nil {
+            // A sidebar menu click stays inside the browser window (#1196).
+            let top = ThemeEditorPlacement.cardTop(click: click.map { window.frame.maxY - $0.y },
+                                                   cardHeight: size.height - inset.top - inset.bottom,
+                                                   windowHeight: window.frame.height, margin: inset.top)
+            frame.origin.y -= top - inset.top
         }
         let panel = StyleEditorPanel(contentRect: frame, opener: opener) {
             store.endThemePreview(forSpace: id, keep: true)
@@ -179,9 +186,6 @@ extension MainWindowController {
         panel.contentView = content
         window.addChildWindow(panel, ordered: .above)
         panel.makeKeyAndOrderFront(nil)
-        // The Spaces brush also opens by keyboard, and the panel can be on either side of the card.
-        let brush = anchor == nil ? nil : opener.flatMap { v in v.window?.convertToScreen(v.convert(v.bounds, to: nil)) }
-        let origin = brush.map { CGPoint(x: $0.midX, y: $0.midY) } ?? click
         var from = ThemeEditorReveal.anchor(click: origin.map { CGPoint(x: 0, y: frame.maxY - $0.y) },
                                             cardTop: inset.top, cardBottom: size.height - inset.bottom)
         if let brush { from.x = min(frame.width, max(0, brush.midX - frame.minX)) }
@@ -189,7 +193,7 @@ extension MainWindowController {
         CraLog.note(button != nil ? "theme editor over the home page's paintbrush: x=\(Int(frame.minX - window.frame.minX)) pt into the window"
                     : "theme editor beside the sidebar: x=\(Int(frame.minX - window.frame.minX)) pt into the window, sidebar "
                     + (floatingEdge != nil ? "out over the page" : shell.sidebarVisible ? "docked" : "hidden"))
-        CraLog.note("theme editor card \(Int(cardTop.rounded())) pt below the window's top"
+        CraLog.note("theme editor card \(Int((window.frame.maxY - frame.maxY + inset.top).rounded())) pt below the window's top"
                     + (click.map { " (clicked \(Int((window.frame.maxY - $0.y).rounded())) pt down)" } ?? " (no click)"))
         CraLog.note("theme editor opens from (\(Int(from.x)), \(Int(from.y.rounded()))) of its \(Int(size.width)) × \(Int(size.height)) pt panel"
                     + String(format: ": scale %.2f and opacity %.2f to 1 on a %.2f s spring (damping %.2f), card over the page %@ at %.2f",
