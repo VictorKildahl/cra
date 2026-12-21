@@ -211,6 +211,8 @@ final class CraWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
             super.sendEvent(event)
             return
         }
+        // A press beside them takes the keys from the one that has them, also where nothing takes them instead (#2278).
+        inWindowPanels.pressed(event)
         // A press the strip takes keeps its drags and its release from the views under it. AppKit sends a release to the
         // view that had the last press AppKit saw: after a click on the window's top edge, its own title bar, which ran a
         // double click's zoom a second time and the window went straight back (TitleStripPress).

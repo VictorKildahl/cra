@@ -525,6 +525,20 @@ extension NSWindow {
         return true
     }
 
+    /// A press in the window outside the overlays drawn here, before the window hands it on: the overlay with the keys
+    /// loses them, as its own window lost them to a press on the browser window, which became key. A view the press lands
+    /// on that takes the keys (a page, the sidebar) then takes them from the window. Left to that view, a press on one that
+    /// takes none (the empty card of a window with no tab or of an about:blank tab) left them with the ⌘T bar, which stayed
+    /// open (#2278).
+    func pressed(_ event: NSEvent) {
+        guard !isEmpty, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type), event.window === window,
+              let panel = panels.allObjects.first(where: { $0.hosted && $0.isVisible && $0.ownsResponder(window.firstResponder) }),
+              !panel.owns(event) else { return }
+        _ = window.makeFirstResponder(window)
+        // Now, while the press is the current event: the bar hears that a click took its keys, never to take them back.
+        syncKeys()
+    }
+
     /// Tells each overlay drawn here that it took or lost the keys, as its own window told its delegate when it was key.
     func syncKeys() {
         for panel in panels.allObjects {

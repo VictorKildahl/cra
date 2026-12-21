@@ -1,0 +1,38 @@
+# promise: #2278
+# A click on the empty card of a window with no tab, or of an about:blank tab, closes the open ⌘T bar, as Arc's does and
+# as a click on a page or the sidebar already did (#722, #807). The bar is drawn in the browser window (#1927) and lost its
+# keys only to a view that took them; the card takes none, so the bar stayed open until a click on the sidebar (GitHub
+# #2278, ikoshura, 1.0.3). The clicks here are real, through the window server, on the middle of the card.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=600 stalls50=10
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false}
+cra://debug?mainFrame=100,100,1000,700
+wait 2
+cra://debug?homePage=start
+expect-log home page start: shown=0 bar=0
+# A window with no tab.
+cra://debug?activate=1
+wait 1
+cra://action/newTab
+wait 1
+cra://debug?commandBarRows=empty-before
+expect-log Cra command bar rows empty-before: open=1
+click pane 1
+wait 1
+cra://debug?commandBarRows=empty-after
+expect-log Cra command bar rows empty-after: open=0
+# An about:blank tab.
+cra://open?url=about:blank
+wait 2
+cra://debug?activate=1
+wait 1
+cra://action/newTab
+wait 1
+cra://debug?commandBarRows=blank-before
+expect-log Cra command bar rows blank-before: open=1
+click pane 1
+wait 1
+cra://debug?commandBarRows=blank-after
+expect-log Cra command bar rows blank-after: open=0

@@ -24,6 +24,12 @@ enum InWindowPanelTests {
         override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
             inWindowPanels.makeFirstResponder(responder) { super.makeFirstResponder($0) }
         }
+
+        /// As CraWindow's: a press on an overlay is its own, one beside them takes the keys from it.
+        override func sendEvent(_ event: NSEvent) {
+            if inWindowPanels.panel(taking: event) == nil { inWindowPanels.pressed(event) }
+            super.sendEvent(event)
+        }
     }
 
     /// The page: a view that takes the keys.
@@ -77,6 +83,7 @@ enum InWindowPanelTests {
         aClosedOverlayTakesNoKeys()
         bringsItsWindowForward()
         pressesGoToTheOverlay()
+        aPressBesideItTakesTheKeys()
         clearRoomLetsClicksThrough()
         ownPanelsDrawnBesideIt()
         anOrdinaryPanelElsewhere()
@@ -350,6 +357,46 @@ enum InWindowPanelTests {
         panel.orderOut(nil)
         expect(w.inWindowPanels.panel(taking: key) == nil, "gone, the keys are the window's again")
         expect(command.overlayOrWindow === w, "and a ⌘ key is the browser window's")
+        panel.close()
+        w.close()
+    }
+
+    /// A press in the browser window beside the overlay takes the keys from it even where no view takes them instead: the
+    /// empty card of a window with no tab, or of an about:blank tab, under the ⌘T bar. Only a page or the sidebar taking
+    /// the keys closed the bar, and on the card it stayed open (#2278). The overlay's own window lost the keys to any
+    /// press on the browser window, which became key.
+    @MainActor
+    // promise: #2278
+    private static func aPressBesideItTakesTheKeys() {
+        let (w, page) = browserWindow()
+        // The empty card (PagePlace): a view that takes no keys, over the page's place.
+        let card = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 300))
+        w.contentView?.addSubview(card)
+        let panel = Panel()
+        panel.setFrame(NSRect(x: w.frame.minX + 250, y: w.frame.minY + 400, width: 300, height: 60), display: false)
+        w.addChildWindow(panel, ordered: .above)
+        let counter = KeyCounter(panel)
+        panel.makeKeyAndOrderFront(nil)
+        _ = panel.makeFirstResponder(panel.field)
+        expect(panel.isKeyWindow && counter.resigned == 0, "the overlay has the keys")
+        func press(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: y), modifierFlags: [], timestamp: 0,
+                               windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        w.sendEvent(press(.leftMouseDown, 100, 100))
+        w.sendEvent(press(.leftMouseUp, 100, 100))
+        expect(!panel.isKeyWindow && counter.resigned == 1, "a press on the empty card beside it takes them: its delegate hears it")
+        expect(w.firstResponder !== page, "and they stay in the window, not with the page behind the overlay")
+        panel.makeKeyAndOrderFront(nil)
+        _ = panel.makeFirstResponder(panel.field)
+        expect(panel.isKeyWindow && counter.became == 2, "back with the keys")
+        w.sendEvent(press(.rightMouseDown, 100, 100))
+        w.sendEvent(press(.rightMouseUp, 100, 100))
+        expect(!panel.isKeyWindow && counter.resigned == 2, "a right press there takes them as well")
+        panel.makeKeyAndOrderFront(nil)
+        _ = panel.makeFirstResponder(panel.field)
+        w.inWindowPanels.pressed(press(.leftMouseDown, 270, 420))
+        expect(panel.isKeyWindow && counter.resigned == 2, "a press on the overlay itself leaves them with it")
         panel.close()
         w.close()
     }
