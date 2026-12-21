@@ -335,7 +335,8 @@ constexpr int kMenuOpenLinkNewTab = cra::kCraMenuFirst;
 constexpr int kMenuOpenLinkSplitView = cra::kCraMenuFirst + 1;
 constexpr int kMenuOpenLinkLittleWindow = cra::kCraMenuFirst + 2;
 constexpr int kMenuCaptureImage = cra::kCraMenuFirst + 3;
-void (^g_download_destination_handler)(NSString* _Nullable, NSString*, void (^)(NSString* _Nullable)) = nil;
+// The app's answer where a download goes; `save_as` when the page's menu asked a place for it (#2321).
+void (^g_download_destination_handler)(NSString* _Nullable, NSString*, BOOL save_as, void (^)(NSString* _Nullable)) = nil;
 // Chrome windows an extension opened as popups (windows.create type popup), which stay Chrome's.
 NSHashTable<NSWindow*>* g_extension_windows = nil;
 // Set while the bridge makes one of its own hidden Browsers.
@@ -1489,6 +1490,7 @@ void ReportDownload(download::DownloadItem* item, bool removed) {
   info.receivedBytes = item->GetReceivedBytes();
   info.totalBytes = item->GetTotalBytes();
   info.percent = item->PercentComplete();
+  info.saveAs = item->GetTargetDisposition() == download::DownloadItem::TARGET_DISPOSITION_PROMPT;
   switch (item->GetState()) {
     case download::DownloadItem::COMPLETE:
       info.state = CraDownloadStateComplete;
@@ -1509,7 +1511,9 @@ void ReportDownload(download::DownloadItem* item, bool removed) {
 }
 
 // Where a download goes (patches/cra-downloads.patch): the app's handler, with the page's profile folder (nil
-// for Default and off the record) and the name Chrome suggests; without one, where Chrome suggests.
+// for Default and off the record), the name Chrome suggests and whether the download asks for a place of its own
+// (Save Image As…, Save Link As…, an extension's saveAs: true: TARGET_DISPOSITION_PROMPT, #2321); without one, where
+// Chrome suggests.
 void DownloadPath(download::DownloadItem* item,
                   const base::FilePath& suggested,
                   base::OnceCallback<void(std::optional<base::FilePath>)> done) {
@@ -1535,7 +1539,8 @@ void DownloadPath(download::DownloadItem* item,
     }
   }
   __block base::OnceCallback<void(std::optional<base::FilePath>)> answer = std::move(done);
-  g_download_destination_handler(profile, name.length ? name : @"download", ^(NSString* path) {
+  BOOL save_as = item->GetTargetDisposition() == download::DownloadItem::TARGET_DISPOSITION_PROMPT;
+  g_download_destination_handler(profile, name.length ? name : @"download", save_as, ^(NSString* path) {
     if (answer) {
       std::move(answer).Run(path.length ? std::optional<base::FilePath>(base::FilePath(UTF8(path))) : std::nullopt);
     }
@@ -5360,6 +5365,7 @@ class HeldTaskRunner : public base::TaskRunner {
     @"IDC_CONTENT_CONTEXT_OPENLINKOFFTHERECORD" : @(IDC_CONTENT_CONTEXT_OPENLINKOFFTHERECORD),
     @"IDC_CONTENT_CONTEXT_COPYLINKLOCATION" : @(IDC_CONTENT_CONTEXT_COPYLINKLOCATION),
     @"IDC_CONTENT_CONTEXT_COPYIMAGE" : @(IDC_CONTENT_CONTEXT_COPYIMAGE),
+    @"IDC_CONTENT_CONTEXT_SAVEIMAGEAS" : @(IDC_CONTENT_CONTEXT_SAVEIMAGEAS),
     @"IDC_CONTENT_CONTEXT_TRANSLATE" : @(IDC_CONTENT_CONTEXT_TRANSLATE),
     @"IDC_RELOAD" : @(IDC_RELOAD),
     @"IDC_BACK" : @(IDC_BACK),
@@ -5381,6 +5387,13 @@ class HeldTaskRunner : public base::TaskRunner {
   return @"none";
 }
 + (void)setDownloadDestinationHandler:(void (^)(NSString* _Nullable, NSString*, void (^)(NSString* _Nullable)))handler {
+  void (^old)(NSString* _Nullable, NSString*, void (^)(NSString* _Nullable)) = [handler copy];
+  g_download_destination_handler =
+      old ? ^(NSString* profile, NSString* name, BOOL, void (^done)(NSString* _Nullable)) { old(profile, name, done); }
+          : nil;
+}
++ (void)setSaveAsDownloadDestinationHandler:(void (^)(NSString* _Nullable, NSString*, BOOL,
+                                                      void (^)(NSString* _Nullable)))handler {
   g_download_destination_handler = [handler copy];
 }
 + (BOOL)controlDownload:(uint32_t)identifier action:(CraDownloadControl)action {

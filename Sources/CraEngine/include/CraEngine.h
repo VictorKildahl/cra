@@ -88,6 +88,9 @@ CRA_EXPORT @interface CraDownloadInfo : NSObject
 @property (nonatomic) CraDownloadState state;
 /// In progress but paused (Chromium's IsPaused); `state` stays in progress.
 @property (nonatomic) BOOL paused;
+/// The page's menu asked a place for it (Save Image As…, Save Link As…, an extension's saveAs: true): Chromium's
+/// TARGET_DISPOSITION_PROMPT. It asks where to save whatever the profile's Download location says (#2321).
+@property (nonatomic) BOOL saveAs;
 @end
 
 /// The connection of the page on screen (Chromium's SSL status of the visible navigation entry).
@@ -716,6 +719,10 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// the user closed). Without a handler downloads go to ~/Downloads.
 + (void)setDownloadDestinationHandler:(void (^)(NSString * _Nullable profilePath, NSString *suggestedName,
                                                 void (^completion)(NSString * _Nullable path)))handler;
+/// As `setDownloadDestinationHandler:`, with `saveAs` YES for a download the page's menu asked a place for (Save
+/// Image As…, Save Link As…, an extension's saveAs: true), which opens the save panel as in Chrome (#2321).
++ (void)setSaveAsDownloadDestinationHandler:(void (^)(NSString * _Nullable profilePath, NSString *suggestedName, BOOL saveAs,
+                                                      void (^completion)(NSString * _Nullable path)))handler;
 /// Pauses, resumes or cancels a download still in progress, from its row's menu (GitHub #272); NO
 /// when Chromium has no download in progress by that id. Its next update reports the change.
 + (BOOL)controlDownload:(uint32_t)identifier action:(CraDownloadControl)action;
