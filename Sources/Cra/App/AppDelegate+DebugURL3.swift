@@ -926,6 +926,12 @@ extension AppDelegate {
             for (i, m) in mainWindows.enumerated() {
                 guard let w = m.window, let close = w.standardWindowButton(.closeButton),
                       let mini = w.standardWindowButton(.miniaturizeButton) else { continue }
+                let positions = [close, mini, w.standardWindowButton(.zoomButton)].compactMap { button -> String? in
+                    guard let button else { return nil }
+                    let rect = button.convert(button.bounds, to: nil)
+                    return String(format: "%.0f,%.1f", rect.minX, w.frame.height - rect.midY)
+                }
+                CraLog.note("window buttons \(label): main\(i) left,centerY=\(positions.joined(separator: " "))")
                 let pitch = Double(mini.frame.minX - close.frame.minX)
                 let current = TrafficLightLayout.isCurrentLook(pitch: pitch, macOSMajor: major)
                 CraLog.note("window buttons \(label): main\(i) pitch=\(String(format: "%.1f", pitch)) macOS=\(major) current=\(current ? "yes" : "no")")
