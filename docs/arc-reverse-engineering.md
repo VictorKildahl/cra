@@ -4414,6 +4414,11 @@ properties {URL:…}`) on a local server that answers after 40 s; window capture
 - Cra: `ThemeEditorReveal` (the spring, the anchor at the click's height) and `ThemeEditorCard` (the theme at 0.42
   over the HUD material, 27 + 0.52 × backdrop, leaves Arc's 0.3), scenario `theme-editor-reveal`.
 
+- [O] Library ▸ Spaces (Arc 1.177, 21 Dec 2026, 2× recording). The theme editor grows from its edge facing the Space, level with the brush.
+  In the first frames the editor was next to the brush, 73 pt below the window top.
+  Clicking the brush again shrank the editor back toward that edge. The first smaller
+  frame came at 126 ms after mouse-down, the panel was gone at 201 ms.
+
 ## Theme editor dismissal on navigation (10 Dec 2026)
 
 - [O live] Frame-by-frame review of the reporter's Arc recordings: during a committed Space

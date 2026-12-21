@@ -179,9 +179,13 @@ extension MainWindowController {
         panel.contentView = content
         window.addChildWindow(panel, ordered: .above)
         panel.makeKeyAndOrderFront(nil)
-        let from = ThemeEditorReveal.anchor(click: click.map { CGPoint(x: 0, y: frame.maxY - $0.y) },
+        // The Spaces brush also opens by keyboard, and the panel can be on either side of the card.
+        let brush = anchor == nil ? nil : opener.flatMap { v in v.window?.convertToScreen(v.convert(v.bounds, to: nil)) }
+        let origin = brush.map { CGPoint(x: $0.midX, y: $0.midY) } ?? click
+        var from = ThemeEditorReveal.anchor(click: origin.map { CGPoint(x: 0, y: frame.maxY - $0.y) },
                                             cardTop: inset.top, cardBottom: size.height - inset.bottom)
-        content.reveal(from: from)
+        if let brush { from.x = min(frame.width, max(0, brush.midX - frame.minX)) }
+        content.reveal(from: from, fromSpaceBrush: brush != nil)
         CraLog.note(button != nil ? "theme editor over the home page's paintbrush: x=\(Int(frame.minX - window.frame.minX)) pt into the window"
                     : "theme editor beside the sidebar: x=\(Int(frame.minX - window.frame.minX)) pt into the window, sidebar "
                     + (floatingEdge != nil ? "out over the page" : shell.sidebarVisible ? "docked" : "hidden"))
@@ -247,7 +251,8 @@ final class StyleEditorRevealView: NSView {
     /// What is behind the panel, blurred, under the card (ThemeEditorCard): the HUD material, as FolderPreview's.
     private let blur = NSVisualEffectView()
     private let card: NSRect
-    private var revealAnchor: CGPoint?
+    private var dismissalAnchor = CGPoint.zero
+    private var dismissalDuration = ThemeEditorDismissal.duration
     private var dismissal: (started: CFTimeInterval, scale: CGFloat, alpha: CGFloat, pivot: CGPoint, offset: CGPoint)?
     private var dismissalLink: CADisplayLink?
     private var dismissalTimeout: DispatchWorkItem?
@@ -284,14 +289,20 @@ final class StyleEditorRevealView: NSView {
             + "\(blur.blendingMode == .behindWindow ? "behind the window" : "within it"))"
     }
 
+    // AppKit's backing layer can have its anchor at the corner. Convert from top-down panel coordinates.
+    private func pivot(for point: CGPoint, in layer: CALayer) -> CGPoint {
+        CGPoint(x: point.x - bounds.width * layer.anchorPoint.x,
+                y: bounds.height * (1 - layer.anchorPoint.y) - point.y)
+    }
+
     /// Grows from `anchor` (y down from the top) and fades in, one spring for both.
-    func reveal(from anchor: CGPoint) {
-        revealAnchor = anchor
+    func reveal(from anchor: CGPoint, fromSpaceBrush: Bool) {
+        // Return to the same edge for a Spaces brush. Other entry points keep their inset dismissal.
+        dismissalDuration = fromSpaceBrush ? 0.10 : ThemeEditorDismissal.duration
+        dismissalAnchor = fromSpaceBrush ? anchor : CGPoint(x: max(anchor.x, card.minX + card.width * 0.20), y: anchor.y)
         guard let layer else { return }
         layoutSubtreeIfNeeded()
-        let w = bounds.width, h = bounds.height
-        // A sublayer transform works from the layer's middle (FolderPreview), y up here.
-        let a = CGSize(width: anchor.x - w / 2, height: h / 2 - anchor.y)
+        let pivot = pivot(for: anchor, in: layer)
         // Nothing is no size at all: a sliver of one, as a zero scale has no inverse.
         let s0 = max(0.001, ThemeEditorReveal.startScale)
         func spring(_ key: String, from: Any, to: Any) -> CASpringAnimation {
@@ -309,10 +320,11 @@ final class StyleEditorRevealView: NSView {
         CATransaction.setDisableActions(true)
         layer.sublayerTransform = CATransform3DIdentity
         layer.opacity = 1
-        // Scale, then the move that keeps the anchor put: (1 − s) of the way from the middle to it, on the same spring.
-        layer.add(spring("sublayerTransform.scale", from: s0, to: 1), forKey: "reveal.scale")
-        layer.add(spring("sublayerTransform.translation", from: NSValue(size: CGSize(width: (1 - s0) * a.width, height: (1 - s0) * a.height)),
-                         to: NSValue(size: .zero)), forKey: "reveal.move")
+        var start = CATransform3DMakeScale(s0, s0, 1)
+        start.m41 = (1 - s0) * pivot.x
+        start.m42 = (1 - s0) * pivot.y
+        layer.add(spring("sublayerTransform", from: NSValue(caTransform3D: start),
+                         to: NSValue(caTransform3D: CATransform3DIdentity)), forKey: "reveal.scale")
         layer.add(spring("opacity", from: Float(ThemeEditorReveal.startOpacity), to: Float(1)), forKey: "reveal.fade")
         CATransaction.commit()
     }
@@ -321,9 +333,10 @@ final class StyleEditorRevealView: NSView {
     /// let the blur remain visible after the controls had almost collapsed into a narrow strip.
     func animateDismissal(completion: @escaping () -> Void) {
         guard let layer, let window else { completion(); return }
-        let anchor = revealAnchor ?? CGPoint(x: 0, y: bounds.midY)
-        let pivot = CGPoint(x: max(anchor.x, card.minX + card.width * 0.20) - bounds.width / 2,
-                            y: bounds.height / 2 - anchor.y)
+        let pivot = pivot(for: dismissalAnchor, in: layer)
+        if HitchMonitor.background {
+            CraLog.note("theme editor shrinks toward (\(Int(dismissalAnchor.x)), \(Int(dismissalAnchor.y.rounded()))) in \(Int(dismissalDuration * 1000)) ms")
+        }
         let from = layer.presentation() ?? layer
         let transform = from.sublayerTransform
         let scale = max(0.001, transform.m11)
@@ -336,7 +349,6 @@ final class StyleEditorRevealView: NSView {
         layer.sublayerTransform = transform
         layer.opacity = 1
         layer.removeAnimation(forKey: "reveal.scale")
-        layer.removeAnimation(forKey: "reveal.move")
         layer.removeAnimation(forKey: "reveal.fade")
         window.alphaValue = alpha
         CATransaction.commit()
@@ -346,16 +358,16 @@ final class StyleEditorRevealView: NSView {
         // No orphaned overlay if the screen sleeps or the window stops getting display frames.
         let timeout = DispatchWorkItem { [weak self] in self?.finishDismissal() }
         dismissalTimeout = timeout
-        DispatchQueue.main.asyncAfter(deadline: .now() + ThemeEditorDismissal.duration + 0.12, execute: timeout)
+        DispatchQueue.main.asyncAfter(deadline: .now() + dismissalDuration + 0.12, execute: timeout)
     }
 
     @objc private func stepDismissal(_ link: CADisplayLink) {
         guard let d = dismissal, let layer, let window else { finishDismissal(); return }
         let time = max(0, link.targetTimestamp - d.started)
-        let frame = ThemeEditorDismissal.sample(at: time)
+        let frame = ThemeEditorDismissal.sample(at: time, duration: dismissalDuration)
         let scale = d.scale * frame.scale
         // Ease the difference from a just-interrupted opening to zero without a jump.
-        let offset = CGFloat(max(0, 1 - time / ThemeEditorDismissal.duration))
+        let offset = CGFloat(max(0, 1 - time / dismissalDuration))
         var t = CATransform3DMakeScale(scale, scale, 1)
         t.m41 = (1 - scale) * d.pivot.x + offset * d.offset.x
         t.m42 = (1 - scale) * d.pivot.y + offset * d.offset.y
@@ -364,7 +376,7 @@ final class StyleEditorRevealView: NSView {
         layer.sublayerTransform = t
         window.alphaValue = d.alpha * frame.opacity
         CATransaction.commit()
-        if time >= ThemeEditorDismissal.duration { finishDismissal() }
+        if time >= dismissalDuration { finishDismissal() }
     }
 
     fileprivate func cancelDismissal() {

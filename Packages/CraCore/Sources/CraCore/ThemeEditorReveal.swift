@@ -51,7 +51,7 @@ public enum ThemeEditorDismissal {
     public static let duration: TimeInterval = 0.20
     public static let endScale: CGFloat = 0.56
 
-    public static func sample(at time: TimeInterval) -> (scale: CGFloat, opacity: CGFloat) {
+    public static func sample(at time: TimeInterval, duration: TimeInterval = duration) -> (scale: CGFloat, opacity: CGFloat) {
         let t = CGFloat(min(1, max(0, time / duration)))
         let eased = t * t * (3 - 2 * t)
         return (1 - (1 - endScale) * eased, (1 - eased) * (1 - 0.32 * eased))
