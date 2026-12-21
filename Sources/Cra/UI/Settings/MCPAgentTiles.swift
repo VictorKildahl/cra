@@ -13,7 +13,7 @@ struct MCPAgentTiles: View {
                 ForEach(MCPAgentSetup.agents.filter(\.popular)) { MCPAgentCard(agent: $0, installer: installer) }
             }
             HStack(spacing: 8) {
-                Menu("Other Agent") {
+                Menu(L10n.tr("Other Agent")) {
                     ForEach(MCPAgentSetup.agents.filter { !$0.popular }) { agent in
                         let state = installer.state(agent)
                         Button {
@@ -25,7 +25,7 @@ struct MCPAgentTiles: View {
                     }
                 }
                 .fixedSize()
-                Button("Copy MCP Configuration") {
+                Button(L10n.tr("Copy MCP Configuration")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(MCPServer.shared.configuration, forType: .string)
                 }
@@ -119,8 +119,8 @@ private struct MCPAgentCard: View {
         .onHover { hovering = $0 }
         .help(tileHelp(agent, state, installed: installed))
         .contextMenu {
-            if state == .current || state == .outdated { Button("Remove Cra from \(agent.name)") { installer.remove(agent) } }
-            Button("Show Settings File in Finder") { installer.reveal(agent) }
+            if state == .current || state == .outdated { Button(L10n.tr("Remove Cra from \(agent.name)")) { installer.remove(agent) } }
+            Button(L10n.tr("Show Settings File in Finder")) { installer.reveal(agent) }
         }
         .accessibilityLabel(agent.name)
         .accessibilityValue(tileHelp(agent, state, installed: installed))

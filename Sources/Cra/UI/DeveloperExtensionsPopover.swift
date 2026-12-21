@@ -152,7 +152,7 @@ private final class DeveloperExtensionsView: NSView {
         pill.addSubview(glyph)
         pill.addSubview(label)
         pill.setAccessibilityRole(.staticText)
-        pill.setAccessibilityLabel("Profile: \(profileName)")
+        pill.setAccessibilityLabel(L10n.tr("Profile: \(profileName)"))
         return pill
     }
 
@@ -222,8 +222,8 @@ private final class DeveloperExtensionRow: NSView {
         pinButton.frame = NSRect(x: L.width - L.pinCentreFromEnd - 12, y: (L.rowHeight - 24) / 2, width: 24, height: 24)
         pinButton.target = self
         pinButton.action = #selector(pinPressed)
-        pinButton.setAccessibilityLabel(pinned ? "Unpin" : "Pin")
-        _ = ArcTooltipAnchorView.attach(to: pinButton, help: pinned ? "Unpin" : "Pin")
+        pinButton.setAccessibilityLabel(pinned ? L10n.tr("Unpin") : L10n.tr("Pin"))
+        _ = ArcTooltipAnchorView.attach(to: pinButton, help: pinned ? L10n.tr("Unpin") : L10n.tr("Pin"))
         addSubview(pinButton)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
         setAccessibilityRole(.button)

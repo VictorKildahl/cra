@@ -9,7 +9,7 @@ public enum OpenTabInLittleWindow {
     public static let action = "openTabInLittleWindow"
 
     /// Its name in Settings ▸ Shortcuts and the command bar.
-    public static let name = "Open Tab in Little Window"
+    public static let name = L10n.tr("Open Tab in Little Window")
 
     /// Only a browser window's open tab with a page has something to open. A Little Window in front is
     /// already one, and a tab with no page (a new, empty one) would open an empty window.

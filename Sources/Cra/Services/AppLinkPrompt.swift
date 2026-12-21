@@ -196,7 +196,7 @@ enum AppLinkPrompt {
         }
         let ask = AppLinks.ask(app: name, initiator: origin, rememberable: rememberable, pageHost: URL(string: browser.currentURL)?.host)
         CraLog.note("page \(page) asks to open \(name) for \(scheme)" + (ask.alwaysAllow == nil ? "" : ", always allow offered for \(origin ?? "?")"))
-        let alert = AppDialog(title: ask.title, message: ask.message, actions: [DialogAction("Open \(name)"), .cancel],
+        let alert = AppDialog(title: ask.title, message: ask.message, actions: [DialogAction(L10n.tr("Open \(name)")), .cancel],
                               suppressionTitle: ask.alwaysAllow)
         let blockerScheme = AppLinks.agentBlockedScheme(for: url) ?? MCPBlocker.sanitizeScheme(url)
         let blockerOrigin = browser.isIncognito ? nil : origin.map(AppLinks.displayOrigin)

@@ -907,10 +907,10 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         tooltipTimer?.invalidate()
         hideTooltip()
         let spec: (String, [String])? = switch h {
-        case .back: ("Go Back", ["⌘", "["])
-        case .puzzle: ("Extensions", [])
-        case .link: ("Copy URL", ["⇧", "⌘", "C"])
-        case .chevron: ("More Spaces", [])
+        case .back: (L10n.tr("Go Back"), ["⌘", "["])
+        case .puzzle: (L10n.tr("Extensions"), [])
+        case .link: (L10n.tr("Copy URL"), ["⇧", "⌘", "C"])
+        case .chevron: (L10n.tr("More Spaces"), [])
         default: nil
         }
         guard let spec else { return }

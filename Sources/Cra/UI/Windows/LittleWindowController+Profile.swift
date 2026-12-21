@@ -183,9 +183,9 @@ extension LittleWindowController {
     func changeProfile(to id: UUID?) {
         guard id != state.profileID, let window else { return }
         if UserDefaults.standard.bool(forKey: Self.bypassProfileDialogKey) { reload(inProfile: id); return }
-        let alert = AppDialog(title: "Open this page in \(store.profileName(id))?",
-                              message: "Each Profile has different browser data, so this webpage might look a little different.",
-                              actions: [DialogAction("Change Profile"), .cancel], suppressionTitle: "Don’t ask again")
+        let alert = AppDialog(title: L10n.tr("Open this page in \(store.profileName(id))?"),
+                              message: L10n.tr("Each Profile has different browser data, so this webpage might look a little different."),
+                              actions: [DialogAction(L10n.tr("Change Profile")), .cancel], suppressionTitle: L10n.tr("Don’t ask again"))
         alert.present(over: window) { [weak self, weak alert] resp in
             guard let self, resp == .alertFirstButtonReturn else { return }
             if alert?.isSuppressed == true { UserDefaults.standard.set(true, forKey: Self.bypassProfileDialogKey) }
@@ -288,7 +288,7 @@ extension LittleWindowController {
         case "copyURL": copyURL()
         case "copyURLMarkdown":
             copy("[\(browser?.currentTitle ?? state.title)](\(currentURL))")
-            showToast("Copied URL as Markdown")
+            showToast(L10n.tr("Copied URL as Markdown"))
         case "viewSource": browser?.viewSource()
         case "devTools": runDevTools(.toggle)
         case "jsConsole": runDevTools(.console)
@@ -304,8 +304,8 @@ extension LittleWindowController {
         case "capturePortrait": PageCommands.capturePortrait(self)
         case "jumpToSelection": PageCommands.jumpToSelection(browser)
         case "pictureInPicture": browser?.requestPictureInPicture(automatic: false)
-        case "cast": if browser?.runChromeCommand("IDC_ROUTE_MEDIA") != true { showToast("Nothing to Cast") }
-        case "taskManager": if browser?.runChromeCommand("IDC_TASK_MANAGER") != true { showToast("Open a Page First") }
+        case "cast": if browser?.runChromeCommand("IDC_ROUTE_MEDIA") != true { showToast(L10n.tr("Nothing to Cast")) }
+        case "taskManager": if browser?.runChromeCommand("IDC_TASK_MANAGER") != true { showToast(L10n.tr("Open a Page First")) }
         case "toggleDeveloperMode": if hasPage { store.settings.toggleDeveloperMode(url: currentURL) }
         case "stayOnTop": toggleStayOnTop()
         case "promoteLittleWindow":
@@ -354,7 +354,7 @@ extension LittleWindowController {
     /// ⇧⌘C and the link button: Arc's toast over the window's top-right corner, as in a browser window.
     func copyURL() {
         copy(currentURL)
-        showToast("Copied Current URL", action: .share(currentURL))
+        showToast(L10n.tr("Copied Current URL"), action: .share(currentURL))
     }
 
     /// The toast sits 8 pt under the window's top, over the toolbar (Arc's Little Arc).

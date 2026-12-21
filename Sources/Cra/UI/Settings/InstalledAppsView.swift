@@ -11,8 +11,8 @@ struct InstalledAppsView: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Apps").font(.system(size: 13, weight: .bold))
-                    Text("Sites you installed as apps, each with its own window and Dock icon.")
+                    Text(L10n.tr("Apps")).font(.system(size: 13, weight: .bold))
+                    Text(L10n.tr("Sites you installed as apps, each with its own window and Dock icon."))
                         .font(.system(size: 11)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
@@ -21,7 +21,7 @@ struct InstalledAppsView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
-                .help("Close")
+                .help(L10n.tr("Close"))
                 .keyboardShortcut(.cancelAction)
                 .padding(.leading, 24)
             }
@@ -38,7 +38,7 @@ struct InstalledAppsView: View {
             }
             .overlay {
                 if installed.apps.isEmpty {
-                    Text("Use File ▸ Install Page as App… on any site to give it a window and Dock icon of its own.")
+                    Text(L10n.tr("Use File ▸ Install Page as App… on any site to give it a window and Dock icon of its own."))
                         .font(.system(size: 12)).foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: 300)
@@ -46,7 +46,7 @@ struct InstalledAppsView: View {
             }
             .frame(maxHeight: .infinity)
             Divider()
-            Text("Apps open on the profile you installed them from, so you stay signed in. Their launchers are in Applications ▸ Cra Apps.")
+            Text(L10n.tr("Apps open on the profile you installed them from, so you stay signed in. Their launchers are in Applications ▸ Cra Apps."))
                 .font(.system(size: 11)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -64,15 +64,15 @@ struct InstalledAppsView: View {
                 Text(URL(string: app.app.startURL)?.host ?? app.app.startURL).font(.system(size: 11)).foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
-            Button("Open") { installed.open(app) }
+            Button(L10n.tr("Open")) { installed.open(app) }
             Button { installed.remove(app) } label: {
                 Image(systemName: "minus.circle.fill").font(.system(size: 13))
                     .symbolRenderingMode(.palette)
                     .foregroundStyle(.background, .secondary)
             }
             .buttonStyle(.plain)
-            .help("Remove the app")
-            .accessibilityLabel("Remove")
+            .help(L10n.tr("Remove the app"))
+            .accessibilityLabel(L10n.tr("Remove"))
         }
         .padding(.trailing, 8)
     }

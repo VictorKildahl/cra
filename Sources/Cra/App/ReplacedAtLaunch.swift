@@ -27,7 +27,7 @@ enum ReplacedAtLaunch {
             exit(0)
         }
         CraLog.note("Cra.app wasn't whole again in \(Int(AppReplacedAtLaunch.patience)) s: Cra quits without starting")
-        _ = AppDialog(title: "Cra was replaced while it opened", message: "Open Cra again.").runModal()
+        _ = AppDialog(title: L10n.tr("Cra was replaced while it opened"), message: L10n.tr("Open Cra again.")).runModal()
         exit(0)
     }
 

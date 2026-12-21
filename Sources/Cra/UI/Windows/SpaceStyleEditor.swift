@@ -60,7 +60,7 @@ struct SpaceStyleEditor: View {
                 .overlay(alignment: .bottomLeading) { HexField(pad: $pad).padding(.leading, 16).padding(.bottom, 20) }
                 .padding(.top, 9)
             HStack(spacing: 0) {
-                pageArrow("chevron.left", to: swatchPage - 1, label: "Move to previous preset page.")
+                pageArrow("chevron.left", to: swatchPage - 1, label: L10n.tr("Move to previous preset page."))
                 // Every page side by side, the row moved to the one shown: Arc slides it there (#2206).
                 HStack(spacing: SpaceColorPresets.swatchGap) {
                     ForEach(SpaceColorPresets.pages.indices, id: \.self) { p in
@@ -78,7 +78,7 @@ struct SpaceStyleEditor: View {
                             }
                             .buttonStyle(ColorPillButtonStyle())
                             // Arc: "Set space color to Catalog color: … ColorPickerBrandN".
-                            .accessibilityLabel("Set space color to \(page.name(i))")
+                            .accessibilityLabel(L10n.tr("Set space color to \(page.name(i))"))
                             // Only the page shown takes a click or is read out.
                             .allowsHitTesting(p == swatchPage)
                             .accessibilityHidden(p != swatchPage)
@@ -89,7 +89,7 @@ struct SpaceStyleEditor: View {
                 // One page wide; the mask reaches a little past it so a hovered swatch's 1.08 scale isn't cut.
                 .frame(width: SpaceColorPresets.pagePitch - SpaceColorPresets.swatchGap, alignment: .leading)
                 .mask(Rectangle().padding(-3))
-                pageArrow("chevron.right", to: swatchPage + 1, label: "Move to next preset page.")
+                pageArrow("chevron.right", to: swatchPage + 1, label: L10n.tr("Move to next preset page."))
             }
             .padding(.top, 16.75)
             // With no colour on the pad Arc disables both, and the colourless theme keeps one tint (#1214).
@@ -258,7 +258,7 @@ private struct HexField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextField("Hex", text: $text, prompt: Text("#Hex").foregroundStyle(ink.opacity(0.3)))
+        TextField(L10n.tr("Hex"), text: $text, prompt: Text(L10n.tr("#Hex")).foregroundStyle(ink.opacity(0.3)))
             .textFieldStyle(.plain)
             .font(.system(size: 12, weight: .medium, design: .monospaced))
             .foregroundStyle(ink.opacity(focused ? 0.85 : 0.55))
@@ -267,8 +267,8 @@ private struct HexField: View {
             .frame(width: 66, height: 24)
             .padding(.horizontal, 7)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(ink.opacity(focused ? 0.12 : 0.06)))
-            .help("Type a hex code and press Return. Two or three codes make a gradient.")
-            .accessibilityLabel("Hex color")
+            .help(L10n.tr("Type a hex code and press Return. Two or three codes make a gradient."))
+            .accessibilityLabel(L10n.tr("Hex color"))
             .onAppear { show(pad.key) }
             .onChange(of: pad.key) { _, key in if !focused { show(key) } }
             .onChange(of: focused) { _, now in if !now { show(pad.key) } }
@@ -336,7 +336,7 @@ private struct ColorPad: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 if pad.key.isEmpty {
-                    Text("Tap to pick a color for this space")
+                    Text(L10n.tr("Tap to pick a color for this space"))
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(ink.opacity(0.85))
                         .allowsHitTesting(false)
@@ -375,10 +375,10 @@ private struct ColorPad: View {
                     Spacer()
                     HStack(spacing: 16) {
                         // − takes the last colour too: an empty pad is Arc's colourless theme (#300).
-                        padButton("minus", label: "Remove a color", enabled: SpaceColorWheel.canRemove(pad.key.count)) {
+                        padButton("minus", label: L10n.tr("Remove a color"), enabled: SpaceColorWheel.canRemove(pad.key.count)) {
                             pad.key = SpaceColorWheel.removing(from: pad.key, wheel: pad.wheel, held: pad.held)
                         }
-                        padButton("plus", label: "Add a color", enabled: SpaceColorWheel.canAdd(pad.key)) { addColor() }
+                        padButton("plus", label: L10n.tr("Add a color"), enabled: SpaceColorWheel.canAdd(pad.key)) { addColor() }
                     }
                     .padding(.bottom, 20)
                 }

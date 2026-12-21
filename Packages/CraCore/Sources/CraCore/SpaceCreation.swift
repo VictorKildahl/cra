@@ -116,8 +116,8 @@ public enum SpaceCreationLayout {
         public var stacksPills: Bool { self == .narrow }
         /// The wide layout breaks after "life,". In smaller sidebars the text wraps naturally.
         public var subtitle: String {
-            self == .wide ? "Separate your tabs for life,\nwork, projects, and more."
-                          : "Separate your tabs for life, work, projects, and more."
+            self == .wide ? L10n.tr("Separate your tabs for life,\nwork, projects, and more.")
+                          : L10n.tr("Separate your tabs for life, work, projects, and more.")
         }
     }
 

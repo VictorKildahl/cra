@@ -1366,11 +1366,11 @@ extension MainWindowController {
             CraLog.note("split full: link in a tab behind")
             browsers.openLinkTab(url, from: tabID, inBackground: true, pagesNewTab: true)
             // After the tab's own toast, so the split's is the one that shows.
-            showToast("Cannot Add New Pane")
+            showToast(L10n.tr("Cannot Add New Pane"))
             return
         }
         guard store.openLinkInSplit(url, from: tabID, window: windowID) != nil else {
-            showToast("Cannot Add New Pane")
+            showToast(L10n.tr("Cannot Add New Pane"))
             return
         }
         refresh()

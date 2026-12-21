@@ -314,7 +314,7 @@ public struct SiteSearch: Equatable, Sendable {
     /// The hint at the field's end while Tab offers it: "Search YouTube", or Arc's "Ask ChatGPT" (#828).
     public var hint: String { self == ChatGPTCommandBar.site ? ChatGPTCommandBar.ask : "Search \(name)" }
     /// The scoped field's placeholder: "Search…", or ChatGPT's "Send a Message…".
-    public var placeholder: String { self == ChatGPTCommandBar.site ? ChatGPTCommandBar.placeholder : "Search…" }
+    public var placeholder: String { self == ChatGPTCommandBar.site ? ChatGPTCommandBar.placeholder : L10n.tr("Search…") }
     /// The scoped row's caption: "Search YouTube"; ChatGPT's row has none.
     public var rowCaption: String? { self == ChatGPTCommandBar.site ? nil : "Search \(name)" }
 

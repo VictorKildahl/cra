@@ -8,6 +8,31 @@ import SwiftUI
 extension AppDelegate {
     /// True when one of its commands took the URL, false to go on to the next part.
     func debugURL6(_ u: URL, _ dict: [String: String]) -> Bool {
+        // l10nMenus=<label>: the menu bar's titles, two levels down, that aren't in the pseudo-language
+        // (CRA_PSEUDO_L10N=1, scenario l10n-pseudo, #240). AppKit's own (Services, the window list) are left out.
+        if let label = dict["l10nMenus"] {
+            // AppKit's own rows, in the Mac's language whatever Cra's is, and the engine's name and number.
+            let notOurs: Set<String> = ["Services", "Writing Tools", "AutoFill", "Start Dictation…", "Emoji & Symbols",
+                                        EngineVersion.label(chromium: CraEngineRuntime.chromiumVersion())]
+            var titles: [String] = []
+            func walk(_ menu: NSMenu, depth: Int) {
+                guard menu !== NSApp.servicesMenu else { return }
+                menu.delegate?.menuNeedsUpdate?(menu)
+                for item in menu.items where !item.isSeparatorItem && !item.isHidden && !notOurs.contains(item.title) {
+                    if menu === NSApp.windowsMenu, item.target is NSWindow { continue }
+                    titles.append(item.title)
+                    if depth < 2, let sub = item.submenu { walk(sub, depth: depth + 1) }
+                }
+            }
+            for (i, top) in (NSApp.mainMenu?.items ?? []).enumerated() {
+                if i > 0 { titles.append(top.title) }
+                if let sub = top.submenu { walk(sub, depth: 1) }
+            }
+            let left = L10nPseudo.untranslated(titles)
+            CraLog.note("l10n menus \(label): language=\(L10n.language) titles=\(titles.count) untranslated=\(left.count)"
+                        + (left.isEmpty ? "" : " " + left.prefix(60).joined(separator: " | ")))
+            return true
+        }
         // hiddenLibraryReveal=<0…1>: the Library held that far in from a hidden sidebar, and where
         // it, the page and the floating sidebar are; hiddenLibraryReveal=lift lets go.
         if let r = dict["hiddenLibraryReveal"] {
@@ -772,7 +797,7 @@ extension AppDelegate {
         // again (hold=1 leaves it up). #990: Arc's light sheet in Light mode, its dark one in Dark.
         if let label = dict["dialogLook"] {
             guard let window = main.window else { CraLog.note("dialog look \(label): no window"); return true }
-            let dialog = AppDialog(title: "Quit Cra?", actions: [DialogAction("Quit"), .cancel, DialogAction("Quit, and don’t ask again", role: .secondary)],
+            let dialog = AppDialog(title: L10n.tr("Quit Cra?"), actions: [DialogAction(L10n.tr("Quit")), .cancel, DialogAction(L10n.tr("Quit, and don’t ask again"), role: .secondary)],
                                    icon: .application, buttonSpacing: 45.5)
             dialog.present(over: window) { _ in }
             CraLog.note("dialog look \(label): \(dialog.debugLook)")

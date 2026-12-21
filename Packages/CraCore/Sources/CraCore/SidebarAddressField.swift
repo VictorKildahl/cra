@@ -17,7 +17,7 @@ public struct SidebarAddressField: Equatable, Sendable {
     /// page's red lock keeps the place.
     public var showsSafariEngine = false
 
-    public static let placeholder = "Search..."
+    public static var placeholder: String { L10n.tr("Search...") }
 
     /// Arc sets the placeholder in medium and a page's address in regular, both 13 pt (PR #1451, measured on its
     /// field: the placeholder's strokes as wide as Cra's in medium, a fifth wider than in regular).

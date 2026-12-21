@@ -44,7 +44,7 @@ final class CaptureEditorView: NSView, CaptureEditing {
         }
         toolbar.onPick = pick
         sheet.onToolKey = pick
-        setAccessibilityLabel("Edit Capture")
+        setAccessibilityLabel(L10n.tr("Edit Capture"))
     }
 
     required init?(coder: NSCoder) { fatalError() }

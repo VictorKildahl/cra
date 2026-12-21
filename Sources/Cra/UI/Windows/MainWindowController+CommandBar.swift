@@ -511,7 +511,7 @@ extension MainWindowController {
             }
         }
         guard store.paneTabIDs(for: current).count < store.splitPaneLimit else {
-            showToast("Cannot Add New Pane")
+            showToast(L10n.tr("Cannot Add New Pane"))
             return true
         }
         if case .switchToTab(let id)? = s?.kind {

@@ -1737,10 +1737,10 @@ final class CraWebView: WKWebView {
         if WebKitPageMenu.isPageMenu(identifiers: ids) { return arcPageMenu(menu) }
         for item in menu.items {
             switch item.identifier?.rawValue {
-            case "WKMenuItemIdentifierOpenLinkInNewWindow": item.title = "Open Link in New Tab"
-            case "WKMenuItemIdentifierOpenImageInNewWindow": item.title = "Open Image in New Tab"
-            case "WKMenuItemIdentifierOpenMediaInNewWindow": item.title = "Open Video in New Tab"
-            case "WKMenuItemIdentifierOpenFrameInNewWindow": item.title = "Open Frame in New Tab"
+            case "WKMenuItemIdentifierOpenLinkInNewWindow": item.title = L10n.tr("Open Link in New Tab")
+            case "WKMenuItemIdentifierOpenImageInNewWindow": item.title = L10n.tr("Open Image in New Tab")
+            case "WKMenuItemIdentifierOpenMediaInNewWindow": item.title = L10n.tr("Open Video in New Tab")
+            case "WKMenuItemIdentifierOpenFrameInNewWindow": item.title = L10n.tr("Open Frame in New Tab")
             default: break
             }
         }

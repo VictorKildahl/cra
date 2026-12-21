@@ -27,9 +27,9 @@ struct CommandLineRow: View {
 
     private var word: String {
         switch state {
-        case .current: return "Installed"
-        case .outdated: return "Update"
-        case .absent, .unreadable: return "Install"
+        case .current: return L10n.tr("Installed")
+        case .outdated: return L10n.tr("Update")
+        case .absent, .unreadable: return L10n.tr("Install")
         }
     }
 
@@ -37,7 +37,7 @@ struct CommandLineRow: View {
         var result = MCPCommandLineSetup.install()
         if result.ok, !server.enabled {
             server.setEnabled(true)
-            if server.enabled { result.message += " Allow local agents to control Cra is on now." }
+            if server.enabled { result.message += L10n.tr(" Allow local agents to control Cra is on now.") }
         }
         report = result
         state = MCPCommandLineSetup.state()

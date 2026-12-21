@@ -12,7 +12,7 @@ public enum TabTooltip {
         return (false, windowHintItem)
     }
 
-    public static let renameHintText = "Double-click to rename"
+    public static let renameHintText = L10n.tr("Double-click to rename")
 
     /// How long the pointer rests on a tab before its tooltip shows, every time: 1.53 s twice in Victor's Arc 1.174 (30 Nov
     /// 2026, 120 fps capture), with no tip at all on the next tab within 3 s of the last one going, where Arc's buttons

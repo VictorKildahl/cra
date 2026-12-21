@@ -152,10 +152,10 @@ extension CommandBarController {
 
     var placeholder: String {
         if case .site(let site)? = scope { return site.placeholder }
-        if scope != nil { return "Search…" }
+        if scope != nil { return L10n.tr("Search…") }
         switch mode {
-        case .newTab: return "Search or Enter URL…"
-        case .editURL: return "Edit URL or search…"
+        case .newTab: return L10n.tr("Search or Enter URL…")
+        case .editURL: return L10n.tr("Edit URL or search…")
         }
     }
 
@@ -599,7 +599,7 @@ extension CommandBarController {
             } else {
                 // A declined action searches the whole original query, and names the default engine in the visible row.
                 r.items.removeAll { $0.id == "typed" }
-                let caption = "Search \(engine.searchEngine.name)"
+                let caption = L10n.tr("Search \(engine.searchEngine.name)")
                 row = Suggestion(id: "typed", kind: .search, title: query, subtitle: caption, url: engine.searchURL(query),
                                  faviconKey: nil, symbol: "magnifyingglass", trailing: caption, score: 1000)
             }
@@ -668,7 +668,7 @@ extension CommandBarController {
     private var scriptedQuickActionRow: Suggestion? {
         guard let request = quickActionRequest, request.query == query, let url = quickActionURL else { return nil }
         return Suggestion(id: "scriptedQuickAction:\(request.invocation.alias)", kind: .navigate, title: query, subtitle: url,
-                          url: url, faviconKey: nil, symbol: "bolt.fill", trailing: "Quick Action", score: 1000)
+                          url: url, faviconKey: nil, symbol: "bolt.fill", trailing: L10n.tr("Quick Action"), score: 1000)
     }
 
     /// Enter pressed before the local worker replies waits for that reply, rather than accidentally searching the command.

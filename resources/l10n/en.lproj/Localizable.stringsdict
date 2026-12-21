@@ -165,6 +165,22 @@
 			<string>Import %lld Extensions</string>
 		</dict>
 	</dict>
+	<key>New Header with %lld Items</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>New Header with %lld Item</string>
+			<key>other</key>
+			<string>New Header with %lld Items</string>
+		</dict>
+	</dict>
 	<key>MONTHS</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

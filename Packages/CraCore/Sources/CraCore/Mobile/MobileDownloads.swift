@@ -73,7 +73,7 @@ public struct MobileDownloads: Codable, Equatable {
         var name = suggested.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "_")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         while name.hasPrefix(".") { name.removeFirst() }
-        return name.isEmpty ? "Download" : name
+        return name.isEmpty ? L10n.tr("Download") : name
     }
 
     /// A row's second line: where it came from and how big it is.
@@ -164,10 +164,10 @@ public struct MobileCertificateExceptions: Equatable {
     /// certificate decisions apart from normal tabs' too.
     public static func keeper(incognito: Bool) -> Keeper { incognito ? .tab : .app }
 
-    public static func warningTitle(host: String) -> String { "This connection is not private" }
+    public static func warningTitle(host: String) -> String { L10n.tr("This connection is not private") }
 
     public static func warningMessage(host: String) -> String {
-        "Cra can't verify the identity of \(host). Someone may be pretending to be this site. Go on only if you know why its certificate can't be checked."
+        L10n.tr("Cra can't verify the identity of \(host). Someone may be pretending to be this site. Go on only if you know why its certificate can't be checked.")
     }
 }
 

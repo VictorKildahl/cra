@@ -108,7 +108,7 @@ enum PortraitCaptureRenderer {
     /// "Captured with Cra": Cra's mark and the words, white, in Arc's 254 × 32 shape (ArcCaptureWatermark).
     static let watermark: NSImage = {
         let font = NSFont.systemFont(ofSize: 22, weight: .semibold)
-        let text = NSAttributedString(string: "Captured with Cra", attributes: [.font: font, .foregroundColor: NSColor.black])
+        let text = NSAttributedString(string: L10n.tr("Captured with Cra"), attributes: [.font: font, .foregroundColor: NSColor.black])
         let textSize = text.size()
         let size = NSSize(width: (40 + textSize.width + 1).rounded(.up), height: 32)
         return NSImage(size: size, flipped: false) { rect in
@@ -212,7 +212,7 @@ final class PortraitCaptureView: NSView {
         self.source = source
         super.init(frame: NSRect(origin: .zero, size: L.size))
         setAccessibilityRole(.group)
-        setAccessibilityLabel("Capture in Portrait Mode")
+        setAccessibilityLabel(L10n.tr("Capture in Portrait Mode"))
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -277,7 +277,7 @@ final class PortraitCaptureView: NSView {
         NSColor(white: 1, alpha: 0.22).setFill()
         CGRect(x: r.minX, y: r.minY, width: r.width, height: 1).fill()
         NSGraphicsContext.restoreGraphicsState()
-        let title = NSAttributedString(string: "Capture in Portrait Mode", attributes: [
+        let title = NSAttributedString(string: L10n.tr("Capture in Portrait Mode"), attributes: [
             .font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor(white: 1, alpha: 0.85),
         ])
         let s = title.size()
@@ -399,9 +399,9 @@ final class PortraitCaptureView: NSView {
 
     /// Kept on the view: AppKit asks the same elements again and again.
     private lazy var axButtons: [PortraitCaptureAXButton] = [
-        PortraitCaptureAXButton(view: self, rect: L.button, label: { "Capture in Portrait Mode" }) { [weak self] in self?.onCapture() },
+        PortraitCaptureAXButton(view: self, rect: L.button, label: { L10n.tr("Capture in Portrait Mode") }) { [weak self] in self?.onCapture() },
         PortraitCaptureAXButton(view: self, rect: L.watermarkSwitch, label: { [weak self] in
-            self?.choices.hidesWatermark == true ? "Show Watermark" : "Hide Watermark"
+            self?.choices.hidesWatermark == true ? L10n.tr("Show Watermark") : L10n.tr("Hide Watermark")
         }) { [weak self] in _ = self?.pick("watermark") },
         PortraitCaptureAXButton(view: self, rect: websiteDot, label: { "Use Website Color" }) { [weak self] in _ = self?.pick("website") },
         PortraitCaptureAXButton(view: self, rect: wallpaperDot, label: { "Use Desktop Wallpaper" }) { [weak self] in _ = self?.pick("wallpaper") },

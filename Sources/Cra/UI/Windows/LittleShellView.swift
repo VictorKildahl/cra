@@ -717,7 +717,7 @@ private final class LittlePopupShadowView: NSView {
 final class LittleHandoffBannerView: NSView {
     static let height: CGFloat = 34
     private let label = NSTextField(labelWithString: "")
-    private let returnButton = NSButton(title: "Return to Agent", target: nil, action: nil)
+    private let returnButton = NSButton(title: L10n.tr("Return to Agent"), target: nil, action: nil)
     private let bottomHairline = NSView()
     private var lastPresentation: MCPHandoffBanner.Presentation?
     private var reduceTransparencyObserver: NSObjectProtocol?
@@ -843,10 +843,10 @@ final class LittleHandoffBannerView: NSView {
             if presentation.buttonVisible {
                 if presentation.buttonProminent {
                     returnButton.font = .systemFont(ofSize: 11, weight: .semibold)
-                    returnButton.title = presentation.buttonTitle ?? "Return to Agent"
+                    returnButton.title = presentation.buttonTitle ?? L10n.tr("Return to Agent")
                 } else {
                     returnButton.attributedTitle = NSAttributedString(
-                        string: presentation.buttonTitle ?? "Return (Not Waiting)",
+                        string: presentation.buttonTitle ?? L10n.tr("Return (Not Waiting)"),
                         attributes: [
                             .font: NSFont.systemFont(ofSize: 11, weight: .medium),
                             .foregroundColor: NSColor.secondaryLabelColor,

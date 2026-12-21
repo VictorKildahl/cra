@@ -502,7 +502,7 @@ public enum ICloudSyncUnavailable {
     /// the two apart, so the line names both (#1167).
     public static func reason(hasIdentity: Bool) -> String {
         hasIdentity
-            ? "This build of Cra cannot use iCloud. The signed release can."
-            : "Sign in to iCloud and turn on iCloud Drive in System Settings to sync this way."
+            ? L10n.tr("This build of Cra cannot use iCloud. The signed release can.")
+            : L10n.tr("Sign in to iCloud and turn on iCloud Drive in System Settings to sync this way.")
     }
 }

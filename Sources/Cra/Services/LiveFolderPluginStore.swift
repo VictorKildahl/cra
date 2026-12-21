@@ -158,7 +158,7 @@ extension LiveFolderPluginStore {
         entries = loadedEntries
         KeyBindingRegistry.shared.setPluginActions(loadedEntries.values.sorted { $0.package.manifest.name < $1.package.manifest.name }.map { entry in
             let manifest = entry.package.manifest
-            return KeyAction(id: Self.commandID(entry), name: manifest.command?.title ?? "Add \(manifest.name) Live Folder",
+            return KeyAction(id: Self.commandID(entry), name: manifest.command?.title ?? L10n.tr("Add \(manifest.name) Live Folder"),
                              section: .file, shortcuts: [], triggers: manifest.command?.triggers ?? [manifest.name])
         })
         failures = errors

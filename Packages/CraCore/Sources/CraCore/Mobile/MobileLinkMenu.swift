@@ -15,12 +15,12 @@ public enum MobileLinkMenu {
 
         public var title: String {
             switch self {
-            case .open: return "Open Link"
-            case .openInNewTab: return "Open in New Tab"
-            case .openInBackgroundTab: return "Open in Background Tab"
-            case .openInIncognito: return "Open in Incognito"
-            case .copyLink: return "Copy Link"
-            case .share: return "Share Link"
+            case .open: return L10n.tr("Open Link")
+            case .openInNewTab: return L10n.tr("Open in New Tab")
+            case .openInBackgroundTab: return L10n.tr("Open in Background Tab")
+            case .openInIncognito: return L10n.tr("Open in Incognito")
+            case .copyLink: return L10n.tr("Copy Link")
+            case .share: return L10n.tr("Share Link")
             }
         }
 

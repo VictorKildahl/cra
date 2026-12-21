@@ -11,9 +11,9 @@ public enum FindBarLayout {
     /// The card: Arc's measured 300 × 32. Its ✕'s 26 pt square sits 3 pt in from the top, bottom and trailing edge.
     public static let size = CGSize(width: 300, height: 32)
     /// The empty field's text, as Arc's.
-    public static let placeholder = "Find in page..."
+    public static let placeholder = L10n.tr("Find in page...")
     /// What stands in for the count and the arrows when the page has none of the words.
-    public static let notFound = "NOT FOUND"
+    public static let notFound = L10n.tr("NOT FOUND")
     /// "NOT FOUND"'s red on a dark bar: Arc's letters measured 194, 88, 64 at most over its 31, 38, 62 card.
     public static let notFoundRed = (r: 0.80, g: 0.36, b: 0.26)
     /// Between the ✕'s square and ↓'s: Arc's ↓ is centred 32 pt from its ✕, ↑ 26 pt from ↓.
@@ -63,7 +63,7 @@ public enum FindBarLayout {
 
     public static func trailing(query: String, matches: Int?, active: Int) -> Trailing {
         guard !query.isEmpty, let matches else { return .nothing }
-        return matches == 0 ? .notFound : .matches("\(max(1, min(active, matches)))/\(matches)")
+        return matches == 0 ? .notFound : .matches(L10n.tr("\(max(1, min(active, matches)))/\(matches)"))
     }
 
     /// A key the field doesn't type: ↑ and ↓ step back and forward through the matches, as the arrows; any other

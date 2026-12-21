@@ -428,8 +428,8 @@ extension ImportFlowModel {
             case .failure(let error)?:
                 // Dia's older files no longer match its sidebar: stay here rather than import them.
                 unlockError = error is CredentialImportError
-                    ? "macOS didn't unlock Dia's data. Dia encrypts your spaces and tabs, so Cra needs your computer password to bring them over."
-                    : "Cra couldn't read your Dia spaces and tabs. This version of Dia may store them differently."
+                    ? L10n.tr("macOS didn't unlock Dia's data. Dia encrypts your spaces and tabs, so Cra needs your computer password to bring them over.")
+                    : L10n.tr("Cra couldn't read your Dia spaces and tabs. This version of Dia may store them differently.")
                 return
             case nil: break
             }
@@ -544,29 +544,29 @@ extension ImportFlowModel {
         let expected = selection.report(includeArchive: includeArchive)
         var cats: [ImportCategory] = []
         if !selection.spaces.isEmpty {
-            cats.append(ImportCategory(id: "spaces", title: "Spaces", symbol: "square.stack.fill",
-                                       detail: count(selection.spaces.count, "space")))
+            cats.append(ImportCategory(id: "spaces", title: L10n.tr("Spaces"), symbol: "square.stack.fill",
+                                       detail: L10n.plural("%lld spaces", selection.spaces.count)))
         }
         if expected[.tabs].isShown {
-            cats.append(ImportCategory(id: "tabs", title: "Tabs & Folders", symbol: "pin.fill", detail: count(expected[.tabs].copied, "tab")))
+            cats.append(ImportCategory(id: "tabs", title: L10n.tr("Tabs & Folders"), symbol: "pin.fill", detail: L10n.plural("%lld tabs", expected[.tabs].copied)))
         }
         if expected[.favorites].isShown {
-            cats.append(ImportCategory(id: "favorites", title: "Favorites", symbol: "star.fill", detail: count(expected[.favorites].copied, "favorite")))
+            cats.append(ImportCategory(id: "favorites", title: L10n.tr("Favorites"), symbol: "star.fill", detail: L10n.plural("%lld favorites", expected[.favorites].copied)))
         }
         if expected[.archive].isShown {
-            cats.append(ImportCategory(id: "archive", title: "Archive", symbol: "archivebox.fill", detail: count(expected[.archive].copied, "tab")))
+            cats.append(ImportCategory(id: "archive", title: L10n.tr("Archive"), symbol: "archivebox.fill", detail: L10n.plural("%lld tabs", expected[.archive].copied)))
         }
         if !credentials.logins.isEmpty {
-            cats.append(ImportCategory(id: "passwords", title: "Passwords", symbol: "key.fill", detail: count(credentials.logins.count, "password")))
+            cats.append(ImportCategory(id: "passwords", title: L10n.tr("Passwords"), symbol: "key.fill", detail: L10n.plural("%lld passwords", credentials.logins.count)))
         }
         if !credentials.cookies.isEmpty {
-            cats.append(ImportCategory(id: "cookies", title: "Sign-ins", symbol: "person.badge.key.fill", detail: count(credentials.cookies.count, "cookie")))
+            cats.append(ImportCategory(id: "cookies", title: L10n.tr("Sign-ins"), symbol: "person.badge.key.fill", detail: L10n.plural("%lld cookies", credentials.cookies.count)))
         }
         if !chosen.isEmpty {
-            cats.append(ImportCategory(id: "extensions", title: "Extensions", symbol: "puzzlepiece.extension.fill", detail: count(chosen.count, "extension")))
+            cats.append(ImportCategory(id: "extensions", title: L10n.tr("Extensions"), symbol: "puzzlepiece.extension.fill", detail: L10n.plural("%lld extensions", chosen.count)))
         }
         if includeSettings && !plan.settings.isEmpty {
-            cats.append(ImportCategory(id: "settings", title: "Settings", symbol: "gearshape.fill", detail: "Auto-archive"))
+            cats.append(ImportCategory(id: "settings", title: L10n.tr("Settings"), symbol: "gearshape.fill", detail: L10n.tr("Auto-archive")))
         }
         categories = cats
         failures = []
@@ -603,12 +603,12 @@ extension ImportFlowModel {
                     if !credentialsStaged && credentialError == nil {
                         let ok = await Task.detached(priority: .userInitiated) { CredentialImport.stage(creds, profiles: profiles) }.value
                         credentialsStaged = ok
-                        if !ok { credentialError = "Cra could not save the imported passwords and cookies." }
+                        if !ok { credentialError = L10n.tr("Cra could not save the imported passwords and cookies.") }
                     }
                     try? await Task.sleep(nanoseconds: 420_000_000)
                     categories[i].state = credentialsStaged ? .done : .failed
                 default:
-                    if categories[i].id == "spaces" { categories[i].detail = count(result.spaces, "space") }
+                    if categories[i].id == "spaces" { categories[i].detail = L10n.plural("%lld spaces", result.spaces) }
                     if let kind = ["tabs": ImportKind.tabs, "favorites": .favorites, "archive": .archive][categories[i].id] {
                         categories[i].detail = result.report[kind].summary
                         categories[i].report = result.report[kind]
@@ -649,12 +649,10 @@ extension ImportFlowModel {
             if ok { importedExtensionCount += 1 } else { failed.append(ext.name) }
         }
         if importedExtensionCount > 0 { store.settings.chromeEngine = true }
-        categories[i].detail = count(importedExtensionCount, "extension")
+        categories[i].detail = L10n.plural("%lld extensions", importedExtensionCount)
         categories[i].state = failed.isEmpty ? .done : .failed
-        if !failed.isEmpty { failures.append("Extensions import failed for \(failed.joined(separator: ", "))") }
+        if !failed.isEmpty { failures.append(L10n.tr("Extensions import failed for \(failed.joined(separator: ", "))")) }
     }
-
-    private func count(_ n: Int, _ noun: String) -> String { "\(n) \(noun)\(n == 1 ? "" : "s")" }
 
     /// Restarting is needed for extensions and for staged passwords and cookies.
     var needsRelaunch: Bool { importedExtensionCount > 0 || credentialsStaged }

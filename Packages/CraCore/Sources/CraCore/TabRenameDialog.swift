@@ -5,9 +5,9 @@ import Foundation
 /// Cancel with its ESC key and a blue Rename with its ↩ key. The name stays with the tab: dragged from Favorites to Pinned
 /// it shows on the row. Rows (Today, Pinned, folders) keep renaming in place.
 public enum TabRenameDialog {
-    public static let title = "Rename Tab…"
+    public static let title = L10n.tr("Rename Tab…")
 
-    public static let actions = [DialogAction("Rename"), .cancel]
+    public static let actions = [DialogAction(L10n.tr("Rename")), .cancel]
 
     /// Whether Rename… asks in the dialog: on a favorite, which has no row to rename in.
     public static func asks(isFavorite: Bool) -> Bool { isFavorite }

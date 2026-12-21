@@ -13,7 +13,7 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
         item.button?.image = Self.icon
-        item.button?.setAccessibilityLabel("Cra")
+        item.button?.setAccessibilityLabel(L10n.tr("Cra"))
         item.button?.toolTip = "Cra"
         let menu = NSMenu()
         menu.delegate = self

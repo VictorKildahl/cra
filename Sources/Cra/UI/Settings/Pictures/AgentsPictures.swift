@@ -226,7 +226,7 @@ struct AgentsBanner: View {
             }
             HStack(spacing: 12) {
                 ArtAgentFace(size: 54, rim: .white)
-                Text("Agents").font(.system(size: 50, weight: .black, design: .rounded)).foregroundStyle(.white)
+                Text(L10n.tr("Agents")).font(.system(size: 50, weight: .black, design: .rounded)).foregroundStyle(.white)
                     .shadow(color: .black.opacity(0.18), radius: 0, x: 2, y: 2)
             }
             .offset(y: -3)
