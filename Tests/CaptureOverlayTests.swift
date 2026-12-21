@@ -24,6 +24,7 @@ enum CaptureOverlayTests {
         checkLittleWindow()
         checkOptionPicksDeeper()
         checkFieldKeepsEditingKeys()
+        checkCopySaveAndMessageKeepTheCapture()
         checkArcsColours()
         checkEditRow()
         checkEditAgain()
@@ -102,10 +103,12 @@ enum CaptureOverlayTests {
         let expected = ContentCapture.pixelRect(for: NSRect(x: 30, y: 30, width: 160, height: 120),
                                                pageSize: view.bounds.size, imageSize: NSSize(width: 640, height: 480))
         expect(image.width == Int(expected.width) && image.height == Int(expected.height), "the PNG is cropped to the selected page area")
+        expect(panel.parent != nil && panel.isVisible, "copy keeps the capture up, as in Arc (#2154)")
+        panel.contentView?.keyDown(with: key("\u{1b}", code: 53, in: panel))
         expect(fixture.main.capturedFrom?.rect == NSRect(x: 30, y: 30, width: 160, height: 120) && fixture.main.capturedFrom?.page == view.bounds.size,
                "the capture says where on the page it was, for an easel's live capture")
         expect(panel.parent == nil && !panel.isVisible && fixture.peekWindow.isVisible,
-               "copy ends capture and leaves Peek open")
+               "Escape after the copy ends the capture and leaves Peek open")
     }
 
     /// Capture looks as Arc's does on any page, dark ones included (#850 asked for more contrast there): the ring is
@@ -290,7 +293,66 @@ enum CaptureOverlayTests {
             expect(finished == nil && panel.isVisible, "Command-\(c.uppercased()) in the field keeps the capture")
         }
         expect(view.performKeyEquivalent(with: key("c", code: 8, modifiers: .command, in: panel)), "Command-C still copies the capture")
-        expect(finished == .some(.copy), "Command-C ends the capture with a copy")
+        expect(fixture.main.captureActions == [.copy] && fixture.main.captureOverlay?.isOpen == true && panel.isVisible,
+               "Command-C copies the capture and keeps it up, as the menu's Copy does (#2154)")
+    }
+
+    // promise: #2154
+    /// Arc's Copy, Save… and Send via iMessage… leave the capture and its menu up, so a copy can be followed by a save:
+    /// each ended the capture. Save…'s sheet and Messages' window go on the capture's own window and hold the keys
+    /// without ending it; once they've gone the menu's field has the keys again. Retake still ends it.
+    @MainActor
+    private static func checkCopySaveAndMessageKeepTheCapture() {
+        let fixture = Fixture()
+        defer { fixture.close() }
+        var finished: CaptureOverlay.Action??
+        pressCapture(fixture)
+        fixture.answerScreenshots()
+        let panel = fixture.peekPanel()
+        let view = panel.contentView!
+        let start = NSPoint(x: 30, y: 30), end = NSPoint(x: 190, y: 150)
+        for (type, point) in [(NSEvent.EventType.leftMouseDown, start), (.leftMouseDragged, end), (.leftMouseUp, end)] {
+            let event = NSEvent.mouseEvent(with: type, location: view.convert(point, to: nil), modifierFlags: [],
+                                          timestamp: 1, windowNumber: panel.windowNumber, context: nil,
+                                          eventNumber: 0, clickCount: 1, pressure: 0)!
+            switch type {
+            case .leftMouseDown: view.mouseDown(with: event)
+            case .leftMouseDragged: view.mouseDragged(with: event)
+            default: view.mouseUp(with: event)
+            }
+        }
+        guard let overlay = fixture.main.captureOverlay else { return expect(false, "a capture overlay") }
+        fixture.main.onCaptureFinished = { action, _ in if action != .copy { finished = .some(action) } }
+        spin { panel.firstResponder is NSTextView }
+
+        _ = overlay.debugMenu(typed: "", run: "Copy")
+        spin { fixture.main.captureActions.count == 1 }
+        expect(fixture.main.captureActions == [.copy] && fixture.main.copiedCaptures.first.flatMap { NSBitmapImageRep(data: $0) } != nil,
+               "Copy puts the capture on the clipboard")
+        expect(overlay.isOpen && panel.isVisible && finished == nil, "Copy keeps the capture and its menu up")
+        expect(fixture.main.debugCaptureState == "open=1 away=0", "the readout says the capture is up: \(fixture.main.debugCaptureState)")
+        expect(fixture.peek.toasts.last == "Screenshot Copied to Clipboard", "Copy says so, as Arc's toast does: \(fixture.peek.toasts)")
+
+        for (row, action) in [("Save...", CaptureOverlay.Action.save), ("Send via iMessage...", .message)] {
+            _ = overlay.debugMenu(typed: "", run: row)
+            spin { fixture.main.captureActions.last == action }
+            expect(fixture.main.captureActions.last == action && overlay.isOpen && panel.isVisible && finished == nil,
+                   "\(row) keeps the capture up")
+            expect(fixture.main.sheetWindow === panel, "\(row)'s panel goes on the capture's own window")
+            expect(overlay.isAway && fixture.main.debugCaptureState == "open=1 away=1", "\(row)'s panel holds the keys meanwhile")
+            // Its panel takes the keys: the capture stays.
+            fixture.peekWindow.makeKeyAndOrderFront(nil)
+            spin(timeout: 0.3) { false }
+            expect(overlay.isOpen && finished == nil, "\(row)'s panel taking the keys doesn't end the capture")
+            fixture.main.awayDone?()
+            spin { panel.firstResponder is NSTextView }
+            expect(!overlay.isAway && panel.firstResponder is NSTextView, "once \(row)'s panel has gone the menu's field has the keys again")
+        }
+
+        _ = overlay.debugMenu(typed: "", run: "Retake")
+        spin { finished != nil }
+        expect(finished == .some(.retake), "Retake still ends the capture")
+        expect(fixture.main.debugCaptureState == "open=0 away=0", "the readout says it has ended: \(fixture.main.debugCaptureState)")
     }
 
     @MainActor
