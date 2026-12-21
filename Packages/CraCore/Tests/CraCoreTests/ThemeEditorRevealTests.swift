@@ -56,7 +56,7 @@ struct ThemeEditorPlacementTests {
                 visible: CGRect(x: 0, y: visible.lowerBound, width: 1728, height: visible.upperBound - visible.lowerBound))
         }
         #expect(bottom(910) == 553)  // 30 pt below the top of the display
-        #expect(bottom(700) == 433)
+        #expect(bottom(744) == 476)  // click 373 pt from the top, panel at 107
         #expect(bottom(100) == 0)
         #expect(bottom(910, visible: 90...1084) == 550)  // menu bar
         #expect(bottom(100, visible: 90...1084) == 90)   // Dock

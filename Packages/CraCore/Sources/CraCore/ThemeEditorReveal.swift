@@ -80,7 +80,9 @@ public enum ThemeEditorPlacement {
     public static func panelBottom(clickY: CGFloat, panelHeight: CGFloat, screenTop: CGFloat, visible: CGRect) -> CGFloat {
         let top = min(visible.maxY, screenTop - 30)
         let highest = max(visible.minY, top - panelHeight)
-        return min(highest, max(visible.minY, clickY - panelHeight / 2))
+        // In Arc the click sits 266 pt down the 534 pt panel, one point above its centre.
+        let centred = clickY - panelHeight / 2 - 1
+        return min(highest, max(visible.minY, centred))
     }
 
     /// Where the editor's panel stands beside a Spaces page card (`cardMinX`…`cardMaxX` on screen): its left edge flush

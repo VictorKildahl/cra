@@ -148,9 +148,9 @@ extension MainWindowController {
         let brush = anchor == nil ? nil : opener.flatMap { v in v.window?.convertToScreen(v.convert(v.bounds, to: nil)) }
         let origin = click ?? brush.map { CGPoint(x: $0.midX, y: $0.midY) }
         var frame = NSRect(x: x, y: window.frame.maxY - size.height, width: size.width, height: size.height)
-        if let brush, let display {
+        if brush != nil, let origin, let display {
             // In the Library the panel can extend past the browser window, but not off the screen.
-            frame.origin.y = ThemeEditorPlacement.panelBottom(clickY: click?.y ?? brush.midY, panelHeight: size.height,
+            frame.origin.y = ThemeEditorPlacement.panelBottom(clickY: origin.y, panelHeight: size.height,
                                                                screenTop: display.frame.maxY, visible: display.visibleFrame).rounded()
         } else if let button, let w = button.window {
             let b = w.convertToScreen(button.convert(button.bounds, to: nil))
