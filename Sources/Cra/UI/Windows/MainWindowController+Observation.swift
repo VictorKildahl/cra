@@ -47,7 +47,7 @@ extension MainWindowController {
                                                          batteryLevel: PowerSource.shared.batteryLevel)
         let kind = WindowShadow.kind(seeThrough: !w.isOpaque, powerSaving: saving,
                                      fullScreen: w.styleMask.contains(.fullScreen) || fullScreenTransitioning, liveResize: w.inLiveResize,
-                                     macOSMajor: DrawnWindowShadow.macOSMajor)
+                                     macOSMajor: DrawnWindowShadow.macOS.major, macOSMinor: DrawnWindowShadow.macOS.minor)
         // A closed window's children are gone (teardown); a late call doesn't hang a shadow on it again.
         if isTornDown { drawnShadow?.hide(); return }
         // The new shadow goes on before the old one comes off, so no frame shows the window without one.

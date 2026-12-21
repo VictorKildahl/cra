@@ -51,10 +51,39 @@ struct TypedURLTests {
         #expect(TypedURL.navigation(typed: "jealous.dev?some=query", rowURL: nil, rowIsForTyped: false) == "https://jealous.dev?some=query")
         #expect(TypedURL.pinnedDestination("jealous.dev?some=query") == "https://jealous.dev?some=query")
         #expect(MobileSuggestions.destination(forTyped: "jealous.dev?some=query", engine: .google) == "https://jealous.dev?some=query")
-        // Still searches: a number before the query, a bare question mark, words after it, and a fragment
-        // without a port or path, which this leaves to #1191's rule.
-        for input in ["3.14?x", "chapter-2.16?x", "is.it?", "example.com?", "example.com?q=1 x", "example.com#frag"] {
+        // Still searches: a number for a TLD before the query, and words after it.
+        for input in ["3.14?x", "chapter-2.16?x", "example.com?q=1 x"] {
             #expect(!TypedURL.looksLikeURL(input))
+        }
+    }
+
+    /// Chromium's omnibox opens a host with a known TLD whatever follows it, and keeps one trailing dot
+    /// (autocomplete_input.cc, url_fixer.cc): "example.com?q=1", "example.com#top" and "example.com." are
+    /// addresses, not searches (Discord #help, 21 Dec 2026).
+    @Test(arguments: [
+        ("example.com?q=1", "https://example.com?q=1"),
+        ("example.com?", "https://example.com?"),
+        ("example.com#top", "https://example.com#top"),
+        ("example.com?a=b#c", "https://example.com?a=b#c"),
+        ("www.example.co.uk?ref=x", "https://www.example.co.uk?ref=x"),
+        ("example.com?url=http://a.b", "https://example.com?url=http://a.b"),
+        ("example.com.", "https://example.com."),
+        ("www.example.com./path", "https://www.example.com./path"),
+        ("example.com.?q=1", "https://example.com.?q=1"),
+        ("example.com.:8443", "https://example.com.:8443"),
+    ])
+    func hostsWithQueriesFragmentsOrATrailingDotAreAddresses(input: String, url: String) {
+        #expect(TypedURL.looksLikeURL(input))
+        #expect(TypedURL.fromInput(input) == url)
+        #expect(TypedURL.navigation(typed: input, rowURL: nil, rowIsForTyped: false) == url)
+        #expect(MobileSuggestions.destination(forTyped: input, engine: .google) == url)
+    }
+
+    /// What still searches: a comma after a host (#512), digits for a TLD before a query (#545), two trailing
+    /// dots, and abbreviations whose last part is one letter, which no TLD is ("e.g.", "U.S.").
+    @Test func queriesAndDotsKeepTheSearchRule() {
+        for input in ["example.com,", "3.14?x", "chapter-2.16#3", "3.14.", "e.g.", "i.e.", "U.S.", "a.m.", "e.g", "example.com..", ".example.com", "example.com?q 1"] {
+            #expect(!TypedURL.looksLikeURL(input), "\(input)")
         }
     }
 

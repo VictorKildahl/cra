@@ -1,0 +1,37 @@
+# A host typed with a query, a fragment or a trailing dot opens as an address, as in Chrome's omnibox:
+# the command bar sent "example.com?q=1" and "example.com." to the search engine (Discord #help,
+# 21 Dec 2026). The rule is TypedURL.looksLikeURL (TypedURLTests); this checks the command bar's Return
+# goes through it. app.localhost keeps the check off the network.
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchEngine": "duckduckgo"}
+cra://open?url=${PAGE}?n=start
+wait 2
+
+cra://commandbar?query=app.localhost?q=1
+wait 1
+cra://debug?key=%0D,36,0
+wait 2
+cra://debug?browserWindows=query
+expect-log Cra browser windows query: .*open=https://app\.localhost/?\?q=1
+
+cra://commandbar?query=app.localhost%23top
+wait 1
+cra://debug?key=%0D,36,0
+wait 2
+cra://debug?browserWindows=fragment
+expect-log Cra browser windows fragment: .*open=https://app\.localhost/?#top
+
+cra://commandbar?query=app.localhost.
+wait 1
+cra://debug?key=%0D,36,0
+wait 2
+cra://debug?browserWindows=dot
+expect-log Cra browser windows dot: .*open=https://app\.localhost\./?( |,|$)
+
+# An abbreviation is still a search.
+cra://commandbar?query=e.g.
+wait 1
+cra://debug?key=%0D,36,0
+wait 2
+cra://debug?browserWindows=abbreviation
+expect-log Cra browser windows abbreviation: .*open=https://duckduckgo\.com/\?q=e\.g\.

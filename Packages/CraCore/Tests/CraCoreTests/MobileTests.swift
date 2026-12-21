@@ -2587,6 +2587,26 @@ struct MobileDownloadsTests {
         #expect(MobileDownloads.freeName(for: "archive.tar.gz", taken: ["archive.tar.gz"]) == "archive.tar 2.gz")
     }
 
+    /// A Wallet pass a page serves goes straight to Wallet when that page is on screen, as in Safari: Flair's
+    /// boarding pass sat in Downloads with only a passing toast (#2245). A pass is known by its type as well as its name,
+    /// so one served as "pass" still lands as a .pkpass that Wallet, Quick Look and the Files app recognise.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2245")) func aWalletPassFromThePageOnScreenGoesStraightToWallet() {
+        #expect(MobileDownloads.arrival(forName: "boardingpass.pkpass", bytes: 40_000, onScreen: true) == .offerToWallet)
+        #expect(MobileDownloads.arrival(forName: "boardingpass 2.PKPASS", bytes: 40_000, onScreen: true) == .offerToWallet)
+        #expect(MobileDownloads.arrival(forName: "boardingpass.pkpass", bytes: 40_000, onScreen: false) == .announce,
+                "a tab in the background, or a page under the switcher or a sheet, doesn't put a sheet over something else")
+        #expect(MobileDownloads.arrival(forName: "report.pdf", bytes: 40_000, onScreen: true) == .announce)
+        #expect(MobileDownloads.arrival(forName: "huge.pkpass", bytes: 2_000_000_000, onScreen: true) == .announce,
+                "a file no pass is that big isn't read into memory unasked")
+        #expect(MobileDownloads.fileName(suggested: "pass", mimeType: "application/vnd.apple.pkpass") == "pass.pkpass")
+        #expect(MobileDownloads.fileName(suggested: "boardingpass.pkpass", mimeType: "application/vnd.apple.pkpass") == "boardingpass.pkpass")
+        #expect(MobileDownloads.fileName(suggested: "Pass.PKPass", mimeType: "Application/VND.Apple.PKPass") == "Pass.PKPass")
+        #expect(MobileDownloads.fileName(suggested: "report", mimeType: "application/pdf") == "report")
+        #expect(MobileDownloads.fileName(suggested: "report", mimeType: nil) == "report")
+        #expect(MobileDownloads.fileName(suggested: ".pkpass", mimeType: "application/vnd.apple.pkpass") == "pkpass.pkpass",
+                "a name that was only the extension keeps one")
+    }
+
     @Test func aNameCannotLeaveTheFolderOrHide() {
         #expect(MobileDownloads.safeName("../../etc/passwd") == "_.._etc_passwd")
         #expect(MobileDownloads.safeName(".hidden") == "hidden")
