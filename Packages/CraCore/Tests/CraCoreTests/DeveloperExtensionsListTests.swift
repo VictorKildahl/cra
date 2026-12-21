@@ -12,7 +12,7 @@ struct DeveloperExtensionsListTests {
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/944"))
     func thePopoverHasArcsMeasures() {
-        #expect(DeveloperExtensionsList.symbol == "puzzlepiece.extension")
+        #expect(DeveloperExtensionsList.symbol == "puzzlepiece")
         #expect(DeveloperExtensionsList.width == 250)
         // Two extensions: 123 pt, as Arc's.
         #expect(DeveloperExtensionsList.height(rows: 2) == 123)

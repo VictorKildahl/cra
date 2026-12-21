@@ -14,15 +14,15 @@ wait 3
 cra://action/toggleDeveloperMode
 wait 2
 cra://debug?devExtensions=bar
-expect-log dev extensions bar: symbol=puzzlepiece.extension popover=closed barPins=none$
+expect-log dev extensions bar: symbol=puzzlepiece popover=closed barPins=none$
 cra://debug?devExtensions=open&press=1
-expect-log dev extensions open: pressed=1 symbol=puzzlepiece.extension popover=profile=[^ ]+ rows=[^;]*\(unpinned\) size=250x83 icons=1 barPins=none$
+expect-log dev extensions open: pressed=1 symbol=puzzlepiece popover=profile=[^ ]+ rows=[^;]*\(unpinned\) size=250x83 icons=1 barPins=none$
 cra://debug?devExtensions=pin&pin=${EXTENSION_ID}
-expect-log dev extensions pin: pin=1 symbol=puzzlepiece.extension popover=profile=[^ ]+ rows=[^;]*\(pinned\) size=250x83 icons=1 barPins=${EXTENSION_ID}$
+expect-log dev extensions pin: pin=1 symbol=puzzlepiece popover=profile=[^ ]+ rows=[^;]*\(pinned\) size=250x83 icons=1 barPins=${EXTENSION_ID}$
 cra://debug?devExtensions=unpin&pin=${EXTENSION_ID}
-expect-log dev extensions unpin: pin=1 symbol=puzzlepiece.extension popover=profile=[^ ]+ rows=[^;]*\(unpinned\) size=250x83 icons=1 barPins=none$
+expect-log dev extensions unpin: pin=1 symbol=puzzlepiece popover=profile=[^ ]+ rows=[^;]*\(unpinned\) size=250x83 icons=1 barPins=none$
 cra://debug?devExtensions=run&run=${EXTENSION_ID}
-expect-log dev extensions run: run=1 symbol=puzzlepiece.extension popover=closed barPins=none$
+expect-log dev extensions run: run=1 symbol=puzzlepiece popover=closed barPins=none$
 wait 2
 cra://debug?extensionPopup=frame
 expect-log extension popup frame geometry: left=1
