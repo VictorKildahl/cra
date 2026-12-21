@@ -659,7 +659,7 @@ final class ShellView: NSView {
         addSubview(vibrancy)
         if #available(macOS 27.0, *) {
             let probe = WindowCornerProbe()
-            probe.onChange = { [weak self] in self?.needsLayout = true }
+            probe.onChange = { [weak self] in self?.needsLayout = true; self?.onWindowCornersChange?() }
             addSubview(probe, positioned: .below, relativeTo: nil)
             cornerProbe = probe
         }
@@ -1572,8 +1572,27 @@ final class ShellView: NSView {
 
     /// The window's corners one by one on macOS 27, nil before it, where a window has one radius (#1819).
     var windowCorners: WindowCorners? {
+        if let debugWindowCorners { return debugWindowCorners }
         if #available(macOS 27.0, *) { return (cornerProbe as? WindowCornerProbe)?.corners }
         return nil
+    }
+    /// cra://debug?windowCorners=<tl>,<tr>,<bl>,<br> (#2275): stands in for macOS 27's corners on any macOS, so a scenario
+    /// sees a window by a rounded screen corner; `off` gives the window back its own.
+    var debugWindowCorners: WindowCorners? {
+        didSet { if debugWindowCorners != oldValue { needsLayout = true; onWindowCornersChange?() } }
+    }
+    /// Told when the window's corners change, for what follows them outside the shell's layout (the floating sidebar).
+    var onWindowCornersChange: (() -> Void)?
+
+    /// The floating sidebar at `rect` (this view's coordinates) corner by corner, where the window's corners differ
+    /// (#2275, after #1819): its corner resting in a window corner that rounds more stays concentric with it (CraCore
+    /// FloatingSidebarGeometry.corners). nil where all are `uniform`: up to macOS 26, a window with one radius on
+    /// macOS 27, and full screen, so those draw exactly as before.
+    func sidebarRadii(for rect: NSRect, uniform: CGFloat) -> WindowCorners? {
+        guard uniform > 0, !windowFullscreen, let corners = windowCorners, !corners.isUniform else { return nil }
+        let rest = FloatingSidebarGeometry.rest(pageMargin: pageMargin, fillsWindow: fills(sidebarVisible: false))
+        let radii = FloatingSidebarGeometry.corners(radius: uniform, window: corners, sidebar: rect, in: bounds, rest: rest)
+        return radii.isUniform ? nil : radii
     }
     private var cornerProbe: NSView?
 
