@@ -1100,9 +1100,12 @@ extension MainWindowController {
     func pointerOverSidebar() -> Bool {
         let host = shell.sidebarHost
         guard (shell.sidebarVisible || shell.floatingSidebar), !isStandalone, let window = host.window else { return false }
-        let point = window.convertPoint(fromScreen: NSEvent.mouseLocation)
+        let resting = floatingSidebar?.debugRestingPointer
+        let location = resting ?? NSEvent.mouseLocation
+        let point = window.convertPoint(fromScreen: location)
         guard host.bounds.contains(host.convert(point, from: nil)) else { return false }
-        return NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber
+        // A scenario rests its own pointer over Cra even when this copy is behind other apps.
+        return resting != nil || NSWindow.windowNumber(at: location, belowWindowWithWindowNumber: 0) == window.windowNumber
     }
 
     /// Shift + wheel, or a sideways wheel, over the sidebar: past a flick the next or previous
