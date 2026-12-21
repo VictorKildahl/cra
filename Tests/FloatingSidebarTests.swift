@@ -51,6 +51,7 @@ enum FloatingSidebarTests {
         mixedGroundFinishesAndCancels()
         hiddenSidebarForgetsTheSwipe()
         tintHandoffAndColourProbe()
+        colourProbeAtAPoint()
         fullScreenTitleBarBacking()
         scenarioPointerStandsForAnActiveUser()
         coveredWindowStopsPolling()
@@ -2265,6 +2266,38 @@ extension FloatingSidebarTests {
             $0.range(of: "^(F[0-9A-F]|E[0-9A-F])[0-4][0-9A-F][0-4][0-9A-F]$", options: .regularExpression) != nil
         } == true),
                "multi-point probe reads the window's true colour even off screen (got \(multi?.joined(separator: ",") ?? "nil"))")
+        probe.orderOut(nil)
+    }
+
+    // promise: #2332
+    @MainActor
+    private static func colourProbeAtAPoint() {
+        let probe = NSWindow(contentRect: NSRect(x: -6000, y: -6000, width: 40, height: 40), styleMask: .borderless,
+                             backing: .buffered, defer: false)
+        probe.isReleasedWhenClosed = false
+        probe.backgroundColor = NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)
+        probe.orderFrontRegardless()
+        // A page's menu is sampled where it is, that many points from the view's top left, not at the centre.
+        final class Flipped: NSView { override var isFlipped: Bool { true } }
+        let size = NSRect(x: 0, y: 0, width: 40, height: 40), menu = NSPoint(x: 6, y: 4)
+        expect(WindowColourProbe.point(menu, in: NSView(frame: size)) == NSPoint(x: 6, y: 36)
+               && WindowColourProbe.point(menu, in: Flipped(frame: size)) == menu,
+               "a point from the top left is the same place in a flipped view and one that isn't")
+        let patch = NSView(frame: NSRect(x: 0, y: 28, width: 14, height: 12))
+        patch.wantsLayer = true
+        patch.layer?.backgroundColor = NSColor(srgbRed: 0, green: 0, blue: 1, alpha: 1).cgColor
+        probe.contentView!.addSubview(patch)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
+        var runs: [String: String] = [:]
+        WindowColourProbe.record(seconds: 0.1, at: menu, view: { probe.contentView }) { runs["menu"] = $0 }
+        WindowColourProbe.record(seconds: 0.1, view: { probe.contentView }) { runs["centre"] = $0 }
+        let sampled = Date(timeIntervalSinceNow: 3)
+        while runs.count < 2, Date() < sampled { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.025)) }
+        // "none" where the window server gives no picture, as on a Mac without a session.
+        expect(runs["menu"] == "none" || runs["menu"]?.range(of: "^[0-4][0-9A-F][0-4][0-9A-F][EF][0-9A-F]x", options: .regularExpression) != nil,
+               "a sample at a point reads the blue patch there (got \(runs["menu"] ?? "nil"))")
+        expect(runs["centre"] == "none" || runs["centre"]?.range(of: "^[EF][0-9A-F][0-4][0-9A-F][0-4][0-9A-F]x", options: .regularExpression) != nil,
+               "without a point it reads the red centre (got \(runs["centre"] ?? "nil"))")
         probe.orderOut(nil)
     }
 

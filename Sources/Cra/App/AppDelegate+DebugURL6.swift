@@ -374,12 +374,15 @@ extension AppDelegate {
         }
         // pageColours=<label>&seconds=<s>[&target=little]: the colours on screen at the centre of the current page,
         // or of the next Little Window or Peek to open, every frame for that long, as runs: a page opening on a
-        // dark site shows Arc's canvas until it draws, never Chromium's white (X, 22 Nov).
+        // dark site shows Arc's canvas until it draws, never Chromium's white (X, 22 Nov). &at=<x>,<y>: that point,
+        // in points from the page's top left, instead of its centre (#2332: the dark menu down a light page).
         if let label = dict["pageColours"] {
             let seconds = dict["seconds"].flatMap(Double.init) ?? 3
+            let at = dict["at"].map { $0.split(separator: ",").compactMap { Double($0) } }
+                .flatMap { $0.count == 2 ? NSPoint(x: $0[0], y: $0[1]) : nil }
             let before = littleWindows.count
             let little = dict["target"] == "little"
-            WindowColourProbe.record(seconds: seconds, view: { [weak self] in
+            WindowColourProbe.record(seconds: seconds, at: at, view: { [weak self] in
                 guard let self else { return nil }
                 if little { return self.littleWindows.count > before ? self.littleWindows.last?.browser?.containerView : nil }
                 return self.main.currentBrowser?.containerView

@@ -3263,6 +3263,10 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   page.frame = _container.bounds;
   page.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   [_container addSubview:page];
+  // Its layer has no delegate, so Core Animation cross-fades the whole page area for a quarter of a second whenever a
+  // page view goes in or out: Chromium takes a page out of the back/forward cache a moment after a later link, with
+  // the page on screen fading as it did (GitHub #2332).
+  page.layer.actions = @{@"sublayers" : NSNull.null};
   // A page made hidden (a background tab: a ⌘-click, a restored tab) gets a hidden view from Chrome
   // (WebContentsViewMac::CreateView), and Chrome's view host unhides it when it attaches the page. Cra's
   // pages never attach there (cra_hosted_page.h), so Cra unhides it: the page is shown and hidden with

@@ -455,9 +455,16 @@ class Server(http.server.ThreadingHTTPServer):
         socketserver.TCPServer.server_bind(self)
         self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
 class Handler(http.server.SimpleHTTPRequestHandler):
+    # ?nostore=1 anywhere in the address: the answer says Cache-Control: no-store, as a signed-in site's pages do
+    # (WordPress's admin), so the page a link leaves may be closed at once rather than kept for Back (#2332).
+    def end_headers(self):
+        if getattr(self, "no_store", False):
+            self.send_header("Cache-Control", "no-store")
+        super().end_headers()
     # ?delay=<s> anywhere in the address: the answer (a page, or a 404) comes that many seconds late.
     def do_GET(self):
         import base64, html, re, time, urllib.parse
+        self.no_store = "nostore=1" in self.path
         # /auth: a page behind a user name and password (HTTP Basic), as a router or an intranet asks for one:
         # 401 until the browser sends credentials, then a page titled with the user it signed in as.
         if self.path.startswith("/auth"):
