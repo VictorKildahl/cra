@@ -307,6 +307,7 @@ extension MainWindowController {
     }
     /// cra://debug?commandBarDelete (#779): the open bar's n-th row's ✕, in screen points; nil when it shows none.
     func debugCommandBarDeletePoint(_ i: Int) -> NSPoint? { commandPanel.isVisible ? commandHost?.debugDeletePoint(i) : nil }
+    func debugCommandBarDeleteLook(_ i: Int, hover: Bool) -> String? { commandPanel.isVisible ? commandHost?.debugDeleteLook(i, hover: hover) : nil }
     /// cra://debug?commandBarShadow (#1049): the open bar's shadow panel, or nil while it casts none.
     /// cra://debug?commandBarOpen=sidebar|centred (#1442): the bar opened as a click on the sidebar's address or ⌘L opens
     /// it, then its outline as the first frame draws it (CommandBarView.outlineReadout).

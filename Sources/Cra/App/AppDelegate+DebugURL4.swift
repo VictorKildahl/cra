@@ -124,6 +124,13 @@ extension AppDelegate {
             CraLog.note("command bar target \(label): \(main.commandBar.debugTarget)")
             return true
         }
+        // commandBarDeleteLook=<label>[&pointer=1] (#2048): the selected row's ✕ as drawn, "command bar delete look <label>:
+        // fill=<white alpha> mark=<white alpha>", with the pointer put on it for pointer=1, or "none".
+        if let label = dict["commandBarDeleteLook"] {
+            let look = main.debugCommandBarDeleteLook(main.commandBar.selectedIndex, hover: dict["pointer"] == "1")
+            CraLog.note("command bar delete look \(label): \(look ?? "none")")
+            return true
+        }
         // commandBarDelete=<text> (#779): the open bar's row whose address holds <text> selected, then "command bar
         // delete point: <x> <y>", its ✕ in top-left screen points for scenario.sh's `click bar-delete <text>`, or "none".
         if let text = dict["commandBarDelete"] {
