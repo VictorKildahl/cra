@@ -1629,6 +1629,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         return areas
     }
 
+    /// macOS's diagonal frame-resize cursors (macOS 15+), else the crosshair.
     static let nwseCursor: NSCursor = {
         if #available(macOS 15.0, *) { return NSCursor.frameResize(position: .topLeft, directions: .all) }
         return .crosshair
