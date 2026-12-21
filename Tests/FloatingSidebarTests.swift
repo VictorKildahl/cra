@@ -91,7 +91,9 @@ enum FloatingSidebarTests {
         sidebar.hide(animated: true)
         expect(!sidebar.isShown && shell.sidebarDetached, "animated hide remains in flight before completion")
         sidebar.show()
-        drainAnimations()
+        // The panel keeps its room for the reveal's swing until the slide's completion, which a busy machine delivers after
+        // the layers have stopped (CI, 21 Dec 2026): the widths below are read without that room.
+        drainAnimations(until: { abs(panel.frame.width - (shell.sidebarWidth + FloatingSidebarGeometry.margin)) < 0.5 })
         expect(sidebar.isShown && shell.sidebarDetached && panel.parent === window && panel.isVisible,
                "an old hide completion must not remove a newly revealed panel")
         expect(shell.sidebarHost.window === panel, "the revealed sidebar retains its native panel owner")
@@ -1697,8 +1699,9 @@ enum FloatingSidebarTests {
 
     /// Lets the slide and spring play out: 0.6 s, then on a loaded machine (CI's runner, where Core Animation ran late and a
     /// check read the panel mid-slide, 7 Dec 2026) as long as any window's layers still animate, up to 5 s more, and a turn
-    /// of the run loop for the completion that follows.
-    private static func drainAnimations() {
+    /// of the run loop for the completion that follows. `until` is for a check that reads what a completion leaves behind:
+    /// it can come after the layers stop, so the wait goes on until that holds, within the same 5 s.
+    private static func drainAnimations(until done: () -> Bool = { true }) {
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6))
         func animating(_ layer: CALayer?) -> Bool {
             guard let layer else { return false }
@@ -1711,6 +1714,7 @@ enum FloatingSidebarTests {
             waited = true
         }
         if waited { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+        while !done(), Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
     }
 
     // promise: #1461
