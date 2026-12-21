@@ -172,7 +172,7 @@ final class BoostEditorController {
                   let tv = panel.contentView.flatMap(Self.textView(in:)) else { return CraLog.note("boost type: no code editor") }
             // Click inside the first line of code, beyond the line-number gutter.
             let origin = tv.textContainerOrigin
-            let p = tv.convert(NSPoint(x: origin.x + 15, y: origin.y + 10), to: nil), n = panel.windowNumber
+            let p = tv.convert(NSPoint(x: origin.x + 20, y: origin.y + 10), to: nil), n = panel.windowNumber
             func mouse(_ type: NSEvent.EventType) -> NSEvent? {
                 NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                    windowNumber: n, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
