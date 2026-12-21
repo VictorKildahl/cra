@@ -309,6 +309,8 @@ extension LittleWindowController {
             }
         }
         if url.hasPrefix("data:text/html;base64,") { return }
+        // Another page closes the find bar, as in a tab and in Arc; a reload doesn't (#2149).
+        if browser === self.browser, FindAfterLoad.closesBar(leaving: state.url, for: url) { finder.hide() }
         pageStyle.addressChanged(to: url, in: browser, settings: pageStyleSettings)
         state.url = url == "about:blank" ? "" : url
         peekParent?.syncPeekAddress()
