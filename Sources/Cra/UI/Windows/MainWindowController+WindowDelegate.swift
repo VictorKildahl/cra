@@ -88,16 +88,19 @@ extension MainWindowController {
     /// The drawn shadow isn't attached to the window, so it doesn't go to the Dock with it by itself (#1693).
     func windowWillMiniaturize(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
+        shell.windowOccluded = true
         drawnShadow?.windowWillMinimize()
     }
 
     func windowDidDeminiaturize(_ notification: Notification) {
-        guard (notification.object as? NSWindow) === window else { return }
+        guard let window, (notification.object as? NSWindow) === window else { return }
+        shell.windowOccluded = SidebarBackdrop.windowOccluded(miniaturized: false, occlusionVisible: window.occlusionState.contains(.visible))
         refreshShadow()
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
-        guard (notification.object as? NSWindow) === window else { return }
+        guard let window, (notification.object as? NSWindow) === window else { return }
+        shell.windowOccluded = false
         coverageRecheckWork?.cancel()
         coverageRecheckWork = nil
         // A transition AppKit never finished or never announced leaves the layout wrong until here.
@@ -353,7 +356,8 @@ extension MainWindowController {
     }
 
     func windowDidChangeOcclusionState(_ notification: Notification) {
-        guard (notification.object as? NSWindow) === window else { return }
+        guard let window, (notification.object as? NSWindow) === window else { return }
+        shell.windowOccluded = SidebarBackdrop.windowOccluded(miniaturized: window.isMiniaturized, occlusionVisible: window.occlusionState.contains(.visible))
         // Seen again, or gone from the Space in front (moved in Mission Control): the drawn shadow follows (#1693).
         drawnShadow?.place()
         leaveIfCovered()

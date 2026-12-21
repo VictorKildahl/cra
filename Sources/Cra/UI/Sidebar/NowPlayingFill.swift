@@ -43,6 +43,8 @@ final class NowPlayingFillView: NSView {
     private var fullScreen = false
     /// In the auto-hiding sidebar's panel, which draws its own material (#1114).
     private var floating = false
+    /// True while the window is minimized or completely covered: pauses the behind-window capture.
+    private var occluded = false
     private var material: NSVisualEffectView?
     private let overlay = NSView()
 
@@ -68,7 +70,9 @@ final class NowPlayingFillView: NSView {
         super.viewDidMoveToWindow()
         let center = NotificationCenter.default
         for name in [NSWindow.willEnterFullScreenNotification, NSWindow.willExitFullScreenNotification,
-                     NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
+                     NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification,
+                     NSWindow.didChangeOcclusionStateNotification, NSWindow.willMiniaturizeNotification,
+                     NSWindow.didDeminiaturizeNotification] {
             center.removeObserver(self, name: name, object: nil)
         }
         if let window {
@@ -77,15 +81,24 @@ final class NowPlayingFillView: NSView {
             // A full screen the window gave up without the will-exit (a failed transition) still ends here.
             center.addObserver(self, selector: #selector(fullScreenSettled), name: NSWindow.didEnterFullScreenNotification, object: window)
             center.addObserver(self, selector: #selector(fullScreenSettled), name: NSWindow.didExitFullScreenNotification, object: window)
+            center.addObserver(self, selector: #selector(occlusionChanged), name: NSWindow.didChangeOcclusionStateNotification, object: window)
+            center.addObserver(self, selector: #selector(willMiniaturize), name: NSWindow.willMiniaturizeNotification, object: window)
+            center.addObserver(self, selector: #selector(occlusionChanged), name: NSWindow.didDeminiaturizeNotification, object: window)
         }
         fullScreen = window?.styleMask.contains(.fullScreen) ?? false
         floating = floatingSidebarPanel != nil
+        occluded = window.map { SidebarBackdrop.windowOccluded(miniaturized: $0.isMiniaturized, occlusionVisible: $0.occlusionState.contains(.visible)) } ?? false
         refresh()
     }
 
     @objc private func willEnterFullScreen() { fullScreen = true; refresh() }
     @objc private func willExitFullScreen() { fullScreen = false; refresh() }
     @objc private func fullScreenSettled() { fullScreen = window?.styleMask.contains(.fullScreen) ?? false; refresh() }
+    @objc private func willMiniaturize() { occluded = true; refresh() }
+    @objc private func occlusionChanged() {
+        let now = window.map { SidebarBackdrop.windowOccluded(miniaturized: $0.isMiniaturized, occlusionVisible: $0.occlusionState.contains(.visible)) } ?? false
+        if now != occluded { occluded = now; refresh() }
+    }
     @objc private func reduceTransparencyChanged() { refresh() }
 
     /// The capture and the tint, made once the card is first glass. False where the capture can't be made.
@@ -231,7 +244,13 @@ final class NowPlayingFillView: NSView {
             layer?.backgroundColor = colors.fill.cgColor
             overlay.isHidden = true
         }
-        capture?.isHidden = ground != .behindWindow
+        let captureActive = SidebarBackdrop.captureLive(wantsBlur: ground == .behindWindow, miniaturized: false, occluded: occluded)
+        if let capture {
+            capture.isHidden = !captureActive
+            if capture.responds(to: NSSelectorFromString("setEnabled:")) {
+                capture.setValue(captureActive, forKey: "enabled")
+            }
+        }
         // As in ShellView: under the capture at 0.05 (covered), in its place in full screen; out with Reduce transparency.
         if let tint {
             tint.isHidden = ground == .fill || ground == .flat || ground == .floatingMaterial

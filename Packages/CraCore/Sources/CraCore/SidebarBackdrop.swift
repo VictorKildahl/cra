@@ -203,6 +203,18 @@ public struct SidebarBackdrop: Equatable, Sendable {
         return ((ground * base + lift) / alpha, alpha)
     }
 
+    /// Whether a window is occluded for behind-window blur captures: minimized or not visible in `occlusionState`.
+    public static func windowOccluded(miniaturized: Bool, occlusionVisible: Bool) -> Bool {
+        miniaturized || !occlusionVisible
+    }
+
+    /// Whether a window's behind-window blur captures (`CABackdropLayer`) should stay live in the layer tree.
+    /// Detaching them while minimized or completely covered stops WindowServer from compositing behind an
+    /// invisible window with zero visual change.
+    public static func captureLive(wantsBlur: Bool, miniaturized: Bool, occluded: Bool) -> Bool {
+        wantsBlur && !miniaturized && !occluded
+    }
+
     /// One cra.log line per change, so a report of a sharp or off-colour sidebar can be matched to
     /// the window's state.
     public func logLine(active: Bool, reduceTransparency: Bool) -> String {

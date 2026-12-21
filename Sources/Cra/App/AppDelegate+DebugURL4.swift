@@ -726,6 +726,10 @@ extension AppDelegate {
             CraLog.note("backdrop cutout \(label): " + main.shell.backdropCutoutReadout)
             return true
         }
+        if let label = dict["backdropCaptures"] {
+            CraLog.note("backdrop captures \(label): " + main.shell.backdropCapturesReadout)
+            return true
+        }
         // powerSaving=0|1: Settings ▸ Advanced ▸ Power saving mode, as its switch sets it (#1068).
         if let v = dict["powerSaving"] { store.settings.powerSavingMode = v == "1"; return true }
         // powerSavingChoice=off|lowBattery|onBattery|always: the picker's choice; onBattery=0|1|mac stands in for the

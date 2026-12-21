@@ -437,3 +437,21 @@ struct FloatingSidebarGroundBaseTests {
         #expect(SidebarBackdrop.floatingGroundBaseFade > 0)
     }
 }
+
+/// Behind-window blur captures pause while the window is minimized or completely occluded.
+struct BackdropOcclusionTests {
+    @Test func windowOccludedWhenMinimizedOrHiddenFromOcclusionState() {
+        #expect(!SidebarBackdrop.windowOccluded(miniaturized: false, occlusionVisible: true))
+        #expect(SidebarBackdrop.windowOccluded(miniaturized: true, occlusionVisible: true))
+        #expect(SidebarBackdrop.windowOccluded(miniaturized: false, occlusionVisible: false))
+        #expect(SidebarBackdrop.windowOccluded(miniaturized: true, occlusionVisible: false))
+    }
+
+    @Test func capturesPauseWhileMinimizedOrOccludedAndResumeWhenVisible() {
+        #expect(SidebarBackdrop.captureLive(wantsBlur: true, miniaturized: false, occluded: false))
+        #expect(!SidebarBackdrop.captureLive(wantsBlur: true, miniaturized: true, occluded: false))
+        #expect(!SidebarBackdrop.captureLive(wantsBlur: true, miniaturized: false, occluded: true))
+        #expect(!SidebarBackdrop.captureLive(wantsBlur: true, miniaturized: true, occluded: true))
+        #expect(!SidebarBackdrop.captureLive(wantsBlur: false, miniaturized: false, occluded: false))
+    }
+}

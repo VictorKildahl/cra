@@ -20,6 +20,9 @@ final class ShellView: NSView {
     /// tint (CAChameleonLayer). We do the same (GitHub #83).
     private var desktopTintLayer: CALayer?
     var windowFullscreen = false { didSet { if windowFullscreen != oldValue { invalidateSpaceBackdrop(); needsLayout = true } } }
+    /// True while the window is completely covered, minimized, or on another Space: detaches the behind-window
+    /// blur captures so WindowServer stops compositing a window nobody can see, with zero visual change.
+    var windowOccluded = false { didSet { if windowOccluded != oldValue { refreshLift() } } }
     /// AppKit's answer to whether the window draws its active look (MainWindowController.materialActiveNow).
     let activeAppearance = ActiveAppearanceProbe()
     private var loggedBackdrop: String?
@@ -615,8 +618,11 @@ final class ShellView: NSView {
             }
             // A capture added back on activation draws the substitute colour until it is live, where
             // one kept under the fill showed the window behind sharp for a frame (GitHub #132).
-            if let b = backdropLayer, (backdrop.source == .blur) != (b.superlayer != nil) {
-                if backdrop.source == .blur { backdropHost.layer?.insertSublayer(b, at: desktopTintLayer?.superlayer == nil ? 0 : 1) } else { b.removeFromSuperlayer() }
+            // While occluded (minimized, covered, or on another Space) detach the capture so WindowServer
+            // doesn't keep blurring behind an invisible window.
+            let wantBlur = SidebarBackdrop.captureLive(wantsBlur: backdrop.source == .blur, miniaturized: false, occluded: windowOccluded)
+            if let b = backdropLayer, wantBlur != (b.superlayer != nil) {
+                if wantBlur { backdropHost.layer?.insertSublayer(b, at: desktopTintLayer?.superlayer == nil ? 0 : 1) } else { b.removeFromSuperlayer() }
             }
             CATransaction.commit()
             let state = (glass ? "glass, " : "") + backdrop.logLine(active: windowActive, reduceTransparency: reduceTransparency)
@@ -1654,14 +1660,17 @@ final class ShellView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         // A capture inserted fresh draws its substitute colour until the window server has resolved it (GitHub #156),
-        // so the ones a split needed stay, hidden, for the next.
+        // so the ones a split needed stay, hidden and disabled, for the next.
         while captures.count < rects.count, let c = Self.makeBehindWindowCapture() {
             host.insertSublayer(c, above: captures.last ?? first)
             captures.append(c)
         }
+        let setEnabledSel = NSSelectorFromString("setEnabled:")
         for (i, c) in captures.enumerated() {
-            c.isHidden = i >= rects.count
-            if i < rects.count, c.frame != rects[i] { c.frame = rects[i] }
+            let active = i < rects.count
+            c.isHidden = !active
+            if c.responds(to: setEnabledSel) { c.setValue(active, forKey: "enabled") }
+            if active, c.frame != rects[i] { c.frame = rects[i] }
         }
         if cutoutMode == .mask, !holes.isEmpty {
             let mask = (host.mask as? CAShapeLayer) ?? CAShapeLayer()
@@ -1683,6 +1692,19 @@ final class ShellView: NSView {
         let live = captures.filter { !$0.isHidden }
         return "mode=\(cutoutMode.rawValue) window=\(r(backdropHost.bounds)) holes=\(backdropHoles.count)[\(backdropHoles.map(r).joined(separator: ";"))]"
             + " captures=\(live.count)[\(live.map { r($0.frame) }.joined(separator: ";"))] masked=\(backdropLayer?.mask != nil ? 1 : 0)"
+    }
+
+    var backdropCapturesReadout: String {
+        let attached = backdropLayer?.superlayer != nil
+        let isEnabledSel = NSSelectorFromString("isEnabled")
+        let live = attached ? captures.filter { c in
+            guard !c.isHidden else { return false }
+            if c.responds(to: isEnabledSel) {
+                return (c.value(forKey: "enabled") as? Bool) ?? true
+            }
+            return true
+        }.count : 0
+        return "attached=\(attached ? 1 : 0) occluded=\(windowOccluded ? 1 : 0) live=\(live)"
     }
 
     func apply(_ f: Frames) {
