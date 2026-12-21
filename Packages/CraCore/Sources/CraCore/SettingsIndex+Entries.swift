@@ -60,7 +60,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .design, page: .sidebar, section: "", title: "Click beside the Library closes it", detail: "Clicking the page beside the open Library closes it.", marked: true),
         SettingsEntry(tab: .design, page: .sidebar, section: "", title: "Tabs", detail: "", marked: true),
         SettingsEntry(tab: .design, page: .sidebar, section: "Tabs", title: "Tab size", detail: "Tab height, text size and corner roundness.", marked: true),
-        SettingsEntry(tab: .design, page: .sidebar, section: "Tabs", title: "Tab colors", detail: "Right-click a tab and choose Tab Color to tint its row. Click the same color again to clear it. Turning this off hides your colors without removing them.", marked: true),
+        SettingsEntry(tab: .design, page: .sidebar, section: "Tabs", title: "Tab colors", detail: "Right-click a tab ▸ Tab Color tints its row.", marked: true),
         SettingsEntry(tab: .design, page: .sidebar, section: "Tabs", title: "Selected tab glow", detail: "A bright edge and soft glow on the open tab.", marked: true),
         SettingsEntry(tab: .design, page: .sidebar, section: "Tabs", title: "Tab card on hover", detail: "Hover a tab for a card with its name and quick actions.", marked: true),
         SettingsEntry(tab: .design, page: .sidebar, section: "", title: "Favorites", detail: "", marked: true),

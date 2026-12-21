@@ -2301,7 +2301,11 @@ final class SpaceListView: NSView, NSDraggingSource {
         }
     }
 
-    /// The custom color ring opens the picker beside the tab or group. Back restores the row's menu.
+    /// The ring after Dia's 8 swatches in a group's menu, on Open folders on cards: the picker beside the group's row,
+    /// opened on the color the group draws (GroupColorPicker). A color picked there is the group's own and goes first
+    /// under Recent (SidebarStore.pickGroupColor). It stays open while the color panel of its More Colors… is used, and
+    /// closes on a click in the window; Back closes it and opens the group's menu again (groupMenuAgain). A tab's Tab Color
+    /// (#2178) opens the same picker on the tab's own colour, never its folder's.
     func showGroupColorPicker(_ id: UUID) {
         guard let row = views[.item(id)], row.window != nil else { return }
         colorPicker?.popover.close()

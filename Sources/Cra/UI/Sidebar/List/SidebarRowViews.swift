@@ -2286,6 +2286,8 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
             if m.highlighted {
                 return colors.selectedFill.blended(withFraction: 0.3, of: tint) ?? colors.selectedFill
             }
+            // A picked tab (⌘/⇧-click) shows the pick, as an uncoloured one does, so the picks stay readable.
+            if m.picked { return colors.pickedFill }
             return tint.withAlphaComponent(isHovered && !canReset ? 0.32 : 0.2)
         }
         if m.highlighted { return colors.selectedFill }

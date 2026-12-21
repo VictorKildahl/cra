@@ -51,3 +51,10 @@ cra://debug?rowLook=B0000000-0000-0000-0000-000000000001&label=back-pin
 expect-log row look back-pin: fill=other lifted=0
 cra://debug?rowLook=B0000000-0000-0000-0000-000000000002&label=back-today
 expect-log row look back-today: fill=other lifted=1
+
+# A picked coloured tab (⌘/⇧-click) shows the pick, not its colour, as an uncoloured one does.
+cra://debug?pickedMenu=2&label=picks
+expect-log picked menu picks:
+wait 1
+cra://debug?rowLook=B0000000-0000-0000-0000-000000000001&label=picked-pin
+expect-log row look picked-pin: fill=picked
