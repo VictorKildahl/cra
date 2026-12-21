@@ -41,6 +41,22 @@ struct TypedURLTests {
         #expect(TypedURL.fromInput("mailto:a@b.c") == "mailto:a@b.c")
     }
 
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2284"))
+    func aQueryRightAfterTheHostIsAnAddress() {
+        for input in ["jealous.dev?some=query", "example.com?q=1", "www.example.co.uk?a=b&c=d"] {
+            #expect(TypedURL.looksLikeURL(input))
+            #expect(TypedURL.looksLikeURL(input, filePaths: false))
+        }
+        #expect(TypedURL.fromInput("jealous.dev?some=query") == "https://jealous.dev?some=query")
+        #expect(TypedURL.navigation(typed: "jealous.dev?some=query", rowURL: nil, rowIsForTyped: false) == "https://jealous.dev?some=query")
+        #expect(TypedURL.pinnedDestination("jealous.dev?some=query") == "https://jealous.dev?some=query")
+        #expect(MobileSuggestions.destination(forTyped: "jealous.dev?some=query", engine: .google) == "https://jealous.dev?some=query")
+        // Still searches: a number for a TLD before the query, and words after it.
+        for input in ["3.14?x", "chapter-2.16?x", "example.com?q=1 x"] {
+            #expect(!TypedURL.looksLikeURL(input))
+        }
+    }
+
     /// Chromium's omnibox opens a host with a known TLD whatever follows it, and keeps one trailing dot
     /// (autocomplete_input.cc, url_fixer.cc): "example.com?q=1", "example.com#top" and "example.com." are
     /// addresses, not searches (Discord #help, 21 Dec 2026).
