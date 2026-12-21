@@ -28,6 +28,7 @@ enum CommandBarIndexTests {
         crasOwnEnginesTakeTab()
         customSearchEnginesTakeTab()
         dynamicAliasKeepsItsArgumentSeparator()
+        oneWordHostFollowsTheProfilesHistory()
         print("Command bar index: \(checks) checks passed")
     }
 
@@ -358,6 +359,31 @@ enum CommandBarIndexTests {
         engine.resetIndex()
         check(store.settings.customSearchEngines.isEmpty, "the remove button takes it out of the list")
         check(engine.suggestions(for: "ex", mode: .newTab, currentTabID: nil).scope == nil, "a removed engine's keyword offers nothing")
+    }
+
+    // promise: #2344
+    /// "go/docs" opens once go was entered as an address in the bar's profile, and is searched again once that is gone.
+    @MainActor
+    private static func oneWordHostFollowsTheProfilesHistory() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        let home = store.orderedSpaces[0].id
+        let work = store.createProfile(name: "Work \(UUID().uuidString)").id
+        let typed = "go\(UUID().uuidString.prefix(8).lowercased())/docs"
+        engine.beginSession(spaceShown: home, prepareAsync: false)
+        func opens() -> Bool {
+            engine.suggestions(for: typed, mode: .newTab, currentTabID: nil, spaceShown: home).items.contains { $0.id == "typed" && $0.url == "http://" + typed }
+        }
+        check(!opens() && !engine.isAddress(typed), "a host never entered is searched")
+        store.recordTyped(url: "http://" + typed, profile: work)
+        check(!opens() && store.isAddress(typed, profile: work), "entered in another profile, it opens only there")
+        store.recordTyped(url: "http://" + typed, profile: store.profileID(space: home))
+        check(opens() && engine.isAddress(typed), "entered in this profile, it opens")
+        store.clearHistory(.allTime)
+        check(!opens() && !store.isAddress(typed, profile: work), "clearing history forgets the host")
+        engine.endSession()
+        withExtendedLifetime(bindings) {}
     }
 
     // promise: #2181

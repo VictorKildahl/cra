@@ -231,7 +231,7 @@ final class SuggestionEngine {
             }
         }
         // Arc Max's ChatGPT in the Command Bar (#828): "Ask ChatGPT" for what is typed, third.
-        if ChatGPTCommandBar.offersAskRow(query: query, enabled: store.settings.chatGPTInCommandBar, looksLikeURL: Self.looksLikeURL(query)) {
+        if ChatGPTCommandBar.offersAskRow(query: query, enabled: store.settings.chatGPTInCommandBar, looksLikeURL: isAddress(query)) {
             let site = ChatGPTCommandBar.site
             items.insert(Suggestion(id: "askChatGPT", kind: .search, title: query, subtitle: "", url: site.searchURL(query),
                                     faviconKey: site.host, symbol: "magnifyingglass", trailing: ChatGPTCommandBar.ask, score: 0),
@@ -809,8 +809,11 @@ final class SuggestionEngine {
 
     static func urlFromInput(_ s: String) -> String { TypedURL.fromInput(s) }
 
+    /// Whether text typed in the bar opens as an address, in the bar's profile.
+    func isAddress(_ typed: String) -> Bool { store.isAddress(typed, profile: barProfile) }
+
     private func typedRow(query: String, id: String = "typed") -> Suggestion {
-        if Self.looksLikeURL(query) {
+        if isAddress(query) {
             let url = Self.urlFromInput(query)
             return Suggestion(id: id, kind: .navigate, title: query, subtitle: "Open URL", url: url,
                               faviconKey: FaviconKey.sectionKey(for: url), symbol: "globe", trailing: nil, score: 1000)

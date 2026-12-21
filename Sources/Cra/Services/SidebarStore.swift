@@ -53,6 +53,7 @@ final class SidebarStore {
 
     @ObservationIgnored private(set) var archiveVersion = 0
     @ObservationIgnored private(set) var historyVersion = 0
+    @ObservationIgnored private var typedHostsKept: (version: Int, profile: UUID?, hosts: Set<String>)?
     /// archive.json is by far the largest file; it is written only when the archive changed.
     @ObservationIgnored private var archiveChanged = false
     @ObservationIgnored private var lastSavedPrefs: WindowPrefs?
@@ -4646,6 +4647,20 @@ extension SidebarStore {
         e.typedCount = (e.typedCount ?? 0) + 1
         history[key] = e
         scheduleHistorySave()
+    }
+
+    /// The one-word hosts entered as addresses in `profile`, so "go/docs" opens there (#2344). Kept while history stays
+    /// the same: the command bar asks on every key.
+    func typedHosts(profile: UUID?) -> Set<String> {
+        if let kept = typedHostsKept, kept.version == historyVersion, kept.profile == profile { return kept.hosts }
+        let hosts = TypedURL.typedHosts(in: history.values, on: profile)
+        typedHostsKept = (historyVersion, profile, hosts)
+        return hosts
+    }
+
+    /// Whether text typed in `profile` opens as an address; the rest is searched.
+    func isAddress(_ typed: String, profile: UUID?) -> Bool {
+        TypedURL.looksLikeURL(typed, typedHosts: typedHosts(profile: profile))
     }
 
     func recordQuerySelection(query: String, url: String) {

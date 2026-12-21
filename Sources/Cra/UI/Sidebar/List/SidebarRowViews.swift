@@ -4346,10 +4346,16 @@ final class NewTabRowView: SidebarRowView {
         pasteCheck?.cancel()
         guard isHovered, flags.intersection([.command, .shift, .option, .control]) == .command else { return show(nil) }
         pasteCheck = Task { [weak self] in
-            let found = await ClipboardPaste.peek()
+            let found = await ClipboardPaste.peek { [weak self] text in self?.opensAsAddress(text) ?? false }
             guard !Task.isCancelled else { return }
             self?.show(found)
         }
+    }
+
+    /// As a click opens it (SidebarActions.openTyped), in this space's profile.
+    private func opensAsAddress(_ text: String) -> Bool {
+        guard let list else { return false }
+        return list.store.isAddress(text, profile: list.store.profileID(space: list.spaceID))
     }
 
     private func show(_ p: ClipboardPaste?) {
@@ -4401,14 +4407,14 @@ struct ClipboardPaste: Equatable {
 
     /// What the clipboard holds. Since macOS 15.4 reading it unasked raises an alert unless the user
     /// allowed Cra always; asking what kind of text it is never does.
-    @MainActor static func peek() async -> ClipboardPaste? {
+    @MainActor static func peek(isAddress: (String) -> Bool) async -> ClipboardPaste? {
         let board = NSPasteboard.general
         guard board.types?.contains(.string) == true else { return nil }
         if #available(macOS 15.4, *), board.accessBehavior != .alwaysAllow {
             guard let found = try? await board.detectedPatterns(for: [\.probableWebURL, \.probableWebSearch]), !found.isEmpty else { return nil }
             return ClipboardPaste(isAddress: found.contains(\.probableWebURL), text: nil)
         }
-        return read().map { ClipboardPaste(isAddress: TypedURL.looksLikeURL($0), text: $0) }
+        return read().map { ClipboardPaste(isAddress: isAddress($0), text: $0) }
     }
 
     /// The clipboard's text on one line, nil when it holds none.

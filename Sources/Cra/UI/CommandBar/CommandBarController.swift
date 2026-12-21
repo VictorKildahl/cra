@@ -428,7 +428,7 @@ extension CommandBarController {
             guard selected.kind == .search else { return nil }
             text = selected.id == "typed" ? query : selected.title
         } else {
-            guard !SuggestionEngine.looksLikeURL(query) else { return nil }
+            guard !engine.isAddress(query) else { return nil }
             text = query
         }
         let phrase = text.trimmingCharacters(in: .whitespacesAndNewlines)
