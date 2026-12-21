@@ -89,6 +89,8 @@ struct PerfProcessSampler {
 
 /// The Mac as a whole: CPU over the last interval, memory pressure, heat, Low Power Mode, free disk.
 struct PerfSystemSampler {
+    // Each call to mach_host_self adds a send right reference
+    private static let host = mach_host_self()
     private var previousTicks: [UInt64]?
     private var freeDisk: (bytes: Int64?, at: UInt64) = (nil, 0)
 
@@ -127,7 +129,7 @@ struct PerfSystemSampler {
         var info = host_cpu_load_info()
         var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.size / MemoryLayout<integer_t>.size)
         let r = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, $0, &count) }
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { host_statistics(Self.host, HOST_CPU_LOAD_INFO, $0, &count) }
         }
         guard r == KERN_SUCCESS else { return nil }
         let t = info.cpu_ticks

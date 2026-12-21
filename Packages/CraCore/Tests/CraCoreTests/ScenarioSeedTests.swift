@@ -53,6 +53,7 @@ struct ScenarioSeedTests {
             case "windows.json": _ = try decoder.decode(WindowPrefs.self, from: data)
             case "history.json": _ = try decoder.decode([HistoryEntry].self, from: data)
             case "archive.json": _ = try decoder.decode([ArchivedItem].self, from: data)
+            case "quick-actions.json", "quick-action-scripts.json": _ = try decoder.decode([String: String].self, from: data)
             default: return nil
             }
             return nil

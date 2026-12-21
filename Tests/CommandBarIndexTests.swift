@@ -27,6 +27,7 @@ enum CommandBarIndexTests {
         scopeHintReflectsSpaceTriggerSetting()
         crasOwnEnginesTakeTab()
         customSearchEnginesTakeTab()
+        dynamicAliasKeepsItsArgumentSeparator()
         print("Command bar index: \(checks) checks passed")
     }
 
@@ -357,5 +358,38 @@ enum CommandBarIndexTests {
         engine.resetIndex()
         check(store.settings.customSearchEngines.isEmpty, "the remove button takes it out of the list")
         check(engine.suggestions(for: "ex", mode: .newTab, currentTabID: nil).scope == nil, "a removed engine's keyword offers nothing")
+    }
+
+    // promise: #2181
+    @MainActor
+    private static func dynamicAliasKeepsItsArgumentSeparator() {
+        let profile = AppPaths.chromiumCache.appendingPathComponent("Default", isDirectory: true)
+        try? FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
+        var db: OpaquePointer?
+        check(sqlite3_open(profile.appendingPathComponent("Web Data").path, &db) == SQLITE_OK, "create dynamic alias fixture")
+        defer { sqlite3_close(db) }
+        let sql = """
+        CREATE TABLE IF NOT EXISTS keywords (
+            id INTEGER PRIMARY KEY, short_name TEXT, keyword TEXT, url TEXT, suggest_url TEXT,
+            favicon_url TEXT, prepopulate_id INTEGER, safe_for_autoreplace INTEGER,
+            is_active INTEGER, starter_pack_id INTEGER, sync_guid TEXT
+        );
+        INSERT OR REPLACE INTO keywords VALUES
+            (1, 'YouTube', 'yt', 'https://www.youtube.com/results?search_query={searchTerms}', '', '', 0, 0, 1, 0, '');
+        """
+        check(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK, "seed a keyword matching the alias")
+        let store = AppComposition(clock: ManualScheduler()).store
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        defer { CraEngineRuntime.stubPreferences.removeAll() }
+
+        // A dynamic alias owns the following space, even when Chromium has a keyword with the same name.
+        CraEngineRuntime.stubPreferences[SiteSearch.spaceTriggersPref] = "true"
+        check(store.saveQuickAction(alias: "yt", action: .javaScript("return null;")) == nil, "save a dynamic keyword alias")
+        let dynamic = engine.suggestions(for: "yt", mode: .newTab, currentTabID: nil)
+        check(dynamic.scope?.hint == "Search YouTube" && !dynamic.scopeAcceptsSpace,
+              "a dynamic alias offers an explicit Tab scope, not an automatic Space scope")
+        check(engine.spaceScope(before: "YT", after: "YT ", typed: true) == nil,
+              "typing a space after the dynamic alias starts its arguments")
     }
 }
