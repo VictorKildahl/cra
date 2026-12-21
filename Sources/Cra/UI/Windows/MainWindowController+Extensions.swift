@@ -924,8 +924,6 @@ extension MainWindowController {
         BoostEditorController.shared.open(boost, over: window, tools: boostTools)
     }
 
-    /// Arc's Library ▸ Boosts: a click on a Boost opens its site in a Peek over this window (the Library stays), with the
-    /// Boost's editor beside the page (Boost.libraryOpen).
     func openBoostInPeek(_ boost: Boost) {
         let open = boost.libraryOpen
         app.openPeek(url: open.url, over: self, fromLibrary: true)
@@ -933,7 +931,6 @@ extension MainWindowController {
         peek.openBoostEditor(boost.id)
     }
 
-    /// The editor's Zap and picker on this window's tab, the Zap shelf under the focused card.
     func makeBoostTools() -> BoostPageTools {
         BoostPageTools(
             page: { [weak self] in self?.currentBrowser },

@@ -37,7 +37,7 @@ final class LittleShellView: NSView {
     private var hasBar: Bool { ToolbarAutoHide.littleWindowHasBar(barless: hidesBar, pageFullscreen: pageFullscreen) }
     private var barHeight: CGFloat { hasBar ? (isPeek ? PeekLayout.barHeight : LittleMetrics.barHeight) : 0 }
     /// Arc's Zap shelf (BoostZap) under the page, inside the window's rim, with the window's bottom corners; the page
-    /// ends above it. A Boost opened from Library ▸ Boosts is edited here.
+    /// ends above it.
     var bottomBar: NSView? {
         didSet {
             guard bottomBar !== oldValue else { return }

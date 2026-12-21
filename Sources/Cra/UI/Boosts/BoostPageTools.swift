@@ -1,13 +1,11 @@
 import AppKit
 import CraEngine
 
-/// What the Boost editor does to the page beside it, for whichever window that page is in: a tab in the
-/// browser window, or a Peek's page when a Boost is opened from Library ▸ Boosts (as Arc does).
+/// What the Boost editor does to the page beside it, in a browser window or a Peek.
 /// Zap (BoostZap) and the code panel's eyedropper (BoostPicker) put their script in the page and poll it for
 /// answers; both end when the page they started on is no longer the window's.
 @MainActor
 final class BoostPageTools {
-    /// The window's page now.
     private let page: () -> CraBrowser?
     /// Puts Zap's shelf under the page for this model, or takes it away (nil). False: there is nowhere to put it,
     /// and Zap doesn't start.

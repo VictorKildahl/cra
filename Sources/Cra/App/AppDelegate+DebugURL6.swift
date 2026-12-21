@@ -690,10 +690,8 @@ extension AppDelegate {
             CraLog.note("little windows \(label): listed=\(littleWindows.count) closed=\(closed.count) closedOnScreen=\(closed.filter(\.isVisible).count)")
             return true
         }
-        // boostEditorWindow=<label>: what the Boost editor sits beside, "peek", "little", "browser" or "none"; whose page its
-        // Zap and picker work on; the gap from the Peek's card to the editor's left edge (Arc 1.178: 37 pt); and the
-        // buttons beside that card (Arc: close and expand). Library ▸ Boosts opens a Boost in a Peek with its editor, as
-        // Arc does; closing the Peek closes the editor.
+        // boostEditorWindow=<label>: what the Boost editor sits beside, whose page its Zap and picker work on and, beside
+        // a Peek, the gap to the card and the card's buttons.
         if let label = dict["boostEditorWindow"] {
             let editor = BoostEditorController.shared
             let peek = littleWindows.first { $0.window != nil && $0.window === editor.ownerWindow }

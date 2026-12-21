@@ -121,13 +121,10 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
         "Hoefler Text", "Chalkboard", "SignPainter", "Papyrus", "Apple Chancery", "Luminari", "Wingdings",
     ]
 
-    /// What a click on a Boost's row in Library ▸ Boosts opens. Arc opens the Boost's site in a Peek over the Library
-    /// with the Boost's editor beside the card; Cra's own Boosts (BuiltInBoosts) have no editor, so theirs opens the
-    /// site alone.
+    /// What a click on a Boost's row in Library ▸ Boosts opens: the site in a Peek with the editor beside it, as in Arc
+    /// 1.178. Cra's own Boosts (BuiltInBoosts) have no editor.
     public struct LibraryOpen: Equatable, Sendable {
-        /// The site's home page.
         public var url: String
-        /// The Boost's editor opens beside it.
         public var editor: Bool
 
         public init(url: String, editor: Bool) {

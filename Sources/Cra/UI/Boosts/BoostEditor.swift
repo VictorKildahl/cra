@@ -14,9 +14,8 @@ final class BoostEditorController {
     static let shared = BoostEditorController()
     private var panel: NSPanel?
     private var model: BoostEditorModel?
-    /// Zap and the picker on the page beside the editor: a browser window's tab's or a Peek's.
     private(set) var tools: BoostPageTools?
-    /// The Peek the editor was opened beside (Library ▸ Boosts), which takes the editor with it when it closes.
+    /// The Peek that takes the editor with it when it closes.
     private weak var owner: NSWindow?
 
     /// What the editor does to the page beside it.
@@ -30,9 +29,7 @@ final class BoostEditorController {
         var reload: () -> Void
     }
 
-    /// `beside`: a Peek's card on screen (Library ▸ Boosts). Arc puts the editor 37 pt right of the card, at the height it
-    /// has beside a tab, and `owner` (the Peek's window) takes it along when it closes. Without it, the editor sits
-    /// inside the window's right edge, over the tab.
+    /// `card`: a Peek's card on screen. Arc 1.178 puts the editor 37 pt right of it, at the height it has beside a tab.
     func open(_ boost: Boost, over window: NSWindow, beside card: NSRect? = nil, owner: NSWindow? = nil, tools: BoostPageTools) {
         // Opening the same Boost again (after a drag) isn't closing it.
         close(finished: model?.boost.id != boost.id)
@@ -57,7 +54,7 @@ final class BoostEditorController {
         var x = f.maxX - 10 - 183
         if let card {
             x = card.maxX + 37
-            // Kept on the screen: a card that nearly fills it leaves no room to its right.
+            // A card that nearly fills the screen leaves no room to its right.
             if let screen = (window.screen ?? NSScreen.main)?.visibleFrame { x = min(x, screen.maxX - 183) }
         }
         p.setFrame(NSRect(x: x, y: f.maxY - 215 - 588, width: 183, height: 588), display: false)
@@ -179,13 +176,12 @@ final class BoostEditorController {
 
     var isOpen: Bool { panel != nil }
 
-    /// The Peek the editor sits beside is closing: the editor goes with it, finished, as in Arc, rather than staying with
-    /// Zap still running on a page that's gone.
+    /// Closes the editor with its window, or Zap would keep running on a page that's gone.
     func windowClosing(_ window: NSWindow) {
         if owner === window || panel?.parent === window { close() }
     }
 
-    /// For scenarios: the window the editor hangs from, the Peek it belongs to, and its frame.
+    // For scenarios.
     var parentWindow: NSWindow? { panel?.parent }
     var ownerWindow: NSWindow? { owner }
     var panelFrame: NSRect? { panel?.frame }

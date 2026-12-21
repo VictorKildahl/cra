@@ -833,7 +833,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// The card with Zap's shelf under it.
     weak var zapCard: PaneCardView?
 
-    /// The Boost editor's Zap and picker on this window's tab.
     lazy var boostTools = makeBoostTools()
 
     // MARK: Wiring

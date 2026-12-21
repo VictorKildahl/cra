@@ -342,9 +342,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// The page's DevTools, docked in the page area as the browser window docks them in a pane
     /// (#348). ⌥⌘I opens and closes them (DevToolsToggle).
     var devTools = DevToolsToggle()
-    /// The Boost editor's Zap and picker on this window's page (a Boost opened from Library ▸ Boosts).
     lazy var boostTools = makeBoostTools()
-    /// A Peek opened from the Library (a Boost): Arc gives its card only ✕ and ⤢, no Add To Split.
+    /// Arc gives a Library Peek's card only ✕ and ⤢, no Add To Split.
     var fromLibrary = false
     /// What the frontend is asked once it is up, and when it takes the keys (CraCore DevToolsFrontendCalls).
     var devToolsCalls = DevToolsFrontendCalls()
@@ -854,8 +853,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
 
     // MARK: Boosts
 
-    /// Arc's Library ▸ Boosts: a click on a Boost opens its site in a Peek over the Library, the Boost's editor 37 pt right
-    /// of the card. The editor hangs from the browser window, which the card may be drawn in, and goes with the Peek.
+    /// Beside a Peek, the editor hangs from the browser window, as the card may be drawn in it.
     func openBoostEditor(_ id: UUID) {
         guard let window, let boost = BoostStore.shared.boost(id) else { return }
         guard let parent = peekParent, let pw = parent.window else {
@@ -864,7 +862,6 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         BoostEditorController.shared.open(boost, over: pw, beside: parent.peekFrame(), owner: window, tools: boostTools)
     }
 
-    /// The editor's Zap and picker on this window's page, the Zap shelf under it.
     func makeBoostTools() -> BoostPageTools {
         BoostPageTools(
             page: { [weak self] in self?.browser },
