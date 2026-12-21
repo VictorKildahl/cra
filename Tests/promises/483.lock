@@ -8,4 +8,4 @@
 #483   Tests/FloatingSidebarTests.swift::heldOpenComesOutInPlace  cecb3cc9f3a7
 #483   Tests/Scenarios/empty-window-card.scenario  6c98b7ac2308
 #483   Tests/Scenarios/sidebar-dock-floating.scenario  6773f52549d7
-#483   Tests/Scenarios/sidebar-empty-held-open.scenario  6a29debe38e4
+#483   Tests/Scenarios/sidebar-empty-held-open.scenario  38ce24f4c51f
