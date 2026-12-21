@@ -1289,12 +1289,16 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
                               width: clip["width"] as? Double ?? Double(web.bounds.width), height: clip["height"] as? Double ?? Double(web.bounds.height))
             let config = WKPDFConfiguration()
             config.rect = rect
-            // The PDF leaves CSS filters out: a Boost's tint, invert and sliders go back on as the screen shows them (#1857).
-            let filter = web.url.flatMap { Self.boostFilter?($0) }
-            web.createPDF(configuration: config) { r in
-                let page = (try? r.get()).flatMap(Self.render(pdf:))
-                encode(page.map { image in filter.flatMap { Self.applying($0, to: image) } ?? image })
+            // A Boost's tint, invert and sliders as the screen shows them (#1857): laid over the PDF only where this
+            // WebKit's PDF leaves CSS filters out. macOS 27's keeps them, and a second pass tinted the page twice.
+            let pdf = { (overlay: [[Double]]?) in
+                web.createPDF(configuration: config) { r in
+                    let page = (try? r.get()).flatMap(Self.render(pdf:))
+                    encode(page.map { image in overlay.flatMap { Self.applying($0, to: image) } ?? image })
+                }
             }
+            guard let filter = web.url.flatMap({ Self.boostFilter?($0) }) else { pdf(nil); return }
+            PDFFilterProbe.keepsFilters { kept in pdf(kept ? nil : filter) }
             return
         }
         let config = WKSnapshotConfiguration()
@@ -1569,6 +1573,63 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         div{max-width:520px;padding:24px}h1{font-size:20px;font-weight:600;margin:0 0 8px}p{opacity:.7;margin:0}</style>
         <div><h1>This page couldn’t load</h1><p>\(esc(host)): \(esc(message))</p></div>
         """
+    }
+}
+
+/// Whether this WebKit's PDF of a page keeps the page's CSS filters, measured once on a hidden page: white under
+/// `filter: invert(1)` comes out black where it does. The WebKit of #1857's report left them out, so Capture Full Page
+/// lays a Boost's filter over the PDF; macOS 27's keeps them (CI's 27.0.1, a 27.3 Mac), and a second pass tinted twice.
+@MainActor
+private final class PDFFilterProbe: NSObject, WKNavigationDelegate {
+    private static var kept: Bool?
+    private static var waiting: [(Bool) -> Void] = []
+    private static var running: (probe: PDFFilterProbe, web: WKWebView)?
+
+    static func keepsFilters(_ done: @escaping (Bool) -> Void) {
+        if let kept { return done(kept) }
+        waiting.append(done)
+        guard running == nil else { return }
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 8, height: 8), configuration: config)
+        let probe = PDFFilterProbe()
+        running = (probe, web)
+        web.navigationDelegate = probe
+        web.loadHTMLString("<style>html { background: #fff; filter: invert(1) }</style>", baseURL: nil)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        let config = WKPDFConfiguration()
+        config.rect = NSRect(x: 0, y: 0, width: 1, height: 1)
+        webView.createPDF(configuration: config) { r in
+            let image = (try? r.get()).flatMap(WebKitBrowser.render(pdf:))
+            let pixel = image.flatMap { NSBitmapImageRep(cgImage: $0).colorAt(x: 0, y: 0) }
+            MainActor.assumeIsolated { Self.finish(kept: pixel.map { $0.brightnessComponent < 0.5 }) }
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        Self.finish(kept: nil)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        Self.finish(kept: nil)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        Self.finish(kept: nil)
+    }
+
+    /// nil when the probe page failed: the waiting captures lay the filter over, as before, and the next one measures
+    /// again.
+    private static func finish(kept result: Bool?) {
+        guard running != nil else { return }
+        kept = result
+        running = nil
+        let done = waiting
+        waiting = []
+        CraLog.note("webkit pdf filters: \(result.map { $0 ? "kept" : "left out" } ?? "unknown")")
+        done.forEach { $0(result ?? false) }
     }
 }
 
