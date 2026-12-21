@@ -29,7 +29,7 @@ final class BoostEditorController {
     func open(_ boost: Boost, over window: NSWindow, page: PageActions) {
         // Opening the same Boost again (after a drag) isn't closing it.
         close(finished: model?.boost.id != boost.id)
-        let m = BoostEditorModel(boost: boost)
+        let m = BoostEditorModel(boost: boost, isNew: BoostStore.shared.isFresh(boost.id))
         m.page = page
         m.devToolsOpen = page.devToolsOpen()
         m.onClose = { [weak self] in self?.close() }
@@ -217,6 +217,17 @@ final class BoostEditorController {
         }
     }
 
+    /// cra://debug?boostMenu=<label>[&edit=shuffle|reset]: after that edit (Shuffle or Reset all Edits, as the
+    /// title menu does), which of the title menu's Rename, Reset all Edits and Delete are on (#2320). Logs
+    /// "boost menu <label>: rename=0|1 reset=0|1 delete=0|1".
+    func debugMenu(_ label: String, edit: String?) {
+        guard let model else { return CraLog.note("boost menu \(label): no editor") }
+        if edit == "shuffle" { model.shuffle() } else if edit == "reset" { model.resetAll() }
+        let a = model.menuActions
+        func bit(_ on: Bool) -> Int { on ? 1 : 0 }
+        CraLog.note("boost menu \(label): rename=\(bit(a.rename)) reset=\(bit(a.reset)) delete=\(bit(a.delete))")
+    }
+
     private static func textView(in view: NSView) -> NSTextView? {
         if let tv = view as? NSTextView { return tv }
         for v in view.subviews { if let tv = textView(in: v) { return tv } }
@@ -279,7 +290,16 @@ final class BoostEditorModel {
     @ObservationIgnored var onClose: () -> Void = {}
     @ObservationIgnored var onWidth: (CGFloat) -> Void = { _ in }
 
-    init(boost: Boost) { self.boost = boost }
+    /// The Boost New Boost just made: until its first edit the title menu offers only Shuffle (BoostMenu, #2320).
+    let isNew: Bool
+
+    init(boost: Boost, isNew: Bool = false) {
+        self.boost = boost
+        self.isNew = isNew
+    }
+
+    /// Which of Rename, Reset all Edits and Delete the title menu offers now.
+    var menuActions: BoostMenu.Actions { BoostMenu.actions(for: boost, isNew: isNew) }
 
     /// One step of the editor, undoable.
     func change(_ edit: (inout Boost) -> Void) {
@@ -434,10 +454,11 @@ private struct BoostEditorView: View {
             .frame(width: 40, height: 40).clickTarget("Boost Done")
             Spacer(minLength: 0)
             Menu {
-                Button("Rename this Boost…") { rename() }
+                let actions = model.menuActions
+                Button("Rename this Boost…") { rename() }.disabled(!actions.rename)
                 Button("Shuffle") { model.shuffle() }
-                Button("Reset all Edits") { model.resetAll() }
-                Button("Delete this Boost") { delete() }
+                Button("Reset all Edits") { model.resetAll() }.disabled(!actions.reset)
+                Button("Delete this Boost") { delete() }.disabled(!actions.delete)
                 Divider()
                 Button("Share Boost…") {
                     BoostInstall.share(model.boost) { text in (NSApp.delegate as? AppDelegate)?.main?.showToast(text) }
