@@ -166,6 +166,14 @@ extension AppDelegate {
             CraLog.note("command bar key \(ctrl ? "ctrl-" : "")\(letter): responder=\(panel.firstResponder.map { String(describing: type(of: $0)) } ?? "none")")
             return true
         }
+        // crashedPage=<label> (#2360): what the shown tab's crashed card says and where it is, "none" without one.
+        // &reload=1 presses its link. &ended=killed&code=15 first shows the card as the engine's callback does.
+        if let label = dict["crashedPage"] {
+            guard let browser = main.currentBrowser else { CraLog.note("crashed page \(label): no page"); return true }
+            if let ended = dict["ended"] { CrashedPageView.update(browser, ended: ended, code: Int(dict["code"] ?? "") ?? 0) }
+            CraLog.note("crashed page \(label): \(CrashedPageView.shown(on: browser)?.debugReadout(pressReload: dict["reload"] == "1") ?? "none")")
+            return true
+        }
         // commandBarReturn=<label>: Return in the browser window's open bar, on the selected row (#667).
         if let label = dict["commandBarReturn"] {
             CraLog.note("command bar return \(label): \(main.commandBar.isOpen ? "pressed" : "no bar")")
