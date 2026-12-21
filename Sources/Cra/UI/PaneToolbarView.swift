@@ -608,10 +608,15 @@ final class PaneToolbarView: NSView {
                 return devSecondDivider
             case .captureWindow:
                 // Arc's Capture Window: Capture in Portrait Mode's popover, hung under the button (#1295).
-                return glyph("captureWindow", SidebarSymbols.portraitCapture, help: "Capture in Portrait Mode", width: rightBox, iconSize: developerIcon) { bar in
+                let button = glyph("captureWindow", SidebarSymbols.portraitCapture, help: "Capture in Portrait Mode", width: rightBox, iconSize: developerIcon) { bar in
                     if let b = bar.buttons["captureWindow"] { PageCommands.nextPortraitAnchor = (b, b.bounds, .minY) }
                     bar.actions.performAction("capturePortrait")
                 }
+                button.onHover = { [weak button] inside in
+                    guard let button else { return }
+                    PortraitCapturePopover.shared.hover(button, inside: inside)
+                }
+                return button
             case .capture:
                 return glyph("capture", "camera", help: "Capture a portion of this page" + (KeyBindingRegistry.shared.action("capturePage")?.primary.map { " (\($0.display))" } ?? ""), width: rightBox, iconSize: developerIcon) { $0.actions.performAction("capturePage") }
             case .console:
@@ -1056,7 +1061,14 @@ final class ToolbarGlyphButton: NSView {
     private var receivedMouseDown = false
     /// Arc turns the refresh arrow while it is pressed (NSImageView.pressTurn).
     private var turnsOnPress = false
-    private var hovering = false { didSet { if hovering != oldValue { refreshFill() } } }
+    var onHover: ((Bool) -> Void)?
+    private var hovering = false {
+        didSet {
+            guard hovering != oldValue else { return }
+            refreshFill()
+            onHover?(hovering && enabled)
+        }
+    }
     private var shown: (String?, NSImage?, CGFloat, NSColor, Bool, NSFont.Weight)?
     /// The symbol it shows, for scenarios.
     var debugSymbol: String { shown?.0 ?? "-" }
@@ -1212,6 +1224,7 @@ final class ToolbarGlyphButton: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        if onHover != nil { PortraitCapturePopover.shared.cancelHover() }
         receivedMouseDown = true
         if hold.down(event, enabled: enabled, secondary: secondaryAction.map { f in { [weak self] in if let self { f(self) } } }) {
             contextClick = true

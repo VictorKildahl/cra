@@ -22,6 +22,52 @@ final class PortraitCapturePopover: NSObject, NSPopoverDelegate {
     private(set) weak var content: PortraitCaptureView?
     var isShown: Bool { popover?.isShown == true }
 
+    private var hoverTask: Task<Void, Never>?
+    private weak var hoverButton: ToolbarGlyphButton?
+
+    func cancelHover() {
+        hoverTask?.cancel()
+        hoverTask = nil
+        hoverButton = nil
+    }
+
+    /// Arc opens after a quarter second. Allow crossing the gap into the preview.
+    func hover(_ button: ToolbarGlyphButton, inside: Bool) {
+        guard inside else {
+            if hoverButton === button {
+                if isShown { checkExit() } else { cancelHover() }
+            }
+            return
+        }
+        guard !isShown else { return }
+        cancelHover()
+        hoverButton = button
+        hoverTask = Task { [weak button] in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled, let button, button.window?.isKeyWindow == true,
+                  !button.isHiddenOrHasHiddenAncestor, NSEvent.pressedMouseButtons == 0, !isShown else { return }
+            button.action()
+        }
+    }
+
+    private func checkExit() {
+        hoverTask?.cancel()
+        hoverTask = Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            let point = NSEvent.mouseLocation
+            if let b = hoverButton, let w = b.window, w.convertToScreen(b.convert(b.bounds, to: nil)).contains(point) { return }
+            if content?.window?.frame.contains(point) == true { return }
+            cancelHover()
+            close()
+        }
+    }
+
+    func isHoverRequest(_ view: NSView?) -> Bool {
+        guard let view else { return false }
+        return hoverButton === view
+    }
+
     func show(relativeTo rect: NSRect, of view: NSView, edge: NSRectEdge, source: Source, capture: @escaping (Data, CGSize) -> Void) {
         popover?.performClose(nil)
         shownEdge = edge
@@ -49,12 +95,17 @@ final class PortraitCapturePopover: NSObject, NSPopoverDelegate {
         p.contentViewController = host
         popover = p
         content = v
+        if hoverButton === view {
+            v.onExit = { [weak self] in self?.checkExit() }
+        }
         p.show(relativeTo: rect, of: view, preferredEdge: edge)
     }
 
     func close() { popover?.performClose(nil) }
 
     func popoverDidClose(_ notification: Notification) {
+        guard notification.object as? NSPopover === popover else { return }
+        cancelHover()
         popover = nil
         content = nil
     }
@@ -201,6 +252,14 @@ enum PortraitCaptureRenderer {
 /// The popover's content: one view that draws Arc's controls and answers clicks on them.
 @MainActor
 final class PortraitCaptureView: NSView {
+    var onExit: (() -> Void)? {
+        didSet {
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeAlways, .mouseEnteredAndExited], owner: self))
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) { onExit?() }
+
     typealias Source = PortraitCapturePopover.Source
     private typealias L = PortraitCapture.Popover
     let source: Source

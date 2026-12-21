@@ -128,9 +128,11 @@ enum PageCommands {
         nextPortraitAnchor = nil
         guard let b = host.commandBrowser, let window = host.commandWindow, let content = window.contentView else { return }
         if PortraitCapturePopover.shared.isShown { PortraitCapturePopover.shared.close(); return }
+        let hovering = PortraitCapturePopover.shared.isHoverRequest(anchor?.view)
         let siteColor = PortraitCapture.parseColor(host.commandPageColor)
         b.captureScreenshot(params: #"{"format":"png"}"#) { [weak host, weak window] shot, error in
             MainActor.assumeIsolated {
+                if hovering, !PortraitCapturePopover.shared.isHoverRequest(anchor?.view) { return }
                 guard let host, let window, window.isVisible else { return }
                 guard let shot, let o = try? JSONSerialization.jsonObject(with: Data(shot.utf8)) as? [String: Any],
                       let b64 = o["data"] as? String, let png = Data(base64Encoded: b64), let page = NSImage(data: png),
