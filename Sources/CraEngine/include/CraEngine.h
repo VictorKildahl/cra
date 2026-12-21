@@ -678,6 +678,12 @@ CRA_EXPORT @interface CraEngineRuntime : NSObject
 /// engine built before it: ask respondsToSelector: first.
 + (void)setExtensionTabGroupHandler:(nullable void (^)(NSString *groupID, NSString *title, NSInteger color,
                                                        NSArray<CraBrowser *> *pages))handler;
+/// On the main thread: the id of the extension whose chrome.tabs.group made the tab group `groupID` (the group
+/// handler's id), while the group lives; nil once it closed, and for a group made while no group handler was set.
+/// Chrome keeps no extension with a group, so the engine notes it as the group is made, before the group handler hears
+/// of the group. A second extension that adds tabs to the group or renames it doesn't change it. Not in an engine built
+/// before it: ask respondsToSelector: first.
++ (nullable NSString *)extensionThatMadeTabGroup:(NSString *)groupID;
 /// Where a new page's (or DevTools') Chromium window is first shown, in screen coordinates, given
 /// its size; an empty rect leaves it where Chromium made it, the top left corner of the primary
 /// display (GitHub #354). Asked on the main thread, before the window shows.

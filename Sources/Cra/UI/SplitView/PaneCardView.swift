@@ -130,8 +130,10 @@ final class PaneCardView: NSView {
     /// The card's corners one by one where the window's differ (macOS 27, a window by a rounded screen corner, #1819):
     /// the corner there stays concentric with the window's. nil up to macOS 26, where `cornerRadius` is every corner.
     var cornerRadii: WindowCorners? {
-        didSet { if cornerRadii != oldValue { applyCornerRadii() } }
+        didSet { if cornerRadii != oldValue { applyCornerRadii(); syncShadow() } }
     }
+    /// The corners its shadow and glow follow: nil for one radius.
+    private var shadowRadii: WindowCorners? { cornerRadii.flatMap { $0.isUniform ? nil : $0 } }
 
     private func applyCornerRadii() {
         guard let layer, cornerRadii != nil || LayerCorners.hasMask(layer) else { return }
@@ -417,13 +419,16 @@ final class PaneCardView: NSView {
     /// What the card draws behind its page, or in place of one: the white veil and its shadow.
     var backgroundReadout: String {
         let veil = layer?.backgroundColor.flatMap { NSColor(cgColor: $0)?.alphaComponent } ?? 0
+        let corners = shadowView.isHidden ? nil : shadowView.cornerRadii
         return String(format: "veil=%.2f shadow=%d", veil, shadowView.isHidden ? 0 : 1)
+            + (corners.map { String(format: " shadowCorners=%.0f,%.0f,%.0f,%.0f", $0.topLeft, $0.topRight, $0.bottomLeft, $0.bottomRight) } ?? "")
     }
 
     private func syncShadow() {
         if let glowView {
             glowView.isHidden = isHidden || superview == nil
             glowView.cornerRadius = cornerRadius
+            glowView.cornerRadii = shadowRadii
             let g = frame.insetBy(dx: -glowView.look.pad, dy: -glowView.look.pad)
             if glowView.frame != g { glowView.frame = g }
         }
@@ -431,6 +436,7 @@ final class PaneCardView: NSView {
         shadowView.isHidden = !on
         guard on else { return }
         shadowView.cornerRadius = cornerRadius
+        shadowView.cornerRadii = shadowRadii
         let f = frame.insetBy(dx: -CardShadowView.pad, dy: -CardShadowView.pad)
         if shadowView.frame != f { shadowView.frame = f }
     }
@@ -710,6 +716,10 @@ final class CardShadowView: NSView {
     static let pad: CGFloat = Look.card.pad
     let look: Look
     var cornerRadius: CGFloat = 0 { didSet { if cornerRadius != oldValue { refresh() } } }
+    /// Its card's corners one by one (macOS 27, #1819), nil where `cornerRadius` is every corner. Without them the shadow
+    /// kept the card's least corner where the card rounds more: a tight dark corner under a round one (#2275).
+    var cornerRadii: WindowCorners? { didSet { if cornerRadii != oldValue { refresh() } } }
+    private var corners: WindowCorners { cornerRadii ?? WindowCorners(uniform: Double(cornerRadius)) }
 
     init(look: Look = .card) {
         self.look = look
@@ -725,21 +735,27 @@ final class CardShadowView: NSView {
 
     private func refresh() {
         let scale = window?.backingScaleFactor ?? 2
-        guard let image = Self.image(look, radius: cornerRadius, scale: scale) else { layer?.contents = nil; return }
+        let radii = corners
+        guard let image = Self.image(look, radii: radii, scale: scale) else { layer?.contents = nil; return }
         layer?.contents = image
         layer?.contentsScale = scale
         // The middle stretches: one point between the corners on each axis.
-        let side = CGFloat(image.width) / scale, mid = look.pad + cornerRadius
+        let side = CGFloat(image.width) / scale, mid = look.pad + Self.most(radii)
         layer?.contentsCenter = CGRect(x: mid / side, y: mid / side, width: 1 / side, height: 1 / side)
     }
 
     private static var cache: [String: CGImage] = [:]
 
-    private static func image(_ look: Look, radius: CGFloat, scale: CGFloat) -> CGImage? {
-        let key = "\(look)/\(radius)@\(scale)"
+    private static func most(_ r: WindowCorners) -> CGFloat {
+        CGFloat(max(r.topLeft, r.topRight, r.bottomLeft, r.bottomRight, 0))
+    }
+
+    private static func image(_ look: Look, radii: WindowCorners, scale: CGFloat) -> CGImage? {
+        let key = "\(look)/\(radii.topLeft),\(radii.topRight),\(radii.bottomLeft),\(radii.bottomRight)@\(scale)"
         let pad = look.pad
         if let hit = cache[key] { return hit }
-        // The card is the middle (2·radius + 1 pt square), the shadow pad around it.
+        // The card is the middle (2·radius + 1 pt square, the roundest corner's), the shadow pad around it.
+        let radius = most(radii)
         let card = 2 * radius + 1, side = card + 2 * pad
         let px = Int(ceil(side * scale))
         guard let ctx = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0,
@@ -747,7 +763,8 @@ final class CardShadowView: NSView {
         else { return nil }
         ctx.scaleBy(x: scale, y: scale)
         let rect = CGRect(x: pad, y: pad, width: card, height: card)
-        let path = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+        let path = radii.isUniform ? CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+            : LayerCorners.path(rect, radii: radii, flipped: false)
         // The blurred rect: Core Graphics' shadow of a shape drawn far off the canvas, so only its
         // shadow lands.
         let far: CGFloat = 10_000

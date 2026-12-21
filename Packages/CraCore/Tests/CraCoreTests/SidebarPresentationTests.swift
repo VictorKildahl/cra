@@ -21,6 +21,20 @@ struct SidebarPresentationTests {
         #expect(withTab.mayRetract)
     }
 
+    /// Victor's report: ⌘S in a window with no tab slid the docked sidebar away and it came straight back out,
+    /// floating, so ⌘S read as doing nothing. Hidden by ⌘S there, it is hidden as over a page and goes on its own;
+    /// the window becoming empty without ⌘S still holds it open.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2297"))
+    func commandSInAWindowWithNoTabHidesTheSidebar() {
+        let hidden = SidebarPresentation(sidebarVisible: false, hasSelectedTab: false, hiddenByToggle: true)
+        #expect(hidden.mode == .hidden)
+        #expect(hidden.mayRetract)
+        #expect(SidebarPresentation(sidebarVisible: false, hasSelectedTab: false).mode == .heldOpen)
+        // Docking it again docks it, and a folder's preview still keeps it out.
+        #expect(SidebarPresentation(sidebarVisible: true, hasSelectedTab: false, hiddenByToggle: true).mode == .docked)
+        #expect(!SidebarPresentation(sidebarVisible: false, hasSelectedTab: false, folderPreviewOpen: true, hiddenByToggle: true).mayRetract)
+    }
+
     /// With New tab opens ▸ Home Page the window with no tab shows the home page, not Arc's blank window: hiding the
     /// sidebar there hides it, and it goes when the pointer leaves, as over a page. Victor found ⌘S leaving it out over
     /// the home page, and the pointer moving away didn't send it in.

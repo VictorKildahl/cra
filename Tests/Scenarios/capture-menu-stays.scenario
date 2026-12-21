@@ -1,0 +1,27 @@
+# promise: #2154
+# Arc's capture menu stays up after Copy, Save… and Send via iMessage…, so a copy can be followed by a save; Cra's
+# ended the capture with each. Copy here puts the capture on the test copy's own clipboard and says so, and the capture
+# and its menu are still up after it; Save…'s sheet goes on the capture and holds its keys without ending it.
+requires real-mac the capture overlay never opens on GitHub's virtual Mac, as in easel (7 Dec 2026)
+budget rss=900 stalls50=30
+env CRA_TEST_PASTEBOARD=cra.scenario.capture-menu-stays
+pace 0.5
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=capture-menu
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?pasteboardImage=before
+expect-log pasteboard image before: none
+cra://debug?captureMenu=-&run=Copy
+expect-log capture menu: typed= .*rows=
+wait 1
+cra://debug?captureState=copied
+expect-log capture state copied: open=1 away=0$
+cra://debug?pasteboardImage=copied
+expect-log pasteboard image copied: [0-9]+x[0-9]+
+cra://debug?toastShown=copied
+expect-log toast shown copied: yes 'Screenshot Copied to Clipboard'
+cra://debug?captureMenu=-&run=Save...
+wait 1.5
+cra://debug?captureState=saving
+expect-log capture state saving: open=1 away=1$

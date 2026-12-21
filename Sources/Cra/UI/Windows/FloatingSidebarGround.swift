@@ -165,6 +165,29 @@ final class FloatingSidebarGround: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for l in [capture, dim, lift].compactMap({ $0 }) { l.frame = bounds }
+        if let capture { roundCapture(capture) }
         CATransaction.commit()
+    }
+
+    /// The floating sidebar's corners one by one (#2275), nil for one radius. The capture is a backdrop, which an
+    /// ancestor's mask (the sidebar's per-corner one) doesn't clip, only an ancestor's corner radius and its own mask:
+    /// without its own it showed the sidebar's least corner past a rounder one.
+    var cornerRadii: WindowCorners? {
+        didSet { if cornerRadii != oldValue { needsLayout = true } }
+    }
+
+    private func roundCapture(_ c: CALayer) {
+        if let r = cornerRadii {
+            c.cornerCurve = .continuous
+            LayerCorners.apply(c, radii: r, flipped: isFlipped)
+        } else if LayerCorners.hasMask(c) || c.cornerRadius != 0 {
+            c.mask = nil
+            c.cornerRadius = 0
+        }
+    }
+    /// For the readout: whether the capture is clipped to `cornerRadii` (or there is none to clip).
+    var captureRounded: Bool {
+        guard let capture, let r = cornerRadii, Set([r.topLeft, r.topRight, r.bottomLeft, r.bottomRight]).count > 1 else { return true }
+        return LayerCorners.hasMask(capture) && capture.mask?.frame == capture.bounds
     }
 }

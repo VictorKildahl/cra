@@ -103,6 +103,12 @@ built release app with a test profile. Note anything that fails in the release's
   `cra://debug?windowState` adds `pageCorners=` and `windowCorners=` (top-left, top-right, bottom-left, bottom-right)
   there. `WindowCornersTests` pins the decision; no Mac here runs macOS 27 or has those screen corners, so ask the
   reporter (cryptoAlgorithm) to check it.
+- **#2275 (macOS 27, PROLED MacBook Pro only):** the same window in the bottom-left corner with the sidebar hidden and
+  a dark space: bring the floating sidebar out. Its bottom-left corner rounds with the window's, concentric with it,
+  its outline runs round it unbroken, and no smaller corner, grey blur or shadow shows under it; the other three keep
+  Arc's 12 pt. With it hidden the page card's shadow follows the card's rounder corner too. The
+  `floating-sidebar-window-corners` scenario stands macOS 27's corners in (`cra://debug?windowCorners=`); the real
+  screen corner needs the reporter (cryptoAlgorithm).
 - **#533 (macOS 27 only):** Cra alone on a second display playing a YouTube video with sound; click
   another app on the first display: the video keeps playing in its tab. Cover Cra's window with
   another app, or minimise it: the video goes to Picture in Picture. macOS 26 never called the window
