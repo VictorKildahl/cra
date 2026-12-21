@@ -3170,6 +3170,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
         // Arc's Duplicate Current Tab (command bar) leaves the copy in the background too (#600).
         case "duplicateTab": if let c = current { store.duplicateTab(c, window: main.windowID) }
+        case OpenTabInLittleWindow.action:
+            guard let c = current, OpenTabInLittleWindow.opens(tabHasPage: store.item(c)?.isEmptyTab == false,
+                                                               littleWindowInFront: keyLittleWindow != nil) else { break }
+            main.openTabInLittleWindow(c)
         // Dia's New Group with Tab on the open tab, with its name ready to type, as the tab's menu does (Open folders on cards).
         case "newGroupWithTab":
             if let group = current.flatMap({ store.newGroup(with: $0) }) { main.sidebarUI.renamingID = group } else { NSSound.beep() }

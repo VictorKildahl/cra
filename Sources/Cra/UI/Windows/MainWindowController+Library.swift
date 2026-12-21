@@ -354,7 +354,10 @@ extension MainWindowController {
     /// says; anywhere in the sidebar's window but the field it puts the address edited in place back.
     private func sidebarAddressOutsideClick(_ event: NSEvent) {
         guard let clicked = event.window else { return }
-        let floating = clicked === floatingSidebar?.panelWindow
+        // Its panel, or the sidebar drawn in the browser window (#1927): what the press hits there is in the sidebar.
+        let floating = clicked === floatingSidebar?.panelWindow || floatingSidebar?.contentRoot.map { root in
+            root.window === clicked && clicked.contentView?.superview?.hitTest(event.locationInWindow)?.isDescendant(of: root) == true
+        } == true
         if SidebarAddressOutsideClick.closesBar(barOpen: commandBar.isOpen, inFloatingSidebar: floating) {
             if event.type == .leftMouseDown { commandBarClosingClick.panelClosed(byMouseDownAt: event.timestamp) }
             commandBarLostKeysTo = .barsWindow

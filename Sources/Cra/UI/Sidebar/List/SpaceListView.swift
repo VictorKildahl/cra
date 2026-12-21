@@ -788,7 +788,11 @@ final class SpaceListView: NSView, NSDraggingSource {
                     liveBusy: refreshing.contains(item.id), liveWarning: item.liveFolder.flatMap(LiveFolderText.warning),
                     liveHelp: LiveFolderText.refreshHelp(item.liveFolder), liveIcon: item.liveFolder.flatMap { LiveFolderPluginStore.shared.entry(for: $0)?.icon },
                     symbol: look.pick, replacesFolder: look.replacesFolder, cards: cards, color: row.color,
-                    icon: icon.icon, iconImage: icon.image, iconFlip: icon.flip, picked: picks.contains(item.id)))
+                    icon: icon.icon, iconImage: icon.image, iconFlip: icon.flip, picked: picks.contains(item.id),
+                    fade: fadeUnloaded || fadeUnloadedToday
+                        ? UnloadedTabFade.folderOpacity(fadePinned: fadeUnloaded, fadeToday: fadeUnloadedToday, pinned: row.pinned,
+                                                        tabs: store.tabs(under: item.id).map { (awake: awake.contains($0.id), selected: $0.id == openTab) })
+                        : 1))
             case .tab:
                 guard let tab = item.tab else { return nil }
                 let selected = row.selected, pinned = row.pinned
@@ -2554,7 +2558,9 @@ final class SpaceListView: NSView, NSDraggingSource {
         // A swipe slides the strip under the pointer: no hover until it settles. Nor under a list hung over the
         // tabs (Library's downloads): its rows, not the tabs under them, are what the pointer is on (#770).
         // Nor under a drag: the rows hold still, as Arc's do, and none shows its ✕ (SidebarDragStill, #1760).
-        if let wp = windowPoint, ui.spaceSwipe == 0, !ui.spaceSwipeTracking, ui.libraryReveal == nil, ui.libraryPage == nil,
+        // The Spaces page uses this same list inside each card. Only the visible copy owns the hover.
+        let visiblePage = showsNewTab ? ui.libraryPage == nil : ui.libraryPage == .spaces
+        if let wp = windowPoint, ui.spaceSwipe == 0, !ui.spaceSwipeTracking, ui.libraryReveal == nil, visiblePage,
            SidebarDragStill.hovers(dragging: ui.draggingID != nil || ui.listDrop != nil),
            let window, isUncovered(atScreenPoint: window.convertPoint(toScreen: wp)) {
             let p = document.convert(wp, from: nil)

@@ -210,4 +210,19 @@ public enum MCPInputPlan {
         guard remaining > 0 else { return .fail }
         return .retry(delayMs: min(moveSettlePollMs, remaining))
     }
+
+    /// Whether trusted mouse events confirm a click. Normal left clicks require mousedown + mouseup + click;
+    /// single left clicks on pointerdown-driven triggers (e.g. Radix menus that open an overlay or call
+    /// preventDefault() on pointerdown) also confirm when pointerdown fired and either pointerup fired or
+    /// the press already reacted by detaching, covering, or toggling the target.
+    public static func mouseConfirmed(counts: [String: Int], button: String, clickCount: Int, pressHandled: Bool = false) -> Bool {
+        let clicked = button == "right" ? (counts["contextmenu"] ?? 0) > 0 : button == "middle" ? true : (counts["click"] ?? 0) > 0
+        let standard = (counts["mousedown"] ?? 0) > 0 && (counts["mouseup"] ?? 0) > 0 && clicked
+            && (clickCount < 2 || (counts["dblclick"] ?? 0) > 0)
+        if standard { return true }
+        guard button == "left", clickCount == 1 else { return false }
+        let pressed = (counts["pointerdown"] ?? 0) > 0 || (counts["mousedown"] ?? 0) > 0
+        guard pressed else { return false }
+        return pressHandled || ((counts["pointerdown"] ?? 0) > 0 && (counts["pointerup"] ?? 0) > 0)
+    }
 }

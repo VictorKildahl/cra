@@ -1,0 +1,4 @@
+#2243  Packages/CraCore/Tests/CraCoreTests/EaselSizePillTests.swift::plusAaAndMinusSitInThreeRows  6265bd72ebac
+#2243  Packages/CraCore/Tests/CraCoreTests/EaselSizePillTests.swift::thePillFollowsTheAppearance  0c37dfec42f8
+#2243  Packages/CraCore/Tests/CraCoreTests/EaselSizePillTests.swift::thePillIsArcsSizeBesideTheBox  7919a00821cc
+#2243  Tests/EaselCanvasTests.swift::sizePillLikeArc  7c127131da2a

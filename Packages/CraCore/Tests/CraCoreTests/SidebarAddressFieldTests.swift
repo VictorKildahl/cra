@@ -67,6 +67,22 @@ import Testing
         #expect(SidebarAddressField.slide(from: empty, to: page) == 21)
     }
 
+    /// A page Safari's engine plays shows its compass where the magnifier sits, the address from the same 34 pt, so the
+    /// fact stays on screen once the notice folded into it (SafariEngineNotice). The red lock of an http page keeps its
+    /// place, and the search field its magnifier.
+    @Test func aSafariEnginePageReadsBehindItsCompass() {
+        let page = SidebarAddressField.reads(address: "tv.apple.com", hasPage: true, url: "https://tv.apple.com/", safariEngine: true)
+        #expect(page == SidebarAddressField(text: "tv.apple.com", showsGlass: false, textLeading: 34, showsSafariEngine: true))
+        #expect(SidebarAddressField.reads(address: "x", hasPage: true, url: "https://example.com/").showsSafariEngine == false)
+        let insecure = SidebarAddressField.reads(address: "neverssl.com", hasPage: true, url: "http://neverssl.com/", safariEngine: true)
+        #expect(insecure.showsInsecureLock && !insecure.showsSafariEngine && insecure.textLeading == 34)
+        let searching = SidebarAddressField.reads(address: "tv.apple.com", hasPage: true, searching: true, url: "https://tv.apple.com/",
+                                                  safariEngine: true)
+        #expect(searching == SidebarAddressField(text: "Search...", showsGlass: true, textLeading: 34))
+        // The compass and the magnifier trade places at 34 pt: no slide.
+        #expect(SidebarAddressField.slide(from: page, to: SidebarAddressField.reads(address: "", hasPage: false)) == nil)
+    }
+
     /// Arc sets "Search..." heavier than a page's address: medium against regular, both 13 pt. Measured on the 2x
     /// capture in PR #1451, the placeholder's strokes are 9.6 px wide in Arc, 8.0 in Cra's regular and 9.6 in medium.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1400"))

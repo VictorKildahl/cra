@@ -36,6 +36,18 @@ struct ToolbarAddressPlacementTests {
         ToolbarAddressPlacement.frame(shown: shown, full: full, editing: editing, barWidth: 806, leftEnd: 160, rightStart: 680)
     }
 
+    @Test func centresTheAddressWithCopyBesideIt() {
+        // Arc at 2×: apple.com is centred on the 974 pt bar. Copy URL takes 20 pt to its left.
+        for editing in [false, true] {
+            let f = ToolbarAddressPlacement.frame(shown: 98, full: 180, editing: editing, barWidth: 974,
+                                                  leftEnd: 120, rightStart: 890, copyWidth: 20)
+            #expect(f.x + 20 + (f.width - 20) / 2 == 487)
+        }
+        let tight = ToolbarAddressPlacement.frame(shown: 98, full: 180, editing: false, barWidth: 340,
+                                                  leftEnd: 120, rightStart: 250, copyWidth: 20)
+        #expect(tight.x == 134 && tight.width == 98)
+    }
+
     @Test func centredAtRestAsBefore() {
         let f = frame(editing: false)
         #expect(f.width == 120 && f.x == ToolbarAddressPlacement.x(width: 120, barWidth: 806, leftEnd: 160, rightStart: 680, gap: 14))
