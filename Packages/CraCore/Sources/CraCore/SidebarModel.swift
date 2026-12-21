@@ -809,6 +809,8 @@ public struct AppSettings: Codable, Equatable {
     public var folderCards: Bool = false
     /// Turning off row colors hides the palette and tints without discarding saved choices.
     public var tabColors: Bool = false
+    /// GitHub #2180: manually name Today headers without Tidy Tabs or Apple Intelligence, off by default.
+    public var manualTabHeaders: Bool = false
     /// Settings ▸ Tabs ▸ "Site icons on folders", on by default, read only on Open folders on cards (Discord, Ady, 9 Dec
     /// 2026): a folder shows its first tab's site icon there, as in Dia (`GroupIcon`). Off, every folder keeps Arc's
     /// folder glyph, and only an icon picked for it in Change Icon…, or the emoji Max adds, shows instead.
@@ -1587,6 +1589,7 @@ extension AppSettings {
         linksStayInPinnedFolders = try c.decodeIfPresent(Bool.self, forKey: .linksStayInPinnedFolders) ?? false
         folderCards = try c.decodeIfPresent(Bool.self, forKey: .folderCards) ?? false
         tabColors = try c.decodeIfPresent(Bool.self, forKey: .tabColors) ?? false
+        manualTabHeaders = try c.decodeIfPresent(Bool.self, forKey: .manualTabHeaders) ?? false
         moreFolderIcons = try c.decodeIfPresent(Bool.self, forKey: .moreFolderIcons) ?? false
         siteIconsOnFolders = try c.decodeIfPresent(Bool.self, forKey: .siteIconsOnFolders) ?? true
         // A color this Cra can't read, such as one a newer Cra adds, is left out, not a settings.json that can't be read.

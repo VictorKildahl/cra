@@ -46,6 +46,10 @@ struct BehaviorPage: View {
         @Bindable var store = store
         SettingsCardPane {
             SettingsFeatureCard {
+                SettingsToggleRow("Create Today headers manually",
+                                  detail: "Add New Header with N Items to selected Today tabs’ menu. Name a header without Tidy Tabs or Apple Intelligence. Does not change Open folders on cards.",
+                                  isOn: $store.settings.manualTabHeaders)
+                SettingsCardDivider()
                 // #154: Arc's favorites, one set per profile.
                 SettingsToggleRow("Share Favorites across Spaces",
                                   detail: "Spaces on the same profile share their Favorites.",

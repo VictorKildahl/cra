@@ -3894,6 +3894,33 @@ extension SidebarStore {
             .compactMap { items[$0] }
     }
 
+    func tabsForNewHeader(_ picks: [UUID]) -> [UUID]? {
+        guard settings.manualTabHeaders,
+              let sid = picks.first.flatMap({ spaceID(ofItem: $0) }), !isIncognito(space: sid), !isBlank(space: sid),
+              let space = spaces[sid], let today = items[space.todayContainerID] else { return nil }
+        return TidyTabs.headerTabs(picks, today: today, item: { self.items[$0] })
+    }
+
+    @discardableResult
+    func createTabHeader(named name: String, with picks: [UUID]) -> UUID? {
+        let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, let tabs = tabsForNewHeader(picks), let first = tabs.first,
+              let sid = spaceID(ofItem: first), let today = spaces[sid]?.todayContainerID,
+              let before = items[today]?.children, let index = before.firstIndex(of: first) else { return nil }
+
+        var group = SidebarItem.tabGroup(title, parent: today)
+        group.createdAt = clock.now
+        items[group.id] = group
+        items[today]?.children.insert(group.id, at: index)
+        moveItems(tabs, to: group.id, index: nil)
+
+        // Use the existing header undo without marking these tabs as processed by Apple Intelligence.
+        lastTidy = (sid, before, tabs)
+        lastMadeGroup = nil
+        touch()
+        return group.id
+    }
+
     func tabGroups(in sid: UUID) -> [SidebarItem] {
         guard let space = spaces[sid] else { return [] }
         return children(of: space.todayContainerID).filter(\.isTabGroup)

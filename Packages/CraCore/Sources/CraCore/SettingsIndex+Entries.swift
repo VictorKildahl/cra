@@ -107,6 +107,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .tabs, page: .previews, section: "", title: "Notion Calendar", detail: "", marked: false),
         SettingsEntry(tab: .tabs, page: .previews, section: "", title: "GitHub Pull Requests", detail: "", marked: false),
         SettingsEntry(tab: .tabs, page: .previews, section: "", title: "Show Previews", detail: "", marked: true),
+        SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Create Today headers manually", detail: "Add New Header with N Items to selected Today tabs’ menu. Name a header without Tidy Tabs or Apple Intelligence. Does not change Open folders on cards.", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Share Favorites across Spaces", detail: "Spaces on the same profile share their Favorites.", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Show a toast when tabs are archived", detail: "A toast says how many tabs were archived.", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Follow sidebar order when closing tabs", detail: "Choose whether closing a tab opens the one above or below it.", marked: true),
