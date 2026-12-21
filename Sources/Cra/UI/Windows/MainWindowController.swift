@@ -151,6 +151,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// The side panel's page window joined this window's children: the overlay panels stay above it.
     func sidePanelPageAttached() { raiseOverlayPanels() }
 
+    /// Scenario readout (#2350): whether the extension side panel, the visible tab's page, or another view holds focus.
+    var debugSidePanelFocusHolder: String {
+        if sidePanel.hasKeyboardFocus { return "side-panel" }
+        if let responder = window?.firstResponder as? NSView,
+           browsers.visibleRuntime?.pageViews.contains(where: { responder.isDescendant(of: $0) }) == true {
+            return "page"
+        }
+        return "other"
+    }
+
     /// This window's entry in the store (WindowSession): its space, open tabs, frame.
     let windowID: UUID
     /// Pages load in the off-the-record profile; nothing is saved (WindowSession.isIncognito).

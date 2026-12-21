@@ -1867,9 +1867,12 @@ final class ShellView: NSView {
 
     private func layoutSidePanel(in cb: NSRect) {
         let w = sidePanelShownWidth(in: cb)
+        // Notify before hiding the card: setting isHidden resigns firstResponder from the panel's view before
+        // ExtensionSidePanelController.place(nil) can tell it had focus and return it to the page (#2350).
+        if w == 0 { onSidePanelFrame?(nil) }
         sidePanel.isHidden = w == 0
         sidePanelHandle.isHidden = w == 0
-        guard w > 0 else { onSidePanelFrame?(nil); return }
+        guard w > 0 else { return }
         let gap = SplitPaneLayout.Constants.gap
         let f = NSRect(x: cb.maxX - w, y: cb.minY, width: w, height: cb.height)
         if sidePanel.frame != f { sidePanel.frame = f }

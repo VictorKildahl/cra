@@ -498,15 +498,38 @@ extension MainWindowController {
         window.makeFirstResponder(page)
     }
 
+    /// Whether a Peek drawn in this window currently holds focus.
+    private var peekHasKeysHere: Bool {
+        guard let window else { return false }
+        return NSApp.keyWindow === window && peeks.contains(where: \.hasKeysInWindow)
+            && PeekInWindowHost.around(window.firstResponder as? NSView) != nil
+    }
+
+    /// Whether an unparked Peek covers the visible tab in this window (#2350).
+    var hasOpenInWindowPeek: Bool {
+        peeks.contains { !$0.isParked && ($0.window as? LittleWindow)?.host != nil }
+    }
+
+    /// Focus context for `ExtensionSidePanelFocus` (#2350): treats any other non-host key window (Settings, Little Window,
+    /// command bar, another browser) as blocking, while allowing `keyWindow == nil` for background scenario runs.
+    var sidePanelFocusContext: ExtensionSidePanelFocus.Context {
+        guard let window else { return .init(otherWindowIsKey: true) }
+        let otherKey = NSApp.keyWindow.map { $0 !== window && !EmbeddedPages.isHost($0) } ?? false
+        return .init(otherWindowIsKey: otherKey, ownFieldHasKeys: ownFieldHasKeys,
+                     findBarHasKeys: findBarHasKeysHere, peekHasKeys: peekHasKeysHere)
+    }
+
+    /// Returns keyboard focus to the visible tab's page after a focused extension side panel closes (#2350).
+    func returnFocusFromSidePanel() {
+        guard let id = browsers.visibleTabID else { return }
+        focusEmbeddedPage(id)
+    }
+
     private func focusEmbeddedPage(_ id: UUID) {
         guard let window, let rt = browsers.runtime(for: id), let view = rt.pageViews.last, view.window === window else { return }
         embedFocusTab = nil
-        // Nor from a Peek drawn in this window, as from its own window below.
-        if NSApp.keyWindow === window, peeks.contains(where: \.hasKeysInWindow), PeekInWindowHost.around(window.firstResponder as? NSView) != nil { return }
-        // Embedded later than the switch: a field typed into since keeps the keys (#424).
-        if ownFieldHasKeys { return }
-        // Never from a panel that has the keys (the command bar filling a split pane, the find bar), in this window or not.
-        if findBarHasKeysHere { return }
+        // Nor from a Peek drawn in this window, an own text field (#424), or the find bar.
+        if peekHasKeysHere || ownFieldHasKeys || findBarHasKeysHere { return }
         if let key = NSApp.keyWindow, key !== window, !EmbeddedPages.isHost(key), key.parent === window { return }
         window.makeKey()
         if let render = EmbeddedPages.renderView(in: view) { window.makeFirstResponder(render) }

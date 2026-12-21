@@ -774,8 +774,10 @@ extension AppDelegate {
                 // target=videoSpace: the page is full screen in its own Space (MainWindowController+VideoSpaces).
                 let w = little?.window?.drawnIn ?? (dict["target"] == "videoSpace" ? main.videoSpaceWindows.values.first?.window : nil) ?? w
                 // devtools=1: the page's DevTools frontend has the keyboard (docked in the card, or its window).
+                // target=focused: send to whichever RenderWidgetHostViewCocoa already holds firstResponder (#2350).
                 let devTools = page.devToolsWindow
-                let roots: [NSView] = dict["devtools"] == "1"
+                let roots: [NSView] = dict["target"] == "focused" ? []
+                    : dict["devtools"] == "1"
                     ? [EmbeddedDevTools.holder(of: devTools).flatMap { $0.superview != nil ? $0 : nil } ?? devTools?.contentView].compactMap { $0 }
                     : [page.hostWindow?.contentView, page.containerView].compactMap { $0 }
                 TestGesture.pageKey(String(k[0]), keyCode: code, modifiers: flags, in: roots, window: w, fromKeyboard: dict["source"] == "keyboard",

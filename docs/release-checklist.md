@@ -551,6 +551,11 @@ built release app with a test profile. Note anything that fails in the release's
   comes back as it was when the first tab returns. A second tab opens its own panel. MetaMask's
   panel stays on every tab. extension-side-panel-tab-switch covers this with a stand-in
   extension; only the real one shows what Claude in Chrome sets up.
+- **#2350:** in a foreground window, open an extension side panel whose page calls `textarea.focus()`
+  on load using its keyboard shortcut: the caret blinks inside the field (`document.hasFocus()` is
+  true), typing lands in it without clicking, pressing the shortcut again closes the panel, and
+  focus returns to the web page. `extension-side-panel-focus` pins responder handoff and typing in
+  the background copy, where `NSApp.isActive` is false and `document.hasFocus()` stays false.
 
 ### Profiles, privacy, media and the engine
 
