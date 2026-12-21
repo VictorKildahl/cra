@@ -11,13 +11,13 @@ public enum WebKitPageMenu {
 
         public var title: String {
             switch self {
-            case .back: "Back"
-            case .forward: "Forward"
-            case .reload: "Reload"
-            case .savePageAs: "Save As…"
-            case .print: "Print…"
-            case .viewSource: "View Page Source"
-            case .inspect: "Inspect"
+            case .back: L10n.tr("Back")
+            case .forward: L10n.tr("Forward")
+            case .reload: L10n.tr("Reload")
+            case .savePageAs: L10n.tr("Save As…")
+            case .print: L10n.tr("Print…")
+            case .viewSource: L10n.tr("View Page Source")
+            case .inspect: L10n.tr("Inspect")
             }
         }
     }

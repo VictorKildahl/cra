@@ -12,10 +12,10 @@ public enum MediaLibrary {
 
         public var title: String {
             switch self {
-            case .documents: "Documents"
-            case .desktop: "Desktop"
-            case .screenshots: "Screenshots"
-            case .downloads: "Downloads"
+            case .documents: L10n.tr("Documents")
+            case .desktop: L10n.tr("Desktop")
+            case .screenshots: L10n.tr("Screenshots")
+            case .downloads: L10n.tr("Downloads")
             }
         }
     }
@@ -57,11 +57,11 @@ public enum MediaLibrary {
 
         public func title(isVideo: Bool) -> String {
             switch self {
-            case .copy: return isVideo ? "Copy Video" : "Copy Image"
-            case .sendMessage: return "Send via iMessage"
+            case .copy: return isVideo ? L10n.tr("Copy Video") : L10n.tr("Copy Image")
+            case .sendMessage: return L10n.tr("Send via iMessage")
             case .airDrop: return "AirDrop"
-            case .showInFinder: return "Show in Finder"
-            case .hide: return "Hide from Cra"
+            case .showInFinder: return L10n.tr("Show in Finder")
+            case .hide: return L10n.tr("Hide from Cra")
             }
         }
 
@@ -167,7 +167,7 @@ public enum MediaLibrary {
     /// The Media page with no tile: "Nothing here yet!" with a hint while the folders hold nothing, "No matches" while a
     /// search finds nothing. The scan applies the search itself (Newest), so an empty scan alone doesn't say which.
     public static func emptyState(scanned: [File], query: String) -> (title: String, explains: Bool) {
-        scanned.isEmpty && query.trimmingCharacters(in: .whitespaces).isEmpty ? ("Nothing here yet!", true) : ("No matches", false)
+        scanned.isEmpty && query.trimmingCharacters(in: .whitespaces).isEmpty ? (L10n.tr("Nothing here yet!"), true) : (L10n.tr("No matches"), false)
     }
 
     /// Two to a row, as Arc's grid lays them out.

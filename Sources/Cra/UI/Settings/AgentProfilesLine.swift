@@ -25,9 +25,9 @@ struct AgentProfilesModel {
         }
     }
     var summary: String {
-        guard limited else { return "All profiles" }
+        guard limited else { return L10n.tr("All profiles") }
         let on = ids.filter(allows).map(name)
-        return on.isEmpty ? "No profiles" : on.joined(separator: ", ")
+        return on.isEmpty ? L10n.tr("No profiles") : on.joined(separator: ", ")
     }
 }
 
@@ -71,7 +71,7 @@ struct AgentProfilesLine: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "person.2.fill").font(.system(size: 11)).foregroundStyle(.secondary)
-            Text("Profiles:").font(.system(size: 12)).foregroundStyle(.secondary)
+            Text(L10n.tr("Profiles:")).font(.system(size: 12)).foregroundStyle(.secondary)
             HStack(spacing: -6) {
                 if model.limited {
                     ForEach(model.ids.filter(model.allows), id: \.self) { id in
@@ -82,7 +82,7 @@ struct AgentProfilesLine: View {
                 }
             }
             Menu(model.summary) {
-                Toggle("All Profiles", isOn: Binding(get: { !model.limited }, set: { model.setAll($0) }))
+                Toggle(L10n.tr("All Profiles"), isOn: Binding(get: { !model.limited }, set: { model.setAll($0) }))
                 Divider()
                 ForEach(model.ids, id: \.self) { id in
                     Toggle(model.name(id), isOn: Binding(get: { model.allows(id) }, set: { _ in model.toggle(id) }))
@@ -90,7 +90,7 @@ struct AgentProfilesLine: View {
             }
             .menuStyle(.borderlessButton).fixedSize()
             .font(.system(size: 12, weight: .medium))
-            .help("Choose the profiles agents can access")
+            .help(L10n.tr("Choose the profiles agents can access"))
         }
     }
 }

@@ -326,7 +326,7 @@ extension SettingsSyncService {
         case failed(String)
     }
 
-    static let newerCraError = "Your other Mac syncs with a newer version of Cra. Update Cra on this Mac to keep syncing."
+    static let newerCraError = L10n.tr("Your other Mac syncs with a newer version of Cra. Update Cra on this Mac to keep syncing.")
 
     /// How often the folder is looked at besides when a watcher fires, with Cra in front (SyncPollPace): a provider may
     /// change a file without a directory event, and the timer is what a test host drives.
@@ -423,7 +423,7 @@ extension SettingsSyncService {
         poll()
     }
 
-    private func iCloudGone(_ reason: String = "Sign in to iCloud in System Settings to keep syncing.") {
+    private func iCloudGone(_ reason: String = L10n.tr("Sign in to iCloud in System Settings to keep syncing.")) {
         iCloudAvailable = false
         if cloud == nil { iCloudContainer = nil }
         guard case .iCloud? = location else { return }
@@ -493,7 +493,7 @@ extension SettingsSyncService {
     /// before anything is written; when iCloud has not downloaded it yet, the question waits.
     private func enable(_ newLocation: Location, at target: URL) -> Outcome {
         do { try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true) } catch {
-            return .failed("The folder could not be made: \(error.localizedDescription)")
+            return .failed(L10n.tr("The folder could not be made: \(error.localizedDescription)"))
         }
         stopWatching()
         location = newLocation
@@ -765,17 +765,17 @@ extension SettingsSyncService {
     func importBundle(from picked: URL, done: @escaping @MainActor (String?) -> Void) {
         let done = answering(done)
         lookHashed(at: Self.bundleFolder(in: picked)) { [self] found in
-            guard case .bundle(let manifest, let bundle) = found else { return done("The folder holds no Cra settings.") }
+            guard case .bundle(let manifest, let bundle) = found else { return done(L10n.tr("The folder holds no Cra settings.")) }
             do {
                 transferPictures(try picturesLacking(manifest, bundle, base: nil)) { [self] result in
                     take(result)
-                    if let failed = result.failed { return done("Not imported: \(failed)") }
+                    if let failed = result.failed { return done(L10n.tr("Not imported: \(failed)")) }
                     do {
                         try apply(manifest, bundle, merge: false, remember: false, retry: nil)
                         done(nil)
-                    } catch { done("Not imported: \(error.localizedDescription)") }
+                    } catch { done(L10n.tr("Not imported: \(error.localizedDescription)")) }
                 }
-            } catch { done("Not imported: \(error.localizedDescription)") }
+            } catch { done(L10n.tr("Not imported: \(error.localizedDescription)")) }
         }
     }
 
@@ -999,9 +999,9 @@ extension SettingsSyncService {
     /// What Settings says while an easel file, or the easel folder, that this Mac can't read holds its bundle back.
     private static func unreadableEasels(_ easels: LocalEasels) -> String {
         if easels.unlisted {
-            return "Cra can't read the \(SettingsSync.easelsName) folder in its data folder, so sync waits and your other Mac keeps its easels."
+            return L10n.tr("Cra can't read the \(SettingsSync.easelsName) folder in its data folder, so sync waits and your other Mac keeps its easels.")
         }
-        return "Cra can't read the easel file \(easels.unreadable.sorted().joined(separator: ", ")), so sync waits and your other Mac keeps its copy of that easel."
+        return L10n.tr("Cra can't read the easel file \(easels.unreadable.sorted().joined(separator: ", ")), so sync waits and your other Mac keeps its copy of that easel.")
     }
 
     /// Where a bundle path under `Easels/` is on this Mac.
@@ -1110,7 +1110,7 @@ extension SettingsSyncService {
     }
 
     private func notWritten(_ reason: String) {
-        error = "The sync folder could not be written: \(reason)"
+        error = L10n.tr("The sync folder could not be written: \(reason)")
         CraLog.fault("sync bundle not written: \(reason)")
     }
 
@@ -1518,13 +1518,13 @@ extension SettingsSyncService {
     /// manifest, so this is its next bundle on the way, not a failure. Import says so, as nothing writes an export.
     struct BundleChanged: LocalizedError {
         let path: String
-        var errorDescription: String? { "\(path) changed while Cra read it. Try again." }
+        var errorDescription: String? { L10n.tr("\(path) changed while Cra read it. Try again.") }
     }
 
     /// Settings shows why this Mac stopped syncing: an easel it could not save. The next look tries again; a bundle
     /// Use That Sidebar couldn't apply is not asked about again.
     private func easelsNotSaved(_ manifest: SyncManifest, _ reason: String) {
-        error = "Easels from \(manifest.device) could not be saved on this Mac: \(reason)"
+        error = L10n.tr("Easels from \(manifest.device) could not be saved on this Mac: \(reason)")
         if !hasSynced { failedChoice = manifest }
         CraLog.fault("sync: \(manifest.device)'s easels not applied, tried again at the next look: \(reason)")
     }

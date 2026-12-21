@@ -197,7 +197,7 @@ class BannerCard: NSView {
         layer?.addSublayer(backdrop)
         close.image = SidebarSymbols.image("xmark", size: 10, weight: .medium)
         close.imageScaling = .scaleNone
-        _ = ArcTooltipAnchorView.attach(to: close, help: "Dismiss")
+        _ = ArcTooltipAnchorView.attach(to: close, help: L10n.tr("Dismiss"))
         addSubview(close)
     }
 
@@ -477,7 +477,7 @@ final class UpdatedCard: BannerCard {
             }
         }
         super.init(frame: .zero)
-        title.stringValue = "Cra updated!"
+        title.stringValue = L10n.tr("Cra updated!")
         // Arc's ✕ here is larger and lighter than the ready card's hover one.
         close.image = SidebarSymbols.image("xmark", size: 12, weight: .regular)
         addSubview(title)
@@ -559,19 +559,19 @@ final class SharingCard: BannerCard {
         guard let app = NSApp.delegate as? AppDelegate else { return }
         app.store.settings.answerSharingPrompt(share: share)
         CraLog.note("sharing: the sidebar card was answered, \(share ? "share" : "not now")")
-        if share { app.main.showToast("Thanks! Usage stats are on") }
+        if share { app.main.showToast(L10n.tr("Thanks! Usage stats are on")) }
     }
 
     init() {
-        rows = [BannerRow(symbol: "chart.bar", text: "Share usage stats") { SharingCard.answer(share: true) },
-                BannerRow(symbol: "lock", text: "What’s sent") {
+        rows = [BannerRow(symbol: "chart.bar", text: L10n.tr("Share usage stats")) { SharingCard.answer(share: true) },
+                BannerRow(symbol: "lock", text: L10n.tr("What’s sent")) {
                     guard let app = NSApp.delegate as? AppDelegate else { return }
                     app.store.createTab(url: SiteLinks.tagged("https://crabrowser.app/privacy", from: .sharingCard), select: true)
                     app.main.showWindow(nil)
                 }]
         super.init(frame: .zero)
-        title.stringValue = "Help improve Cra"
-        subtitle.stringValue = "Anonymous, never the sites you visit"
+        title.stringValue = L10n.tr("Help improve Cra")
+        subtitle.stringValue = L10n.tr("Anonymous, never the sites you visit")
         subtitle.lineBreakMode = .byTruncatingTail
         close.image = SidebarSymbols.image("xmark", size: 12, weight: .regular)
         addSubview(title)

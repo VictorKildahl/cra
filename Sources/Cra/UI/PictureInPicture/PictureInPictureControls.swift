@@ -12,7 +12,7 @@ import Carbon.HIToolbox
 /// through to the overlay, which drags and resizes the window.
 @MainActor
 final class PictureInPictureControlsView: NSView {
-    var isPlaying = false { didSet { playButton.symbol = isPlaying ? "pause.fill" : "play.fill"; playButton.tip = isPlaying ? "Pause" : "Play" } }
+    var isPlaying = false { didSet { playButton.symbol = isPlaying ? "pause.fill" : "play.fill"; playButton.tip = isPlaying ? L10n.tr("Pause") : L10n.tr("Play") } }
 
     var address = "" { didSet { addressLabel.stringValue = address; needsLayout = true } }
 
@@ -27,14 +27,14 @@ final class PictureInPictureControlsView: NSView {
     private let scrim = CALayer()
     private let addressLabel = NSTextField(labelWithString: "")
     private static let topButtonSize: CGFloat = 26
-    private let closeButton = PictureInPictureButton(symbol: "xmark", pointSize: 12, diameter: topButtonSize, tip: "Close")
-    private let backButton = PictureInPictureButton(symbol: "pip.exit", pointSize: 13, diameter: topButtonSize, tip: "Back to Tab")
+    private let closeButton = PictureInPictureButton(symbol: "xmark", pointSize: 12, diameter: topButtonSize, tip: L10n.tr("Close"))
+    private let backButton = PictureInPictureButton(symbol: "pip.exit", pointSize: 13, diameter: topButtonSize, tip: L10n.tr("Back to Tab"))
     // Arc's `minus` with "Minimize" (Arc 1.173 binary).
-    private let minimizeButton = PictureInPictureButton(symbol: "minus", pointSize: 12, diameter: topButtonSize, tip: "Minimize")
+    private let minimizeButton = PictureInPictureButton(symbol: "minus", pointSize: 12, diameter: topButtonSize, tip: L10n.tr("Minimize"))
     // Sized in layout() from PictureInPictureLayout.centreControls.
-    private let playButton = PictureInPictureButton(symbol: "play.fill", pointSize: 28, diameter: 52, tip: "Play")
-    private let skipBackButton = PictureInPictureButton(symbol: "gobackward.15", pointSize: 28, diameter: 46, tip: "Skip back 15 seconds")
-    private let skipAheadButton = PictureInPictureButton(symbol: "goforward.15", pointSize: 28, diameter: 46, tip: "Skip ahead 15 seconds")
+    private let playButton = PictureInPictureButton(symbol: "play.fill", pointSize: 28, diameter: 52, tip: L10n.tr("Play"))
+    private let skipBackButton = PictureInPictureButton(symbol: "gobackward.15", pointSize: 28, diameter: 46, tip: L10n.tr("Skip back 15 seconds"))
+    private let skipAheadButton = PictureInPictureButton(symbol: "goforward.15", pointSize: 28, diameter: 46, tip: L10n.tr("Skip ahead 15 seconds"))
     private var buttons: [PictureInPictureButton] { [backButton, minimizeButton, closeButton, playButton, skipBackButton, skipAheadButton] }
     private var centreButtons: [PictureInPictureButton] { [playButton, skipBackButton, skipAheadButton] }
     private var pinchControlsSuppressed = false
@@ -172,7 +172,7 @@ final class PictureInPictureControlsView: NSView {
         scrim.frame = bounds
         CATransaction.commit()
         // Back to Tab shows its words from 400 pt wide, as in Arc.
-        backButton.label = PictureInPictureLayout.labelsBackToTab(width: bounds.width) ? "Back to Tab" : nil
+        backButton.label = PictureInPictureLayout.labelsBackToTab(width: bounds.width) ? L10n.tr("Back to Tab") : nil
         let bar = PictureInPictureLayout.topBar(width: bounds.width, buttonSize: Self.topButtonSize, backWidth: backButton.fittingWidth,
                                                 addressWidth: addressLabel.stringValue.isEmpty ? 0 : PictureInPictureButton.textWidth(addressLabel))
         backButton.frame = bar.back
@@ -316,7 +316,7 @@ final class PictureInPictureScrubberView: NSView {
             layer?.addSublayer(l)
         }
         setAccessibilityRole(.slider)
-        setAccessibilityLabel("Time")
+        setAccessibilityLabel(L10n.tr("Time"))
     }
 
     required init?(coder: NSCoder) { fatalError() }

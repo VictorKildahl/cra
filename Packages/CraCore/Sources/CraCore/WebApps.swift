@@ -19,7 +19,7 @@ public enum WebAppName {
         if let host = URLComponents(string: url)?.host, !host.isEmpty {
             return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
         }
-        return "Web App"
+        return L10n.tr("Web App")
     }
 
     /// The name typed in the sheet, as the app is saved: spaces and line breaks collapsed to single spaces, and at
@@ -50,8 +50,8 @@ public enum WebAppLinkPolicy: String, Codable, CaseIterable, Identifiable {
 
     public var label: String {
         switch self {
-        case .openInCra: "Open in Cra"
-        case .stayInApp: "Stay in the App"
+        case .openInCra: L10n.tr("Open in Cra")
+        case .stayInApp: L10n.tr("Stay in the App")
         }
     }
 

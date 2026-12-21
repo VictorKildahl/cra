@@ -321,8 +321,9 @@ built release app with a test profile. Note anything that fails in the release's
   windows.
 - **#194:** in Google Docs, ⇧⌘C copies the URL instead of opening Word count; DevTools still
   gets ⇧⌘C.
-- **#192:** in a page's rich text field, ⇧⌘V pastes plain text and Edit ▸ Paste and Match Style
-  is enabled.
+- **#192:** in a page's rich text field, ⇧⌘V pastes plain text. (That Edit ▸ Paste and Match Style is enabled
+  there, also after an installed site's window has opened (#2333): `paste-match-style-delegate`, and
+  `paste-match-style-web-app` from the real menu.)
 - **#33:** hover the player stack: check the volume slider, the Picture in Picture button, and
   the light card in a light space.
 - **#382:** rest the pointer where ⌘T's third row will appear and press ⌘T without touching the
@@ -345,6 +346,8 @@ built release app with a test profile. Note anything that fails in the release's
   browser window shows even for a moment, and a pinch now resizes it, again and again. The other app's windows stay
   in front of Cra's browser window. Do it once from another app's full-screen Space too (#206): you stay on that Space.
   (`pip-pinch-background` checks the click's decision in a test copy, which never comes forward.)
+- **#2326:** with Dark websites on, Gmail in a light theme and in a picture theme is drawn dark, and YouTube's own
+  dark theme keeps its look with no flash as it loads (the fixture stands in for Gmail, which needs an account).
 - **#1061:** play a YouTube video aloud, then switch away and back quickly a dozen times (about 1.5 s on the other tab,
   sometimes right after switching to another video). Every return puts the video back in the page, never "Playing in
   picture-in-picture" over a black player; if one ever sticks, `document.exitPictureInPicture()` in DevTools settles at
@@ -551,6 +554,11 @@ built release app with a test profile. Note anything that fails in the release's
   comes back as it was when the first tab returns. A second tab opens its own panel. MetaMask's
   panel stays on every tab. extension-side-panel-tab-switch covers this with a stand-in
   extension; only the real one shows what Claude in Chrome sets up.
+- **#2350:** in a foreground window, open an extension side panel whose page calls `textarea.focus()`
+  on load using its keyboard shortcut: the caret blinks inside the field (`document.hasFocus()` is
+  true), typing lands in it without clicking, pressing the shortcut again closes the panel, and
+  focus returns to the web page. `extension-side-panel-focus` pins responder handoff and typing in
+  the background copy, where `NSApp.isActive` is false and `document.hasFocus()` stays false.
 
 ### Profiles, privacy, media and the engine
 
@@ -954,7 +962,6 @@ issue when a change touches that code anyway.
 | #47 | Move `SpaceListView.revealActiveRow` (scroll the least that shows the row) |
 | #139 | Move `navigatedAway` (pinned, URL differs from the saved one) out of `SpaceListView` |
 | #3 #21 #86 #195 | Default bindings (⇧⌘J, ⌃⌘1–9, ⇧⌘T, ⌥⌘N) live in `App/KeyBindings.swift`, a known exception |
-| #192 | A `validate=pasteAsPlainText` hook logging whether the item is enabled while a page has focus |
 | #21 | An `undoKey` hook logging whether ⌘Z undoes typing or reopens a tab |
 | #49 | `SuggestionEngine` (at most five rows, never the current tab), a known exception |
 | #171 | `themeShown` also logs the window's appearance and effective appearance (menus and sheets follow it) |

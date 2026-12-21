@@ -18,14 +18,14 @@ enum LiveFolderText {
 
     static func lastUpdate(_ live: LiveFolderData) -> String {
         if let error = live.lastError { return status(error, live: live) }
-        guard let last = live.lastFetch else { return "Not updated yet" }
-        if Date().timeIntervalSince(last) < 60 { return "Updated just now" }
-        return "Updated \(relative.localizedString(for: last, relativeTo: Date()))"
+        guard let last = live.lastFetch else { return L10n.tr("Not updated yet") }
+        if Date().timeIntervalSince(last) < 60 { return L10n.tr("Updated just now") }
+        return L10n.tr("Updated \(relative.localizedString(for: last, relativeTo: Date()))")
     }
 
     static func refreshHelp(_ live: LiveFolderData?) -> String {
-        guard let live, live.lastFetch != nil else { return "Refresh" }
-        return "Refresh · \(lastUpdate(live))"
+        guard let live, live.lastFetch != nil else { return L10n.tr("Refresh") }
+        return L10n.tr("Refresh · \(lastUpdate(live))")
     }
 
     /// The folder's warning button: Arc's glyph (a key for single sign-on, #521) and tip, and where a
@@ -33,12 +33,12 @@ enum LiveFolderText {
     static func warning(_ live: LiveFolderData) -> LiveFolderWarning? {
         guard let alert = live.alert else { return nil }
         if case .failed(let error) = alert {
-            return LiveFolderWarning(symbol: alert.symbol, help: "\(status(error, live: live)). Click to try again.", signInURL: nil)
+            return LiveFolderWarning(symbol: alert.symbol, help: L10n.tr("\(status(error, live: live)). Click to try again."), signInURL: nil)
         }
         return LiveFolderWarning(symbol: alert.symbol, help: alert.help ?? "", signInURL: alert.url)
     }
 
     static func status(_ error: LiveFolderError, live: LiveFolderData) -> String {
-        LiveFolderPluginStore.shared.entry(for: live)?.presentation.statusMessages[error.rawValue] ?? "Failed to update"
+        LiveFolderPluginStore.shared.entry(for: live)?.presentation.statusMessages[error.rawValue] ?? L10n.tr("Failed to update")
     }
 }

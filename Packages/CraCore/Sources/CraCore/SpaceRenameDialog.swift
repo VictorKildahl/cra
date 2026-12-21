@@ -5,9 +5,9 @@ import Foundation
 /// Cancel with its ESC key and a blue Rename with its ↩ key. The header's own menu renames in place, as Arc
 /// 1.171's did (docs/arc-reverse-engineering.md, "Space header ••• and the space menu").
 public enum SpaceRenameDialog {
-    public static func title(_ name: String) -> String { "Rename “\(name)”" }
+    public static func title(_ name: String) -> String { L10n.tr("Rename “\(name)”") }
 
-    public static let actions = [DialogAction("Rename"), .cancel]
+    public static let actions = [DialogAction(L10n.tr("Rename")), .cancel]
 
     /// What Rename writes: the name trimmed and cut to a space's length, or nil when that leaves it empty or as
     /// it was, so nothing is saved.

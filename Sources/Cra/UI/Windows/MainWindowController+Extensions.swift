@@ -54,7 +54,7 @@ extension MainWindowController {
             ?? (shell.sidebarHost as? SidebarView)?.siteControlsButtonFrameOnScreen
         let midX = button.map(\.midX) ?? ((toolbarBottomOnScreen()?.cardMaxX ?? window.frame.maxX) - 40)
         let rect = content.convert(window.convertFromScreen(NSRect(x: midX - 16, y: y + 4, width: 32, height: 28)), from: nil)
-        func told(_ interval: PageWatchInterval) { showToast("Cra will check this page " + interval.title.lowercased()) }
+        func told(_ interval: PageWatchInterval) { showToast(L10n.tr("Cra will check this page ") + interval.title.lowercased()) }
         var model = NotifyMeModel(host: URL(string: tab.url)?.host(percentEncoded: false) ?? "", pageTitle: item.displayTitle,
                                   watch: existing, notificationsOff: PageWatchNotifier.shared.permission == .denied)
         model.confirm = { lookFor, interval in
@@ -72,7 +72,7 @@ extension MainWindowController {
         model.stopWatching = { [weak self] in
             guard let existing else { return }
             service.remove(id: existing.id)
-            self?.showToast("Cra stopped watching this page")
+            self?.showToast(L10n.tr("Cra stopped watching this page"))
         }
         notifyMePopover.show(relativeTo: rect, of: content, model: model)
     }
@@ -387,7 +387,7 @@ extension MainWindowController {
         if let floating = floatingSidebar, ExtensionPicker.revealsSidebar(press: press, open: siteControlCenter.isShown, toolbarSliders: toolbarSliders,
                                                                          sidebarShown: sidebarVisible, contentFullscreen: shell.contentFullscreen) {
             siteControlsComing = true
-            floating.show(why: "Open Extensions") { [weak self] in
+            floating.show(why: L10n.tr("Open Extensions")) { [weak self] in
                 self?.siteControlsComing = false
                 self?.openExtensions(press, isPickerKey: isPickerKey)
             }
@@ -920,7 +920,7 @@ extension MainWindowController {
     /// with an id, that boost (a Site Control Center row's chevron).
     func openBoostEditor(_ id: UUID? = nil) {
         guard let window, let url = selectedTabID.flatMap({ store.item($0)?.tab?.url }),
-              let boost = id.flatMap(BoostStore.shared.boost) ?? BoostStore.shared.newBoost(for: url) else { showToast("Boosts Work on Websites"); return }
+              let boost = id.flatMap(BoostStore.shared.boost) ?? BoostStore.shared.newBoost(for: url) else { showToast(L10n.tr("Boosts Work on Websites")); return }
         BoostEditorController.shared.open(boost, over: window, page: .init(
             zap: { [weak self] on in self?.setZapping(on) },
             dim: { [weak self] on in self?.zapBrowser?.executeJavaScript(BoostZap.dimExpression(on)) },

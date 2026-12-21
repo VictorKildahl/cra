@@ -537,7 +537,7 @@ private final class DownloadsTrayCancelButton: NSView {
         glyph.contentTintColor = ink
         addSubview(glyph)
         setAccessibilityRole(.button)
-        setAccessibilityLabel("Cancel Download")
+        setAccessibilityLabel(L10n.tr("Cancel Download"))
     }
 
     required init?(coder: NSCoder) { fatalError() }

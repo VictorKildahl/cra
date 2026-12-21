@@ -70,7 +70,7 @@ public enum MobileArchiveAfter: String, Codable, CaseIterable, Identifiable {
     }
 
     /// The row's value in Settings: "After 1 day".
-    public var settingValue: String { "After \(label)" }
+    public var settingValue: String { L10n.tr("After \(label)") }
 }
 
 /// `tabs.json` in the iPhone app's data folder: the open tabs, oldest first, the one on screen,

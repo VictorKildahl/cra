@@ -95,8 +95,8 @@ public enum LinkGroupFolder {
     /// Dia's name for a new group, "Group N", the lowest N no folder in the space is called already.
     public static func name(taken: Set<String>) -> String {
         var n = 1
-        while taken.contains("Group \(n)") { n += 1 }
-        return "Group \(n)"
+        while taken.contains(L10n.tr("Group \(n)")) { n += 1 }
+        return L10n.tr("Group \(n)")
     }
 
     /// A link group with one tab or none left goes away.

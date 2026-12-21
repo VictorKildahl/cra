@@ -344,14 +344,14 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
     public var displayTitle: String {
         if let t = title, !t.isEmpty { return t }
         if let tab {
-            if isEmptyTab { return "New Tab" }
+            if isEmptyTab { return L10n.tr("New Tab") }
             if let errorPageTitle, !errorPageTitle.isEmpty { return errorPageTitle }
             if !tab.savedTitle.isEmpty { return tab.savedTitle }
             if let host = URL(string: tab.url)?.host { return host }
             return tab.url
         }
-        if isSplit { return "Split View" }
-        return "Untitled"
+        if isSplit { return L10n.tr("Split View") }
+        return L10n.tr("Untitled")
     }
 
     /// A title the tab's page set. The engine's error page's (ErrorPageTitle) only shows in the row, as in Arc: the
@@ -518,7 +518,7 @@ public struct SidebarDocument: Codable, Equatable {
         let fav = SidebarItem.container(.favorites(spaceID: spaceID))
         let pinned = SidebarItem.container(.pinned(spaceID: spaceID))
         let today = SidebarItem.container(.today(spaceID: spaceID))
-        let space = Space(id: spaceID, title: "Personal", emoji: "🌱", theme: SpaceTheme.firstSpace, favoritesContainerID: fav.id,
+        let space = Space(id: spaceID, title: L10n.tr("Personal"), emoji: "🌱", theme: SpaceTheme.firstSpace, favoritesContainerID: fav.id,
                           pinnedContainerID: pinned.id, todayContainerID: today.id, createdAt: Date())
         return SidebarDocument(spaceOrder: [spaceID], spaces: [space], items: [fav, pinned, today])
     }
@@ -1880,9 +1880,9 @@ public enum WebsiteAppearance: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .automatic: "Automatic"
-        case .light: "Light"
-        case .dark: "Dark"
+        case .automatic: L10n.tr("Automatic")
+        case .light: L10n.tr("Light")
+        case .dark: L10n.tr("Dark")
         }
     }
     /// What Chromium's colour mode takes: 0 the system's, 1 light, 2 dark.

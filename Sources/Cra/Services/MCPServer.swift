@@ -1041,9 +1041,9 @@ extension MCPServer {
 
     private func ask(id: String, name: String, via: String, path: String?, signingID: String?) {
         guard asking[id] == nil else { return }
-        let dialog = AppDialog(title: "Let \u{201C}\(name)\u{201D} use Cra?",
+        let dialog = AppDialog(title: L10n.tr("Let \u{201C}\(name)\u{201D} use Cra?"),
                                message: MCPAgents.approvalMessage(via: via, path: path, signingID: signingID),
-                               actions: [DialogAction("Allow"), DialogAction("Don\u{2019}t Allow", role: .cancel)])
+                               actions: [DialogAction(L10n.tr("Allow")), DialogAction(L10n.tr("Don\u{2019}t Allow"), role: .cancel)])
         asking[id] = dialog
         let answer: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             guard let self else { return }

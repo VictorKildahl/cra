@@ -158,7 +158,7 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
         addSubview(field)
 
         clearButton.addTarget(self, action: #selector(clearText), for: .touchUpInside)
-        clearButton.accessibilityLabel = "Clear text"
+        clearButton.accessibilityLabel = L10n.tr("Clear text")
         clearButton.accessibilityIdentifier = "search-clear"
         clearSlot.addSubview(clearButton)
         addSubview(clearSlot)
@@ -179,7 +179,7 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
         incognitoButton.addSubview(incognitoEyes)
 
         micButton.setImage(UIImage(systemName: "mic", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .medium)), for: .normal)
-        micButton.accessibilityLabel = "Voice Search"
+        micButton.accessibilityLabel = L10n.tr("Voice Search")
         micButton.accessibilityIdentifier = "search-voice"
         micButton.addTarget(self, action: #selector(micTapped), for: .touchUpInside)
         micSlot.addSubview(micButton)
@@ -189,7 +189,7 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
         incognitoSlot.addSubview(incognitoButton)
         addSubview(incognitoSlot)
 
-        incognitoNote.text = "You're browsing Incognito"
+        incognitoNote.text = L10n.tr("You're browsing Incognito")
         incognitoNote.font = .systemFont(ofSize: 17, weight: .medium)
         incognitoNote.textColor = Palette.incognitoNote
         incognitoNote.textAlignment = .center
@@ -1128,7 +1128,7 @@ final class SuggestionRowView: UIControl {
         didSet {
             guard emphasizesChip != oldValue else { return }
             chip.backgroundColor = emphasizesChip ? Palette.accent : Palette.chipFill
-            chip.setAttributedTitle(NSAttributedString(string: "Browse for Me", attributes: [
+            chip.setAttributedTitle(NSAttributedString(string: L10n.tr("Browse for Me"), attributes: [
                 .font: UIFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: emphasizesChip ? UIColor.white : Palette.primaryText,
             ]), for: .normal)
         }
@@ -1176,7 +1176,7 @@ final class SuggestionRowView: UIControl {
         placeLabel.isHidden = true
         placeLabel.lineBreakMode = .byTruncatingTail
 
-        chip.setAttributedTitle(NSAttributedString(string: "Browse for Me", attributes: [
+        chip.setAttributedTitle(NSAttributedString(string: L10n.tr("Browse for Me"), attributes: [
             .font: UIFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: Palette.primaryText,
         ]), for: .normal)
         chip.titleLabel?.lineBreakMode = .byClipping

@@ -16,9 +16,9 @@ public enum PageWatchInterval: String, Codable, CaseIterable, Sendable {
     /// The frequency menu's row.
     public var title: String {
         switch self {
-        case .hourly: "Every Hour"
-        case .daily: "Every Day"
-        case .weekly: "Every Week"
+        case .hourly: L10n.tr("Every Hour")
+        case .daily: L10n.tr("Every Day")
+        case .weekly: L10n.tr("Every Week")
         }
     }
 }

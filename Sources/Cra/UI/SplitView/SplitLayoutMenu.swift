@@ -20,7 +20,7 @@ enum SplitLayoutMenu {
         let presets = SplitLayoutPreset.presets(panes: n)
         let current = SplitLayoutPreset.current(ids: split.children, orientation: split.split?.orientation ?? .horizontal,
                                                 stacks: split.split?.stacks)
-        var items = [NSMenuItem.sectionHeader(title: "Layout")]
+        var items = [NSMenuItem.sectionHeader(title: L10n.tr("Layout"))]
         for preset in presets {
             let target = Target { choose(preset) }
             let item = NSMenuItem(title: preset.title(panes: n), action: #selector(Target.fire), keyEquivalent: "")

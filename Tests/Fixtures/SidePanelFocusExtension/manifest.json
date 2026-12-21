@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "Cra Side Panel Focus Fixture",
+  "version": "1.0",
+  "description": "Made up for scripts/scenario.sh (#2350): opens a side panel with an auto-focused textarea via Command+Shift+Y, toggles it closed with the same shortcut, and opens it via chrome.sidePanel.open on Command+Shift+U.",
+  "permissions": ["sidePanel", "tabs"],
+  "background": { "service_worker": "worker.js" },
+  "action": { "default_title": "Cra Side Panel Focus Fixture" },
+  "side_panel": { "default_path": "panel.html" },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Ctrl+Shift+Y", "mac": "Command+Shift+Y" },
+      "description": "Toggle the side panel"
+    },
+    "open-panel": {
+      "suggested_key": { "default": "Ctrl+Shift+U", "mac": "Command+Shift+U" },
+      "description": "Open the side panel from the worker"
+    }
+  }
+}

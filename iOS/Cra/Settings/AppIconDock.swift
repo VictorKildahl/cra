@@ -28,14 +28,14 @@ struct AppIconDock: View {
     var body: some View {
         VStack(spacing: 0) {
             ZStack {
-                Text("App Icon").font(.system(size: 17, weight: .semibold))
+                Text(L10n.tr("App Icon")).font(.system(size: 17, weight: .semibold))
                 HStack {
                     Spacer()
                     Button(action: done) {
                         Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(.secondary)
                             .frame(width: 30, height: 30).background(Color(white: 0.9), in: Circle())
                     }
-                    .accessibilityLabel("Close")
+                    .accessibilityLabel(L10n.tr("Close"))
                 }
             }
             .padding(.horizontal, 18).padding(.top, 18)

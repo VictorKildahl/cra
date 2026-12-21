@@ -10,13 +10,13 @@ public struct CommandBarScopeHint: Equatable, Sendable {
 
     public init(text: String, acceptsSpace: Bool) {
         self.text = text
-        self.keys = acceptsSpace ? ["Tab", "Space"] : ["Tab"]
+        self.keys = acceptsSpace ? ["Tab", L10n.tr("Space")] : ["Tab"]
     }
 
     public var showsSpace: Bool { keys.count > 1 }
 
     /// Plain description of the offered hint, e.g. "Search YouTube Tab" or "Search YouTube Tab or Space".
-    public var summary: String { "\(text) \(keys.joined(separator: " \(Self.connector) "))" }
+    public var summary: String { L10n.tr("\(text) \(keys.joined(separator: " \(Self.connector) "))") }
 
     /// Command bar keycap and spacing metrics: Arc 1.170 measured 23 pt tall, 4 pt padding around the key name,
     /// 10 pt after the hint and 14 pt before the text field; the #2048 Arc capture shows equal gaps around "or"

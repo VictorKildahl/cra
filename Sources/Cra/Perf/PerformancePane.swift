@@ -92,7 +92,7 @@ struct PerformancePane: View {
                 ])
             }
             card("Tabs", tabRows(r))
-            Text("Session \(r.session.id), launch \(r.session.launch), up \(Int(r.session.uptimeSeconds / 60)) min · recording costs \(String(format: "%.3f", r.selfCost.cpuPct)) % of a core")
+            Text(L10n.tr("Session \(r.session.id), launch \(r.session.launch), up \(Int(r.session.uptimeSeconds / 60)) min · recording costs \(String(format: "%.3f", r.selfCost.cpuPct)) % of a core"))
                 .font(.system(size: 11)).foregroundStyle(.secondary)
                 .padding(.leading, 8).padding(.top, 12)
         } else if !recording.wrappedValue {
@@ -181,14 +181,14 @@ struct PerformancePane: View {
     @ViewBuilder private func export(_ hideSites: Binding<Bool>) -> some View {
         SettingsCard {
             SettingsCardRow {
-                Text("Hide site names").font(.system(size: 13))
+                Text(L10n.tr("Hide site names")).font(.system(size: 13))
             } trailing: {
-                Toggle("Hide site names", isOn: hideSites).settingsSwitch().labelsHidden()
+                Toggle(L10n.tr("Hide site names"), isOn: hideSites).settingsSwitch().labelsHidden()
             }
         }
         SettingsFootnote("Sites in the exported files become site-1, site-2… in every file, logs included. Without it they keep their host name (never the full address), as Cra's logs always have.")
         HStack(spacing: 8) {
-            Button("Export Diagnostics…") { actions.exportDiagnostics() }
+            Button(L10n.tr("Export Diagnostics…")) { actions.exportDiagnostics() }
             Button(copied ? "Copied" : "Copy Summary") {
                 guard let r = report else { return }
                 NSPasteboard.general.clearContents()
@@ -197,7 +197,7 @@ struct PerformancePane: View {
             }
             .disabled(report == nil)
             Spacer(minLength: 0)
-            Button("Clear…") { confirmClear() }
+            Button(L10n.tr("Clear…")) { confirmClear() }
         }
         .padding(.top, 16)
         SettingsFootnote("Copy Summary never names a site. The recording lives in \(AppPaths.file("Perf").path.replacingOccurrences(of: NSHomeDirectory(), with: "~")) and stays under 2 MB.")
@@ -205,9 +205,9 @@ struct PerformancePane: View {
     }
 
     private func confirmClear() {
-        let alert = AppDialog(title: "Clear the performance recording?",
-                              message: "This session's numbers, the last 24 hours and saved freezes are deleted.",
-                              actions: [DialogAction("Clear", role: .destructive), .cancel])
+        let alert = AppDialog(title: L10n.tr("Clear the performance recording?"),
+                              message: L10n.tr("This session's numbers, the last 24 hours and saved freezes are deleted."),
+                              actions: [DialogAction(L10n.tr("Clear"), role: .destructive), .cancel])
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         PerfRecorder.clear()
         report = nil
