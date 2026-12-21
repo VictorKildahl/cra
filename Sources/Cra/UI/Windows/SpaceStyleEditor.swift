@@ -670,7 +670,8 @@ private struct GrainDial: View {
     /// Off with no colour on the pad, as Arc has it: an empty ring, every dot one light tone, no knob, no turn
     /// (SpaceStyleControls.disabledLook, #1214).
     var enabled = true
-    private let count = 24
+    private let count = 20
+    private let radius: CGFloat = 32
 
     private var off: SpaceStyleControls.DisabledLook { SpaceStyleControls.disabledLook(lightCard: ink == .black) }
 
@@ -701,8 +702,8 @@ private struct GrainDial: View {
                     let a = Double(i) / Double(count) * 2 * .pi - .pi / 2
                     Circle()
                         .fill(ink.opacity(dotTone(i)))
-                        .frame(width: 3.5, height: 3.5)
-                        .position(x: c.x + 34 * cos(a), y: c.y + 34 * sin(a))
+                        .frame(width: 5, height: 5)
+                        .position(x: c.x + radius * cos(a), y: c.y + radius * sin(a))
                 }
                 if enabled, centre == .grain {
                     Circle().fill(.black.opacity(0.12)).overlay(NoiseDisc(amount: value, texture: texture)).clipShape(Circle())
@@ -715,9 +716,9 @@ private struct GrainDial: View {
                     Circle().strokeBorder(ink.opacity(off.ring), lineWidth: 1).frame(width: 41, height: 41)
                 }
                 if enabled {
-                    Capsule().fill(.white).frame(width: 4.5, height: 12)
+                    Capsule().fill(.white).frame(width: 8, height: 16)
                         .rotationEffect(.radians(knob + .pi / 2))
-                        .position(x: c.x + 31 * cos(knob), y: c.y + 31 * sin(knob))
+                        .position(x: c.x + radius * cos(knob), y: c.y + radius * sin(knob))
                 }
             }
             .contentShape(Circle())
