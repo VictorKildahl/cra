@@ -47,7 +47,7 @@ struct BehaviorPage: View {
         SettingsCardPane {
             SettingsFeatureCard {
                 SettingsToggleRow("Create Today headers manually",
-                                  detail: "Add New Header with N Items to selected Today tabs’ menu. Name a header without Tidy Tabs or Apple Intelligence. Does not change Open folders on cards.",
+                                  detail: "Right-click selected Today tabs ▸ New Header names a group.",
                                   isOn: $store.settings.manualTabHeaders)
                 SettingsCardDivider()
                 // #154: Arc's favorites, one set per profile.
