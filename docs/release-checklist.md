@@ -769,8 +769,8 @@ built release app with a test profile. Note anything that fails in the release's
 - **#2282, a bundle of Wallet passes from a page:** on a TestFlight build on a real iPhone, check in for a booking with
   two passengers or two legs and tap "Add all to Apple Wallet" (a `.pkpasses` bundle): one Add Passes sheet comes up
   with every pass, as in Safari, and Add puts them all in Wallet. A tap on the bundle in Settings ▸ Downloads brings up
-  the same sheet. The UI test's passes (`testABundleOfWalletPassesIsKnownByItsTypeAndAnUnsignedOneIsStillKept`) are
-  unsigned, so it only checks the naming and the toast; `WalletPassBundle` and `MobileDownloads.arrival` hold the rest.
+  the same sheet. The UI test's passes (`testABundleOfWalletPassesFromThePageGoesToOneAddPassesSheet`) are unsigned,
+  so `-CraFakeWallet` stands an alert in for Wallet's sheet there; `WalletPassBundle` and `MobileDownloads.arrival` hold the decision.
 - **#939, pinch on a page that forbids zooming:** on a TestFlight build on an iPhone with iOS 17 or 18, open a page
   whose viewport says `maximum-scale=1, user-scalable=no` (ads.vk.com was the report's) and pinch out, then turn to
   landscape and pinch in: the page zooms both ways, as in Safari. iOS 27's WebKit zooms such pages anyway, so

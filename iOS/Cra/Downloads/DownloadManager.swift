@@ -89,22 +89,32 @@ final class DownloadManager: NSObject, WKDownloadDelegate {
     /// The Add Pass sheet for a Wallet pass, or one Add Passes sheet for every pass in a bundle of them, as Safari shows
     /// (#2282). Nil when the file isn't one, holds no valid pass, is bigger than a bundle can be, or this device has no
     /// Wallet (an iPad without it: `PKAddPassesViewController` is nil there).
-    func walletSheet(for item: MobileDownloads.Item) -> PKAddPassesViewController? {
+    func walletSheet(for item: MobileDownloads.Item) -> UIViewController? {
         let url = file(for: item)
+        let passes: [Data]
         switch MobileDownloads.opening(forName: item.name) {
         case .walletPass:
-            guard let data = try? Data(contentsOf: url), let pass = try? PKPass(data: data) else { return nil }
-            return PKAddPassesViewController(pass: pass)
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            passes = [data]
         case .walletPasses:
             // Read only when it can be a bundle: a file in Downloads can be any size.
             guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, Int64(size) <= MobileDownloads.largestBundle,
-                  let data = try? Data(contentsOf: url),
-                  let passes = WalletPassBundle.passes(in: data, inflate: Self.inflate)?.compactMap({ try? PKPass(data: $0) }),
-                  !passes.isEmpty else { return nil }
-            return PKAddPassesViewController(passes: passes)
+                  let data = try? Data(contentsOf: url), let inside = WalletPassBundle.passes(in: data, inflate: Self.inflate) else { return nil }
+            passes = inside
         case .preview:
             return nil
         }
+        if LaunchOptions.fakesWallet { return Self.fakeWalletSheet(passes: passes.count) }
+        let valid = passes.compactMap { try? PKPass(data: $0) }
+        guard !valid.isEmpty else { return nil }
+        return PKAddPassesViewController(passes: valid)
+    }
+
+    /// `-CraFakeWallet YES` (LaunchOptions.fakesWallet): the passes a test's file holds, offered in a plain alert.
+    private static func fakeWalletSheet(passes: Int) -> UIViewController {
+        let alert = UIAlertController(title: passes == 1 ? "Add 1 Pass" : "Add \(passes) Passes", message: nil, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        return alert
     }
 
     /// A deflated entry of a bundle of passes undone into at most the size it said, plus one byte to tell one that comes
