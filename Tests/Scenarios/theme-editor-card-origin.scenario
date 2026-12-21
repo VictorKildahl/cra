@@ -1,25 +1,28 @@
-# A keyboard press has no mouse location. In a short window the panel can extend above
-# it to centre on the brush. The animation uses the edge facing the card on each side.
+# Keyboard activation uses the brush centre, 73 pt below the top of the window.
+# Align the window to the usable top. Depending on the menu bar, the 30 pt screen
+# clearance puts the brush 43–73 pt down the panel, on the edge facing its card.
 budget rss=800 stalls50=20
 seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false}
 seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
 cra://debug?reduceMotion=off
-cra://debug?windowSize=700x500
+cra://debug?windowSize=700x800
 wait 2
 cra://action/manageSpaces
 wait 1
 cra://debug?windowAtEdge=left
+cra://debug?windowAtTop=1
 wait 1
 cra://debug?glyphs=SpaceManagerCard,1&press=1
-expect-log theme editor opens from \(0, 267\) of its 382 × 534 pt panel
+expect-log theme editor opens from \(0, (4[3-9]|[56][0-9]|7[0-3])\) of its 382 × 534 pt panel
 wait .5
 cra://debug?key=%1B,53,0
-expect-log theme editor shrinks toward \(0, 267\) in 100 ms
+expect-log theme editor shrinks toward \(0, (4[3-9]|[56][0-9]|7[0-3])\) in 100 ms
 wait 1
 cra://debug?windowAtEdge=right
+cra://debug?windowAtTop=1
 wait 1
 cra://debug?glyphs=SpaceManagerCard,1&press=1
-expect-log theme editor opens from \(382, 267\) of its 382 × 534 pt panel
+expect-log theme editor opens from \(382, (4[3-9]|[56][0-9]|7[0-3])\) of its 382 × 534 pt panel
 wait .5
 cra://debug?key=%1B,53,0
-expect-log theme editor shrinks toward \(382, 267\) in 100 ms
+expect-log theme editor shrinks toward \(382, (4[3-9]|[56][0-9]|7[0-3])\) in 100 ms
