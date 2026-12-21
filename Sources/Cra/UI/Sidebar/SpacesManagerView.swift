@@ -99,13 +99,11 @@ final class SpacesManagerView: NSView, NSDraggingSource {
 
     /// AppKit carries the card in both axes, including outside the strip. Only the gap lives in the document.
     private func beginDrag(_ id: UUID, event: NSEvent) {
-        guard dragging == nil, let card = cards[id], let rep = card.bitmapImageRepForCachingDisplay(in: card.bounds) else { return }
-        card.cacheDisplay(in: card.bounds, to: rep)
-        let image = NSImage(size: card.bounds.size)
-        image.addRepresentation(rep)
+        guard dragging == nil, let card = cards[id], let image = card.dragImage() else { return }
         let pasteboard = NSPasteboardItem()
         pasteboard.setString(id.uuidString, forType: Self.cardType)
         let item = NSDraggingItem(pasteboardWriter: pasteboard)
+        // The standard icon component shrinks to fit 200 pt outside the window and grows back on re-entry.
         item.setDraggingFrame(card.frame, contents: image)
         dragging = id
         document.beginDraggingSession(with: [item], event: event, source: self)
@@ -198,6 +196,7 @@ final class SpacesManagerView: NSView, NSDraggingSource {
 /// turns it into a field.
 @MainActor
 private final class SpaceManagerCard: NSView, NSTextFieldDelegate {
+    private static let corner: CGFloat = 14
     private let spaceID: UUID
     private let store: SidebarStore
     private let ui: SidebarUIState
@@ -236,7 +235,7 @@ private final class SpaceManagerCard: NSView, NSTextFieldDelegate {
         super.init(frame: .zero)
         move.onDrag = { [weak self] event in self?.onMove?(event) }
         wantsLayer = true
-        layer?.cornerRadius = 14
+        layer?.cornerRadius = Self.corner
         layer?.cornerCurve = .continuous
         layer?.masksToBounds = true
         symbol.imageScaling = .scaleNone
@@ -265,6 +264,21 @@ private final class SpaceManagerCard: NSView, NSTextFieldDelegate {
         iconBox.tint = colors.textSecondary
         move.tint = colors.isDark ? NSColor.white.withAlphaComponent(0.55) : colors.glyph
         needsLayout = true
+    }
+
+    /// The detached card loses the Library material behind its translucent palette.
+    /// Restore a neutral backing in the snapshot only, leaving the live card untouched.
+    func dragImage() -> NSImage? {
+        guard let rep = bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
+        cacheDisplay(in: bounds, to: rep)
+        guard let context = NSGraphicsContext(bitmapImageRep: rep)?.cgContext else { return nil }
+        context.setBlendMode(.destinationOver)
+        context.setFillColor(NSColor(white: colors.isDark ? 0.2 : 0.75, alpha: 1).cgColor)
+        context.addPath(CGPath(roundedRect: bounds, cornerWidth: Self.corner, cornerHeight: Self.corner, transform: nil))
+        context.fillPath()
+        let image = NSImage(size: bounds.size)
+        image.addRepresentation(rep)
+        return image
     }
 
     private func showMenu() {

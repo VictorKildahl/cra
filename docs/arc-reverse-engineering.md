@@ -3831,6 +3831,10 @@ curves fitted per frame. "p" = Library reveal progress, 0 = space, 1 = Library o
   210 pt to the right kept the gap in the first slot. At 270 pt the second card had
   moved left before release. Returning the pointer moved the gap back. Released 104 pt right
   and 76 pt above its slot, the card glided back in about 300 ms.
+- [O] On the same display, the 240 × 741 pt card stayed full size with the handle
+  still inside the window even when the bottom crossed the edge. Once the pointer
+  left, the preview measured about 65 × 200 pt. In both sizes about 10% of the
+  contrast of the desktop behind the card remained visible.
 
 **Spaces page with 8 spaces**
 - [O static] `SpaceManagementViewControllerSpacesPage` holds an `NSScrollView` + `NSCollectionView`; the strip is a
