@@ -12,3 +12,4 @@
 ^Sources/Cra/Services/WebKit/WebKitContentBlocking\.swift	webkit-ad-blocking,webkit-first-load-blocks
 ^Sources/Cra/Services/PageScript\.swift	video-watch-on-play,player-island,widevine-in-a-frame
 ^(Sources/Cra/UI/Boosts/|Packages/CraCore/Sources/CraCore/(Boost|BoostZap|BoostHistory|BoostEditorLook)\.swift)	boost-editor,boost-editor-long-name,boosts,zap-boost-size-outline
+^Sources/Cra/Services/WebKit/WebKitBrowser\.swift	boost-webkit-capture,webkit-drm-tabs,webkit-pip-opted-out
