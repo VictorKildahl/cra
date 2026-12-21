@@ -13,6 +13,8 @@ wait 1
 cra://open?url=${PAGE}?n=3
 wait 1
 cra://open?url=${PAGE}?n=4
+# The keys go to this page: on a slow runner its first load can take ten seconds, and a key sent before it is lost.
+expect-log GET /page\.html\?n=4 HTTP/1\.1. 200
 wait 2
 cra://debug?switcher=held
 wait 0.5
