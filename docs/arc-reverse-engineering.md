@@ -6331,9 +6331,12 @@ Observed live in Arc 1.173.1 (90936), Chromium 157.0.8103.79, with window record
   `LibraryRailButton` in the app; `cra://debug?libraryRail=<page>`, scenario library-rail-icons. The
   motion is Arc's key for key. The six drawings are Cra's own, on Arc's centres and sizes (rounded
   rectangles, a ring, an arrow, a brush): Arc's files come with no licence, so none of their shapes are
-  copied, and where one of Arc's shapes changes form Cra's is moved by the same amount. The short
-  window is built (slots share the room, a tile is as tall as its slot up to 80 pt, 64 pt or less drops
-  the label for a tooltip after 0.45 s); Arc's slide of the label on that change is not.
+  copied, and where one of Arc's shapes changes form Cra's is moved by the same amount.
+- [O AX frames and recording, Arc 1.177, 2×] Resizing a window with six pages from 760 to 420 pt
+  and back, the first tile moves from y 85 to y 57. At 560 pt the buttons are 74 pt tall, 76 pt
+  apart centre to centre. At 440 pt they are 54 pt tall, still with a 2 pt gap between washes.
+  Labels are present at 507 pt and absent at 506 pt. They fade while the icons move to the
+  centre, with a slightly longer return. Cra approximates these transitions with 100 and 140 ms.
 
 ## Cast and a call's tab menus (Arc 1.174.1, 21–22 Nov 2026, Victor's Arc, Blank Window, HID right-clicks)
 
