@@ -3367,14 +3367,15 @@ final class SpaceListView: NSView, NSDraggingSource {
         }
 
         // On cards, a drop between two open folders' cards as drawn goes between them at their parent's level
-        // (SidebarDragGap.between), and a drop on an open folder's card goes in that folder (SidebarDragGap.keep):
-        // the gap moves the cards off the rows at rest, and the space between cards and each card's pad hold no row.
+        // (SidebarDragGap.between), save Dia's band at each card's edge, and a drop on an open folder's card goes in that
+        // folder (SidebarDragGap.keep): the gap moves the cards off the rows at rest, and the space between cards and
+        // each card's pad hold no row.
         if folderCards && !cardPlan.cards.isEmpty {
             let drawnFrames = rows.map(\.frame)
             let drawnItems = rows.map(\.itemID)
             let gapIndex = rows.firstIndex { $0.key == .gap }
             if let next = SidebarDragGap.between(pointerY: p.y, plan: cardPlan, frames: drawnFrames, items: drawnItems,
-                                                 gap: gapIndex, restTop: { folder in
+                                                 gap: gapIndex, group: store.item(id)?.isFolder == true, restTop: { folder in
                                                      hitRows.first(where: { $0.itemID == folder }).map { $0.frame.minY - SidebarFolderCards.pad }
                                                  }),
                let row = rows.first(where: { $0.itemID == next }), let parent = row.parent {

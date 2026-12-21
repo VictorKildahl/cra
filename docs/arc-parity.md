@@ -325,7 +325,10 @@ innermost card first, as Dia's box takes it. So the gap opens in the folder or g
 card, from below and from above, and stays while the pointer moves on the card (Dia 1.60.1, measured 10 Dec 2026;
 `SidebarDragGap.keep`, scenario sidebar-drag-gap-group-edges). Between two consecutive open cards as drawn, a drop
 opens a gap between them at their parent's level rather than falling into either folder or the end of the list
-(#2051; `SidebarDragGap.between`, scenario sidebar-drag-gap-between-cards). The floating row is Dia's:
+(#2051; `SidebarDragGap.between`, scenario sidebar-drag-gap-between-cards). With that gap open, the 6 pt under the
+upper card go into the upper folder's end, and a band above the lower card into the lower folder at its top, 6 pt for
+a dragged folder and 4 pt for a tab (Dia 1.62.2, measured 19 Dec 2026; scenario sidebar-drag-gap-between-cards-bands).
+The floating row is Dia's:
 the row in the open tab's look, or a folder's box in its color, 83 % opaque, its middle 9 pt above the pointer, 38 pt
 high, 2 pt more than the row's own fill, and in the width and indent of the level where it will land, so it narrows
 over an open folder's card and widens again past it. It does so in the list under the pointer, also when the drag goes
