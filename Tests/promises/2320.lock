@@ -1,0 +1,6 @@
+#2320  Packages/CraCore/Tests/CraCoreTests/BoostMenuTests.swift::aNewBoostOffersOnlyShuffleUntilItsFirstEdit  e50acb5f3c2d
+#2320  Packages/CraCore/Tests/CraCoreTests/BoostMenuTests.swift::renamingOrSwitchingOffIsNotAnEditToReset  f33dca6e693c
+#2320  Packages/CraCore/Tests/CraCoreTests/BoostMenuTests.swift::resetTurnsOffOnlyResetOnASavedBoost  3361c088d49b
+#2320  Packages/CraCore/Tests/CraCoreTests/LibraryFilterTests.swift::aReasonPickedReplacesTheOtherAndKeepsThePlace  fdf6614286ef
+#2320  Tests/Scenarios/archive-filter-one-reason.scenario  96b4256dc944
+#2320  Tests/Scenarios/boost-menu-actions.scenario  cd19ce5393a3

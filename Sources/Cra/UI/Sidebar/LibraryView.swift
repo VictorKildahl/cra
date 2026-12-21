@@ -83,6 +83,9 @@ final class LibraryView: NSView {
     /// Scenarios: see LibraryListView.debugRestore.
     func debugRestore(_ text: String) -> String { list.debugRestore(text) }
 
+    /// Scenarios (#2320): see LibraryListView.debugFilterChip.
+    func debugFilterChip(_ id: String) -> String { list.debugFilterChip(id) }
+
     private func pageChanged() {
         let wasShowingSpaces = list.isHidden
         rail.show(page: page)
@@ -289,9 +292,8 @@ private final class LibraryRailView: NSView {
         super.layout()
         let w = LibraryMetrics.rail - 1, h = bounds.height
         placeWash()
-        // Spacer(minLength: title area), the buttons 20 apart, Spacer, the back arrow and the gift 8 pt in.
         // The tiles between the title area and the back arrow; a short window shrinks them and drops their labels.
-        let column = LibraryRailTile.column(count: buttons.count, height: h, topInset: CraMetrics.titleAreaHeight, bottomInset: 40)
+        let column = LibraryRailTile.column(count: buttons.count, height: h)
         let width = LibraryRailTile.size.width
         for (i, b) in buttons.enumerated() {
             b.showsLabel = column.showsLabel
@@ -321,7 +323,7 @@ private final class LibraryRailButton: NSView {
     var showsLabel = true {
         didSet {
             guard showsLabel != oldValue else { return }
-            label.isHidden = !showsLabel
+            transitionLabel()
             tip?.removeFromSuperview()
             tip = nil
             if !showsLabel {
@@ -332,6 +334,31 @@ private final class LibraryRailButton: NSView {
             needsLayout = true
         }
     }
+    /// Animate only the change of style. The tile itself must keep following the live resize.
+    private func transitionLabel() {
+        let alpha: CGFloat = showsLabel ? 1 : 0
+        guard window != nil, !bounds.isEmpty, !ReduceMotion.isOn, let layer = icon.layer else {
+            label.alphaValue = alpha
+            return
+        }
+        let duration = showsLabel ? 0.14 : 0.10
+        let timing = CAMediaTimingFunction(name: .easeInEaseOut)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = duration
+            context.timingFunction = timing
+            label.animator().alphaValue = alpha
+        }
+        // Offset the new centre by the old one, including any unfinished movement on reversal.
+        let shift = (LibraryRailTile.iconLabelGap + LibraryRailTile.labelLine) / 2
+        let move = CABasicAnimation(keyPath: "position.y")
+        move.isAdditive = true
+        move.fromValue = (layer.presentation()?.position.y ?? layer.position.y) - layer.position.y + (showsLabel ? shift : -shift)
+        move.toValue = 0
+        move.duration = duration
+        move.timingFunction = timing
+        layer.add(move, forKey: "label")
+    }
+
     private var tip: ArcTooltipAnchorView?
 
     init(page: LibraryPage) {
@@ -343,6 +370,7 @@ private final class LibraryRailButton: NSView {
         wash.cornerCurve = .continuous
         layer?.addSublayer(wash)
         addSubview(icon)
+        label.wantsLayer = true
         label.stringValue = page.title
         label.alignment = .center
         addSubview(label)
@@ -528,6 +556,22 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
     private var firstDownloadCell: LibraryItemCell? {
         guard let i = rows.firstIndex(where: { if case .download = $0 { return true } else { return false } }) else { return nil }
         return table.view(atColumn: 0, row: i, makeIfNecessary: false) as? LibraryItemCell
+    }
+
+    /// Scenarios (#2320): a Filter chip clicked ("auto", "manual", "little", "space:<id>"), as the panel's click sends it:
+    /// the chips picked after it and how many rows show, "closed=manual places=little rows=1".
+    func debugFilterChip(_ id: String) -> String {
+        guard page == .archive else { return "not archived tabs" }
+        toggleChip(id)
+        let closed = [(ArchiveFilter.Closed.auto, "auto"), (.manual, "manual")].filter { archiveFilter.closed.contains($0.0) }.map(\.1)
+        let places = archiveFilter.places.map { place -> String in
+            switch place {
+            case .littleWindow: "little"
+            case .space(let id): store.space(id)?.title ?? id.uuidString
+            }
+        }.sorted()
+        let shown = rows.filter { if case .archived = $0 { return true } else { return false } }.count
+        return "closed=\(closed.joined(separator: ",")) places=\(places.joined(separator: ",")) rows=\(shown)"
     }
 
     /// Scenarios: the archived row whose address holds `text`, its Restore pressed as the button's click sends it.
@@ -956,10 +1000,10 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
         func flip<T: Hashable>(_ set: inout Set<T>, _ v: T) { if set.contains(v) { set.remove(v) } else { set.insert(v) } }
         if page == .archive {
             switch id {
-            case "auto": flip(&archiveFilter.closed, .auto)
-            case "manual": flip(&archiveFilter.closed, .manual)
-            case "little": flip(&archiveFilter.places, .littleWindow)
-            default: if let u = UUID(uuidString: String(id.dropFirst(6))) { flip(&archiveFilter.places, .space(u)) }
+            case "auto": archiveFilter.pick(.auto)
+            case "manual": archiveFilter.pick(.manual)
+            case "little": archiveFilter.toggle(.littleWindow)
+            default: if let u = UUID(uuidString: String(id.dropFirst(6))) { archiveFilter.toggle(.space(u)) }
             }
         } else {
             flip(&downloadFilter.profiles, id)

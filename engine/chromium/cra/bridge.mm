@@ -1178,6 +1178,12 @@ class PageHost : public TabStripModelObserver {
   // An ephemeral group (Chrome's focus mode), which the app doesn't hear of, became a regular one.
   void OnTabGroupPromoted(const tab_groups::TabGroupId& group) override { QueueGroup(group); }
 
+  // Whether the group is in this host's Browser (GroupMakers).
+  bool Holds(const tab_groups::TabGroupId& group) const {
+    TabGroupModel* groups = browser_ ? browser_->GetTabStripModel()->group_model() : nullptr;
+    return groups && groups->ContainsTabGroup(group);
+  }
+
   void OnTabStripModelDestroyed(TabStripModel* model) override;
 
   // A page that was in the window before it became a host: a Cra tab, as an extension's tabs.create page is.
@@ -1366,6 +1372,38 @@ PageHost* HostOf(content::WebContents* contents) {
     }
   }
   return nullptr;
+}
+
+// The id of the extension whose chrome.tabs.group made each tab group, by the group, while a host holds the group
+// (ExtensionMadeTabGroup). One map for every host: chrome.tabGroups.move takes a group to another window with its id.
+std::map<tab_groups::TabGroupId, std::string>& GroupMakers() {
+  static auto* makers = new std::map<tab_groups::TabGroupId, std::string>();
+  return *makers;
+}
+
+// Forgets the maker of each group that no host holds any more: the group closed, or its Browser did. Run before each
+// read and each new maker, so it doesn't depend on the group handler, which hears of a closing only while it is set.
+void ForgetMakersOfClosedGroups() {
+  std::erase_if(GroupMakers(), [](const auto& maker) {
+    return std::ranges::none_of(AllHosts(), [&](PageHost* host) { return host->Holds(maker.first); });
+  });
+}
+
+// An extension's chrome.tabs.group made `group` (patches/cra-extension-tab-group-maker.patch): the bridge keeps the
+// extension as its maker (GroupMakers). A group in a Browser of Chrome's own isn't Cra's, and with no app to tell (no
+// group handler) nothing is kept. `extension` is null for a call that came from no extension. The group is queued
+// already, and the app asks for the maker when it hears of the group, in a later task.
+void ExtensionMadeTabGroup(const extensions::Extension* extension, const tab_groups::TabGroupId& group) {
+  ForgetMakersOfClosedGroups();
+  if (!extension || !g_tab_group_handler) {
+    return;
+  }
+  for (PageHost* host : AllHosts()) {
+    if (host->Holds(group)) {
+      GroupMakers().emplace(group, extension->id());
+      return;
+    }
+  }
 }
 
 void PageActivation(content::WebContents* contents, bool by_page) {
@@ -2690,6 +2728,7 @@ void RunReadyBlocks() {
   g_navigation_throttles = &AddNavigationThrottles;
   g_download_intercept = &DownloadIntercept;
   g_closing_without_asking = &ClosingWithoutAsking;
+  g_extension_made_tab_group = &ExtensionMadeTabGroup;
   // Cra's app holds a request from a tab behind until its tab shows (BrowserManager, PermissionAsk).
   permissions::cra::g_asks_from_any_tab = [](content::WebContents* contents) { return BrowserFor(contents) != nil; };
   MediaCaptureDevicesDispatcher::GetInstance()->GetMediaStreamCaptureIndicator()->AddObserver(&Captures());
@@ -5281,6 +5320,16 @@ class HeldTaskRunner : public base::TaskRunner {
 }
 + (void)setExtensionTabGroupHandler:(void (^)(NSString*, NSString*, NSInteger, NSArray<CraBrowser*>*))handler {
   g_tab_group_handler = [handler copy];
+}
++ (NSString*)extensionThatMadeTabGroup:(NSString*)groupID {
+  ForgetMakersOfClosedGroups();
+  std::string group = base::SysNSStringToUTF8(groupID);
+  for (const auto& [made, extension] : GroupMakers()) {
+    if (made.ToString() == group) {
+      return NS(extension);
+    }
+  }
+  return nil;
 }
 + (void)setPageWindowStartHandler:(NSRect (^)(NSSize))handler {
   g_page_window_start = [handler copy];

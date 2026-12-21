@@ -604,11 +604,11 @@ public enum LibraryRailTile {
         (tileHeight - arcIconSize - iconLabelGap - labelLine) / 2 + arcIconSize + iconLabelGap
     }
 
-    /// Each page has a slot of up to 100 pt, and its tile is as tall as the slot, 80 pt at most. In a
-    /// window too short for that the slots share what room there is; a slot of 64 pt or less drops the
-    /// label, and the page's name shows as a tooltip instead (Arc's `.small` style, after 0.45 s).
+    /// Arc 1.177, measured at 2×: the six labels disappear at 506 pt and return at 507.
+    /// The compact buttons still leave 2 pt between neighbouring hover backgrounds.
     public static let slotHeight: CGFloat = 100
-    public static let labelSlotFloor: CGFloat = 64
+    public static let labelSlotFloor: CGFloat = 67
+    private static let minimumGap: CGFloat = 2
     public static let tooltipDelay = 0.45
 
     /// Where the rail's tiles go.
@@ -628,16 +628,16 @@ public enum LibraryRailTile {
         }
     }
 
-    /// The column of `count` tiles in a rail `height` tall that keeps `topInset` and `bottomInset` clear:
-    /// centred above the bottom inset while there is room, from the top inset once there isn't.
-    public static func column(count: Int, height: CGFloat, topInset: CGFloat, bottomInset: CGFloat) -> Column {
+    /// Arc centres the group 5 pt above the window midpoint until the first tile reaches
+    /// y = 57. Then the slots share the space between the title area and the footer.
+    public static func column(count: Int, height: CGFloat) -> Column {
         let n = CGFloat(max(1, count))
-        let room = max(0, height - topInset - bottomInset)
-        // An icon alone needs its 28 pt and a little air.
-        let slot = min(slotHeight, max(arcIconSize + 4, room / n))
-        let tile = min(slot, size.height)
+        let topInset: CGFloat = 57, bottomInset: CGFloat = 47
+        let room = height - topInset - bottomInset
+        let slot = min(slotHeight, max(arcIconSize + 4 + minimumGap, room / n))
+        let tile = min(slot - minimumGap, size.height)
         let group = slot * (n - 1) + tile
-        let top = max(topInset, (height - bottomInset - group) / 2)
+        let top = max(topInset, (height - group) / 2 - 5)
         return Column(top: top, slot: slot, tileHeight: tile, showsLabel: slot > labelSlotFloor)
     }
 

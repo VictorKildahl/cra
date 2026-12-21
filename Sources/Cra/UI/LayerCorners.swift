@@ -55,6 +55,27 @@ enum LayerCorners {
         if layer.mask !== mask { layer.mask = mask }
         CATransaction.commit()
     }
+
+    /// A rounded rect with each corner its own radius (circular arcs, for a shadow and its cut-out), corners as seen on
+    /// screen; `flipped` when y grows down.
+    static func path(_ r: CGRect, radii: WindowCorners, flipped: Bool) -> CGPath {
+        func c(_ v: Double) -> CGFloat { min(CGFloat(max(v, 0)), r.width / 2, r.height / 2) }
+        // Bottom and top as AppKit's y-up has them.
+        let bl = c(flipped ? radii.topLeft : radii.bottomLeft), br = c(flipped ? radii.topRight : radii.bottomRight)
+        let tl = c(flipped ? radii.bottomLeft : radii.topLeft), tr = c(flipped ? radii.bottomRight : radii.topRight)
+        let p = CGMutablePath()
+        p.move(to: CGPoint(x: r.minX + bl, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX - br, y: r.minY))
+        p.addArc(tangent1End: CGPoint(x: r.maxX, y: r.minY), tangent2End: CGPoint(x: r.maxX, y: r.minY + br), radius: br)
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - tr))
+        p.addArc(tangent1End: CGPoint(x: r.maxX, y: r.maxY), tangent2End: CGPoint(x: r.maxX - tr, y: r.maxY), radius: tr)
+        p.addLine(to: CGPoint(x: r.minX + tl, y: r.maxY))
+        p.addArc(tangent1End: CGPoint(x: r.minX, y: r.maxY), tangent2End: CGPoint(x: r.minX, y: r.maxY - tl), radius: tl)
+        p.addLine(to: CGPoint(x: r.minX, y: r.minY + bl))
+        p.addArc(tangent1End: CGPoint(x: r.minX, y: r.minY), tangent2End: CGPoint(x: r.minX + bl, y: r.minY), radius: bl)
+        p.closeSubpath()
+        return p
+    }
 }
 
 /// The window's corners on macOS 27, one by one (#1819): a view over the whole window whose corners are concentric with

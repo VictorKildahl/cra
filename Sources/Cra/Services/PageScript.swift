@@ -150,7 +150,8 @@ enum PageScript {
       // a frame or host removed from one changes only it. Don't hold detached roots alive until the next frame plays.
       let framed = [];
       const framedRoots = (root, out) => {
-        for (const element of root.querySelectorAll('*')) {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+        for (let element = walker.nextNode(); element; element = walker.nextNode()) {
           const shadow = element.shadowRoot;
           if (!shadow) continue;
           const before = out.length;
@@ -250,7 +251,9 @@ enum PageScript {
       };
       const scan = node => {
         if (node instanceof Element) visit(node);
-        if (node.childElementCount) for (const element of node.querySelectorAll('*')) visit(element);
+        if (!node.childElementCount) return;
+        const walker = document.createTreeWalker(node, NodeFilter.SHOW_ELEMENT);
+        for (let element = walker.nextNode(); element; element = walker.nextNode()) visit(element);
       };
       const inspectRoot = root => {
         capture(root);
