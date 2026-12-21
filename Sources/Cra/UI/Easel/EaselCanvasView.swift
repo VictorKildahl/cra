@@ -89,7 +89,7 @@ final class EaselCanvasView: NSView {
         layer?.backgroundColor = EaselLook.color(EaselLook.tones.canvas).cgColor
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
-        // Endless in every direction, and zoomable (#580; Arc: fixed width, grows down).
+        // Endless down and to the right, and zoomable (#580); like Arc's page it starts at the title (#2308).
         scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true
         scroll.allowsMagnification = true
@@ -177,8 +177,8 @@ final class EaselCanvasView: NSView {
 
     // MARK: The endless canvas (#580)
 
-    /// The sheet's bounds are the part of the endless canvas that exists now (`Easel.extent`), in the
-    /// items' own points, so an item can sit anywhere, left of or above the home sheet too.
+    /// The sheet's bounds are the part of the canvas that exists now (`Easel.extent`), in the items' own points:
+    /// from the home sheet's top left (#2308), or an older easel's item further up or left, on down and right.
     private var adjusting = false
     private var placed = false
 
@@ -844,7 +844,8 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
             // Alignment Guides; ⌘ held doesn't snap).
             guard let before = dragBefore else { return }
             let snap = Self.usesGuides && !event.modifierFlags.contains(.command)
-            let moved = before.moving(picked, by: .init(p.x - start.x, p.y - start.y), snap: snap)
+            let page = home.map { Easel.Rect(x: Double($0.minX), y: Double($0.minY), width: Double($0.width), height: Double($0.height)) }
+            let moved = before.moving(picked, by: .init(p.x - start.x, p.y - start.y), snap: snap, within: page)
             document = moved.easel
             guides = moved.guides
             for id in picked { if let item = item(id) { texts[id]?.frame = rect(item.frame) } }

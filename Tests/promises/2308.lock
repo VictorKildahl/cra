@@ -1,0 +1,3 @@
+#2308  Packages/CraCore/Tests/CraCoreTests/EaselCanvasTests.swift::aDragStopsAtTheTitleAndThePagesLeftEdge  939267a81e80
+#2308  Packages/CraCore/Tests/CraCoreTests/EaselCanvasTests.swift::nothingAboveTheTitleOrLeftOfThePage  753a95975313
+#2308  Tests/EaselCanvasTests.swift::endlessCanvas  1eed2a32d8be
