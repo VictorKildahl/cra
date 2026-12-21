@@ -211,14 +211,16 @@ extension LittleWindowController {
         CraLog.note(line)
     }
 
-    /// For cra://debug?littleShown: whether the window is the card, its size, and how far its
-    /// top-right corner is from its screen's visible area's (#337).
+    /// For cra://debug?littleShown: whether the window is the card, its size, how far its
+    /// top-right corner is from its screen's visible area's (#337), and the size it had as `show` ordered it in with the
+    /// scale the window server drew it at then.
     var debugCard: String {
         guard let window else { return "card=-" }
         let f = window.frame, vf = (window.screen ?? placementScreen).visibleFrame
-        return String(format: "card=%d size=%.0fx%.0f corner=%.0f,%.0f strip=%d lights=%d", isCard ? 1 : 0, f.width, f.height,
+        return String(format: "card=%d size=%.0fx%.0f corner=%.0f,%.0f strip=%d lights=%d opened=%@", isCard ? 1 : 0, f.width, f.height,
                       vf.maxX - f.maxX, vf.maxY - f.maxY, shell.hidesBar ? 0 : 1,
-                      window.standardWindowButton(.closeButton)?.isHidden == false ? 1 : 0)
+                      window.standardWindowButton(.closeButton)?.isHidden == false ? 1 : 0,
+                      opened.map { String(format: "%.0fx%.0f@%.0f%%", $0.size.width, $0.size.height, $0.scale * 100) } ?? "-")
     }
 
     /// For cra://debug?devToolsShown: the page's DevTools as they are on screen, read from Chromium's
@@ -267,8 +269,8 @@ extension LittleWindowController {
         if step.hasPrefix("go:") { handleCommit(nil, typed: String(step.dropFirst(3)), mode: .newTab) }
     }
 
-    /// Arc's Little Arc grows out of the pointer: laid out at its full frame from the start, drawn scaled by the window
-    /// server from 17 % on a spring (CraCore LittleWindowGrowth).
+    /// Arc's Little Arc grows out of the pointer: at its final frame from the start, drawn scaled by the window server
+    /// from 17 % on a spring (CraCore LittleWindowGrowth), no fade.
     func show() {
         guard let window else { return }
         browsersBehind.putBack(clickedIfKey: false)
@@ -276,40 +278,28 @@ extension LittleWindowController {
             // Arc's card is on screen at its size from its first frame (98 % of it, settling within
             // 100 ms), the bar already in it.
             window.makeKeyAndOrderFront(nil)
+            opened = (window.frame.size, 1)
             rejoinPage()
             NSApp.activate(ignoringOtherApps: true)
             openCommandBar()
             putBrowserWindowsBackOnceShown()
             return
         }
-        shell.invalidateGeometry()
-        shell.layoutSubtreeIfNeeded()
-        let grower = ReduceMotion.isOn ? nil : LittleWindowGrower(window: window, anchor: NSEvent.mouseLocation)
-        self.grower = grower
-        if grower == nil { makePageAfterShowing() }
+        let grower = ReduceMotion.isOn ? nil : LittleWindowGrower(window: window, pointer: NSEvent.mouseLocation)
+        // A Chrome page window is a window of its own, which the growing one's transform doesn't draw smaller: it
+        // waits until the end.
+        let host = grower == nil ? nil : browser?.hostWindow.flatMap { $0.parent === window ? $0 : nil }
+        host?.alphaValue = 0   // orderOut would detach the child
         window.makeKeyAndOrderFront(nil)
-        // A popup host has no URL until Chromium navigates it, but it is a page
-        // all the same: the command bar would cover a sign-in popup.
-        let focusesPage = hasPage || isPopupHost
-        // Started before anything else can hold the main thread: the window is on screen at 17 % until it runs. The
-        // page takes focus once the window has grown: focusing it held the window server for 275 ms (Chromium moves
-        // its window over, a release build in a second login, 20 Dec 2026), and the growth with it.
-        grower?.run { [weak self] in
-            guard let self, self.grower != nil else { return }
-            self.grower = nil
-            if self.activationAfterGrowth {
-                self.activationAfterGrowth = false
-                self.settleActivation()
-            }
-            self.makePageAfterShowing()
-            if focusesPage, self.window?.isKeyWindow == true { self.focusPage() }
-            self.putBrowserWindowsBackOnceShown()
-        }
+        opened = (window.frame.size, grower?.shrink() == true ? LittleWindowGrowth.firstScale : 1)
         rejoinPage()
         NSApp.activate(ignoringOtherApps: true)
-        if !focusesPage { openCommandBar() } else if grower == nil { focusPage() }
-        if grower == nil { putBrowserWindowsBackOnceShown() }
-        else { browsersBehind.putBack(clickedIfKey: true) }
+        grower?.grow()
+        host?.alphaValue = 1
+        // A popup host has no URL until Chromium navigates it, but it is a page
+        // all the same: the command bar would cover a sign-in popup.
+        if hasPage || isPopupHost { focusPage() } else { openCommandBar() }
+        putBrowserWindowsBackOnceShown()
         cameUp()
     }
 
@@ -338,7 +328,6 @@ extension LittleWindowController {
         if commandPanel.parent == nil { window.addChildWindow(commandPanel, ordered: .above) }
         commandBarOpenedAt = Date()
         commandPanel.makeKeyAndOrderFront(nil)
-        grower?.add(commandPanel)
         observeCommandBar()
     }
 
@@ -379,7 +368,6 @@ extension LittleWindowController {
     }
 
     func hideCommandPanel() {
-        grower?.remove(commandPanel)
         if commandPanel.parent != nil { window?.removeChildWindow(commandPanel) }
         let panel = commandPanel!
         let bar = commandBar
@@ -622,12 +610,6 @@ extension LittleWindowController {
     }
 
     func navigate(_ url: String) {
-        if pageAfterShowing != nil {
-            pageAfterShowing = url
-            state.url = url
-            openedURL = url
-            return
-        }
         let empty = !hasPage && browser?.canGoBack == false
         expandCard()
         state.url = url

@@ -52,8 +52,7 @@ final class LittleShellView: NSView {
         didSet {
             guard floatsBar != oldValue else { return }
             barRevealed = false
-            // Over the page while it floats, under it otherwise (the window's open animation grows
-            // the page from under the strip).
+            // Over the page while it floats, under it otherwise.
             addSubview(toolbarHost, positioned: floatsBar ? .above : .below, relativeTo: page)
             syncBarVisibility()
             needsLayout = true
@@ -142,7 +141,7 @@ final class LittleShellView: NSView {
         toolbarHost.removeFromSuperview()
         toolbarHost = bar
         addSubview(bar, positioned: .below, relativeTo: page)
-        invalidateGeometry()
+        needsLayout = true
     }
 
     func updateHeaderOverrideBanner(summary: BrowserHeaders.BannerSummary?, dismissed: Bool) {
@@ -168,10 +167,6 @@ final class LittleShellView: NSView {
         toolbarHost.removeFromSuperview()
         toolbarHost = toolbar
         addSubview(toolbar, positioned: .below, relativeTo: page)
-        invalidateGeometry()
-    }
-
-    func invalidateGeometry() {
         needsLayout = true
     }
 

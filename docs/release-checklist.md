@@ -344,10 +344,11 @@ built release app with a test profile. Note anything that fails in the release's
   with ⇧ or ⌃ down as well, it is another click. (`option-command-click-little-window` posts the click through
   the app's event queue; a click from the hardware, with the keys held on the keyboard, is this line.)
 - **Little Window opening:** with the pointer on a link in another app (Mail, Notes), click it and record the screen at
-  60 fps. The strip, "Open in" and a blank page area grow together out of the pointer. Look for about seven
-  intermediate sizes with no pause longer than 67 ms. The page loads at full size and takes the keyboard.
-  Try ⌘L during growth. The bar should stay visible and reach full size with the window. With Reduce Motion on,
-  the window opens at full size. ⌥⌘N always shows its card at its final size with the command bar in it.
+  60 fps, once with Cra hidden and once with that app's window over Cra's browser window. The strip, "Open in" and a
+  blank page area grow together out of the pointer, in front of the other app's window from the first frame: five to
+  seven sizes on the way, none held longer than 50 ms, the full size within 150 ms of the first. The page loads at
+  full size and takes the keyboard. With Reduce Motion on, the window opens at full size. ⌥⌘N always shows its card
+  at its final size with the command bar in it.
 - **#435:** with Settings ▸ Links ▸ "Hide the Little Window toolbar until you need it" on, open a Little Window
   over another app and rest the pointer at its top edge: the bar and the traffic lights slide in over the page,
   which doesn't move; move down past the bar and they go. Open "Open in"'s list and the command bar from the bar:

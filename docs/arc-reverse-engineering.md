@@ -809,8 +809,9 @@ from the focused space). That was a dark Mac: 1.174.3 draws a light strip on a l
   frame from the start and drawn scaled around the pointer, the strip, "Open in" and the page shrunk with
   it, not cropped (Arc's `WindowExpansionAnimator`, NSWindow `_setTransformForAnimation:anchorPoint:`
   driven by a spring). Widths 24 %, 46 %, 65 %, 89 %, 94 %, 98 %, 99 %, 100 % of the final one, full size
-  100–167 ms after the first frame. Cra: a critically damped spring of 0.138 s from 17 %
-  (`LittleWindowGrowth`), sent to the window server from a thread of its own (`LittleWindowGrower`).
+  100–167 ms after the first frame. Cra: a critically damped spring of 0.138 s from 17 %, at its full size
+  132 ms after its first frame (`LittleWindowGrowth`), which `LittleWindowGrower` sends to the window server
+  while `show` waits, as it waited for the frame animation before.
 
 Second pass (25 Oct, morning), hover details: the traffic lights are #686871 discs while the
 window is key and the pointer is elsewhere; the puzzle, link and chevron controls show Arc's

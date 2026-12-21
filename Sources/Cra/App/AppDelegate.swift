@@ -1983,10 +1983,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     /// Creates a little window without showing it (`url` nil = popup host).
-    func makeLittleWindow(url: String?, opener: CraBrowser? = nil, space: UUID? = nil, fromTab: UUID? = nil,
-                          showBeforePage: Bool = false) -> LittleWindowController {
+    func makeLittleWindow(url: String?, opener: CraBrowser? = nil, space: UUID? = nil, fromTab: UUID? = nil) -> LittleWindowController {
         leaveMenuBarForWindow()
-        let w = LittleWindowController(app: self, url: url, opener: opener, fromTab: fromTab, space: space, showBeforePage: showBeforePage)
+        let w = LittleWindowController(app: self, url: url, opener: opener, fromTab: fromTab, space: space)
         littleWindows.append(w)
         return w
     }
@@ -2009,9 +2008,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             behind = BrowserWindowsBehind(mainWindows.compactMap(\.window), stack: before ?? StackedWindow.onScreen())
             behind.putBack(clickedIfKey: false)
         }
-        let showBeforePage = activate && LittleWindowGrowth.showsBeforePage(url: url, fromOtherApp: fromOtherApp,
-                                                                            hasOpener: opener != nil || fromTab != nil)
-        let w = makeLittleWindow(url: url, opener: opener, space: space, fromTab: fromTab, showBeforePage: showBeforePage)
+        let w = makeLittleWindow(url: url, opener: opener, space: space, fromTab: fromTab)
         // Opened over another app (a link from it, the shortcut pressed in it): it goes back there (#430).
         if activate {
             w.focusReturn = LittleWindowReturn(app: frontmostApps.returnApp(at: store.clock.now))

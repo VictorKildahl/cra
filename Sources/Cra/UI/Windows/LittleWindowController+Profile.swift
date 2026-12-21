@@ -222,7 +222,7 @@ extension LittleWindowController {
         closeCapture()
         endDevTools(of: old)
         old.delegate = nil
-        if let w = old.hostWindow, w.hangs(on: window) { grower?.remove(w); window?.removeChildWindow(w); w.orderOut(nil) }
+        if let w = old.hostWindow, w.hangs(on: window) { window?.removeChildWindow(w); w.orderOut(nil) }
         old.containerView.removeFromSuperview()
         let b = PageEngines.makeBrowser(frame: shell.page.bounds, url: url, delegate: self, incognito: false,
                                         profilePath: store.container(state.containerID).map(store.containerPath)
