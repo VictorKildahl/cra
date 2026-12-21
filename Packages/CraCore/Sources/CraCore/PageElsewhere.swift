@@ -1,7 +1,7 @@
 import Foundation
 
 /// A page is on screen in one window at a time. Arc keeps a tab selected in every window that has it open: the window
-/// in use holds the page and the others show a blurred snapshot of it, until they are used again or nobody else shows
+/// in use holds the page and the others show a dimmed snapshot of it (`standIn`), until they are used again or nobody else shows
 /// it any more (GitHub #1499: Arc unblurs the moment the other window switches to another tab; Cra kept the blur for as
 /// long as that window still held the page in the background).
 public enum PageElsewhere {
@@ -35,4 +35,27 @@ public enum PageElsewhere {
     /// keys with it and became the window in use itself. Then ⌘T opened there, ⌃Tab back to the tab blurred it in the
     /// window the person was in, and a click on its row there changed nothing until a click on the page (#1499, mareszhar).
     public static func focusesPage(requested: Bool, windowInUse: Bool) -> Bool { requested && windowInUse }
+
+    /// How a pane card stands in for its page while the page is somewhere else.
+    public struct StandIn: Equatable, Sendable {
+        /// The snapshot's blur radius as a fraction of its width; 0 shows it sharp.
+        public var blur: Double
+        /// How much black lies over the snapshot.
+        public var dim: Double
+        /// Whether a card over the snapshot says where the page is, with its buttons.
+        public var card: Bool
+    }
+
+    /// A tab another window has: Arc's snapshot, sharp under a 40% dark tint, and no card; a click in the window brings
+    /// the page back (#2290, from an Arc screenshot: its page's white reads 160,157,164 and its ground 34,36,41 reads
+    /// 27,26,36, 60% of the page). Cra had blurred it hard and put an "Open in another window" card over it, which people
+    /// found distracting. Until the page's capture at its full size comes back, the tab switcher's thumbnail stands in,
+    /// blurred as before: sharp, its 316 pixels across would show. A full-screen video in its own Space (Settings ▸
+    /// Advanced, not in Arc) keeps its look: Cra's blur and its card, which say where the video went and how to leave
+    /// full screen.
+    public static func standIn(videoInItsOwnSpace: Bool, fullSize: Bool) -> StandIn {
+        // As before #2290: its card dims the snapshot itself (PageStandInCard).
+        if videoInItsOwnSpace { return StandIn(blur: 0.03, dim: 0, card: true) }
+        return StandIn(blur: fullSize ? 0 : 0.03, dim: 0.4, card: false)
+    }
 }

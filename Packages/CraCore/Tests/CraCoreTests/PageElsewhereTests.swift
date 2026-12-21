@@ -41,4 +41,18 @@ import Testing
         #expect(PageElsewhere.focusesPage(requested: true, windowInUse: true))
         #expect(!PageElsewhere.focusesPage(requested: false, windowInUse: true), "the command bar open, a rename: no focus as before")
     }
+
+    /// Arc's window without the page shows its snapshot sharp under a 40% dark tint, with no card over it (#2290, Arc
+    /// screenshot: a white page reads 160,157,164). Cra blurred it hard and put an "Open in another window" card over
+    /// it. A full-screen video in its own Space keeps Cra's blur and card (not in Arc).
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2290")) func aPageInAnotherWindowShowsSharpAndDimmedWithNoCard() {
+        let elsewhere = PageElsewhere.standIn(videoInItsOwnSpace: false, fullSize: true)
+        #expect(elsewhere.blur == 0, "Arc's snapshot isn't blurred")
+        #expect(elsewhere.dim == 0.4)
+        #expect(!elsewhere.card, "Arc puts no card over it")
+        let thumbnail = PageElsewhere.standIn(videoInItsOwnSpace: false, fullSize: false)
+        #expect(thumbnail.blur > 0 && !thumbnail.card, "the switcher's thumbnail, until the full capture comes, stays blurred")
+        let video = PageElsewhere.standIn(videoInItsOwnSpace: true, fullSize: true)
+        #expect(video.blur > 0 && video.card, "the video's stand-in says where the video is and how to get out")
+    }
 }

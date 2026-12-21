@@ -3065,11 +3065,14 @@ GitHub issue #4: opening in window B a tab that window A shows left A with no ta
   `ContentPlaceholderClient` (registerPlaceholder, placeholderSnapshots; `Placeholder` has data and sidebarItemID),
   `ContentSnapshotClient`, `BlurredItemContent` (item, image, colorScheme), `BlurredSnapshotView`, a
   "BlurredBackground" colour asset.
-- [U] not observed live (two Arc windows need keyboard focus): the blur radius, whether text sits on the
-  placeholder, and exactly when the untargeted reparent fires.
+- [O] user-supplied Arc capture (#2290, 21 Dec 2026): the placeholder is the page's snapshot, sharp (no blur
+  despite the type's name), under a dark tint: the page's white reads 160,157,164 and its ground 34,36,41 reads
+  27,26,36, a 40% overlay of the window's sidebar colour (16,10,28). No text or button sits on it.
+- [U] exactly when the untargeted reparent fires; the tint on a light space.
 - Cra: both windows keep the tab selected (SidebarStore no longer clears the other window's selection). The window
-  in use holds the page; another window that has the tab open shows a blurred copy of its last snapshot
-  (`PaneCardView.elsewhereSnapshot`, the tab switcher's thumbnail) and takes the page back when it becomes key or
+  in use holds the page; another window that has the tab open shows its snapshot dimmed 40%
+  (`PaneCardView.elsewhereSnapshot`, CraCore `PageElsewhere.standIn`): the page captured at its full size as the
+  other window took it, sharp, and the tab switcher's thumbnail blurred until that capture is back. It takes the page back when it becomes key or
   main. Windows restored at launch leave the page to the window in use, else the first one. Verified on a renamed
   test bundle with two windows on the same tab: page and blur swap each time the other window becomes main.
 

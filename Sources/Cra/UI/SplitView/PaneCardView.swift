@@ -295,36 +295,48 @@ final class PaneCardView: NSView {
         if let f = frozenPageInWindow, window != nil { return webArea.convert(f, from: nil) }
         return frozenWebBounds ?? webArea.bounds
     }
-    /// The page is on screen in another window: Arc keeps the tab selected here and shows a
-    /// blurred snapshot of it (BlurredItemContent) until this window is used again.
+    /// The page is on screen in another window: Arc keeps the tab selected here and shows a snapshot of it, dimmed
+    /// (BlurredItemContent, PageElsewhere.standIn), until this window is used again.
     var elsewhereSnapshot: NSImage? {
         didSet {
             guard elsewhereSnapshot !== oldValue else { return }
-            elsewhereView.layer?.contents = elsewhereSnapshot.flatMap(Self.blurred)
+            syncStandInLook()
         }
     }
+    /// `elsewhereSnapshot` is the page at its full size (TabRuntime.standInShot), not the tab switcher's thumbnail,
+    /// whose low resolution only a blur hides.
+    var elsewhereFullSize = false { didSet { if elsewhereFullSize != oldValue { syncStandInLook() } } }
     var showsElsewhere = false { didSet { elsewhereView.isHidden = !showsElsewhere && videoAway == nil } }
     private let elsewhereView = PagePlace()
+    /// The tint over the stand-in's snapshot (PageElsewhere.StandIn.dim), so a missing snapshot is never a bare page.
+    private let standInDim = CALayer()
+    /// How the stand-in looks now: `cra://debug?standIns`.
+    private(set) var standInLook = PageElsewhere.standIn(videoInItsOwnSpace: false, fullSize: false)
     /// Settings ▸ Advanced ▸ "Full-screen videos in their own Space": the tab's page is full screen on a Space of its
-    /// own. The card shows its blurred snapshot, as for a page in another window, and this over it (VideoSpaceStandIn).
+    /// own. The card shows its blurred snapshot, and this over it (VideoSpaceStandIn).
     var videoAway: NSView? {
         didSet {
             guard videoAway !== oldValue else { return }
             oldValue?.removeFromSuperview()
             if let videoAway { addSubview(videoAway, positioned: .above, relativeTo: webArea) }
             elsewhereView.isHidden = !showsElsewhere && videoAway == nil
+            syncStandInLook()
             needsLayout = true
         }
     }
-    /// Over the blurred snapshot while another window has the page (ElsewhereStandIn): it says where the page is.
-    var elsewhereCard: NSView? {
-        didSet {
-            guard elsewhereCard !== oldValue else { return }
-            oldValue?.removeFromSuperview()
-            if let elsewhereCard { addSubview(elsewhereCard, positioned: .above, relativeTo: webArea) }
-            needsLayout = true
+
+    private func syncStandInLook() {
+        let look = PageElsewhere.standIn(videoInItsOwnSpace: videoAway != nil, fullSize: elsewhereFullSize)
+        standInLook = look
+        elsewhereView.layer?.contents = elsewhereSnapshot.flatMap { image in
+            look.blur > 0 ? Self.blurred(image, radius: look.blur) : image.cgImage(forProposedRect: nil, context: nil, hints: nil)
         }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        standInDim.backgroundColor = NSColor(white: 0, alpha: look.dim).cgColor
+        CATransaction.commit()
     }
+
     /// Arc's ring around the focused split pane (its focusBorderLayer, GitHub #178): 2 pt in the
     /// space's shadedDark, along the card's rounded edge, over the bar and the page. nil = none.
     var focusRing: NSColor? {
@@ -404,9 +416,9 @@ final class PaneCardView: NSView {
         (toolbarHost as? PaneToolbarView)?.paneTabID = id == ShellView.noTabID ? nil : id
         frozenWebBounds = nil
         videoAway = nil
-        elsewhereCard = nil
         showsElsewhere = false
         elsewhereSnapshot = nil
+        elsewhereFullSize = false
         needsLayout = true
     }
 
@@ -433,6 +445,8 @@ final class PaneCardView: NSView {
         elsewhereView.layer?.cornerCurve = .continuous
         elsewhereView.layer?.masksToBounds = true
         elsewhereView.isHidden = true
+        elsewhereView.layer?.addSublayer(standInDim)
+        syncStandInLook()
         addSubview(pageSides)
         addSubview(pageBackground)
         addSubview(elsewhereView)
@@ -581,7 +595,10 @@ final class PaneCardView: NSView {
                                                             : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
         elsewhereView.frame = fill
         videoAway?.frame = fill
-        elsewhereCard?.frame = fill
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        standInDim.frame = elsewhereView.bounds
+        CATransaction.commit()
         elsewhereView.layer?.cornerRadius = pageBackground.layer?.cornerRadius ?? 0
         elsewhereView.layer?.maskedCorners = pageBackground.layer?.maskedCorners ?? []
         onBackdropCoverChange?()
@@ -599,10 +616,10 @@ final class PaneCardView: NSView {
 
     /// The snapshot (the tab switcher's thumbnail of the top of the page), blurred hard enough
     /// that its low resolution doesn't show, cropped back to its own size so the edges stay opaque.
-    private static func blurred(_ image: NSImage) -> CGImage? {
+    private static func blurred(_ image: NSImage, radius fraction: Double) -> CGImage? {
         guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
         let input = CIImage(cgImage: cg)
-        let radius = Double(cg.width) * 0.03
+        let radius = Double(cg.width) * fraction
         guard let filter = CIFilter(name: "CIGaussianBlur", parameters: [kCIInputImageKey: input.clampedToExtent(), kCIInputRadiusKey: radius]),
               let output = filter.outputImage?.cropped(to: input.extent),
               let result = blurContext.createCGImage(output, from: input.extent) else { return nil }

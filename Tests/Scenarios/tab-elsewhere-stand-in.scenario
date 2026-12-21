@@ -1,0 +1,38 @@
+# promise: #2290
+# A tab open in two windows: the window not in use shows the page as Arc does, its snapshot sharp under a 40% dark
+# tint, with nothing over it. Cra blurred it hard and put an "Open in another window" card with Show Here over it,
+# which people found distracting. The snapshot is the page at its full size, captured as the other window took it (the
+# tab switcher's thumbnail is too small to show unblurred). Once no other window shows the page, the stand-in goes. The
+# rule is CraCore PageElsewhere.standIn; this is the wiring.
+budget rss=1200 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+pace 0.5
+wait 2
+cra://open?url=${PAGE}?n=two
+wait 3
+cra://open?url=${PAGE}?n=one
+wait 4
+cra://debug?standIns=start
+expect-log stand ins start: w0 cards=-$
+
+# The second window, in use, selects the first window's tab: the first shows it sharp and dimmed, with no card.
+cra://action/newWindow
+wait 3
+cra://debug?selectTab=n=one&window=1
+wait 3
+cra://debug?standIns=taken
+expect-log stand ins taken: w0 cards=n=one blur=0.00 dim=0.40 full=1 card=0 \| w1 cards=-$
+
+# The first window in use again (a click on it): the page comes back to it, and the second window stands in for it.
+cra://debug?standIns=here&here=0
+wait 3
+cra://debug?pagesElsewhere=here
+expect-log pages elsewhere here: w0 live=n=one blurred=- \| w1 live=- blurred=n=one$
+expect-log stand ins here: w0 cards=- \| w1 cards=n=one blur=0.00 dim=0.40 full=1 card=0$
+
+# The second window switches to another tab: nothing is elsewhere, no stand-in anywhere.
+cra://debug?selectTab=n=two&window=1
+wait 3
+cra://debug?standIns=switched
+expect-log stand ins switched: w0 cards=- \| w1 cards=-$
+reject-log fault:

@@ -94,6 +94,9 @@ final class TabRuntime {
     var snapshotWork: DispatchWorkItem?
     var snapshotNavigation: Int?
     var snapshotCapturedAt: Date?
+    /// The page at its full size, taken as another window took it: the window it left shows it dimmed, sharp, as Arc
+    /// does (#2290, PageElsewhere.standIn). The thumbnail is too small to show unblurred.
+    var standInShot: NSImage?
     /// The page's back and forward list saved after it settles (PageHistory, #273).
     var historyWork: ScheduledWork?
     /// The page probe for this time on screen, until it has run (BrowserManager.scheduleProbe).
@@ -927,6 +930,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             rt.snapshot = nil
             rt.snapshotNavigation = nil
             rt.snapshotCapturedAt = nil
+            rt.standInShot = nil
         }
     }
 
@@ -978,6 +982,29 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 }
             }
         }
+    }
+
+    /// The viewport at its full size for the window `rt` just left, which shows it dimmed while another window has the
+    /// page (#2290, TabRuntime.standInShot). Decoded off the main thread, as the thumbnail is.
+    static func captureStandIn(of rt: TabRuntime, completion: @escaping () -> Void) {
+        rt.standInShot = nil
+        rt.browser.captureScreenshot(params: #"{"format":"jpeg","quality":80,"optimizeForSpeed":true}"#) { [weak rt] shot, _ in
+            DispatchQueue.global(qos: .utility).async {
+                let image = shot.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+                    .flatMap { $0["data"] as? String }.flatMap { Data(base64Encoded: $0) }.flatMap(Self.decoded)
+                DispatchQueue.main.async {
+                    if let image, let rt, !rt.discarded { rt.standInShot = image }
+                    completion()
+                }
+            }
+        }
+    }
+
+    nonisolated private static func decoded(_ data: Data) -> NSImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+        else { return nil }
+        return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
     }
 
     /// The top of the viewport at `aspect` (width to height), centred horizontally, at most

@@ -325,8 +325,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self else { return nil }
             for other in self.app.mainWindows where other !== self {
                 if let rt = other.browsers.release(id) {
-                    // The window it came from keeps the tab selected behind a blurred stand-in.
+                    // The window it came from keeps the tab selected behind a dimmed stand-in: the switcher's
+                    // thumbnail blurred at once, then the page at its full size, sharp, as Arc's (#2290).
                     DispatchQueue.main.async { [weak other] in other?.refresh() }
+                    BrowserManager.captureStandIn(of: rt) { [weak other] in other?.refresh() }
                     return rt
                 }
             }

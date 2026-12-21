@@ -174,17 +174,20 @@ extension MainWindowController {
                        stacks: store.settings.splitStacks ? split?.split?.stacks : nil, focused: selected, empty: empty, animated: true)
         syncHomePage(panes: panes, inSplit: split != nil)
         // A page is on screen in one window at a time. Arc keeps the tab selected in every window
-        // that has it open: the window in use holds the page, the others show a blurred snapshot
+        // that has it open: the window in use holds the page, the others show a dimmed snapshot
         // until they are used again (windowDidBecomeKey takes the page back).
         let elsewhere = Set(panes.filter(showsElsewhere))
         let live = panes.filter { !elsewhere.contains($0) }
         let liveFocus = selected.flatMap { elsewhere.contains($0) ? nil : $0 }
         for c in shell.paneCards {
             c.showsElsewhere = elsewhere.contains(c.tabID)
-            c.elsewhereSnapshot = c.showsElsewhere || c.videoAway != nil ? app.runtime(for: c.tabID)?.snapshot : nil
+            let rt = c.showsElsewhere || c.videoAway != nil ? app.runtime(for: c.tabID) : nil
+            // The page at its full size once its capture is back (PageElsewhere.standIn); a video's card keeps the blur.
+            let full = c.videoAway == nil ? rt?.standInShot : nil
+            c.elsewhereSnapshot = full ?? rt?.snapshot
+            c.elsewhereFullSize = full != nil
         }
         syncVideoSpaceStandIns()
-        syncElsewhereStandIns()
         askAboutContainerTabsSoon()
         sidebarUI.splitPaneIDs = panes.count > 1 ? panes : []
         // Arc keeps the find bar with the tab it was opened on: it goes when you switch away (before
@@ -788,19 +791,7 @@ extension MainWindowController {
         return "live=\(live.isEmpty ? "-" : live) blurred=\(blurred.isEmpty ? "-" : blurred)"
     }
 
-    /// Each card blurred because another window has its page says so, with Show Here; a full-screen video's card wins.
-    private func syncElsewhereStandIns() {
-        for c in shell.paneCards {
-            let wants = c.showsElsewhere && c.videoAway == nil
-            if wants, c.elsewhereCard == nil {
-                c.elsewhereCard = NSHostingView(rootView: ElsewhereStandIn(showHere: { [weak self] in self?.showPageHere() }))
-            } else if !wants, c.elsewhereCard != nil {
-                c.elsewhereCard = nil
-            }
-        }
-    }
-
-    /// Show Here: this becomes the window in use, as a click on it does, so its blurred pages come back to it.
+    /// This becomes the window in use, as a click on it does, so its dimmed pages come back to it (`cra://debug?standIns=&here=`).
     func showPageHere() {
         store.activeWindowID = windowID
         showWindow(nil)
@@ -808,11 +799,16 @@ extension MainWindowController {
         refresh()
     }
 
-    /// `cra://debug?elsewhereCard=` (Discord, Abid): the pages whose card says another window has them, "-" for none.
-    var debugElsewhereCards: String {
+    /// `cra://debug?standIns=` (#2290): each card standing in for a page another window has, by its address's query, with
+    /// how it looks: "n=one blur=0.00 dim=0.40 full=1 card=0", "-" for none.
+    var debugStandIns: String {
         let name = { (id: UUID) in URL(string: self.store.item(id)?.tab?.url ?? "")?.query ?? id.uuidString.prefix(8).description }
-        let cards = shell.paneCards.filter { $0.elsewhereCard != nil }.map { name($0.tabID) }.joined(separator: ",")
-        return "cards=\(cards.isEmpty ? "-" : cards)"
+        let cards = shell.paneCards.filter(\.showsElsewhere).map { c in
+            let l = c.standInLook
+            return String(format: "%@ blur=%.2f dim=%.2f full=%d card=%d", name(c.tabID), l.blur, l.dim, c.elsewhereFullSize ? 1 : 0,
+                          l.card ? 1 : 0)
+        }
+        return "cards=\(cards.isEmpty ? "-" : cards.joined(separator: ","))"
     }
 
     /// PageElsewhere (#1499): a window that holds the page but has switched away gives it back, so the blur goes.

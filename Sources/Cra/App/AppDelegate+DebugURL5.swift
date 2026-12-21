@@ -35,14 +35,16 @@ extension AppDelegate {
             CraLog.note("active window \(label): w\(mainWindows.firstIndex { $0.windowID == store.activeWindowID }.map(String.init) ?? "-")")
             return true
         }
-        // elsewhereCard=<label> (Discord, Abid): each browser window's "Open in another window" cards, "elsewhere card <label>:
-        // w0 cards=n=one | w1 cards=-". `&here=<n>` first presses Show Here in window n, as a click on the button does.
-        if let label = dict["elsewhereCard"] {
+        // standIns=<label> (#2290): each browser window's cards standing in for a page another window has, and how they
+        // look: "stand ins <label>: w0 cards=n=one blur=0.00 dim=0.40 full=1 card=0 | w1 cards=-".
+        // `&here=<n>` first makes window n the one in use, as a click on it does. `elsewhereCard=` is its name from when
+        // the card was there, kept for the scenarios that use it to change windows (two-windows-space-switch-keeps-keys).
+        if let label = dict["standIns"] ?? dict["elsewhereCard"] {
             if let n = dict["here"].flatMap(Int.init), mainWindows.indices.contains(n) { mainWindows[n].showPageHere() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 guard let self else { return }
-                let line = self.mainWindows.enumerated().map { i, w in "w\(i) \(w.debugElsewhereCards)" }.joined(separator: " | ")
-                CraLog.note("elsewhere card \(label): \(line)")
+                let line = self.mainWindows.enumerated().map { i, w in "w\(i) \(w.debugStandIns)" }.joined(separator: " | ")
+                CraLog.note("stand ins \(label): \(line)")
             }
             return true
         }
