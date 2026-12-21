@@ -46,6 +46,13 @@ extension AppDelegate {
             }
             return true
         }
+        // elsewhereLook=<label> (#2290): how each browser window draws a page another window has, "elsewhere look <label>:
+        // w0 n=one:opacity=0.60 blur=0 fill=0.00 snapshot=1 | w1 -" (the snapshot's opacity, blurred, the page fill's alpha).
+        if let label = dict["elsewhereLook"] {
+            let line = mainWindows.enumerated().map { i, w in "w\(i) \(w.debugElsewhereLook)" }.joined(separator: " | ")
+            CraLog.note("elsewhere look \(label): \(line)")
+            return true
+        }
         if let label = dict["pagesElsewhere"] {
             let line = mainWindows.enumerated().map { i, w in "w\(i) \(w.debugPagesElsewhere)" }.joined(separator: " | ")
             CraLog.note("pages elsewhere \(label): \(line)")

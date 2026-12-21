@@ -174,7 +174,7 @@ extension MainWindowController {
                        stacks: store.settings.splitStacks ? split?.split?.stacks : nil, focused: selected, empty: empty, animated: true)
         syncHomePage(panes: panes, inSplit: split != nil)
         // A page is on screen in one window at a time. Arc keeps the tab selected in every window
-        // that has it open: the window in use holds the page, the others show a blurred snapshot
+        // that has it open: the window in use holds the page, the others show its snapshot dimmed
         // until they are used again (windowDidBecomeKey takes the page back).
         let elsewhere = Set(panes.filter(showsElsewhere))
         let live = panes.filter { !elsewhere.contains($0) }
@@ -182,6 +182,7 @@ extension MainWindowController {
         for c in shell.paneCards {
             c.showsElsewhere = elsewhere.contains(c.tabID)
             c.elsewhereSnapshot = c.showsElsewhere || c.videoAway != nil ? app.runtime(for: c.tabID)?.snapshot : nil
+            requestElsewhereViewport(for: c)
         }
         syncVideoSpaceStandIns()
         syncElsewhereStandIns()
@@ -813,6 +814,26 @@ extension MainWindowController {
         let name = { (id: UUID) in URL(string: self.store.item(id)?.tab?.url ?? "")?.query ?? id.uuidString.prefix(8).description }
         let cards = shell.paneCards.filter { $0.elsewhereCard != nil }.map { name($0.tabID) }.joined(separator: ",")
         return "cards=\(cards.isEmpty ? "-" : cards)"
+    }
+
+    /// Arc draws the page another window has sharp (#2290): its whole viewport at full size, taken once from the window
+    /// that shows it, for as long as this card shows it elsewhere.
+    private func requestElsewhereViewport(for card: PaneCardView) {
+        guard card.showsElsewhere, card.videoAway == nil, !card.elsewhereViewportRequested,
+              let rt = app.runtime(for: card.tabID) else { return }
+        card.elsewhereViewportRequested = true
+        let tabID = card.tabID
+        BrowserManager.captureViewport(of: rt) { [weak card] image in
+            guard let card, card.tabID == tabID, card.showsElsewhere, card.elsewhereViewportRequested else { return }
+            if let image { card.elsewhereViewport = image } else { card.elsewhereViewportRequested = false }
+        }
+    }
+
+    /// `cra://debug?elsewhereLook=` (#2290): how each card draws a page another window has, "<page>:<look>", "-" for none.
+    var debugElsewhereLook: String {
+        let name = { (id: UUID) in URL(string: self.store.item(id)?.tab?.url ?? "")?.query ?? id.uuidString.prefix(8).description }
+        let looks = shell.paneCards.map { ($0.tabID, $0.debugElsewhereLook) }.filter { $0.1 != "-" }
+        return looks.isEmpty ? "-" : looks.map { "\(name($0.0)):\($0.1)" }.joined(separator: ",")
     }
 
     /// PageElsewhere (#1499): a window that holds the page but has switched away gives it back, so the blur goes.

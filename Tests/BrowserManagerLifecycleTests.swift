@@ -1085,6 +1085,19 @@ enum BrowserManagerLifecycleTests {
         expect(ra.snapshot != nil && (ra.snapshot?.size.width ?? 0) <= thumb.width * 2 + 1
                && (ra.snapshot?.size.height ?? 0) <= thumb.height * 2 + 1,
                "large viewport screenshot decodes down to thumbnail dimensions")
+        // #2290: a window showing the page while another window has it draws its whole viewport, sharp, at full size.
+        var viewport: NSImage?
+        await withCheckedContinuation { continuation in
+            BrowserManager.captureViewport(of: ra) { viewport = $0; continuation.resume() }
+            ra.browser.reply(to: "Page.captureScreenshot", with: "{\"data\":\"\(encoded)\"}")
+        }
+        expect(viewport?.size == NSSize(width: 2560, height: 1600), "the viewport capture keeps the page's full size")
+        var broken: NSImage? = NSImage()
+        await withCheckedContinuation { continuation in
+            BrowserManager.captureViewport(of: ra) { broken = $0; continuation.resume() }
+            ra.browser.reply(to: "Page.captureScreenshot", with: "{\"data\":\"bm90IGFuIGltYWdl\"}")
+        }
+        expect(broken == nil, "a reply that isn't an image gives no viewport")
 
         // Switching away and back within the freshness window does not schedule a redundant snapshot.
         manager.show(b, focus: false)
