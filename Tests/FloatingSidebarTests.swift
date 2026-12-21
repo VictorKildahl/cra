@@ -40,6 +40,7 @@ enum FloatingSidebarTests {
         ReduceTransparency.shared.force(false)
         groundFollowsTheWindow()
         groundKeepsItsBlurWhileTheGroupResolves()
+        groundCapturesThePageUnderTheSidebar()
         groundIsOpaqueUnderItsCapture()
         groundBaseLeavesOnceOut()
         opaqueCoverSurvivesPaletteChanges()
@@ -1649,6 +1650,23 @@ enum FloatingSidebarTests {
                "the floating sidebar's ground keeps its blur while the group resolves (\(String(describing: ground.substitutesWhileResolving)))")
     }
 
+    // promise: #2276
+    /// Drawn in the browser window (#1927, the default since 20 Dec 2026), the floating sidebar's calibrated ground (a
+    /// one-colour space, a dark gradient on macOS Dark) still captured what is behind its window, which from inside the
+    /// browser window is the desktop: the sidebar took the wallpaper's colour instead of the page's. There it captures
+    /// what the browser window draws under the sidebar, the page, as the command bar's material does (#2286); in a panel
+    /// of its own the browser window is behind it, so behind-window captures the page there.
+    @MainActor
+    static func groundCapturesThePageUnderTheSidebar() {
+        let ground = FloatingSidebarGround(frame: NSRect(x: 0, y: 0, width: 300, height: 800))
+        let want = FloatingSidebarController.inWindow ? "within" : "behind"
+        expect(ground.captureReadout == want,
+               "the floating sidebar's ground captures \(want) its window (\(FloatingSidebarController.inWindow ? "drawn in the browser window" : "a panel")): \(ground.captureReadout)")
+        expect(ground.captureLine == "capture=\(want) drawn=0", "the capture readout before the ground draws: \(ground.captureLine)")
+        ground.draw(SidebarBackdrop(source: .blur, dim: 0.804, liftTop: 0.137, liftBottom: 0.137))
+        expect(ground.captureLine == "capture=\(want) drawn=1", "the capture readout once the ground draws: \(ground.captureLine)")
+    }
+
     /// PR #1608: with Translucent sidebar off, a floating sidebar shown again could reach the screen before its capture
     /// drew a frame (the capture has no substitute colour, #1461), and the page's text showed through it sharp until the
     /// blur resolved. The ground keeps an opaque dark base under a live capture, which the capture draws over unchanged;
@@ -2261,6 +2279,8 @@ final class ShellView: NSView {
         guard let backdrop = NSClassFromString("CABackdropLayer") as? CALayer.Type else { return CALayer() }
         let b = backdrop.init()
         b.setValue(true, forKey: "allowsSubstituteColor")
+        b.setValue(true, forKey: "windowServerAware")
+        b.setValue("NSCGSWindowBehindWindowCaptureBackdropGroup", forKey: "groupName")
         return b
     }
     var windowActive = true
