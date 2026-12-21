@@ -60,6 +60,16 @@ enum PerfTests {
     /// Runs the main run loop, as Cra's does, for `seconds`.
     static func spin(_ seconds: Double) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
 
+    /// Runs the main run loop until `done` answers true, for at most `seconds`, and answers whether it did.
+    /// A file the recorder writes on its sample timer never arrives at a fixed time: the timer takes 500 ms of
+    /// leeway, and these tests run side by side with each other and with the other harnesses of
+    /// scripts/test.sh. So a test waits for the file and keeps the deadline, which still fails when it never comes.
+    static func waitUntil(_ seconds: Double = 5, _ done: () -> Bool) -> Bool {
+        let limit = Date().addingTimeInterval(seconds)
+        while !done(), Date() < limit { spin(0.05) }
+        return done()
+    }
+
     @MainActor static func report() -> PerfReport? {
         var out: PerfReport?
         PerfRecorder.shared?.snapshot { out = $0 }
@@ -442,12 +452,13 @@ enum PerfTests {
     @MainActor static func pausingStopsSamplingAndWatchdogUntilResumed() {
         let c = config("paused")
         start(c)
-        spin(0.6)
         let files = PerfFiles(folder: c.folder)
-        if let raw = try? String(contentsOf: files.blackBox, encoding: .utf8) {
+        // The black box comes on the second sample, and the file is renamed over, so it is whole when it is there.
+        let written = waitUntil { FileManager.default.fileExists(atPath: files.blackBox.path) }
+        if written, let raw = try? String(contentsOf: files.blackBox, encoding: .utf8) {
             expect(!raw.contains("\n  "), "blackbox.json is written compactly without pretty indentation")
         } else {
-            expect(false, "blackbox.json exists before pausing")
+            expect(false, "blackbox.json exists before pausing (none in 5 s)")
         }
         PerfRecorder.setPaused(true)
         spin(0.2)
@@ -484,8 +495,8 @@ enum PerfTests {
         let initial = report()
         expect(initial?.session.launch == 1 && FileManager.default.fileExists(atPath: files.marker.path),
                "async startup prepares storage and writes session marker before first report")
-        for _ in 0..<40 where !FileManager.default.fileExists(atPath: files.blackBox.path) { spin(0.05) }
-        expect(FileManager.default.fileExists(atPath: files.blackBox.path), "initial blackbox.json is written")
+        expect(waitUntil { FileManager.default.fileExists(atPath: files.blackBox.path) },
+               "initial blackbox.json is written (none in 5 s)")
 
         let writesAfterFirst = report()?.selfCost.writes ?? 0
         spin(0.65)
