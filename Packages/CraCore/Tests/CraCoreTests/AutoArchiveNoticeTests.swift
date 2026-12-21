@@ -46,7 +46,7 @@ struct AutoArchiveNoticeTests {
 /// still archive but count nothing and say nothing, and a count that waited when it was turned off is dropped rather
 /// than said later. On by default, as in Arc.
 struct AutoArchiveToastSwitchTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1422")) func offArchivesSilently() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1422")) func offArchivesSilently() {
         var notice = AutoArchiveNotice()
         notice.archived(3, toastOn: false)
         #expect(notice.pending == 0)
@@ -60,7 +60,7 @@ struct AutoArchiveToastSwitchTests {
         #expect(notice.take(userPresent: true, toastOn: true) == "Auto archived 4 tabs")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1422")) func onByDefaultAndSaved() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1422")) func onByDefaultAndSaved() throws {
         #expect(AppSettings().autoArchiveToast, "Arc always shows it")
         let older = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"autoArchiveEnabled": true}"#.utf8))
         #expect(older.autoArchiveToast, "a settings.json from before #1422 keeps the toast")

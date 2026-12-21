@@ -330,7 +330,7 @@ struct MCPAutoQuitTests {
         #expect(MenuBarMode.outcome(enabled: true, source: .agentsDone) == .quit)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1559"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1559"))
     func theBridgeSendsPeopleToTheAgentsSwitchWhereItIs() {
         let message = MCPAgentLaunch.unavailableMessage("connection refused")
         #expect(message.contains("Settings ▸ AI ▸ Agents ▸ Allow local agents to control Cra"))

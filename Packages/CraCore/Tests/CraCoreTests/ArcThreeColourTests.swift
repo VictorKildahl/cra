@@ -21,7 +21,7 @@ struct ArcThreeColourTests {
         }
     }()
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1581"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1581"))
     func theOverlayFitsArcsPixels() throws {
         // Rows at y 360 and 740 sit in the command bar's shadow in both captures.
         let points = Self.samples.filter { $0.y != 360 && $0.y != 740 }
@@ -41,7 +41,7 @@ struct ArcThreeColourTests {
         #expect(worst * 255 < 16, "no point further than 16/255, \(worst * 255)")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1581"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1581"))
     func theOverlayIsClearAtTheTopAndStrongestAtTheBottom() {
         #expect(SpaceGradient.overlayOpacity(at: 0) == 0)
         #expect(abs(SpaceGradient.overlayOpacity(at: 1) - 0.92) < 1e-9)
@@ -58,7 +58,7 @@ struct ArcThreeColourTests {
 
     /// Over a see-through base the overlay keeps its share of the tint: its contribution against the base's is what
     /// it is over an opaque base. Over an opaque base the layer is the curve itself.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1581"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1581"))
     func overASeeThroughBaseTheOverlayKeepsItsShare() {
         for t in [0.25, 0.5, 1.0] {
             let r = SpaceGradient.overlayOpacity(at: t)
@@ -75,7 +75,7 @@ struct ArcThreeColourTests {
 
     /// The pad's first two colours are the base, the third the overlay, the order Arc's editor shows its dots in
     /// (ArcThemeImport.pad, #1330).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1581"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1581"))
     func threeColoursAreABaseAndAnOverlay() {
         #expect(SpaceGradient.layers(["#F5A3C7", "#8EE07A", "#4FD1C5"]) == (["#F5A3C7", "#8EE07A"], "#4FD1C5"))
         #expect(SpaceGradient.layers(["#F5A3C7", "#4FD1C5"]) == (["#F5A3C7", "#4FD1C5"], nil))
@@ -84,7 +84,7 @@ struct ArcThreeColourTests {
 
     /// An Arc space with three colours comes over with all three: its base as a two-colour space of the same base
     /// imports, and the overlay's colour third.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1581"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1581"))
     func importKeepsTheThirdColour() throws {
         func space(_ overlays: [[String: Any]]) -> [String: Any] {
             func col(_ r: Double, _ g: Double, _ b: Double, _ a: Double = 1) -> [String: Any] {
@@ -109,7 +109,7 @@ struct ArcThreeColourTests {
     }
 
     /// A space imported before #1581 has its overlay baked into two stops; the editor still finds its dots in Arc's file.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1581"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1581"))
     func anImportFromBeforeStillFindsItsDots() throws {
         let file = try ArcThemePadTests.sidebarFile()
         var before = try #require(ArcThemeImport.theme(from: ArcThemePadTests.space("gradientVibrantLight")))

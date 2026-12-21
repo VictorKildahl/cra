@@ -9,7 +9,7 @@ struct SpacesMenuCompositionTests {
         (1...count).map { UUID(uuidString: String(format: "A0000000-0000-0000-0000-%012d", $0))! }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/471"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/471"))
     func navigationContainsEveryRealSpaceInOrder() {
         for count in [1, 2, 9, 10] {
             let spaces = ids(count)

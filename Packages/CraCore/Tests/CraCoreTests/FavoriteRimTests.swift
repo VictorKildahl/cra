@@ -29,7 +29,7 @@ struct FavoriteRimTests {
         return (mix(c.r * 255, fill.0), mix(c.g * 255, fill.1), mix(c.b * 255, fill.2))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1048"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1048"))
     func spotifyGreenRimMatchesArc() throws {
         let main = try #require(FavoriteSelectionTint.mainColor(rgba: Self.icon(disc: (0x1E, 0xD7, 0x60)), width: 16, height: 16))
         #expect(main == "#1ED760", "the bands don't darken the logo's colour")
@@ -40,7 +40,7 @@ struct FavoriteRimTests {
         #expect(abs(s.0 - 0x90) < 12 && abs(s.1 - 0xEA) < 12 && abs(s.2 - 0xA6) < 12, "\(s)")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1048"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1048"))
     func theLargestHueWins() {
         // Red over most of the icon, a blue square inside it: red.
         var px = Self.icon(disc: (0xEA, 0x43, 0x35), bands: false)
@@ -48,7 +48,7 @@ struct FavoriteRimTests {
         #expect(FavoriteSelectionTint.mainColor(rgba: px, width: 16, height: 16) == "#EA4335")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1048"), arguments: [(0x10, 0x10, 0x10), (0xFF, 0xFF, 0xFF), (0x80, 0x80, 0x80)] as [(UInt8, UInt8, UInt8)])
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1048"), arguments: [(0x10, 0x10, 0x10), (0xFF, 0xFF, 0xFF), (0x80, 0x80, 0x80)] as [(UInt8, UInt8, UInt8)])
     func iconsWithoutColourKeepTheNeutralRim(grey: (UInt8, UInt8, UInt8)) {
         let main = FavoriteSelectionTint.mainColor(rgba: Self.icon(disc: (0, 0, 0), square: grey), width: 16, height: 16)
         #expect(main == nil)
@@ -56,7 +56,7 @@ struct FavoriteRimTests {
         #expect(FavoriteRim.arc(mainColor: main, dark: true) == FavoriteRim(colors: ["#FFFFFF", "#FFFFFF"], opacity: 0.14))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1048"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1048"))
     func aDotOfColourOnAGlyphIsNotTheIconsColour() {
         // A black glyph with a small red dot (a notification badge): no hue of its own.
         var px = Self.icon(disc: (0, 0, 0), square: (0x10, 0x10, 0x10))
@@ -64,7 +64,7 @@ struct FavoriteRimTests {
         #expect(FavoriteSelectionTint.mainColor(rgba: px, width: 16, height: 16) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1048"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1048"))
     func emptyOrBrokenPixelsHaveNoColour() {
         #expect(FavoriteSelectionTint.mainColor(rgba: [], width: 0, height: 0) == nil)
         #expect(FavoriteSelectionTint.mainColor(rgba: [UInt8](repeating: 0, count: 16 * 16 * 4), width: 16, height: 16) == nil)

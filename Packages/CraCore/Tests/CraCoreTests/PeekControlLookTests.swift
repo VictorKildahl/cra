@@ -4,7 +4,7 @@ import Testing
 
 /// The Peek buttons' hover and press, and the shortcuts that press them (GitHub #385).
 struct PeekControlLookTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/385"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/385"))
     func hoverLiftsTheButtonAndDeepensItsShadow() {
         let rest = PeekControlLook.of(hovered: false, pressed: false)
         let hover = PeekControlLook.of(hovered: true, pressed: false)
@@ -12,14 +12,14 @@ struct PeekControlLookTests {
         #expect(hover == PeekControlLook(lift: 1, scale: 1, shadowOpacity: 0.3, shadowRadius: 6))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/385"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/385"))
     func aPressShrinksTheButtonAndTightensItsShadow() {
         #expect(PeekControlLook.of(hovered: true, pressed: true) == PeekControlLook(lift: 1, scale: 0.95, shadowOpacity: 0.3, shadowRadius: 4))
         // A shortcut presses a button the pointer isn't over.
         #expect(PeekControlLook.of(hovered: false, pressed: true) == PeekControlLook(lift: 0, scale: 0.95, shadowOpacity: 0.2, shadowRadius: 4))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/385"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/385"))
     func springsAreArcsInCoreAnimationTerms() {
         let hover = PeekControlLook.hoverSpring, press = PeekControlLook.pressSpring
         #expect(hover == .init(response: 0.15, dampingFraction: 0.95))
@@ -33,7 +33,7 @@ struct PeekControlLookTests {
         #expect(press.dampingFraction < hover.dampingFraction)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/385"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/385"))
     func shortcutsPressTheirButtons() {
         #expect(PeekControl.pressed(byAction: "closeWindow") == .close)
         #expect(PeekControl.pressed(byAction: "closeTab") == .close)

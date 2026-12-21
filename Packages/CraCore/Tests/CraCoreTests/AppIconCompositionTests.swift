@@ -5,7 +5,7 @@ struct AppIconCompositionTests {
     /// The icon id is saved in the user's defaults and names the icon's picture and bundle, so the five icons that
     /// shipped before marks and backgrounds were picked apart keep the ids they had: someone who picked Midnight
     /// still has Midnight.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func theIconsThatShippedKeepTheirIDs() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1399")) func theIconsThatShippedKeepTheirIDs() {
         #expect(AppIconComposition.id(mark: "segments", background: "sand") == "segments")
         #expect(AppIconComposition.id(mark: "original", background: "silver") == "original")
         #expect(AppIconComposition.id(mark: "segments", background: "midnight") == "midnight")
@@ -14,7 +14,7 @@ struct AppIconCompositionTests {
     }
 
     /// Every mark goes with every background: 36 icons, none sharing an id, listed a mark at a time.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func everyMarkGoesWithEveryBackground() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1399")) func everyMarkGoesWithEveryBackground() {
         #expect(AppIconComposition.marks.map(\.id) == ["segments", "original", "mono", "violet"])
         #expect(AppIconComposition.backgrounds.map(\.id) == ["auto", "sand", "silver", "midnight", "blue", "violet", "forest", "amber", "coral"])
         #expect(AppIconComposition.ids.count == 36)
@@ -28,13 +28,13 @@ struct AppIconCompositionTests {
     }
 
     /// The names Settings ▸ Icon shows for the marks and the backgrounds.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func partsHaveDisplayNames() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1399")) func partsHaveDisplayNames() {
         #expect(AppIconComposition.marks.map(\.name) == ["Segments", "Original", "Mono", "Violet"])
         #expect(AppIconComposition.backgrounds.map(\.name) == ["Auto", "Sand", "Silver", "Midnight", "Blue", "Violet", "Forest", "Amber", "Coral"])
     }
 
     /// The saved id finds its mark and background again, so Settings shows what was picked, for every pair.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func idsAndPartsRoundTrip() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1399")) func idsAndPartsRoundTrip() {
         for mark in AppIconComposition.marks {
             for background in AppIconComposition.backgrounds {
                 let id = AppIconComposition.id(mark: mark.id, background: background.id)
@@ -51,7 +51,7 @@ struct AppIconCompositionTests {
 
     /// A ready-made icon, the user's own and anything unknown have no mark and no background, so Settings selects
     /// neither a mark nor a background for them.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func readyMadeAndUnknownIconsAreNotComposed() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1399")) func readyMadeAndUnknownIconsAreNotComposed() {
         for id in ["candy", "custom", "fluted-glass", "", "segments-nope", "nope-sand", "sand"] {
             #expect(AppIconComposition.parts(of: id) == nil, "\(id)")
             #expect(AppIconComposition.name(of: id) == nil, "\(id)")
@@ -59,7 +59,7 @@ struct AppIconCompositionTests {
     }
 
     /// Picking a mark keeps the background of the icon in use: Mono picked on Midnight is Mono on Midnight.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func pickingAMarkKeepsTheBackground() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1399")) func pickingAMarkKeepsTheBackground() {
         #expect(AppIconComposition.picking(mark: "mono", from: "midnight") == "mono-midnight")
         #expect(AppIconComposition.picking(mark: "original", from: "segments") == "original-sand")
         #expect(AppIconComposition.picking(mark: "segments", from: "mono-midnight") == "midnight")
@@ -68,7 +68,7 @@ struct AppIconCompositionTests {
 
     /// Picking a mark from a ready-made icon or the user's own puts it on its own background, the look it had when it
     /// shipped. An unknown mark picks nothing.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func pickingAMarkFromAReadyMadeIconUsesItsHomeBackground() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1399")) func pickingAMarkFromAReadyMadeIconUsesItsHomeBackground() {
         #expect(AppIconComposition.picking(mark: "segments", from: "candy") == "segments")
         #expect(AppIconComposition.picking(mark: "original", from: "custom") == "original")
         #expect(AppIconComposition.picking(mark: "mono", from: "fluted-glass") == "mono")
@@ -78,7 +78,7 @@ struct AppIconCompositionTests {
     }
 
     /// Picking a background keeps the mark of the icon in use: Blue picked on Original is Original on Blue.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func pickingABackgroundKeepsTheMark() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1399")) func pickingABackgroundKeepsTheMark() {
         #expect(AppIconComposition.picking(background: "blue", from: "original") == "original-blue")
         #expect(AppIconComposition.picking(background: "sand", from: "mono") == "mono-sand")
         #expect(AppIconComposition.picking(background: "midnight", from: "segments") == "midnight")
@@ -87,7 +87,7 @@ struct AppIconCompositionTests {
 
     /// Picking a background from a ready-made icon or the user's own puts the Segments mark on it, the mark Cra ships
     /// with. An unknown background picks nothing.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func pickingABackgroundFromAReadyMadeIconUsesSegments() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1399")) func pickingABackgroundFromAReadyMadeIconUsesSegments() {
         #expect(AppIconComposition.picking(background: "sand", from: "candy") == "segments")
         #expect(AppIconComposition.picking(background: "midnight", from: "custom") == "midnight")
         #expect(AppIconComposition.picking(background: "blue", from: "") == "segments-blue")
@@ -96,7 +96,7 @@ struct AppIconCompositionTests {
     }
 
     /// The icons that shipped keep their names; the rest are named by their mark and background.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func composedIconsHaveNames() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1399")) func composedIconsHaveNames() {
         #expect(AppIconComposition.name(of: "segments") == "Segments")
         #expect(AppIconComposition.name(of: "original") == "Original")
         #expect(AppIconComposition.name(of: "midnight") == "Midnight")
@@ -111,7 +111,7 @@ struct AppIconCompositionTests {
     }
 
     /// The background each mark shipped on.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func eachMarkHasAHomeBackground() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1399")) func eachMarkHasAHomeBackground() {
         #expect(AppIconComposition.homeBackground(of: "segments") == "sand")
         #expect(AppIconComposition.homeBackground(of: "original") == "silver")
         #expect(AppIconComposition.homeBackground(of: "mono") == "blue")
@@ -124,7 +124,7 @@ struct AppIconCompositionTests {
 
     /// Settings ▸ Icon's rows for a composed icon: each mark on the background in use and the mark in use on each
     /// background, the parts of the icon in use selected, one in each row.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func tilesShowEachPartWithTheOtherInUse() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1399")) func tilesShowEachPartWithTheOtherInUse() {
         let marks = AppIconComposition.markTiles(current: "mono-midnight")
         #expect(marks.map(\.part.id) == ["segments", "original", "mono", "violet"])
         #expect(marks.map(\.id) == ["midnight", "original-midnight", "mono-midnight", "violet-midnight"])
@@ -140,7 +140,7 @@ struct AppIconCompositionTests {
 
     /// With a ready-made icon or the user's own in use neither row selects anything; the marks show on their own
     /// backgrounds and the backgrounds under Segments, the icons a click on them picks.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func tilesForAReadyMadeIconSelectNothing() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1399")) func tilesForAReadyMadeIconSelectNothing() {
         for current in ["candy", "custom", "nope"] {
             let marks = AppIconComposition.markTiles(current: current)
             #expect(marks.map(\.id) == ["segments", "original", "mono", "violet"], "\(current)")
@@ -154,7 +154,7 @@ struct AppIconCompositionTests {
 
     /// The Auto background follows the Mac's appearance: the mark on sand in Light and on midnight in Dark, in the Dock
     /// and the preview; its tile shows half of each. Any other icon is shown as itself.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func theAutoBackgroundFollowsTheMacsAppearance() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1399")) func theAutoBackgroundFollowsTheMacsAppearance() {
         #expect(AppIconComposition.shown("segments-auto", systemIsDark: false) == "segments")
         #expect(AppIconComposition.shown("segments-auto", systemIsDark: true) == "midnight")
         #expect(AppIconComposition.shown("mono-auto", systemIsDark: false) == "mono-sand")
@@ -174,7 +174,7 @@ struct AppIconCompositionTests {
     }
 
     /// A tile shows the icon a click on it selects, for every icon in use.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func aTileIsTheIconItsClickPicks() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1399")) func aTileIsTheIconItsClickPicks() {
         for current in AppIconComposition.ids + ["candy", "custom"] {
             for tile in AppIconComposition.markTiles(current: current) {
                 #expect(tile.id == AppIconComposition.picking(mark: tile.part.id, from: current), "\(current) \(tile.part.id)")
@@ -187,7 +187,7 @@ struct AppIconCompositionTests {
     }
 
     /// Every composed icon but Segments, Cra.app's own icon, ships as a bundle of its own (resources/app-icons).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func layeredIDsAreTheComposedIconsButSegments() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1399")) func layeredIDsAreTheComposedIconsButSegments() {
         #expect(AppIconBundle.layeredIDs == AppIconComposition.ids.filter { $0 != "segments" && !$0.hasSuffix("-auto") })
         #expect(AppIconBundle.layeredIDs.count == 31)
     }

@@ -4,13 +4,13 @@ import Testing
 struct ExtensionIconsTests {
     /// Google Translate's manifest has 16, 48 and 128 px icons. A 16 pt button on a Retina screen
     /// needs 32 px: Chrome draws the 48 px file there, Cra drew the 16 px one doubled.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/349"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/349"))
     func retinaTakesTheNextSizeUp() {
         let icons = ["16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png"]
         #expect(ExtensionIcons.files(icons, points: 16) == ["icons/16.png", "icons/48.png"])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/349"), arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/issues/349"), arguments: [
         // An exact 2x file is the one.
         (["16": "a", "32": "b", "48": "c", "128": "d"], ["a", "b"]),
         // Only large files: the smallest that is big enough serves both scales.
@@ -28,7 +28,7 @@ struct ExtensionIconsTests {
         #expect(ExtensionIcons.files(icons, points: 16) == files)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/349"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/349"))
     func threeTimesTakesTheLargerStill() {
         let icons = ["16": "a", "32": "b", "48": "c", "128": "d"]
         #expect(ExtensionIcons.files(icons, points: 16, scales: [3, 1, 2]) == ["a", "b", "c"])

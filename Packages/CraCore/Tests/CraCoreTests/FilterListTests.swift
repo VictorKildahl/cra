@@ -9,7 +9,7 @@ import WebKit
 /// blocked by domain only, and the pop-up ads on manga sites come from a loader whose path stays
 /// while its domain changes every few days.
 struct FilterListTests {
-    static let issue = "https://github.com/VictorKildahl/cra/issues/570"
+    static let issue = "https://github.com/crabrowser/cra/issues/570"
 
     static func repoFile(_ path: String) throws -> String {
         let root = URL(fileURLWithPath: #filePath)
@@ -24,7 +24,7 @@ struct FilterListTests {
     /// file is ready to download") as the report traced them: aqle3.com/btag.min.js, pubadx.one,
     /// and zone scripts from rotating hosts. Cra's own filters stop those, and the same loader and
     /// zone scripts from a domain no list has yet; the sites' own files and ordinary paths load.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/570")) func crasFiltersStopTheMangaSitesAdsOnAnyDomain() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/570")) func crasFiltersStopTheMangaSitesAdsOnAnyDomain() throws {
         let filters = try Self.bundled()
         let opm = "ww7.readopm.com", onePiece = "ww13.readonepiece.com"
         #expect(filters.blocks(url: "https://aqle3.com/btag.min.js", onPage: opm))
@@ -52,7 +52,7 @@ struct FilterListTests {
     /// The iPhone's Block Ads list is Cra's ad domains followed by these filters, so the sites'
     /// switch (and "Reload without ad blockers") covers both, and the count in the page menu
     /// counts what the filters stopped.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/570")) func blockAdsCarriesTheFiltersAndCountsWhatTheyStop() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/570")) func blockAdsCarriesTheFiltersAndCountsWhatTheyStop() throws {
         let filters = FilterList(text: "/btag.min.js$script,third-party")
         let json = MobileBlocklist.adsRulesJSON(domains: ["doubleclick.net"], filters: filters)
         let rules = try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]])
@@ -74,7 +74,7 @@ struct FilterListTests {
 
     /// Network rules: anchors, wildcards, separators, options and exceptions mean what they mean in
     /// Adblock Plus, and what WebKit can't do is counted, not guessed at.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/570")) func networkRulesMatchAsInAdblockPlus() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/570")) func networkRulesMatchAsInAdblockPlus() {
         let list = FilterList(text: """
         [Adblock Plus 2.0]
         ! Title: Test
@@ -124,7 +124,7 @@ struct FilterListTests {
 
     /// What WebKit gets: its own trigger fields, its regex subset only (no alternation, counted
     /// repeats or \d), and exceptions after everything they undo.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/570")) func rulesAreWebKitsSubset() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/570")) func rulesAreWebKitsSubset() throws {
         let list = FilterList(text: """
         @@||ads.example/allowed^
         ||ads.example^
@@ -162,7 +162,7 @@ struct FilterListTests {
     /// Element hiding (Cra already hides cookie banners this way): generic rules, rules for some
     /// sites, exceptions that take a generic rule off some sites or everywhere. uBlock's procedural
     /// and scriptlet rules need a script WebKit's rules can't run, and are counted.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/570")) func hidingRulesBecomeDisplayNone() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/570")) func hidingRulesBecomeDisplayNone() throws {
         let list = FilterList(text: """
         ##.ad-banner
         ##.sponsored
@@ -197,7 +197,7 @@ struct FilterListTests {
     #if canImport(WebKit)
     /// The rule list the iPhone builds for Block Ads, Cra's ad domains with the filters, compiles in
     /// WebKit's own compiler and stays under its 150,000 rules a list; so do the converter's forms.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/570")) func blockAdsListCompilesInWebKit() async throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/570")) func blockAdsListCompilesInWebKit() async throws {
         let domains = MobileBlocklist(text: try Self.repoFile("resources/blocklist/domains.txt")).domains(of: .ads)
         let ads = MobileBlocklist.adsRulesJSON(domains: domains, filters: try Self.bundled())
         let count = try #require(try JSONSerialization.jsonObject(with: Data(ads.utf8)) as? [Any]).count

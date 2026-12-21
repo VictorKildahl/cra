@@ -14,7 +14,7 @@ wait 1
 cra://debug?selectedTab=star
 # The tab is on the site's counted redirect, or on GitHub once it went on (the tags are pinned in UpdatedCardRowsTests;
 # the site removes them from the address bar once it has counted the visit).
-expect-log selected tab star: https://(crabrowser\.app/go/star|github\.com/VictorKildahl/cra)\S*$
+expect-log selected tab star: https://(crabrowser\.app/go/star|github\.com/(VictorKildahl|crabrowser)/cra)\S*$
 cra://debug?updatedCard=clicked
 expect-log updated card clicked: What’s new \| Sponsor Cra \| Star on GitHub
 cra://debug?banner=none
@@ -28,4 +28,4 @@ expect-log menu rows Help: .*\|Report an Issue…\|Join the Cra Discord…\|Star
 cra://debug?menuPress=Help/Star Cra on GitHub
 wait 1
 cra://debug?selectedTab=menu
-expect-log selected tab menu: https://(crabrowser\.app/go/star|github\.com/VictorKildahl/cra)\S*$
+expect-log selected tab menu: https://(crabrowser\.app/go/star|github\.com/(VictorKildahl|crabrowser)/cra)\S*$

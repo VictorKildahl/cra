@@ -8,7 +8,7 @@ struct SidebarFolderCardsTests {
     let pad = SidebarFolderCards.pad
 
     /// An open folder's card holds its header and its tabs, and ends at the next row at its own depth.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/971"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/971"))
     func anOpenFolderAndItsTabsAreOneCard() {
         // tab, Folder (open), tab, tab, tab
         let plan = Cards.plan(depths: [0, 0, 1, 1, 0], open: [false, true, false, false, false])
@@ -21,7 +21,7 @@ struct SidebarFolderCardsTests {
     /// A folder open inside an open folder gets a card on its parent's card, a level further in on the left (a pad
     /// and a row's indent) and a pad on the right. Ending on the same row, the outer card's bottom sits a pad below
     /// the inner one's.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/971"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/971"))
     func aFolderInsideAnotherIsACardOnItsCard() {
         // Project (open), tab, Design (open), tab, then a top-level tab
         let plan = Cards.plan(depths: [0, 1, 1, 2, 0], open: [true, false, true, false, false])

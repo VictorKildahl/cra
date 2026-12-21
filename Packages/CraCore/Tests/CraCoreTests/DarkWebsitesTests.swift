@@ -8,7 +8,7 @@ struct DarkWebsitesTests {
     /// #1831: with Dark websites off, Cra wrote false into the force-dark pref, over Chromium's default, which is what
     /// chrome://flags' "Auto Dark Mode for Web Contents" turns on, so the flag stopped darkening pages. Off now puts
     /// the pref back to that default; on still sets it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1831"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1831"))
     func offLeavesChromiumsDefaultSoTheFlagStillDarkens() {
         #expect(DarkWebsites.prefChange(false) == .reset)
         #expect(DarkWebsites.prefChange(true) == .set("true"))
@@ -43,7 +43,7 @@ struct DarkWebsitesTests {
 
     /// What a page in Safari's engine is told (#1449): the websites' Light or Dark, as Chromium's pages see it, never
     /// the space's colour. Automatic follows the Mac both ways.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1449"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1449"))
     func pagesSeeTheWebsitesAppearance() {
         #expect(WebsiteAppearance.automatic.pagesDark(macDark: true))
         #expect(!WebsiteAppearance.automatic.pagesDark(macDark: false))

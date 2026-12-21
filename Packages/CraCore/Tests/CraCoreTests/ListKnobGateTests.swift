@@ -14,7 +14,7 @@ struct ListKnobGateTests {
 
     /// Scrolling a long list is flick after flick: each touches the trackpad while the last one's
     /// momentum still scrolls, the knob showing. Hiding it at each touch made it blink (#544).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/544"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/544"))
     func aTouchWhileTheListScrollsKeepsTheKnob() {
         var gate = ListKnobGate()
         gate.listScrolled(at: 100)
@@ -27,7 +27,7 @@ struct ListKnobGateTests {
     }
 
     /// Once AppKit has faded the knob out after the last scroll, a touch hides it again.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/544"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/544"))
     func aTouchAfterTheKnobFadedHidesIt() {
         var gate = ListKnobGate()
         gate.listScrolled(at: 100)
@@ -46,7 +46,7 @@ struct ListKnobGateTests {
     /// GitHub #1319: with "Show scroll bars: Always" (a legacy scroller) the knob always shows, and it slid along with
     /// the lists during a swipe between spaces. Arc hides it for the swipe (beOne61's recording, Arc on macOS 27) and
     /// shows it again once the swipe is over. A touch alone doesn't hide it: a legacy knob AppKit never flashes.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1319"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1319"))
     func aSwipeBetweenSpacesHidesTheLegacyKnobUntilItEnds() {
         var gate = ListKnobGate()
         gate.touched(at: 100)
@@ -58,7 +58,7 @@ struct ListKnobGateTests {
     }
 
     /// A gesture that turns out to scroll the list shows both knobs.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1319"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1319"))
     func aScrollAfterASwipeShowsTheLegacyKnob() {
         var gate = ListKnobGate()
         gate.beganSpaceSwipe()

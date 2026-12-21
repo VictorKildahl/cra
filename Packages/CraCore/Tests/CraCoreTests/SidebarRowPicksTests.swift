@@ -25,7 +25,7 @@ struct SidebarRowPicksTests {
     }
 
     /// ⌘ on a folder picks it, and the open tab with it, as a tab's ⌘ does. It used to open or close the folder.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1972"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1972"))
     func commandPicksAFolderWithTheOpenTab() {
         #expect(clicks([("c", d)], open: p) == [p, d])
         #expect(clicks([("c", d), ("c", n)], open: p) == [p, d, n])
@@ -35,7 +35,7 @@ struct SidebarRowPicksTests {
     }
 
     /// ⇧ with nothing else picked runs from the open tab, over tabs and folders alike, up or down.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1972"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1972"))
     func shiftRunsFromTheOpenTabOverFolders() {
         #expect(clicks([("s", a)], open: p) == [p, u, g, a])
         #expect(clicks([("s", k)], open: p) == [k, p])
@@ -44,20 +44,20 @@ struct SidebarRowPicksTests {
 
     /// ⇧ after ⌘-picks runs from the last ⌘-clicked row; a pick away from that row stays (Arc: Kildash, then Dashboard,
     /// then ⇧ App keeps Kildash).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1972"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1972"))
     func shiftRunsFromTheAnchor() {
         #expect(clicks([("c", k), ("c", d), ("s", app)], open: p) == [k, p, d, n, t, c, app])
     }
 
     /// A second ⇧ moves the range's end: the rows of the first range past it go (Arc: ⇧ App, then ⇧ Netfinder).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1972"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1972"))
     func aSecondShiftMovesTheEnd() {
         #expect(clicks([("c", k), ("c", d), ("s", app), ("s", n)], open: p) == [k, p, d, n])
     }
 
     /// The run of picks the anchor is in goes before the range is picked, as in AppKit's lists, but the open tab stays
     /// (Arc: ⌘ Dashboard, ⌘ Netfinder, ⇧ App let Dashboard go; ⌘ Umami, ⇧ Github let Kildash go and kept Phantom).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1972"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1972"))
     func theAnchorsRunGoesFirst() {
         #expect(clicks([("c", d), ("c", n), ("s", app)], open: p) == [p, n, t, c, app])
         #expect(clicks([("c", k), ("c", d), ("c", n), ("c", u), ("s", g)], open: p) == [p, u, g, d, n])
@@ -65,7 +65,7 @@ struct SidebarRowPicksTests {
 
     /// A range never crosses between Pinned and Today: the anchor's run goes and nothing is added. The issue thought ⇧
     /// on a pinned folder with a Today tab open picked from the top of Pinned; Arc 1.178.1 picks nothing there.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1972"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1972"))
     func aRangeStaysInItsSection() {
         #expect(clicks([("s", t2)], open: p) == [p], "pinned tab open, ⇧ on a Today tab")
         #expect(clicks([("s", d)], open: t1) == [t1], "Today tab open, ⇧ on a pinned folder")
@@ -75,7 +75,7 @@ struct SidebarRowPicksTests {
     }
 
     /// A folder's ⌘ or ⇧ picks; a plain click opens or closes it and leaves the picks alone.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1972"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1972"))
     func modifiersPickAFolder() {
         #expect(SidebarRowPicks.picks(command: true, shift: false) == false)
         #expect(SidebarRowPicks.picks(command: false, shift: true) == true)
@@ -84,7 +84,7 @@ struct SidebarRowPicksTests {
     }
 
     /// An action on the picks takes them in sidebar order, a tab inside a picked folder with its folder only.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1972"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1972"))
     func actionsTakeAFoldersTabsWithIt() {
         let inside = UUID(), deeper = UUID(), sub = UUID()
         let order = [k, p, d, inside, sub, deeper, n, t1]
@@ -103,7 +103,7 @@ struct SidebarRowPicksTests {
     /// Picked rows other than the open tab draw Arc's pick fill and the open tab stays white, as in Arc 1.178.1; every
     /// pick drew the open tab's white. Victor decided 18 Dec to match Arc. ⌘ on the open tab still lets it go (Cra's
     /// rule, locked by sidebar-split-drop-ends-picks): it then draws as a row not picked.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1972"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1972"))
     func pickedRowsTakeArcsFillAndTheOpenTabStaysWhite() {
         #expect(SidebarRowPicks.look(picked: true, open: false, picking: true) == .picked)
         #expect(SidebarRowPicks.look(picked: true, open: true, picking: true) == .open)
@@ -115,7 +115,7 @@ struct SidebarRowPicksTests {
 
     /// Arc's pick fill, measured in Arc 1.178.1 on 18 Dec 2026: 10 % black over a light sidebar, 10 % white over a dark
     /// one, the same under the pointer. Every pick drew the open tab's white (74 % white light, 13 % white dark).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1972"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1972"))
     func aPickedRowsFillIsArcs() {
         #expect(SidebarRowPicks.fill(dark: false) == .init(white: false, alpha: 0.1))
         #expect(SidebarRowPicks.fill(dark: true) == .init(white: true, alpha: 0.1))

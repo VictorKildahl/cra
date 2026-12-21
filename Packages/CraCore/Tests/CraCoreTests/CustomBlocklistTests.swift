@@ -8,7 +8,7 @@ struct CustomBlocklistTests {
 
     /// The list ABPindo is written in: Adblock Plus syntax. Its whole-domain rules apply; hiding
     /// rules, path rules, exceptions and rules narrowed to some sites can't, and are counted.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/507")) func adblockListGivesItsWholeDomainRules() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/507")) func adblockListGivesItsWholeDomainRules() {
         let list = ParsedBlocklist(text: """
         [Adblock Plus 2.0]
         ! Title: ABPindo
@@ -31,7 +31,7 @@ struct CustomBlocklistTests {
     }
 
     /// oisd and most others come as hosts files, plain domains or wildcards; all of it applies.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/507")) func hostsPlainWildcardAndDnsmasqListsApply() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/507")) func hostsPlainWildcardAndDnsmasqListsApply() {
         let list = ParsedBlocklist(text: """
         # Title: oisd small
         #####################
@@ -52,12 +52,12 @@ struct CustomBlocklistTests {
         #expect(list.skippedRules == 1)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/507")) func onlyHostNamesAreDomains() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/507")) func onlyHostNamesAreDomains() {
         let list = ParsedBlocklist(text: "192.168.1.1\nexample\n-bad.example\nbad..example\nbad.example/path\nbücher.example\nok_under.example\n")
         #expect(list.domains == ["ok_under.example"])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/507")) func typedAddressBecomesAListURL() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/507")) func typedAddressBecomesAListURL() {
         #expect(CustomBlocklist.listURL(from: "  big.oisd.nl ")?.absoluteString == "https://big.oisd.nl")
         #expect(CustomBlocklist.listURL(from: "https://raw.githubusercontent.com/ABPindo/indonesianadblockrules/master/subscriptions/abpindo.txt") != nil)
         #expect(CustomBlocklist.listURL(from: "http://lists.example/hosts")?.scheme == "http")
@@ -69,7 +69,7 @@ struct CustomBlocklistTests {
     }
 
     /// The kept copy reads back as it was, keeps its name and survives a title with a line break.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/507")) func cachedListReadsBack() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/507")) func cachedListReadsBack() throws {
         let fetched = Date(timeIntervalSince1970: 1_800_000_000)
         let parsed = ParsedBlocklist(text: "! Title: ABPindo\n||a.example^\n||b.example^\n##.ad\n")
         let cached = CachedBlocklist(url: "https://lists.example/abpindo.txt", list: parsed, fetched: fetched)
@@ -89,7 +89,7 @@ struct CustomBlocklistTests {
         #expect(CachedBlocklist(text: "a.example\nb.example\n") == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/507")) func cacheFileNameIsStablePerAddress() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/507")) func cacheFileNameIsStablePerAddress() {
         let a = CustomBlocklist.cacheFileName(for: "https://big.oisd.nl")
         #expect(a == CustomBlocklist.cacheFileName(for: "https://big.oisd.nl"))
         #expect(a != CustomBlocklist.cacheFileName(for: "https://small.oisd.nl"))
@@ -99,14 +99,14 @@ struct CustomBlocklistTests {
 
     /// The Mac scenario's kept copy (Tests/Fixtures/BlocklistProfile) and the iPhone UI test's are
     /// named for these addresses; a new name would leave both reading nothing.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/507")) func keptCopiesInTestsMatchTheirAddresses() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/507")) func keptCopiesInTestsMatchTheirAddresses() {
         #expect(CustomBlocklist.cacheFileName(for: "http://127.0.0.1:9/kept-list.txt") == "7eeafa63f8f68fab.txt")
         #expect(CustomBlocklist.cacheFileName(for: "https://lists.invalid/kept.txt") == "dac256c30d0d3b6d.txt")
     }
 
     /// Add List on each app: https:// assumed, a list added twice stays once, typed file:// refused,
     /// and http:// only on the Mac (the iPhone has no App Transport Security exception).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/507")) func addListOnEachApp() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/507")) func addListOnEachApp() {
         let one = ["https://big.oisd.nl"]
         #expect(CustomBlocklist.adding("small.oisd.nl", to: one, httpsOnly: true) == .added(["https://big.oisd.nl", "https://small.oisd.nl"]))
         #expect(CustomBlocklist.adding("https://big.oisd.nl", to: one, httpsOnly: true) == .alreadyAdded)
@@ -122,7 +122,7 @@ struct CustomBlocklistTests {
 
     /// A change to the setting: removed lists lose their copy, new ones are fetched in the order
     /// added, and a reorder or an unchanged list fetches nothing.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/507")) func settingChangesFetchAndForgetOnlyWhatChanged() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/507")) func settingChangesFetchAndForgetOnlyWhatChanged() {
         let a = "https://a.example/list", b = "https://b.example/list", c = "https://c.example/list"
         let change = CustomBlocklist.changes(from: [a, b], to: [b, c])
         #expect(change.removed == [a])
@@ -133,7 +133,7 @@ struct CustomBlocklistTests {
         #expect(CustomBlocklist.changes(from: [a], to: []).removed == [a])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/507")) func onlyListsWithoutAFreshCopyAreFetched() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/507")) func onlyListsWithoutAFreshCopyAreFetched() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let fresh = "https://fresh.example/list", old = "https://old.example/list", new = "https://new.example/list"
         let fetched = [fresh: now.addingTimeInterval(-3600), old: now.addingTimeInterval(-2 * 24 * 3600)]
@@ -143,7 +143,7 @@ struct CustomBlocklistTests {
 
     /// The Mac engine keeps every set it's handed until Cra quits: only a new list, a removed one or a
     /// new fetch gives it another.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/507")) func blockerGetsANewSetOnlyWhenTheListsChanged() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/507")) func blockerGetsANewSetOnlyWhenTheListsChanged() {
         let a = "https://a.example/list", b = "https://b.example/list"
         let day = Date(timeIntervalSince1970: 1_800_000_000)
         let key = CustomBlocklist.engineKey([a, b], fetched: [a: day])
@@ -158,7 +158,7 @@ struct CustomBlocklistTests {
     }
 
     /// A day at launch; a week while Cra runs, since each list handed to the engine stays in memory.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/507")) func listsAreFetchedAgainWhenOld() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/507")) func listsAreFetchedAgainWhenOld() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         #expect(!CustomBlocklist.isDue(fetched: now.addingTimeInterval(-23 * 3600), now: now, atLaunch: true))
         #expect(CustomBlocklist.isDue(fetched: now.addingTimeInterval(-25 * 3600), now: now, atLaunch: true))
@@ -167,19 +167,19 @@ struct CustomBlocklistTests {
         #expect(CustomBlocklist.isDue(fetched: now.addingTimeInterval(3600), now: now, atLaunch: false))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/507")) func blockerGetsCrasListThenEachAddedOneOnce() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/507")) func blockerGetsCrasListThenEachAddedOneOnce() {
         #expect(CustomBlocklist.merged([["a.example", "b.example"], ["b.example", "c.example"], ["a.example"]])
             == ["a.example", "b.example", "c.example"])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/507")) func rowSaysWhatTheListBlocks() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/507")) func rowSaysWhatTheListBlocks() {
         #expect(CustomBlocklist.summary(domains: 48213, skippedRules: 0) == "48,213 domains")
         #expect(CustomBlocklist.summary(domains: 1, skippedRules: 1) == "1 domain · 1 rule Cra can’t use")
         #expect(CustomBlocklist.summary(domains: 12000, skippedRules: 3210) == "12,000 domains · 3,210 rules Cra can’t use")
     }
 
     /// Older settings files have no lists; the key is saved and read back, and it never goes in a usage report.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/507")) func settingsKeepTheAddedLists() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/507")) func settingsKeepTheAddedLists() throws {
         let old = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
         #expect(old.customBlocklists.isEmpty)
         var settings = AppSettings()
@@ -197,7 +197,7 @@ struct CustomBlocklistTests {
 
     /// WebKit compiles at most 150,000 rules a list, so the iPhone splits added domains into lists
     /// of 50,000, which every page with Block Ads on gets.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/507")) func iPhoneSplitsAddedDomainsIntoRuleLists() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/507")) func iPhoneSplitsAddedDomainsIntoRuleLists() {
         let domains = (0..<120_001).map { "d\($0).example" }
         let chunks = MobileBlocklist.customChunks(domains)
         #expect(chunks.map(\.count) == [50_000, 50_000, 20_001])
@@ -213,7 +213,7 @@ struct CustomBlocklistTests {
 
 /// The iPhone's first page after launch waits for every rule list it should get (#507).
 struct MobileBlockerReadinessTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/507")) func firstPageWaitsForAddedListsToo() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/507")) func firstPageWaitsForAddedListsToo() {
         var r = MobileBlockerReadiness()
         r.launched(addresses: ["https://big.oisd.nl"], first: true)
         #expect(!r.isReady)
@@ -223,7 +223,7 @@ struct MobileBlockerReadinessTests {
         #expect(r.isReady)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/507")) func addedListsMayFinishFirst() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/507")) func addedListsMayFinishFirst() {
         var r = MobileBlockerReadiness()
         r.launched(addresses: ["https://big.oisd.nl"], first: true)
         r.addedListsCompiled()
@@ -232,7 +232,7 @@ struct MobileBlockerReadinessTests {
         #expect(r.isReady)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/507")) func withoutAddedListsOnlyCrasOwnAreWaitedFor() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/507")) func withoutAddedListsOnlyCrasOwnAreWaitedFor() {
         var r = MobileBlockerReadiness()
         r.launched(addresses: [], first: true)
         #expect(!r.isReady)
@@ -241,7 +241,7 @@ struct MobileBlockerReadinessTests {
     }
 
     /// A list added while Cra runs applies from the next load; open pages never wait for it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/507")) func aListAddedLaterHoldsNothingBack() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/507")) func aListAddedLaterHoldsNothingBack() {
         var r = MobileBlockerReadiness()
         r.launched(addresses: [], first: true)
         r.ownListsCompiled()

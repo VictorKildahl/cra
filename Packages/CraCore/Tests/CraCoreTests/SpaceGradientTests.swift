@@ -7,7 +7,7 @@ import Testing
 struct SpaceGradientTests {
     /// Cra ran the gradient top to bottom; Arc's runs from the top left corner at 45°, so the top right
     /// is already part way and the bottom left only half way, and the far corner is the last colour.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/669"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/669"))
     func runsFromTheTopLeftAt45Degrees() {
         let w = 1728.0, h = 1084.0
         #expect(SpaceGradient.position(x: 0, y: 0, width: w, height: h) == 0)
@@ -26,7 +26,7 @@ struct SpaceGradientTests {
     }
 
     /// The same shape in a narrower or shorter window: Arc's gradient scales with the window.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/669"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/669"))
     func scalesWithTheWindow() {
         let big = SpaceGradient.position(x: 400, y: 300, width: 1600, height: 1000)
         let small = SpaceGradient.position(x: 200, y: 150, width: 800, height: 500)
@@ -38,7 +38,7 @@ struct SpaceGradientTests {
     /// A gradient layer blends in unit space: the end it gets puts the colours where `position` says, at
     /// 45° in points on a wide, a tall and a square frame. Handed the axis divided by the frame, Cra's ran
     /// at 68° on a 1728×1084 window (#669).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/669"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/669"))
     func layerEndMatchesTheAxis() {
         for (w, h) in [(1728.0, 1084.0), (927.0, 1069.0), (500.0, 500.0), (300.0, 900.0)] {
             let e = SpaceGradient.unitEnd(width: w, height: h)
@@ -54,7 +54,7 @@ struct SpaceGradientTests {
     /// Red to teal in Oklab (Arc's blend): the red channel falls slowly at first and fast near the teal,
     /// green rises fast first; the midpoint isn't sRGB's average. Fitted to Arc's capture with an rms of
     /// 1.2/255 against 3.0 for an sRGB ramp.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/669"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/669"))
     func blendsInOklab() {
         let red = SpaceGradient.RGBA(r: 242 / 255, g: 144 / 255, b: 149 / 255)
         let teal = SpaceGradient.RGBA(r: 127 / 255, g: 223 / 255, b: 217 / 255)
@@ -69,7 +69,7 @@ struct SpaceGradientTests {
     }
 
     /// Three colours sit at 0, ½ and 1; samples go evenly between them; opacity blends straight.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/669"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/669"))
     func threeColoursAndOpacity() {
         let a = SpaceGradient.RGBA(r: 1, g: 0, b: 0, a: 0.4), b = SpaceGradient.RGBA(r: 0, g: 1, b: 0, a: 0.6),
             c = SpaceGradient.RGBA(r: 0, g: 0, b: 1, a: 0.8)
