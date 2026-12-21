@@ -329,6 +329,7 @@ final class SidebarView: NSView {
     var debugPlayerCards: [String] { player.debugCards }
     var debugPlayerLayouts: Int { player.debugLayouts }
     var debugPlayerTitles: [String] { player.debugTitles }
+    var debugPlayerTitleTexts: [(rect: CGRect, alpha: Double)] { player.debugTitleTexts }
     /// cra://debug?agentCards=<label>: the agent cards in the player's stack, front first (Discussion #1123).
     var debugAgentCards: [String] { player.debugAgentCards }
     func debugClickAgentCard() { player.debugClickAgentCard() }

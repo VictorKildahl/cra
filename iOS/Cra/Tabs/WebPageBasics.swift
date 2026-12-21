@@ -191,12 +191,16 @@ extension WebPage: WKDownloadDelegate, UIGestureRecognizerDelegate {
                 sourceRect = CGRect(x: rect[0] + inset.left, y: rect[1] + inset.top, width: rect[2], height: rect[3])
             }
         }
-        let items = MobileLinkMenu.items(incognito: isIncognito)
-        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-            UIMenu(children: items.map { item in
-                UIAction(title: item.title, image: UIImage(systemName: item.symbol)) { _ in self?.linkMenu(picked: item, url: url, from: sourceRect) }
-            })
+        // Arc Search's own glass menu over the sharp page, not WebKit's over a blurred one (#2269).
+        guard let window = webView.window else { return nil }
+        let pressed = linkPressPoint.map { CGRect(origin: $0, size: .zero).insetBy(dx: -1, dy: -1) }
+        let link = webView.convert(sourceRect ?? pressed ?? CGRect(x: webView.bounds.midX, y: webView.bounds.midY, width: 0, height: 0), to: window)
+        LinkMenuView.show(in: window, url: url, items: MobileLinkMenu.items(incognito: isIncognito), link: link) { [weak self] item in
+            self?.linkMenu(picked: item, url: url, from: sourceRect)
         }
+        // nil is no answer: WebKit then shows its own menu for an http(s) link. A configuration with
+        // nothing in it and no preview is one UIKit doesn't put up.
+        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in UIMenu(children: []) }
     }
 
     private func linkMenu(picked item: MobileLinkMenu.Item, url: URL, from sourceRect: CGRect?) {

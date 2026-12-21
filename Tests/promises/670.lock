@@ -4,4 +4,4 @@
 #670   iOS/CraUITests/BrowserTests.swift::testShareFromThePageMenu  74e41bf21e96
 #670   iOS/CraUITests/BrowserTests.swift::testSummarizeShowsTheSummaryAndClosesBackToThePage  311ce4c56309
 #670   iOS/CraUITests/BrowserTests.swift::testTheSharePromptLeadsToTheHowTo  c2a3b1894f34
-#670   iOS/CraUITests/LinkMenuTests.swift::testShareFromALinksMenu  8d893605c190
+#670   iOS/CraUITests/LinkMenuTests.swift::testShareFromALinksMenu  841d31e743bb

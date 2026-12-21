@@ -1,0 +1,5 @@
+#2269  Packages/CraCore/Tests/CraCoreTests/MobileLinkMenuTests.swift::aLinkOpensInANewABackgroundOrAnIncognitoTab  40f29001ae41
+#2269  Packages/CraCore/Tests/CraCoreTests/MobileLinkMenuTests.swift::theHeaderIsTheLinksShortAddress  a90b08c1c962
+#2269  Packages/CraCore/Tests/CraCoreTests/MobileLinkMenuTests.swift::thePanelSitsByTheLinkOnScreen  6ddd6a7185ea
+#2269  Packages/CraCore/Tests/CraCoreTests/MobileLinkMenuTests.swift::theRowsCarryArcSearchsSymbols  84f5773fc27e
+#2269  iOS/CraUITests/LinkMenuTests.swift::testALinksMenuIsArcSearchs  65dedfe025d4
