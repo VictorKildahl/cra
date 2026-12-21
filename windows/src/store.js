@@ -46,7 +46,7 @@ function emptyState() {
     history: [],
     boosts: [],
     easels: [],
-    settings: { sidebarWidth: 250, sidebarHidden: false, archiveAfterHours: 12, searchEngine: 'google', extensions: [] },
+    settings: { sidebarWidth: 250, sidebarHidden: false, archiveAfterHours: 12, searchEngine: 'google', extensions: [], adBlock: 'standard', adBlockPaused: [] },
   };
 }
 

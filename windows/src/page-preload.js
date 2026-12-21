@@ -7,7 +7,7 @@
 // conditional passkeys aren't available, and a conditional request waits until the page
 // cancels it. Passkeys a person asks for (a "Sign in with a passkey" button) work as before.
 
-const { contextBridge } = require('electron');
+const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
 function quietConditionalPasskeys() {
   try {
@@ -72,6 +72,40 @@ function lookLikeFirefox(major) {
     try { delete window.chrome; } catch { /* not configurable */ }
   } catch { /* leave the page as it is */ }
 }
+
+// Ad blocking (adblock.js): scriptlets and styles for this page, asked for in one go because they
+// only work before the page's own scripts. YouTube's ads, for one, are in the page's first script.
+function hideAds() {
+  if (!/^https?:$/.test(location.protocol)) return;
+  const rules = ipcRenderer.sendSync('cra:adblock', location.href);
+  if (!rules) return;
+  if (rules.script) webFrame.executeJavaScript(rules.script).catch(() => {});
+  if (rules.styles) webFrame.insertCSS(rules.styles, { cssOrigin: 'user' });
+  if (rules.watch) watchNames((classes, ids) => {
+    ipcRenderer.invoke('cra:adblock-dom', location.href, classes, ids).then((css) => { if (css) webFrame.insertCSS(css, { cssOrigin: 'user' }); }).catch(() => {});
+  });
+}
+
+// Tells `found` each class and id the page has, once, as they turn up.
+function watchNames(found) {
+  const seen = new Set();
+  let classes = []; let ids = []; let timer = null;
+  const add = (name, list, mark) => { if (name && !seen.has(mark + name)) { seen.add(mark + name); list.push(name); } };
+  const look = (el) => { if (typeof el.id === 'string') add(el.id, ids, '#'); for (const c of el.classList || []) add(c, classes, '.'); };
+  const walk = (el) => { if (el.nodeType !== 1) return; look(el); el.querySelectorAll('[id],[class]').forEach(look); };
+  const tell = () => { timer = null; if (!classes.length && !ids.length) return; const c = classes; const i = ids; classes = []; ids = []; found(c, i); };
+  const later = () => { if (!timer) timer = setTimeout(tell, 100); };
+  const start = () => {
+    walk(document.documentElement); tell();
+    new MutationObserver((changes) => {
+      for (const m of changes) if (m.type === 'attributes') look(m.target); else m.addedNodes.forEach(walk);
+      later();
+    }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'id'] });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true }); else start();
+}
+
+try { hideAds(); } catch { /* not a page that takes preloads */ }
 
 try {
   if ('executeInMainWorld' in contextBridge) {

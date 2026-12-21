@@ -15,6 +15,8 @@ const X = require('./extensions');
 const updater = require('./updater');
 const P = require('./permissions');
 const datafile = require('./datafile');
+const adblock = require('./adblock');
+const { togglePause, isPaused, hostOf: siteOf } = require('./filter-lists');
 const { isInternal, destination, staysInTab, addressIn } = require('./links');
 
 const UI = (f) => path.join(__dirname, '..', 'ui', f);
@@ -311,7 +313,7 @@ class CraWindow {
   mayOpen(wc, url) {
     const to = destination(wc.getURL(), url);
     if (to === 'app') askToOpenApp(this, wc.getURL(), url);
-    return to === 'tab';
+    return to === 'tab' && !adblock.blocksPopup(wc.getURL(), url);
   }
 
   exitHtmlFullscreen() {
@@ -430,6 +432,7 @@ class CraWindow {
         easels: this.isPrivate ? [] : state.easels.map((e) => ({ id: e.id, title: e.title, count: e.items.length, createdAt: e.createdAt })),
         extensions: this.isPrivate ? [] : safeList(this.session),
         update: updater.status(),
+        adblock: { ...adblock.status(), paused: !!wc && isPaused(state.settings.adBlockPaused, wc.getURL()) },
       });
     }, 16);
   }
@@ -491,6 +494,7 @@ class CraWindow {
       { label: 'Print…', click: () => wc.print() },
       ...(this.isPrivate || isInternal(wc.getURL()) ? [] : [{ label: 'Capture to Easel', accelerator: 'Ctrl+Shift+2', click: () => this.captureToEasel(null, wc) },
         { label: 'Boost This Site…', click: () => this.openBoostEditor(wc) }]),
+      ...(adblock.status().level !== 'off' && /^https?:/.test(wc.getURL()) ? [{ label: `Block Ads on ${siteOf(wc.getURL())}`, type: 'checkbox', checked: !isPaused(state.settings.adBlockPaused, wc.getURL()), click: () => this.toggleAdPause(wc) }] : []),
       { label: 'Inspect', click: () => { wc.inspectElement(p.x, p.y); if (!wc.isDevToolsOpened()) wc.openDevTools({ mode: 'detach' }); } });
     Menu.buildFromTemplate(t).popup({ window: this.win });
   }
@@ -695,7 +699,9 @@ class CraWindow {
       case 'importArc': return this.importArc(a[0]);
       case 'loadExtension': return this.loadExtension();
       case 'defaultBrowser': return shell.openExternal('ms-settings:defaultapps');
-      case 'setSetting': this.state.settings[a[0]] = a[1]; this.changed(); return;
+      case 'setSetting': this.state.settings[a[0]] = a[1]; this.changed(); if (a[0] === 'adBlock') adblock.update(); return;
+      case 'toggleAdPause': return this.toggleAdPause(wc);
+      case 'updateBlockLists': return adblock.update(true);
       case 'openArchived': { const e = this.state.archive.splice(a[0], 1)[0]; if (e) this.openUrl(e.url); return; }
       case 'clearArchive': this.state.archive = []; this.changed(); return;
       case 'itemMenu': return this.itemMenu(a[0]);
@@ -797,6 +803,15 @@ class CraWindow {
     this.wire(wc, t.id);
     if (!this.isPrivate) X.addTab(wc, this.win);
     this.showTab(t.id);
+  }
+
+  // A page that breaks without its ads: off on this site until turned on again, then a fresh load.
+  toggleAdPause(wc) {
+    const url = wc && wc.getURL();
+    if (!/^https?:/.test(url || '')) { this.send('toast', { text: 'Open a site to pause ad blocking on it' }); return; }
+    state.settings.adBlockPaused = togglePause(state.settings.adBlockPaused, url);
+    save(); this.sendState(); wc.reload();
+    this.send('toast', { text: `Ad blocking ${isPaused(state.settings.adBlockPaused, url) ? 'paused' : 'on'} for ${siteOf(url)}` });
   }
 
   // ----- Boosts -----
@@ -1052,6 +1067,7 @@ function setupSession(ses, w) {
   sessionsDone.add(ses);
   ses.setUserAgent(app.userAgentFallback);
   google.installOnSession(ses);
+  adblock.attach(ses);
   handleCraScheme(ses);
   // Every page: no Windows Security passkey dialog on page load (see page-preload.js).
   ses.registerPreloadScript({ id: 'cra-page', type: 'frame', filePath: path.join(__dirname, 'page-preload.js') });
@@ -1202,6 +1218,13 @@ const extHooks = {
 app.whenReady().then(async () => {
   load();
   Menu.setApplicationMenu(null);
+  // Not awaited: the window opens at once, and the last build is read back in milliseconds.
+  adblock.start({
+    dir: path.join(app.getPath('userData'), 'Blocklists'),
+    bundledDir: app.isPackaged ? path.join(process.resourcesPath, 'blocklist') : path.join(__dirname, '..', '..', 'resources', 'blocklist'),
+    settings: () => state.settings,
+    changed: () => { for (const w of windows) w.sendState(); },
+  });
   try { await X.setupExtensions(session.fromPartition('persist:cra'), extHooks); } catch (e) { console.error('extensions:', e); }
   const m = ensureMain();
   m.win.once('show', () => tellDataProblem(m.win));

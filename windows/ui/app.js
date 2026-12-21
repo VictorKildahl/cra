@@ -383,6 +383,8 @@ function renderPanel() {
     <div class="setting"><label>Import</label><button class="btn" id="sImport">Import from Arc…</button><p>Reads Arc for Windows' sidebar by itself, or a StorableSidebar.json you pick (from a Mac: ~/Library/Application Support/Arc).</p></div>
     <div class="setting"><label>Archive Today tabs after</label><select id="sArchive">${opt(0, st.archiveAfterHours, 'Never')}${opt(12, st.archiveAfterHours, '12 hours')}${opt(24, st.archiveAfterHours, '24 hours')}${opt(168, st.archiveAfterHours, '7 days')}${opt(720, st.archiveAfterHours, '30 days')}</select></div>
     <div class="setting"><label>Search engine</label><select id="sEngine">${opt('google', st.searchEngine, 'Google')}${opt('duckduckgo', st.searchEngine, 'DuckDuckGo')}${opt('bing', st.searchEngine, 'Bing')}${opt('kagi', st.searchEngine, 'Kagi')}${opt('ecosia', st.searchEngine, 'Ecosia')}</select></div>
+    <div class="setting"><label>Block ads and trackers</label><select id="sAds">${opt('standard', S.adblock.level, 'Standard')}${opt('strict', S.adblock.level, 'Strict')}${opt('off', S.adblock.level, 'Off')}</select><p>${esc(adblockHint(S.adblock))}</p>
+      ${(st.adBlockPaused || []).length ? `<p>Paused on: ${esc(st.adBlockPaused.join(', '))}</p>` : ''}</div>
     <div class="setting"><label>Extensions</label>
       <button class="btn" id="sStore">Open the Chrome Web Store</button>
       <p>Add any extension with its “Add to Chrome” button. Their buttons show at the bottom of the sidebar.</p>
@@ -401,6 +403,7 @@ function renderPanel() {
   $('sDefault').onclick = () => cra.cmd('defaultBrowser');
   $('sPrivate').onclick = () => cra.cmd('privateWindow');
   $('sArchive').onchange = (e) => cra.cmd('setSetting', 'archiveAfterHours', Number(e.target.value));
+  $('sAds').onchange = (e) => cra.cmd('setSetting', 'adBlock', e.target.value);
   $('sEngine').onchange = (e) => cra.cmd('setSetting', 'searchEngine', e.target.value);
 }
 
@@ -432,6 +435,12 @@ function renderBoosts(el) {
   el.querySelectorAll('[data-boost]').forEach((r) => { r.onclick = (ev) => { if (ev.target.closest('[data-del],[data-toggle]')) return; cra.cmd('editBoost', r.dataset.boost); }; });
   el.querySelectorAll('[data-toggle]').forEach((b) => { b.onclick = () => cra.cmd('toggleBoost', b.dataset.toggle); });
   el.querySelectorAll('[data-del]').forEach((b) => { b.onclick = () => cra.cmd('deleteBoost', b.dataset.del); });
+}
+function adblockHint(a) {
+  if (a.level === 'off') return 'Pages show their ads.';
+  if (a.state === 'error') return "Couldn't read the block lists. Cra tries again at the next launch.";
+  const what = a.level === 'strict' ? 'Catches more. Now and then a page needs it paused.' : "Rarely gets in a page's way.";
+  return `${what} ${a.rules ? `${a.rules.toLocaleString('en-US')} rules from ${a.lists} lists.` : 'Getting the lists…'} Right-click a page to pause it there.`;
 }
 function updateLabel(u) {
   if (!u) return 'Check for updates';
