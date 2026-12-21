@@ -13,6 +13,7 @@ const google = require('./google-signin');
 const B = require('./boosts');
 const X = require('./extensions');
 const updater = require('./updater');
+const datafile = require('./datafile');
 
 const UI = (f) => path.join(__dirname, '..', 'ui', f);
 const PRELOAD = path.join(__dirname, 'preload.js');
@@ -49,9 +50,21 @@ const isInternal = (url) => /^cra:/i.test(url || '');
 let dataFile;
 let state;
 let saveTimer = null;
+let dataProblem = null; // what happened to a sidebar.json that couldn't be read, told once the window is up
 function load() {
   dataFile = path.join(app.getPath('userData'), 'sidebar.json');
-  try { state = S.normalize(JSON.parse(fs.readFileSync(dataFile, 'utf8'))); } catch { state = S.emptyState(); }
+  const { raw, problem } = datafile.read(dataFile);
+  dataProblem = problem;
+  state = S.normalize(raw);
+}
+function tellDataProblem(win) {
+  if (!dataProblem) return;
+  const { restored, kept } = dataProblem;
+  dataProblem = null;
+  dialog.showMessageBox(win, {
+    type: 'warning', message: restored ? 'Cra brought back your last good sidebar' : "Cra couldn't read your sidebar",
+    detail: `${restored ? 'sidebar.json was damaged, so Cra opened the copy from the last launch.' : 'sidebar.json was damaged and there was no earlier copy, so Cra starts empty.'}${kept ? `\n\nThe damaged file is kept at ${kept}` : ''}`,
+  });
 }
 function save() {
   clearTimeout(saveTimer);
@@ -61,9 +74,7 @@ function saveNow() {
   clearTimeout(saveTimer);
   try {
     fs.mkdirSync(path.dirname(dataFile), { recursive: true });
-    const tmp = dataFile + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(state));
-    fs.renameSync(tmp, dataFile);
+    datafile.write(dataFile, state);
   } catch (e) { console.error('save failed', e); }
 }
 
@@ -74,6 +85,15 @@ let mainWindow = null;
 let privateCount = 0;
 
 function hostOf(u) { try { return new URL(u).host; } catch { return u; } }
+// Written into Chromium's own (blank) error page, which keeps the address: loading a page of ours
+// instead put its data: URL in the sidebar, and the tab's address was lost for good.
+function showLoadError(wc, code, desc, url) {
+  const html = `<body style="font:15px system-ui;background:#f6f6f7;color:#333;display:grid;place-items:center;height:100vh;margin:0">
+    <div style="max-width:460px"><h2 style="margin:0 0 8px">Can't open this page</h2><p>${escapeHtml(hostOf(url))}: ${escapeHtml(desc)} (${code})</p><p>Ctrl+R tries again.</p></div></body>`;
+  wc.executeJavaScript(`document.documentElement.innerHTML = ${JSON.stringify(html)}; document.title = ${JSON.stringify(hostOf(url))};`).catch(() => {});
+}
+const onLoadError = (wc) => wc.on('did-fail-load', (_e, code, desc, url, isMainFrame) => { if (isMainFrame && code !== -3) showLoadError(wc, code, desc, url); });
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 class CraWindow {
   constructor({ isPrivate = false } = {}) {
@@ -256,9 +276,9 @@ class CraWindow {
     wc.on('media-paused', () => { live().audible = false; this.sendState(); });
     wc.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {
       if (!isMainFrame || code === -3) return; // -3: aborted, as when a download starts
-      const html = `<html><body style="font:15px system-ui;background:#f6f6f7;color:#333;display:grid;place-items:center;height:100vh;margin:0">
-        <div style="max-width:460px"><h2 style="margin:0 0 8px">Can't open this page</h2><p>${hostOf(url).replace(/</g, '&lt;')} : ${String(desc).replace(/</g, '&lt;')} (${code})</p></div></body></html>`;
-      wc.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html), { baseURLForDataURL: url }).catch(() => {});
+      const t = tab();
+      if (t) { t.url = url; this.changed(); }
+      showLoadError(wc, code, desc, url);
     });
     wc.setWindowOpenHandler(({ url, disposition, features }) => {
       // Popups a page sizes (sign-in windows) open as real windows.
@@ -728,6 +748,7 @@ class CraWindow {
     wc.on('before-input-event', (e, input) => this.onKey(e, input, 'peek'));
     chrome.webContents.on('before-input-event', (e, input) => this.onKey(e, input, 'peek'));
     wc.setWindowOpenHandler(({ url: u }) => { this.openUrl(u); return { action: 'deny' }; });
+    onLoadError(wc);
     wc.on('context-menu', (_e, p) => this.pageMenu(wc, p));
     wc.on('dom-ready', () => { this.applyBoosts(wc); runBoostScripts(wc); });
     wc.loadURL(url).catch(() => {});
@@ -1073,6 +1094,7 @@ function openLittle(url) {
   const tell = () => { if (!lw.isDestroyed()) lw.webContents.send('cra:little', { url: wc.getURL(), title: wc.getTitle() }); };
   wc.on('did-navigate', tell); wc.on('page-title-updated', tell); wc.on('did-navigate-in-page', tell);
   wc.setWindowOpenHandler(({ url: u }) => { (mainWindow || ensureMain()).openUrl(u); return { action: 'deny' }; });
+  onLoadError(wc);
   const toMain = () => {
     const m = mainWindow || ensureMain();
     m.openUrl(wc.getURL() || url);
@@ -1168,6 +1190,7 @@ app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
   try { await X.setupExtensions(session.fromPartition('persist:cra'), extHooks); } catch (e) { console.error('extensions:', e); }
   const m = ensureMain();
+  m.win.once('show', () => tellDataProblem(m.win));
   updater.startUpdater((st) => {
     for (const w of windows) w.sendState();
     if (st.state === 'ready' && mainWindow) mainWindow.send('toast', { text: `Cra ${st.version} is ready`, action: 'installUpdate', actionLabel: 'Restart' });
