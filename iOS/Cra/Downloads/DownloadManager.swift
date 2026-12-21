@@ -178,11 +178,11 @@ struct DownloadsView: View {
                 .onDelete { offsets in model.remove(Set(offsets.map { model.items[$0].id })) }
             }
             .overlay {
-                if model.items.isEmpty { Text("No Downloads").foregroundStyle(.secondary) }
+                if model.items.isEmpty { Text(L10n.tr("No Downloads")).foregroundStyle(.secondary) }
             }
-            .navigationTitle("Downloads")
+            .navigationTitle(L10n.tr("Downloads"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { model.done() }.fontWeight(.semibold) } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.tr("Done")) { model.done() }.fontWeight(.semibold) } }
         }
     }
 }

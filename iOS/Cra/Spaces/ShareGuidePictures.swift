@@ -1,4 +1,5 @@
 import SwiftUI
+import CraCore
 
 /// The how-to sheet's pictures. Arc Search shows shrunken screenshots of iOS 17's share sheet; Cra
 /// draws the same screens with its own name. Each is laid out in the screenshot's own 411 × 606
@@ -98,7 +99,7 @@ struct ShareSheetPicture: View {
             Text("crabrowser.app").font(.system(size: 14)).foregroundStyle(Picture.secondary)
                 .offset(x: 96, y: 222)
             HStack(spacing: 4) {
-                Text("Options").font(.system(size: 16))
+                Text(L10n.tr("Options")).font(.system(size: 16))
                 Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Picture.secondary)
             }
             .foregroundStyle(Picture.label)
@@ -114,10 +115,10 @@ struct ShareSheetPicture: View {
             apps
             Picture.arrow(from: CGPoint(x: 62, y: 360), to: CGPoint(x: 300, y: 360))
             // Actions.
-            row("Copy", symbol: "doc.on.doc", top: 444, corners: (true, true))
-            row("Add to Reading List", symbol: "eyeglasses", top: 509, corners: (true, false))
+            row(L10n.tr("Copy"), symbol: "doc.on.doc", top: 444, corners: (true, true))
+            row(L10n.tr("Add to Reading List"), symbol: "eyeglasses", top: 509, corners: (true, false))
             Rectangle().fill(Color(white: 0.85)).frame(width: 377 - 21, height: 1).offset(x: 37, y: 563)
-            row("Add Bookmark", symbol: "book", top: 564, corners: (false, false))
+            row(L10n.tr("Add Bookmark"), symbol: "book", top: 564, corners: (false, false))
         }
     }
 
@@ -210,14 +211,14 @@ struct AppsListPicture: View {
                 .fill(Color(white: 0.85)).frame(width: 374, height: 40).offset(x: 18, y: 52)
             UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .continuous)
                 .fill(Picture.groupedBackground).frame(width: 411, height: 606 - 62).offset(y: 62)
-            Text("Apps").font(.system(size: 19, weight: .semibold)).foregroundStyle(Picture.label)
+            Text(L10n.tr("Apps")).font(.system(size: 19, weight: .semibold)).foregroundStyle(Picture.label)
                 .frame(width: 411).offset(y: 79)
-            Text("Done").font(.system(size: 19, weight: .semibold)).foregroundStyle(Picture.systemBlue)
+            Text(L10n.tr("Done")).font(.system(size: 19, weight: .semibold)).foregroundStyle(Picture.systemBlue)
                 .offset(x: 340, y: 79)
             Rectangle().fill(Color(white: 0.85)).frame(width: 411, height: 1).offset(y: 118)
-            Text("Favorites").font(.system(size: 21, weight: .bold)).foregroundStyle(Picture.label).offset(x: 29, y: 145)
+            Text(L10n.tr("Favorites")).font(.system(size: 21, weight: .bold)).foregroundStyle(Picture.label).offset(x: 29, y: 145)
             group(top: 178, rows: [("Messages", .favorite)])
-            Text("Suggestions").font(.system(size: 21, weight: .bold)).foregroundStyle(Picture.label).offset(x: 29, y: 275)
+            Text(L10n.tr("Suggestions")).font(.system(size: 21, weight: .bold)).foregroundStyle(Picture.label).offset(x: 29, y: 275)
             group(top: 308, rows: [("News", .suggestion(toggle: false)), ("Reminders", .suggestion(toggle: true)), ("Cra", .suggestion(toggle: true))])
             Picture.arrow(from: CGPoint(x: 56, y: 640), to: CGPoint(x: 56, y: 500))
         }

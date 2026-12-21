@@ -117,7 +117,7 @@ struct ShareGuideView: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.trailing, 440 - 400.5 - 22)
                 .offset(y: 119 - 72 - 22)
-                .accessibilityLabel("Close")
+                .accessibilityLabel(L10n.tr("Close"))
                 .accessibilityIdentifier("share-guide-close")
             }
             .frame(height: Self.header, alignment: .topLeading)
