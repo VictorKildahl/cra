@@ -1105,18 +1105,58 @@ extension AppDelegate {
 
 /// cra://debug?windowPicture= (#1919): a window as the window server shows it, written as a PNG.
 @MainActor
-private enum WindowPicture {
+enum WindowPicture {
     private typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+
+    /// The window as the window server shows it now, animations where they are.
+    static func image(_ window: NSWindow?) -> CGImage? {
+        // The Swift name is marked unavailable; the window server still serves a process its own windows.
+        guard let window, let cg = dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", RTLD_NOW),
+              let fn = dlsym(cg, "CGWindowListCreateImage") else { return nil }
+        // Just this window (kCGWindowListOptionIncludingWindow), at its best resolution without its shadow.
+        return unsafeBitCast(fn, to: Capture.self)(.null, 8, UInt32(window.windowNumber), 1 | 8)?.takeRetainedValue()
+    }
 
     /// "<width>x<height>" in pixels, or "failed".
     static func write(_ window: NSWindow?, to path: String) -> String {
-        // The Swift name is marked unavailable; the window server still serves a process its own windows.
-        guard let window, let cg = dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", RTLD_NOW),
-              let fn = dlsym(cg, "CGWindowListCreateImage"),
-              // Just this window (kCGWindowListOptionIncludingWindow), at its best resolution without its shadow.
-              let image = unsafeBitCast(fn, to: Capture.self)(.null, 8, UInt32(window.windowNumber), 1 | 8)?.takeRetainedValue(),
+        guard let image = image(window),
               let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]),
               (try? png.write(to: URL(fileURLWithPath: path))) != nil else { return "failed" }
         return "\(image.width)x\(image.height)"
+    }
+
+    /// How much text shows in each rect (window points from its top left) of `image`: the spread between the rect's
+    /// ground (its median luminance) and its strongest ink (the 3rd or 97th percentile, whichever is further), 0 to 1.
+    /// An empty rect, or ground alone, reads about 0 (#1818).
+    static func ink(in rects: [CGRect], of image: CGImage, window: NSWindow) -> [Double] {
+        let scale = CGFloat(image.width) / max(window.frame.width, 1)
+        // The bytes as drawn, in a known layout (RGBA, 8 bits each): colorAt per pixel held the main thread for 70 ms.
+        let w = image.width, h = image.height
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        let drawn = bytes.withUnsafeMutableBytes { buffer in
+            CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                .map { $0.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h)); return true } ?? false
+        }
+        guard drawn else { return rects.map { _ in 0 } }
+        return rects.map { r in
+            let px = CGRect(x: r.minX * scale, y: r.minY * scale, width: r.width * scale, height: r.height * scale).integral
+                .intersection(CGRect(x: 0, y: 0, width: w, height: h))
+            guard !px.isNull, px.width >= 1, px.height >= 1 else { return 0 }
+            var lum: [Double] = []
+            lum.reserveCapacity(Int(px.width * px.height))
+            // Rows from the top, as the rects are.
+            for y in Int(px.minY)..<Int(px.maxY) {
+                for x in Int(px.minX)..<Int(px.maxX) {
+                    let i = (y * w + x) * 4
+                    lum.append((0.2126 * Double(bytes[i]) + 0.7152 * Double(bytes[i + 1]) + 0.0722 * Double(bytes[i + 2])) / 255)
+                }
+            }
+            guard !lum.isEmpty else { return 0 }
+            lum.sort()
+            let at = { (q: Double) in lum[min(lum.count - 1, Int(q * Double(lum.count)))] }
+            let ground = at(0.5)
+            return max(at(0.97) - ground, ground - at(0.03))
+        }
     }
 }
