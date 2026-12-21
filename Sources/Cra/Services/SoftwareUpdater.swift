@@ -215,6 +215,7 @@ extension SoftwareUpdater {
         watchInstalledBundle(clock: app.composition.clock)
         let d = UserDefaults.standard
         launchedByAutoUpdate = d.bool(forKey: Keys.autoRelaunch)
+            || ProcessInfo.processInfo.environment["CRA_TEST_AUTO_UPDATE_LAUNCH"] == "1"
         d.removeObject(forKey: Keys.autoRelaunch)
         if let build = d.string(forKey: Keys.pendingBuild) {
             d.removeObject(forKey: Keys.pendingBuild)

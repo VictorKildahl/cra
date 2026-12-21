@@ -9,9 +9,17 @@ final class FloatingSidebarGround: NSView {
     /// shape as a swipe settled (strips around a page card to one), the window server re-resolved the group and the ground
     /// drew AppKit's flat grey meanwhile, for seconds on a busy Mac (3E3B3A to 636261). Without it the ground keeps its blur.
     /// The window's own capture keeps the substitute colour, which it needs while it isn't live (#83).
+    ///
+    /// Drawn in the browser window (#1927), what is behind the window is the desktop, and the sidebar took the wallpaper's
+    /// colour, not the page's (#2276): there it captures what the window draws under the sidebar, as the command bar's
+    /// material does (OverlayGround, #2286). In a panel of its own the browser window is behind it, page and all.
     private let capture: CALayer? = {
         let c = ShellView.makeBehindWindowCapture()
         c?.setValue(false, forKey: "allowsSubstituteColor")
+        if OverlayGround.material(drawnInWindow: FloatingSidebarController.inWindow) == .withinWindow {
+            c?.setValue(false, forKey: "windowServerAware")
+            c?.setValue(nil, forKey: "groupName")
+        }
         return c
     }()
     private let dim = CALayer()
@@ -20,6 +28,12 @@ final class FloatingSidebarGround: NSView {
     var substitutesWhileResolving: Bool? {
         capture.map { ($0.value(forKey: "allowsSubstituteColor") as? Bool) ?? false }
     }
+    /// What its capture blurs, for the readout (#2276): "behind" its window, "within" it, or "none" without a capture.
+    var captureReadout: String {
+        capture.map { ($0.value(forKey: "windowServerAware") as? Bool) == true ? OverlayGround.behindWindow.rawValue : OverlayGround.withinWindow.rawValue } ?? "none"
+    }
+    /// cra://debug?floatingSidebarCapture: what its capture blurs and whether it is drawn now.
+    var captureLine: String { "capture=\(captureReadout) drawn=\(drawn == nil ? 0 : 1)" }
     /// What it draws now, for cra.log and the readout.
     private(set) var drawn: SidebarBackdrop?
 

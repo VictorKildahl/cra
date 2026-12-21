@@ -427,6 +427,19 @@ enum SidebarMenus {
                             ui.renamingID = store.createFolder(with: ids).id
                         }
                     }
+                    if store.tabsForNewHeader(ids) != nil {
+                        add(menu, "New Header with \(ids.count) Items") {
+                            guard let window = list.window ?? AppDialog.parentWindow else { return }
+                            let dialog = AppDialog(title: "New Tab Header", actions: [DialogAction("Create"), .cancel],
+                                                   input: "", placeholder: "Header name", requiresInput: true)
+                            dialog.present(over: window) { response in
+                                guard response == .alertFirstButtonReturn else { return }
+                                if store.createTabHeader(named: dialog.input ?? "", with: ids) != nil {
+                                    ui.clearPicks()
+                                }
+                            }
+                        }
+                    }
                 case "archive":
                     // Arc archives every pick, pinned ones too, without asking; a Today tab goes as ⌘W does, and on cards
                     // takes a group whose last tab it is, as ⌘W over the picks does. With folders picked it is Delete: each
