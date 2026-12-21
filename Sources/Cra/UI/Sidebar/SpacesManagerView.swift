@@ -294,7 +294,7 @@ private final class SpaceManagerCard: NSView, NSTextFieldDelegate {
         f.drawsBackground = false
         f.focusRingType = .none
         f.font = title.font
-        f.textColor = colors.textPrimary.withAlphaComponent(1)
+        f.textColor = title.textColor
         f.delegate = self
         f.cell?.isScrollable = true
         f.frame = title.frame
