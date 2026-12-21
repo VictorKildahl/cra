@@ -13,6 +13,25 @@ final class MainWindowController: NSWindowController {
     var toasts: [String] = []
     func showToast(_ text: String) { toasts.append(text) }
 
+    /// What the capture menu's Copy, Save… and Send via iMessage… ran (#2154): the action, and for Save… and Messages
+    /// the call that gives the keys back, which the test makes when it likes.
+    var captureActions: [CaptureOverlay.Action] = []
+    var copiedCaptures: [Data] = []
+    var awayDone: (() -> Void)?
+    var sheetWindow: NSWindow?
+    /// The checks before #2154 read Copy's PNG from onCaptureFinished, when Copy still ended the capture; it hears it here.
+    func copyCaptureImage(_ png: Data) {
+        captureActions.append(.copy)
+        copiedCaptures.append(png)
+        onCaptureFinished?(.copy, png)
+    }
+    func saveCapture(_ png: Data, over window: NSWindow? = nil, done: @escaping () -> Void = {}) {
+        captureActions.append(.save); sheetWindow = window; awayDone = done
+    }
+    func sendCaptureViaMessages(_ png: Data, in peek: LittleWindowController? = nil, from window: NSWindow? = nil, done: @escaping () -> Void = {}) {
+        captureActions.append(.message); sheetWindow = window; awayDone = done
+    }
+
     func captureFinished(_ action: CaptureOverlay.Action?, _ png: Data?, in peek: LittleWindowController? = nil,
                          from: (browser: CraBrowser, rect: CGRect, page: CGSize)? = nil) {
         captureOverlay = nil

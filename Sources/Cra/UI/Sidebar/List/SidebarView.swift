@@ -171,6 +171,8 @@ final class SidebarView: NSView {
     }
     /// cra://debug?libraryRestore=<text>: see LibraryListView.debugRestore.
     func debugLibraryRestore(_ text: String) -> String { libraryHost?.debugRestore(text) ?? "no library" }
+    /// cra://debug?libraryFilter=<chip>: see LibraryListView.debugFilterChip.
+    func debugLibraryFilter(_ chip: String) -> String { libraryHost?.debugFilterChip(chip) ?? "no library" }
     /// cra://debug?libraryRail=<page>: see LibraryRailView.debug.
     func debugLibraryRail(page: LibraryPage, hover: Bool?, press: Bool?, done: @escaping (String) -> Void) {
         guard let libraryHost else { return done("no library") }

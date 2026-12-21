@@ -25,6 +25,8 @@ public enum MCPProtocol {
     public static let stringLimit = 100_000
     /// Maximum UTF-8 bytes accepted for `site_notes` text (matches `MCPSiteNotes.limit`).
     public static let siteNotesLimit = 8192
+    /// Maximum UTF-8 bytes accepted for `page_network` `urlFilter` (matches `MCPNetworkLog.maxURLFilterBytes`).
+    public static let networkURLFilterLimit = 512
     /// A tabId that names no tab agents may use: a closed tab and one in a profile closed to agents read the same
     /// (Discussion #1183), so the words don't tell them apart.
     public static let unknownTab = "No tab with that tabId is open to agents. tabs_list shows the ones they can use."
@@ -109,7 +111,7 @@ public enum MCPProtocol {
         tool("page_select", "Select option by value or label (native <select> or custom dropdown). Exactly one ref or selector.", target.merging(["value": "string", "label": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId"]),
         tool("page_dialog", "Answer open JS dialog (alert/confirm/prompt/Leave site?); promptText fills prompts. Blocks all other page tools until answered.", ["tabId": "string", "action": "string", "promptText": "string"], ["tabId", "action"]),
         tool("page_batch", "Run 1-50 {tool, arguments} steps on this tab in order (tabId filled in; other tab refused); stops on first failure or partial outcome. compact=true returns final result only.", ["tabId": "string", "steps": "array", "compact": "boolean"], ["tabId", "steps"]),
-        tool("page_network", "Read tab network requests (untrusted; credentials/tokens redacted; default omits headers/bodies). First call starts capture (or captureNetwork=true on tab_open/page_navigate). writesOnly=true keeps POST/PUT/PATCH/DELETE; clear=true empties log after reading. id is mutually exclusive with writesOnly, failedOnly, clear, resourceTypes; body=true requires id and JS setting.", ["tabId": "string", "writesOnly": "boolean", "failedOnly": "boolean", "resourceTypes": "array", "clear": "boolean", "id": "integer", "body": "boolean"], ["tabId"]),
+        tool("page_network", "Read tab network requests (untrusted; credentials/tokens redacted; default omits headers/bodies). First call starts capture (or captureNetwork=true on tab_open/page_navigate). writesOnly=true keeps POST/PUT/PATCH/DELETE; clear=true empties log after reading. id is mutually exclusive with writesOnly, failedOnly, clear, resourceTypes, urlFilter; body=true requires id and JS setting.", ["tabId": "string", "writesOnly": "boolean", "failedOnly": "boolean", "resourceTypes": "array", "urlFilter": "string", "clear": "boolean", "id": "integer", "body": "boolean"], ["tabId"]),
         tool("site_notes", "Per-site plain-text notes (shown first in page_snapshot; max 8 KB/site; Cra never reads them). Provide site host or tabId.", ["action": "string", "site": "string", "tabId": "string", "text": "string"], ["action"]),
         tool("history_search", "Search browsing history, newest first (all query words in title/URL). days default 7 (1-90), limit default 50 (1-200). Requires Settings ▸ AI ▸ Agents ▸ Let agents read your history.", ["query": "string", "days": "integer", "limit": "integer"], []),
         tool("tab_move", "Move a tab in sidebar (space, section, folder in pinned, or after tabId). Pinned tabs move too.", ["tabId": "string", "space": "string", "section": "string", "folder": "string", "after": "string"], ["tabId"]),
@@ -201,6 +203,8 @@ public enum MCPProtocol {
             fields["resourceTypes"]?["minItems"] = 1
             fields["resourceTypes"]?["maxItems"] = 20
             fields["resourceTypes"]?["description"] = "CDP ResourceType filter (case-insensitive)."
+            fields["urlFilter"]?["maxLength"] = networkURLFilterLimit
+            fields["urlFilter"]?["description"] = "Case-insensitive URL substring."
             fields["id"]?["minimum"] = 1
             fields["id"]?["maximum"] = 1_000_000_000
             fields["id"]?["description"] = "Request id for redacted headers, redirects, timing and initiator."
@@ -423,8 +427,16 @@ public enum MCPProtocol {
         }
         if name == "page_network" {
             if arguments["id"] != nil,
-               arguments["writesOnly"] != nil || arguments["failedOnly"] != nil || arguments["clear"] != nil || arguments["resourceTypes"] != nil {
-                return "id doesn't go with writesOnly, failedOnly, clear or resourceTypes."
+               arguments["writesOnly"] != nil || arguments["failedOnly"] != nil || arguments["clear"] != nil || arguments["resourceTypes"] != nil || arguments["urlFilter"] != nil {
+                return "id doesn't go with writesOnly, failedOnly, clear, resourceTypes or urlFilter."
+            }
+            if let urlFilter = arguments["urlFilter"] as? String {
+                if urlFilter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    return "urlFilter must not be empty."
+                }
+                if urlFilter.utf8.count > networkURLFilterLimit {
+                    return "urlFilter must be at most \(networkURLFilterLimit) bytes."
+                }
             }
             if arguments["id"] == nil, arguments["body"] != nil {
                 return "body needs id."

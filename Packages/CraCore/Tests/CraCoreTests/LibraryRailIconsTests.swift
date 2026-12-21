@@ -101,30 +101,21 @@ import Testing
         #expect(T.pressedInset == 2 && T.pressResponse == 0.18 && T.pressDamping == 0.8)
     }
 
-    /// Arc's `HomePageView`: a slot of up to 100 pt for each page, shared out when the window is short;
-    /// the tile as tall as its slot, 80 pt at most; and no label in a slot of 64 pt or less.
+    /// Arc 1.177, six pages at 2×. The gap survives even when the labels are gone.
     @Test func aShortRailShrinksItsTilesThenDropsTheirLabels() {
         typealias T = LibraryRailTile
-        // Room for all six at 100 pt: centred above the back arrow, 100 pt apart.
-        let tall = T.column(count: 6, height: 1000, topInset: 44, bottomInset: 40)
-        #expect(tall == T.Column(top: (960 - 580) / 2, slot: 100, tileHeight: 80, showsLabel: true))
-        // Just enough: from the top inset.
-        #expect(T.column(count: 6, height: 44 + 40 + 600, topInset: 44, bottomInset: 40) == T.Column(top: 44, slot: 100, tileHeight: 80, showsLabel: true))
-        // Slots of 90: tiles still 80 with their labels, closer together.
-        let closer = T.column(count: 6, height: 84 + 540, topInset: 44, bottomInset: 40)
-        #expect(closer == T.Column(top: 44, slot: 90, tileHeight: 80, showsLabel: true))
-        // Slots of 70: the tiles touch, 70 tall, labels still on.
-        let touching = T.column(count: 6, height: 84 + 420, topInset: 44, bottomInset: 40)
-        #expect(touching == T.Column(top: 44, slot: 70, tileHeight: 70, showsLabel: true))
-        // 64 or less: the label goes.
-        #expect(T.column(count: 6, height: 84 + 6 * 64.5, topInset: 44, bottomInset: 40).showsLabel)
-        let small = T.column(count: 6, height: 84 + 6 * 64, topInset: 44, bottomInset: 40)
-        #expect(small == T.Column(top: 44, slot: 64, tileHeight: 64, showsLabel: false))
+        #expect(T.column(count: 6, height: 760) == T.Column(top: 85, slot: 100, tileHeight: 80, showsLabel: true))
+        #expect(T.column(count: 6, height: 620) == T.Column(top: 57, slot: 86, tileHeight: 80, showsLabel: true))
+        #expect(T.column(count: 6, height: 560) == T.Column(top: 57, slot: 76, tileHeight: 74, showsLabel: true))
+        #expect(T.column(count: 6, height: 507).showsLabel)
+        #expect(T.column(count: 6, height: 506) == T.Column(top: 57, slot: 67, tileHeight: 65, showsLabel: false))
+        #expect(T.column(count: 6, height: 440) == T.Column(top: 57, slot: 56, tileHeight: 54, showsLabel: false))
+        #expect(T.column(count: 4, height: 440).showsLabel)
         // The icon is then centred in its tile, and it never gets less than its own height and a little air.
         #expect(T.iconTop(tileHeight: 64, showsLabel: false) + T.iconBox / 2 == 32)
         #expect(T.iconTop(tileHeight: 70, showsLabel: true) + T.iconBox / 2 == 26.5)
         #expect(T.labelTop(tileHeight: 70) == 44.5)
-        #expect(T.column(count: 6, height: 100, topInset: 44, bottomInset: 40).slot == 32)
+        #expect(T.column(count: 6, height: 100).tileHeight == 32)
         #expect(T.tooltipDelay == 0.45)
     }
 

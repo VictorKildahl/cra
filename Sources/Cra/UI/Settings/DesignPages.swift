@@ -159,6 +159,10 @@ struct DesignSidebarPage: View {
                                        }
                                    })
                 SettingsCardDivider()
+                SettingsSwitchRow("Tab colors",
+                                  detail: "Right-click a tab ▸ Tab Color tints its row.",
+                                  isOn: $store.settings.tabColors) { SettingsArt.tabColors(store.settings.tabColors) }
+                SettingsCardDivider()
                 // Not in Arc: the open tab lit with a hairline and a glow (SelectedTabLook).
                 SettingsFeatureRow("Selected tab glow",
                                    detail: "A bright edge and soft glow on the open tab.",
@@ -398,7 +402,7 @@ struct DesignCommandBarPage: View {
             // without a picture, so a card of its own: among the pictures it read as one missing (settings-layout).
             SettingsFeatureCard {
                 SettingsPlainRow("Quick Actions",
-                                 detail: "Short words that open an address from the command bar.",
+                                 detail: "Aliases that open URLs or run JavaScript from the command bar.",
                                  trailing: { Button("Edit…") { showsQuickActions = true } })
             }
             .padding(.top, 20)

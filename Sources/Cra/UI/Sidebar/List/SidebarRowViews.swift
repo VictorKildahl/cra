@@ -2012,6 +2012,7 @@ struct TabRowModel: Equatable {
     var pinned: Bool
     var title: String
     var customTitle: Bool
+    var tabColor: GroupColor?
     var renameText: String
     var subtitle: String?
     var icon: NSImage?
@@ -2316,6 +2317,15 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
 
     override func baseFill() -> NSColor {
         guard let m = model else { return .clear }
+        if let color = m.tabColor {
+            let tint = NSColor(displayP3: color.swatch(dark: colors.isDark))
+            if m.highlighted {
+                return colors.selectedFill.blended(withFraction: 0.3, of: tint) ?? colors.selectedFill
+            }
+            // A picked tab (⌘/⇧-click) shows the pick, as an uncoloured one does, so the picks stay readable.
+            if m.picked { return colors.pickedFill }
+            return tint.withAlphaComponent(isHovered && !canReset ? 0.32 : 0.2)
+        }
         if m.highlighted { return colors.selectedFill }
         if m.picked { return colors.pickedFill }
         // A tab that can go back fills only the hovered region (regionLayer), as Arc does.

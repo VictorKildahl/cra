@@ -95,6 +95,7 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
         var backgroundTabsBelowCurrent = true
         /// Settings ▸ Links ▸ "Keep links in pinned folders", off by default.
         var linksStayInPinnedFolders = false
+        var reuseExistingTabs = false
         /// Settings ▸ Tabs ▸ "New tabs at the top", on by default.
         var newTabsAtTop = true
         /// Settings ▸ Tabs ▸ "Always keep these sites active" (#458), by host; AppSettings matches subdomains.
@@ -150,6 +151,16 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
     var itemContainers: [UUID: TabContainer] = [:]
     func container(ofItem id: UUID) -> TabContainer? { itemContainers[id] }
     var itemSpaces: [UUID: UUID] = [:]
+    func reusableTab(for url: String, in spaceID: UUID, referrer: UUID? = nil, fresh: Bool = false,
+                     window: UUID? = nil) -> UUID? {
+        guard settings.reuseExistingTabs, !isStandalone(window: window), !isStandalone(space: spaceID) else { return nil }
+        let profile = referrer.flatMap { profilePath(item: $0) } ?? profilePath(space: spaceID)
+        let candidates = items.values.filter { itemSpaces[$0.id] == spaceID }.compactMap { item -> TabReuse.Candidate? in
+            guard let tab = item.tab else { return nil }
+            return TabReuse.Candidate(id: item.id, url: tab.url, profile: profilePath(item: item.id))
+        }
+        return TabReuse.match(url, profile: profile, candidates: candidates)
+    }
     /// Favorites every space shares (#154): as SidebarStore's, one is in the window's space.
     var sharedFavoriteItems: Set<UUID> = []
     func spaceID(ofItem id: UUID) -> UUID? { sharedFavoriteItems.contains(id) ? focusedSpace : itemSpaces[id] }

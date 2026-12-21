@@ -3005,6 +3005,24 @@ final class PageBasicsTests: BrowserTestCase {
         keep("wallet-pass-unsigned")
     }
 
+    // promise: #2282
+    /// A link to a bundle of Wallet passes (application/vnd.apple.pkpasses, a zip with one pass per passenger), as an
+    /// airline's "Add all to Apple Wallet" serves: both passes come out of it into one Add Passes sheet, as in Safari.
+    /// Cra only previewed the bundle. Wallet takes only passes Apple's chain signed, so `-CraFakeWallet` stands an alert
+    /// in for the sheet that says how many passes it got; a real bundle going to Wallet is on the release checklist.
+    func testABundleOfWalletPassesFromThePageGoesToOneAddPassesSheet() {
+        let page = "data:text/html,<meta name=viewport content=width=device-width><title>Trip</title><h1>Trip</h1>"
+            + "<a href=data:application/vnd.apple.pkpasses;base64,UEsDBBQAAAAAAAAAIQBci3k9JAAAACQAAAARAAAAcGFzc2VuZ2VyMS5wa3Bhc3NQQVNTIE9ORSBQQVNTIE9ORSBQQVNTIE9ORSBQQVNTIE9ORSBQSwMEFAAAAAgAAAAhACfYINEQAAAAaAEAABYAAABsZWdzL3Bhc3NlbmdlcjIucGtwYXNzC3AMDlYICfdXCBhl0JIBAFBLAwQUAAAAAAAAACEA3o9Jzw0AAAANAAAAHAAAAF9fTUFDT1NYLy5fcGFzc2VuZ2VyMS5wa3Bhc3NyZXNvdXJjZSBmb3JrUEsDBBQAAAAAAAAAIQD1TISlCgAAAAoAAAAKAAAAcmVhZG1lLnR4dG5vdCBhIHBhc3NQSwECFAMUAAAAAAAAACEAXIt5PSQAAAAkAAAAEQAAAAAAAAAAAAAAgAEAAAAAcGFzc2VuZ2VyMS5wa3Bhc3NQSwECFAMUAAAACAAAACEAJ9gg0RAAAABoAQAAFgAAAAAAAAAAAAAAgAFTAAAAbGVncy9wYXNzZW5nZXIyLnBrcGFzc1BLAQIUAxQAAAAAAAAAIQDej0nPDQAAAA0AAAAcAAAAAAAAAAAAAACAAZcAAABfX01BQ09TWC8uX3Bhc3NlbmdlcjEucGtwYXNzUEsBAhQDFAAAAAAAAAAhAPVMhKUKAAAACgAAAAoAAAAAAAAAAAAAAIAB3gAAAHJlYWRtZS50eHRQSwUGAAAAAAQABAAFAQAAEAEAAAAA download=trip style=font-size:40px>Add all to Wallet</a>"
+        launch(["-CraOpenURL", page, "-CraSearch", "NO", "-CraFakeWallet", "YES"])
+        waitForPage("Trip")
+        app.webViews.links["Add all to Wallet"].tap()
+        XCTAssertTrue(app.alerts["Add 2 Passes"].waitForExistence(timeout: 10),
+                      "the bundle's two passes, one stored and one deflated, go to one sheet, not a preview")
+        XCTAssertFalse(app.buttons["download-toast"].exists, "offered to Wallet, not only announced")
+        keep("wallet-passes-sheet")
+        app.alerts["Add 2 Passes"].buttons["Cancel"].tap()
+    }
+
     /// A download link saves the file, says so above the bar, and lists it under Settings ▸ Downloads;
     /// downloading it again keeps both, the second one numbered.
     func testADownloadIsSavedAnnouncedAndListed() {
@@ -3027,7 +3045,11 @@ final class PageBasicsTests: BrowserTestCase {
         let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'download-row-hello'"))
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5))
         XCTAssertEqual(rows.count, 2)
-        XCTAssertTrue(app.buttons["download-row-hello 2.txt"].exists, "the second copy is numbered, not written over the first")
+        // The simulator's Downloads folder outlives a run, so a run before may have left hello.txt and numbered copies:
+        // the number is whatever is free, not always 2.
+        let names = rows.allElementsBoundByIndex.map(\.identifier)
+        XCTAssertEqual(Set(names).count, 2, "the second copy is numbered, not written over the first: \(names)")
+        XCTAssertTrue(names.contains { $0.range(of: #"^download-row-hello [0-9]+\.txt$"#, options: .regularExpression) != nil }, "\(names)")
         keep("downloads")
     }
 

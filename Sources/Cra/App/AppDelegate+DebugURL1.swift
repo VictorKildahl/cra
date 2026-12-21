@@ -347,6 +347,14 @@ extension AppDelegate {
             return true
         }
         if let command = dict["toolbar"] { CraLog.note(main.shell.debugToolbar(command)); return true }
+        // windowCorners=<tl>,<tr>,<bl>,<br>|off (#2275): macOS 27's corners one by one for a window by a rounded screen
+        // corner, stood in on any macOS; off gives the window its own back.
+        if let v = dict["windowCorners"] {
+            let n = v.split(separator: ",").compactMap { Double($0) }.map { min(max($0, 0), 100) }
+            main.shell.debugWindowCorners = n.count == 4 ? WindowCorners(topLeft: n[0], topRight: n[1], bottomLeft: n[2], bottomRight: n[3]) : nil
+            CraLog.note("window corners: \(n.count == 4 ? v : "own")")
+            return true
+        }
         // toolbarColor=<label>: the colour the first pane's bar is painted in (#629).
         if let label = dict["toolbarColor"] { CraLog.note(main.shell.toolbarColorReadout(label)); return true }
         if let label = dict["toolbarHover"] { CraLog.note(main.shell.toolbarHoverReadout(label)); return true }
@@ -1129,6 +1137,8 @@ extension AppDelegate {
         // folderCardsOn=1|0: Settings ▸ Tabs ▸ "Open folders on cards" switched (#971). folderCards=<label>: "folder
         // cards <label>: <folder> L<level> x,y wxh | … rows: <row>+<inset>, …", the cards as drawn in the shown list.
         if let v = dict["folderCardsOn"] { store.settings.folderCards = v == "1"; return true }
+        // tabColorsOn=1|0: Settings ▸ Design ▸ Sidebar ▸ "Tab colors" switched (#2178).
+        if let v = dict["tabColorsOn"] { store.settings.tabColors = v == "1"; return true }
         // optionShiftClickInGroupOn=1|0: Settings ▸ Links ▸ "⌥⇧-click opens tab in group" switched.
         if let v = dict["optionShiftClickInGroupOn"] { store.settings.optionShiftClickOpensTabInGroup = v == "1"; return true }
         // linksStayInPinnedFoldersOn=1|0: Settings ▸ Links ▸ "Keep links in pinned folders" switched.

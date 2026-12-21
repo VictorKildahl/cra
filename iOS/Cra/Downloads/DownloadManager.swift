@@ -1,3 +1,4 @@
+import Compression
 import CraCore
 import PassKit
 import QuickLook
@@ -74,7 +75,7 @@ final class DownloadManager: NSObject, WKDownloadDelegate {
 
     // MARK: Opening
 
-    /// Opens a download: a Wallet pass goes to Wallet, anything else is previewed.
+    /// Opens a download: a Wallet pass, or a bundle of them, goes to Wallet; anything else is previewed.
     func open(_ item: MobileDownloads.Item, from presenter: UIViewController) {
         if let add = walletSheet(for: item) { return presenter.present(add, animated: true) }
         let url = file(for: item)
@@ -85,12 +86,49 @@ final class DownloadManager: NSObject, WKDownloadDelegate {
         presenter.present(preview, animated: true)
     }
 
-    /// The Add Pass sheet for a Wallet pass, or nil when the file isn't one, isn't a valid pass, or this device has no
+    /// The Add Pass sheet for a Wallet pass, or one Add Passes sheet for every pass in a bundle of them, as Safari shows
+    /// (#2282). Nil when the file isn't one, holds no valid pass, is bigger than a bundle can be, or this device has no
     /// Wallet (an iPad without it: `PKAddPassesViewController` is nil there).
-    func walletSheet(for item: MobileDownloads.Item) -> PKAddPassesViewController? {
-        guard MobileDownloads.opening(forName: item.name) == .walletPass, let data = try? Data(contentsOf: file(for: item)),
-              let pass = try? PKPass(data: data) else { return nil }
-        return PKAddPassesViewController(pass: pass)
+    func walletSheet(for item: MobileDownloads.Item) -> UIViewController? {
+        let url = file(for: item)
+        let passes: [Data]
+        switch MobileDownloads.opening(forName: item.name) {
+        case .walletPass:
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            passes = [data]
+        case .walletPasses:
+            // Read only when it can be a bundle: a file in Downloads can be any size.
+            guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, Int64(size) <= MobileDownloads.largestBundle,
+                  let data = try? Data(contentsOf: url), let inside = WalletPassBundle.passes(in: data, inflate: Self.inflate) else { return nil }
+            passes = inside
+        case .preview:
+            return nil
+        }
+        if LaunchOptions.fakesWallet { return Self.fakeWalletSheet(passes: passes.count) }
+        let valid = passes.compactMap { try? PKPass(data: $0) }
+        guard !valid.isEmpty else { return nil }
+        return PKAddPassesViewController(passes: valid)
+    }
+
+    /// `-CraFakeWallet YES` (LaunchOptions.fakesWallet): the passes a test's file holds, offered in a plain alert.
+    private static func fakeWalletSheet(passes: Int) -> UIViewController {
+        let alert = UIAlertController(title: passes == 1 ? "Add 1 Pass" : "Add \(passes) Passes", message: nil, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        return alert
+    }
+
+    /// A deflated entry of a bundle of passes undone into at most the size it said, plus one byte to tell one that comes
+    /// out bigger (WalletPassBundle refuses it), so a bundle never unzips into more memory than it claims.
+    static func inflate(_ deflated: Data, size: Int) -> Data? {
+        guard size > 0, !deflated.isEmpty else { return size == 0 ? Data() : nil }
+        var out = Data(count: size + 1)
+        let written = out.withUnsafeMutableBytes { dst in
+            deflated.withUnsafeBytes { src in
+                compression_decode_buffer(dst.bindMemory(to: UInt8.self).baseAddress!, size + 1,
+                                          src.bindMemory(to: UInt8.self).baseAddress!, deflated.count, nil, COMPRESSION_ZLIB)
+            }
+        }
+        return written == size ? out.prefix(size) : nil
     }
 }
 

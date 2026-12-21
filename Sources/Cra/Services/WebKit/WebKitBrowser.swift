@@ -44,6 +44,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     private var capturing = false
     /// Muted before the web view existed (a popup host's): applied in makeWebView (#387).
     private var audioMuted = false
+    private var mediaSuspended = false
     private let resume: (url: String, seconds: Double)?
     /// The service this page opened for ("Spotify"), kept while it signs in elsewhere: what the
     /// toast, the Site Control Center and the dimmed extension buttons name (PageEngines).
@@ -169,6 +170,39 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         }
     }
     @MainActor private static let live = NSHashTable<WebKitBrowser>.weakObjects()
+    @MainActor private static var launchMediaGuard = LaunchMediaGuard(launch: .opened)
+    @MainActor private static var launchMediaObserver: NSObjectProtocol?
+
+    @MainActor
+    static func configureLaunchMediaGuard(for launch: LaunchStart.Launch) {
+        if let observer = launchMediaObserver {
+            NotificationCenter.default.removeObserver(observer)
+            launchMediaObserver = nil
+        }
+        launchMediaGuard = LaunchMediaGuard(launch: launch)
+        guard launchMediaGuard.isArmed else { return }
+        launchMediaObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {
+                launchMediaGuard.appBecameActive()
+                if let observer = launchMediaObserver {
+                    NotificationCenter.default.removeObserver(observer)
+                    launchMediaObserver = nil
+                }
+            }
+        }
+    }
+
+    @MainActor
+    func releaseMediaSuspension() {
+        guard mediaSuspended, let web = webView, !closed else { return }
+        mediaSuspended = false
+        web.setAllMediaPlaybackSuspended(false)
+        CraLog.note("webkit media: resumed after user interaction")
+    }
 
     @MainActor private func applyPageAppearance() {
         webView?.appearance = NSAppearance(named: Self.pagesDark ? .darkAqua : .aqua)
@@ -238,6 +272,11 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         applyPageAppearance()
         observe(web)
         if audioMuted { setAudioMuted(true) }
+        if Self.launchMediaGuard.suspendsNewPage(resuming: resume != nil, appIsActive: NSApp?.isActive ?? false) {
+            mediaSuspended = true
+            web.setAllMediaPlaybackSuspended(true)
+            CraLog.note("webkit media: suspended on automatic update launch until user interacts")
+        }
     }
 
     /// The page world's script (PageScript's, with the filter lists' scriptlets, FilterPageScripts) and Cra's world's.
@@ -1278,11 +1317,16 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         let clip = params["clip"] as? [String: Any]
         let encode: (CGImage?) -> Void = { [weak self] image in
             guard let image else { return MainActor.assumeIsolated { self?.reply(completion, nil, "no image") } }
-            let rep = NSBitmapImageRep(cgImage: image)
-            let data = png ? rep.representation(using: .png, properties: [:])
-                : rep.representation(using: .jpeg, properties: [.compressionFactor: quality])
-            let json = data.map { #"{"data":""# + $0.base64EncodedString() + #""}"# }
-            MainActor.assumeIsolated { self?.reply(completion, json, "encoding failed") }
+            guard let self else { return }
+            Task { @MainActor in
+                let json = await Task.detached(priority: .userInitiated) {
+                    let rep = NSBitmapImageRep(cgImage: image)
+                    let data = png ? rep.representation(using: .png, properties: [:])
+                        : rep.representation(using: .jpeg, properties: [.compressionFactor: quality])
+                    return data.map { #"{"data":""# + $0.base64EncodedString() + #""}"# }
+                }.value
+                self.reply(completion, json, "encoding failed")
+            }
         }
         if params["captureBeyondViewport"] as? Bool == true, let clip {
             let rect = NSRect(x: clip["x"] as? Double ?? 0, y: clip["y"] as? Double ?? 0,
@@ -1591,6 +1635,16 @@ final class CraWebView: WKWebView {
         let ok = super.becomeFirstResponder()
         if ok, let owner { owner.delegate?.browserDidReceiveFocus(owner) }
         return ok
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        owner?.releaseMediaSuspension()
+        super.mouseDown(with: event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        owner?.releaseMediaSuspension()
+        super.keyDown(with: event)
     }
 
     /// Chrome's order: Cra's reserved shortcuts before the page sees the key, the page next,

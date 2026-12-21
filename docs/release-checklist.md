@@ -103,6 +103,12 @@ built release app with a test profile. Note anything that fails in the release's
   `cra://debug?windowState` adds `pageCorners=` and `windowCorners=` (top-left, top-right, bottom-left, bottom-right)
   there. `WindowCornersTests` pins the decision; no Mac here runs macOS 27 or has those screen corners, so ask the
   reporter (cryptoAlgorithm) to check it.
+- **#2275 (macOS 27, PROLED MacBook Pro only):** the same window in the bottom-left corner with the sidebar hidden and
+  a dark space: bring the floating sidebar out. Its bottom-left corner rounds with the window's, concentric with it,
+  its outline runs round it unbroken, and no smaller corner, grey blur or shadow shows under it; the other three keep
+  Arc's 12 pt. With it hidden the page card's shadow follows the card's rounder corner too. The
+  `floating-sidebar-window-corners` scenario stands macOS 27's corners in (`cra://debug?windowCorners=`); the real
+  screen corner needs the reporter (cryptoAlgorithm).
 - **#533 (macOS 27 only):** Cra alone on a second display playing a YouTube video with sound; click
   another app on the first display: the video keeps playing in its tab. Cover Cra's window with
   another app, or minimise it: the video goes to Picture in Picture. macOS 26 never called the window
@@ -766,6 +772,11 @@ built release app with a test profile. Note anything that fails in the release's
   brings up the sheet. Only Apple's certificate
   chain signs a pass Wallet takes, so the UI test's pass (`testAWalletPassIsKnownByItsTypeAndAnUnsignedOneIsStillKept`)
   is unsigned and only checks the naming and the toast; `MobileDownloads.arrival` holds the decision.
+- **#2282, a bundle of Wallet passes from a page:** on a TestFlight build on a real iPhone, check in for a booking with
+  two passengers or two legs and tap "Add all to Apple Wallet" (a `.pkpasses` bundle): one Add Passes sheet comes up
+  with every pass, as in Safari, and Add puts them all in Wallet. A tap on the bundle in Settings ▸ Downloads brings up
+  the same sheet. The UI test's passes (`testABundleOfWalletPassesFromThePageGoesToOneAddPassesSheet`) are unsigned,
+  so `-CraFakeWallet` stands an alert in for Wallet's sheet there; `WalletPassBundle` and `MobileDownloads.arrival` hold the decision.
 - **#939, pinch on a page that forbids zooming:** on a TestFlight build on an iPhone with iOS 17 or 18, open a page
   whose viewport says `maximum-scale=1, user-scalable=no` (ads.vk.com was the report's) and pinch out, then turn to
   landscape and pinch in: the page zooms both ways, as in Safari. iOS 27's WebKit zooms such pages anyway, so

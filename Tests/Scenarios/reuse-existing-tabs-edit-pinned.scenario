@@ -1,0 +1,24 @@
+# promise: #2179
+# Editing a pinned tab's address keeps its existing new-tab behavior, even when the target is already open.
+port 47210
+budget rss=1000 stalls50=35
+pace 0.5
+arg --host-resolver-rules=MAP source.reuse.test 127.0.0.1
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"reuseExistingTabs":true,"searchSuggestions":false,"newTabsAtTop":false}
+seed quick-actions.json {"reuse":"http://127.0.0.1:47210/page.html?n=target"}
+
+cra://open?url=${PAGE}?n=target
+expect-log n=target HTTP
+cra://open?url=http://source.reuse.test:47210/page.html?n=pinned-source
+expect-log n=pinned-source HTTP
+cra://action/pinTab
+cra://commandbar?mode=edit
+wait 1
+cra://commandbar?query=reuse
+wait 1
+cra://debug?commandBarRows=pinned-edit
+expect-log Cra command bar rows pinned-edit: open=1 mode=editURL selected=0 other:http://127.0.0.1:47210/page.html.n=target
+cra://debug?key=%0D,36,0
+wait 1
+cra://debug?browserWindows=edited-pinned
+expect-log Cra browser windows edited-pinned: .*tabs=\[\S*n=pinned-source \S*n=target \S*n=target\] open=\S*n=target

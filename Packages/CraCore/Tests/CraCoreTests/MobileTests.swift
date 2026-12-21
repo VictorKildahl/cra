@@ -2607,6 +2607,62 @@ struct MobileDownloadsTests {
                 "a name that was only the extension keeps one")
     }
 
+    /// A bundle of Wallet passes (application/vnd.apple.pkpasses: a zip with one .pkpass per passenger or leg) goes to
+    /// Wallet as one Add Passes sheet, as in Safari: Cra saved it and only previewed it, with no way to add the passes
+    /// (#2282, follow-up to #2245). It is known by its type as well as its name, as a single pass is.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2282")) func aBundleOfWalletPassesGoesToWalletAsOne() throws {
+        #expect(MobileDownloads.opening(forName: "trip.pkpasses") == .walletPasses)
+        #expect(MobileDownloads.opening(forName: "Trip 2.PKPASSES") == .walletPasses)
+        #expect(MobileDownloads.opening(forName: "trip.pkpass") == .walletPass)
+        #expect(MobileDownloads.arrival(forName: "trip.pkpasses", bytes: 80_000, onScreen: true) == .offerToWallet)
+        #expect(MobileDownloads.arrival(forName: "trip.pkpasses", bytes: 80_000, onScreen: false) == .announce)
+        #expect(MobileDownloads.arrival(forName: "trip.pkpasses", bytes: MobileDownloads.largestBundle + 1, onScreen: true) == .announce,
+                "a file no bundle is that big isn't read into memory unasked")
+        #expect(MobileDownloads.fileName(suggested: "passes", mimeType: "application/vnd.apple.pkpasses") == "passes.pkpasses")
+        #expect(MobileDownloads.fileName(suggested: "trip.pkpasses", mimeType: "application/vnd.apple.pkpasses") == "trip.pkpasses")
+        #expect(MobileDownloads.fileName(suggested: "passes", mimeType: "application/vnd.apple.pkpass") == "passes.pkpass")
+        // Two passes, the first stored and the second deflated, in a folder; macOS's copy of a file's resource fork and
+        // anything that isn't a pass are left out.
+        let bundle = try #require(Data(base64Encoded: Self.passBundle))
+        let passes = try #require(WalletPassBundle.passes(in: bundle, inflate: Self.inflate))
+        #expect(passes.map { String(decoding: $0, as: UTF8.self) } == [String(repeating: "PASS ONE ", count: 4), String(repeating: "PASS TWO ", count: 40)])
+    }
+
+    /// What isn't a readable bundle of passes gives none, so the file is previewed as before: not a zip, one cut short,
+    /// an entry that says it is bigger than any pass, one whose unzipped size isn't what it said, and an encrypted one.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2282")) func aBundleThatCantBeReadGivesNoPasses() throws {
+        let bundle = try #require(Data(base64Encoded: Self.passBundle))
+        #expect(WalletPassBundle.passes(in: Data("not a zip".utf8), inflate: Self.inflate) == nil)
+        #expect(WalletPassBundle.passes(in: Data(), inflate: Self.inflate) == nil)
+        #expect(WalletPassBundle.passes(in: bundle.prefix(bundle.count - 30), inflate: Self.inflate) == nil, "cut short")
+        // The first entry's directory record says its pass is 2 GB.
+        var huge = bundle
+        let directory = 272
+        huge.replaceSubrange(directory + 24 ..< directory + 28, with: [0xFF, 0xFF, 0xFF, 0x7F])
+        #expect(WalletPassBundle.passes(in: huge, inflate: Self.inflate) == nil)
+        #expect(WalletPassBundle.passes(in: bundle, inflate: { data, _ in data }) == nil,
+                "a deflated pass that doesn't come out at the size it said")
+        var encrypted = bundle
+        encrypted[directory + 8] |= 1
+        #expect(WalletPassBundle.passes(in: encrypted, inflate: Self.inflate) == nil)
+    }
+
+    /// Raw deflate, as the app's Compression does it.
+    static func inflate(_ data: Data, _ size: Int) -> Data? {
+        (try? (data as NSData).decompressed(using: .zlib)) as Data?
+    }
+
+    /// trip.pkpasses: passenger1.pkpass (stored), legs/passenger2.pkpass (deflated), __MACOSX/._passenger1.pkpass, readme.txt.
+    static let passBundle =
+        "UEsDBBQAAAAAAAAAIQBci3k9JAAAACQAAAARAAAAcGFzc2VuZ2VyMS5wa3Bhc3NQQVNTIE9ORSBQQVNTIE9ORSBQQVNTIE9ORSBQ"
+        + "QVNTIE9ORSBQSwMEFAAAAAgAAAAhACfYINEQAAAAaAEAABYAAABsZWdzL3Bhc3NlbmdlcjIucGtwYXNzC3AMDlYICfdXCBhl0JIB"
+        + "AFBLAwQUAAAAAAAAACEA3o9Jzw0AAAANAAAAHAAAAF9fTUFDT1NYLy5fcGFzc2VuZ2VyMS5wa3Bhc3NyZXNvdXJjZSBmb3JrUEsD"
+        + "BBQAAAAAAAAAIQD1TISlCgAAAAoAAAAKAAAAcmVhZG1lLnR4dG5vdCBhIHBhc3NQSwECFAMUAAAAAAAAACEAXIt5PSQAAAAkAAAA"
+        + "EQAAAAAAAAAAAAAAgAEAAAAAcGFzc2VuZ2VyMS5wa3Bhc3NQSwECFAMUAAAACAAAACEAJ9gg0RAAAABoAQAAFgAAAAAAAAAAAAAA"
+        + "gAFTAAAAbGVncy9wYXNzZW5nZXIyLnBrcGFzc1BLAQIUAxQAAAAAAAAAIQDej0nPDQAAAA0AAAAcAAAAAAAAAAAAAACAAZcAAABf"
+        + "X01BQ09TWC8uX3Bhc3NlbmdlcjEucGtwYXNzUEsBAhQDFAAAAAAAAAAhAPVMhKUKAAAACgAAAAoAAAAAAAAAAAAAAIAB3gAAAHJl"
+        + "YWRtZS50eHRQSwUGAAAAAAQABAAFAQAAEAEAAAAA"
+
     @Test func aNameCannotLeaveTheFolderOrHide() {
         #expect(MobileDownloads.safeName("../../etc/passwd") == "_.._etc_passwd")
         #expect(MobileDownloads.safeName(".hidden") == "hidden")

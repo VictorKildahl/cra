@@ -56,6 +56,16 @@ public enum CaptureMenuLayout {
         return all()
     }
 
+    /// Whether choosing `item` leaves the capture and this menu up (#2154): Arc's Copy, Save… and Send via iMessage…
+    /// hand the capture over and keep the menu, so another can follow (a copy, then a save). Edit opens the editor in
+    /// the capture (#851); Retake starts again and an easel takes the capture, which end it.
+    public static func keepsCaptureOpen(_ item: Item) -> Bool {
+        switch item {
+        case .copy, .save, .message: true
+        case .edit, .retake, .newEasel, .easel: false
+        }
+    }
+
     /// Whether the "Send To…" field, holding the keyboard, keeps a ⌘ key for its text (select all,
     /// paste, cut, undo and ⇧⌘Z redo) rather than the key ending the capture as other ⌘ keys do.
     public static func fieldKeeps(commandKey: String) -> Bool {

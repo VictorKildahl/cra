@@ -521,11 +521,15 @@ extension MainWindowController {
         }
         actions.learnAboutProtectedMedia = { [weak self] in self?.openTab(Self.protectedMediaHelp) }
         actions.pressSafariEngine = { [weak self] row in self?.pressSafariEngine(row, for: url) }
-        // Arc's New Boost and the site's boosts (#478), where the page is a website and Boosts are on. The editor works on
-        // the tab's page, so a Peek's popover leaves them out.
-        if peek == nil, store.settings.boostsEnabled, BoostStore.canBoost(url) {
+        // Arc's New Boost and the site's boosts (#478), where the page is a website and Boosts are on. A Peek's popover
+        // lists them too, as Arc's does (#2309), without New Boost and the chevrons: the editor works on the tab's page.
+        let boostParts = SiteControlBoosts.parts(boostsOn: store.settings.boostsEnabled, website: BoostStore.canBoost(url), inPeek: peek != nil)
+        if boostParts.edit {
             actions.newBoost = { [weak self] in self?.openBoostEditor() }
             actions.editBoost = { [weak self] id in self?.openBoostEditor(id) }
+        }
+        if boostParts.list {
+            actions.listsBoosts = true
             actions.toggleBoost = { id in
                 guard let b = BoostStore.shared.boost(id) else { return }
                 BoostStore.shared.setEnabled(id, !b.enabled)
