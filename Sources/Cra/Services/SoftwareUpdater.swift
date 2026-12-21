@@ -96,6 +96,12 @@ final class SoftwareUpdater: NSObject {
 
     @ObservationIgnored private var bundleCheck: ScheduledWork?
 
+    @ObservationIgnored private var bundleCheckClock: Scheduler?
+
+    @ObservationIgnored private var bundleCheckIsActive: @MainActor () -> Bool = { NSApp?.isActive ?? false }
+
+    @ObservationIgnored private var bundleObservers: [NSObjectProtocol] = []
+
     /// "Downloads in progress" is up for Install and Relaunch.
     @ObservationIgnored private var askingAboutDownloads = false
 }
@@ -137,6 +143,10 @@ extension SoftwareUpdater {
 
     /// Shows the "An update is ready!" banner for `version` (screenshots, cra://debug?bannerReady=).
     func debugReady(_ version: String?) { readyRelease = version.map { Release(version: $0, build: $0) } }
+
+    /// Shows "New Cra Version Available" for `version` as a scheduled check found it, with no answer for Sparkle
+    /// pending, as after Sparkle ended its session (dismissUpdateInstallation): cra://debug?bannerFound= (#2002).
+    func debugFound(_ version: String?) { foundRelease = version.map { Release(version: $0, build: $0) } }
 
     /// What the "ready" banner says, and the toast says for a window whose sidebar is hidden.
     var notice: UpdateNotice? {
@@ -239,15 +249,47 @@ extension SoftwareUpdater {
     /// Development builds too: scripts/build.sh replaces build/Cra.app under a running copy the same way.
     private func watchInstalledBundle(clock: Scheduler) {
         let info = Bundle.main.infoDictionary
-        runningBundle = (info?["CFBundleShortVersionString"] as? String).flatMap { short in
+        let version = (info?["CFBundleShortVersionString"] as? String).flatMap { short in
             (info?["CFBundleVersion"] as? String).map { InstalledBundle.Version(short: short, build: $0) }
         }
-        bundleCheck = clock.every(30) { [weak self] in
-            guard NSApp.isActive else { return }
-            self?.checkInstalledBundle()
-        }
-        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.checkInstalledBundle() }
+        watchInstalledBundle(clock: clock, running: version)
+    }
+
+    func watchInstalledBundle(clock: Scheduler, running: InstalledBundle.Version?,
+                              isActive: @escaping @MainActor () -> Bool = { NSApp?.isActive ?? false }) {
+        bundleObservers.forEach(NotificationCenter.default.removeObserver)
+        bundleObservers.removeAll()
+        bundleCheck?.cancel()
+        bundleCheck = nil
+        runningBundle = running
+        bundleCheckClock = clock
+        bundleCheckIsActive = isActive
+        guard runningBundle != nil else { return }
+        updateBundleCheckTimer(active: isActive())
+        let nc = NotificationCenter.default
+        bundleObservers = [
+            nc.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.updateBundleCheckTimer(active: true)
+                    self?.checkInstalledBundle()
+                }
+            },
+            nc.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updateBundleCheckTimer(active: false) }
+            },
+        ]
+    }
+
+    private func updateBundleCheckTimer(active: Bool) {
+        if active {
+            guard bundleCheck == nil, runningBundle != nil, let clock = bundleCheckClock else { return }
+            bundleCheck = clock.every(30) { [weak self] in
+                guard let self, self.bundleCheckIsActive() else { return }
+                self.checkInstalledBundle()
+            }
+        } else {
+            bundleCheck?.cancel()
+            bundleCheck = nil
         }
     }
 
@@ -348,12 +390,15 @@ extension SoftwareUpdater {
     }
 
     /// The banner's close button. A found update is answered "later" so Sparkle goes back
-    /// to its schedule; the others hide until the next launch.
+    /// to its schedule; the others hide until the next launch. The found one goes whether or
+    /// not Sparkle still waits for that answer: once its session was over there was nothing to
+    /// answer, and the banner couldn't be dismissed (#2002).
     func dismissBanner() {
         if readyRelease != nil {
             bannerDismissed = true
         } else if foundRelease != nil {
             dismissWindowAction()
+            foundRelease = nil
         } else {
             updatedTo = nil
         }

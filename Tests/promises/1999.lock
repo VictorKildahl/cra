@@ -1,0 +1,4 @@
+#1999  Packages/CraCore/Tests/CraCoreTests/WarnBeforeQuittingTests.swift::onlyCommandQAsks  80c7c74822e4
+#1999  Packages/CraCore/Tests/CraCoreTests/WarnBeforeQuittingTests.swift::theSettingIsOnByDefault  a5aca51fd934
+#1999  Tests/Scenarios/warn-before-quitting-default.scenario  a7eba7b93772
+#1999  Tests/Scenarios/warn-before-quitting-off.scenario  7277624e88e2

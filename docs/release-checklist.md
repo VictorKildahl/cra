@@ -46,6 +46,9 @@ built release app with a test profile. Note anything that fails in the release's
   `<select>` on a page: its menu opens on the control, not a display's width away (21 Nov 2026). The
   `window-frame-after-move` scenario sends the window the server's report of such a move, not a real drag.
 
+- **Library ▸ Spaces theme editor:** open and close the editor with a card’s brush on both sides
+  of the screen. Check that the panel grows and shrinks from the edge facing the brush.
+  Move the window down. The editor can extend above it and must stay clear of the menu bar and Dock.
 - **#155:** a space on Auto, with one colour or two, changes look when macOS switches between
   light and dark. A space on Light or Dark doesn't.
 - **#37:** over scrolling text, the sidebar stays blurred in every frame, with no hover.
@@ -290,6 +293,8 @@ built release app with a test profile. Note anything that fails in the release's
   `little-window-swipe-back` scenario asks the swipe's questions (`cra://debug?littleSwipeBack=`).
   The same swipe over the window's address bar does the same, and a swipe to the left there goes
   forward (`little-window-bar-swipe` feeds the bar trackpad events, `cra://debug?littleBarSwipe=`).
+- **Library ▸ Spaces reorder:** drag a card diagonally by its handle, cross another card and return.
+  Check the gap follows the pointer, Escape restores the order and the card never flashes on pickup or drop.
 - **#12:** a two-finger swipe in the hidden sidebar (⌘S) switches spaces, and the next space
   draws mid-swipe. There is one link bubble only, and the dashed ring shows only on a
   cross-space keyboard switch.
@@ -365,6 +370,10 @@ built release app with a test profile. Note anything that fails in the release's
   address and "Open in": each works on the first click. Capture and scroll: the page moves and
   the grey picture and the lens follow. With another app full screen, ⌥⌘N opens a Little
   Window over it, and doesn't when Settings ▸ Links ▸ "Open Little Window when I press ⌥⌘N in any app" is off.
+- **#2128:** add Russian or Ukrainian under System Settings ▸ Keyboard ▸ Input Sources, switch to it in another app
+  (TextEdit) and press ⌥⌘N there, several times, switching layouts in between: a Little Window opens every time, from
+  the key that types N on the Latin layout. (`global-shortcut-any-layout` checks the key Cra registers on each layout;
+  this is a real press from another app.)
 - **#585:** signed in to Netflix (it plays in WebKit, docs/protected-media.md), play a film and choose
   View ▸ Picture in Picture: the film opens in the system's Picture in Picture window, and choosing it
   again puts it back. Switch tabs while it plays: it opens by itself, and comes home when you go back; press the
@@ -691,6 +700,10 @@ built release app with a test profile. Note anything that fails in the release's
   shows "Synced" on both and never asks which sidebar to keep after the first answer. Needs
   real iCloud: the harness only stands in for a file that is still downloading.
 - **PR #289:** the same with a folder in Dropbox, OneDrive or a similar service instead of iCloud.
+- **#2166:** with a signed build on two Macs and Settings ▸ Sync ▸ Sync through CloudKit on, a tab archived on one Mac
+  is in Library ▸ Archive on the other within a round or two; restoring it there takes it out of the first Mac's Archive
+  and puts it back in both sidebars. A Mac on the Documents container (CloudKit off) and the iPhone don't change. Needs
+  real CloudKit: the harness (`theArchiveReachesTheOtherMacThroughCloudKit`) only stands in for the zone.
 - **#1368:** with the signed release installed over one that showed a "Cra" folder in iCloud Drive, and Sync with iCloud
   on: Finder's iCloud Drive no longer lists "Cra" (after Cra has launched once), System Settings ▸ Apple Account ▸
   iCloud ▸ Manage lists Cra, and a tab opened on this Mac still shows on a Mac running the previous release and in the

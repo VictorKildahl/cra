@@ -1,9 +1,9 @@
 import AppKit
 
-/// Each space uses a profile or tab containers, never both (Discussion #1749, Toni's way 3, Victor 16 Dec 2026). A space on
-/// a profile that still holds tabs in containers (from 1.0, or from before it got the profile) asks once, when a window
-/// shows it, what to do with them; one a container tab is dragged or moved into asks at once. Move them to a space on
-/// Default, where they keep their containers and sign-ins, or keep them here, out of their containers, with the space's
+/// Each profile has containers of its own (GitHub #2012; before, Discussion #1749's way 3: only spaces on Default). A space
+/// that holds tabs in another profile's containers (from 1.0, or from before it changed profile) asks once, when a window
+/// shows it, what to do with them; one such a tab is dragged or moved into asks at once. Move them to a space on that
+/// profile, where they keep their containers and sign-ins, or keep them here, out of their containers, with the space's
 /// sign-ins. Answered, none are left, so it never asks again.
 extension MainWindowController {
     /// After the refresh that showed the space, so the question comes over the space it is about; or at once from the
@@ -21,9 +21,12 @@ extension MainWindowController {
         store.containerQuestionAsked.insert(sid)
         store.containerQuestionDue.remove(sid)
         let tabs = store.containerTabs(inSpace: sid).count
-        let target = store.spaceForContainerTab(window: windowID, make: false).flatMap { store.space($0)?.title }
+        let containerProfile = store.containerTabsProfile(inSpace: sid)
+        let target = store.spaceForContainerTab(window: windowID, make: false, containerProfile: containerProfile)
+            .flatMap { store.space($0)?.title }
         let profile = store.profileName(space.profileID)
-        let q = SpaceContainerRule.question(space: space.title, profile: profile, tabs: tabs, target: target)
+        let q = SpaceContainerRule.question(space: space.title, profile: profile, containerProfile: store.profileName(containerProfile),
+                                            tabs: tabs, target: target)
         CraLog.note("container question \(space.title): asked tabs=\(tabs) target=\(target ?? "new")")
         AppDialog(title: q.title, message: q.message, actions: [DialogAction(q.move), DialogAction(q.keep, role: .secondary)])
             .present(over: window) { [weak self] response in

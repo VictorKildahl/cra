@@ -1,0 +1,26 @@
+# An Auto orange space (#D87249, from the theme editor) under the translucent sidebar on a dark Mac: the sidebar's glass
+# is dark, but the space's own colour is light, so the focused pane has no glow, as Arc 1.178.2 draws none on it (Arc
+# saves it Light). Until this fix the glass's dark decided the glow too (#1522's glow, SplitPaneLook.glowSpaceIsDark).
+budget rss=1100 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "translucentSidebar": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Orange","emoji":"\ud83c\udf4a","theme":{"appearance":"auto","colors":["#D87249","#D87249"],"key":["#D87249"],"intensity":0.56,"noise":0,"solid":true,"vibrant":false},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-11T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-11T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-11T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-11T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}}]}
+
+cra://debug?systemAppearance=dark
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=two
+expect-log GET /page.html\?n=two
+wait 2
+
+cra://debug?splitLook=orange
+expect-log split look orange: gap=10 pill=2x24 white=0\.\d+ glow=0,0$
+
+# Light macOS: the same.
+cra://debug?systemAppearance=light
+wait 1
+cra://debug?splitLook=light
+expect-log split look light: gap=10 pill=2x24 white=0\.\d+ glow=0,0$

@@ -58,8 +58,15 @@ struct BehaviorPage: View {
                 SettingsCardDivider()
                 // Discussion #1807: read through a batch of links without returning to the page that opened them.
                 SettingsToggleRow("Follow sidebar order when closing tabs",
-                                  detail: "Closing a Today tab opens the one below it.",
-                                  isOn: $store.settings.followSidebarOrderOnClose)
+                                  detail: "Choose whether closing a tab opens the one above or below it.",
+                                  isOn: $store.settings.followSidebarOrderOnClose) {
+                    if store.settings.followSidebarOrderOnClose {
+                        SettingsInlinePicker(label: "Prefer the tab", selection: $store.settings.sidebarCloseDirection) {
+                            Text("Above").tag(CloseSuccessor.Direction.above)
+                            Text("Below").tag(CloseSuccessor.Direction.below)
+                        }
+                    }
+                }
                 SettingsCardDivider()
                 // GitHub #601, not in Arc: Arc's ⇧⌘T switches to the space of the tab closed last.
                 SettingsToggleRow("Reopen tabs from this Space only",
@@ -233,6 +240,12 @@ struct NewTabsPage: View {
                 SettingsSwitchRow("⌥⇧-click opens tab in group",
                                   detail: "⌥⇧-click opens a link in the tab’s group, not a Peek.",
                                   isOn: $store.settings.optionShiftClickOpensTabInGroup) { SettingsArt.optionShiftClickOpensTabInGroup }
+                SettingsCardDivider()
+                // Not in Arc, off by default: a pinned folder's links open in that folder, not Today
+                // (LinkTabPlacement.inPinnedFolder).
+                SettingsSwitchRow("Keep links in pinned folders",
+                                  detail: "Links you open in a new tab from a pinned folder stay in that folder.",
+                                  isOn: $store.settings.linksStayInPinnedFolders) { SettingsArt.linksStayInPinnedFolders }
             }
         }
     }

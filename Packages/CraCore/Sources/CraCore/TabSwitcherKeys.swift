@@ -22,6 +22,19 @@ public enum TabSwitcherKeys {
         default: nil
         }
     }
+
+    /// The switcher's own shortcuts and the way each moves it.
+    static let shortcuts: [(action: String, delta: Int)] = [
+        ("recentTab", 1), ("recentTabBackward", -1), ("recentTabAllSpaces", 1), ("recentTabAllSpacesBackward", -1),
+    ]
+
+    /// Which way a press of one of the switcher's own shortcuts moves it while it is open; nil for any other key.
+    /// Only the switcher's shortcuts are looked at, so a key that another command also has (⇧⌘↑ given to Next Recent
+    /// Tab, which Add Right Split has by default) still moves it. `shortcuts`: an action's current chords.
+    public static func direction(of press: KeyChord.Press, shortcuts chords: (String) -> [KeyChord],
+                                 typable: (String) -> Bool) -> Int? {
+        KeyChord.first(in: shortcuts, chords: { chords($0.action) }, press: press, typable: typable)?.delta
+    }
 }
 
 /// Which tabs the tab switcher lists. Arc's ⌃Tab (measured on 1.177, 12 Dec 2026, #1526) lists recent tabs from every

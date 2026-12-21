@@ -150,12 +150,12 @@ final class SuggestionEngine {
         items.append(contentsOf: commandSuggestions(q, currentTabID: currentTabID, spaceShown: spaceShown))
 
         // CommandBarDedupe.kept returns rows already sorted by descending score with stable tiebreak order.
-        items = dedupe(items, index: index)
+        items = dedupe(items)
 
         // Arc's order: the row that supplies the inline completion comes first,
         // then what you typed, then everything else.
         var completion = incognito ? inlineCompletion(q, candidates: items)
-            : typedCompletion(q, items: &items) ?? inlineCompletion(q, candidates: items)
+            : typedCompletion(q, index: index, items: &items) ?? inlineCompletion(q, candidates: items)
         let endsInSpace = rawQuery.hasSuffix(" ")
         // Arc 1.171 lists a command the text names above it too: "sett" → Settings,
         // "clear" → Clear Cache and Refresh, "clear cook" → Clear Cookies and Refresh.
@@ -271,9 +271,10 @@ final class SuggestionEngine {
         var result = SuggestionResult(query: query)
         let tabs = store.visibleTabs(in: spaceID).filter { $0.id != currentTabID && $0.tab != nil }
         let byID = Dictionary(tabs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let scoreQuery = CommandBarScore.Query(q)
         let ranked = TabSearchScope.rank(tabs.map { tab in
-            TabSearchScope.Candidate(id: tab.id, score: q.isEmpty ? 0 : textScore(q, title: tab.displayTitle, url: tab.tab?.url ?? ""),
-                                     lastActive: tab.tab?.timeLastActiveAt)
+            let score = q.isEmpty ? 0 : Self.score(scoreQuery, Self.searchable(title: tab.displayTitle, url: tab.tab?.url ?? ""))
+            return TabSearchScope.Candidate(id: tab.id, score: score, lastActive: tab.tab?.timeLastActiveAt)
         }, typed: !q.isEmpty)
         result.items = ranked.prefix(Self.maxRows).compactMap { byID[$0] }.map { tab in
             Suggestion(id: "tab:\(tab.id)", kind: .switchToTab(tab.id), title: tab.displayTitle, subtitle: Self.humanURL(tab.tab?.url ?? ""),
@@ -330,23 +331,17 @@ final class SuggestionEngine {
     private struct TabSlice {
         let stamp: TabStamp
         let rows: [(SidebarItem, Searchable)]
-        let ids: [String]
-        let dedupeKeys: [String: [String]]
         let openURLs: Set<String>
     }
 
     private struct ArchiveSlice {
         let stamp: ArchiveStamp
         let rows: [(ArchivedItem, Searchable)]
-        let ids: [String]
-        let dedupeKeys: [String: [String]]
     }
 
     private struct HistorySlice {
         let stamp: HistoryStamp
         let rows: [(HistoryEntry, Searchable)]
-        let ids: [String]
-        let dedupeKeys: [String: [String]]
         let urlSet: Set<String>
         /// The visited pages whose address was entered in the bar, for TypedCompletion (#667), with their entries.
         let typedPages: [TypedCompletion.Page]
@@ -362,10 +357,6 @@ final class SuggestionEngine {
         var historyURLSet: Set<String> { history.urlSet }
         var typedPages: [TypedCompletion.Page] { history.typedPages }
         var typedEntries: [String: HistoryEntry] { history.typedEntries }
-
-        func dedupeKeys(for id: String) -> [String]? {
-            tabs.dedupeKeys[id] ?? archive.dedupeKeys[id] ?? history.dedupeKeys[id]
-        }
     }
 
     private struct QueryNarrowCache {
@@ -403,11 +394,45 @@ final class SuggestionEngine {
         return rows
     }
 
+    private final class InFlightBuild: @unchecked Sendable {
+        let generation: Int
+        let targetProfile: UUID?
+        let tabStamp: TabStamp?
+        let archiveStamp: ArchiveStamp?
+        let historyStamp: HistoryStamp?
+        var tabWork: (stamp: TabStamp, items: [SidebarItem])?
+        var archiveWork: (stamp: ArchiveStamp, items: [ArchivedItem])?
+        var historyWork: (stamp: HistoryStamp, items: [HistoryEntry])?
+        var tabKeys: [Searchable]?
+        var archiveKeys: [Searchable]?
+        var historyKeys: [Searchable]?
+
+        init(generation: Int, targetProfile: UUID?, work: PendingSliceWork) {
+            self.generation = generation
+            self.targetProfile = targetProfile
+            self.tabStamp = work.tab?.stamp
+            self.archiveStamp = work.archive?.stamp
+            self.historyStamp = work.history?.stamp
+            self.tabWork = work.tab.map { ($0.stamp, $0.items) }
+            self.archiveWork = work.archive.map { ($0.stamp, $0.items) }
+            self.historyWork = work.history.map { ($0.stamp, $0.items) }
+        }
+
+        func clearPayloads() {
+            tabWork = nil
+            archiveWork = nil
+            historyWork = nil
+            tabKeys = nil
+            archiveKeys = nil
+            historyKeys = nil
+        }
+    }
+
     private var tabSlice: TabSlice?
     private var archiveSlice: ArchiveSlice?
     private var historySlice: HistorySlice?
     private var narrowCache: QueryNarrowCache?
-    private var preparingStamps: (tab: TabStamp?, archive: ArchiveStamp?, history: HistoryStamp?)
+    private var inFlightBuild: (build: InFlightBuild, workItem: DispatchWorkItem)?
     private var inBarSession = false
     private var onEnginesRefresh: (@MainActor () -> Void)?
     /// Build counters for tests verifying persistent index reuse across openings.
@@ -435,9 +460,9 @@ final class SuggestionEngine {
 
     /// Raw rows captured on the main actor for any stale slice that needs key generation.
     private struct PendingSliceWork {
-        var tab: (stamp: TabStamp, items: [SidebarItem], text: [(title: String, url: String)], ids: [(id: String, url: String, title: String)])?
-        var archive: (stamp: ArchiveStamp, items: [ArchivedItem], text: [(title: String, url: String)], ids: [(id: String, url: String, title: String)])?
-        var history: (stamp: HistoryStamp, items: [HistoryEntry], text: [(title: String, url: String)], ids: [(id: String, url: String, title: String)])?
+        var tab: (stamp: TabStamp, items: [SidebarItem], text: [(title: String, url: String)])?
+        var archive: (stamp: ArchiveStamp, items: [ArchivedItem], text: [(title: String, url: String)])?
+        var history: (stamp: HistoryStamp, items: [HistoryEntry], text: [(title: String, url: String)])?
 
         var isEmpty: Bool { tab == nil && archive == nil && history == nil }
     }
@@ -447,48 +472,28 @@ final class SuggestionEngine {
         var work = PendingSliceWork()
         if tabSlice?.stamp != stamps.tab {
             let tabs = commandBarTabs().filter { $0.tab != nil }
-            work.tab = (stamps.tab, tabs,
-                        tabs.map { ($0.displayTitle, $0.tab!.url) },
-                        tabs.map { ("tab:\($0.id)", $0.tab!.url, $0.displayTitle) })
+            work.tab = (stamps.tab, tabs, tabs.map { ($0.displayTitle, $0.tab!.url) })
         }
         if archiveSlice?.stamp != stamps.archive {
             let archive = Array(store.archive.filter { $0.item.tab != nil && suggests($0, on: profile) })
-            work.archive = (stamps.archive, archive,
-                            archive.map { ($0.item.displayTitle, $0.item.tab!.url) },
-                            archive.map { ("arch:\($0.id)", $0.item.tab!.url, $0.item.displayTitle) })
+            work.archive = (stamps.archive, archive, archive.map { ($0.item.displayTitle, $0.item.tab!.url) })
         }
         if historySlice?.stamp != stamps.history {
             let history = store.history.values.filter { CommandBarProfileScope.suggests($0, on: profile) }
-            work.history = (stamps.history, history,
-                            history.map { ($0.title, $0.url) },
-                            history.map { ("hist:\($0.url)", $0.url, $0.title.isEmpty ? Self.humanURL($0.url) : $0.title) })
+            work.history = (stamps.history, history, history.map { ($0.title, $0.url) })
         }
         return work
     }
 
-    /// The index's per-row work, done off the main thread when stale: search keys and dedupe keys.
-    nonisolated private static func rowKeys(_ rows: (text: [(title: String, url: String)], ids: [(id: String, url: String, title: String)]))
-        -> (keys: [Searchable], dedupe: [String: [String]]) {
-        let keys = searchables(rows.text)
-        var dedupe: [String: [String]] = [:]
-        dedupe.reserveCapacity(rows.ids.count)
-        for r in rows.ids { dedupe[r.id] = CommandBarDedupe.keys(id: r.id, url: r.url, title: r.title) }
-        return (keys, dedupe)
+    private static func makeTabSlice(_ stamp: TabStamp, items: [SidebarItem], keys: [Searchable]) -> TabSlice {
+        TabSlice(stamp: stamp, rows: Array(zip(items, keys)), openURLs: Set(items.compactMap { $0.tab?.url }))
     }
 
-    private static func makeTabSlice(_ stamp: TabStamp, items: [SidebarItem], ids: [String],
-                                     keys: (keys: [Searchable], dedupe: [String: [String]])) -> TabSlice {
-        TabSlice(stamp: stamp, rows: Array(zip(items, keys.keys)), ids: ids,
-                 dedupeKeys: keys.dedupe, openURLs: Set(items.compactMap { $0.tab?.url }))
+    private static func makeArchiveSlice(_ stamp: ArchiveStamp, items: [ArchivedItem], keys: [Searchable]) -> ArchiveSlice {
+        ArchiveSlice(stamp: stamp, rows: Array(zip(items, keys)))
     }
 
-    private static func makeArchiveSlice(_ stamp: ArchiveStamp, items: [ArchivedItem], ids: [String],
-                                         keys: (keys: [Searchable], dedupe: [String: [String]])) -> ArchiveSlice {
-        ArchiveSlice(stamp: stamp, rows: Array(zip(items, keys.keys)), ids: ids, dedupeKeys: keys.dedupe)
-    }
-
-    private static func makeHistorySlice(_ stamp: HistoryStamp, items: [HistoryEntry], ids: [String],
-                                         keys: (keys: [Searchable], dedupe: [String: [String]])) -> HistorySlice {
+    private static func makeHistorySlice(_ stamp: HistoryStamp, items: [HistoryEntry], keys: [Searchable]) -> HistorySlice {
         var typedPages: [TypedCompletion.Page] = []
         var typedEntries: [String: HistoryEntry] = [:]
         var urlSet = Set<String>()
@@ -499,8 +504,8 @@ final class SuggestionEngine {
             typedPages.append(page)
             typedEntries[h.url] = h
         }
-        return HistorySlice(stamp: stamp, rows: Array(zip(items, keys.keys)), ids: ids,
-                            dedupeKeys: keys.dedupe, urlSet: urlSet, typedPages: typedPages, typedEntries: typedEntries)
+        return HistorySlice(stamp: stamp, rows: Array(zip(items, keys)),
+                            urlSet: urlSet, typedPages: typedPages, typedEntries: typedEntries)
     }
 
     /// An archived tab is suggested on the profile of the space it was closed in (#609).
@@ -540,62 +545,98 @@ final class SuggestionEngine {
         chromium.reset()
     }
 
+    private func finishInFlightBuild(_ build: InFlightBuild) {
+        if inFlightBuild?.build === build { inFlightBuild = nil }
+        guard indexGeneration == build.generation else {
+            build.clearPayloads()
+            return
+        }
+        let current = currentStamps(profile: build.targetProfile)
+        if let w = build.tabWork, let k = build.tabKeys, current.tab == w.stamp, tabSlice?.stamp != w.stamp {
+            tabSlice = nil
+            tabSlice = Self.makeTabSlice(w.stamp, items: w.items, keys: k)
+            tabBuildCount += 1
+        }
+        if let w = build.archiveWork, let k = build.archiveKeys, current.archive == w.stamp, archiveSlice?.stamp != w.stamp {
+            archiveSlice = nil
+            archiveSlice = Self.makeArchiveSlice(w.stamp, items: w.items, keys: k)
+            archiveBuildCount += 1
+        }
+        if let w = build.historyWork, let k = build.historyKeys, current.history == w.stamp, historySlice?.stamp != w.stamp {
+            historySlice = nil
+            historySlice = Self.makeHistorySlice(w.stamp, items: w.items, keys: k)
+            historyBuildCount += 1
+        }
+        build.clearPayloads()
+    }
+
     /// Builds any stale slices off the main thread so the first keystroke finds the index ready (#617).
     func prepareIndex(spaceShown: UUID? = nil) {
         let targetProfile = profile(spaceShown: spaceShown)
         let work = pendingWork(profile: targetProfile)
         guard !work.isEmpty else { return }
-        let stamps = (tab: work.tab?.stamp, archive: work.archive?.stamp, history: work.history?.stamp)
-        if preparingStamps.tab == stamps.tab && preparingStamps.archive == stamps.archive && preparingStamps.history == stamps.history {
+        if let active = inFlightBuild?.build,
+           active.generation == indexGeneration,
+           active.targetProfile == targetProfile,
+           active.tabStamp == work.tab?.stamp,
+           active.archiveStamp == work.archive?.stamp,
+           active.historyStamp == work.history?.stamp {
             return
         }
-        preparingStamps = stamps
-        let generation = indexGeneration
-        let tabWork = work.tab.map { (text: $0.text, ids: $0.ids) }
-        let archiveWork = work.archive.map { (text: $0.text, ids: $0.ids) }
-        let historyWork = work.history.map { (text: $0.text, ids: $0.ids) }
-        DispatchQueue.global(qos: .userInitiated).async {
-            let tabKeys = tabWork.map(Self.rowKeys)
-            let archiveKeys = archiveWork.map(Self.rowKeys)
-            let historyKeys = historyWork.map(Self.rowKeys)
-            DispatchQueue.main.async { [weak self] in
+        inFlightBuild?.workItem.cancel()
+        inFlightBuild = nil
+        // Release stale slices before allocating replacements so old and new slices never coexist.
+        if work.tab != nil { tabSlice = nil }
+        if work.archive != nil { archiveSlice = nil }
+        if work.history != nil { historySlice = nil }
+        let build = InFlightBuild(generation: indexGeneration, targetProfile: targetProfile, work: work)
+        let tabText = work.tab?.text
+        let archiveText = work.archive?.text
+        let historyText = work.history?.text
+        let workItem = DispatchWorkItem(qos: .userInitiated) { [weak self] in
+            build.tabKeys = tabText.map(Self.searchables)
+            build.archiveKeys = archiveText.map(Self.searchables)
+            build.historyKeys = historyText.map(Self.searchables)
+            DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    guard let self, self.indexGeneration == generation else { return }
-                    if self.preparingStamps.tab == stamps.tab && self.preparingStamps.archive == stamps.archive
-                        && self.preparingStamps.history == stamps.history {
-                        self.preparingStamps = (nil, nil, nil)
-                    }
-                    let current = self.currentStamps(profile: targetProfile)
-                    if let w = work.tab, let k = tabKeys, current.tab == w.stamp, self.tabSlice?.stamp != w.stamp {
-                        self.tabSlice = Self.makeTabSlice(w.stamp, items: w.items, ids: w.ids.map(\.id), keys: k)
-                        self.tabBuildCount += 1
-                    }
-                    if let w = work.archive, let k = archiveKeys, current.archive == w.stamp, self.archiveSlice?.stamp != w.stamp {
-                        self.archiveSlice = Self.makeArchiveSlice(w.stamp, items: w.items, ids: w.ids.map(\.id), keys: k)
-                        self.archiveBuildCount += 1
-                    }
-                    if let w = work.history, let k = historyKeys, current.history == w.stamp, self.historySlice?.stamp != w.stamp {
-                        self.historySlice = Self.makeHistorySlice(w.stamp, items: w.items, ids: w.ids.map(\.id), keys: k)
-                        self.historyBuildCount += 1
-                    }
+                    self?.finishInFlightBuild(build)
                 }
             }
         }
+        inFlightBuild = (build, workItem)
+        DispatchQueue.global(qos: .userInitiated).async(execute: workItem)
     }
 
-    /// Reuses cached slices whose underlying data hasn't changed; rebuilds only stale slices on demand.
+    /// Reuses cached slices whose underlying data hasn't changed; coalesces with an in-flight prepareIndex
+    /// build for the same stamps and rebuilds only remaining stale slices on demand.
     private var searchIndex: SearchIndex {
+        let stamps = currentStamps(profile: barProfile)
+        if let (build, workItem) = inFlightBuild, build.generation == indexGeneration, build.targetProfile == barProfile {
+            let matchesNeeded = (tabSlice?.stamp != stamps.tab && build.tabStamp == stamps.tab)
+                || (archiveSlice?.stamp != stamps.archive && build.archiveStamp == stamps.archive)
+                || (historySlice?.stamp != stamps.history && build.historyStamp == stamps.history)
+            if matchesNeeded {
+                workItem.wait()
+                finishInFlightBuild(build)
+            } else {
+                workItem.cancel()
+                inFlightBuild = nil
+            }
+        }
         let work = pendingWork(profile: barProfile)
         if let w = work.tab {
-            tabSlice = Self.makeTabSlice(w.stamp, items: w.items, ids: w.ids.map(\.id), keys: Self.rowKeys((w.text, w.ids)))
+            tabSlice = nil
+            tabSlice = Self.makeTabSlice(w.stamp, items: w.items, keys: Self.searchables(w.text))
             tabBuildCount += 1
         }
         if let w = work.archive {
-            archiveSlice = Self.makeArchiveSlice(w.stamp, items: w.items, ids: w.ids.map(\.id), keys: Self.rowKeys((w.text, w.ids)))
+            archiveSlice = nil
+            archiveSlice = Self.makeArchiveSlice(w.stamp, items: w.items, keys: Self.searchables(w.text))
             archiveBuildCount += 1
         }
         if let w = work.history {
-            historySlice = Self.makeHistorySlice(w.stamp, items: w.items, ids: w.ids.map(\.id), keys: Self.rowKeys((w.text, w.ids)))
+            historySlice = nil
+            historySlice = Self.makeHistorySlice(w.stamp, items: w.items, keys: Self.searchables(w.text))
             historyBuildCount += 1
         }
         return SearchIndex(tabs: tabSlice!, archive: archiveSlice!, history: historySlice!)
@@ -629,7 +670,8 @@ final class SuggestionEngine {
         if deletedArchive { archiveSlice = nil }
         historySlice = nil
         narrowCache = nil
-        preparingStamps = (nil, nil, nil)
+        inFlightBuild?.workItem.cancel()
+        inFlightBuild = nil
         indexGeneration &+= 1
         return true
     }
@@ -641,15 +683,21 @@ final class SuggestionEngine {
         narrowCache = nil
     }
 
-    /// Explicit full invalidation for debug benchmarks and tests.
-    func resetIndex() {
+    /// Drops cached search index slices under critical memory pressure; rebuilt lazily on the next bar query.
+    func evictCachedIndex() {
         folderRows = nil
         tabSlice = nil
         archiveSlice = nil
         historySlice = nil
         narrowCache = nil
-        preparingStamps = (nil, nil, nil)
+        inFlightBuild?.workItem.cancel()
+        inFlightBuild = nil
         indexGeneration &+= 1
+    }
+
+    /// Explicit full invalidation for debug benchmarks and tests.
+    func resetIndex() {
+        evictCachedIndex()
         enginesRead = nil
         remote.reset()
         chromium.reset()
@@ -786,7 +834,7 @@ final class SuggestionEngine {
                                 excluding current: UUID?, learned: String?) -> [Suggestion] {
         var out: [Suggestion] = []
         let slice = index.tabs
-        for (n, (tab, key)) in slice.rows.enumerated() where tab.id != current {
+        for (tab, key) in slice.rows where tab.id != current {
             guard let t = tab.tab else { continue }
             var score = Self.score(query, key)
             let loose = score < Self.looseBelow && !(tab.title?.lowercased().hasPrefix(q) ?? false)
@@ -796,7 +844,7 @@ final class SuggestionEngine {
             score += Double(CommandBarRanking.recentSwitches(store.ranking.recentlySwitchedToTabs[tab.id], now: now)) * 3
             if t.url == learned { score += 150 }
             // Its space, pin and subtitle come in `finished`, for the rows shown (#617).
-            out.append(Suggestion(id: slice.ids[n], kind: .switchToTab(tab.id), title: tab.displayTitle, subtitle: "",
+            out.append(Suggestion(id: "tab:\(tab.id)", kind: .switchToTab(tab.id), title: tab.displayTitle, subtitle: "",
                                   url: t.url, faviconKey: t.faviconKey, symbol: nil, trailing: "Switch to Tab", score: score, loose: loose))
         }
         return out
@@ -806,7 +854,8 @@ final class SuggestionEngine {
     private static let looseBelow = 50.0
 
     private static func hostCompletes(_ q: String, key: Searchable, firstCharacter: Bool) -> Bool {
-        if key.bareHost.hasPrefix(q) && key.bareHost != q { return true }
+        let bare = key.host.hasPrefix("www.") ? key.host.dropFirst(4) : key.host[...]
+        if bare.hasPrefix(q) && bare != q { return true }
         if !firstCharacter && key.host.hasPrefix(q) && key.host != q { return true }
         return false
     }
@@ -816,6 +865,7 @@ final class SuggestionEngine {
                                     learned: String?, capacity: Int) -> (items: [Suggestion], hits: [Int]) {
         let slice = index.archive
         var top = CommandBarRanking.TopScored<(index: Int, score: Double, loose: Bool)>(capacity: capacity)
+        var comparableCache: [String: String] = [:]
         var hits: [Int] = []
         let canComplete = !q.contains(" ") && (!Self.looksLikeURL(q) || !q.contains("/"))
         let firstChar = q.count == 1
@@ -831,9 +881,13 @@ final class SuggestionEngine {
             score += recencyBoost(entry.archivedAt) * 0.5
             if t.url == learned { score += 150 }
             let loose = text < Self.looseBelow
-            let id = slice.ids[n]
-            let dedupeKey = slice.dedupeKeys[id]?.first ?? id
-            top.consider(key: dedupeKey, score: score) { (n, score, loose) }
+            top.consider(score: score, key: {
+                guard !key.host.isEmpty else { return "arch:\(entry.id)" }
+                if let cached = comparableCache[t.url] { return cached }
+                let value = CommandBarDedupe.comparableURL(t.url)
+                comparableCache[t.url] = value
+                return value
+            }) { (n, score, loose) }
             if canComplete, score >= 90, Self.hostCompletes(q, key: key, firstCharacter: firstChar) {
                 if bestCompletion == nil || score > bestCompletion!.score {
                     bestCompletion = (n, score, loose)
@@ -852,7 +906,7 @@ final class SuggestionEngine {
         let out = selected.compactMap { row -> Suggestion? in
             let (entry, _) = slice.rows[row.index]
             guard let t = entry.item.tab else { return nil }
-            return Suggestion(id: slice.ids[row.index], kind: .archived(entry.id), title: entry.item.displayTitle, subtitle: "",
+            return Suggestion(id: "arch:\(entry.id)", kind: .archived(entry.id), title: entry.item.displayTitle, subtitle: "",
                               url: t.url, faviconKey: t.faviconKey, symbol: nil, trailing: "Restore", score: row.score,
                               loose: row.loose)
         }
@@ -864,6 +918,7 @@ final class SuggestionEngine {
                                     learned: String?, capacity: Int) -> (items: [Suggestion], hits: [Int]) {
         let slice = index.history
         var top = CommandBarRanking.TopScored<(index: Int, score: Double, loose: Bool)>(capacity: capacity)
+        var comparableCache: [String: String] = [:]
         var hits: [Int] = []
         let canComplete = !q.contains(" ") && (!Self.looksLikeURL(q) || !q.contains("/"))
         let firstChar = q.count == 1
@@ -879,9 +934,13 @@ final class SuggestionEngine {
             score += min(Double(h.visitCount), 20) * 1.5 + recencyBoost(h.lastVisit) * 0.6
             if h.url == learned { score += 150 }
             let loose = text < Self.looseBelow
-            let id = slice.ids[n]
-            let dedupeKey = slice.dedupeKeys[id]?.first ?? id
-            top.consider(key: dedupeKey, score: score) { (n, score, loose) }
+            top.consider(score: score, key: {
+                guard !key.host.isEmpty else { return "hist:\(h.url)" }
+                if let cached = comparableCache[h.url] { return cached }
+                let value = CommandBarDedupe.comparableURL(h.url)
+                comparableCache[h.url] = value
+                return value
+            }) { (n, score, loose) }
             if canComplete, score >= 90, Self.hostCompletes(q, key: key, firstCharacter: firstChar) {
                 if bestCompletion == nil || score > bestCompletion!.score {
                     bestCompletion = (n, score, loose)
@@ -900,7 +959,7 @@ final class SuggestionEngine {
         var out: [Suggestion] = selected.map { row in
             let (h, _) = slice.rows[row.index]
             // Its favicon key (an address parse) comes in `finished`, for the rows shown (#617).
-            return Suggestion(id: slice.ids[row.index], kind: .history, title: h.title.isEmpty ? Self.humanURL(h.url) : h.title,
+            return Suggestion(id: "hist:\(h.url)", kind: .history, title: h.title.isEmpty ? Self.humanURL(h.url) : h.title,
                               subtitle: "", url: h.url, faviconKey: nil,
                               symbol: "clock", trailing: nil, score: row.score, loose: row.loose)
         }
@@ -1086,15 +1145,10 @@ final class SuggestionEngine {
 
     // MARK: Scoring
 
-    /// 0...100 from how well the query matches a title and a URL.
-    func textScore(_ q: String, title: String, url: String) -> Double {
-        Self.score(CommandBarScore.Query(q), Self.searchable(title: title, url: url))
-    }
-
     /// Keys for many rows, in order, built in parallel chunks.
     nonisolated static func searchables(_ rows: [(title: String, url: String)]) -> [Searchable] {
         guard rows.count > 512 else { return rows.map { searchable(title: $0.title, url: $0.url) } }
-        let chunks = min(ProcessInfo.processInfo.activeProcessorCount, 8)
+        let chunks = max(1, min(ProcessInfo.processInfo.activeProcessorCount, 4))
         var parts = [[Searchable]](repeating: [], count: chunks)
         parts.withUnsafeMutableBufferPointer { out in
             let out = out
@@ -1147,14 +1201,12 @@ final class SuggestionEngine {
         return s
     }
 
-    private func dedupe(_ items: [Suggestion], index: SearchIndex) -> [Suggestion] {
+    private func dedupe(_ items: [Suggestion]) -> [Suggestion] {
         let rows = items.map { s -> CommandBarDedupe.Row in
             let isCommand: Bool
             if case .command = s.kind { isCommand = true } else { isCommand = false }
-            // A tab's, archived tab's or visited page's keys come from the index (#617).
-            let keys = isCommand ? nil : index.dedupeKeys(for: s.id)
-            return CommandBarDedupe.Row(keys: keys ?? CommandBarDedupe.keys(id: s.id, url: isCommand ? nil : s.url, title: s.title),
-                                        score: s.score, isOpenTab: s.tabID != nil)
+            let keys = CommandBarDedupe.keys(id: s.id, url: isCommand ? nil : s.url, title: s.title)
+            return CommandBarDedupe.Row(keys: keys, score: s.score, isOpenTab: s.tabID != nil)
         }
         return CommandBarDedupe.kept(rows).map { kept in
             var s = items[kept.index]
@@ -1167,12 +1219,14 @@ final class SuggestionEngine {
     /// row first. An open tab on that very page is the row, so Return switches to it; otherwise the
     /// visited page's, made here if dedupe kept another row for it (an archived tab: Return opens the
     /// page, as Arc's does). nil when nothing on a matching site was typed.
-    private func typedCompletion(_ q: String, items: inout [Suggestion]) -> (text: String, candidateID: String)? {
+    private func typedCompletion(_ q: String, index: SearchIndex, items: inout [Suggestion]) -> (text: String, candidateID: String)? {
         guard !Self.looksLikeURL(q) || !q.contains("/") else { return nil }
-        let index = searchIndex
         guard !index.typedPages.isEmpty, let lead = TypedCompletion.lead(for: q, pages: index.typedPages) else { return nil }
         let page = CommandBarDedupe.comparableURL(lead.url)
-        func on(_ s: Suggestion) -> Bool { index.dedupeKeys(for: s.id)?.first == page }
+        func on(_ s: Suggestion) -> Bool {
+            guard let url = s.url else { return false }
+            return CommandBarDedupe.comparableURL(url) == page
+        }
         if let tab = items.first(where: { $0.tabID != nil && on($0) }) { return (lead.completion, tab.id) }
         if let row = items.first(where: { $0.kind == .history && on($0) }) { return (lead.completion, row.id) }
         guard let entry = index.typedEntries[lead.url] else { return nil }

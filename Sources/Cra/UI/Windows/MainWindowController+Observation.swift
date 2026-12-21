@@ -226,7 +226,7 @@ extension MainWindowController {
         window?.title = selectedTab?.displayTitle ?? space.title
 
         // Another space came to the front (a shortcut, the menu) while one was being made: the page goes.
-        if let origin = creationOrigin, sidebarUI.spaceCreation != nil, focusedSpaceID != origin { cancelSpaceCreation() }
+        if let origin = creationOrigin, sidebarUI.spaceCreation != nil, focusedSpaceID != origin { leaveSpaceCreation() }
         if sidebarVisible != lastSidebarVisible {
             lastSidebarVisible = sidebarVisible
             if lastSidebarVisible, !shell.contentFullscreen, let floating = floatingSidebar, floating.beginDock() {
@@ -296,6 +296,7 @@ extension MainWindowController {
             // A swipe in the floating sidebar changes space under it (issue #12).
             floatingSidebar?.refreshBackdrop()
             shell.isDarkTheme = palette.isDark
+            shell.glowSpaceDark = SplitPaneLook.glowSpaceIsDark(shown: theme.shown)
             shell.cardGround = theme.emptyCardGround
             // The space's light or dark goes to the window's content (sidebar, toolbar, pages'
             // frame), not to the window: AppKit hands a window's appearance to every menu, sheet,

@@ -33,18 +33,23 @@ final class CommandTextField {
     /// The field's own cell, whose editor (CommandFieldEditor) is the field's alone.
     private var cell: CommandInputCell? { field.cell as? CommandInputCell }
 
-    /// Arc fills the field's selected text with the bar's selected row colour, the space's theme or a searched site's,
-    /// and leaves the system's highlight colour to the caret (#1759). The editor is the field's alone, so no other
-    /// field sees it.
+    /// Arc fills the field's selected text with a colour of the space's theme (its subtitle colour, #2115) or a searched
+    /// site's, and leaves the system's highlight colour to the caret (#1759). The editor is the field's alone, so no
+    /// other field sees it.
     func setSelectionFill(_ colour: NSColor) {
-        guard CommandBarType.fieldSelection == .selectedRow, let cell, cell.selectionFill != colour else { return }
+        guard CommandBarType.fieldSelection != .system, let cell, cell.selectionFill != colour else { return }
         cell.selectionFill = colour
     }
 
-    /// cra://debug?commandBarType: "row" when the selection takes the selected row's colour `row`, else "system".
-    func debugSelection(row: NSColor) -> String {
+    /// cra://debug?commandBarType: "subtitle" when the selection takes the space's subtitle colour `subtitle` (#2115),
+    /// "row" when it takes the selected row's colour `row` (a site search's), else "system".
+    func debugSelection(row: NSColor, subtitle: NSColor?) -> String {
         let fill = cell?.editor.selectedTextAttributes[.backgroundColor] as? NSColor
-        return fill.map { $0.isEqual(row) || $0.usingColorSpace(.sRGB) == row.usingColorSpace(.sRGB) } == true ? "row" : "system"
+        func same(_ c: NSColor?) -> Bool {
+            guard let fill, let c else { return false }
+            return fill.isEqual(c) || fill.usingColorSpace(.sRGB) == c.usingColorSpace(.sRGB)
+        }
+        return same(row) ? "row" : same(subtitle) ? "subtitle" : "system"
     }
 
     func update() {

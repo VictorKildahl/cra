@@ -27,6 +27,19 @@ enum SettingsMetrics {
     static let controlHeight: CGFloat = 24
 }
 
+/// The tab bar's look for the macOS Cra runs on (SettingsTabBarLook, #2158). cra://debug?settingsTabLook=27|26|system
+/// draws another release's look, so the macOS 27 one can be seen and checked on an older Mac.
+@MainActor @Observable
+final class SettingsTabLookSetting {
+    static let shared = SettingsTabLookSetting()
+    var forcedMajor: Int?
+    var look: SettingsTabBarLook {
+        .forMacOS(major: forcedMajor ?? ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
+    }
+    /// What the chosen tab drew last: "glass" or "outlined" (the readout's proof the look reached the view).
+    @ObservationIgnored var drawn = "-"
+}
+
 /// Arc's Settings colours as they read in its window captures (raw Display P3 bytes, dark and light). The
 /// window follows the system appearance. Victor (12 Nov 2026): not Arc's navy; the window keeps the
 /// system's window colour Cra's Settings had before, with the cards and hairlines laid over it as before.

@@ -106,6 +106,7 @@ enum EaselCanvasTests {
         longText()
         severalItems()
         resizeLikeArc()
+        hoverLikeArc()
         endlessCanvas()
         captureEditor()
         reopenCaptureEditor()
@@ -291,6 +292,71 @@ enum EaselCanvasTests {
         sheet.undo(nil); sheet.undo(nil); sheet.undo(nil)
         precondition(item(note.id).fixedWidth == nil && item(note.id).frame.width == fitted.width, "Undo takes the width back: \(item(note.id))")
         print("Easel canvas: shapes resize from their edges, text boxes take a dragged width and keep it (#680)")
+    }
+
+    // promise: #2247
+    /// Arc 1.178.2's pointer over an easel's items: a hand over each, picked or not, the resize cursors still on a
+    /// picked item's corners and edges; a text box that isn't picked outlined round its text as the pointer passes.
+    @MainActor
+    static func hoverLikeArc() {
+        let shape = Easel.Item(kind: .rectangle, frame: .init(x: 100, y: 150, width: 200, height: 100))
+        let note = Easel.Item(kind: .text("Hi", size: 18), frame: .init(x: 100, y: 450, width: 240, height: 27))
+        let sheet = EaselSheetView(document: Easel(items: [shape, note]))
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 900, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = sheet
+        sheet.layoutSubtreeIfNeeded()
+        defer { window.close() }
+        func event(_ type: NSEvent.EventType, _ p: NSPoint) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: sheet.convert(p, to: nil), modifierFlags: [], timestamp: 1,
+                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)!
+        }
+        func move(_ p: NSPoint) { sheet.mouseMoved(with: event(.mouseMoved, p)) }
+        func cursor(at p: NSPoint) -> NSCursor? { sheet.cursorAreas().last { $0.rect.contains(p) }?.cursor }
+
+        precondition(cursor(at: NSPoint(x: 600, y: 300)) == .arrow, "empty canvas: the arrow")
+        precondition(cursor(at: NSPoint(x: 200, y: 200)) == .openHand, "over a shape: the hand")
+        precondition(cursor(at: NSPoint(x: 300, y: 460)) == .openHand, "over a text box, past its text too: the hand")
+
+        // The pointer over the text box: an outline round "Hi", not round the 240 pt box.
+        move(NSPoint(x: 110, y: 460))
+        let outline = sheet.hoverOutline
+        precondition(outline != nil && outline!.x == 100 && outline!.width < 60 && outline!.height == 27, "outlined round its text: \(String(describing: outline))")
+        sheet.display()  // draws it
+        window.resetCursorRects()  // the window takes the cursor areas
+        move(NSPoint(x: 600, y: 300))
+        precondition(sheet.hoverOutline == nil, "off it, no outline")
+        // Three empty lines under the last word: the outline stops at the word, as Arc's.
+        let field = sheet.subviews.compactMap { $0 as? NSTextField }.first { $0.identifier?.rawValue == note.id.uuidString }!
+        field.stringValue = "Hi\n\n\n"
+        sheet.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
+        let grown = sheet.document.items.first { $0.id == note.id }!.frame
+        precondition(grown.height > 27 * 2, "the box grows down a line at a time: \(grown)")
+        move(NSPoint(x: 110, y: 460))
+        precondition(sheet.hoverOutline?.height == outline!.height, "empty lines below are left out: \(String(describing: sheet.hoverOutline))")
+        move(NSPoint(x: 600, y: 300))
+        move(NSPoint(x: 200, y: 200))
+        precondition(sheet.hoverOutline == nil, "a shape gets the hand alone")
+        move(NSPoint(x: 110, y: 460))
+        sheet.mouseExited(with: NSEvent.enterExitEvent(with: .mouseExited, location: sheet.convert(NSPoint(x: 950, y: 460), to: nil), modifierFlags: [],
+                                                       timestamp: 1, windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil)!)
+        precondition(sheet.hoverOutline == nil, "the pointer leaving the canvas takes the outline")
+
+        // Picked, the text box shows its own outline; the hand stays over its middle, the resize cursors on its edges.
+        move(NSPoint(x: 110, y: 460))
+        sheet.mouseDown(with: event(.leftMouseDown, NSPoint(x: 110, y: 460)))
+        sheet.mouseUp(with: event(.leftMouseUp, NSPoint(x: 110, y: 460)))
+        precondition(sheet.hoverOutline == nil, "picked: no hover outline")
+        precondition(cursor(at: NSPoint(x: 200, y: 463)) == .openHand, "picked, its middle still the hand")
+        precondition(cursor(at: NSPoint(x: 100, y: 463)) == .resizeLeftRight, "its left edge resizes, as Arc and #680")
+        precondition(cursor(at: NSPoint(x: 340, y: 463)) == .resizeLeftRight, "its right edge too")
+
+        // Another tool draws: no hand and no outline.
+        sheet.tool = .rectangle
+        move(NSPoint(x: 200, y: 200))
+        precondition(cursor(at: NSPoint(x: 200, y: 200)) == .crosshair && sheet.hoverOutline == nil, "drawing tools keep their cursor")
+        sheet.tool = .pointer
+        print("Easel canvas: a hand over items and an outline round an unpicked text box's text (#2247)")
     }
 
     // promise: #1059

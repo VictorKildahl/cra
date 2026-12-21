@@ -367,6 +367,9 @@ final class PictureInPictureChrome {
         overlays[ObjectIdentifier(window)] != nil || window is PictureInPictureOverlay
     }
 
+    /// Whether a video's Picture in Picture window is on screen (#2210).
+    var windowUp: Bool { overlays.values.contains { $0.parent?.isVisible == true } || chromiumWindow() != nil }
+
     /// `cra://debug?pip=<label>`: Chromium's PiP window as Cra keeps it, and the centre controls'
     /// size for its width (#262).
     func readout() -> String {

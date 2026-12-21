@@ -1,0 +1,4 @@
+#2008  Packages/CraCore/Tests/CraCoreTests/HomePageTests.swift::theAddressIsChromesNewTabPageUnlessOneIsTyped  355437248384
+#2008  Packages/CraCore/Tests/CraCoreTests/HomePageTests.swift::webPageAndItsAddressAreKeptAndAnOlderCraReadsCommandBar  b634fd5af672
+#2008  Packages/CraCore/Tests/CraCoreTests/HomePageTests.swift::webPageMakesATabWithThePage  41493ce00308
+#2008  Tests/Scenarios/new-tab-web-page.scenario  e5d465d92b36

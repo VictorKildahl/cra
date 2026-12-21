@@ -96,6 +96,53 @@ import Testing
         #expect(paused.position(at: 30) == 10)
     }
 
+    /// A card's model as the app's holds it: the words, the artwork and the play state beside the read.
+    private struct Card: NowPlayingIslandModel {
+        var title = "Slow Tides"
+        var artwork = "https://x.test/a.png"
+        var playing = true
+        var media: NowPlayingMedia?
+        var clock: NowPlayingClock?
+
+        /// Read at `readAt` with the media at `position`, as BrowserManager's poll makes it (NowPlaying.Entry.clock).
+        static func read(at readAt: TimeInterval, position: Double? = 72, duration: Double? = 234, rate: Double = 1,
+                         paused: Bool = false, playing: Bool = true) -> Card {
+            let media = NowPlayingMedia(title: "Slow Tides", artist: "Harbour Lights", position: position, duration: duration,
+                                        rate: rate, paused: paused)
+            return Card(playing: playing, media: media, clock: position.map {
+                NowPlayingClock(position: $0, duration: duration, rate: rate, playing: playing && !paused, readAt: readAt)
+            })
+        }
+    }
+
+    /// The poll reads every card again every 2 s, and each read has a new time, a paused card's too. A read that moved
+    /// only the time moves only the progress row; anything the card shows or is laid out by takes the whole card. Before,
+    /// every model that differed was taken whole: the card's colours were set and the main window laid out every 2 s.
+    @Test func aReadThatMovesOnlyTheTimeChangesOnlyTheClock() {
+        let now = Card.read(at: 100)
+        var retitled = Card.read(at: 102, position: 74), newArtwork = Card.read(at: 102, position: 74)
+        retitled.title = "Low Season"
+        newArtwork.artwork = "https://x.test/b.png"
+        let table: [(String, Card?, Card, NowPlayingIsland.Change)] = [
+            ("the same read", now, now, .none),
+            ("a paused card read again", Card.read(at: 100, paused: true), Card.read(at: 102, paused: true), .clockOnly),
+            ("a playing card read again", now, Card.read(at: 102, position: 74), .clockOnly),
+            ("a seek on the page", now, Card.read(at: 102, position: 150), .clockOnly),
+            ("a new card", nil, now, .all),
+            ("a new title", now, retitled, .all),
+            ("new artwork", now, newArtwork, .all),
+            ("the tab went quiet", now, Card.read(at: 102, position: 74, playing: false), .all),
+            ("the page paused", now, Card.read(at: 102, position: 74, paused: true), .all),
+            ("a new length", now, Card.read(at: 102, position: 74, duration: 240), .all),
+            ("a live stream now", now, Card.read(at: 102, position: 74, duration: .infinity), .all),
+            ("no position any more", now, Card.read(at: 102, position: nil), .all),
+            ("a new rate", now, Card.read(at: 102, position: 74, rate: 2), .all),
+        ]
+        for (row, old, new, change) in table {
+            #expect(NowPlayingIsland.change(from: old, to: new) == change, "\(row)")
+        }
+    }
+
     // MARK: The open card
 
     @Test func progressRow() {

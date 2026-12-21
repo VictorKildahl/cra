@@ -69,3 +69,52 @@ APPLIED="$DIR/Applied.app"
 vendor/sparkle/bin/BinaryDelta apply "$OLD_APP" "$APPLIED" "$DELTA_FILE"
 cmp -s "$NEW_APP/Contents/Resources/payload.txt" "$APPLIED/Contents/Resources/payload.txt" || { echo "FAIL: applied delta payload mismatch" >&2; exit 1; }
 echo "ok: delta generated, signed, listed in appcast.xml, and applied cleanly (with spaces in path)"
+
+# Exercise the release path with a local stand-in for GitHub. Both channels point to the same base.
+mkdir -p "$DIR/bin" "$DIR/archive"
+ditto "$OLD_APP" "$DIR/archive/Cra.app"
+ditto -c -k --keepParent "$DIR/archive/Cra.app" "$DIR/archive/Cra.zip"
+CRA_UPDATE_URL=https://github.com/VictorKildahl/cra/releases/download/v0.1.9/Cra.zip \
+  CRA_STABLE_VERSION=0.1.9 scripts/appcast.sh "$DIR/archive/Cra.zip" "$DIR/archive/Cra.app" >/dev/null
+cat > "$DIR/bin/curl" <<'STUB'
+#!/bin/bash
+set -eu
+while [ "$1" != -o ]; do shift; done
+case "$3" in
+  */latest/download/appcast.xml) cp "$ARCHIVE/appcast.xml" "$2" ;;
+  */download/v0.1.9/Cra.zip) cp "$ARCHIVE/Cra.zip" "$2" ;;
+  *) exit 1 ;;
+esac
+STUB
+chmod +x "$DIR/bin/curl"
+bases() {
+  PATH="$DIR/bin:$PATH" ARCHIVE="$DIR/archive" CRA_VERSION=0.2.0 CRA_STABLE_FEED="$DIR/archive/appcast.xml" \
+    scripts/delta-bases.sh "$1" ""
+}
+BASES="$(bases "$DIR/bases")"
+[ "$BASES" = "$DIR/bases/0.1.9/Cra.app" ] && [ -d "$BASES" ] || { echo "FAIL: verified bases" >&2; exit 1; }
+grep -q 'sparkle:deltaFrom="202612010001"' "$OUT_DELTA/appcast-stable.xml"
+printf 'tampered' >> "$DIR/archive/Cra.zip"
+[ -z "$(bases "$DIR/bad" 2>/dev/null)" ] || { echo "FAIL: corrupt archive accepted" >&2; exit 1; }
+echo "ok: New and Stable deduplicated, invalid signature rejected"
+
+# An oversized patch must not reach the feed or the release assets.
+mkdir "$DIR/tiny"
+printf x > "$DIR/tiny/Cra.zip"
+CRA_STABLE_VERSION=0.2.0 CRA_DELTA_PREV_APPS="$OLD_APP" scripts/appcast.sh "$DIR/tiny/Cra.zip" "$NEW_APP" >/dev/null
+[ ! -e "$DIR/tiny/Cra-from-202612010001.delta" ]
+if grep -q 'deltaFrom' "$DIR/tiny/appcast.xml"; then exit 1; fi
+echo "ok: oversized patch skipped"
+
+# Intel uses its own asset names. Ignore an Apple silicon base even if the build number matches.
+printf 'int main(void) { return 0; }\n' | cc -arch x86_64 -x c - -o "$STUB_BIN"
+make_stub_app "$DIR/intel-old/Cra.app" "0.1.9" "202612010001" "old-content"
+make_stub_app "$DIR/intel/Cra.app" "0.2.0" "202612050002" "new-content"
+ditto -c -k --keepParent "$DIR/intel/Cra.app" "$DIR/intel/Cra-Intel.zip"
+CRA_UPDATE_URL=https://example.test/releases/v0.2.0/Cra-Intel.zip CRA_STABLE_VERSION=0.2.0 \
+  CRA_DELTA_PREV_APPS="$(printf '%s\n%s\n' "$OLD_APP" "$DIR/intel-old/Cra.app")" \
+  scripts/appcast.sh "$DIR/intel/Cra-Intel.zip" "$DIR/intel/Cra.app" >/dev/null
+grep -q 'Cra-Intel-from-202612010001.delta' "$DIR/intel/appcast-intel.xml"
+vendor/sparkle/bin/BinaryDelta apply "$DIR/intel-old/Cra.app" "$DIR/check-intel.app" "$DIR/intel/Cra-Intel-from-202612010001.delta"
+cmp "$DIR/intel/Cra.app/Contents/MacOS/Cra" "$DIR/check-intel.app/Contents/MacOS/Cra"
+echo "ok: Intel feed and patch use the Intel base"

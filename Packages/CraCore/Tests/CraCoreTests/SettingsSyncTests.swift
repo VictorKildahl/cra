@@ -578,3 +578,18 @@ struct ICloudSyncUnavailableTests {
         #expect(ICloudSyncUnavailable.reason(hasIdentity: true) == "This build of Cra cannot use iCloud. The signed release can.")
     }
 }
+
+/// How often sync's poller looks besides when the folder watcher, iCloud's metadata query or CloudKit's push asks it to.
+struct SyncPollPaceTests {
+    /// GitHub #2224: the poller looked every 30 seconds for as long as Cra ran, in the background too: 120 wake-ups an
+    /// hour, most finding nothing. Behind other apps it looks every 5 minutes, and coming forward once right away.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2224"))
+    func thePollerLooksLessOftenInTheBackgroundAndRightAwayComingForward() {
+        var pace = SyncPollPace()
+        #expect(pace.interval == 30, "Cra in front, as before")
+        // Each change of the app's state, and whether the poller looked right away and at what interval after it.
+        let steps = [false, false, true, true].map { active in (looked: pace.appBecame(active: active), interval: pace.interval) }
+        #expect(steps.map(\.looked) == [false, false, true, false], "only coming forward looks right away, once")
+        #expect(steps.map(\.interval) == [300, 300, 30, 30], "every 5 minutes behind other apps, every 30 seconds in front")
+    }
+}

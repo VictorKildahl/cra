@@ -34,6 +34,45 @@ struct TabSwitcherKeysTests {
             #expect(TabSwitcherKeys.action(keyCode: 123, shift: shift) == .move(-1))
         }
     }
+
+    private static let cmdShift = KeyChord.Modifiers([.command, .shift]).rawValue
+    private static let fnKeypad: UInt = (1 << 23) | (1 << 21)
+
+    /// Next Recent Tab set to ⇧⌘↑, which Add Right Split also has by default: pressing it again while the
+    /// switcher is open moves to the next card. The switcher's own keys are looked up as its own, so a command
+    /// earlier in the list with the same keys doesn't stop them.
+    @Test func itsOwnShortcutMovesOnWhenAnotherCommandSharesIt() {
+        let shortcuts: [String: [KeyChord]] = [
+            "addRightSplit": [KeyChord(key: KeyChord.up, modifiers: Self.cmdShift)],
+            "recentTab": [KeyChord(key: KeyChord.up, modifiers: Self.cmdShift)],
+            "recentTabBackward": [KeyChord(key: KeyChord.down, modifiers: Self.cmdShift)],
+        ]
+        let up = KeyChord.Press(characters: KeyChord.up, keyCode: 126, modifiers: Self.cmdShift | Self.fnKeypad)
+        let down = KeyChord.Press(characters: KeyChord.down, keyCode: 125, modifiers: Self.cmdShift | Self.fnKeypad)
+        #expect(TabSwitcherKeys.direction(of: up, shortcuts: { shortcuts[$0] ?? [] }, typable: { _ in true }) == 1)
+        #expect(TabSwitcherKeys.direction(of: down, shortcuts: { shortcuts[$0] ?? [] }, typable: { _ in true }) == -1)
+    }
+
+    @Test func theDefaultsAndOtherKeys() {
+        let ctrl = KeyChord.Modifiers.control.rawValue
+        let ctrlShift = KeyChord.Modifiers([.control, .shift]).rawValue
+        let ctrlOpt = KeyChord.Modifiers([.control, .option]).rawValue
+        let shortcuts: [String: [KeyChord]] = [
+            "recentTab": [KeyChord(key: KeyChord.tab, modifiers: ctrl)],
+            "recentTabBackward": [KeyChord(key: KeyChord.tab, modifiers: ctrlShift)],
+            "recentTabAllSpaces": [KeyChord(key: KeyChord.tab, modifiers: ctrlOpt)],
+            "recentTabAllSpacesBackward": [KeyChord(key: KeyChord.tab, modifiers: ctrlOpt | KeyChord.Modifiers.shift.rawValue)],
+        ]
+        func direction(_ chars: String, _ mods: UInt) -> Int? {
+            TabSwitcherKeys.direction(of: KeyChord.Press(characters: chars, keyCode: 48, modifiers: mods),
+                                      shortcuts: { shortcuts[$0] ?? [] }, typable: { _ in true })
+        }
+        #expect(direction("\t", ctrl) == 1)
+        #expect(direction("\u{19}", ctrlShift) == -1)
+        #expect(direction("\t", ctrlOpt) == 1)
+        #expect(direction("\u{19}", ctrlOpt | KeyChord.Modifiers.shift.rawValue) == -1)
+        #expect(direction("\t", KeyChord.Modifiers.command.rawValue) == nil)
+    }
 }
 
 struct TabSwitcherRingTests {

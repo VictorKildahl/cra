@@ -40,6 +40,11 @@ public enum CraEngineRuntime {
 open class CraBrowser {
     /// The canvas before a page's first frame (the real bridge: black while websites are dark); white here.
     public class var pageCanvasColor: NSColor { .white }
+    /// The colour between this page and the next (#2070); only engines from 159.0.8154.113-3 have it.
+    public var handoverColor: String?
+    /// Selectors this fake engine answers to, as an Objective-C object would (`setHandoverColor:` for #2070).
+    public var respondsTo: Set<String> = []
+    public func responds(to selector: Selector) -> Bool { respondsTo.contains(NSStringFromSelector(selector)) }
     public weak var delegate: CraBrowserDelegate?
     public let containerView: NSView
     public var hostWindow: NSWindow?
@@ -51,6 +56,10 @@ open class CraBrowser {
     public var isLoading = false
     public var hasCommittedLoad = true
     public var isInPictureInPicture = false
+    /// The real engine's flag has no setter; Cra moves it by key-value coding when Chromium never did (#2210).
+    public func setValue(_ value: Any?, forKey key: String) {
+        if key == "isInPictureInPicture" { isInPictureInPicture = value as? Bool ?? false }
+    }
     public var isPictureInPicturePlaying = false
     public var isCapturingMedia = false
     public var isAudible = false

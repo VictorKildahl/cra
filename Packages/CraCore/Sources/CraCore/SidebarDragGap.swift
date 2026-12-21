@@ -15,25 +15,29 @@ import Foundation
 /// is; the cards then grow around it (SidebarFolderCards).
 public enum SidebarDragGap {
     /// A row of the list at rest, as the gap reads it: the item it shows (nil for a row that holds none, such as the
-    /// divider or New Tab) and how deep it sits (nil for a row on no folder's card).
+    /// divider or New Tab) and how deep it sits (nil for a row on no folder's card). `box`: a drop box of its own, an
+    /// empty Pinned's Drop to Pin, which takes the drop where it stands.
     public struct Row: Equatable, Sendable {
         public var item: UUID?
         public var depth: Int?
+        public var box: Bool
 
-        public init(item: UUID?, depth: Int?) {
-            self.item = item; self.depth = depth
+        public init(item: UUID?, depth: Int?, box: Bool = false) {
+            self.item = item; self.depth = depth; self.box = box
         }
     }
 
     /// Where the gap opens: before the row at `before` of the list at rest (the list's count is after its last row),
-    /// `depth` levels in. `opens`: the row of a closed folder whose box grows to hold the gap.
+    /// `depth` levels in. `opens`: the row of a closed folder whose box grows to hold the gap. `box`: the row at `before`
+    /// is a drop box (Row.box), which is the room itself, so no gap opens.
     public struct Place: Equatable, Sendable {
         public var before: Int
         public var depth: Int
         public var opens: Int?
+        public var box: Bool
 
-        public init(before: Int, depth: Int, opens: Int? = nil) {
-            self.before = before; self.depth = depth; self.opens = opens
+        public init(before: Int, depth: Int, opens: Int? = nil, box: Bool = false) {
+            self.before = before; self.depth = depth; self.opens = opens; self.box = box
         }
     }
 
@@ -53,8 +57,10 @@ public enum SidebarDragGap {
     /// The gap for a drop before the child at `index` of `parent` (its `children`, in order), where Arc's insertion
     /// line goes: before that child's row; else after the rows of the child before it; else under the parent's own row,
     /// one level in (an empty open folder); else at `start`, the row a section's first child takes, at the top level:
-    /// an empty Pinned or Today has no row of its own, so the gap opens where its first row will go. nil when none of
-    /// them is there.
+    /// an empty Pinned or Today has no row of its own, so the gap opens where its first row will go. An empty Pinned
+    /// shows its Drop to Pin box there (Row.box), and the box takes the drop with no gap: a gap above it pushed the box
+    /// a row down, so a pointer that aimed at the box was on Today at rest, and the box jumped back up. nil when none
+    /// of them is there.
     public static func place(insertAt index: Int, children: [UUID], parent: UUID, rows: [Row], start: Int? = nil) -> Place? {
         func row(of id: UUID) -> Int? { rows.firstIndex { $0.item == id } }
         if index < children.count, let r = row(of: children[index]) {
@@ -66,7 +72,7 @@ public enum SidebarDragGap {
         if let r = row(of: parent) {
             return Place(before: r + 1, depth: (rows[r].depth ?? 0) + 1)
         }
-        return start.map { Place(before: $0, depth: 0) }
+        return start.map { Place(before: $0, depth: 0, box: rows.indices.contains($0) && rows[$0].box) }
     }
 
     /// The gap for a drop into a folder: at its top, one level in, where SidebarStore.dropIntoFolder puts the item. A
@@ -166,12 +172,12 @@ public enum SidebarDragGap {
     }
 
     /// The list in the order drawn, as indexes of the list at rest, nil for the gap: the lifted rows leave, the rows
-    /// after them close up, and the gap opens at `place`.
+    /// after them close up, and the gap opens at `place`, unless a drop box there is the room (Place.box).
     public static func order(count: Int, lifted: [Int], place: Place) -> [Int?] {
         let gone = Set(lifted)
         var out: [Int?] = []
         out.reserveCapacity(count - gone.count + 1)
-        var opened = false
+        var opened = place.box
         for i in 0..<count where !gone.contains(i) {
             if !opened && i >= place.before {
                 out.append(nil)

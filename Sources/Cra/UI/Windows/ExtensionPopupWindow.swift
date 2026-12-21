@@ -29,6 +29,9 @@ final class ExtensionPopupWindow: NSWindow {
     /// Posted when Cra told a Chrome window it gained or lost focus (ChromiumPageFocus): Chrome then orders that
     /// window's children, and takes a popup's bubble back from its frame (#786).
     static let chromeFocusMayHaveChanged = Notification.Name("craChromeFocusMayHaveChanged")
+    /// Posted when a popup shows or goes: the window under it draws inactive while it has the keys (#2130). Chrome
+    /// gives its bubble the keys before Cra frames it, so the key change alone came before the popup counted.
+    static let shownChanged = Notification.Name("craExtensionPopupShownChanged")
 
     /// How popups show: Arc's titled window, or a popover attached to the button (Settings ▸ Extensions ▸ Popups,
     /// #1379). Read when a popup opens; the app points it at its settings.
@@ -176,6 +179,7 @@ final class ExtensionPopupWindow: NSWindow {
         // takes focus. Chromium deliberately keeps extension popups open when another
         // app becomes active, so users can read their contents while working elsewhere.
         bubble.makeKey()
+        NotificationCenter.default.post(name: shownChanged, object: nil)
         let shownAt = Date()
         w.observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak w] note in
             MainActor.assumeIsolated {
@@ -197,9 +201,9 @@ final class ExtensionPopupWindow: NSWindow {
         })
         // A click in a Cra window that doesn't take focus for it (the floating sidebar's panel becomes key
         // only when a click needs it) never reached the observer above: the popup stayed up (#531).
+        // A press that closes it goes no further, as in Arc (#2130).
         w.clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak w] event in
-            MainActor.assumeIsolated { w?.mouseDown(elsewhere: event) }
-            return event
+            MainActor.assumeIsolated { w?.mouseDown(elsewhere: event) == true ? nil : event }
         }
         // Chrome takes its bubble back onto its own window whenever that window's focus, visibility or Space changes
         // (NativeWidgetNSWindowBridge::OrderChildren re-adds every child whose parent isn't it), and the bubble then
@@ -530,10 +534,55 @@ final class ExtensionPopupWindow: NSWindow {
 
     /// A press in one of Cra's windows other than this popup (its frame, Chrome's bubble or a window the
     /// bubble opened): it closes the popup, as a click that takes the popup's focus does.
-    private func mouseDown(elsewhere event: NSEvent) {
-        guard bubble != nil, let target = event.window, !ExtensionPopupFocus.keepsPopup(for: focus(target)) else { return }
+    /// Whether the press only closed the popup (ExtensionPopupFocus.pressOnlyCloses, #2130): then it goes no further, as
+    /// in Arc, where the press on the window behind its popup takes the keys back and does nothing else. Cra passed it
+    /// on, so a press on a tab's row closed the popup and opened that tab.
+    private func mouseDown(elsewhere event: NSEvent) -> Bool {
+        guard bubble != nil, let target = event.window else { return false }
+        let focus = focus(target)
+        guard !ExtensionPopupFocus.keepsPopup(for: focus) else { return false }
         if event.type == .leftMouseDown { Self.closingClick = event.timestamp }
+        let onlyCloses = ExtensionPopupFocus.pressOnlyCloses(in: focus, modalDialogUp: NSApp.modalWindow != nil)
         dismiss(closingBubble: true)
+        guard onlyCloses else { return false }
+        Self.swallowRest(of: event)
+        // The window pressed takes the keys back on the press, as Arc's does. The floating sidebar's panel takes them only
+        // when a click needs it (#531), so its window does.
+        let window = (target as? NSPanel)?.becomesKeyOnlyIfNeeded == true ? (target.parent ?? target) : target
+        if window.canBecomeKey { window.makeKey() }
+        CraLog.note("extension popup closed by a press, which went no further")
+        return true
+    }
+
+    /// Eats the drags and the release of a press that only closed the popup: no view had its press, and a release on
+    /// its own (a tab's row acts on it) would still act.
+    private static var restMonitor: Any?
+    private static func swallowRest(of press: NSEvent) {
+        let (drag, up): (NSEvent.EventTypeMask, NSEvent.EventType) = switch press.type {
+        case .rightMouseDown: (.rightMouseDragged, .rightMouseUp)
+        case .otherMouseDown: (.otherMouseDragged, .otherMouseUp)
+        default: (.leftMouseDragged, .leftMouseUp)
+        }
+        if let restMonitor { NSEvent.removeMonitor(restMonitor) }
+        restMonitor = NSEvent.addLocalMonitorForEvents(matching: drag.union(NSEvent.EventTypeMask(type: up))) { event in
+            MainActor.assumeIsolated {
+                if event.type == up, let monitor = Self.restMonitor {
+                    NSEvent.removeMonitor(monitor)
+                    Self.restMonitor = nil
+                }
+            }
+            return nil
+        }
+    }
+
+    /// Whether the popup on screen hangs from `window` and has the keys: the window then draws inactive, as Arc's does
+    /// under its popup (SidebarBackdrop.windowActive, #2130).
+    static func holdsKeys(over window: NSWindow) -> Bool {
+        guard let popup = current, popup.bubble != nil, let key = NSApp.keyWindow, key === popup || key === popup.bubble else { return false }
+        // The frame hangs from the window Chrome drew the bubble on, which may be one of the browser window's own children.
+        var up = popup.parent
+        while let w = up, w !== window { up = w.parent }
+        return up === window
     }
 
     /// How `window` stands to this popup, for ExtensionPopupFocus: the popup (this frame or Chrome's bubble), a child
@@ -666,6 +715,7 @@ final class ExtensionPopupWindow: NSWindow {
         parent?.removeChildWindow(self)
         orderOut(nil)
         if Self.current === self { Self.current = nil }
+        NotificationCenter.default.post(name: Self.shownChanged, object: nil)
     }
 }
 
@@ -911,6 +961,11 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
 
         loadPage(url)
         makeKeyAndOrderFront(nil)
+        // On the Chromium engine the page has no window of its own (hostWindow is nil, so attach never runs): its view
+        // is in this window and takes the keys here, as a tab's does in the browser window (focusEmbeddedPage). Without
+        // it, Return and Esc reached no page and macOS beeped (1Password's popup on a WebKit page). setFocused leaves
+        // Chrome's active tab alone for this page, which is no tab, and a page not made yet takes the keys once it is.
+        if browser?.hostWindow == nil { browser?.setFocused(true) }
         pointerMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
             MainActor.assumeIsolated {
                 self?.handleOwnerPress(event) == true ? nil : event
@@ -1278,7 +1333,16 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
         if event.modifierFlags.contains(.command), event.charactersIgnoringModifiers == "w" { close(); return true }
         return app.handleReservedKey(event)
     }
-    func browser(_ browser: CraBrowser, handleUnhandledKeyEvent event: NSEvent) -> Bool { app.handleUnhandledKey(event) }
+    /// Esc that the page left alone closes the popup, as Chrome's does (ExtensionViewHost::HandleKeyboardEvent) and Arc's:
+    /// a page that takes Esc itself (preventDefault, to empty its search field) keeps it open, as in Chrome.
+    func browser(_ browser: CraBrowser, handleUnhandledKeyEvent event: NSEvent) -> Bool {
+        if event.keyCode == 53, event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty {
+            CraLog.note("extension page window closed by Esc")
+            close()
+            return true
+        }
+        return app.handleUnhandledKey(event)
+    }
     func browser(_ browser: CraBrowser, didUpdateDownload download: CraDownloadInfo) { app.main.browserManager(download: download) }
     func browser(_ browser: CraBrowser, requestsPermissionForOrigin origin: String, kinds: UInt, completion: @escaping (Bool) -> Void) { completion(false) }
     func browserDidReceiveFocus(_ browser: CraBrowser) {}
