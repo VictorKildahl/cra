@@ -170,7 +170,9 @@ final class BoostEditorController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
             guard let self, let panel = self.panel, let model = self.model,
                   let tv = panel.contentView.flatMap(Self.textView(in:)) else { return CraLog.note("boost type: no code editor") }
-            let p = tv.convert(NSPoint(x: 30, y: 20), to: nil), n = panel.windowNumber
+            // Click inside the first line of code, beyond the line-number gutter.
+            let origin = tv.textContainerOrigin
+            let p = tv.convert(NSPoint(x: origin.x + 20, y: origin.y + 10), to: nil), n = panel.windowNumber
             func mouse(_ type: NSEvent.EventType) -> NSEvent? {
                 NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                    windowNumber: n, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
@@ -273,7 +275,7 @@ final class BoostEditorController {
 @Observable
 final class BoostEditorModel {
     var boost: Boost { didSet { if boost != oldValue { BoostStore.shared.update(boost) } } }
-    var history: [Boost] = []
+    var history = BoostHistory()
     var showingCode = false
     var codeIsJS = false
     var zapping = false
@@ -301,11 +303,13 @@ final class BoostEditorModel {
     /// Which of Rename, Reset all Edits and Delete the title menu offers now.
     var menuActions: BoostMenu.Actions { BoostMenu.actions(for: boost, isNew: isNew) }
 
-    /// One step of the editor, undoable.
+    func editing(_ active: Bool) { history.editing(active, current: boost) }
+
     func change(_ edit: (inout Boost) -> Void) {
-        history.append(boost)
         var b = boost
         edit(&b)
+        guard b != boost else { return }
+        history.record(boost)
         boost = b
     }
 
@@ -351,7 +355,7 @@ final class BoostEditorModel {
     }
 
     func setCode(_ on: Bool) {
-        if !on { finishPicking() }
+        if !on { finishPicking(); codeIsJS = false }
         showingCode = on
         onWidth(on ? 480 : 183)
     }
@@ -421,16 +425,18 @@ private struct BoostEditorView: View {
                     Text("CSS").tag(false)
                     Text("JS").tag(true)
                 }
-                .pickerStyle(.segmented).labelsHidden().frame(width: 92)
+                .pickerStyle(.segmented).labelsHidden().frame(width: 100)
                 HStack {
                     Button { model.setCode(false) } label: {
-                        Label("Back", systemImage: "arrow.left").font(.system(size: 13, weight: .semibold))
+                        HStack { Image(systemName: "arrow.left"); Text("Back") }
+                            .font(.system(size: 12, weight: .semibold))
+                            .padding(.horizontal, 15).frame(height: 40).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).foregroundStyle(BoostStyle.ink).padding(.leading, 10)
+                    .buttonStyle(.plain).foregroundStyle(BoostStyle.ink)
                     Spacer()
                 }
             }
-            .frame(height: 40)
+            .frame(height: 40).background(BoostStyle.header.gesture(movesPanel))
         } else {
             boostHeader
         }
@@ -493,8 +499,9 @@ private struct BoostEditorView: View {
     }
 
     private var controls: some View {
-        VStack(spacing: 14) {
-            ColorWheel(hue: model.boost.hue, strength: model.boost.strength, darkHue: model.boost.darkHue) { h, s in
+        VStack(spacing: 15) {
+            ColorWheel(hue: model.boost.hue, strength: model.boost.strength, darkHue: model.boost.darkHue,
+                       active: !model.boost.colorsUntouched, editing: model.editing) { h, s in
                 model.change { $0.hue = h; $0.strength = s }
             } setDarkHue: { d in
                 model.change { $0.darkHue = d }
@@ -571,7 +578,9 @@ private struct BoostEditorView: View {
     private func slider(_ title: String, _ key: WritableKeyPath<Boost, Double>) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.system(size: 13, weight: .medium))
-            Slider(value: Binding(get: { model.boost[keyPath: key] }, set: { v in model.change { $0[keyPath: key] = v } }), in: 0...100)
+            Slider(value: Binding(get: { model.boost[keyPath: key] }, set: { v in model.change { $0[keyPath: key] = v } }),
+                   in: 0...100, onEditingChanged: model.editing)
+                .tint(model.boost.colorsUntouched ? .gray : .accentColor)
         }
     }
 
@@ -779,11 +788,15 @@ private struct ColorWheel: View {
     let hue: Double
     let strength: Double
     let darkHue: Double
+    let active: Bool
+    let editing: (Bool) -> Void
     let set: (Double, Double) -> Void
     let setDarkHue: (Double) -> Void
 
     @State private var dragging: BoostWheel.Handle?
     @State private var hovered: BoostWheel.Handle?
+    @State private var inside = false
+    @State private var lastHandles: BoostWheel.Handles?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private func color(_ c: BoostWheel.HSB) -> Color { Color(hue: c.hue, saturation: c.saturation, brightness: c.brightness) }
@@ -797,30 +810,63 @@ private struct ColorWheel: View {
 
     private static let draggedScale: CGFloat = 1.16
 
-    /// Arc's hairline around each handle: the handle's own hue, washed almost to white.
-    private func rim(_ c: BoostWheel.HSB) -> Color {
-        color(BoostWheel.HSB(c.hue, c.saturation * 0.2, min(1, c.brightness + 0.65 * (1 - c.brightness))))
+    private var spectrum: AngularGradient {
+        AngularGradient(stops: BoostWheel.ringGradient.map {
+            .init(color: Color(red: $0.1, green: $0.2, blue: $0.3), location: $0.0)
+        }, center: .center)
+    }
+
+    private func handleFill(_ value: BoostWheel.HSB) -> AnyShapeStyle {
+        let base = color(value)
+        if active { return AnyShapeStyle(base) }
+        return AnyShapeStyle(LinearGradient(colors: [Color(white: max(0, value.brightness - 0.14)), base],
+                                           startPoint: .top, endPoint: .bottom))
+    }
+
+    private func handle(_ id: BoostWheel.Handle, _ value: BoostWheel.HSB) -> some View {
+        let radius = id == .big ? BoostWheel.bigHandleRadius : BoostWheel.smallHandleRadius
+        let diameter = 2 * radius + (id == .big ? 4 : 3)
+        let edge = active ? color(BoostWheel.HSB(value.hue, value.saturation * 0.2, value.brightness + 0.65 * (1 - value.brightness))) : Color(white: 0.84)
+        return Circle().fill(handleFill(value))
+            .padding(3)
+            .background(Circle().fill(.white))
+            .overlay(Circle().stroke(edge, lineWidth: 0.5))
+            .frame(width: diameter, height: diameter)
+            .compositingGroup()
+            .shadow(color: .black.opacity(0.10), radius: 3, y: 1)
+            .scaleEffect(scale(id))
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered == id)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: dragging == id)
+            .onHover { if $0 { hovered = id } else if hovered == id { hovered = nil } }
     }
 
     var body: some View {
         GeometryReader { geo in
             let c = geo.size.width / 2
-            let h = BoostWheel.handles(hue: hue, strength: strength, darkHue: darkHue)
+            let position = BoostWheel.handles(hue: hue, strength: strength, darkHue: darkHue)
+            // Reset removes the tint but leaves the grey handles at their last positions.
+            let h = active ? position : lastHandles ?? position
+            let showOrbit = inside || dragging != nil
             let big = CGPoint(x: c + h.big.x, y: c + h.big.y), small = CGPoint(x: c + h.small.x, y: c + h.small.y)
-            let accentHSB = BoostWheel.accent(hue: hue, strength: strength, darkHue: darkHue)
+            let previewStrength = active && strength == 0 ? BoostWheel.restRadius / BoostWheel.maxRadius : strength
+            let accentHSB = BoostWheel.accent(hue: hue, strength: previewStrength, darkHue: darkHue)
             let accent = color(accentHSB)
-            let tint = BoostWheel.tint(hue: hue, strength: strength)
+            let tint = BoostWheel.tint(hue: hue, strength: previewStrength)
             ZStack {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .fill(Color.white)
-                        .overlay(AngularGradient(stops: BoostWheel.ringGradient.map { .init(color: Color(red: $0.1, green: $0.2, blue: $0.3), location: $0.0) }, center: .center).opacity(0.06))
+                    Color.white
+                    if active {
+                        spectrum.opacity(0.06)
+                    } else {
+                        LinearGradient(colors: [Color(white: 0.95), .white], startPoint: .top, endPoint: .center)
+                    }
                     Canvas { ctx, s in
                         for x in stride(from: 3.0, to: s.width - 3, by: 4) {
                             for y in stride(from: 3.0, to: s.height - 3, by: 4) {
                                 ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: 1, height: 1)), with: .color(.black.opacity(0.095)))
                             }
                         }
+                        guard showOrbit else { return }
                         // The orbit both handles are on, and the arc from the big one to the small one.
                         let r = hypot(h.big.x, h.big.y)
                         ctx.stroke(Path(ellipseIn: CGRect(x: c - r, y: c - r, width: 2 * r, height: 2 * r)), with: .color(Color(white: 0.92)), lineWidth: 1.5)
@@ -835,40 +881,30 @@ private struct ColorWheel: View {
                         }
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                if strength > 0 {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .clipShape(RoundedRectangle(cornerRadius: 21, style: .continuous))
+                .shadow(color: .black.opacity(0.15), radius: 5, y: 1)
+                if active {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .inset(by: 3.5)
-                        .stroke(AngularGradient(stops: BoostWheel.ringGradient.map { .init(color: Color(red: $0.1, green: $0.2, blue: $0.3), location: $0.0) }, center: .center), lineWidth: 7)
+                        .stroke(spectrum, lineWidth: 7)
                 } else {
                     // Arc's frame: brushed metal, dark at the top left and right, light at the bottom.
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .inset(by: 3.5)
-                        .stroke(AngularGradient(colors: [Color(white: 0.55), Color(white: 0.25), Color(white: 0.45), Color(white: 0.85),
-                                                         Color(white: 0.95), Color(white: 0.7), Color(white: 0.55)], center: .center, angle: .degrees(180)), lineWidth: 7)
+                        .stroke(AngularGradient(colors: [Color(white: 0.85), Color(white: 0.22), Color(white: 0.37), Color(white: 0.37),
+                                                         Color(white: 0.37), Color(white: 0.64), Color(white: 0.87), Color(white: 0.85), Color(white: 0.85)], center: .center, angle: .degrees(180)), lineWidth: 7)
                 }
-                Circle().fill(accent)
-                    .frame(width: BoostWheel.smallHandleRadius * 2, height: BoostWheel.smallHandleRadius * 2)
-                    .overlay(Circle().stroke(.white, lineWidth: 3))
-                    .overlay(Circle().inset(by: -2).stroke(rim(accentHSB), lineWidth: 0.75))
-                    .scaleEffect(scale(.small))
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered == .small)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: dragging == .small)
-                    .onHover { if $0 { hovered = .small } else if hovered == .small { hovered = nil } }
-                    .position(small)
-                Circle().fill(color(tint))
-                    .frame(width: BoostWheel.bigHandleRadius * 2, height: BoostWheel.bigHandleRadius * 2)
-                    .overlay(Circle().stroke(.white, lineWidth: 3))
-                    .overlay(Circle().inset(by: -2).stroke(rim(tint), lineWidth: 0.75))
-                    .scaleEffect(scale(.big))
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered == .big)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: dragging == .big)
-                    .onHover { if $0 { hovered = .big } else if hovered == .big { hovered = nil } }
-                    .position(big)
+                handle(.small, accentHSB).position(small)
+                handle(.big, tint).position(big)
             }
             .contentShape(Rectangle())
+            .onHover { inside = $0 }
+            .onChange(of: position, initial: true) { _, value in
+                if active { lastHandles = value }
+            }
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { g in
+                    if dragging == nil { editing(true) }
                     let offset = CGPoint(x: g.location.x - c, y: g.location.y - c)
                     // A press takes the handle under it; one on the small dot keeps the big one still.
                     let grabbed = dragging ?? BoostWheel.grabbedHandle(at: g.startLocation, big: big, small: small)
@@ -880,7 +916,7 @@ private struct ColorWheel: View {
                         set(picked.hue, picked.strength)
                     }
                 }
-                .onEnded { _ in dragging = nil })
+                .onEnded { _ in dragging = nil; editing(false) })
         }
     }
 }
