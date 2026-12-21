@@ -2329,6 +2329,10 @@ final class ShellView: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    /// As ShellView's (#2275): the window's corners one by one, here always one radius, as on every macOS up to 26.
+    var onWindowCornersChange: (() -> Void)?
+    func sidebarRadii(for rect: NSRect, uniform: CGFloat) -> WindowCorners? { nil }
+
     /// As ShellView's: how far right of their left-hand spot the window's lights sit for a sidebar docked on the right.
     var trafficLightsOffset: CGFloat { sidebarSide == .right ? bounds.width - sidebarWidth : 0 }
 
