@@ -278,6 +278,7 @@ final class BoostEditorModel {
     var history = BoostHistory()
     var showingCode = false
     var codeIsJS = false
+    var dismissedJSNotice = false
     var zapping = false
     /// The shelf cell under the pointer: the page dims and the hint offers to restore it.
     var hoveredZap: Int? { didSet { if (hoveredZap == nil) != (oldValue == nil) { page.dim(hoveredZap != nil) } } }
@@ -646,8 +647,20 @@ private struct BoostEditorView: View {
 
     private var code: some View {
         VStack(spacing: 0) {
-            CodeEditor(text: Binding(get: { model.codeIsJS ? model.boost.js : model.boost.css },
-                                     set: { v in if model.codeIsJS { model.boost.js = v } else { model.boost.css = v } }))
+            BoostCodeEditor(language: model.codeIsJS ? .js : .css,
+                            text: model.codeIsJS ? $model.boost.js : $model.boost.css)
+                .id(model.codeIsJS)
+            if model.codeIsJS && !model.dismissedJSNotice {
+                HStack {
+                    Text("When you share a Boost, its JavaScript is left out.")
+                        .font(.system(size: 13, weight: .semibold))
+                    Spacer()
+                    Button { model.dismissedJSNotice = true } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.plain).accessibilityLabel("Dismiss")
+                }
+                .foregroundStyle(.white).padding(.horizontal, 15).frame(height: 40)
+                .background(Color(hex: "#FF595E"))
+            }
             // Arc: 38 pt squares 15 pt in, in a 69 pt strip under the 479 pt editor.
             HStack(spacing: 10) {
                 square("eyedropper", on: model.picking, help: model.picking ? "Hide Selector Picker" : "Show Selector Picker", size: 38) {
