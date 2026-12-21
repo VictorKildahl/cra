@@ -141,10 +141,11 @@ struct SpaceStyleEditor: View {
             let controls = SpaceStyleControls.enabled(key: pad.key)
             if controls, let v = note.userInfo?["intensity"] as? Double { pad.intensity = min(max(v, 0), 1) }
             if controls, let v = note.userInfo?["noise"] as? Double { pad.noise = min(max(v, 0), 1) }
-            // …or clicks the dial's centre, which goes on to the next texture (#1293).
+            // …or clicks the dial's centre: the next texture, off after the last, 80 % from off (#1293, #2206).
             if note.userInfo?["texture"] != nil {
-                if controls { pad.texture = pad.texture.next }
-                CraLog.note("theme editor texture: \(pad.texture.rawValue) controls=\(controls ? "on" : "off")")
+                if controls { (pad.noise, pad.texture) = SpaceStyleControls.dialClick(noise: pad.noise, texture: pad.texture) }
+                CraLog.note(String(format: "theme editor texture: %@ controls=%@ noise=%.2f", pad.texture.rawValue,
+                                   controls ? "on" : "off", pad.noise))
             }
             // …or presses a paging arrow, page:1 the next and page:-1 the one before, as a click does (#2206).
             if let d = note.userInfo?["page"] as? Double {
@@ -689,7 +690,7 @@ enum SpaceStyleTick {
 private struct GrainDial: View {
     @Environment(\.editorInk) private var ink
     @Binding var value: Double
-    /// Arc's dial centre: it shows the texture, and a click on it goes on to the next one (#1293).
+    /// Arc's dial centre: it shows the texture, and a click on it goes on to the next one, then off (#1293, #2206).
     @Binding var texture: ThemeOverlay
     /// Off with no colour on the pad, as Arc has it: an empty ring, every dot one light tone, no knob, no turn
     /// (SpaceStyleControls.disabledLook, #1214).
@@ -754,8 +755,11 @@ private struct GrainDial: View {
                 value = a / (2 * .pi)
             }.onEnded { g in
                 guard enabled, Self.onCentre(g.startLocation, c), Self.onCentre(g.location, c) else { return }
-                texture = texture.next
-                SpaceStyleTick.play()
+                // The next texture, no grain after the last, 80 % from none, as Arc's does (#2206). A click that
+                // moves the knob ticks through onChange below; one that only changes the texture ticks here.
+                let before = value
+                (value, texture) = SpaceStyleControls.dialClick(noise: value, texture: texture)
+                if value == before { SpaceStyleTick.play() }
             })
             // Last, as on the slider: before the shape and the drag it let the dial turn (#1214).
             .allowsHitTesting(enabled)

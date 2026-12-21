@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import CraCore
 import Testing
 
@@ -14,6 +15,36 @@ struct SpaceStyleControlsTests {
         // Both ends are steps.
         #expect(SpaceStyleControls.ticks(from: 0.03, to: 0, step: 0.1))
         #expect(SpaceStyleControls.ticks(from: 0.97, to: 1, step: 0.2))
+    }
+
+    /// A drag lands on a step and goes on past it: Arc plays one haptic there, Cra played two, one arriving and one
+    /// leaving (giladgd's Arc 1.178.2 recording, 20 Dec 2026).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2206")) func aStepTicksOnceWhenADragStopsOnItAndGoesOn() {
+        #expect(SpaceStyleControls.ticks(from: 0.19, to: 0.2, step: 0.2))
+        #expect(!SpaceStyleControls.ticks(from: 0.2, to: 0.21, step: 0.2))
+        #expect(SpaceStyleControls.ticks(from: 0.21, to: 0.2, step: 0.2))
+        #expect(!SpaceStyleControls.ticks(from: 0.2, to: 0.19, step: 0.2))
+        // Leaving an end doesn't tick either; reaching it does (above).
+        #expect(!SpaceStyleControls.ticks(from: 0, to: 0.03, step: 0.1))
+        #expect(!SpaceStyleControls.ticks(from: 1, to: 0.97, step: 0.2))
+        // A step further on still ticks after leaving one.
+        #expect(SpaceStyleControls.ticks(from: 0.2, to: 0.45, step: 0.2))
+    }
+
+    /// A click on the dial's centre, from giladgd's Arc 1.178.2 recording (20 Dec 2026): with grain it goes on to the
+    /// next texture, after the last one it turns the grain off, and from off it turns it on at 80 % with the first.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2206")) func aClickOnTheDialCyclesTexturesThenOffThenEightyPercent() {
+        var noise = 0.0, texture = ThemeOverlay.denim
+        var seen: [String] = []
+        for _ in 0..<5 {
+            (noise, texture) = SpaceStyleControls.dialClick(noise: noise, texture: texture)
+            seen.append(String(format: "%.2f %@", noise, texture.rawValue))
+        }
+        #expect(seen == ["0.80 grain", "0.80 sand", "0.80 denim", "0.00 denim", "0.80 grain"])
+        // A grain set by turning keeps its strength while the textures change.
+        #expect(SpaceStyleControls.dialClick(noise: 0.35, texture: .grain) == (0.35, .sand))
+        // A texture the dial doesn't offer goes to the first.
+        #expect(SpaceStyleControls.dialClick(noise: 0.35, texture: .tweed) == (0.35, .grain))
     }
 
     @Test func nothingTicksWithoutAMoveOrAStep() {
