@@ -35,10 +35,27 @@ struct TypedURLTests {
         #expect(TypedURL.navigation(typed: "example.com:8443?q=1", rowURL: nil, rowIsForTyped: false) == "https://example.com:8443?q=1")
         #expect(TypedURL.pinnedDestination("example.com:8443#frag") == "https://example.com:8443#frag")
         #expect(MobileSuggestions.destination(forTyped: "example.com:8443?q=1", engine: .google) == "https://example.com:8443?q=1")
-        for input in ["example.com?q=1", "3.14:80?x", "example.com:8443?q=1 x", "example.com:?q", "cra browser", "mailto:a@b.c", "tel:123"] {
+        for input in ["3.14:80?x", "example.com:8443?q=1 x", "example.com:?q", "cra browser", "mailto:a@b.c", "tel:123"] {
             #expect(!TypedURL.looksLikeURL(input))
         }
         #expect(TypedURL.fromInput("mailto:a@b.c") == "mailto:a@b.c")
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2284"))
+    func aQueryRightAfterTheHostIsAnAddress() {
+        for input in ["jealous.dev?some=query", "example.com?q=1", "www.example.co.uk?a=b&c=d"] {
+            #expect(TypedURL.looksLikeURL(input))
+            #expect(TypedURL.looksLikeURL(input, filePaths: false))
+        }
+        #expect(TypedURL.fromInput("jealous.dev?some=query") == "https://jealous.dev?some=query")
+        #expect(TypedURL.navigation(typed: "jealous.dev?some=query", rowURL: nil, rowIsForTyped: false) == "https://jealous.dev?some=query")
+        #expect(TypedURL.pinnedDestination("jealous.dev?some=query") == "https://jealous.dev?some=query")
+        #expect(MobileSuggestions.destination(forTyped: "jealous.dev?some=query", engine: .google) == "https://jealous.dev?some=query")
+        // Still searches: a number before the query, a bare question mark, words after it, and a fragment
+        // without a port or path, which this leaves to #1191's rule.
+        for input in ["3.14?x", "chapter-2.16?x", "is.it?", "example.com?", "example.com?q=1 x", "example.com#frag"] {
+            #expect(!TypedURL.looksLikeURL(input))
+        }
     }
 
     @Test(.bug("https://github.com/crabrowser/cra/issues/900"))
