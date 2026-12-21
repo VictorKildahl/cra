@@ -1317,11 +1317,16 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         let clip = params["clip"] as? [String: Any]
         let encode: (CGImage?) -> Void = { [weak self] image in
             guard let image else { return MainActor.assumeIsolated { self?.reply(completion, nil, "no image") } }
-            let rep = NSBitmapImageRep(cgImage: image)
-            let data = png ? rep.representation(using: .png, properties: [:])
-                : rep.representation(using: .jpeg, properties: [.compressionFactor: quality])
-            let json = data.map { #"{"data":""# + $0.base64EncodedString() + #""}"# }
-            MainActor.assumeIsolated { self?.reply(completion, json, "encoding failed") }
+            guard let self else { return }
+            Task { @MainActor in
+                let json = await Task.detached(priority: .userInitiated) {
+                    let rep = NSBitmapImageRep(cgImage: image)
+                    let data = png ? rep.representation(using: .png, properties: [:])
+                        : rep.representation(using: .jpeg, properties: [.compressionFactor: quality])
+                    return data.map { #"{"data":""# + $0.base64EncodedString() + #""}"# }
+                }.value
+                self.reply(completion, json, "encoding failed")
+            }
         }
         if params["captureBeyondViewport"] as? Bool == true, let clip {
             let rect = NSRect(x: clip["x"] as? Double ?? 0, y: clip["y"] as? Double ?? 0,

@@ -224,7 +224,7 @@ final class SuggestionEngine {
             items.removeAll { $0.id == typed.id }
             items.insert(contentsOf: [action, typed], at: 0)
             completion = nil
-        } else if store.settings.searchSuggestions {
+        } else if store.settings.searchSuggestions, store.quickActions.invocation(for: rawQuery, currentURL: nil) == nil {
             let at = items.firstIndex(where: \.loose) ?? items.count
             if at < Self.maxRows {
                 items.insert(contentsOf: searchSuggestions(query, after: items).prefix(Self.maxRows - at), at: at)
@@ -246,8 +246,9 @@ final class SuggestionEngine {
             : SiteSearch.match(q, completion: completion?.text, keywords: engines.keywords,
                                sites: ChatGPTCommandBar.sites(enabled: store.settings.chatGPTInCommandBar)).map(CommandBarScope.site)
         if case .site(let site) = result.scope {
-            result.scopeAcceptsSpace = SiteSearch.acceptsSpace(for: rawQuery, site: site, keywords: engines.keywords,
-                                                               spaceTriggers: spaceTriggersEnabled)
+            // A dynamic alias keeps Space for its arguments; Tab can still explicitly choose the site's search.
+            result.scopeAcceptsSpace = store.quickActions.invocation(for: rawQuery, currentURL: nil) == nil
+                && SiteSearch.acceptsSpace(for: rawQuery, site: site, keywords: engines.keywords, spaceTriggers: spaceTriggersEnabled)
         }
         return result
     }
@@ -750,7 +751,8 @@ final class SuggestionEngine {
     /// The engine whose keyword `before` is, when Space typed after it should scope the bar to it (#944): Chromium's
     /// keyword shortcuts take Space as well as Tab unless the profile's settings page says Tab alone.
     func spaceScope(before: String, after: String, typed: Bool) -> SiteSearch? {
-        SiteSearch.spaceMatch(before: before, after: after, typed: typed, keywords: engines.keywords, spaceTriggers: spaceTriggersEnabled)
+        guard store.quickActions.invocation(for: before, currentURL: nil) == nil else { return nil }
+        return SiteSearch.spaceMatch(before: before, after: after, typed: typed, keywords: engines.keywords, spaceTriggers: spaceTriggersEnabled)
     }
 
     /// Where typed text that isn't an address is searched.
@@ -761,7 +763,8 @@ final class SuggestionEngine {
     /// Asks the search engine about `rawQuery`; `done` runs when its answer is in, to list again.
     func fetchSearchSuggestions(for rawQuery: String, done: @escaping @MainActor () -> Void) {
         let query = rawQuery.trimmingCharacters(in: .whitespaces)
-        guard store.settings.searchSuggestions, !query.isEmpty, !query.contains("://"), store.quickActions.url(for: rawQuery) == nil else { return }
+        guard store.settings.searchSuggestions, !query.isEmpty, !query.contains("://"), store.quickActions.url(for: rawQuery) == nil,
+              store.quickActions.invocation(for: rawQuery, currentURL: nil) == nil else { return }
         remote.fetch(query, engine: searchEngine, done: done)
     }
 
