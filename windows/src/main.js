@@ -13,7 +13,9 @@ const google = require('./google-signin');
 const B = require('./boosts');
 const X = require('./extensions');
 const updater = require('./updater');
+const P = require('./permissions');
 const datafile = require('./datafile');
+const { isInternal, destination, staysInTab, addressIn } = require('./links');
 
 const UI = (f) => path.join(__dirname, '..', 'ui', f);
 const PRELOAD = path.join(__dirname, 'preload.js');
@@ -44,7 +46,6 @@ function handleCraScheme(ses) {
   });
 }
 const boostKeys = new Map(); // webContents id -> inserted CSS keys
-const isInternal = (url) => /^cra:/i.test(url || '');
 
 // ---------- data folder ----------
 let dataFile;
@@ -281,6 +282,7 @@ class CraWindow {
       showLoadError(wc, code, desc, url);
     });
     wc.setWindowOpenHandler(({ url, disposition, features }) => {
+      if (!this.mayOpen(wc, url)) return { action: 'deny' };
       // Popups a page sizes (sign-in windows) open as real windows.
       if (disposition === 'new-window' && features) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, icon: ICON, webPreferences: { session: this.session } } };
       // Shift-click, and links from a pinned tab or a favorite to another site, open in Peek.
@@ -292,8 +294,10 @@ class CraWindow {
     });
     wc.on('dom-ready', () => { this.applyBoosts(wc); runBoostScripts(wc); });
     wc.on('will-navigate', (e, url) => {
-      // An Easel never turns into a web page: links on it open as tabs.
-      if (isInternal(wc.getURL()) && !isInternal(url)) { e.preventDefault(); this.openUrl(url); }
+      // An Easel never turns into a web page: links on it open as tabs. A web page never opens Cra's own.
+      if (isInternal(wc.getURL()) === isInternal(url)) return;
+      e.preventDefault();
+      if (isInternal(wc.getURL())) this.openUrl(url);
     });
     wc.on('enter-html-full-screen', () => { this.fullscreenTab = id; this.win.setFullScreen(true); this.attach(); this.sendState(); });
     wc.on('leave-html-full-screen', () => this.exitHtmlFullscreen());
@@ -301,6 +305,13 @@ class CraWindow {
     wc.on('context-menu', (_e, p) => this.pageMenu(wc, p));
     wc.on('focus', () => { if (this.split && (this.split.a === id || this.split.b === id) && this.activeTabId() !== id) { this.space().activeTabId = id; this.sendState(); } });
     wc.on('render-process-gone', () => { live().crashed = true; this.sendState(); });
+  }
+
+  // Whether a page's new window may become a tab. Another program's link (mailto:) asks first.
+  mayOpen(wc, url) {
+    const to = destination(wc.getURL(), url);
+    if (to === 'app') askToOpenApp(this, wc.getURL(), url);
+    return to === 'tab';
   }
 
   exitHtmlFullscreen() {
@@ -747,7 +758,8 @@ class CraWindow {
     chrome.webContents.on('did-finish-load', tell);
     wc.on('before-input-event', (e, input) => this.onKey(e, input, 'peek'));
     chrome.webContents.on('before-input-event', (e, input) => this.onKey(e, input, 'peek'));
-    wc.setWindowOpenHandler(({ url: u }) => { this.openUrl(u); return { action: 'deny' }; });
+    wc.setWindowOpenHandler(({ url: u }) => { if (this.mayOpen(wc, u)) this.openUrl(u); return { action: 'deny' }; });
+    wc.on('will-navigate', (e, u) => { if (isInternal(u)) e.preventDefault(); });
     onLoadError(wc);
     wc.on('context-menu', (_e, p) => this.pageMenu(wc, p));
     wc.on('dom-ready', () => { this.applyBoosts(wc); runBoostScripts(wc); });
@@ -949,7 +961,8 @@ class CraWindow {
     if (choice.kind === 'tab' && mode !== 'split') return this.showTab(choice.id);
     const url = choice.url || S.resolveInput(choice.text, this.state.settings.searchEngine);
     if (!url) return;
-    if (mode === 'edit' && this.activeWc()) { this.activeWc().loadURL(url).catch(() => {}); return; }
+    const wc = this.activeWc();
+    if (mode === 'edit' && wc && staysInTab(wc.getURL(), url)) { wc.loadURL(url).catch(() => {}); return; }
     if (mode === 'split') { this.openUrl(url, { split: true }); return; }
     this.openUrl(url);
   }
@@ -1015,18 +1028,23 @@ function tellEasel(id) {
 
 function loadExt(ses, dir) {
   const api = ses.extensions && ses.extensions.loadExtension ? ses.extensions : ses;
-  return api.loadExtension(dir, { allowFileAccess: true });
+  // No allowFileAccess: as in Chrome, an extension doesn't read local files unless told it may.
+  return api.loadExtension(dir);
 }
 
 // ---------- sessions: permissions and downloads ----------
 const sessionsDone = new WeakSet();
-const PERMISSION_LABEL = { media: 'your camera or microphone', geolocation: 'your location', notifications: 'notifications', midi: 'MIDI devices', midiSysex: 'MIDI devices', 'clipboard-read': 'your clipboard', 'display-capture': 'your screen', hid: 'HID devices', serial: 'serial ports', usb: 'USB devices', idleDetection: 'idle detection', 'storage-access': 'cookies on other sites', 'top-level-storage-access': 'cookies on other sites' };
-const ALWAYS = new Set(['fullscreen', 'clipboard-sanitized-write', 'pointerLock', 'keyboardLock', 'speaker-selection', 'window-management']);
 
 function windowFor(wc) {
   const o = wc && owners.get(wc.id);
   if (o) return o.w;
   return mainWindow || [...windows][0];
+}
+
+// A page's link to another program (mailto:, tel:, zoommtg:). Asked every time from a new window.
+async function askToOpenApp(w, fromUrl, url) {
+  const r = await dialog.showMessageBox(w.win, { type: 'question', buttons: ['Open', 'Cancel'], defaultId: 1, cancelId: 1, message: `${hostOf(fromUrl)} wants to open ${P.labelOf('openExternal', { externalURL: url })}`, detail: url.slice(0, 300) });
+  if (r.response === 0) shell.openExternal(url).catch(() => {});
 }
 
 function setupSession(ses, w) {
@@ -1039,24 +1057,20 @@ function setupSession(ses, w) {
   ses.registerPreloadScript({ id: 'cra-page', type: 'frame', filePath: path.join(__dirname, 'page-preload.js') });
   const remember = () => (w.isPrivate ? {} : (state.settings.permissions = state.settings.permissions || {}));
   ses.setPermissionRequestHandler(async (wc, permission, callback, details) => {
-    if (ALWAYS.has(permission)) return callback(true);
-    let origin = '';
-    try { origin = new URL(details.requestingUrl || wc.getURL()).origin; } catch { return callback(false); }
-    const kind = permission + (details.mediaTypes && details.mediaTypes.length ? ':' + details.mediaTypes.sort().join(',') : '');
-    const saved = remember()[origin + ' ' + kind];
-    if (typeof saved === 'boolean') return callback(saved);
+    if (P.ALWAYS.has(permission)) return callback(true);
+    const url = details.requestingUrl || wc.getURL();
+    const origin = P.originOf(url);
+    if (!origin) return callback(false);
+    const saved = P.answerFor(remember(), url, permission, details);
+    if (saved !== null) return callback(saved);
     const owner = windowFor(wc);
-    const what = permission === 'media' && details.mediaTypes ? (details.mediaTypes.includes('video') ? (details.mediaTypes.includes('audio') ? 'your camera and microphone' : 'your camera') : 'your microphone') : (PERMISSION_LABEL[permission] || permission);
-    const r = await dialog.showMessageBox(owner && owner.win, { type: 'question', buttons: ['Allow', 'Block'], defaultId: 0, cancelId: 1, message: `${hostOf(origin)} wants to use ${what}`, checkboxLabel: 'Remember for this site', checkboxChecked: true });
+    // Block is the default button: the dialog can come up under someone typing, and Enter mustn't say yes.
+    const r = await dialog.showMessageBox(owner && owner.win, { type: 'question', buttons: ['Allow', 'Block'], defaultId: 1, cancelId: 1, message: `${hostOf(origin)} wants to use ${P.labelOf(permission, details)}`, checkboxLabel: 'Remember for this site', checkboxChecked: true });
     const ok = r.response === 0;
-    if (r.checkboxChecked) { remember()[origin + ' ' + kind] = ok; save(); }
+    if (r.checkboxChecked) { remember()[`${origin} ${P.kindOf(permission, details)}`] = ok; save(); }
     callback(ok);
   });
-  ses.setPermissionCheckHandler((wc, permission, origin) => {
-    if (ALWAYS.has(permission)) return true;
-    const saved = remember();
-    return Object.keys(saved).some((k) => k.startsWith(origin + ' ' + permission) && saved[k] === true);
-  });
+  ses.setPermissionCheckHandler((_wc, permission, origin, details) => P.ALWAYS.has(permission) || P.isGranted(remember(), origin, permission, details));
   ses.on('will-download', (_e, item, wc) => {
     const dir = app.getPath('downloads');
     const base = item.getFilename();
@@ -1093,7 +1107,8 @@ function openLittle(url) {
   const wc = page.webContents;
   const tell = () => { if (!lw.isDestroyed()) lw.webContents.send('cra:little', { url: wc.getURL(), title: wc.getTitle() }); };
   wc.on('did-navigate', tell); wc.on('page-title-updated', tell); wc.on('did-navigate-in-page', tell);
-  wc.setWindowOpenHandler(({ url: u }) => { (mainWindow || ensureMain()).openUrl(u); return { action: 'deny' }; });
+  wc.setWindowOpenHandler(({ url: u }) => { const m = mainWindow || ensureMain(); if (m.mayOpen(wc, u)) m.openUrl(u); return { action: 'deny' }; });
+  wc.on('will-navigate', (e, u) => { if (isInternal(u)) e.preventDefault(); });
   onLoadError(wc);
   const toMain = () => {
     const m = mainWindow || ensureMain();
@@ -1155,7 +1170,6 @@ ipcMain.handle('cra:cmd', (e, name, ...args) => {
 });
 
 // ---------- app ----------
-function urlFromArgv(argv) { return argv.slice(1).find((a) => /^(https?|file):/i.test(a)); }
 
 function ensureMain() {
   if (!mainWindow || mainWindow.win.isDestroyed()) mainWindow = new CraWindow();
@@ -1163,7 +1177,7 @@ function ensureMain() {
 }
 
 app.on('second-instance', (_e, argv) => {
-  const url = urlFromArgv(argv);
+  const url = addressIn(argv);
   // Links from other apps open in a Little Window, as in Arc.
   if (url) { openLittle(url); return; }
   const m = ensureMain();
@@ -1204,7 +1218,7 @@ app.whenReady().then(async () => {
   };
   sweep();
   setInterval(sweep, 15 * 60 * 1000);
-  const url = urlFromArgv(process.argv);
+  const url = addressIn(process.argv);
   if (url) m.win.webContents.once('did-finish-load', () => m.openUrl(url));
 });
 
