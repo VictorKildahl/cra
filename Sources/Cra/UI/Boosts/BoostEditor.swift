@@ -292,11 +292,7 @@ final class BoostEditorModel {
     func undo() { if let last = history.popLast() { boost = last } }
 
     func shuffle() {
-        change {
-            $0.hue = Double.random(in: 0..<1)
-            $0.strength = Double.random(in: 0.3...0.8)
-            $0.font = Int.random(in: 0..<Boost.fonts.count)
-        }
+        change { $0.shuffleAppearance() }
     }
 
     func resetAll() {
@@ -344,20 +340,43 @@ final class BoostEditorModel {
 private enum BoostStyle {
     /// Arc's measured editor colours (CraCore BoostEditorLook, #1045).
     static func color(_ s: BoostEditorLook.Shade) -> Color { Color(.sRGB, red: Double(s.r) / 255, green: Double(s.g) / 255, blue: Double(s.b) / 255) }
+    static let orange = Color(hex: "#FFA012")
+    static let vermilion = Color(hex: "#FF631E")
+    static let red = Color(hex: "#FF201D")
+    static func sizeColor(_ scale: Double) -> Color? {
+        switch scale {
+        case ..<1: Color(hex: "#2500EB")
+        case 1: nil
+        case ..<1.25: orange
+        case ..<1.5: vermilion
+        default: red
+        }
+    }
+
+    static let actionSymbol = Font.system(size: 14, weight: .medium)
+    static let headerSymbol = Font.system(size: 15, weight: .semibold)
+    static let actionLabel = Font.system(size: 13.5, weight: .medium)
     static let panel = color(BoostEditorLook.panel)
     static let header = color(BoostEditorLook.header)
-    static let button = color(BoostEditorLook.button)
     static let ink = Color(white: 0.2)
     static let secondary = Color(white: 0.55)
 }
 
+private struct BoostHeaderStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+    }
+}
+
 private struct BoostEditorView: View {
     @Bindable var model: BoostEditorModel
+    @State private var overClose = false
+    @State private var overTitle = false
+    @State private var overUndo = false
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            Divider().opacity(0.4)
+            header.overlay(alignment: .bottom) { Divider().opacity(0.4) }
             if model.showingCode { code } else { controls }
         }
         // Arc lays the panel out at its final width and keeps it centred while the window
@@ -400,13 +419,19 @@ private struct BoostEditorView: View {
     private var boostHeader: some View {
         HStack(spacing: 0) {
             Button { model.onClose() } label: {
-                Hovering { hovered in
-                    Image(systemName: "xmark.circle.fill").font(.system(size: 18))
-                        .foregroundStyle(BoostStyle.color(hovered ? BoostEditorLook.doneHover : BoostEditorLook.done))
-                        .frame(width: 40, height: 40).contentShape(Rectangle())
-                }
+                Image(systemName: "xmark.circle.fill").font(BoostStyle.headerSymbol)
+                    .foregroundStyle(BoostStyle.color(overClose ? BoostEditorLook.doneHover : BoostEditorLook.done))
+                    .frame(width: 16, height: 16)
+                    .contentShape(Circle())
+                    .onContinuousHover { phase in
+                        switch phase {
+                        case .active(let p): overClose = hypot(p.x - 8, p.y - 8) <= 8
+                        case .ended: overClose = false
+                        }
+                    }
             }
-            .buttonStyle(.plain).help("Done").clickTarget("Boost Done")
+            .buttonStyle(.plain).help("Done")
+            .frame(width: 40, height: 40).clickTarget("Boost Done")
             Spacer(minLength: 0)
             Menu {
                 Button("Rename this Boost…") { rename() }
@@ -420,17 +445,25 @@ private struct BoostEditorView: View {
                 .disabled(!BoostInstall.canShare(model.boost))
                 Button("All Boosts…") { NotificationCenter.default.post(name: .craShowBoostsLibrary, object: nil) }
             } label: {
-                HStack(spacing: 4) {
-                    Text(model.boost.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(BoostStyle.ink).lineLimit(1)
-                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(BoostStyle.ink)
+                HStack(spacing: 9) {
+                    Text(model.boost.name).font(.system(size: 13, weight: .medium)).foregroundStyle(Color(white: 0.145)).lineLimit(1)
+                    Image(systemName: "chevron.down").font(.system(size: 13, weight: .medium)).foregroundStyle(BoostStyle.secondary)
                 }
             }
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize(horizontal: false, vertical: true)
+            .menuStyle(.button).buttonStyle(BoostHeaderStyle()).menuIndicator(.hidden).fixedSize(horizontal: false, vertical: true)
+            .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .fill(overTitle ? BoostStyle.color(BoostEditorLook.buttonHover) : .clear)
+                .padding(-4).allowsHitTesting(false))
+            .onHover { overTitle = $0 }
             Spacer(minLength: 0)
             Button { model.undo() } label: {
-                Image(systemName: "arrow.counterclockwise").font(.system(size: 14, weight: .semibold)).frame(width: 40, height: 40)
+                Image(systemName: "arrow.counterclockwise").font(BoostStyle.headerSymbol).frame(width: 40, height: 40)
             }
-            .buttonStyle(.plain).foregroundStyle(model.history.isEmpty ? Color(white: 0.75) : BoostStyle.ink).disabled(model.history.isEmpty).help("Undo")
+            .buttonStyle(BoostHeaderStyle())
+            .foregroundStyle(model.history.isEmpty ? Color(white: overUndo ? 0.58 : 0.67) : BoostStyle.ink)
+            .disabled(model.history.isEmpty)
+            .onHover { overUndo = $0 }
+            .help("Undo")
             .clickTarget("Boost Undo")
         }
         .frame(height: 40)
@@ -451,32 +484,49 @@ private struct BoostEditorView: View {
                 square("lightbulb", on: model.boost.invert, help: "Invert lightness") { model.change { $0.invert.toggle() } }
                 square("slider.horizontal.3", on: model.showingColors, help: "Advanced color controls") { model.showingColors.toggle() }
                     .popover(isPresented: $model.showingColors, arrowEdge: .bottom) { advanced }
-                square("nosign", on: false, help: "Reset to original colors") {
+                square("nosign", on: false, help: "Reset to original colors", dimmed: model.boost.colorsUntouched) {
                     model.change { $0.hue = 0; $0.strength = 0; $0.darkHue = BoostWheel.accentOffset; $0.invert = false; $0.contrast = 50; $0.brightness = 50; $0.saturation = 50 }
                 }
-                .opacity(model.boost.colorsUntouched ? 0.45 : 1)
             }
             fonts
-            HStack(spacing: 9) {
-                Menu {
+            HStack(spacing: 8) {
+                Button { model.change { $0.cycleSize() } } label: {
+                    let scale = model.boost.textScale
+                    cycleLabel(scale == 1 ? "Size" : "\(Int((scale * 100).rounded())) %", color: BoostStyle.sizeColor(scale))
+                }
+                .buttonStyle(.plain).help("Change text size").accessibilityLabel("Size")
+                .contextMenu {
                     ForEach([0.8, 0.9, 1, 1.1, 1.25, 1.5], id: \.self) { s in
                         Button(s == 1 ? "Original" : "\(Int(s * 100)) %") { model.change { $0.textScale = s } }
                     }
-                } label: { wide("Size", trailing: nil) }
-                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).help("Change text size")
-                Menu {
+                }
+                Button { model.change { $0.cycleCase() } } label: {
+                    switch model.boost.textCase {
+                    case .none: cycleLabel("Case")
+                    case .upper: cycleLabel("AA", color: BoostStyle.orange)
+                    case .lower: cycleLabel("aa", color: BoostStyle.vermilion)
+                    case .capitalize: cycleLabel("Aa", color: BoostStyle.red)
+                    }
+                }
+                .buttonStyle(.plain).help("Change text case").accessibilityLabel("Case")
+                .contextMenu {
                     ForEach(Boost.TextCase.allCases, id: \.self) { c in Button(c.title) { model.change { $0.textCase = c } } }
-                } label: { wide("Case", trailing: nil) }
-                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).help("Change text case")
+                }
             }
             .frame(width: 147)
             // Arc 1.172.2: with something zapped the bolt gives way to the count.
             Button { model.toggleZap() } label: {
-                wide("Zap", trailing: "bolt.fill", count: model.boost.zapped.count, on: model.zapping)
+                let count = model.boost.zapped.count
+                wide("Zap", symbol: "bolt.fill", badge: count > 0 ? String(count) : "", on: model.zapping)
             }
             .buttonStyle(.plain).accessibilityLabel(model.boost.zapped.isEmpty ? "Zap" : "Zap, \(model.boost.zapped.count)")
                 .help("Click things on the page to hide them")
-            Button { model.setCode(true) } label: { wide("Code", trailing: "curlybraces") }.buttonStyle(.plain)
+            Button { model.setCode(true) } label: {
+                let badge = [model.boost.css.isEmpty ? nil : "CSS", model.boost.js.isEmpty ? nil : "JS"]
+                    .compactMap { $0 }.joined(separator: " + ")
+                wide("Code", symbol: "curlybraces", badge: badge)
+            }
+            .buttonStyle(.plain)
             Spacer(minLength: 0)
         }
         .frame(width: 183)
@@ -507,7 +557,7 @@ private struct BoostEditorView: View {
     private var fonts: some View {
         let columns = Array(repeating: GridItem(.fixed(26), spacing: 1.5), count: 5)
         return LazyVGrid(columns: columns, spacing: 0) {
-            ForEach(Boost.fonts.indices, id: \.self) { i in
+            ForEach(Boost.editorFontIndices, id: \.self) { i in
                 Button { model.change { $0.font = $0.font == i ? nil : i } } label: {
                     Hovering { hovered in BoostFontCell(index: i, selected: model.boost.font == i, hovered: hovered) }
                 }
@@ -516,14 +566,15 @@ private struct BoostEditorView: View {
         }
         .padding(.vertical, 8).padding(.horizontal, 5)
         .frame(width: 147)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white).shadow(color: .black.opacity(0.08), radius: 4, y: 1))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white).shadow(color: .black.opacity(0.12), radius: 5, y: 1))
     }
 
-    private func square(_ symbol: String, on: Bool, help: String, size: CGFloat = 42, _ action: @escaping () -> Void) -> some View {
+    private func square(_ symbol: String, on: Bool, help: String, size: CGFloat = 42, dimmed: Bool = false, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Hovering { hovered in
-                Image(systemName: symbol).font(.system(size: 15))
+                Image(systemName: symbol).font(BoostStyle.actionSymbol)
                     .foregroundStyle(on ? .white : BoostStyle.ink)
+                    .opacity(dimmed ? 0.35 : 1)
                     .frame(width: size, height: 38)
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(on ? BoostStyle.ink : BoostStyle.color(BoostEditorLook.buttonFill(hovered: hovered))))
@@ -532,23 +583,35 @@ private struct BoostEditorView: View {
         .buttonStyle(.plain).help(help).accessibilityLabel(help)
     }
 
-    private func wide(_ title: String, trailing: String?, count: Int = 0, on: Bool = false) -> some View {
-        Hovering { hovered in wideLabel(title, trailing: trailing, count: count, on: on, hovered: hovered) }
+    private func cycleLabel(_ title: String, color: Color? = nil) -> some View {
+        Hovering { hovered in
+            Text(title).font(BoostStyle.actionLabel)
+                .foregroundStyle(color == nil ? BoostStyle.ink : .white)
+                .frame(maxWidth: .infinity, minHeight: 38, maxHeight: 38)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(color ?? BoostStyle.color(BoostEditorLook.buttonFill(hovered: hovered)))
+                    .brightness(hovered && color != nil ? -0.05 : 0))
+        }
     }
 
-    private func wideLabel(_ title: String, trailing: String?, count: Int, on: Bool, hovered: Bool) -> some View {
-        HStack {
-            Text(title).font(.system(size: 14, weight: .semibold))
-            if count > 0 { Spacer(); Text("\(count)").font(.system(size: 13, weight: .semibold)).monospacedDigit() }
-            else if let trailing { Spacer(); Image(systemName: trailing).font(.system(size: 13, weight: .semibold)) }
+    private func wide(_ title: String, symbol: String, badge: String, on: Bool = false) -> some View {
+        Hovering { hovered in
+            HStack {
+                Text(title).font(BoostStyle.actionLabel)
+                Spacer()
+                if badge.isEmpty {
+                    Image(systemName: symbol).font(BoostStyle.actionSymbol)
+                } else {
+                    Text(badge).font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                }
+            }
+            .foregroundStyle(on ? .white : BoostStyle.ink)
+            .padding(.horizontal, 12)
+            .frame(width: 147, height: 38)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(on ? BoostStyle.ink : BoostStyle.color(BoostEditorLook.buttonFill(hovered: hovered))))
+            .contentShape(Rectangle())
         }
-        .foregroundStyle(on ? .white : BoostStyle.ink)
-        .padding(.horizontal, 12)
-        .frame(maxWidth: trailing == nil ? .infinity : 147, minHeight: 38)
-        .frame(width: trailing == nil ? nil : 147)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .fill(on ? BoostStyle.ink : BoostStyle.color(BoostEditorLook.buttonFill(hovered: hovered))))
-        .contentShape(Rectangle())
     }
 
     private var code: some View {
@@ -609,7 +672,7 @@ struct BoostFontCell: View {
         // and the others with tall ascenders or deep descenders sat up to 2 pt off (#478).
         // Arc marks the picked font, and the one under the pointer, with a grey disc; the glyph stays grey (#1045).
         Image(nsImage: Self.glyphs[index]).renderingMode(.template)
-            .foregroundStyle(BoostStyle.secondary)
+            .foregroundStyle(Color(white: 0.6))
             .frame(width: 26, height: 26)
             .background(Circle().fill(BoostEditorLook.fontDisc(picked: selected, hovered: hovered).map(BoostStyle.color) ?? .clear))
             .contentShape(Rectangle())
@@ -627,11 +690,11 @@ struct BoostFontCell: View {
     }
 
     /// "Aa" in each of the editor's fonts, cropped to its ink.
-    private static let glyphs: [NSImage] = Boost.fonts.map { image(font(css: $0)) }
+    private static let glyphs: [NSImage] = Boost.fonts.map { image(font(css: $0, size: 12)) }
 
     /// The page's CSS family as a Mac font: the system's own designs for the ui-* names.
     static func font(css name: String, size: CGFloat = 13) -> NSFont {
-        let system = NSFont.systemFont(ofSize: size)
+        let system = NSFont.systemFont(ofSize: size, weight: name == "ui-rounded" ? .bold : .regular)
         func design(_ d: NSFontDescriptor.SystemDesign) -> NSFont {
             system.fontDescriptor.withDesign(d).flatMap { NSFont(descriptor: $0, size: size) } ?? system
         }
@@ -661,7 +724,7 @@ struct BoostFontCell: View {
     /// the cell's middle. Logs "boost fonts: worst dx=… dy=… (<font>)".
     @MainActor static func debugMeasure() {
         var worst = (dx: 0.0, dy: 0.0, font: "")
-        for i in Boost.fonts.indices {
+        for i in Boost.editorFontIndices {
             let r = ImageRenderer(content: BoostFontCell(index: i).environment(\.colorScheme, .light))
             r.scale = 2
             guard let cg = r.cgImage, let ink = inkBounds(cg) else { continue }

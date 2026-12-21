@@ -170,7 +170,11 @@ struct BoostTests {
     }
 
     @Test func twentyFontsFiveToARow() {
-        #expect(Boost.fonts.count == 20 && Set(Boost.fonts).count == 20)
+        let grid = Boost.editorFontIndices.map { Boost.fonts[$0] }
+        #expect(grid.count == 20 && Set(grid).count == 20)
+        #expect(grid.first == "-apple-system" && grid.last == "Wingdings")
+        #expect(Set(Boost.fonts).count == Boost.fonts.count)
+        #expect(Boost.fonts[2] == "ui-serif" && Boost.fonts[19] == "Marker Felt")
     }
 }
 
