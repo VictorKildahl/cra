@@ -279,8 +279,8 @@ public struct Boost: Codable, Equatable, Identifiable, Sendable {
     }
 
     /// The `html` filter as one colour matrix on sRGB values (0–1): rows r, g, b of [r, g, b, offset], from the
-    /// matrices CSS Filter Effects gives each function, applied in the stylesheet's order. Nil with no filter. WebKit's
-    /// PDF of a page (Capture Full Page) leaves CSS filters out, so Cra lays this over that picture (GitHub #1857).
+    /// matrices CSS Filter Effects gives each function, applied in the stylesheet's order. Nil with no filter. Where
+    /// WebKit's PDF of a page (Capture Full Page) leaves CSS filters out, Cra lays this over that picture (#1857).
     public func filterMatrix(engineTints: Bool) -> [[Double]]? {
         let steps = filterSteps(engineTints: engineTints)
         guard !steps.isEmpty else { return nil }
