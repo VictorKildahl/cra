@@ -321,6 +321,7 @@ CraBrowser* _Nullable (^g_extension_tab_handler)(NSString*, NSString* _Nullable,
 void (^g_stray_page_handler)(NSString*, NSString* _Nullable) = nil;
 void (^g_tab_group_handler)(NSString*, NSString*, NSInteger, NSArray<CraBrowser*>*) = nil;
 void (^g_process_event_handler)(NSString*, NSString*, NSString* _Nullable) = nil;
+void (^g_page_ended_handler)(CraBrowser*, NSString*, NSInteger) = nil;
 void (^g_view_source_handler)(CraBrowser*, NSString*) = nil;
 void (^g_relaunch_handler)(NSArray<NSString*>*) = nil;
 NSString* _Nullable (^g_image_search_title)(NSString*) = nil;
@@ -602,6 +603,10 @@ class PageObserver : public content::WebContentsObserver,
         break;
     }
     [owner_ pageProcessEvent:@"terminated" detail:@(what) url:GURL()];
+    // Held for the call: owner_ is weak, and a tab can be closing as its process ends.
+    if (CraBrowser* owner = owner_; owner && g_page_ended_handler && !browser_shutdown::HasShutdownStarted()) {
+      g_page_ended_handler(owner, @(what), web_contents()->GetCrashedErrorCode());
+    }
   }
   void OnRendererUnresponsive(content::RenderProcessHost* host) override {
     [owner_ pageProcessEvent:@"unresponsive" detail:@"" url:GURL()];
@@ -636,7 +641,12 @@ class PageObserver : public content::WebContentsObserver,
       [owner_ applyPageCanvasTo:new_host->GetView()];
     }
   }
-  void RenderViewReady() override { [owner_ applyPageCanvasTo:web_contents()->GetRenderWidgetHostView()]; }
+  void RenderViewReady() override {
+    [owner_ applyPageCanvasTo:web_contents()->GetRenderWidgetHostView()];
+    if (CraBrowser* owner = owner_; owner && g_page_ended_handler) {
+      g_page_ended_handler(owner, @"", 0);
+    }
+  }
 
   void DidStartNavigation(content::NavigationHandle* handle) override {
     WatchInfoBars();
@@ -5417,6 +5427,9 @@ class HeldTaskRunner : public base::TaskRunner {
 }
 + (void)setProcessEventHandler:(void (^)(NSString*, NSString*, NSString* _Nullable))handler {
   g_process_event_handler = [handler copy];
+}
++ (void)setPageEndedHandler:(void (^)(CraBrowser*, NSString*, NSInteger))handler {
+  g_page_ended_handler = [handler copy];
 }
 + (BOOL)isExtensionWindow:(NSWindow*)window {
   return [g_extension_windows containsObject:window];
