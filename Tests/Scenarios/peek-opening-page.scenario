@@ -13,3 +13,14 @@ cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('
 expect-log peek: from a link at
 expect-log peek opening card shows the page after [0-9]+ ms$
 expect-log peek lands$
+
+# Once the live card takes over, only the parent should be veiled. Closing restores it.
+wait 1
+cra://debug?peeks=landed
+expect-log Cra peeks landed: shown \S+n=button$
+cra://debug?peekShown=landed
+expect-log Cra peek shown landed: veiled=1 alpha=0\.30
+cra://action/closeTab
+wait 1
+cra://debug?peekShown=restored
+expect-log Cra peek shown restored: veiled=0 alpha=1\.00 inset=0\.0,0\.0
