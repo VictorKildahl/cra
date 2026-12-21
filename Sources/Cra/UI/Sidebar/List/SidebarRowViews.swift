@@ -2841,7 +2841,9 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
             // The sidebar sliding out at the edge is a panel that becomes key only when a click needs
             // it, and a click on a row doesn't: the field showed selected while keys went to the page (#424).
             w.makeKey()
-            w.makeFirstResponder(f)
+            // A rename the person started takes the keys from an overlay drawn in the window (the command bar filling
+            // a split's empty pane), as a click in the field would.
+            w.makeFirstResponderTakingKeys(f)
             self?.themeRenameEditor(f)
         }
     }
@@ -3264,7 +3266,9 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
             // The sidebar sliding out at the edge is a panel that becomes key only when a click needs
             // it, and a click on a row doesn't: the field showed selected while keys went to the page (#424).
             w.makeKey()
-            w.makeFirstResponder(f)
+            // A rename the person started takes the keys from an overlay drawn in the window (the command bar filling
+            // a split's empty pane), as a click in the field would.
+            w.makeFirstResponderTakingKeys(f)
             self?.themeRenameEditor(f)
         }
     }
@@ -3669,7 +3673,9 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
             // The sidebar sliding out at the edge is a panel that becomes key only when a click needs
             // it, and a click on a row doesn't: the field showed selected while keys went to the page (#424).
             w.makeKey()
-            w.makeFirstResponder(f)
+            // A rename the person started takes the keys from an overlay drawn in the window (the command bar filling
+            // a split's empty pane), as a click in the field would.
+            w.makeFirstResponderTakingKeys(f)
             self?.themeRenameEditor(f)
         }
     }

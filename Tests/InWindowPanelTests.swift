@@ -73,6 +73,7 @@ enum InWindowPanelTests {
         followsTheAppsAppearance()
         reorderingKeepsItUp()
         takesAndGivesBackTheKeys()
+        aRenameTakesTheKeys()
         aClosedOverlayTakesNoKeys()
         bringsItsWindowForward()
         pressesGoToTheOverlay()
@@ -248,6 +249,33 @@ enum InWindowPanelTests {
         panel.orderOut(nil)
         expect(w.firstResponder === page, "going, it gives the keys back to the page")
         expect(counter.resigned == 4, "and its delegate hears it")
+        panel.close()
+        w.close()
+    }
+
+    /// A rename the person started (the split's Rename from its menu or a key, with the command bar filling the split's
+    /// empty pane) takes the keys from an overlay that has them, as a click in the field would: before, the bar kept
+    /// them, and the sidebar's field showed the name while every key went to the bar (component-snapshots,
+    /// split-row-renaming, with the overlays drawn in the window by default).
+    @MainActor
+    // promise: #1927
+    private static func aRenameTakesTheKeys() {
+        let (w, _) = browserWindow()
+        let panel = Panel()
+        let counter = KeyCounter(panel)
+        w.addChildWindow(panel, ordered: .above)
+        panel.makeKeyAndOrderFront(nil)
+        _ = panel.makeFirstResponder(panel.field)
+        expect(panel.isKeyWindow, "the bar has the keys")
+        let rename = NSTextField(frame: NSRect(x: 0, y: 500, width: 200, height: 24))
+        w.contentView?.addSubview(rename)
+        _ = w.makeFirstResponder(rename)
+        expect(panel.isKeyWindow, "a field of the window asking by itself still doesn't take them")
+        expect(w.makeFirstResponderTakingKeys(rename), "a rename gives the keys to its field")
+        expect((w.firstResponder as? NSTextView)?.delegate === rename, "its field has them")
+        expect(!panel.isKeyWindow && counter.resigned == 1, "the bar lost them, and its delegate hears it")
+        panel.orderOut(nil)
+        expect((w.firstResponder as? NSTextView)?.delegate === rename, "the bar going leaves them in the field")
         panel.close()
         w.close()
     }

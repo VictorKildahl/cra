@@ -2182,7 +2182,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         f.frame = label.frame
         addSubview(f)
         window.makeKey()
-        window.makeFirstResponder(f)
+        window.makeFirstResponderTakingKeys(f)
         editorTint.apply(to: f, selection: [.backgroundColor: colors.textPrimary.withAlphaComponent(0.2), .foregroundColor: colors.textPrimary],
                          caret: colors.textPrimary)
         f.currentEditor()?.selectAll(nil)

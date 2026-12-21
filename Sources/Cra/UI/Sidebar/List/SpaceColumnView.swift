@@ -583,7 +583,7 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
             // The sidebar sliding out at the edge is a panel that becomes key only when a click needs
             // it, and a click on a row doesn't: the field showed selected while keys went to the page (#424).
             w.makeKey()
-            w.makeFirstResponder(f)
+            w.makeFirstResponderTakingKeys(f)
             f.currentEditor()?.selectAll(nil)
         }
     }
