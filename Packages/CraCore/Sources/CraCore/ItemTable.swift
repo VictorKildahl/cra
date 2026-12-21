@@ -38,8 +38,14 @@ public final class ItemTable {
             storage[id] = newValue
             tabs += (newValue?.isTab == true ? 1 : 0) - (old?.isTab == true ? 1 : 0)
             notify(id)
+            // Its readers were told and read it again if they still show it, which makes a new one. Kept, there was one
+            // for every tab, folder and group of the session.
+            if newValue == nil { signals[id] = nil }
         }
     }
+
+    /// Change counters held, for tests.
+    @ObservationIgnored public var signalCount: Int { signals.count }
 
     /// How many items are tabs, kept as items change: the performance recorder reads it every
     /// five seconds, and counting 2,600 items there cost 2–6 ms of the main thread (GitHub #214).

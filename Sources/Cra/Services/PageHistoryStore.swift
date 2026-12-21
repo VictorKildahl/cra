@@ -51,6 +51,22 @@ final class PageHistoryStore {
         latest[id] = nil
     }
 
+    /// Tab `id`'s page closed: its list is on disk, and `load` reads it back if the tab opens again. Each kept its list
+    /// and its file's encoder in memory until Cra quit.
+    func closed(_ id: UUID) {
+        guard let f = files[id] else { latest[id] = nil; return }
+        // Until it is written, the tab opening again (⇧⌘T) reads it from here.
+        f.writeOut { [weak self] in
+            // Opened again and saved again meanwhile: letting go of the file would drop that save.
+            guard let self, files[id] === f, !f.isWaiting else { return }
+            files[id] = nil
+            latest[id] = nil
+        }
+    }
+
+    /// Lists held in memory, for tests.
+    var held: Int { max(files.count, latest.count) }
+
     /// Drops every file but `kept`'s (PageHistory.kept), with its .bak.
     func prune(keeping kept: Set<UUID>) {
         let dir = AppPaths.file(Self.folder)

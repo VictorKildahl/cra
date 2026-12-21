@@ -692,6 +692,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
 
     deinit {
         if let scrollHover { NotificationCenter.default.removeObserver(scrollHover) }
+        if let mediaHiddenObserver { NotificationCenter.default.removeObserver(mediaHiddenObserver) }
         // Its files and its walk, if one waits, are no one's now.
         let page = mediaPage
         Task { @MainActor in MediaScanner.shared.forget(page) }

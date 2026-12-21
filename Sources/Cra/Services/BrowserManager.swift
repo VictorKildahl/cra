@@ -1109,6 +1109,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// Chromium can finish a close before the sidebar unloads the tab. Both paths retire the page's state once.
     private func clearClosedPageState(_ tabID: UUID) {
         redirectStates[tabID] = nil
+        PageHistoryStore.shared.closed(tabID)
         // No page, no error page: the row shows the saved title of the last page that loaded (ErrorPageTitle).
         store.endErrorPage(tabID)
         Perf.cancel(.pageLoad, tabID.uuidString)
@@ -1266,6 +1267,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                                 discarded: discarded, processEnded: reply?["processEnded"] as? Bool == true)
             }
             guard discarded else { return self.unload(id) }
+            // The browser process keeps what the page's end freed, as after a close: a pass of sleeping tabs gives it back.
+            self.scheduleMemoryReclaim()
             rt.browser.endCaptureFreeze()
             rt.discarded = true
             rt.snapshotWork?.cancel()
@@ -2418,16 +2421,16 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         scheduleMediaPoll()
     }
 
-    /// While the island shows cards, what they play is read again every 2 s: a playlist moves on, a page seeks,
-    /// the rate changes. In between the island moves the time on itself (NowPlayingClock). Nothing is read while
-    /// Arc's cards are chosen or no card shows.
+    /// While the island shows a card that plays, what it plays is read again every 2 s: a playlist moves on, a page
+    /// seeks, the rate changes. In between the island moves the time on itself (NowPlayingClock). Nothing is read while
+    /// Arc's cards are chosen or nothing plays: a paused card stays up for hours, and playing again reads it.
     private func scheduleMediaPoll() {
-        guard mediaPoll == nil, readsMedia, nowPlaying?.shown.isEmpty == false else { return }
+        guard mediaPoll == nil, readsMedia, nowPlaying?.shown.contains(where: \.playing) == true else { return }
         mediaPoll = clock.after(2) { [weak self] in
             guard let self else { return }
             self.mediaPoll = nil
             guard self.readsMedia, let np = self.nowPlaying else { return }
-            for e in np.shown { self.refreshMediaInfo(e.id) }
+            for e in np.shown where e.playing { self.refreshMediaInfo(e.id) }
         }
     }
 

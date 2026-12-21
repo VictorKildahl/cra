@@ -486,12 +486,18 @@ extension SidebarStore {
         settingsStore.save(delay: 0.4) { [weak self] in self?.settings }
     }
 
-    private func scheduleHistorySave(delay: TimeInterval = 5) {
-        historyFile.save(delay: delay) { [weak self] in self.map { Array($0.history.values) } }
+    /// Every page visited changes history.json, 1.5 MB with its 5,000 pages, and every tab switch commandbar.json: each is
+    /// written at most once per window, so a day's browsing isn't a full write per page. Quitting writes both
+    /// (`saveAll`), and what the user deletes goes at once (`clearHistory`, `deleteHistoryPage`).
+    static let historySaveWindow: TimeInterval = 30
+    static let rankingSaveWindow: TimeInterval = 10
+
+    private func scheduleHistorySave() {
+        historyFile.saveWithin(Self.historySaveWindow) { [weak self] in self.map { Array($0.history.values) } }
     }
 
-    private func scheduleRankingSave(delay: TimeInterval = 0.4) {
-        rankingFile.save(delay: delay) { [weak self] in self?.ranking }
+    private func scheduleRankingSave() {
+        rankingFile.saveWithin(Self.rankingSaveWindow) { [weak self] in self?.ranking }
     }
 
     func save() {

@@ -267,6 +267,10 @@ enum StoreTests {
             { trimHistoryBatchesDownToTarget() },
             { supersededSavesReleaseTheirSnapshots() },
             { lazyJSONStoreEvaluatesOnlyWhenTimerFires() },
+            { savesWithinAWindowJoinTheFirst() },
+            { unchangedSavesLeaveTheFileAlone() },
+            { browsingWritesHistoryOncePerWindow() },
+            { syncLetsBrowsingSettle() },
             { saveAllWritesAllSixStoresUnconditionally() },
             { jsonStoreCompactOutputAndReplaceEISDIR() },
             { jsonStoreReplaceStoppedAfterBackupKeepsOldFile() },
@@ -11815,6 +11819,102 @@ enum StoreTests {
         owner = nil
         store.flush()
         expect(store.load(or: { Snapshot() }).version == 2, "a discarded owner leaves the last good file alone")
+    }
+
+    /// `saveWithin`: changes that keep coming join the wait the first one started, and never put the write off.
+    private static func savesWithinAWindowJoinTheFirst() {
+        let store = JSONStore<[Int]>("within-\(UUID().uuidString).json")
+        defer { store.remove(); waitForPersistenceWrites() }
+        var value = 0, made = 0
+        func change(_ window: TimeInterval) {
+            value += 1
+            store.saveWithin(window) { made += 1; return [value] }
+        }
+        change(0.2)
+        let end = Date().addingTimeInterval(0.35)
+        // A plain save would start its delay over at each of these and still be waiting.
+        while Date() < end { change(0.2); RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        waitForPersistenceWrites()
+        expect(made >= 1, "changes that keep coming don't put the write off")
+        expect(made <= 3, "and share one write per window (\(made) for \(value) changes)")
+        store.flush()
+        expect(store.load(or: { [] }) == [value], "the last change reaches the disk")
+
+        // What was due sooner keeps its time, with the newer value.
+        store.save([-1], delay: 0.05)
+        store.saveWithin(60) { [-2] }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        waitForPersistenceWrites()
+        expect(store.load(or: { [] }) == [-2], "a save already due soon isn't put off to the window's end")
+    }
+
+    /// The same bytes again are no write: no new file, no .bak swap. A file changed by anyone else is written over.
+    private static func unchangedSavesLeaveTheFileAlone() {
+        let store = JSONStore<[String]>("same-\(UUID().uuidString).json")
+        defer { store.remove(); waitForPersistenceWrites() }
+        func inode() -> UInt64 { var s = stat(); return lstat(store.url.path, &s) == 0 ? s.st_ino : 0 }
+        let bak = store.url.appendingPathExtension("bak")
+        expect(store.saveNow(["a"]) && store.saveNow(["b"]), "two versions saved")
+        let kept = inode(), before = try? Data(contentsOf: bak)
+        expect(store.saveNow(["b"]), "an unchanged save says it is saved")
+        expect(inode() == kept, "and leaves the file as it is")
+        expect((try? Data(contentsOf: bak)) == before, "the .bak still holds the version before it")
+
+        try? Data("[\"else\"]".utf8).write(to: store.url, options: .atomic)
+        expect(store.saveNow(["b"]) && store.load(or: { [] }) == ["b"], "a file someone else changed is written again")
+        try? FileManager.default.removeItem(at: store.url)
+        expect(store.saveNow(["b"]) && store.load(or: { [] }) == ["b"], "so is one that is gone")
+    }
+
+    /// Each page visited rewrote history.json, 1.5 MB with its 5,000 pages, once browsing paused for 5 s. It is written
+    /// once per window now, and quitting still writes everything.
+    @MainActor
+    private static func browsingWritesHistoryOncePerWindow() {
+        expect(SidebarStore.historySaveWindow == 30 && SidebarStore.rankingSaveWindow == 10, "the windows")
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.saveAll()
+        for i in 0..<20 { store.recordVisit(url: "https://window.example/\(i)", title: "Page \(i)", profile: nil) }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        waitForPersistenceWrites()
+        func saved() -> Int {
+            JSONStore<[HistoryEntry]>("history.json").load(or: { [] }).filter { $0.url.hasPrefix("https://window.example/") }.count
+        }
+        expect(saved() == 0, "visited pages wait for the window's end")
+        store.saveAll()
+        expect(saved() == 20, "quitting writes every page visited (\(saved()))")
+    }
+
+    /// A tab browsed on and then a tab switch wrote and uploaded the whole bundle 3 s later, about once a minute in use.
+    /// Pages settle first; anything the user did still goes up after 3 s (#598), the pages with it.
+    @MainActor
+    private static func syncLetsBrowsingSettle() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cra-sync-settle-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let clock = ManualScheduler()
+        let a = SidebarStore(clock: clock)
+        let first = a.createTab(url: "https://example.com/one").id
+        let second = a.createTab(url: "https://example.com/two").id
+        let sync = SettingsSyncService(store: a, clock: clock, device: "Studio", deviceID: "studio")
+        expect(sync.enable(folder: folder) == .synced, "sync is on, with this Mac's bundle written")
+        sync.appBecame(active: false)  // the 30-second look out of the way
+        let writes = sync.bundleWrites
+
+        a.updateTab(second, url: "https://example.com/two/next", title: "Next")
+        a.selectTab(first)
+        clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        expect(sync.bundleWrites == writes, "a page browsed on doesn't write the bundle at the next tab switch")
+        a.updateTab(second, url: "https://example.com/two/last", title: "Last")
+        clock.advance(by: SettingsSync.pagesSettleDelay)
+        expect(sync.bundleWrites == writes + 1, "it goes up once the pages have settled, in one write (\(sync.bundleWrites - writes))")
+        let sidebar = folder.appendingPathComponent(SettingsSync.folderName).appendingPathComponent(SettingsSync.sidebarName)
+        expect(String(decoding: (try? Data(contentsOf: sidebar)) ?? Data(), as: UTF8.self).contains("two\\/last"), "with the last page in it")
+
+        a.updateTab(second, url: "https://example.com/two/more", title: "More")
+        a.rename(first, to: "Named here")
+        clock.advance(by: SettingsSync.writeSoonDelay)
+        expect(sync.bundleWrites == writes + 2, "what the user did goes up after 3 s, the pages with it")
+        sync.disable()
     }
 
     private static func lazyJSONStoreEvaluatesOnlyWhenTimerFires() {

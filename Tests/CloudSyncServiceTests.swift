@@ -30,6 +30,7 @@ enum CloudSyncServiceTests {
         await theArchiveReachesTheOtherMacThroughCloudKit(data)
         await thePollerLooksLessOftenInTheBackground(data)
         thePollerLooksLessOftenInTheBackgroundOnAFolder(data)
+        thePollerRestsWhileNobodyIsAtTheMac(data)
         print("CloudKit sync service: \(checks) checks passed")
     }
 
@@ -222,6 +223,29 @@ enum CloudSyncServiceTests {
         reads = sync.coordinatedReads
         sync.appBecame(active: true)
         expect(sync.coordinatedReads == reads + 1, "coming forward, one look right away (#2224)")
+        sync.disable()
+    }
+
+    /// Cra left in front with nobody at the Mac looks as often as in the background (SyncPollPace.looks); back at it, the
+    /// next look runs.
+    private static func thePollerRestsWhileNobodyIsAtTheMac(_ data: URL) {
+        let folder = data.appendingPathComponent("away-folder", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let clock = ManualScheduler()
+        let sync = SettingsSyncService(store: SidebarStore(clock: clock), clock: clock, device: "Away", deviceID: "away",
+                                       easels: data.appendingPathComponent("away-easels", isDirectory: true))
+        expect(sync.enable(folder: folder) == .synced, "sync is on, with this Mac's bundle written")
+        clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        clock.advance(by: SettingsSyncService.pollInterval)
+        let reads = sync.coordinatedReads
+        sync.secondsSinceInput = { 600 }
+        clock.advance(by: SyncPollPace.background - 30)
+        expect(sync.coordinatedReads == reads, "nobody there, no look for 5 minutes (\(sync.coordinatedReads - reads))")
+        clock.advance(by: 30)
+        expect(sync.coordinatedReads == reads + 1, "then one (\(sync.coordinatedReads - reads))")
+        sync.secondsSinceInput = { 1 }
+        clock.advance(by: SettingsSyncService.pollInterval)
+        expect(sync.coordinatedReads == reads + 2, "someone is back: the next look runs (\(sync.coordinatedReads - reads))")
         sync.disable()
     }
 

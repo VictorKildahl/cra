@@ -227,13 +227,19 @@ enum PerfEngine {
     /// (GitHub #135), and the state every stall is tagged with.
     private static func observeApp(_ app: AppDelegate) {
         var last: (active: Bool, onScreen: Bool)?
+        var displaysAsleep = false
+        let pause = {
+            guard let last else { return }
+            PerfRecorder.setPaused(!HitchMonitor.background
+                && PerfPause.pauses(active: last.active, onScreen: last.onScreen, displaysAsleep: displaysAsleep))
+        }
         let update = { [weak app] in
             guard let app else { return }
             let now = (NSApp.isActive, app.mainWindows.contains { $0.window?.occlusionState.contains(.visible) == true })
             guard last.map({ $0 != now }) ?? true else { return }
             last = now
             Perf.app(active: now.0, onScreen: now.1)
-            PerfRecorder.setPaused(!HitchMonitor.background && !now.0 && !now.1)
+            pause()
         }
         let center = NotificationCenter.default
         let marks: [(Notification.Name, String?)] = [
@@ -246,6 +252,14 @@ enum PerfEngine {
                 MainActor.assumeIsolated {
                     if let mark { HitchMonitor.mark(mark) }
                     update()
+                }
+            }
+        }
+        for (name, asleep) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false)] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated {
+                    displaysAsleep = asleep
+                    pause()
                 }
             }
         }

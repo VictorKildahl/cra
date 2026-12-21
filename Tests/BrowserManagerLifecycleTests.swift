@@ -420,6 +420,7 @@ enum BrowserManagerLifecycleTests {
         await failedPageSleepsWithoutItsErrorTitleCase()
         pageHistoryUnchangedCase()
         pageHistoryForgetCase()
+        await pageHistoryClosedCase()
         reclaimMemoryNowCancelsDelayedReclaimCase()
         await discardedPageLoadCase()
         await discardedPageColoursCase()
@@ -3180,6 +3181,36 @@ enum BrowserManagerLifecycleTests {
         expect(!FileManager.default.fileExists(atPath: file.path), "the list's file is gone, the waiting save never wrote it")
         expect(!FileManager.default.fileExists(atPath: file.appendingPathExtension("bak").path), "its .bak too")
         expect(pages.load(id) == nil, "the tab has no list to open with")
+    }
+
+    /// A closed tab's back and forward list leaves memory once it is on disk (one stayed for every tab of the session),
+    /// and is read back when the tab opens again (⇧⌘T), also before it was written.
+    @MainActor
+    private static func pageHistoryClosedCase() async {
+        let id = UUID()
+        let file = AppPaths.file("\(PageHistoryStore.folder)/\(id.uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file); try? FileManager.default.removeItem(at: file.appendingPathExtension("bak")) }
+        func written() async {
+            waitForPersistenceWrites()
+            await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        }
+        let pages = PageHistoryStore()
+        var history = PageHistory(engine: .chromium, url: "https://example.test/closed", state: Data("list".utf8), savedAt: Date(timeIntervalSince1970: 1_800_000_000))
+        pages.save(history, for: id)
+        pages.closed(id)
+        expect(pages.load(id)?.state == history.state, "opened again before the write, the tab has its list")
+        await written()
+        expect(pages.held == 0, "written, it isn't kept in memory (\(pages.held) held)")
+        expect(pages.load(id)?.state == history.state, "opened again later, the list comes from its file")
+        // Closed, opened and browsed on before the write is done: the new save isn't dropped.
+        pages.closed(id)
+        history.index = 1
+        pages.save(history, for: id)
+        await written()
+        expect(pages.held == 1 && pages.load(id)?.index == 1, "a tab opened again meanwhile keeps its new list")
+        pages.closed(id)
+        await written()
+        expect(pages.held == 0 && pages.load(id)?.index == 1, "which is written when it closes")
     }
 
     @MainActor
