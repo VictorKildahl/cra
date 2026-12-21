@@ -44,13 +44,15 @@ FILES = [
 ]
 
 LIT = r'"((?:[^"\\\n]|\\.)*)"'
+# A literal may be wrapped for translation (L10n.tr("…"), Discussion #240): the index keeps the English.
+TR = r"(?:L10n\.tr\(\s*)?"
 # Rows that carry a title (and often a detail) and mark themselves for a search (SettingsSearchTarget).
-ROW = re.compile(r"\bSettings(?:SwitchRow|ToggleRow|PlainRow|FeatureRow|SwitchLine|TileRow)\(\s*" + LIT)
-HEADER = re.compile(r"\bSettingsHeader\(\s*" + LIT)
+ROW = re.compile(r"\bSettings(?:SwitchRow|ToggleRow|PlainRow|FeatureRow|SwitchLine|TileRow)\(\s*" + TR + LIT)
+HEADER = re.compile(r"\bSettingsHeader\(\s*" + TR + LIT)
 # A row with no title of its own to read (a line in a card) names itself for search: .settingsSearchTarget("…").
-TARGET = re.compile(r"\.settingsSearchTarget\(\s*" + LIT)
-LABEL = re.compile(r"\b(?:Button|Toggle|Picker)\(\s*" + LIT)
-DETAIL = re.compile(r"\bdetail:\s*(?:Text\(\s*)?(" + LIT + r"(?:\s*\+\s*" + LIT + r")*)")
+TARGET = re.compile(r"\.settingsSearchTarget\(\s*" + TR + LIT)
+LABEL = re.compile(r"\b(?:Button|Toggle|Picker)\(\s*" + TR + LIT)
+DETAIL = re.compile(r"\bdetail:\s*(?:Text\(\s*)?" + TR + r"(" + LIT + r"(?:\s*\+\s*" + LIT + r")*)")
 # Labels too plain to find anything by.
 PLAIN = {"done", "remove", "remove…", "forget", "cancel", "ok", "add", "edit", "clear", "close", "delete", "reset", "save"}
 # Words a row is also found by, though Settings doesn't show them (SettingsEntry.keywords), by the row's title.
