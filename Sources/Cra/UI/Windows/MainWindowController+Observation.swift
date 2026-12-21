@@ -135,6 +135,8 @@ extension MainWindowController {
         if shell.focusRingColor != ring { shell.focusRingColor = ring }
         browsers.pruneMissingTabs()
         let selected = selectedTabID
+        // A tab or another space ends ⌘S's hide in an empty window: becoming empty again holds the sidebar open (#2297).
+        if sidebarHiddenInEmptySpace != nil, selected != nil || sidebarHiddenInEmptySpace != focusedSpaceID { sidebarHiddenInEmptySpace = nil }
         // The switcher's ring goes once another tab is selected (#1526).
         if let ringed = sidebarUI.keyboardFocusID,
            !TabSwitcherRing.stays(on: ringed, isTab: store.item(ringed)?.isTab == true, selected: selected) {

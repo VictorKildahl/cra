@@ -10,9 +10,17 @@ import ObjectiveC
 /// blank. Here it shrinks to a 1 pt strip near the Cra window's top left, each time it or that window changes size,
 /// clear of the window's resize edges: on the top row it took the top edge's resize cursor (#1711).
 /// It also moves to another Cra window off screen (PageHostMove, #1343), so the move brings no window forward.
+/// A host whose own layout needs more room keeps it (PageHostFit, crash-page-host-layout-loop): a change made to it
+/// by something else is fitted a run loop turn later, never from inside the host's layout pass.
 @MainActor
 enum PageHostWindows {
     private static var observers: [NSObjectProtocol] = []
+    /// Each page host's PageHostFit, and whether a fit is already waiting for the next turn.
+    private final class Fitting {
+        var fit = PageHostFit()
+        var waiting = false
+    }
+    private static var fittingKey: UInt8 = 0
     private typealias AttachIMP = @convention(c) (NSWindow, Selector, NSWindow?, Int) -> Void
 
     static func install() {
@@ -71,10 +79,35 @@ enum PageHostWindows {
         return "page host edges \(label): \(parts.isEmpty ? "none" : parts.joined(separator: "; "))"
     }
 
-    private static func fit(_ host: NSWindow) {
-        let target = PageHostStrip.frame(over: host.parent?.frame ?? host.frame)
-        guard host.frame != target, !target.isEmpty else { return }
-        if host.frame.height > PageHostStrip.height {
+    private static func fitting(_ host: NSWindow) -> Fitting {
+        if let state = objc_getAssociatedObject(host, &fittingKey) as? Fitting { return state }
+        let state = Fitting()
+        objc_setAssociatedObject(host, &fittingKey, state, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        return state
+    }
+
+    private static func fit(_ host: NSWindow, waited: Bool = false) {
+        let state = fitting(host)
+        let over = host.parent?.frame ?? host.frame
+        if !waited, state.fit.changedByOthers(host: host.frame, over: over) {
+            // Maybe AppKit, inside the host's layout pass: changing the frame there asks for another pass.
+            guard !state.waiting else { return }
+            state.waiting = true
+            DispatchQueue.main.async { [weak host] in
+                MainActor.assumeIsolated {
+                    state.waiting = false
+                    if let host { fit(host, waited: true) }
+                }
+            }
+            return
+        }
+        let minimum = state.fit.minimum
+        let target = state.fit.frame(host: host.frame, over: over, now: ProcessInfo.processInfo.systemUptime)
+        if state.fit.minimum != minimum {
+            CraLog.note("page host window \(host.windowNumber): its layout keeps it \(Int(state.fit.minimum.width))x\(Int(state.fit.minimum.height)) at least, the strip gives way")
+        }
+        guard let target else { return }
+        if state.fit.minimum == minimum, host.frame.height > target.height {
             CraLog.note("page host window \(host.windowNumber): \(Int(host.frame.width))x\(Int(host.frame.height)) → strip \(Int(target.width))x\(Int(target.height)) near its window's top left")
         }
         host.setFrame(target, display: false)

@@ -189,20 +189,22 @@ enum PageCommands {
     }
 
     static func copyCapture(_ png: Data) {
-        let pasteboard = NSPasteboard.general
+        // The test copy's own board with CRA_TEST_PASTEBOARD, so a scenario never overwrites what the user copied.
+        let pasteboard = AppDelegate.pasteboard
         pasteboard.declareTypes([.png, .tiff], owner: nil)
         pasteboard.setData(png, forType: .png)
         if let tiff = NSImage(data: png)?.tiffRepresentation { pasteboard.setData(tiff, forType: .tiff) }
     }
 
     /// The toast's Save: Arc's "Save Capture Image" panel, in Downloads.
-    static func saveCapture(_ png: Data, over window: NSWindow, host: PageCommandHost) {
+    static func saveCapture(_ png: Data, over window: NSWindow, host: PageCommandHost, done: @escaping () -> Void = {}) {
         let panel = NSSavePanel()
         panel.title = "Save Capture Image"
         panel.nameFieldStringValue = captureFileName()
         panel.allowedContentTypes = [.png]
         panel.directoryURL = DownloadsFolder.current
         panel.beginSheetModal(for: window) { [weak host] response in
+            defer { done() }
             guard response == .OK, let url = panel.url else { return }
             do {
                 try png.write(to: url)
@@ -291,4 +293,43 @@ extension LittleWindowController: PageCommandHost {
     }
     var commandPageColor: String? { state.themeColor }
     func showCommandToast(_ text: String, action: ShinyToast.Action?) { showToast(text, action: action) }
+}
+
+/// Messages' compose window for a capture (#2154): shown over the capture's window, and `done` once it has gone, sent or
+/// not, so the capture it came from takes the keys back.
+@MainActor
+final class CaptureShare: NSObject, NSSharingServiceDelegate {
+    private static var live: Set<CaptureShare> = []
+    private let window: NSWindow?
+    private let done: () -> Void
+
+    private init(window: NSWindow?, done: @escaping () -> Void) {
+        self.window = window
+        self.done = done
+    }
+
+    static func perform(_ service: NSSharingService, items: [Any], from window: NSWindow?, done: @escaping () -> Void) {
+        let share = CaptureShare(window: window, done: done)
+        live.insert(share)
+        service.delegate = share
+        service.perform(withItems: items)
+    }
+
+    private func end() {
+        guard Self.live.remove(self) != nil else { return }
+        done()
+    }
+
+    nonisolated func sharingService(_ sharingService: NSSharingService, sourceWindowForShareItems items: [Any],
+                                    sharingContentScope: UnsafeMutablePointer<NSSharingService.SharingContentScope>) -> NSWindow? {
+        MainActor.assumeIsolated { window }
+    }
+
+    nonisolated func sharingService(_ sharingService: NSSharingService, didShareItems items: [Any]) {
+        MainActor.assumeIsolated { end() }
+    }
+
+    nonisolated func sharingService(_ sharingService: NSSharingService, didFailToShareItems items: [Any], error: Error) {
+        MainActor.assumeIsolated { end() }
+    }
 }

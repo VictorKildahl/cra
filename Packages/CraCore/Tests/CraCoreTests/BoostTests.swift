@@ -170,7 +170,11 @@ struct BoostTests {
     }
 
     @Test func twentyFontsFiveToARow() {
-        #expect(Boost.fonts.count == 20 && Set(Boost.fonts).count == 20)
+        let grid = Boost.editorFontIndices.map { Boost.fonts[$0] }
+        #expect(grid.count == 20 && Set(grid).count == 20)
+        #expect(grid.first == "-apple-system" && grid.last == "Wingdings")
+        #expect(Set(Boost.fonts).count == Boost.fonts.count)
+        #expect(Boost.fonts[2] == "ui-serif" && Boost.fonts[19] == "Marker Felt")
     }
 }
 
@@ -223,8 +227,8 @@ struct BoostScriptSiteTests {
         #expect(context.evaluateScript("kept + helper()").toInt32() == 3)
     }
 
-    /// Capture Full Page on a page in Safari's engine: WebKit's PDF leaves the stylesheet's filter out, so Cra lays the
-    /// same filter over the picture as one matrix. The boost-tint page's grey 128 takes what the screen shows.
+    /// Capture Full Page on a page in Safari's engine: where WebKit's PDF leaves the stylesheet's filter out, Cra lays
+    /// the same filter over the picture as one matrix. The boost-tint page's grey 128 takes what the screen shows.
     @Test(.bug("https://github.com/crabrowser/cra/issues/1857")) func theFilterAsOneMatrixMatchesTheStylesheet() {
         var tint = Boost(host: "example.com")
         tint.hue = 0.7

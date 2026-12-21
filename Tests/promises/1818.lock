@@ -1,4 +1,6 @@
 #1818  Packages/CraCore/Tests/CraCoreTests/PlayerCardMotionTests.swift::theCardGrowsAsArcsDoes  6bf58e78cbfa
+#1818  Packages/CraCore/Tests/CraCoreTests/PlayerCardMotionTests.swift::theTitleFadesInBehindTheCard  5b4e52e2d7e5
+#1818  Packages/CraCore/Tests/CraCoreTests/PlayerCardMotionTests.swift::theTitleFadesOutQuicklyAsTheCardFolds  00ec95284caa
 #1818  Packages/CraCore/Tests/CraCoreTests/PlayerCardMotionTests.swift::theTitleRowComesOutFromBehindTheControls  ec8b63755dd3
 #1818  Packages/CraCore/Tests/CraCoreTests/SidebarPlayerCardsTests.swift::aTabLeftPausedGetsNoCard  c00a7247d289
 #1818  Packages/CraCore/Tests/CraCoreTests/SidebarPlayerCardsTests.swift::aTabWaitingForItsPictureInPictureHasNoCard  70bf377a4cf5
@@ -6,3 +8,4 @@
 #1818  Tests/Scenarios/player-no-card-while-pip-opens.scenario  e65dbfbc9467
 #1818  Tests/Scenarios/player-paused-tab-no-card.scenario  4803334c7b70
 #1818  Tests/Scenarios/player-title-row-fades.scenario  38939e2174b3
+#1818  Tests/Scenarios/player-title-text-fades.scenario  32e1770590eb
