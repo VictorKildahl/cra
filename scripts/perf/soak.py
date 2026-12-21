@@ -27,6 +27,9 @@ def main(folders):
             s = slope([(r["round"], r[key]["fpMB"]) for r in warm])
             if s is not None:
                 print(f"  {name}: {s:+.2f} MB a round")
+        if len(warm) > 1:
+            per = (warm[-1]["self"]["wroteMB"] - warm[0]["self"]["wroteMB"]) / (warm[-1]["round"] - warm[0]["round"])
+            print(f"  main process wrote {per:.1f} MB to disk a round")
         idle = {r["at"]: r for r in rows if r["at"].startswith("idle")}
         if len(idle) == 2:
             a, b = idle["idle-start"], idle["idle-end"]
