@@ -237,8 +237,11 @@ final class EaselCanvasView: NSView {
 /// The drawing itself.
 @MainActor
 final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
-    private(set) var document: Easel
-    var tool: Easel.Tool = .pointer { didSet { window?.invalidateCursorRects(for: self); placeColorPicker() } }
+    private(set) var document: Easel {
+        // The hands follow the items (#2247).
+        didSet { if document.items.map(\.frame) != oldValue.items.map(\.frame) { window?.invalidateCursorRects(for: self) } }
+    }
+    var tool: Easel.Tool = .pointer { didSet { window?.invalidateCursorRects(for: self); placeColorPicker(); needsDisplay = true } }
     var onChange: (Easel) -> Void = { _ in }
     var onToolDone: () -> Void = {}
     /// Items moved under a drag: the canvas grows to take them in (#580).
@@ -309,6 +312,15 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     var profilePath: String?
     /// The capture under the pointer: its hover bar shows.
     private var hovered: UUID? { didSet { if hovered != oldValue { needsDisplay = true } } }
+    /// Where the pointer last moved over the canvas, while it's over it.
+    private var pointerAt: Easel.Point?
+    /// The outline round a text box's text while the pointer is over it and it isn't picked, as Arc's (#2247).
+    var hoverOutline: Easel.Rect? {
+        guard let p = pointerAt else { return nil }
+        let item = document.item(at: p)
+        let editing = texts.first { $0.value.currentEditor() != nil }?.key
+        return Easel.hoverOutline(of: item, longestLine: item.map(longestLine) ?? 0, visibleHeight: item.map(visibleHeight) ?? 0, picked: picked, editing: editing, tool: tool)
+    }
     /// The canvas is dark: Arc's palette swaps black and white. Light in Light appearance (#1042).
     static var dark: Bool { EaselLook.dark }
 
@@ -436,6 +448,13 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     override func draw(_ dirtyRect: NSRect) {
         for item in document.items + [preview].compactMap({ $0 }) { draw(item) }
         if stroke.count > 1, let s = Easel.freehand(stroke) { draw(s) }
+        // Arc's outline round a text box's text under the pointer (#2247): rounded, 2 pt, in Arc's selection blue.
+        if let outline = hoverOutline {
+            Self.arcSelection.setStroke()
+            let path = NSBezierPath(roundedRect: rect(outline).insetBy(dx: -4, dy: -4), xRadius: 6, yRadius: 6)
+            path.lineWidth = 2
+            path.stroke()
+        }
         for item in document.items where picked.contains(item.id) {
             if Easel.resizes(item.kind) {
                 // Arc 1.172.1: a square 2 pt outline on the item's edge (#7FB8D6) and, at each corner,
@@ -810,6 +829,9 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         let p = point(event)
         let line = tool == .pointer && !editsImage && Easel.SpaceHandle.reaches(x: p.x, edge: Double(visibleRect.minX), scale: spaceScale) ? p.y : nil
         if line != spaceLine { spaceLine = line; needsDisplay = true }
+        let outline = hoverOutline
+        pointerAt = p
+        if hoverOutline != outline { needsDisplay = true }
         let hit = document.item(at: p)
         if let hit, case .capture = hit.kind { hovered = hit.id } else { hovered = nil }
         // Arc's tooltip over a link card: its whole title and its address.
@@ -822,6 +844,8 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     }
 
     override func mouseExited(with event: NSEvent) {
+        if hoverOutline != nil { needsDisplay = true }
+        pointerAt = nil
         hovered = nil
         if spaceLine != nil { spaceLine = nil; needsDisplay = true }
     }
@@ -1538,6 +1562,23 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
         placeSizePill()
     }
 
+    /// The widest line of a text box's text, unwrapped, in its font; 0 for anything else.
+    private func longestLine(_ item: Easel.Item) -> Double {
+        guard case .text(let string, let size) = item.kind else { return 0 }
+        let attrs: [NSAttributedString.Key: Any] = [.font: Self.font(item.style, size: size, title: false)]
+        return Double(string.components(separatedBy: "\n").map { ($0 as NSString).size(withAttributes: attrs).width }.max() ?? 0)
+    }
+
+    /// How tall a text box's text is without the empty lines at its end (`Easel.visibleText`), laid out at its width.
+    private func visibleHeight(_ item: Easel.Item) -> Double {
+        guard case .text(let string, let size) = item.kind else { return 0 }
+        let attrs: [NSAttributedString.Key: Any] = [.font: Self.font(item.style, size: size, title: false)]
+        let bounds = NSSize(width: max(1, item.frame.width - Easel.textPadding), height: .greatestFiniteMagnitude)
+        let text = Easel.visibleText(string) as NSString
+        let height = Double(text.boundingRect(with: bounds, options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: attrs).height) + 4
+        return Easel.textHeight(wrappedHeight: height, size: size)
+    }
+
     /// `item`'s frame fitted to `string` at `size` in its font: as wide as its longest line up to Easel's
     /// widest text (#580), or the width a drag set (#680), wrapped there, and as tall as its lines.
     private func fittedTextFrame(_ item: Easel.Item, string: String, size: Double) -> Easel.Rect {
@@ -1563,24 +1604,31 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     }
 
     override func resetCursorRects() {
-        addCursorRect(bounds, cursor: tool == .pointer ? .arrow : (tool == .text ? .iBeam : .crosshair))
+        for area in cursorAreas() { addCursorRect(area.rect, cursor: area.cursor) }
+    }
+
+    /// The cursor rects, in the order they're added: a later one wins where they overlap.
+    func cursorAreas() -> [(rect: NSRect, cursor: NSCursor)] {
+        var areas: [(rect: NSRect, cursor: NSCursor)] = [(bounds, tool == .pointer ? .arrow : (tool == .text ? .iBeam : .crosshair))]
+        // A hand over every item, picked or not: a press there moves it, as in Arc 1.178.2 (#2247).
+        areas += document.handAreas(tool: tool).map { (rect($0), NSCursor.openHand) }
         // The picked item's corners: the diagonal resize cursors. A shape's or text box's edges, along their whole
         // length: left-right or up-down, as Arc shows them (a text box's top and bottom too, which move nothing, #680).
-        guard tool == .pointer, let id = selected, let item = document.items.first(where: { $0.id == id }), Easel.resizes(item.kind) else { return }
+        guard tool == .pointer, let id = selected, let item = document.items.first(where: { $0.id == id }), Easel.resizes(item.kind) else { return areas }
         let f = rect(item.frame), g = CGFloat(Easel.cornerGrab)
         if Easel.resizesFromEdges(item.kind) {
             let tall = max(0, f.height - 2 * g), wide = max(0, f.width - 2 * g)
-            addCursorRect(NSRect(x: f.minX - g, y: f.minY + g, width: 2 * g, height: tall), cursor: .resizeLeftRight)
-            addCursorRect(NSRect(x: f.maxX - g, y: f.minY + g, width: 2 * g, height: tall), cursor: .resizeLeftRight)
-            addCursorRect(NSRect(x: f.minX + g, y: f.minY - g, width: wide, height: 2 * g), cursor: .resizeUpDown)
-            addCursorRect(NSRect(x: f.minX + g, y: f.maxY - g, width: wide, height: 2 * g), cursor: .resizeUpDown)
+            areas.append((NSRect(x: f.minX - g, y: f.minY + g, width: 2 * g, height: tall), .resizeLeftRight))
+            areas.append((NSRect(x: f.maxX - g, y: f.minY + g, width: 2 * g, height: tall), .resizeLeftRight))
+            areas.append((NSRect(x: f.minX + g, y: f.minY - g, width: wide, height: 2 * g), .resizeUpDown))
+            areas.append((NSRect(x: f.minX + g, y: f.maxY - g, width: wide, height: 2 * g), .resizeUpDown))
         }
         for (falling, x, y) in [(true, f.minX, f.minY), (false, f.maxX, f.minY), (false, f.minX, f.maxY), (true, f.maxX, f.maxY)] {
-            addCursorRect(NSRect(x: x - g, y: y - g, width: 2 * g, height: 2 * g), cursor: falling == isFlipped ? Self.nwseCursor : Self.neswCursor)
+            areas.append((NSRect(x: x - g, y: y - g, width: 2 * g, height: 2 * g), falling == isFlipped ? Self.nwseCursor : Self.neswCursor))
         }
+        return areas
     }
 
-    /// macOS's diagonal frame-resize cursors (macOS 15+), else the crosshair.
     static let nwseCursor: NSCursor = {
         if #available(macOS 15.0, *) { return NSCursor.frameResize(position: .topLeft, directions: .all) }
         return .crosshair
