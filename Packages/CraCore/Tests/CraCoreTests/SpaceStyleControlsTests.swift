@@ -48,6 +48,23 @@ struct SpaceStyleControlsTests {
         #expect(SpaceStyleControls.dialClick(noise: 0.35, texture: .tweed) == (0, .tweed))
     }
 
+    /// Arc's dial turns in 20 fixed steps, one per dot: let go between two dots, the knob sits on the nearer one (Arc
+    /// 1.178.2, 21 Dec 2026: released at 50° and at 62°, the knob stood on the 54° dot both times). Cra's turned
+    /// smoothly, and ticked every fifth of a turn instead of at each step (#2206).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2206")) func theDialTurnsInTwentyStepsAndTicksAtEach() {
+        #expect(SpaceStyleControls.dialSteps == 20)
+        #expect(SpaceStyleControls.dialValue(turn: 50.0 / 360) == 0.15)
+        #expect(SpaceStyleControls.dialValue(turn: 62.0 / 360) == 0.15)
+        #expect(SpaceStyleControls.dialValue(turn: 0.012) == 0)
+        #expect(SpaceStyleControls.dialValue(turn: 0.8) == 0.8)
+        // Just short of twelve o'clock from the left is the last step: all of it.
+        #expect(SpaceStyleControls.dialValue(turn: 0.99) == 1)
+        // Every step is a tick, once.
+        #expect(SpaceStyleControls.grainStep == 0.05)
+        #expect(SpaceStyleControls.ticks(from: 0.1, to: 0.15, step: SpaceStyleControls.grainStep))
+        #expect(!SpaceStyleControls.ticks(from: 0.15, to: 0.15, step: SpaceStyleControls.grainStep))
+    }
+
     @Test func nothingTicksWithoutAMoveOrAStep() {
         #expect(!SpaceStyleControls.ticks(from: 0.5, to: 0.5, step: 0.1))
         #expect(!SpaceStyleControls.ticks(from: 0.1, to: 0.9, step: 0))

@@ -7,11 +7,11 @@ public enum SpaceStyleControls {
     // MARK: Ticks
 
     /// Arc plays a generic haptic tick (`performFeedbackPattern: 0`, now) whenever one of the two
-    /// values crosses a step: its editor calls one helper with 0.1 for one value and 0.2 for the
-    /// other (0x1017bcb0c, 0x1017bcd28). Which is which isn't certain from the code; the 0.2 one
-    /// is held to 0…1 first, as a turned dial needs, so Cra gives the dial 0.2 and the slider 0.1.
+    /// values crosses a step: its editor calls one helper with 0.1 for the slider (0x1017bcb0c). The
+    /// dial ticks at each of its 20 steps, once a step (giladgd's report and Arc 1.178.2, #2206);
+    /// Cra ticked it every fifth of a turn.
     public static let intensityStep: Double = 0.1
-    public static let grainStep: Double = 0.2
+    public static let grainStep: Double = 1.0 / Double(dialSteps)
 
     /// Whether moving a value from `old` to `new` ticks: a multiple of `step` (0, step, 2 × step…
     /// up to 1) lies between them, the end it reaches included (0x1017bcf84). The step it leaves
@@ -45,6 +45,16 @@ public enum SpaceStyleControls {
     /// Whether dot `i` of `count`, from twelve o'clock clockwise, is lit: the dots up to the knob are, and none at no grain.
     public static func dotLit(_ i: Int, of count: Int, noise: Double) -> Bool {
         noise > 0 && count > 0 && Double(i) / Double(count) <= noise
+    }
+
+    /// The dial turns in Arc's 20 fixed steps, one per dot (#2206).
+    public static let dialSteps = 20
+
+    /// The grain for a knob turned `turn` of the way round from twelve o'clock (0…1): the nearer of the two dots
+    /// it lies between, as Arc's knob lands (Arc 1.178.2: let go at 50° and at 62°, it stood on the 54° dot).
+    public static func dialValue(turn: Double) -> Double {
+        let steps = Double(dialSteps)
+        return min(max((turn * steps).rounded() / steps, 0), 1)
     }
 
     /// The grain a click on the dial turns on from none: Arc's knob jumps to 16 of its 20 dots.

@@ -686,7 +686,7 @@ enum SpaceStyleTick {
 }
 
 /// The grain: a dark disc showing it, a ring of dots lit from twelve o'clock round to a white knob;
-/// turning the knob sets the value, with a tick at each fifth.
+/// turning the knob sets the value in 20 steps, with a tick at each.
 private struct GrainDial: View {
     @Environment(\.editorInk) private var ink
     @Binding var value: Double
@@ -695,7 +695,7 @@ private struct GrainDial: View {
     /// Off with no colour on the pad, as Arc has it: an empty ring, every dot one light tone, no knob, no turn
     /// (SpaceStyleControls.disabledLook, #1214).
     var enabled = true
-    private let count = 20
+    private let count = SpaceStyleControls.dialSteps
     private let radius: CGFloat = 32
 
     private var off: SpaceStyleControls.DisabledLook { SpaceStyleControls.disabledLook(lightCard: ink == .black) }
@@ -752,7 +752,9 @@ private struct GrainDial: View {
                 guard enabled, !Self.onCentre(g.startLocation, c) else { return }
                 var a = atan2(g.location.y - c.y, g.location.x - c.x) + .pi / 2
                 if a < 0 { a += 2 * .pi }
-                value = a / (2 * .pi)
+                // Arc's 20 fixed steps, the knob on the nearer dot (#2206).
+                let stepped = SpaceStyleControls.dialValue(turn: a / (2 * .pi))
+                if stepped != value { value = stepped }
             }.onEnded { g in
                 guard enabled, Self.onCentre(g.startLocation, c), Self.onCentre(g.location, c) else { return }
                 // The next texture, no grain after the last, 80 % from none, as Arc's does (#2206). A click that
@@ -764,7 +766,7 @@ private struct GrainDial: View {
             // Last, as on the slider: before the shape and the drag it let the dial turn (#1214).
             .allowsHitTesting(enabled)
         }
-        // Arc's dial ticks as the grain crosses each fifth.
+        // Arc's dial ticks once at each of its 20 steps (#2206).
         .onChange(of: value) { old, new in
             if SpaceStyleControls.ticks(from: old, to: new, step: SpaceStyleControls.grainStep) { SpaceStyleTick.play() }
         }

@@ -2,7 +2,8 @@
 # A click on Arc's grain dial goes on to the next texture at the same strength (grain, sand, denim, tweed), turns
 # the grain off after the last, and from no grain turns it on at 80 % in the first texture (giladgd's Arc 1.178.2 recording). Cra's click
 # only ever went on to the next texture (#2206). Clicked as a click does (themeEditor=texture:next), the strength and
-# the saved theme read back after each, then one real click through the window server from no grain.
+# the saved theme read back after each, then one real click through the window server from no grain, and a real turn
+# that lets go between two dots (Arc turns in 20 steps).
 requires screen
 env CRA_TEST_BACKGROUND=0
 budget rss=800 stalls50=20
@@ -50,3 +51,9 @@ cra://debug?themeEditor=controls:clicked
 expect-log theme editor controls clicked: on slider=[0-9.]+ dial=0\.80
 cra://debug?themeTexture=clicked
 expect-log Cra theme texture clicked: space=.* saved=grain drawn=grain$
+# Turned by a real drag from twelve o'clock to 50°, between two dots: Arc's knob lands on the nearer, the 54° dot, 3 of
+# its 20 steps. Cra's turned smoothly and stopped at 0.14.
+drag theme-dial 0,-30 23,-19
+wait 0.5
+cra://debug?themeEditor=controls:turned
+expect-log theme editor controls turned: on slider=[0-9.]+ dial=0\.15
