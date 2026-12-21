@@ -377,6 +377,15 @@ extension AppDelegate {
                 + "folder=\(state(folder)) windows=\(windows)")
             return true
         }
+        // overlayGround=<label> (#2286): "overlay ground <label>: command=<…> folder=<…>", what each open overlay's material
+        // blurs: "within" the browser window (the page under it), "behind" its window, or "hidden" while it is closed.
+        if let label = dict["overlayGround"] {
+            let main = debugWindow(dict)
+            let command = main.commandPanel.isVisible ? main.commandHost.debugGround : "hidden"
+            let folder = FolderPreviewController.shared.preview.flatMap { $0.window == nil ? nil : $0.debugGround } ?? "hidden"
+            CraLog.note("overlay ground \(label): command=\(command) folder=\(folder)")
+            return true
+        }
         // overlaysOverPeek=<label> (#1927, #2137): "overlays over peek <label>: peek=<drawn|window|none> command=<…> above=<0|1>
         // keys=<bar|card|other>": whether the Peek in front is drawn in the window, the ⌘T bar is drawn over its card there,
         // and which of them has the window's keyboard.

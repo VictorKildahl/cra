@@ -648,6 +648,15 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
 
     // MARK: Layout
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        // Drawn in the browser window (#1927) the material blurs the page under the preview, not the desktop (#2286).
+        blur.groundForOverlay(self)
+    }
+
+    /// cra://debug?folderPreviewGround (#2286): what the material blurs, "within" the browser window or "behind" it.
+    var debugGround: String { blur.groundReadout }
+
     override func layout() {
         super.layout()
         let w = bounds.width
