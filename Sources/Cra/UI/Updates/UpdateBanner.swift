@@ -143,10 +143,10 @@ final class UpdateBannerView: NSView {
     }
 
     /// For cra://debug?oldTabsCardIcons: the icons the card for old tabs shows, each held against what a tab's row in a
-    /// Space of this look draws for that tab now (SidebarFaviconView): the cache's picture for its key, or the globe when
-    /// there is none, and a one-colour glyph flipped to suit the Space. "dark, 10 shown, 10 as their rows, 1 light": the
-    /// Space is dark, 10 icons show, all 10 drawn as their rows draw them, one of them a glyph turned light. "none" when no
-    /// such card shows.
+    /// Space of this look draws for that tab now (SidebarFaviconView): the cache's picture for its key, or Arc's grey
+    /// square when there is none (#2206), and a one-colour glyph flipped to suit the Space. "dark, 10 shown, 10 as their
+    /// rows, 1 light": the Space is dark, 10 icons show, all 10 drawn as their rows draw them, one of them a glyph turned
+    /// light. "none" when no such card shows.
     var debugOldTabsCardIcons: String {
         guard case .oldTabs(let old)? = shown, let v = card as? OldTabsCardView, let sidebar else { return "none" }
         let views = v.shownIcons
@@ -156,9 +156,10 @@ final class UpdateBannerView: NSView {
             let easel = tab.map { Easel.id(fromURL: $0.url) != nil && $0.customIconKey == nil } ?? false
             let want = easel ? SpaceListView.easelGlyph : sidebar.favicons.image(forKey: tab?.iconKey)
             let flip = !easel && want != nil && sidebar.favicons.glyphIsDark(forKey: tab?.iconKey) == colors.isDark
-            // A flipped icon is drawn as a template in the row's one-colour tint; any other picture as it is, untinted.
+            // A flipped icon is drawn as a template in the row's one-colour tint; any other picture as it is, untinted; no
+            // picture as the grey square, not a globe.
             let drawnFlip = f.drawnPicture != nil && f.image?.isTemplate == true && f.contentTintColor != nil
-            if f.drawnPicture === want, want == nil || drawnFlip == flip { same += 1 }
+            if f.drawnPicture === want, want == nil ? f.showsBlankSquare : drawnFlip == flip { same += 1 }
             if drawnFlip, colors.isDark { light += 1 }
         }
         return "\(colors.isDark ? "dark" : "light"), \(views.count) shown, \(same) as their rows, \(light) light"
@@ -732,7 +733,7 @@ final class SharingCard: BannerCard {
 /// with the page. Measured from the approved mockup: 10 pt in, a 13 pt semibold title on up to two lines, 16 pt icons 5 pt
 /// apart, an 11 pt line, 28 pt buttons 6 pt apart, and the links 11.5 pt under them. The icons are drawn as the tab rows
 /// draw them, and follow the favicon cache: the same picture as the tab's row, a one-colour glyph turned light on a dark
-/// Space, the globe while there is none.
+/// Space, Arc's grey square while there is none (#2206).
 @MainActor
 final class OldTabsCardView: BannerCard {
     var onAnswer: (OldTabsCard.Answer) -> Void = { _ in }
@@ -754,7 +755,7 @@ final class OldTabsCardView: BannerCard {
     /// The most icons the card takes, more than any sidebar is wide enough for.
     static let iconLimit = 30
 
-    /// A tab's icon: the cache's picture for its key, nil for the globe, and whether that picture is a one-colour glyph
+    /// A tab's icon: the cache's picture for its key, nil for the grey square, and whether that picture is a one-colour glyph
     /// that is dark (true), light (false) or neither (nil), which flips it on a Space of its own tone, as on a tab's row.
     struct Icon: Equatable {
         let picture: NSImage?
@@ -764,7 +765,11 @@ final class OldTabsCardView: BannerCard {
     init(card: OldTabsCard.Card, icons looks: [Icon]) {
         self.card = card
         self.looks = looks
-        icons = looks.map { _ in SidebarFaviconView(size: Self.iconSide) }
+        icons = looks.map { _ in
+            let v = SidebarFaviconView(size: Self.iconSide)
+            v.blank = .square
+            return v
+        }
         dontAsk = card.offersDontAskAgain ? BannerButton(title: "Don’t Ask Again", style: .link) : nil
         super.init(frame: .zero)
         title.stringValue = card.title
@@ -812,7 +817,7 @@ final class OldTabsCardView: BannerCard {
     }
 
     /// Each icon as a tab's row draws it on this Space (SpaceListView's tab rows): a one-colour glyph of the Space's own
-    /// tone flipped to the row's light or dark tint, the globe while there is no picture.
+    /// tone flipped to the row's light or dark tint, Arc's grey square while there is no picture.
     private func drawIcons(_ p: BannerPalette) {
         for (v, look) in zip(icons, looks) {
             v.show(look.picture, flip: look.glyphDark == p.colors.isDark, colors: p.colors)

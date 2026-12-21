@@ -37,15 +37,15 @@ cra://debug?focusSpace=Few&window=0
 cra://debug?oldTabsCard=few&window=0
 expect-log old tabs card few: none in Few;
 
-# Night, a dark Space, 10 old tabs with no icon yet: the card draws each as its tab row does, the globe. An icon that comes
-# later (here one picked for the first tab, a black glyph as GitHub's is) shows on the card at once, turned light as on its
-# row. The card kept the icons it was made with, and drew a black glyph black on the dark card (the window batch of
-# 2026-12-20): "9 as their rows, 0 light".
+# Night, a dark Space, 10 old tabs with no icon yet: the card draws each as its tab row does, Arc's grey square (#2206),
+# and a globe there doesn't count as the row's. An icon that comes later (here one picked for the first tab, a black
+# glyph as GitHub's is) shows on the card at once, turned light as on its row. The card kept the icons it was made with,
+# and drew a black glyph black on the dark card (the window batch of 2026-12-20): "9 as their rows, 0 light".
 cra://debug?focusSpace=Night&window=0
 cra://debug?oldTabsCard=night&window=0
 expect-log old tabs card night: 10 tabs, dontAskAgain=no, icons=10\+0, text=whole in Night; ask onceAWeek, archive never$
-cra://debug?oldTabsCardIcons=night-globes&window=0
-expect-log old tabs card icons night-globes: dark, 10 shown, 10 as their rows, 0 light$
+cra://debug?oldTabsCardIcons=night-squares&window=0
+expect-log old tabs card icons night-squares: dark, 10 shown, 10 as their rows, 0 light$
 cra://debug?tabIcon=symbol:star.fill&tab=E0000000-0000-0000-0000-000000060001
 expect-log tab icon symbol:star.fill: key=custom-symbol- dark=1 image=1$
 wait 1
