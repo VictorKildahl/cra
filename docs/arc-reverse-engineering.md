@@ -6355,6 +6355,21 @@ ignore a press with no hover before it), read off full-screen 2x captures with t
   (Cra's box grows to 560 pt, #580). Pinned by `EaselResizeTests` (#680) and `resizeLikeArc` in
   scripts/test-easel-canvas.sh.
 
+## Easel hover (Arc 1.178.2, 20 Dec 2026, issue #2247)
+Checked by hand on macOS 27 (the pointer doesn't show in window captures, so by eye), an easel with a text box and a
+picture.
+- [O live] Not picked, the pointer over a text box shows a hand and an outline that fits just round its text, not the
+  box's width, and down to its last line with text: three empty lines under the last word are left out. Picked, the
+  outline goes round the whole box (as in "Easel resize handles" above). The hover outline is rounded, about 2 pt,
+  in the selection blue a picked shape has. A picture shows the hand and no outline.
+- [O live] An unpicked text box dragged from its left edge moves; once it's picked, the left edge shows the
+  left-right cursor and a drag there resizes it (the corners and edges of #680, unchanged since 1.174.1).
+- Cra (#2247): `Easel.handAreas(tool:)` puts the hand over every item's frame with the Pointer tool, picked or not,
+  under the picked item's resize cursors; `Easel.hoverOutline` outlines an unpicked text box's text (its widest
+  line and the field's padding, down to `Easel.visibleText`'s last line, never bigger than the box) while the pointer
+  is on it. Pinned by `EaselHoverTests`
+  and `hoverLikeArc` in scripts/test-easel-canvas.sh.
+
 ## Double click on the toolbar (Arc 1.174.1, 22 Nov 2026, issue #685, offline Arc)
 - [O live] Toolbar shown, an ordinary site (site.lvh.me), the window set to 1200 × 800 over AX: a real double click
   (cliclick) on the toolbar's empty part, between the reload button and the address, zoomed the window to the
