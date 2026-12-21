@@ -2286,7 +2286,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             close: { guide?.dismiss(animated: true) },
             showShareMenu: { rect in
                 guard let guide, let url = URL(string: "https://crabrowser.app") else { return }
-                let share = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+                let share = UIActivityViewController.sharing([url])
                 share.popoverPresentationController?.sourceView = guide.view
                 share.popoverPresentationController?.sourceRect = guide.view.convert(rect, from: guide.view.window)
                 guide.present(share, animated: true)
@@ -2359,7 +2359,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         model.showSpaces = { [weak self] in self?.showSpaces() }
         model.shareCra = { [weak self] rect in
             guard let self, let link = URL(string: "https://crabrowser.app") else { return }
-            let share = UIActivityViewController(activityItems: [link], applicationActivities: nil)
+            let share = UIActivityViewController.sharing([link])
             guard let source = self.topPresenter.view else { return }
             share.popoverPresentationController?.sourceView = source
             share.popoverPresentationController?.sourceRect = source.convert(rect, from: source.window)
@@ -2719,7 +2719,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             guard let address = shareableAddress, let url = URL(string: address) else { return }
             menuHost?.dismiss { [weak self] in
                 guard let self else { return }
-                let share = UIActivityViewController(activityItems: self.pageShareItems(url), applicationActivities: nil)
+                let share = UIActivityViewController.sharing(self.pageShareItems(url))
                 share.popoverPresentationController?.sourceView = self.bar.menuButton
                 self.present(share, animated: true)
             }

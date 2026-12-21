@@ -71,6 +71,8 @@ no test needs the network. The exceptions are the tests that need a real http(s)
 (`<button onclick=alert(1234)>`, not `alert('hi')`), and typed addresses have no spaces
 (attributes separated by slashes). Web content changed by script does not reach the test's view
 of the page: assert on native UI instead (a menu label, a tab card's title).
+`OpenInSafariTests` makes Cra the simulator's default browser in Settings and gives it back to Safari in a teardown
+block; a run killed in between leaves Cra the default until Settings ▸ Apps ▸ Default Apps ▸ Browser App is set back.
 
 Data lives in the app's `Application Support/Cra`: `tabs.json` (open and archived tabs),
 `settings.json`, and `Snapshots/` with each tab's last picture.

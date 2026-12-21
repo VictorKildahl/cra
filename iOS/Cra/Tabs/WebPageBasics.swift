@@ -213,7 +213,7 @@ extension WebPage: WKDownloadDelegate, UIGestureRecognizerDelegate {
             UIPasteboard.general.string = CleanURL.withoutTrackers(url.absoluteString)
         case .share:
             guard let presenter else { return }
-            let share = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+            let share = UIActivityViewController.sharing([url])
             share.popoverPresentationController?.sourceView = webView
             if let sourceRect {
                 share.popoverPresentationController?.sourceRect = sourceRect

@@ -758,6 +758,12 @@ built release app with a test profile. Note anything that fails in the release's
   Safari. Before, x.com took the app's bare WebKit user agent for an in-app web view and redirected it to
   `x-safari-https://redirect.x.com`. `testAPageThatSendsInAppWebViewsToSafariStaysInCra` checks a page that does the same
   check; only the real x.com shows X still uses that check.
+- **#2246, Open in Safari leaves Cra:** on a TestFlight build on a real iPhone with Cra the default browser, open an
+  https page, ⋯ › Share › Open in Safari: Safari opens the page, and no new Cra tab comes. Do the same from a link's
+  long-press Share. The share sheet shows one Open in Safari, with Safari's compass. `OpenInSafariTests` checks it in the
+  simulator; only a real iPhone shows the sheet as App Store users get it. An http page keeps iOS's own action (Safari
+  has no x-safari-http), and so does the sheet a page opens itself (`navigator.share`, WebKit's own): there it still
+  opens in Cra. With Safari deleted, the sheet has no Open in Safari.
 - **#504:** on a TestFlight build with the default-browser entitlement, Settings ▸ Set Cra as
   Default Browser opens Cra's page in iOS Settings with a "Default Browser App" row; picking Cra
   there makes a link tapped in Messages open in Cra. Settings ▸ Apps ▸ Default Apps ▸ Browser App
