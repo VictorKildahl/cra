@@ -35,8 +35,8 @@ extension AppDelegate {
             CraLog.note("active window \(label): w\(mainWindows.firstIndex { $0.windowID == store.activeWindowID }.map(String.init) ?? "-")")
             return true
         }
-        // elsewhereCard=<label> (Discord, Abid): each browser window's "Open in another window" cards, "elsewhere card <label>:
-        // w0 cards=n=one | w1 cards=-". `&here=<n>` first presses Show Here in window n, as a click on the button does.
+        // elsewhereCard=<label> (#2290): each browser window's pages with a card over the dimmed page, "elsewhere card <label>:
+        // w0 cards=- | w1 cards=-". `&here=<n>` first brings window n's pages back to it, as a click in that window does.
         if let label = dict["elsewhereCard"] {
             if let n = dict["here"].flatMap(Int.init), mainWindows.indices.contains(n) { mainWindows[n].showPageHere() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
