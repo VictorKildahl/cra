@@ -1,7 +1,6 @@
 import Foundation
 
-/// URL values retain the original string format; only JavaScript destinations need an object in quick-actions.json.
-public enum QuickAction: Codable, Equatable, Sendable {
+public enum QuickAction: Equatable, Sendable {
     case url(String)
     case javaScript(String)
 
@@ -17,51 +16,28 @@ public enum QuickAction: Codable, Equatable, Sendable {
         case .javaScript: return .javaScript
         }
     }
-
-    private enum CodingKeys: String, CodingKey { case script }
-
-    public init(from decoder: Decoder) throws {
-        if let url = try? decoder.singleValueContainer().decode(String.self) {
-            self = .url(url)
-        } else {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            self = .javaScript(try container.decode(String.self, forKey: .script))
-        }
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        switch self {
-        case .url(let url):
-            var container = encoder.singleValueContainer()
-            try container.encode(url)
-        case .javaScript(let script):
-            var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encode(script, forKey: .script)
-        }
-    }
 }
 
-public struct QuickActions: Codable, Equatable, Sendable {
+public struct QuickActions: Equatable, Sendable {
     public private(set) var entries: [String: QuickAction] = [:]
 
     public var destinations: [String: String] {
         entries.compactMapValues { if case .url(let url) = $0 { return url }; return nil }
     }
 
-    public init(_ saved: [String: String] = [:]) {
+    public var scripts: [String: String] {
+        entries.compactMapValues { if case .javaScript(let script) = $0 { return script }; return nil }
+    }
+
+    public init(_ saved: [String: String] = [:], scripts: [String: String] = [:]) {
         for (alias, url) in saved where alias == alias.lowercased() {
             _ = save(alias: alias, url: url)
         }
-    }
 
-    public init(from decoder: Decoder) throws {
-        for (alias, action) in try [String: QuickAction](from: decoder) where alias == alias.lowercased() {
-            _ = save(alias: alias, action: action)
+        // A URL added by an older Cra wins a collision with a script it could not see.
+        for (alias, script) in scripts where alias == alias.lowercased() {
+            _ = save(alias: alias, action: .javaScript(script))
         }
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        try entries.encode(to: encoder)
     }
 
     /// Match before the bar trims its query. A trailing space takes Return back to search.

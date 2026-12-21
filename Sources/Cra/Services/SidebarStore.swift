@@ -267,7 +267,7 @@ final class SidebarStore {
 
 extension SidebarStore {
     private func loadInitialState() {
-        // Decode archive.json, history.json, commandbar.json and quick-actions.json concurrently while the main thread
+        // Decode archive.json, history.json, commandbar.json and the Quick Actions files concurrently while the main thread
         // decodes sidebar.json, windows.json, settings.json and runs startup repair.
         let group = DispatchGroup()
         let loadQueue = DispatchQueue.global(qos: .userInitiated)
@@ -275,6 +275,7 @@ extension SidebarStore {
         let historyStore = historyFile
         let rankingStore = rankingFile
         let quickActionsStore = Self.quickActionsFile
+        let quickActionScriptsStore = Self.quickActionScriptsFile
         var loadedArchive: [ArchivedItem] = []
         var loadedHistory: [HistoryEntry] = []
         var loadedRanking = RankingData()
@@ -298,7 +299,8 @@ extension SidebarStore {
         }
         group.enter()
         loadQueue.async {
-            loadedQuickActions = quickActionsStore.load(or: { QuickActions() })
+            loadedQuickActions = QuickActions(quickActionsStore.load(or: { [:] }),
+                                             scripts: quickActionScriptsStore.load(or: { [:] }))
             group.leave()
         }
 
@@ -4859,9 +4861,9 @@ extension SidebarStore {
     /// How many tabs closed in incognito windows ⇧⌘T can still bring back.
     var closedIncognitoTabs: Int { closedIncognito.total }
 
-    /// Quick Actions (Discussion #1686) are kept in quick-actions.json, apart from settings.json, which syncs to other Macs:
-    /// aliases belong to this one. Written as each edit is made; they change only by hand, in Settings.
-    static var quickActionsFile: JSONStore<QuickActions> { JSONStore("quick-actions.json") }
+    /// Quick Actions stay outside settings sync. Separate string dictionaries keep URLs readable by older Cra versions.
+    static var quickActionsFile: JSONStore<[String: String]> { JSONStore("quick-actions.json") }
+    static var quickActionScriptsFile: JSONStore<[String: String]> { JSONStore("quick-action-scripts.json") }
 
     /// Saves an alias for `url`, in place of `replacing` when one is being edited; the message to show when it can't.
     func saveQuickAction(alias: String, url: String, replacing old: String? = nil) -> String? {
@@ -4884,6 +4886,7 @@ extension SidebarStore {
     private func setQuickActions(_ actions: QuickActions) {
         guard actions != quickActions else { return }
         quickActions = actions
-        _ = Self.quickActionsFile.saveNow(actions)
+        _ = Self.quickActionsFile.saveNow(actions.destinations)
+        _ = Self.quickActionScriptsFile.saveNow(actions.scripts)
     }
 }

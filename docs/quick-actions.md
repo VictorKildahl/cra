@@ -58,10 +58,12 @@ Each invocation has fresh state.
 
 ## Local storage and compatibility
 
-Quick Actions stay in `quick-actions.json` on this Mac, outside settings sync.
-Existing URL destinations keep their string format. JavaScript destinations add a
-`{"script": "…"}` value under their alias. Model fixtures pin both shapes. An older Cra
-that only understands URL strings cannot read a file containing JavaScript destinations.
+Quick Actions stay on this Mac, outside settings sync. `quick-actions.json` keeps only
+URL destinations, as alias-to-URL strings. `quick-action-scripts.json` keeps JavaScript
+destinations, as alias-to-script strings. Model fixtures pin both files and the unchanged
+legacy URL format. An older Cra ignores the scripts file and still reads every URL alias.
+Aliases are unique across both files; if a hand edit or an older Cra creates a duplicate,
+the URL takes precedence.
 
 The earlier Custom Commands prototype is no longer loaded or shown. Its experimental
 `custom-commands.json` file is left untouched: to reuse a snippet, add an alias here,

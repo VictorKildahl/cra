@@ -2,7 +2,8 @@
 # A JavaScript Quick Action receives arguments and this window's page URL, without a function wrapper.
 arg --host-resolver-rules=MAP * ~NOTFOUND
 seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"searchSuggestions":true}
-seed quick-actions.json {"work":"https://example.test/team","dev":{"script":"if (args.length !== 1 || !currentURL?.startsWith('https://example.test/')) { return null; } return 'https://example.test/' + args[0];"},"immediate":{"script":"return 'https://example.test/immediate';"},"broken":{"script":"throw new Error('test');"},"loop":{"script":"while (true) {}"},"decline":{"script":"return null;"}}
+seed quick-actions.json {"work":"https://example.test/team"}
+seed quick-action-scripts.json {"dev":"if (args.length !== 1 || !currentURL?.startsWith('https://example.test/')) { return null; } return 'https://example.test/' + args[0];","immediate":"return 'https://example.test/immediate';","broken":"throw new Error('test');","loop":"while (true) {}","decline":"return null;"}
 wait 2
 cra://debug?commandBarHold=1
 cra://open?url=https://example.test/start

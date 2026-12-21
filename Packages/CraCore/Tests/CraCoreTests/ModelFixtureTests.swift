@@ -48,15 +48,14 @@ struct ModelFixtureTests {
         try decoder.decode(T.self, from: encoder.encode(value)) == value
     }
 
-    /// Existing alias strings stay unchanged; dynamic destinations add a script object without a function wrapper.
-    @Test(arguments: ["quick-actions-legacy.json", "quick-actions.json"])
+    /// Both files keep string values; an older Cra reads the URL file unchanged and ignores the scripts file.
+    @Test(arguments: ["quick-actions-legacy.json", "quick-actions.json", "quick-action-scripts.json"])
     func quickActionsLoadAsRecorded(name: String) throws {
-        let (loaded, recorded) = try Self.load(name, as: QuickActions.self)
+        let (loaded, recorded) = try Self.load(name, as: [String: String].self)
         #expect(loaded == recorded)
         #expect(try Self.roundTrips(loaded))
-        let saved = try #require(JSONSerialization.jsonObject(with: Self.encoder.encode(loaded)) as? [String: Any])
-        let file = try #require(JSONSerialization.jsonObject(with: Self.data("recorded", name)) as? [String: Any])
-        #expect(NSDictionary(dictionary: saved).isEqual(to: file))
+        let actions = name == "quick-action-scripts.json" ? QuickActions(scripts: loaded) : QuickActions(loaded)
+        #expect((name == "quick-action-scripts.json" ? actions.scripts : actions.destinations) == recorded)
     }
 
     @Test(arguments: ["sidebar.json", "sidebar-legacy.json", "sidebar-stacked-icon.json", "sidebar-auto-theme.json",

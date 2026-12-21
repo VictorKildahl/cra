@@ -76,8 +76,27 @@ struct QuickActionsTests {
     @Test(.bug("https://github.com/crabrowser/cra/issues/2181"))
     func legacyAliasesKeepTheirStringFormatWhenSaved() throws {
         let legacy = ["doc": "https://docs.new", "team": "https://example.com/team"]
-        let actions = try JSONDecoder().decode(QuickActions.self, from: JSONEncoder().encode(legacy))
+        let actions = QuickActions(try JSONDecoder().decode([String: String].self, from: JSONEncoder().encode(legacy)))
         #expect(actions.destinations == legacy)
-        #expect(try JSONDecoder().decode([String: String].self, from: JSONEncoder().encode(actions)) == legacy)
+        #expect(try JSONDecoder().decode([String: String].self, from: JSONEncoder().encode(actions.destinations)) == legacy)
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2181"))
+    func separateFilesShareOneAliasNamespace() throws {
+        let urls = ["doc": "https://docs.new", "work": "https://example.com/team"]
+        let scripts = ["work": "return currentURL;", "gh": "return 'https://github.com';",
+                       "empty": " \n ", "two words": "return null;", "UPPER": "return null;"]
+        let actions = QuickActions(urls, scripts: scripts)
+        #expect(actions.destinations == urls)
+        #expect(actions.scripts == ["gh": scripts["gh"]!])
+        #expect(actions.entries.count == 3)
+        #expect(actions.invocation(for: "work", currentURL: nil) == nil)
+
+        let savedURLs = try JSONEncoder().encode(actions.destinations)
+        let savedScripts = try JSONEncoder().encode(actions.scripts)
+        let older = try JSONDecoder().decode([String: String].self, from: savedURLs)
+        let reloaded = QuickActions(older, scripts: try JSONDecoder().decode([String: String].self, from: savedScripts))
+        #expect(older == urls)
+        #expect(reloaded == actions)
     }
 }
