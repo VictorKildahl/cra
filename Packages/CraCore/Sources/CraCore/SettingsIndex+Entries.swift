@@ -42,6 +42,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .profiles, section: "Your Data and Settings", title: "Default Document App", detail: "", marked: false),
         SettingsEntry(tab: .profiles, section: "Your Data and Settings", title: "Change…", detail: "", marked: false),
         SettingsEntry(tab: .profiles, section: "Your Data and Settings", title: "Check spelling while typing", detail: "", marked: false),
+        SettingsEntry(tab: .profiles, section: "", title: "Add a search engine", detail: "", marked: true),
         SettingsEntry(tab: .design, page: .addressBar, section: "", title: "Edit the address in place", detail: "Click the address to edit it in place. \\(KeyBindingRegistry.shared.action(", marked: true),
         SettingsEntry(tab: .design, page: .addressBar, section: "", title: "Show suggestions under the toolbar’s address", detail: "Click the toolbar’s address or press \\(KeyBindingRegistry.shared.action(", marked: true),
         SettingsEntry(tab: .design, page: .addressBar, section: "", title: "Show the Reader button", detail: "A Reader button on article pages. \\(KeyBindingRegistry.shared.action(", marked: true),

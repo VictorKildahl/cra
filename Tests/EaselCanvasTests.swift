@@ -107,6 +107,8 @@ enum EaselCanvasTests {
         severalItems()
         resizeLikeArc()
         hoverLikeArc()
+        doubleClickStartsText()
+        sizePillLikeArc()
         endlessCanvas()
         captureEditor()
         reopenCaptureEditor()
@@ -357,6 +359,98 @@ enum EaselCanvasTests {
         precondition(cursor(at: NSPoint(x: 200, y: 200)) == .crosshair && sheet.hoverOutline == nil, "drawing tools keep their cursor")
         sheet.tool = .pointer
         print("Easel canvas: a hand over items and an outline round an unpicked text box's text (#2247)")
+    }
+
+    // promise: #2244
+    /// Arc 1.178.2: a double-click on an empty spot of an easel starts a text box there, picked and ready to type, with
+    /// the Pointer tool still on. One click there only clears the picks; a double-click on an item doesn't add one.
+    @MainActor
+    static func doubleClickStartsText() {
+        let shape = Easel.Item(kind: .rectangle, frame: .init(x: 100, y: 150, width: 200, height: 100))
+        let sheet = EaselSheetView(document: Easel(items: [shape]))
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 900, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = sheet
+        sheet.layoutSubtreeIfNeeded()
+        defer { window.close() }
+        var toolDone = false
+        sheet.onToolDone = { toolDone = true }
+        func press(_ p: NSPoint, clicks: Int, flags: NSEvent.ModifierFlags = []) {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let e = NSEvent.mouseEvent(with: type, location: sheet.convert(p, to: nil), modifierFlags: flags, timestamp: 1,
+                                           windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 0)!
+                // Through the view the window would send it to, as a real click goes.
+                let hit = sheet.hitTest(sheet.convert(p, to: sheet.superview))!
+                type == .leftMouseDown ? hit.mouseDown(with: e) : hit.mouseUp(with: e)
+            }
+        }
+        func doubleClick(_ p: NSPoint, flags: NSEvent.ModifierFlags = []) { press(p, clicks: 1, flags: flags); press(p, clicks: 2, flags: flags) }
+
+        press(NSPoint(x: 500, y: 400), clicks: 1)
+        precondition(sheet.document.items.count == 1, "one click on empty canvas adds nothing")
+        doubleClick(NSPoint(x: 500, y: 400))
+        precondition(sheet.document.items.count == 2, "a double-click on empty canvas starts a text box")
+        let note = sheet.document.items[1]
+        precondition(note.kind == .text("", size: 18) && note.frame == Easel.Rect(x: 500, y: 388, width: Easel.textMinWidth, height: 26),
+                     "the box starts at the point, as the Text tool's: \(note)")
+        let field = sheet.subviews.compactMap { $0 as? NSTextField }.first { $0.identifier?.rawValue == note.id.uuidString }!
+        guard let editor = field.currentEditor() as? NSTextView else { fatalError("the new box takes the typing") }
+        precondition(window.firstResponder === editor, "ready to type")
+        precondition(field.placeholderString == Easel.textPlaceholder, "Arc's words in the empty box")
+        precondition(sheet.tool == .pointer && !toolDone, "the Pointer tool stays on")
+        precondition(sheet.control(field, textView: editor, doCommandBy: #selector(NSResponder.cancelOperation(_:))), "Escape finishes typing")
+
+        doubleClick(NSPoint(x: 200, y: 200))
+        precondition(sheet.document.items.count == 2, "a double-click on a shape adds no text")
+        doubleClick(NSPoint(x: 600, y: 550), flags: .shift)
+        precondition(sheet.document.items.count == 2, "⇧ held, a double-click on empty canvas only picks")
+        print("Easel canvas: a double-click on empty canvas starts a text box, as in Arc (#2244)")
+    }
+
+    // promise: #2243
+    /// Arc 1.178.2's Aa pill: 36 × 80 pt with a point toward the box, 14 pt clear of it and centred on a one-line box,
+    /// white in Light and black in Dark. Cra's stayed a black 24 × 72 pt bar in both. Its + still makes the text bigger.
+    @MainActor
+    static func sizePillLikeArc() {
+        let before = NSApp.appearance
+        defer { NSApp.appearance = before }
+        let note = Easel.Item(kind: .text("Hi", size: 18), frame: .init(x: 300, y: 300, width: 240, height: 27))
+        let sheet = EaselSheetView(document: Easel(items: [note]))
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 900, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = sheet
+        sheet.layoutSubtreeIfNeeded()
+        defer { window.close() }
+        func press(_ view: NSView, _ p: NSPoint) {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let e = NSEvent.mouseEvent(with: type, location: view.convert(p, to: nil), modifierFlags: [], timestamp: 1,
+                                           windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)!
+                type == .leftMouseDown ? view.mouseDown(with: e) : view.mouseUp(with: e)
+            }
+        }
+        let pill = sheet.subviews.compactMap { $0 as? EaselSizePill }.first!
+        press(sheet, NSPoint(x: 310, y: 310))
+        precondition(!pill.isHidden, "a picked text box shows its pill")
+        precondition(pill.frame == NSRect(x: 250, y: 273.5, width: 42, height: 80),
+                     "Arc's 36 × 80 pt body and 6 pt point, 14 pt clear of the box, centred on it: \(pill.frame)")
+
+        /// The pill's fill, beside its glyphs.
+        func fill() -> NSColor {
+            let rep = pill.bitmapImageRepForCachingDisplay(in: pill.bounds)!
+            pill.cacheDisplay(in: pill.bounds, to: rep)
+            let k = CGFloat(rep.pixelsWide) / pill.bounds.width
+            return rep.colorAt(x: Int(4 * k), y: Int(40 * k))!.usingColorSpace(.sRGB)!
+        }
+        NSApp.appearance = NSAppearance(named: .aqua)
+        sheet.appearanceChanged()
+        precondition(fill().brightnessComponent > 0.97, "white in Light, as Arc's: \(fill())")
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        sheet.appearanceChanged()
+        precondition(fill().brightnessComponent < 0.03, "black in Dark: \(fill())")
+
+        press(pill, NSPoint(x: 18, y: CGFloat(Easel.SizePill.middle(of: .bigger))))
+        precondition(sheet.document.items[0].kind == .text("Hi", size: 22), "+ makes the text bigger: \(sheet.document.items[0].kind)")
+        print("Easel canvas: the Aa pill is Arc's size and follows the appearance (#2243)")
     }
 
     // promise: #1059

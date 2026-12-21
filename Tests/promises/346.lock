@@ -1,5 +1,6 @@
 #346   Packages/CraCore/Tests/CraCoreTests/ScreenshotPickTests.swift::aPickOverThePageTakesTheMainWindow  916c67b02ac1
 #346   Packages/CraCore/Tests/CraCoreTests/ScreenshotPickTests.swift::aWindowLeftOutOfCaptureIsStillTakenByScreenCaptureKitPickers  2b3881b5a948
 #346   Packages/CraCore/Tests/CraCoreTests/ScreenshotPickTests.swift::withTheHostAStripOnTheTopEdgeEveryPickerTakesTheMainWindow  ef255566823e
+#346   Tests/Scenarios/screenshot-window-pick-drawn.scenario  ff29bb187e33
 #346   Tests/Scenarios/screenshot-window-pick-whole-window.scenario  683a653465b3
-#346   Tests/Scenarios/screenshot-window-pick.scenario  bf271139d3c5
+#346   Tests/Scenarios/screenshot-window-pick.scenario  551b8acd58e7

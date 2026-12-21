@@ -4,6 +4,9 @@
 # its own inside its bar-sized panel too, which filled those corners, and the window's shadow took that near-square
 # shape: a dark bordered rectangle behind the bar. Its ↑ ↓ are Arc's short thick arrows (FindBarLayout.Arrow), not
 # SF Symbols' tall thin ones. findBarLook reads the bar's window's own pixel just inside its bottom leading corner.
+# The bar in a window of its own (CRA_FLAGS=sidebar=panels): drawn in the browser window, the default since #1927, it has
+# no panel, and its one shadow is checked by overlays-drawn-in-window.
+env CRA_FLAGS=sidebar=panels
 budget rss=900 stalls50=35
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
 cra://open?url=${ORIGIN}/find.html
