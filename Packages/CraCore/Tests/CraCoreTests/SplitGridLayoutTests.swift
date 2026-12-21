@@ -20,7 +20,7 @@ struct SplitGridLayoutTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1050"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1050"))
     func onlyWithTheSettingAndFourPanes() {
         #expect(!SplitGridLayout.applies(panes: 4, enabled: false), "off by default: Arc's one row")
         #expect(!SplitGridLayout.applies(panes: 3, enabled: true), "three stay in a row")
@@ -28,7 +28,7 @@ struct SplitGridLayoutTests {
         #expect(SplitGridLayout.applies(panes: 8, enabled: true))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1050"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1050"))
     func shapesFillRowsOfTheSquareRoot() {
         #expect(SplitGridLayout.shape(panes: 4) == (2, 2))
         #expect(SplitGridLayout.shape(panes: 5) == (2, 3))
@@ -40,14 +40,14 @@ struct SplitGridLayoutTests {
     }
 
     /// Four panes are quadrants, in reading order; stacked, they go down the first column first.
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1050"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1050"))
     func fourPanesTwoByTwo() {
         #expect(frames(4) == ["0,0,595x395", "605,0,595x395", "0,405,595x395", "605,405,595x395"])
         #expect(frames(4, .vertical) == ["0,0,595x395", "0,405,595x395", "605,0,595x395", "605,405,595x395"])
     }
 
     /// Five panes: three on top, and the last pane takes what the bottom row leaves.
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1050"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1050"))
     func theLastPaneFillsItsRow() {
         #expect(frames(5, size: CGSize(width: 1220, height: 800))
             == ["0,0,400x395", "410,0,400x395", "820,0,400x395", "0,405,400x395", "410,405,810x395"])
@@ -56,7 +56,7 @@ struct SplitGridLayoutTests {
     }
 
     /// The row divider crosses the whole area, the column dividers only the rows with panes on both sides.
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1050"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1050"))
     func dividersSpanTheRowsTheyDivide() {
         let four = SplitGridLayout(ids: Array(ids.prefix(4)), orientation: .horizontal, containerSize: area).compute()
         #expect(four.dividers == [.init(axis: .vertical, index: 0), .init(axis: .horizontal, index: 0)])
@@ -70,7 +70,7 @@ struct SplitGridLayoutTests {
     }
 
     /// A divider drag moves one axis with Arc's minimum and keeps the other's sizes.
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1050"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1050"))
     func dragsMoveOneAxisAndKeepTheMinimum() {
         let layout = SplitGridLayout(ids: Array(ids.prefix(4)), orientation: .horizontal, containerSize: area,
                                      factors: .init(columns: [], rows: [0.6, 0.4]))
@@ -89,7 +89,7 @@ struct SplitGridLayoutTests {
     }
 
     /// Sizes that don't fit the grid (panes added, the split flipped) count as equal ones.
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1050"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1050"))
     func sizesForAnotherShapeAreEqual() {
         let stale = SplitGridFactors(columns: [0.2, 0.3, 0.5], rows: [0.7, 0.3])
         #expect(frames(4, factors: stale) == ["0,0,595x553", "605,0,595x553", "0,563,595x237", "605,563,595x237"])
@@ -97,7 +97,7 @@ struct SplitGridLayoutTests {
     }
 
     /// A page in full screen takes the area and hides the others, as in a row (#1111).
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1050"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1050"))
     func fullScreenPaneTakesTheArea() {
         var layout = SplitGridLayout(ids: Array(ids.prefix(4)), orientation: .horizontal, containerSize: area)
         layout.fullscreenPane = ids[3]
@@ -108,7 +108,7 @@ struct SplitGridLayoutTests {
     }
 
     /// One row or column names each divider with the split's orientation, as the shell's handles need.
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1050"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1050"))
     func aRowsDividersHaveItsOrientation() {
         let row = SplitPaneLayout(panes: ids.prefix(3).map { .init(id: $0, factor: 1) }, orientation: .vertical, containerSize: area).compute()
         #expect(row.dividers == [.init(axis: .vertical, index: 0), .init(axis: .vertical, index: 1)])
@@ -116,7 +116,7 @@ struct SplitGridLayoutTests {
 
     /// Off unless turned on; a grid's sizes are kept with the split, and a split saved before (or by an
     /// older Cra) has none. A broken `grid` value doesn't lose the split.
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1050"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1050"))
     func settingAndSizesAreSaved() throws {
         let decoder = ModelFixtureTests.decoder, encoder = ModelFixtureTests.encoder
         #expect(!AppSettings().splitGrid)

@@ -4,7 +4,7 @@ import Testing
 /// GitHub #401: window switchers (DockDoor, AltTab) listed Cra's Chromium windows as windows of
 /// their own, one page made two or three entries, some blank.
 struct SwitcherWindowsTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/401")) func switchersListWindowsWithButtonsOrAStandardSubrole() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/401")) func switchersListWindowsWithButtonsOrAStandardSubrole() {
         // The browser window, and the empty Chrome window its page moved out of, which has buttons.
         #expect(SwitcherWindows.lists(.init(subrole: "AXStandardWindow", hasCloseButton: true, hasMinimizeButton: true)))
         #expect(SwitcherWindows.lists(.init(subrole: "AXDialog", hasCloseButton: true, hasMinimizeButton: true)))

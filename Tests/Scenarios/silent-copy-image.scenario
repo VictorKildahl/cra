@@ -1,0 +1,8 @@
+# promise: #2058
+# Copy Image stays silent like Arc. Check the feature switch passed to Chromium.
+budget rss=600
+cra://open?url=chrome://version
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'image copied toast '.concat(/--disable-features=[^ ]*\\bImageCopiedToast\\b/.test(document.body.innerText) ? 'off' : 'on')"}
+expect-log Cra cdp Runtime.evaluate .*image copied toast off
+reject-log image copied toast on

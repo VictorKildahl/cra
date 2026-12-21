@@ -3,7 +3,7 @@
 #944   Packages/CraCore/Tests/CraCoreTests/ChromePageAddressTests.swift::chromiumPagesShowAsCra  c664402358f9
 #944   Packages/CraCore/Tests/CraCoreTests/ChromePageAddressTests.swift::typedCraOpensTheChromiumPage  ecb31ea38621
 #944   Packages/CraCore/Tests/CraCoreTests/DeveloperExtensionsListTests.swift::extensionsAreListedByNameWhetherPinnedOrNot  d4a8378c53ec
-#944   Packages/CraCore/Tests/CraCoreTests/DeveloperExtensionsListTests.swift::thePopoverHasArcsMeasures  7e58d8fd2daa
+#944   Packages/CraCore/Tests/CraCoreTests/DeveloperExtensionsListTests.swift::thePopoverHasArcsMeasures  cdf20ac37c7d
 #944   Packages/CraCore/Tests/CraCoreTests/ExtensionPopupFrameTests.swift::onlyThePagesBottomCornersAreCut  f9a87ce84b81
 #944   Packages/CraCore/Tests/CraCoreTests/ExtensionPopupFrameTests.swift::theTitleBarAndLightsAreArcs  578769e93031
 #944   Packages/CraCore/Tests/CraCoreTests/KeywordSpaceTests.swift::aProfileWithoutAChoiceTakesArcsTabOnly  35411c4fe4c7
@@ -33,13 +33,13 @@
 #944   Packages/CraCore/Tests/CraCoreTests/TabTooltipTests.swift::oneTabPerWindowCarriesTheRenameHintOnEveryHover  584dcefb686b
 #944   Tests/Scenarios/command-bar-keyword-space.scenario  50021460a316
 #944   Tests/Scenarios/cra-chrome-pages.scenario  d2f5f436951c
-#944   Tests/Scenarios/developer-extensions.scenario  7e8c429f5989
+#944   Tests/Scenarios/developer-extensions.scenario  3039a7527b22
 #944   Tests/Scenarios/extension-popup-frame.scenario  f19513f358dd
 #944   Tests/Scenarios/peek-badge-hover.scenario  951b7782faf0
 #944   Tests/Scenarios/peek-leave-site.scenario  9fbedc33a5bf
 #944   Tests/Scenarios/peek-reopen-from-pointer.scenario  4c3296d6386d
 #944   Tests/Scenarios/peek-swipe-dismiss.scenario  3d6261c5de66
-#944   Tests/Scenarios/quit-leave-site.scenario  270d551dd20e
+#944   Tests/Scenarios/quit-leave-site.scenario  f5ad58a0b9e8
 #944   Tests/Scenarios/rename-selection.scenario  407e8d16962f
 #944   Tests/Scenarios/space-icons-ionicons.scenario  671d1df14535
 #944   Tests/Scenarios/tab-leave-site.scenario  1a6671f297e6

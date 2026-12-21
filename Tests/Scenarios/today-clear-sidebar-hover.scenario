@@ -20,6 +20,14 @@ cra://debug?todayClearLook=rest&hover=0
 expect-log today clear look rest: arrow=0 ink=rest tip=Clear Today tabs keys=⇧⌘K tidy=none$
 cra://debug?todayClearLook=on&hover=1
 expect-log today clear look on: arrow=0 ink=primary tip=Clear Today tabs keys=⇧⌘K tidy=none$
+cra://debug?clickTodayClear=hold&press=down
+cra://debug?todayClearLook=held
+expect-log today clear look held: arrow=0 ink=pressed tip=Clear Today tabs keys=⇧⌘K tidy=none$
+cra://debug?clickTodayClear=cancel&press=cancel
+cra://debug?todayClearLook=cancelled
+expect-log today clear look cancelled: arrow=0 ink=rest tip=Clear Today tabs keys=⇧⌘K tidy=none$
+cra://debug?todayOrder=after-cancel
+expect-log today order after-cancel: \S+n=today-clear-two \| \S+n=today-clear-one$
 cra://debug?sidebarHover=0
 cra://debug?todayClear=left
 expect-log today clear left: sidebar=hidden

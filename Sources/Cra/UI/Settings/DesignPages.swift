@@ -76,7 +76,7 @@ struct DesignSidebarPage: View {
                 SettingsCardDivider()
                 // Clear is not in Arc: Tinted is the glass as it shipped, Clear is quieter (ClearGlass).
                 SettingsFeatureRow("Liquid Glass sidebar controls",
-                                   detail: "Tinted or Clear glass on Favorites, the address field and the open tab. macOS 26 or later.",
+                                   detail: "Tinted or Clear glass on Favorites, the address field and the player; Tinted also on the open tab. macOS 26+.",
                                    picture: { SettingsArt.liquidGlassSidebarControls(activeOnly: store.settings.glassStyle == .clear) },
                                    trailing: {
                                        Picker("Liquid Glass sidebar controls",
@@ -159,9 +159,13 @@ struct DesignSidebarPage: View {
                                        }
                                    })
                 SettingsCardDivider()
+                SettingsSwitchRow("Tab colors",
+                                  detail: "Right-click a tab ▸ Tab Color tints its row.",
+                                  isOn: $store.settings.tabColors) { SettingsArt.tabColors(store.settings.tabColors) }
+                SettingsCardDivider()
                 // Not in Arc: the open tab lit with a hairline and a glow (SelectedTabLook).
                 SettingsFeatureRow("Selected tab glow",
-                                   detail: "A light fill, bright edge and soft glow on the open tab.",
+                                   detail: "A bright edge and soft glow on the open tab.",
                                    picture: { SettingsArt.tabSize(store.settings.tabSize) },
                                    trailing: {
                                        Picker("Selected tab glow", selection: $store.settings.selectedTabGlow) {
@@ -358,6 +362,12 @@ struct DesignCommandBarPage: View {
                 SettingsSwitchRow("Fill the command bar with the site’s color",
                                   detail: "Site searches, like YouTube’s, take the site’s color.",
                                   isOn: $store.settings.commandBarSiteColor) { SettingsArt.commandBarSiteColor }
+                SettingsCardDivider()
+                // Discussion #2011, not in Arc (its bar is a frosted panel): macOS 26's Liquid Glass behind the bar.
+                SettingsSwitchRow("Liquid Glass command bar",
+                                  detail: "The command bar is drawn in Liquid Glass. macOS 26 or later.",
+                                  isOn: $store.settings.liquidGlassCommandBar) { SettingsArt.liquidGlassCommandBar }
+                    .disabled(!SidebarControlGlass.isSupported)
                 SettingsCardDivider()
                 // GitHub #1333, not in Arc: Arc's bar lists five recent tabs and fifteen results.
                 SettingsFeatureRow("Recent tabs",

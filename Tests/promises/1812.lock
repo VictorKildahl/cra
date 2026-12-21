@@ -4,4 +4,4 @@
 #1812  Packages/CraCore/Tests/CraCoreTests/FindBarLayoutTests.swift::theBarIsArcs32PointsWithEvenPadding  86c939c58da9
 #1812  Packages/CraCore/Tests/CraCoreTests/FindBarLayoutTests.swift::upAndDownKeysStepThroughTheMatches  7450e5ab00a3
 #1812  Tests/Scenarios/find-bar-arc-parts.scenario  d369fc8a37ca
-#1812  Tests/Scenarios/find-bar-no-rectangle.scenario  6820b2201ba4
+#1812  Tests/Scenarios/find-bar-no-rectangle.scenario  8d3ee44e1596

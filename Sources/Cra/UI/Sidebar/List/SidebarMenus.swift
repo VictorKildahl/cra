@@ -161,12 +161,24 @@ enum SidebarMenus {
         }
         menu.addItem(.separator())
         changeIconItems(menu, id, custom: tab.customIconKey, list: list)
+        if store.settings.tabColors {
+            let colors = submenu(menu, "Tab Color")
+            let row = NSMenuItem(title: "Color", action: nil, keyEquivalent: "")
+            row.view = GroupColorSwatches(current: item.tabColor, own: item.tabColor, pick: { color in
+                store.setTabColor(GroupColor.clicked(color, own: store.item(id)?.tabColor), for: id)
+            }, custom: { [weak list] in list?.showGroupColorPicker(id) })
+            colors.addItem(row)
+            add(colors, "Remove Color", enabled: item.tabColor != nil) { store.setTabColor(nil, for: id) }
+        }
         add(menu, action: "renameTab", "Rename…") { ui.renamingID = id }
         if item.title != nil { add(menu, "Use Page Title") { store.rename(id, to: nil) } }
         if m.pinned, tab.liveItemURL == nil { pinnedURLItems(menu, id, navigatedAway: m.navigatedAway, store: store, actions: actions) }
         muteItem(menu, id, tab, ui: ui, store: store, actions: actions)
         // Not in Arc's tab menu (View ▸ Cast there): Cra's, on Victor's call after an X DM (22 Nov 2026).
         if web != nil { add(menu, action: "cast", "Cast…") { actions.performAction("castTab:\(id.uuidString)") } }
+        if web != nil, let sid = store.spaceID(ofItem: id, window: ui.windowID), let space = store.space(sid) {
+            SpaceMenu.addEngines(to: menu, tab: id, space: space, store: store, actions: actions)
+        }
         // Cra's own (Max ▸ Notify Me): for this row's page, which is not always the open one.
         if PageWatchCommand.offered(url: tab.url, incognito: store.isIncognito(item: id)) {
             add(menu, action: PageWatchCommand.id, "Notify Me When This Page Changes…") { actions.performAction("notifyMe:\(id.uuidString)") }
@@ -266,19 +278,17 @@ enum SidebarMenus {
     private static func containerItems(_ menu: NSMenu, _ ids: [UUID], list: SpaceListView) {
         let store = list.store
         let rows = ids.map { store.containerMenuRow(item: $0) }
-        guard !rows.contains(.offered) else { return offeredContainerItems(menu, ids, list: list) }
-        guard case .dimmed(let reason)? = rows.first(where: { $0 != .hidden }) else { return }
-        let item = add(menu, "Move to Container", enabled: false) {}
-        item.action = nil
-        item.toolTip = reason
-        if #available(macOS 14.4, *) { item.subtitle = reason }
+        guard rows.contains(.offered) else { return }
+        offeredContainerItems(menu, ids, list: list)
     }
 
     private static func offeredContainerItems(_ menu: NSMenu, _ ids: [UUID], list: SpaceListView) {
         let store = list.store
         let sub = submenu(menu, "Move to Container")
         let own = ids.first.flatMap { store.container(ofItem: $0)?.id }
-        let offered = store.containersForMenu
+        // The space's profile's containers (#2012); New Container makes one for that profile.
+        let offered = ids.first.map { store.containersForMenu(item: $0) } ?? []
+        let profileID = ids.first.flatMap { store.spaceID(ofItem: $0) }.flatMap { store.space($0)?.profileID }
         add(sub, "No Container", on: own == nil) { store.moveTabs(ids, to: nil, offered: offered) }
         sub.addItem(.separator())
         for c in offered {
@@ -288,7 +298,7 @@ enum SidebarMenus {
         add(sub, "New Container") {
             let used = Set(store.tabContainers.map(\.color))
             let color = TabContainer.Color.allCases.first { !used.contains($0) } ?? .blue
-            let c = store.addContainer(name: "Container \(store.tabContainers.count + 1)", color: color)
+            let c = store.addContainer(name: "Container \(offered.count + 1)", color: color, profileID: profileID)
             store.setContainer(c.id, forTabs: ids)
         }
     }
@@ -397,7 +407,9 @@ enum SidebarMenus {
                     for s in store.orderedSpaces {
                         MenuItems.add(sub, space: s, on: s.id == own) {
                             guard s.id != own else { return }
-                            for id in ids { store.moveTab(id, toSpace: s.id, window: ui.windowID) }
+                            for id in PickedTabsMenu.moveOrder(ids.map { ($0, store.isPinned($0)) }) {
+                                store.moveTab(id, toSpace: s.id, window: ui.windowID)
+                            }
                             ui.clearPicks()
                         }
                     }
@@ -413,6 +425,19 @@ enum SidebarMenus {
                     add(menu, title) {
                         store.withPinningWindow(ui.windowID) {
                             ui.renamingID = store.createFolder(with: ids).id
+                        }
+                    }
+                    if store.tabsForNewHeader(ids) != nil {
+                        add(menu, "New Header with \(ids.count) Items") {
+                            guard let window = list.window ?? AppDialog.parentWindow else { return }
+                            let dialog = AppDialog(title: "New Tab Header", actions: [DialogAction("Create"), .cancel],
+                                                   input: "", placeholder: "Header name", requiresInput: true)
+                            dialog.present(over: window) { response in
+                                guard response == .alertFirstButtonReturn else { return }
+                                if store.createTabHeader(named: dialog.input ?? "", with: ids) != nil {
+                                    ui.clearPicks()
+                                }
+                            }
                         }
                     }
                 case "archive":

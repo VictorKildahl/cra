@@ -34,6 +34,22 @@ public enum SpaceThemeVariants {
         return t
     }
 
+    /// Rebuild `previous` after an editor pad change, keeping imported wide-gamut channels and light translucency
+    /// whenever the pad's colours, appearance, and wheel did not change.
+    public static func edited(from previous: SpaceTheme, previousKey: [String], previousAppearance: String,
+                              previousWheel: SpaceThemeWheel, key: [String], intensity: Double, noise: Double,
+                              appearance: String, wheel: SpaceThemeWheel, texture: ThemeOverlay) -> SpaceTheme {
+        var next = theme(key: key, intensity: intensity, noise: noise, appearance: appearance, wheel: wheel)
+        next.texture = texture
+        if key == previousKey, appearance == previousAppearance, wheel == previousWheel {
+            next.extendedColors = previous.extendedColors
+            next.lightTranslucency = previous.lightTranslucency
+            next.dark?.extendedColors = previous.dark?.extendedColors
+            next.dark?.lightTranslucency = previous.dark?.lightTranslucency
+        }
+        return next
+    }
+
     /// Arc's colourless theme, what its editor saves with no colour on the pad ("Tap to pick a color
     /// for this space", #300): the default space's two halves, base #C8CAFF / #FFE5E5 light and
     /// #01021F / #1A001F dark, as ArcThemeImport draws them (pinned against Arc's own file by

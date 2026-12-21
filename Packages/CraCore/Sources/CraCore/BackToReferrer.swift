@@ -48,9 +48,19 @@ public enum BackToReferrer {
 
 /// Back in a Little Window, and a two-finger swipe back over its page (GitHub #495). A Little Window
 /// is one page that came from somewhere else, so Arc treats it as a link's tab: when the page has
-/// nothing behind it, Back, and the swipe that goes where Back goes (CanExternallyNavigate), close
-/// the window. A Peek keeps its page's own history only; Escape and its close button end it.
+/// nothing behind it, the swipe back (CanExternallyNavigate) closes the window. ⌘[ and the menu's Go
+/// Back go where the strip's Back arrow goes, the page's own history only: Arc 1.178's Little Arc
+/// doesn't close on ⌘[ there (tested 19 Dec 2026). A Peek keeps its page's own history only; Escape
+/// and its close button end it.
 public enum LittleWindowBack {
+    /// What asked to go back.
+    public enum Input: Equatable, Sendable {
+        /// A two-finger swipe, over the page or over the address bar.
+        case swipe
+        /// ⌘[, the menu's Go Back, or the strip's arrow.
+        case command
+    }
+
     public enum Step: Equatable {
         /// The page goes back in its own history.
         case history
@@ -64,15 +74,47 @@ public enum LittleWindowBack {
     ///   - pageCanGoBack: the page has an entry behind the current one.
     ///   - hasPage: the window shows a page (not just its command bar, before anything was opened).
     ///   - peek: the window is a Peek over a browser window.
-    public static func step(pageCanGoBack: Bool, hasPage: Bool, peek: Bool) -> Step {
+    ///   - peekClosesOnBack: Settings ▸ Links ▸ "Swipe back on a Peek's first page to close it" (GitHub #2062,
+    ///     Arc before January 2026, Zen): Back on a Peek's first page closes it, as the swipe does a Little Window's.
+    ///     Off, as in today's Arc, the Peek stays (#1976).
+    ///   - input: on a Little Window's first page a swipe closes it and a command (⌘[, Go Back) doesn't, as in Arc
+    ///     1.178 (Victor, 20 Dec 2026, #2104). A Peek follows `peekClosesOnBack` for both, as #2062 shipped.
+    public static func step(pageCanGoBack: Bool, hasPage: Bool, peek: Bool, peekClosesOnBack: Bool = false,
+                            by input: Input = .swipe) -> Step {
         if pageCanGoBack { return .history }
-        return hasPage && !peek ? .close : .none
+        guard hasPage else { return .none }
+        if peek { return peekClosesOnBack ? .close : .none }
+        return input == .swipe ? .close : .none
+    }
+}
+
+/// The Back arrow in a Little Window's strip, between the traffic lights (x 17/39/61) and the address pill. Arc
+/// 1.178.2's Little Arc (a 2x capture, 19 Dec 2026) shows it only while the page has one behind: a 6 × 9.5 pt chevron
+/// centred near x 93.5 on a 30 pt hover square from x 78, and the pill moves from x 83 to 5 pt after it. There is no
+/// Forward arrow, in Arc or in Cra (Victor, 20 Dec 2026). With no arrow on a first page nothing in the strip closes the
+/// window; ⌘[ doesn't either (`LittleWindowBack`), only the swipe back does.
+public enum LittleNavButtons {
+    /// The arrow's hover square: Arc's 30 pt, the strip's control height.
+    public static let size: CGFloat = 30
+    public static let backLeft: CGFloat = 78
+    /// Where Arc's pill starts with no arrow before it.
+    public static let pillLeftAlone: CGFloat = 83
+
+    /// Whether the strip shows Back: only while the page has one behind, as Arc's does.
+    public static func showsBack(canGoBack: Bool) -> Bool { canGoBack }
+
+    /// Where the address pill starts: x 83 with no arrow, 5 pt after Back while it shows.
+    public static func pillLeft(showsBack: Bool) -> CGFloat { showsBack ? backLeft + size + 5 : pillLeftAlone }
+
+    /// Whether `x`, in the strip's own coordinates, is on Back while it shows.
+    public static func isOnBack(_ x: CGFloat, showsBack: Bool) -> Bool {
+        showsBack && x >= backLeft && x < backLeft + size
     }
 }
 
 /// A two-finger swipe over a Little Window's address bar (GitHub #495, bensk). The bar isn't the
 /// page, so Chromium's history swipe never sees it; this one goes where Back and Forward go
-/// (Back on the first page closes the window, `LittleWindowBack`) when the fingers let go far enough
+/// (on the first page the swipe back closes the window, `LittleWindowBack`) when the fingers let go far enough
 /// sideways. A swipe that starts up or down is left alone, and so is one taken back before release.
 public struct LittleBarSwipe: Sendable {
     public enum Direction: Equatable, Sendable { case back, forward }

@@ -16,7 +16,7 @@ struct PeekSwipeTests {
         return s
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944")) func fingersRightShrinkTheCardAndSlideItRight() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944")) func fingersRightShrinkTheCardAndSlideItRight() {
         // Arc in Victor's recording (100 fps): down to × 0.964, its centre 0.91 of the width it lost to the right (this
         // card: 1243.6 pt wide, 42.3 pt right), its vertical centre where it was.
         let shrunk = PeekSwipe.card(Self.card, at: 1)
@@ -30,7 +30,7 @@ struct PeekSwipeTests {
         #expect(PeekSwipe.card(Self.card, at: 0) == Self.card)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944")) func swingingBackPastTheStartGrowsTheCard() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944")) func swingingBackPastTheStartGrowsTheCard() {
         // Arc: up to 1336 pt wide (the reporter's recording), its centre 0.90 of the width it gained to the left
         // (Victor's): 41.8 pt.
         let grown = PeekSwipe.card(Self.card, at: -1)
@@ -41,7 +41,7 @@ struct PeekSwipeTests {
         #expect(PeekSwipe.card(Self.card, at: -1.4).width > grown.width)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944")) func theButtonsMoveAgainstTheCardWithoutScaling() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944")) func theButtonsMoveAgainstTheCardWithoutScaling() {
         // Arc's Close glyph in the reporter's recording: 18 pt left with the card shrunk to × 0.972 (under it), 35 pt
         // right and 19 up with it grown.
         let shrunk = PeekSwipe.column(Self.column, card: Self.card, at: (1 - 0.972) / (1 - PeekSwipe.shrunkScale))
@@ -54,7 +54,7 @@ struct PeekSwipeTests {
         #expect(PeekSwipe.column(Self.column, card: Self.card, at: 0) == Self.column)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944")) func onlyFingersToTheRightTakeHold() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944")) func onlyFingersToTheRightTakeHold() {
         // "Starting to swipe from right to left initially does nothing", nor does it later in the same swipe.
         var left = Self.swipe([-4, -4, -4, 20, 40, 60])
         #expect(left.state == .ignored)
@@ -76,13 +76,13 @@ struct PeekSwipeTests {
         #expect(right.progress == 0.08)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944")) func theFingersDirectionNotTheScrolls() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944")) func theFingersDirectionNotTheScrolls() {
         // Natural scrolling or not, fingers to the right are the same swipe.
         #expect(Self.swipe([10, 10, 10], natural: true).progress == Self.swipe([10, 10, 10], natural: false).progress)
         #expect(Self.swipe([10, 10, 10], natural: false).state == .tracking)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944")) func onceHeldItGoesBothWays() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944")) func onceHeldItGoesBothWays() {
         // "it's also possible to swipe towards the other direction and actually get the Peek window to grow".
         var s = Self.swipe([10, 10, -10, -10, -10, -10, -10])
         #expect(s.state == .tracking)
@@ -93,7 +93,7 @@ struct PeekSwipeTests {
         #expect(s.state == .idle)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944")) func letGoFarEnoughRightItCloses() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944")) func letGoFarEnoughRightItCloses() {
         var short = Self.swipe(Array(repeating: 10, count: 5))
         #expect(short.end() == .settle)
         var far = Self.swipe(Array(repeating: 10, count: Int(PeekSwipe.closeTravel / 10)))
@@ -110,7 +110,7 @@ struct PeekSwipeTests {
         #expect(taken.end(cancelled: true) == .settle)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1728")) func aLongSwipeKeepsFollowingWithGrowingResistance() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1728")) func aLongSwipeKeepsFollowingWithGrowingResistance() {
         // giladgd's second recording of Arc (#944, 15 Dec 2026, 1 px per pt): a 1231 pt card got down to 1172 pt
         // (× 0.953) with the fingers still on the trackpad, and up to 1293 (× 1.050) swung back. It never stops
         // following them; each step moves it less than the one before.
@@ -136,7 +136,7 @@ struct PeekSwipeTests {
         #expect(PeekSwipe.scale(at: hugeBack.progress) < 1.1)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944")) func itSettlesBackOnArcsCurve() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944")) func itSettlesBackOnArcsCurve() {
         // Arc, from a grown card, a frame (1/53 s) apart: 0.20, 0.41, 0.54, 0.64, 0.78, 0.81, 0.92, 0.95, 0.98 of the
         // way, the first a frame after the fingers let go.
         let measured: [Double] = [0.20, 0.41, 0.54, 0.64, 0.78, 0.81, 0.92, 0.95, 0.98]
@@ -175,7 +175,7 @@ struct PeekSwipeTests {
 
     static let window = CGRect(x: 0, y: 0, width: 1728, height: 1084)
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944")) func aReopenedPeekGrowsFromThePointer() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944")) func aReopenedPeekGrowsFromThePointer() {
         // Wherever the pointer rests in the window, the sidebar too: never the link under it.
         #expect(PeekLayout.reopenOrigin(pointer: CGPoint(x: 900, y: 500), in: Self.window) == .click(CGRect(x: 890, y: 490, width: 20, height: 20)))
         #expect(PeekLayout.reopenOrigin(pointer: CGPoint(x: 100, y: 500), in: Self.window) == .click(CGRect(x: 90, y: 490, width: 20, height: 20)))
@@ -188,7 +188,7 @@ struct PeekSwipeTests {
         #expect(PeekLayout.reopenOrigin(pointer: nil, in: Self.window) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/944")) func aReopenedPeekClosesShrinkingBackToIt() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/944")) func aReopenedPeekClosesShrinkingBackToIt() {
         // It closes into the square it grew from: smaller all the way, not out to the area.
         let from = PeekLayout.reopenOrigin(pointer: CGPoint(x: 900, y: 500), in: Self.window)!.rect
         let card = PeekLayout.card(in: PeekLayout.area(window: Self.window.size, contentMinX: 347))

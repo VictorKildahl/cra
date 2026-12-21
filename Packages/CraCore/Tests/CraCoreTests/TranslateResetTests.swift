@@ -6,7 +6,7 @@ import Testing
 /// automatically or never translate specific languages or sites"), on Chromium's translate
 /// preferences. Names from Chromium 156's translate_prefs.h and translate_pref_names.h (as of CEF 156.0.27).
 struct TranslateResetTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/373"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/373"))
     func theSitesAndLanguagesYouChoseAreForgotten() {
         let names = TranslateReset.preferences
         // Never translate these sites (the dated list and the one older profiles hold).
@@ -25,7 +25,7 @@ struct TranslateResetTests {
         #expect(Set(names).count == names.count, "each once")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/373"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/373"))
     func theOfferSwitchAndYourLanguagesStay() {
         // Not a choice about a site or a language: "Offer to translate" and the page languages.
         #expect(!TranslateReset.preferences.contains("translate.enabled"))
@@ -34,7 +34,7 @@ struct TranslateResetTests {
 
     /// A profile that hasn't loaded in this session: its Preferences file loses the choices, so each
     /// comes back as Chromium's default when the profile loads, as a reset of a loaded one does.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/373"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/373"))
     func aProfileThatIsNotLoadedHasItsFileReset() throws {
         let file = #"""
         {"browser":{"window_placement":{"left":10}},"intl":{"accept_languages":"en-US,da"},
@@ -56,7 +56,7 @@ struct TranslateResetTests {
         #expect(!String(decoding: out, as: UTF8.self).contains(#"\/"#))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/373"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/373"))
     func aFileWithNothingToForgetIsLeftAlone() {
         #expect(TranslateReset.resettingPreferencesFile(Data(#"{"profile":{"name":"Work"}}"#.utf8)) == nil)
         #expect(TranslateReset.resettingPreferencesFile(Data("not json".utf8)) == nil)

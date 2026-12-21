@@ -6,7 +6,7 @@ import Testing
 struct PageFocusSelectionTests {
     static let left = UUID(), empty = UUID(), other = UUID()
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/923"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/923"))
     func aPaneTakingTheFocusWhileTheBarIsOpenLeavesTheSelection() {
         // ⌘T → Add Split View: the bar closing focused the page in front, whose focus arrives after the new pane
         // is selected. Selecting its pane again sent the address typed next to a new tab.

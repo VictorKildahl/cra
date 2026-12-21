@@ -1,0 +1,47 @@
+# On a WebKit page (a DRM service, docs/protected-media.md) an extension's popup opens in a window of Cra's own, by its
+# button or by its shortcut alike (ExtensionLaunch). Its page never had the keys there: the one call that gave them sat
+# in attach(host), which never runs on the Chromium engine (a page has no host window there). Return reached nothing
+# and macOS beeped, and Esc left the popup open: 1Password's popup by its shortcut on hbomax.com, where Arc fills the
+# picked login on Return and closes the popup on Esc. Now the page has the keys as the popup opens, and an Esc the page
+# leaves alone closes it, as Chrome's popup does (ExtensionViewHost): a page that takes Esc itself keeps it open.
+# Without the focus the "keys" line names no page view and Return never reaches the page; without the Esc rule the
+# popup is still open after the second Esc.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "autoPictureInPictureSites": {"localhost": false}}
+cra://debug?installExtension=${FIXTURES}/PopupLayoutExtension
+relaunch
+cra://debug?windowSize=1200x800
+# A Chromium page first: the fixture's content script tells the popup where the fixture server is, and ("keys") to say
+# which keys its page gets and to keep the first Esc for itself.
+cra://open?url=${PAGE}?n=chromium-keys
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?pinExtension=${POPUP_LAYOUT_EXTENSION_ID}
+wait 2
+cra://open?url=${WEBKIT}/page.html?n=webkit
+expect-log loaded localhost \(HTTP 200\)
+wait 1
+cra://debug?extensionAction=${POPUP_LAYOUT_EXTENSION_ID}
+expect-log extension popup page in its own window
+expect-log "GET /page\.html\?n=popup-layout-notab
+expect-log extension page window revealed
+wait 1
+# The popup's page has the keys, with no click in it.
+cra://debug?extensionPageWindow=opened
+expect-log extension page window opened keys: RenderWidgetHostViewCocoa$
+# Return in the popup's window reaches its page.
+cra://debug?key=%0D,36,0&target=popup
+expect-log "GET /page\.html\?n=popup-layout-key-enter HTTP
+# The page takes the first Esc itself: the popup stays open.
+cra://debug?key=%1B,53,0&target=popup
+expect-log "GET /page\.html\?n=popup-layout-key-escape-kept HTTP
+wait 1
+cra://debug?extensionPageWindow=kept
+expect-log extension page window kept owner: main$
+reject-log extension page window closed by Esc
+# The page leaves the next Esc alone: it closes the popup.
+cra://debug?key=%1B,53,0&target=popup
+expect-log extension page window closed by Esc
+wait 1
+cra://debug?extensionPageWindow=after
+expect-log extension page window after: closed
+reject-log fault:

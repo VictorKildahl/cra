@@ -307,6 +307,7 @@ extension MainWindowController {
     }
     /// cra://debug?commandBarDelete (#779): the open bar's n-th row's ✕, in screen points; nil when it shows none.
     func debugCommandBarDeletePoint(_ i: Int) -> NSPoint? { commandPanel.isVisible ? commandHost?.debugDeletePoint(i) : nil }
+    func debugCommandBarDeleteLook(_ i: Int, hover: Bool) -> String? { commandPanel.isVisible ? commandHost?.debugDeleteLook(i, hover: hover) : nil }
     /// cra://debug?commandBarShadow (#1049): the open bar's shadow panel, or nil while it casts none.
     /// cra://debug?commandBarOpen=sidebar|centred (#1442): the bar opened as a click on the sidebar's address or ⌘L opens
     /// it, then its outline as the first frame draws it (CommandBarView.outlineReadout).
@@ -506,7 +507,9 @@ extension MainWindowController {
         let secure = ConnectionSecurity.isSecure(url: url, status: ssl.map {
             ConnectionSecurity.Status(secureConnection: $0.secureConnection, certStatus: $0.certStatus, contentStatus: $0.contentStatus)
         })
-        if ssl?.certificates.isEmpty == false { actions.showCertificate = { [weak self, weak page] in page.map { self?.showCertificate(of: $0) } } }
+        if let certificates = ssl?.certificates, !certificates.isEmpty, CertificateWindow.sheetCanList(certificates) {
+            actions.showCertificate = { [weak self, weak page] in page.map { self?.showCertificate(of: $0) } }
+        }
         let fromPeek = peek != nil
         actions.siteSettings = { [weak self] in
             guard let self, let page = SiteSettingsPage.url(for: url) else { return }
@@ -549,6 +552,26 @@ extension MainWindowController {
         show(safariEngineRow())
     }
 
+    /// A click on the compass in the address field (SafariEngineNotice): the Site Control Center's Safari part alone,
+    /// hanging from the compass. The Protected Media card says why the site plays there and what that means here, with
+    /// Learn more, and the Safari's Engine switch is the site's. No share, captures, extensions or other settings.
+    /// A click while it is up closes it, as the sliders do theirs.
+    func showSafariEnginePanel(from anchor: NSRect) {
+        if siteControlCenter.closesInstead() { return }
+        guard let window, let content = window.contentView, let tab = browsers.visibleTabID,
+              let service = sidebarUI.navState(for: tab).protectedMedia, let url = currentBrowser?.currentURL else { return }
+        var actions = SiteControlCenterActions()
+        actions.learnAboutProtectedMedia = { [weak self] in self?.openTab(Self.protectedMediaHelp) }
+        actions.pressSafariEngine = { [weak self] row in self?.pressSafariEngine(row, for: url) }
+        siteControlCenterSpaceID = focusedSpaceID
+        let theme = store.space(focusedSpaceID)?.theme.resolved(systemDark: SystemAppearance.shared.isDark)
+        siteControlCenter.show(relativeTo: content.convert(window.convertFromScreen(anchor), from: nil), of: content, url: url, secure: true,
+                               dark: SystemAppearance.shared.isDark, themeColor: theme.flatMap { $0.accent ?? $0.colors.first },
+                               profile: profileDirectoryName, incognito: pageIsIncognito, tab: tab, protectedMedia: service,
+                               safariEngine: url.hasPrefix("http") ? safariEngineRow() : nil, toggleChecked: true, store: store,
+                               actions: actions, safariPart: true)
+    }
+
     func debugChooseSafariEngine(_ on: Bool) {
         if let url = currentBrowser?.currentURL { chooseSafariEngine(on, for: url) }
     }
@@ -558,6 +581,7 @@ extension MainWindowController {
     func chooseSafariEngine(_ on: Bool, for url: String) {
         guard let id = browsers.visibleTabID else { return PageEngines.choose(on ? .webKit : .chromium, for: url) }
         guard on else {
+            PageEngines.overrides.clear(tab: id)
             PageEngines.choose(.chromium, for: url)
             return browsers.reopenInItsEngine(id)
         }
@@ -605,10 +629,12 @@ extension MainWindowController {
         return id.map { "over \($0)" } ?? "over no button"
     }
 
-    /// Scenario hook (#1379): "extension page window <label>: closed", "window", or "popover, tip over <id>".
+    /// Scenario hook (#1379): "extension page window <label>: closed", "window", or "popover, tip over <id>". Its
+    /// "keys" line names what takes the window's keys: RenderWidgetHostViewCocoa when its page has them.
     func debugExtensionPageWindow(_ label: String) {
         guard let w = ExtensionPageWindow.shown else { return CraLog.note("extension page window \(label): closed") }
         CraLog.note("extension page window \(label) owner: " + (w.parent === window ? "main" : "other"))
+        CraLog.note("extension page window \(label) keys: " + (w.firstResponder.map { NSStringFromClass(type(of: $0)) } ?? "nothing"))
         guard let tip = w.popoverTip else { return CraLog.note("extension page window \(label): window") }
         CraLog.note("extension page window \(label): popover, tip \(debugButton(under: tip)), "
                     + "top=\(Int((w.frame.maxY - tip.y).rounded())) movable=\(w.isMovable ? 1 : 0)")

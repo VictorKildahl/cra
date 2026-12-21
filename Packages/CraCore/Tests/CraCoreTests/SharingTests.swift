@@ -154,7 +154,7 @@ struct SharingTests {
 
     /// Settings ▸ Privacy ▸ "Send anonymous data to Cra": on by default, so a settings.json from
     /// before the switch keeps checking in, and off when the user says so.
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1282"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1282"))
     func sendingIsOnUntilTurnedOff() throws {
         #expect(AppSettings().sendAnonymousData == true)
         let old = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
@@ -166,7 +166,7 @@ struct SharingTests {
     /// Off sends nothing Cra itself sends: no check-in, no usage stats even if they were turned
     /// on, and no crash report, not even the dialog. The other settings keep their values, so
     /// turning it back on restores them.
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1282"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1282"))
     func offSendsNothing() {
         var s = AppSettings()
         s.shareUsageStats = true
@@ -192,7 +192,7 @@ struct SharingTests {
     }
 
     /// Off answers the sidebar's "Help improve Cra" card for good: it never asks a Mac that said no.
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1282"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1282"))
     func offNeverShowsTheSharingCard() {
         var s = AppSettings()
         #expect(SharingPrompt.shows(s, mayReport: true, onboarding: false))
@@ -213,7 +213,7 @@ struct SharingTests {
 
     /// Each Mac's own consent, as the usage stats: off on one Mac leaves the others sending, and
     /// another Mac's settings never turn this one's back on.
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1282"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/1282"))
     func eachMacDecidesWhetherItSends() {
         var mine = AppSettings()
         mine.sendAnonymousData = false

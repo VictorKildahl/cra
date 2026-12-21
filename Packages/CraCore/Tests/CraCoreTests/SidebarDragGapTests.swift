@@ -168,9 +168,10 @@ struct SidebarDragGapTests {
     }
 
     /// A tab dragged into an empty section opens the gap in that section, where its first row will go: an empty Today
-    /// after the divider and the New Tab row that leads it, an empty Pinned at the top, above its Drop to Pin row.
-    /// Neither section has a row of its own, so with no start the gap stayed where the tab was, in the other section,
-    /// while the empty one lit up and took the drop.
+    /// after the divider and the New Tab row that leads it. Neither section has a row of its own, so with no start the
+    /// gap stayed where the tab was, in the other section, while the empty one lit up and took the drop. An empty
+    /// Pinned shows its Drop to Pin box there, and the box is the room: no gap opens. A gap above the box pushed it a
+    /// row down, and the drop, found on the rows at rest, then went to Today under a pointer that aimed at the box.
     @Test func anEmptySectionOpensTheGapWhereItsFirstRowWillGo() {
         let pinned = UUID()
         // Pinned: A, B; the divider; New Tab; Today empty. A goes to Today.
@@ -180,12 +181,13 @@ struct SidebarDragGapTests {
         guard let place else { return }
         #expect(Gap.order(count: list.count, lifted: Gap.lifted([a], rows: list), place: place) == [1, 2, 3, nil])
 
-        // Pinned empty, its Drop to Pin row at the top; the divider; New Tab; Today: C, D. D goes to Pinned.
-        let unpinned = rows([(nil, nil), (nil, nil), (nil, nil), (c, 0), (d, 0)])
+        // Pinned empty, its Drop to Pin box at the top; the divider; New Tab; Today: C, D. D goes to Pinned: it leaves
+        // Today, and the box takes it where the box stands, with no gap above it.
+        let unpinned = [Gap.Row(item: nil, depth: nil, box: true)] + rows([(nil, nil), (nil, nil), (c, 0), (d, 0)])
         let top = Gap.place(insertAt: 0, children: [], parent: pinned, rows: unpinned, start: 0)
-        #expect(top == Gap.Place(before: 0, depth: 0))
+        #expect(top == Gap.Place(before: 0, depth: 0, box: true))
         guard let top else { return }
-        #expect(Gap.order(count: unpinned.count, lifted: Gap.lifted([d], rows: unpinned), place: top) == [nil, 0, 1, 2, 3])
+        #expect(Gap.order(count: unpinned.count, lifted: Gap.lifted([d], rows: unpinned), place: top) == [0, 1, 2, 3])
 
         // A section with rows keeps the places its rows give; the start is for an empty one.
         #expect(Gap.place(insertAt: 1, children: [c, d], parent: today, rows: unpinned, start: 3) == Gap.Place(before: 4, depth: 0))
@@ -492,7 +494,7 @@ struct SidebarDragGapTests {
     /// between the two cards opens a gap between them (before the second folder) and keeps the gap there while the
     /// pointer moves across it, even where the second folder's row sat at rest. On either card's pad the drop still
     /// goes into that card.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2051"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2051"))
     func aTabDraggedUpBetweenTwoOpenCardsOpensAndKeepsTheGapBetweenThem() {
         let second = UUID(), s1 = UUID()
         // Group (open: g1, g2), Second (open: s1), B (dragged up)
@@ -565,7 +567,7 @@ struct SidebarDragGapTests {
     /// two open cards removes `SidebarFolderCards.between` (5 pt) under the first card when the gap opens there, pulling
     /// the second card up by 5 pt. A pointer left in the lower part of that 6 pt space must stay between the cards and
     /// not immediately snap into the second card on the next tick.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2051"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2051"))
     func aTabDraggedDownBetweenTwoOpenCardsDoesNotSnapIntoTheLowerCard() {
         let second = UUID(), s1 = UUID()
         // A (dragged down), Group (open: g1), Second (open: s1)
@@ -632,7 +634,7 @@ struct SidebarDragGapTests {
 
     /// Dropping between nested open cards, empty open cards, across the Pinned/Today divider, and with non-adjacent cards
     /// (a loose tab or closed folder between them).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2051"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2051"))
     func betweenCardsRespectsNestingEmptyFoldersDividersAndNonAdjacentCards() {
         let outer = UUID(), innerA = UUID(), innerB = UUID(), ia = UUID(), ib = UUID(), second = UUID(), s1 = UUID()
         func cardFrame(_ card: SidebarFolderCards.Card, _ frames: [CGRect]) -> CGRect {

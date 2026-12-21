@@ -1,0 +1,5 @@
+#2012  Packages/CraCore/Tests/CraCoreTests/SpaceContainerRuleTests.swift::aContainerLinkLandsInASpaceOnItsProfile  70afbd6cc8d1
+#2012  Packages/CraCore/Tests/CraCoreTests/SpaceContainerRuleTests.swift::aContainersProfileIsKeptAndAnOlderFileReadsAsDefaults  1664077199e7
+#2012  Packages/CraCore/Tests/CraCoreTests/SpaceContainerRuleTests.swift::aSpaceListsItsProfilesContainers  aadad2378ede
+#2012  Packages/CraCore/Tests/CraCoreTests/SpaceContainerRuleTests.swift::aTabKeepsAContainerOnlyInItsProfilesSpaces  9b0fb0647cfc
+#2012  Tests/Scenarios/container-per-profile.scenario  98ddd9e113ac

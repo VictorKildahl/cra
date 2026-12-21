@@ -30,7 +30,7 @@ if ! grep -q 'CRA_ALLOW_OLD_ENGINE=1' <<<"$command"; then
 fi
 eval "$(grep -E '^(ENGINE_VERSION|ENGINE_RELEASE)=' scripts/fetch-engine.sh)"
 assets=(); for cpu in arm64 x64; do
-  assets+=("https://github.com/VictorKildahl/cra/releases/download/${ENGINE_RELEASE}/cra_framework_${cpu}.tar.xz")
+  assets+=("https://github.com/crabrowser/cra/releases/download/${ENGINE_RELEASE}/cra_framework_${cpu}.tar.xz")
 done
 publish="scripts/publish-engine.sh"
 

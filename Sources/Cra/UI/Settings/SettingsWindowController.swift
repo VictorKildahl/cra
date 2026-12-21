@@ -238,6 +238,7 @@ struct SettingsRoot: View {
     let actions: SettingsActions
     let titleChanged: (SettingsTab) -> Void
     @Environment(SidebarStore.self) private var store
+    @Environment(\.colorScheme) fileprivate var scheme
 
     var body: some View {
         VStack(spacing: 0) {
@@ -250,6 +251,8 @@ struct SettingsRoot: View {
             }
             .padding(.top, SettingsMetrics.tabBarTop)
             .frame(height: SettingsMetrics.tabBarTop + SettingsMetrics.tabBarHeight, alignment: .top)
+            // macOS 27's toolbar: the bar a step lighter than the page (#2158); none before.
+            .background(barTone)
             Rectangle().fill(Color(nsColor: SettingsPalette.tabLine)).frame(height: 1)
             Group {
                 if nav.searching {
@@ -379,6 +382,13 @@ private struct SettingsPageButton: View {
     }
 }
 
+extension SettingsRoot {
+    private var barTone: Color {
+        let look = SettingsTabLookSetting.shared.look
+        return scheme == .dark ? .white.opacity(look.barLiftDark) : .black.opacity(look.barShadeLight)
+    }
+}
+
 /// Arc's tab buttons: the glyph over the name, 55 pt wide at least, the chosen one on a rounded pill with its
 /// glyph and name in blue (dark: a navy pill with a hairline; light: a white one with a soft shadow).
 struct SettingsTabBar: View {
@@ -412,20 +422,43 @@ private struct SettingsTabButton: View {
             .foregroundStyle(selected ? Color.settingsAccent : Color.secondary)
             .padding(.horizontal, 5.5)
             .frame(minWidth: SettingsMetrics.tabMinWidth, minHeight: SettingsMetrics.tabPillHeight)
-            .background {
-                if selected {
-                    RoundedRectangle(cornerRadius: SettingsMetrics.tabCorner, style: .continuous)
-                        .fill(Color(nsColor: SettingsPalette.selectedTab))
-                        .overlay(RoundedRectangle(cornerRadius: SettingsMetrics.tabCorner, style: .continuous)
-                            .strokeBorder(Color(nsColor: SettingsPalette.selectedTabBorder), lineWidth: 1))
-                        .shadow(color: .black.opacity(scheme == .light ? 0.12 : 0), radius: 6, y: 2)
-                }
-            }
+            .modifier(SettingsSelectedTab(selected: selected, glass: SettingsTabLookSetting.shared.look.glassPill,
+                                          light: scheme == .light))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(tab.title(fullName: store.memberFullName))
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// The chosen tab's pill: the system's Liquid Glass under macOS 27's toolbar look, Arc's outlined pill before (#2158).
+private struct SettingsSelectedTab: ViewModifier {
+    let selected: Bool
+    let glass: Bool
+    let light: Bool
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: SettingsMetrics.tabCorner, style: .continuous)
+        if selected, glass, #available(macOS 26, *) {
+            // Dark used to draw Arc's measured pill (pillFillDark/pillRimDark) instead of the real glass Light gets;
+            // use the same system effect in both appearances (#2158).
+            content
+                .glassEffect(.regular, in: shape)
+                .onAppear { SettingsTabLookSetting.shared.drawn = "glass" }
+        } else {
+            content
+                .background {
+                    if selected {
+                        RoundedRectangle(cornerRadius: SettingsMetrics.tabCorner, style: .continuous)
+                            .fill(Color(nsColor: SettingsPalette.selectedTab))
+                            .overlay(RoundedRectangle(cornerRadius: SettingsMetrics.tabCorner, style: .continuous)
+                                .strokeBorder(Color(nsColor: SettingsPalette.selectedTabBorder), lineWidth: 1))
+                            .shadow(color: .black.opacity(light ? 0.12 : 0), radius: 6, y: 2)
+                    }
+                }
+                .onAppear { if selected { SettingsTabLookSetting.shared.drawn = "outlined" } }
+        }
     }
 }
 

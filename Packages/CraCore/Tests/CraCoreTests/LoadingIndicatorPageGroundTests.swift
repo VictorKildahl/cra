@@ -6,7 +6,7 @@ import Testing
 /// dark page (loading-bar-edge-to-edge, which passed only on a dark Mac; 7 Dec 2026). The tab's bar colour stands in:
 /// the finished page's (#629), or for a page never shown Arc's white or, under dark websites, the canvas (#1024).
 @Suite struct LoadingIndicatorPageGroundTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/548"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/548"))
     func aPageWithNoColourYetTakesTheTabsBarColour() {
         #expect(LoadingIndicator.pageGround(page: nil, tab: "121212") == .page("121212"))
         #expect(LoadingIndicator.lightInk(on: LoadingIndicator.pageGround(page: nil, tab: "121212"), themeDark: false, canvasDark: false),

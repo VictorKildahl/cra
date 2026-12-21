@@ -1,0 +1,130 @@
+# promise: #1927
+# #1927: with the sidebar drawn in the browser window (CRA_FLAGS=sidebar=window) the command bar, the find bar and a
+# folder's preview are drawn in the browser window too, as Arc 1.178's are (EzraNz's window lists on #1927): no window of
+# theirs goes on screen, so none can join a Space or outlive its browser window. Each still works as before: the find bar
+# takes the keys and finds, the ⌘T bar takes typing and opens what's picked, the preview's ↑↓ go round its rows, and Esc
+# closes each.
+env CRA_FLAGS=sidebar=window
+budget rss=1200 stalls50=40
+port 47143
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12, "peekInEveryTab": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["F0000000-0000-0000-0000-000000000005","E0000000-0000-0000-0000-000000000007"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Project","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=overview","savedTitle":"Fixture overview","timeLastActiveAt":"2026-11-06T09:00:00Z","savedURL":"http://127.0.0.1:47143/page.html?n=overview"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=mock","savedTitle":"Fixture mock","timeLastActiveAt":"2026-11-06T08:30:00Z","savedURL":"http://127.0.0.1:47143/page.html?n=mock"}}}},{"id":"F0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000013","title":"Reading","children":["E0000000-0000-0000-0000-000000000006","E0000000-0000-0000-0000-000000000008"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"tabGroup":true},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"F0000000-0000-0000-0000-000000000005","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=wiki","savedTitle":"Fixture wiki","timeLastActiveAt":"2026-11-06T09:00:00Z"}}}},{"id":"E0000000-0000-0000-0000-000000000008","parentID":"F0000000-0000-0000-0000-000000000005","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=news","savedTitle":"Fixture news","timeLastActiveAt":"2026-11-06T08:30:00Z"}}}},{"id":"E0000000-0000-0000-0000-000000000007","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47143/page.html?n=loose","savedTitle":"Fixture loose","timeLastActiveAt":"2026-11-06T08:00:00Z"}}}}]}
+wait 3
+cra://debug?selectTab=n=overview
+expect-log n=overview HTTP
+wait 1
+cra://debug?overlaysDrawn=none
+expect-log overlays drawn none: command=hidden find=hidden folder=hidden windows=0$
+
+# The find bar: ⌘F on the page, its field has the keys, it finds, Esc closes it.
+cra://open?url=${ORIGIN}/find.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?key=f,3,1048576&page=1
+wait 1
+cra://debug?findBar=open
+expect-log findBar open: visible=1 .*size=300x32 .*focused=1
+cra://debug?overlaysDrawn=find
+expect-log overlays drawn find: command=hidden find=drawn folder=hidden windows=0$
+cra://debug?key=c,8,0&target=find
+cra://debug?key=o,31,0&target=find
+cra://debug?key=b,11,0&target=find
+cra://debug?key=a,0,0&target=find
+cra://debug?key=l,37,0&target=find
+cra://debug?key=t,17,0&target=find
+wait 0.5
+cra://debug?findBarParts=found
+expect-log findBarParts found: count=1/3 .* caret=6\+0$
+# Its parts where they are in its own window: the content is the bar's size, not grown by its host's frame.
+expect-log findBarParts found: count=1/3 arrows=226,252 close=284 placeholder=Find in page\.\.\. border=0 shadow=1
+# One shadow, the bar's own rounded one: drawn in the window, it has no panel shadow.
+cra://debug?findBarLook=drawn
+expect-log findBarLook drawn: panelShadow=0 layerShadow=1 corner=
+# ⌘← is its field's, to the start of the line, not the browser window's Go Back: the app's shortcut watch sees the
+# bar's panel, as when it was a window.
+cra://debug?key=%EF%9C%82,123,1048576&target=find
+wait 0.5
+cra://debug?findBarParts=home
+expect-log findBarParts home: count=1/3 .* caret=0\+0$
+cra://debug?key=%1B,53,0&target=find
+wait 0.5
+cra://debug?findBar=closed
+expect-log findBar closed: visible=0
+cra://debug?overlaysDrawn=find-closed
+expect-log overlays drawn find-closed: command=hidden find=hidden folder=hidden windows=0$
+
+# The ⌘T bar: typing goes into it, Return opens the page, and it goes.
+cra://debug?key=t,17,1048576
+wait 1
+cra://debug?overlaysDrawn=bar
+expect-log overlays drawn bar: command=drawn find=hidden folder=hidden windows=0$
+cra://debug?commandBarKeys=open
+expect-log command bar keys open: open=1
+cra://debug?commandBarEdit=${ORIGIN}/page.html?n=typed
+wait 1
+cra://debug?key=%0D,36,0
+expect-log n=typed HTTP
+wait 1
+cra://debug?commandBarKeys=closed
+expect-log command bar keys closed: open=0
+cra://debug?overlaysDrawn=bar-closed
+expect-log overlays drawn bar-closed: command=hidden find=hidden folder=hidden windows=0$
+# Esc closes an open bar.
+cra://debug?key=t,17,1048576
+wait 1
+cra://debug?commandBarKeys=again
+expect-log command bar keys again: open=1
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?commandBarKeys=escaped
+expect-log command bar keys escaped: open=0
+cra://debug?overlaysDrawn=bar-escaped
+expect-log overlays drawn bar-escaped: command=hidden find=hidden folder=hidden windows=0$
+
+# A folder's preview: its field has the keys, ↑↓ go round its rows, Esc closes it.
+cra://debug?folderPreview=F0000000-0000-0000-0000-000000000001
+wait 1
+cra://debug?folderPreviewRows=rows
+expect-log Cra folderPreview rows: rows=Fixture overview, Fixture mock$
+cra://debug?overlaysDrawn=folder
+expect-log overlays drawn folder: command=hidden find=hidden folder=drawn windows=0$
+# It looks as the browser's appearance is, as in its own window, whatever its space's window looks like.
+cra://action/appearanceDark
+cra://debug?folderPreviewOpen=dark
+expect-log folder preview tones dark: fill=dark text=light$
+cra://action/appearanceLight
+cra://debug?folderPreviewOpen=light
+expect-log folder preview tones light: fill=light text=dark$
+cra://debug?key=%EF%9C%80,126,0&target=folderPreview
+wait 0.5
+cra://debug?folderPreviewSelected=up
+expect-log Cra folderPreview up: selected=1$
+cra://debug?key=%EF%9C%81,125,0&target=folderPreview
+wait 0.5
+cra://debug?folderPreviewSelected=down
+expect-log Cra folderPreview down: selected=0$
+cra://debug?key=%1B,53,0&target=folderPreview
+wait 1
+cra://debug?folderPreviewRows=escaped
+expect-log Cra folderPreview escaped: closed
+cra://debug?overlaysDrawn=end
+expect-log overlays drawn end: command=hidden find=hidden folder=hidden windows=0$
+
+# A Peek is drawn in the window too (#2137), under the overlays: ⌘T over it opens the window's bar (#379), drawn over the
+# card with the keys, and Esc gives the keys back to the Peek, which stays.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${ORIGIN}/page.html?n=peek'))","userGesture":true}
+expect-log peek: from
+wait 1.5
+cra://debug?overlaysOverPeek=peek
+expect-log overlays over peek peek: peek=drawn command=hidden above=0 keys=card$
+cra://debug?key=t,17,1048576
+wait 1
+cra://debug?overlaysOverPeek=bar
+expect-log overlays over peek bar: peek=drawn command=drawn above=1 keys=bar$
+cra://debug?commandBarKeys=over-peek
+expect-log command bar keys over-peek: open=1 
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?overlaysOverPeek=escaped
+expect-log overlays over peek escaped: peek=drawn command=hidden above=0 keys=card$
+reject-log fault:

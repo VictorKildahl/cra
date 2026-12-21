@@ -6,7 +6,7 @@ import Testing
 /// pinch after it reaches the window (#741: macOS gives a pinch only to the app in front, and Cra's non-activating
 /// window left Cra behind on a click).
 struct PictureInPictureFrontTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/741"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/741"))
     func aPressWithCraBehindBringsItForward() {
         var front = PictureInPictureFront()
         #expect(front.pressed(craActive: false) == .comeForward)
@@ -14,7 +14,7 @@ struct PictureInPictureFrontTests {
     }
 
     /// Cra already in front: a press is only a press.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/741"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/741"))
     func aPressWithCraInFrontChangesNothing() {
         var front = PictureInPictureFront()
         #expect(front.pressed(craActive: true) == .none)
@@ -24,7 +24,7 @@ struct PictureInPictureFrontTests {
 
     /// In front for the window only, a browser window AppKit gives the keyboard isn't the user in it: an automatic
     /// Picture in Picture's video stays out. Once the user uses Cra, or Cra goes behind, it counts again.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/741"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/741"))
     func theBrowserWindowCountsOnceCraIsUsedOrLeft() {
         var front = PictureInPictureFront()
         _ = front.pressed(craActive: false)
@@ -40,7 +40,7 @@ struct PictureInPictureFrontTests {
 
     /// A browser window on another Space (Cra in full screen there, the desktop on screen): coming forward would take
     /// the user to that Space, to the video's tab with the video still out, so the press leaves Cra behind (#1275).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1275"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1275"))
     func aPressWithABrowserWindowOnAnotherSpaceLeavesCraBehind() {
         var front = PictureInPictureFront()
         #expect(front.pressed(craActive: false, browserWindowElsewhere: true) == .stayBehind)
@@ -78,7 +78,7 @@ struct PictureInPictureFrontTests {
     /// ⌘⇥ back to Cra in full screen on another Space with its video in Picture in Picture: the browser window comes
     /// forward (macOS took the window on every Space for Cra's and left the desktop on screen). A press on the Picture
     /// in Picture window, another Cra window on screen, no video out or no window elsewhere: macOS decides, as before.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1280"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1280"))
     func comingForwardWithTheBrowserWindowOnAnotherSpaceBringsItForward() {
         var front = PictureInPictureFront()
         #expect(front.raisesBrowserWindowComingForward(videoOut: true, pointerDown: false, craWindowOnScreen: false,
@@ -131,7 +131,7 @@ struct PictureInPictureFrontTests {
     /// Settings open and another app in front: the press brought Cra forward with only its browser windows put behind
     /// that app, and Settings came up over it. Every window of Cra's that app covers stays behind, and goes back in the
     /// backmost first, so they keep their order among themselves.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1411"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1411"))
     func everyCoveredWindowStaysBehindNotOnlyTheBrowsers() {
         let browser = own(1), settings = own(2)
         let stack = [onScreen(100, app: 9), onScreen(2), onScreen(1)]
@@ -145,7 +145,7 @@ struct PictureInPictureFrontTests {
 
     /// Nothing over them, a child or a sheet (it goes with its window), a window that takes neither the keys nor main
     /// (AppKit doesn't raise it), one not shown, one on another Space (not in the stack): left alone.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1411"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1411"))
     func onlyCoveredWindowsAppKitCanRaiseGoBehind() {
         let stack = [onScreen(100, app: 9), onScreen(1), onScreen(2), onScreen(3), onScreen(4)]
         let windows = [own(1, attached: true), own(2, takesKeys: false), own(3, shown: false), own(5)]
@@ -158,7 +158,7 @@ struct PictureInPictureFrontTests {
 
     /// Settings over the browser window, clear of the other app's window, which covers the browser window only: Settings
     /// goes along, or the browser window would go back over it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1411"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1411"))
     func aWindowOverACoveredOneKeepsItsPlaceOverIt() {
         let stack = [onScreen(100, app: 9, at: 600), onScreen(2), onScreen(1, width: 900)]
         #expect(PictureInPictureFront.putBehind([own(1), own(2)], stack: stack, pid: 7)
@@ -170,7 +170,7 @@ struct PictureInPictureFrontTests {
 
     /// One app's window covers the browser window only, and another behind it only the part of Settings that sticks out
     /// past the browser window: each behind its own, the browser window would go back over Settings.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1411"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1411"))
     func aLowerWindowNeverGoesBackOverTheOneAboveIt() {
         let stack = [onScreen(100, app: 9, at: -400), onScreen(101, app: 8, at: 600), onScreen(2, at: 200), onScreen(1)]
         #expect(PictureInPictureFront.putBehind([own(1), own(2)], stack: stack, pid: 7)

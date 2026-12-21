@@ -3,7 +3,7 @@ import Testing
 
 /// An extension popup stays open while its DevTools take focus (GitHub #701), and while its page's alert is up.
 struct ExtensionPopupFocusTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/701"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/701"))
     func chromiumsDevToolsWindowKeepsThePopup() {
         #expect(ExtensionPopupFocus.isDevTools(title: "DevTools - chrome-extension://aeblfdkhhhdcdjpifhhbdiojplfjncoa/popup.html"))
         #expect(ExtensionPopupFocus.isDevTools(title: "DevTools"))
@@ -44,7 +44,7 @@ struct ExtensionPopupFocusTests {
     /// 0.1.70 kept the popup only for a sheet on Chrome's bubble, and "Sign in with a passkey" in a password manager's
     /// popup still lost the popup half a second in. The passkey prompt can hang on the popup's browser window instead,
     /// or come as AuthenticationServices' own window: both keep the popup, as Arc keeps it behind the prompt.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1498"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1498"))
     func thePasskeyPromptKeepsThePopupWhereverItHangs() {
         #expect(ExtensionPopupFocus.keepsPopup(for: .init(isSheetOnPopupsWindow: true)))
         #expect(ExtensionPopupFocus.keepsPopup(for: .init(classBundle: "com.apple.AuthenticationServices")))
@@ -53,7 +53,7 @@ struct ExtensionPopupFocusTests {
     }
 
     /// Cra's and Chrome's own windows, and AppKit's, still close it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1498"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1498"))
     func otherFrameworksWindowsStillCloseIt() {
         #expect(!ExtensionPopupFocus.keepsPopup(for: .init(classBundle: "com.apple.AppKit")))
         #expect(!ExtensionPopupFocus.keepsPopup(for: .init(classBundle: "dk.kildahl.cra")))
@@ -62,7 +62,7 @@ struct ExtensionPopupFocusTests {
 
     /// Cra 1.0.0's log: macOS's passkey prompt (NSWindow.ViewBridge.rendezvous) hangs as a sheet on an AppKit sheet on
     /// the popup. Every window up the chain counts, nearest first, so the prompt finds the popup two looks up.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1498"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1498"))
     func aSheetOnASheetReachesThePopup() {
         final class Node { var sheetParent: Node?; init(_ p: Node? = nil) { sheetParent = p } }
         let popup = Node(), holder = Node(popup), prompt = Node(holder)
@@ -73,5 +73,18 @@ struct ExtensionPopupFocusTests {
         let a = Node(), b = Node(a)
         a.sheetParent = b
         #expect(ExtensionPopupFocus.sheetChain(from: a, sheetParent: { $0.sheetParent }).count == 2)
+    }
+
+    /// A press in Cra's window behind the popup only closes it, as in Arc (#2130): Cra closed it and passed the press
+    /// on, so the tab under the pointer was picked too. The popup's own windows, its DevTools and its page's dialogs
+    /// keep their presses, and so does every window while the page's alert is up (the popup stays then).
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2130"))
+    func aPressBehindThePopupOnlyClosesIt() {
+        #expect(ExtensionPopupFocus.pressOnlyCloses(in: .init(classBundle: "dk.kildahl.cra"), modalDialogUp: false))
+        #expect(ExtensionPopupFocus.pressOnlyCloses(in: .init(classBundle: "org.chromium.Chromium.framework"), modalDialogUp: false))
+        #expect(!ExtensionPopupFocus.pressOnlyCloses(in: .init(isPopup: true), modalDialogUp: false))
+        #expect(!ExtensionPopupFocus.pressOnlyCloses(in: .init(isChildOfPopup: true), modalDialogUp: false))
+        #expect(!ExtensionPopupFocus.pressOnlyCloses(in: .init(title: "DevTools - chrome-extension://x/popup.html"), modalDialogUp: false))
+        #expect(!ExtensionPopupFocus.pressOnlyCloses(in: .init(classBundle: "dk.kildahl.cra"), modalDialogUp: true))
     }
 }

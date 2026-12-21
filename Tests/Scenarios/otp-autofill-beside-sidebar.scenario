@@ -1,0 +1,19 @@
+# promise: #2219
+# macOS's "Fill code … From Messages" bubble lands at a page's one-time-code field, with the sidebar shown or hidden.
+# With it shown the bubble came one sidebar width left of the field: AppKit placed it from the caret's rect less the page
+# view's place in the window, which only a page at the window's bottom left (Chrome's) survives. The caret's rect
+# (firstRectForCharacterRange, where IME candidates and the emoji picker go) and the page's place as Chromium has it were
+# right all along; the readout checks both, and runs AppKit's own method, stopped where the bubble would show.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=otp
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(i=>(i.autocomplete='one-time-code',i.style.cssText='position:fixed;left:100px;top:120px;width:300px;height:44px;margin:0',document.body.append(i),i.focus(),'otp placed'))(document.createElement('input'))"}
+expect-log "value":"otp placed"
+until-log cra://debug?otpAutoFillAnchor=shown otp autofill anchor shown: .* caret-in-field=yes .* page-x=[0-9]+ chromium-page-dx=0$
+expect-log otp autofill anchor shown: .* caret-in-field=yes bubble-in-field=yes page-x=[0-9]+ chromium-page-dx=0$
+cra://action/toggleSidebar
+until-log cra://debug?otpAutoFillAnchor=hidden otp autofill anchor hidden: .* caret-in-field=yes .* page-x=[0-9]+ chromium-page-dx=0$
+expect-log otp autofill anchor hidden: .* caret-in-field=yes bubble-in-field=yes page-x=[0-9]+ chromium-page-dx=0$
+reject-log fault:

@@ -19,7 +19,7 @@ struct TabsMenuTests {
 
     /// Arc 1.173.1's Tabs menu, read over Accessibility (19 Nov 2026): three groups, with "Open in
     /// <space>" in the first while a Little Window or Peek is in front.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/622"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/622"))
     func arcSections() {
         #expect(TabsMenu.sections == [
             ["newTab", "pinTab", "promoteLittleWindow", "newFolder"],
@@ -30,7 +30,7 @@ struct TabsMenuTests {
 
     /// Cra's actions Arc keeps out of its Tabs menu stay as hidden rows: their shortcuts, Settings ▸
     /// Shortcuts and the command bar keep working, and Arc has no Go to Tab rows at all.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/622"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/622"))
     func extrasStayAsHiddenRows() {
         #expect(TabsMenu.hidden == ["recentTab", "favoriteTab", "renameTab", "duplicateTab", "resetTab", "muteTab",
                                     "item1", "item2", "item3", "item4", "item5", "item6", "item7", "item8", "item9"])
@@ -55,7 +55,7 @@ struct TabsMenuStateTests {
     /// Rows that act on a tab, a space's tabs or Today, keyed by action.
     static let acting = ["pinTab", "nextTab", "previousTab", "revealTab", "clearToday", "resetSpaceTabs"]
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/622"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/622"))
     func anEmptySpaceOffersOnlyNewTabAndNewFolder() {
         let empty = F()
         for id in Self.acting { #expect(!TabsMenu.state(of: id, empty).enabled, "\(id)") }
@@ -64,7 +64,7 @@ struct TabsMenuStateTests {
         #expect(TabsMenu.state(of: "pinTab", empty).title == "Pin Tab")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/622"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/622"))
     func pinTabSaysWhatItDoes() {
         #expect(TabsMenu.state(of: "pinTab", F(selection: .today, tabs: 1)) == .init(enabled: true, title: "Pin Tab"))
         #expect(TabsMenu.state(of: "pinTab", F(selection: .pinned, tabs: 1)) == .init(enabled: true, title: "Unpin Tab"))
@@ -73,7 +73,7 @@ struct TabsMenuStateTests {
         #expect(!TabsMenu.state(of: "pinTab", F(selection: .today, tabs: 1, window: .blank)).enabled)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/622"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/622"))
     func nextAndPreviousNeedAnotherTab() {
         for id in ["nextTab", "previousTab"] {
             #expect(!TabsMenu.state(of: id, F(tabs: 0)).enabled)
@@ -83,7 +83,7 @@ struct TabsMenuStateTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/622"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/622"))
     func revealNeedsASelectedTab() {
         #expect(!TabsMenu.state(of: "revealTab", F(tabs: 3)).enabled)
         for s in [F.Selection.today, .pinned, .favorite] {
@@ -91,7 +91,7 @@ struct TabsMenuStateTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/622"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/622"))
     func clearTodayAndResetNeedSomethingToDo() {
         #expect(!TabsMenu.state(of: "clearToday", F(selection: .today, tabs: 2)).enabled, "only protected Today tabs")
         #expect(TabsMenu.state(of: "clearToday", F(selection: .today, tabs: 2, clearableToday: true)).enabled)
@@ -102,14 +102,14 @@ struct TabsMenuStateTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/622"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/622"))
     func newFolderEverywhereButABlankWindow() {
         #expect(TabsMenu.state(of: "newFolder", F(window: .incognito)).enabled)
         #expect(!TabsMenu.state(of: "newFolder", F(window: .blank)).enabled)
     }
 
     /// A Little Window or Peek in front takes these keys and does nothing with them.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/622"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/622"))
     func aLittleWindowInFrontDimsTheTabRows() {
         let busy = F(selection: .pinned, tabs: 3, clearableToday: true, resettablePinned: true, littleWindowInFront: true)
         for id in Self.acting { #expect(!TabsMenu.state(of: id, busy).enabled, "\(id)") }
@@ -119,7 +119,7 @@ struct TabsMenuStateTests {
     }
 
     /// The Create a Space page covers the space it was opened from: nothing acts on that space behind it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/622"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/622"))
     func theCreateASpacePageDimsWhatWouldActBehindIt() {
         let making = F(tabs: 2, clearableToday: true, resettablePinned: true, makingSpace: true)
         for id in Self.acting + ["newFolder"] { #expect(!TabsMenu.state(of: id, making).enabled, "\(id)") }

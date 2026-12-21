@@ -12,6 +12,7 @@ struct ShortcutsPane: View {
     @Environment(SidebarStore.self) private var store
     @State private var query = ""
     @State private var selectedID: String?
+    @Environment(\.colorScheme) private var colorScheme
 
     private static let listWidth: CGFloat = 340
     private static let rowHeight: CGFloat = 48
@@ -115,6 +116,10 @@ struct ShortcutsPane: View {
         .overlay(RoundedRectangle(cornerRadius: SettingsMetrics.cardCorner, style: .continuous).strokeBorder(Color.settingsHairline, lineWidth: 1))
     }
 
+    /// The list's key chips: dark in dark mode, as Arc's (#2156, CraCore ShortcutChipStyle).
+    private var chip: ShortcutChipStyle { ShortcutChipStyle.style(dark: colorScheme == .dark) }
+    private static func color(_ t: ShortcutChipStyle.Tone) -> Color { Color(white: t.white, opacity: t.alpha) }
+
     private func row(_ a: KeyAction) -> some View {
         let selected = a.id == selectedID
         return Button { selectedID = a.id } label: {
@@ -122,9 +127,10 @@ struct ShortcutsPane: View {
                 Text(a.name).font(.system(size: 13)).lineLimit(1)
                 Spacer(minLength: 8)
                 Text(a.shortcuts.isEmpty ? "---" : a.shortcuts.map(\.display).joined(separator: " "))
-                    .font(.system(size: 12, weight: .medium)).foregroundStyle(Color.black.opacity(0.6))
+                    .font(.system(size: 12, weight: .medium)).foregroundStyle(Self.color(chip.keys))
                     .frame(width: 64, height: 24)
-                    .background(RoundedRectangle(cornerRadius: 5.5, style: .continuous).fill(Color.white))
+                    .background(RoundedRectangle(cornerRadius: 5.5, style: .continuous).fill(Self.color(chip.fill)))
+                    .overlay(RoundedRectangle(cornerRadius: 5.5, style: .continuous).strokeBorder(Self.color(chip.edge), lineWidth: 1))
             }
             .padding(.horizontal, 24)
             .frame(height: Self.rowHeight)
@@ -212,23 +218,31 @@ struct ShortcutsPane: View {
     }
 }
 
-/// One of the big keys over a shortcut's name: a light cap on a darker rim, the glyph in blue.
-private struct BigKeyCap: View {
+/// One of the big keys over a shortcut's name: a light cap on a darker rim, in the Mac's accent colour as Arc's (#2156).
+struct BigKeyCap: View {
     let glyph: String
     var dim = false
-    private static let rim = Color(.sRGB, red: 0.1, green: 0.38, blue: 0.9)
+
+    /// The keys' colours for the accent colour now (CraCore ShortcutKeyCapColors).
+    static var colors: ShortcutKeyCapColors {
+        let accent = NSColor.controlAccentColor.usingColorSpace(.sRGB) ?? .systemBlue
+        return ShortcutKeyCapColors(accent: RGB(Double(accent.redComponent), Double(accent.greenComponent), Double(accent.blueComponent)))
+    }
+
+    private static func color(_ c: RGB) -> Color { Color(.sRGB, red: c.r, green: c.g, blue: c.b) }
 
     var body: some View {
+        let keys = Self.colors
         ZStack {
-            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Self.rim)
+            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Self.color(keys.rim))
             RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(LinearGradient(colors: [Color(.sRGB, red: 0.86, green: 0.92, blue: 1), Color(.sRGB, red: 0.7, green: 0.8, blue: 0.97)], startPoint: .top, endPoint: .bottom))
+                .fill(LinearGradient(colors: [Self.color(keys.capTop), Self.color(keys.capBottom)], startPoint: .top, endPoint: .bottom))
                 .padding(.init(top: 4, leading: 4, bottom: 8, trailing: 4))
             Group {
                 if glyph == "☺" { Image(systemName: "face.smiling").font(.system(size: 26, weight: .semibold)) }
                 else { Text(glyph).font(.system(size: glyph.count > 2 ? 20 : 30, weight: .bold)) }
             }
-            .foregroundStyle(Self.rim)
+            .foregroundStyle(Self.color(keys.glyph))
             .offset(y: -2)
         }
         .frame(width: 64, height: 64)
@@ -376,8 +390,9 @@ enum ShortcutDescriptions {
         "favoriteTab": "Add the tab to the favorites grid.",
         "renameTab": "Give the tab a name of your own.",
         "duplicateTab": "Open a copy of the tab.",
+        "openTabInLittleWindow": "Open the tab’s page in a Little Window. The tab stays where it is.",
         "newGroupWithTab": "Put the current tab in a new group in its place, with the group’s name ready to type.",
-        "newTabInGroup": "Open a new tab at the end of the current tab’s group.",
+        "newTabInGroup": "Open a new tab at the end of the current tab’s group or folder.",
         "resetTab": "Return a pinned tab to its original URL.",
         "unloadTab": "Close the open tab’s page to free memory. The tab stays, and loads again when you open it.",
         "muteTab": "Mute or unmute the tab.",

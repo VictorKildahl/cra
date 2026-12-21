@@ -14,15 +14,15 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
     private let picture = SpaceCreationPicture()
     private let title = NSTextField(labelWithString: "Create a Space")
     private let subtitle = NSTextField(wrappingLabelWithString: "Separate your tabs for life,\nwork, projects, and more.")
-    private let fieldBox = NSView()
+    private let fieldBox = FlippedView()
     private let iconButton = SpaceCreationIconButton()
     private let name = NSTextField()
-    private let profileRow = SpaceCreationRow(symbol: "face.smiling", label: "Profile")
+    private let profileRow = SpaceCreationRow(image: ProfileAvatarView.faceImage(side: 16), label: "Profile")
     private let pill = SpaceCreationPill()
     private let info = NSImageView()
-    private let themeRow = SpaceCreationRow(symbol: "paintbrush.fill", label: "Choose a Theme")
+    private let themeRow = SpaceCreationRow(symbol: "paintbrush.pointed.fill", label: "Choose a Theme")
     /// Cra's own row (#306): the command bar's search engine in this space.
-    private let searchRow = SpaceCreationRow(symbol: "magnifyingglass", label: "Search Engine")
+    private let searchRow = SpaceCreationRow(symbol: "magnifyingglass", label: "Search Engine", weight: .bold)
     private let enginePill = SpaceCreationPill()
     private let searchInfo = NSImageView()
     /// What the sheet said under each choice, in Arc's own tip on the row's (i).
@@ -30,11 +30,6 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
     static let searchNote = "Searches from the command bar in this space go here. Default follows Settings."
     private let create = SpaceCreationButton()
     private let cancel = NSButton(title: "Cancel", target: nil, action: nil)
-    private let card = NSView()
-    private let cardIcon = EmojiLabel.sidebar(size: SpaceCreationAnimation.cardIcon)
-    /// A symbol or picture icon on the card, where an emoji goes in `cardIcon`.
-    private let cardImage = CALayer()
-    private let glow = CAGradientLayer()
     private var iconPopover: NSPopover?
     private var creating = false
     var palette: SpacePalette { didSet { applyColors() } }
@@ -46,9 +41,9 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         self.palette = palette
         super.init(frame: .zero)
         wantsLayer = true
-        title.font = .systemFont(ofSize: SpaceCreationLayout.titleFont, weight: .bold)
+        title.font = .systemFont(ofSize: SpaceCreationLayout.titleFont, weight: .semibold)
         title.alignment = .center
-        subtitle.font = .systemFont(ofSize: SpaceCreationLayout.textFont)
+        subtitle.font = .systemFont(ofSize: SpaceCreationLayout.subtitleFont)
         subtitle.alignment = .center
         subtitle.maximumNumberOfLines = 2
         fieldBox.wantsLayer = true
@@ -91,27 +86,10 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         create.title = "Create Space"
         create.onClick = { [weak self] in self?.actions.commitSpaceCreation() }
         cancel.isBordered = false
-        cancel.font = .systemFont(ofSize: SpaceCreationLayout.textFont, weight: .medium)
+        cancel.font = .systemFont(ofSize: SpaceCreationLayout.secondaryActionFont, weight: .medium)
         cancel.target = self
         cancel.action = #selector(cancelPressed)
-        card.wantsLayer = true
-        card.layer?.backgroundColor = NSColor.white.cgColor
-        card.layer?.cornerRadius = SpaceCreationAnimation.cardRadius
-        card.layer?.cornerCurve = .continuous
-        card.layer?.shadowOpacity = 0.18
-        card.layer?.shadowRadius = 6
-        card.layer?.shadowOffset = CGSize(width: 0, height: -2)
-        cardIcon.alignment = .center
-        card.addSubview(cardIcon)
-        cardImage.contentsGravity = .resizeAspect
-        card.layer?.addSublayer(cardImage)
-        card.isHidden = true
-        glow.type = .radial
-        glow.startPoint = CGPoint(x: 0.5, y: 0.5)
-        glow.endPoint = CGPoint(x: 1, y: 1)
-        glow.opacity = 0
-        layer?.addSublayer(glow)
-        for v in [picture, title, subtitle, fieldBox, profileRow, themeRow, searchRow, create, cancel, card] as [NSView] { addSubview(v) }
+        for v in [picture, title, subtitle, fieldBox, profileRow, themeRow, searchRow, create, cancel] as [NSView] { addSubview(v) }
         applyColors()
         observe()
     }
@@ -159,10 +137,8 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         searchInfo.contentTintColor = info.contentTintColor
         cancel.contentTintColor = c.textPrimary.withAlphaComponent(0.6)
         cancel.attributedTitle = NSAttributedString(string: "Cancel", attributes: [
-            .foregroundColor: c.textPrimary.withAlphaComponent(0.6), .font: NSFont.systemFont(ofSize: SpaceCreationLayout.textFont, weight: .medium)])
+            .foregroundColor: c.textPrimary.withAlphaComponent(0.6), .font: NSFont.systemFont(ofSize: SpaceCreationLayout.secondaryActionFont, weight: .medium)])
         create.fill = Self.buttonColor(palette)
-        let tint = NSColor(palette.gradientColors.first ?? .white)
-        glow.colors = [tint.withAlphaComponent(0.9).cgColor, tint.withAlphaComponent(0).cgColor]
     }
 
     /// Create Space is a deep, full shade of the theme (Arc: #A3164B on a pink #B8718A sidebar,
@@ -180,7 +156,7 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         // Arc's three layouts by the sidebar's width (SpaceCreationLayout.Density).
         let density = SpaceCreationLayout.Density(sidebarWidth: bounds.width)
         if subtitle.stringValue != density.subtitle { subtitle.stringValue = density.subtitle }
-        subtitle.maximumNumberOfLines = density == .narrow ? 4 : 2
+        subtitle.maximumNumberOfLines = density == .wide ? 2 : 4
         let room = NSRect(x: 0, y: 0, width: max(0, bounds.width - 2 * SpaceCreationLayout.inset), height: 400)
         let tall = subtitle.cell?.cellSize(forBounds: room).height ?? 2 * SpaceCreationLayout.subtitleLine
         let lines = max(1, min(4, Int((tall / SpaceCreationLayout.subtitleLine).rounded())))
@@ -203,7 +179,9 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         fieldBox.frame = f.field
         iconButton.frame = f.icon.offsetBy(dx: -f.field.minX, dy: -f.field.minY)
         let x = SpaceCreationLayout.textInset
-        name.frame = NSRect(x: x, y: (f.field.height - 18) / 2, width: f.field.width - x - 8, height: 18)
+        let nameHeight: CGFloat = 18
+        name.frame = NSRect(x: x, y: SpaceCreationLayout.textY(height: nameHeight, in: f.field.height, opticalOffset: 1),
+                            width: f.field.width - x - 8, height: nameHeight)
         profileRow.frame = f.profile
         themeRow.frame = f.theme
         let side = SpaceCreationLayout.infoSide + 4
@@ -226,14 +204,6 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
                                                          trailing: infoRoom, stacked: searchStacked)
         create.frame = f.create
         cancel.frame = f.cancel
-        if !creating {
-            card.frame = SpaceCreationAnimation.cardFrame(in: bounds.size)
-            cardIcon.frame = card.bounds.insetBy(dx: 0, dy: (card.bounds.height - 46) / 2)
-        }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        glow.frame = SpaceCreationAnimation.cardFrame(in: bounds.size).insetBy(dx: -60, dy: -52)
-        CATransaction.commit()
     }
 
     // MARK: The name
@@ -327,7 +297,7 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
     private func engineChoices(for draft: SpaceCreationDraft) -> (choices: [ChromiumSearchEngine], defaultName: String) {
         let path = store.profilePath(profile: draft.profile)
         let name = SearchEngines.shared.defaultEngine(profilePath: path, legacy: store.settings.searchEngine).name
-        return (ChromiumSearchEngine.spaceChoices(among: SearchEngines.shared.keywords(profilePath: path)), name)
+        return (ChromiumSearchEngine.spaceChoices(among: SearchEngines.shared.keywords(profilePath: path, custom: store.settings.customSearchEngines)), name)
     }
 
     /// The rows of the sheet's picker: Default (the one Settings uses), a line, the engines.
@@ -357,7 +327,7 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
 
     /// Arc's animation from Create Space to the space: the controls fade out from the bottom up, the
     /// picture tips over and comes back as a card with the space's icon, which drops to the middle
-    /// with a glow of the theme, and fades. `done` runs when the sidebar is empty again.
+    /// with a white glow, and fades. `done` runs when the sidebar is empty again.
     func playCreation(icon: SpaceIcon, done: @escaping () -> Void) {
         guard !creating else { return }
         creating = true
@@ -370,7 +340,7 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
             let fade = CABasicAnimation(keyPath: "opacity")
             fade.fromValue = 1
             fade.toValue = 0
-            fade.duration = slides ? A.partFade : A.buttonsFade.upperBound
+            fade.duration = A.partFade
             let move = CABasicAnimation(keyPath: "transform.translation.y")
             move.fromValue = 0
             move.toValue = A.partSlide
@@ -386,7 +356,7 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
                 if slides { v.layer?.add(move, forKey: "creationSlide") }
             }
         }
-        leave([create, cancel], from: A.buttonsFade.lowerBound, slides: false)
+        leave([create, cancel], from: 0, slides: false)
         leave([searchRow, themeRow], from: A.themeRowStart)
         leave([profileRow], from: A.profileRowStart)
         leave([fieldBox], from: A.fieldStart)
@@ -397,35 +367,17 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         // spring and turns over on the way, the picture's top edge going away first.
         let rest = A.cardFrame(in: bounds.size)
         let way = rest.midY - picture.frame.midY
-        let side = A.cardIcon
-        var image: NSImage?
-        cardIcon.stringValue = ""
-        switch icon {
-        case .emoji(let e): cardIcon.stringValue = e
-        case .symbol(let s):
-            image = NSImage(systemSymbolName: s, accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: side * 0.8, weight: .medium).applying(.init(hierarchicalColor: .black)))
-        case .image(let d):
-            // In black like the symbol, when the space will draw it in the theme's ink.
-            image = NSImage(data: d).map { SpaceIconImage.tintsByDefault(d) ? SpaceIconImage.inked($0, .black) : $0 }
-        case .none: break
-        }
-        card.frame = rest
-        cardIcon.frame = card.bounds.insetBy(dx: 0, dy: (card.bounds.height - 46) / 2)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let scale = window?.backingScaleFactor ?? 2
-        cardImage.contentsScale = scale
-        cardImage.contents = image?.layerContents(forContentsScale: scale)
-        cardImage.frame = CGRect(x: ((rest.width - side) / 2).rounded(), y: ((rest.height - side) / 2).rounded(), width: side, height: side)
-        CATransaction.commit()
-        card.isHidden = false
-        card.layer?.opacity = 0
-        /// A view's layer is anchored at its corner: this stretches it to `height` and turns it about
-        /// its middle, seen from `perspective` points away, `down` points lower.
-        func placed(_ size: CGSize, height: CGFloat, turn: Double, down: CGFloat) -> CATransform3D {
+        CATransaction.setCompletionBlock(done)
+        let (card, face) = creationCard(for: icon, in: rest)
+        layer?.addSublayer(card)
+
+        /// Both faces turn about the same centre. The incoming face starts half as wide as
+        /// its final size, so its edges stay inside the fan until it turns towards us.
+        func placed(_ size: CGSize, scaleX: CGFloat, height: CGFloat, turn: Double, down: CGFloat) -> CATransform3D {
             var t = CATransform3DMakeTranslation(-size.width / 2, -size.height / 2, 0)
-            t = CATransform3DConcat(t, CATransform3DMakeScale(1, height / max(1, size.height), 1))
+            t = CATransform3DConcat(t, CATransform3DMakeScale(scaleX, height / max(1, size.height), 1))
             t = CATransform3DConcat(t, CATransform3DMakeRotation(CGFloat(turn), 1, 0, 0))
             var eye = CATransform3DIdentity
             eye.m34 = -1 / A.perspective
@@ -434,7 +386,7 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
         }
         // A spring and half a turn aren't a curve between two values: each frame is its own.
         let rate = 120.0
-        let frames = Int((A.cardFade.upperBound * rate).rounded())
+        let frames = Int((A.done * rate).rounded())
         func run(_ layer: CALayer?, _ key: String, _ value: (Double) -> Any) {
             let a = CAKeyframeAnimation(keyPath: key)
             a.values = (0...frames).map { value(Double($0) / rate) }
@@ -445,36 +397,79 @@ final class SpaceCreationView: NSView, NSTextFieldDelegate, NSPopoverDelegate {
             a.isRemovedOnCompletion = false
             layer?.add(a, forKey: "creation-" + key)
         }
-        // The picture's drawing fills its view, which is as tall as Arc's picture.
-        let pictureSize = picture.bounds.size, pictureGrows = pictureSize.height / A.pictureHeight
+        let pictureSize = picture.bounds.size
+        // Let the individual cards show through one another as both faces turn.
+        picture.layer?.allowsGroupOpacity = false
         run(picture.layer, "transform") { t in
             let p = A.drop(at: t)
-            return NSValue(caTransform3D: placed(pictureSize, height: A.height(at: p) * pictureGrows, turn: A.turn(at: t), down: way * CGFloat(p)))
+            return NSValue(caTransform3D: placed(pictureSize, scaleX: A.pictureScaleX(at: p), height: A.pictureHeight(at: p),
+                                                turn: A.turn(at: t), down: way * p))
         }
         run(picture.layer, "opacity") { A.pictureOpacity(at: $0) }
         // Its other face: in front of the picture all the way, so it shows through it before the turn.
-        card.layer?.zPosition = 400
-        run(card.layer, "transform") { t in
+        run(card, "transform") { t in
             let p = A.drop(at: t)
-            return NSValue(caTransform3D: placed(rest.size, height: A.height(at: p), turn: A.turn(at: t) - .pi, down: -way * CGFloat(1 - p)))
+            return NSValue(caTransform3D: placed(rest.size, scaleX: A.cardScaleX(at: p), height: A.height(at: p),
+                                                turn: A.turn(at: t) - .pi, down: -way * (1 - p)))
         }
-        run(card.layer, "opacity") { A.cardOpacity(at: $0) }
-
-        let pulse = CAKeyframeAnimation(keyPath: "opacity")
-        pulse.values = [0, 1, 0]
-        pulse.keyTimes = [0, 0.5, 1]
-        pulse.beginTime = now + A.glow.lowerBound
-        pulse.duration = (A.glow.upperBound - A.glow.lowerBound) * 2
-        glow.add(pulse, forKey: "pulse")
-        let face: String
-        switch icon {
-        case .emoji(let e): face = e
-        case .symbol(let s): face = image == nil ? "empty" : s
-        case .image: face = image == nil ? "empty" : "image"
-        case .none: face = "empty"
-        }
+        run(card, "opacity") { A.cardOpacity(at: $0) }
+        // The glow expands from the card's outline and fades with it.
+        run(card, "shadowOpacity") { $0 < A.glow.lowerBound ? 0.0 : 0.9 }
+        run(card, "shadowRadius") { 100 * A.progress(A.glow, at: $0) }
+        CATransaction.commit()
         CraLog.note("space creation plays: the cards drop \(Int(way.rounded())) pt and turn over, \(frames + 1) frames, card=\(face)")
-        DispatchQueue.main.asyncAfter(deadline: .now() + A.done) { done() }
+    }
+
+    /// One layer for all three kinds of Space icon. The card only exists during the turn.
+    private func creationCard(for icon: SpaceIcon, in rest: CGRect) -> (CALayer, String) {
+        typealias A = SpaceCreationAnimation
+        let image: NSImage?
+        let face: String
+        let side = A.cardIcon
+        switch icon {
+        case .emoji(let e):
+            face = e
+            image = SpaceMenuIcon.image(emoji: e, symbol: nil, size: side)
+        case .symbol(let s):
+            face = s
+            image = NSImage(systemSymbolName: s, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: side * 0.8, weight: .medium).applying(.init(hierarchicalColor: .black)))
+        case .image(let d):
+            face = "image"
+            // In black like the symbol, when the space will draw it in the theme's ink.
+            image = NSImage(data: d).map { SpaceIconImage.tintsByDefault(d) ? SpaceIconImage.inked($0, .black) : $0 }
+        case .none:
+            face = "empty"
+            image = nil
+        }
+
+        let card = CALayer()
+        card.anchorPoint = .zero
+        card.frame = rest
+        card.backgroundColor = NSColor.white.cgColor
+        card.allowsGroupOpacity = false
+        card.cornerRadius = A.cardRadius
+        card.cornerCurve = .continuous
+        card.borderWidth = 0.5
+        card.borderColor = NSColor.black.withAlphaComponent(0.14).cgColor
+        card.shadowPath = CGPath(roundedRect: card.bounds, cornerWidth: A.cardRadius, cornerHeight: A.cardRadius, transform: nil)
+        card.shadowColor = NSColor.white.cgColor
+        card.shadowOffset = .zero
+        card.opacity = 0
+        let cardImage = CALayer()
+        let scale = window?.backingScaleFactor ?? 2
+        cardImage.contentsGravity = .resizeAspect
+        cardImage.contentsScale = scale
+        cardImage.contents = image?.layerContents(forContentsScale: scale)
+        cardImage.bounds.size = CGSize(width: side, height: side)
+        cardImage.position = CGPoint(x: card.bounds.midX, y: card.bounds.midY)
+        if case .emoji = icon, let image {
+            // The emoji renderer includes room around the glyph and below its baseline.
+            cardImage.bounds.size = image.size
+            cardImage.position.y -= 2.5
+        }
+        card.addSublayer(cardImage)
+        return (card, image == nil ? "empty" : face)
     }
 
     // MARK: Scenarios
@@ -562,19 +557,22 @@ final class SpaceCreationIconButton: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard icon == .none else { return }
-        let box = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 3, yRadius: 3)
+        let radius = SpaceCreationLayout.iconRadius
+        let box = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius)
         if hovered {
             ink.withAlphaComponent(0.18).setFill()
             box.fill()
         }
         ink.setStroke()
         box.lineWidth = 1
-        box.setLineDash([2.5, 2], count: 2, phase: 0)
+        let dash = SpaceCreationLayout.iconDash
+        // The path starts at a tangent. Centre a dash on each quarter circle.
+        box.setLineDash([dash, dash], count: 2, phase: dash / 2 - .pi * radius / 4)
         box.stroke()
         let plus = NSBezierPath()
         let m = bounds.midX, n = bounds.midY
-        plus.move(to: NSPoint(x: m - 4.5, y: n)); plus.line(to: NSPoint(x: m + 4.5, y: n))
-        plus.move(to: NSPoint(x: m, y: n - 4.5)); plus.line(to: NSPoint(x: m, y: n + 4.5))
+        plus.move(to: NSPoint(x: m - 3.25, y: n)); plus.line(to: NSPoint(x: m + 3.25, y: n))
+        plus.move(to: NSPoint(x: m, y: n - 3.25)); plus.line(to: NSPoint(x: m, y: n + 3.25))
         plus.lineWidth = 1.5
         plus.lineCapStyle = .round
         plus.stroke()
@@ -614,14 +612,18 @@ final class SpaceCreationRow: NSView {
     var labelEnd: CGFloat { label.frame.maxX }
     var labelWidth: CGFloat { label.fittingSize.width }
 
-    init(symbol: String, label text: String) {
+    convenience init(symbol: String, label text: String, weight: NSFont.Weight = .semibold) {
+        self.init(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil), label: text)
+        glyph.symbolConfiguration = .init(pointSize: 12, weight: weight)
+    }
+
+    init(image: NSImage?, label text: String) {
         label = NSTextField(labelWithString: text)
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = SpaceCreationLayout.cornerRadius
         layer?.cornerCurve = .continuous
-        glyph.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-        glyph.symbolConfiguration = .init(pointSize: 12, weight: .semibold)
+        glyph.image = image
         label.font = .systemFont(ofSize: SpaceCreationLayout.textFont, weight: .semibold)
         label.lineBreakMode = .byTruncatingTail
         addSubview(glyph)
@@ -682,14 +684,19 @@ final class SpaceCreationPill: NSView {
     var fills = false { didSet { if fills != oldValue { needsLayout = true } } }
     private let label = NSTextField(labelWithString: "Default")
     private let chevron = NSImageView()
+    private let leading: CGFloat = 6
+    private let trailing: CGFloat = 9
+    private let gap: CGFloat = 2
+    private var chevronSide: CGFloat { chevron.intrinsicContentSize.width }
+    private var chromeWidth: CGFloat { leading + gap + chevronSide + trailing }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        label.font = .systemFont(ofSize: 12, weight: .semibold)
+        label.font = .systemFont(ofSize: 11, weight: .semibold)
         label.lineBreakMode = .byTruncatingTail
         chevron.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)
-        chevron.symbolConfiguration = .init(pointSize: 9, weight: .bold)
+        chevron.symbolConfiguration = .init(pointSize: SpaceCreationLayout.pillChevron, weight: .semibold)
         addSubview(label)
         addSubview(chevron)
     }
@@ -700,7 +707,7 @@ final class SpaceCreationPill: NSView {
 
     var fittingWidth: CGFloat {
         label.sizeToFit()
-        return 10 + label.frame.width + 5 + 10 + 9
+        return label.frame.width + chromeWidth
     }
 
     func apply(colors: SidebarColors, dark: Bool) {
@@ -714,9 +721,10 @@ final class SpaceCreationPill: NSView {
         layer?.cornerRadius = bounds.height / 2
         label.sizeToFit()
         // A name longer than the pill is cut short; the chevron keeps its place at the end.
-        let width = min(label.frame.width, max(0, bounds.width - 10 - 5 - 10 - 9))
-        label.frame = NSRect(x: 10, y: (bounds.height - label.frame.height) / 2, width: width, height: label.frame.height)
-        chevron.frame = NSRect(x: fills ? bounds.width - 9 - 10 : label.frame.maxX + 5, y: (bounds.height - 10) / 2, width: 10, height: 10)
+        let width = min(label.frame.width, max(0, bounds.width - chromeWidth))
+        label.frame = NSRect(x: leading, y: (bounds.height - label.frame.height) / 2, width: width, height: label.frame.height)
+        let x = fills ? bounds.width - trailing - chevronSide : label.frame.maxX + gap
+        chevron.frame = NSRect(x: x, y: (bounds.height - chevronSide) / 2, width: chevronSide, height: chevronSide)
     }
 
     override func mouseDown(with event: NSEvent) {}
@@ -729,15 +737,21 @@ final class SpaceCreationButton: NSView {
     var onClick: () -> Void = {}
     var title = "" { didSet { label.stringValue = title } }
     var fill: NSColor = .controlAccentColor { didSet { refresh() } }
-    var isOn = false { didSet { refresh() } }
+    var isOn = false {
+        didSet {
+            if !isOn { press(false) }
+            refresh()
+        }
+    }
+    private var pressed = false
     private let label = NSTextField(labelWithString: "")
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.cornerRadius = 6.5
+        layer?.cornerRadius = 8
         layer?.cornerCurve = .continuous
-        label.font = .systemFont(ofSize: SpaceCreationLayout.textFont, weight: .semibold)
+        label.font = .systemFont(ofSize: SpaceCreationLayout.actionFont, weight: .semibold)
         label.alignment = .center
         addSubview(label)
         setAccessibilityElement(true)
@@ -758,11 +772,26 @@ final class SpaceCreationButton: NSView {
 
     override func layout() {
         super.layout()
-        label.frame = NSRect(x: 0, y: (bounds.height - 17) / 2, width: bounds.width, height: 17)
+        let height = label.fittingSize.height
+        label.frame = NSRect(x: 0, y: SpaceCreationLayout.textY(height: height, in: bounds.height, opticalOffset: 0.5),
+                             width: bounds.width, height: height)
     }
 
-    override func mouseDown(with event: NSEvent) {}
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        super.hitTest(point) == nil ? nil : self
+    }
+
+    private func press(_ inside: Bool) {
+        guard let layer, pressed != inside else { return }
+        pressed = inside
+        let scale = SpaceCreationLayout.buttonScale(enabled: isOn, pressed: pressed)
+        SidebarPressFill.scaleButton(layer, to: scale, animated: window != nil)
+    }
+
+    override func mouseDown(with event: NSEvent) { press(isOn) }
+    override func mouseDragged(with event: NSEvent) { press(bounds.contains(convert(event.locationInWindow, from: nil))) }
     override func mouseUp(with event: NSEvent) {
+        press(false)
         if isOn, bounds.contains(convert(event.locationInWindow, from: nil)) { onClick() }
     }
 }
@@ -775,25 +804,32 @@ final class SpaceCreationPicture: NSView {
         wantsLayer = true
         let emoji = ["🌴", "💻", "📚"]
         let angles: [CGFloat] = [-0.24, 0, 0.24]
-        let offsets: [CGFloat] = [-17, 0, 17]
+        let offsets: [CGFloat] = [-15.5, 0, 15.5]
         for i in [0, 2, 1] {
             let card = CALayer()
-            card.bounds = CGRect(x: 0, y: 0, width: 28, height: 36)
+            let width: CGFloat = i == 1 ? 32 : 28
+            let height: CGFloat = i == 1 ? 40 : 36
+            card.bounds = CGRect(x: 0, y: 0, width: width, height: height)
             card.backgroundColor = NSColor.white.cgColor
-            card.cornerRadius = 4
+            card.cornerRadius = 3.25
             card.shadowOpacity = 0.2
             card.shadowRadius = 2
             card.shadowOffset = CGSize(width: 0, height: -1)
-            card.position = CGPoint(x: 32 + offsets[i], y: 20.5 + (i == 1 ? 1.5 : 0))
+            card.position = CGPoint(x: SpaceCreationLayout.pictureSize.width / 2 + offsets[i],
+                                    y: i == 1 ? 21.5 : 20)
             card.setAffineTransform(CGAffineTransform(rotationAngle: -angles[i]))
             card.zPosition = i == 1 ? 1 : 0
-            let text = CATextLayer()
-            text.string = emoji[i]
-            text.fontSize = 18
-            text.alignmentMode = .center
-            text.contentsScale = 2
-            text.frame = CGRect(x: 0, y: 6, width: 28, height: 24)
-            card.addSublayer(text)
+            // Apple Color Emoji extends below the text line. Use the same image renderer as the Space menus.
+            if let image = SpaceMenuIcon.image(emoji: emoji[i], symbol: nil, size: 19.5) {
+                let glyph = CALayer()
+                let scale: CGFloat = 2
+                var rect = CGRect(origin: .zero, size: image.size)
+                glyph.contents = image.cgImage(forProposedRect: &rect, context: nil, hints: [.ctm: AffineTransform(scale: scale)])
+                glyph.contentsScale = scale
+                glyph.bounds = CGRect(origin: .zero, size: image.size)
+                glyph.position = CGPoint(x: width / 2, y: height / 2 + 1)
+                card.addSublayer(glyph)
+            }
             layer?.addSublayer(card)
         }
     }

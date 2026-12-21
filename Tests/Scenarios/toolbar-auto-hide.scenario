@@ -33,20 +33,21 @@ cra://debug?toolbar=at:700,-30
 expect-log toolbar at:700,-30: away out=1
 cra://debug?toolbar=at:700,70
 expect-log toolbar at:700,70: away out=1
+# Back to the slow check in front, no timer in a background run.
 cra://debug?toolbar=in
-expect-log toolbar in: floats=1 out=0 inset=0 page=[0-9]+/[0-9]+ short=0 barHidden=1
+expect-log toolbar in: floats=1 out=0 inset=0 page=[0-9]+/[0-9]+ short=0 barHidden=1 .* pollMS=(0 monitors=0|250 monitors=[12])
 # View ▸ Hide Toolbar: nothing floats, and nothing is above the page either.
 cra://action/toggleToolbar
 wait 1
 cra://debug?toolbar=off
-expect-log toolbar off: floats=0 out=0 inset=0 page=[0-9]+/[0-9]+ short=0 barHidden=1
+expect-log toolbar off: floats=0 out=0 inset=0 page=[0-9]+/[0-9]+ short=0 barHidden=1 .* pollMS=0 monitors=0
 cra://action/toggleToolbar
 wait 1
 # DevTools puts the page in a window of its own: the bar sits above it while they are open.
 cra://action/devTools
 wait 3
 cra://debug?toolbar=devtools
-expect-log toolbar devtools: floats=0 out=0 inset=32 page=[0-9]+/[0-9]+ short=32 barHidden=0
+expect-log toolbar devtools: floats=0 out=0 inset=32 page=[0-9]+/[0-9]+ short=32 barHidden=0 .* pollMS=0 monitors=0
 cra://action/devTools
 wait 2
 cra://debug?toolbar=closed

@@ -132,6 +132,7 @@ public enum SidebarMerge {
             keepLocal(\.linkGroup)
             keepLocal(\.linkGroupSource)
             keepLocal(\.groupColor)
+            keepLocal(\.tabColor)
             keepLocal(\.groupIconKey)
             keepLocal(\.groupShowsFolder)
             m.children = mergeList(base: b.children, local: l.children, remote: r.children)
@@ -314,14 +315,34 @@ public struct SyncHistory: Codable, Equatable {
     }
 
     /// The easels of the newest of the manifest's `easelParentIDs` remembered with easels; nil when there is none.
+    /// The bundle last applied from the same Mac stands in when newer here, as for the sidebar (#2165).
     public func baseEasels(for manifest: SyncManifest) -> [Easel]? {
-        for id in manifest.easelParentIDs ?? [] { if let easels = entries.first(where: { $0.id == id })?.easels { return easels } }
-        return nil
+        newestKnown(manifest, among: manifest.easelParentIDs ?? [], where: { $0.easels != nil })?.easels
     }
 
+    /// The newest parent this Mac has, or the bundle last applied from the same Mac when that is newer here (#2165).
+    /// A bundle is only applied when written after the last one applied (SettingsSync.shouldApply), so a later one from
+    /// that Mac was written from it. A Mac that writes more bundles than it keeps (one per Library restore) stops naming
+    /// it, and the older parent found instead read what it changed since as closed here. It falls out only behind `limit`
+    /// newer ones, so only then: fewer, and that Mac didn't grow from it (its data folder put back from a backup), and the
+    /// parent named stays the base. With no parent in common nothing is deleted, as before.
     private func baseEntry(for manifest: SyncManifest) -> Entry? {
-        for id in manifest.parentIDs ?? [] { if let e = entries.first(where: { $0.id == id }) { return e } }
-        return nil
+        newestKnown(manifest, among: manifest.parentIDs ?? [], where: { _ in true })
+    }
+
+    /// The first of `ids` this Mac has (and `accepts`), or the bundle last applied from the manifest's Mac when that is
+    /// newer here and `limit` or more of `ids` come before the one found (`baseEntry`).
+    private func newestKnown(_ manifest: SyncManifest, among ids: [UUID], where accepts: (Entry) -> Bool) -> Entry? {
+        var found: (offset: Int, index: Int)?
+        for (offset, id) in ids.enumerated() {
+            if let i = entries.firstIndex(where: { $0.id == id && accepts($0) }) { found = (offset, i); break }
+        }
+        guard let found else { return nil }
+        if found.offset >= Self.limit, let applied = appliedFrom?[manifest.deviceID], applied != manifest.id,
+           let index = entries.firstIndex(where: { $0.id == applied }), index < found.index, accepts(entries[index]) {
+            return entries[index]
+        }
+        return entries[found.index]
     }
 
     /// The ids a bundle written now names as its parents (`SyncManifest.parentIDs`).

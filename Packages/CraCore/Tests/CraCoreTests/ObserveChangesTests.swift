@@ -63,7 +63,7 @@ struct ObserveChangesTests {
     /// A view's own refreshes (hover, timers, scroll) while its observation is armed add no second one: every
     /// `withObservationTracking` stayed registered until its value changed, and SidebarTopBarView's piled up to
     /// millions of tiny allocations over a long session (#1912, PR #1993).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1912"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1912"))
     func externalRefreshesDoNotMultiplyObservers() async {
         let model = Counter()
         let gate = ObservationGate()
@@ -98,7 +98,7 @@ struct ObserveChangesTests {
 
     /// A view that starts reading other objects (a split pane given another tab) observes those, and the observation
     /// it replaced does nothing when it fires (#1912, PR #1993).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1912"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1912"))
     func rearmSwitchesDependenciesAndIgnoresStaleCallbacks() async {
         let first = Counter(), second = Counter()
         let gate = ObservationGate()
@@ -138,7 +138,7 @@ struct ObserveChangesTests {
 
     /// Scheduled refreshes and a synchronous one after a change make one pass, and observation is armed again after it
     /// (#1912, PR #1993).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1912"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1912"))
     func scheduleCoalescesWithMutationsAndSynchronousSync() async {
         let model = Counter()
         let gate = ObservationGate()
@@ -167,7 +167,7 @@ struct ObserveChangesTests {
     }
 
     /// A view off screen stops after the first change and catches up with the latest value when it shows (#1077, #1912).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1912"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1912"))
     func visibilityPauseAndCatchUp() async {
         let model = Counter()
         let gate = ObservationGate()

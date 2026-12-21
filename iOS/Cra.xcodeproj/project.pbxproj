@@ -15,7 +15,7 @@
 		C0A0000000000000000001F3 /* Ionicons.txt in Resources */ = {isa = PBXBuildFile; fileRef = C0A0000000000000000001F1 /* Ionicons.txt */; };
 		C0A0000000000000000000B1 /* CraShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C0A0000000000000000000B0 /* CraShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		C0A0000000000000000000B9 /* CraCore in Frameworks */ = {isa = PBXBuildFile; productRef = C0A0000000000000000000B8 /* CraCore */; };
-		C0A0000000000000000000C3 /* CraCore in Frameworks */ = {isa = PBXBuildFile; productRef = C0A0000000000000000000C2 /* CraCore */; };
+		C0A0000000000000000000C5 /* MobileWidgetLook.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A0000000000000000000C4 /* MobileWidgetLook.swift */; };
 		C0A0000000000000000000A1 /* CraWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C0A0000000000000000000A0 /* CraWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		C0A0000000000000000000C0 /* CraCore in Frameworks */ = {isa = PBXBuildFile; productRef = C0A0000000000000000000C1 /* CraCore */; };
 /* End PBXBuildFile section */
@@ -69,6 +69,7 @@
 		C0A0000000000000000001F1 /* Ionicons.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = Ionicons.txt; path = ../resources/licenses/Ionicons.txt; sourceTree = "<group>"; };
 		C0A000000000000000000055 /* filters.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = filters.txt; path = ../resources/blocklist/filters.txt; sourceTree = "<group>"; };
 		C0A0000000000000000000A0 /* CraWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CraWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C0A0000000000000000000C4 /* MobileWidgetLook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MobileWidgetLook.swift; path = ../Packages/CraCore/Sources/CraCore/Mobile/MobileWidgetLook.swift; sourceTree = "<group>"; };
 		C0A0000000000000000000B0 /* CraShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CraShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -116,7 +117,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				C0A0000000000000000000C3 /* CraCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -152,6 +152,7 @@
 				C0A000000000000000000055 /* filters.txt */,
 				C0A0000000000000000001F0 /* Ionicons.ttf */,
 				C0A0000000000000000001F1 /* Ionicons.txt */,
+				C0A0000000000000000000C4 /* MobileWidgetLook.swift */,
 			);
 			name = Blocklist;
 			sourceTree = "<group>";
@@ -236,9 +237,6 @@
 				C0A0000000000000000000A5 /* CraWidgets */,
 			);
 			name = CraWidgets;
-			packageProductDependencies = (
-				C0A0000000000000000000C2 /* CraCore */,
-			);
 			productName = CraWidgets;
 			productReference = C0A0000000000000000000A0 /* CraWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
@@ -371,6 +369,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C0A0000000000000000000C5 /* MobileWidgetLook.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -465,7 +464,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.1.6;
+				MARKETING_VERSION = 0.1.7;
 				PRODUCT_BUNDLE_IDENTIFIER = dk.kildahl.cra;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -491,7 +490,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.1.6;
+				MARKETING_VERSION = 0.1.7;
 				PRODUCT_BUNDLE_IDENTIFIER = dk.kildahl.cra;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -508,7 +507,7 @@
 				DEVELOPMENT_TEAM = 673A7J2J54;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 0.1.6;
+				MARKETING_VERSION = 0.1.7;
 				PRODUCT_BUNDLE_IDENTIFIER = dk.kildahl.cra.uitests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -524,7 +523,7 @@
 				DEVELOPMENT_TEAM = 673A7J2J54;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 0.1.6;
+				MARKETING_VERSION = 0.1.7;
 				PRODUCT_BUNDLE_IDENTIFIER = dk.kildahl.cra.uitests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -547,7 +546,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.6;
+				MARKETING_VERSION = 0.1.7;
 				PRODUCT_BUNDLE_IDENTIFIER = dk.kildahl.cra.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -571,7 +570,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.6;
+				MARKETING_VERSION = 0.1.7;
 				PRODUCT_BUNDLE_IDENTIFIER = dk.kildahl.cra.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -595,7 +594,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.6;
+				MARKETING_VERSION = 0.1.7;
 				PRODUCT_BUNDLE_IDENTIFIER = dk.kildahl.cra.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -619,7 +618,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.6;
+				MARKETING_VERSION = 0.1.7;
 				PRODUCT_BUNDLE_IDENTIFIER = dk.kildahl.cra.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -698,10 +697,6 @@
 		C0A0000000000000000000C1 /* CraCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = C0A000000000000000000032 /* XCLocalSwiftPackageReference "../Packages/CraCore" */;
-			productName = CraCore;
-		};
-		C0A0000000000000000000C2 /* CraCore */ = {
-			isa = XCSwiftPackageProductDependency;
 			productName = CraCore;
 		};
 /* End XCSwiftPackageProductDependency section */

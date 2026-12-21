@@ -138,6 +138,9 @@ final class SpacePagerView: NSView {
         return shown.position.x - layer.position.x
     }
 
+    /// The remaining pull past the last space while the column springs back.
+    var newSpaceReleaseOffset: CGFloat { max(0, -settleOffset) }
+
     /// The page currently on screen, including a partially completed spring.
     private var presentedPage: CGFloat? {
         placedWidth > 0 ? -(strip.frame.minX + settleOffset) / placedWidth : nil
@@ -270,6 +273,14 @@ final class SpacePagerView: NSView {
                 c.layoutSubtreeIfNeeded()
             }
         }
+    }
+
+    /// There is no old column on screen after the creation card fades. Start the next
+    /// layout on the new Space, just as on the first layout of a window.
+    func revealCreatedSpace() {
+        if settling != nil { finishSettle() }
+        placedWidth = 0
+        needsLayout = true
     }
 
     override func layout() {

@@ -22,4 +22,4 @@ cra://action/promoteLittleWindow
 expect-log Cra peek expand pop: peak=1\.0(0[5-9]|1[0-4])$
 expect-log Cra peek expand pop: settled=1\.000$
 cra://debug?peekShown=expanded
-expect-log Cra peek shown expanded: veiled=0 alpha=1\.00 inset=0\.0,0\.0 ground=none
+expect-log Cra peek shown expanded: veiled=0 alpha=1\.00 inset=0\.0,0\.0

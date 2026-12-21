@@ -40,13 +40,22 @@ enum SidebarCreationMenuTests {
                "turned, its centre and the view's frame stay where they were")
         chevron.turn(to: 0, duration: nil)
         expect(turn.animation(forKey: "turn") == nil && chevron.angle == 0, "without a window it points down again at once")
-        let entries = [
-            ("New Space", "plus.rectangle.on.rectangle", "", true),
-            ("New Folder", "folder", "", true),
-            ("New Easel", "scribble.variable", "⌃⇧E", true),
-            ("New Boost", "paintbrush.pointed", "", false),
-            ("New Split", "rectangle.split.2x1", "⌃⇧=", false),
-            ("New Tab", "plus.rectangle", "⌘T", true),
+        // Sample inside each badge, away from the card, brush or split frame it decorates.
+        let badges: [(SidebarCreationSymbol, Int, Int)] = [(.space, 13, 14), (.boost, 6, 5), (.split, 17, 12)]
+        for (symbol, x, y) in badges {
+            let image = symbol.image()
+            let bitmap = image?.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) }
+            let ink = bitmap.flatMap { $0.colorAt(x: x * $0.pixelsWide / 24, y: y * $0.pixelsHigh / 24) }
+            expect(image?.isTemplate == true && (ink?.alphaComponent ?? 0) > 0.4,
+                   "\(symbol) draws its badge in the tintable menu icon")
+        }
+        let entries: [(String, SidebarCreationSymbol, String, Bool)] = [
+            ("New Space", .space, "", true),
+            ("New Folder", .folder, "", true),
+            ("New Easel", .easel, "⌃⇧E", true),
+            ("New Boost", .boost, "", false),
+            ("New Split", .split, "⌃⇧=", false),
+            ("New Tab", .tab, "⌘T", true),
         ]
         var actions: [Int] = []
         let items = entries.enumerated().map { index, entry in
@@ -101,6 +110,14 @@ enum SidebarCreationMenuTests {
         expect(!(popup is NSPanel) && popup.styleMask == .borderless && popup.animationBehavior == .default,
                "ArcMenu uses a borderless NSWindow with AppKit's default presentation")
         let popupMenu = popup.contentView as! SidebarCreationMenuView
+        // #2279: the + is 194 pt into the window, where Arc's 194 pt hang would meet the window's left edge.
+        let plusOnScreen = parent.convertToScreen(anchor.convert(anchor.bounds, to: nil))
+        expect(popup.frame.minX == parent.frame.minX + SidebarCreationMenuLayout.windowInset,
+               "the menu stays 6 pt inside the window, as Arc keeps it")
+        expect(popup.frame.minX + popupMenu.arrowX == plusOnScreen.midX - SidebarCreationMenuLayout.tailOffset,
+               "the tail still points at the + after the menu moved inside the window")
+        expect(controller.debugGeometry == "left=6.0 right=\(String(format: "%.1f", parent.frame.width - 6 - popup.frame.width)) tail=-3.5",
+               "the scenarios' readout says where the menu hangs")
         guard let layer = popupMenu.layer,
               let openingScale = layer.animation(forKey: "creationMenuTransform") as? CABasicAnimation,
               let openingFade = layer.animation(forKey: "creationMenuOpacity") as? CABasicAnimation else {
@@ -111,11 +128,15 @@ enum SidebarCreationMenuTests {
         let small = (openingScale.fromValue as! NSValue).caTransform3DValue
         expect(abs(small.m11 - 0.95) < 0.00001 && abs(small.m22 - 0.95) < 0.00001,
                "the menu grows from 95 percent of its resting size")
-        let tip = CGPoint(x: popupMenu.arrowX - layer.bounds.width * layer.anchorPoint.x,
-                          y: popupMenu.bounds.height - layer.bounds.height * layer.anchorPoint.y)
-        expect(abs(tip.x * small.m11 + small.m41 - tip.x) < 0.00001
-               && abs(tip.y * small.m22 + small.m42 - tip.y) < 0.00001,
-               "the disclosure tip stays fixed while the menu grows")
+        let tip = CGPoint(x: popupMenu.arrowX, y: popupMenu.bounds.maxY)
+        popup.displayIfNeeded()
+        let parentLayer = layer.superlayer!
+        let restingTip = layer.convert(popupMenu.convertToLayer(tip), to: parentLayer)
+        layer.transform = small
+        let openingTip = layer.convert(popupMenu.convertToLayer(tip), to: parentLayer)
+        layer.transform = CATransform3DIdentity
+        expect(hypot(openingTip.x - restingTip.x, openingTip.y - restingTip.y) < 0.00001,
+               "the bottom tail stays fixed in the window when the menu starts opening")
         expect((openingFade.fromValue as? NSNumber)?.doubleValue == 0
                && (openingFade.toValue as? NSNumber)?.doubleValue == 1,
                "the menu fades in rather than showing its first frame fully opaque")
@@ -128,6 +149,9 @@ enum SidebarCreationMenuTests {
         expect(closingScale.duration == 0.07 && closingFade.duration == 0.07
                && (closingFade.toValue as? NSNumber)?.doubleValue == 0,
                "Arc closes with a 70 ms shrink and fade")
+        let closingTip = layer.convert(popupMenu.convertToLayer(tip), to: parentLayer)
+        expect(hypot(closingTip.x - restingTip.x, closingTip.y - restingTip.y) < 0.00001,
+               "the menu shrinks back to the same bottom tail on dismissal")
         closingFade.delegate?.animationDidStop?(closingFade, finished: true)
         expect(parent.childWindows?.isEmpty != false && !popup.isVisible,
                "the animation's completion detaches and hides the old menu")
@@ -148,6 +172,7 @@ enum SidebarCreationMenuTests {
         expect(!reopenedPopup.ignoresMouseEvents && parent.childWindows?.contains(reopenedPopup) == true && openStates.last == true,
                "finishing an old dismissal cannot close a newly reopened menu")
         controller.close(animated: false)
+        expect(controller.debugGeometry == "closed", "no readout without an open menu")
         controller.toggle(from: anchor, items: items) { openStates.append($0) }
         NotificationCenter.default.post(name: NSWindow.willMoveNotification, object: parent)
         expect(parent.childWindows?.isEmpty != false && openStates.last == false, "moving the parent dismisses its menu")

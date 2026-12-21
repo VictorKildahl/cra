@@ -21,7 +21,7 @@ Everything is scripted; the only manual part is obtaining the certificate once.
 3. **Notarization credentials.** Create an app-specific password at appleid.apple.com.
    Locally you can store it once: `xcrun notarytool store-credentials cra --apple-id
    you@example.com --team-id ABCDE12345` and then set `NOTARY_KEYCHAIN_PROFILE=cra`.
-4. **GitHub secrets** on `VictorKildahl/cra` (Settings → Secrets and variables → Actions):
+4. **GitHub secrets** on `crabrowser/cra` (Settings → Secrets and variables → Actions):
 
    | Secret | Value |
    |---|---|
@@ -44,7 +44,7 @@ Gatekeeper only checks files carrying the quarantine flag, which browsers set an
 does not. So the friction-free path for an ad-hoc build is `scripts/install.sh`, run as
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/VictorKildahl/cra/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/crabrowser/cra/main/scripts/install.sh | bash
 ```
 
 It downloads `releases/latest/download/Cra.zip`, replaces the app in `/Applications`
@@ -104,7 +104,10 @@ password can be revoked and an Apple ID locked, which stopped 0.1.47's rerun wit
 
 ### Discord
 
-The Cra bot announces every release in the Discord server's #announcements by itself:
+The Cra bot announces every release in the Discord server's #announcements (📢・news) by itself,
+and posts the same words in the platform's channel right after: a Mac release in 💻・macos, an iPhone
+one in 📱・ios. #announcements alone decides what is already announced (the platform channels are chat,
+where the post soon scrolls away), so a release reaches its platform channel only together with it:
 `.github/workflows/discord-release.yml` runs `scripts/discord-release.py` when a release is
 published (release.yml's own publish job dispatches it). The post takes the GitHub notes' `## `
 title, the paragraph under it and the first three **Highlights**, and links the release notes
@@ -383,10 +386,13 @@ are the controls. Details and Arc's original are in `docs/arc-reverse-engineerin
   `CRA_UPDATE_FEED=http://127.0.0.1:8889/appcast.xml` (and `CRA_UPDATE_IDLE_SECONDS=0` for
   the automatic restart) against a local appcast made with `CRA_UPDATE_URL=… scripts/appcast.sh`.
 - Copies from before the updater (0.1.0, 0.1.1) update once by hand: rerun the install line.
-- **Deltas (opt-in, off).** With `CRA_DELTA_PREV_APPS` (earlier `Cra.app` copies, one path a line) `appcast.sh`
-  writes a signed Sparkle binary delta from each to this build beside the zip and lists them in the item's
-  `<sparkle:deltas>`. No release sets it yet: the `.delta` files would have to be uploaded with the release too
-  (`appcast-feeds.py` copies items as they are, deltas included). `scripts/test-appcast-deltas.sh` covers both feeds.
+- **Deltas.** For each CPU, `release.sh` downloads the previous New and pinned Stable ZIPs once per
+  distinct version and checks their Sparkle signatures before extracting them. `appcast.sh` applies
+  each patch locally and signs only successful patches smaller than the full ZIP. The full ZIP
+  stays available for other builds and failed patches. Publish the `Cra*.delta` files alongside
+  the ZIPs and feeds (the workflow uploads `dist/*` and includes patches in `SHA256SUMS.txt`).
+  Set `CRA_DELTAS=0` to skip automatic downloads or supply `CRA_DELTA_PREV_APPS` with local app
+  paths, one per line. Test with `scripts/test-appcast-deltas.sh`.
 - **Fetching Sparkle** takes a kernel lock (`lockf` on `vendor/.sparkle.lock`), so the test suites `scripts/test.sh`
   runs side by side don't replace the folder under each other, and a killed fetch leaves no lock behind
   (`scripts/test-fetch-sparkle.sh`).
@@ -469,10 +475,10 @@ to the cask itself is a pull request to Homebrew/homebrew-cask, which a maintain
 Someone who installed from the DMG first gets "there is already an App at
 '/Applications/Cra.app'"; `--adopt` takes that copy over when it's the same version.
 
-**Cra's own tap.** Before the cask was merged, Cra came from
-[VictorKildahl/homebrew-tap](https://github.com/VictorKildahl/homebrew-tap)
-(`brew install --cask victorkildahl/tap/cra`), and that still works. Its `bump-cra.yml` runs
+**Cra's own tap.** Before the cask was merged, Cra came from its own tap, now
+[crabrowser/homebrew-tap](https://github.com/crabrowser/homebrew-tap) (`brew install --cask crabrowser/tap/cra`;
+the older `victorkildahl/tap/cra` still works, GitHub redirects it). Its `bump-cra.yml` runs
 every hour and, when `releases/latest` has a newer tag, rewrites the version and both checksums
-from that release's `SHA256SUMS.txt`; `gh workflow run bump-cra.yml -R VictorKildahl/homebrew-tap`
+from that release's `SHA256SUMS.txt`; `gh workflow run bump-cra.yml -R crabrowser/homebrew-tap`
 runs it at once. Check a tap edit with `brew style` and
-`brew audit --cask --strict --online victorkildahl/tap/cra`.
+`brew audit --cask --strict --online crabrowser/tap/cra`.

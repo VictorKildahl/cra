@@ -173,6 +173,50 @@ struct ToolbarAutoHideTests {
 
     // MARK: Coming out and going
 
+    /// A window can move under a still pointer, or Chromium can take the move. The slow look must
+    /// still find the strip, then use the normal beat for the wait and for letting the bar go.
+    @Test func idlePollingIsOnlyABackstop() throws {
+        var tracker = ToolbarAutoHideTracker()
+        let idle = try #require(tracker.pollInterval(receivesPointer: true))
+        #expect(idle == 0.25)
+        #expect(tracker.pollInterval(receivesPointer: false) == nil)
+        let point = CGPoint(x: card.midX, y: container.maxY + ToolbarAutoHide.revealOutside)
+        let strip = ToolbarAutoHide.classify(point, card: card, container: container, barHeight: bar, shown: false)
+        tracker.sample(strip, at: idle)
+        let fast = try #require(tracker.pollInterval(receivesPointer: true))
+        #expect(fast == 0.05)
+        tracker.sample(strip, at: idle + ToolbarAutoHide.revealDwell)
+        #expect(tracker.shown)
+        tracker.sample(.away, held: true, at: 1)
+        #expect(tracker.pollInterval(receivesPointer: true) == fast)
+        // Another window took the keys. Finish dismissing, then stop waking this one.
+        tracker.sample(.away, at: 2)
+        #expect(tracker.pollInterval(receivesPointer: false) == fast)
+        tracker.sample(.away, at: 2 + ToolbarAutoHide.hideDelay)
+        #expect(!tracker.shown)
+        #expect(tracker.pollInterval(receivesPointer: false) == nil)
+        #expect(tracker.pollInterval(receivesPointer: true) == idle)
+    }
+
+    @Test func aCancelledWaitOrDismissalReturnsToSlowPolling() throws {
+        var tracker = ToolbarAutoHideTracker()
+        let idle = try #require(tracker.pollInterval(receivesPointer: true))
+        tracker.sample(.strip, at: 0)
+        tracker.sample(.away, at: 0.01)
+        #expect(tracker.pollInterval(receivesPointer: true) == idle)
+        tracker.focus(true, at: 1)
+        #expect(tracker.pollInterval(receivesPointer: false) == nil)
+        tracker.focus(false, at: 2)
+        #expect(tracker.pollInterval(receivesPointer: true) == 0.05)
+        tracker.reset()
+        #expect(tracker.pollInterval(receivesPointer: true) == idle)
+        tracker.bringOut()
+        #expect(tracker.pollInterval(receivesPointer: true) == 0.05)
+        tracker.hideDelay = 0
+        tracker.sample(.away, at: 3)
+        #expect(tracker.pollInterval(receivesPointer: true) == idle)
+    }
+
     @Test func comesOutOnceThePointerHasRestedInTheStrip() {
         var tracker = ToolbarAutoHideTracker()
         let look = tracker.sample(.strip, at: 10)
@@ -398,7 +442,7 @@ struct ToolbarAutoHideTests {
 /// Settings ▸ Links ▸ "Hide the Little Window toolbar until you need it" (GitHub #435): the Little
 /// Window's page takes the toolbar's room, and the toolbar comes out the way the browser window's does.
 struct LittleWindowToolbarAutoHideTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/435"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/435"))
     func offByDefaultAndKeptInSettingsJSON() throws {
         #expect(!AppSettings().autoHideLittleWindowToolbar)
         let old = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"autoHideToolbar": true}"#.utf8))
@@ -412,7 +456,7 @@ struct LittleWindowToolbarAutoHideTests {
         #expect(!saved.autoHideToolbar)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/435"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/435"))
     func floatsOnlyOverAPageInTheWindowsOwnView() {
         func floats(enabled: Bool = true, card: Bool = false, peek: Bool = false, pageFullscreen: Bool = false,
                     devToolsOpen: Bool = false, pageInOwnWindow: Bool = false) -> Bool {
@@ -435,7 +479,7 @@ struct LittleWindowToolbarAutoHideTests {
     /// window: the bar neither floats over it nor sits above it, whatever the switch says. With the
     /// Chromium engine the page is a view under the bar, so the bar stayed on top of the video
     /// (X post, 18 Nov 2026, #540).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/540"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/540"))
     func aPageInFullScreenHasNoBar() {
         #expect(ToolbarAutoHide.littleWindowHasBar(barless: false, pageFullscreen: false))
         #expect(!ToolbarAutoHide.littleWindowHasBar(barless: false, pageFullscreen: true))
@@ -446,7 +490,7 @@ struct LittleWindowToolbarAutoHideTests {
 
     /// The Little Window's page sits 1 pt inside the window on every side once the bar floats (46 pt bar):
     /// that rim and the page's first 6 pt bring the bar out; the bar and 16 pt under it keep it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/435"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/435"))
     func theStripIsTheWindowsTopEdge() {
         let container = CGRect(x: 0, y: 0, width: 700, height: 600)
         let page = container.insetBy(dx: 1, dy: 1)
@@ -467,7 +511,7 @@ struct LittleWindowToolbarAutoHideTests {
 /// Settings ▸ Links ▸ "Hide the Peek toolbar until you need it" (GitHub #493): #435's floating bar on a
 /// Peek's card, under a switch of its own.
 struct PeekToolbarAutoHideTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/493"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/493"))
     func offByDefaultAndKeptInSettingsJSON() throws {
         #expect(!AppSettings().autoHidePeekToolbar)
         // A settings.json from before the switch, with the Little Window's on: the Peek keeps its bar.
@@ -484,7 +528,7 @@ struct PeekToolbarAutoHideTests {
         #expect(UsageStats.reportedSettings.contains("autoHidePeekToolbar"))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/493"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/493"))
     func floatsOverAPeeksPageUnderItsOwnSwitch() {
         func floats(enabled: Bool = true, hasBar: Bool = true, pageFullscreen: Bool = false, devToolsOpen: Bool = false,
                     pageInOwnWindow: Bool = false) -> Bool {
@@ -505,7 +549,7 @@ struct PeekToolbarAutoHideTests {
 
     /// A Peek's page fills its card edge to edge once the bar floats (32 pt bar): the card's first 6 pt and
     /// 4 pt above it bring the bar out; the bar and 16 pt under it keep it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/493"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/493"))
     func theStripIsTheCardsTopEdge() {
         let card = CGRect(x: 0, y: 0, width: 900, height: 700)
         func classify(_ y: CGFloat, shown: Bool) -> ToolbarAutoHide.Pointer {
@@ -552,5 +596,32 @@ struct ToolbarKeyboardTests {
         #expect(!presses("\r", command: true))
         #expect(!presses(" ", option: true))
         #expect(!presses(" ", control: true))
+    }
+}
+
+/// A tab's page moving to another site in the same tab changes the window's bar when one site is in Developer Mode and
+/// the other isn't: the developer bar shows or goes at once, not at the next tab switch (GitHub #2142).
+@Suite struct WindowBarOnNavigationTests {
+    static func settings(toolbar: Bool, autoHide: Bool = false) -> AppSettings {
+        var s = AppSettings()
+        s.showToolbar = toolbar
+        s.autoHideToolbar = autoHide
+        s.toggleDeveloperMode(url: "https://github.com/")
+        return s
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2142"), arguments: [
+        // toolbar hidden (Arc's default): the developer bar comes and goes with the site
+        (false, false, "https://example.com/", "https://github.com/cra", true),
+        (false, false, "https://github.com/cra", "https://example.com/", true),
+        (false, false, "https://github.com/a", "https://github.com/b", false),
+        (false, false, "https://example.com/", "https://example.org/", false),
+        // toolbar shown: the bar is there either way, so the window's layout stays
+        (true, false, "https://example.com/", "https://github.com/cra", false),
+        // a floating toolbar stops floating on a Developer Mode site
+        (true, true, "https://example.com/", "https://github.com/cra", true),
+    ])
+    func developerModeSiteChangesTheBar(toolbar: Bool, autoHide: Bool, from: String, to: String, changes: Bool) {
+        #expect(Self.settings(toolbar: toolbar, autoHide: autoHide).changesWindowBar(from: from, to: to) == changes)
     }
 }

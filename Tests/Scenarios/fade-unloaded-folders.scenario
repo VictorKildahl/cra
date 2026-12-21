@@ -1,0 +1,55 @@
+# promise: #2233
+# Settings ▸ Tabs & Links ▸ "Fade tabs that aren’t loaded" (Cra's own, not in Arc, off by default) fades a folder too when
+# every tab in it is unloaded, on its section's tick (Victor, 21 Dec 2026, #2233). The pinned folder Project holds Fixture
+# overview, which loads, and Fixture mock, which never does. With one live page it is drawn whole; once that page is put to
+# sleep it fades, open or closed; the switch off draws it whole again; opening a tab in it makes it whole while the page loads.
+# The decision is UnloadedTabFade.folderOpacity (CraCore, UnloadedTabFadeTests); this is the wiring: the windows' live
+# pages, the folder row, the switch.
+budget rss=1200 stalls50=40
+port 47235
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "fadeUnloadedPinnedTabs": true}
+seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001"]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000007"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Project","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47235/page.html?n=overview","savedTitle":"Fixture overview","timeLastActiveAt":"2026-11-06T09:00:00Z","savedURL":"http://127.0.0.1:47235/page.html?n=overview"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47235/page.html?n=mock","savedTitle":"Fixture mock","timeLastActiveAt":"2026-11-06T08:30:00Z","savedURL":"http://127.0.0.1:47235/page.html?n=mock"}}}},{"id":"E0000000-0000-0000-0000-000000000007","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47235/page.html?n=loose","savedTitle":"Fixture loose","timeLastActiveAt":"2026-11-06T08:00:00Z"}}}}]}
+wait 3
+
+# Fixture overview loads in the folder, then Fixture loose is opened: Project holds one live page, so it is drawn whole.
+cra://debug?selectTab=n=overview
+expect-log n=overview HTTP
+wait 1
+cra://debug?selectTab=n=loose
+expect-log n=loose HTTP
+wait 1
+cra://debug?fadedFolders=awake
+expect-log faded folders awake: Project 0$
+
+# Fixture overview put to sleep (one tab-sleeping pass with a one-second threshold): no tab in Project is loaded, so it fades,
+# as its tabs do.
+wait 2
+cra://debug?sleepTabs=1
+expect-log tab sleep (unloads|discards)
+wait 2
+cra://debug?fadedFolders=slept
+expect-log faded folders slept: Project 1$
+cra://debug?fadedRows=slept
+expect-log faded rows slept: \S+n=loose 0 \| \S+n=mock 1 \| \S+n=overview 1$
+
+# The switch off: drawn whole, as in Arc; on again: faded again; closed, still faded.
+cra://debug?fadeUnloadedPinnedTabs=off
+wait 1
+cra://debug?fadedFolders=off
+expect-log faded folders off: Project 0$
+cra://debug?fadeUnloadedPinnedTabs=on
+wait 1
+cra://debug?fadedFolders=on
+expect-log faded folders on: Project 1$
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000001
+wait 1
+cra://debug?fadedFolders=closed
+expect-log faded folders closed: Project 1$
+
+# A tab in it opened: whole at once, while its page loads.
+cra://debug?selectTab=n=mock
+wait 2
+cra://debug?fadedFolders=opened
+expect-log faded folders opened: Project 0$

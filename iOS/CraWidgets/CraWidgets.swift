@@ -1,7 +1,12 @@
 import AppIntents
-import CraCore
 import SwiftUI
 import WidgetKit
+
+// No `import CraCore` here (#2063). Linking CraCore made this extension's binary 20 MB, nearly all of it CraCore's
+// code and metadata, for one enum, and on an iPhone (build 4258) every Cra widget then stayed a grey placeholder: a
+// widget extension has a small memory budget, and iOS shows the placeholder when the real view can't be drawn. The
+// target compiles CraCore's Mobile/MobileWidgetLook.swift itself (Foundation only, its tests stay in CraCore).
+// scripts/lint.py widget-without-cracore keeps it that way.
 
 /// Cra's widgets, after Arc Search's: a small one that opens the app ready to search, a medium
 /// one with a search field and Voice and Spaces buttons, and one for the Lock Screen. They show

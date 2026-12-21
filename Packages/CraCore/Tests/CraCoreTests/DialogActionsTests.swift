@@ -62,7 +62,7 @@ struct DialogActionsTests {
 
     /// The install sheet's Add Extension is off for its first half second (#998); Cancel never is, and a name typed
     /// doesn't turn a held default back on.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/998"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/998"))
     func aHeldDefaultIsOffAndNothingElseIs() {
         let install = DialogActions([DialogAction("Add Extension"), .cancel])
         #expect(!install.isEnabled(at: 0, input: nil, requiresInput: false, held: true))

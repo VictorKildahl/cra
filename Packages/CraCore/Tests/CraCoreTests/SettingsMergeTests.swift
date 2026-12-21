@@ -5,7 +5,7 @@ import Testing
 /// Settings from another Mac merged field by field with this Mac's changes since the bundle both had (X, Chris Coyier,
 /// 25 Nov 2026: "Archive tabs after" set on one Mac came back as 12 hours from the other).
 struct SettingsMergeTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1723")) func olderBundleCannotResetFieldsItNeverWrote() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1723")) func olderBundleCannotResetFieldsItNeverWrote() throws {
         var base = AppSettings()
         base.liquidGlassSidebarControls = true
         base.sidebarGlassOpacity = 35
@@ -31,7 +31,7 @@ struct SettingsMergeTests {
         #expect(SettingsMerge.merge(base: base, local: local, remote: seven, remoteData: changed).autoArchive == .sevenDays)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1723")) func currentBundleCanResetToDefaultsAndClearOptionalValues() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1723")) func currentBundleCanResetToDefaultsAndClearOptionalValues() throws {
         var base = AppSettings()
         base.liquidGlassSidebarControls = true
         base.sidebarGlassOpacity = 35
@@ -51,10 +51,10 @@ struct SettingsMergeTests {
         var local = base
         local.setAutoArchive(.never, profileID: nil, otherProfiles: [])
         var remote = base
-        remote.warnBeforeQuitting = true
+        remote.warnBeforeQuitting = false
         let merged = SettingsMerge.merge(base: base, local: local, remote: remote)
         #expect(merged.autoArchive(profileID: nil) == .never, "this Mac's change stays")
-        #expect(merged.warnBeforeQuitting, "the other Mac's change comes")
+        #expect(!merged.warnBeforeQuitting, "the other Mac's change comes")
     }
 
     @Test func aFieldBothChangedTakesTheOtherMacsLaterWrite() {
@@ -83,7 +83,7 @@ struct SettingsMergeTests {
         var local = base
         local.setAutoArchive(.after(.sevenDays), profileID: work, otherProfiles: [work, school])
         var remote = base
-        remote.warnBeforeQuitting = true
+        remote.warnBeforeQuitting = false
         var merged = SettingsMerge.merge(base: base, local: local, remote: remote)
         #expect(merged.autoArchive(profileID: work) == .after(.sevenDays))
         remote.setAutoArchive(.never, profileID: school, otherProfiles: [work, school])
@@ -95,7 +95,7 @@ struct SettingsMergeTests {
         let base = AppSettings()
         var remote = base
         remote.autoArchive = .ninetyDays
-        remote.warnBeforeQuitting = true
+        remote.warnBeforeQuitting = false
         #expect(SettingsMerge.merge(base: base, local: base, remote: remote) == remote)
     }
 }

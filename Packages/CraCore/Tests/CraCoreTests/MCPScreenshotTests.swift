@@ -7,7 +7,7 @@ struct MCPScreenshotTests {
     /// A clip makes Chromium resize the page's view to the clip at its scale and emulate that scale until the capture
     /// returns; one that never returned left the page drawn at a third of its size in the top-left corner. The request
     /// carries no clip and no beyond-the-viewport capture, the two that make Chromium change the page.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1180"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1180"))
     func theRequestLeavesThePageAlone() {
         let params = MCPScreenshot.request
         #expect(params["clip"] == nil)
@@ -17,7 +17,7 @@ struct MCPScreenshotTests {
 
     /// One image pixel is one CSS pixel up to 1280 on the long side, as before; the reporter's 1874 × 1132 viewport
     /// comes back 1280 × 773 and taps scale back by 1874 / 1280.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1180"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1180"))
     func theImageKeepsThePixelBudget() {
         #expect(MCPScreenshot.scale(width: 1874, height: 1132) == 1280.0 / 1874)
         #expect(MCPScreenshot.size(width: 1874, height: 1132) == CGSize(width: 1280, height: 773))
@@ -79,7 +79,7 @@ struct MCPScreenshotTests {
     /// Page.getFrameTree that reading devicePixelRatio needs, so a plain page_screenshot there failed once
     /// #1158 read the ratio for every capture. Only clipped captures use it; the viewport plan comes out
     /// the same whatever the ratio, so the viewport capture never asks.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1158"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1158"))
     func theViewportCaptureNeverAsksForTheDevicePixelRatio() throws {
         #expect(!MCPScreenshot.Options().needsDevicePixelRatio)
         #expect(!MCPScreenshot.Options(target: .viewport, format: .png).needsDevicePixelRatio)
@@ -783,5 +783,48 @@ struct MCPScreenshotTests {
         #expect(!MCPScreenshot.canPassThroughEncodedImage(hasCrop: true, actualSize: size, targetSize: size, format: .jpeg, base64ByteCount: 100_000))
         #expect(!MCPScreenshot.canPassThroughEncodedImage(hasCrop: false, actualSize: larger, targetSize: size, format: .jpeg, base64ByteCount: 100_000))
         #expect(!MCPScreenshot.canPassThroughEncodedImage(hasCrop: false, actualSize: zero, targetSize: zero, format: .jpeg, base64ByteCount: 100))
+    }
+
+    @Test func saveToFileValidationParsingAndExportMetadata() throws {
+        // Validation rejects non-boolean values and accepts booleans.
+        #expect(MCPScreenshot.problem(arguments: ["saveToFile": "true"]) == "saveToFile must be true or false.")
+        #expect(MCPScreenshot.problem(arguments: ["saveToFile": 1]) == "saveToFile must be true or false.")
+        #expect(MCPScreenshot.problem(arguments: ["saveToFile": true]) == nil)
+        #expect(MCPScreenshot.problem(arguments: ["saveToFile": true, "nativeResolution": true, "format": "png"]) == nil)
+
+        // Parsing preserves saveToFile and marks it as extended (120s timeout).
+        let retinaFile = try #require(MCPScreenshot.parse(["nativeResolution": true, "saveToFile": true]))
+        #expect(retinaFile.saveToFile && retinaFile.nativeResolution && retinaFile.format == .png && retinaFile.isExtended)
+        let defaultFile = try #require(MCPScreenshot.parse(["saveToFile": true]))
+        #expect(defaultFile.saveToFile && !defaultFile.nativeResolution && defaultFile.format == .jpeg && defaultFile.isExtended)
+
+        // saveToFile bypasses the 750 KB inline base64 cap, while inline nativeResolution hints saveToFile=true.
+        #expect(MCPScreenshot.validatePayload(base64ByteCount: 4_000_000, options: retinaFile) == nil)
+        let inlineNative = MCPScreenshot.Options(target: .viewport, format: .png, nativeResolution: true, saveToFile: false)
+        let inlineErr = try #require(MCPScreenshot.validatePayload(base64ByteCount: MCPScreenshot.inlineBase64Limit, options: inlineNative))
+        #expect(inlineErr.contains("saveToFile=true"))
+
+        // Export byte limit checks empty, valid, max, and over-max payloads.
+        #expect(MCPScreenshot.validateExportBytes(0) != nil)
+        #expect(MCPScreenshot.validateExportBytes(1_200_000) == nil)
+        #expect(MCPScreenshot.validateExportBytes(MCPScreenshot.exportMaxBytes) == nil)
+        #expect(MCPScreenshot.validateExportBytes(MCPScreenshot.exportMaxBytes + 1) != nil)
+
+        // Filename and metadata formatting.
+        #expect(MCPScreenshot.exportFilename(format: .png, id: "abc") == "abc.png")
+        #expect(MCPScreenshot.exportFilename(format: .jpeg, id: "abc") == "abc.jpg")
+        let plan = try MCPScreenshot.plan(rect: CGRect(x: 0, y: 0, width: 1280, height: 800), dpr: 2, options: retinaFile).get()
+        let info = MCPScreenshot.fileExportInfo(
+            plan: plan,
+            options: retinaFile,
+            actualSize: MCPScreenshot.ImageSize(width: 2560, height: 1600),
+            path: "/tmp/mcp-exports/abc.png",
+            bytes: 1_234_567
+        )
+        #expect(info["path"] as? String == "/tmp/mcp-exports/abc.png")
+        #expect(info["bytes"] as? Int == 1_234_567)
+        #expect(info["format"] as? String == "png")
+        #expect(info["width"] as? Int == 2560 && info["height"] as? Int == 1600)
+        #expect((info["coordinates"] as? String)?.contains("0.5") == true)
     }
 }

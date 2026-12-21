@@ -10,7 +10,7 @@ struct PeekExpandTests {
         return PeekExpand.target(commandClick: command, hasSourceTab: source, settings: s)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/380"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/380"))
     func commandClickLoadsInTheSourceTabOnlyWhenTurnedOn() {
         #expect(Self.target(command: true, on: true) == .sourceTab)
         #expect(Self.target(command: true, on: false) == .newTab, "off: Arc's Expand")
@@ -19,7 +19,7 @@ struct PeekExpandTests {
     }
 
     /// Off unless turned on, for new settings and ones saved before it existed; kept once on.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/380"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/380"))
     func offByDefault() throws {
         #expect(!AppSettings().peekExpandInSourceTab)
         let decoder = ModelFixtureTests.decoder
@@ -28,5 +28,18 @@ struct PeekExpandTests {
         on.peekExpandInSourceTab = true
         let saved = try ModelFixtureTests.encoder.encode(on)
         #expect(try decoder.decode(AppSettings.self, from: saved).peekExpandInSourceTab)
+    }
+
+    /// GitHub #2201: Expand's tab went to the top of Today. It tries the slots a page's tab in front does: right below the
+    /// tab the Peek came from first, whatever "Open background tabs below the current tab" says, then that tab's group.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2201"))
+    func expandsTabGoesBelowTheTabThePeekCameFrom() {
+        let front = LinkTabPlacement.popupSlots(background: false, backgroundTabsBelowCurrent: true, standalone: false)
+        #expect(LinkTabPlacement.peekExpandSlots(standalone: false, pinnedFolderLinks: false) == front)
+        #expect(LinkTabPlacement.peekExpandSlots(standalone: false, pinnedFolderLinks: false).first == .belowSource(afterEarlierLinks: true))
+        #expect(LinkTabPlacement.peekExpandSlots(standalone: false, pinnedFolderLinks: true).first == .pinnedFolder,
+                "a pinned folder keeps its links first")
+        #expect(LinkTabPlacement.peekExpandSlots(standalone: true, pinnedFolderLinks: true) == [.belowSource(afterEarlierLinks: true)],
+                "an Incognito or Blank Window has no group or pinned folder")
     }
 }

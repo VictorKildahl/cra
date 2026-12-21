@@ -117,7 +117,7 @@ extension LittleWindowController {
             return
         }
         if !devToolsDocked {
-            guard dev.parent === window else { return }
+            guard dev.hangs(on: window) else { return }
             window.removeChildWindow(dev)
             dev.contentView?.isHidden = false
             dev.alphaValue = 1
@@ -128,7 +128,7 @@ extension LittleWindowController {
             dev.makeKeyAndOrderFront(nil)
             return
         }
-        if dev.parent !== window {
+        if !dev.hangs(on: window) {
             DevToolsWindowChrome.dock(dev)
             // As the page's window: out of sight while a Peek opens or waits on its tab.
             if openingPeek || isParked || isCard { dev.contentView?.isHidden = true }
@@ -138,12 +138,12 @@ extension LittleWindowController {
             dev.orderFront(nil)
             // Child windows ignore orderWindow:relativeTo:; re-adding a child puts it above its
             // siblings. The page's window goes over DevTools, the command bar over both.
-            if let host = browser?.hostWindow, host.parent === window {
+            if let host = browser?.hostWindow, host.hangs(on: window) {
                 window.removeChildWindow(host)
                 window.addChildWindow(host, ordered: .above)
                 host.orderFront(nil)
             }
-            if commandPanel.parent === window { window.removeChildWindow(commandPanel); window.addChildWindow(commandPanel, ordered: .above) }
+            if commandPanel.hangs(on: window) { window.removeChildWindow(commandPanel); window.addChildWindow(commandPanel, ordered: .above) }
             installDevToolsClickMonitor()
         }
         layoutPageWindows()
@@ -153,7 +153,7 @@ extension LittleWindowController {
     /// The page leaves for a tab, or another takes its place: its DevTools close, as a tab's do
     /// when its page moves to another window (BrowserManager.release).
     func endDevTools(of b: CraBrowser) {
-        if let dev = devToolsView?.window, dev.parent === window {
+        if let dev = devToolsView?.window, dev.hangs(on: window) {
             window?.removeChildWindow(dev)
             dev.orderOut(nil)
         }
@@ -183,7 +183,7 @@ extension LittleWindowController {
             guard let self, let window = self.window, let target = event.window,
                   self.pageWindows.contains(where: { $0 === target }),
                   !target.isKeyWindow, target.canBecomeKey, NSApp.isActive,
-                  let key = NSApp.keyWindow, key === window || key.parent === window else { return event }
+                  let key = NSApp.keyWindow, key === window.drawnIn || key.hangs(on: window) else { return event }
             target.makeKey()
             return event
         }
@@ -218,6 +218,9 @@ extension LittleWindowController {
             }
             if !event.isARepeat { watchEscape(pressedAt: event.timestamp) }
         }
+        // An extension's shortcut comes before the Peek's page, as before a tab's (#744): ⌘ keys reach Cra only here, so
+        // one set for "Activate the extension" went to the page and its popup never opened where a tab's opens (#2130).
+        if isPeek, app.runExtensionCommandBeforePage(event) { return true }
         return app.handleReservedKey(event)
     }
 
@@ -236,6 +239,13 @@ extension LittleWindowController {
             escapes.pageLeft()
             // A second Esc may have closed it before the page handed this one back.
             if !closingPeek { attemptPeekClose(.escape(prefersConfirmation: false)) }
+            return true
+        }
+        // A Cra shortcut the page left alone runs here, as it does from the browser window: the menu bar took ⌘S
+        // without running Hide Sidebar while a Peek had the page and Cra no key window, so a Use Both or Prefer
+        // Websites ⌘S did nothing in a Peek (#2135). Keys that are only menu items (⌘C, ⌘V) still go to the menu.
+        if event.type == .keyDown, let action = app.bindings.action(for: event) {
+            app.perform(action.id)
             return true
         }
         return app.handleUnhandledKey(event)

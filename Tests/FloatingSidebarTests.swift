@@ -40,6 +40,7 @@ enum FloatingSidebarTests {
         ReduceTransparency.shared.force(false)
         groundFollowsTheWindow()
         groundKeepsItsBlurWhileTheGroupResolves()
+        groundCapturesThePageUnderTheSidebar()
         groundIsOpaqueUnderItsCapture()
         groundBaseLeavesOnceOut()
         opaqueCoverSurvivesPaletteChanges()
@@ -56,6 +57,9 @@ enum FloatingSidebarTests {
         // CRA_FLAGS=sidebar=window (scripts/test-floating-sidebar.sh's second run): the sidebar drawn in the browser window.
         if FloatingSidebarController.inWindow {
             drawnInTheWindow()
+            lightsStandInOnTheRight()
+            lightsSlideWithTheSidebar(.left)
+            lightsSlideWithTheSidebar(.right)
             print("Floating sidebar in the window: \(checks) checks passed")
             return
         }
@@ -200,10 +204,13 @@ enum FloatingSidebarTests {
         aSheetSendsTheSidebarAway(window: window, sidebar: sidebar)
         anExposedEdgeRevealsWithoutFocus(sidebar: sidebar)
         theDocksBarDoesNotCoverTheEdge(window: window, sidebar: sidebar)
+        anEdgeTriggerDoesNotCoverTheEdgeInFullScreen(window: window, sidebar: sidebar)
+        theLogSaysWhyTheEdgeBringsNothingOut(window: window, sidebar: sidebar)
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
         expect(sidebar.isPolling, "becoming active starts the pointer timer")
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
         expect(!sidebar.isPolling, "leaving the app stops it")
+        aWindowMovesUnderAStillPointer(window: window, sidebar: sidebar)
         theWaitEndsOnTime(window: window, sidebar: sidebar)
 
         // With the sidebar anchored there is nothing to float: no timer, so an idle Cra in front
@@ -215,9 +222,11 @@ enum FloatingSidebarTests {
         hidden = true
         sidebar.sidebarVisibilityChanged()
         expect(sidebar.isPolling, "hiding the sidebar starts the pointer timer")
+        sidebar.pointerSample(at: CGPoint(x: sidebar.shell.bounds.minX + 2, y: sidebar.shell.bounds.midY))
+        expect(sidebar.debugDwellEnd != nil, "the strip is waiting for the pointer")
         hidden = false
         sidebar.sidebarVisibilityChanged()
-        expect(!sidebar.isPolling, "showing it again stops it")
+        expect(!sidebar.isPolling && sidebar.debugDwellEnd == nil && !sidebar.staged, "anchoring cancels the edge wait")
         inFrontEventsBringTheMoves(window: window, sidebar: sidebar, hide: { hidden = $0 })
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
         window.close()
@@ -546,6 +555,37 @@ enum FloatingSidebarTests {
         front.close()
     }
 
+    @MainActor
+    private static func aWindowMovesUnderAStillPointer(window: NSWindow, sidebar: FloatingSidebarController) {
+        let origin = window.frame.origin
+        let edge = CGPoint(x: 2, y: sidebar.shell.bounds.midY)
+        let wasVisible = window.isVisible
+        if !wasVisible { window.orderBack(nil) }
+        sidebar.debugRestingPointer = window.convertPoint(toScreen: sidebar.shell.convert(edge, to: nil))
+        sidebar.pointerOverWindow = { _ in true }
+        sidebar.now = { 1000 }
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+        expect(sidebar.staged && sidebar.debugDwellEnd != nil, "activation finds a pointer already at the edge")
+
+        window.setFrameOrigin(CGPoint(x: origin.x - 500, y: origin.y))
+        sidebar.reposition()
+        expect(!sidebar.staged && sidebar.debugDwellEnd == nil, "moving the strip away cancels the wait")
+        expect(sidebar.isMonitoringPointer && (sidebar.pollInterval ?? 0) >= 0.5, "at rest the backstop looks at most twice a second")
+        window.setFrameOrigin(origin)
+        sidebar.reposition()
+        expect(sidebar.staged && sidebar.pollInterval == FloatingSidebarController.edgePoll, "moving the strip back starts the usual wait")
+        NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
+        expect(sidebar.isPolling, "a background wait can still finish")
+        sidebar.capturing = { true }
+        sidebar.lookAtPointer()
+        expect(!sidebar.isPolling && sidebar.debugDwellEnd == nil && !sidebar.staged, "interrupting the wait leaves no background timer")
+        sidebar.capturing = { false }
+        sidebar.pointerOverWindow = nil
+        sidebar.debugRestingPointer = nil
+        sidebar.now = { ProcessInfo.processInfo.systemUptime }
+        if !wasVisible { window.orderOut(nil) }
+    }
+
     // promise: #1068
     /// In front with the sidebar hidden, mouse events bring the pointer's moves and the timer is a slow backstop: it
     /// looked 30 times a second, most of an idle Cra's wake-ups. At the edge it looks at its full beat.
@@ -633,6 +673,90 @@ enum FloatingSidebarTests {
         sidebar.debugRestingPointer = nil
         sidebar.pointerOverWindow = nil
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
+    }
+
+    // promise: #2001
+    /// In one reporter's full screen the edge never brought the hidden sidebar out, and their diagnostics said nothing
+    /// about it. A push that brings nothing out now says why once: a window over the strip, a pointer that waits to move.
+    @MainActor
+    private static func theLogSaysWhyTheEdgeBringsNothingOut(window: NSWindow, sidebar: FloatingSidebarController) {
+        let bounds = sidebar.shell.bounds
+        var clock: TimeInterval = 7000
+        sidebar.now = { clock }
+        sidebar.keyWindow = { window }
+        sidebar.shell.sidebarSide = .left
+        sidebar.hide(animated: false)
+        let edge = CGPoint(x: bounds.minX + 2, y: bounds.midY), middle = CGPoint(x: bounds.midX, y: bounds.midY)
+        var covered = true
+        func sample(_ p: CGPoint) {
+            clock += 0.3
+            sidebar.pointerSample(at: p, isOverWindow: !covered, coveredBy: "Some App (layer 3)")
+        }
+        sample(middle)
+        sample(edge)
+        expect(!sidebar.isShown && !sidebar.staged, "a covered edge brings nothing out (#82)")
+        expect(sidebar.lastEdgeNote == "covered by Some App (layer 3)", "the log names what covers the edge")
+        sample(middle)
+        covered = false
+        sidebar.waitForPointerToMove(from: edge)
+        sample(edge)
+        expect(!sidebar.isShown, "a pointer resting where the sidebar went brings nothing out (#635)")
+        expect(sidebar.lastEdgeNote == "waits for the pointer to move", "the log says the edge waits for the pointer to move")
+        sample(CGPoint(x: edge.x, y: edge.y + 3))
+        sample(CGPoint(x: edge.x, y: edge.y + 3))
+        expect(sidebar.isShown, "moved, it comes out")
+        sidebar.hide(animated: false)
+        sidebar.now = { ProcessInfo.processInfo.systemUptime }
+    }
+
+    // promise: #2001
+    /// The reporter's Mac: OpenShelf keeps a 12 pt window on the floating layer along the screen's left edge. In full
+    /// screen it lay over the strip, so the edge never brought the sidebar out there, while Arc's came out under it. In
+    /// a window the strip is away from the screen's edge, and another app's window over it still covers it (#82).
+    @MainActor
+    private static func anEdgeTriggerDoesNotCoverTheEdgeInFullScreen(window: NSWindow, sidebar: FloatingSidebarController) {
+        let bounds = sidebar.shell.bounds
+        var clock: TimeInterval = 8000
+        var fullScreen = true
+        sidebar.now = { clock }
+        sidebar.shell.sidebarSide = .left
+        sidebar.windowFullScreen = { fullScreen }
+        let edge = window.convertPoint(toScreen: sidebar.shell.convert(CGPoint(x: bounds.minX + 2, y: bounds.midY), to: nil))
+        let shelf = 900_011, normal = 900_012
+        var stack: [Int] = []
+        sidebar.windowNumberAt = { point, below in
+            guard point == edge else { return 0 }
+            guard below != 0 else { return stack.first ?? 0 }
+            return stack.firstIndex(of: below).flatMap { $0 + 1 < stack.count ? stack[$0 + 1] : 0 } ?? 0
+        }
+        sidebar.isDockBar = { _ in false }
+        sidebar.windowLayer = { $0 == shelf ? (owner: "OpenShelf", layer: 3, dock: false) : $0 == normal ? (owner: "Finder", layer: 0, dock: false) : nil }
+        sidebar.pointerOverWindow = nil
+        sidebar.debugRestingPointer = edge
+        let wasVisible = window.isVisible
+        if !wasVisible { window.orderBack(nil) }
+        func look(_ windows: [Int]) -> Bool {
+            stack = windows
+            sidebar.lookAtPointer()
+            let waiting = sidebar.staged
+            stack = []
+            sidebar.debugRestingPointer = window.convertPoint(toScreen: sidebar.shell.convert(CGPoint(x: bounds.midX, y: bounds.midY), to: nil))
+            sidebar.lookAtPointer()
+            sidebar.debugRestingPointer = edge
+            clock += 1
+            return waiting
+        }
+        expect(look([shelf, window.windowNumber]), "in full screen another app's edge trigger leaves the edge to Cra's window")
+        expect(!look([normal, window.windowNumber]), "in full screen another app's normal window still covers it")
+        fullScreen = false
+        expect(!look([shelf, window.windowNumber]), "in a window another app's floating window over the strip still covers it (#82)")
+        sidebar.windowFullScreen = { [unowned window] in window.styleMask.contains(.fullScreen) }
+        sidebar.isDockBar = FloatingSidebarController.isDockBar
+        sidebar.windowLayer = FloatingSidebarController.windowLayer
+        sidebar.windowNumberAt = { NSWindow.windowNumber(at: $0, belowWindowWithWindowNumber: $1) }
+        sidebar.debugRestingPointer = nil
+        if !wasVisible { window.orderOut(nil) }
+        sidebar.now = { ProcessInfo.processInfo.systemUptime }
     }
 
     // promise: #1528
@@ -1111,6 +1235,92 @@ enum FloatingSidebarTests {
         window.close()
     }
 
+    /// The sidebar on the right (#464), drawn in the window: the window's own lights stand in there as they do on the
+    /// left, so each shows its icon under the pointer. They kept the panel's copies, which never see it: only the green
+    /// one, which tracks the pointer itself, did.
+    @MainActor
+    private static func lightsStandInOnTheRight() {
+        let window = LightsWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1400, height: 880),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let shell = ShellView(frame: NSRect(origin: .zero, size: window.frame.size))
+        shell.sidebarSide = .right
+        window.contentView = shell
+        let sidebar = FloatingSidebarController(shell: shell, window: window, palette: { SpacePalette() }, makeBackground: { NSView() })
+        sidebar.pressedMouseButtons = { 0 }
+        sidebar.sidebarHidden = { true }
+        var full = false
+        sidebar.windowFullScreen = { full }
+        sidebar.show()
+        drainAnimations()
+        let rest = FloatingSidebarGeometry.rest(pageMargin: shell.pageMargin, fillsWindow: shell.fillsWindow)
+        // Docked on the right the lights are already over there (trafficLightsOffset): out, they are only the margin off.
+        expect(sidebar.windowLightsStandIn && window.floatingLightsShift == CGSize(width: -rest, height: rest),
+               "on the right the window's own lights move into the sidebar's top row too")
+        sidebar.retreatForLibrary(reveal: 0.5, libraryWidth: 417)
+        let back = CGFloat(sidebar.retreatReadout)
+        // The Library swipe puts the window's own in its rail (#1323), so the card goes out by the right edge with its
+        // own copies, as it did in a panel of its own.
+        expect(back > 0 && window.floatingLightsShift == nil && sidebar.trafficLights?.isHidden == false,
+               "as the Library comes in they are its, and the card backs away with its own copies")
+        sidebar.retreatForLibrary(reveal: 0, libraryWidth: 417)
+        expect(window.floatingLightsShift == CGSize(width: -rest, height: rest) && sidebar.trafficLights?.isHidden == true,
+               "and the swipe going back gives them back to the card")
+        full = true
+        sidebar.windowFullScreenChanged()
+        expect(window.floatingLightsShift == nil, "in full screen they are the system's there too")
+        full = false
+        sidebar.windowFullScreenChanged()
+        sidebar.hide(animated: false)
+        drainAnimations()
+        expect(window.floatingLightsShift == nil, "hidden, they go back to the window's")
+        window.close()
+    }
+
+    /// Out and in, the window's lights ride the sidebar's own slide, as the panel's copies of them did. They were at their
+    /// spot over the page before the sidebar got there, and gone as soon as it started back.
+    @MainActor
+    private static func lightsSlideWithTheSidebar(_ side: SidebarSide) {
+        let window = LightsWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1400, height: 880),
+                                  styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let shell = ShellView(frame: NSRect(origin: .zero, size: window.frame.size))
+        shell.sidebarSide = side
+        shell.wantsLayer = true
+        window.contentView = shell
+        let sidebar = FloatingSidebarController(shell: shell, window: window, palette: { SpacePalette() }, makeBackground: { NSView() })
+        sidebar.pressedMouseButtons = { 0 }
+        sidebar.sidebarHidden = { true }
+        // They have layers only once the window has laid itself out.
+        var lights: [CALayer] { [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0)?.layer } }
+        func slides(like body: CALayer?) -> Bool {
+            guard lights.count == 3, let own = body?.animation(forKey: "slide") as? CABasicAnimation, let from = own.fromValue as? CGFloat else { return false }
+            return lights.allSatisfy {
+                guard let a = $0.animation(forKey: "slide") as? CABasicAnimation else { return false }
+                return a.keyPath == "position.x" && a.isAdditive && a.fromValue as? CGFloat == from && type(of: a) == type(of: own)
+                    && a.duration == own.duration && a.beginTime == own.beginTime
+            }
+        }
+        sidebar.show()
+        guard let panel = sidebar.panelWindow, let slider = shell_slider(panel) else { fatalError("missing sidebar") }
+        let rest = window.floatingLightsShift?.width ?? 0
+        expect(slides(like: slider.layer), "on the \(side.rawValue) the window's lights come out on the sidebar's own spring")
+        drainAnimations()
+        let shown = slider.frame.minX
+        sidebar.hide(animated: true)
+        let out = slider.frame.minX - shown
+        expect(abs(out) > 300 && window.floatingLightsShift.map { abs($0.width - rest - out) < 0.5 } == true && slides(like: slider.layer),
+               "on the \(side.rawValue) they leave with it, past the window's edge")
+        sidebar.show()
+        expect(window.floatingLightsShift?.width == rest && slides(like: slider.layer), "out again from halfway, they turn round with it")
+        drainAnimations()
+        sidebar.hide(animated: true)
+        drainAnimations()
+        expect(window.floatingLightsShift == nil && lights.allSatisfy { $0.animation(forKey: "slide") == nil },
+               "once it is in they are the window's again, and still")
+        window.close()
+    }
+
     private final class ButtonWindow: NSWindow {
         var pressed: NSWindow.ButtonType?
         override func performClose(_ sender: Any?) { pressed = .closeButton }
@@ -1440,6 +1650,23 @@ enum FloatingSidebarTests {
                "the floating sidebar's ground keeps its blur while the group resolves (\(String(describing: ground.substitutesWhileResolving)))")
     }
 
+    // promise: #2276
+    /// Drawn in the browser window (#1927, the default since 20 Dec 2026), the floating sidebar's calibrated ground (a
+    /// one-colour space, a dark gradient on macOS Dark) still captured what is behind its window, which from inside the
+    /// browser window is the desktop: the sidebar took the wallpaper's colour instead of the page's. There it captures
+    /// what the browser window draws under the sidebar, the page, as the command bar's material does (#2286); in a panel
+    /// of its own the browser window is behind it, so behind-window captures the page there.
+    @MainActor
+    static func groundCapturesThePageUnderTheSidebar() {
+        let ground = FloatingSidebarGround(frame: NSRect(x: 0, y: 0, width: 300, height: 800))
+        let want = FloatingSidebarController.inWindow ? "within" : "behind"
+        expect(ground.captureReadout == want,
+               "the floating sidebar's ground captures \(want) its window (\(FloatingSidebarController.inWindow ? "drawn in the browser window" : "a panel")): \(ground.captureReadout)")
+        expect(ground.captureLine == "capture=\(want) drawn=0", "the capture readout before the ground draws: \(ground.captureLine)")
+        ground.draw(SidebarBackdrop(source: .blur, dim: 0.804, liftTop: 0.137, liftBottom: 0.137))
+        expect(ground.captureLine == "capture=\(want) drawn=1", "the capture readout once the ground draws: \(ground.captureLine)")
+    }
+
     /// PR #1608: with Translucent sidebar off, a floating sidebar shown again could reach the screen before its capture
     /// drew a frame (the capture has no substitute colour, #1461), and the page's text showed through it sharp until the
     /// blur resolved. The ground keeps an opaque dark base under a live capture, which the capture draws over unchanged;
@@ -1617,6 +1844,7 @@ extension FloatingSidebarTests {
             sidebar.followSpaceGround(from: from, to: to, progress: 0.5, tracking: true, settling: false, velocity: 0)
             expect(sidebar.backdropOpacityReadout == opaque, "two uncalibrated grounds still have an opaque cover while swiping")
             palette = darkMaterial
+            let fadesBefore = sidebar.coverFadesStarted
             sidebar.followSpaceGround(from: darkMaterial, to: darkMaterial, progress: 0, tracking: false, settling: true, velocity: 0)
             expect(sidebar.backdropOpacityReadout == opaque, "the cover survives release until the tint has settled")
             let deadline = Date(timeIntervalSinceNow: 2)
@@ -1624,8 +1852,7 @@ extension FloatingSidebarTests {
                 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.025))
             }
             expect(sidebar.backdropOpacityReadout == resting, "the native dark material returns after the settle")
-            let panelLayers = sidebar.panelWindow.flatMap { FloatingSidebarTests.shell_slider($0) }?.layer?.sublayers ?? []
-            expect(panelLayers.contains { $0.animation(forKey: "spaceCoverFade") != nil },
+            expect(sidebar.coverFadesStarted > fadesBefore,
                    "the outgoing opaque backing fades instead of disappearing in one frame")
         }
         palette = flatTint
@@ -2052,6 +2279,8 @@ final class ShellView: NSView {
         guard let backdrop = NSClassFromString("CABackdropLayer") as? CALayer.Type else { return CALayer() }
         let b = backdrop.init()
         b.setValue(true, forKey: "allowsSubstituteColor")
+        b.setValue(true, forKey: "windowServerAware")
+        b.setValue("NSCGSWindowBehindWindowCaptureBackdropGroup", forKey: "groupName")
         return b
     }
     var windowActive = true
@@ -2079,6 +2308,9 @@ final class ShellView: NSView {
         addSubview(resizeHandle)
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    /// As ShellView's: how far right of their left-hand spot the window's lights sit for a sidebar docked on the right.
+    var trafficLightsOffset: CGFloat { sidebarSide == .right ? bounds.width - sidebarWidth : 0 }
 
     func frames(sidebarVisible: Bool, floating: Bool, fullscreen: Bool, width: CGFloat) -> Frames {
         let margin = FloatingSidebarGeometry.rest(pageMargin: pageMargin, fillsWindow: fillsWindow)

@@ -1,0 +1,38 @@
+# promise: #2290
+# A tab open in two windows: the window not in use shows the page's snapshot dimmed over its own backdrop, as Arc 1.178
+# does (measured live 21 Dec 2026): sharp, at 0.6, the page's fill gone so the window's colour shows through. Cra blurred
+# a small thumbnail of it hard over the page's own fill, which read as a broken window; now the snapshot is the whole
+# viewport at full size (full=1), taken from the window that has the page. Show Here moves the look to the other
+# window, and once no other window shows the page the snapshot goes. The rule is CraCore PageElsewhere.look; this is
+# the wiring.
+budget rss=1200 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "autoArchiveEnabled": false}
+pace 0.5
+wait 2
+cra://open?url=${PAGE}?n=two
+wait 3
+cra://open?url=${PAGE}?n=one
+wait 4
+cra://debug?elsewhereLook=start
+expect-log elsewhere look start: w0 -$
+
+# The second window, in use, selects the first window's tab: the first dims its snapshot, not blurred, no page fill.
+cra://action/newWindow
+wait 3
+cra://debug?selectTab=n=one&window=1
+wait 3
+cra://debug?elsewhereLook=taken
+expect-log elsewhere look taken: w0 n=one:opacity=0\.60 blur=0 fill=0\.00 bar=0\.60 snapshot=1 full=1 \| w1 -$
+
+# Show Here in the first window: the page comes back to it, and the second window dims it now.
+cra://debug?elsewhereCard=here&here=0
+wait 3
+cra://debug?elsewhereLook=here
+expect-log elsewhere look here: w0 - \| w1 n=one:opacity=0\.60 blur=0 fill=0\.00 bar=0\.60 snapshot=1 full=1$
+
+# The second window switches to another tab: nothing is elsewhere, no snapshot anywhere.
+cra://debug?selectTab=n=two&window=1
+wait 3
+cra://debug?elsewhereLook=switched
+expect-log elsewhere look switched: w0 - \| w1 -$
+reject-log fault:

@@ -6,7 +6,7 @@ import Testing
 struct ProfileNamesTests {
     let work = BrowserProfile(id: UUID(uuidString: "B0000000-0000-0000-0000-000000000001")!, name: "Work")
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/666"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/666"))
     func defaultHasANameOfItsOwn() {
         #expect(ProfileNames.name(of: nil, profiles: [work], defaultProfileName: nil) == "Default")
         #expect(ProfileNames.name(of: nil, profiles: [work], defaultProfileName: "HEXA") == "HEXA")
@@ -15,7 +15,7 @@ struct ProfileNamesTests {
         #expect(ProfileNames.name(of: UUID(), profiles: [work], defaultProfileName: "HEXA") == "Default")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/666"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/666"))
     func aRenameIsTrimmedAndNeverEmpty() {
         #expect(ProfileNames.cleaned("  HEXA \n") == "HEXA")
         #expect(ProfileNames.cleaned(" \t") == nil)
@@ -26,7 +26,7 @@ struct ProfileNamesTests {
     }
 
     /// The prefs Chromium names a profile by, as chrome://settings writes them, quotes and all.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/666"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/666"))
     func chromiumGetsTheSameName() throws {
         let prefs = ProfileNames.chromiumPrefs(name: #"Jo's "Work" ✨"#)
         #expect(prefs.map(\.pref) == ["profile.name", "profile.using_default_name"])
@@ -36,7 +36,7 @@ struct ProfileNamesTests {
     }
 
     /// sidebar.json keeps Default's name beside the other profiles; a file without one loads as before.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/666"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/666"))
     func sidebarKeepsDefaultsName() throws {
         var doc = SidebarDocument.fresh()
         let plain = try JSONEncoder().encode(doc)

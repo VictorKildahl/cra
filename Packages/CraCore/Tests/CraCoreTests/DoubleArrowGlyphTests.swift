@@ -6,7 +6,7 @@ import Testing
 /// stands on its own a head's width ahead of the arrow's.
 struct DoubleArrowGlyphTests {
     @Test("The second head stands apart, ahead of the arrow's own, with no line between them",
-          .bug("https://github.com/VictorKildahl/cra/issues/1733"))
+          .bug("https://github.com/crabrowser/cra/issues/1733"))
     func headsStandApart() {
         let g = DoubleArrowGlyph.self
         // The heads' tips: the front one more than half the circle's radius ahead of the back one.

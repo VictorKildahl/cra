@@ -8,7 +8,7 @@ import Testing
 
     func step(_ steps: inout Steps, _ before: String, _ after: String) -> Bool { steps.startsStep(from: before, to: after) }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/809"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/809"))
     func lettersTypedInARowAreOneStep() {
         var steps = Steps()
         #expect(step(&steps, "", "g"))
@@ -16,7 +16,7 @@ import Testing
         #expect(!step(&steps, "gi", "git"))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/809"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/809"))
     func deletingAfterTypingIsTheNextStep() {
         var steps = Steps()
         _ = steps.startsStep(from: "", to: "gith")
@@ -26,7 +26,7 @@ import Testing
     }
 
     /// A paste over a selection, or a letter typed over all of it: a step of its own each time.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/809"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/809"))
     func replacingIsAlwaysItsOwnStep() {
         var steps = Steps()
         #expect(Steps.kind(from: "https://arc.net/", to: "g") == .replacing)
@@ -37,7 +37,7 @@ import Testing
     }
 
     /// An undo, a row arrowed to, or the bar's own text: the next letters start a new step.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/809"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/809"))
     func closingStartsANewStep() {
         var steps = Steps()
         _ = steps.startsStep(from: "", to: "a")
@@ -45,7 +45,7 @@ import Testing
         #expect(step(&steps, "a", "ab"))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/809"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/809"))
     func typingOrDeletingInTheMiddle() {
         #expect(Steps.kind(from: "gthub", to: "github") == .inserting)
         #expect(Steps.kind(from: "github", to: "gthub") == .deleting)

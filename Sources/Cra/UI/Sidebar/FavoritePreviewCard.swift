@@ -121,6 +121,17 @@ final class FavoritePreviewCard {
         p.close(animated: animated)
     }
 
+    /// Whether the card hangs from this window, the floating sidebar's: it belongs to the sidebar then, as a folder's
+    /// preview does, and keeps it out while the pointer is on the card (#2157).
+    func hangs(from host: NSWindow?) -> Bool { host != nil && panel?.parent === host }
+
+    /// The window it hangs from went away (the floating sidebar went in): the card goes with it, not back with the
+    /// next reveal (#2157).
+    func hostGoesAway(_ host: NSWindow?) {
+        guard hangs(from: host) else { return }
+        dismiss(animated: false)
+    }
+
     // MARK: Content
 
     private func fetchMail(_ feed: String, profilePath: String?, for tile: NSView) {
@@ -287,6 +298,8 @@ final class FavoritePreviewCard {
     // MARK: Testing
 
     var isShown: Bool { panel != nil }
+    /// The window the shown card hangs from: the floating sidebar's panel while it's out, or the browser window.
+    var hostWindow: NSWindow? { panel?.parent }
 
     /// cra://debug?gmailPreview=<unread>: the card for a sample inbox where Arc's 264 pt sidebar
     /// has its fourth favorite tile.

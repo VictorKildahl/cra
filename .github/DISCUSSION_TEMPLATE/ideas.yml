@@ -3,7 +3,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Ideas are for features Arc never had. Bugs, and Arc features Cra is still missing, go in [Issues](https://github.com/VictorKildahl/cra/issues/new/choose). [Start here](https://github.com/VictorKildahl/cra/discussions/249) explains how ideas are picked.
+        Ideas are for features Arc never had. Bugs, and Arc features Cra is still missing, go in [Issues](https://github.com/crabrowser/cra/issues/new/choose). [Start here](https://github.com/crabrowser/cra/discussions/249) explains how ideas are picked.
   - type: checkboxes
     id: searched
     attributes:

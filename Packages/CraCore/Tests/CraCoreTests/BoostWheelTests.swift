@@ -29,7 +29,7 @@ struct BoostWheelTests {
         return abs(x - r) <= d && abs(y - g) <= d && abs(z - b) <= d
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/478"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/478"))
     func untintedHandlesRestAtThreeOClock() {
         let h = BoostWheel.handles(hue: 0, strength: 0)
         #expect(near(h.big, 40, 0) && near(h.small, 28.3, 28.3))
@@ -39,7 +39,7 @@ struct BoostWheelTests {
 
     /// Arc's hues go clockwise from 3 o'clock, with the small handle an eighth of a turn behind at
     /// the same distance.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/478"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/478"))
     func dragsPickHueClockwiseAndStrengthByDistance() {
         let up = BoostWheel.pick(CGPoint(x: 0, y: -40))
         #expect(abs(up.hue - 0.75) < 0.001 && abs(up.strength - 40.0 / 56) < 0.001)
@@ -55,7 +55,7 @@ struct BoostWheelTests {
 
     /// Both handles can be taken by a press. Moving the small one keeps the big one and the strength
     /// where they are, and sets the dark half's hue by where it landed; a later big drag carries it on.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/478"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/478"))
     func theSmallHandleMovesOnItsOwn() {
         let h = BoostWheel.handles(hue: 0.25, strength: 0.5)
         #expect(BoostWheel.grabbedHandle(at: h.small, big: h.big, small: h.small) == .small)
@@ -73,7 +73,7 @@ struct BoostWheelTests {
 
     /// The connector always runs from the big handle clockwise to the small one: past half a turn it
     /// keeps going the same way instead of switching to the shorter arc.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/478"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/478"))
     func connectorNeverSwitchesPastHalfATurn() {
         let near = BoostWheel.handles(hue: 0.25, strength: 0.5, darkHue: 0.125)
         #expect(abs(BoostWheel.connectorSweep(big: near.big, small: near.small) - 0.125 * 2 * .pi) < 0.001)
@@ -83,7 +83,7 @@ struct BoostWheelTests {
         #expect(BoostWheel.connectorSweep(big: none.big, small: none.small) == 0)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/478"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/478"))
     func colorsMatchArcs() {
         #expect(close(BoostWheel.tint(hue: 0.125, strength: 1), 193, 163, 81))
         #expect(close(BoostWheel.accent(hue: 0.125, strength: 1), 71, 88, 46))

@@ -4,13 +4,13 @@ import Testing
 /// The site access line in a pinned extension's right-click menu (GitHub #695): Arc's, which is Chromium's
 /// extension menu (ExtensionContextMenuModel, the page access items in title case).
 struct ExtensionSiteAccessTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/695"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/695"))
     func noLineForAnExtensionThatAsksForNoSiteAccess() {
         #expect(ExtensionSiteAccess(engine: nil) == nil)
         #expect(ExtensionSiteAccess(engine: [:]) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/695"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/695"))
     func aPageItMayNeverRunOnIsOneGreyLine() {
         let access = ExtensionSiteAccess(engine: ["cantAccess": true])
         #expect(access == .cantAccess)
@@ -18,7 +18,7 @@ struct ExtensionSiteAccessTests {
         #expect(access?.rows == [])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/695"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/695"))
     func theSubmenuHasChromesThreeChoicesThenLearnMore() {
         // A content script on one site and activeTab: on the site now, "When you click" can be picked, all sites can't.
         let access = ExtensionSiteAccess(engine: ["site": "github.com", "current": "onSite", "enabled": ["onClick", "onSite"]])
@@ -33,7 +33,7 @@ struct ExtensionSiteAccessTests {
         #expect(ExtensionSiteAccess.learnMorePage == "https://support.google.com/chrome?p=enable_extensions")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/695"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/695"))
     func unknownChoicesFromTheEngineAreLeftOut() {
         let access = ExtensionSiteAccess(engine: ["site": "example.com", "current": "sometimes", "enabled": ["onAllSites", "never"]])
         #expect(access == .choices(site: "example.com", current: nil, enabled: [.onAllSites]))

@@ -8,7 +8,8 @@ expect-log GET /page\.html\?n=before
 cra://debug?updateNotice=before
 expect-log update notice before: none
 replace-app
-wait 5
+# As when Cra comes forward: the 30 s check runs only while Cra is active (#1994), and this copy stays behind.
+cra://debug?updateNotice=check
 expect-log updater: Cra\.app on disk is .*\.1 \(999999999999\), not this copy; restart offered
 cra://debug?updateNotice=after
 expect-log update notice after: An update is ready! Click to restart \(.*\.1\)

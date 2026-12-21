@@ -17,7 +17,7 @@ struct PeekVeilTests {
     }
 
     /// A Peek waiting on its tab lets the page go and veils it again when its tab is back (#242).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/242"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/242"))
     func aPeekBackWithItsTabVeilsThePageAgain() {
         var veil = PeekVeil()
         _ = veil.show(for: a)

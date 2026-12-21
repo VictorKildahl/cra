@@ -229,6 +229,23 @@ extension AppDelegate {
             CraLog.note("little puzzle point: \(Int(p.x)) \(Int(top - p.y))")
             return true
         }
+        // littleNav=<label>: whether the newest Little Window shows its Back arrow, where its address pill starts, whether a
+        // press on Back would move the window, what a press there reaches, and its page's address:
+        // "little nav <label>: back=<0|1> pillX=<x> pressMoves=<0|1> hitBack=bar url=<url>".
+        if let label = dict["littleNav"] {
+            let w = littleWindows.last(where: { !$0.isPeek })
+            // &click=back: a mouse up where Back sits first, through the bar's own mouseUp; the line says whether it
+            // landed (clicked=1) and what the window shows a moment later.
+            if dict["click"] == "back", let w {
+                let clicked = w.debugClickBack()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak w] in
+                    CraLog.note("little nav \(label): clicked=\(clicked ? 1 : 0) \(w.map { "\($0.debugNav) url=\($0.currentURL)" } ?? "closed")")
+                }
+                return true
+            }
+            CraLog.note("little nav \(label): \(w.map { "\($0.debugNav) url=\($0.currentURL)" } ?? "none")")
+            return true
+        }
         // littleEdge=point (#1698): the middle of the newest Little Window's right edge, 1 pt inside, where a press
         // resizes it, the same way: "little edge point: <x> <y>", for scenario.sh's `drag little-edge`.
         if dict["littleEdge"] != nil {
@@ -345,6 +362,17 @@ extension AppDelegate {
             CraLog.note("screen top point: \(Int(screen.frame.midX)) \(Int(top - screen.frame.maxY))")
             return true
         }
+        // contentEmpty=point: the middle of the content area beside the sidebar, where a space with no tab open shows
+        // nothing (#2278): "content empty point: <x> <y>", top-left screen points.
+        if dict["contentEmpty"] == "point" {
+            guard let w = main.window, let shell = main.shell, let top = NSScreen.screens.first?.frame.maxY else {
+                CraLog.note("content empty point: none"); return true
+            }
+            let area = shell.contentContainer.convert(shell.contentContainer.bounds, to: nil)
+            let onScreen = w.convertPoint(toScreen: NSPoint(x: area.midX, y: area.midY))
+            CraLog.note("content empty point: \(Int(onScreen.x)) \(Int(top - onScreen.y))")
+            return true
+        }
         if dict["pageTop"] == "point" {
             guard let card = main.shell.focusedCard, let w = main.window, let top = NSScreen.screens.first?.frame.maxY else {
                 CraLog.note("page top point: none"); return true
@@ -443,6 +471,27 @@ extension AppDelegate {
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                 CraLog.note("sidebar double click \(label): zoomed=\(w.isZoomed ? 1 : 0) resized=\(w.frame.size == before.size ? 0 : 1)")
+            }
+            return true
+        }
+        // windowDoubleClick=<label>&at=x,y (#2114): a double click at x,y of the front window (points from its top-left
+        // corner) through the app's event queue as a mouse sends it; cra.log names the view hit there and, a second
+        // later, whether the window zoomed: "window double click <label>: hit=<view> zoomed=0|1 grew=0|1".
+        if let label = dict["windowDoubleClick"], let g = dict["at"]?.split(separator: ",").compactMap({ Double($0) }), g.count == 2,
+           let w = main.window, let frameView = w.contentView?.superview {
+            let at = NSPoint(x: g[0], y: w.frame.height - g[1])
+            let hit = frameView.hitTest(frameView.convert(at, from: nil)).map { String(describing: type(of: $0)) } ?? "nil"
+            let before = w.frame
+            for clicks in [1, 2] {
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    if let e = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                  windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1) {
+                        NSApp.postEvent(e, atStart: false)
+                    }
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                CraLog.note("window double click \(label): hit=\(hit) zoomed=\(w.isZoomed ? 1 : 0) grew=\(w.frame.width > before.width + 1 || w.frame.height > before.height + 1 ? 1 : 0)")
             }
             return true
         }
@@ -555,6 +604,11 @@ extension AppDelegate {
         // littleFindQuery=<text>: that text in its field, as typed (each change searches).
         if let q = dict["littleFindQuery"] { littleWindows.last?.finder.overlay.findQuery = q; return true }
         if let label = dict["littleFind"] { CraLog.note(littleWindows.last?.finder.readout(label) ?? "little find \(label): no window"); return true }
+        // littleFindPlace=<label>: whether that bar's own window is on screen, and who has the keyboard.
+        if let label = dict["littleFindPlace"] {
+            let w = littleWindows.last
+            CraLog.note(w?.finder.placeReadout(label, page: w?.browser?.containerView) ?? "little find place \(label): no window"); return true
+        }
         // Ask on Page in a Peek (#1097), as askOnPage=, askQuery=, ask= and askFindQuote= in a browser window:
         // littleAskOnPage=<label> logs which the panel shows (card, bar or none) and the card's state;
         // littleAskQuery=<text> opens ⌘F, types it and presses Return; littleAsk=<question> asks;
@@ -931,7 +985,8 @@ extension AppDelegate {
                 CraLog.note("window lights \(label): main\(i) floatLights=\(m.floatingSidebar?.lightsReadout ?? "-") "
                     + "windowLightsFromSidebar=\(m.floatingSidebar?.windowLightsReadout ?? "-") "
                     + "libraryToggle=\((m.shell.sidebarHost as? SidebarView)?.debugLibraryToggle ?? "-")"
-                    + " titlePreview=\((m.shell.sidebarHost as? SidebarView)?.debugSpaceTitlePreview ?? "-")")
+                    + " titlePreview=\((m.shell.sidebarHost as? SidebarView)?.debugSpaceTitlePreview ?? "-")"
+                    + " lightsHover=\((w as? CraWindow)?.lightsHoverReadout ?? "-")")
             }
             // overMain: in front of every browser window on this Space, 0 when it or they are elsewhere (window server
             // order, panels included); shown: Little Windows and Peeks on screen, counted from NSApp.windows, so one

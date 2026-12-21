@@ -172,3 +172,30 @@ import Testing
         #expect(SettingsIndex.entries.first { $0.title == "Selected tab glow" }?.section == "Tabs")
     }
 }
+
+struct SelectedTabGlowFadeTests {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2102"))
+    func theFirstTabsGlowFadesOutUnderTheSpaceName() {
+        // The first tab 4 pt under the list's top, its glow reaching 60.5 pt: it fades from the fill's top to the edge.
+        let first = SelectedTabGlowFade.fade(fillTop: 4, fillBottom: 36, visibleTop: 0, visibleBottom: 600, reach: 60.5)
+        #expect(first == SelectedTabGlowFade(top: .init(clear: 0, full: 4)))
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2102"))
+    func aTabWithRoomAllRoundFadesNothing() {
+        #expect(SelectedTabGlowFade.fade(fillTop: 200, fillBottom: 232, visibleTop: 0, visibleBottom: 600, reach: 60.5)
+            == SelectedTabGlowFade())
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2102"))
+    func theLastTabFadesAtTheBottom() {
+        #expect(SelectedTabGlowFade.fade(fillTop: 560, fillBottom: 592, visibleTop: 0, visibleBottom: 600, reach: 60.5)
+            == SelectedTabGlowFade(bottom: .init(clear: 600, full: 592)))
+    }
+
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2102"))
+    func aRowPartlyUnderTheEdgeIsCutAsTheRowIs() {
+        // Scrolled half under the top: the row itself is cut there, so its glow is too.
+        #expect(SelectedTabGlowFade.fade(fillTop: -10, fillBottom: 22, visibleTop: 0, visibleBottom: 600, reach: 60.5).top == nil)
+    }
+}

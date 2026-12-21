@@ -39,12 +39,12 @@ import Testing
         wallpaper,
     ]
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/698"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/698"))
     func missionControlIsUp() {
         #expect(WindowCoverage.missionControlShowing(Self.missionControl))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/698"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/698"))
     func anOrdinaryDesktopIsNotMissionControl() {
         #expect(!WindowCoverage.missionControlShowing([Self.menuBar, Self.craWindow, Self.wallpaper]))
         // The Dock showing, a stack or a tooltip of it: its windows at layer 20.
@@ -59,7 +59,7 @@ import Testing
 
     /// macOS calls the window not visible before Mission Control's windows are listed: the first asks see no
     /// Mission Control, and the video must not leave before they do.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/698"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/698"))
     func missionControlComingUpLateStillHoldsTheVideo() {
         var wait = WindowCoverage.OffScreenWait()
         #expect(wait.tick(missionControl: false) == .wait)
@@ -72,7 +72,7 @@ import Testing
     }
 
     /// Another desktop or the Dock, no Mission Control: out of sight after the settle time.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/698"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/698"))
     func anotherDesktopIsOutOfSightAfterTheSettleTime() {
         var wait = WindowCoverage.OffScreenWait()
         #expect(wait.tick(missionControl: false) == .wait)

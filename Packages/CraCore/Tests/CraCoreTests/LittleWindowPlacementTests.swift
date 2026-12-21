@@ -6,7 +6,7 @@ import Testing
 struct LittleWindowPlacementTests {
     let screen = CGRect(x: 0, y: 0, width: 1512, height: 944)
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1871"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1871"))
     func peeksAndWindowsOutOfSightDontPushItOffTheMiddle() {
         let others = [LittleWindowPlacement.Other(isPeek: true, isShown: true),
                       LittleWindowPlacement.Other(isPeek: true, isShown: false),
@@ -17,7 +17,7 @@ struct LittleWindowPlacementTests {
         #expect(f.midY == screen.midY)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1871"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1871"))
     func eachLittleWindowOnScreenStepsTheNextDownAndRight() {
         let others = [LittleWindowPlacement.Other(isPeek: false, isShown: true),
                       LittleWindowPlacement.Other(isPeek: false, isShown: true),
@@ -28,7 +28,7 @@ struct LittleWindowPlacementTests {
         #expect(f.midY == screen.midY - 48)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1871"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1871"))
     func itStaysOnItsScreen() {
         let f = LittleWindowPlacement.frame(size: CGSize(width: 3000, height: 2000), screen: screen, cascade: 0)
         #expect(f.size == CGSize(width: 1472, height: 904))

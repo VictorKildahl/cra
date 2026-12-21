@@ -11,14 +11,14 @@ struct PeekScreenshotTests {
         (try? JSONSerialization.jsonObject(with: Data(PeekLayout.screenshotParams.utf8))) as? [String: Any] ?? [:]
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/989")) func aPeekAsksChromiumForAJPEGNotAPNG() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/989")) func aPeekAsksChromiumForAJPEGNotAPNG() {
         #expect(params["format"] as? String == "jpeg")
         #expect(params["optimizeForSpeed"] as? Bool == true)
         #expect((params["quality"] as? Int).map { (50...90).contains($0) } == true)
     }
 
     /// Chromium applies a clip by emulating the viewport, which lays the live page out again under the card.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/989")) func itTakesTheWholeViewportWithoutAClip() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/989")) func itTakesTheWholeViewportWithoutAClip() {
         #expect(params["clip"] == nil)
         #expect(params["captureBeyondViewport"] == nil)
     }

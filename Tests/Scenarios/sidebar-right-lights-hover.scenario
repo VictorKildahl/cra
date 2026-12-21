@@ -1,0 +1,30 @@
+# The sidebar docked on the right (#464, not in Arc) takes the window's traffic lights with it, and the pointer over
+# them brings out their ×, − and + there as it does on the left. AppKit lays their hover area out once, where it put
+# the buttons: moved to the right they stayed plain discs, and lit for a pointer at the window's left corner instead.
+# lightsHover: "on" while that area is on the lights, "off" once it was left elsewhere.
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "sidebarSide": "right"}
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=lights
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?windowState=right
+expect-log window state right: main0 .* sidebar=right edge=right .* lights=\+13
+expect-log window lights right: main0 .* lightsHover=on$
+
+# The window made narrower moves them with its right edge.
+cra://debug?windowSize=1000x700
+wait 1
+cra://debug?windowState=narrow
+expect-log window lights narrow: main0 .* lightsHover=on$
+
+# Over to the left and back, at once.
+cra://debug?sidebarSide=left
+wait 1
+cra://debug?windowState=left
+expect-log window state left: main0 .* sidebar=left edge=left .* lights=\+13
+expect-log window lights left: main0 .* lightsHover=on$
+cra://debug?sidebarSide=right
+wait 1
+cra://debug?windowState=back
+expect-log window lights back: main0 .* lightsHover=on$

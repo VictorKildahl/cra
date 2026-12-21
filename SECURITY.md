@@ -3,7 +3,7 @@
 ## Reporting a vulnerability
 
 Please report security problems privately through
-[GitHub's private vulnerability reporting](https://github.com/VictorKildahl/cra/security/advisories/new),
+[GitHub's private vulnerability reporting](https://github.com/crabrowser/cra/security/advisories/new),
 not in a public issue. Include the Cra version (Cra ▸ About Cra), your macOS version, and
 the steps or a page that shows the problem.
 

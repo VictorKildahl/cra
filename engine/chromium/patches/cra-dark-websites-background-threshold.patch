@@ -1,0 +1,16 @@
+diff --git a/third_party/blink/renderer/platform/graphics/dark_mode_settings_builder.cc b/third_party/blink/renderer/platform/graphics/dark_mode_settings_builder.cc
+--- a/third_party/blink/renderer/platform/graphics/dark_mode_settings_builder.cc
++++ b/third_party/blink/renderer/platform/graphics/dark_mode_settings_builder.cc
+@@ -20,7 +20,11 @@
+ 
+ // Default values for dark mode settings.
+ const constexpr int kDefaultForegroundBrightnessThreshold = 150;
+-const constexpr int kDefaultBackgroundBrightnessThreshold = 205;
++// Cra: Chrome keeps backgrounds up to 205 as they are while text darker than 150 is inverted, so a mid-bright
++// background (NS.nl's yellow, brightness about 198) stayed bright under text turned light: pale on yellow. A
++// background is inverted from the same brightness a text is kept dark up to, so the two decisions agree for text
++// on that background.
++const constexpr int kDefaultBackgroundBrightnessThreshold = 150;
+ 
+ template <typename T>
+ T Clamp(T value, T min_value, T max_value) {

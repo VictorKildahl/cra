@@ -2,7 +2,7 @@ import Testing
 @testable import CraCore
 
 struct NowPlayingArtworkRouteTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2045"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2045"))
     func aWebKitPagesCoverIsFetchedDirectly() {
         let cover = "https://i.scdn.co/image/ab67616d00001e02"
         #expect(NowPlayingArtworkRoute.route(for: cover, pageHasDevTools: false) == .direct)
@@ -11,7 +11,7 @@ struct NowPlayingArtworkRouteTests {
         #expect(NowPlayingArtworkRoute.route(for: "HTTPS://example.com/a.png", pageHasDevTools: false) == .direct)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2045"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2045"))
     func onlyWebAddressesAreFetched() {
         #expect(NowPlayingArtworkRoute.route(for: "data:image/png;base64,AAAA", pageHasDevTools: false) == .decode)
         #expect(NowPlayingArtworkRoute.route(for: "data:image/png;base64,AAAA", pageHasDevTools: true) == .decode)
@@ -21,7 +21,7 @@ struct NowPlayingArtworkRouteTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2045"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2045"))
     func aDirectDownloadKeepsOnlyA2xxPictureUnder4MB() {
         let max = NowPlayingArtworkRoute.maxBytes
         #expect(max == 4 << 20)

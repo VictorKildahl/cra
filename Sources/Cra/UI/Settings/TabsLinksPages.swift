@@ -46,6 +46,14 @@ struct BehaviorPage: View {
         @Bindable var store = store
         SettingsCardPane {
             SettingsFeatureCard {
+                SettingsToggleRow("Reuse existing tabs",
+                                  detail: "A link or address already open in this Space switches to its tab.",
+                                  isOn: $store.settings.reuseExistingTabs)
+                SettingsCardDivider()
+                SettingsToggleRow("Create Today headers manually",
+                                  detail: "Right-click selected Today tabs ▸ New Header names a group.",
+                                  isOn: $store.settings.manualTabHeaders)
+                SettingsCardDivider()
                 // #154: Arc's favorites, one set per profile.
                 SettingsToggleRow("Share Favorites across Spaces",
                                   detail: "Spaces on the same profile share their Favorites.",
@@ -58,8 +66,15 @@ struct BehaviorPage: View {
                 SettingsCardDivider()
                 // Discussion #1807: read through a batch of links without returning to the page that opened them.
                 SettingsToggleRow("Follow sidebar order when closing tabs",
-                                  detail: "Closing a Today tab opens the one below it.",
-                                  isOn: $store.settings.followSidebarOrderOnClose)
+                                  detail: "Choose whether closing a tab opens the one above or below it.",
+                                  isOn: $store.settings.followSidebarOrderOnClose) {
+                    if store.settings.followSidebarOrderOnClose {
+                        SettingsInlinePicker(label: "Prefer the tab", selection: $store.settings.sidebarCloseDirection) {
+                            Text("Above").tag(CloseSuccessor.Direction.above)
+                            Text("Below").tag(CloseSuccessor.Direction.below)
+                        }
+                    }
+                }
                 SettingsCardDivider()
                 // GitHub #601, not in Arc: Arc's ⇧⌘T switches to the space of the tab closed last.
                 SettingsToggleRow("Reopen tabs from this Space only",
@@ -86,10 +101,10 @@ struct BehaviorPage: View {
                                   detail: "A tab ⌃Tab brings from another Space gets a ring.",
                                   isOn: $store.settings.tabSwitcherRingsAcrossSpaces)
                 SettingsCardDivider()
-                // Not in Arc (asked on X, Victor 2 and 5 Dec 2026; Favorites #1715, 15 Dec): Arc draws every tab alike
+                // Not in Arc (asked on X, Victor 2 and 5 Dec 2026; Favorites #1715, 15 Dec; folders #2233, 21 Dec): Arc draws every tab alike
                 // (UnloadedTabFade). A tick per kind, as Agents ▸ Profiles picks several.
                 SettingsPlainRow("Fade tabs that aren’t loaded",
-                                 detail: "Tabs that aren’t loaded show faded.",
+                                 detail: "Tabs that aren’t loaded show faded, and so do folders of them.",
                                  trailing: {
                                      let choice = UnloadedTabFadeChoice(store.settings)
                                      Menu(choice.title) {
@@ -233,6 +248,12 @@ struct NewTabsPage: View {
                 SettingsSwitchRow("⌥⇧-click opens tab in group",
                                   detail: "⌥⇧-click opens a link in the tab’s group, not a Peek.",
                                   isOn: $store.settings.optionShiftClickOpensTabInGroup) { SettingsArt.optionShiftClickOpensTabInGroup }
+                SettingsCardDivider()
+                // Not in Arc, off by default: a pinned folder's links open in that folder, not Today
+                // (LinkTabPlacement.inPinnedFolder).
+                SettingsSwitchRow("Keep links in pinned folders",
+                                  detail: "Links you open in a new tab from a pinned folder stay in that folder.",
+                                  isOn: $store.settings.linksStayInPinnedFolders) { SettingsArt.linksStayInPinnedFolders }
             }
         }
     }
