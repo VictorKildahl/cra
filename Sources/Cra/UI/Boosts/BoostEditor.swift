@@ -662,11 +662,10 @@ private struct BoostEditorView: View {
                 square("hammer", on: model.devToolsOpen, help: model.devToolsOpen ? "Hide Developer Tools" : "Show Developer Tools", size: 38) {
                     model.toggleDevTools()
                 }
-                Spacer()
                 if model.codeIsJS {
-                    Text("Refresh to Run").font(.system(size: 13, weight: .medium)).foregroundStyle(BoostStyle.secondary)
                     square("arrow.clockwise", on: false, help: "Refresh this Page", size: 38) { model.page.reload() }
                 }
+                Spacer()
             }
             .padding(.horizontal, 15)
             .frame(height: 69).background(BoostStyle.panel)
