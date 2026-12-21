@@ -17,7 +17,7 @@ import Testing
 
     /// Arc's site controls glyph fills 16 of its 18 pt and is square; SF's slider.horizontal.2.square, which Cra drew,
     /// is 14 × 15 pt of ink.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1742"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1742"))
     func theGlyphIsASixteenPointSquare() {
         let ink = SiteControlsGlyph.outline(side: 18).boundingBoxOfPath
         #expect(abs(ink.minX - 1.05) < 0.1 && abs(ink.maxX - 16.95) < 0.1)
@@ -26,7 +26,7 @@ import Testing
 
     /// A squircle: its sides curve all the way round (Arc's ink is 0.3 pt further in at 4.4 pt from the middle than at
     /// the middle), and its corners are cut well inside a rounded rectangle's.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1742"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1742"))
     func theOutlineIsASquircle() {
         let p = SiteControlsGlyph.outline(side: 18)
         #expect(p.contains(CGPoint(x: 1.2, y: 9)))
@@ -39,7 +39,7 @@ import Testing
 
     /// Two sliders 4.2 pt apart, the top one's ring knob right of the middle and the bottom one's left, each knob a ring
     /// the track doesn't cross.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1742"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1742"))
     func twoSlidersWithRingKnobs() {
         let p = SiteControlsGlyph.outline(side: 18)
         for (y, knob) in [(6.9, 10.25), (11.1, 7.75)] {
@@ -53,7 +53,7 @@ import Testing
     }
 
     /// It scales with the box: the toolbar's or a bigger button's.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1742"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1742"))
     func itScales() {
         let ink = SiteControlsGlyph.outline(side: 36).boundingBoxOfPath
         #expect(abs(ink.minX - 2.1) < 0.2 && abs(ink.maxX - 33.9) < 0.2)

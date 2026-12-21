@@ -143,6 +143,17 @@ class PromisesTests(unittest.TestCase):
         lock = self.lock()
         self.assertRegex(lock, r"(?m)^#155   Packages/CraCore/Tests/CraCoreTests/PerfTests\.swift::themeFollowsMacOS  [0-9a-f]{12}$")
 
+    def test_moving_the_repo_to_the_org_keeps_every_promise(self):
+        # The repo moves from VictorKildahl to the crabrowser org: a .bug link that names the new owner pins the
+        # same issue under the same hash, so the lock stays as it is and no promise reads as changed.
+        before = self.lock()
+        self.write("Packages/CraCore/Tests/CraCoreTests/PerfTests.swift",
+                   CORE.replace("github.com/VictorKildahl/cra/", "github.com/crabrowser/cra/"))
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("4 tests pinned for 1 issues and 3 crash fixes, unchanged", result.stdout)
+        self.assertEqual(self.lock(), before)
+
     def test_a_changed_crash_test_fails(self):
         self.lock()
         self.write("Tests/Scenarios/fedcm.scenario", SCENARIO.replace("expect-log loaded\n", ""))

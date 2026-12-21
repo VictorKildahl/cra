@@ -3,7 +3,7 @@ import Testing
 
 /// The click that closes the command bar doesn't reopen it (#88).
 struct DismissingClickTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/88"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/88"))
     func theClosingClickDoesNotReopen() {
         var d = DismissingClick()
         d.panelClosed(byMouseDownAt: 100)
@@ -14,7 +14,7 @@ struct DismissingClickTests {
     }
 
     /// The next click on the address opens the bar again (#88).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/88"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/88"))
     func theNextClickOpens() {
         var d = DismissingClick()
         d.panelClosed(byMouseDownAt: 100)
@@ -23,7 +23,7 @@ struct DismissingClickTests {
     }
 
     /// Closed by Escape or another app, the next click opens it (#88).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/88"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/88"))
     func closedWithoutAClick() {
         var d = DismissingClick()
         d.panelClosed(byMouseDownAt: nil)

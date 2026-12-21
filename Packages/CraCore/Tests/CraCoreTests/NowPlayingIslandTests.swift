@@ -212,7 +212,7 @@ import Testing
     /// some music sites' do) gets no progress row, and the open card left the row's room empty between the title and
     /// the buttons. Without the row the card is that much shorter at every width, the buttons keep their place from
     /// the bottom, and they still clear the artwork and the title. With the row nothing changes.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1666")) func openCardWithoutProgressHasNoGap() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1666")) func openCardWithoutProgressHasNoGap() {
         #expect(NowPlayingIsland.openLayout(width: 252, progressRow: false).height == 110)
         for w in stride(from: 100.0, through: 400, by: 1) {
             let with = NowPlayingIsland.openLayout(width: w), without = NowPlayingIsland.openLayout(width: w, progressRow: false)
@@ -266,7 +266,7 @@ import Testing
     /// A click on the open island's artist went past it and selected the tab row behind the island; the title beside it
     /// went back to the playing tab. The artist goes back to the tab as the title does, and so does the resting line
     /// that holds both. A click on anything else of the card stays on it and does nothing; only a control takes its own.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1657"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1657"))
     func everyClickOnTheIslandStaysOnIt() {
         #expect(NowPlayingIsland.click(on: .artist) == .backToTab)
         #expect(NowPlayingIsland.click(on: .title) == .backToTab)
@@ -281,7 +281,7 @@ import Testing
 
     /// Open, the microphone and camera stand where the transport stood, half a pitch either side of its middle
     /// and inside the room between the tab's icon and the card's right edge at every width.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1054"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1054"))
     func callButtonsTakeTheTransportsPlace() {
         let wide = NowPlayingIsland.openLayout(width: 252)
         let c = NowPlayingIsland.callCentres(wide)
@@ -299,7 +299,7 @@ import Testing
     }
 
     /// At rest the camera takes the play button's place 6 pt in from the right, the microphone 24 pt left of it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1054"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1054"))
     func restingCallButtonsTakeTheEndsPlace() {
         let c = NowPlayingIsland.restCallCentres(width: 236)
         #expect(c.camera == 236 - 17)
@@ -325,7 +325,7 @@ import Testing
     /// Spotify in Safari's engine: the page holds a muted 7 s clip that loops and plays, and the track plays from an
     /// element never added to the page. The player reads the one you hear, not the clip, whose clock went 0 to 7 s
     /// over and over (seen in Web Inspector on Cra 0.1.69).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1448"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1448"))
     func theElementYouHearComesBeforeAMutedOneThatPlays() throws {
         let clip = element(muted: true, at: 3), track = element(at: 61)
         #expect(try chosen([clip, track]) == 1)
@@ -335,7 +335,7 @@ import Testing
     /// Paused from the card, Spotify's track stays the one read. Its muted clip has played too: in sight it loops on,
     /// out of sight WebKit pauses it, and it comes first in the list. Either way the card showed the clip's 7 s clock
     /// again, and its bar moved the clip.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1448"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1448"))
     func aPausedTrackYouHeardComesBeforeAMutedClip() throws {
         let track = element(paused: true, at: 61)
         #expect(try chosen([element(muted: true, at: 3), track]) == 1, "the clip loops on in sight")
@@ -345,14 +345,14 @@ import Testing
 
     /// One video ended and another plays, muted: the one that plays is read, as before, not the ended one, whose
     /// clock is over and whose seeks would move it (Greptile, on #1450).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1448"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1448"))
     func anEndedElementYouHeardIsNotATrackHeard() throws {
         #expect(try chosen([element(ended: true, at: 120), element(muted: true, at: 4)]) == 1)
         #expect(try chosen([element(ended: true, at: 120), element(paused: true, at: 61)]) == 1, "a paused one still comes first")
     }
 
     /// With nothing to hear, the first that plays, else the first that played, else the first: as before.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1448"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1448"))
     func withNothingToHearTheRuleIsAsBefore() throws {
         #expect(try chosen([element(paused: true), element(muted: true), element(muted: true)]) == 1)
         #expect(try chosen([element(paused: true), element(paused: true, at: 12)]) == 1)
@@ -362,7 +362,7 @@ import Testing
 
     /// The whole script on a page like Spotify's in Safari's engine: the muted looping clip in the document, the track
     /// outside it as `window.__cra.outside()` gives it. The player reads the track's time and length, not the clip's.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1448"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1448"))
     func theScriptReadsTheTrackPlayingOutsideTheDocument() throws {
         let context = try #require(JSContext())
         context.exceptionHandler = { _, error in Issue.record("script threw: \(error?.toString() ?? "?")") }

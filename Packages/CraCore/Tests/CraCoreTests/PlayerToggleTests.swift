@@ -6,13 +6,13 @@ import Testing
 struct PlayerToggleTests {
     /// Spotify: no media session state, only a short paused clip in the document, and the card
     /// playing. Before, the press played it again.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1188")) func aPlayingCardWithNoPlayingElementPauses() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1188")) func aPlayingCardWithNoPlayingElementPauses() {
         #expect(PlayerToggle.op(page: "none paused", cardPlaying: true) == .pause)
         #expect(PlayerToggle.op(page: "none none", cardPlaying: true) == .pause, "SoundCloud: no element at all")
         #expect(PlayerToggle.op(page: nil, cardPlaying: true) == .pause, "a page that couldn't be read: the card decides")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1188")) func aPausedCardPlays() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1188")) func aPausedCardPlays() {
         #expect(PlayerToggle.op(page: "none paused", cardPlaying: false) == .play)
         #expect(PlayerToggle.op(page: "none none", cardPlaying: false) == .play)
         #expect(PlayerToggle.op(page: nil, cardPlaying: false) == .play)
@@ -20,14 +20,14 @@ struct PlayerToggleTests {
 
     /// The page's media session says what it does, over the card: paused or played on the page
     /// while the engine still holds the tab's sound.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1188")) func theMediaSessionStateComesFirst() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1188")) func theMediaSessionStateComesFirst() {
         #expect(PlayerToggle.op(page: "playing none", cardPlaying: false) == .pause)
         #expect(PlayerToggle.op(page: "paused none", cardPlaying: true) == .play)
         #expect(PlayerToggle.op(page: "paused playing", cardPlaying: true) == .play)
     }
 
     /// Without a session state, a playing element is paused whatever the card shows.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1188")) func aPlayingElementPauses() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1188")) func aPlayingElementPauses() {
         #expect(PlayerToggle.op(page: "none playing", cardPlaying: false) == .pause)
         #expect(PlayerToggle.op(page: "none playing", cardPlaying: true) == .pause)
     }
@@ -36,7 +36,7 @@ struct PlayerToggleTests {
     /// The script reads the track (#1448), so the card shows its time and length, and keeps them once
     /// paused from the card. A playing card whose element is paused still shows no time (Spotify's 7 s
     /// clip stood at 0:04, #1188): that is a page whose track Cra can't read, as in Chromium.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1188"), .bug("https://github.com/VictorKildahl/cra/issues/1448"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1188"), .bug("https://github.com/crabrowser/cra/issues/1448"))
     func aPageThatPlaysOutsideTheDocumentShowsTheTracksTime() {
         let track = NowPlayingMedia(title: "Say So", artist: "Doja Cat", position: 61, duration: 166.5, paused: false)
         let playing = track.shown(cardPlaying: true, outside: false)
@@ -56,7 +56,7 @@ struct PlayerToggleTests {
         #expect(unreadPaused.outside && unreadPaused.media.position == nil, "paused from the card, the clip's time stays hidden")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1188")) func anElementThatPlaysIsTheCards() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1188")) func anElementThatPlaysIsTheCards() {
         let video = NowPlayingMedia(title: "Video", position: 30, duration: 600, paused: false)
         #expect(video.shown(cardPlaying: true, outside: false) == (video, false))
         #expect(video.shown(cardPlaying: true, outside: true) == (video, false), "an element that plays clears what the card knew")

@@ -8,7 +8,7 @@ struct EngineVersionTests {
 }
 
 struct CraVersionTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/461"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/461"))
     func theCopiedVersionNamesBuildAndEngine() {
         #expect(CraVersion.line(short: "0.1.45", build: "202611161908", engine: "Chromium 158.0.8127.37")
             == "Cra 0.1.45 (202611161908) · Chromium 158.0.8127.37")

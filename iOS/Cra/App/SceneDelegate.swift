@@ -110,6 +110,9 @@ enum LaunchOptions {
     }
 
     static var fakeVoice: String? { LaunchOptions.value("CraFakeVoice") }
+    /// `-CraFakeWallet YES`: Wallet takes only passes Apple's certificate chain signed, so a test's passes are offered in a
+    /// plain alert that says how many would go to Wallet (DownloadManager.walletSheet).
+    static var fakesWallet: Bool { LaunchOptions.value("CraFakeWallet") == "YES" }
     static var showsVoiceOverlay: Bool { LaunchOptions.value("CraShowVoice") == "YES" }
     /// `-CraHoldConnecting YES` keeps the Spaces sheet on "Connecting", for a screenshot.
     static var holdsConnecting: Bool { LaunchOptions.value("CraHoldConnecting") == "YES" }

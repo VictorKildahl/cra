@@ -24,7 +24,7 @@ struct ImportSourceListTests {
 
     /// What this Mac can import from comes first, in the same order, then the rest dimmed, the file last (#1917):
     /// Chrome alone sat in the fourth row, under the fade, and the list didn't look as if it scrolled.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1917"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1917"))
     func whatThisMacCanImportComesFirst() {
         let listed = ImportSourceList.ordered(Self.all, importable: ["chrome", "safari", "brave", "bookmarks-file"])
         #expect(Array(listed.prefix(3)) == ["safari", "chrome", "brave"])

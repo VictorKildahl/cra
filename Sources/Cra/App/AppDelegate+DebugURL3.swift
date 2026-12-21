@@ -362,6 +362,17 @@ extension AppDelegate {
             CraLog.note("screen top point: \(Int(screen.frame.midX)) \(Int(top - screen.frame.maxY))")
             return true
         }
+        // contentEmpty=point: the middle of the content area beside the sidebar, where a space with no tab open shows
+        // nothing (#2278): "content empty point: <x> <y>", top-left screen points.
+        if dict["contentEmpty"] == "point" {
+            guard let w = main.window, let shell = main.shell, let top = NSScreen.screens.first?.frame.maxY else {
+                CraLog.note("content empty point: none"); return true
+            }
+            let area = shell.contentContainer.convert(shell.contentContainer.bounds, to: nil)
+            let onScreen = w.convertPoint(toScreen: NSPoint(x: area.midX, y: area.midY))
+            CraLog.note("content empty point: \(Int(onScreen.x)) \(Int(top - onScreen.y))")
+            return true
+        }
         if dict["pageTop"] == "point" {
             guard let card = main.shell.focusedCard, let w = main.window, let top = NSScreen.screens.first?.frame.maxY else {
                 CraLog.note("page top point: none"); return true

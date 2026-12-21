@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 struct ReopenClosedTabTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/566")) func reopenClosedPinnedTabWhenNoArchivedTabs() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/566")) func reopenClosedPinnedTabWhenNoArchivedTabs() {
         let p1 = UUID()
         let now = Date()
         let closedPinned = [ReopenClosedTab.ClosedPinnedTab(id: p1, url: "https://youtube.com/watch?v=abc", title: "Video", closedAt: now)]
@@ -19,7 +19,7 @@ struct ReopenClosedTabTests {
         #expect(decision?.remainingPeek == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/566")) func reopensMostRecentBetweenPinnedAndArchived() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/566")) func reopensMostRecentBetweenPinnedAndArchived() {
         let p1 = UUID()
         let t1 = UUID()
         let t1Date = Date(timeIntervalSince1970: 100)
@@ -43,7 +43,7 @@ struct ReopenClosedTabTests {
         #expect(decision2?.restoration == .archived(t1))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/566")) func reopensArchivedTabWhenNewerThanPinned() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/566")) func reopensArchivedTabWhenNewerThanPinned() {
         let p1 = UUID()
         let t1 = UUID()
         let p1Date = Date(timeIntervalSince1970: 100)
@@ -155,7 +155,7 @@ struct ReopenClosedTabTests {
 
     /// The issue's steps: Tab 1 closed in Space A, then Tab 2 in Space B, then ⇧⌘T back in Space A.
     /// Arc (and Cra by default) switches to Space B for Tab 2; with Only this Space it's Tab 1.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/601")) func onlyThisSpaceReopensTheTabClosedHere() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/601")) func onlyThisSpaceReopensTheTabClosedHere() {
         let tab1 = UUID(), tab2 = UUID()
         let archived = [
             ReopenClosedTab.ArchivedTab(id: tab2, archivedAt: Date(timeIntervalSince1970: 200)),
@@ -169,7 +169,7 @@ struct ReopenClosedTabTests {
     }
 
     /// A pinned tab closed in another Space stays on the stack for when you go back there.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/601")) func onlyThisSpaceKeepsOtherSpacesPinnedTabs() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/601")) func onlyThisSpaceKeepsOtherSpacesPinnedTabs() {
         let here = UUID(), there = UUID()
         let stack = [
             ReopenClosedTab.ClosedPinnedTab(id: there, url: "https://example.com/there", closedAt: Date(timeIntervalSince1970: 300)),
@@ -185,7 +185,7 @@ struct ReopenClosedTabTests {
     }
 
     /// A Peek closed over a tab in another Space, or with no tab, isn't this Space's.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/601")) func onlyThisSpaceSkipsAnotherSpacesPeek() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/601")) func onlyThisSpaceSkipsAnotherSpacesPeek() {
         let here = UUID(), there = UUID()
         let peek = ReopenClosedTab.ClosedPeek(url: "https://example.com/peek", tabID: there, closedAt: Date(timeIntervalSince1970: 300))
         let decision = ReopenClosedTab.next(
@@ -201,7 +201,7 @@ struct ReopenClosedTabTests {
     }
 
     /// Nothing closed in this Space: ⇧⌘T does nothing rather than leave the Space.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/601")) func onlyThisSpaceWithNothingClosedHereStays() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/601")) func onlyThisSpaceWithNothingClosedHereStays() {
         let there = UUID()
         let decision = ReopenClosedTab.next(
             closedPinned: [ReopenClosedTab.ClosedPinnedTab(id: there, closedAt: Date())],
@@ -213,7 +213,7 @@ struct ReopenClosedTabTests {
     }
 
     /// Settings ▸ Tabs ▸ "Reopen tabs from this Space only": off by default (Arc), and kept.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/601")) func onlyThisSpaceSettingIsOffByDefaultAndSaved() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/601")) func onlyThisSpaceSettingIsOffByDefaultAndSaved() throws {
         let older = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
         #expect(!older.reopenClosedTabCurrentSpaceOnly)
         var on = AppSettings()
@@ -257,7 +257,7 @@ struct ReopenClosedTabTests {
     }
     // #806: ⌘Z right after Remove Favorite puts the favorite back. A space's own favorite is archived
     // in the same moment, so the tie goes to the favorite, not to the archive (which reopens in Pinned).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/806")) func undoBringsBackTheFavoriteRemovedLast() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/806")) func undoBringsBackTheFavoriteRemovedLast() {
         let fav = UUID(), older = UUID()
         let at = Date(timeIntervalSince1970: 200)
         let decision = ReopenClosedTab.next(
@@ -273,7 +273,7 @@ struct ReopenClosedTabTests {
     }
 
     // #806: Arc's undo is a stack: what was closed after the removal comes back first, then the favorite.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/806")) func undoReopensWhatClosedAfterTheRemovalFirst() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/806")) func undoReopensWhatClosedAfterTheRemovalFirst() {
         let fav = UUID(), tab = UUID(), pinned = UUID()
         let removal = ReopenClosedTab.RemovedFavorite(id: fav, removedAt: Date(timeIntervalSince1970: 100))
         let later = Date(timeIntervalSince1970: 200)

@@ -16,7 +16,7 @@ struct ScreenshotPickTests {
         return CGRect(x: page.minX + s.minX, y: page.maxY - s.maxY, width: s.width, height: s.height)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/346")) func aPickOverThePageTakesTheMainWindow() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/346")) func aPickOverThePageTakesTheMainWindow() {
         // Front to back, as Cra orders its children: status panel, then the page's Chrome window.
         let windows = [
             ScreenshotPick.Window(number: 3, frame: Self.strip),
@@ -72,7 +72,7 @@ struct ScreenshotPickScreenCaptureKitTests {
     /// A point in the sidebar, one on the toolbar and the page's centre: the whole window.
     static let points = [CGPoint(x: 200, y: 450), CGPoint(x: 800, y: 70), ScreenshotPickTests.pageCentre]
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/346"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/346"))
     func aWindowLeftOutOfCaptureIsStillTakenByScreenCaptureKitPickers() {
         // 0.1.48: the hidden page host, alpha 0 and left out of capture, over the whole window.
         let windows = [
@@ -87,7 +87,7 @@ struct ScreenshotPickScreenCaptureKitTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/346"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/346"))
     func withTheHostAStripOnTheTopEdgeEveryPickerTakesTheMainWindow() {
         // Screen coordinates from the top left, as the window list gives them: the strip lies near the
         // window's top left, clear of its resize edges (#1711).
@@ -118,7 +118,7 @@ struct ScreenshotPickScreenCaptureKitTests {
     /// right spot resized. The page host strip lay on the top row, and a window over an edge takes that edge's resize
     /// band from the window server whether or not it takes the mouse. The strip stays clear of the top, left and right
     /// bands: 3 pt inside each edge, and the 3 pt around the strip that it takes.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1711"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1711"))
     func theHostStripLeavesEveryResizeEdgeFree() {
         for window in [CGRect(x: 100, y: 50, width: 1200, height: 800), CGRect(x: -1920, y: 0, width: 640, height: 420),
                        CGRect(x: 0, y: 33, width: 1728, height: 1084)] {

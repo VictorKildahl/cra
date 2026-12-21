@@ -34,7 +34,7 @@ struct SidebarMotionTests {
     /// A 45–100 ms stall before the display link's first tick used to skip most or all of the 85 ms
     /// ⌘S slide, jumping Frame 1 straight to 89–100 %. Anchoring to the first drawn frame keeps
     /// Frame 1 at one display interval (~22 % at 120 Hz, ~42 % at 60 Hz) and plays the full curve.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1957"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1957"))
     func aDelayedFirstFrameDoesNotSnapTheSlide() {
         // 120 Hz display: 45 ms delay before Frame 1 (measured in #1957).
         let interval120 = 1.0 / 120.0

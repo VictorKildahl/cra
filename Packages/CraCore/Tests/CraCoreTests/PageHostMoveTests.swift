@@ -4,7 +4,7 @@ import Testing
 struct PageHostMoveTests {
     /// GitHub #1343: ⌘N, a search typed in the new window's bar, Return: the page host left the first window on
     /// screen and joined the new one from there, and the first window came back in front. It goes off screen first.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1343"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1343"))
     func aHostLeftOnScreenByAnotherWindowGoesOutBeforeJoining() {
         #expect(PageHostMove.ordersOutBeforeJoining(isPageHost: true, hasParent: false, onScreen: true))
     }

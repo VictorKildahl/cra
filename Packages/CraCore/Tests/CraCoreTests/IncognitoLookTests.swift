@@ -5,7 +5,7 @@ import Testing
 struct IncognitoLookTests {
     /// View ▸ Appearance ▸ Light turned an Incognito window's empty card white (a light grey over its dark colours)
     /// beside its dark sidebar; Arc's stays dark (#1702).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1702"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1702"))
     func anIncognitoWindowsEmptyCardStaysDark() {
         let theme = SpaceTheme.incognito
         for forcedDark in [false, true, nil] as [Bool?] {
@@ -20,7 +20,7 @@ struct IncognitoLookTests {
     }
 
     /// A normal window keeps Arc's appearance: View ▸ Appearance's Light or Dark, else the space's, macOS on Auto (#669).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1702"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1702"))
     func aNormalWindowsEmptyCardKeepsItsAppearance() {
         #expect(IncognitoLook.cardLight("dark", systemDark: true, forcedDark: false, incognito: false))
         #expect(!IncognitoLook.cardLight("light", systemDark: false, forcedDark: true, incognito: false))
@@ -31,7 +31,7 @@ struct IncognitoLookTests {
 
     /// The Incognito window's command bar is dark on a light Mac or under View ▸ Appearance ▸ Light, as Arc's; a normal
     /// window's has no appearance of its own and follows the app (#187).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1702"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1702"))
     func anIncognitoWindowsCommandBarIsDark() {
         #expect(IncognitoLook.commandBarDark(incognito: true) == true)
         #expect(IncognitoLook.commandBarDark(incognito: false) == nil)

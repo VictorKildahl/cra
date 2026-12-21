@@ -21,7 +21,7 @@ struct PermissionPromptTests {
 
     // #137: Calendar's sheet said "is asking for a browser permission" for a type CraEngine
     // didn't map. Every type CraEngine maps is named.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/137")) func chromesOtherTypesAreNamed() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/137")) func chromesOtherTypesAreNamed() {
         let calendar = "https://calendar.google.com/"
         #expect(PermissionPrompt.message(origin: calendar, kinds: 1 << 18) == "https://calendar.google.com/ wants to open a kind of link, like email or calendar links")
         #expect(PermissionPrompt.message(origin: calendar, kinds: 1 << 7) == "https://calendar.google.com/ wants to access other devices on your local network")
@@ -32,7 +32,7 @@ struct PermissionPromptTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/137")) func eachTypeHasItsOwnBit() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/137")) func eachTypeHasItsOwnBit() {
         let bits = PermissionPrompt.requests.map(\.kind)
         #expect(Set(bits).count == bits.count)
         #expect(bits.allSatisfy { $0.nonzeroBitCount == 1 && $0 & (1 | 2 | 4 | 16) == 0 })
@@ -45,7 +45,7 @@ struct PermissionPromptTests {
     }
 
     /// The popover from the site controls asks Arc's question: "Allow <host> to access your camera, microphone?".
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/943"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/943"))
     func thePopoverAsksArcsQuestion() {
         #expect(PermissionPrompt.question(origin: "https://meet.google.com/", kinds: 1 | 2)
                 == "Allow meet.google.com to access your camera, microphone?")

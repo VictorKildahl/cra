@@ -2,7 +2,7 @@ import Testing
 @testable import CraCore
 
 struct FloatingSidebarEdgeNoteTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2001"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2001"))
     func aCoveredEdgeIsSaidOnceAPush() {
         var note = FloatingSidebarEdgeNote()
         let cover = FloatingSidebarEdgeNote.Block.covered(by: "Some App (layer 3)")
@@ -14,7 +14,7 @@ struct FloatingSidebarEdgeNoteTests {
         #expect(note.sample(inStrip: true, block: cover) == cover)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2001"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2001"))
     func aNewReasonInTheSamePushIsSaidToo() {
         var note = FloatingSidebarEdgeNote()
         #expect(note.sample(inStrip: true, block: .waitsForMove) == .waitsForMove)
@@ -22,7 +22,7 @@ struct FloatingSidebarEdgeNoteTests {
         #expect(note.sample(inStrip: true, block: .busy) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2001"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2001"))
     func anEdgeThatWorksSaysNothing() {
         var note = FloatingSidebarEdgeNote()
         #expect(note.sample(inStrip: true, block: nil) == nil)
@@ -33,7 +33,7 @@ struct FloatingSidebarEdgeNoteTests {
         #expect(note.sample(inStrip: true, block: .busy) == .busy)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2001"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2001"))
     func theReasonsReadPlainly() {
         #expect(FloatingSidebarEdgeNote.Block.covered(by: "Dock (layer 20)").text == "covered by Dock (layer 20)")
         #expect(FloatingSidebarEdgeNote.Block.waitsForMove.text == "waits for the pointer to move")

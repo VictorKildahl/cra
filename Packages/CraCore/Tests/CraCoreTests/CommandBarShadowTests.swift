@@ -9,7 +9,7 @@ struct CommandBarShadowTests {
     static let below: [(Double, Double)] = [(1, 0.290), (10, 0.259), (26, 0.200), (46, 0.133), (56, 0.102), (76, 0.055), (96, 0.031)]
     static let above: [(Double, Double)] = [(1, 0.125), (16, 0.082), (36, 0.043), (56, 0.020)]
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1049"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1049"))
     func matchesArcBesideBelowAndAbove() {
         for (edge, points) in [(CommandBarShadow.Edge.beside, Self.beside), (.below, Self.below), (.above, Self.above)] {
             for (d, arc) in points {
@@ -19,7 +19,7 @@ struct CommandBarShadowTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1049"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1049"))
     func theRoomAroundTheBarHoldsTheWholeShadow() {
         let m = CommandBarShadow.margin
         #expect(CommandBarShadow.darkness(outside: m, edge: .beside) < 0.002)

@@ -11,7 +11,7 @@ struct RetainedPageBudgetTests {
 
     /// GitHub #616: every page shown in a session kept its browser, window and thumbnail after tab
     /// sleeping ended it. A window keeps its 32 most recently hidden slept pages; the oldest close, 8 a pass.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/616"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/616"))
     func aWindowKeepsItsLatestSleptPages() {
         let all = slept(100)
         var pages = all
@@ -49,7 +49,7 @@ struct RetainedPageBudgetTests {
 
     /// GitHub #616 (c): when hundreds of pages cross the four-hour line in one minute, the clock's pass asks
     /// 16 of them; the rest wait for the next minutes.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/616"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/616"))
     func theTimerAsksSixteenPagesAPass() {
         #expect(TabSleepPolicy.timer(.fourHours).limit == 16 && TabSleepPolicy.timer(.fifteenMinutes).limit == 16)
         #expect(TabSleepPolicy.memoryPressure(.critical).limit == 9)

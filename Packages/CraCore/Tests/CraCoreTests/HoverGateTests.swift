@@ -6,7 +6,7 @@ struct HoverGateTests {
     /// GitHub #382: ⌘T under a resting pointer selected the row under it, and Return opened that
     /// instead of the top row. Hover waits until the pointer moves from where it was when the bar
     /// opened, and again each time the rows change under it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/382"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/382"))
     func stillPointerIsNotHover() {
         var gate = HoverGate()
         let rest = CGPoint(x: 400, y: 300)

@@ -19,7 +19,7 @@ struct EngineTabGroupTests {
 
     /// Claude in Chrome groups two loose Today tabs as "Research", orange: a group in the first tab's place, with
     /// Claude's name and orange, holding both in the engine's order.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2096"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2096"))
     func aGroupShowsInItsFirstTabsPlaceWithTheExtensionsNameAndColor() {
         var today = SidebarItem.container(.today(spaceID: home))
         let x = SidebarItem.tab("https://x.example", parent: today.id)
@@ -31,7 +31,7 @@ struct EngineTabGroupTests {
 
     /// With cards off the sidebar shows no group from an extension, and a change to one it shows does nothing; a
     /// closed group is forgotten.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2096"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2096"))
     func withCardsOffNothingShows() {
         var today = SidebarItem.container(.today(spaceID: home))
         var group = SidebarItem.folder("Research", parent: today.id)
@@ -52,7 +52,7 @@ struct EngineTabGroupTests {
     /// One engine group can hold tabs of two spaces: the group shows in its first joining tab's space and holds that
     /// space's Today tabs only. A pinned tab, a favorite, a pane of a split and a tab in a live folder stay where they are
     /// and do not decide the place.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2096"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2096"))
     func onlyTheFirstTabsTodayJoins() {
         var favorites = SidebarItem.container(.favorites(spaceID: home)), pinned = SidebarItem.container(.pinned(spaceID: home))
         var today = SidebarItem.container(.today(spaceID: home)), otherToday = SidebarItem.container(.today(spaceID: work))
@@ -79,7 +79,7 @@ struct EngineTabGroupTests {
 
     /// A tab in a group of the person's gets the group inside that group, in its place, as New Group with Tab does; a tab
     /// in a Tidy Tabs group, which holds no group, gets it in the Tidy Tabs group's place.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2096"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2096"))
     func aTabInAGroupGetsTheGroupInItsPlace() {
         var today = SidebarItem.container(.today(spaceID: home))
         var trip = SidebarItem.folder("Trip", parent: today.id), tidy = SidebarItem.tabGroup("Reading", parent: today.id)
@@ -96,7 +96,7 @@ struct EngineTabGroupTests {
 
     /// An untitled group is named "Group N", the lowest N no folder of the space has; Chromium's cyan, which Dia has no
     /// swatch for, is blue, grey is neutral, and a color a newer engine adds is neutral.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2096"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2096"))
     func anUntitledGroupIsGroupNAndItsColorIsDias() {
         var today = SidebarItem.container(.today(spaceID: home))
         let a = SidebarItem.tab("https://a.example", parent: today.id)
@@ -108,7 +108,7 @@ struct EngineTabGroupTests {
     }
 
     /// An incognito or a Blank Window space shows no group from an extension, as New Group with Tab makes none there.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2096"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2096"))
     func aSpaceThatTakesNoGroupsShowsNone() {
         var today = SidebarItem.container(.today(spaceID: home))
         let a = SidebarItem.tab("https://a.example", parent: today.id)
@@ -119,7 +119,7 @@ struct EngineTabGroupTests {
 
     /// What Cra keeps of a group it made: the engine's tabs, the ones it placed, and the name and color it gave. Grey is
     /// kept as neutral, a color of the group's own, so a group inside a colored group shows the extension's grey.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2096"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2096"))
     func aMadeGroupIsLinkedInMemory() {
         let a = UUID(), b = UUID(), group = UUID()
         let made = EngineTabGroup.Make(parent: UUID(), index: 0, name: "Claude", color: .orange, tabs: [a])
@@ -144,7 +144,7 @@ struct EngineTabGroupTests {
 
     /// The extension's rename and color apply while the group has the name and color Cra gave it. Once the person
     /// renamed or recolored it in Cra, a later one from the engine leaves the person's, as a change stays in Cra.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2096"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2096"))
     func theExtensionsNameAndColorApplyUntilThePersonChangesThem() {
         let a = SidebarItem.tab("https://a.example", parent: nil)
         let link = EngineTabGroup.Link(group: UUID(), tabs: [a.id], placed: [a.id], title: "Claude", color: .orange)
@@ -172,7 +172,7 @@ struct EngineTabGroupTests {
 
     /// A tab the engine adds joins at the group's end. A tab the person dragged out of the group stays out when the
     /// engine changes the group again, and one already in the group (the person dragged it in) is not moved.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2096"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2096"))
     func aTabThePersonDraggedOutIsNotPutBack() {
         let a = SidebarItem.tab("https://a.example", parent: nil), b = SidebarItem.tab("https://b.example", parent: nil)
         let c = SidebarItem.tab("https://c.example", parent: nil), d = SidebarItem.tab("https://d.example", parent: nil)
@@ -187,7 +187,7 @@ struct EngineTabGroupTests {
     }
 
     /// A tab of another space, or a pinned one, that the engine adds later stays where it is.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2096"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2096"))
     func aLaterTabOfAnotherSpaceOrPinnedStaysWhereItIs() {
         let a = SidebarItem.tab("https://a.example", parent: nil)
         var cra = linked([a])
@@ -206,7 +206,7 @@ struct EngineTabGroupTests {
     /// A tab the extension takes out of its group (chrome.tabs.ungroup) goes right after the sidebar group, and joins
     /// again if the extension groups it again. One whose page closed in Cra (tab sleep) left the engine's group, not
     /// the person's: it stays in the sidebar group. One the person had moved out already stays where it is.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2096"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2096"))
     func aTabTheExtensionUngroupsGoesOutRightAfterTheGroup() {
         let a = SidebarItem.tab("https://a.example", parent: nil), b = SidebarItem.tab("https://b.example", parent: nil)
         let c = SidebarItem.tab("https://c.example", parent: nil), d = SidebarItem.tab("https://d.example", parent: nil)
@@ -232,7 +232,7 @@ struct EngineTabGroupTests {
 
     /// chrome.tabs.ungroup of every tab closes the engine's group: the sidebar group goes, and what it still holds stays
     /// loose in its place. Cra forgets the engine's group.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2096"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2096"))
     func ungroupingEveryTabRemovesTheGroup() {
         let a = SidebarItem.tab("https://a.example", parent: nil), b = SidebarItem.tab("https://b.example", parent: nil)
         let cra = linked([a, b])
@@ -251,7 +251,7 @@ struct EngineTabGroupTests {
     /// Tab sleep closes a hidden page while its tab stays, so the engine's group closes when the last of its pages does.
     /// The sidebar group still holds those tabs: it stays, as the person's group, and Cra forgets the engine's. So does a
     /// group that holds only tabs the person put in it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2096"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2096"))
     func aGroupWhosePagesClosedInCraStaysAsThePersons() {
         let a = SidebarItem.tab("https://a.example", parent: nil), b = SidebarItem.tab("https://b.example", parent: nil)
         let mine = SidebarItem.tab("https://mine.example", parent: nil)
@@ -267,7 +267,7 @@ struct EngineTabGroupTests {
 
     /// A group the person removed (Close, Separate Tabs) is not made again by a later change from the engine; Cra
     /// forgets the engine's group once it closes.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2096"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2096"))
     func aGroupThePersonRemovedIsNotMadeAgain() {
         let a = SidebarItem.tab("https://a.example", parent: nil)
         let link = EngineTabGroup.Link(group: UUID(), tabs: [a.id], placed: [a.id], title: "Claude", color: .orange)

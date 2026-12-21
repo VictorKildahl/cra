@@ -17,7 +17,7 @@ struct OtherBrowserDataTests {
     static let all = [arc, chrome, brave, firefox, safari]
     static let system = ["/Library/Google/Chrome/NativeMessagingHosts"]
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/757"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/757"))
     func importListLooksOnlyAtEachBrowsersOwnFolder() {
         var asked: [String] = []
         let there: Set = [Self.chrome.folder, Self.arc.folder]
@@ -42,7 +42,7 @@ struct OtherBrowserDataTests {
                 "the app without a folder still has nothing to bring over")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/757"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/757"))
     func connectorsComeOnlyFromSystemFoldersAndImportedBrowsers() {
         #expect(OtherBrowserData.nativeMessagingFolders(Self.all, imported: ImportedBrowsers(), system: Self.system) == Self.system,
                 "a new Mac reads no browser's folder at launch")
@@ -54,7 +54,7 @@ struct OtherBrowserDataTests {
                 .isEmpty, "a browser without manifests adds nothing")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/757"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/757"))
     func crasFromBeforeTheFixKeepTheirConnectors() {
         let links = ["\(Self.support)/Google/Chrome/NativeMessagingHosts/com.1password.1password.json",
                      "\(Self.support)/Arc/User Data/NativeMessagingHosts/com.bitwarden.desktop.json",

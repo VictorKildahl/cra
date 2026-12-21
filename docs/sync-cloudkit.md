@@ -3,7 +3,7 @@
 Settings ▸ General ▸ Sync's "Sync with iCloud" goes through Cra's iCloud Documents container
 (`iCloud.dk.kildahl.cra`). That container is iCloud Drive: a Mac whose MDM profile turns iCloud
 Drive off (`allowCloudDocumentSync`) gives Cra no ubiquity identity, and the switch can't turn on
-([#1670](https://github.com/VictorKildahl/cra/issues/1670)). Arc synced through CloudKit records
+([#1670](https://github.com/crabrowser/cra/issues/1670)). Arc synced through CloudKit records
 (`iCloud.net.arc.sidebar`, CloudKit only), which such a profile leaves on. This page is the plan for
 moving Cra's sync to CloudKit records, and what the branch `issue-1670-cloudkit-sync` holds of it. For now it is a
 switch, Settings ▸ Sync ▸ **Sync through CloudKit**, per Mac and off by default ("The switch", "Rollout").

@@ -525,6 +525,19 @@ extension NSWindow {
         return true
     }
 
+    /// A press in the window that no overlay takes (CraWindow.sendEvent, before the press goes on): the overlay with the keys
+    /// loses them, as the overlay's own window lost them to a press on the browser window, which AppKit made key first.
+    /// Drawn here, only a view that asked for the keys took them, and a press on one that asks for none (a window or space
+    /// with no tab, whose card is an empty page) left the ⌘T bar open, where Arc closes it (#2278).
+    func pressOutside(_ event: NSEvent) {
+        guard !isEmpty, event.type == .leftMouseDown, event.window === window,
+              panels.allObjects.contains(where: { $0.hosted && $0.isVisible && $0.ownsResponder(window.firstResponder) }) else { return }
+        _ = window.makeFirstResponder(nil)
+        // Now, while the press is the current event: the bar closing on it knows the click (CommandBarClosingClick), and
+        // the view under it hears the press after, as it did after the window became key.
+        syncKeys()
+    }
+
     /// Tells each overlay drawn here that it took or lost the keys, as its own window told its delegate when it was key.
     func syncKeys() {
         for panel in panels.allObjects {

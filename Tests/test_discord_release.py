@@ -43,13 +43,19 @@ class FakeWorld:
         self.page = list(page)
         self.posts = []
         self.published = []
+        self.platform = []
         self.sleeps = 0
         self.now = 0.0
 
     def request(self, method, url, body=None, headers=None):
         if url.startswith(dr.API):
             assert headers == {"Authorization": "Bot token"}, headers
-            assert url.split("/channels/")[1].startswith(dr.ANNOUNCEMENTS), url
+            channel = url.split("/channels/")[1].split("/")[0]
+            if channel != dr.ANNOUNCEMENTS:
+                # A platform channel is only posted to: never read, never published.
+                assert method == "POST" and url.endswith("/messages"), url
+                self.platform.append((channel, body))
+                return 200, {"id": f"p{len(self.platform)}"}
             if method == "GET":
                 return 200, [{"content": c} for c in self.channel]
             if url.endswith("/crosspost"):
@@ -72,7 +78,8 @@ class FakeWorld:
         dr.request = self.request
         dr.gh_release = lambda tag: dict(self.release, tag_name=tag)
         os.environ["DISCORD_BOT_TOKEN"] = "token"
-        os.environ.pop("DISCORD_ANNOUNCE_CHANNEL_ID", None)
+        for name in ("DISCORD_ANNOUNCE_CHANNEL_ID", "DISCORD_MACOS_CHANNEL_ID", "DISCORD_IOS_CHANNEL_ID"):
+            os.environ.pop(name, None)
         with redirect_stdout(io.StringIO()) as out:
             result = dr.run(list(argv), sleep=self.sleep, clock=self.clock)
         self.output = out.getvalue()
@@ -140,6 +147,19 @@ class PostTests(unittest.TestCase):
         world = FakeWorld(channel=["**Cra 0.1.63 is out**: Gmail"])
         world.run("0.1.64")
         self.assertEqual(len(world.posts), 1)
+
+    def test_the_same_post_goes_to_the_macos_channel(self):
+        # Victor, 21 Dec 2026: a Mac release goes out in 💻・macos too, after #announcements, unpublished (a chat channel).
+        world = FakeWorld()
+        world.run("0.1.64")
+        self.assertEqual(world.platform, [(dr.MACOS, world.posts[0])])
+        self.assertEqual(world.published, ["m1"])
+
+    def test_already_announced_posts_nowhere(self):
+        # #announcements is the record: an announced release goes to neither channel again.
+        world = FakeWorld(channel=["**Cra 0.1.64 is out**: Websites as apps"])
+        world.run("0.1.64")
+        self.assertEqual((world.posts, world.platform), ([], []))
 
     def test_prerelease_and_engine_tags_post_nothing(self):
         world = FakeWorld(release=dict(RELEASE, prerelease=True))

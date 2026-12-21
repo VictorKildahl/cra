@@ -43,11 +43,17 @@ class FakeWorld:
         self.channel = list(channel)
         self.posts = []
         self.published = []
+        self.platform = []
 
     def request(self, method, url, body=None, headers=None):
         if url.startswith(dr.API):
             assert headers == {"Authorization": "Bot token"}, headers
-            assert url.split("/channels/")[1].startswith(dr.ANNOUNCEMENTS), url
+            channel = url.split("/channels/")[1].split("/")[0]
+            if channel != dr.ANNOUNCEMENTS:
+                # A platform channel is only posted to: never read, never published.
+                assert method == "POST" and url.endswith("/messages"), url
+                self.platform.append((channel, body))
+                return 200, {"id": f"p{len(self.platform)}"}
             if method == "GET":
                 return 200, [{"content": c} for c in self.channel]
             if url.endswith("/crosspost"):
@@ -62,7 +68,8 @@ class FakeWorld:
     def run(self, *argv):
         dr.request = self.request
         os.environ["DISCORD_BOT_TOKEN"] = "token"
-        os.environ.pop("DISCORD_ANNOUNCE_CHANNEL_ID", None)
+        for name in ("DISCORD_ANNOUNCE_CHANNEL_ID", "DISCORD_MACOS_CHANNEL_ID", "DISCORD_IOS_CHANNEL_ID"):
+            os.environ.pop(name, None)
         with redirect_stdout(io.StringIO()) as out:
             result = dr.run(list(argv))
         self.output = out.getvalue()
@@ -132,6 +139,20 @@ class PostTests(unittest.TestCase):
         world.run("ios")
         world.run("ios")
         self.assertEqual(len(world.posts), 1)
+
+    def test_the_same_post_goes_to_the_ios_channel(self):
+        # Victor, 21 Dec 2026: an iPhone release goes out in 📱・ios too, after #announcements, unpublished (a chat channel).
+        world = FakeWorld()
+        world.run("ios")
+        self.assertEqual(world.platform, [(dr.IOS, world.posts[0])])
+        self.assertEqual(world.published, ["m1"])
+
+    def test_the_ios_channel_gets_it_once(self):
+        # Its chat soon pushes the post past the 50 messages the bot reads, so #announcements decides, every 30 minutes.
+        world = FakeWorld()
+        world.run("ios")
+        world.run("ios")
+        self.assertEqual(len(world.platform), 1)
 
     def test_older_or_same_version_than_announced_posts_nothing(self):
         world = FakeWorld(channel=["**Cra for iPhone 0.1.6 is out**\n• Something"])

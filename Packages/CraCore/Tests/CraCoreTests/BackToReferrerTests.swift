@@ -7,21 +7,21 @@ struct BackToReferrerTests {
     private let tab = UUID(), source = UUID()
 
     /// The reporter's case: a link opened a tab, Back on it closes it and shows the tab it came from.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/273"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/273"))
     func backOnTheFirstPageReturnsToTheTabTheLinkCameFrom() {
         #expect(BackToReferrer.step(canGoBack: false, tab: tab, referrer: source, inSplit: false, pinned: false) == .close(returnTo: source))
         #expect(BackToReferrer.canNavigateBack(canGoBack: false, tab: tab, referrer: source, inSplit: false, pinned: false))
     }
 
     /// Pages the tab went on to come first: Back walks them, as before.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/273"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/273"))
     func theTabsOwnHistoryComesFirst() {
         #expect(BackToReferrer.step(canGoBack: true, tab: tab, referrer: source, inSplit: false, pinned: false) == .history)
         #expect(BackToReferrer.step(canGoBack: true, tab: tab, referrer: nil, inSplit: true, pinned: true) == .history)
     }
 
     /// Nowhere to return to, or a tab Back shouldn't close: a split's pane, a pinned tab.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/273"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/273"))
     func backStaysOffWithNothingToReturnTo() {
         #expect(BackToReferrer.step(canGoBack: false, tab: tab, referrer: nil, inSplit: false, pinned: false) == .none)
         #expect(BackToReferrer.step(canGoBack: false, tab: tab, referrer: tab, inSplit: false, pinned: false) == .none)
@@ -39,7 +39,7 @@ struct SwipeBackTests {
     private let tab = UUID(), source = UUID()
 
     /// The reporter's case: a link opened a tab; swiping back closes it and shows the tab it came from.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/370"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/370"))
     func swipingBackOnALinksTabClosesItLikeBack() {
         #expect(BackToReferrer.swipeBack(pageCanGoBack: false, tab: tab, referrer: source, inSplit: false, pinned: false) == .close(returnTo: source))
         // Pages the tab went on to come first, as for Back.
@@ -55,13 +55,13 @@ struct SwipeBackTests {
 /// Back) finds nothing behind its page, as a link's tab closes to the one it came from.
 struct LittleWindowBackTests {
     /// The reporter's case: a Little Window on its first page; swiping back closes it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/495"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/495"))
     func backOnALittleWindowsFirstPageClosesIt() {
         #expect(LittleWindowBack.step(pageCanGoBack: false, hasPage: true, peek: false) == .close)
     }
 
     /// Pages the window went on to come first; no page yet (the bar only) or a Peek: nothing closes.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/495"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/495"))
     func historyComesFirstAndNothingElseCloses() {
         #expect(LittleWindowBack.step(pageCanGoBack: true, hasPage: true, peek: false) == .history)
         #expect(LittleWindowBack.step(pageCanGoBack: true, hasPage: true, peek: true) == .history)
@@ -83,7 +83,7 @@ struct LittleWindowBackTests {
     /// A Peek on the first page it opened with: Back, and the two-finger swipe that goes where Back goes,
     /// leave it open, as in Arc 1.178 (its Go Back is disabled there and a real trackpad swipe on the page
     /// keeps the Peek, Victor, 18 Dec 2026). Only the swipe on the dimmed page around the card closes it (#944).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1976"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1976"))
     func backOnAPeeksFirstPageLeavesItOpen() {
         #expect(LittleWindowBack.step(pageCanGoBack: false, hasPage: true, peek: true) == .none)
         #expect(LittleWindowBack.step(pageCanGoBack: true, hasPage: true, peek: true) == .history)
@@ -92,7 +92,7 @@ struct LittleWindowBackTests {
     /// Settings ▸ Links ▸ "Swipe back on a Peek's first page to close it" (amatsus, Arc before January 2026, Zen):
     /// on, Back on a Peek's first page closes it as a Little Window's does; pages behind it come first, and a
     /// Peek with no page yet has nothing to close. Off by default, so a Peek stays as in today's Arc (#1976).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2062"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2062"))
     func backOnAPeeksFirstPageClosesItWhenAsked() {
         #expect(LittleWindowBack.step(pageCanGoBack: false, hasPage: true, peek: true, peekClosesOnBack: true) == .close)
         #expect(LittleWindowBack.step(pageCanGoBack: true, hasPage: true, peek: true, peekClosesOnBack: true) == .history)
@@ -102,7 +102,7 @@ struct LittleWindowBackTests {
     }
 
     /// The switch is kept in settings.json, and a file from before it reads as off.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2062"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2062"))
     func peekClosesOnBackIsSaved() throws {
         var settings = AppSettings()
         settings.peekClosesOnBack = true
@@ -162,7 +162,7 @@ struct LittleBarSwipeTests {
     }
 
     /// The reporter's case: fingers to the right over the bar go back; to the left, forward.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/495"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/495"))
     func fingersRightGoBackLeftGoForward() {
         #expect(swipe(Array(repeating: (8, 0), count: 10)) == .back)
         #expect(swipe(Array(repeating: (-8, 0), count: 10)) == .forward)
@@ -171,7 +171,7 @@ struct LittleBarSwipeTests {
     }
 
     /// A short swipe, one taken back, one that started up or down, or one the system took: nothing.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/495"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/495"))
     func shortVerticalOrTakenBackSwipesDoNothing() {
         #expect(swipe(Array(repeating: (8, 0), count: 5)) == nil)
         #expect(swipe(Array(repeating: (8, 0), count: 10) + Array(repeating: (-8, 0), count: 8)) == nil)

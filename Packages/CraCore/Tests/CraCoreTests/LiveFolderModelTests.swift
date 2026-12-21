@@ -15,7 +15,7 @@ struct LiveFolderModelTests {
     /// Arc's Pull Requests ▸ Single Sign-On ▸ Required (requireSSO, toggleSSO): switched off, the
     /// organisations that want SSO no longer hold the folder back, so the key, its sign-in rows and
     /// the 30-second retries go, and the folder shows the pull requests it can read.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1279"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1279"))
     func singleSignOnSwitchedOffStopsHoldingTheFolderBack() throws {
         var plugin = LiveFolderPluginConfiguration(id: "github", settings: ["other": "kept"], filters: [], sessionOrigins: [])
         var snapshot = LiveFolderPluginSnapshot(items: [], actions: [.init(title: "Sign In to acme with SSO…",
@@ -53,7 +53,7 @@ struct LiveFolderModelTests {
         try presentation.validate()
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/521"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/521"))
     func singleSignOnShowsAKeyAndSignedOutAWarning() {
         var folder = LiveFolderData()
         #expect(folder.alert == nil)
@@ -134,7 +134,7 @@ struct LiveFolderModelTests {
 
     /// A live tab still shows its pull request on any of the request's own pages, so it can leave the
     /// folder once the request closes; another page or another request is somewhere else (#697).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/697"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/697"))
     func aTabOnAPullRequestsOwnPagesStillShowsIt() {
         let pr = "https://github.com/team/app/pull/9"
         for page in [pr, pr + "/", pr + "/files", pr + "/commits/abc123", pr + "#issuecomment-42", pr + "?w=1",

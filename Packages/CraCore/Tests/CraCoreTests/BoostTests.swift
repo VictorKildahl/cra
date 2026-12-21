@@ -23,7 +23,7 @@ struct BoostTests {
     /// A site may have several Boosts of its own, one on at a time (Victor, 17 Dec 2026, on #1857): turning one on
     /// turns off the site's others; Cra's built-in Boosts and other sites' Boosts keep their switches. Turning one
     /// off leaves the rest as they are.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1857"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1857"))
     func aSiteHasOneBoostOnAtATime() {
         var first = Boost(host: "example.com")
         var second = Boost(host: "www.example.com", name: "My Boost 2"); second.enabled = false
@@ -50,7 +50,7 @@ struct BoostTests {
         #expect(Boost.droppingUntouched(fresh.id, restoring: [mine.id], in: styled) == styled, "changed: it stays, the only one on")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/478"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/478"))
     func theSiteControlCenterListsTheSitesBoostsOnOrOff() {
         let b = Boost(host: "example.com")
         var off = Boost(host: "docs.example.com"); off.enabled = false
@@ -67,7 +67,7 @@ struct BoostTests {
     /// has no colour filter that spares pictures (its -apple-color-filter doesn't parse, even with ColorFilterEnabled
     /// on), and the CSS tint can't be undone on them. So the tint stays the stylesheet's filter there, images
     /// included, and the boost still recolours the page; only Cra's Chromium engine leaves images alone (#602).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1016"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1016"))
     func onlyTheChromiumEngineDrawsTheTintAroundImages() {
         #expect(Boost.engineDrawsTint(webKitPage: false))
         #expect(!Boost.engineDrawsTint(webKitPage: true), "a WebKit tab keeps the stylesheet's tint")
@@ -78,7 +78,7 @@ struct BoostTests {
                 "the WebKit tab's page still takes the tint")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/602"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/602"))
     func theTintIsArcsColorizeTheEngineDrawsAroundImages() throws {
         var b = Boost(host: "example.com")
         #expect(b.tint == nil, "no tint, nothing for the engine")
@@ -119,7 +119,7 @@ struct BoostTests {
 
     /// The small wheel handle is the dark half of the tint (#478): moving it changes what happens to
     /// dark pixels but not light ones, and a boost saved before it was movable keeps Arc's eighth turn.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/478"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/478"))
     func theDarkHueIsTheSmallHandle() throws {
         var b = Boost(host: "example.com")
         b.hue = 0.2; b.strength = 0.6
@@ -200,14 +200,14 @@ struct BoostScriptSiteTests {
 
     /// A redirect from the boosted site to another one commits while Cra still holds the boosted site's address: the
     /// script Cra hands the new page doesn't run there.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1740")) func theScriptStaysOffAnotherSite() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1740")) func theScriptStaysOffAnotherSite() {
         let script = Boost.script("ran = true", forPageAt: "https://x.com/i/redirect?to=nitter")
         #expect(!runs(script, onPageAt: "nitter.net"))
         #expect(!runs(script, onPageAt: "notx.com"))
     }
 
     /// On its own site it runs, with or without "www.", in any case.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1740")) func theScriptRunsOnItsSite() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1740")) func theScriptRunsOnItsSite() {
         let script = Boost.script("ran = true", forPageAt: "https://www.x.com/home")
         #expect(runs(script, onPageAt: "x.com"))
         #expect(runs(script, onPageAt: "www.x.com"))
@@ -216,7 +216,7 @@ struct BoostScriptSiteTests {
     }
 
     /// The boost's own top-level declarations stay top-level: a later run of another script still sees them.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1740")) func theScriptKeepsItsTopLevel() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1740")) func theScriptKeepsItsTopLevel() {
         let context = JSContext()!
         context.evaluateScript("var location = { hostname: \"x.com\" };")
         context.evaluateScript(Boost.script("var kept = 1; function helper() { return 2 }", forPageAt: "https://x.com/"))
@@ -225,7 +225,7 @@ struct BoostScriptSiteTests {
 
     /// Capture Full Page on a page in Safari's engine: where WebKit's PDF leaves the stylesheet's filter out, Cra lays
     /// the same filter over the picture as one matrix. The boost-tint page's grey 128 takes what the screen shows.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1857")) func theFilterAsOneMatrixMatchesTheStylesheet() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1857")) func theFilterAsOneMatrixMatchesTheStylesheet() {
         var tint = Boost(host: "example.com")
         tint.hue = 0.7
         tint.strength = 0.6

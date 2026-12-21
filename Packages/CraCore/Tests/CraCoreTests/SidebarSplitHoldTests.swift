@@ -10,7 +10,7 @@ struct SidebarSplitHoldTests {
         return steps.map { hold.over($0.0, at: $0.1) }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/942"))
     func splitWaitsForTheHold() {
         let a = UUID()
         let held = Self.run([(a, 0), (a, SidebarSplitHold.delay / 2), (a, SidebarSplitHold.delay), (a, 2)])
@@ -18,7 +18,7 @@ struct SidebarSplitHoldTests {
     }
 
     /// Moving across rows only reorders: each new row, and leaving the middle, starts the wait over.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/942"))
     func anotherRowStartsOver() {
         let a = UUID(), b = UUID()
         let held = Self.run([(a, 0), (b, 0.9), (a, 1.8), (nil, 2.5), (a, 2.6), (a, 3.6)])
@@ -34,7 +34,7 @@ struct SidebarSplitHoldTests {
 
     /// Arc shows the split about 0.22 s after the dragged tab reaches a tab's middle (#1125's recording,
     /// 13 frames at 60 fps); Cra waited 1 s. A brief touch on the middle still reorders (#942).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1125"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1125"))
     func splitShowsAsSoonAsArcs() {
         let a = UUID()
         let held = Self.run([(a, 10), (a, 10.1), (a, 10.25)])
@@ -43,7 +43,7 @@ struct SidebarSplitHoldTests {
 
     /// A rest of exactly `delay` splits whatever the clock reads. Scenarios step the uptime by `delay`, and at
     /// 65,536 s (18 h up) (t + 0.2) - t is 0.19999999999708962: the rest counted as short and the row reordered.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1125"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1125"))
     func aRestOfExactlyTheDelaySplitsAtAnyUptime() {
         let a = UUID()
         for start in [0, 65_536, 1_000_000, 86_400 * 30] as [TimeInterval] {
@@ -55,7 +55,7 @@ struct SidebarSplitHoldTests {
 
 /// The dragged row keeps its size, as Arc's does (#942).
 struct SidebarDragImageTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/942"))
     func draggedRowKeepsItsSize() {
         #expect(SidebarDragImage.scale == 1)
         // NSDraggingItem.ImageComponentKey.icon is the one AppKit shrinks.

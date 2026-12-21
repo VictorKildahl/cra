@@ -8,7 +8,7 @@ import Testing
 struct ThemeEditorRevealTests {
     /// Arc's card, frame by frame (its height over its own, ~23 ms apart from the first frame it shows): the spring
     /// from nothing follows it within 0.04, overshoots by under 2 % and rests by half a second.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/942"))
     func itGrowsOnArcsSpring() {
         // Times from the spring's start (the fit put it 48 ms before the first frame that shows the card).
         let arc: [(TimeInterval, CGFloat)] = [(0.048, 0.255), (0.076, 0.461), (0.094, 0.596), (0.123, 0.733),
@@ -24,7 +24,7 @@ struct ThemeEditorRevealTests {
 
     /// It fades in with its size, from nothing, and never past opaque (Arc: 0.29, 0.44, 0.61, 0.74, 0.85 over the
     /// first five frames).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/942"))
     func itFadesInWithItsSize() {
         #expect(ThemeEditorReveal.opacity(at: 0) == 0)
         for (t, o) in [(0.048, 0.29), (0.076, 0.44), (0.094, 0.61), (0.123, 0.74), (0.144, 0.85)] as [(TimeInterval, CGFloat)] {
@@ -38,7 +38,7 @@ struct ThemeEditorRevealTests {
 
     /// It grows from its leading edge at the height of the click that opened it, kept on the card; from a key or
     /// a command, from the card's middle.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/942"))
     func itGrowsFromTheClick() {
         #expect(ThemeEditorReveal.anchor(click: CGPoint(x: 50, y: 300), cardTop: 12, cardBottom: 515) == CGPoint(x: 0, y: 300))
         #expect(ThemeEditorReveal.anchor(click: CGPoint(x: 50, y: -40), cardTop: 12, cardBottom: 515) == CGPoint(x: 0, y: 12))
@@ -64,7 +64,7 @@ struct ThemeEditorPlacementTests {
     }
 
     /// The card's middle at the click, kept 12 pt inside the window; from a key or a command, at the top as before.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1196"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1196"))
     func itStandsAtTheClick() {
         func top(_ click: CGFloat?, window: CGFloat = 800) -> CGFloat {
             ThemeEditorPlacement.cardTop(click: click, cardHeight: 503, windowHeight: window, margin: 12)
@@ -82,7 +82,7 @@ struct ThemeEditorPlacementTests {
 
 /// The card is see-through, the page behind it blurred under it, as Arc's (#942); it was the space's theme alone.
 struct ThemeEditorCardTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/942"))
     func thePageShowsThroughAsMuchAsArcs() {
         #expect(abs(ThemeEditorCard.tint - 0.423) < 0.001)
         // A step of the page under it moves the card 0.3 of that step.
@@ -130,7 +130,7 @@ struct ThemeEditorDismissalTests {
     /// edge; but a card near the screen's right edge put the editor past the screen's, its pad and swatches out of
     /// reach (#1984). It then stands against the card's left edge instead, so the card it colours stays in sight, and
     /// where neither side has room it is kept on the screen.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1984"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1984"))
     func besideACardItStaysOnTheScreen() {
         func x(_ minX: CGFloat, _ maxX: CGFloat, screen: ClosedRange<CGFloat> = 0...1920) -> CGFloat {
             ThemeEditorPlacement.besideCard(cardMinX: minX, cardMaxX: maxX, panelWidth: 382, side: 13.5,

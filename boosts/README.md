@@ -76,4 +76,4 @@ page. `ytd-comments#comments` keeps working longer than `#columns > div:nth-chil
 
 Sites change. When a gallery Boost stops working, open an issue or send a fix to its folder. To ask
 for a Boost nobody has made yet, use
-[Boost requests](https://github.com/VictorKildahl/cra/discussions/categories/boost-requests).
+[Boost requests](https://github.com/crabrowser/cra/discussions/categories/boost-requests).

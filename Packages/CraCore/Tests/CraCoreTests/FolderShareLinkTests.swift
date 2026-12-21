@@ -28,7 +28,7 @@ struct FolderShareLinkTests {
         ])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/357"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/357"))
     func sharesTheFolderAsTheSidebarShowsIt() throws {
         let (trip, tree) = sidebar()
         let folder = FolderShareLink.folder(trip) { tree[$0] ?? [] }
@@ -43,7 +43,7 @@ struct FolderShareLinkTests {
     /// A link made by this version. If this fails, links people already sent stop opening.
     static let versionOneLink = "https://crabrowser.app/folder#XY7NCoMwEIRfRfYcDBZiIVBaEMTeeuit9BB0awQ1wWxLQfLutQpBcpyfb5gZOpCPGQgklH3XanIJmaQwFketWhyBwXvJNJF1kvPX1knxqwbbI3eoplqfyZyKWwWebUuVIewjUv-9wIXqoGxYi4h9xC9CpPmRZYdU5Cu8-21ME99crIDWVoN_srV7bVC5oO5TZxfyAzLzPw"
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/357"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/357"))
     func versionOneStillOpens() {
         #expect(FolderShareLink.folder(from: Self.versionOneLink) == expected)
     }

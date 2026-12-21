@@ -442,7 +442,7 @@ struct ToolbarAutoHideTests {
 /// Settings ▸ Links ▸ "Hide the Little Window toolbar until you need it" (GitHub #435): the Little
 /// Window's page takes the toolbar's room, and the toolbar comes out the way the browser window's does.
 struct LittleWindowToolbarAutoHideTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/435"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/435"))
     func offByDefaultAndKeptInSettingsJSON() throws {
         #expect(!AppSettings().autoHideLittleWindowToolbar)
         let old = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"autoHideToolbar": true}"#.utf8))
@@ -456,7 +456,7 @@ struct LittleWindowToolbarAutoHideTests {
         #expect(!saved.autoHideToolbar)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/435"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/435"))
     func floatsOnlyOverAPageInTheWindowsOwnView() {
         func floats(enabled: Bool = true, card: Bool = false, peek: Bool = false, pageFullscreen: Bool = false,
                     devToolsOpen: Bool = false, pageInOwnWindow: Bool = false) -> Bool {
@@ -479,7 +479,7 @@ struct LittleWindowToolbarAutoHideTests {
     /// window: the bar neither floats over it nor sits above it, whatever the switch says. With the
     /// Chromium engine the page is a view under the bar, so the bar stayed on top of the video
     /// (X post, 18 Nov 2026, #540).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/540"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/540"))
     func aPageInFullScreenHasNoBar() {
         #expect(ToolbarAutoHide.littleWindowHasBar(barless: false, pageFullscreen: false))
         #expect(!ToolbarAutoHide.littleWindowHasBar(barless: false, pageFullscreen: true))
@@ -490,7 +490,7 @@ struct LittleWindowToolbarAutoHideTests {
 
     /// The Little Window's page sits 1 pt inside the window on every side once the bar floats (46 pt bar):
     /// that rim and the page's first 6 pt bring the bar out; the bar and 16 pt under it keep it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/435"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/435"))
     func theStripIsTheWindowsTopEdge() {
         let container = CGRect(x: 0, y: 0, width: 700, height: 600)
         let page = container.insetBy(dx: 1, dy: 1)
@@ -511,7 +511,7 @@ struct LittleWindowToolbarAutoHideTests {
 /// Settings ▸ Links ▸ "Hide the Peek toolbar until you need it" (GitHub #493): #435's floating bar on a
 /// Peek's card, under a switch of its own.
 struct PeekToolbarAutoHideTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/493"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/493"))
     func offByDefaultAndKeptInSettingsJSON() throws {
         #expect(!AppSettings().autoHidePeekToolbar)
         // A settings.json from before the switch, with the Little Window's on: the Peek keeps its bar.
@@ -528,7 +528,7 @@ struct PeekToolbarAutoHideTests {
         #expect(UsageStats.reportedSettings.contains("autoHidePeekToolbar"))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/493"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/493"))
     func floatsOverAPeeksPageUnderItsOwnSwitch() {
         func floats(enabled: Bool = true, hasBar: Bool = true, pageFullscreen: Bool = false, devToolsOpen: Bool = false,
                     pageInOwnWindow: Bool = false) -> Bool {
@@ -549,7 +549,7 @@ struct PeekToolbarAutoHideTests {
 
     /// A Peek's page fills its card edge to edge once the bar floats (32 pt bar): the card's first 6 pt and
     /// 4 pt above it bring the bar out; the bar and 16 pt under it keep it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/493"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/493"))
     func theStripIsTheCardsTopEdge() {
         let card = CGRect(x: 0, y: 0, width: 900, height: 700)
         func classify(_ y: CGFloat, shown: Bool) -> ToolbarAutoHide.Pointer {
@@ -610,7 +610,7 @@ struct ToolbarKeyboardTests {
         return s
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2142"), arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2142"), arguments: [
         // toolbar hidden (Arc's default): the developer bar comes and goes with the site
         (false, false, "https://example.com/", "https://github.com/cra", true),
         (false, false, "https://github.com/cra", "https://example.com/", true),

@@ -13,7 +13,7 @@ struct PictureInPictureLayoutTests {
 
     /// Back to tab on the left, close on the right (Cra had them the other way round), the
     /// address centred on the window between them and clear of both.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/246"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/246"))
     func topBarIsArcs() {
         let bar = PictureInPictureLayout.topBar(width: 223, buttonSize: 26, addressWidth: 85)
         #expect(bar.back == CGRect(x: 13, y: 13, width: 26, height: 26))
@@ -28,7 +28,7 @@ struct PictureInPictureLayoutTests {
     /// floating window (entered/exited, moved, cursor update, always active, in visible rect: 0x287,
     /// read off Chrome 158) goes, and so does one hearing only entered/exited or only moves; an
     /// area that only updates the cursor stays.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/535"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/535"))
     func chromiumsHoverTrackingIsTakenAway() {
         #expect(PictureInPictureLayout.hearsPointer(trackingOptions: 0x287))
         #expect(PictureInPictureLayout.hearsPointer(trackingOptions: 0x81))
@@ -58,7 +58,7 @@ struct PictureInPictureLayoutTests {
     /// Arc's Minimize sits left of Close, 6 pt from it, and the address keeps clear of it (#434).
     /// Arc leaves it out below 280 pt wide; Cra shows it at every size, down to the smallest
     /// window (224 pt), where the three buttons still have room and don't touch (#462).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/434"), .bug("https://github.com/VictorKildahl/cra/issues/462"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/434"), .bug("https://github.com/crabrowser/cra/issues/462"))
     func minimizeSitsBeforeCloseAtEverySize() {
         let tiny = PictureInPictureLayout.topBar(width: 224, buttonSize: 26, addressWidth: 85)
         #expect(tiny.close == CGRect(x: 185, y: 13, width: 26, height: 26))
@@ -80,7 +80,7 @@ struct PictureInPictureLayoutTests {
     /// The limits: never below 224 × 126 for 16:9 (the 223 × 125.5 window in #246 was Arc's
     /// minimum), at most the display's visible frame. Arc stops at 61.7 % of the screen's width;
     /// Cra goes to the whole visible frame (the maintainer's decision, 12 Nov).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/246"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/246"))
     func sizeStaysInTheLimits() {
         let l = PictureInPictureLayout.sizeLimits(aspect: 16.0 / 9, screen: screen, visible: visible)
         #expect(l.min == CGSize(width: 224, height: 126))
@@ -107,7 +107,7 @@ struct PictureInPictureLayoutTests {
     /// Left on the external display, the next video opens there at the same spot, though Chromium
     /// put its window on the display Cra's window is on. Cra checked the remembered frame against
     /// that display only, so it opened in the built-in display's top-right corner (#316).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/316"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/316"))
     func reopensOnTheDisplayItWasLeftOn() {
         let left = CGRect(x: 1728 + 100, y: 300, width: 480, height: 270)
         let placement = PictureInPictureLayout.Placement(frame: left, display: "EXTERNAL", displayFrame: external.frame)
@@ -124,7 +124,7 @@ struct PictureInPictureLayoutTests {
 
     /// The display moved (arranged to the left in System Settings): the window goes with it, at
     /// the same place on that display.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/316"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/316"))
     func followsTheDisplayWhenItIsRearranged() {
         let before = CGRect(x: 1728 + 100, y: 300, width: 480, height: 270)
         let placement = PictureInPictureLayout.Placement(frame: before, display: "EXTERNAL", displayFrame: external.frame)
@@ -136,7 +136,7 @@ struct PictureInPictureLayoutTests {
     }
 
     /// The display it was left on isn't connected: Arc's default corner on the display in use.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/316"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/316"))
     func unpluggedDisplayFallsBackToTheCorner() {
         let placement = PictureInPictureLayout.Placement(frame: CGRect(x: 1728 + 100, y: 300, width: 480, height: 270), display: "EXTERNAL",
                                                          displayFrame: external.frame)
@@ -147,7 +147,7 @@ struct PictureInPictureLayoutTests {
     /// Dropped by a mouse drag half past an edge, the window springs back into the nearest corner
     /// of the display, 10 pt in, as Arc's does (its swipe already did). Cra left it where it was
     /// let go, half off the screen (#332).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/332"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/332"))
     func droppedPastAnEdgeGoesToTheNearestCorner() {
         let size = CGSize(width: 480, height: 270)
         let displays = [builtIn]
@@ -174,7 +174,7 @@ struct PictureInPictureLayoutTests {
     /// side's corner, and one dragged half below the bottom into a bottom corner, 10 pt in, at its own size;
     /// one let go wholly on screen stays. The frames are a real pointer drag of a 782 × 440 PiP on the
     /// built-in display (23 Nov 2026), as the overlay hands them to `rest` on mouse-up.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/702"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/702"))
     func draggedPastTheLeftOrBottomEdgeComesBackIntoView() {
         let size = CGSize(width: 782, height: 440)
         func rest(_ x: CGFloat, _ y: CGFloat) -> PictureInPictureLayout.Rest? {
@@ -194,7 +194,7 @@ struct PictureInPictureLayoutTests {
     /// Across two displays side by side it is on screen, so no corner takes it (since 12 Nov it
     /// slides onto one display instead: `droppedAcrossDisplaysSlidesOntoOne`). Past the far edge of
     /// the second, it goes to that display's corner, not the first one's.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/332"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/332"))
     func droppedAcrossDisplaysStaysAndPastTheFarEdgeUsesThatDisplay() {
         let size = CGSize(width: 480, height: 270)
         let both = [builtIn, external]
@@ -324,7 +324,7 @@ struct PictureInPictureLayoutTests {
 
     /// A frame left half off the screen (0.1.38 saved where it was dropped, or the displays changed)
     /// opens in the nearest corner, not at that spot again (#332).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/332"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/332"))
     func reopensInACornerWhenLeftHalfOffScreen() {
         let off = PictureInPictureLayout.Placement(frame: CGRect(x: 1728 - 240, y: 100, width: 480, height: 270), display: "BUILTIN",
                                                    displayFrame: builtIn.frame)
@@ -342,7 +342,7 @@ struct PictureInPictureLayoutTests {
     /// play/pause only and about 23.5 pt at 224 and 277 pt wide; the ±15 pair in ~31 pt circles and a
     /// 37–40 pt play/pause from 396 pt. Cra's fixed 22 pt play (14 pt of pause ink) and 17 pt skips
     /// were smaller than Arc's smallest at every size, and the skips crowded a tiny window.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/262"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/262"))
     func centreControlsGrowWithArcsSizeClasses() {
         let tiny = PictureInPictureLayout.centreControls(width: 224)
         #expect(!tiny.showsSkips && tiny.playPointSize == 28)

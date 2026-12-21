@@ -22,7 +22,7 @@ struct ExtensionCopyRemovalsTests {
                 "reported once")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/938"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/938"))
     func emptyEntryAfterLoadingMeansRemoval() {
         var removals = ExtensionCopyRemovals()
         let emptyEntry = [id: [String: Any]()]

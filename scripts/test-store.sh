@@ -2,7 +2,7 @@
 # The production store, AppComposition and importers on a manual clock; no Chromium or AppKit windows.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-TEST_DIR="$(mktemp -d /tmp/cra-store-tests.XXXXXX)"
+TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cra-store-tests.XXXXXX")"
 trap 'rm -rf "$TEST_DIR"' EXIT
 source scripts/harness-cracore.sh
 xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \

@@ -15,7 +15,7 @@ struct LittleWindowRaiseTests {
     static func little() -> StackedWindow { StackedWindow(number: 20, pid: cra, bounds: right) }
     static func slackOverBrowser() -> StackedWindow { StackedWindow(number: 30, pid: slack, bounds: left.insetBy(dx: 50, dy: 50)) }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/607"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/607"))
     func theBrowserWindowGoesBackBehindTheAppTheLinkCameFrom() {
         // Before: Slack over the browser window on the left display.
         let before = [Self.slackOverBrowser(), Self.browser()]
@@ -30,14 +30,14 @@ struct LittleWindowRaiseTests {
         #expect(LittleWindowRaise.goesBack(10, behind: 30, in: [Self.little(), Self.slackOverBrowser(), Self.browser()]))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/607"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/607"))
     func itGoesBackBehindTheNearestWindowOverIt() {
         // Mail over Slack over the browser window: it goes back just behind Slack, the window in front of it.
         let mailWindow = StackedWindow(number: 31, pid: Self.mail, bounds: Self.left)
         #expect(LittleWindowRaise.anchor(for: 10, in: [mailWindow, Self.slackOverBrowser(), Self.browser()], pid: Self.cra) == 30)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/607"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/607"))
     func itGoesBackAsTheLinkArrivesThoughItIsKeyFromCraComingForward() {
         // Cra coming forward gives the browser window the keys back: it goes back as the link arrives, before the
         // Little Window has had them. Skipping key windows left it in front until the Little Window had grown in.
@@ -48,7 +48,7 @@ struct LittleWindowRaiseTests {
         #expect(LittleWindowRaise.goesBack(10, behind: 30, in: after, isKey: false, clickedIfKey: true))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/607"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/607"))
     func onlyOtherAppsNormalWindowsOverItCount() {
         let elsewhere = StackedWindow(number: 32, pid: Self.slack, bounds: Self.right)        // on the other display
         let menuBar = StackedWindow(number: 33, pid: Self.mail, layer: 25, bounds: Self.left) // a status item, a floating panel
@@ -58,7 +58,7 @@ struct LittleWindowRaiseTests {
         #expect(LittleWindowRaise.othersOver(10, in: stack, pid: Self.cra) == 0)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/607"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/607"))
     func nothingMovesWhenTheBrowserWindowWasInFrontOrTheOtherWindowWent() {
         // In front already: nothing to go back behind.
         #expect(LittleWindowRaise.anchor(for: 10, in: [Self.browser(), Self.slackOverBrowser()], pid: Self.cra) == nil)
@@ -69,7 +69,7 @@ struct LittleWindowRaiseTests {
         #expect(LittleWindowRaise.anchor(for: 99, in: [Self.slackOverBrowser()], pid: Self.cra) == nil)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/607"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/607"))
     func readsTheWindowServersList() {
         let info: [[String: Any]] = [
             [kCGWindowNumber as String: 30, kCGWindowOwnerPID as String: Self.slack, kCGWindowLayer as String: 0,
@@ -86,7 +86,7 @@ struct LittleWindowRaiseTests {
 
     /// The floating sidebar's panels take their window to the front only from the window in use with nothing of another
     /// app's over it: a press on Picture in Picture leaves the browser window key behind the other app's window (#1909).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1909"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1909"))
     func sidebarPanelsGoToTheFrontOnlyFromAWindowInFront() {
         #expect(LittleWindowRaise.sidebarPanelsToFront(windowInUse: true, othersOver: 0))
         #expect(!LittleWindowRaise.sidebarPanelsToFront(windowInUse: true, othersOver: 1))

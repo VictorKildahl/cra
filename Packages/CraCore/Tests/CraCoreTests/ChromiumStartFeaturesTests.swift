@@ -2,7 +2,7 @@ import Testing
 @testable import CraCore
 
 @Suite struct ChromiumStartFeaturesTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/848"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/848"))
     func macOS27TurnsChromesOcclusionCheckerOff() {
         #expect(ChromiumStartFeatures.enabled(macOSMajor: 27) == ["MacOcclusionForceShutoff"])
         #expect(ChromiumStartFeatures.enabled(macOSMajor: 28) == ["MacOcclusionForceShutoff"])
@@ -12,7 +12,7 @@ import Testing
 
     /// Chrome on macOS 15 and later shares a screen or a window through macOS's own picker (SCContentSharingPicker),
     /// which needs no Screen Recording permission; Chrome gets it by field trial and Cra doesn't, so Cra turns it on.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1194"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1194"))
     func screenSharingUsesMacOSsPickerFromSequoia() {
         #expect(ChromiumStartFeatures.all(macOSMajor: 15) == ["UseSCContentSharingPicker"])
         #expect(ChromiumStartFeatures.all(macOSMajor: 26) == ["UseSCContentSharingPicker"])
@@ -23,7 +23,7 @@ import Testing
 
     /// Page banners go through UNUserNotificationCenter on every Mac, beside Notify Me's: macOS refused Chromium's
     /// NSUserNotificationCenter banners for good on any Mac where 0.1.65–0.1.67 had used the newer center.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1310"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1310"))
     func pageBannersUseTheModernNotificationCenterOnEveryMac() {
         for major in [14, 15, 26, 27] {
             #expect(ChromiumStartFeatures.atStart(macOSMajor: major)
@@ -54,7 +54,7 @@ import Testing
     /// the site's icon and name, as Chrome's and Safari's web apps do, instead of Cra's icon with the site's host under
     /// the title. Chrome turns its switch for that on by field trial, which Cra doesn't get. The launcher asks macOS
     /// under its own bundle identifier, so this doesn't hang on whether Cra's own process can use the center.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2071"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2071"))
     func installedSitesNotifyUnderTheirOwnIcon() {
         for major in [14, 15, 26, 27] {
             for usable in [true, false] {

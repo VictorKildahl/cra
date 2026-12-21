@@ -693,11 +693,14 @@ extension AppDelegate {
             CraLog.note("window rim \(label): " + (main.windowRim?.readout ?? "drawn=false"))
             return true
         }
-        // shadowMacOS=<n>: the window's shadow as Cra picks it on macOS <n> (WindowShadow.drawsShadow, #1672); 0 goes back
-        // to the macOS it runs on.
-        if let v = dict["shadowMacOS"].flatMap(Int.init) {
-            DrawnWindowShadow.macOSMajorOverride = v > 0 ? v : nil
-            main.refreshShadow()
+        // shadowMacOS=<n> or <n>.<m>: the window's shadow as Cra picks it on that macOS (WindowShadow.drawsShadow, #1672,
+        // #2266; 27 is 27.0); 0 goes back to the macOS it runs on.
+        if let raw = dict["shadowMacOS"] {
+            let parts = raw.split(separator: ".").map { Int($0) }
+            if let major = parts.first ?? nil, parts.count <= 2, !parts.contains(nil) {
+                DrawnWindowShadow.macOSOverride = major > 0 ? (major, parts.count == 2 ? parts[1]! : 0) : nil
+                main.refreshShadow()
+            }
             return true
         }
         // windowOutline=<label>: "window outline <label>: hugs=true|false left=… right=… top=… bottom=…", how far Mission

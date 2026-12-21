@@ -15,7 +15,7 @@ struct HomeSpaceSitesTests {
     }
 
     /// Without its own row a space shows the shared one; with it, its own, whatever the shared row holds.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1920")) func aSpaceShowsItsOwnRowOrTheShared() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1920")) func aSpaceShowsItsOwnRowOrTheShared() {
         let shared = Self.shared([Self.mail], order: ["mail.example"])
         #expect(HomeSpaceSites.row(own: nil, shared: shared) == HomeSpaceSites(pinned: [Self.mail], order: ["mail.example"]))
         let own = HomeSpaceSites(pinned: [Self.docs])
@@ -24,7 +24,7 @@ struct HomeSpaceSitesTests {
     }
 
     /// Ticking Sites for This Space Only copies the row the space showed, so no card moves; unticking goes back to the shared row.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1920")) func theSwitchCopiesThenLetsGo() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1920")) func theSwitchCopiesThenLetsGo() {
         let shared = Self.shared([Self.mail, Self.docs], order: ["docs.example", "mail.example"])
         let on = HomeSpaceSites.toggled(nil, shared: shared)
         #expect(on == HomeSpaceSites(pinned: [Self.mail, Self.docs], order: ["docs.example", "mail.example"]))
@@ -33,7 +33,7 @@ struct HomeSpaceSitesTests {
     }
 
     /// Add Website… on a space's own row: last, once by host, eight at most, as on the shared row.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1920")) func addingKeepsTheRowsRules() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1920")) func addingKeepsTheRowsRules() {
         var row = HomeSpaceSites(pinned: [Self.mail])
         row.add(Self.docs)
         row.add(Self.mail)
@@ -47,7 +47,7 @@ struct HomeSpaceSitesTests {
     }
 
     /// A space without its own row writes no field, so sidebar.json is what it was before #1920 and an older Cra reads it.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1920")) func noOwnRowWritesNothing() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1920")) func noOwnRowWritesNothing() throws {
         let doc = SidebarDocument.fresh()
         let json = String(decoding: try ModelFixtureTests.encoder.encode(doc), as: UTF8.self)
         #expect(!json.contains("homeSites"))
@@ -55,7 +55,7 @@ struct HomeSpaceSitesTests {
 
     /// A space's own row survives saving and loading; a site that doesn't read is dropped, and a value that isn't a row
     /// (a hand edit) leaves the space on the shared row without failing the file.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1920")) func savesLoadsAndShrugsOffHandEdits() throws {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1920")) func savesLoadsAndShrugsOffHandEdits() throws {
         var doc = SidebarDocument.fresh()
         doc.spaces[0].homeSites = HomeSpaceSites(pinned: [Self.mail, Self.docs], order: ["docs.example"])
         let data = try ModelFixtureTests.encoder.encode(doc)

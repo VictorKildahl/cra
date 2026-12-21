@@ -6,7 +6,7 @@ import Testing
 struct WebStoreInstallsTests {
     let id = "bcjindcccaagfpapjjmafapmmgkkhgoa"
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/203"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/203"))
     func onlyStoreCopiesNamedAfterTheirID() {
         let store = WebStoreInstalls.storeUpdateURL
         #expect(WebStoreInstalls.isWebStoreCopy(folder: id, extensionID: id, updateURL: store))
@@ -20,7 +20,7 @@ struct WebStoreInstallsTests {
         #expect(!WebStoreInstalls.isWebStoreCopy(folder: "x", extensionID: "x", updateURL: store), "not an extension ID")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/203"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/203"))
     func storeInstallsAreInternalFromTheWebStore() {
         #expect(WebStoreInstalls.isStoreInstall(settings: ["location": 1, "from_webstore": true]))
         #expect(!WebStoreInstalls.isStoreInstall(settings: ["location": 8, "from_webstore": false]), "--load-extension")
@@ -29,7 +29,7 @@ struct WebStoreInstallsTests {
         #expect(!WebStoreInstalls.isStoreInstall(settings: nil))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/203"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/203"))
     func pendingWhereTheFolderLoadsAndTheStoreHasNotInstalledIt() {
         let profiles = ["Default", "Profile 1", "Profile 2"]
         let settings: [String: [String: Any]] = [
@@ -44,7 +44,7 @@ struct WebStoreInstallsTests {
         #expect(scoped.isEmpty, "loads only where the store already has it")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/203"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/203"))
     func folderStopsLoadingWhereTheStoreHasIt() {
         var scopes = ExtensionProfiles()
         let all: Set<String> = ["Default", "Profile 1"]
@@ -65,7 +65,7 @@ struct WebStoreInstallsTests {
     /// The store refused a copy in a profile: later launches don't ask for it there (each ask downloads
     /// its CRX, a file on the Dock icon at every launch); other profiles still do, and importing it
     /// again lets every profile ask once more.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/491"))
+    @Test(.bug("https://github.com/crabrowser/cra/issues/491"))
     func aRefusedCopyIsNotAskedForAgain() {
         let profiles = ["Default", "Profile 1"]
         var refused = WebStoreRefusals()

@@ -14,7 +14,7 @@ struct FavoritesEmptyCardDropTests {
         }
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1095")) func aDragOverTheNameBringsTheClosedCardBack() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1095")) func aDragOverTheNameBringsTheClosedCardBack() {
         // Closed with its ×: hidden at rest.
         #expect(!FavoritesEmptyCardDrop.shows(hasFavorites: false, standalone: false, closed: true, draggedOverName: false))
         // Cra kept it hidden under a drag too, and the name refused the drop: there was nowhere to add a favorite.
@@ -36,7 +36,7 @@ struct FavoritesEmptyCardDropTests {
     }
 
     /// A folder or a group never becomes a favorite, so dragging one over the name leaves the closed card closed.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1095")) func onlyATabOrASplitBringsTheClosedCardBack() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1095")) func onlyATabOrASplitBringsTheClosedCardBack() {
         #expect(FavoritesEmptyCardDrop.comesBack(for: .tab, accepted: true))
         #expect(FavoritesEmptyCardDrop.comesBack(for: .split, accepted: true))
         #expect(!FavoritesEmptyCardDrop.comesBack(for: .other, accepted: true),
@@ -48,7 +48,7 @@ struct FavoritesEmptyCardDropTests {
 
     /// Arc's card under a drag, the pointer elsewhere: the dashed line stays, its × goes, and the fill's edge takes the
     /// space's colour. Cra kept the × and drew the card as at rest.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1095")) func aDragHidesTheCloseAndTintsTheCardsEdge() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1095")) func aDragHidesTheCloseAndTintsTheCardsEdge() {
         let rest = FavoritesEmptyCardDrop.Look(dragging: false, over: false)
         #expect(rest == .rest)
         #expect(rest.dashedLine && rest.showsClose && !rest.tintedEdge && !rest.dimmed)
@@ -64,7 +64,7 @@ struct FavoritesEmptyCardDropTests {
     /// Arc with the pointer over the card: the line turns solid, the inside dims, and the row that follows the pointer
     /// becomes a favorite tile with the site's icon. Cra kept the full row there. A drag from another window that
     /// reaches the card without passing the name is over it all the same.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1095")) func overTheCardTheLineTurnsSolidAndTheRowBecomesATile() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1095")) func overTheCardTheLineTurnsSolidAndTheRowBecomesATile() {
         for dragging in [false, true] {
             let over = FavoritesEmptyCardDrop.Look(dragging: dragging, over: true)
             #expect(over == .over)

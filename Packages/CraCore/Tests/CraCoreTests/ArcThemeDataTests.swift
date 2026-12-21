@@ -31,7 +31,7 @@ struct ArcThemeDataTests {
 
     /// #1971: Arc's light `subtitle` is white mixed 0.4 with shadedDark on every space (Victor's Arc 1.178.1,
     /// StorableSidebar.json 18 Dec 2026: a gold and a blue space, both exact to 1/255), not black mixed with tintedLight.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1971"), arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1971"), arguments: [
         (RGB(0.4369, 0.3362, -0.0802), RGB(0.9136, 0.7032, -0.2314), RGB(0.9890, 0.9306, 0.7378), "#C6BB91FF"),
         (RGB(0.1224, 0.1661, 1.0259), RGB(0.5139, 0.5381, 1.0143), RGB(0.9261, 0.9298, 1.0022), "#A5AAFFFF"),
     ])
@@ -44,7 +44,7 @@ struct ArcThemeDataTests {
     /// #1971 follow-up: Arc's `focus` and `hover` are white mixed with shadedDark at 0.5 and 0.2 (light) and at
     /// 0.65/0.8075 and 0.35/0.48 under alphas 0.8075 and 0.48 (dark), exact to 1/255 on both of Victor's spaces
     /// (Arc 1.178.1, StorableSidebar.json 18 Dec 2026, gold and blue). The earlier fit was off by up to 10/255.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1971"), arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/issues/1971"), arguments: [
         (RGB(0.4369, 0.3362, -0.0802), false, "focus", "#B7AA75FF", 1.0), (RGB(0.4369, 0.3362, -0.0802), false, "hover", "#E2DDC8FF", 1.0),
         (RGB(0.4369, 0.3362, -0.0802), true, "focus", "#8B7721CE", 0.8075), (RGB(0.4369, 0.3362, -0.0802), true, "hover", "#9684367A", 0.48),
         (RGB(0.1224, 0.1661, 1.0259), false, "focus", "#8F95FFFF", 1.0), (RGB(0.1224, 0.1661, 1.0259), false, "hover", "#D2D4FFFF", 1.0),

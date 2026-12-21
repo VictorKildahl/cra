@@ -1,7 +1,7 @@
 name: Discord iPhone release post
 
 # The Cra bot announces each Cra for iPhone App Store release in the Discord server's
-# #announcements (scripts/discord-release.py ios). The App Store has no release event, so this
+# #announcements, and the same post in 📱・ios (scripts/discord-release.py ios). The App Store has no release event, so this
 # asks Apple's public lookup every 30 minutes; a version the channel already announced, or an
 # older one, posts nothing. TestFlight builds aren't in the lookup.
 #

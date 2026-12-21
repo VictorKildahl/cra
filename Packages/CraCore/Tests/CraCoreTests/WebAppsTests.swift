@@ -2,7 +2,7 @@ import CraCore
 import Testing
 
 struct WebAppsTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/470"), arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/470"), arguments: [
         ("Gmail", "https://mail.google.com/mail/u/0/", "Gmail"),
         ("(3) Inbox - me@example.com - Gmail", "https://mail.google.com/mail/u/0/", "Inbox - me@example.com - Gmail"),
         ("(99+) Feed", "https://www.linkedin.com/feed/", "Feed"),
@@ -16,7 +16,7 @@ struct WebAppsTests {
         #expect(WebAppName.suggested(title: title, url: url) == name)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/470"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/470"))
     func typedNameIsCleanedOrRefused() {
         #expect(WebAppName.cleaned("  My   Mail \n") == "My Mail")
         #expect(WebAppName.cleaned("   \n\t") == nil)
@@ -26,7 +26,7 @@ struct WebAppsTests {
         #expect(WebAppName.cleaned(String(repeating: "x", count: 80))?.count == WebAppName.maxLength)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/470"), arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/470"), arguments: [
         ("https://mail.google.com/mail/u/0/#inbox", "https://mail.google.com/mail/", true),
         ("https://mail.google.com/mail/", "https://mail.google.com/mail/", true),
         ("https://MAIL.google.com/mail/u/1", "https://mail.google.com/mail/", true),
@@ -44,7 +44,7 @@ struct WebAppsTests {
         #expect(WebAppScope.contains(url, scope: scope) == inside)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/470"), arguments: [
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/470"), arguments: [
         ("https://example.com/docs/page.html?x=1#y", "https://example.com/docs/"),
         ("https://example.com", "https://example.com/"),
         ("https://example.com/", "https://example.com/"),
@@ -54,7 +54,7 @@ struct WebAppsTests {
         #expect(WebAppScope.fallback(for: url) == scope)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/470"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/470"))
     func linksFollowTheSetting() {
         let scope = "https://mail.google.com/mail/"
         let own = "https://mail.google.com/mail/u/0/#inbox/123"
@@ -73,7 +73,7 @@ struct WebAppsTests {
         #expect(WebAppLinkPolicy.default == .openInCra)
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/470"))
+    @Test(.bug("https://github.com/crabrowser/cra/discussions/470"))
     func appsAreListedByName() {
         let apps = [
             InstalledWebApp(id: "c", name: "app 10", startURL: "https://c/", scope: "https://c/", profile: "Default"),
