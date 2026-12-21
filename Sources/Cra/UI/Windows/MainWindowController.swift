@@ -1648,9 +1648,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         if inserted { ChromeDownloadAnimation.suppress() }
         // A download asking where to save flies, and is listed, once the panel has given it a place, never on Cancel
-        // (#1645). Chrome's own list doesn't show a download without one either.
+        // (#1645). Chrome's own list doesn't show a download without one either. Save Image As… always asks (#2321).
+        let saveAs = download.responds(to: #selector(getter: CraDownloadInfo.saveAs)) && download.saveAs
         let asks = sourceBrowser.map { DownloadDestinations.location(profileID: DownloadDestinations.profileID(
-            profilePath: $0.isIncognito ? nil : $0.profilePath)).askWhereToSave } ?? false
+            profilePath: $0.isIncognito ? nil : $0.profilePath)).asksWhereToSave(saveAs: saveAs) } ?? saveAs
         let placed = DownloadBin.flies(asksWhereToSave: asks, hasFileName: !download.fullPath.isEmpty)
         if placed, flownDownloads.insert(download.identifier).inserted {
             showDownloadInSidebar(download, name: name)
