@@ -57,4 +57,13 @@ struct LaunchShimmerTests {
         #expect(!LaunchShimmer.plays(launching: true, onboarding: false, enteringFullScreen: true, reduceMotion: false))
         #expect(!LaunchShimmer.plays(launching: true, onboarding: false, enteringFullScreen: false, reduceMotion: true))
     }
+
+    /// Every start plays it, not only the first after an update (#2283): Arc 1.178.2 played it on two plain quits and
+    /// starts in a row on 21 Dec 2026, with nothing updated, as giladgd's recording for #2207 showed. Its flags are named
+    /// for the update relaunch (software-update-relaunch-animation-*), but the start after a quit plays it too.
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2283"))
+    func everyStartPlaysItNotOnlyAfterAnUpdate() {
+        let start = { LaunchShimmer.plays(launching: true, onboarding: false, enteringFullScreen: false, reduceMotion: false) }
+        #expect(start() && start(), "the second start after a quit plays it as the first did: nothing remembers it played")
+    }
 }
