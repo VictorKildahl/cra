@@ -1,0 +1,4 @@
+#2279  Packages/CraCore/Tests/CraCoreTests/SidebarCreationMenuLayoutTests.swift::aMenuThatFitsStaysPut  ccab4ff6d8c6
+#2279  Packages/CraCore/Tests/CraCoreTests/SidebarCreationMenuLayoutTests.swift::aNarrowWindowKeepsItsLeftEdge  e04c6273875d
+#2279  Packages/CraCore/Tests/CraCoreTests/SidebarCreationMenuLayoutTests.swift::staysInsideTheWindowsLeftEdge  41b8978736d9
+#2279  Packages/CraCore/Tests/CraCoreTests/SidebarCreationMenuLayoutTests.swift::staysInsideTheWindowsRightEdge  5ac255ca6f17

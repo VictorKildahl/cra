@@ -197,13 +197,10 @@ final class SidebarCreationMenuController {
         }
         let rect = parent.convertToScreen(anchor.convert(anchor.bounds, to: nil))
         let screen = parent.screen?.visibleFrame ?? rect.insetBy(dx: -1000, dy: -1000)
-        let size = menu.frame.size
-        // Arc 1.172.1 (live, 9 Nov 2026): the button's centre 194 pt into the fill, the tail 3.5 pt left of
-        // it, the tail's tip 10 pt above the button.
-        let x = min(max(rect.midX - Self.buttonCentre, screen.minX + 4), screen.maxX - size.width - 4)
-        let y = min(rect.maxY + 10, screen.maxY - size.height - 4)
-        menu.arrowX = min(max(rect.midX - x - 3.5, 18), size.width - 18)
-        present(menu, frame: NSRect(x: x, y: y, width: size.width, height: size.height), from: anchor, anchorTakesClicks: true,
+        // Inside the window, the tail over the button (#2279).
+        let place = SidebarCreationMenuLayout.place(size: menu.frame.size, button: rect, window: parent.frame, screen: screen)
+        menu.arrowX = place.arrowX
+        present(menu, frame: place.frame, from: anchor, anchorTakesClicks: true,
                 parentMoveNotification: NSWindow.willMoveNotification, onOpenChange: onOpenChange)
     }
 
@@ -266,8 +263,6 @@ final class SidebarCreationMenuController {
             MainActor.assumeIsolated { self?.close() }
         })
     }
-
-    static let buttonCentre: CGFloat = 194
 
     func close(animated: Bool = true) {
         guard let popup = panel else { return }
