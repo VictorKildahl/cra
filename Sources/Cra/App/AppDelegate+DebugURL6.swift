@@ -644,11 +644,30 @@ extension AppDelegate {
             CraLog.note("little windows \(label): listed=\(littleWindows.count) closed=\(closed.count) closedOnScreen=\(closed.filter(\.isVisible).count)")
             return true
         }
+        // customSearchEngine=add&address=<address with %s>, =edit&keyword=<k>&name=<n>&newKeyword=<k2>, =remove&keyword=<k>:
+        // Settings ▸ Profiles' engines, through the calls its rows make, on profile=<id>'s card, else Default's. SearchEngines
+        // logs "search engines: added|changed|removed|not added|not changed …".
+        if let step = dict["customSearchEngine"] {
+            let profile = dict["profile"].flatMap(UUID.init(uuidString:))
+            let engine = store.settings.customSearchEngines.first { $0.keyword == dict["keyword"] }
+            switch step {
+            case "add": _ = SearchEngines.shared.addCustom(dict["address"] ?? "", profileID: profile, store: store)
+            case "edit":
+                if let engine {
+                    _ = SearchEngines.shared.editCustom(engine.id, name: dict["name"] ?? engine.name, keyword: dict["newKeyword"] ?? engine.keyword,
+                                                        profileID: profile, store: store)
+                }
+            case "remove": if let engine { SearchEngines.shared.removeCustom(engine.id, store: store) }
+            default: break
+            }
+            if engine == nil, step != "add" { CraLog.note("search engines: no engine \(dict["keyword"] ?? "")") }
+            return true
+        }
         // Settings ▸ Profiles' search engine picker, by keyword; profile=<id> is that profile's card, else Default's (#1057).
         if let keyword = dict["searchEngine"] {
             let profile = dict["profile"].flatMap(UUID.init(uuidString:))
-            // Cra's own additions (Startpage) are in the picker though Chromium's table lacks them.
-            if let e = SearchEngines.shared.keywords(profilePath: nil).first(where: { $0.keyword == keyword })
+            // Cra's own additions (Startpage) and Settings ▸ Profiles' engines are in the picker though Chromium's table lacks them.
+            if let e = SearchEngines.shared.keywords(profilePath: nil, custom: store.settings.customSearchEngines).first(where: { $0.keyword == keyword })
                 ?? SearchEngine.beyondChromium.map({ ChromiumSearchEngine($0) }).first(where: { $0.keyword == keyword }) {
                 // As the picker does: an extension that sets the engine waits for its sheet, which turnOff=1 answers (#1987).
                 let current = SearchEngines.shared.defaultEngine(profilePath: store.profilePath(profile: profile), legacy: store.settings.searchEngine)
