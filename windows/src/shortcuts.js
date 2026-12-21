@@ -2,21 +2,42 @@
 // Arc for Windows' keys (⌘ becomes Ctrl). Matched in before-input-event, so they work while a
 // page has focus, without a menu bar.
 
-const CODE_KEYS = {
+const PUNCTUATION = new Set(['=', '-', '[', ']', ',', '.', '/', '`']);
+const UNSHIFTED = { '+': '=', _: '-', '{': '[', '}': ']', '<': ',', '>': '.', '?': '/', '~': '`' };
+const NAMED = /^(Arrow(Left|Right|Up|Down)|Tab|Escape|Enter|F\d{1,2}|Backspace|Delete|Home|End|PageUp|PageDown)$/;
+const BY_POSITION = {
   Equal: '=', Minus: '-', BracketLeft: '[', BracketRight: ']', Comma: ',', Period: '.', Slash: '/', Backquote: '`',
-  NumpadAdd: '=', NumpadSubtract: '-',
 };
+
+// The letter a key types names it, not where it sits: on AZERTY the key QWERTY calls Q types A,
+// so by position Ctrl+A (select all) quit Cra and Ctrl+Z (undo) closed the tab.
+function keyOf({ code = '', key = '' }) {
+  if (NAMED.test(code)) return code;
+  // Digits go by position: AZERTY's number row types them only with Shift.
+  if (/^(Digit|Numpad)\d$/.test(code)) return code.slice(-1);
+  if (code === 'NumpadAdd') return '=';
+  if (code === 'NumpadSubtract') return '-';
+  if (/^[a-z]$/i.test(key)) return key.toUpperCase();
+  const mark = UNSHIFTED[key] || key;
+  if (PUNCTUATION.has(mark)) return mark;
+  // A layout without Latin letters (Russian, Greek) has only positions to go by, as in Chrome.
+  const known = key && key !== 'Unidentified' && !(/^\p{L}$/u.test(key) && !/^\p{Script=Latin}$/u.test(key));
+  if (known) return null;
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+  return BY_POSITION[code] || null;
+}
+
+// AltGr types a character (€ on AZERTY, ń on Polish), and Windows reports it as Ctrl+Alt.
+function typesWithAltGr(input) {
+  if (!input.control || !input.alt || NAMED.test(input.code || '')) return false;
+  return (input.modifiers || []).includes('altgr') || (String(input.key || '').length === 1 && !/^[\w]$/.test(input.key));
+}
 
 // "Ctrl+Shift+T" from an Electron input event; null for a key alone that is not a function key.
 function chordOf(input) {
-  const code = input.code || '';
-  let key;
-  if (/^Key[A-Z]$/.test(code)) key = code.slice(3);
-  else if (/^Digit\d$/.test(code)) key = code.slice(5);
-  else if (/^Numpad\d$/.test(code)) key = code.slice(6);
-  else if (CODE_KEYS[code]) key = CODE_KEYS[code];
-  else if (/^(Arrow(Left|Right|Up|Down)|Tab|Escape|Enter|F\d{1,2}|Backspace|Delete|Home|End|PageUp|PageDown)$/.test(code)) key = code;
-  else return null;
+  if (typesWithAltGr(input)) return null;
+  const key = keyOf(input);
+  if (!key) return null;
   const mods = [];
   if (input.control || input.meta) mods.push('Ctrl');
   if (input.alt) mods.push('Alt');
