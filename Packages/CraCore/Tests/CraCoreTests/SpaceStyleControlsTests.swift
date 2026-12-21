@@ -51,7 +51,7 @@ struct SpaceStyleControlsTests {
     /// Arc's dial turns in 20 fixed steps, one per dot: let go between two dots, the knob sits on the nearer one (Arc
     /// 1.178.2, 21 Dec 2026: released at 50° and at 62°, the knob stood on the 54° dot both times). Cra's turned
     /// smoothly, and ticked every fifth of a turn instead of at each step (#2206).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2206")) func theDialTurnsInTwentyStepsAndTicksAtEach() {
+    @Test(.bug("https://github.com/crabrowser/cra/issues/2206")) func theDialTurnsInTwentyStepsAndTicksAtEach() {
         #expect(SpaceStyleControls.dialSteps == 20)
         #expect(SpaceStyleControls.dialValue(turn: 50.0 / 360) == 0.15)
         #expect(SpaceStyleControls.dialValue(turn: 62.0 / 360) == 0.15)
