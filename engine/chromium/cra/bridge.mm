@@ -5392,9 +5392,13 @@ class HeldTaskRunner : public base::TaskRunner {
 }
 + (void)setDownloadDestinationHandler:(void (^)(NSString* _Nullable, NSString*, void (^)(NSString* _Nullable)))handler {
   void (^old)(NSString* _Nullable, NSString*, void (^)(NSString* _Nullable)) = [handler copy];
+  // Not `old ? ^… : nil`: the engine's compiler takes no block with nil in a conditional.
+  if (!old) {
+    g_download_destination_handler = nil;
+    return;
+  }
   g_download_destination_handler =
-      old ? ^(NSString* profile, NSString* name, BOOL, void (^done)(NSString* _Nullable)) { old(profile, name, done); }
-          : nil;
+      ^(NSString* profile, NSString* name, BOOL, void (^done)(NSString* _Nullable)) { old(profile, name, done); };
 }
 + (void)setSaveAsDownloadDestinationHandler:(void (^)(NSString* _Nullable, NSString*, BOOL,
                                                       void (^)(NSString* _Nullable)))handler {

@@ -634,3 +634,5 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
   - The bridge turns off Core Animation's own cross-fade of the page area as Chromium adds and removes page views: it
     ran for a quarter of a second whenever a page left the back/forward cache.
   - Scenario `same-site-link-no-flash`; `cross-site-link-no-white` no longer allows the bare colour for a frame.
+  - The first engine with #2321's bridge change (Save Image As… asks where to save, scenario `save-image-as-asks`) and
+    with `cra-extension-tab-group-maker.patch` (which extension made a tab group, #2096).
