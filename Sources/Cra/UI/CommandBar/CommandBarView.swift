@@ -236,6 +236,9 @@ final class CommandBarView: NSView {
     var debugGlass: String {
         "glass=\(glass.background?.superview === self ? 1 : 0) material=\(material.isHidden ? "hidden" : "shown")"
     }
+    /// cra://debug?commandBarGround (#2286): "within" while the material blurs the page under the bar, "behind" while it
+    /// blurs what is behind the bar's window.
+    var debugGround: String { material.groundReadout }
     /// The drawn shortcut hint from the visible label and keycaps (#2048), or "-" when hidden.
     var debugScopeHint: String {
         guard !hint.isHidden, !keycap.isHidden else { return "-" }
@@ -640,6 +643,8 @@ final class CommandBarView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        // Drawn in the browser window (#1927) the material blurs the page under the bar, not the desktop (#2286).
+        material.groundForOverlay(self)
         if let o = keyObserver { NotificationCenter.default.removeObserver(o) }
         keyObserver = barWindow.map { w in
             // The panel is ordered in by makeKeyAndOrderFront, after its layout: the shadow comes with the keys.
