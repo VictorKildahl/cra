@@ -167,8 +167,9 @@ struct MCPAgentAidsTests {
     }
 
     @Test func siteNotesWriteActivityLabel() {
-        #expect(MCPAgentPresence.activity(agent: "Codex", tool: "site_notes", arguments: ["action": "set", "site": "example.com"], target: nil, site: nil) == "Codex is saving notes for example.com")
+        #expect(MCPAgentPresence.activity(agent: "Codex", tool: "site_notes", arguments: ["action": "set"], target: nil, site: "example.com") == "Codex is saving notes for example.com")
         #expect(MCPAgentPresence.activity(agent: "Codex", tool: "site_notes", arguments: ["action": "delete"], target: nil, site: "example.com") == "Codex is clearing notes for example.com")
+        #expect(MCPAgentPresence.activity(agent: "Codex", tool: "site_notes", arguments: ["action": "set"], target: nil, site: nil) == "Codex is saving notes")
     }
 
     @Test func historyNewestFirstWithAllWords() {
