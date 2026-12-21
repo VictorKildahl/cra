@@ -401,11 +401,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                                      ringsAcrossSpaces: self.store.settings.tabSwitcherRingsAcrossSpaces) { self.sidebarUI.keyboardFocusID = id }
         }
         tabSwitcher.direction = { [weak app] event in
-            switch app?.bindings.action(for: event)?.id {
-            case "recentTab", "recentTabAllSpaces": return 1
-            case "recentTabBackward", "recentTabAllSpacesBackward": return -1
-            default: return nil
-            }
+            guard let app, let press = Shortcut.press(event) else { return nil }
+            return TabSwitcherKeys.direction(of: press, shortcuts: { app.bindings.action($0)?.shortcuts ?? [] },
+                                             typable: KeyboardLayoutCharacters.types)
         }
 
         wireActions()
