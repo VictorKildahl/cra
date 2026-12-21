@@ -46,6 +46,10 @@ struct BehaviorPage: View {
         @Bindable var store = store
         SettingsCardPane {
             SettingsFeatureCard {
+                SettingsToggleRow("Reuse existing tabs",
+                                  detail: "A link or address already open in this Space switches to its tab.",
+                                  isOn: $store.settings.reuseExistingTabs)
+                SettingsCardDivider()
                 SettingsToggleRow("Create Today headers manually",
                                   detail: "Right-click selected Today tabs ▸ New Header names a group.",
                                   isOn: $store.settings.manualTabHeaders)
