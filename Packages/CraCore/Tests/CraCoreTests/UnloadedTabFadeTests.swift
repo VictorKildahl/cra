@@ -114,4 +114,28 @@ struct UnloadedTabFadeTests {
         #expect(UnloadedTabFade.opacity(fadePinned: true, fadeToday: true, pinned: true, awake: true, selected: false) == 1)
         #expect(UnloadedTabFade.opacity(fadePinned: true, fadeToday: true, pinned: false, awake: false, selected: true) == 1)
     }
+
+    /// #2233 (Victor, 21 Dec 2026): a folder whose tabs are all unloaded fades too, under the same switch as its tabs
+    /// (Pinned or Today, where the folder is). A tab in it with a live page, or the open one, keeps it whole, and so does
+    /// a folder with no tabs.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/2233"))
+    func aFolderWhoseTabsAreAllUnloadedFadesOnItsSectionsSwitch() {
+        let faded = UnloadedTabFade.opacity
+        let asleep = [(awake: false, selected: false), (awake: false, selected: false)]
+        #expect(UnloadedTabFade.folderOpacity(fadePinned: true, fadeToday: false, pinned: true, tabs: asleep) == faded)
+        #expect(UnloadedTabFade.folderOpacity(fadePinned: false, fadeToday: true, pinned: false, tabs: asleep) == faded)
+        #expect(UnloadedTabFade.folderOpacity(fadePinned: true, fadeToday: false, pinned: true,
+                                              tabs: [(awake: true, selected: false), (awake: false, selected: false)]) == 1,
+                "one live page keeps the folder whole")
+        #expect(UnloadedTabFade.folderOpacity(fadePinned: true, fadeToday: false, pinned: true,
+                                              tabs: [(awake: false, selected: true), (awake: false, selected: false)]) == 1,
+                "the open tab keeps it whole while its page loads")
+        #expect(UnloadedTabFade.folderOpacity(fadePinned: true, fadeToday: true, pinned: true, tabs: []) == 1, "an empty folder stays whole")
+        #expect(UnloadedTabFade.folderOpacity(fadePinned: false, fadeToday: true, pinned: true, tabs: asleep) == 1,
+                "Today's switch leaves pinned folders alone")
+        #expect(UnloadedTabFade.folderOpacity(fadePinned: true, fadeToday: false, pinned: false, tabs: asleep) == 1,
+                "the pinned switch leaves Today's folders alone")
+        #expect(UnloadedTabFade.folderOpacity(fadePinned: false, fadeToday: false, pinned: true, tabs: asleep) == 1,
+                "both off, as in Arc, every folder is drawn whole")
+    }
 }
