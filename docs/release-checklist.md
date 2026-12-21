@@ -743,6 +743,12 @@ built release app with a test profile. Note anything that fails in the release's
 - **#1241, a page's location:** on a TestFlight build on a real iPhone, open a store finder or weather site that asks
   for the location: iOS asks for Cra, then the page gets the position. `LocationTests` checks it on the simulator's
   simulated location.
+- **#2245, a Wallet pass from a page:** on a TestFlight build on a real iPhone, tap an airline's or a ticket site's
+  "Add to Apple Wallet": the Add Pass sheet comes up on its own, as in Safari, and Add puts the pass in Wallet. The same
+  link in a tab in the background, or finishing while Cra is in the background, only announces it; a tap on that toast
+  brings up the sheet. Only Apple's certificate
+  chain signs a pass Wallet takes, so the UI test's pass (`testAWalletPassIsKnownByItsTypeAndAnUnsignedOneIsStillKept`)
+  is unsigned and only checks the naming and the toast; `MobileDownloads.arrival` holds the decision.
 - **#939, pinch on a page that forbids zooming:** on a TestFlight build on an iPhone with iOS 17 or 18, open a page
   whose viewport says `maximum-scale=1, user-scalable=no` (ads.vk.com was the report's) and pinch out, then turn to
   landscape and pinch in: the page zooms both ways, as in Safari. iOS 27's WebKit zooms such pages anyway, so
