@@ -2,17 +2,16 @@ import CraCore
 import Foundation
 import Testing
 
-/// Arc's grain dial has a texture as well as an amount: a click on its centre goes fine grain → sand → denim, and Arc
+/// Arc's grain dial has a texture as well as an amount: a click on its centre goes fine grain → sand → denim → tweed (#2206), and Arc
 /// saves it as the theme's `modifiers.overlay` beside `noiseFactor`. Cra had the grain only (GitHub #1293).
 struct ThemeOverlayTests {
     @Test(.bug("https://github.com/crabrowser/cra/issues/1293"))
-    func theDialsCentreGoesThroughArcsThreeTextures() {
+    func theDialsCentreGoesThroughArcsFourTextures() {
         #expect(ThemeOverlay.grain.next == .sand)
         #expect(ThemeOverlay.sand.next == .denim)
-        #expect(ThemeOverlay.denim.next == .grain)
-        // Tweed (in Arc's files, not on its dial) goes on to grain like the last one.
-        #expect(ThemeOverlay.tweed.next == .grain)
-        #expect(ThemeOverlay.dial == [.grain, .sand, .denim])
+        // Tweed is Arc's fourth (#2206); a click on it turns the grain off (SpaceStyleControls.dialClick).
+        #expect(ThemeOverlay.denim.next == .tweed)
+        #expect(ThemeOverlay.dial == [.grain, .sand, .denim, .tweed])
     }
 
     /// A theme saved before has no overlay and reads as grain; grain is saved as nothing, so every existing file

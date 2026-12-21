@@ -1,6 +1,6 @@
 # promise: #2206
-# A click on Arc's grain dial goes on to the next texture at the same strength, turns the grain off after the last
-# texture, and from no grain turns it on at 80 % in the first texture (giladgd's Arc 1.178.2 recording). Cra's click
+# A click on Arc's grain dial goes on to the next texture at the same strength (grain, sand, denim, tweed), turns
+# the grain off after the last, and from no grain turns it on at 80 % in the first texture (giladgd's Arc 1.178.2 recording). Cra's click
 # only ever went on to the next texture (#2206). Clicked as a click does (themeEditor=texture:next), the strength and
 # the saved theme read back after each, then one real click through the window server from no grain.
 requires screen
@@ -23,9 +23,11 @@ cra://debug?themeEditor=texture:next
 expect-log theme editor texture: sand controls=on noise=0\.35$
 cra://debug?themeEditor=texture:next
 expect-log theme editor texture: denim controls=on noise=0\.35$
+cra://debug?themeEditor=texture:next
+expect-log theme editor texture: tweed controls=on noise=0\.35$
 # After the last texture: no grain, the dial an empty ring.
 cra://debug?themeEditor=texture:next
-expect-log theme editor texture: denim controls=on noise=0\.00$
+expect-log theme editor texture: tweed controls=on noise=0\.00$
 wait 0.5
 cra://debug?themeEditor=look
 expect-log theme editor dial: no grain: empty ring
@@ -39,7 +41,8 @@ expect-log Cra theme texture on: space=.* saved=grain drawn=grain$
 cra://debug?themeEditor=texture:next
 cra://debug?themeEditor=texture:next
 cra://debug?themeEditor=texture:next
-expect-log theme editor texture: denim controls=on noise=0\.00$
+cra://debug?themeEditor=texture:next
+expect-log theme editor texture: tweed controls=on noise=0\.00$
 wait 0.5
 drag theme-dial 0,0 1,0
 wait 0.5
