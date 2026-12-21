@@ -652,7 +652,15 @@ final class PeekTransition {
     /// A new panel reaches the screen a frame or two after it is ordered in, and the main thread
     /// still has the page to focus: animations clocked from now lost their first 60 ms. They start
     /// this far ahead instead, held at their first frame until then.
-    static let lead: CFTimeInterval = 0.03
+    static let lead: CFTimeInterval = 1.0 / 60
+
+    /// Swap in the first page without restarting the geometry animations.
+    func updateOpeningCard(_ image: CGImage) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        card.contents = image
+        CATransaction.commit()
+    }
 
     /// Expand's bounce (#1827): the card swells around `center` and settles, sampled from PeekLayout.expandPop.
     static func pop(_ view: NSView, around center: CGPoint) {
@@ -743,7 +751,7 @@ final class PeekTransition {
     @discardableResult
     func close(to target: PeekLayout.CloseTarget, done: @escaping () -> Void) -> Double {
         let start = swipeMoment ?? .init(frame: cardFrame, sourceOpacity: 0, buttonsOpacity: 1)
-        let lead = swipeMoment == nil ? Self.lead : 1.0 / 60
+        let lead = swipeMoment == nil ? 0 : Self.lead
         // Arc's 0.16 s into the link or the area; from a swipe, eased from where it left the card (#1757).
         let swiped = swipeMoment != nil
         let duration = PeekLayout.closeDuration(to: target, swiped: swiped)

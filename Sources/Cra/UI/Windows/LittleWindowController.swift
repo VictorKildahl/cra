@@ -386,7 +386,9 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             .map { NSSize(width: max(LittleMetrics.minSize.width, $0.width), height: max(LittleMetrics.minSize.height, $0.height)) }
             ?? LittleMetrics.defaultSize
         openSize = size
-        let window = LittleWindow(contentRect: NSRect(origin: .zero, size: size),
+        // Give Chromium the final Peek viewport on its first layout.
+        let frame = parent?.peekFrame() ?? NSRect(origin: .zero, size: size)
+        let window = LittleWindow(contentRect: frame,
                                   styleMask: parent != nil ? [.borderless]
                                       : [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView, .nonactivatingPanel],
                                   backing: .buffered, defer: false)
@@ -566,6 +568,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             // Incognito: the off-the-record profile of the tab's, as the incognito window's own pages (#907).
             let profilePath = isIncognito ? fromTab.flatMap { app.store.profilePath(item: $0) }
                 : app.store.container(state.containerID).map(app.store.containerPath) ?? app.store.profilePath(profile: state.profileID)
+            if isPeek { shell.layoutSubtreeIfNeeded() }
             let b = PageEngines.makeBrowser(frame: shell.page.bounds, url: url.map { $0.isEmpty ? "about:blank" : $0 }, delegate: self,
                                             incognito: isIncognito, profilePath: profilePath, opener: opener)
             attach(b)

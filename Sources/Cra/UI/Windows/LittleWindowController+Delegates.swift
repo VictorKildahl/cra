@@ -374,6 +374,7 @@ extension LittleWindowController {
 
     func browser(_ browser: CraBrowser, didFinishLoadingURL url: String, title: String, statusCode: Int) {
         browser.mainDocumentFinished()
+        if openingPeek, browser === self.browser { refreshOpeningPeek() }
         app.watchVerificationFields(in: browser)
         state.isLoading = browser.showsPageLoading
         peekParent?.syncPeekAddress()
