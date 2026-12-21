@@ -1640,6 +1640,10 @@ private final class PDFFilterProbe: NSObject, WKNavigationDelegate {
         running = (probe, web)
         web.navigationDelegate = probe
         web.loadHTMLString("<style>html { background: #fff; filter: invert(1) }</style>", baseURL: nil)
+        // A probe page that never finishes must not hold Capture Full Page: after 5 s it counts as failed.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+            MainActor.assumeIsolated { if Self.running?.web === web { Self.finish(kept: nil) } }
+        }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
