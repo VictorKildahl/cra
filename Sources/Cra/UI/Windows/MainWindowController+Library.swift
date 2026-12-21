@@ -444,6 +444,8 @@ extension MainWindowController {
                 if self.swipeTracking { self.endSpaceSwipe() }
                 if self.creationSwiping { self.endCreationSwipe() }
                 self.swipeAxis = .vertical
+                self.sidebarSwipeCoveredPage = nil
+                self.sidebarOwnsHistorySwipe = false
             }
             // A mouse wheel only ever scrolls.
             if !event.hasPreciseScrollingDeltas { self.listScrolled(event) }
@@ -458,15 +460,22 @@ extension MainWindowController {
             if let dx = self.sidebarWheelLines(event) {
                 return self.wheelSwitchesSpace(event, dx: dx) ? nil : event
             }
-            // The floating sidebar is in its own panel (FloatingSidebarController): its swipes
-            // come from that window.
+            // The sidebar can be in a floating panel or drawn over a Chromium child. A stream
+            // starting on the latter's covered pixels belongs to the sidebar, not page history.
             let host = self.shell.sidebarHost
-            guard event.window === self.window || (event.window != nil && event.window === host.window),
-                  event.hasPreciseScrollingDeltas else { return event }
+            guard event.hasPreciseScrollingDeltas, let source = event.window else { return event }
+            let starting = event.phase == .mayBegin || event.phase == .began
+            let origin = starting ? SidebarSwipeOrigin.at(
+                event.locationInWindow, in: source, sidebar: host, owner: self.window,
+                visible: self.shell.sidebarVisible || self.shell.floatingSidebar,
+                pageWindow: CraEngineRuntime.isPageWindow(source)
+            ) : .elsewhere
+            if origin == .coveredPage { self.sidebarSwipeCoveredPage = source }
+            let coveredPage = source === self.sidebarSwipeCoveredPage
+            guard source === self.window || source === host.window || coveredPage else { return event }
             switch event.phase {
             case .mayBegin, .began:
-                let inSidebar = (self.shell.sidebarVisible || self.shell.floatingSidebar) && event.window === host.window
-                    && host.bounds.contains(host.convert(event.locationInWindow, from: nil))
+                let inSidebar = origin != .elsewhere
                 // In the Library a swipe can only take it back out; on the Spaces page the cards
                 // scroll first, and only a swipe that starts with them at their end leaves (Arc).
                 var overSidebar = inSidebar
@@ -474,10 +483,11 @@ extension MainWindowController {
                     overSidebar = page != .spaces || self.spacesStripAtEnd(event)
                 }
                 self.swipeAxis = overSidebar ? .undecided : .vertical
+                self.sidebarOwnsHistorySwipe = overSidebar
                 if overSidebar { self.hideListKnobs(at: event.timestamp) }
                 self.swipeX = 0
                 self.swipeY = 0
-                return event
+                return coveredPage && overSidebar ? nil : event
             case .changed:
                 switch self.swipeAxis {
                 case .vertical:
@@ -486,7 +496,7 @@ extension MainWindowController {
                 case .undecided:
                     self.swipeX += event.scrollingDeltaX
                     self.swipeY += event.scrollingDeltaY
-                    guard max(abs(self.swipeX), abs(self.swipeY)) > 6 else { return event }
+                    guard max(abs(self.swipeX), abs(self.swipeY)) > 6 else { return coveredPage ? nil : event }
                     // One space still swipes, in a floating sidebar too.
                     guard abs(self.swipeX) > abs(self.swipeY) * 1.2, self.swipePages != .none,
                           // At the Spaces page's end a swipe back along the cards scrolls them.
@@ -518,7 +528,9 @@ extension MainWindowController {
                 }
             case .ended, .cancelled:
                 if self.swipeAxis != .vertical { self.showListKnobs(after: ListKnobGate.shownAfterScroll) }
-                guard self.swipeAxis == .horizontal else { return event }
+                guard self.swipeAxis == .horizontal else {
+                    return coveredPage && self.swipeAxis == .undecided ? nil : event
+                }
                 self.swipeLiftTime = event.timestamp
                 if self.creationSwiping { self.endCreationSwipe() } else { self.endSpaceSwipe() }
                 return nil

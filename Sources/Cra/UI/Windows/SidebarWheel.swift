@@ -12,3 +12,20 @@ extension NSEvent {
                                       shift: modifierFlags.contains(.shift), swipeOff: swipeOff)
     }
 }
+
+/// A page child can receive the wheel stream while the floating sidebar visually covers it.
+@MainActor
+enum SidebarSwipeOrigin: Equatable {
+    case sidebar, coveredPage, elsewhere
+
+    static func at(_ point: NSPoint, in source: NSWindow, sidebar: NSView, owner: NSWindow?,
+                   visible: Bool, pageWindow: Bool) -> Self {
+        guard visible, let sidebarWindow = sidebar.window else { return .elsewhere }
+        if source === sidebarWindow {
+            return sidebar.bounds.contains(sidebar.convert(point, from: nil)) ? .sidebar : .elsewhere
+        }
+        guard pageWindow, let owner, source.parent === owner else { return .elsewhere }
+        let sidebarPoint = sidebarWindow.convertPoint(fromScreen: source.convertPoint(toScreen: point))
+        return sidebar.bounds.contains(sidebar.convert(sidebarPoint, from: nil)) ? .coveredPage : .elsewhere
+    }
+}

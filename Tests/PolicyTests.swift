@@ -21,6 +21,7 @@ enum PolicyTests {
         extensionLaunchWithoutATab()
         devToolsToggle()
         sidebarWheel()
+        sidebarSwipeOnCoveredPage()
         sidebarPenPan()
         sidebarShiftWheel()
         pageContextMenuFocus()
@@ -57,6 +58,35 @@ enum PolicyTests {
         expect(event(.pixel, x: 0, y: 5).sidebarWheelLines == nil, "vertical smoothing scrolls the list")
         expect(event(.pixel, x: 5, phase: .changed).sidebarWheelLines == nil, "the trackpad swipe owns its phases")
         expect(event(.pixel, x: 5, momentum: 1).sidebarWheelLines == nil, "momentum cannot start a wheel switch")
+    }
+
+    @MainActor
+    private static func sidebarSwipeOnCoveredPage() {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.prohibited)
+        func window(_ x: CGFloat) -> NSWindow {
+            NSWindow(contentRect: NSRect(x: x, y: -10000, width: 800, height: 600),
+                     styleMask: .borderless, backing: .buffered, defer: false)
+        }
+        let owner = window(-10000), page = window(-9980), other = window(-10000)
+        let sidebar = NSView(frame: NSRect(x: 0, y: 0, width: 235, height: 600))
+        owner.contentView?.addSubview(sidebar)
+        owner.addChildWindow(page, ordered: .below)
+        defer { owner.removeChildWindow(page); page.orderOut(nil); owner.orderOut(nil); other.orderOut(nil) }
+        let divider = NSPoint(x: 115, y: 315)
+        func origin(_ source: NSWindow, at point: NSPoint, visible: Bool = true, pageWindow: Bool = true) -> SidebarSwipeOrigin {
+            let fromScreen = source.convertPoint(fromScreen: owner.convertPoint(toScreen: point))
+            return SidebarSwipeOrigin.at(fromScreen, in: source, sidebar: sidebar, owner: owner,
+                                         visible: visible, pageWindow: pageWindow)
+        }
+        expect(origin(owner, at: divider) == .sidebar, "the native Clear divider is in the sidebar")
+        expect(origin(page, at: divider) == .coveredPage, "the Clear divider wins over its Chromium child")
+        expect(origin(page, at: NSPoint(x: 420, y: divider.y)) == .elsewhere, "uncovered content keeps page history")
+        expect(origin(page, at: divider, visible: false) == .elsewhere, "a hidden sidebar does not claim the page")
+        expect(origin(page, at: divider, pageWindow: false) == .elsewhere, "a non-page child is not redirected")
+        expect(origin(other, at: divider) == .elsewhere, "another window sharing those pixels is not redirected")
+        sidebar.frame.origin.x = 565
+        expect(origin(page, at: NSPoint(x: 685, y: divider.y)) == .coveredPage, "the right-hand sidebar uses the same routing")
     }
 
     // promise: #1083
