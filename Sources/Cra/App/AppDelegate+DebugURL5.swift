@@ -1364,6 +1364,13 @@ extension AppDelegate {
         }
         // tooltipAttachThrows=<n>: the next n tips throw while AppKit orders them in (crash-tooltip-attach-exception).
         if let count = dict["tooltipAttachThrows"].flatMap(Int.init) { ArcTooltipController.shared.debugAttachThrows(count); return true }
+        // settingsShortcut=<id>: Settings ▸ Shortcuts with that action chosen (#2348).
+        if let id = dict["settingsShortcut"] { showShortcutSettings(id); return true }
+        // shortcutKeyCaps=<label>: the big key caps Settings ▸ Shortcuts drew for the chosen action (#2348).
+        if let label = dict["shortcutKeyCaps"] {
+            CraLog.note(ShortcutsDetailProbe.readout(label))
+            return true
+        }
         // keycapColours=<label>: Settings ▸ Shortcuts' big keys' colours and the Mac's accent colour (#2156).
         if let label = dict["keycapColours"] {
             func hex(_ c: RGB) -> String { String(format: "#%02X%02X%02X", Int((c.r * 255).rounded()), Int((c.g * 255).rounded()), Int((c.b * 255).rounded())) }

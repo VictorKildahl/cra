@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Arc's Shortcuts tab (Arc 1.172.2, GitHub #372): "Start with the basics" and a button for the Essential Shortcuts,
 /// a card with a search field (an action's name, or its keys as words: "command e") over one flat list of actions
-/// with their keys on white caps, and a column on the right with the chosen action's keys as two big caps, its name
+/// with their keys on white caps, and a column on the right with the chosen action's keys as big caps, its name
 /// and what it does, who gets its keys when a page wants them too (#374), "Reset Shortcut to Default" and a "…" menu.
 struct ShortcutsPane: View {
     let nav: SettingsNavigation
@@ -147,13 +147,18 @@ struct ShortcutsPane: View {
 
     private var detail: some View {
         let a = chosen
-        let caps: [String] = a.map { $0.primary?.caps ?? [] } ?? ["⌘", "☺"]
+        let caps = ShortcutDetailCaps(selected: a != nil, chord: a?.primary)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
-                ForEach(Array((caps.isEmpty ? ["", ""] : caps).prefix(4).enumerated()), id: \.offset) { _, cap in
-                    BigKeyCap(glyph: cap, dim: a != nil && caps.isEmpty)
+                ForEach(Array(caps.glyphs.enumerated()), id: \.offset) { index, cap in
+                    BigKeyCap(glyph: cap, dim: caps.dimmed)
+                        .onAppear { ShortcutsDetailProbe.set(index, cap) }
+                        .onChange(of: cap) { _, updated in ShortcutsDetailProbe.set(index, updated) }
+                        .onDisappear { ShortcutsDetailProbe.remove(index) }
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { ShortcutsDetailProbe.setWidth($0) }
+            .onDisappear { ShortcutsDetailProbe.clear() }
             Text(a?.name ?? "Custom Shortcuts").font(.system(size: 14, weight: .semibold))
                 .padding(.top, 22)
             Text(a.map { ShortcutDescriptions.text(for: $0) } ?? "Change shortcuts for your favorite actions, and even choose whether Cra or a website takes priority.")
@@ -215,6 +220,24 @@ struct ShortcutsPane: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 10)
         }
+    }
+}
+
+/// The big key caps `ShortcutsPane` drew in its detail column and their row width, for `cra://debug?shortcutKeyCaps=` (#2348).
+@MainActor
+enum ShortcutsDetailProbe {
+    private(set) static var slots: [Int: String] = [:]
+    private(set) static var width: CGFloat = 0
+
+    static func set(_ index: Int, _ glyph: String) { slots[index] = glyph }
+    static func remove(_ index: Int) { slots[index] = nil }
+    static func setWidth(_ value: CGFloat) { width = value }
+    static func clear() { slots = [:]; width = 0 }
+
+    static func readout(_ label: String) -> String {
+        guard !slots.isEmpty else { return "shortcut key caps \(label): none" }
+        let glyphs = slots.keys.sorted().compactMap { slots[$0] }.joined(separator: " ")
+        return "shortcut key caps \(label): \(glyphs) width=\(Int(width.rounded()))"
     }
 }
 
