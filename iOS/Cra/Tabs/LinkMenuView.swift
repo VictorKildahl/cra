@@ -55,7 +55,8 @@ final class LinkMenuView: UIView {
 
         for item in items {
             let row = Row(item: item)
-            row.addAction(UIAction { [weak self] _ in self?.pick(item) }, for: .primaryActionTriggered)
+            // A plain UIControl sends no .primaryActionTriggered of its own: a lift inside the row picks it.
+            row.addAction(UIAction { [weak self] _ in self?.pick(item) }, for: .touchUpInside)
             panel.contentView.addSubview(row)
             rows.append(row)
         }
@@ -116,6 +117,9 @@ final class LinkMenuView: UIView {
         guard !closing else { return }
         closing = true
         isUserInteractionEnabled = false
+        // Gone for VoiceOver (and the UI tests) at once, not after the fade.
+        accessibilityElementsHidden = true
+        UIAccessibility.post(notification: .screenChanged, argument: nil)
         UIView.animate(withDuration: 0.2, delay: 0, options: .curveEaseIn) {
             self.panel.alpha = 0
             self.panel.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
@@ -191,6 +195,12 @@ final class LinkMenuView: UIView {
             highlight.frame = bounds
             symbol.frame = CGRect(x: MobileLinkMenu.symbolCenterX - 16, y: 0, width: 32, height: bounds.height)
             title.frame = CGRect(x: MobileLinkMenu.titleX, y: 0, width: titleWidth(bounds.width), height: bounds.height)
+        }
+
+        /// VoiceOver's double tap picks the row as a touch does.
+        override func accessibilityActivate() -> Bool {
+            sendActions(for: .touchUpInside)
+            return true
         }
 
         override var isHighlighted: Bool {

@@ -66,14 +66,14 @@ final class LinkMenuTests: BrowserTestCase {
         keep("arc-link-menu")
         // A touch off the menu puts it away and leaves the page.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
-        XCTAssertFalse(address.waitForExistence(timeout: 2))
+        XCTAssertTrue(address.waitForNonExistence(timeout: 2), "a touch off the menu puts it away")
         XCTAssertTrue(app.webViews.staticTexts["First"].exists)
         // A picked row puts the menu away.
         link.press(forDuration: 1.5)
         let copy = app.buttons["link-menu-copyLink"]
         XCTAssertTrue(copy.waitForExistence(timeout: 5))
         copy.tap()
-        XCTAssertFalse(copy.waitForExistence(timeout: 2), "a pick puts the menu away")
+        XCTAssertTrue(copy.waitForNonExistence(timeout: 2), "a pick puts the menu away")
     }
 
     // promise: #713
@@ -130,7 +130,7 @@ final class LinkMenuTests: BrowserTestCase {
         XCTAssertTrue(app.buttons["Open in Incognito"].exists)
         keep("link-menu")
         background.tap()
-        XCTAssertFalse(background.waitForExistence(timeout: 2))
+        XCTAssertTrue(background.waitForNonExistence(timeout: 2), "the pick puts the menu away")
         XCTAssertTrue(app.webViews.staticTexts["First"].exists, "the page stays on screen")
         sleep(2)
         app.buttons["bar-tabs"].tap()
@@ -200,7 +200,7 @@ final class LinkMenuTests: BrowserTestCase {
         let background = app.buttons["Open in Background Tab"]
         XCTAssertTrue(background.waitForExistence(timeout: 5))
         background.tap()
-        XCTAssertFalse(background.waitForExistence(timeout: 2))
+        XCTAssertTrue(background.waitForNonExistence(timeout: 2), "the pick puts the menu away")
         XCTAssertTrue(app.webViews.links["Secret"].exists, "the private page stays on screen")
         sleep(2)
         app.buttons["bar-tabs"].tap()

@@ -198,7 +198,9 @@ extension WebPage: WKDownloadDelegate, UIGestureRecognizerDelegate {
         LinkMenuView.show(in: window, url: url, items: MobileLinkMenu.items(incognito: isIncognito), link: link) { [weak self] item in
             self?.linkMenu(picked: item, url: url, from: sourceRect)
         }
-        return nil
+        // nil is no answer: WebKit then shows its own menu for an http(s) link. A configuration with
+        // nothing in it and no preview is one UIKit doesn't put up.
+        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in UIMenu(children: []) }
     }
 
     private func linkMenu(picked item: MobileLinkMenu.Item, url: URL, from sourceRect: CGRect?) {
