@@ -215,6 +215,31 @@ final class ShinyToast {
         view.onDrag = { [weak self] dx, up in self?.dragged(dx: dx, up: up) }
     }
 
+    /// cra://debug?toastSwipe: the scroll events of two fingers going `way` (right, left, up, down) `points` over the
+    /// pill, made as a trackpad sends them and handed to the toast's view as the window server hands them.
+    func debugSwipe(_ way: String, points: CGFloat) {
+        guard isShown else { return }
+        let at = panel.frame.insetBy(dx: Self.margin, dy: Self.margin)
+        func event(_ phase: CGScrollPhase, dx: CGFloat, dy: CGFloat) -> NSEvent? {
+            guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: Int32(dy), wheel2: Int32(dx),
+                                   wheel3: 0) else { return nil }
+            cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+            cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+            cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: Double(dy))
+            cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: Double(dx))
+            cg.location = CGPoint(x: at.midX, y: (NSScreen.screens.first?.frame.height ?? 0) - at.midY)
+            return NSEvent(cgEvent: cg)
+        }
+        // The deltas follow the device's scroll direction setting; natural: the content goes the fingers' way.
+        let natural = event(.began, dx: 0, dy: 0)?.isDirectionInvertedFromDevice ?? true
+        let sign: CGFloat = natural ? 1 : -1
+        let (fx, fy): (CGFloat, CGFloat) = way == "right" ? (1, 0) : way == "left" ? (-1, 0) : way == "up" ? (0, 1) : (0, -1)
+        let steps = max(1, Int(points / 4))
+        let events = [event(.began, dx: 0, dy: 0)]
+            + (0..<steps).map { _ in event(.changed, dx: 4 * fx * sign, dy: -4 * fy * sign) } + [event(.ended, dx: 0, dy: 0)]
+        for e in events.compactMap({ $0 }) where isShown { view.scrollWheel(with: e) }
+    }
+
     var isShown: Bool { panel.parent != nil }
     /// What the toast says now (`cra://debug?toastShown`).
     private(set) var text = ""
@@ -469,11 +494,12 @@ final class ShinyToast {
             buttonTint = colors.text
         }
         CATransaction.commit()
-        let clickable = action != nil || accessory != nil || persistent || onTap != nil
-        panel.ignoresMouseEvents = !clickable
+        // Every toast takes the pointer over its pill: a swipe there sends it away (#1966), and a click on one without a
+        // button stops there, as on Arc's toast window.
+        panel.ignoresMouseEvents = false
         view.handRect = onTap == nil ? .zero : NSRect(x: Self.margin, y: Self.margin + below, width: width, height: height)
         // With an accessory, the room under the pill is the toast's too.
-        view.hitRect = !clickable ? .zero : NSRect(x: Self.margin, y: Self.margin, width: width, height: height + below)
+        view.hitRect = NSRect(x: Self.margin, y: Self.margin, width: width, height: height + below)
     }
 
     /// The caret on the pill's top edge at `x`, in the pill's colours: its fill under the sheen's top colour, as the
@@ -547,22 +573,27 @@ final class ShinyToast {
         CATransaction.commit()
     }
 
-    /// Two fingers up send a timed toast away; one that stays goes only by its buttons.
+    /// Two fingers toward the toast's edge (right, the page's top right) or up send it away, as Arc's toast window does
+    /// (#1966): any toast, one that waits for its ✕ as the ✕ sends it. Momentum after the lift doesn't count.
     private func scrolled(_ event: NSEvent) {
-        guard isShown, !persistent else { return }
+        guard isShown else { return }
         switch event.phase {
         case .mayBegin: return
         case .began: swipe.begin()
         case .changed: break
         default: return swipe.end()
         }
-        if swipe.move(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY, inverted: event.isDirectionInvertedFromDevice) { dismiss() }
+        guard swipe.move(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY, inverted: event.isDirectionInvertedFromDevice) else { return }
+        let closed = persistent ? onClose : nil
+        CraLog.note("toast swiped away: \(text)")
+        dismiss()
+        closed?()
     }
 
     /// Dragged up with the button held: the same distance, the same toasts as the swipe.
     private func dragged(dx: CGFloat, up: CGFloat) {
         guard isShown, !persistent else { return }
-        if swipe.move(dx: dx, dy: up, inverted: false) { dismiss() }
+        if swipe.move(right: dx, up: up) { dismiss() }
     }
 
     /// `point` in the content view: the button runs its action and the toast goes.
