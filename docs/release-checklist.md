@@ -345,6 +345,8 @@ built release app with a test profile. Note anything that fails in the release's
   browser window shows even for a moment, and a pinch now resizes it, again and again. The other app's windows stay
   in front of Cra's browser window. Do it once from another app's full-screen Space too (#206): you stay on that Space.
   (`pip-pinch-background` checks the click's decision in a test copy, which never comes forward.)
+- **#2326:** with Dark websites on, Gmail in a light theme and in a picture theme is drawn dark, and YouTube's own
+  dark theme keeps its look with no flash as it loads (the fixture stands in for Gmail, which needs an account).
 - **#1061:** play a YouTube video aloud, then switch away and back quickly a dozen times (about 1.5 s on the other tab,
   sometimes right after switching to another video). Every return puts the video back in the page, never "Playing in
   picture-in-picture" over a black player; if one ever sticks, `document.exitPictureInPicture()` in DevTools settles at
