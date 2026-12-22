@@ -395,6 +395,17 @@ extension LittleWindowController {
         focusPage()
     }
 
+    /// The window closes with the bar still open, which skips windowShouldClose when its page closed itself: by
+    /// window.close(), or asked by a closing Peek (askPageBeforeClosing). A Peek's bar is drawn in the browser window, and
+    /// stayed there over every tab (#2372). It goes now, not after hideCommandPanel's wait, so the keys are back in the
+    /// card before the card gives them up.
+    func commandBarGoesWithWindow() {
+        guard commandBar.isOpen else { return }
+        commandBarLostKeysTo = .otherWindow
+        commandBar.close()
+        commandPanel.orderOut(nil)
+    }
+
     /// Another app came to the front with the bar open: it stays with what was typed (#551, as in Arc),
     /// below the other app's windows rather than floating over them.
     private func commandBarWaitsForCra() {

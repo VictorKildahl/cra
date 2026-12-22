@@ -72,6 +72,7 @@ enum InWindowPanelTests {
         showsAndHidesInPlace()
         followsTheAppsAppearance()
         reorderingKeepsItUp()
+        aFreedPanelLeavesNothing()
         takesAndGivesBackTheKeys()
         aRenameTakesTheKeys()
         aClosedOverlayTakesNoKeys()
@@ -189,6 +190,26 @@ enum InWindowPanelTests {
         expect(!panel.isVisible, "left out, it goes on the next turn")
         expect(w.firstResponder === page, "and the keys go back to the page")
         panel.close()
+        w.close()
+    }
+
+    /// A panel freed while it is up (a Peek's address bar, its Peek closed by its page) takes what it drew with it.
+    @MainActor
+    // promise: #2372
+    private static func aFreedPanelLeavesNothing() {
+        let (w, _) = browserWindow()
+        let before = w.contentView!.subviews.count
+        weak var freed: Panel?
+        autoreleasepool {
+            let panel = Panel()
+            panel.isReleasedWhenClosed = false
+            w.addChildWindow(panel, ordered: .above)
+            freed = panel
+            expect(w.contentView!.subviews.count == before + 1, "it is drawn in the window")
+        }
+        spin()
+        expect(freed == nil, "nothing keeps the panel")
+        expect(w.contentView!.subviews.count == before, "and nothing of it stays in the window")
         w.close()
     }
 

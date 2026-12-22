@@ -219,8 +219,9 @@ extension LittleWindowController {
         guard let window, let parent = peekParent, let pw = parent.window else { finish(); return }
         let neverShown = openingPeek && transition == nil
         closingPeek = true
-        // The card's picture takes over and fades, and the preview's panel above it would stay.
+        // The card's picture takes over and fades, and the preview's panel above it would stay, as would the address bar.
         madeLinkPreview?.show("")
+        commandBarGoesWithWindow()
         closeCapture()
         let swiped: PeekTransition?
         if case .following(let t) = swipeLook {

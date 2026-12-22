@@ -67,6 +67,7 @@ extension LittleWindowController {
         stopBarLook()
         NotificationCenter.default.removeObserver(self, name: BrowserHeadersService.didChangeNotification, object: nil)
         madeLinkPreview?.close()
+        commandBarGoesWithWindow()
         endPeek()
         // Every window still hanging on it goes, as a browser window's do (tearDown). The engine's page window is one
         // pageWindows misses (the page has no hostWindow there): a closed window kept it as a child, and when Chromium

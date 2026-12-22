@@ -385,6 +385,13 @@ extension AppDelegate {
                 + "folder=\(state(folder)) windows=\(windows)")
             return true
         }
+        // overlaysLeft=<label> (#2372): "overlays left <label>: shown=<n> orphaned=<n>", the overlays drawn in the browser
+        // window now, and how many of them have no panel any more, which nothing can hide.
+        if let label = dict["overlaysLeft"] {
+            let shown = debugWindow(dict).window?.contentView?.subviews.compactMap { $0 as? InWindowPanelHost }.filter { !$0.isHidden } ?? []
+            CraLog.note("overlays left \(label): shown=\(shown.count) orphaned=\(shown.filter { $0.panel == nil }.count)")
+            return true
+        }
         // overlayGround=<label> (#2286): "overlay ground <label>: command=<…> folder=<…>", what each open overlay's material
         // blurs: "within" the browser window (the page under it), "behind" its window, or "hidden" while it is closed.
         if let label = dict["overlayGround"] {
