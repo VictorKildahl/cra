@@ -473,6 +473,8 @@ extension MainWindowController {
                 if inSidebar, let page = self.sidebarUI.libraryPage {
                     overSidebar = page != .spaces || self.spacesStripAtEnd(event)
                 }
+                // A row of spaces too long for the dock scrolls (Arc, #2429).
+                if overSidebar, SpaceDockView.scrollsRow(at: event.locationInWindow, in: event.window) { overSidebar = false }
                 self.swipeAxis = overSidebar ? .undecided : .vertical
                 if overSidebar { self.hideListKnobs(at: event.timestamp) }
                 self.swipeX = 0
@@ -1118,6 +1120,7 @@ extension MainWindowController {
         // which leaves the Library when it heads for the next space, and over the rail it leaves at
         // once (Arc).
         if sidebarUI.libraryPage == .spaces, spacesStripCanScroll(event, dx: dx) { return false }
+        if SpaceDockView.scrollsRow(at: event.locationInWindow, in: event.window) { return false }
         let step = wheelSpaceSwitch.step(dx: dx, inverted: event.isDirectionInvertedFromDevice, at: event.timestamp)
         guard step != 0 else { return true }
         stepSidebarPage(step)

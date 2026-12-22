@@ -2381,6 +2381,12 @@ final class SpaceDockView: NSView {
     private let plus: SidebarGlyphButton
     private let creationMenu = SidebarCreationMenuController()
     private var cells: [UUID: SpaceCellView] = [:]
+    /// Holds the cells, in the dock's own coordinates, and cuts a row that overflows off before the buttons (#2429).
+    private let row = SpaceDockRow()
+    /// How far an overflowing row is scrolled (`SpaceDock.scroll`), and what it was last centred for.
+    private var scrolled: CGFloat = 0
+    private struct Centred: Equatable { let space: UUID?, count: Int, room: CGFloat }
+    private var centred: Centred?
     private var order: [UUID] = []
     private var focused: UUID?
     private var incognito = false
@@ -2427,6 +2433,7 @@ final class SpaceDockView: NSView {
         roundSidebarButton(plus.layer)
         plus.setMenuOpen(false)
         plus.action = { [weak self] in self?.toggleCreationMenu() }
+        addSubview(row)
         addSubview(library)
         addSubview(plus)
         ui.observeSpaceSwipe { [weak self] in self?.spaceSwipeChanged() }
@@ -2538,7 +2545,7 @@ final class SpaceDockView: NSView {
             let c = cells[Self.pendingID] ?? {
                 let c = SpaceCellView(spaceID: Self.pendingID, store: store, ui: ui)
                 cells[Self.pendingID] = c
-                addSubview(c)
+                row.addSubview(c)
                 return c
             }()
             // A dot until a theme is chosen, then the picked icon (SpaceCreationDraft.dockMark).
@@ -2550,7 +2557,7 @@ final class SpaceDockView: NSView {
             let c = cells[s.id] ?? {
                 let c = SpaceCellView(spaceID: s.id, store: store, ui: ui)
                 cells[s.id] = c
-                addSubview(c)
+                row.addSubview(c)
                 return c
             }()
             c.show(icon: s.icon, title: s.title, tinted: s.tintsIconImage)
@@ -2669,6 +2676,38 @@ final class SpaceDockView: NSView {
         all.allObjects.first { $0.ui === ui && $0.window != nil }.map(\.debugLine)
     }
 
+    /// Scenarios (cra://debug?spaceDockFit=<label>): what a press on the Library's and the +'s middle lands on, and
+    /// whether the row of spaces ends between them (#2429: a long row covered both).
+    static func debugFit(ui: SidebarUIState) -> String? {
+        guard let dock = all.allObjects.first(where: { $0.ui === ui && $0.window != nil }) else { return nil }
+        func pressed(_ button: NSView) -> String {
+            let p = dock.convert(NSPoint(x: button.frame.midX, y: button.frame.midY), to: dock.superview)
+            guard let hit = dock.hitTest(p) else { return "nothing" }
+            return hit === button || hit.isDescendant(of: button) ? "itself" : "a space"
+        }
+        // Arc's room runs half a point under the +, whose glyph sits well inside.
+        let shown = dock.shownRow
+        let clear = shown.minX >= dock.library.frame.maxX - 0.01 && shown.maxX <= dock.plus.frame.minX + 0.51
+        let ws = dock.cellWidths, xs = dock.cellXs
+        let open = dock.focused.flatMap { dock.order.firstIndex(of: $0) }.map { i in
+            "\(i + 1) \(xs[i] >= shown.minX - 0.01 && xs[i] + ws[i] <= shown.maxX + 0.01 ? "in view" : "cut off")"
+        } ?? "none"
+        return "\(dock.order.count) spaces, library \(pressed(dock.library)), plus \(pressed(dock.plus)), row \(clear ? "between them" : "over them")"
+            + ", open \(open)"
+    }
+
+    /// Scenarios (cra://debug?spaceDockWheel=<dx>): a wheel of `dx` points over the row's middle, and who takes it.
+    static func debugWheel(ui: SidebarUIState, dx: Int32) -> String? {
+        guard let dock = all.allObjects.first(where: { $0.ui === ui && $0.window != nil }),
+              let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: dx, wheel3: 0),
+              let event = NSEvent(cgEvent: cg) else { return nil }
+        let middle = dock.convert(NSPoint(x: dock.shownRow.midX, y: dock.bounds.midY), to: nil)
+        guard scrollsRow(at: middle, in: dock.window) else { return "switches space" }
+        let before = dock.scrolled
+        dock.scrollWheel(with: event)
+        return "scrolls the row from \(Int(before)) to \(Int(dock.scrolled))"
+    }
+
     /// Scenarios (cra://debug?spaceDockPictures): each cell's mark and whether its picture shows, in the dock's order.
     static func debugPictures(ui: SidebarUIState) -> String? {
         all.allObjects.first { $0.ui === ui && $0.window != nil }.map { dock in
@@ -2704,7 +2743,7 @@ final class SpaceDockView: NSView {
         for step in 1...4 { send(.leftMouseDragged, NSPoint(x: x + CGFloat(parts[1]) * CGFloat(step) / 4, y: y)) }
         let moves = dock.frontMoves
         for _ in 0..<3 { dock.needsLayout = true; window.layoutIfNeeded() }
-        let front = dock.reorder.flatMap { dock.cells[$0.id] }.map { dock.subviews.last === $0 } ?? false
+        let front = dock.reorder.flatMap { dock.cells[$0.id] }.map { dock.row.subviews.last === $0 } ?? false
         // How far the held cell is from its own place once those passes ran: the drag's offset while it follows the
         // pointer, 0 when a pass put it back (#1764, macOS 27 lays the dock out after every drag step).
         let off = dock.reorder.flatMap { r in dock.cells[r.id].map { Int(($0.frame.minX - dock.cellXs[r.from]).rounded()) } } ?? 0
@@ -2718,17 +2757,28 @@ final class SpaceDockView: NSView {
     }
 
     /// SpaceDock's widths, Arc's: 34 pt each until the share drops under 22, then the open space
-    /// (or the hovered one, #252) keeps 22 and the others split the rest. The strip stays centred,
-    /// so it never runs past the buttons.
+    /// (or the hovered one, #252) keeps 22 and the others split the rest, down to 8 pt each.
     private var cellWidths: [CGFloat] {
-        if creating { return SpaceDock.widthsWhileCreating(count: order.count - 1, room: max(0, strip.width - 20)) }
+        if creating { return SpaceDock.widthsWhileCreating(count: order.count - 1, room: rowRoom) }
         return SpaceDock.widths(count: order.count, open: wide.flatMap { order.firstIndex(of: $0) }, room: room, narrow: narrow)
     }
 
-    /// Left edges of the cells, in order.
+    /// The room the row has: up to the buttons, or the whole strip while they are hidden for a new space.
+    private var rowRoom: CGFloat { creating ? max(0, strip.width - 20) : room }
+
+    /// Where the row can show. Only an overflowing one is cut off there.
+    private var shownRow: NSRect {
+        guard SpaceDock.overflows(cellWidths, room: rowRoom) else {
+            let w = cellWidths.reduce(0, +)
+            return NSRect(x: (bounds.width - w) / 2, y: 0, width: w, height: bounds.height)
+        }
+        return NSRect(x: (bounds.width - rowRoom) / 2, y: 0, width: rowRoom, height: bounds.height)
+    }
+
+    /// Left edges of the cells, in order: centred, or from the room's left end when the row overflows it.
     private var cellXs: [CGFloat] {
         let ws = cellWidths
-        var x = (bounds.width - ws.reduce(0, +)) / 2
+        var x = SpaceDock.overflows(ws, room: rowRoom) ? (bounds.width - rowRoom) / 2 - scrolled : (bounds.width - ws.reduce(0, +)) / 2
         return ws.map { w in defer { x += w }; return x }
     }
 
@@ -2751,7 +2801,18 @@ final class SpaceDockView: NSView {
     /// stays where the drag last put it: macOS 27 lays the dock out after every drag step, and each pass put it back in
     /// its own place while the others slid around it (#1764).
     private func placeCells(animated: Bool, dragX: CGFloat? = nil) {
-        let ws = cellWidths, xs = cellXs, step = pitch
+        let ws = cellWidths
+        // Arc 1.178.2: a space opens in the middle of a row that overflows; hovering doesn't move the row (#2429).
+        if reorder == nil {
+            let open = creating ? Self.pendingID : focused, now = Centred(space: open, count: order.count, room: rowRoom)
+            if now != centred, let i = open.flatMap({ order.firstIndex(of: $0) }) {
+                scrolled = SpaceDock.scroll(centring: i, ws, room: rowRoom)
+                centred = now
+            }
+            scrolled = SpaceDock.scroll(to: scrolled, ws, room: rowRoom)
+        }
+        row.place(in: bounds, cutTo: SpaceDock.overflows(ws, room: rowRoom) ? shownRow : nil)
+        let xs = cellXs, step = pitch
         let dragX = dragX ?? reorder?.dragX ?? 0
         let y = (bounds.height - Self.cell.height) / 2
         for (i, id) in order.enumerated() {
@@ -2765,12 +2826,14 @@ final class SpaceDockView: NSView {
         }
         // The held space draws over the ones it passes. Only moved once: taking a subview out and adding it back asks
         // the window for another layout pass, so doing it on every layout() looped until AppKit threw (#1764).
-        if let r = reorder, let c = cells[r.id], subviews.last !== c { c.removeFromSuperview(); addSubview(c); frontMoves += 1 }
+        if let r = reorder, let c = cells[r.id], row.subviews.last !== c { c.removeFromSuperview(); row.addSubview(c); frontMoves += 1 }
     }
 
     private func index(at p: NSPoint) -> Int? {
         guard p.y >= 0, p.y <= bounds.height else { return nil }
         let ws = cellWidths
+        // Only what shows takes the mouse: the buttons are never under a space that is cut off (#2429).
+        if SpaceDock.overflows(ws, room: rowRoom), p.x < shownRow.minX || p.x >= shownRow.maxX { return nil }
         return cellXs.indices.first { p.x >= cellXs[$0] && p.x < cellXs[$0] + ws[$0] }
     }
 
@@ -2792,6 +2855,24 @@ final class SpaceDockView: NSView {
     }
 
     private func point(_ e: NSEvent) -> NSPoint { convert(e.locationInWindow, from: nil) }
+
+    /// Whether a sideways swipe or wheel at `point` of `window` scrolls a dock's row there instead of switching spaces:
+    /// over a row that overflows, as in Arc (#2429).
+    static func scrollsRow(at point: NSPoint, in window: NSWindow?) -> Bool {
+        window != nil && all.allObjects.contains {
+            $0.window === window && !$0.isHiddenOrHasHiddenAncestor && !$0.creating
+                && SpaceDock.overflows($0.cellWidths, room: $0.rowRoom) && $0.shownRow.contains($0.convert(point, from: nil))
+        }
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard reorder == nil, !creating, SpaceDock.overflows(cellWidths, room: rowRoom),
+              abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) else { return super.scrollWheel(with: event) }
+        // The row moves under the pointer, so no space is hovered until the pointer moves again, as in Arc.
+        mouseExited(with: event)
+        scrolled = SpaceDock.scroll(to: scrolled - event.scrollingDeltaX, cellWidths, room: rowRoom)
+        placeCells(animated: false)
+    }
 
     override func mouseMoved(with event: NSEvent) {
         guard reorder == nil else { return }
@@ -2890,6 +2971,22 @@ final class SpaceDockView: NSView {
     override func menu(for event: NSEvent) -> NSMenu? {
         guard !creating, let i = index(at: point(event)), let cell = cells[order[i]] else { return nil }
         return SpaceMenu.make(spaceID: order[i], store: store, ui: ui, actions: actions, anchor: cell, from: .dock)
+    }
+}
+
+/// The dock's cells. Its bounds follow its frame, so a cell's place is the same as in the dock itself, and a row that
+/// overflows is cut off at the frame's edges (#2429).
+final class SpaceDockRow: NSView {
+    override var isFlipped: Bool { true }
+    /// The dock takes the mouse for its cells.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func place(in dock: NSRect, cutTo shown: NSRect?) {
+        wantsLayer = true
+        layer?.masksToBounds = shown != nil
+        let r = shown ?? dock
+        if frame != r { frame = r }
+        if bounds.origin != r.origin { setBoundsOrigin(r.origin) }
     }
 }
 

@@ -1165,6 +1165,17 @@ extension AppDelegate {
             CraLog.note("space dock drag: \(SpaceDockView.debugDrag(ui: main.sidebarUI, arg) ?? "none")")
             return true
         }
+        // spaceDockFit=<label>: "space dock fit <label>: <n> spaces, library itself|a space, plus itself|a space, row between
+        // them|over them, open <n> in view|cut off": what a press on the middle of each button lands on, and where the row of spaces ends (#2429).
+        if let label = dict["spaceDockFit"] {
+            CraLog.note("space dock fit \(label): \(SpaceDockView.debugFit(ui: main.sidebarUI) ?? "none")")
+            return true
+        }
+        // spaceDockWheel=<dx>: "space dock wheel <dx>: scrolls the row from <pt> to <pt>|switches space" (#2429).
+        if let dx = dict["spaceDockWheel"].flatMap({ Int32($0) }) {
+            CraLog.note("space dock wheel \(dx): \(SpaceDockView.debugWheel(ui: main.sidebarUI, dx: dx) ?? "none")")
+            return true
+        }
         if let label = dict["spaceDock"] {
             CraLog.note("space dock \(label): \(SpaceDockView.debugLine(ui: main.sidebarUI) ?? "none")")
             return true

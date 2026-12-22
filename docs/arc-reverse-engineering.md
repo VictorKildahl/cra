@@ -3471,6 +3471,16 @@ Theme palettes in a hand-built space can be borrowed; only the `background` styl
 - [O] Space dock with many spaces (5, 7, 8, 12, 16, 22 spaces): cells share the 217 pt between Library and +
   (300 pt sidebar) in half points, at most 34; below 22 pt the open space keeps 22 and the others split the
   rest (17.5 / 13 / 9 pt with 12 / 16 / 22 spaces).
+- [O] Space dock with more spaces than fit (Arc 1.178.2, 22 Dec 2026, #2429; offline Arc with 22, 50 and 80 spaces,
+  2x window captures at 300 pt, 80 also at 210 pt): a cell never gets narrower than 8 pt. The row keeps its start at
+  the Library button's end and is cut off before the + button, through an emoji if one is there; both buttons keep their
+  place. At launch the row isn't scrolled to the open space. Next Space to the 42nd of 80 scrolled it to the middle
+  (its 22 pt cell centred at 143 pt, the room's middle at 148.5; the last cell ends flush with the room). A sideways
+  wheel over the row scrolls the row, to its end, instead of switching spaces, and the pointer resting there hovers
+  nothing until it moves; a hovered cell widens in place, without moving the row.
+- Cra (#2429): `SpaceDock.minCellWidth`, `scroll(centring:_:room:)` and `scroll(to:_:room:)`,
+  `SpaceDockView.scrollsRow(at:in:)`. Unlike Arc, Cra has the open space in the middle at launch as well. Pinned by
+  `SpaceDockTests` and `space-dock-many-spaces`.
 - [O] Space dock dots (Arc 1.171, 8 Nov 2026, #252; offline Arc with 4 and 12 spaces, 2x window captures,
   light #CDB68F and dark #2A2536 sidebars): a space with no icon (`customInfo.iconType` absent, Remove Icon) is
   an 8 pt dot centred in its cell, level with the + glyph. Ink: black on light, white on dark, 0.5 for the open
