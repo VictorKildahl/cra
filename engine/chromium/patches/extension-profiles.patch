@@ -9,7 +9,7 @@ diff --git a/chrome/browser/extensions/extension_service.cc b/chrome/browser/ext
  #include "base/strings/string_tokenizer.h"
  #include "base/strings/stringprintf.h"
  #include "base/strings/utf_string_conversions.h"
-@@ -452,7 +453,30 @@ void ExtensionService::LoadExtensionsFromCommandLineFlag(
+@@ -452,7 +453,34 @@ void ExtensionService::LoadExtensionsFromCommandLineFlag(
    base::StringTokenizerT<base::CommandLine::StringType,
                           base::CommandLine::StringType::const_iterator>
        t(path_list, FILE_PATH_LITERAL(","));
@@ -17,6 +17,11 @@ diff --git a/chrome/browser/extensions/extension_service.cc b/chrome/browser/ext
 +  // the same order, the profile folders that load it ("Default|Profile <id>"),
 +  // or "*" for every profile. A path a profile does not list is not loaded
 +  // there, so it is not installed in that profile at all.
++  const std::string cra_profile = profile_->GetBaseName().AsUTF8Unsafe();
++  if (switch_name == switches::kLoadExtension &&
++      cra_profile.rfind("Agent Clean ", 0) == 0) {
++    return;
++  }
 +  std::vector<std::string> cra_profiles;
 +  if (switch_name == switches::kLoadExtension &&
 +      command_line_->HasSwitch("cra-load-extension-profiles")) {
@@ -24,7 +29,6 @@ diff --git a/chrome/browser/extensions/extension_service.cc b/chrome/browser/ext
 +        command_line_->GetSwitchValueASCII("cra-load-extension-profiles"), ",",
 +        base::TRIM_WHITESPACE, base::SPLIT_WANT_ALL);
 +  }
-+  const std::string cra_profile = profile_->GetBaseName().AsUTF8Unsafe();
 +  size_t cra_index = 0;
    while (t.GetNext()) {
 +    const size_t cra_path = cra_index++;
