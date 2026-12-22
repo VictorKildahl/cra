@@ -102,6 +102,8 @@
 #                               about what the pointer outside it does (#531)
 #   click screen-top move       the pointer only moves to the middle of the top edge of the key window's screen, where
 #                               macOS slides a full-screen window's title bar down (#1651)
+#   click dev-extensions <row>  click a row of the developer bar's Extensions menu: add, manage, an extension's id, or
+#                               pin:<id> (#2375)
 #   click toolbar-button <key>  click the focused toolbar button, or append move to hover it (#1295)
 #   click content-empty         a real click the same way on the middle of the content area beside the sidebar, which
 #                               shows nothing when the space has no tab open (#2278)
@@ -980,6 +982,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         member-card) ask="memberCardPoint=${3:-}"; mark="member card point:" ;;
         bar-delete) ask="commandBarDelete=${3:-}"; mark="command bar delete point:" ;;
         toolbar-button) ask="toolbarButton=${3:-}"; mark="toolbar button point:" ;;
+        dev-extensions) ask="devExtensionsPoint=${3:-}"; mark="dev extensions point:" ;;
         *) problem "click: unknown target ${2:-}"; continue ;;
       esac
       count=1; [ "${3:-}" = "double" ] && count=2

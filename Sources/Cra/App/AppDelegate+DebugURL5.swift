@@ -1432,7 +1432,7 @@ extension AppDelegate {
         // Control Center as Arc's does (#942, #944).
         // devExtensions=<label>[&press=1][&pin=<extension id>][&run=<extension id>]: the developer bar's puzzle piece and
         // Arc's Extensions popover under it (#944): its symbol, the button pressed, a row's pin or the row pressed, then
-        // what the popover shows.
+        // what the popover shows, and how far its arrow is from the puzzle piece.
         if let label = dict["devExtensions"] {
             let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView
             var did = ""
@@ -1443,7 +1443,18 @@ extension AppDelegate {
                 let pins = (main?.shell.focusedCard?.toolbarHost as? PaneToolbarView)?.debugPinnedExtensionIDs.joined(separator: ",") ?? "-"
                 CraLog.note("dev extensions \(label):\(did) symbol=\(bar?.debugExtensionsSymbol ?? "no bar") "
                     + "popover=\(main?.developerExtensions.debugReadout ?? "-") barPins=\(pins.isEmpty ? "none" : pins)")
+                let puzzle = (main?.shell.focusedCard?.toolbarHost as? PaneToolbarView)?.buttonFrameOnScreen("extensions")
+                CraLog.note("dev extensions \(label) arrow: off=\(main?.developerExtensions.debugArrowOffset(from: puzzle) ?? "-") "
+                    + "keys=\(main?.developerExtensions.debugHasKeys == true ? "menu" : NSApp.keyWindow == nil ? "none" : "window")")
             }
+            return true
+        }
+        // devExtensionsPoint=add|manage|<extension id>|pin:<extension id> (#2375): where that row of the puzzle piece's menu
+        // is, in top-left screen points, for scenario.sh's `click dev-extensions <row>`: "dev extensions point: <x> <y>".
+        if let target = dict["devExtensionsPoint"] {
+            if let p = main.developerExtensions.debugPoint(target), let top = NSScreen.screens.first?.frame.maxY {
+                CraLog.note("dev extensions point: \(Int(p.x)) \(Int(top - p.y))")
+            } else { CraLog.note("dev extensions point: none") }
             return true
         }
         // barsShown=<label>: whether the window lays out its pages' bars (the toolbar, or the developer bar on a Developer

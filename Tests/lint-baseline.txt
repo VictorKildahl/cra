@@ -11,7 +11,6 @@ design-circular-corner	UI/ArcTooltip.swift	1
 design-circular-corner	UI/BackForwardMenuView.swift	2
 design-circular-corner	UI/Boosts/BoostEditor.swift	1
 design-circular-corner	UI/CommandBar/CommandBarView.swift	2
-design-circular-corner	UI/DeveloperExtensionsPopover.swift	1
 design-circular-corner	UI/Easel/EaselCanvasView.swift	9
 design-circular-corner	UI/Easel/EaselCards.swift	6
 design-circular-corner	UI/Home/HomeKit.swift	2
@@ -113,7 +112,6 @@ design-raw-font-size	UI/Boosts/BoostEditor.swift	10
 design-raw-font-size	UI/Boosts/ZapShelf.swift	5
 design-raw-font-size	UI/CommandBar/CommandBarDeveloperInput.swift	1
 design-raw-font-size	UI/CommandBar/CommandBarView.swift	2
-design-raw-font-size	UI/DeveloperExtensionsPopover.swift	2
 design-raw-font-size	UI/Easel/EaselCards.swift	2
 design-raw-font-size	UI/Home/HomeExtrasViews.swift	5
 design-raw-font-size	UI/Home/HomeKit.swift	2
@@ -219,7 +217,6 @@ design-raw-ink	UI/Boosts/BoostEditor.swift	5
 design-raw-ink	UI/Boosts/ZapShelf.swift	2
 design-raw-ink	UI/CommandBar/CommandBarView.swift	17
 design-raw-ink	UI/CommandBar/CommandTextField.swift	2
-design-raw-ink	UI/DeveloperExtensionsPopover.swift	1
 design-raw-ink	UI/Easel/EaselCanvasView.swift	4
 design-raw-ink	UI/Easel/EaselCards.swift	6
 design-raw-ink	UI/Home/HomeBackgroundView.swift	2
@@ -307,7 +304,6 @@ design-raw-radius	UI/AskOnPageCard.swift	3
 design-raw-radius	UI/BackForwardMenuView.swift	1
 design-raw-radius	UI/Boosts/BoostEditor.swift	10
 design-raw-radius	UI/CommandBar/CommandBarView.swift	9
-design-raw-radius	UI/DeveloperExtensionsPopover.swift	1
 design-raw-radius	UI/Easel/EaselCanvasView.swift	6
 design-raw-radius	UI/Easel/EaselCards.swift	6
 design-raw-radius	UI/Home/HomeExtrasViews.swift	2

@@ -450,8 +450,8 @@ extension MainWindowController {
     }
 
     /// Arc's Extensions popover from the developer bar's puzzle piece (#944): the current profile’s extensions and management actions.
-    func showDeveloperExtensions(from anchor: NSRect?) {
-        guard let window, let anchor else { return }
+    func showDeveloperExtensions(from anchor: DeveloperExtensionsAnchor) {
+        guard let window else { return }
         ExtensionStore.shared.reload()
         developerExtensions.show(anchor: anchor, in: window, profile: profileDirectoryName,
                                  incognito: pageIsIncognito, tab: selectedTabID, dark: SystemAppearance.shared.isDark,
