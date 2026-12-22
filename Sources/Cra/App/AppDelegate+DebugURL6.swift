@@ -9,18 +9,20 @@ extension AppDelegate {
     /// True when one of its commands took the URL, false to go on to the next part.
     func debugURL6(_ u: URL, _ dict: [String: String]) -> Bool {
         // l10nMenus=<label>: the menu bar's titles, two levels down, that aren't in the pseudo-language
-        // (CRA_PSEUDO_L10N=1, scenario l10n-pseudo, #240). AppKit's own (Services, the window list) are left out.
+        // (CRA_PSEUDO_L10N=1, scenario l10n-pseudo, #240), and how many items do nothing (dead: an item made for an
+        // action id Cra doesn't have). AppKit's own (Services, the window list) are left out.
         if let label = dict["l10nMenus"] {
             // AppKit's own rows, in the Mac's language whatever Cra's is, and the engine's name and number.
             let notOurs: Set<String> = ["Services", "Writing Tools", "AutoFill", "Start Dictation…", "Emoji & Symbols",
                                         EngineVersion.label(chromium: CraEngineRuntime.chromiumVersion())]
-            var titles: [String] = []
+            var titles: [String] = [], dead: [String] = []
             func walk(_ menu: NSMenu, depth: Int) {
                 guard menu !== NSApp.servicesMenu else { return }
                 menu.delegate?.menuNeedsUpdate?(menu)
                 for item in menu.items where !item.isSeparatorItem && !item.isHidden && !notOurs.contains(item.title) {
                     if menu === NSApp.windowsMenu, item.target is NSWindow { continue }
                     titles.append(item.title)
+                    if item.action == nil, item.submenu == nil, item.title != L10n.tr("Websites will use:") { dead.append(item.title) }
                     if depth < 2, let sub = item.submenu { walk(sub, depth: depth + 1) }
                 }
             }
@@ -29,7 +31,7 @@ extension AppDelegate {
                 if let sub = top.submenu { walk(sub, depth: 1) }
             }
             let left = L10nPseudo.untranslated(titles)
-            CraLog.note("l10n menus \(label): language=\(L10n.language) titles=\(titles.count) untranslated=\(left.count)"
+            CraLog.note("l10n menus \(label): language=\(L10n.language) titles=\(titles.count) dead=\(dead.count)\(dead.isEmpty ? "" : " " + dead.joined(separator: " | ")) untranslated=\(left.count)"
                         + (left.isEmpty ? "" : " " + left.prefix(60).joined(separator: " | ")))
             return true
         }

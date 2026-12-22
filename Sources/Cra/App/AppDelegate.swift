@@ -2349,7 +2349,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "stayOnTop": item.state = (keyLittleWindow?.staysOnTop ?? main.staysOnTop) ? .on : .off
         case "allowAppleEventsJavaScript": item.state = store.settings.allowAppleEventsJavaScript ? .on : .off
         case "appearanceAutomatic", "appearanceLight", "appearanceDark":
-            item.state = "appearance" + store.settings.websiteAppearance.title == item.representedObject as? String ? .on : .off
+            item.state = store.settings.websiteAppearance.actionID == item.representedObject as? String ? .on : .off
         case "toggleDarkWebsites":
             item.state = store.settings.darkenWebsites ? .on : .off
         case "toggleDarkWebsiteForSite":
@@ -3571,7 +3571,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let appearance = NSMenu(title: L10n.tr("Appearance"))
         appearance.addItem(withTitle: L10n.tr("Websites will use:"), action: nil, keyEquivalent: "").isEnabled = false
         for a in WebsiteAppearance.allCases {
-            let m = item("appearance" + a.title)
+            let m = item(a.actionID)
             m.title = a.title
             appearance.addItem(m)
         }

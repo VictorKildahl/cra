@@ -4,6 +4,7 @@ translation that can't fill its values or a broken shipped list, never on text t
 import contextlib
 import importlib.util
 import io
+import re
 import shutil
 import tempfile
 import unittest
@@ -43,6 +44,24 @@ class Views(unittest.TestCase):
         self.assertEqual(l10n.views_in_text('Text(L10n.tr("Hold \\(Text("anywhere").italic()) to"))'), [1])
         self.assertEqual(l10n.views_in_text('\nL10n.tr("Press the \\(Image(nsImage: icon)) icon")'), [2])
         self.assertEqual(l10n.views_in_text('Text(L10n.tr("Press the \\(L10nSlots.at(0)) icon"), slots: [Text(Image(nsImage: icon))])'), [])
+
+
+class NotText(unittest.TestCase):
+    """Translators found these in PR #2390: a translation of something Cra compares, not shows, broke what read it."""
+
+    def test_no_state_is_read_from_the_start_of_a_translated_text(self):
+        """Settings ▸ AI ▸ Agents looked for the translated "Could not start" in the server's English words."""
+        found = []
+        for folder, _ in l10n.SOURCES:
+            for path in sorted((ROOT / folder).rglob("*.swift")):
+                code = l10n.strip_comments(path.read_text(encoding="utf-8"))
+                found += [f"{path.name}: {m.group(0)}" for m in re.finditer(r"has(?:Prefix|Suffix)\(\s*L10n\.\w+\([^)]*", code)]
+        self.assertEqual(found, [])
+
+    def test_the_docks_process_name_is_not_text(self):
+        """The window server calls the Dock "Dock" in every language; translated, Mission Control was never seen (#698)."""
+        places = [place for k in l10n.keys().values() if k.text == "Dock" for place in k.places]
+        self.assertEqual([p for p in places if "WindowCoverage" in p], [])
 
 
 class PlainText(unittest.TestCase):

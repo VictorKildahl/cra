@@ -141,7 +141,7 @@ build() {
   for id in $(python3 scripts/make-layered-app-icons.py --list); do
     if [ -e "resources/app-icons/$id.png" ]; then built+=(--exclude "/$id-glass.png"); else built+=(--exclude "/$id.png"); fi
   done
-  for d in web brand blocklist browsers app-icons licenses fonts live-folder-plugins; do
+  for d in web brand blocklist browsers app-icons licenses fonts live-folder-plugins l10n; do
     if [ -d "resources/$d" ]; then
       if [ "$d" = app-icons ]; then
         rsync -a --delete "${built[@]}" "resources/$d/" "$APP/Contents/Resources/$d/" || return 1
