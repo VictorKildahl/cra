@@ -3198,9 +3198,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             guard let c = current, OpenTabInLittleWindow.opens(tabHasPage: store.item(c)?.isEmptyTab == false,
                                                                littleWindowInFront: keyLittleWindow != nil) else { break }
             main.openTabInLittleWindow(c)
-        // Dia's New Group with Tab on the open tab, with its name ready to type, as the tab's menu does (Open folders on cards).
+        // New Group with Tab on Open folders on cards: with rows picked in the sidebar, group every pick in sidebar
+        // order (as ⌘W, ⇧⌘C and ⌘D act on the picks) and clear the picks so Escape reaches the group's name field;
+        // otherwise group the open tab alone (#2368).
         case "newGroupWithTab":
-            if let group = current.flatMap({ store.newGroup(with: $0) }) { main.sidebarUI.renamingID = group } else { NSSound.beep() }
+            let space = main.focusedSpaceID
+            let picked = main.sidebarUI.multiSelection.filter { store.spaceID(ofItem: $0) == space }
+            let order = store.pickableRows(in: space, window: main.windowID).map(\.id)
+            let targets = TabGroupEdits.targetsForNewGroup(picked: picked, order: order, folders: store.folderChain(of:), open: current)
+            let group: UUID? = switch targets.count {
+            case 0: nil
+            case 1: store.newGroup(with: targets[0])
+            default: store.newGroup(with: targets)
+            }
+            if let group {
+                if !main.sidebarUI.multiSelection.isEmpty { main.sidebarUI.clearPicks() }
+                main.sidebarUI.renamingID = group
+            } else {
+                NSSound.beep()
+            }
         // Dia's New Tab in Group (⌥⌘T): ⌘T's bar for the open tab's group, as the group's menu opens it; the address typed
         // there opens at the group's end.
         case "newTabInGroup":
