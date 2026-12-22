@@ -643,3 +643,11 @@ on 17 Dec 2026 (#1793); the history below names them as they were.
     Scenario `web-app-pip-focuses-window`.
   - `CraEngine setPageEndedHandler:` tells the app which page's process ended, how, and with what code, and when that
     page has a process again (#2360). An app that asks for it checks `respondsToSelector:` first.
+- 22 Dec 2026: **engine-159.0.8154.113-13**: an extension Cra loads from its folder is loaded again at a launch, not
+  installed again (#2402).
+  - `extension-loaded-again.patch`: Chromium installs a `--load-extension` extension at every launch. That cleared its
+    registered scripts, alarms, listeners and block lists, and sent `runtime.onInstalled` each time instead of
+    `onStartup`: Tampermonkey's scripts were off and Chrono opened its welcome page. In the same version, from the
+    same folder, it is now only loaded. A new version, a reload and a first load are still an install.
+  - Its install checks end after Chromium has told the other extensions that the browser started, so
+    `ProcessManager::CraOnExtensionLoadedAgain` tells it then. Scenario `extension-state-kept`.
