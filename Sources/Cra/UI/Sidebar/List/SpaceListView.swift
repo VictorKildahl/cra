@@ -2251,6 +2251,13 @@ final class SpaceListView: NSView, NSDraggingSource {
         }
     }
 
+    /// Scenarios (cra://debug?folderPreviewRest=<id>): the pointer coming to rest on the folder's row.
+    static func debugRest(on folderID: UUID, ui: SidebarUIState) {
+        for l in all.allObjects where l.ui === ui {
+            if let row = l.views[.item(folderID)] { l.debugHover(row, restForCard: true) }
+        }
+    }
+
     /// Arc's Change Icon… on a split (#600): the Emoji / Icon picker under the row's icon.
     func showSplitIconPicker(_ id: UUID) {
         guard let row = views[.item(id)] as? SplitRowView, let split = store.item(id)?.split,
