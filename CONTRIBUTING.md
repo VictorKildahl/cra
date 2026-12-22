@@ -119,6 +119,8 @@ are a good place to start.
    `scripts/coverage.py` is CI's gate: of the lines you added or changed in files a test
    compiles, at least 70 % must run under a test. Run it before you push; on GitHub it
    fails only after the pull request has waited its turn for a runner.
+   Not finished yet? Open it as a draft. A draft runs no tests or builds on GitHub, since there
+   are few Macs there to run them; they start when you mark it ready for review.
 4. Don't touch the release pipeline, signing or the engine pin unless that's the point of
    the PR. Releases are cut by the maintainer.
 5. A speed-up says how much: the number before and after, on the same data, and how it was
